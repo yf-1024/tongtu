@@ -1,0 +1,44 @@
+# core/network：横断面预设
+
+[network](network.md) 的子页。内置横断面预设的分类、宽度规则和 id、变体名的命名规则。预设的完整列表（元素、宽度、限速）以代码为准，见 [generated/catalog.md](../generated/catalog.md)"内置横断面预设"；新增预设的步骤见[新增横断面预设](../cookbook/add-cross-section-preset.md)。
+
+## 分类与宽度
+
+- 预设在 `src/core/network/crossSections.ts` 的 `BUILTIN_CROSS_SECTIONS`，元素从左到右（面向 start → end）。路肩、路缘带用 `median` / `paint`，绿化带用 `median` / `green`，护栏用 `median` / `barrier`。机动车道旁是绿化带或护栏时两侧各有一条路缘带（"路缘带 + 绿化带 + 路缘带"三个元素），取值见[默认道路清单](../../.agents/notes/implemented/feature/2026-11-16-默认道路清单.md)。
+- **中央分隔带**（`openedMedianRuns`）：对向机动车道之间的一串分隔带，含两侧路缘带，至少一条是绿化带或护栏。掉头段、掉头开口里整串换成路面，黄色左侧车行道边缘线画在车道边上；分隔带端面、桥墩只用其中的绿化带、护栏。车行道边缘线按车道行驶方向取色，左侧黄、右侧白（`edgeColor`，GB 5768.3-2025 第 5.4.3 条）。
+- 道路等级 `RoadClass`：支路 local、次干路 collector、主干路 arterial、快速路 expressway、高速公路 highway、匝道 ramp。快速路和高速公路在规则上同类（`isExpresswayOrHighway`）：不设掉头、可加附加车道。
+- 总宽度就是红线宽度，是 `CELL_SIZE`（8 m）的整数倍：车道宽度固定，靠人行道、绿化带、路肩凑整。单幅快速路和匝道（`allowsHalfCell`）可以是半格 `HALF_CELL`（4 m）的整数倍，双幅修路时两幅合起来仍是整格。判断用 `isValidWidth`；格数是 `widthCells`。理由见[以 8 米格子为道路宽度单位](../../.agents/notes/implemented/feature/2026-10-29-以8米格子为道路宽度单位.md)。
+- **单幅快速路**（`isSingleCarriageway`）：快速路或高速公路等级、全部车道同向，是双幅路的一个行车方向。能用平行开关修成双幅、能接匝道、不能平面相交的都是它。双向的 `expressway-6` 不是。快速路单幅各预设的右路肩都是 3 m，凑整格、半格的余量放在左侧路缘带上，最左、最右元素都是护栏。高速公路单向幅的左侧路缘带都是 0.75 m，余量放在右侧硬路肩（2.5 / 2.75 / 3.0 m），最右是 0.75 m 的土路肩护栏；"除小客车外"限速由 `defaultOtherSpeedLimit` 给出，`planAddRoad` 修路时写进路段的 `otherSpeedLimitKmh`。取值理由见[双幅快速路与匝道](../../.agents/notes/implemented/architecture/2026-10-30-双幅快速路与匝道.md)第 7 条。
+
+## 命名规则
+
+界面用"分类名 · 变体名"组合显示，`name` 只写变体名。`src/core/network/network.test.ts` 按下面的规则逐个检查内置预设。
+
+- **变体名** = 机动车道总数 + "车道"，有分隔带时在后面写分隔方式：
+  - "中央分隔"：对向机动车道之间有绿化带；
+  - "中央护栏"：城市道路对向机动车道之间是护栏；
+  - "机非分隔"：机动车道与非机动车道之间有绿化带；
+  - 有几种时用" + "连接，如"中央分隔 + 机非分隔"、"中央护栏 + 机非分隔"。快速路和匝道的护栏不算分隔带，不写；
+  - 城市道路没有非机动车道时末尾写"机非混行"。
+  - 单行道在前面加"单行"；单幅快速路、高速公路单向幅加"单幅"；匝道都是单向的，不加；集散车道（匝道等级的一组，`isCollectorSection`）加"集散"。
+- **id** = `分类-方向-板式-机动车道数`，各段没有时省略：
+  - 分类：集散车道写 `cd`（如 `cd-1`），其余写道路等级。
+  - 方向：单行道写 `oneway`，单幅快速路、高速公路单向幅写 `1way`，双向路省略。
+  - 板式用国标术语，只按绿化带数：`2board` 两块板（只有中央分隔）、`3board` 三块板（只有机非分隔）、`4board` 四块板（两者都有），一块板省略。中央护栏计入机动车道路面宽度（CJJ 37 第 5.3.2 条第 2 款），不算一块板，在 id 末尾加 `-barrier`。
+  - 例：`local-oneway-1`、`collector-3board-4`、`arterial-3board-6-barrier`、`arterial-4board-8`、`expressway-1way-3`。
+- 预设改了元素宽度、旧存档按新元素读入会出错时（贴合的两幅分开、附加车道与匝道车道不同宽），原 id 保留原元素（只给旧存档），新元素用 `原 id-总宽m`，例如 `expressway-1way-2-12m`、`ramp-2-12m`、`ramp-1-8m`（总宽不变、车道变窄）。只把绿化带拆出路缘带、车道位置不变的，id 不变。
+
+## 旧存档
+
+- `OLD_CROSS_SECTION_IDS`：只改了名、横断面不变的旧 id → 现在的 id，读档时换名，所以旧 id 不能再分配给新预设。
+- `LEGACY_CROSS_SECTION_IDS`：只为读旧存档保留的预设，仍在注册表里（旧路段照常显示和模拟），修路面板不显示；面板用 `PANEL_CROSS_SECTIONS`。包括双向快速路 `expressway-6`，改宽度之前的 `expressway-1way-2`、`expressway-1way-4`、`ramp-2`、`ramp-1`（车道 4 m），M5-P106 下架的 32 m 单幅次干路 `collector-4-32m`、没有中央分隔的 40 m 主干路 `arterial-3board-6`（机非分隔带同样拆出了路缘带，车道位置不变）。测试夹具场景（`src/core/testing/scenarios.ts`、`src/sim/graph/testing.ts`、`src/sim/engine/ramp/testing.ts` 等）仍用 `ramp-1`、`arterial-3board-6`：它们验证的机制与车道宽度、中央分隔无关，换掉会让这些场景的模拟基线一起变。压力场景和多数测试夹具用面板里的 24 m 次干路 `collector-4`。
+- 自定义的横断面经 `RoadNetwork.registerCrossSection()` 注册：不能覆盖内置预设，宽度不满足 `isValidWidth` 时拒绝；只有非内置的进存档。
+- 组合横断面（[ramp-data](ramp-data.md#合法性规则)）不经玩家注册：`getCrossSection` 遇到没注册的 `combo:` id 时按 id 生成并注册，规划用的叠加视图和 `applyChangeset` 都查得到；免查整格（间距不一定是整格）。存档只写被路段引用的组合横断面，按 id 排在其他自定义横断面之后，不再引用的不写（等于注销）；读档按存档里的元素注册。
+
+## 组合横断面
+
+`combinedSection.ts`。一组平行路在路口前后合成的一条路段的横断面。`combineSections` 按组里各路从左到右拼元素，与组合路段反向的一条镜像，相邻两条之间的两条人行道加上红线间距合成一条绿化分隔带，每条车道的横向位置与原路段相同；等级取最高，限速取最低；只合 `canCombine` 的路（支路、次干路、主干路，两侧最外是人行道）。`partOffsets` 给各条路中线在组合路段上的位置，[合幅点](ramp-data.md#合法性规则)上的偏移按它写（反向的取相反数）。id 是 `combo:` 加各路横断面 id（反向加 `~r`）和间距交替、`|` 连接（`combinedSectionId`）。造合幅点的测试辅助是 `src/core/testing/combined.ts` 的 `combinedSplitNet`、`mainAndSideRoads`。
+
+## 测试入口
+
+`src/core/network/network.test.ts`（宽度、命名规则、面板顺序、路缘带、单幅快速路的元素、非机动车道和人行道宽度）、`legacyPresets.test.ts`（旧存档读入）、`combinedSection.test.ts`（组合横断面）、`src/core/geometry/combinedSplit.test.ts`（合幅点）。

@@ -1,0 +1,357 @@
+import {
+  BufferAttribute,
+  BufferGeometry,
+  type Camera,
+  Mesh,
+  MeshLambertMaterial,
+  Raycaster,
+  Vector2,
+} from 'three';
+import type { Unsubscribe } from '../../core/events';
+import type { GeometryCache, GeometryChangeEvent } from '../../core/geometry/GeometryCache';
+import { FLAT_GROUND, type Ground } from '../../core/ground';
+import type { NodeId, SegmentId } from '../../core/network/types';
+import type { SceneLayers } from '../SceneRenderer';
+import { type MeshData, concatMeshData } from './MeshBuilder';
+import type { JunctionGeometry } from '../../core/geometry/types';
+import { type RoadPiece, type SegmentNeighbors, buildJunctionPiece, buildSegmentPiece } from './roadPieces';
+
+/** 分块边长（米），见 docs/modules/render.md。 */
+export const CHUNK_SIZE = 256;
+
+/** 顶点属性 objectId 的编码：路段为路段 id，路口为 -(节点 id + 1)。 */
+export function segmentObjectId(id: SegmentId): number {
+  return id;
+}
+export function junctionObjectId(id: NodeId): number {
+  return -(id + 1);
+}
+
+export type RoadPick = { readonly kind: 'segment'; readonly id: SegmentId } | { readonly kind: 'junction'; readonly id: NodeId };
+
+export function decodeObjectId(objectId: number): RoadPick {
+  return objectId >= 0 ? { kind: 'segment', id: objectId } : { kind: 'junction', id: -objectId - 1 };
+}
+
+export interface RoadRenderStats {
+  readonly chunks: number;
+  readonly triangles: number;
+  /** 最近一次 flush（有工作时）的耗时（毫秒）、重建的片段数和块数。 */
+  readonly lastFlushMs: number;
+  readonly lastPieces: number;
+  readonly lastChunks: number;
+}
+
+type ChunkLayer = 'surface' | 'structure' | 'markings';
+const LAYERS: readonly ChunkLayer[] = ['surface', 'structure', 'markings'];
+
+interface CachedPiece {
+  readonly chunk: string;
+  readonly piece: RoadPiece;
+}
+
+interface Chunk {
+  readonly key: string;
+  readonly objects: Set<number>;
+  readonly meshes: Record<ChunkLayer, Mesh | null>;
+}
+
+/**
+ * 道路网格：按 256 m 分块合并（决策记录"道路网格按空间分块合并"）。
+ * 每块：地面路面网格 + 标线网格；有高架时再加一个投射阴影的结构网格。
+ * 几何变更只标脏，flush（每帧一次）时重建脏对象的片段并重新拼接脏块。
+ */
+export class RoadRenderer {
+  private cache: GeometryCache | null = null;
+  private ground: Ground = FLAT_GROUND;
+  private unsubscribe: Unsubscribe | null = null;
+  private readonly pieces = new Map<number, CachedPiece>();
+  private readonly chunks = new Map<string, Chunk>();
+  private readonly dirtyObjects = new Set<number>();
+  private readonly dirtyChunks = new Set<string>();
+  /** 路段两端的节点，取自路口几何的臂（GeometryCache 不提供路段到节点的查询）。 */
+  private readonly segmentEnds = new Map<SegmentId, { start?: NodeId; end?: NodeId }>();
+  private readonly raycaster = new Raycaster();
+  private stats: RoadRenderStats = { chunks: 0, triangles: 0, lastFlushMs: 0, lastPieces: 0, lastChunks: 0 };
+
+  readonly materials: Record<ChunkLayer, MeshLambertMaterial>;
+
+  constructor(private readonly layers: SceneLayers) {
+    // 地面道路的路面在地面高度上（草地网格下移了 5 cm，见 Ground.ts），再靠 polygonOffset 让路面赢得深度测试；标线再往前拉一档
+    const surface = new MeshLambertMaterial({
+      vertexColors: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -4,
+    });
+    const markings = new MeshLambertMaterial({
+      vertexColors: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -8,
+    });
+    this.materials = { surface, structure: surface, markings };
+  }
+
+  /** 绑定几何缓存并全量构建；之前绑定的缓存先解绑。ground 是这个路网的地面（桥面、桥墩按离地高度画）。 */
+  attach(cache: GeometryCache, ground: Ground): void {
+    this.detach();
+    this.cache = cache;
+    this.ground = ground;
+    this.unsubscribe = cache.events.on('change', (e) => this.onGeometryChange(e));
+    for (const id of cache.segmentIds()) this.dirtyObjects.add(segmentObjectId(id));
+    for (const id of cache.nodeIds()) this.dirtyObjects.add(junctionObjectId(id));
+  }
+
+  /** 解绑并清空全部网格。 */
+  detach(): void {
+    this.unsubscribe?.();
+    this.unsubscribe = null;
+    this.cache = null;
+    for (const chunk of this.chunks.values()) for (const l of LAYERS) this.setChunkMesh(chunk, l, null);
+    this.chunks.clear();
+    this.pieces.clear();
+    this.dirtyObjects.clear();
+    this.dirtyChunks.clear();
+    this.segmentEnds.clear();
+    this.stats = { ...this.stats, chunks: 0, triangles: 0 };
+  }
+
+  getStats(): RoadRenderStats {
+    return this.stats;
+  }
+
+  /** 同一帧内的多次变更合并到这里一次处理。返回是否做了工作。 */
+  flush(): boolean {
+    if (this.dirtyObjects.size === 0 && this.dirtyChunks.size === 0) return false;
+    const t0 = performance.now();
+    this.expandDirty();
+    const pieceCount = this.dirtyObjects.size;
+    for (const oid of this.dirtyObjects) this.rebuildPiece(oid);
+    this.dirtyObjects.clear();
+    const chunkCount = this.dirtyChunks.size;
+    for (const key of this.dirtyChunks) this.rebuildChunk(key);
+    this.dirtyChunks.clear();
+    let triangles = 0;
+    for (const c of this.chunks.values()) {
+      for (const l of LAYERS) triangles += (c.meshes[l]?.geometry.getAttribute('position').count ?? 0) / 3;
+    }
+    this.stats = {
+      chunks: this.chunks.size,
+      triangles,
+      lastFlushMs: performance.now() - t0,
+      lastPieces: pieceCount,
+      lastChunks: chunkCount,
+    };
+    return true;
+  }
+
+  /**
+   * 射线拾取路面（含高架结构，不含标线）。ndc 为归一化设备坐标。
+   * 返回最近命中三角形所属的对象。
+   */
+  pick(ndcX: number, ndcY: number, camera: Camera): RoadPick | null {
+    this.raycaster.setFromCamera(new Vector2(ndcX, ndcY), camera);
+    const targets: Mesh[] = [];
+    for (const c of this.chunks.values()) {
+      if (c.meshes.surface) targets.push(c.meshes.surface);
+      if (c.meshes.structure) targets.push(c.meshes.structure);
+    }
+    const hits = this.raycaster.intersectObjects(targets, false);
+    for (const h of hits) {
+      if (!h.face) continue;
+      const attr = (h.object as Mesh).geometry.getAttribute('objectId');
+      return decodeObjectId(attr.getX(h.face.a));
+    }
+    return null;
+  }
+
+  dispose(): void {
+    this.detach();
+    this.materials.surface.dispose();
+    this.materials.markings.dispose();
+  }
+
+  // ---------- 内部 ----------
+
+  private onGeometryChange(e: GeometryChangeEvent): void {
+    for (const id of e.segments.updated) this.dirtyObjects.add(segmentObjectId(id));
+    for (const id of e.nodes.updated) this.dirtyObjects.add(junctionObjectId(id));
+    // 桥墩画在所属路段、路口的片段里：桥下的路变了、桥墩挪了的高架也要重建
+    for (const id of e.piers.segments) this.dirtyObjects.add(segmentObjectId(id));
+    for (const id of e.piers.nodes) this.dirtyObjects.add(junctionObjectId(id));
+    for (const id of e.segments.removed) {
+      this.segmentEnds.delete(id);
+      this.removePiece(segmentObjectId(id));
+    }
+    for (const id of e.nodes.removed) this.removePiece(junctionObjectId(id));
+  }
+
+  /**
+   * 分幅点上路段的网格还取决于同一节点上的其他路段（收口端面），
+   * 2 条臂的路口上取决于它是不是按弯道画（端面画不画；一条臂换了横断面时另一条的退让可能不变）：
+   * 这类节点或它的任一路段变了，节点上的所有路段都重建。
+   */
+  private expandDirty(): void {
+    const cache = this.cache;
+    if (!cache) return;
+    const special: JunctionGeometry[] = [];
+    const addSpecial = (nid: NodeId | undefined) => {
+      if (nid === undefined) return;
+      const j = cache.getJunction(nid);
+      if (j && linksNeighbors(j)) special.push(j);
+    };
+    for (const oid of this.dirtyObjects) {
+      const ref = decodeObjectId(oid);
+      if (ref.kind !== 'junction') continue;
+      const j = cache.getJunction(ref.id);
+      if (!j) continue;
+      for (const arm of j.arms) {
+        const ends = this.segmentEnds.get(arm.segmentId) ?? {};
+        ends[arm.end] = ref.id;
+        this.segmentEnds.set(arm.segmentId, ends);
+      }
+      if (linksNeighbors(j)) special.push(j);
+    }
+    for (const oid of this.dirtyObjects) {
+      const ref = decodeObjectId(oid);
+      if (ref.kind !== 'segment') continue;
+      const ends = this.segmentEnds.get(ref.id);
+      addSpecial(ends?.start);
+      addSpecial(ends?.end);
+    }
+    for (const j of special) for (const arm of j.arms) this.dirtyObjects.add(segmentObjectId(arm.segmentId));
+  }
+
+  /** 路段一端的路口几何；记录过期（节点已不再关联这条路段的这一端）时为 undefined。 */
+  private junctionAtEnd(sid: SegmentId, end: 'start' | 'end'): JunctionGeometry | undefined {
+    const nid = this.segmentEnds.get(sid)?.[end];
+    if (nid === undefined) return undefined;
+    const j = this.cache?.getJunction(nid);
+    return j && j.arms.some((a) => a.segmentId === sid && a.end === end) ? j : undefined;
+  }
+
+  private removePiece(oid: number): void {
+    this.dirtyObjects.delete(oid);
+    const old = this.pieces.get(oid);
+    if (!old) return;
+    this.pieces.delete(oid);
+    this.chunks.get(old.chunk)?.objects.delete(oid);
+    this.dirtyChunks.add(old.chunk);
+  }
+
+  private rebuildPiece(oid: number): void {
+    const cache = this.cache;
+    if (!cache) return;
+    const ref = decodeObjectId(oid);
+    let piece: RoadPiece;
+    let key: string;
+    if (ref.kind === 'segment') {
+      const g = cache.getSegment(ref.id);
+      if (!g) return this.removePiece(oid);
+      const neighbors: SegmentNeighbors = {
+        start: this.junctionAtEnd(ref.id, 'start'),
+        end: this.junctionAtEnd(ref.id, 'end'),
+        segment: (id) => cache.getSegment(id),
+      };
+      piece = buildSegmentPiece(g, this.ground, neighbors, cache.getSegmentPiers(ref.id)?.piers ?? []);
+      // 路段归属于中点（按弧长）所在的块
+      const pts = g.centerline.points;
+      const lens = g.centerline.lengths;
+      const half = (lens[lens.length - 1] ?? 0) / 2;
+      let i = 0;
+      while (i + 1 < pts.length && lens[i + 1]! < half) i++;
+      const p = pts[i]!;
+      const q = pts[Math.min(i + 1, pts.length - 1)]!;
+      key = chunkKey((p.x + q.x) / 2, (p.y + q.y) / 2);
+    } else {
+      const g = cache.getJunction(ref.id);
+      if (!g) return this.removePiece(oid);
+      piece = buildJunctionPiece(g, this.ground, cache.getJunctionPiers(ref.id)?.piers ?? []);
+      key = chunkKey(g.position.x, g.position.y);
+    }
+    const old = this.pieces.get(oid);
+    if (old && old.chunk !== key) {
+      this.chunks.get(old.chunk)?.objects.delete(oid);
+      this.dirtyChunks.add(old.chunk);
+    }
+    this.pieces.set(oid, { chunk: key, piece });
+    let chunk = this.chunks.get(key);
+    if (!chunk) {
+      chunk = { key, objects: new Set(), meshes: { surface: null, structure: null, markings: null } };
+      this.chunks.set(key, chunk);
+    }
+    chunk.objects.add(oid);
+    this.dirtyChunks.add(key);
+  }
+
+  private rebuildChunk(key: string): void {
+    const chunk = this.chunks.get(key);
+    if (!chunk) return;
+    if (chunk.objects.size === 0) {
+      for (const l of LAYERS) this.setChunkMesh(chunk, l, null);
+      this.chunks.delete(key);
+      return;
+    }
+    // 按 id 排序拼接：同样的路网总是得到同样的顶点顺序
+    const ids = [...chunk.objects].sort((a, b) => a - b);
+    for (const l of LAYERS) {
+      const parts: MeshData[] = [];
+      const partIds: number[] = [];
+      for (const oid of ids) {
+        const d = this.pieces.get(oid)!.piece[l];
+        if (d.count === 0) continue;
+        parts.push(d);
+        partIds.push(oid);
+      }
+      if (parts.length === 0) {
+        this.setChunkMesh(chunk, l, null);
+        continue;
+      }
+      const m = concatMeshData(parts, partIds);
+      const geom = new BufferGeometry();
+      geom.setAttribute('position', new BufferAttribute(m.position, 3));
+      geom.setAttribute('normal', new BufferAttribute(m.normal, 3));
+      geom.setAttribute('color', new BufferAttribute(m.color, 3));
+      geom.setAttribute('objectId', new BufferAttribute(m.objectId, 1));
+      geom.computeBoundingSphere();
+      geom.computeBoundingBox();
+      this.setChunkMesh(chunk, l, geom);
+    }
+  }
+
+  /** 替换块的某层网格，释放旧 geometry；geom 为 null 时移除。 */
+  private setChunkMesh(chunk: Chunk, layer: ChunkLayer, geom: BufferGeometry | null): void {
+    const mesh = chunk.meshes[layer];
+    if (!geom) {
+      if (mesh) {
+        mesh.removeFromParent();
+        mesh.geometry.dispose();
+        chunk.meshes[layer] = null;
+      }
+      return;
+    }
+    if (mesh) {
+      mesh.geometry.dispose();
+      mesh.geometry = geom;
+      return;
+    }
+    const m = new Mesh(geom, this.materials[layer]);
+    m.name = `roads-${layer}-${chunk.key}`;
+    m.matrixAutoUpdate = false;
+    m.receiveShadow = true;
+    // 只有高架结构投射阴影：地面路面投影到地面上看不见，还会让阴影通道的绘制调用翻倍
+    m.castShadow = layer === 'structure';
+    (layer === 'markings' ? this.layers.markings : this.layers.segments).add(m);
+    chunk.meshes[layer] = m;
+  }
+}
+
+/** 路段网格取决于同一节点上其他对象的节点类型。 */
+function linksNeighbors(j: JunctionGeometry): boolean {
+  return j.kind === 'dual-split' || (j.kind === 'junction' && j.arms.length === 2);
+}
+
+function chunkKey(x: number, y: number): string {
+  return `${Math.floor(x / CHUNK_SIZE)},${Math.floor(y / CHUNK_SIZE)}`;
+}

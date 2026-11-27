@@ -1,0 +1,75 @@
+import type { Changeset } from '../core/commands/Changeset';
+import { UndoStack } from '../core/commands/UndoStack';
+import type { Unsubscribe } from '../core/events';
+import { GeometryCache } from '../core/geometry/GeometryCache';
+import type { RoadNetwork } from '../core/network/RoadNetwork';
+import { useUiStore } from '../ui/store';
+import { markLoad } from './loadMarks';
+
+const DEGRADED_HINT = '有路口形状不理想，建议调整附近的道路';
+
+export interface WorldHooks {
+  /** 换上新路网、建好几何缓存后，订阅变更事件前调用。 */
+  replaced(network: RoadNetwork, geometry: GeometryCache): void;
+  /** 路网有修改。 */
+  changed(): void;
+  /** 有路口形状不理想时提示玩家。 */
+  warn(text: string): void;
+}
+
+/** 当前的世界：路网（权威数据）、几何缓存、撤销栈。 */
+export class World {
+  network!: RoadNetwork;
+  geometry!: GeometryCache;
+  undoStack!: UndoStack;
+  /** 换地图和每次路网修改时加 1；工具和标志按它判断要不要重算。 */
+  revision = 0;
+  private disposers: Unsubscribe[] = [];
+
+  constructor(private readonly hooks: WorldHooks) {}
+
+  /** 换上一个新路网：几何缓存、撤销栈全部重建。 */
+  replace(network: RoadNetwork): void {
+    this.dispose();
+    this.network = network;
+    this.geometry = new GeometryCache(network);
+    markLoad('几何');
+    this.undoStack = new UndoStack(network);
+    this.revision++;
+    this.hooks.replaced(network, this.geometry);
+    this.disposers = [
+      network.events.on('change', () => {
+        this.revision++;
+        this.hooks.changed();
+      }),
+      this.geometry.events.on('change', (e) => {
+        if (e.nodes.updated.some((id) => this.geometry.getJunction(id)?.degraded)) this.hooks.warn(DEGRADED_HINT);
+      }),
+      this.undoStack.events.on('change', (s) => useUiStore.setState({ history: s })),
+    ];
+    useUiStore.setState({ history: this.undoStack.state() });
+  }
+
+  /** 新路网的道路网格建好后调用：已有不理想的路口时提示一次。 */
+  warnDegraded(): void {
+    if (this.geometry.nodeIds().some((id) => this.geometry.getJunction(id)?.degraded)) this.hooks.warn(DEGRADED_HINT);
+  }
+
+  execute(label: string, changeset: Changeset): void {
+    this.undoStack.execute(label, changeset);
+  }
+
+  undo(): void {
+    this.undoStack.undo();
+  }
+
+  redo(): void {
+    this.undoStack.redo();
+  }
+
+  dispose(): void {
+    for (const d of this.disposers) d();
+    this.disposers = [];
+    this.geometry?.dispose();
+  }
+}

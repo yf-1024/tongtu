@@ -1,0 +1,162 @@
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  schedule:
+    # 每晚 02:00（北京时间）：过去约 24 小时（实查 25 小时）main 有新提交才跑日常档 + 验收档
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+
+# PR 上新提交取消旧运行
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # changes、typecheck-docs、test-full、test-related、check 五个作业：只在 PR 上运行，跑受改动影响的测试。
+  # 合并进 main 后不再跑：跨 PR 的组合问题由每晚的 check:full 和后续 PR 的测试发现
+  changes:
+    name: changes
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.plan.outputs.docs_only }}
+      test_scope: ${{ steps.plan.outputs.test_scope }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: plan
+        run: node scripts/ci-changes.mjs "${{ github.event.pull_request.base.sha }}"
+
+  static:
+    name: typecheck-docs
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: 类型检查
+        if: needs.changes.outputs.docs_only != 'true'
+        run: npm run typecheck
+      - name: 重复代码检查
+        if: needs.changes.outputs.docs_only != 'true'
+        run: npm run duplication
+      - run: npm run check:docs
+
+  # 完整日常档：PR 改了配置文件、src/ 下的数据文件
+  test-full:
+    name: test (${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.test_scope == 'full'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --shard=${{ matrix.shard }}/3
+
+  # 只跑受本次 src/ 改动影响的日常档测试；没有受影响的测试时算通过
+  # 改的是被很多文件引用的核心模块时，受影响的测试可达全部测试的大半，一路要跑 7 分钟以上，所以也分 3 路
+  test-related:
+    name: test (related ${{ matrix.shard }}/3)
+    needs: changes
+    if: needs.changes.outputs.test_scope == 'related'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: 受影响的测试
+        run: |
+          mapfile -t files < <(git -c core.quotepath=false diff --name-only --diff-filter=d "${{ github.event.pull_request.base.sha }}" HEAD -- 'src/*.ts' 'src/*.tsx')
+          echo "改动的 src 文件："; printf '%s\n' "${files[@]}"
+          [ "${#files[@]}" -gt 0 ] || { echo "没有改动的 src 文件，跳过"; exit 0; }
+          npx vitest related --run --passWithNoTests --shard=${{ matrix.shard }}/3 "${files[@]}"
+
+  # 汇总作业：分支保护只认它。被跳过的作业不算通过：只有测试范围对应的那一路必须成功，另一路必须被跳过
+  check:
+    name: check
+    needs: [changes, static, test-full, test-related]
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          scope="${{ needs.changes.outputs.test_scope }}"
+          echo "changes=${{ needs.changes.result }} static=${{ needs.static.result }} full=${{ needs.test-full.result }} related=${{ needs.test-related.result }} scope=$scope"
+          [ "${{ needs.changes.result }}" = success ] || exit 1
+          [ "${{ needs.static.result }}" = success ] || exit 1
+          full="${{ needs.test-full.result }}"; related="${{ needs.test-related.result }}"
+          case "$scope" in
+            full) [ "$full" = success ] && [ "$related" = skipped ] ;;
+            related) [ "$related" = success ] && [ "$full" = skipped ] ;;
+            none) [ "$full" = skipped ] && [ "$related" = skipped ] ;;
+            *) false ;;
+          esac
+
+  # 每晚定时或手动触发：日常档 + 验收档 + 文档检查，不跑性能测试（共享机器计时不稳定）。
+  # 定时触发时，过去 24 小时 main 没有新提交则整个 check:full 跳过（实际查 25 小时：定时触发常延迟几分钟，窗口恰好 24 小时会漏掉上次触发后不久的提交）；手动触发一律运行
+  nightly-gate:
+    name: nightly-gate
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: gate
+        run: |
+          if [ "${{ github.event_name }}" = workflow_dispatch ] || [ -n "$(git log --since=25.hours --oneline origin/main | head -1)" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "过去 25 小时 main 没有新提交，跳过"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  check-full:
+    name: check:full
+    needs: nightly-gate
+    if: needs.nightly-gate.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      # 验收档有把全部场景同时留在内存里的测试，runner 默认堆上限约 2 GB 会内存不足退出
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run test:full
+      - run: npm run check:docs

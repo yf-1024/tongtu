@@ -1,0 +1,110 @@
+/**
+ * 测量：给定路网、种子、模拟时长、出行率，每次模拟输出一行 JSON 车流统计，或每个路口每条臂、每条连接一行几何量。
+ * worker 读车流统计和几何量用它，不另写临时测试文件。测量逻辑在 src/sim/measure.ts；本脚本只解析参数、
+ * 用 Vite 打包各份代码（scripts/bundle-src.mjs）、在新 Node 子进程里运行、打印。
+ *
+ * 用法（在仓库根目录运行；<目录> 是一份代码的仓库根目录，默认当前目录）：
+ *   node scripts/measure.mjs [目录...] [选项]
+ *     --scene a,b        测试场景（scenarios.ts，含示例城市 demo）、stress-grid、stress-traffic
+ *     --roads "x0,y0,x1,y1,横断面;..."   依次修出的路网（与 junctionFrom 相同），场景名记作 roads
+ *     --save 文件        存档文件（RoadNetwork.toJSON，即游戏本地存储的 tongtu.save），场景名记作 save
+ *     --seeds 1,2,3      随机种子（默认 1；demo 默认 1,2,3）
+ *     --demand 60,300    每分钟出行次数（默认 60,300；stress-traffic 默认先 3000 升到 1 万辆再降到 1000，输出记作 "3000→1000"）
+ *     --minutes 10       模拟时长（默认 10 分钟）
+ *     --signals on       on / off / both（默认 on：按道路等级自动装的信号灯生效）
+ *     --pedestrians off  不考虑行人（同 URL 参数 ?pedestrians=off），默认 on
+ *     --walk 2           步行倍数（步行出行率 = 倍数 × 出行率，同 URL 参数 &walk=），默认 0；大于 0 时多输出 walk* 几项
+ *     --bikes off        不考虑自行车（同 URL 参数 ?bikes=off，车道图不编进自行车边），默认 on
+ *     --bike 2           自行车倍数（自行车出行率 = 倍数 × 出行率，同 URL 参数 &bike=），默认 0；大于 0 时多输出 bike* 几项
+ *     --junction priority   无信号路口规则 firstCome / priority
+ *     --config k=v,...   覆盖 SimConfig 的数值、布尔、字符串字段，如 turnPenaltyShortLane=10
+ *     --what sim         sim / arms / connections / plans（每个信号路口的配时：周期、主干路绿信比、行人红灯），可用逗号组合（默认 sim）
+ *     --nodes 3,7        几何输出只看这些节点
+ *     --every 60         每隔这么多模拟秒多输出一行
+ *     --sum              对种子求和另输出一行（seed 为 "1+2+3"；平均车速、结束时的车辆数等取平均）
+ *     --fields a,b       只输出这些字段（场景、种子、出行率、节点、臂、连接等标识字段总是输出）
+ *                        uturnSites 只在这里点名时统计：按位置（开口、掉头段、路口内 @ 节点坐标）数驶入掉头连接的次数
+ *                        lateralJumps 只在这里点名时统计：画面上一步横移超过 1 m 的车辆·步数（变道显示位置一步跳过去）
+ *                        lateralFast 只在这里点名时统计：一步横移超过 0.5 m 的车辆·步数（横着快滑，正常最快约 0.3 m）
+ *                        crosswalkParked 只在这里点名时统计：机动车车身压在横道带上停着的辆次，按等待点、待行区、出口和本进口的左转、右转、直行分类；
+ *                          crosswalkParkedGreen 是同样分类下这条横道行人绿灯时停在上面的车·秒
+ *                        turns 只在这里点名时统计：按信号 / 无信号和左转、直行、右转分开的驶入车次、停止线前约 20 m 内的停车车·秒、等行人车·秒
+ *                        standing 只在这里点名时统计：机动车车速低于 waitSpeed 的车·秒（standingSeconds）、连续静止超过 60 s 的次数、最长连续静止秒数；pedWait* 是停止线前等行人（J_WAIT_PED）的车·秒、连续超过 60 s 的次数、最长连续秒数
+ *                        redPeople 只在这里点名时统计：信号横道行人灯红灯时还在横道上走的人·秒（redPeopleSeconds），以及行人灯由非红变红那一步横道上的人次（redOnCrosswalk）
+ *                        bikeStalls 只在这里点名时统计：自行车在停止线前、路口里连续静止超过 90 s 的次数（按位置、转向、列、路口状态分类），
+ *                          自行车在已登记连接边上按转向和状态累计的静止车·秒（不含排队、等灯、已承诺），自行车急刹（减速度超过 4 m/s²）车·步
+ *                        bikeZone 只在这里点名时统计：二次左转待行区（zoneBlocked 停止线前等着进待行区的次数、twoStageDelay 二次左转平均延误秒、zoneMaxStopped 一列待行区同时停的最多车数、zoneMaxStoppedAtNode 一个路口里同时停的最多车数）
+ *                        cycles 只在这里点名时统计：每个信号路口（节点 id）模拟里的实际平均周期（秒）
+ *                        controlDelay 只在这里点名时统计：按信号 / 无信号和进口道路等级分开的进口平均延误（秒）、驶入车次，
+ *                          以及无信号路口支路进口累计延误最大的 8 个节点（车·秒）
+ *     --no-checks        不检查不变量、路口里车身相交、停止线附近急刹（大场景省时间）
+ * 输出：每行一个 JSON 对象。给了两份以上代码时，同一序号的行挨着输出，各带 code 字段（目录名）。
+ */
+
+import { existsSync, readFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
+import { runEach, srcPath } from './bundle-src.mjs';
+
+const FLAGS = new Set(['sum', 'no-checks']);
+const raw = {};
+const roots = [];
+const args = process.argv.slice(2);
+for (let i = 0; i < args.length; i++) {
+  const a = args[i];
+  if (!a.startsWith('--')) {
+    // 不以 -- 开头的是代码目录；参数写错（-scene、--sum true）时在这里报出来，不要等到找不到 vite
+    if (!existsSync(join(resolve(a), 'src/sim'))) {
+      console.error(`"${a}" 不是通途代码目录（没有 src/sim），参数要以 -- 开头，开关参数（--sum、--no-checks）后面不带值`);
+      process.exit(2);
+    }
+    roots.push(resolve(a));
+  }
+  else if (FLAGS.has(a.slice(2))) raw[a.slice(2)] = true;
+  else if (i + 1 >= args.length || args[i + 1].startsWith('--')) {
+    console.error(`${a} 缺少值`);
+    process.exit(2);
+  } else raw[a.slice(2)] = args[++i];
+}
+if (roots.length === 0) roots.push(process.cwd());
+if (typeof raw.save === 'string') {
+  try {
+    raw.save = readFileSync(resolve(raw.save), 'utf8');
+  } catch (e) {
+    console.error(`--save 读不了文件：${e.message}`);
+    process.exit(2);
+  }
+}
+
+function entrySource(root) {
+  return `
+import { measure, normalizeOptions } from ${srcPath(root, 'sim/measure')};
+let opt;
+try {
+  opt = normalizeOptions(JSON.parse(process.argv[2]));
+} catch (e) {
+  process.stderr.write(e.message + '\\n');
+  process.exit(2);
+}
+measure(opt, (row) => process.stdout.write(JSON.stringify(row) + '\\n'));
+`;
+}
+
+let outputs;
+try {
+  outputs = await runEach(roots, entrySource, JSON.stringify(raw), 'measure');
+} catch (e) {
+  console.error(e.message);
+  process.exit(2);
+}
+const lines = outputs.map((o) => o.split('\n').filter((l) => l !== ''));
+if (roots.length === 1) {
+  for (const l of lines[0]) console.log(l);
+} else {
+  const names = roots.map((r) => basename(r));
+  const n = Math.max(...lines.map((x) => x.length));
+  for (let i = 0; i < n; i++) {
+    lines.forEach((x, k) => {
+      if (x[i] !== undefined) console.log(JSON.stringify({ code: names[k], ...JSON.parse(x[i]) }));
+    });
+  }
+}

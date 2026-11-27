@@ -1,0 +1,121 @@
+import type { LabelLine } from '../tools/EditorContext';
+import type { ScreenRect } from './labelPlacement';
+
+/** 标签离窗口边缘、底部界面的最小距离（像素）。 */
+const EDGE_MARGIN = 4;
+/** 底部的界面：子面板（修路面板等）、操作栏（含菜单）和状态栏（与 ViewReveal 相同）。 */
+const BLOCKER_SELECTOR = '.tongtu-dock .tongtu-panel, .tongtu-statusbar';
+/** 右侧的界面：交通面板（与 ViewReveal 相同）。 */
+const SIDE_SELECTOR = '.tongtu-side .tongtu-panel';
+
+/** 不宽于这个宽度（与 ui.css 的 max-width: 640px 一致）（像素）时，长报错在标签里只留第一句，免得盖住正在画的路。 */
+export const NARROW_WIDTH = 640;
+
+/** 报错的第一句（含句号）；只有一句时原样返回。 */
+export function firstSentence(text: string): string {
+  const i = text.indexOf('。');
+  return i < 0 || i === text.length - 1 ? text : text.slice(0, i + 1);
+}
+
+/**
+ * 光标旁的浮动标签。跟着指针每次移动都要更新，所以直接操作 DOM，不经过 React
+ * （否则每次移动都会触发一次 React 渲染）。
+ */
+export class FloatingLabel {
+  private readonly el: HTMLDivElement;
+  private lastKey = '';
+  private rect: ScreenRect | null = null;
+  private detail: string | null = null;
+
+  /** 不能放进 React 的根容器：React 首次渲染会清空容器里已有的节点。onDetail：窄窗口里被截短的报错全文（没有时 null）。 */
+  constructor(
+    container: HTMLElement = document.body,
+    private readonly onDetail?: (text: string | null) => void,
+  ) {
+    this.el = document.createElement('div');
+    this.el.className = 'tongtu-float-label';
+    this.el.style.display = 'none';
+    container.appendChild(this.el);
+  }
+
+  show(x: number, y: number, lines: readonly LabelLine[]): void {
+    if (lines.length === 0) return this.hide();
+    if (window.innerWidth <= NARROW_WIDTH) {
+      const full = lines.filter((l) => l.tone === 'error' && firstSentence(l.text) !== l.text).map((l) => l.text);
+      this.setDetail(full.length ? full.join(' ') : null);
+      lines = lines.map((l) => (l.tone === 'error' ? { ...l, text: firstSentence(l.text) } : l));
+    } else this.setDetail(null);
+    this.el.style.display = 'block';
+    const key = lines.map((l) => `${l.tone ?? ''}|${l.text}`).join('\n');
+    if (key !== this.lastKey) {
+      this.lastKey = key;
+      this.el.replaceChildren(
+        ...lines.map((l) => {
+          const d = document.createElement('div');
+          d.textContent = l.text;
+          if (l.tone) d.className = `tone-${l.tone}`;
+          return d;
+        }),
+      );
+    }
+    // 靠近窗口右 / 下边缘时翻到光标另一侧，免得被裁掉；再夹在窗口里。
+    // 宽度由 CSS 限制（长报错自动换行）。底部的面板、操作栏和状态栏也算下边缘、右侧的交通面板也算右边缘：标签不压住它们（M5-P9）
+    const w = this.el.offsetWidth;
+    const h = this.el.offsetHeight;
+    const right = this.rightLimit(x, y - 18 - h, y + 18 + h);
+    let left = x + 18 + w > right ? x - 18 - w : x + 18;
+    left = Math.max(EDGE_MARGIN, Math.min(left, right - w));
+    const bottom = this.bottomLimit(left, left + w);
+    let top = y + 18 + h > bottom ? y - 18 - h : y + 18;
+    top = Math.max(EDGE_MARGIN, Math.min(top, bottom - h));
+    this.el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    this.rect = {
+      left: Math.min(x, left),
+      top: Math.min(y, top),
+      right: Math.max(x, left + w),
+      bottom: Math.max(y, top + h),
+    };
+  }
+
+  /** 光标在 x、标签可能占据纵向范围 [y0, y1] 时能往右放到哪里：窗口右边，或这个范围里光标右边的右侧面板的左沿。 */
+  private rightLimit(x: number, y0: number, y1: number): number {
+    let right = window.innerWidth - EDGE_MARGIN;
+    for (const e of document.querySelectorAll(SIDE_SELECTOR)) {
+      const r = e.getBoundingClientRect();
+      if (r.width > 0 && r.left > x && r.bottom > y0 && r.top < y1) right = Math.min(right, r.left - EDGE_MARGIN);
+    }
+    return right;
+  }
+
+  /** 横向范围 [x0, x1] 里标签能往下放到哪里：窗口底边，或与这个范围重叠的底部界面的上沿。 */
+  private bottomLimit(x0: number, x1: number): number {
+    let bottom = window.innerHeight - EDGE_MARGIN;
+    for (const e of document.querySelectorAll(BLOCKER_SELECTOR)) {
+      const r = e.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0 || r.right < x0 || r.left > x1) continue;
+      bottom = Math.min(bottom, r.top - EDGE_MARGIN);
+    }
+    return bottom;
+  }
+
+  private setDetail(text: string | null): void {
+    if (text === this.detail) return;
+    this.detail = text;
+    this.onDetail?.(text);
+  }
+
+  hide(): void {
+    this.setDetail(null);
+    this.el.style.display = 'none';
+    this.rect = null;
+  }
+
+  /** 光标和标签合起来占据的屏幕范围（页面 CSS 像素）；隐藏时为 null。 */
+  get area(): ScreenRect | null {
+    return this.rect;
+  }
+
+  dispose(): void {
+    this.el.remove();
+  }
+}

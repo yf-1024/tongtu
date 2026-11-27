@@ -1,0 +1,41 @@
+// 路网规则常数（docs/modules/network.md、M1.md A6）。
+
+/** 路段最小长度（米）。 */
+export const MIN_SEGMENT_LENGTH = 8;
+/** 交点 / 端点离已有节点不超过此距离时直接复用该节点。 */
+export const NODE_REUSE_DISTANCE = 3;
+/** 交点处高差小于此值视为平面交叉，生成路口。 */
+export const AT_GRADE_MAX_DZ = 1;
+/** 立体交叉的最小净空（高差）。 */
+export const MIN_CLEARANCE = 5;
+/** 坡度超过此值给警告。 */
+export const GRADE_WARN = 0.06;
+/** 坡度超过此值报错。 */
+export const GRADE_MAX = 0.12;
+/** 同一节点上两条路段的最小夹角。 */
+export const MIN_ANGLE = (15 * Math.PI) / 180;
+/** 新路与已有道路在路口处的交角小于此值时给警告（斜交路口视距差、转弯冲突多）。 */
+export const JUNCTION_ANGLE_WARN = (70 * Math.PI) / 180;
+/** 弯道最小半径 = 半路宽 + 此值（否则内侧路面会翻折）。 */
+export const MIN_RADIUS_MARGIN = 2;
+/** 节点离地高度的下限（还没有隧道）：节点不能低于该处地面。 */
+export const MIN_HEIGHT_ABOVE_GROUND = 0;
+/**
+ * 离地高度下限检查的浮点余量（米）：贴着起伏地面修的路，在路段中间切出的节点高程是沿路段插值算出来的，
+ * 与同一点的地面高度可能差 1e-12 m 量级。
+ */
+export const GROUND_TOLERANCE = 1e-6;
+/** 路段单独设定的限速范围（km/h）。 */
+export const SPEED_LIMIT_MIN_KMH = 10;
+export const SPEED_LIMIT_MAX_KMH = 120;
+/** 进口道实线长度的上限（米）；下限是 0。 */
+export const APPROACH_SOLID_MAX = 100;
+/**
+ * 两条路红线贴合（双幅快速路两幅贴合、平行路间距 0）时允许的路面重叠（米）：重叠检查的路面带各外扩了余量，
+ * 贴合的两条路重叠深度正好是两倍余量，再留这么多给偏移曲线的误差（≤ 0.02 m）和采样折线的弦高。
+ */
+export const GUARDRAIL_TOUCH_TOLERANCE = 0.05;
+/** 外侧不是护栏的两条路按红线贴合豁免重叠时，两小段方向的最大夹角（弧度）：斜着碰到的不算贴合。 */
+export const PARALLEL_TOUCH_ANGLE = (10 * Math.PI) / 180;
+/** 快速路禁止平交的提示（CJJ 193-2012 第 9.3.1 条、GB 55011-2021 第 4.0.3 条）。 */
+export const EXPRESSWAY_AT_GRADE_MESSAGE = '快速路和高速公路不能与其他道路平面相交，请修高架或下穿；接入用匝道工具';

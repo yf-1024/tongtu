@@ -1,0 +1,958 @@
+import { MAP_HALF_SIZE, insideMap } from '../mapBounds';
+import { nodeHeightAboveGround } from '../ground';
+import type { Vec2 } from '../math/types';
+import { bezierDerivative } from '../math/bezier';
+import type { Bounds, SampledCurve } from '../math/curve';
+import { chunkBoxes, forEachNearSegmentPair, segmentIntersection } from '../math/polyline';
+import { clipConvex, distanceToSegment, polygonsOverlap } from '../math/polygon';
+import { distance, nearlyParallel, signedAngle, sub } from '../math/vec';
+import type { Changeset } from '../commands/Changeset';
+import { endCapFor } from '../geometry/junctionEndCap';
+import { type JunctionLayout, computeJunctionLayout } from '../geometry/junctionLayout';
+import { junctionOutlineShapes } from '../geometry/junctionOutline';
+import { junctionShapeProblem } from '../geometry/junctionProblems';
+import { nodeType, sameNodeType } from '../geometry/nodeType';
+import { planPierWorld } from '../geometry/GeometryCache';
+import { newMissingPiers } from '../geometry/piers';
+import { FREE_END, profileElevation } from '../geometry/segment';
+import { curvesOffsetAt, hasVerticalCurve, segmentVerticalCurves, verticalCurveWarnings } from './verticalCurve';
+import { urbanGradeWarnings } from './alignment';
+import type { JunctionKind } from '../geometry/types';
+import { isMotorUse, isSingleCarriageway, laneInfos, totalWidth } from './crossSections';
+import { urbanLineWarnings } from './alignment';
+import { approachFixes } from './approachRules';
+import { plannedLayout } from './planLayouts';
+import type { RoadNetwork } from './RoadNetwork';
+import {
+  EXPRESSWAY_AT_GRADE_MESSAGE,
+  GRADE_MAX,
+  GRADE_WARN,
+  GROUND_TOLERANCE,
+  GUARDRAIL_TOUCH_TOLERANCE,
+  PARALLEL_TOUCH_ANGLE,
+  JUNCTION_ANGLE_WARN,
+  MIN_ANGLE,
+  MIN_CLEARANCE,
+  MIN_HEIGHT_ABOVE_GROUND,
+  MIN_SEGMENT_LENGTH,
+  AT_GRADE_MAX_DZ,
+} from './rules';
+import { isShiftedTransition } from './rampRules';
+import { type SegmentProfile, auxOnLeft, segmentProfile, sideExtentsAt } from './segmentProfile';
+import type { CrossSection, CrossSectionElement, NodeId, RoadSegment, SegmentId } from './types';
+import { speedOf } from './segmentSpeed';
+import { type NetworkView, OverlayView, type ReadonlyRoadSegment } from './view';
+
+// 规划基座：规划函数读取的"路网 + 若干尚未应用的变更集"，以及规划结果的校验（长度、坡度、夹角、
+// 快速路禁止平交、路口形状、路面重叠）。修双幅路时第二幅在"路网 + 第一幅的变更集"上规划，
+// 匝道操作也在这里校验自己的变更集。
+
+/** 规划时读取的路网状态。RoadNetwork 用 networkBase 包装，再叠加变更集用 extendBase。 */
+export interface PlanBase extends NetworkView {
+  /** 路面（含路宽）包围盒与 b 有交集的候选路段，升序；包括叠加的变更集里新增、修改过的路段。 */
+  querySegments(b: Bounds): SegmentId[];
+  /** 下一个新节点、路段 id：接着路网计数器和叠加的变更集里用过的 id 往后分配。 */
+  peekNextNodeId(): NodeId;
+  peekNextSegmentId(): SegmentId;
+  /** 节点在这个基座上的路口布局（按需计算并缓存）。 */
+  layout(nid: NodeId): JunctionLayout | null;
+}
+
+/**
+ * 路网级的路口布局缓存：绘制工具在鼠标移动时会对同一个路网反复规划和计算吸附，
+ * 附近已有路口的布局每次都一样。路网有任何变化就整个清空（简单、不会过期）。
+ */
+const layoutCaches = new WeakMap<RoadNetwork, Map<NodeId, JunctionLayout | null>>();
+
+export function cachedLayout(net: RoadNetwork, nid: NodeId): JunctionLayout | null {
+  let cache = layoutCaches.get(net);
+  if (!cache) {
+    const c = new Map<NodeId, JunctionLayout | null>();
+    net.events.on('change', () => c.clear());
+    layoutCaches.set(net, c);
+    cache = c;
+  }
+  let l = cache.get(nid);
+  if (l === undefined) {
+    l = computeJunctionLayout(net, nid);
+    cache.set(nid, l);
+  }
+  return l;
+}
+
+class NetworkBase implements PlanBase {
+  constructor(private readonly net: RoadNetwork) {}
+  getNode(id: NodeId) {
+    return this.net.getNode(id);
+  }
+  getSegment(id: SegmentId) {
+    return this.net.getSegment(id);
+  }
+  getCrossSection(id: string) {
+    return this.net.getCrossSection(id);
+  }
+  getCurve(id: SegmentId) {
+    return this.net.getCurve(id);
+  }
+  get ground() {
+    return this.net.ground;
+  }
+  querySegments(b: Bounds): SegmentId[] {
+    return this.net.querySegments(b);
+  }
+  peekNextNodeId(): NodeId {
+    return this.net.peekNextNodeId();
+  }
+  peekNextSegmentId(): SegmentId {
+    return this.net.peekNextSegmentId();
+  }
+  layout(nid: NodeId): JunctionLayout | null {
+    return cachedLayout(this.net, nid);
+  }
+}
+
+const networkBases = new WeakMap<RoadNetwork, NetworkBase>();
+
+/** 路网本身作为规划基座（同一个路网总是返回同一个对象）。 */
+export function networkBase(net: RoadNetwork): PlanBase {
+  let b = networkBases.get(net);
+  if (!b) {
+    b = new NetworkBase(net);
+    networkBases.set(net, b);
+  }
+  return b;
+}
+
+/** 空间索引里路段包围盒的外扩量：右侧按附加车道满宽算，与左侧取大。 */
+function indexPad(view: NetworkView, seg: ReadonlyRoadSegment): number {
+  let aux = 0;
+  for (const a of seg.auxLanes ?? []) aux += a.width;
+  return totalWidth(view.getCrossSection(seg.crossSectionId)!) / 2 + aux + 1;
+}
+
+class PendingBase implements PlanBase {
+  private readonly view: OverlayView;
+  private readonly removed = new Set<SegmentId>();
+  /** 包围盒与基座索引里的不同：新增、修改过的路段，以及端点节点移动过的路段。 */
+  private readonly dirty: SegmentId[];
+  /** 布局可能与基座不同的节点：变更集涉及的节点和它们的相邻节点（退让上限取决于相邻节点的类型）。 */
+  private readonly affected = new Set<NodeId>();
+  private readonly layouts = new Map<NodeId, JunctionLayout | null>();
+  private readonly nextNode: NodeId;
+  private readonly nextSeg: SegmentId;
+
+  constructor(
+    private readonly base: PlanBase,
+    cs: Changeset,
+  ) {
+    this.view = new OverlayView(base, cs);
+    for (const s of cs.segments.removed) this.removed.add(s.id);
+    const dirty = new Set<SegmentId>();
+    for (const s of cs.segments.added) dirty.add(s.id);
+    for (const m of cs.segments.modified) dirty.add(m.after.id);
+    for (const m of cs.nodes.modified) {
+      if (m.before.position.x === m.after.position.x && m.before.position.y === m.after.position.y) continue;
+      for (const sid of m.after.segments) dirty.add(sid);
+    }
+    for (const sid of dirty) this.removed.delete(sid);
+    this.dirty = [...dirty].filter((sid) => this.view.getSegment(sid)).sort((a, b) => a - b);
+
+    const near = new Set<NodeId>();
+    for (const n of cs.nodes.added) near.add(n.id);
+    for (const n of cs.nodes.removed) near.add(n.id);
+    for (const m of cs.nodes.modified) near.add(m.after.id);
+    for (const s of [...cs.segments.added, ...cs.segments.removed, ...cs.segments.modified.flatMap((m) => [m.before, m.after])]) {
+      near.add(s.start);
+      near.add(s.end);
+    }
+    for (const nid of near) {
+      this.affected.add(nid);
+      const node = this.view.getNode(nid);
+      if (!node) continue;
+      for (const sid of node.segments) {
+        const seg = this.view.getSegment(sid)!;
+        this.affected.add(seg.start);
+        this.affected.add(seg.end);
+      }
+    }
+
+    let nextNode = base.peekNextNodeId();
+    for (const n of cs.nodes.added) nextNode = Math.max(nextNode, n.id + 1);
+    let nextSeg = base.peekNextSegmentId();
+    for (const s of cs.segments.added) nextSeg = Math.max(nextSeg, s.id + 1);
+    for (const id of cs.tempSegments ?? []) nextSeg = Math.max(nextSeg, id + 1);
+    this.nextNode = nextNode;
+    this.nextSeg = nextSeg;
+  }
+
+  getNode(id: NodeId) {
+    return this.view.getNode(id);
+  }
+  getSegment(id: SegmentId) {
+    return this.view.getSegment(id);
+  }
+  getCrossSection(id: string) {
+    return this.view.getCrossSection(id);
+  }
+  getCurve(id: SegmentId) {
+    return this.view.getCurve(id);
+  }
+  get ground() {
+    return this.view.ground;
+  }
+
+  querySegments(b: Bounds): SegmentId[] {
+    const out = new Set<SegmentId>();
+    const dirty = new Set(this.dirty);
+    for (const sid of this.base.querySegments(b)) if (!this.removed.has(sid) && !dirty.has(sid)) out.add(sid);
+    for (const sid of this.dirty) {
+      const c = this.view.getCurve(sid)!.bounds;
+      const h = indexPad(this.view, this.view.getSegment(sid)!);
+      if (c.minX - h <= b.maxX && c.maxX + h >= b.minX && c.minY - h <= b.maxY && c.maxY + h >= b.minY) out.add(sid);
+    }
+    return [...out].sort((x, y) => x - y);
+  }
+
+  peekNextNodeId(): NodeId {
+    return this.nextNode;
+  }
+  peekNextSegmentId(): SegmentId {
+    return this.nextSeg;
+  }
+
+  layout(nid: NodeId): JunctionLayout | null {
+    if (!this.affected.has(nid)) return this.base.layout(nid);
+    let l = this.layouts.get(nid);
+    if (l === undefined) {
+      l = plannedLayout(this.view, nid);
+      this.layouts.set(nid, l);
+    }
+    return l;
+  }
+}
+
+/** 在基座上叠加一个尚未应用的变更集（正向），得到新的基座。 */
+export function extendBase(base: PlanBase, cs: Changeset): PlanBase {
+  return new PendingBase(base, cs);
+}
+
+/** 规划函数的参数：路网本身或已经叠加了变更集的基座。 */
+export function toPlanBase(x: RoadNetwork | PlanBase): PlanBase {
+  return 'layout' in x ? x : networkBase(x);
+}
+
+// ---------- 规划结果的校验 ----------
+
+const fmt = (x: number, digits = 1) => x.toFixed(digits);
+const deg = (rad: number) => (rad * 180) / Math.PI;
+
+/**
+ * 不允许平面相交的道路：单幅快速路，包括只留给旧存档的旧宽度单幅预设。
+ * 只留给旧存档的双向快速路预设 expressway-6 除外，旧存档和用它的旧场景照常修改。
+ */
+export function forbidsAtGrade(cs: CrossSection): boolean {
+  return isSingleCarriageway(cs);
+}
+
+/** 节点的臂数（首尾都在这个节点上的路段算两条）。 */
+function armCount(view: NetworkView, nid: NodeId): number {
+  const node = view.getNode(nid);
+  if (!node) return 0;
+  let n = 0;
+  for (const sid of node.segments) {
+    const seg = view.getSegment(sid)!;
+    if (seg.start === nid) n++;
+    if (seg.end === nid) n++;
+  }
+  return n;
+}
+
+/** 分合流节点、分幅点：车道直通、不是平面路口，不受禁止平交和最小夹角的限制。 */
+function passesThrough(kind: JunctionKind | undefined): boolean {
+  return kind === 'merge' || kind === 'diverge' || kind === 'dual-split' || kind === 'ramp-fork';
+}
+
+/** 路段曲线的最大曲率对应的最小半径（米）；直线为 null。 */
+function maxCurvatureOf(c: SampledCurve): number | null {
+  return c.maxCurvature > 1e-9 ? 1 / c.maxCurvature : null;
+}
+
+/**
+ * 新路的线形与规范对照：只提示、不拦（M5-P58 调查问题 5 定 (a)）。匝道横断面跳过，按自己的表在 planRamp 里查。
+ * 平曲线长度按"首尾相接的连续弯道路段"累计：同一条弯道会被路口切开，双幅路每幅的弯道由多段曲线拼成，
+ * 按单段判会把一条够长的弯道报成"低于极限值"。最小半径取这一串里最小的。segmentIds 按修路方向排列。
+ */
+export function urbanRunWarnings(view: NetworkView, segmentIds: readonly SegmentId[]): string[] {
+  interface Run {
+    radius: number;
+    length: number;
+    speed: number;
+    /** 这一串还能往下接的端点。只有一段时两端都算：合成接缝后的路段方向可能与修路方向相反。 */
+    ends: NodeId[];
+  }
+  const runs: Run[] = [];
+  let last: Run | null = null;
+  for (const sid of segmentIds) {
+    const seg = view.getSegment(sid);
+    const c = view.getCurve(sid);
+    const cs = seg ? view.getCrossSection(seg.crossSectionId) : undefined;
+    const radius = c ? maxCurvatureOf(c) : null;
+    if (!seg || !c || !cs || cs.roadClass === 'ramp' || radius === null) {
+      last = null;
+      continue;
+    }
+    const speed = speedOf(view, seg);
+    const joint: NodeId | undefined = last && last.speed === speed ? last.ends.find((n) => n === seg.start || n === seg.end) : undefined;
+    if (last && joint !== undefined) {
+      last.radius = Math.min(last.radius, radius);
+      last.length += c.length;
+      last.ends = [joint === seg.start ? seg.end : seg.start];
+    } else {
+      last = { radius, length: c.length, speed, ends: [seg.start, seg.end] };
+      runs.push(last);
+    }
+  }
+  return runs.flatMap((r) => urbanLineWarnings({ radius: r.radius, length: r.length, speedKmh: r.speed }));
+}
+
+/**
+ * 快速路禁止平交：这次修改让节点的臂数增加到 ≥ 3、其中有快速路、并且不是分合流节点或分幅点时报错。
+ * 只看臂数增加的节点，所以旧存档里已有的平交、只是换了路段编号的节点（切分）不报错。
+ */
+export function expresswayAtGradeProblem(base: PlanBase, view: NetworkView, nodes: Iterable<NodeId>): string | null {
+  for (const nid of [...nodes].sort((a, b) => a - b)) {
+    const after = armCount(view, nid);
+    if (after < 3 || after <= armCount(base, nid)) continue;
+    const node = view.getNode(nid)!;
+    const hasExpressway = node.segments.some((sid) => forbidsAtGrade(view.getCrossSection(view.getSegment(sid)!.crossSectionId)!));
+    if (!hasExpressway) continue;
+    if (passesThrough(nodeType(view, nid)?.kind)) continue;
+    return EXPRESSWAY_AT_GRADE_MESSAGE;
+  }
+  return null;
+}
+
+/** 路超出地图范围时的提示。 */
+export const OUTSIDE_MAP_MESSAGE = `道路不能超出地图边界（地图范围 ±${MAP_HALF_SIZE / 1000} km）`;
+
+/**
+ * 校验一个规划好的变更集，问题写进 errors、warnings。newSegmentIds 是这次新修的路段
+ * （夹角检查只看与新路段有关的夹角，交角警告比较新旧两类臂）。
+ * 检查：新节点不低于地面、节点和新路段不出地图、新路段长度和坡度、快速路禁止平交、夹角、路口放得下和形状、路面与路口的同层重叠和净空。
+ * 发现错误就停止（后面的检查依赖前面的结果合法）。
+ */
+export function checkPlannedChange(
+  base: PlanBase,
+  changeset: Changeset,
+  newSegmentIds: readonly SegmentId[],
+  errors: string[],
+  warnings: string[],
+): void {
+  // 新节点不能低于该处地面：端点在规划前已查过，这里兜住切分已有路段时在路段中间新建的节点
+  for (const n of changeset.nodes.added) {
+    const above = nodeHeightAboveGround(base, n);
+    if (above < MIN_HEIGHT_ABOVE_GROUND - GROUND_TOLERANCE) {
+      errors.push(`道路低于地面（离地 ${fmt(above)} m）`);
+      return;
+    }
+  }
+  // 路不能修出地图：新建、挪动的节点和新路段的曲线都要在图内（修路画到图外已在 planAddRoad 截在边界上）
+  const moved = changeset.nodes.modified.filter((m) => m.after.position.x !== m.before.position.x || m.after.position.y !== m.before.position.y);
+  for (const n of [...changeset.nodes.added, ...moved.map((m) => m.after)]) {
+    if (!insideMap(n.position)) {
+      errors.push(OUTSIDE_MAP_MESSAGE);
+      return;
+    }
+  }
+  const view = new OverlayView(base, changeset);
+  for (const sid of newSegmentIds) {
+    if (!view.getCurve(sid)!.points.every(insideMap)) {
+      errors.push(OUTSIDE_MAP_MESSAGE);
+      return;
+    }
+  }
+  const newSegSet = new Set(newSegmentIds);
+  const urbanGrades: { grade: number; speedKmh: number }[] = [];
+  for (const sid of newSegmentIds) {
+    const seg = view.getSegment(sid)!;
+    const c = view.getCurve(sid)!;
+    if (c.length < MIN_SEGMENT_LENGTH - 1e-3) errors.push(`路段太短（${fmt(c.length)} m，至少 ${MIN_SEGMENT_LENGTH} m）`);
+    const rise = view.getNode(seg.end)!.elevation - view.getNode(seg.start)!.elevation;
+    const dz = Math.abs(rise);
+    const grade = dz / c.length;
+    if (grade > GRADE_MAX) errors.push(`坡度过大（${fmt(grade * 100)}%，最大 ${GRADE_MAX * 100}%）`);
+    else if (view.getCrossSection(seg.crossSectionId)?.roadClass === 'ramp') {
+      // 匝道按 CJJ 152 表 5.3.3-1 或 JTG/T D21 表 8.3.1 逐段对照（rampCode.ts），由匝道规划给出；这里只留不分等级的粗提示
+      if (grade > GRADE_WARN) warnings.push(`坡度较大（${fmt(grade * 100)}%，超过 ${GRADE_WARN * 100}%）`);
+    } else {
+      // 带方向的纵坡（上坡为正）：双向路段总有一个方向是上坡；单向路段只看行车方向，下坡不降速
+      const cs = view.getCrossSection(seg.crossSectionId)!;
+      const dirs = laneInfos(cs).filter((l) => isMotorUse(l.use));
+      const forward = dirs.some((l) => l.direction === 'forward');
+      const backward = dirs.some((l) => l.direction === 'backward');
+      const signed = forward && backward ? grade : (forward ? rise : -rise) / c.length;
+      urbanGrades.push({ grade: signed * 100, speedKmh: speedOf(view, seg) });
+    }
+  }
+  // 普通路每个路段单独对照 CJJ 37 表 6.3.1；匝道在匝道规划里对照
+  warnings.push(...urbanGradeWarnings(urbanGrades));
+  // 新增、修改过的路段：重新算路面，端点节点要检查
+  const changedSegs: RoadSegment[] = [...changeset.segments.added, ...changeset.segments.modified.map((m) => m.after)];
+  const touched = new Set<NodeId>();
+  for (const s of changedSegs) {
+    touched.add(s.start);
+    touched.add(s.end);
+  }
+  // 两端节点上的竖曲线：半径、长度低于规范时提示（只警告，不拒绝）
+  for (const nid of touched) warnings.push(...verticalCurveWarnings(view, nid));
+  const atGrade = expresswayAtGradeProblem(base, view, touched);
+  if (atGrade) {
+    errors.push(atGrade);
+    return;
+  }
+  // 边缘对齐的变宽点上不能再接路：带偏移的一端只在变宽点（2 条臂）上合法
+  for (const nid of touched) {
+    if (isShiftedTransition(base, nid) && armCount(view, nid) > armCount(base, nid)) {
+      errors.push('边缘对齐的变宽点上不能再接路（先改成中心对齐，或把接点挪开）');
+      return;
+    }
+  }
+  for (const nid of [...touched].sort((a, b) => a - b)) {
+    const node = view.getNode(nid)!;
+    const dirs: { dir: Vec2; isNew: boolean }[] = [];
+    for (const sid of node.segments) {
+      const seg = view.getSegment(sid)!;
+      const c = view.getCurve(sid)!;
+      const isNew = newSegSet.has(sid);
+      if (seg.start === nid) dirs.push({ dir: tangentAt(c, 0), isNew });
+      if (seg.end === nid) dirs.push({ dir: negate(tangentAt(c, 1)), isNew });
+    }
+    let minAngle = Infinity;
+    // 交角：新路的臂与已有道路的臂之间的最小夹角（measureRoad 用同一个定义）
+    let crossAngle = Infinity;
+    for (let i = 0; i < dirs.length; i++) {
+      for (let j = i + 1; j < dirs.length; j++) {
+        if (!dirs[i]!.isNew && !dirs[j]!.isNew) continue;
+        const a = Math.abs(signedAngle(dirs[i]!.dir, dirs[j]!.dir));
+        minAngle = Math.min(minAngle, a);
+        if (dirs[i]!.isNew !== dirs[j]!.isNew) crossAngle = Math.min(crossAngle, a);
+      }
+    }
+    if (minAngle < MIN_ANGLE) {
+      // 分合流节点的匝道与主线、分幅点的两幅与双向路近乎平行，不受最小夹角限制
+      if (!passesThrough(nodeType(view, nid)?.kind)) {
+        errors.push(`与已有道路夹角太小（${fmt(deg(minAngle))}°，至少 ${fmt(deg(MIN_ANGLE), 0)}°）`);
+      }
+    }
+    // 只有成为路口（≥ 3 条臂）才算交汇；两条臂的节点是延续或转弯，不是交叉
+    else if (dirs.length >= 3 && crossAngle < JUNCTION_ANGLE_WARN) {
+      warnings.push(`交角 ${Math.round(deg(crossAngle))}°，偏小（建议 ≥ ${Math.round(deg(JUNCTION_ANGLE_WARN))}°）`);
+    }
+  }
+  if (errors.length) return;
+  // 规划没有处理的进口道展宽（例如修匝道接到路口上）：不合法时拒绝
+  const approach = approachFixes(view, touched);
+  if (approach.warnings.length) {
+    errors.push(...approach.warnings.map((w) => w.replace('已取消', '放不下')));
+    return;
+  }
+  // 路口放得下、形状合法（退让没被截断、多边形不自相交）
+  const layouts = new Map<NodeId, JunctionLayout>();
+  for (const nid of [...touched].sort((a, b) => a - b)) {
+    const layout = plannedLayout(view, nid);
+    if (layout) layouts.set(nid, layout);
+    // 车道数步长只报这次修改新接成的：旧存档里已有的变宽点不挡在它旁边做的无关修改
+    const step = layout ? laneStepProblem(layout) : null;
+    const stepBefore = step ? base.layout(nid) : null;
+    const problem = layout ? (junctionShapeProblem(layout) ?? (step && !(stepBefore && laneStepProblem(stepBefore) === step) ? step : null)) : null;
+    if (problem) {
+      errors.push(problem);
+      return;
+    }
+  }
+  // 节点类型或折角变了（例如延续节点接上新路成了路口），关联路段另一端路口的退让上限跟着变，
+  // 与几何缓存的增量重算范围一致。这些路口自身的臂没变，类型不会再变，只需要一轮。
+  // 只报这次修改新产生的问题：删路后可能留下已经截断或退化的路口，不应挡住无关的修路。
+  // 类型没变时另一端的变宽点也要查：它的渐变段可用长度看这个路口的实际退让（junctionLayout.ts 的 transitionAvailable）
+  const farNodes = new Set<NodeId>();
+  for (const nid of touched) {
+    const sameType = sameNodeType(nodeType(base, nid), nodeType(view, nid));
+    for (const sid of view.getNode(nid)!.segments) {
+      const seg = view.getSegment(sid)!;
+      const far = seg.start === nid ? seg.end : seg.start;
+      if (touched.has(far)) continue;
+      if (!sameType || nodeType(view, far)?.kind === 'transition') farNodes.add(far);
+    }
+  }
+  for (const nid of [...farNodes].sort((a, b) => a - b)) {
+    const layout = plannedLayout(view, nid);
+    if (!layout) continue;
+    layouts.set(nid, layout);
+    const problem = junctionShapeProblem(layout);
+    if (!problem) continue;
+    const before = base.layout(nid);
+    if (before && junctionShapeProblem(before) === problem) continue;
+    errors.push(problem);
+    return;
+  }
+  const layoutChanged = new Set([...touched, ...farNodes]);
+  // 新路的路面不能与不共享节点的其他道路重叠（平行贴得太近、端点戳进别的路面等）
+  // 需要检查的路段：新增、修改过的路段，以及关联到受影响节点的路段（含竖曲线跟着变的相邻路段）
+  // （节点的退让变了，路面高程剖面跟着变，原来够的净空可能不够了）
+  const stale = new Set<SegmentId>(changeset.segments.removed.map((s) => s.id));
+  for (const s of changedSegs) stale.add(s.id);
+  const checkSet = new Set<SegmentId>(changedSegs.map((s) => s.id));
+  for (const nid of layoutChanged) {
+    for (const sid of view.getNode(nid)!.segments) {
+      const seg = view.getSegment(sid)!;
+      checkSet.add(sid);
+      // 节点的退让变了，它另一端的 2 臂延续节点的竖曲线长度跟着变，那个节点另一侧的路段也要查
+      const farNode = view.getNode(seg.start === nid ? seg.end : seg.start)!;
+      if (farNode.segments.length === 2) for (const o of farNode.segments) checkSet.add(o);
+    }
+  }
+  // 新增、修改过的路段不在基座的空间索引里（或者索引里的包围盒过期了），按"包围盒外扩路宽"单独筛选
+  const changedBoxes = changedSegs.map((sg) => {
+    const b = view.getCurve(sg.id)!.bounds;
+    const h = indexPad(view, sg);
+    return { id: sg.id, minX: b.minX - h, minY: b.minY - h, maxX: b.maxX + h, maxY: b.maxY + h };
+  });
+  const inBox = (b: Bounds): SegmentId[] => {
+    const out = new Set<SegmentId>();
+    for (const a of changedBoxes) {
+      if (a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY) out.add(a.id);
+    }
+    for (const o of base.querySegments(b)) if (!stale.has(o)) out.add(o);
+    return [...out].sort((x, y) => x - y);
+  };
+  const neighbours = (sid: SegmentId): SegmentId[] => {
+    const c = view.getCurve(sid)!;
+    const h = indexPad(view, view.getSegment(sid)!);
+    const b = c.bounds;
+    return inBox({ minX: b.minX - h, minY: b.minY - h, maxX: b.maxX + h, maxY: b.maxY + h }).filter((o) => o !== sid);
+  };
+  const ctx = new SurfaceContext(view, layouts, base, layoutChanged);
+  const others = new Set<SegmentId>();
+  const checkedPairs = new Set<string>();
+  for (const sid of [...checkSet].sort((a, b) => a - b)) {
+    for (const oid of neighbours(sid)) {
+      if (newSegSet.has(sid)) others.add(oid);
+      const key = sid < oid ? `${sid}:${oid}` : `${oid}:${sid}`;
+      if (checkedPairs.has(key)) continue;
+      checkedPairs.add(key);
+      const dz = surfaceConflict(ctx, sid, oid);
+      if (dz !== null) {
+        errors.push(conflictMessage(dz, '道路'));
+        return;
+      }
+    }
+  }
+  // 路口多边形（尤其是外侧圆角）会略微超出路面带：新路口 vs 旁边的路段、旁边的路口 vs 新路段
+  const jdz = junctionConflict(ctx, touched, [...checkSet].sort((a, b) => a - b), others, inBox);
+  if (jdz !== null) {
+    errors.push(conflictMessage(jdz, '路口'));
+    return;
+  }
+  // 附近高架的桥墩挪不开、门式墩也跨不过去：只警告，不拒绝（docs/modules/road-planning.md"校验"第 8 条）
+  const lost = newMissingPiers(planPierWorld(base), planPierWorld(extendBase(base, changeset)), changeset);
+  if (lost > 0) warnings.push(`桥墩无处落地（${lost} 处）`);
+}
+
+/** 路面带外扩的余量：两条同层道路之间至少留出这么宽的空隙，也覆盖路口圆角略微超出路面带的部分。 */
+export const BAND_MARGIN = 0.5;
+
+/** 路段的路面宽度：左右外缘到中心线的距离沿路变化（附加车道渐变）。 */
+class SegmentBand {
+  readonly profile: SegmentProfile;
+  readonly length: number;
+  /** 左右外缘的最大值（包围盒筛选用）。 */
+  readonly maxLeft: number;
+  readonly maxRight: number;
+  /** 渐变段的分界弧长：外缘宽度在这些点之间线性变化。 */
+  private readonly breaks: number[] = [];
+  /** 两侧最外元素是不是护栏。 */
+  readonly leftBarrier: boolean;
+  readonly rightBarrier: boolean;
+
+  constructor(
+    view: NetworkView,
+    readonly segment: ReadonlyRoadSegment,
+    curve: SampledCurve,
+  ) {
+    this.profile = segmentProfile(view, segment);
+    this.length = curve.length;
+    const half = totalWidth(this.profile.base) / 2;
+    let aux = 0;
+    for (const a of segment.auxLanes ?? []) {
+      aux += a.width;
+      if (a.startTaper) this.breaks.push(a.startTaper);
+      if (a.endTaper) this.breaks.push(curve.length - a.endTaper);
+    }
+    const onLeft = auxOnLeft(segment);
+    this.maxLeft = onLeft ? half + aux : half;
+    this.maxRight = onLeft ? half : half + aux;
+    const els = this.profile.elements;
+    this.leftBarrier = isBarrier(els[0]);
+    this.rightBarrier = isBarrier(els[els.length - 1]);
+  }
+
+  /** 弧长区间 [s0, s1] 内左右外缘的最大值。 */
+  extentsOver(s0: number, s1: number): { left: number; right: number } {
+    if (!this.segment.auxLanes?.length) return { left: this.maxLeft, right: this.maxRight };
+    let left = 0;
+    let right = 0;
+    for (const s of [s0, s1, ...this.breaks.filter((b) => b > s0 && b < s1)]) {
+      const e = sideExtentsAt(this.profile, this.segment, s, this.length);
+      left = Math.max(left, e.left);
+      right = Math.max(right, e.right);
+    }
+    return { left, right };
+  }
+}
+
+function isBarrier(e: CrossSectionElement | undefined): boolean {
+  return e !== undefined && e.kind === 'median' && e.style === 'barrier';
+}
+
+/**
+ * 两条路段的路面（中心线左右各到外缘）是否在同一层上重叠。
+ * 路面近似为中心线的等距带（左右宽度可以不同），所以"带的四边形相交"就是重叠；在路段端点附近偏保守。
+ * 共享节点时，节点附近（退让 + 两个外缘宽度以内）由路口退让保证不重叠，只检查更远处
+ * （例如两条路从同一个路口出发，走远后又贴到一起）。
+ * 红线贴合不算重叠：重叠深度 ≤ 2 × BAND_MARGIN + GUARDRAIL_TOUCH_TOLERANCE，并且接触一侧两条路的最外元素都是护栏
+ * （双幅快速路两幅贴合），或者两小段方向夹角不超过 PARALLEL_TOUCH_ANGLE（平行路贴合，外侧是人行道、绿化带等）。
+ */
+function surfaceConflict(ctx: SurfaceContext, aId: SegmentId, bId: SegmentId): number | null {
+  const view = ctx.view;
+  if (aId === bId) return null;
+  const a = view.getSegment(aId);
+  const b = view.getSegment(bId);
+  if (!a || !b) return null;
+  const ca = view.getCurve(aId)!;
+  const cb = view.getCurve(bId)!;
+  const bandA = new SegmentBand(view, a, ca);
+  const bandB = new SegmentBand(view, b, cb);
+  const ha = Math.max(bandA.maxLeft, bandA.maxRight);
+  const hb = Math.max(bandB.maxLeft, bandB.maxRight);
+  const limit = ha + hb + 2 * BAND_MARGIN;
+  const ba = ca.bounds;
+  const bb = cb.bounds;
+  if (ba.minX - limit > bb.maxX || bb.minX - limit > ba.maxX || ba.minY - limit > bb.maxY || bb.minY - limit > ba.maxY) return null;
+  // 共享节点附近的排除区间：[0, exStart) 和 (L - exEnd, L]
+  let aStartEx = -1;
+  let aEndEx = -1;
+  let bStartEx = -1;
+  let bEndEx = -1;
+  for (const n of [a.start, a.end]) {
+    if (n !== b.start && n !== b.end) continue;
+    const layout = ctx.layoutOf(n);
+    // 分合流节点退让为 0，三角区一侧的主线臂和匝道臂在三角区范围内本来就贴在一起，排除到三角区末端
+    const cutOf = (sid: SegmentId, end: 'start' | 'end') => {
+      const i = layout ? layout.arms.findIndex((x) => x.segmentId === sid && x.end === end) : -1;
+      if (i < 0) return 0;
+      const gore = layout!.gore;
+      if (gore && i === gore.mainArm) return gore.mainClip;
+      if (gore && i === gore.rampArm) return gore.rampClip;
+      return layout!.cuts[i]!.cutback;
+    };
+    const ex = (sid: SegmentId, end: 'start' | 'end') => cutOf(sid, end) + ha + hb;
+    if (a.start === n) aStartEx = Math.max(aStartEx, ex(aId, 'start'));
+    if (a.end === n) aEndEx = Math.max(aEndEx, ex(aId, 'end'));
+    if (b.start === n) bStartEx = Math.max(bStartEx, ex(bId, 'start'));
+    if (b.end === n) bEndEx = Math.max(bEndEx, ex(bId, 'end'));
+  }
+  const excluded = (st: readonly number[], i: number, L: number, ex0: number, ex1: number) =>
+    st[i + 1]! <= ex0 || st[i]! >= L - ex1;
+  const pa = ca.points;
+  const pb = cb.points;
+  const za = (i: number) => ctx.surfaceZ(aId, ca.stations[i]!);
+  const zb = (j: number) => ctx.surfaceZ(bId, cb.stations[j]!);
+  let result: number | null = null;
+  const quadsA = new Map<number, Vec2[]>();
+  const quadsB = new Map<number, Vec2[]>();
+  forEachNearSegmentPair(chunkBoxes(pa, limit / 2), chunkBoxes(pb, limit / 2), (i, j) => {
+    if (excluded(ca.stations, i, ca.length, aStartEx, aEndEx)) return;
+    if (excluded(cb.stations, j, cb.length, bStartEx, bEndEx)) return;
+    const a0 = pa[i]!;
+    const a1 = pa[i + 1]!;
+    const b0 = pb[j]!;
+    const b1 = pb[j + 1]!;
+    const gap = segmentDistance(a0, a1, b0, b1);
+    if (gap >= limit) return;
+    // 两条路这一小段的路面带（凸四边形）求交；高程在交集内是仿射的，极值在顶点上
+    const extA = bandA.extentsOver(ca.stations[i]!, ca.stations[i + 1]!);
+    const extB = bandB.extentsOver(cb.stations[j]!, cb.stations[j + 1]!);
+    let quadA = quadsA.get(i);
+    if (!quadA) {
+      quadA = bandQuad(a0, a1, extA.left + BAND_MARGIN, extA.right + BAND_MARGIN);
+      quadsA.set(i, quadA);
+    }
+    let quadB = quadsB.get(j);
+    if (!quadB) {
+      quadB = bandQuad(b0, b1, extB.left + BAND_MARGIN, extB.right + BAND_MARGIN);
+      quadsB.set(j, quadB);
+    }
+    const overlap = clipConvex(quadA, quadB);
+    if (overlap.length < 3) return;
+    if (edgeTouch(a0, a1, b0, b1, gap, extA, extB, bandA, bandB)) return;
+    const za0 = za(i);
+    const za1 = za(i + 1);
+    const zb0 = zb(j);
+    const zb1 = zb(j + 1);
+    for (const v of overlap) {
+      const zA = za0 + (za1 - za0) * segmentParam(a0, a1, v);
+      const zB = zb0 + (zb1 - zb0) * segmentParam(b0, b1, v);
+      // 同一层才算重叠：高差够净空的是立体交叉
+      if (Math.abs(zA - zB) < MIN_CLEARANCE) {
+        result = Math.abs(zA - zB);
+        return true;
+      }
+    }
+    return;
+  });
+  return result;
+}
+
+/**
+ * 两小段路面是否只是红线贴合：b 在 a 的哪一侧、a 在 b 的哪一侧决定接触的两侧，重叠深度（两侧外缘宽度 + 2 × 余量 − 中心线距离）
+ * 不超过 2 × 余量 + 容差，并且两侧最外元素都是护栏或两小段方向夹角不超过 PARALLEL_TOUCH_ANGLE。
+ * 中心线相交（距离为 0）时深度就是两侧宽度之和，不会豁免。
+ */
+function edgeTouch(
+  a0: Vec2,
+  a1: Vec2,
+  b0: Vec2,
+  b1: Vec2,
+  gap: number,
+  extA: { left: number; right: number },
+  extB: { left: number; right: number },
+  bandA: SegmentBand,
+  bandB: SegmentBand,
+): boolean {
+  const ma = { x: (a0.x + a1.x) / 2, y: (a0.y + a1.y) / 2 };
+  const mb = { x: (b0.x + b1.x) / 2, y: (b0.y + b1.y) / 2 };
+  // 叉积 > 0：对方在左侧
+  const bOnLeftOfA = (a1.x - a0.x) * (mb.y - a0.y) - (a1.y - a0.y) * (mb.x - a0.x) > 0;
+  const aOnLeftOfB = (b1.x - b0.x) * (ma.y - b0.y) - (b1.y - b0.y) * (ma.x - b0.x) > 0;
+  const sideA = bOnLeftOfA ? extA.left : extA.right;
+  const sideB = aOnLeftOfB ? extB.left : extB.right;
+  const depth = sideA + sideB + 2 * BAND_MARGIN - gap;
+  if (depth > 2 * BAND_MARGIN + GUARDRAIL_TOUCH_TOLERANCE) return false;
+  const barrierA = bOnLeftOfA ? bandA.leftBarrier : bandA.rightBarrier;
+  const barrierB = aOnLeftOfB ? bandB.leftBarrier : bandB.rightBarrier;
+  return (barrierA && barrierB) || nearlyParallel(sub(a1, a0), sub(b1, b0), PARALLEL_TOUCH_ANGLE);
+}
+
+
+/**
+ * 路口轮廓与不关联它的路段的路面是否在同一层上重叠。
+ * 检查两类：受影响的路口 vs 附近所有路段；附近已有路口 vs 新路段。
+ */
+function junctionConflict(
+  ctx: SurfaceContext,
+  touched: ReadonlySet<NodeId>,
+  changedSegs: readonly SegmentId[],
+  others: ReadonlySet<SegmentId>,
+  inBox: (b: Bounds) => SegmentId[],
+): number | null {
+  const view = ctx.view;
+  const check = (nid: NodeId, segsOrAll: readonly SegmentId[] | null): number | null => {
+    const node = view.getNode(nid);
+    if (!node || node.segments.length < 2) return null;
+    const layout = ctx.layoutOf(nid);
+    if (!layout || layout.kind !== 'junction') return null;
+    const shapes = junctionOutlineShapes(layout);
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const sh of shapes) {
+      for (const p of sh) {
+        minX = Math.min(minX, p.x);
+        minY = Math.min(minY, p.y);
+        maxX = Math.max(maxX, p.x);
+        maxY = Math.max(maxY, p.y);
+      }
+    }
+    const segs = segsOrAll ?? inBox({ minX, minY, maxX, maxY });
+    for (const sid of segs) {
+      const seg = view.getSegment(sid);
+      if (!seg || seg.start === nid || seg.end === nid) continue;
+      const c = view.getCurve(sid)!;
+      const band = new SegmentBand(view, seg, c);
+      const h = Math.max(band.maxLeft, band.maxRight) + BAND_MARGIN;
+      const b = c.bounds;
+      if (b.minX - h > maxX || b.maxX + h < minX || b.minY - h > maxY || b.maxY + h < minY) continue;
+      const pts = c.points;
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const a0 = pts[i]!;
+        const a1 = pts[i + 1]!;
+        if (Math.max(a0.x, a1.x) + h < minX || Math.min(a0.x, a1.x) - h > maxX) continue;
+        if (Math.max(a0.y, a1.y) + h < minY || Math.min(a0.y, a1.y) - h > maxY) continue;
+        const z0 = ctx.surfaceZ(sid, c.stations[i]!);
+        const z1 = ctx.surfaceZ(sid, c.stations[i + 1]!);
+        // 四边形内高程在 [z0, z1] 之间变化，取最接近路口高程的值（偏保守）
+        const zNear = Math.min(Math.max(node.elevation, Math.min(z0, z1)), Math.max(z0, z1));
+        if (Math.abs(zNear - node.elevation) >= MIN_CLEARANCE) continue;
+        const ext = band.extentsOver(c.stations[i]!, c.stations[i + 1]!);
+        const quad = bandQuad(a0, a1, ext.left + BAND_MARGIN, ext.right + BAND_MARGIN);
+        if (shapes.some((sh) => polygonsOverlap(quad, sh))) return Math.abs(zNear - node.elevation);
+      }
+    }
+    return null;
+  };
+  // 受影响的路口 vs 它附近的所有路段
+  for (const nid of [...touched].sort((a, b) => a - b)) {
+    const dz = check(nid, null);
+    if (dz !== null) return dz;
+  }
+  // 新路段附近的已有路口
+  const nearby = new Set<NodeId>();
+  for (const sid of others) {
+    const seg = view.getSegment(sid);
+    if (!seg) continue;
+    if (!touched.has(seg.start)) nearby.add(seg.start);
+    if (!touched.has(seg.end)) nearby.add(seg.end);
+  }
+  for (const nid of [...nearby].sort((a, b) => a - b)) {
+    const dz = check(nid, changedSegs);
+    if (dz !== null) return dz;
+  }
+  return null;
+}
+
+function conflictMessage(dz: number, what: string): string {
+  if (dz < AT_GRADE_MAX_DZ) return `与旁边的${what}靠得太近（路面会重叠）`;
+  return `与旁边的${what}净空不足（路面高差 ${fmt(dz)} m，立体交叉至少 ${MIN_CLEARANCE} m）`;
+}
+
+/**
+ * 规划校验时按需计算并缓存路口布局和路面高程剖面。
+ * 路面高程用与几何层相同的剖面（裁剪区间内线性、路口内等于节点高程），净空检查才与实际路面一致。
+ */
+class SurfaceContext {
+  private readonly profiles = new Map<SegmentId, (s: number) => number>();
+
+  constructor(
+    readonly view: NetworkView,
+    private readonly layouts: Map<NodeId, JunctionLayout>,
+    /** 布局没有受这次修改影响的节点用基座的布局缓存。 */
+    private readonly base: PlanBase,
+    private readonly changed: ReadonlySet<NodeId>,
+  ) {}
+
+  layoutOf(nid: NodeId): JunctionLayout | null {
+    let l = this.layouts.get(nid);
+    if (!l) {
+      const c = this.changed.has(nid) ? plannedLayout(this.view, nid) : this.base.layout(nid);
+      if (!c) return null;
+      this.layouts.set(nid, c);
+      l = c;
+    }
+    return l;
+  }
+
+  surfaceZ(sid: SegmentId, s: number): number {
+    let f = this.profiles.get(sid);
+    if (!f) {
+      f = this.buildProfile(sid);
+      this.profiles.set(sid, f);
+    }
+    return f(s);
+  }
+
+  private buildProfile(sid: SegmentId): (s: number) => number {
+    return surfaceProfile(this.view, sid, (nid) => this.layoutOf(nid));
+  }
+}
+
+/**
+ * 路段的路面高程剖面（弧长 → 高程），与几何层相同：裁剪区间内线性、路口内等于节点高程，平坡段（SegmentEndCap.flat）按几何层的规则。
+ * 净空检查和修路时的中心线重叠检查都用它。
+ */
+export function surfaceProfile(view: NetworkView, sid: SegmentId, layoutOf: (nid: NodeId) => JunctionLayout | null): (s: number) => number {
+  const seg = view.getSegment(sid)!;
+  const z0 = view.getNode(seg.start)!.elevation;
+  const z1 = view.getNode(seg.end)!.elevation;
+  const vertical = segmentVerticalCurves(view, seg);
+  const curved = hasVerticalCurve(vertical);
+  // 水平且两端没有竖曲线的路段不需要路口布局
+  if (z0 === z1 && !curved) return () => z0;
+  const L = view.getCurve(sid)!.length;
+  const cap = (nid: NodeId, end: 'start' | 'end') => {
+    const l = layoutOf(nid);
+    return l ? endCapFor(l, sid, end) : FREE_END;
+  };
+  const a = cap(seg.start, 'start');
+  const b = cap(seg.end, 'end');
+  const flats = a.flat || b.flat ? { start: a.flat, end: b.flat, length: L } : undefined;
+  if (!curved) return (s) => profileElevation(s, a.cutback, L - b.cutback, z0, z1, flats);
+  return (s) => profileElevation(s, a.cutback, L - b.cutback, z0, z1, flats) + curvesOffsetAt(vertical, s, L);
+}
+
+/** 线段 a0a1 左侧宽 left、右侧宽 right 的矩形（逆时针）。 */
+function bandQuad(a0: Vec2, a1: Vec2, left: number, right: number): Vec2[] {
+  const dx = a1.x - a0.x;
+  const dy = a1.y - a0.y;
+  const len = Math.hypot(dx, dy) || 1;
+  // 右侧单位法向 (d.y, -d.x)
+  const nx = dy / len;
+  const ny = -dx / len;
+  return [
+    { x: a0.x + nx * right, y: a0.y + ny * right },
+    { x: a1.x + nx * right, y: a1.y + ny * right },
+    { x: a1.x - nx * left, y: a1.y - ny * left },
+    { x: a0.x - nx * left, y: a0.y - ny * left },
+  ];
+}
+
+/** 点 v 投影到线段 a0a1 上的参数，夹到 [0, 1]。 */
+function segmentParam(a0: Vec2, a1: Vec2, v: Vec2): number {
+  const dx = a1.x - a0.x;
+  const dy = a1.y - a0.y;
+  const l2 = dx * dx + dy * dy;
+  if (l2 === 0) return 0;
+  const t = ((v.x - a0.x) * dx + (v.y - a0.y) * dy) / l2;
+  return t < 0 ? 0 : t > 1 ? 1 : t;
+}
+
+function segmentDistance(a0: Vec2, a1: Vec2, b0: Vec2, b1: Vec2): number {
+  const hit = segmentIntersection(a0, a1, b0, b1);
+  if (hit) return 0;
+  return Math.min(
+    distanceToSegment(a0, b0, b1),
+    distanceToSegment(a1, b0, b1),
+    distanceToSegment(b0, a0, a1),
+    distanceToSegment(b1, a0, a1),
+  );
+}
+
+/** 曲线在参数 t 处的单位切向；导数退化时用采样折线的首段或末段。 */
+export function tangentAt(c: SampledCurve, t: number): Vec2 {
+  const d = bezierDerivative(c.bezier, t);
+  const len = Math.hypot(d.x, d.y);
+  if (len > 1e-9) return { x: d.x / len, y: d.y / len };
+  const p = c.points;
+  const a = t < 0.5 ? p[0]! : p[p.length - 2]!;
+  const b = t < 0.5 ? p[1]! : p[p.length - 1]!;
+  const l = distance(a, b);
+  return { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
+}
+
+function negate(v: Vec2): Vec2 {
+  return { x: -v.x, y: -v.y };
+}
+
+/**
+ * 两条单幅快速路接成的变宽点，车道数相差不得大于 1（JTG D20-2017 第 11.4.1 条"相邻两路段一个方向的基本车道数变化不得大于 1"，
+ * JTG/T D21-2014 第 5.8.1 条；公路规范，城市快速路参照）。只在规划时查，旧存档照常读。
+ */
+function laneStepProblem(layout: JunctionLayout): string | null {
+  if (layout.kind !== 'transition' || layout.arms.length !== 2) return null;
+  const [a, b] = layout.arms as [JunctionLayout['arms'][number], JunctionLayout['arms'][number]];
+  if (!isSingleCarriageway(a.crossSection) || !isSingleCarriageway(b.crossSection)) return null;
+  const count = (cs: CrossSection) => laneInfos(cs).filter((l) => isMotorUse(l.use)).length;
+  const d = Math.abs(count(a.crossSection) - count(b.crossSection));
+  if (d <= 1) return null;
+  return `快速路相邻两段的车道数相差 ${d} 条，每次只能增减 1 条（参照公路规范 JTG D20 第 11.4.1 条），请中间接一段车道数居中的快速路`;
+}

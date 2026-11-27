@@ -1,0 +1,574 @@
+import type { Group } from 'three';
+import type { GeometryCache } from '../core/geometry/GeometryCache';
+import type { Unsubscribe } from '../core/events';
+import type { RoadNetwork } from '../core/network/RoadNetwork';
+import { PedestrianRenderer } from '../render/pedestrians/PedestrianRenderer';
+import { VehicleRenderer } from '../render/vehicles/VehicleRenderer';
+import { interpolationAlpha, nextDisplayTime } from '../render/vehicles/interpolate';
+import type { NodeId, RoadClass } from '../core/network/types';
+import type { CrosswalkReading } from '../sim/engine/pedestrians/pedestrians';
+import { LaneGraphCompiler } from '../sim/graph/compile';
+import { DebugCurveOverlay } from '../render/DebugCurveOverlay';
+import { bikeOverlayCurves } from './bikeOverlay';
+import { type LaneGraph, ROAD_CLASS_RANK } from '../sim/graph/types';
+import type { WalkGraph } from '../sim/graph/walkTypes';
+import { WalkNetworkOverlay } from '../render/WalkNetworkOverlay';
+import { SimClient, type SimSpeed } from '../sim/SimClient';
+import { borderTrafficRows } from './borderTraffic';
+import { FastForward } from './fastForward';
+import { markLoad } from './loadMarks';
+import type { PeopleView, SnapshotView } from '../sim/snapshot';
+import type { SimConfig } from '../sim/engine/config';
+import type { SplitRecord } from '../sim/engine/segmentSplits';
+import type { VehicleInfo } from '../sim/engine/vehicleInfo';
+import type { WalkerInfo } from '../sim/engine/walking/walkerSnapshot';
+import type { SimPort } from '../sim/worker/protocol';
+import { type BikeTrafficInfo, isMultiplier, type NoticeTone, type SimLoadInfo, type TrafficInfo, type WalkTrafficInfo } from '../ui/store';
+import type { WalkTripStats } from '../sim/engine/walking/walking';
+import type { BikeTripStats } from '../sim/engine/biking/biking';
+
+// 模拟接线（docs/modules/sim-engine.md"主线程接线"）：Worker 的创建和重建、路网修改后重新编译车道图、每帧推进和画车。
+
+const MPS_TO_KMH = 3.6;
+/** 下标是 ROAD_CLASS_RANK 的道路等级。 */
+const CLASS_BY_RANK: readonly RoadClass[] = (Object.keys(ROAD_CLASS_RANK) as RoadClass[]).sort(
+  (a, b) => ROAD_CLASS_RANK[a] - ROAD_CLASS_RANK[b],
+);
+/** 车辆渲染耗时取最近这么多帧的中位数。 */
+const RENDER_SAMPLES = 61;
+/** 掉头出行占小客车出行的比例（SimConfig.uturnShare）；?uturn=0 关闭。 */
+export const DEFAULT_UTURN_SHARE = 0.06;
+
+export interface TrafficSimOptions {
+  readonly layer: Group;
+  /** 调试叠加层（步行网络）放在这里。 */
+  readonly overlayLayer: Group;
+  readonly notify: (text: string, tone: NoticeTone) => void;
+  readonly seed: number;
+  readonly demandPerMinute: number;
+  /** 交通组成（四种车型的比例）。 */
+  readonly vehicleMix: readonly number[];
+  /** 步行倍数（SimConfig.walkMultiplier）。 */
+  readonly walkMultiplier: number;
+  /** 自行车倍数（SimConfig.bikeMultiplier）。 */
+  readonly bikeMultiplier: number;
+  /** App 已解析的 URL 交通参数，与 App 用同一份。 */
+  readonly params: ReturnType<typeof readTrafficParams>;
+  /** 镜头看到的地面矩形（core 坐标），每帧随推进请求发给 Worker，只写这里面的人行道行人；null 时不写（镜头太高）。 */
+  readonly peopleView: () => PeopleView | null;
+}
+
+/** 人行道服务水平叠加层的查询间隔（真实时间，秒）。 */
+const LEVEL_QUERY_INTERVAL = 1;
+
+export class TrafficSim {
+  private worker: Worker | null = null;
+  private client: SimClient | null = null;
+  readonly vehicles: VehicleRenderer;
+  /** 横道上过街的人和人行道上走的人。 */
+  readonly walkers: PedestrianRenderer;
+  /** 每发出一次车道图（换地图或路网修改后）加 1：选中车辆据此在换图后立即重新查询。 */
+  graphRevision = 0;
+  /** 当前地图的车道图编译器（增量编译）；换地图时新建。 */
+  private compiler: LaneGraphCompiler | null = null;
+  private dirty = false;
+  /** 上次发出车道图以来路网事件里的路段切分与合并，按发生顺序；随下一次 updateGraph 发出。 */
+  private splits: SplitRecord[] = [];
+  private unsubscribeNetwork: Unsubscribe | null = null;
+  /** Worker 里的模拟是否已经创建（init 发出过）。 */
+  private started = false;
+  private speed: SimSpeed = 4;
+  /** 暂停前的档位，继续时回到它。 */
+  private resumeSpeed: Exclude<SimSpeed, 0> = 4;
+  private demand: number;
+  private mix: readonly number[];
+  private walkMultiplier: number;
+  private bikeMultiplier: number;
+  private displayTime = 0;
+  private lastErrorShown: string | null = null;
+  /** 已经提示过行人满了（每张地图一次）。 */
+  private overflowShown = false;
+  private compileMs: number | null = null;
+  private readonly renderSamples = new Float64Array(RENDER_SAMPLES);
+  private renderSampleCount = 0;
+  private renderSampleNext = 0;
+  /** 达到这么多辆车后把出行率改为 thenDemand（压力场景用，只触发一次）。 */
+  private demandSwitch: { vehicles: number; thenDemand: number } | null = null;
+  private readonly checkInvariants: boolean;
+  private readonly junctionRule: SimConfig['junctionRule'] | null;
+  private readonly autoSignals: boolean;
+  private readonly pedestrians: boolean;
+  /** 是否考虑自行车（?bikes=off 时为假）。 */
+  private readonly bikes: boolean;
+  /** ?overlay=bikes 时画车道图里自行车能走的边。 */
+  private readonly bikeOverlay: DebugCurveOverlay | null;
+  private readonly uturnShare: number;
+  /** 进行中的快进；快进期间每帧不按真实时间推进，见 fastForward。 */
+  private fastForwarding: { readonly run: FastForward; readonly done: (time: number) => void } | null = null;
+
+  /** 最近一次编译出的步行网络；不考虑行人或还没有编译时为 null。车道图发给 Worker 时它被复制，不被转移，主线程这份仍可用。 */
+  private walk: WalkGraph | null = null;
+  private readonly walkOverlay: WalkNetworkOverlay;
+  private walkOverlayOn = false;
+  /** 人行道服务水平叠加层：打开时每 LEVEL_QUERY_INTERVAL 秒（真实时间）向 Worker 查一次。 */
+  private readonly levelOverlay: WalkNetworkOverlay;
+  private levelOverlayOn = false;
+  private levelTimer = 0;
+
+  /** 当前地图的路网：交通面板按节点位置给对外出入口命名。reset 之前为 null。 */
+  private network: RoadNetwork | null = null;
+  /** 当前地图的几何缓存：画人时取横道几何。reset 之前为 null。 */
+  private geometry: GeometryCache | null = null;
+
+  constructor(private readonly opts: TrafficSimOptions) {
+    this.vehicles = new VehicleRenderer(opts.layer);
+    this.walkers = new PedestrianRenderer(opts.layer, () => this.geometry);
+    this.walkOverlay = new WalkNetworkOverlay(opts.overlayLayer);
+    this.levelOverlay = new WalkNetworkOverlay(opts.overlayLayer);
+    this.demand = opts.demandPerMinute;
+    this.mix = opts.vehicleMix;
+    this.walkMultiplier = opts.walkMultiplier;
+    this.bikeMultiplier = opts.bikeMultiplier;
+    const params = opts.params;
+    this.checkInvariants = params.checkInvariants;
+    this.junctionRule = params.junctionRule;
+    this.autoSignals = params.autoSignals;
+    this.pedestrians = params.pedestrians;
+    this.bikes = params.bikes;
+    this.bikeOverlay = params.overlay === 'bikes' ? new DebugCurveOverlay(opts.layer) : null;
+    this.uturnShare = params.uturnShare;
+  }
+
+  get simSpeed(): SimSpeed {
+    return this.speed;
+  }
+
+  get demandPerMinute(): number {
+    return this.demand;
+  }
+
+  get vehicleMix(): readonly number[] {
+    return this.mix;
+  }
+
+  /**
+   * 不按真实时间限速，把模拟快进 seconds 秒（每帧推进最多 4 s，约 240 倍速），到时间后恢复原来的倍速，返回快进后的模拟时间。
+   * 靠帧循环驱动，页面在后台（不出帧）时不推进；换地图会提前结束；同时只能有一个快进。
+   */
+  fastForward(seconds: number): Promise<number> {
+    if (!this.client) return Promise.reject(new Error('还没有模拟'));
+    if (this.fastForwarding) return Promise.reject(new Error('已经在快进'));
+    if (!(seconds > 0)) return Promise.resolve(this.latestTime() ?? 0);
+    return new Promise((resolve) => {
+      this.fastForwarding = { run: new FastForward(this.client!, seconds), done: resolve };
+    });
+  }
+
+  private endFastForward(): void {
+    const ff = this.fastForwarding;
+    if (!ff) return;
+    this.fastForwarding = null;
+    this.client?.setSpeed(this.speed);
+    ff.done(this.latestTime() ?? 0);
+  }
+
+  /** 换地图：终止旧 Worker，新建 Worker 和客户端，旧地图的快照不会混进来。 */
+  reset(network: RoadNetwork, geometry: GeometryCache): void {
+    this.endFastForward();
+    this.stopWorker();
+    this.compiler?.dispose();
+    this.compiler = new LaneGraphCompiler(network, geometry, { bikes: this.bikes });
+    this.network = network;
+    this.geometry = geometry;
+    this.dirty = false;
+    this.splits = [];
+    this.unsubscribeNetwork = network.events.on('change', (e) => {
+      for (const s of e.splits) this.splits.push({ ...s, merge: false });
+      for (const s of e.merges) this.splits.push({ ...s, merge: true });
+    });
+    this.displayTime = 0;
+    this.lastErrorShown = null;
+    this.overflowShown = false;
+    this.vehicles.update(null, null, 1);
+    this.walkers.update(null, 0);
+    this.walk = null;
+    this.walkOverlay.clear();
+    this.levelOverlay.clear();
+    const worker = new Worker(new URL('../sim/worker/simWorker.ts', import.meta.url), { type: 'module' });
+    worker.onerror = (e) => this.opts.notify(`模拟出错：${e.message}`, 'error');
+    // Worker 的 onmessage 签名是 DOM 的 MessageEvent，结构上满足 SimPort，只是类型写法不同
+    const client = new SimClient(worker as unknown as SimPort);
+    client.setSpeed(this.speed);
+    this.worker = worker;
+    this.client = client;
+    this.started = false;
+    this.sendGraph();
+    markLoad('车道图发出');
+  }
+
+  /** 查询一辆车（SimClient.inspect）；还没有模拟时立即回调 null。 */
+  inspect(id: number, callback: (info: VehicleInfo | null) => void): void {
+    if (this.client && this.started) this.client.inspect(id, callback);
+    else callback(null);
+  }
+
+  /** 查询一个步行出行的人（SimClient.inspectWalker）；还没有模拟时立即回调 null。 */
+  inspectWalker(id: number, callback: (info: WalkerInfo | null) => void): void {
+    if (this.client && this.started) this.client.inspectWalker(id, callback);
+    else callback(null);
+  }
+
+  /** 查询节点上横道的行人统计（SimClient.inspectCrosswalks）；还没有模拟时立即回调 null。 */
+  inspectCrosswalks(node: NodeId, callback: (readings: readonly CrosswalkReading[] | null) => void): void {
+    if (this.client && this.started) this.client.inspectCrosswalks(node, callback);
+    else callback(null);
+  }
+
+  /** 最近一份快照的模拟时间；还没有快照时为 null。 */
+  latestTime(): number | null {
+    return this.client?.latest()?.time ?? null;
+  }
+
+  /** 最近一份快照；还没有快照时为 null。信号灯的显示从这里读每个信号路口的相位和阶段。 */
+  latestSnapshot(): SnapshotView | null {
+    return this.client?.latest() ?? null;
+  }
+
+  /** 路网修改后调用：只做标记，下一帧统一重新编译，同一帧内的多次修改只编译一次。 */
+  markDirty(): void {
+    this.dirty = true;
+    // 暂停时快照和显示时间都不变，路网改了也要按新的横道几何重新摆人
+    this.walkers.invalidate();
+  }
+
+  setSpeed(speed: SimSpeed): void {
+    this.speed = speed;
+    if (speed !== 0) this.resumeSpeed = speed;
+    this.client?.setSpeed(speed);
+  }
+
+  togglePause(): void {
+    this.setSpeed(this.speed === 0 ? this.resumeSpeed : 0);
+  }
+
+  setDemandRate(perMinute: number): void {
+    this.demand = perMinute;
+    this.demandSwitch = null;
+    this.client?.setDemandRate(perMinute);
+  }
+
+  /** 交通组成；只影响之后生成的出行。 */
+  setVehicleMix(mix: readonly number[]): void {
+    this.mix = mix;
+    this.client?.setVehicleMix(mix);
+  }
+
+  /** 步行倍数：步行出行率 = 倍数 × 出行率。 */
+  setWalkMultiplier(multiplier: number): void {
+    this.walkMultiplier = multiplier;
+    this.client?.setWalkMultiplier(multiplier);
+  }
+
+  /** 自行车倍数：自行车出行率 = 倍数 × 出行率。 */
+  setBikeMultiplier(multiplier: number): void {
+    this.bikeMultiplier = multiplier;
+    this.client?.setBikeMultiplier(multiplier);
+  }
+
+  /** 车辆数达到 vehicles 后自动把出行率改为 thenDemand。 */
+  switchDemandAt(vehicles: number, thenDemand: number): void {
+    this.demandSwitch = { vehicles, thenDemand };
+  }
+
+  /** 每帧调用，在道路网格更新之后；dt 是截断过的帧间隔。 */
+  frame(frameDt: number): void {
+    // 时间倒退时按 0 算，否则会从模拟待推进的时间里扣掉
+    const dt = Math.max(0, frameDt);
+    const client = this.client;
+    if (!client) return;
+    if (this.dirty) {
+      this.dirty = false;
+      this.sendGraph();
+    }
+    client.setPeopleView(this.opts.peopleView());
+    if (this.fastForwarding) {
+      if (this.fastForwarding.run.step()) this.endFastForward();
+    } else {
+      client.tick(dt);
+    }
+    if (client.lastError !== null && client.lastError !== this.lastErrorShown) {
+      this.lastErrorShown = client.lastError;
+      this.opts.notify(`模拟出错：${client.lastError}`, 'error');
+    }
+
+    if (!this.overflowShown && client.walk && client.walk.overflow > 0) {
+      this.overflowShown = true;
+      this.opts.notify('路网上的行人太多，新的步行出行暂停生成；调低步行倍数或出行率可恢复', 'warn');
+    }
+
+    this.queryLevels(client, dt);
+
+    const latest = client.latest();
+    const previous = client.previous();
+    const t0 = performance.now();
+    if (latest) {
+      markLoad('首份快照');
+      const prevTime = previous ? previous.time : null;
+      this.displayTime = nextDisplayTime(this.displayTime, dt, this.speed, prevTime, latest.time);
+      this.vehicles.update(previous, latest, interpolationAlpha(this.displayTime, prevTime, latest.time));
+      this.walkers.update(latest, this.displayTime);
+      const sw = this.demandSwitch;
+      if (sw && latest.count >= sw.vehicles) {
+        this.demandSwitch = null;
+        this.demand = sw.thenDemand;
+        client.setDemandRate(sw.thenDemand);
+      }
+    }
+    this.renderSamples[this.renderSampleNext] = performance.now() - t0;
+    this.renderSampleNext = (this.renderSampleNext + 1) % RENDER_SAMPLES;
+    this.renderSampleCount = Math.min(this.renderSampleCount + 1, RENDER_SAMPLES);
+  }
+
+  /** 状态栏的模拟耗时、寻路耗时、等寻路车数和实际倍速；还没有模拟或统计时间不够时为 null。快进期间 fastForward 为真，界面不和设定倍速比较。 */
+  loadInfo(): SimLoadInfo | null {
+    const client = this.client;
+    const load = client?.load();
+    if (!client || !load) return null;
+    return {
+      stepMs: load.stepMs,
+      routeMs: load.routeMs,
+      routeWaiting: client.routeWaiting,
+      actualSpeed: load.actualSpeed,
+      fastForward: this.fastForwarding !== null,
+    };
+  }
+
+  /** 给界面的统计（按界面的节流频率调用）；还没有快照时为 null。 */
+  info(): TrafficInfo | null {
+    const client = this.client;
+    const latest = client?.latest();
+    if (!client || !latest) return null;
+    const s = latest.stats();
+    return {
+      vehicles: s.vehicles,
+      averageSpeedKmh: s.averageSpeed * MPS_TO_KMH,
+      gateways: s.gateways,
+      queued: s.queued,
+      completedTrips: s.completedTrips,
+      averageTripTime: s.averageTripTime,
+      simTime: s.time,
+      demandDisabledReason: s.demandDisabledReason,
+      borders: borderTrafficRows(client.borderTraffic, this.network!),
+      walk: client.walk && client.walk.multiplier > 0 ? walkInfo(client.walk) : null,
+      bike: client.bike && client.bike.multiplier > 0 ? bikeInfo(client.bike) : null,
+      dev: {
+        stepMs: s.stepMs,
+        compileMs: this.compileMs,
+        renderMs: this.renderMedian(),
+        junctionDelay: CLASS_BY_RANK.filter((_, r) => (s.junctionPasses[r] ?? 0) > 0).map((roadClass) => ({
+          roadClass,
+          seconds: s.junctionDelay[ROAD_CLASS_RANK[roadClass]] ?? 0,
+          passes: s.junctionPasses[ROAD_CLASS_RANK[roadClass]] ?? 0,
+        })),
+        antiOverlap: s.antiOverlap,
+        deadlockBreaks: s.deadlockBreaks,
+        invariantViolations: this.checkInvariants ? s.invariantViolations : null,
+        laneChanges: s.laneChanges,
+        mandatoryLaneChanges: s.mandatoryLaneChanges,
+        wrongLaneReroutes: s.wrongLaneReroutes,
+        reroutes: s.reroutes,
+        pendingReroutes: s.pendingReroutes,
+        unroutable: s.unroutable,
+        lostVehicles: s.lostVehicles,
+        droppedTrips: s.droppedTrips,
+        editRemovedVehicles: s.editRemovedVehicles,
+        editDroppedTrips: s.editDroppedTrips,
+      },
+    };
+  }
+
+  dispose(): void {
+    this.endFastForward();
+    this.stopWorker();
+    this.compiler?.dispose();
+    this.compiler = null;
+    this.vehicles.dispose();
+    this.walkers.dispose();
+    this.bikeOverlay?.dispose();
+    this.walkOverlay.dispose();
+    this.levelOverlay.dispose();
+  }
+
+  /** 显示或隐藏步行网络叠加层；之后每次换图随之更新。 */
+  setWalkOverlay(on: boolean): void {
+    this.walkOverlayOn = on;
+    this.refreshWalkOverlay();
+  }
+
+  /** 显示或隐藏人行道服务水平叠加层。 */
+  setWalkLevelOverlay(on: boolean): void {
+    this.levelOverlayOn = on;
+    this.levelTimer = 0;
+    if (!on) this.levelOverlay.clear();
+  }
+
+  /** 服务水平叠加层打开时定时查询；结果回来时步行网络已换（边数对不上）的丢弃，没有步行出行时清掉。 */
+  private queryLevels(client: SimClient, realDt: number): void {
+    if (!this.levelOverlayOn || !this.started) return;
+    this.levelTimer -= realDt;
+    if (this.levelTimer > 0) return;
+    this.levelTimer = LEVEL_QUERY_INTERVAL;
+    client.inspectWalkLevels((levels) => {
+      if (!this.levelOverlayOn) return;
+      const walk = this.walk;
+      if (!levels || !walk) this.levelOverlay.clear();
+      else if (levels.length === walk.edgeCount) this.levelOverlay.showLevels(walk, levels);
+    });
+  }
+
+  private refreshWalkOverlay(): void {
+    if (this.walkOverlayOn && this.walk) this.walkOverlay.show(this.walk);
+    else this.walkOverlay.clear();
+  }
+
+  /** 编译车道图发给 Worker：还没有创建模拟时（换地图时编译失败）创建，否则替换。 */
+  private sendGraph(): void {
+    const graph = this.compile();
+    if (!graph || !this.client) return;
+    // 车道图随后整体转移给 Worker，转移后主线程读不到，先画
+    this.bikeOverlay?.show(bikeOverlayCurves(graph));
+    this.graphRevision++;
+    this.walk = graph.walk ?? null;
+    this.refreshWalkOverlay();
+    if (this.started) {
+      this.client.updateGraph(graph, this.splits);
+    } else {
+      const config: Partial<SimConfig> = {
+        demandPerMinute: this.demand,
+        vehicleMix: this.mix,
+        uturnShare: this.uturnShare,
+        walkMultiplier: this.walkMultiplier,
+        bikeMultiplier: this.bikeMultiplier,
+        debugInvariants: this.checkInvariants,
+        autoSignals: this.autoSignals,
+        pedestrians: this.pedestrians,
+      };
+      this.client.init(graph, this.junctionRule ? { ...config, junctionRule: this.junctionRule } : config, this.opts.seed);
+      this.started = true;
+    }
+    this.splits = [];
+  }
+
+  /** 编译当前路网的车道图；出错时提示并返回 null（Worker 继续用原来的车道图）。 */
+  private compile(): LaneGraph | null {
+    if (!this.compiler) return null;
+    try {
+      const t0 = performance.now();
+      const graph = this.compiler.compile();
+      this.compileMs = performance.now() - t0;
+      return graph;
+    } catch (err) {
+      this.opts.notify(`车道图编译出错，车流按修改前的路网继续：${err instanceof Error ? err.message : String(err)}`, 'error');
+      return null;
+    }
+  }
+
+  private stopWorker(): void {
+    this.unsubscribeNetwork?.();
+    this.unsubscribeNetwork = null;
+    this.worker?.terminate();
+    this.worker = null;
+    this.client = null;
+  }
+
+  private renderMedian(): number {
+    const n = this.renderSampleCount;
+    if (n === 0) return 0;
+    const sorted = Array.from(this.renderSamples.subarray(0, n)).sort((a, b) => a - b);
+    return sorted[n >> 1]!;
+  }
+}
+
+function readMultiplier(raw: string | null): number | null {
+  const v = raw ? Number(raw) : NaN;
+  return isMultiplier(v) ? v : null;
+}
+
+function bikeInfo(b: BikeTripStats): BikeTrafficInfo {
+  return {
+    riders: b.riders,
+    departed: b.departed,
+    completed: b.completed,
+    averageTripTime: b.averageTripTime,
+    mixedShare: b.mixedShare,
+    unreachable: b.unreachable,
+    noDestination: b.noDestination,
+    editRemoved: b.editRemoved,
+  };
+}
+
+function walkInfo(w: WalkTripStats): WalkTrafficInfo {
+  return {
+    sidewalkLevels: w.sidewalkLevels,
+    crowdSlowed: w.crowdSlowed,
+    crosswalkMaxQueue: w.crosswalkMaxQueue,
+    crosswalkLeftovers: w.crosswalkLeftovers,
+    walkers: w.walkers,
+    completed: w.completed,
+    averageDetour: w.averageDetour,
+    detourOver2Share: w.detourOver2Share,
+    averageTripTime: w.averageTripTime,
+    unreachable: w.unreachable,
+    overflow: w.overflow,
+  };
+}
+
+/**
+ * URL 参数 ?seed=N（随机种子，默认 1）、?demand=N（本次的初始出行率，不写入本地存储）、&walk=倍数（本次的初始步行倍数，0～5，不写入本地存储）、&bike=倍数（本次的初始自行车倍数，0～5，不写入本地存储）、
+ * ?checkInvariants=1（每步检查不变量，默认关闭）、?junction=priority（无信号路口主干路优先，用于和默认的先到先走对比）、
+ * ?signals=off（自动装的信号灯不生效，见 autoSignals）、?pedestrians=off（不考虑行人，见 pedestrians）、?bikes=off（不考虑自行车，见 bikes）、
+ * ?overlay=bikes（调试叠加层画自行车能走的边）。
+ */
+export function readTrafficParams(search: string): {
+  seed: number;
+  demand: number | null;
+  walk: number | null;
+  bike: number | null;
+  checkInvariants: boolean;
+  junctionRule: SimConfig['junctionRule'] | null;
+  /**
+   * 自动装的信号灯（JunctionGeometry.control 的 auto 为真且是信号灯）是否生效，?signals=off 时为假。
+   * 模拟配置的 autoSignals 和画面、信号模式（App.autoSignals）都取这个值，两边才一致。
+   */
+  autoSignals: boolean;
+  /** ?uturn=比例（0～1）：掉头出行的比例，默认 DEFAULT_UTURN_SHARE。 */
+  uturnShare: number;
+  /**
+   * 是否考虑行人，?pedestrians=off 时为假：core 的 pedestrianSetting（自动配时的行人最短绿灯）
+   * 和 SimConfig.pedestrians（过街的人、转弯车让行）都取这个值。
+   */
+  pedestrians: boolean;
+  /** 是否考虑自行车，?bikes=off 时为假：编译车道图时不生成自行车边（sim/graph/segmentPart.ts 的 CompileOptions）。 */
+  bikes: boolean;
+  /** ?overlay=bikes：调试叠加层画出自行车能走的边（app/bikeOverlay.ts）；没有时为 null。 */
+  overlay: 'bikes' | null;
+} {
+  const params = new URLSearchParams(search);
+  const seed = Number(params.get('seed'));
+  const demand = params.get('demand');
+  const d = demand === null ? NaN : Number(demand);
+  const uturn = Number(params.get('uturn'));
+  return {
+    seed: params.has('seed') && Number.isInteger(seed) ? seed : 1,
+    demand: Number.isFinite(d) && d >= 0 ? d : null,
+    walk: readMultiplier(params.get('walk')),
+    bike: readMultiplier(params.get('bike')),
+    checkInvariants: params.get('checkInvariants') === '1',
+    junctionRule: params.get('junction') === 'priority' ? 'priority' : null,
+    autoSignals: params.get('signals') !== 'off',
+    pedestrians: params.get('pedestrians') !== 'off',
+    bikes: params.get('bikes') !== 'off',
+    overlay: params.get('overlay') === 'bikes' ? 'bikes' : null,
+    uturnShare: params.has('uturn') && Number.isFinite(uturn) && uturn >= 0 && uturn <= 1 ? uturn : DEFAULT_UTURN_SHARE,
+  };
+}

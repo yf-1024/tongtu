@@ -1,0 +1,44 @@
+{
+  "name": "tongtu",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "version": "0.0.1",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/test-queue.mjs run",
+    "test:full": "node scripts/test-queue.mjs run --mode full",
+    "test:perf": "node scripts/test-queue.mjs run --mode perf",
+    "test:watch": "vitest",
+    "duplication": "jscpd",
+    "verify-notes": "node scripts/verify-notes.mjs",
+    "verify-links": "node scripts/verify-md-links.mjs",
+    "verify-doc-budgets": "node scripts/verify-doc-budgets.mjs",
+    "verify-catalog": "node scripts/gen-doc-catalog.mjs --check",
+    "verify-module-refs": "node scripts/verify-module-refs.mjs",
+    "check:quick": "node scripts/check-quick.mjs",
+    "check": "npm run typecheck && npm run duplication && npm test && npm run verify-notes && npm run verify-links && npm run verify-doc-budgets && npm run verify-catalog && npm run verify-module-refs",
+    "check:docs": "npm run verify-notes && npm run verify-links && npm run verify-doc-budgets && npm run verify-catalog && npm run verify-module-refs",
+    "check:full": "npm run typecheck && npm run duplication && npm run test:full && npm run test:perf && npm run verify-notes && npm run verify-links && npm run verify-doc-budgets && npm run verify-catalog && npm run verify-module-refs"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.186.1",
+    "zustand": "^5.0.16"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.186.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "jscpd": "^5.4.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.5",
+    "vitest": "^5.0.5"
+  }
+}

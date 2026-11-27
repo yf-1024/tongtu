@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="824" height="212" viewBox="0 0 824 212" font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<rect width="824" height="212" fill="#ffffff"/>
+<text x="20" y="22" font-size="15" font-weight="bold" fill="#111">次干路 · 4 车道（24 m 单幅路）</text>
+<text x="804" y="22" font-size="13" fill="#444" text-anchor="end">限速 40 km/h</text>
+<line x1="244" y1="44" x2="580" y2="44" stroke="#111" stroke-width="1"/>
+<line x1="244" y1="39" x2="244" y2="92" stroke="#111" stroke-width="1"/>
+<line x1="580" y1="39" x2="580" y2="92" stroke="#111" stroke-width="1"/>
+<text x="412" y="38" font-size="13" text-anchor="middle" fill="#111">总宽 24 m（3 格）</text>
+<line x1="356" y1="48" x2="356" y2="144" stroke="#3d85c6" stroke-width="1" stroke-dasharray="3 3"/>
+<line x1="468" y1="48" x2="468" y2="144" stroke="#3d85c6" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="244" y="98" width="35" height="40" fill="#d9d4c7" stroke="#ffffff" stroke-width="0.6"/>
+<rect x="279" y="92" width="35" height="46" fill="#c97b63" stroke="#ffffff" stroke-width="0.6"/>
+<text x="296.5" y="122" font-size="18" text-anchor="middle" fill="#fff">↓</text>
+<rect x="314" y="92" width="49" height="46" fill="#4a4f57" stroke="#ffffff" stroke-width="0.6"/>
+<text x="338.5" y="122" font-size="18" text-anchor="middle" fill="#fff">↓</text>
+<rect x="363" y="92" width="49" height="46" fill="#4a4f57" stroke="#ffffff" stroke-width="0.6"/>
+<text x="387.5" y="122" font-size="18" text-anchor="middle" fill="#fff">↓</text>
+<rect x="412" y="92" width="49" height="46" fill="#4a4f57" stroke="#ffffff" stroke-width="0.6"/>
+<text x="436.5" y="122" font-size="18" text-anchor="middle" fill="#fff">↑</text>
+<rect x="461" y="92" width="49" height="46" fill="#4a4f57" stroke="#ffffff" stroke-width="0.6"/>
+<text x="485.5" y="122" font-size="18" text-anchor="middle" fill="#fff">↑</text>
+<rect x="510" y="92" width="35" height="46" fill="#c97b63" stroke="#ffffff" stroke-width="0.6"/>
+<text x="527.5" y="122" font-size="18" text-anchor="middle" fill="#fff">↑</text>
+<rect x="545" y="98" width="35" height="40" fill="#d9d4c7" stroke="#ffffff" stroke-width="0.6"/>
+<text x="261.5" y="156" font-size="12" text-anchor="middle" fill="#111">2.5</text>
+<text x="296.5" y="156" font-size="12" text-anchor="middle" fill="#111">2.5</text>
+<text x="338.5" y="156" font-size="12" text-anchor="middle" fill="#111">3.5</text>
+<text x="387.5" y="156" font-size="12" text-anchor="middle" fill="#111">3.5</text>
+<text x="436.5" y="156" font-size="12" text-anchor="middle" fill="#111">3.5</text>
+<text x="485.5" y="156" font-size="12" text-anchor="middle" fill="#111">3.5</text>
+<text x="527.5" y="156" font-size="12" text-anchor="middle" fill="#111">2.5</text>
+<text x="562.5" y="156" font-size="12" text-anchor="middle" fill="#111">2.5</text>
+<rect x="20" y="190" width="12" height="12" fill="#d9d4c7"/>
+<text x="36" y="200" font-size="12" fill="#333">人行道</text>
+<rect x="88" y="190" width="12" height="12" fill="#c97b63"/>
+<text x="104" y="200" font-size="12" fill="#333">非机动车道</text>
+<rect x="180" y="190" width="12" height="12" fill="#4a4f57"/>
+<text x="196" y="200" font-size="12" fill="#333">机动车道</text>
+<text x="804" y="200" font-size="12" fill="#3d85c6" text-anchor="end">蓝色虚线：8 m 格线　↑↓：行驶方向（面向起点→终点）</text>
+</svg>

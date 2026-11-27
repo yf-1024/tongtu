@@ -1,0 +1,521 @@
+import { describe, expect, it } from 'vitest';
+import { GeometryCache } from '../../core/geometry/GeometryCache';
+import type { Vec2 } from '../../core/math/types';
+import { RoadNetwork } from '../../core/network/RoadNetwork';
+import { addRoad, buildScenario, v } from '../../core/testing/scenarios';
+import type { JunctionGeometry, Marking } from '../../core/geometry/types';
+import { BUILTIN_CROSS_SECTIONS } from '../../core/network/crossSections';
+import { buildNet, divergeNet, mergeNet } from '../../core/network/rampTesting';
+import { mainAndSideRoads } from '../../core/testing/combined';
+import type { CrossSection, RoadNode } from '../../core/network/types';
+import { tangentControlPoint } from '../../core/network/view';
+import type { MeshData } from './MeshBuilder';
+import { FLAT_GROUND, type Ground } from '../../core/ground';
+import { raisedGround, tiltedGround } from '../../core/testing/grounds';
+import { buildJunctionPiece, buildSegmentPiece, stripRanges } from './roadPieces';
+
+/**
+ * 网格里法向水平且与 dir 平行（|cos| > 0.9）、重心离 at 不到 radius 米的三角形个数，即该处的端面三角形。
+ * MeshData 是 Three.js 坐标：core (x, y, z) → (x, z, -y)。
+ */
+function endWallTriangles(mesh: MeshData, at: Vec2, dir: Vec2, radius = 15): number {
+  let n = 0;
+  for (let t = 0; t < mesh.count / 3; t++) {
+    const i = t * 9;
+    const nx = mesh.normal[i]!;
+    const ny = -mesh.normal[i + 2]!;
+    const nz = mesh.normal[i + 1]!;
+    if (Math.abs(nz) > 1e-6) continue;
+    if (Math.abs(nx * dir.x + ny * dir.y) < 0.9) continue;
+    const cx = (mesh.position[i]! + mesh.position[i + 3]! + mesh.position[i + 6]!) / 3;
+    const cy = -(mesh.position[i + 2]! + mesh.position[i + 5]! + mesh.position[i + 8]!) / 3;
+    if (Math.hypot(cx - at.x, cy - at.y) < radius) n++;
+  }
+  return n;
+}
+
+/** 0 → 100 → 100 + 100·(cos, sin) 两段路，在 x = 100 处形成延续节点。 */
+function twoSegments(bendDeg: number, z: number) {
+  const net = new RoadNetwork();
+  const rad = (bendDeg * Math.PI) / 180;
+  const dir2 = { x: Math.cos(rad), y: Math.sin(rad) };
+  const a = addRoad(net, v(0, 0), v(100, 0), { z0: z }).newSegmentIds[0]!;
+  const b = addRoad(net, v(100, 0), v(100 + 100 * dir2.x, 100 * dir2.y), { z0: z, mergeSeams: false }).newSegmentIds[0]!;
+  const cache = new GeometryCache(net);
+  return { a: cache.getSegment(a)!, b: cache.getSegment(b)!, dir2 };
+}
+
+describe('路段网格的端面', () => {
+  for (const bendDeg of [0, 5]) {
+    it(`地面路（折角 ${bendDeg}°）：延续节点处不画人行道端面，断头处画`, () => {
+      const { a, b, dir2 } = twoSegments(bendDeg, 0);
+      expect(a.endKind).toBe('continuation');
+      expect(b.startKind).toBe('continuation');
+      const pa = buildSegmentPiece(a, FLAT_GROUND);
+      const pb = buildSegmentPiece(b, FLAT_GROUND);
+      expect(endWallTriangles(pa.surface, v(100, 0), v(1, 0))).toBe(0);
+      expect(endWallTriangles(pb.surface, v(100, 0), dir2)).toBe(0);
+      // collector-4 两侧各一条人行道，每面端面 2 个三角形
+      expect(endWallTriangles(pa.surface, v(0, 0), v(1, 0))).toBe(4);
+      const end = b.centerline.points[b.centerline.points.length - 1]!;
+      expect(endWallTriangles(pb.surface, end, dir2)).toBe(4);
+    });
+  }
+
+  it('高架路：延续节点处不画桥面端面和人行道端面，断头处画', () => {
+    const { a, b, dir2 } = twoSegments(5, 8);
+    expect(b.startKind).toBe('continuation');
+    const pa = buildSegmentPiece(a, FLAT_GROUND);
+    const pb = buildSegmentPiece(b, FLAT_GROUND);
+    const seam = v(100, 0);
+    expect(endWallTriangles(pa.structure, seam, v(1, 0))).toBe(0);
+    expect(endWallTriangles(pb.structure, seam, dir2)).toBe(0);
+    // 断头处：两条人行道端面各 2 个三角形 + 桥面端面 2 个三角形
+    expect(endWallTriangles(pa.structure, v(0, 0), v(1, 0))).toBe(6);
+  });
+});
+
+/**
+ * 三个顶点都落在线段 a–b 上（水平距离 < 1 cm）、法向水平且与这条边垂直的三角形个数，即立在这条边上的立面三角形。
+ * 沿路段方向的路缘立面在边的端点处可能只有约 1 cm 长、顶点也落在容差里，它的法向与边平行，不算。
+ */
+function wallTrianglesOnEdge(mesh: MeshData, a: Vec2, b: Vec2): number {
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const along = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  const onEdge = (x: number, y: number): boolean => {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(x - a.x - dx * t, y - a.y - dy * t) < 0.01;
+  };
+  let n = 0;
+  for (let t = 0; t < mesh.count / 3; t++) {
+    const i = t * 9;
+    if (Math.abs(mesh.normal[i + 1]!) > 1e-6) continue;
+    if (Math.abs(mesh.normal[i]! * along.x - mesh.normal[i + 2]! * along.y) > 0.1) continue;
+    let all = true;
+    for (let k = 0; k < 3 && all; k++) all = onEdge(mesh.position[i + k * 3]!, -mesh.position[i + k * 3 + 2]!);
+    if (all) n++;
+  }
+  return n;
+}
+
+/** 路口每条臂两侧路段人行道的起点边（外缘点到车行道边缘点；转角路缘弧起点在端口外时在弧起点）。 */
+function sidewalkPortEdges(j: JunctionGeometry): [Vec2, Vec2][] {
+  const out: [Vec2, Vec2][] = [];
+  for (const arm of j.arms) {
+    for (const [o, c] of [
+      [arm.sidewalkStartLeft.outer, arm.sidewalkStartLeft.inner],
+      [arm.sidewalkStartRight.outer, arm.sidewalkStartRight.inner],
+    ] as const) {
+      if (Math.hypot(o.x - c.x, o.y - c.y) > 0.01) out.push([o, c]);
+    }
+  }
+  return out;
+}
+
+describe('路口端口处的人行道立面（接缝）', () => {
+  for (const name of ['tee', 'threeBoard', 'curved'] as const) {
+    it(`${name}：路口转角和路段在端口边上都没有立面`, () => {
+      const cache = new GeometryCache(buildScenario(name));
+      const j = cache.nodeIds().map((id) => cache.getJunction(id)!).find((g) => g.kind === 'junction' && g.arms.length >= 3)!;
+      expect(j.sidewalkCorners.length).toBeGreaterThan(0);
+      const edges = sidewalkPortEdges(j);
+      expect(edges.length).toBeGreaterThan(0);
+      const jp = buildJunctionPiece(j, FLAT_GROUND);
+      for (const [o, c] of edges) expect(wallTrianglesOnEdge(jp.surface, o, c)).toBe(0);
+      for (const arm of j.arms) {
+        const sp = buildSegmentPiece(cache.getSegment(arm.segmentId)!, FLAT_GROUND);
+        for (const [o, c] of edges) expect(wallTrianglesOnEdge(sp.surface, o, c)).toBe(0);
+      }
+    });
+  }
+
+  it('延续节点、断头、变宽点的节点网格没有立面（接缝处人行道上不露细线）', () => {
+    const nets = [buildScenario('continuation'), buildScenario('transition')];
+    const kinds = new Set<string>();
+    for (const net of nets) {
+      const cache = new GeometryCache(net);
+      for (const id of cache.nodeIds()) {
+        const j = cache.getJunction(id)!;
+        if (j.kind === 'junction' || j.kind === 'merge' || j.kind === 'diverge') continue;
+        kinds.add(j.kind);
+        const jp = buildJunctionPiece(j, FLAT_GROUND);
+        expect(jp.surface.count + jp.structure.count).toBe(0);
+      }
+    }
+    expect([...kinds].sort()).toEqual(['continuation', 'dead-end', 'transition']);
+  });
+
+  for (const z of [0, 8]) {
+    it(`同一条路转弯（arterial-3board-6 成 90°${z ? '，高架' : ''}）：弯道和路段在端口上都没有立面，弯道的元素条带接着画`, () => {
+      const net = new RoadNetwork();
+      addRoad(net, v(-200, 0), v(0, 0), { cs: 'arterial-3board-6', z0: z });
+      addRoad(net, v(0, 0), v(0, 200), { cs: 'arterial-3board-6', z0: z });
+      const cache = new GeometryCache(net);
+      const nid = net.nodeIds().find((id) => net.getNode(id)!.segments.length === 2)!;
+      const j = cache.getJunction(nid)!;
+      expect(j.bend).not.toBeNull();
+      const jp = buildJunctionPiece(j, FLAT_GROUND);
+      const all = (p: { surface: MeshData; structure: MeshData }, a: Vec2, b: Vec2) => wallTrianglesOnEdge(p.surface, a, b) + wallTrianglesOnEdge(p.structure, a, b);
+      for (const arm of j.arms) {
+        expect(all(jp, arm.portLeft, arm.portRight)).toBe(0);
+        const g = cache.getSegment(arm.segmentId)!;
+        const n = { start: cache.getJunction(net.getSegment(arm.segmentId)!.start), end: cache.getJunction(net.getSegment(arm.segmentId)!.end), segment: (id: number) => cache.getSegment(id) };
+        expect(all(buildSegmentPiece(g, FLAT_GROUND, n), arm.portLeft, arm.portRight)).toBe(0);
+        // 修路预览没有相邻对象：按普通路口画，绿化带朝向路口的端面照画
+        expect(all(buildSegmentPiece(g, FLAT_GROUND), arm.portLeft, arm.portRight)).toBeGreaterThan(0);
+      }
+      // 弯道画了全部 13 个元素的顶面（每个四边形 2 个三角形朝上），不是一整块沥青
+      const up = (m: MeshData) => {
+        let k = 0;
+        for (let t = 0; t < m.count / 3; t++) if (m.normal[t * 9 + 1]! > 0.99) k++;
+        return k;
+      };
+      const quads = j.bend!.surfaces.reduce((s, x) => s + x.left.length - 1, 0);
+      const noPier = buildJunctionPiece(j, FLAT_GROUND, []);
+      expect(up(z ? noPier.structure : noPier.surface)).toBe(quads * 2);
+    });
+  }
+
+  it('路口没有人行道转角（退化成凸包）时，由路口一侧补画端口立面', () => {
+    const cache = new GeometryCache(buildScenario('tee'));
+    const j = cache.nodeIds().map((id) => cache.getJunction(id)!).find((g) => g.kind === 'junction' && g.arms.length >= 3)!;
+    const hull: JunctionGeometry = { ...j, sidewalkCorners: [] };
+    const jp = buildJunctionPiece(hull, FLAT_GROUND);
+    const edges = sidewalkPortEdges(j);
+    for (const [o, c] of edges) expect(wallTrianglesOnEdge(jp.surface, o, c)).toBe(2);
+  });
+});
+
+/** 一条 200 m 的直路，两端离地 lift 米。 */
+function roadPieceOn(ground: Ground, lift: number) {
+  const net = new RoadNetwork(ground);
+  const a = v(0, 0);
+  const b = v(200, 0);
+  const id = addRoad(net, a, b, { z0: ground.heightAt(a.x, a.y) + lift, z1: ground.heightAt(b.x, b.y) + lift }).newSegmentIds[0]!;
+  return buildSegmentPiece(new GeometryCache(net).getSegment(id)!, ground);
+}
+
+/** 网格顶点（Three.js 坐标）换回 core 坐标。 */
+function vertices(mesh: MeshData): { x: number; y: number; z: number }[] {
+  const out = [];
+  for (let i = 0; i < mesh.count; i++) out.push({ x: mesh.position[i * 3]!, y: -mesh.position[i * 3 + 2]!, z: mesh.position[i * 3 + 1]! });
+  return out;
+}
+
+describe('桥面和桥墩按离地高度画', () => {
+  it('地面抬高 5 m：贴地的路没有桥面结构；离地 8 m 的路与平地上 8 m 的路结构相同，桥墩画到地面', () => {
+    const flat0 = roadPieceOn(FLAT_GROUND, 0);
+    const raised0 = roadPieceOn(raisedGround(5), 0);
+    expect(flat0.structure.count).toBe(0);
+    expect(raised0.structure.count).toBe(0);
+    expect(raised0.surface.count).toBe(flat0.surface.count);
+
+    const flat8 = roadPieceOn(FLAT_GROUND, 8);
+    const raised8 = roadPieceOn(raisedGround(5), 8);
+    expect(flat8.structure.count).toBeGreaterThan(0);
+    expect(raised8.structure.count).toBe(flat8.structure.count);
+    expect(Math.min(...vertices(flat8.structure).map((p) => p.z))).toBe(0);
+    expect(Math.min(...vertices(raised8.structure).map((p) => p.z))).toBe(5);
+  });
+
+  it('倾斜地面：离地 8 m 的高架整段是桥面，桥墩立在各自位置的地面上', () => {
+    const g = tiltedGround(0, 0.04, 0);
+    const piece = roadPieceOn(g, 8);
+    expect(piece.surface.count).toBe(0);
+    const pts = vertices(piece.structure);
+    const above = pts.map((p) => p.z - g.heightAt(p.x, p.y));
+    expect(Math.min(...above)).toBeGreaterThan(-1e-3);
+    // 桥墩柱脚：贴着地面的顶点，分布在不同高度上
+    const feet = pts.filter((p, i) => Math.abs(above[i]!) < 1e-3);
+    expect(feet.length).toBeGreaterThan(0);
+    expect(new Set(feet.map((p) => Math.round(p.z))).size).toBeGreaterThan(1);
+  });
+});
+
+// ---------- M5：分合流节点、三角区、分幅点 ----------
+
+/** 网格里所有三角形（core 坐标）和法向。 */
+function triangles(mesh: MeshData): { p: { x: number; y: number; z: number }[]; n: { x: number; y: number; z: number } }[] {
+  const out = [];
+  const vs = vertices(mesh);
+  for (let t = 0; t < mesh.count / 3; t++) {
+    const i = t * 9;
+    out.push({ p: [vs[t * 3]!, vs[t * 3 + 1]!, vs[t * 3 + 2]!], n: { x: mesh.normal[i]!, y: -mesh.normal[i + 2]!, z: mesh.normal[i + 1]! } });
+  }
+  return out;
+}
+
+/** 法向水平、三个顶点都离 at 不到 radius 米的三角形（立面）个数。 */
+function wallsNear(mesh: MeshData, at: Vec2, radius: number): number {
+  return triangles(mesh).filter((t) => Math.abs(t.n.z) < 1e-6 && t.p.every((p) => Math.hypot(p.x - at.x, p.y - at.y) < radius)).length;
+}
+
+function rampCache(net: RoadNetwork) {
+  const cache = new GeometryCache(net);
+  const neighbors = (sid: number) => {
+    const g = cache.getSegment(sid)!;
+    const at = (end: 'start' | 'end') =>
+      cache
+        .nodeIds()
+        .map((id) => cache.getJunction(id)!)
+        .find((j) => j.arms.some((a) => a.segmentId === sid && a.end === end));
+    return { g, n: { start: at('start'), end: at('end'), segment: (id: number) => cache.getSegment(id) } };
+  };
+  return { cache, neighbors };
+}
+
+describe('被裁的条带', () => {
+  for (const [name, make, node] of [
+    ['出口', divergeNet, 3],
+    ['入口', mergeNet, 2],
+  ] as const) {
+    it(`${name}：每条条带定位到它所在的采样点，被裁条带从三角区裁剪点开始`, () => {
+      const { cache } = rampCache(make());
+      const j = cache.getJunction(node)!;
+      for (const sid of cache.segmentIds()) {
+        const g = cache.getSegment(sid)!;
+        const ranges = stripRanges(g);
+        g.surfaces.forEach((s, k) => {
+          const [i0, i1] = ranges[k]!;
+          expect(i1 - i0 + 1).toBe(s.left.length);
+          // 条带端点在对应采样点的横断面上：与中心线点的连线垂直于切向
+          const c = g.centerline.points;
+          for (const [li, i] of [
+            [0, i0],
+            [s.left.length - 1, i1],
+          ] as const) {
+            const a = c[Math.max(0, i - 1)]!;
+            const b = c[Math.min(c.length - 1, i + 1)]!;
+            const tl = Math.hypot(b.x - a.x, b.y - a.y);
+            const p = s.right[li]!;
+            const along = ((p.x - c[i]!.x) * (b.x - a.x) + (p.y - c[i]!.y) * (b.y - a.y)) / tl;
+            expect(Math.abs(along)).toBeLessThan(0.5);
+          }
+        });
+        if (ranges.some(([i0, i1]) => i0 > 0 || i1 < g.stations.length - 1)) {
+          const clipped = j.gore!.mainArm === j.arms.findIndex((a) => a.segmentId === sid) ? j.gore!.mainClip : j.gore!.rampClip;
+          const end = j.arms.find((a) => a.segmentId === sid)!.end;
+          const idx = ranges.find(([i0, i1]) => i0 > 0 || i1 < g.stations.length - 1)!;
+          const s = end === 'start' ? g.stations[idx[0]]! : g.length - g.stations[idx[1]]!;
+          expect(s).toBeCloseTo(clipped, 6);
+        }
+      }
+    });
+  }
+
+  it('出口：分流节点处路段不画端面，被裁的护栏在鼻端画端面', () => {
+    const { cache, neighbors } = rampCache(divergeNet());
+    const j = cache.getJunction(3)!;
+    const nodeAt = v(380, 0);
+    for (const sid of [2, 3, 4]) {
+      const { g, n } = neighbors(sid);
+      const piece = buildSegmentPiece(g, FLAT_GROUND, n);
+      // 节点所在的横线（x = 380）上没有立面
+      const onNodeLine = triangles(piece.surface).filter(
+        (t) => Math.abs(t.n.z) < 1e-6 && t.p.every((p) => Math.abs(p.x - nodeAt.x) < 1e-6),
+      );
+      expect(onNodeLine.length, `路段 ${sid}`).toBe(0);
+    }
+    // 鼻端：主线和匝道各有护栏端面（每面 2 个三角形）
+    const nose = j.gore!.nose;
+    for (const sid of [3, 4]) {
+      const { g, n } = neighbors(sid);
+      const piece = buildSegmentPiece(g, FLAT_GROUND, n);
+      const tangentWalls = triangles(piece.surface).filter((t) => {
+        if (Math.abs(t.n.z) > 1e-6) return false;
+        return t.p.every((p) => Math.hypot(p.x - nose.x, p.y - nose.y) < 5) && t.p.some((p) => p.z > 0.7);
+      });
+      expect(tangentWalls.length, `路段 ${sid}`).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('三角区', () => {
+  it('地面三角区：路面三角形覆盖三角区多边形，没有立面；标线里有 V 形线', () => {
+    const { cache } = rampCache(divergeNet());
+    const j = cache.getJunction(3)!;
+    const piece = buildJunctionPiece(j, FLAT_GROUND);
+    expect(piece.structure.count).toBe(0);
+    const tris = triangles(piece.surface);
+    expect(tris.every((t) => t.n.z > 0.99)).toBe(true);
+    const area = tris.reduce((s, t) => {
+      const [a, b, c] = t.p;
+      return s + Math.abs((b!.x - a!.x) * (c!.y - a!.y) - (c!.x - a!.x) * (b!.y - a!.y)) / 2;
+    }, 0);
+    const poly = (pts: readonly Vec2[]) =>
+      Math.abs(pts.reduce((s, p, i) => s + p.x * pts[(i + 1) % pts.length]!.y - pts[(i + 1) % pts.length]!.x * p.y, 0)) / 2;
+    // 网格是 Float32
+    expect(area).toBeCloseTo(poly(j.polygon), 3);
+    expect(piece.markings.count).toBeGreaterThan(0);
+  });
+
+  it('高架三角区：桥面底面覆盖三角区，侧面只在鼻端露出的边上', () => {
+    const net = divergeNet();
+    // 主线和匝道整体抬高 8 m
+    const all = new Map([1, 2, 3, 4, 5].map((id) => [id, net.getNode(id)!]));
+    net.applyChangeset(
+      {
+        nodes: { added: [], removed: [], modified: [...all.values()].map((n) => {
+          const before = n as RoadNode;
+          return { before, after: { ...before, elevation: 8 } };
+        }) },
+        segments: { added: [], removed: [], modified: [] },
+      },
+      'forward',
+    );
+    const { cache } = rampCache(net);
+    const j = cache.getJunction(3)!;
+    expect(j.kind).toBe('diverge');
+    const piece = buildJunctionPiece(j, FLAT_GROUND);
+    expect(piece.surface.count).toBe(0);
+    const tris = triangles(piece.structure);
+    const bottoms = tris.filter((t) => t.n.z < -0.99);
+    const tops = tris.filter((t) => t.n.z > 0.99);
+    expect(bottoms.length).toBe(tops.length);
+    const walls = tris.filter((t) => Math.abs(t.n.z) < 1e-6);
+    // 鼻端一条边，2 个三角形
+    expect(walls.length).toBe(2);
+    // 没有桥墩：分合流节点的桥墩由路段放
+    expect(j.pier).toBeNull();
+  });
+});
+
+describe('分幅点', () => {
+  function splitNet(twoWay: string, extraCs?: CrossSection) {
+    const N = { x: 300, y: 0 };
+    const east = { x: 1, y: 0 };
+    const net = buildNet(
+      { 1: { x: 0, y: 0 }, 2: N, 3: { x: 700, y: -8 }, 4: { x: 700, y: 8 } },
+      [
+        { id: 1, from: 1, to: 2, cs: 'expressway-6' },
+        { id: 2, from: 2, to: 3, c1: tangentControlPoint(N, east, 8, 100, 'start'), c2: { x: 550, y: -8 }, startShift: 8 },
+        { id: 3, from: 4, to: 2, c1: { x: 550, y: 8 }, c2: tangentControlPoint(N, { x: -1, y: 0 }, 8, 100, 'end'), endShift: 8 },
+      ],
+    );
+    if (extraCs) {
+      net.registerCrossSection(extraCs);
+      const before = net.getSegment(1)!;
+      net.applyChangeset(
+        { nodes: { added: [], removed: [], modified: [] }, segments: { added: [], removed: [], modified: [{ before, after: { ...before, crossSectionId: twoWay } }] } },
+        'forward',
+      );
+    }
+    return net;
+  }
+
+  it('双向路有中央护栏：两幅内侧护栏正好接上，节点处没有端面', () => {
+    const { cache, neighbors } = rampCache(splitNet('expressway-6'));
+    expect(cache.getJunction(2)!.kind).toBe('dual-split');
+    for (const sid of [1, 2, 3]) {
+      const { g, n } = neighbors(sid);
+      const piece = buildSegmentPiece(g, FLAT_GROUND, n);
+      expect(wallsNear(piece.surface, v(300, 0), 17), `路段 ${sid}`).toBe(0);
+    }
+  });
+
+  it('双向路没有中央护栏：两幅内侧护栏在端口处画收口端面', () => {
+    const base = BUILTIN_CROSS_SECTIONS.find((c) => c.id === 'expressway-6')!;
+    const mid = base.elements.findIndex((e) => e.kind === 'median' && e.style === 'barrier' && e.width === 1);
+    const elements = [...base.elements.slice(0, mid - 1), { kind: 'median', style: 'paint', width: 2.5 } as const, ...base.elements.slice(mid + 2)];
+    const cs: CrossSection = { ...base, id: 'test-6-paint', elements };
+    const { cache, neighbors } = rampCache(splitNet('test-6-paint', cs));
+    expect(cache.getJunction(2)!.kind).toBe('dual-split');
+    for (const sid of [2, 3]) {
+      const { g, n } = neighbors(sid);
+      const piece = buildSegmentPiece(g, FLAT_GROUND, n);
+      // 内侧护栏（0.5 m 宽）端面 2 个三角形，在中心线附近
+      expect(wallsNear(piece.surface, v(300, 0), 1), `路段 ${sid}`).toBe(2);
+      // 外侧护栏与双向路外侧护栏接上，没有端面
+      expect(wallsNear(piece.surface, v(300, sid === 2 ? -16 : 16), 1), `路段 ${sid}`).toBe(0);
+    }
+    const { g, n } = neighbors(1);
+    expect(wallsNear(buildSegmentPiece(g, FLAT_GROUND, n).surface, v(300, 0), 17)).toBe(0);
+  });
+});
+
+describe('合幅点（3 幅接组合路段）', () => {
+  it('组合路段的绿化分隔带在两条路的间距处画端面，各幅内侧人行道对着分隔带不画', () => {
+    // 组合路段向北到 (0, 200)；西辅路与主路之间的间距在 x = −15～−12，分隔带在 x = −18～−9.5
+    const { cache, neighbors } = rampCache(mainAndSideRoads(3).net);
+    expect(cache.getJunction(2)!.kind).toBe('dual-split');
+    const trunk = neighbors(1);
+    expect(wallsNear(buildSegmentPiece(trunk.g, FLAT_GROUND, trunk.n).surface, v(-13.5, 200), 1.6)).toBeGreaterThan(0);
+    for (const sid of [10, 11, 12]) {
+      const { g, n } = neighbors(sid);
+      const piece = buildSegmentPiece(g, FLAT_GROUND, n);
+      expect(wallsNear(piece.surface, v(-16.5, 200), 1.4), `路段 ${sid}`).toBe(0);
+    }
+  });
+});
+
+describe('V 形线', () => {
+  it('尖端按斜接放宽：两条边的带子在尖端处都是满宽', () => {
+    const tip = { x: 0, y: 0, z: 0 };
+    const m = {
+      kind: 'gore-chevron' as const,
+      color: 'white' as const,
+      width: 0.45,
+      points: [{ x: -3, y: 3, z: 0 }, { x: -1.5, y: 1.5, z: 0 }, tip, { x: -1.5, y: -1.5, z: 0 }, { x: -3, y: -3, z: 0 }],
+    };
+    const j = { ...junctionWithMarkings([m]) };
+    const piece = buildJunctionPiece(j, FLAT_GROUND);
+    const vs = vertices(piece.markings);
+    // 尖端两侧的点离尖端 = 半宽 / sin(45°)
+    const nearTip = vs.filter((p) => Math.hypot(p.x - tip.x, p.y - tip.y) < 0.5);
+    const far = Math.max(...nearTip.map((p) => Math.hypot(p.x - tip.x, p.y - tip.y)));
+    expect(far).toBeCloseTo(0.225 / Math.sin(Math.PI / 4), 3);
+  });
+});
+
+function junctionWithMarkings(markings: Marking[]): JunctionGeometry {
+  const cache = new GeometryCache(buildScenario('tee'));
+  const j = cache.nodeIds().map((id) => cache.getJunction(id)!).find((g) => g.kind === 'dead-end')!;
+  return { ...j, markings };
+}
+
+describe('桥墩层的桥墩（渲染）', () => {
+  /** 高架（collector-4，z = 8）沿地面 collector-4 正上方走：桥墩层给出门式墩。 */
+  function doubleDeck() {
+    const net = new RoadNetwork();
+    addRoad(net, v(-300, 0), v(300, 0), { cs: 'collector-4' });
+    addRoad(net, v(-250, 0.3), v(250, 0.3), { cs: 'collector-4', z0: 8, z1: 8 });
+    const cache = new GeometryCache(net);
+    const sid = net.segmentIds().find((id) => net.getNode(net.getSegment(id)!.start)!.elevation === 8)!;
+    return { cache, sid };
+  }
+
+  /** 结构网格的顶点（core 坐标）。 */
+  function vertices(mesh: MeshData): { x: number; y: number; z: number }[] {
+    const out = [];
+    for (let i = 0; i < mesh.count; i++) out.push({ x: mesh.position[i * 3]!, y: -mesh.position[i * 3 + 2]!, z: mesh.position[i * 3 + 1]! });
+    return out;
+  }
+
+  it('门式墩：两根柱子画到路两侧的地面，横梁跨过两根柱子', () => {
+    const { cache, sid } = doubleDeck();
+    const layout = cache.getSegmentPiers(sid)!;
+    expect(layout.piers.every((p) => p.gantry)).toBe(true);
+    const piece = buildSegmentPiece(cache.getSegment(sid)!, FLAT_GROUND, undefined, layout.piers);
+    const vs = vertices(piece.structure);
+    const feet = vs.filter((p) => p.z < 0.01);
+    expect(feet.length).toBeGreaterThan(0);
+    // 柱脚都在地面路面外（路宽 24 m，柱子外缘离路边至少 0.25 m）
+    expect(feet.every((p) => Math.abs(p.y) >= 12 + 0.25 - 1e-6)).toBe(true);
+    expect(feet.some((p) => p.y > 0)).toBe(true);
+    expect(feet.some((p) => p.y < 0)).toBe(true);
+    // 横梁（桥面底部以下 0.9 m 内）从一根柱子外缘跨到另一根
+    const beam = vs.filter((p) => p.z > 7 - 0.9 - 1e-6 && p.z < 7 + 1e-6 && Math.abs(p.x - layout.piers[0]!.position.x) < 1);
+    expect(Math.min(...beam.map((p) => p.y))).toBeLessThanOrEqual(-12.95 - 0.7 + 1e-6);
+    expect(Math.max(...beam.map((p) => p.y))).toBeGreaterThanOrEqual(12.95 + 0.7 - 1e-6);
+  });
+
+  it('没有给出桥墩层时（修路预览）画理想桥墩', () => {
+    const { cache, sid } = doubleDeck();
+    const g = cache.getSegment(sid)!;
+    const feet = vertices(buildSegmentPiece(g, FLAT_GROUND).structure).filter((p) => p.z < 0.01);
+    // 理想位置是双柱（±6 m），立在地面路的车道上
+    expect(feet.some((p) => Math.abs(p.y) < 8)).toBe(true);
+  });
+});

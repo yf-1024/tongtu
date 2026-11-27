@@ -1,0 +1,7 @@
+// Cloudflare Workers 的部署配置：只托管 dist/ 里的静态文件，没有 Worker 脚本。部署说明见 docs/process/deploy.md
+{
+  // 必须与 Cloudflare 后台的项目名一致，否则自动构建会报错
+  "name": "tongtu",
+  "compatibility_date": "2025-10-01",
+  "assets": { "directory": "./dist" }
+}

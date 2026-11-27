@@ -1,0 +1,81 @@
+import type { Changeset } from '../core/commands/Changeset';
+import type { GeometryCache } from '../core/geometry/GeometryCache';
+import type { Vec2, Vec3 } from '../core/math/types';
+import type { RoadNetwork } from '../core/network/RoadNetwork';
+import type { CameraController } from '../render/CameraController';
+import type { RoadPick } from '../render/roads/RoadRenderer';
+import type { WheelDevice } from './wheelInput';
+
+export type LabelTone = 'ok' | 'warn' | 'error' | 'info';
+export type NoticeTone = 'info' | 'warn' | 'error';
+
+export interface WorldLabel {
+  readonly position: Vec2;
+  readonly elevation: number;
+  readonly text: string;
+  /** 文字说明的那条线：position 处会被光标旁的浮动标签盖住时，沿这条线挪到不被盖住的位置。 */
+  readonly line?: { readonly from: Vec2; readonly to: Vec2 };
+}
+
+/**
+ * 状态栏操作提示。写法随设备（鼠标 / 触控板）不同时传函数，由 app 按当前设备求值，
+ * 玩家切换滚动操作或自动识别出另一种设备时 app 会重新求值。
+ */
+export type HintText = string | ((device: WheelDevice) => string);
+
+/** 状态栏操作提示左侧的读数（如修匝道时本座立交的占地）；title 是悬停时的完整说明。 */
+export interface StatusReading {
+  readonly text: string;
+  readonly tone: 'info' | 'warn';
+  readonly title: string;
+}
+
+/** 点一辆车（浏览、交通工具用）：选中车辆的状态归 app 所有。 */
+export interface VehiclePicker {
+  /** 屏幕坐标（相对画布，CSS 像素）处有车就选中它并返回 true，否则取消选中并返回 false。 */
+  pickAt(screenX: number, screenY: number): boolean;
+  readonly hasSelection: boolean;
+  clear(): void;
+}
+
+/**
+ * 编辑类工具从 app 拿到的东西。network / geometry 用 getter：新建地图、载入场景时实例会被替换，
+ * 工具不能把它们存下来。
+ */
+export interface EditorContext {
+  readonly network: RoadNetwork;
+  readonly geometry: GeometryCache;
+  /** 路网每变化一次（执行、撤销、重做、换地图）加 1；工具据此判断缓存的规划结果是否过期。 */
+  readonly revision: number;
+  readonly camera: CameraController;
+  /** 自动装的信号灯是否生效；URL 参数 ?signals=off 时为假，画面和信号模式里自动装的灯按无信号显示。 */
+  readonly autoSignals: boolean;
+  /** 唯一的修改入口：交给撤销栈执行。 */
+  execute(label: string, changeset: Changeset): void;
+  /** 状态栏左侧的操作提示（工具用法），工具启用期间常驻，直到下一次调用。 */
+  setHint(text: HintText): void;
+  /** 状态栏操作提示左侧的读数；null 时不显示。切换工具时 app 清掉。 */
+  setStatusReading(reading: StatusReading | null): void;
+  /** 状态栏中间的通知（操作失败、警告），几秒后自动消失，不覆盖操作提示。 */
+  notify(text: string, tone?: NoticeTone): void;
+  /** 屏幕坐标（相对画布，CSS 像素）处的道路对象。 */
+  pickRoad(screenX: number, screenY: number): RoadPick | null;
+  /** 光标旁的浮动标签；lines 为空时隐藏。 */
+  showLabel(screenX: number, screenY: number, lines: readonly LabelLine[]): void;
+  hideLabel(): void;
+  /** 画面上的说明文字（如引导线旁的说明），位置为 core 坐标；空数组时全部隐藏。 */
+  showWorldLabels(labels: readonly WorldLabel[]): void;
+  /**
+   * 选中了画面上的对象（points 是它的轮廓或要一起看到的点，core 坐标）：等子面板排好后，
+   * 有点被底部界面挡住或在画面外时，平滑平移镜头（放不下时拉远）把它们移到面板上方可见区域的中部。
+   */
+  reveal(points: readonly Vec3[]): void;
+  /** 切回浏览工具。 */
+  exitTool(): void;
+  readonly vehicles: VehiclePicker;
+}
+
+export interface LabelLine {
+  readonly text: string;
+  readonly tone?: LabelTone;
+}

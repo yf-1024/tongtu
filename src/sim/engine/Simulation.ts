@@ -1,0 +1,440 @@
+import type { LaneGraph } from '../graph/types';
+import { DEFAULT_CONFIG, STEP_SECONDS, type SimConfig } from './config';
+import { type InvariantReport, checkInvariants, newReport, violationCount } from './invariants';
+import { moveVehicles } from './movement';
+import { Rerouter } from './routing/rerouter';
+import { edgeTargetDs } from './routing/routeGraph';
+import { moveToGraph } from './graphChange';
+import type { SplitRecord } from './segmentSplits';
+import { BIKE_STREAM, DEMAND_STREAM, PEDESTRIAN_STREAM, WALK_STREAM, deriveSeed, Random } from './random';
+import { type PeopleView, SIGNAL_FLOATS, personViews, recordViews, signalView, snapshotBytes, walkerViews, writeHeader } from '../snapshot';
+import { RecentTrips } from './recentTrips';
+import { SnapshotWriter } from './snapshotWriter';
+import { initVehicle, setEntrySpeed, spawnFromQueues } from './spawning';
+import { EngineState } from './state';
+import { type VehicleInfo, vehicleInfo } from './vehicleInfo';
+import type { CrosswalkReading } from './pedestrians/pedestrians';
+import type { WalkTripStats } from './walking/walking';
+import type { BikeTripStats } from './biking/biking';
+import { VEHICLE_BIKE } from '../../core/vehicleTypes';
+import { type WalkerInfo, walkerInfo, writeWalkers } from './walking/walkerSnapshot';
+
+// 交通模拟引擎（docs/modules/sim-engine.md）：纯类，不依赖 DOM，能在 Node 里直接运行。
+// 同样的车道图、配置、种子和推进序列得到逐项相同的车辆状态和统计（stepMs 除外，它是实际耗时）。
+
+export interface OpCounts {
+  /** 寻路次数（A* 和最近终点搜索）。 */
+  readonly searches: number;
+  /** 寻路弹出的顶点数。 */
+  readonly expanded: number;
+  /** 寻路入堆次数。 */
+  readonly pushed: number;
+  /** LaneFit.shortfall 调用次数（缓存未命中）。 */
+  readonly shortfallCalls: number;
+  /** LaneFit.chainShortfall 计算次数（缓存未命中）。 */
+  readonly chainCalls: number;
+  /** conflictsClear 调用次数。 */
+  readonly conflictChecks: number;
+  /** 按终点的下界表的计算次数（routing/goalBounds.ts）。 */
+  readonly boundBuilds: number;
+}
+
+export interface SimStats {
+  /** 模拟时间（秒）。 */
+  readonly time: number;
+  /** 路网上的机动车数（自行车见 Simulation.bikeStats）。 */
+  readonly vehicles: number;
+  /** 路网上机动车的平均车速（m/s）；没有车时为 0。 */
+  readonly averageSpeed: number;
+  /** 在出入口排队、还没进入路网的出行数。 */
+  readonly queued: number;
+  readonly completedTrips: number;
+  /** 最近 recentTripWindow 秒（模拟时间）内完成的出行从进入路网到到达终点的平均时间（秒）；这段时间内没有完成的出行时为 0。 */
+  readonly averageTripTime: number;
+  /** 防重叠兜底触发的次数。 */
+  readonly antiOverlap: number;
+  /** 路口防死锁兜底触发的次数。 */
+  readonly deadlockBreaks: number;
+  /** deadlockBreaks 按类别拆分：含行人、含自行车（不含行人时）、只有机动车；三项之和等于 deadlockBreaks。 */
+  readonly deadlockBreaksPedestrians: number;
+  readonly deadlockBreaksBikes: number;
+  readonly deadlockBreaksVehicles: number;
+  /** 出口排满的环形互等里被移出路网的车辆数。 */
+  readonly gridlockRemovals: number;
+  /** 不变量（应为 0）：红灯时驶入路口的次数，不含黄灯前已来不及停下的车（docs/modules/junction-signals.md）。 */
+  readonly redLightEntries: number;
+  /** 不变量（应为 0）：停车让行的进口没在停止线前停住就驶入路口的次数。 */
+  readonly stopSignSkips: number;
+  /**
+   * 按进口道路等级（下标是 ROAD_CLASS_RANK：0 匝道 … 4 快速路、5 高速公路）的平均路口延误（秒）：
+   * 车辆在路口进口车道上比按期望速度行驶多用的时间，除以已通过和正在进口车道上的车数。没有车的等级为 0。
+   */
+  readonly junctionDelay: readonly number[];
+  /** 按进口道路等级的路口通过次数。 */
+  readonly junctionPasses: readonly number[];
+  /** 调试模式下累计的不变量违反次数（config.debugInvariants 关闭时为 0）。 */
+  readonly invariantViolations: number;
+  /** 变道次数，其中强制变道（为了进入路线的下一条有向路段）的次数。 */
+  readonly laneChanges: number;
+  readonly mandatoryLaneChanges: number;
+  /** 走错车道、沿本车道通过路口后改路线的次数。 */
+  readonly wrongLaneReroutes: number;
+  /** 计算过的路线数（不含出发时的寻路）。 */
+  readonly reroutes: number;
+  /** 等待计算的重新寻路请求数。 */
+  readonly pendingReroutes: number;
+  /** 终点不可达、换终点后仍不可达而移除的车辆和丢弃的出行。 */
+  readonly unroutable: number;
+  /** 换终点后仍不可达、改去代价最小的能到的出入口（不移除）的车辆次数（M5-T14）。 */
+  readonly nearestExitReroutes: number;
+  /** 路线作废后开进断头车道而移除的车辆。 */
+  readonly lostVehicles: number;
+  /** 不变量（应为 0）：驶过加速车道的车道尽头而移除的车辆。 */
+  readonly laneEndRuns: number;
+  /** 出入口排队已满而丢弃的出行。 */
+  readonly droppedTrips: number;
+  /** 路网修改后所在边已不存在而移除的车辆。 */
+  readonly editRemovedVehicles: number;
+  /** 路网修改后起点出入口已不存在、或没有可选终点而丢弃的排队出行。 */
+  readonly editDroppedTrips: number;
+  readonly gateways: number;
+  /** 不生成车辆的原因（例如出入口少于 2 个）；正常时为 null。 */
+  readonly demandDisabledReason: string | null;
+  /** 上一步的实际耗时（毫秒）。 */
+  readonly stepMs: number;
+}
+
+/** 一个对外出入口的累计车数（Simulation.borderTraffic）。 */
+export interface BorderTraffic {
+  /** 出入口的节点 id。 */
+  readonly node: number;
+  /** 从这里驶入路网（进城）的车数。 */
+  readonly departed: number;
+  /** 到达这里、驶出路网（出城）的车数。 */
+  readonly arrived: number;
+}
+
+export class Simulation {
+  readonly config: SimConfig;
+  private st: EngineState;
+  private readonly rerouter: Rerouter;
+  /** 调试模式（config.debugInvariants）下每步累计的不变量检查结果。 */
+  readonly invariants: InvariantReport = newReport();
+  private readonly snapshotWriter = new SnapshotWriter();
+  private pendingTime = 0;
+  private lastStepMs = 0;
+  /** 最近一步处理完寻路请求后，因寻路额度用完还在排队的车数：改道请求 + 没轮到的出入口排头。 */
+  private lastRouteWaiting = 0;
+  /** 最近完成的出行；属于模拟而不是某一张车道图，换图后继续累计。 */
+  private readonly recentTrips: RecentTrips;
+  /** 快照写哪个范围里的人行道行人（setPeopleView）；null 时不写。 */
+  private peopleView: PeopleView | null = EVERYWHERE;
+
+  constructor(graph: LaneGraph, config: Partial<SimConfig> = {}, seed = 1) {
+    this.config = { ...DEFAULT_CONFIG, ...config };
+    this.st = new EngineState(
+      graph,
+      this.config,
+      new Random(seed),
+      new Random(deriveSeed(seed, DEMAND_STREAM)),
+      undefined,
+      undefined,
+      new Random(deriveSeed(seed, PEDESTRIAN_STREAM)),
+      null,
+      new Random(deriveSeed(seed, WALK_STREAM)),
+      null,
+      new Map(),
+      new Random(deriveSeed(seed, BIKE_STREAM)),
+    );
+    this.rerouter = new Rerouter(this.st);
+    this.st.demand.setMix(this.config.vehicleMix);
+    this.st.demand.setUturnShare(this.config.uturnShare);
+    this.st.demand.setRate(this.config.demandPerMinute, 0);
+    this.st.walking?.setRates(this.config.walkMultiplier, this.config.demandPerMinute, 0);
+    this.st.biking.setRates(this.config.bikeMultiplier, this.config.demandPerMinute, 0);
+    this.recentTrips = new RecentTrips(this.config.recentTripWindow);
+  }
+
+  /** 引擎内部状态。测试和调试用，外部只读；setGraph 之后换成新车道图上的状态。 */
+  get engine(): EngineState {
+    return this.st;
+  }
+
+  get graph(): LaneGraph {
+    return this.st.g;
+  }
+
+  /**
+   * 路网修改后换成重新编译的车道图，映射规则见 graphChange.ts。
+   * splits：上次换图以来按顺序发生的路段切分与合并（segmentSplits.ts）。
+   */
+  setGraph(graph: LaneGraph, splits: readonly SplitRecord[] = []): void {
+    this.st = moveToGraph(this.st, graph, this.rerouter, splits);
+  }
+
+  get time(): number {
+    return this.engine.time;
+  }
+
+  setDemandRate(perMinute: number): void {
+    const st = this.engine;
+    st.demand.setRate(perMinute, st.time);
+    st.walking?.setRates(st.walking.walkMultiplier, perMinute, st.time);
+    st.biking.setRates(st.biking.bikeMultiplier, perMinute, st.time);
+  }
+
+  /** 步行倍数（SimConfig.walkMultiplier）：步行出行率 = 倍数 × 机动车出行率；不模拟行人时不起作用。 */
+  setWalkMultiplier(multiplier: number): void {
+    const st = this.engine;
+    st.walking?.setRates(multiplier, st.demand.rate, st.time);
+  }
+
+  /** 步行出行的累计统计；不模拟行人时为 null。 */
+  walkStats(): WalkTripStats | null {
+    return this.st.walking?.stats() ?? null;
+  }
+
+  /** 自行车倍数（SimConfig.bikeMultiplier）：自行车出行率 = 倍数 × 机动车出行率；车道图没有自行车能骑的车道时不起作用。 */
+  setBikeMultiplier(multiplier: number): void {
+    const st = this.engine;
+    st.biking.setRates(multiplier, st.demand.rate, st.time);
+  }
+
+  /** 自行车出行的累计统计。 */
+  bikeStats(): BikeTripStats {
+    return this.st.biking.stats();
+  }
+
+  /** 每条步行网络边现在的服务水平（Walking.edgeLevels）；没有步行出行时为 null。 */
+  walkLevels(): Uint8Array | null {
+    return this.st.walking?.edgeLevels() ?? null;
+  }
+
+  /** 交通组成：小客车、小货车、大货车、大客车的比例；只影响之后生成的出行。 */
+  setVehicleMix(mix: readonly number[]): void {
+    this.engine.demand.setMix(mix);
+  }
+
+  /** 寻路累计用的毫秒数（RouteSearch.elapsedMs）；换车道图后从 0 重新累计，调用方取同一张图上前后两次的差。 */
+  get routeMs(): number {
+    return this.st.search.elapsedMs;
+  }
+
+  /** 最近一步结束时因寻路额度用完还在等寻路的车数。 */
+  get routeWaiting(): number {
+    return this.lastRouteWaiting;
+  }
+
+  /** 推进一个固定步长。 */
+  step(): void {
+    const t0 = performance.now();
+    const st = this.engine;
+    st.routeBudget = this.config.routeBudget;
+    st.demand.generate(st.time, st.queues);
+    this.rerouter.processUrgent();
+    const spawnWaiting = spawnFromQueues(st);
+    st.biking.update(st.time);
+    this.rerouter.processPeriodic();
+    // 在移动之前取：此刻改道队列只会因额度用完而有剩余，移动中新加的请求还没轮过
+    this.lastRouteWaiting = this.rerouter.waitingVehicles() + spawnWaiting;
+    st.time += STEP_SECONDS;
+    st.steps++;
+    const trips = st.completedTrips;
+    const tripTime = st.tripTimeSum;
+    moveVehicles(st, this.rerouter, STEP_SECONDS);
+    st.junctions.countCrosswalkOverlaps();
+    this.recentTrips.record(st.time, st.completedTrips - trips, st.tripTimeSum - tripTime);
+    st.edgeStats.tick(STEP_SECONDS, st.time, st.store, st.lists);
+    if (this.config.debugInvariants) checkInvariants(st, this.invariants);
+    this.lastStepMs = performance.now() - t0;
+  }
+
+  /**
+   * 推进 simSeconds 秒的模拟时间，最多 maxSteps 步，返回实际推进的步数。
+   * 不足一步的零头留到下次；超过 maxSteps 的部分丢弃，模拟跟不上时变慢，而不是越积越多。
+   */
+  advance(simSeconds: number, maxSteps: number): number {
+    this.pendingTime += simSeconds;
+    let n = Math.floor(this.pendingTime / STEP_SECONDS + 1e-9);
+    if (n > maxSteps) {
+      n = maxSteps;
+      this.pendingTime = 0;
+    } else {
+      this.pendingTime = Math.max(0, this.pendingTime - n * STEP_SECONDS);
+    }
+    for (let k = 0; k < n; k++) this.step();
+    return n;
+  }
+
+  /** 在出入口 originNode 增加一次去 destNode 的出行（两者都是出入口的节点 id），车型默认小客车。 */
+  addTrip(originNode: number, destNode: number, type = 0): void {
+    const gw = this.engine.gateways;
+    const o = gw.byNode.get(originNode);
+    const d = gw.byNode.get(destNode);
+    if (o === undefined || d === undefined) throw new Error(`节点 ${originNode} 或 ${destNode} 不是出入口`);
+    this.engine.queues.push(o, d, type);
+  }
+
+  /**
+   * 直接在边 e 的弧长 s 处放一辆去出入口 destNode 的车（测试和调试用）。
+   * 车型默认小客车。按有向路段寻路，不限制所在车道；speed 为 null 时按前方空间取驶入速度。终点不可达时返回 -1。
+   */
+  insertVehicle(e: number, s: number, speed: number | null, destNode: number, type = 0): number {
+    const st = this.engine;
+    const d = st.gateways.byNode.get(destNode);
+    if (d === undefined) throw new Error(`节点 ${destNode} 不是出入口`);
+    const slot = st.store.add();
+    initVehicle(st, slot, -1, d, type);
+    const ok = st.search.search(edgeTargetDs(st.g, st.rg, e), st.gateways.inDs[d]!, st.edgeStats.dsTime, st.store.routeSeed[slot]!, -1, type);
+    if (!ok) {
+      st.store.remove(slot);
+      return -1;
+    }
+    st.pool.assign(st.store, slot, st.search.path, st.search.pathLength);
+    st.store.s[slot] = s;
+    st.lists.insert(st.store, slot, e);
+    if (speed === null) setEntrySpeed(st, slot);
+    else st.store.v[slot] = speed;
+    return slot;
+  }
+
+  /** 在边 e 的弧长 s 处放一个静止障碍（车尾在 s）；s 为 null 时移除。 */
+  setObstacle(e: number, s: number | null): void {
+    this.engine.edgeStop[e] = s === null ? Infinity : s;
+  }
+
+  /** 编号为 id 的车辆的起终点、剩余路线和路程（vehicleInfo.ts）；车辆不存在或已到达时为 null。 */
+  vehicleInfo(id: number): VehicleInfo | null {
+    return vehicleInfo(this.st, id);
+  }
+
+  /** 节点 node 上有行人的横道的统计（Pedestrians.readings）；不考虑行人时为 null。 */
+  crosswalkStats(node: number): CrosswalkReading[] | null {
+    return this.st.pedestrians?.readings(node) ?? null;
+  }
+
+  /** 编号为 id 的步行出行的人的状态和剩余路线（walkerSnapshot.ts）；不在路网上或不模拟行人时为 null。 */
+  walkerInfo(id: number): WalkerInfo | null {
+    const st = this.st;
+    return st.walking && st.pedestrians ? walkerInfo(st.walking, st.pedestrians, st.time, id) : null;
+  }
+
+  /** 之后的快照只写 view 范围里的人行道行人，null 时不写（镜头太高）；默认全部写。不影响模拟。 */
+  setPeopleView(view: PeopleView | null): void {
+    this.peopleView = view;
+  }
+
+  /** 当前状态的快照需要的字节数（人行道行人按全部人数算，不看视野）。 */
+  snapshotBytes(): number {
+    const st = this.st;
+    return snapshotBytes(st.store.count, st.signals.count, st.pedestrians?.count() ?? 0, st.walking?.count ?? 0);
+  }
+
+  /**
+   * 把快照写进 buffer（格式见 ../snapshot.ts）。容量不够时不写，返回 false，由调用方换一块不小于 snapshotBytes() 的缓冲区再写。
+   */
+  writeSnapshot(buffer: ArrayBuffer): boolean {
+    const st = this.st;
+    const count = st.store.count;
+    const signals = st.signals;
+    const people = st.pedestrians?.count() ?? 0;
+    const walkerCap = st.walking?.count ?? 0;
+    if (buffer.byteLength < snapshotBytes(count, signals.count, people, walkerCap)) return false;
+    const { f32, u32 } = recordViews(buffer, count);
+    const written = this.snapshotWriter.write(st, f32, u32);
+    if (written !== count) throw new Error(`快照写入了 ${written} 辆车，车辆数是 ${count}`);
+    const sig = signalView(buffer, count, signals.count);
+    for (let i = 0; i < signals.count; i++) {
+      sig[i * SIGNAL_FLOATS] = signals.node[i]!;
+      sig[i * SIGNAL_FLOATS + 1] = signals.phase[i]!;
+      sig[i * SIGNAL_FLOATS + 2] = signals.stage[i]!;
+      sig[i * SIGNAL_FLOATS + 3] = signals.elapsed[i]!;
+    }
+    if (st.pedestrians) {
+      const pv = personViews(buffer, count, signals.count, people);
+      st.pedestrians.writePeople(pv.f32, pv.u32, st.time);
+    }
+    let walkers = 0;
+    if (st.walking) {
+      const wv = walkerViews(buffer, count, signals.count, people, walkerCap);
+      walkers = writeWalkers(st.walking, st.time, this.peopleView, wv.f32, wv.u32);
+    }
+    writeHeader(buffer, st.time, count, st.steps, this.stats(), st.demand.disabledCode, signals.count, people, walkers);
+    return true;
+  }
+
+  /** 累计操作次数（机器无关），性能回归测试用；与 stats() 分开，不进快照。 */
+  opCounts(): OpCounts {
+    const st = this.engine;
+    return {
+      searches: st.search.searches,
+      expanded: st.search.expandedTotal,
+      pushed: st.search.pushedTotal,
+      shortfallCalls: st.nav.fit.shortfallCalls,
+      chainCalls: st.nav.fit.chainCalls,
+      conflictChecks: st.junctions.conflictChecks,
+      boundBuilds: st.search.bounds!.builds,
+    };
+  }
+
+  /** 每个对外出入口累计驶出、驶入的车数，按节点 id 升序；不进 stats()，由快照消息单独带给界面。 */
+  borderTraffic(): BorderTraffic[] {
+    const st = this.engine;
+    const gw = st.gateways;
+    const out: BorderTraffic[] = [];
+    for (let i = 0; i < gw.count; i++) {
+      if (gw.side[i]! < 0) continue;
+      out.push({ node: gw.node[i]!, departed: st.gatewayDeparted[i]!, arrived: st.gatewayArrived[i]! });
+    }
+    return out;
+  }
+
+  stats(): SimStats {
+    const st = this.engine;
+    const store = st.store;
+    let speedSum = 0;
+    let count = 0;
+    for (let v = 0; v < store.highWater; v++) {
+      if (store.alive[v] !== 1 || store.type[v] === VEHICLE_BIKE) continue;
+      speedSum += store.v[v]!;
+      count++;
+    }
+    return {
+      time: st.time,
+      vehicles: count,
+      averageSpeed: count > 0 ? speedSum / count : 0,
+      queued: st.queues.total,
+      completedTrips: st.completedTrips,
+      averageTripTime: this.recentTrips.average(),
+      antiOverlap: st.antiOverlap,
+      deadlockBreaks: st.junctions.deadlockBreaks,
+      deadlockBreaksPedestrians: st.junctions.deadlockBreaksPedestrians,
+      deadlockBreaksBikes: st.junctions.deadlockBreaksBikes,
+      deadlockBreaksVehicles: st.junctions.deadlockBreaksVehicles,
+      gridlockRemovals: st.junctions.gridlockRemovals,
+      redLightEntries: st.junctions.redLightEntries,
+      stopSignSkips: st.junctions.stopSignSkips,
+      junctionDelay: st.junctions.averageDelay(),
+      junctionPasses: Array.from(st.junctions.passes),
+      invariantViolations: violationCount(this.invariants),
+      laneChanges: st.laneChanger.changes,
+      mandatoryLaneChanges: st.laneChanger.mandatoryChanges,
+      wrongLaneReroutes: st.wrongLaneReroutes,
+      reroutes: st.reroutes,
+      pendingReroutes: this.rerouter.pending,
+      unroutable: st.unroutable,
+      nearestExitReroutes: this.rerouter.nearestExitReroutes,
+      lostVehicles: st.lostVehicles,
+      laneEndRuns: st.laneEndRuns,
+      droppedTrips: st.queues.dropped,
+      editRemovedVehicles: st.editRemovedVehicles,
+      editDroppedTrips: st.editDroppedTrips,
+      gateways: st.gateways.count,
+      demandDisabledReason: st.demand.disabledReason,
+      stepMs: this.lastStepMs,
+    };
+  }
+}
+
+/** 默认的人行道行人范围：不裁剪。 */
+const EVERYWHERE: PeopleView = { minX: -Infinity, minY: -Infinity, maxX: Infinity, maxY: Infinity };

@@ -1,0 +1,10 @@
+# Cloudflare 的响应头，构建时由 Vite 原样复制进 dist/，Workers 静态资源托管读取它。部署说明见 docs/process/deploy.md
+
+# 跨源隔离头：以后模拟 Worker 要用 SharedArrayBuffer，与 vite.config.ts 的开发服务器一致
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+
+# Vite 产出的资源文件名带内容哈希，内容变了文件名就变，可以长期缓存
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

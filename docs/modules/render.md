@@ -1,0 +1,79 @@
+# render：Three.js 渲染层
+
+目录 `src/render`。
+
+子页：[车辆和选中车辆的路线](vehicle-render.md)、[标志、信号灯和路口着色](junction-signs.md)。
+
+## 职责
+
+把几何层（`GeometryCache`）和车辆快照画成 Three.js 场景，并提供相机。只读世界状态，不修改路网，不依赖 sim（车辆快照的接口由渲染层自己定义，由 `src/app` 传入）。
+
+## 对外契约
+
+| 内容 | 位置 |
+|---|---|
+| 坐标转换（core ↔ Three.js），全项目唯一允许写这个换算的地方 | `src/render/coords.ts` |
+| 场景、灯光、雾、场景分层 `SceneLayers`、相机跟随（`syncToCamera`） | `src/render/SceneRenderer.ts` |
+| 地面网格（草地、网格线）、地图尺寸 | `src/render/Ground.ts` |
+| 相机：轨道相机、键鼠、框选、射线、避让 | `src/render/CameraController.ts`、`orbitCamera.ts`、`cameraReveal.ts` |
+| 道路网格：按块合并的路面、高架结构、标线；拾取 | `src/render/roads/RoadRenderer.ts` |
+| 单个对象的网格片段（路段、路口）与网格写入器 | `src/render/roads/roadPieces.ts`、`MeshBuilder.ts` |
+| 工具预览用的路段、路口覆盖层网格 | `src/render/roads/overlayGeometry.ts` |
+| 车辆：实例化网格、插值、贴地阴影、拾取、路线 | `src/render/vehicles/` |
+| 横道上过街的人 | `src/render/pedestrians/`（见 [pedestrians](pedestrians.md#画面)） |
+| 信号灯、行人灯、信息牌、信号模式下路口着色 | `src/render/signals/` |
+| 进口道标志、变宽点标志、出入口标志、限速标志 | `src/render/signs/` |
+| 工具覆盖层：车道连接曲线 | `src/render/LaneLinkOverlay.ts` |
+| 调试叠加层：步行网络（TrafficSim 持有，放在 overlay 层） | `src/render/WalkNetworkOverlay.ts` |
+
+调用方与入口：
+
+- `src/app/App.ts` 创建 `SceneRenderer`、`RoadRenderer`、`ApproachSigns`；`src/app/SignalDisplay.ts` 创建 `SignalLights`、`PedestrianLights`；`src/app/TrafficSim.ts` 创建 `VehicleRenderer`、`PedestrianRenderer`。
+- `RoadRenderer.attach(cache, ground)` 绑定几何缓存并订阅其 `change` 事件；每帧调用一次 `flush()` 才会重建网格。`SignalLights.update`、`ApproachSigns.update`、`JunctionControlOverlay.update` 由调用方在路网变化后整体重建。
+- `VehicleRenderer.update(previous, latest, alpha)` 每帧传入两份 `VehicleSnapshot`（`src/render/vehicles/VehicleSnapshot.ts`）和插值比例。
+- `SceneRenderer.syncToCamera()` 在相机更新后、`render()` 前调用。
+
+## 语义
+
+- **坐标**：core 的 (x 东, y 北, z 上) 换到 Three.js 是 `(x, z, -y)`，是不含镜像的真旋转。其他文件通过 `coords.ts` 的函数转换（`toThree`、`toThreeXY`、`fromThree`、`headingToThreeYaw`、`layFlat` 等），不自己写符号。逐车热路径用 `toThreeComponents`，避免每辆车建对象。
+- **高度**：地面高度来自 `Ground`（`src/core/ground.ts`）；地面道路的路面在地面高度上，草地网格比它低一个固定偏移，两者不共面（`Ground.ts`）。桥面、桥墩按离地高度判断，阈值在 `roads/palette.ts`。
+- **场景分层**：`SceneLayers` 的 `ground`、`segments`、`intersections`、`markings`、`vehicles`、`overlay` 六个组。渲染器自己只管 `ground`；其余组里对象的增删与 geometry 释放由放入者负责。`overlay` 就是工具的 `ToolContext.overlay`。
+- **道路网格**（理由见[道路网格按空间分块合并](../../.agents/notes/implemented/architecture/2026-10-28-道路网格按空间分块合并.md)）：
+  - 每个路段、路口生成一个 `RoadPiece`（路面、高架结构、标线三份 `MeshData`），按对象缓存；按 `CHUNK_SIZE`（256 m）分块，块内三层各合并成一个网格。
+  - 几何变更只标脏；`flush()` 重建脏对象的片段，并重新拼接受影响的块。路段的网格取决于两端节点的类型和相邻路口几何，所以邻接对象一并标脏。
+  - 每个顶点带 `objectId`：路段为路段 id，路口为 `-(节点 id + 1)`，`decodeObjectId` 反解；`pick` 用射线命中的三角形反查对象。
+  - 路段归属于其中点所在的块，路口归属于节点所在的块；只有含高架内容的块才有结构网格（桥面、桥墩）。同一帧内的多次变更合并成一次重建，重建时释放旧 geometry；材质全局共享。
+  - 地面路面与草地同在地面高度，路面开启 `polygonOffset`；标线高出路面 `MARKING_LIFT`（2 cm），`polygonOffset` 更大，避免闪烁。
+  - 只有高架结构网格投射太阳阴影；路面、标线不投射。
+  - **端面**（`roadPieces.ts`）：两段直接相接的地方（延续节点、分合流节点、分幅点、按弯道画的路口）各元素接着画下去，不画端面；路段最外侧人行道在路口端也不画，由路口的人行道转角接上，路口没有转角时由路口一侧补画端口立面；只有断头画端面。背对背的端面会透过顶面露出一条细线。修路预览没有相邻路口几何时按普通路口画端面。
+  - **护栏**（`roads/barriers.ts`）：护栏分隔带的条带只画成矮底座，护栏本体沿条带合并进同一份网格，不实例化。横断面有人行道的（城市道路）画金属隔离栏（立柱、上下横栏、竖向栅栏），没有的（快速路、匝道）画底宽顶窄的混凝土护栏，行车道外缘的是背面竖直的单面护栏。与相邻对象相接的一端接着画；露在外面的一端（断头、路口进口道、掉头段、收口、分幅点没有对面护栏时）混凝土护栏斜降到底座、金属隔离栏以端柱收口。
+  - 路段的网格片段以几何层的输出为准：路面条带、标线路径、桥墩都来自 `SegmentGeometry`、`JunctionGeometry`，渲染层不重新推导形状。
+- **颜色与高度偏移**：调色板和各元素高出路面的高度集中在 `roads/palette.ts`，本页不列取值。
+- **车辆**：实例化网格、插值、贴地阴影、拾取、选中车辆的路线，见 [vehicle-render](vehicle-render.md)。
+- **信号灯、标志、信号模式的路口着色**：位置规则、显示条件、随镜头距离放大的规则，见 [junction-signs](junction-signs.md)。
+- **相机**：`CameraController` 是围绕地面目标点的轨道相机，距离和俯仰有上下限，目标点可超出地图边界 1000 m（`SceneRenderer` 的 `CAMERA_OUTSIDE_MAP`，使边界能移到底部面板上方），键鼠操作带阻尼。WASD / 方向键平移，Q/E 旋转，R/F 调俯仰，滚轮朝光标缩放；中键拖动旋转，右键拖动平移；右键单击（没有拖动）交给工具，作为取消。`orbitCamera.ts` 摆相机位姿；`cameraReveal.ts` 算选中对象被底部面板挡住时的平移与拉远（`reveal`）。射线与地面求交走 `Ground`（`src/core/ground.ts` 的 `rayGroundHit`），所以起伏地面上拾取正确。
+
+## 限制
+
+- 路网变化后，信号灯、进口道标志、路口着色是整体重建（信号灯按几何对象缓存灯头矩阵，修一段路不重算全部）；道路网格是增量重建。
+- 每种车型一个车身模型和一个贴地阴影（`vehicles/vehicleModel.ts`、`shadowModel.ts`），一个 `InstancedMesh` 对应一种车型；颜色按车型和车辆 id 写入实例。
+- 太阳阴影只覆盖镜头目标点周围一块区域（范围随距离缩放）。
+- 面板隐藏或后台时浏览器会降低帧率，渲染层不做帧率保证。
+
+## 扩展点
+
+- **加一种道路元素的外观**：几何层先给出形状；这里改 `roads/palette.ts`（颜色、高度）和 `roads/roadPieces.ts` 里对应元素的写入；`overlayGeometry.ts` 若要在预览里出现也要同步。
+- **加标线种类**：几何层输出标线路径后，在 `roadPieces.ts` 的标线写入（`addMarking`）里加分支。
+- **加一种标志或设施**：位置规则放一个不依赖 three 的纯函数文件（参照 `approachPost.ts`），网格和实例化放对应的 `Overlay`/`Signs` 类，大小曲线接入 `signScale.ts`，由 `src/app` 创建并在路网变化后调用 `update`。
+- **加车型**：按[新增车型](../cookbook/add-vehicle-type.md)。
+- **加覆盖层**：新类放进 `SceneLayers.overlay`（工具用）或自己的组；`dispose` 释放几何和材质。
+- 新增坐标换算只能加在 `coords.ts`。
+
+## 测试入口
+
+- `src/render/coords.test.ts`：往返和方向。
+- `src/render/roads/roadPieces.test.ts`、`crossingClearance.test.ts`、`barriers.test.ts`：网格片段的结构与几何不变量。
+- `src/render/vehicles/interpolate.test.ts`、`vehicleModel.test.ts`、`shadowModel.test.ts`、`routePath.test.ts`。
+- `src/render/signals/signalHeads.test.ts`、`infoBoards.test.ts`；`src/render/signs/ApproachSigns.test.ts`、`laneReductionSigns.test.ts`、`signScale.test.ts`。
+- `src/render/CameraController.test.ts`、`Ground.test.ts`。
+- 颜色、线宽、着色器等样式不进单元测试，在浏览器里看（见[测试精简与写测试的规则](../../.agents/notes/implemented/testing/2026-10-31-测试精简与写测试的规则.md)）。

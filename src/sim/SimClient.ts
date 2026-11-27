@@ -1,0 +1,228 @@
+import type { SimConfig } from './engine/config';
+import type { SplitRecord } from './engine/segmentSplits';
+import type { VehicleInfo } from './engine/vehicleInfo';
+import type { CrosswalkReading } from './engine/pedestrians/pedestrians';
+import type { WalkTripStats } from './engine/walking/walking';
+import type { BikeTripStats } from './engine/biking/biking';
+import { transferList } from './graph/query';
+import type { LaneGraph } from './graph/types';
+import { LoadMeter, type SimLoad } from './loadMeter';
+import type { BorderTraffic } from './engine/Simulation';
+import { type PeopleView, SnapshotView, snapshotBytes } from './snapshot';
+import type { WalkerInfo } from './engine/walking/walkerSnapshot';
+import type { FromWorker, SimPort } from './worker/protocol';
+
+// 主线程上的模拟客户端（docs/modules/sim-engine.md"SimClient 与 Worker"）。主线程每帧调用 tick：上一次推进的结果回来之前不发新请求，
+// 期间的时间累计到下一次请求里；每次最多推进 MAX_STEPS_PER_REQUEST 步，模拟跟不上时变慢而不是积压。
+// 快照缓冲区共三块，在两个线程之间来回转移：一块在 Worker 里写，主线程留着最近两份（渲染层在两者之间插值）。
+// 车辆变多、缓冲区放不下时由 Worker 换一块更大的，旧的不再使用；此外不再分配。
+
+export type SimSpeed = 0 | 1 | 2 | 4 | 6;
+
+export const MAX_STEPS_PER_REQUEST = 40;
+
+/** 初始缓冲区默认按这么多辆车分配。 */
+const INITIAL_VEHICLES = 1024;
+const BUFFER_COUNT = 3;
+/** 发给 Worker 的人行道行人范围比镜头看到的地面矩形四边各多这么多米：镜头小幅移动时不用请求新快照。 */
+const VIEW_MARGIN = 30;
+
+export class SimClient {
+  private readonly free: ArrayBuffer[] = [];
+  private latestView: SnapshotView | null = null;
+  private previousView: SnapshotView | null = null;
+  private initialized = false;
+  private inFlight = false;
+  /** 还没有发出的模拟时间（秒）。 */
+  private pendingSeconds = 0;
+  /** 路网修改后即使暂停也要取一次快照，否则画面上还留着已移除的车。 */
+  private refresh = false;
+  private currentSpeed: SimSpeed = 1;
+  /** 已发出、还没收到结果的查询的回调。Worker 按收到的顺序处理消息，结果也按这个顺序回来。 */
+  private readonly inspectCallbacks: ((info: VehicleInfo | null) => void)[] = [];
+  private readonly crosswalkCallbacks: ((readings: readonly CrosswalkReading[] | null) => void)[] = [];
+  private readonly levelCallbacks: ((levels: Uint8Array | null) => void)[] = [];
+  private readonly walkerCallbacks: ((info: WalkerInfo | null) => void)[] = [];
+  /** 镜头看到的地面矩形（setPeopleView）；null 时不要人行道行人。 */
+  private wantedView: PeopleView | null = null;
+  /** 最近一次推进请求发出的范围。 */
+  private sentView: PeopleView | null = null;
+  /** 已发出的推进请求数。 */
+  requests = 0;
+  private readonly loadMeter = new LoadMeter(performance.now());
+  /** 最近一份快照时因寻路额度用完还在等寻路的车数（Simulation.routeWaiting）。 */
+  routeWaiting = 0;
+  /** 最近一份快照时各对外出入口累计的进出车数（Simulation.borderTraffic）。 */
+  borderTraffic: readonly BorderTraffic[] = [];
+  /** 最近一份快照时步行出行的统计（Simulation.walkStats）；不考虑行人时为 null。 */
+  walk: WalkTripStats | null = null;
+  /** 最近一份快照时自行车出行的统计（Simulation.bikeStats）；还没有快照时为 null。 */
+  bike: BikeTripStats | null = null;
+  /** Worker 报告的最近一个错误；没有为 null。 */
+  lastError: string | null = null;
+
+  constructor(
+    private readonly port: SimPort,
+    initialVehicles = INITIAL_VEHICLES,
+  ) {
+    for (let i = 0; i < BUFFER_COUNT; i++) this.free.push(new ArrayBuffer(snapshotBytes(initialVehicles)));
+    port.onmessage = (event) => this.receive(event.data);
+  }
+
+  get speed(): SimSpeed {
+    return this.currentSpeed;
+  }
+
+  /** 创建模拟。车道图的数组转移给 Worker，调用后主线程上的这份车道图不能再用。 */
+  init(graph: LaneGraph, config: Partial<SimConfig> = {}, seed = 1): void {
+    this.port.postMessage({ type: 'init', graph, config, seed }, transferList(graph));
+    this.initialized = true;
+    this.pendingSeconds = 0;
+    this.refresh = true;
+  }
+
+  /**
+   * 路网修改后发送重新编译的车道图（同样转移，调用后不能再用）。
+   * splits：上次发图以来按顺序发生的路段切分与合并，模拟据此把这些路段上的车辆和路线搬到新路段。
+   */
+  updateGraph(graph: LaneGraph, splits: readonly SplitRecord[] = []): void {
+    this.port.postMessage({ type: 'updateGraph', graph, splits }, transferList(graph));
+    this.refresh = true;
+  }
+
+  setSpeed(speed: SimSpeed): void {
+    if (speed !== this.currentSpeed) this.loadMeter.reset(performance.now());
+    this.currentSpeed = speed;
+    if (speed === 0) this.pendingSeconds = 0;
+  }
+
+  setDemandRate(perMinute: number): void {
+    this.port.postMessage({ type: 'setDemandRate', perMinute }, []);
+  }
+
+  setVehicleMix(mix: readonly number[]): void {
+    this.port.postMessage({ type: 'setVehicleMix', mix }, []);
+  }
+
+  setWalkMultiplier(multiplier: number): void {
+    this.port.postMessage({ type: 'setWalkMultiplier', multiplier }, []);
+  }
+
+  setBikeMultiplier(multiplier: number): void {
+    this.port.postMessage({ type: 'setBikeMultiplier', multiplier }, []);
+  }
+
+  /** 查询节点 node 上横道的行人统计；回调按请求的顺序调用，不考虑行人或出错时收到 null。 */
+  inspectCrosswalks(node: number, callback: (readings: readonly CrosswalkReading[] | null) => void): void {
+    this.crosswalkCallbacks.push(callback);
+    this.port.postMessage({ type: 'inspectCrosswalks', node }, []);
+  }
+
+  /** 查询每条步行网络边的人行道服务水平（Simulation.walkLevels）；回调按请求的顺序调用，没有步行出行或出错时收到 null。 */
+  inspectWalkLevels(callback: (levels: Uint8Array | null) => void): void {
+    this.levelCallbacks.push(callback);
+    this.port.postMessage({ type: 'inspectWalkLevels' }, []);
+  }
+
+  /** 查询编号为 id 的车辆；回调按请求的顺序调用，车辆不存在或出错时收到 null。 */
+  inspect(id: number, callback: (info: VehicleInfo | null) => void): void {
+    this.inspectCallbacks.push(callback);
+    this.port.postMessage({ type: 'inspect', id }, []);
+  }
+
+  /** 查询编号为 id 的步行出行的人；回调按请求的顺序调用，人不在路网上或出错时收到 null。 */
+  inspectWalker(id: number, callback: (info: WalkerInfo | null) => void): void {
+    this.walkerCallbacks.push(callback);
+    this.port.postMessage({ type: 'inspectWalker', id }, []);
+  }
+
+  /**
+   * 镜头看到的地面矩形（core 坐标），null 表示不画人行道上的人。随推进请求发给 Worker，四边各放宽 VIEW_MARGIN；
+   * 超出上一次发出的范围时（例如暂停时平移镜头）即使暂停也取一次快照。
+   */
+  setPeopleView(view: PeopleView | null): void {
+    this.wantedView = view;
+    const sent = this.sentView;
+    const inside = view === null ? sent === null : sent !== null && view.minX >= sent.minX && view.minY >= sent.minY && view.maxX <= sent.maxX && view.maxY <= sent.maxY;
+    if (!inside) this.refresh = true;
+  }
+
+  /** 主线程每帧调用，realDt 是距上一帧的真实时间（秒）。 */
+  tick(realDt: number): void {
+    this.pendingSeconds += realDt * this.currentSpeed;
+    if (!this.initialized || this.inFlight) return;
+    if (this.pendingSeconds <= 0 && !this.refresh) return;
+    const buffer = this.free.pop();
+    if (!buffer) throw new Error('没有空闲的快照缓冲区');
+    const w = this.wantedView;
+    const view = w && { minX: w.minX - VIEW_MARGIN, minY: w.minY - VIEW_MARGIN, maxX: w.maxX + VIEW_MARGIN, maxY: w.maxY + VIEW_MARGIN };
+    this.sentView = view;
+    this.port.postMessage({ type: 'advance', seconds: this.pendingSeconds, maxSteps: MAX_STEPS_PER_REQUEST, buffer, view }, [buffer]);
+    this.requests++;
+    this.inFlight = true;
+    this.pendingSeconds = 0;
+    this.refresh = false;
+  }
+
+  /** 最近约 1 秒的每步耗时和实际倍速；统计时间还不够时为 null。倍速变化时重新统计。 */
+  load(): SimLoad | null {
+    return this.loadMeter.read(performance.now());
+  }
+
+  /** 最近一份快照；还没有时为 null。 */
+  latest(): SnapshotView | null {
+    return this.latestView;
+  }
+
+  /** 模拟时间早于 latest() 的最近一份快照，渲染层在它和 latest() 之间插值；没有时为 null。 */
+  previous(): SnapshotView | null {
+    return this.previousView;
+  }
+
+  private receive(msg: FromWorker): void {
+    if (msg.type === 'error') {
+      this.lastError = msg.message;
+      if (msg.request === 'inspect') this.inspectCallbacks.shift()?.(null);
+      if (msg.request === 'inspectCrosswalks') this.crosswalkCallbacks.shift()?.(null);
+      if (msg.request === 'inspectWalkLevels') this.levelCallbacks.shift()?.(null);
+      if (msg.request === 'inspectWalker') this.walkerCallbacks.shift()?.(null);
+      if (msg.request === 'advance') {
+        this.free.push(msg.buffer ?? new ArrayBuffer(snapshotBytes(INITIAL_VEHICLES)));
+        this.inFlight = false;
+      }
+      return;
+    }
+    if (msg.type === 'crosswalkStats') {
+      this.crosswalkCallbacks.shift()?.(msg.readings);
+      return;
+    }
+    if (msg.type === 'walkLevels') {
+      this.levelCallbacks.shift()?.(msg.levels);
+      return;
+    }
+    if (msg.type === 'walkerInfo') {
+      this.walkerCallbacks.shift()?.(msg.info);
+      return;
+    }
+    if (msg.type === 'vehicleInfo') {
+      this.inspectCallbacks.shift()?.(msg.info);
+      return;
+    }
+    this.inFlight = false;
+    this.loadMeter.record(performance.now(), msg.steps, msg.advanceMs, msg.routeMs);
+    this.routeWaiting = msg.routeWaiting;
+    this.borderTraffic = msg.borderTraffic;
+    this.walk = msg.walk;
+    this.bike = msg.bike;
+    const view = new SnapshotView(msg.buffer);
+    // 1× 时每帧只请求约 0.017 s，多数请求不足一步，回来的快照与 latest 同一时刻。
+    // 这时只替换 latest（车辆可能变了，例如暂停时修改路网），previous 保留更早的一份，渲染层才能在两者之间插值。
+    if (this.latestView && this.latestView.time === view.time) {
+      this.free.push(this.latestView.buffer);
+    } else {
+      if (this.previousView) this.free.push(this.previousView.buffer);
+      this.previousView = this.latestView;
+    }
+    this.latestView = view;
+  }
+}

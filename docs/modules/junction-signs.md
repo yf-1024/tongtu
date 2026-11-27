@@ -1,0 +1,69 @@
+# render：标志、信号灯和路口着色
+
+目录 `src/render/signs/`、`src/render/signals/`。[render 主页](render.md)的子页：路边标志、信号灯、信息牌立在哪里、什么时候显示，信号模式下路口怎么着色。"算位置"的文件都是不依赖 three 网格的纯函数，条文依据写在各文件头部。
+
+## 共同规则
+
+- **大小随镜头距离放大**（`signScale.ts`），只影响画面；布置和重叠检查按实物尺寸算。镜头距离是相机到地面目标点的距离，由 app 每帧传入；限速标志由工具创建，从渲染用的相机推出（`orbitDistanceOf`）。
+  - 禁行、让行、车道数变少的圆牌和三角牌（`turnBanSignSize`）：距离 ≥ `SIGN_FULL_DISTANCE`（400 m）时直径 `TURN_BAN_SIGN_SIZE`（2.6 m），更近时按距离的平方根缩小，下限 `TURN_BAN_SIGN_MIN`（0.9 m，接近实物）。
+  - 信号灯头（`signalLampSize`）是圆牌直径 × `SIGNAL_LAMP_RATIO`。
+  - 限速标志（`speedLimitScreenSize`）：400 m 及更远时屏幕上固定大小，`SPEED_LIMIT_NEAR`（60 m）及更近时与禁行圆牌一样大，中间按距离的幂次过渡、两端接上。
+- 标志贴图用 canvas 现画（`signTextures.ts`），样式按 GB 5768.2。
+- 路网每变一次，标志、信号灯、路口着色由调用方整体重建。
+- 信号灯杆、让行和禁行标志的立柱不落在路口里的横道带上（`src/render/roads/crossingClearance.test.ts`，横道带见[路口里的人行横道](../../.agents/notes/implemented/feature/2026-10-31-路口里的人行横道和非机动车横道.md)）。
+
+## 进口道标志
+
+`ApproachSigns`（位置在 `approachSignPlacements`）在任何模式、任何工具下都显示，每根立柱上最多 2 块牌（GB 51038-2015 第 4.3.4 条第 3 款），最上面一块顶部离地 `SIGN_TOP`（5 m）：
+
+- **路边基准位置**（`approachPostBase`）：驶来车辆的右侧、停止线后面（沿臂往外 1.5 m）；离车行道边缘的距离由 `curbPostOffset` 给出：有人行道时站在人行道上、离车行道边缘 0.8 m（人行道窄时站在它的中线上），没有人行道时站在车行道边缘外 0.8 m，快速路在护栏外（第 4.3.6 条）。
+- **让行标志**（减速让行的倒三角"让"、停车让行的八角形"停"）：无信号路口设了让行的进口道，单独一根立柱，立在基准位置。
+- **让行人**：无信号路口有人行横道、有机动车驶入的进口；信号路口右转不受灯控、有机动车右转驶向有人行横道的臂的进口（`yieldsToPedestrians`；只看机动车道的连接）。减速让行标志下面挂辅助标志"让行人"（白底黑字黑边框，宽高比 2:1，高是正方形牌的一半），立在基准位置；已有让行标志时挂在原标志下面。依据和取舍见[无信号路口斑马线和右转让行人标志](../../.agents/notes/implemented/feature/2026-11-19-无信号路口斑马线和右转让行人标志.md)。
+- **禁止左转**：有让行立柱时立在它上游 4 m 的路边，没有时立在基准位置。
+- **禁止掉头**：已有禁止左转时不再设；有中央分隔带（两侧最近车道方向相反、有高度的分隔带）时立在分隔带末端：端口处有半圆端面时立在端面底边（整宽处），不立在半圆上；没有时立在路边（GB 51038-2015 第 6.9.2 条）。
+- 禁行标志的条件来自几何层的 `JunctionGeometry.approachBans`：默认规则下这个进口道有这个转向，现在的车道连接里一条都没有。
+- 信号灯有自己的灯杆，不与这些标志共用立柱。
+
+## 注意车道数变少
+
+变宽点收掉车道时（`laneReductionSignPlacements`，由 `ApproachSigns` 一起立，单独一根立柱）：
+
+- 每个收掉车道的渐变段、每个收掉车道的行驶方向一块，立在渐变段起点再往上游 M 处（`SegmentGeometry.tapers` 的 `signStation`；M 按 GB 51038-2015 第 8.18.2 条：限速 ≥ 60 km/h 取 100 m，其余 50 m）。超出较宽路段时立在上游路段上。
+- 立在车辆前进方向的右侧（第 4.3.1 条），离路边的距离与进口道标志同一规则（`curbPostOffset`）。
+- 图形朝收掉车道的一侧收窄；快速路用绿底版本（第 8.18.3 条）。跨接缝的处理见[进口道标线和车道数变少标志跨接缝](../../.agents/notes/implemented/feature/2026-10-31-进口道标线和车道数变少标志跨接缝.md)。
+
+## 出入口标志
+
+位置由 `src/core/geometry/rampSigns.ts` 的 `rampSigns`（`GeometryCache.rampSigns`）给出路段和弧长，立柱的路边位置在 `rampSignPlacements.ts`（规则同"注意车道数变少"，`roadsidePoint`），由 `ApproachSigns` 一起立，每块单独一根立柱：
+
+- **出口预告**（绿底白字方牌，宽高比 2:1）：每个分流节点，以减速车道渐变段起点为基准，沿主线往上游 `EXIT_SIGN_DISTANCES`（2000、1000、500、0 m，GB 51038-2015 第 9.7.2 条）各一块；0 m 的画斜向右下的箭头。沿主线走过延续节点，走到路口、断头或别的分合流节点就停，够不着的不立。
+- **左侧出入口**（`RampSign.left`）：出口预告和注意合流立在行驶方向左侧（中央分隔带一侧，`roadsidePoint` 按反方向取），0 m 出口标志的箭头和注意合流的图形水平镜像。
+- **注意合流**（黄底三角）：每个合流节点的匝道上，离节点 `mergeSignDistance`（匝道限速 ≥ 60 km/h 取 100 m，其余 50 m）处一块，匝道不够长时取中点（第 7.16.1 条）。
+
+不做：驶出匝道三角地带端部的出口标志、门架式标志（第 9.9.2 条）。
+
+## 对外出入口指路牌
+
+`src/core/geometry/borderSigns.ts` 的 `borderSigns`（`GeometryCache.borderSigns`）：地图边界上的每个断头，有驶向边界的机动车道时，在离边界 `BORDER_SIGN_DISTANCE`（100 m，路段不够长取中点）处立一块，行驶方向右侧路边（`roadsidePoint`），由 `ApproachSigns` 立。牌面 2:1，向上箭头加"往北"等方向（`MAP_SIDE_TEXT`），高速公路、快速路绿底，其余蓝底（GB 5768.2 指路标志的底色）。
+
+## 限速标志、限行标志
+
+`SegmentSignLabels` 只在交通工具的限速、限行模式下存在，离开模式即释放：每段路中点一个不随深度衰减的标志精灵，几块标志拼成一张贴图时按块数放大，每块圆牌与单独一块一样大（贴图在 `vehicleSignTextures.ts`）。
+
+- 限速模式：单独设定过限速的不透明，按道路默认的稍淡（`DEFAULT_OPACITY`）。设了"除小客车外"限速的，路段限速右边再画一块限速标志，下面带辅助标志"除小客车外"（GB 5768.5-2017 第 6.4 条图 1）。
+- 限行模式：只在有限行的路段画。禁货车用禁止载货汽车驶入（GB 5768.2-2022 第 5.9 条，禁 9），只禁一种货车时下面加辅助标志"小型"/"大型"；禁大客车用禁止大型载客汽车驶入（第 5.8 条，禁 7），并排在右边（`banSignParts`）。
+
+## 信号灯和直行待行区信息牌
+
+- 灯杆位置、灯组组合、灯面朝向按 GB 14886，规则见[信号灯的位置和灯组](../../.agents/notes/implemented/feature/2026-10-30-信号灯的位置和灯组.md)；分工：`signalPoles.ts` 算灯杆候选位置，`signalHeads.ts` 选位置、定灯组、检查灯头不重叠，`SignalLights.ts` 建网格、改灯色。
+- 灯色来自 `SignalStateSource`（`displayControl.ts`），由 `src/app/SignalDisplay.ts` 提供：读模拟快照里的相位和阶段，快照里还没有这个路口时按定时方案在主线程算。只在路口的相位或阶段变化时改这个路口的灯色。配时时间条上的竖线位置是 `cyclePosition`。
+- `?signals=off` 时自动装的灯按"无信号、没有标志"显示（`displayedControl`），与模拟一致。
+- **直行待行区的可变信息牌**（`infoBoards.ts`，GB 51038-2015 第 12.6.3 条）：每个画出了直行待行区的进口道一块，挂在这个进口道最优先的主灯杆位置（直行出口一侧）；那里已有灯杆时挂在杆上，没有时单独立一根 `BOARD_POST_HEIGHT`（4.5 m）的立柱；牌面对着驶来的车。直行第一次亮绿灯的相位的前一个相位（横向左转）在绿灯阶段时亮"直行进入待行区"，其余时间暗（`straightZoneBoardLit`，在 `src/core/geometry/signalState.ts`）。放大规则与灯头相同。
+
+## 信号模式的路口着色
+
+`JunctionControlOverlay` 只在交通工具的信号模式下显示：全部路口的车行道多边形合并成一个半透明网格，顶点颜色按控制方式（`controlCategory`）：信号灯橙、有让行标志蓝、无信号灰，玩家设过的深、自动的浅（`CONTROL_COLORS`，面板图例用同一张表）。比标线略高，盖住路口里的标线。
+
+## 测试入口
+
+`ApproachSigns.test.ts`、`laneReductionSigns.test.ts`、`rampSignPlacements.test.ts`、`signScale.test.ts`、`signalHeads.test.ts`、`infoBoards.test.ts`、`src/render/roads/crossingClearance.test.ts`。

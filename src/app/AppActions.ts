@@ -1,0 +1,410 @@
+import { RoadNetwork } from '../core/network/RoadNetwork';
+import type { SegmentTrafficPatch } from '../core/network/laneOperations';
+import type { ApproachWidening, MidCrossingControl, SegmentId } from '../core/network/types';
+import type { SegmentEnd } from '../core/geometry/types';
+import type { SnapSettings } from '../core/snapping/types';
+import type { SceneRenderer } from '../render/SceneRenderer';
+import type { HintText } from '../tools/EditorContext';
+import type { GreenWaveAction } from '../tools/greenWaveInfo';
+import type { AdjustTool } from '../tools/AdjustTool';
+import type { RoadTool } from '../tools/RoadTool';
+import type { SignalEditAction } from '../tools/signalEditTypes';
+import type { Tool } from '../tools/Tool';
+import type { ToolManager } from '../tools/ToolManager';
+import type { TrafficMode } from '../tools/trafficEditTypes';
+import { setMixShare } from '../core/vehicleTypes';
+import type { TrafficTool } from '../tools/TrafficTool';
+import type { InterchangeTool } from '../tools/InterchangeTool';
+import type { InterchangeForm, InterchangeTier } from '../core/network/interchangeTemplate';
+import type { ScrollMode } from '../tools/wheelInput';
+import {
+  type NoticeTone,
+  type JunctionLanesUi,
+  type RoadModeUi,
+  type SimSpeedUi,
+  mixFromPercents,
+  saveDemandRate,
+  saveVehicleMix,
+  DEFAULT_DEMAND,
+  DEFAULT_MIX_PERCENT,
+  DEFAULT_WALK_MULTIPLIER,
+  DEFAULT_BIKE_MULTIPLIER,
+  saveMultiplier,
+  WALK_KEY,
+  BIKE_KEY,
+  saveScrollMode,
+  saveSnapSettings,
+  useUiStore,
+} from '../ui/store';
+import type { AppApi, NewMapKind } from './AppApi';
+import type { AutoSave } from './AutoSave';
+import { loadDemoCity } from './savedWorld';
+import { type Snapshot, type SnapshotTraffic, defaultSnapshotName, parseSnapshot, snapshotFileName, snapshotJSON } from './snapshot';
+import { addSnapshot, listSnapshots, readSnapshot, removeSnapshot, snapshotText } from './snapshotStore';
+import { StatusText } from './StatusText';
+import type { TrafficSim } from './TrafficSim';
+import type { VehicleSelection } from './VehicleSelection';
+import { frameWholeNetwork } from './worldSource';
+
+export interface ToolMeta {
+  /** 操作栏上的中文名 */
+  readonly label: string;
+  /** 归属的操作栏类别：有值时不单独显示按钮（见 ToolInfo.parent）。 */
+  readonly parent?: string;
+}
+
+/** 撤销 / 重做的实际实现。 */
+export interface HistoryHandlers {
+  undo(): void;
+  redo(): void;
+}
+
+/** 给界面和工具的操作（AppApi 的实现）：多数转给工具、模拟和状态栏。App（App.ts）继承它并负责创建这些对象。 */
+export abstract class AppActions implements AppApi {
+  abstract readonly renderer: SceneRenderer;
+  abstract readonly tools: ToolManager;
+  abstract readonly roadTool: RoadTool;
+  abstract readonly adjustTool: AdjustTool;
+  abstract readonly trafficTool: TrafficTool;
+  abstract readonly interchangeTool: InterchangeTool;
+  abstract readonly traffic: TrafficSim;
+  abstract readonly network: RoadNetwork;
+  protected abstract readonly selection: VehicleSelection;
+  protected abstract readonly save: AutoSave;
+  protected abstract setWorld(network: RoadNetwork): void;
+
+  protected readonly toolLabels = new Map<string, string>();
+  protected readonly toolParents = new Map<string, string>();
+  private history: HistoryHandlers | null = null;
+  protected readonly status = new StatusText();
+
+  /** 注册工具；操作栏按注册顺序显示（浏览工具除外）。 */
+  registerTool(tool: Tool, meta: ToolMeta): void {
+    this.toolLabels.set(tool.id, meta.label);
+    if (meta.parent) this.toolParents.set(tool.id, meta.parent);
+    this.tools.register(tool);
+  }
+
+  setActiveTool(id: string): void {
+    this.tools.setActive(id);
+  }
+
+  /** 为 null 时 Ctrl+Z / Ctrl+Y 什么也不做。 */
+  setHistoryHandlers(handlers: HistoryHandlers | null): void {
+    this.history = handlers;
+  }
+
+  undo(): void {
+    this.history?.undo();
+  }
+
+  redo(): void {
+    this.history?.redo();
+  }
+
+  newMap(kind: NewMapKind): void {
+    this.setWorld(kind === 'demo' ? loadDemoCity() : new RoadNetwork());
+    if (kind === 'demo') {
+      frameWholeNetwork(this.renderer, this.network, false);
+      // 示例城市相当于一份存档，带默认的交通设置；新建空地图不动交通设置
+      this.applyTraffic({
+        demandPerMinute: DEFAULT_DEMAND,
+        vehicleMixPercent: DEFAULT_MIX_PERCENT,
+        walkMultiplier: DEFAULT_WALK_MULTIPLIER,
+        bikeMultiplier: DEFAULT_BIKE_MULTIPLIER,
+      });
+    }
+    this.save.flush(true);
+    this.notify(kind === 'demo' ? '已载入示例城市' : '已新建空地图', 'info');
+  }
+
+  /** 读本地存储里的快照列表放进界面状态；开局调用一次，之后存、删时更新。 */
+  protected refreshSnapshots(): void {
+    try {
+      useUiStore.setState({ snapshots: listSnapshots(localStorage) });
+    } catch {
+      /* 本地存储不可用：列表为空，存快照时再提示 */
+    }
+  }
+
+  saveSnapshot(name: string): void {
+    const data = snapshotJSON(this.currentSnapshot(name.trim() || defaultSnapshotName(new Date())));
+    try {
+      useUiStore.setState({ snapshots: addSnapshot(localStorage, data) });
+      this.notify(`已存快照"${data.name}"`, 'info');
+    } catch (err) {
+      this.notify(`存快照失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  }
+
+  loadSnapshot(id: number): void {
+    let r;
+    try {
+      r = readSnapshot(localStorage, id);
+    } catch (err) {
+      r = { ok: false as const, error: err instanceof Error ? err.message : String(err) };
+    }
+    if (r.ok) this.applySnapshot(r.snapshot);
+    else this.notify(`载入快照失败，当前地图没有改动：${r.error}`, 'error');
+  }
+
+  deleteSnapshot(id: number): void {
+    try {
+      useUiStore.setState({ snapshots: removeSnapshot(localStorage, id) });
+    } catch (err) {
+      this.notify(`删除快照失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  }
+
+  exportSnapshot(id: number | null): void {
+    let text: string | null;
+    let name: string;
+    if (id === null) {
+      const data = snapshotJSON(this.currentSnapshot(defaultSnapshotName(new Date())));
+      text = JSON.stringify(data);
+      name = data.name;
+    } else {
+      const entry = useUiStore.getState().snapshots.find((e) => e.id === id);
+      try {
+        text = snapshotText(localStorage, id);
+      } catch (err) {
+        this.notify(`导出失败：无法读取本地存储（${err instanceof Error ? err.message : String(err)}）`, 'error');
+        return;
+      }
+      if (text === null || !entry) {
+        this.notify('导出失败：这份快照的内容不在本地存储里了', 'error');
+        return;
+      }
+      name = entry.name;
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = snapshotFileName(name);
+    a.click();
+    // 有的浏览器在 click 返回后才开始读这个地址，同步释放会取消下载
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  parseSnapshotFile(text: string): Snapshot | null {
+    const r = parseSnapshot(text);
+    if (r.ok) return r.snapshot;
+    this.notify(`导入失败，当前地图没有改动：${r.error}`, 'error');
+    return null;
+  }
+
+  applySnapshot(snapshot: Snapshot): void {
+    this.setWorld(snapshot.network);
+    if (snapshot.camera) this.renderer.cameraController.setView(snapshot.camera, false);
+    else frameWholeNetwork(this.renderer, this.network, false);
+    if (snapshot.traffic) this.applyTraffic(snapshot.traffic);
+    this.save.flush(true);
+    this.notify(`已载入快照"${snapshot.name}"`, 'info');
+  }
+
+  /** 恢复交通设置并记进玩家偏好；URL 关掉了行人或自行车时（倍数为 null），不设置对应倍数。 */
+  private applyTraffic(traffic: SnapshotTraffic): void {
+    this.setDemandRate(traffic.demandPerMinute);
+    const percents = [...traffic.vehicleMixPercent];
+    this.traffic.setVehicleMix(mixFromPercents(percents));
+    useUiStore.setState({ vehicleMixPercent: percents });
+    saveVehicleMix(percents);
+    if (traffic.walkMultiplier !== undefined && useUiStore.getState().walkMultiplier !== null) this.setWalkMultiplier(traffic.walkMultiplier);
+    if (traffic.bikeMultiplier !== undefined && useUiStore.getState().bikeMultiplier !== null) this.setBikeMultiplier(traffic.bikeMultiplier);
+  }
+
+  /** 当前的现场：路网、交通设置、镜头。 */
+  private currentSnapshot(name: string): Snapshot {
+    const ui = useUiStore.getState();
+    return {
+      name,
+      savedAt: new Date().toISOString(),
+      network: this.network,
+      traffic: {
+        demandPerMinute: ui.demandPerMinute,
+        vehicleMixPercent: ui.vehicleMixPercent,
+        ...(ui.walkMultiplier !== null ? { walkMultiplier: ui.walkMultiplier } : {}),
+        ...(ui.bikeMultiplier !== null ? { bikeMultiplier: ui.bikeMultiplier } : {}),
+      },
+      camera: this.renderer.cameraController.getView(),
+    };
+  }
+
+  setRoadCrossSection(id: string): void {
+    this.roadTool.setCrossSection(id);
+  }
+
+  changeRoadSection(id: string): void {
+    this.adjustTool.changeCrossSection(id);
+  }
+
+  reverseRoad(): void {
+    this.adjustTool.reverse();
+  }
+
+  setRoadParallel(patch: Parameters<RoadTool['setParallel']>[0]): void {
+    this.roadTool.setParallel(patch);
+  }
+
+  setJunctionLanes(lanes: JunctionLanesUi): void {
+    this.roadTool.setJunctionLanes(lanes);
+  }
+
+  setRampSpeed(kmh: number): void {
+    this.roadTool.setRampSpeed(kmh);
+  }
+
+  setInterchangeForm(form: InterchangeForm): void {
+    this.interchangeTool.setForm(form);
+  }
+
+  setInterchangeTier(tier: InterchangeTier): void {
+    this.interchangeTool.setTier(tier);
+  }
+
+  setRoadMode(mode: RoadModeUi): void {
+    this.roadTool.setMode(mode);
+  }
+
+  adjustRoadHeight(delta: number): void {
+    this.roadTool.adjustHeight(delta);
+  }
+
+  setSnapSetting(key: keyof SnapSettings, value: boolean): void {
+    const snap = { ...useUiStore.getState().snap, [key]: value };
+    useUiStore.setState({ snap });
+    saveSnapSettings(snap);
+    this.roadTool.refresh();
+  }
+
+  setSimSpeed(speed: SimSpeedUi): void {
+    this.traffic.setSpeed(speed);
+    useUiStore.setState({ simSpeed: speed });
+  }
+
+  togglePause(): void {
+    this.traffic.togglePause();
+    useUiStore.setState({ simSpeed: this.traffic.simSpeed });
+  }
+
+  setDemandRate(perMinute: number): void {
+    this.traffic.setDemandRate(perMinute);
+    useUiStore.setState({ demandPerMinute: perMinute });
+    saveDemandRate(perMinute);
+  }
+
+  setVehicleMixShare(index: number, percent: number): void {
+    const percents = setMixShare(useUiStore.getState().vehicleMixPercent, index, percent);
+    this.traffic.setVehicleMix(mixFromPercents(percents));
+    useUiStore.setState({ vehicleMixPercent: percents });
+    saveVehicleMix(percents);
+  }
+
+  setWalkMultiplier(multiplier: number): void {
+    // 服务水平叠加层的开关在步行出行一组里，倍数为 0 时这一组不显示，叠加层随之关掉
+    if (multiplier === 0 && useUiStore.getState().walkLevelOverlay) this.setWalkLevelOverlay(false);
+    this.traffic.setWalkMultiplier(multiplier);
+    useUiStore.setState({ walkMultiplier: multiplier });
+    saveMultiplier(WALK_KEY, multiplier);
+  }
+
+  setBikeMultiplier(multiplier: number): void {
+    this.traffic.setBikeMultiplier(multiplier);
+    useUiStore.setState({ bikeMultiplier: multiplier });
+    saveMultiplier(BIKE_KEY, multiplier);
+  }
+
+  setWalkOverlay(on: boolean): void {
+    this.traffic.setWalkOverlay(on);
+    useUiStore.setState({ walkOverlay: on });
+  }
+
+  setWalkLevelOverlay(on: boolean): void {
+    this.traffic.setWalkLevelOverlay(on);
+    useUiStore.setState({ walkLevelOverlay: on });
+  }
+
+  closeVehiclePanel(): void {
+    this.selection.clear();
+  }
+
+  setVehicleFollow(on: boolean): void {
+    this.selection.setFollow(on);
+  }
+
+  faceNorth(): void {
+    this.renderer.cameraController.faceNorth();
+  }
+
+  setTrafficMode(mode: TrafficMode): void {
+    this.trafficTool.setMode(mode);
+  }
+
+  setTurnBan(segmentId: SegmentId, turn: 'left' | 'uturn', banned: boolean): void {
+    this.trafficTool.setTurnBan(segmentId, turn, banned);
+  }
+
+  resetLaneLinks(): void {
+    this.trafficTool.resetLaneLinks();
+  }
+
+  setApproachWidening(end: SegmentEnd, turn: ApproachWidening['turn'] | null, length?: number): void {
+    this.trafficTool.setApproachWidening(end, turn, length);
+  }
+
+  setSegmentTraffic(patch: SegmentTrafficPatch): void {
+    this.trafficTool.setSegmentTraffic(patch);
+  }
+
+  setUturnDirection(segmentId: SegmentId, on: boolean): void {
+    this.trafficTool.setUturnDirection(segmentId, on);
+  }
+
+  removeUturnOpening(): void {
+    this.trafficTool.removeUturnOpening();
+  }
+
+  setMidCrossingControl(control: MidCrossingControl): void {
+    this.trafficTool.setMidCrossingControl(control);
+  }
+
+  removeMidCrossing(): void {
+    this.trafficTool.removeMidCrossing();
+  }
+
+  editSignal(action: SignalEditAction): void {
+    this.trafficTool.editSignal(action);
+  }
+
+  editGreenWave(action: GreenWaveAction): void {
+    this.trafficTool.editGreenWave(action);
+  }
+
+  setScrollMode(mode: ScrollMode): void {
+    useUiStore.setState({ scrollMode: mode });
+    saveScrollMode(mode);
+  }
+
+  /** 状态栏左侧的操作提示。 */
+  setHint(text: HintText): void {
+    this.status.setHint(text);
+  }
+
+  /** 状态栏中间的通知，6 秒后自动消失；新通知替换旧通知。 */
+  notify(text: string, tone: NoticeTone = 'warn'): void {
+    this.status.notify(text, tone);
+  }
+
+  /** 全局快捷键：B 切到拆除工具，空格暂停 / 继续。 */
+  protected onShortcut(e: KeyboardEvent): boolean {
+    if (e.code === 'Space') {
+      if (!e.repeat) this.togglePause();
+      return true;
+    }
+    if (e.code === 'KeyB') {
+      this.setActiveTool('bulldoze');
+      return true;
+    }
+    return false;
+  }
+}

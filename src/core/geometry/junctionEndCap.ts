@@ -1,0 +1,60 @@
+import type { SegmentId } from '../network/types';
+import { UTURN_ZONE_FAR } from './constants';
+import { forkGoreRoles, goreEndCap } from './gore';
+import { capControl } from './junctionControl';
+import { sidewalkStarts } from './junctionCorners';
+import { junctionDrawnAsBend } from './junctionOutline';
+import type { JunctionLayout, TransitionLayout } from './junctionLayout';
+import type { SegmentEnd, SegmentEndCap, TransitionCap } from './types';
+
+/** 路段一端的端口信息，供路段几何使用。 */
+export function endCapFor(layout: JunctionLayout, segmentId: SegmentId, end: SegmentEnd): SegmentEndCap {
+  const i = layout.arms.findIndex((a) => a.segmentId === segmentId && a.end === end);
+  if (i < 0) return { cutback: 0, kind: 'dead-end', armCount: 1, miter: null };
+  const cap: SegmentEndCap = { cutback: layout.cuts[i]!.cutback, kind: layout.kind, armCount: layout.arms.length, miter: layout.miters[i]! };
+  const t = layout.transition;
+  if (t) return { ...cap, transition: transitionCap(t, i) };
+  const joined = junctionDrawnAsBend(layout) ? { stripsContinue: true as const } : {};
+  const opening = layout.opening || layout.crossing ? { openingEnd: true as const } : {};
+  const crossing = layout.crossing ? { crossingEnd: layout.crossing.control } : {};
+  return { ...cap, ...goreEndCap(layout.ramp ?? (layout.fork ? forkGoreRoles(layout.fork) : null), layout.gore, i, layout.ramp !== null), ...capControl(layout, segmentId), ...cornerEndCap(layout, i), ...opening, ...crossing, ...joined };
+}
+
+/**
+ * 普通路口的转角路缘弧起点在端口外时，路段这一侧的人行道从弧起点开始，路段在离节点最远的弧起点以内保持节点高程
+ *（坡度 0 的平坡段），与水平的路口路面接平。左右换算到路段自身坐标系。
+ */
+function cornerEndCap(layout: JunctionLayout, i: number): Pick<SegmentEndCap, 'sidewalkClip' | 'flat' | 'uturnZone'> {
+  if (layout.kind !== 'junction' || layout.arms.length < 3) return {};
+  const cut = layout.cuts[i]!.cutback;
+  const st = sidewalkStarts(layout)[i]!;
+  // 掉头段也在平坡段里：掉头路径在节点高程上，与路段车道路径在掉头段上游端接上
+  const zone = layout.zones[i] ? cut + UTURN_ZONE_FAR : 0;
+  const out: {
+    sidewalkClip?: { left?: number; right?: number };
+    flat?: { length: number; grade: number };
+    uturnZone?: true;
+  } = {};
+  if (zone > 0) out.uturnZone = true;
+  if (st.left <= cut && st.right <= cut) {
+    if (zone > 0) out.flat = { length: zone, grade: 0 };
+    return out;
+  }
+  const start = layout.arms[i]!.end === 'start';
+  const clip: { left?: number; right?: number } = {};
+  if (st.left > cut) clip[start ? 'left' : 'right'] = st.left;
+  if (st.right > cut) clip[start ? 'right' : 'left'] = st.right;
+  out.sidewalkClip = clip;
+  out.flat = { length: Math.max(st.left, st.right, zone), grade: 0 };
+  return out;
+}
+
+/** 变宽点给两条臂的端口要求：较宽一条的渐变段和节点处横断面，较窄一条的缩减侧标线延长。左右换算到各自路段的坐标系。 */
+function transitionCap(t: TransitionLayout, i: number): TransitionCap {
+  if (i === t.wide) {
+    return { role: 'wide', taper: t.taper, required: t.required, nodeEdges: t.nodeEdges, lanes: t.lanes, changeLineFrom: t.changeLineFrom, edgeSides: t.reducing, edgeLength: t.taper };
+  }
+  // 较宽路段坐标系的左右：较窄一条朝向相同时不变，相反时互换
+  const sides = t.reducing.map((x) => (t.sameDirection ? x : x === 'left' ? 'right' : 'left'));
+  return { role: 'narrow', taper: 0, required: 0, nodeEdges: [], lanes: [], changeLineFrom: 0, edgeSides: sides, edgeLength: t.extension };
+}

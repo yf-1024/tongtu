@@ -1,0 +1,209 @@
+import { VEHICLE_CAR, VEHICLE_SPECS } from '../../../core/vehicleTypes';
+import { pointAt } from '../../graph/query';
+import { CONFLICT_CROSSING, type LaneGraph } from '../../graph/types';
+import type { SimConfig } from '../config';
+
+// 按车身宽度加宽交叉冲突点的占用范围（docs/modules/junction-yield.md"车身宽度"）。
+// 两条路径以夹角 θ 相交，两车车宽都是 w。本车车头离冲突点 d 时，车头两角离对方路径中心线的距离是
+// d sin θ ± (w/2) cos θ；车身与对方车身扫过的条带相交的条件是 d ≤ (w/2)(1 + |cos θ|) / sin θ，冲突点前后各加这么多。
+// 只加 w / (2 sin θ) 时只算了对方车身的半宽，没有算本车车头两角在斜交时伸出的部分，
+// 30° 左右斜交时少约 1.5 m，skew 里左转车和对向直行车的车身仍会相交。θ 越小这段越长，sin θ 取下限避免无限放大。
+// 这个公式把两条路径在冲突点附近当直线。转弯路径过了冲突点继续弯向本车（相邻进口的两条左转：对方驶向与本车进口相邻的出口车道），
+// 车身又是车头、车尾两点的连线，在弯道上向内侧凸出，公式算出的范围不够：许可左转的车停在等待点，横向左转清尾的车擦过它的车头
+// （corridor 信号灯每分钟 300，相交深度约 0.2 m）。所以再按车身矩形逐位置检查，取两者中较大的，不超过 sin θ 取下限时的值。
+// 冲突点后（离开）所有路口都检查：车因出口排队停在刚驶过的冲突点后，车尾已过公式给出的终点，车身仍斜着压着对方路径。
+// 冲突点前（进入）只检查启用的信号路口里的冲突（车停在路口里的等待点时才相交）；无信号路口的进入一侧也加宽会让先到先走互等变多
+// （示例城市关灯每分钟 300，种子 11～30 的停止线前兜底从 1 次变为 19 次）。
+// 两条路径、冲突点前后分开算：多出来的部分一般只在一条路径的冲突点前和另一条的冲突点后，四处都取最大会让时间窗口无谓地变长。
+// 冲突数据（src/sim/graph/）只有冲突点的弧长，夹角在引擎载入车道图时由冲突点两侧的路径点算出。
+
+/** 求冲突点方向时，在冲突点前后各取多远（米）的路径点。 */
+const DIRECTION_SPAN = 0.5;
+/** 按车身矩形检查时本车位置的步长、对方位置的步长（米）。 */
+const SCAN_STEP = 0.1;
+const OTHER_STEP = 0.4;
+/** 按车身矩形检查时，对方车头位置只看冲突点前后这么远（米）以内：再远的车身与这个冲突无关。 */
+const OTHER_WINDOW = 10;
+/** 车身矩形的长度：与车宽 junctionBodyWidth 一样取小客车。 */
+const BODY_LENGTH = VEHICLE_SPECS[VEHICLE_CAR]!.length;
+
+/** 边 e 上弧长 s 处的行驶方向（平面单位向量）。 */
+function directionAt(g: LaneGraph, e: number, s: number): [number, number] {
+  const p = pointAt(g, e, s - DIRECTION_SPAN);
+  const q = pointAt(g, e, s + DIRECTION_SPAN);
+  const dx = q.x - p.x;
+  const dy = q.y - p.y;
+  const d = Math.hypot(dx, dy);
+  return d > 0 ? [dx / d, dy / d] : [1, 0];
+}
+
+/** 边 e 上弧长 s 处的平面点；s 超出边的两端时沿端点方向延长（车头已驶出、车尾还在进口车道上）。 */
+function pointBeyond(g: LaneGraph, e: number, s: number): [number, number] {
+  const len = g.edgeLength[e]!;
+  const t = Math.min(Math.max(s, 0), len);
+  const p = pointAt(g, e, t);
+  if (t === s) return [p.x, p.y];
+  const [dx, dy] = directionAt(g, e, s < 0 ? DIRECTION_SPAN : len - DIRECTION_SPAN);
+  return [p.x + dx * (s - t), p.y + dy * (s - t)];
+}
+
+/** 边 e 的路径是不是一条直线（车道图去掉了共线点，直线只剩两个点）。 */
+function straight(g: LaneGraph, e: number): boolean {
+  return g.pointStart[e + 1]! - g.pointStart[e]! <= 2;
+}
+
+/** 车身矩形：中心、车头方向的单位向量、半长（车头、车尾连线的一半；junction/testing.ts 的 BodyOverlapCounter 取车长的一半，弯道上大约 0.05 m）。 */
+interface Rect {
+  cx: number;
+  cy: number;
+  ux: number;
+  uy: number;
+  half: number;
+}
+
+/** 车头在边 e 弧长 s 处的车身矩形：车头、车尾两点的连线。 */
+function bodyAt(g: LaneGraph, e: number, s: number): Rect {
+  const [fx, fy] = pointBeyond(g, e, s);
+  const [rx, ry] = pointBeyond(g, e, s - BODY_LENGTH);
+  return rectOf(fx, fy, rx, ry);
+}
+
+/** 两个宽 w 的矩形是否相交（分离轴判定）。 */
+function rectsOverlap(a: Rect, b: Rect, w: number): boolean {
+  const dx = b.cx - a.cx;
+  const dy = b.cy - a.cy;
+  if (Math.hypot(dx, dy) > a.half + b.half + w) return false;
+  for (const [ax, ay] of [
+    [a.ux, a.uy],
+    [-a.uy, a.ux],
+    [b.ux, b.uy],
+    [-b.uy, b.ux],
+  ] as const) {
+    const ra = a.half * Math.abs(a.ux * ax + a.uy * ay) + (w / 2) * Math.abs(-a.uy * ax + a.ux * ay);
+    const rb = b.half * Math.abs(b.ux * ax + b.uy * ay) + (w / 2) * Math.abs(-b.uy * ax + b.ux * ay);
+    if (Math.abs(dx * ax + dy * ay) > ra + rb) return false;
+  }
+  return true;
+}
+
+/** 车头、车尾两点连成的车身矩形。 */
+function rectOf(fx: number, fy: number, rx: number, ry: number): Rect {
+  const dx = fx - rx;
+  const dy = fy - ry;
+  const d = Math.hypot(dx, dy) || 1;
+  return { cx: (fx + rx) / 2, cy: (fy + ry) / 2, ux: dx / d, uy: dy / d, half: d / 2 };
+}
+
+/**
+ * 边 o 上车头在冲突点 po 前后 OTHER_WINDOW 以内、每隔 OTHER_STEP 的车身矩形。
+ * 沿路径顺序取点（不逐个调 pointAt 从头找），车尾取 BODY_LENGTH / OTHER_STEP 个点之前的点。
+ */
+function bodiesNear(g: LaneGraph, o: number, po: number): Rect[] {
+  const len = g.edgeLength[o]!;
+  const lo = Math.max(0, po - OTHER_WINDOW);
+  const hi = Math.min(len + BODY_LENGTH, po + BODY_LENGTH + OTHER_WINDOW);
+  const back = Math.round(BODY_LENGTH / OTHER_STEP);
+  const [sx, sy] = directionAt(g, o, DIRECTION_SPAN);
+  const [ex, ey] = directionAt(g, o, len - DIRECTION_SPAN);
+  const p0 = g.pointStart[o]!;
+  const p1 = g.pointStart[o + 1]! - 1;
+  const pts = g.points;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  let k = p0;
+  for (let j = 0; ; j++) {
+    const q = lo - back * OTHER_STEP + j * OTHER_STEP;
+    if (q > hi + 1e-9) break;
+    if (q <= 0 || q >= len || p1 <= p0) {
+      // 超出边的两端：沿端点方向延长
+      const end = q <= 0 || p1 <= p0 ? p0 : p1;
+      const [dx, dy] = q <= 0 ? [sx, sy] : [ex, ey];
+      const d = q <= 0 ? q : q - len;
+      xs.push(pts[end * 3]! + dx * d);
+      ys.push(pts[end * 3 + 1]! + dy * d);
+      continue;
+    }
+    while (k < p1 - 1 && g.pointS[k + 1]! < q) k++;
+    const s0 = g.pointS[k]!;
+    const s1 = g.pointS[k + 1]!;
+    const t = s1 > s0 ? Math.min(1, Math.max(0, (q - s0) / (s1 - s0))) : 0;
+    xs.push(pts[k * 3]! + (pts[(k + 1) * 3]! - pts[k * 3]!) * t);
+    ys.push(pts[k * 3 + 1]! + (pts[(k + 1) * 3 + 1]! - pts[k * 3 + 1]!) * t);
+  }
+  const out: Rect[] = [];
+  for (let j = back; j < xs.length; j++) out.push(rectOf(xs[j]!, ys[j]!, xs[j - back]!, ys[j - back]!));
+  return out;
+}
+
+/** 边 e 上车头在 s 处的车身是否与 others 里任一车身相交。 */
+function touches(g: LaneGraph, e: number, s: number, others: readonly Rect[], w: number): boolean {
+  const mine = bodyAt(g, e, s);
+  for (const b of others) if (rectsOverlap(mine, b, w)) return true;
+  return false;
+}
+
+/**
+ * 每个交叉冲突的占用范围在冲突点前、后各加宽多少（米），两条路径分开存：第 k 个冲突在 A 上的是下标 2k，在 B 上的是 2k + 1（reachSide）。
+ * 车头到冲突点前 before 处算进入，车尾过了冲突点后 after 处算离开。合流冲突为 0（合流冲突点已按 2.5 m 的接近距离取）。
+ */
+export interface ConflictReach {
+  readonly before: Float64Array;
+  readonly after: Float64Array;
+}
+
+/** 第 k 个冲突在 A（isA）或 B 一侧的加宽量下标。 */
+export function reachSide(k: number, isA: boolean): number {
+  return isA ? 2 * k : 2 * k + 1;
+}
+
+/** 边 e 上冲突点 pe 前的加宽量：从按公式加宽的 r 处起，车头在 pe − r 之前仍与对方车身（others）相交的连续一段也算进去。 */
+function scannedBefore(g: LaneGraph, e: number, pe: number, others: readonly Rect[], r: number, w: number): number {
+  let s = pe - r;
+  while (s - SCAN_STEP >= 0 && touches(g, e, s - SCAN_STEP, others, w)) s -= SCAN_STEP;
+  return pe - s;
+}
+
+/** 边 e 上冲突点 pe 后的加宽量：从按公式加宽的 r 处起，车尾在 pe + r 之后仍与对方车身（others）相交的连续一段也算进去。 */
+function scannedAfter(g: LaneGraph, e: number, pe: number, others: readonly Rect[], r: number, w: number): number {
+  let u = pe + r;
+  while (u + SCAN_STEP <= g.edgeLength[e]! && touches(g, e, u + SCAN_STEP + BODY_LENGTH, others, w)) u += SCAN_STEP;
+  return u - pe;
+}
+
+/**
+ * 每个冲突在两条路径上的加宽量。冲突点后（离开）都取公式和按车身矩形检查的较大值；冲突点前（进入）只在 atSignal[k] 为 1
+ * （启用的信号路口里）时这样取，其余取公式值。按车身矩形检查的结果不超过 sin θ 取下限时的值（不小于公式值）。
+ */
+export function conflictReach(g: LaneGraph, c: SimConfig, atSignal: Uint8Array): ConflictReach {
+  const before = new Float64Array(2 * g.conflictCount);
+  const after = new Float64Array(2 * g.conflictCount);
+  const w = c.junctionBodyWidth;
+  const cap = ((w / 2) * (1 + Math.sqrt(1 - c.junctionMinSin * c.junctionMinSin))) / c.junctionMinSin;
+  for (let k = 0; k < g.conflictCount; k++) {
+    if (g.conflictKind[k] !== CONFLICT_CROSSING) continue;
+    const a = g.conflictA[k]!;
+    const b = g.conflictB[k]!;
+    const sa = g.conflictSA[k]!;
+    const sb = g.conflictSB[k]!;
+    const [ax, ay] = directionAt(g, a, sa);
+    const [bx, by] = directionAt(g, b, sb);
+    // 两个单位向量的叉积可能因舍入略大于 1，不截到 1 时 sqrt(1 − sin²) 是 NaN
+    const sin = Math.min(1, Math.max(Math.abs(ax * by - ay * bx), c.junctionMinSin));
+    const r = ((w / 2) * (1 + Math.sqrt(1 - sin * sin))) / sin;
+    const limit = Math.max(r, cap);
+    before.fill(r, 2 * k, 2 * k + 2);
+    after.fill(r, 2 * k, 2 * k + 2);
+    // 两条路径都是直线时公式是准确的
+    if (straight(g, a) && straight(g, b)) continue;
+    const nearA = bodiesNear(g, a, sa);
+    const nearB = bodiesNear(g, b, sb);
+    const ia = reachSide(k, true);
+    const ib = reachSide(k, false);
+    after[ia] = Math.min(scannedAfter(g, a, sa, nearB, r, w), limit);
+    after[ib] = Math.min(scannedAfter(g, b, sb, nearA, r, w), limit);
+    if (atSignal[k] !== 1) continue;
+    before[ia] = Math.min(scannedBefore(g, a, sa, nearB, r, w), limit);
+    before[ib] = Math.min(scannedBefore(g, b, sb, nearA, r, w), limit);
+  }
+  return { before, after };
+}

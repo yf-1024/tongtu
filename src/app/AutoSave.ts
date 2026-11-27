@@ -1,0 +1,52 @@
+import type { RoadNetwork } from '../core/network/RoadNetwork';
+import { type NoticeTone, useUiStore } from '../ui/store';
+import { SAVE_KEY } from './savedWorld';
+
+/** 路网变化后多久写一次存档（秒）：连续修路时只写最后一次。 */
+const SAVE_DEBOUNCE_MS = 1000;
+
+/** 自动保存到本地存储：路网变化后延迟写入，关闭页面前补写。enabled = false（测试场景、压力场景）时什么也不做。 */
+export class AutoSave {
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly onPageHide = (): void => this.flush();
+
+  constructor(
+    private readonly enabled: boolean,
+    private readonly network: () => RoadNetwork,
+    private readonly notify: (text: string, tone: NoticeTone) => void,
+  ) {}
+
+  /** 关闭页面前把待写入的变更写掉。 */
+  listenPageHide(): void {
+    window.addEventListener('pagehide', this.onPageHide);
+  }
+
+  schedule(): void {
+    if (!this.enabled) return;
+    if (this.saveTimer !== null) clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(() => this.flush(true), SAVE_DEBOUNCE_MS);
+    useUiStore.setState({ saveStatus: 'pending' });
+  }
+
+  /** 立即写存档；force = false 时只在有待写入的变更时写。 */
+  flush(force = false): void {
+    if (!this.enabled) return;
+    const pending = this.saveTimer !== null;
+    if (this.saveTimer !== null) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+    if (!pending && !force) return;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify(this.network().toJSON()));
+      useUiStore.setState({ saveStatus: 'saved' });
+    } catch (err) {
+      useUiStore.setState({ saveStatus: 'error' });
+      this.notify(`自动保存失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+    }
+  }
+
+  /** 先补写待写入的变更，再取消关闭页面的监听。 */
+  dispose(): void {
+    this.flush();
+    window.removeEventListener('pagehide', this.onPageHide);
+  }
+}

@@ -1,0 +1,1558 @@
+import {
+  BufferGeometry,
+  CircleGeometry,
+  Float32BufferAttribute,
+  Group,
+  Line,
+  LineBasicMaterial,
+  MathUtils,
+  Mesh,
+  MeshBasicMaterial,
+  type Object3D,
+  PlaneGeometry,
+  RingGeometry,
+  Vector3,
+} from 'three';
+import { Line2 } from 'three/examples/jsm/lines/Line2.js';
+import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
+import { computeSegmentGeometry } from '../core/geometry/GeometryCache';
+import { buildJunctionGeometry } from '../core/geometry/junction';
+import type { JunctionGeometry } from '../core/geometry/types';
+import { heightAboveGround } from '../core/ground';
+import { type CubicBezier, bezierTangent, straightBezier } from '../core/math/bezier';
+import { buildSampledCurve } from '../core/math/curve';
+import type { Vec2 } from '../core/math/types';
+import { distance, normalize, scale, sub } from '../core/math/vec';
+import { TANGENT_SHAPE_NAMES, type TangentCandidate, pickTangentCandidate, tangentCandidates } from '../core/math/tangentPath';
+import { isCombinedSectionId } from '../core/network/combinedSection';
+import { BUILTIN_CROSS_SECTIONS, isCollectorSection, totalWidth } from '../core/network/crossSections';
+import {
+  type ParallelGroup,
+  type ParallelPlanResult,
+  type ParallelRoadSpec,
+  findParallelGroup,
+  findParallelGroupNear,
+  groupRoads,
+  layoutParallel,
+  parallelLines,
+  planParallelRoads,
+} from '../core/network/parallelRoad';
+import type { Changeset } from '../core/commands/Changeset';
+import { rampPreviewGeometry } from '../core/network/rampSite';
+import { type AddRoadRequest, type PlanResult, alignedEndPoint, computeRoadPreview, findSnap, planAddRoad } from '../core/network/operations';
+import { RADIUS_TOLERANCE, rampCurveRadius, urbanCurveLength, urbanCurveRadius, urbanMaxGrade } from '../core/network/alignment';
+import { rampCodeOf, targetSegments } from '../core/network/rampCode';
+import { toPlanBase } from '../core/network/planBase';
+import type { JunctionLanes } from '../core/network/rampTypes';
+import { GRADE_MAX, GRADE_WARN, MIN_CLEARANCE, MIN_HEIGHT_ABOVE_GROUND, MIN_RADIUS_MARGIN, MIN_SEGMENT_LENGTH } from '../core/network/rules';
+import type { CrossSection, NodeId, SegmentId } from '../core/network/types';
+import { OverlayView } from '../core/network/view';
+import { alongRoadPath, planAlongRoad } from '../core/snapping/alongRoad';
+import { OFFSET_SNAP_REACH, type PathLine, locateOnLine, mergeShortPieces, parallelRefLine, pointAtLength, sliceLine } from '../core/snapping/offsetLine';
+import { outgoingTangent } from '../core/snapping/roadWalk';
+import {
+  ALIGN_NOTES,
+  alignHalfCellStart,
+  computeSnap,
+  extendFromRoadEnd,
+  measureRoad,
+  roadEndAlignPoints,
+} from '../core/snapping/snap';
+import type { AlongPoint, GuideLine, RoadCrossing, PlacedPoint, SnapResult, SnapRole, SnapSettings } from '../core/snapping/types';
+import { THREE_UP, layFlat, toThreeXY } from '../render/coords';
+import { junctionOverlayGeometry, segmentOverlayGeometry } from '../render/roads/overlayGeometry';
+import { projectOntoRay } from './drawConstraints';
+import type { EditorContext, HintText, LabelLine, StatusReading, WorldLabel } from './EditorContext';
+import { GuideLineMaterial, type ScreenXY, curvedGuideWindow, guideWindow, isRayGuide } from './guideLine';
+import { angleText, bearingText, clearanceText, gradeText, lengthText, limitLine, radiusText, turnText, widthText } from './format';
+import { HEIGHT_KEYS, cancelKeys, resetNotice } from './hints';
+import { PreviewMeshes } from './PreviewMeshes';
+import { RampPen } from './RampPen';
+import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
+
+/** 形状：直线（任意方向，可折角），或曲线（线形全自动：续画和接路端时相切，见 solveCurve）。 */
+export type RoadMode = 'straight' | 'curve';
+
+export interface RoadToolSettings {
+  readonly crossSectionId: string;
+  /** 平行开关：一笔同时修 2～4 条平行路，笔线是整组中心线。 */
+  readonly parallel: boolean;
+  /** 相邻平行路红线之间的间距（米），0 为贴合。 */
+  readonly parallelGap: number;
+  /** 整组从左到右的横断面，null 表示与主笔（crossSectionId）相同；长度就是条数（2～4）。 */
+  readonly parallelSections: readonly (string | null)[];
+  readonly mode: RoadMode;
+  /** 匝道出入口车道数：选 2 车道匝道时 'double' 为两条车道宽的变速车道；1 车道匝道忽略。 */
+  readonly junctionLanes: JunctionLanes;
+  /** 匝道设计速度（km/h，RAMP_DESIGN_SPEEDS 之一）；null 表示按所选匝道横断面的预设限速。只对匝道类横断面生效。 */
+  readonly rampSpeedKmh: number | null;
+  /** 当前绘制的离地高度（米）：新放的点高程 = 该处地面 + 它。吸附到已有道路时用道路的高程。 */
+  readonly height: number;
+}
+
+/** 绘制离地高度的上限（米）。 */
+export const MAX_DRAW_HEIGHT = 30;
+/** 终点在不在起点那条偏移线上的判断误差（米）。 */
+const ON_OFFSET_LINE = 0.05;
+/** 上一次规划耗时超过此值（毫秒）时降频。 */
+const SLOW_PLAN_MS = 30;
+const SLOW_PLAN_INTERVAL_MS = 150;
+/** 两次点击离得太近时不算放下控制点。 */
+const MIN_PICK_DISTANCE = 1;
+/** 交角小于此值时浮动标签用琥珀色提示（与 planAddRoad 的警告阈值一致）。 */
+const SMALL_JUNCTION_ANGLE = 70;
+/** 修完一笔、终点节点被合掉时，在终点位置找合成后的路段（或一对端头）的半径（米）。 */
+const CONTINUE_SNAP_RADIUS = 0.5;
+/** 键入的锁定半径上限（米）。 */
+const MAX_LOCK_RADIUS = 20000;
+
+const IDLE_HINT: HintText = (d) =>
+  `点击放下起点 · 1 直线 / 2 曲线 · ${HEIGHT_KEYS} · R 半径 · G 按坡度建造 · 按住 Alt 自由放置 · ${cancelKeys(d)} 退出`;
+const CURVE_END_HINT: HintText = (d) =>
+  `点击放下终点，按住拖出终点方向 · Tab 切线形 · R 半径 · G 坡度 · Shift 本笔折角 · ${cancelKeys(d)} 结束这条路`;
+const END_HINT: HintText = (d) => `点击放下终点 · 按住 Alt 自由放置 · ${cancelKeys(d)} 取消`;
+const CONTINUE_HINT: HintText = (d) => `继续点击延长 · ${cancelKeys(d)} 结束这条路`;
+const RAMP_IDLE_HINT: HintText = (d) =>
+  `匝道：点单幅快速路起点修出口（点左侧是左侧出口）；点空地起点、终点点快速路修入口；两点分别在两处主线上修连接匝道；点双车道匝道的断头修分岔 · ${HEIGHT_KEYS} · ${cancelKeys(d)} 退出`;
+const COLLECTOR_IDLE_HINT: HintText = (d) =>
+  `集散车道：在单幅快速路右侧先点起点（从这里分出），再在同一条主线右侧下游点终点（从这里汇回）· ${HEIGHT_KEYS} · ${cancelKeys(d)} 退出`;
+const PARALLEL_IDLE_HINT: HintText = (d) =>
+  `平行：点击放下整组中心线的起点，靠近一组平行路的路端时整组续画 · 1 直线 / 2 曲线 · ${HEIGHT_KEYS} · G 按坡度建造 · ${cancelKeys(d)} 退出`;
+
+const TONE_COLORS = { ok: 0x3ccf6e, warn: 0xf0a830, error: 0xe04848, info: 0x5aa0f0 } as const;
+/** 吸到单条引导线时的吸附点标记（琥珀色圆点，与路段的白色圆点区分）。 */
+const GUIDE_MARKER_COLOR = 0xf0a830;
+/** 引导虚线：浅暖白，屏幕宽度（CSS 像素）。 */
+const GUIDE_COLOR = 0xfff3d6;
+const GUIDE_WIDTH_PX = 2;
+/** 虚线外的一圈柔边暗晕：很淡，只在浅色背景（路面标线、琥珀色警告虚影）上给虚线勾出边。 */
+const GUIDE_HALO_COLOR = 0x0b0f14;
+const GUIDE_HALO_WIDTH_PX = 9;
+const GUIDE_HALO_OPACITY = 0.35;
+/** 虚线的实、空长度（屏幕像素）。 */
+const GUIDE_DASH_PX = 9;
+const GUIDE_GAP_PX = 6;
+/** 标记和引导线比路面略高，免得陷进路面里。 */
+const OVERLAY_LIFT = 0.3;
+/** 离地高度超过此值（米）才画高度提示线。 */
+const HEIGHT_LINE_MIN = 0.5;
+
+interface PointerState {
+  readonly x: number;
+  readonly y: number;
+  readonly alt: boolean;
+  readonly shift: boolean;
+}
+
+/** 曲线模式的求解结果：选中的候选（含全部候选里的序号、个数），或求不出的原因。 */
+type CurveSolve = { readonly ok: true; readonly cand: TangentCandidate; readonly index: number; readonly count: number } | { readonly ok: false; readonly error: string };
+
+/** 键入框：R 半径（米）或 G 坡度（%）共用。preset 是按 R 切到的规范档位名。 */
+interface EntryState {
+  readonly kind: 'grade' | 'radius';
+  readonly text: string;
+  readonly preset?: string;
+}
+
+/** 曲线模式终点按住拖动：终点固定在按下处，拖出的方向作为到达方向。 */
+interface DragEnd {
+  readonly hover: SnapResult;
+  dir: Vec2 | null;
+}
+
+/** 修路工具：直线（起点、终点）或曲线（起点、控制点、终点），连续绘制。所有点都经过吸附引擎。 */
+export class RoadTool implements Tool {
+  readonly id = 'road';
+  private settings: RoadToolSettings = {
+    crossSectionId: 'collector-4',
+    parallel: false,
+    parallelGap: 0,
+    parallelSections: [null, null],
+    mode: 'straight',
+    junctionLanes: 'double',
+    rampSpeedKmh: null,
+    height: MIN_HEIGHT_ABOVE_GROUND,
+  };
+  private ctx: ToolContext | null = null;
+
+  private start: PlacedPoint | null = null;
+  /**
+   * 吸附、测量和修路实际使用的起点：起点在断头附近的路面上、新路沿路往外时换成断头节点，否则就是 start。
+   * 随光标每次重新计算、不写回 start，光标转回别的方向时恢复原来的起点。
+   */
+  private actualStart: PlacedPoint | null = null;
+  /** 起点吸在空地格点上：半格宽的单幅路方向定下来后起点可能横向挪半格（alignHalfCellStart）。 */
+  private startOnGrid = false;
+  /** 起点在已有道路中心线正上方（或正下方）时，那条路段上的点。 */
+  private startAlong: AlongPoint | null = null;
+  /**
+   * 新路沿已有曲线走时的曲线（依次相接）：起点、终点都在同一条已有道路正上方，或都吸在同一条平行线、偏移线上；
+   * 否则为 null。随光标每次重新计算。
+   */
+  private alongPath: CubicBezier[] | null = null;
+  /** 起点所在偏移线的缓存：键是路网版本、路段和偏移量。 */
+  private refLineCache: { key: string; line: PathLine | null } | null = null;
+  /** 曲线模式（单幅）随光标每次重新求的线形；折角（Shift）、两端都没有方向（第一笔）或还没到放终点时为 null。 */
+  private curve: CurveSolve | null = null;
+  /** Tab 切换的候选序号（0 是默认候选）。 */
+  private candidateIndex = 0;
+  /** R 锁定的圆弧半径（米）；null 为自动。 */
+  private lockedRadius: number | null = null;
+  private dragEnd: DragEnd | null = null;
+  /** 上一段的终点切向，给吸附引擎做角度参考、给测量算转角。 */
+  private prevDir: Vec2 | null = null;
+  private pointer: PointerState | null = null;
+  private hover: SnapResult | null = null;
+  /** 平行：起点是一组平行路的路端时为这一组，笔线从整组中心沿 direction 出发。 */
+  private startGroup: ParallelGroup | null = null;
+
+  private inputDirty = true;
+  private planDirty = true;
+  private lastRevision = -1;
+  private lastPlanAt = 0;
+  private lastPlanMs = 0;
+  /** 上一次规划慢时，两次规划之间至少隔这么久（毫秒）；测试里设为 0，让每次移动都重新规划。 */
+  slowPlanIntervalMs = SLOW_PLAN_INTERVAL_MS;
+  /** 修完一条路后调用（交给调整工具显示手柄）。 */
+  onBuilt?: (segmentId: number) => void;
+  private plan: PlanResult | ParallelPlanResult | null = null;
+  /** 新路接在宽度不同的路端上、规划通过时，变宽点两侧路段的渐变段长度（米），给浮动标签用。 */
+  private taperLengths: number[] = [];
+
+  private readonly previewMaterial = new MeshBasicMaterial({
+    color: TONE_COLORS.ok,
+    transparent: true,
+    opacity: 0.5,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -8,
+  });
+  private readonly preview = new PreviewMeshes(this.previewMaterial);
+  private readonly markerMaterial = new MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true });
+  /** 吸附标记：节点为圆环，路段为圆点，格点为小十字，引导线交点为菱形，单条引导线和角度锁定为琥珀色圆点。 */
+  private readonly markers: Readonly<Record<MarkerName, Object3D>>;
+  private readonly heightLine: Line;
+  /** 所有引导线共用的几何：从原点到 (1, 0, 0) 的单位线段，每条线靠物体的位置、旋转和缩放摆到位。 */
+  private readonly guideGeometry = new LineGeometry();
+  private readonly guideLines: GuideLineObject[] = [];
+  /** 宽度不同的路端的三个吸附点（中心、左右红线），光标吸在其中一个上时都显示出来。 */
+  private readonly alignDots: Mesh[];
+  private readonly ramp: RampPen;
+
+  constructor(
+    private readonly editor: EditorContext,
+    private readonly onSettingsChange: (s: RoadToolSettings) => void,
+    /** 吸附开关归界面所有（玩家偏好），每次查询时读取。 */
+    private readonly getSnapSettings: () => SnapSettings,
+  ) {
+    const flat = layFlat;
+    const ring = new Mesh(flat(new RingGeometry(0.7, 1, 24)), this.markerMaterial);
+    const dot = new Mesh(flat(new CircleGeometry(0.45, 16)), this.markerMaterial);
+    // 4 段的圆就是菱形
+    const diamond = new Mesh(flat(new CircleGeometry(0.9, 4)), this.markerMaterial);
+    const cross = new Group();
+    cross.add(
+      new Mesh(flat(new PlaneGeometry(1.4, 0.18)), this.markerMaterial),
+      new Mesh(flat(new PlaneGeometry(0.18, 1.4)), this.markerMaterial),
+    );
+    const guideMarkerMaterial = new MeshBasicMaterial({ color: GUIDE_MARKER_COLOR, depthTest: false, transparent: true });
+    const guideDot = new Mesh(flat(new CircleGeometry(0.4, 16)), guideMarkerMaterial);
+    this.markers = { ring, dot, cross, diamond, guideDot };
+    const alignDotGeometry = flat(new CircleGeometry(0.3, 12));
+    this.alignDots = [0, 1, 2].map(() => {
+      const m = new Mesh(alignDotGeometry, this.markerMaterial);
+      m.renderOrder = 10;
+      m.visible = false;
+      return m;
+    });
+    for (const m of Object.values(this.markers)) {
+      m.renderOrder = 10;
+      m.traverse((o) => (o.renderOrder = 10));
+    }
+    const lineGeom = new BufferGeometry();
+    lineGeom.setAttribute('position', new Float32BufferAttribute([0, 0, 0, THREE_UP.x, THREE_UP.y, THREE_UP.z], 3));
+    this.heightLine = new Line(lineGeom, new LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }));
+    this.guideGeometry.setPositions([0, 0, 0, 1, 0, 0]);
+    this.ramp = new RampPen({
+      editor,
+      inputs: () => ({
+        crossSectionId: this.settings.crossSectionId,
+        junctionLanes: this.settings.junctionLanes,
+        designSpeedKmh: this.settings.rampSpeedKmh,
+        height: this.settings.height,
+        lockedRadius: this.lockedRadius,
+        candidateIndex: this.candidateIndex,
+        gradePercent: this.gradePercent,
+        snap: this.getSnapSettings(),
+        extraLines: this.entryLines(),
+      }),
+      done: () => this.reset(),
+      // 普通路、平行路的曲线模式共用这个序号；setParallel 等处也会调 ramp.reset，不能动它们的选择
+      newStroke: () => {
+        if (this.rampPenOn()) this.candidateIndex = 0;
+      },
+    });
+  }
+
+  private parallelOn(): boolean {
+    return this.settings.parallel;
+  }
+
+  /** 匝道笔接管点击：选了匝道类横断面且没开平行。开平行时匝道类路按平行路修，端点落在主线侧的那条修成出入口（planParallelRoads）。 */
+  private rampPenOn(): boolean {
+    return this.isRamp() && !this.settings.parallel;
+  }
+
+  /** 选了匝道类横断面：点的位置触发出口、入口、连接匝道、分岔（RampPen）。 */
+  private isRamp(): boolean {
+    return this.editor.network.getCrossSection(this.settings.crossSectionId)?.roadClass === 'ramp';
+  }
+
+  /** 匝道笔，给测试用。 */
+  get rampPen(): RampPen {
+    return this.ramp;
+  }
+
+  getSettings(): RoadToolSettings {
+    return this.settings;
+  }
+
+  /** 平行开关、间距、条数和每条的横断面；起点含义不同（路网对象 / 整组中心线上的点），开关变了就放弃正在画的路。 */
+  setParallel(patch: Partial<Pick<RoadToolSettings, 'parallel' | 'parallelGap' | 'parallelSections'>>): void {
+    const sections = patch.parallelSections ?? this.settings.parallelSections;
+    if (patch.parallel !== undefined && patch.parallel !== this.settings.parallel && this.start) this.reset();
+    this.updateSettings({ ...patch, parallelSections: sections });
+    this.ramp.reset();
+    if (!this.start) this.editor.setHint(this.idleHint());
+  }
+
+  setCrossSection(id: string): void {
+    const cs = BUILTIN_CROSS_SECTIONS.find((c) => c.id === id) ?? this.editor.network.getCrossSection(id);
+    if (!cs) return;
+    // 选的匝道设计速度等于新横断面的预设时记为按预设，同一速度不因先选哪张卡片而不同（分岔分支按预设走）
+    const rampSpeedKmh = this.settings.rampSpeedKmh === cs.speedLimitKmh ? null : this.settings.rampSpeedKmh;
+    this.updateSettings({ crossSectionId: id, rampSpeedKmh });
+    this.candidateIndex = 0;
+    // 换了横断面：正在画的匝道（按旧横断面规划）放弃
+    this.ramp.reset();
+    if (!this.start) this.editor.setHint(this.idleHint());
+  }
+
+  setJunctionLanes(junctionLanes: JunctionLanes): void {
+    if (junctionLanes === this.settings.junctionLanes) return;
+    this.updateSettings({ junctionLanes });
+  }
+
+  /** 匝道设计速度：选的就是当前横断面的预设时记为 null（按预设），换横断面时同样归一（setCrossSection）。 */
+  setRampSpeed(kmh: number): void {
+    const id = this.settings.crossSectionId;
+    const preset = (BUILTIN_CROSS_SECTIONS.find((c) => c.id === id) ?? this.editor.network.getCrossSection(id))!.speedLimitKmh;
+    const rampSpeedKmh = kmh === preset ? null : kmh;
+    if (rampSpeedKmh === this.settings.rampSpeedKmh) return;
+    // 与出入口车道数相同：正在画的匝道不放弃，按新速度重新规划（updateSettings 标记重算）
+    this.updateSettings({ rampSpeedKmh });
+  }
+
+  /** 规范对照用的设计速度：匝道类按选的匝道设计速度，其余是横断面限速。 */
+  private designSpeed(cs: CrossSection): number {
+    return cs.roadClass === 'ramp' ? (this.settings.rampSpeedKmh ?? cs.speedLimitKmh) : cs.speedLimitKmh;
+  }
+
+  /** 匝道类横断面按选的设计速度修时写进路段的限速。 */
+  private rampSpeedField(): { speedLimitKmh?: number } {
+    return this.isRamp() && this.settings.rampSpeedKmh !== null ? { speedLimitKmh: this.settings.rampSpeedKmh } : {};
+  }
+
+  setMode(mode: RoadMode): void {
+    if (mode === this.settings.mode) return;
+    this.candidateIndex = 0;
+    this.updateSettings({ mode });
+    this.editor.setHint(this.start ? this.drawHint() : this.idleHint());
+  }
+
+  /** 正在画的路的起点（核心坐标），给测试和外部查询用；没有时为 null。 */
+  get startPoint(): PlacedPoint | null {
+    return this.start;
+  }
+
+  /** 按坡度建造：终点高程 = 起点高程 + 坡度 × 弧长；null 表示按离地高度。 */
+  private gradePercent: number | null = null;
+  /** 正在键入的数值（半径或坡度）；null 表示没在输入。 */
+  private entry: EntryState | null = null;
+
+  /** 当前按坡度建造的坡度（%）；没设时为 null，给测试和外部查询用。 */
+  get gradeSetting(): number | null {
+    return this.gradePercent;
+  }
+
+  /** 正在键入的坡度文本，没在输入坡度时为 null。 */
+  get gradeInput(): string | null {
+    return this.entry?.kind === 'grade' ? this.entry.text : null;
+  }
+
+  /** 锁定的圆弧半径（米）；自动时为 null。 */
+  get radiusSetting(): number | null {
+    return this.lockedRadius;
+  }
+
+  /** 正在键入的半径文本，没在输入半径时为 null。 */
+  get radiusInput(): string | null {
+    return this.entry?.kind === 'radius' ? this.entry.text : null;
+  }
+
+  /** 用匝道横断面修路时匝道指标用哪本规范：按起点、终点吸附到的道路判定（rampCode.ts）。 */
+  private rampCode(s: PlacedPoint | null, h: SnapResult | null) {
+    const net = this.editor.network;
+    return rampCodeOf(net, [...(s ? targetSegments(net, s.target) : []), ...(h ? targetSegments(net, h.target) : [])]);
+  }
+
+  /** 当前横断面的半径规范档位（极限值、一般值），按 R 在键入框里切换。 */
+  private radiusPresets(): { name: string; value: number }[] {
+    const cs = this.editor.network.getCrossSection(this.settings.crossSectionId);
+    if (!cs) return [];
+    const l = cs.roadClass === 'ramp' ? rampCurveRadius(this.designSpeed(cs), this.rampCode(this.actualStart, this.hover)) : urbanCurveRadius(cs.speedLimitKmh);
+    return [
+      { name: '极限值', value: l.limit },
+      { name: '一般值', value: l.general },
+    ];
+  }
+
+  /** R、G 共用一个键入框：没在输入时 G 开始键入坡度，R 开始键入半径（已锁定时取消锁定）；输入中按 R、G 切换对象。 */
+  private handleEntryKey(e: KeyboardEvent): boolean {
+    const entry = this.entry;
+    const isR = e.code === 'KeyR';
+    const isG = e.code === 'KeyG';
+    if (!entry) {
+      if (isG) this.entry = { kind: 'grade', text: '' };
+      else if (isR) {
+        if (!this.rampPenOn() && this.settings.mode !== 'curve') {
+          this.editor.notify('半径只在曲线模式（2）下用', 'info');
+          return true;
+        }
+        if (this.lockedRadius !== null) {
+          this.lockedRadius = null;
+          this.candidateIndex = 0;
+        } else this.entry = { kind: 'radius', text: '' };
+      } else return false;
+      this.markDirty();
+      return true;
+    }
+    if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+      const v = Number(entry.text);
+      if (entry.kind === 'grade') {
+        this.gradePercent = entry.text === '' || !Number.isFinite(v) ? null : Math.max(-GRADE_MAX * 100, Math.min(GRADE_MAX * 100, v));
+      } else if (entry.text !== '' && Number.isFinite(v) && v > 0) {
+        this.lockedRadius = Math.min(MAX_LOCK_RADIUS, v);
+        this.candidateIndex = 0;
+      }
+      this.entry = null;
+    } else if (e.code === 'Escape') {
+      this.entry = null;
+    } else if (e.code === 'Backspace') {
+      this.entry = { kind: entry.kind, text: entry.text.slice(0, -1) };
+    } else if (isR) {
+      if (entry.kind === 'radius') {
+        const presets = this.radiusPresets();
+        const at = presets.findIndex((p) => p.name === entry.preset);
+        const next = presets[(at + 1) % presets.length];
+        if (next) this.entry = { kind: 'radius', text: String(next.value), preset: next.name };
+      } else this.entry = { kind: 'radius', text: '' };
+    } else if (isG) {
+      this.entry = { kind: 'grade', text: '' };
+    } else if (/^[0-9]$/.test(e.key) || (e.key === '.' && !entry.text.includes('.')) || (e.key === '-' && entry.kind === 'grade' && entry.text === '')) {
+      this.entry = { kind: entry.kind, text: entry.text + e.key };
+    } else {
+      return true;
+    }
+    this.markDirty();
+    return true;
+  }
+
+  adjustHeight(delta: number): void {
+    const h = Math.min(MAX_DRAW_HEIGHT, Math.max(MIN_HEIGHT_ABOVE_GROUND, this.settings.height + delta));
+    this.updateSettings({ height: h });
+  }
+
+  /** 吸附开关等外部条件变了：下一帧重新吸附和规划。 */
+  refresh(): void {
+    this.markDirty();
+  }
+
+  // ---------- Tool ----------
+
+  activate(ctx: ToolContext): void {
+    this.ctx = ctx;
+    ctx.overlay.add(this.heightLine, ...Object.values(this.markers), ...this.alignDots);
+    this.ramp.activate(ctx);
+    this.reset();
+    this.showMarker(null);
+  }
+
+  deactivate(): void {
+    this.ramp.deactivate();
+    this.heightLine.removeFromParent();
+    for (const m of Object.values(this.markers)) m.removeFromParent();
+    for (const m of this.alignDots) m.removeFromParent();
+    this.crossingLabels = [];
+    this.setGuides([], 0, null);
+    this.preview.clear();
+    this.editor.hideLabel();
+    // app 切换工具时清掉状态栏读数，下次启用要重新写
+    this.rampReading = null;
+    this.pointer = null;
+    this.hover = null;
+    this.ctx = null;
+  }
+
+  onPointerMove(e: ToolPointerEvent): void {
+    this.pointer = { x: e.screenX, y: e.screenY, alt: e.altKey, shift: e.shiftKey };
+    this.inputDirty = true;
+  }
+
+  onPointerDown(e: ToolPointerEvent): void {
+    if (e.button !== 0) return;
+    this.pointer = { x: e.screenX, y: e.screenY, alt: e.altKey, shift: e.shiftKey };
+    if (this.rampPenOn() && this.ramp.pointerDown(e, this.start)) {
+      this.markDirty();
+      return;
+    }
+    this.refreshHover();
+    const h = this.hover;
+    if (!h) return;
+
+    const role = this.role();
+    if (role === 'start') {
+      const group = this.parallelOn() ? findParallelGroupNear(this.editor.network, h.position, this.snapRadius(), h.elevation) : null;
+      if (group) {
+        // 从一组平行路的路端续画：笔线从整组中心出发
+        this.start = { target: { kind: 'point', position: group.position }, position: group.position, elevation: group.elevation };
+      } else if (this.parallelOn()) {
+        // 平行路的起点只是空地上的点，不接单个路网对象
+        this.start = { target: { kind: 'point', position: h.position }, position: h.position, elevation: h.elevation, ...(h.parallelTo ? { parallelTo: h.parallelTo } : {}) };
+      } else {
+        this.start = { target: h.target, position: h.position, elevation: h.elevation, ...(h.align ? { align: h.align } : {}), ...(h.parallelTo ? { parallelTo: h.parallelTo } : {}) };
+      }
+      this.startAlong = this.parallelOn() ? null : (h.along ?? null);
+      this.startOnGrid = h.kind === 'grid';
+      this.startGroup = group;
+      this.prevDir = group?.direction ?? null;
+      this.editor.setHint(this.drawHint());
+      this.markDirty();
+      return;
+    }
+    const s = this.actualStart ?? this.start!;
+    if (distance(h.position, s.position) < MIN_PICK_DISTANCE) return;
+    // 曲线模式：按下定终点位置，按住拖出终点方向，松开时修（onPointerUp）
+    if (this.settings.mode === 'curve') {
+      this.dragEnd = { hover: h, dir: null };
+      this.markDirty();
+      return;
+    }
+    this.confirmEnd(s, h);
+  }
+
+  onPointerUp(e: ToolPointerEvent): void {
+    if (e.button !== 0 || !this.dragEnd) return;
+    this.pointer = { x: e.screenX, y: e.screenY, alt: e.altKey, shift: e.shiftKey };
+    this.refreshHover();
+    const h = this.hover;
+    const s = this.actualStart;
+    this.dragEnd = null;
+    if (h && s && this.start) this.confirmEnd(s, h);
+    else this.markDirty();
+  }
+
+  private confirmEnd(s: PlacedPoint, h: SnapResult): void {
+    if (this.parallelOn()) this.confirmParallel(s, h);
+    else this.confirmSingle(s, h);
+  }
+
+  private confirmSingle(s: PlacedPoint, h: SnapResult): void {
+    const path = this.alongPath ?? this.curvePieces();
+    const result = this.planSingle(s, h);
+    if (!result.ok) {
+      this.editor.notify(result.errors.join('；'), 'error');
+      this.plan = result;
+      this.planDirty = false;
+      return;
+    }
+    const dir = path ? bezierTangent(path[path.length - 1]!, 1) : normalize(sub(h.position, s.position));
+    this.editor.execute('修路', result.changeset);
+    this.onBuilt?.(result.newSegmentIds[0]!);
+    const reset = resetNotice(result);
+    if (result.warnings.length > 0) {
+      this.editor.notify(`已修路：${result.warnings.join('；')}${reset ? `；${reset}` : ''}`, 'warn');
+    } else if (reset) {
+      this.editor.notify(reset, 'info');
+    }
+    this.start = this.continueFrom(result.endNodeId, h);
+    // 终点在已有道路正上方：新节点不与下层相连，接着画时仍从下层的这一点沿路走
+    this.startAlong = this.start ? (h.along ?? null) : null;
+    this.startOnGrid = false;
+    this.candidateIndex = 0;
+    this.prevDir = dir;
+    this.editor.setHint(this.start ? this.continueHint() : this.idleHint());
+    this.markDirty();
+  }
+
+  /**
+   * 修完一笔后接着画的起点：终点节点。笔直画到已有路的断头上时，规划把两条路合成一段（planAddRoad 的 mergeSeams），
+   * 终点节点被合掉了：改从合成路段上的同一点接着画（下一笔从那里接出路口，与没合成时从那个节点接出一样）。
+   */
+  private continueFrom(endNodeId: NodeId, h: SnapResult): PlacedPoint | null {
+    const net = this.editor.network;
+    const node = net.getNode(endNodeId);
+    if (node) return { target: { kind: 'node', nodeId: node.id }, position: node.position, elevation: node.elevation };
+    const hit = findSnap(net, h.position, CONTINUE_SNAP_RADIUS, h.elevation);
+    return hit ? { target: hit.target, position: hit.position, elevation: hit.elevation } : null;
+  }
+
+  /** 有选中的车时先取消选中；再按一次才放弃正在修的路或回到浏览。 */
+  onCancel(): void {
+    if (this.editor.vehicles.hasSelection) {
+      this.editor.vehicles.clear();
+      return;
+    }
+    if (this.ramp.cancel()) return;
+    if (this.dragEnd) {
+      this.dragEnd = null;
+      this.markDirty();
+      return;
+    }
+    if (this.lockedRadius !== null) {
+      this.lockedRadius = null;
+      this.candidateIndex = 0;
+      this.markDirty();
+      return;
+    }
+    if (this.start) {
+      this.reset();
+      return;
+    }
+    this.editor.exitTool();
+  }
+
+  onKeyDown(e: KeyboardEvent): boolean {
+    if (e.ctrlKey || e.metaKey) return false;
+    if (this.handleEntryKey(e)) return true;
+    switch (e.code) {
+      case 'ShiftLeft':
+      case 'ShiftRight':
+        // 只有按键、没有指针移动时也要立刻按折角重算
+        if (this.pointer) this.pointer = { ...this.pointer, shift: true };
+        this.markDirty();
+        return false;
+      case 'Enter':
+      case 'NumpadEnter':
+        return this.ramp.finish();
+      case 'Backspace':
+        return this.ramp.back();
+      case 'Digit4':
+      case 'Numpad4':
+        // 出入口车道数只对 2 车道匝道有意义（面板上也只在这时出现开关）
+        if (!this.isRamp() || !this.ramp.isDoubleRamp()) return false;
+        this.setJunctionLanes(this.settings.junctionLanes === 'double' ? 'single' : 'double');
+        return true;
+      case 'Tab':
+        if (!this.rampPenOn() && this.settings.mode !== 'curve') return false;
+        this.candidateIndex++;
+        this.markDirty();
+        return true;
+      case 'Digit1':
+      case 'Numpad1':
+        if (this.rampPenOn()) return false;
+        this.setMode('straight');
+        return true;
+      case 'Digit2':
+      case 'Numpad2':
+        if (this.rampPenOn()) return false;
+        this.setMode('curve');
+        return true;
+      case 'PageUp':
+        this.adjustHeight(e.shiftKey ? 5 : 1);
+        return true;
+      case 'PageDown':
+        this.adjustHeight(e.shiftKey ? -5 : -1);
+        return true;
+    }
+    return false;
+  }
+
+  update(): void {
+    if (!this.ctx) return;
+    if (this.editor.revision !== this.lastRevision) {
+      this.lastRevision = this.editor.revision;
+      this.validateStart();
+      this.markDirty();
+    }
+    if (this.rampPenOn()) {
+      if (this.ramp.update(this.pointer, this.start)) {
+        this.showRampState();
+        return;
+      }
+    } else if (this.ramp.mode !== 'none') {
+      this.ramp.reset();
+      this.ramp.update(null, null);
+    }
+    if (this.rampShown) {
+      // 匝道笔不再认领：普通路的悬停、预览、标签重新算
+      this.rampShown = false;
+      this.rampCrossings = null;
+      this.rampReading = null;
+      this.editor.setStatusReading(null);
+      this.setCrossingLabels([]);
+      this.editor.setHint(this.start ? this.continueHint() : this.idleHint());
+      this.markDirty();
+    }
+    if (this.inputDirty) {
+      this.inputDirty = false;
+      this.refreshHover();
+      this.refreshPreview();
+      this.planDirty = true;
+    }
+    if (this.planDirty) {
+      const now = performance.now();
+      const interval = this.lastPlanMs > SLOW_PLAN_MS ? this.slowPlanIntervalMs : 0;
+      if (now - this.lastPlanAt >= interval) {
+        this.planDirty = false;
+        this.lastPlanAt = now;
+        this.runPlan();
+        this.refreshLabel();
+      }
+    }
+  }
+
+  // ---------- 内部 ----------
+
+  private updateSettings(patch: Partial<RoadToolSettings>): void {
+    this.settings = { ...this.settings, ...patch };
+    this.onSettingsChange(this.settings);
+    this.markDirty();
+  }
+
+  private markDirty(): void {
+    this.inputDirty = true;
+    this.planDirty = true;
+    this.ramp.markDirty();
+  }
+
+  private idleHint(): HintText {
+    if (this.rampPenOn()) return isCollectorSection(this.settings.crossSectionId) ? COLLECTOR_IDLE_HINT : RAMP_IDLE_HINT;
+    return this.parallelOn() ? PARALLEL_IDLE_HINT : IDLE_HINT;
+  }
+
+  /** 放下起点之后的提示。 */
+  private drawHint(): HintText {
+    return this.settings.mode === 'curve' ? CURVE_END_HINT : END_HINT;
+  }
+
+  /** 修完一笔、接着画时的提示。 */
+  private continueHint(): HintText {
+    return this.settings.mode === 'curve' ? CURVE_END_HINT : CONTINUE_HINT;
+  }
+
+  private reset(): void {
+    this.ramp.reset();
+    this.editor.setHint(this.idleHint());
+    this.start = null;
+    this.startGroup = null;
+    this.actualStart = null;
+    this.startAlong = null;
+    this.startOnGrid = false;
+    this.alongPath = null;
+    this.curve = null;
+    this.dragEnd = null;
+    this.candidateIndex = 0;
+    this.prevDir = null;
+    this.plan = null;
+    this.markDirty();
+  }
+
+  /** 正在放哪个点。 */
+  private role(): SnapRole {
+    return this.start ? 'end' : 'start';
+  }
+
+  /** 撤销等操作之后，起点引用的对象可能已经不存在了。 */
+  private validateStart(): void {
+    const s = this.start;
+    if (!s) return;
+    const net = this.editor.network;
+    if (this.startAlong && !net.getSegment(this.startAlong.segmentId)) this.startAlong = null;
+    if (this.startGroup) {
+      const group = findParallelGroup(net, this.startGroup.ends[0]!.nodeId);
+      if (!group) return this.reset();
+      this.startGroup = group;
+      this.start = { ...s, position: group.position, elevation: group.elevation };
+      return;
+    }
+    if (s.target.kind === 'node') {
+      const n = net.getNode(s.target.nodeId);
+      if (!n) return this.reset();
+      this.start = { ...s, position: n.position, elevation: n.elevation };
+    } else if (s.target.kind === 'segment' && !net.getSegment(s.target.segmentId)) {
+      this.reset();
+    }
+  }
+
+  /** 吸附半径（米）：随相机距离变化，屏幕上大致是固定的像素数。 */
+  private snapRadius(): number {
+    return Math.min(30, Math.max(3, this.editor.camera.distance * 0.02));
+  }
+
+  private refreshHover(): void {
+    const p = this.pointer;
+    const ctx = this.ctx;
+    this.actualStart = this.start;
+    this.alongPath = null;
+    this.curve = null;
+    if (!p || !ctx) {
+      this.hover = null;
+      return;
+    }
+    const cursor = ctx.pickAboveGround(p.x, p.y, this.settings.height);
+    if (!cursor) {
+      this.hover = null;
+      return;
+    }
+    const z = this.editor.network.ground.heightAt(cursor.x, cursor.y) + this.settings.height;
+    const role = this.role();
+    const parallel = this.parallelOn();
+    // 拖终点方向时光标不再代表终点位置，终点固定在按下处
+    const dragEnd = this.dragEnd;
+    if (dragEnd) {
+      const d = sub(cursor, dragEnd.hover.position);
+      dragEnd.dir = Math.hypot(d.x, d.y) > this.snapRadius() ? normalize(d) : null;
+    }
+    // Alt 只保留对已有道路的吸附，不挪起点；平行路的起点是整组中心线上的点，不换成断头
+    if (this.start && !p.alt && !parallel) {
+      const toward = dragEnd?.hover.position ?? cursor;
+      const net = this.editor.network;
+      this.actualStart =
+        extendFromRoadEnd(net, this.start, toward) ??
+        (this.startOnGrid ? alignHalfCellStart(net, this.start, toward, this.settings.crossSectionId) : null) ??
+        this.start;
+    }
+    this.hover = dragEnd?.hover ?? computeSnap(this.editor.network, {
+      cursor,
+      elevation: z,
+      radius: this.snapRadius(),
+      role,
+      crossSectionId: this.settings.crossSectionId,
+      start: this.actualStart,
+      control: null,
+      previousDirection: this.prevDir,
+      settings: this.getSnapSettings(),
+      free: p.alt,
+      ...(parallel ? { width: this.parallelTotalWidth() } : {}),
+    });
+    // 平行匝道：笔线是整组中心线，吸到已有路上会让贴主线那条压进主线中间；端点要落在主线右侧边缘才修出入口，所以不吸已有道路
+    if (parallel && this.isRamp() && (this.hover.kind === 'node' || this.hover.kind === 'segment' || this.hover.kind === 'junction-align')) {
+      this.hover = { position: cursor, elevation: z, kind: 'free', target: { kind: 'point', position: cursor }, guides: [], notes: [] };
+    }
+    // 从一组平行路续画、直线模式：终点约束在已有路的方向上，各条路才能接上
+    const g = this.startGroup;
+    if (g && parallel && role === 'end' && this.settings.mode === 'straight' && !dragEnd) {
+      const net = this.editor.network;
+      const q = projectOntoRay(g.position, g.direction, this.hover.position, MIN_PICK_DISTANCE);
+      this.hover = {
+        position: q,
+        elevation: net.ground.heightAt(q.x, q.y) + (this.hover.elevation - net.ground.heightAt(this.hover.position.x, this.hover.position.y)),
+        kind: 'extension',
+        target: { kind: 'point', position: q },
+        guides: [{ kind: 'extension', from: g.position, to: q, label: '沿已有路的方向' }],
+        notes: [],
+      };
+    }
+    // 起点、终点都在已有道路正上方（起点没有换成断头）：沿那条路走，不用直线或控制点
+    const endAlong = role === 'end' ? this.hover.along : undefined;
+    const offsetPath = role === 'end' && this.actualStart === this.start ? this.offsetPathTo(this.hover) : null;
+    if (endAlong && this.startAlong && this.actualStart === this.start && !parallel) {
+      this.alongPath = alongRoadPath(this.editor.network, this.startAlong, endAlong);
+    } else if (offsetPath) {
+      this.alongPath = offsetPath;
+    } else if (this.settings.mode === 'curve' && role === 'end' && this.actualStart) {
+      this.curve = this.solveCurve(this.actualStart, this.hover, p.shift);
+    }
+    this.applyGrade();
+  }
+
+  /**
+   * 起点、终点吸在同一条平行线或偏移线上（终点落在起点那条线上）：沿线截取的一段，短于最短路段的分段并进相邻一段；否则 null。
+   */
+  private offsetPathTo(h: SnapResult): CubicBezier[] | null {
+    const s = this.start;
+    const ref = s?.parallelTo;
+    if (!s || !ref || !h.parallelTo) return null;
+    const key = `${this.editor.revision}:${ref.segmentId}:${ref.offset}`;
+    if (this.refLineCache?.key !== key) {
+      const net = this.editor.network;
+      this.refLineCache = { key, line: parallelRefLine(net, ref) ?? parallelRefLine(net, ref, OFFSET_SNAP_REACH) };
+    }
+    const line = this.refLineCache.line;
+    if (!line) return null;
+    const a = locateOnLine(line, s.position);
+    const b = locateOnLine(line, h.position);
+    if (a.distance > ON_OFFSET_LINE || b.distance > ON_OFFSET_LINE) return null;
+    // 环路的偏移线首尾相接、从参考路段起点断开：两点隔着断开处时截出的是绕远的一段，不沿线修
+    const closed = distance(pointAtLength(line, 0).point, pointAtLength(line, line.length).point) < ON_OFFSET_LINE;
+    if (closed && Math.abs(b.s - a.s) > line.length / 2) return null;
+    const slice = sliceLine(line, a.s, b.s);
+    if (!slice) return null;
+    // 沿直路平行线的一段就是两点间的直线，照常按直线、曲线模式修
+    const o = slice.start.point;
+    const d = normalize(sub(slice.end.point, o));
+    const off = (q: Vec2) => Math.abs(d.x * (q.y - o.y) - d.y * (q.x - o.x));
+    if (slice.pieces.every((bz) => [bz.p1, bz.p2, bz.p3].every((q) => off(q) <= ON_OFFSET_LINE))) return null;
+    return mergeShortPieces(slice.pieces, MIN_SEGMENT_LENGTH);
+  }
+
+  /** 按坡度建造：终点是自由点时，把终点高程改成起点高程加坡度乘弧长（吸附到已有道路或节点的终点保持原高程）。 */
+  private applyGrade(): void {
+    const s = this.actualStart;
+    const h = this.hover;
+    if (this.gradePercent === null || !s || !h || this.role() === 'start' || h.target.kind !== 'point') return;
+    if (distance(s.position, h.position) < MIN_PICK_DISTANCE) return;
+    const m = measureRoad(this.editor.network, {
+      start: s,
+      end: { position: h.position, elevation: h.elevation, target: h.target },
+      control: null,
+      previousDirection: this.prevDir,
+      ...(this.alongPath ?? this.curvePieces() ? { path: (this.alongPath ?? this.curvePieces())! } : {}),
+    });
+    this.hover = { ...h, elevation: s.elevation + (this.gradePercent / 100) * m.length };
+  }
+
+  /**
+   * 曲线模式（单幅）的线形，按 tangentCandidates 求。起向：续画时是上一笔的终点切向，否则是起点路端向外的方向；
+   * 终向：终点吸在路端上时是顺着那条路往里走的方向，否则是拖出的方向。两个方向都没有（第一笔）、按住 Shift（本笔折角）时
+   * 返回 null，按直线修。起点或终点按宽度对齐（变宽点）时线形端点是对齐后的中心线端点，方向仍取那条路的方向。最小半径取横断面限速的规范一般值（普通路 CJJ 37 表 6.2.2，
+   * 匝道按 rampCode.ts 取 CJJ 152 表 5.3.2-1 或 JTG/T D21 表 8.2.1），放不下时取能放下的最大半径，由规划按档位警告；比"半路宽 + 2 m"还小就求不出。
+   * Tab 在候选间循环（默认候选排第一）。
+   */
+  private solveCurve(s: PlacedPoint, h: SnapResult, shift: boolean): CurveSolve | null {
+    if (shift) return null;
+    const net = this.editor.network;
+    const startNode = s.target.kind === 'node' ? net.getNode(s.target.nodeId) : null;
+    const startDir = this.prevDir ?? roadEndOutward(net, s);
+    const endNode = h.target.kind === 'node' ? net.getNode(h.target.nodeId) : null;
+    const endIsRoadEnd = !this.parallelOn() && !!endNode && endNode.segments.length === 1 && endNode.id !== startNode?.id;
+    const nodeDir = endIsRoadEnd ? outgoingTangent(net, endNode.segments[0]!, endNode.id) : null;
+    const endDir = nodeDir ?? this.dragEnd?.dir ?? null;
+    if (!startDir && !endDir) return null;
+    const cs = net.getCrossSection(this.settings.crossSectionId)!;
+    const limit = cs.roadClass === 'ramp' ? rampCurveRadius(this.designSpeed(cs), this.rampCode(s, h)) : urbanCurveRadius(cs.speedLimitKmh);
+    const list = tangentCandidates({
+      start: startNode ? (s.align ? alignedEndPoint(net, startNode.id, cs.id, s.align, 'start') ?? startNode.position : startNode.position) : s.position,
+      ...(startDir ? { startDirection: startDir } : {}),
+      end: nodeDir && endNode ? (h.align ? alignedEndPoint(net, endNode.id, cs.id, h.align, 'end') ?? endNode.position : endNode.position) : h.position,
+      ...(endDir ? { endDirection: endDir } : {}),
+      minRadius: limit.general,
+      floorRadius: totalWidth(cs) / 2 + MIN_RADIUS_MARGIN,
+      ...(this.lockedRadius !== null ? { radius: this.lockedRadius } : {}),
+      minPieceLength: MIN_SEGMENT_LENGTH,
+    });
+    const pick = pickTangentCandidate(list);
+    if (!pick) {
+      const error =
+        this.lockedRadius !== null
+          ? `锁定半径 ${this.lockedRadius.toFixed(0)} m 放不下（R 取消锁定）`
+          : endDir
+            ? '两端太近或方向相背，接不上（Tab 换线形，Shift 本笔折角）'
+            : '终点在起点方向的侧后方，圆弧半径太小（Shift 本笔折角，或换个位置）';
+      return { ok: false, error };
+    }
+    const ordered = [pick, ...list.filter((c) => c !== pick)];
+    const index = this.candidateIndex % ordered.length;
+    return { ok: true, cand: ordered[index]!, index, count: ordered.length };
+  }
+
+  /** 曲线求出的贝塞尔分段；没有时为 null。 */
+  private curvePieces(): CubicBezier[] | null {
+    return this.curve?.ok ? [...this.curve.cand.pieces] : null;
+  }
+
+  /** 单幅修路的规划：沿已有道路正上方时按 alongPath 逐段规划。 */
+  private planSingle(s: PlacedPoint, h: SnapResult): PlanResult {
+    if (this.curve && !this.curve.ok) return { ok: false, errors: [this.curve.error], warnings: [] };
+    const path = this.alongPath ?? this.curvePieces();
+    if (!path) return planAddRoad(this.editor.network, this.request(s, h));
+    return planAlongRoad(this.editor.network, {
+      start: s.target,
+      end: h.target,
+      path,
+      crossSectionId: this.settings.crossSectionId,
+      startElevation: s.elevation,
+      endElevation: h.elevation,
+      ...(s.align ? { startAlign: s.align } : {}),
+      ...(h.align ? { endAlign: h.align } : {}),
+      ...this.rampSpeedField(),
+    });
+  }
+
+  private request(s: PlacedPoint, h: SnapResult): AddRoadRequest {
+    return {
+      start: s.target,
+      end: h.target,
+      control: null,
+      crossSectionId: this.settings.crossSectionId,
+      startElevation: s.elevation,
+      endElevation: h.elevation,
+      // 吸附到宽度不同的路端时按吸到的点对齐（变宽点，M5-T12b）
+      ...(s.align ? { startAlign: s.align } : {}),
+      ...(h.align ? { endAlign: h.align } : {}),
+      ...this.rampSpeedField(),
+    };
+  }
+
+  /** 标记、引导线和道路的大小随相机距离缩放，屏幕上大致不变。 */
+  private screenScale(): number {
+    return Math.min(12, Math.max(1, this.editor.camera.distance * 0.012));
+  }
+
+  private showMarker(h: SnapResult | null): void {
+    const which = h ? markerFor(h) : null;
+    const k = this.screenScale() * 1.6;
+    for (const [name, m] of Object.entries(this.markers)) {
+      m.visible = name === which;
+      if (m.visible && h) {
+        toThreeXY(h.position, h.elevation + OVERLAY_LIFT, m.position);
+        m.scale.setScalar(k);
+      }
+    }
+    // 吸在路端的某个对齐点上：同一路端的三个点都画出来，玩家看得出还能吸到哪里
+    const points =
+      h?.align && h.target.kind === 'node' && this.role() !== 'control'
+        ? roadEndAlignPoints(this.editor.network, h.target.nodeId, this.settings.crossSectionId, this.role() === 'start' ? 'start' : 'end')
+        : [];
+    this.alignDots.forEach((m, i) => {
+      const p = points[i];
+      m.visible = !!p && !!h;
+      if (!p || !h) return;
+      toThreeXY(p.position, h.elevation + OVERLAY_LIFT, m.position);
+      m.scale.setScalar(k);
+    });
+  }
+
+  private refreshPreview(): void {
+    const h = this.hover;
+    this.showMarker(h);
+    this.setGuides(h?.guides ?? [], h ? h.elevation : 0, h?.position ?? null);
+    if (h) {
+      // 高度提示线：从地面竖到吸附点
+      const groundZ = this.editor.network.ground.heightAt(h.position.x, h.position.y);
+      const above = h.elevation - groundZ;
+      this.heightLine.visible = above > HEIGHT_LINE_MIN;
+      if (this.heightLine.visible) {
+        toThreeXY(h.position, groundZ, this.heightLine.position);
+        this.heightLine.scale.setScalar(above);
+      }
+    } else {
+      this.heightLine.visible = false;
+    }
+
+    const s = this.actualStart;
+    const cs = this.editor.network.getCrossSection(this.settings.crossSectionId);
+    if (!s || !h || !cs || distance(s.position, h.position) < MIN_PICK_DISTANCE) {
+      this.setPreview([]);
+      if (!s) this.plan = null;
+      return;
+    }
+    const ground = this.editor.network.ground;
+    const req = {
+      start: s.position,
+      end: h.position,
+      control: null,
+      crossSection: cs,
+      startElevation: s.elevation,
+      endElevation: h.elevation,
+      ground,
+    };
+    try {
+      const path = this.alongPath ?? this.curvePieces();
+      if (this.curve && !this.curve.ok) {
+        this.setPreview([]);
+        return;
+      }
+      const geoms = this.parallelOn()
+        ? this.parallelPreview(s, h)
+        : path
+          ? alongPreview(path, req)
+          : [computeRoadPreview(req)];
+      this.setPreview(geoms.map((g) => segmentOverlayGeometry(g, ground)));
+    } catch {
+      // 退化的曲线（如控制点与端点重合）算不出几何：只是不显示虚影，规划会给出错误原因
+      this.setPreview([]);
+    }
+  }
+
+  /**
+   * 引导线：浅色细虚线加柔边暗晕，只画吸附点附近一段、两端渐隐（guideLine.ts），画在当前绘制高程上；
+   * 说明文字交给 app 显示在画面上。WebGL 的普通线只有 1 像素宽，所以用按屏幕像素定宽的 Line2。
+   */
+  private setGuides(guides: readonly GuideLine[], elevation: number, snapPoint: Vec2 | null): void {
+    while (this.guideLines.length < guides.length) this.guideLines.push(this.createGuideLine());
+    const z = elevation + OVERLAY_LIFT;
+    const project = guides.length > 0 ? this.screenProjector(z) : null;
+    const labels: WorldLabel[] = [];
+    this.guideLines.forEach((line, i) => {
+      const g = guides[i];
+      if (g?.path && snapPoint && project && this.ctx) {
+        // 弯曲的偏移线：几何就是这一段折线（米），不靠缩放单位线段
+        const cw = curvedGuideWindow(g.path, snapPoint, project);
+        if (cw) {
+          // 渲染器按第一次绘制时的实例数缓存几何的最大实例数，点数变化后换一个新几何
+          if (cw.points.length !== line.curvedPoints) {
+            line.curved.dispose();
+            line.curved = new LineGeometry();
+            line.curvedPoints = cw.points.length;
+          }
+          line.curved.setPositions(cw.points.flatMap((q) => toThreeXY(q, z).toArray()));
+          for (const l of line.lines) l.geometry = line.curved;
+          line.lines[1].computeLineDistances();
+          line.group.position.set(0, 0, 0);
+          line.group.quaternion.identity();
+          line.group.scale.set(1, 1, 1);
+          this.styleGuide(line, cw.length, cw.fadeStart, cw.fadeEnd, cw.metersPerPixel, cw.phase, 1);
+          if (!line.group.parent) this.ctx.overlay.add(line.group);
+          labels.push({ position: cw.labelAt, elevation, text: g.label, line: cw.labelLine });
+          return;
+        }
+      }
+      const w = g && !g.path && snapPoint && project && this.ctx ? guideWindow(g, isRayGuide(g.kind), snapPoint, project) : null;
+      if (!g || !w || !this.ctx) {
+        line.group.removeFromParent();
+        return;
+      }
+      for (const l of line.lines) l.geometry = this.guideGeometry;
+      const a = toThreeXY(w.from, z);
+      const d = toThreeXY(w.to, z).sub(a);
+      const len = d.length();
+      line.group.position.copy(a);
+      line.group.quaternion.setFromUnitVectors(UNIT_X, len > 1e-9 ? d.divideScalar(len) : UNIT_X);
+      line.group.scale.set(Math.max(len, 1e-6), 1, 1);
+      // 几何上的沿线距离是 0–1，乘以长度换回米
+      this.styleGuide(line, len, w.fadeStart, w.fadeEnd, w.metersPerPixel, w.phase, len);
+      if (!line.group.parent) this.ctx.overlay.add(line.group);
+      // 光标旁是浮动标签：说明文字放在画出的一段上离吸附点一段距离处；仍被盖住时由 app 在这一段上挪开
+      labels.push({ position: w.labelAt, elevation, text: g.label, line: w.labelLine });
+    });
+    this.guideLabels = labels;
+    this.flushWorldLabels();
+  }
+
+  private guideLabels: WorldLabel[] = [];
+  private crossingLabels: WorldLabel[] = [];
+
+  private flushWorldLabels(): void {
+    this.editor.showWorldLabels([...this.guideLabels, ...this.crossingLabels]);
+  }
+
+  /** 新路与已有道路的交叉点：标出两条路在该处的高程和高差，高差低于最小净空时用警告色（标签文字里带"不足"）。 */
+  private setCrossingLabels(crossings: readonly RoadCrossing[]): void {
+    this.crossingLabels = crossings.map((c) => ({
+      position: c.position,
+      elevation: Math.max(c.newElevation, c.otherElevation),
+      text: `交叉 本路 ${c.newElevation.toFixed(1)} m · 对方 ${c.otherElevation.toFixed(1)} m · ${clearanceText(c.clearance)}${c.clearance < MIN_CLEARANCE ? '（不足）' : ''}`,
+    }));
+    this.flushWorldLabels();
+  }
+
+  /** 同一高程上的 core 点 → 屏幕像素（原点在画面中心，y 向上），在相机背后时为 null。 */
+  private screenProjector(z: number): (q: Vec2) => ScreenXY | null {
+    const cam = this.editor.camera;
+    const camera = cam.camera;
+    // 画面高度的一半（像素）= tan(fov/2) / 视线 1 m 处每像素的米数
+    const halfH = Math.tan(MathUtils.degToRad(camera.fov) / 2) / cam.metersPerPixel(1);
+    const halfW = halfH * camera.aspect;
+    return (q) => {
+      const v = toThreeXY(q, z, PROJECT_TMP).project(camera);
+      if (v.z > 1 || v.z < -1) return null;
+      return { x: v.x * halfW, y: v.y * halfH };
+    };
+  }
+
+  /** 虚线长短按吸附点处的像素换算，相位跟着整条线走；dashScale 把几何上的沿线距离换成米。 */
+  private styleGuide(line: GuideLineObject, len: number, fadeStart: number, fadeEnd: number, metersPerPixel: number, phase: number, dashScale: number): void {
+    for (const m of [line.dash, line.halo]) {
+      m.dashScale = dashScale;
+      m.setRun(len, fadeStart, fadeEnd);
+    }
+    const period = (GUIDE_DASH_PX + GUIDE_GAP_PX) * metersPerPixel;
+    line.dash.dashSize = GUIDE_DASH_PX * metersPerPixel;
+    line.dash.gapSize = GUIDE_GAP_PX * metersPerPixel;
+    line.dash.dashOffset = period > 0 ? phase - Math.floor(phase / period) * period : 0;
+    line.halo.dashSize = len + 1;
+    line.halo.gapSize = 0;
+  }
+
+  private createGuideLine(): GuideLineObject {
+    const halo = new GuideLineMaterial({
+      color: GUIDE_HALO_COLOR,
+      linewidth: GUIDE_HALO_WIDTH_PX,
+      opacity: GUIDE_HALO_OPACITY,
+      soft: true,
+    });
+    const dash = new GuideLineMaterial({ color: GUIDE_COLOR, linewidth: GUIDE_WIDTH_PX, opacity: 1, soft: false });
+    const haloLine = new Line2(this.guideGeometry, halo);
+    const line = new Line2(this.guideGeometry, dash);
+    haloLine.renderOrder = 8;
+    line.renderOrder = 9;
+    line.computeLineDistances();
+    const group = new Group();
+    group.add(haloLine, line);
+    return { group, dash, halo, lines: [haloLine, line], curved: new LineGeometry(), curvedPoints: 0 };
+  }
+
+  private setPreview(geoms: readonly BufferGeometry[]): void {
+    this.preview.set(this.ctx?.overlay ?? null, geoms);
+  }
+
+  // ---------- 平行 ----------
+
+  /** 整组各条路的横断面（从左到右）：null 的用主笔横断面。 */
+  private parallelSectionList(): CrossSection[] {
+    const net = this.editor.network;
+    const main = net.getCrossSection(this.settings.crossSectionId)!;
+    return this.settings.parallelSections.map((id) => (id ? net.getCrossSection(id)! : main));
+  }
+
+  /** 整组总宽（米）：各条路的宽度加相邻红线间距。 */
+  private parallelTotalWidth(): number {
+    const list = this.parallelSectionList();
+    return list.reduce((a, cs) => a + totalWidth(cs), 0) + (list.length - 1) * this.settings.parallelGap;
+  }
+
+  /** 平行路的各条：从路端续画时照已有的，否则按设置布局。 */
+  private parallelRoads(): ParallelRoadSpec[] {
+    if (this.startGroup) return groupRoads(this.startGroup);
+    const list = this.parallelSectionList();
+    return layoutParallel(list, this.settings.parallelGap).map((l, i) => ({ crossSectionId: list[i]!.id, ...l }));
+  }
+
+  /** 笔线：沿偏移线时取偏移线的一段，曲线模式取求解的线形，否则两点间的直线。 */
+  private penPieces(s: PlacedPoint, h: SnapResult): CubicBezier[] {
+    return this.alongPath ?? this.curvePieces() ?? [straightBezier(s.position, h.position)];
+  }
+
+  private planParallel(s: PlacedPoint, h: SnapResult): ParallelPlanResult {
+    if (this.curve && !this.curve.ok) return { ok: false, errors: [this.curve.error], warnings: [] };
+    return planParallelRoads(this.editor.network, {
+      pieces: this.penPieces(s, h),
+      roads: this.parallelRoads(),
+      startElevation: s.elevation,
+      endElevation: h.elevation,
+      junctionLanes: this.settings.junctionLanes,
+      ...(this.settings.rampSpeedKmh !== null ? { rampSpeedKmh: this.settings.rampSpeedKmh } : {}),
+    });
+  }
+
+  /** 各条路的虚影：先算偏移线，折叠时没有虚影（规划会报原因）。 */
+  private parallelPreview(s: PlacedPoint, h: SnapResult) {
+    const roads = this.parallelRoads();
+    const lines = parallelLines(this.penPieces(s, h), roads);
+    if (typeof lines === 'string') return [];
+    const net = this.editor.network;
+    return lines.flatMap((line, i) => {
+      const cs = net.getCrossSection(roads[i]!.crossSectionId)!;
+      const [z0, z1] = line.reversed ? [h.elevation, s.elevation] : [s.elevation, h.elevation];
+      return alongPreview(line.pieces, { start: s.position, end: h.position, control: null, crossSection: cs, startElevation: z0, endElevation: z1, ground: net.ground });
+    });
+  }
+
+  private confirmParallel(s: PlacedPoint, h: SnapResult): void {
+    const result = this.planParallel(s, h);
+    if (!result.ok) {
+      this.editor.notify(result.errors.join('；'), 'error');
+      this.plan = result;
+      this.planDirty = false;
+      return;
+    }
+    const pieces = this.penPieces(s, h);
+    const dir = bezierTangent(pieces[pieces.length - 1]!, 1);
+    this.editor.execute('修平行路', result.changeset);
+    const reset = resetNotice(result);
+    if (result.warnings.length > 0) {
+      this.editor.notify(`已修路：${result.warnings.join('；')}${reset ? `；${reset}` : ''}`, 'warn');
+    } else if (reset) {
+      this.editor.notify(reset, 'info');
+    }
+    // 接着从新的一组路端画
+    const group = findParallelGroup(this.editor.network, result.roads[0]!.endNodeId);
+    this.candidateIndex = 0;
+    if (!group) {
+      this.reset();
+      return;
+    }
+    this.startGroup = group;
+    this.start = { target: { kind: 'point', position: group.position }, position: group.position, elevation: group.elevation };
+    this.startAlong = null;
+    this.startOnGrid = false;
+    this.prevDir = dir;
+    this.editor.setHint(this.continueHint());
+    this.markDirty();
+  }
+
+  private runPlan(): void {
+    const h = this.hover;
+    const s = this.actualStart;
+    if (!s || !h || this.role() !== 'end' || distance(s.position, h.position) < MIN_PICK_DISTANCE) {
+      this.plan = null;
+      this.taperLengths = [];
+      this.previewMaterial.color.setHex(TONE_COLORS.info);
+      return;
+    }
+    const t0 = performance.now();
+    this.plan = this.parallelOn() ? this.planParallel(s, h) : this.planSingle(s, h);
+    this.lastPlanMs = performance.now() - t0;
+    const tone = !this.plan.ok ? 'error' : this.plan.warnings.length > 0 ? 'warn' : 'ok';
+    this.previewMaterial.color.setHex(TONE_COLORS[tone]);
+    this.taperLengths = [];
+    // 自动合幅时虚影换成规划结果：组合路段和合幅点只在规划里才有
+    if (this.plan.ok && this.plan.changeset.segments.added.some((x) => isCombinedSectionId(x.crossSectionId))) this.showChangesetPreview(this.plan.changeset);
+    else if (this.plan.ok && !this.parallelOn()) this.showPlannedPreview(this.plan as PlanResult & { ok: true }, !!(s.align || h.align));
+    else if (this.plan.ok && (this.plan as ParallelPlanResult & { ok: true }).roads.some((r) => r.ramp)) this.showChangesetPreview(this.plan.changeset);
+  }
+
+  /**
+   * 虚影换成规划结果里新增、修改的路段和它们两端的节点（在"路网 + 变更集"上算）：平行匝道有一条修成了出入口时
+   * （匝道线形和主线变速车道都与按笔线偏移的不同），以及自动合幅时（组合路段、各幅靠外的一截、合幅点和路口）。
+   */
+  private showChangesetPreview(changeset: Changeset): void {
+    const ground = this.editor.network.ground;
+    const g = rampPreviewGeometry(this.editor.network, changeset);
+    this.setPreview([...g.segments.map((x) => segmentOverlayGeometry(x, ground)), ...g.junctions.map((j) => junctionOverlayGeometry(j, ground))]);
+  }
+
+  /**
+   * 虚影换成规划结果里的几何（在"路网 + 变更集"上算），两种情况：
+   * - 接在宽度不同的路端上（transition）：渐变段画在较宽一条里、节点按规划的位置，已有的较宽路段也一起画出来；
+   * - 新路一端与已有的路成同一条路的转弯（按弯道画，M5-P4）：画出弯道和两侧路段，端口处不画端面，与建成后一致（M5-P9）。
+   * 两种都不是时保留按画线算的虚影。只在规划通过时做，失败时也保留按画线算的虚影。
+   */
+  private showPlannedPreview(plan: PlanResult & { ok: true }, transition: boolean): void {
+    const net = this.editor.network;
+    const view = new OverlayView(toPlanBase(net), plan.changeset);
+    // 合成一段时被合掉的端点在规划结果里不存在
+    const ends = [plan.startNodeId, plan.endNodeId].filter((nid) => view.getNode(nid));
+    const bends = new Map<NodeId, JunctionGeometry>();
+    for (const nid of ends) {
+      if (view.getNode(nid)!.segments.length !== 2) continue;
+      const j = buildJunctionGeometry(view, nid);
+      if (j?.bend) bends.set(nid, j);
+    }
+    if (!transition && bends.size === 0) return;
+    const ids = new Set<SegmentId>(plan.newSegmentIds);
+    for (const nid of ends) for (const sid of view.getNode(nid)!.segments) ids.add(sid);
+    const endSet = new Set(ends);
+    const meshes: BufferGeometry[] = [];
+    for (const id of [...ids].sort((a, b) => a - b)) {
+      const g = computeSegmentGeometry(view, id);
+      if (!g) continue;
+      const seg = view.getSegment(id)!;
+      // 只报新路两端的变宽点：已有较宽路段另一端的渐变段与这次修路无关
+      for (const t of g.tapers) if (endSet.has(t.end === 'start' ? seg.start : seg.end)) this.taperLengths.push(t.length);
+      meshes.push(segmentOverlayGeometry(g, net.ground, { start: bends.get(seg.start), end: bends.get(seg.end), segment: () => undefined }));
+    }
+    for (const j of bends.values()) meshes.push(junctionOverlayGeometry(j, net.ground));
+    this.setPreview(meshes);
+  }
+
+  /** R、G 键入框的提示，以及半径锁定、按坡度建造的状态（匝道笔的标签也用）。 */
+  private entryLines(showGrade = true): LabelLine[] {
+    const lines: LabelLine[] = [];
+    if (this.entry?.kind === 'grade') lines.push({ text: `输入坡度 ${this.entry.text}% · 回车确认，空值回车取消按坡度建造 · R 改输半径`, tone: 'info' });
+    else if (this.entry?.kind === 'radius') {
+      const preset = this.entry.preset ? `（${this.entry.preset}）` : '';
+      lines.push({ text: `输入半径 ${this.entry.text} m${preset} · 回车锁定 · R 在规范档位间切换 · G 改输坡度`, tone: 'info' });
+    } else if (this.lockedRadius !== null && (this.settings.mode === 'curve' || this.rampPenOn())) {
+      lines.push({ text: `半径已锁定 ${this.lockedRadius.toFixed(0)} m（R 取消锁定）`, tone: 'info' });
+    }
+    // 匝道笔的标签自己写"按坡度建造"
+    if (!this.entry && this.gradePercent !== null && showGrade && !this.rampPenOn()) lines.push({ text: `按坡度建造 ${gradeText(this.gradePercent)}（G 修改）`, tone: 'info' });
+    return lines;
+  }
+
+  private rampShown = false;
+  private rampHintKey = '';
+  private rampCrossings: unknown = null;
+  private rampReading: StatusReading | null = null;
+
+  /** 匝道笔认领指针时：隐藏普通路的悬停标记、引导线和预览，显示匝道笔的状态栏提示和高差标注。 */
+  private showRampState(): void {
+    if (!this.rampShown) {
+      this.rampShown = true;
+      this.showMarker(null);
+      this.setGuides([], 0, null);
+      this.heightLine.visible = false;
+      this.setPreview([]);
+      this.hover = null;
+      this.plan = null;
+      this.rampHintKey = '';
+    }
+    const key = this.ramp.hintKey;
+    if (key !== this.rampHintKey) {
+      this.rampHintKey = key;
+      const h = this.ramp.hint();
+      if (h) this.editor.setHint(h);
+    }
+    if (this.ramp.crossings !== this.rampCrossings) {
+      this.rampCrossings = this.ramp.crossings;
+      this.setCrossingLabels(this.ramp.crossings);
+    }
+    const reading = this.ramp.statusReading;
+    if (reading?.text !== this.rampReading?.text) {
+      this.rampReading = reading;
+      this.editor.setStatusReading(reading);
+    }
+  }
+
+  private refreshLabel(): void {
+    const p = this.pointer;
+    const h = this.hover;
+    if (!p || !h) {
+      this.editor.hideLabel();
+      if (this.crossingLabels.length > 0) this.setCrossingLabels([]);
+      return;
+    }
+    const lines: LabelLine[] = [];
+    let crossings: readonly RoadCrossing[] = [];
+    const s = this.actualStart;
+    const role = this.role();
+    const path = this.alongPath ?? this.curvePieces();
+    if (s && distance(s.position, h.position) >= MIN_PICK_DISTANCE && !(this.curve && !this.curve.ok)) {
+      const curve = null;
+      const m = measureRoad(this.editor.network, {
+        start: s,
+        end: { position: h.position, elevation: h.elevation, target: h.target },
+        control: curve,
+        previousDirection: this.prevDir,
+        ...(path ? { path } : {}),
+      });
+      // 曲线的 length 本来就是采样弧长（P65 交付说明），曲线时写成"弧长"，并补圆心角
+      const isCurve = m.minRadius !== null;
+      lines.push({ text: `${isCurve ? '弧长' : '长度'} ${lengthText(m.length)}` });
+      const cs = this.editor.network.getCrossSection(this.settings.crossSectionId);
+      // 平行时红线宽度是整组的总宽
+      if (cs) lines.push({ text: `宽度 ${widthText(this.parallelOn() ? this.parallelTotalWidth() : totalWidth(cs))}` });
+      const dir = curve || path
+        ? `${bearingText(m.startBearing)} → ${bearingText(m.endBearing)}`
+        : bearingText(m.startBearing);
+      lines.push({ text: `方向 ${dir}` });
+      const solved = this.curve?.ok ? this.curve : null;
+      if (isCurve && !solved) lines.push({ text: `圆心角 ${angleText(m.includedAngle)}` });
+      if (solved) {
+        const c = solved.cand;
+        const radius = Number.isFinite(c.radius) ? ` · 半径 ${c.radius.toFixed(0)} m` : '';
+        const turn = c.turnAngle > 0 ? ` · 总转角 ${angleText((c.turnAngle * 180) / Math.PI)}` : '';
+        const tab = solved.count > 1 ? ` · 线形 ${solved.index + 1}/${solved.count}（Tab 切换）` : '';
+        lines.push({ text: `曲线 · ${TANGENT_SHAPE_NAMES[c.shape]}${radius}${turn}${tab}`, tone: 'info' });
+      }
+      const angles = [m.startJunctionAngle, m.endJunctionAngle].filter((a): a is number => a !== null);
+      if (angles.length > 0) {
+        const a = Math.min(...angles);
+        lines.push({ text: `交角 ${a.toFixed(0)}°`, tone: a < SMALL_JUNCTION_ANGLE ? 'warn' : undefined });
+      }
+      // 交角和转角是两个量：接上路口时也要让玩家看到这一笔转了多少
+      if (m.turnAngle !== null) lines.push({ text: `转角 ${turnText(m.turnAngle)}` });
+      if (isCurve) {
+        if (cs && cs.roadClass !== 'ramp') {
+          const speed = cs.speedLimitKmh;
+          const radius = solved && Number.isFinite(solved.cand.radius) ? solved.cand.radius : m.minRadius!;
+          lines.push(limitLine(solved ? '半径' : '最小半径', radius, 'm', urbanCurveRadius(speed), RADIUS_TOLERANCE));
+          lines.push(limitLine('平曲线长度', m.length, 'm', urbanCurveLength(speed)));
+        } else {
+          lines.push({ text: `最小半径 ${radiusText(m.minRadius!)}` });
+        }
+      }
+      const gradeWarn = cs && cs.roadClass !== 'ramp' ? urbanMaxGrade(cs.speedLimitKmh).general : GRADE_WARN * 100;
+      const gradeTone = Math.abs(m.grade) / 100 > GRADE_MAX ? 'error' : Math.abs(m.grade) > gradeWarn ? 'warn' : undefined;
+      lines.push({ text: `坡度 ${gradeText(m.grade)}`, tone: gradeTone });
+      if (m.clearance !== null) lines.push({ text: `净空 ${clearanceText(m.clearance)}` });
+      crossings = m.crossings;
+    }
+    lines.push(...this.entryLines(role === 'end'));
+    const attached = h.target.kind !== 'point';
+    const above = heightAboveGround(this.editor.network, h.position, h.elevation);
+    lines.push({ text: `离地 ${above.toFixed(1)} m${attached ? '（吸附）' : ''}` });
+    if (s && s !== this.start) lines.push({ text: '从路端延长', tone: 'info' });
+    if (s?.align && role !== 'start') lines.push({ text: `起点${ALIGN_NOTES[s.align]}`, tone: 'info' });
+    for (const t of this.taperLengths) lines.push({ text: `渐变段 ${t.toFixed(0)} m`, tone: 'info' });
+    if (this.parallelOn() && s) lines.push({ text: `平行 ${this.parallelRoads().length} 条${this.startGroup ? ' · 从已有路端续画整组' : ` · 间距 ${this.settings.parallelGap} m`}`, tone: 'info' });
+    for (const n of h.notes) lines.push({ text: n, tone: 'info' });
+    const plan = this.plan;
+    if (plan) {
+      if (!plan.ok) for (const e of plan.errors) lines.push({ text: e, tone: 'error' });
+      for (const w of plan.warnings) {
+        // 半径、平曲线长度的对照已经在上面按档位上了色，不再重复贴同一句规划警告；其它警告照常显示。
+        // 平行时上面按笔线对照，规划按每条路判（内侧那条半径更小），句子要留着
+        if (!this.parallelOn() && (w.startsWith('最小半径 ') || w.startsWith('平曲线长度 '))) continue;
+        lines.push({ text: w, tone: 'warn' });
+      }
+    }
+    this.setCrossingLabels(crossings);
+    this.editor.showLabel(p.x, p.y, lines);
+  }
+}
+
+/** 路端（只连一条路段的节点）向外的方向；不是路端时为 null。 */
+function roadEndOutward(net: EditorContext['network'], p: Pick<PlacedPoint, 'target'>): Vec2 | null {
+  if (p.target.kind !== 'node') return null;
+  const n = net.getNode(p.target.nodeId);
+  if (!n || n.segments.length !== 1) return null;
+  return scale(outgoingTangent(net, n.segments[0]!, n.id), -1);
+}
+
+/** 沿已有道路正上方的新路虚影：每段一个，高程按弧长在两端之间线性插值（与 planAlongRoad 相同）。 */
+function alongPreview(path: readonly CubicBezier[], req: Parameters<typeof computeRoadPreview>[0]) {
+  const lengths = path.map((bz) => buildSampledCurve(bz).length);
+  const total = lengths.reduce((a, b) => a + b, 0);
+  const zAt = (len: number) => req.startElevation + ((req.endElevation - req.startElevation) * len) / total;
+  let acc = 0;
+  return path.map((bz, k) => {
+    const z0 = zAt(acc);
+    acc += lengths[k]!;
+    const z1 = k === path.length - 1 ? req.endElevation : zAt(acc);
+    return computeRoadPreview({ ...req, start: bz.p0, end: bz.p3, cubic: [bz.p1, bz.p2], control: null, startElevation: z0, endElevation: z1 });
+  });
+}
+
+type MarkerName = 'ring' | 'dot' | 'cross' | 'diamond' | 'guideDot';
+
+interface GuideLineObject {
+  /** 暗晕和虚线，一起摆放。 */
+  readonly group: Group;
+  readonly dash: GuideLineMaterial;
+  readonly halo: GuideLineMaterial;
+  /** 暗晕、虚线两条线：直线引导线共用单位线段几何，弯曲的偏移线换成 curved。 */
+  readonly lines: readonly [Line2, Line2];
+  curved: LineGeometry;
+  /** curved 的点数。 */
+  curvedPoints: number;
+}
+
+const UNIT_X = new Vector3(1, 0, 0);
+const PROJECT_TMP = new Vector3();
+
+function markerFor(h: SnapResult): MarkerName | null {
+  switch (h.kind) {
+    case 'node':
+    case 'junction-align':
+      return 'ring';
+    case 'segment':
+    case 'along-segment':
+      return 'dot';
+    case 'grid':
+      return 'cross';
+    case 'guide-intersection':
+      return 'diamond';
+    case 'extension':
+    case 'perpendicular':
+    case 'parallel':
+    case 'angle':
+      return 'guideDot';
+    case 'free':
+      return null;
+  }
+}

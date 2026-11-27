@@ -1,0 +1,3 @@
+8ec5cdc11702ddd8864d78f422dfa0191398a7707aa8ba78f9a761a3d978f47e  archived/process/2026-10-28-架构师与执行者分工.md
+30728be3ec5b353e840043ad3ded513c353f3c31bf5f93250bef800f57f29006  archived/process/2026-11-05-审查用统一的只读reviewer.md
+e609a9df6173154a2d04019482bad3bb59968b01aaa69774bcc8735451b894e0  archived/process/2026-11-23-交付合并锁.md

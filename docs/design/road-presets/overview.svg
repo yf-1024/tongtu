@@ -1,0 +1,217 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1006" height="450" viewBox="0 0 1006 450" font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<rect width="1006" height="450" fill="#ffffff"/>
+<text x="10" y="20" font-size="14" font-weight="bold" fill="#111">默认道路总览（同一比例尺；快速路画成双幅；蓝色虚线为 8 m 格线）</text>
+<text x="10" y="49" font-size="12" fill="#111">支路 · 单行 1 车道（机非混行）</text>
+<rect x="300" y="34" width="22" height="20" fill="#d9d4c7" stroke="#fff" stroke-width="0.4"/>
+<rect x="322" y="34" width="44" height="20" fill="#7a5a8a" stroke="#fff" stroke-width="0.4"/>
+<rect x="366" y="34" width="22" height="20" fill="#d9d4c7" stroke="#fff" stroke-width="0.4"/>
+<text x="396" y="49" font-size="12" fill="#111">8 m · 20 km/h</text>
+<text x="10" y="79" font-size="12" fill="#111">支路 · 2 车道</text>
+<rect x="300" y="64" width="22" height="20" fill="#d9d4c7" stroke="#fff" stroke-width="0.4"/>
+<rect x="322" y="64" width="27.5" height="20" fill="#c97b63" stroke="#fff" stroke-width="0.4"/>
+<rect x="349.5" y="64" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="388" y="64" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="426.5" y="64" width="27.5" height="20" fill="#c97b63" stroke="#fff" stroke-width="0.4"/>
+<rect x="454" y="64" width="22" height="20" fill="#d9d4c7" stroke="#fff" stroke-width="0.4"/>
+<line x1="388" y1="61" x2="388" y2="87" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<text x="484" y="79" font-size="12" fill="#111">16 m · 30 km/h</text>
+<text x="10" y="109" font-size="12" fill="#111">支路 · 单行 2 车道</text>
+<rect x="300" y="94" width="33" height="20" fill="#d9d4c7" stroke="#fff" stroke-width="0.4"/>
+<rect x="333" y="94" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="371.5" y="94" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="410" y="94" width="33" height="20" fill="#c97b63" stroke="#fff" stroke-width="0.4"/>
+<rect x="443" y="94" width="33" height="20" fill="#d9d4c7" stroke="#fff" stroke-width="0.4"/>
+<line x1="388" y1="91" x2="388" y2="117" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<text x="484" y="109" font-size="12" fill="#111">16 m · 40 km/h</text>
+<text x="10" y="139" font-size="12" fill="#111">次干路 · 4 车道（24 m 单幅路）</text>
+<rect x="300" y="124" width="27.5" height="20" fill="#d9d4c7" stroke="#fff" stroke-width="0.4"/>
+<rect x="327.5" y="124" width="27.5" height="20" fill="#c97b63" stroke="#fff" stroke-width="0.4"/>
+<rect x="355" y="124" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="393.5" y="124" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="432" y="124" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="470.5" y="124" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="509" y="124" width="27.5" height="20" fill="#c97b63" stroke="#fff" stroke-width="0.4"/>
+<rect x="536.5" y="124" width="27.5" height="20" fill="#d9d4c7" stroke="#fff" stroke-width="0.4"/>
+<line x1="388" y1="121" x2="388" y2="147" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="476" y1="121" x2="476" y2="147" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<text x="572" y="139" font-size="12" fill="#111">24 m · 40 km/h</text>
+<text x="10" y="169" font-size="12" fill="#111">次干路 · 4 车道 · 机非分隔</text>
+<rect x="300" y="154" width="38.5" height="20" fill="#d9d4c7" stroke="#fff" stroke-width="0.4"/>
+<rect x="338.5" y="154" width="38.5" height="20" fill="#c97b63" stroke="#fff" stroke-width="0.4"/>
+<rect x="377" y="154" width="2.75" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="379.75" y="154" width="16.5" height="20" fill="#6aa84f" stroke="#fff" stroke-width="0.4"/>
+<rect x="396.25" y="154" width="2.75" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="399" y="154" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="437.5" y="154" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="476" y="154" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="514.5" y="154" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="553" y="154" width="2.75" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="555.75" y="154" width="16.5" height="20" fill="#6aa84f" stroke="#fff" stroke-width="0.4"/>
+<rect x="572.25" y="154" width="2.75" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="575" y="154" width="38.5" height="20" fill="#c97b63" stroke="#fff" stroke-width="0.4"/>
+<rect x="613.5" y="154" width="38.5" height="20" fill="#d9d4c7" stroke="#fff" stroke-width="0.4"/>
+<line x1="388" y1="151" x2="388" y2="177" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="476" y1="151" x2="476" y2="177" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="564" y1="151" x2="564" y2="177" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<text x="660" y="169" font-size="12" fill="#111">32 m · 50 km/h</text>
+<text x="10" y="199" font-size="12" fill="#111">主干路 · 6 车道 · 中央护栏 + 机非分隔</text>
+<rect x="300" y="184" width="38.5" height="20" fill="#d9d4c7" stroke="#fff" stroke-width="0.4"/>
+<rect x="338.5" y="184" width="38.5" height="20" fill="#c97b63" stroke="#fff" stroke-width="0.4"/>
+<rect x="377" y="184" width="2.75" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="379.75" y="184" width="16.5" height="20" fill="#6aa84f" stroke="#fff" stroke-width="0.4"/>
+<rect x="396.25" y="184" width="2.75" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="399" y="184" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="437.5" y="184" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="476" y="184" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="514.5" y="184" width="2.75" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="517.25" y="184" width="5.5" height="20" fill="#e69138" stroke="#fff" stroke-width="0.4"/>
+<rect x="522.75" y="184" width="2.75" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="525.5" y="184" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="564" y="184" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="602.5" y="184" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="641" y="184" width="2.75" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="643.75" y="184" width="16.5" height="20" fill="#6aa84f" stroke="#fff" stroke-width="0.4"/>
+<rect x="660.25" y="184" width="2.75" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="663" y="184" width="38.5" height="20" fill="#c97b63" stroke="#fff" stroke-width="0.4"/>
+<rect x="701.5" y="184" width="38.5" height="20" fill="#d9d4c7" stroke="#fff" stroke-width="0.4"/>
+<line x1="388" y1="181" x2="388" y2="207" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="476" y1="181" x2="476" y2="207" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="564" y1="181" x2="564" y2="207" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="652" y1="181" x2="652" y2="207" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<text x="748" y="199" font-size="12" fill="#111">40 m · 50 km/h</text>
+<text x="10" y="229" font-size="12" fill="#111">主干路 · 6 车道 · 中央分隔 + 机非分隔</text>
+<rect x="300" y="214" width="55" height="20" fill="#d9d4c7" stroke="#fff" stroke-width="0.4"/>
+<rect x="355" y="214" width="38.5" height="20" fill="#c97b63" stroke="#fff" stroke-width="0.4"/>
+<rect x="393.5" y="214" width="5.5" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="399" y="214" width="16.5" height="20" fill="#6aa84f" stroke="#fff" stroke-width="0.4"/>
+<rect x="415.5" y="214" width="5.5" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="421" y="214" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="459.5" y="214" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="498" y="214" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="536.5" y="214" width="5.5" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="542" y="214" width="44" height="20" fill="#6aa84f" stroke="#fff" stroke-width="0.4"/>
+<rect x="586" y="214" width="5.5" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="591.5" y="214" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="630" y="214" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="668.5" y="214" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="707" y="214" width="5.5" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="712.5" y="214" width="16.5" height="20" fill="#6aa84f" stroke="#fff" stroke-width="0.4"/>
+<rect x="729" y="214" width="5.5" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="734.5" y="214" width="38.5" height="20" fill="#c97b63" stroke="#fff" stroke-width="0.4"/>
+<rect x="773" y="214" width="55" height="20" fill="#d9d4c7" stroke="#fff" stroke-width="0.4"/>
+<line x1="388" y1="211" x2="388" y2="237" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="476" y1="211" x2="476" y2="237" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="564" y1="211" x2="564" y2="237" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="652" y1="211" x2="652" y2="237" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="740" y1="211" x2="740" y2="237" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<text x="836" y="229" font-size="12" fill="#111">48 m · 60 km/h</text>
+<text x="10" y="259" font-size="12" fill="#111">主干路 · 8 车道 · 中央分隔 + 机非分隔</text>
+<rect x="300" y="244" width="55" height="20" fill="#d9d4c7" stroke="#fff" stroke-width="0.4"/>
+<rect x="355" y="244" width="38.5" height="20" fill="#c97b63" stroke="#fff" stroke-width="0.4"/>
+<rect x="393.5" y="244" width="5.5" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="399" y="244" width="16.5" height="20" fill="#6aa84f" stroke="#fff" stroke-width="0.4"/>
+<rect x="415.5" y="244" width="5.5" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="421" y="244" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="459.5" y="244" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="498" y="244" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="536.5" y="244" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="575" y="244" width="5.5" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="580.5" y="244" width="55" height="20" fill="#6aa84f" stroke="#fff" stroke-width="0.4"/>
+<rect x="635.5" y="244" width="5.5" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="641" y="244" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="679.5" y="244" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="718" y="244" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="756.5" y="244" width="38.5" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="795" y="244" width="5.5" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="800.5" y="244" width="16.5" height="20" fill="#6aa84f" stroke="#fff" stroke-width="0.4"/>
+<rect x="817" y="244" width="5.5" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="822.5" y="244" width="38.5" height="20" fill="#c97b63" stroke="#fff" stroke-width="0.4"/>
+<rect x="861" y="244" width="55" height="20" fill="#d9d4c7" stroke="#fff" stroke-width="0.4"/>
+<line x1="388" y1="241" x2="388" y2="267" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="476" y1="241" x2="476" y2="267" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="564" y1="241" x2="564" y2="267" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="652" y1="241" x2="652" y2="267" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="740" y1="241" x2="740" y2="267" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="828" y1="241" x2="828" y2="267" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<text x="924" y="259" font-size="12" fill="#111">56 m · 60 km/h</text>
+<text x="10" y="289" font-size="12" fill="#111">快速路 · 单幅 2 车道（画成双幅，每幅 12 m）</text>
+<rect x="300" y="274" width="5.5" height="20" fill="#e69138" stroke="#fff" stroke-width="0.4"/>
+<rect x="305.5" y="274" width="33" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="338.5" y="274" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="379.75" y="274" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="421" y="274" width="5.5" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="426.5" y="274" width="5.5" height="20" fill="#e69138" stroke="#fff" stroke-width="0.4"/>
+<rect x="432" y="274" width="5.5" height="20" fill="#e69138" stroke="#fff" stroke-width="0.4"/>
+<rect x="437.5" y="274" width="5.5" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="443" y="274" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="484.25" y="274" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="525.5" y="274" width="33" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="558.5" y="274" width="5.5" height="20" fill="#e69138" stroke="#fff" stroke-width="0.4"/>
+<line x1="388" y1="271" x2="388" y2="297" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="476" y1="271" x2="476" y2="297" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<text x="572" y="289" font-size="12" fill="#111">24 m · 80 km/h</text>
+<text x="10" y="319" font-size="12" fill="#111">快速路 · 单幅 3 车道（画成双幅，每幅 16 m）</text>
+<rect x="300" y="304" width="5.5" height="20" fill="#e69138" stroke="#fff" stroke-width="0.4"/>
+<rect x="305.5" y="304" width="33" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="338.5" y="304" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="379.75" y="304" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="421" y="304" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="462.25" y="304" width="8.25" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="470.5" y="304" width="5.5" height="20" fill="#e69138" stroke="#fff" stroke-width="0.4"/>
+<rect x="476" y="304" width="5.5" height="20" fill="#e69138" stroke="#fff" stroke-width="0.4"/>
+<rect x="481.5" y="304" width="8.25" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="489.75" y="304" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="531" y="304" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="572.25" y="304" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="613.5" y="304" width="33" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="646.5" y="304" width="5.5" height="20" fill="#e69138" stroke="#fff" stroke-width="0.4"/>
+<line x1="388" y1="301" x2="388" y2="327" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="476" y1="301" x2="476" y2="327" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="564" y1="301" x2="564" y2="327" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<text x="660" y="319" font-size="12" fill="#111">32 m · 80 km/h</text>
+<text x="10" y="349" font-size="12" fill="#111">快速路 · 单幅 4 车道（画成双幅，每幅 20 m）</text>
+<rect x="300" y="334" width="5.5" height="20" fill="#e69138" stroke="#fff" stroke-width="0.4"/>
+<rect x="305.5" y="334" width="33" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="338.5" y="334" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="379.75" y="334" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="421" y="334" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="462.25" y="334" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="503.5" y="334" width="11" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="514.5" y="334" width="5.5" height="20" fill="#e69138" stroke="#fff" stroke-width="0.4"/>
+<rect x="520" y="334" width="5.5" height="20" fill="#e69138" stroke="#fff" stroke-width="0.4"/>
+<rect x="525.5" y="334" width="11" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="536.5" y="334" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="577.75" y="334" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="619" y="334" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="660.25" y="334" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="701.5" y="334" width="33" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="734.5" y="334" width="5.5" height="20" fill="#e69138" stroke="#fff" stroke-width="0.4"/>
+<line x1="388" y1="331" x2="388" y2="357" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="476" y1="331" x2="476" y2="357" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="564" y1="331" x2="564" y2="357" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<line x1="652" y1="331" x2="652" y2="357" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<text x="748" y="349" font-size="12" fill="#111">40 m · 80 km/h</text>
+<text x="10" y="379" font-size="12" fill="#111">匝道 · 1 车道</text>
+<rect x="300" y="364" width="5.5" height="20" fill="#e69138" stroke="#fff" stroke-width="0.4"/>
+<rect x="305.5" y="364" width="17.875" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="323.375" y="364" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="364.625" y="364" width="17.875" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="382.5" y="364" width="5.5" height="20" fill="#e69138" stroke="#fff" stroke-width="0.4"/>
+<text x="396" y="379" font-size="12" fill="#111">8 m · 40 km/h</text>
+<text x="10" y="409" font-size="12" fill="#111">匝道 · 2 车道</text>
+<rect x="300" y="394" width="5.5" height="20" fill="#e69138" stroke="#fff" stroke-width="0.4"/>
+<rect x="305.5" y="394" width="19.25" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="324.75" y="394" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="366" y="394" width="41.25" height="20" fill="#4a4f57" stroke="#fff" stroke-width="0.4"/>
+<rect x="407.25" y="394" width="19.25" height="20" fill="#8a8f96" stroke="#fff" stroke-width="0.4"/>
+<rect x="426.5" y="394" width="5.5" height="20" fill="#e69138" stroke="#fff" stroke-width="0.4"/>
+<line x1="388" y1="391" x2="388" y2="417" stroke="#3d85c6" stroke-dasharray="2 2"/>
+<text x="440" y="409" font-size="12" fill="#111">12 m · 50 km/h</text>
+<rect x="10" y="430" width="12" height="12" fill="#d9d4c7"/><text x="26" y="440" font-size="12" fill="#333">人行道</text>
+<rect x="78" y="430" width="12" height="12" fill="#c97b63"/><text x="94" y="440" font-size="12" fill="#333">非机动车道</text>
+<rect x="170" y="430" width="12" height="12" fill="#6aa84f"/><text x="186" y="440" font-size="12" fill="#333">绿化带</text>
+<rect x="238" y="430" width="12" height="12" fill="#8a8f96"/><text x="254" y="440" font-size="12" fill="#333">路肩/路缘带</text>
+<rect x="342" y="430" width="12" height="12" fill="#e69138"/><text x="358" y="440" font-size="12" fill="#333">护栏</text>
+<rect x="398" y="430" width="12" height="12" fill="#4a4f57"/><text x="414" y="440" font-size="12" fill="#333">机动车道</text>
+<rect x="478" y="430" width="12" height="12" fill="#7a5a8a"/><text x="494" y="440" font-size="12" fill="#333">机非混行车道</text>
+</svg>

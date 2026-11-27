@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="824" height="212" viewBox="0 0 824 212" font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<rect width="824" height="212" fill="#ffffff"/>
+<text x="20" y="22" font-size="15" font-weight="bold" fill="#111">快速路 · 单幅 3 车道（画成双幅，每幅 16 m）</text>
+<text x="804" y="22" font-size="13" fill="#444" text-anchor="end">限速 80 km/h</text>
+<line x1="188" y1="44" x2="636" y2="44" stroke="#111" stroke-width="1"/>
+<line x1="188" y1="39" x2="188" y2="92" stroke="#111" stroke-width="1"/>
+<line x1="636" y1="39" x2="636" y2="92" stroke="#111" stroke-width="1"/>
+<text x="412" y="38" font-size="13" text-anchor="middle" fill="#111">总宽 32 m（4 格）</text>
+<line x1="300" y1="48" x2="300" y2="144" stroke="#3d85c6" stroke-width="1" stroke-dasharray="3 3"/>
+<line x1="412" y1="48" x2="412" y2="144" stroke="#3d85c6" stroke-width="1" stroke-dasharray="3 3"/>
+<line x1="524" y1="48" x2="524" y2="144" stroke="#3d85c6" stroke-width="1" stroke-dasharray="3 3"/>
+<rect x="188" y="82" width="7" height="56" fill="#e69138" stroke="#ffffff" stroke-width="0.6"/>
+<rect x="195" y="92" width="42" height="46" fill="#8a8f96" stroke="#ffffff" stroke-width="0.6"/>
+<rect x="237" y="92" width="52.5" height="46" fill="#4a4f57" stroke="#ffffff" stroke-width="0.6"/>
+<text x="263.25" y="122" font-size="18" text-anchor="middle" fill="#fff">↓</text>
+<rect x="289.5" y="92" width="52.5" height="46" fill="#4a4f57" stroke="#ffffff" stroke-width="0.6"/>
+<text x="315.75" y="122" font-size="18" text-anchor="middle" fill="#fff">↓</text>
+<rect x="342" y="92" width="52.5" height="46" fill="#4a4f57" stroke="#ffffff" stroke-width="0.6"/>
+<text x="368.25" y="122" font-size="18" text-anchor="middle" fill="#fff">↓</text>
+<rect x="394.5" y="92" width="10.5" height="46" fill="#8a8f96" stroke="#ffffff" stroke-width="0.6"/>
+<rect x="405" y="82" width="7" height="56" fill="#e69138" stroke="#ffffff" stroke-width="0.6"/>
+<rect x="412" y="82" width="7" height="56" fill="#e69138" stroke="#ffffff" stroke-width="0.6"/>
+<rect x="419" y="92" width="10.5" height="46" fill="#8a8f96" stroke="#ffffff" stroke-width="0.6"/>
+<rect x="429.5" y="92" width="52.5" height="46" fill="#4a4f57" stroke="#ffffff" stroke-width="0.6"/>
+<text x="455.75" y="122" font-size="18" text-anchor="middle" fill="#fff">↑</text>
+<rect x="482" y="92" width="52.5" height="46" fill="#4a4f57" stroke="#ffffff" stroke-width="0.6"/>
+<text x="508.25" y="122" font-size="18" text-anchor="middle" fill="#fff">↑</text>
+<rect x="534.5" y="92" width="52.5" height="46" fill="#4a4f57" stroke="#ffffff" stroke-width="0.6"/>
+<text x="560.75" y="122" font-size="18" text-anchor="middle" fill="#fff">↑</text>
+<rect x="587" y="92" width="42" height="46" fill="#8a8f96" stroke="#ffffff" stroke-width="0.6"/>
+<rect x="629" y="82" width="7" height="56" fill="#e69138" stroke="#ffffff" stroke-width="0.6"/>
+<path d="M188 142 V146 H195 V142 M191.5 146 V164" fill="none" stroke="#666" stroke-width="0.8"/>
+<text x="191.5" y="176" font-size="11" text-anchor="middle" fill="#111">0.5</text>
+<text x="216" y="156" font-size="12" text-anchor="middle" fill="#111">3</text>
+<text x="263.25" y="156" font-size="12" text-anchor="middle" fill="#111">3.75</text>
+<text x="315.75" y="156" font-size="12" text-anchor="middle" fill="#111">3.75</text>
+<text x="368.25" y="156" font-size="12" text-anchor="middle" fill="#111">3.75</text>
+<path d="M394.5 142 V146 H429.5 V142 M412 146 V164" fill="none" stroke="#666" stroke-width="0.8"/>
+<text x="412" y="176" font-size="11" text-anchor="middle" fill="#111">0.75 | 0.5 | 0.5 | 0.75</text>
+<text x="455.75" y="156" font-size="12" text-anchor="middle" fill="#111">3.75</text>
+<text x="508.25" y="156" font-size="12" text-anchor="middle" fill="#111">3.75</text>
+<text x="560.75" y="156" font-size="12" text-anchor="middle" fill="#111">3.75</text>
+<text x="608" y="156" font-size="12" text-anchor="middle" fill="#111">3</text>
+<path d="M629 142 V146 H636 V142 M632.5 146 V164" fill="none" stroke="#666" stroke-width="0.8"/>
+<text x="632.5" y="176" font-size="11" text-anchor="middle" fill="#111">0.5</text>
+<rect x="20" y="190" width="12" height="12" fill="#8a8f96"/>
+<text x="36" y="200" font-size="12" fill="#333">路肩/路缘带</text>
+<rect x="124" y="190" width="12" height="12" fill="#e69138"/>
+<text x="140" y="200" font-size="12" fill="#333">护栏</text>
+<rect x="180" y="190" width="12" height="12" fill="#4a4f57"/>
+<text x="196" y="200" font-size="12" fill="#333">机动车道</text>
+<text x="804" y="200" font-size="12" fill="#3d85c6" text-anchor="end">蓝色虚线：8 m 格线　↑↓：行驶方向（面向起点→终点）</text>
+</svg>

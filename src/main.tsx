@@ -1,0 +1,20 @@
+import './app/migrateStorageOnLoad';
+import { App } from './app/App';
+import { markLoad } from './app/loadMarks';
+
+markLoad('脚本开始');
+
+const viewport = document.getElementById('viewport');
+const ui = document.getElementById('ui');
+if (!viewport || !ui) throw new Error('index.html 缺少 #viewport 或 #ui');
+
+const app = new App(viewport, ui);
+app.start();
+
+// 开发时方便在控制台里调试
+if (import.meta.env.DEV) {
+  (window as unknown as { tongtu: App }).tongtu = app;
+}
+
+// 热更新时先拆掉旧实例，否则会叠出两个画布和两套事件监听
+import.meta.hot?.dispose(() => app.dispose());

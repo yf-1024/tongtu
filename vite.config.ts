@@ -1,0 +1,53 @@
+import { configDefaults, defineConfig } from 'vitest/config';
+import react from '@vitejs/plugin-react';
+import { availableParallelism } from 'node:os';
+
+// 跨源隔离头：以后模拟 Worker 要用 SharedArrayBuffer
+const isolationHeaders = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'require-corp',
+};
+
+// 性能测试（计时断言）和其他测试同时运行会抢 CPU、计时不准，所以日常测试不跑，
+// 由 `vitest run --mode perf`（npm run test:perf）单独、逐个文件串行运行。
+// `--mode full`（npm run test:full）与日常测试是同一批文件，测试里按 src/core/testing/tier.ts 多跑验收档
+const PERF_TESTS = 'src/**/*perf.test.ts';
+
+// 只忽略本项目自己的 .claude 目录：执行者在 .claude/worktrees/ 里改代码时，正在试玩的页面不跟着整页刷新。
+// 不能写成 **/.claude/**：在 worktree 里启动的开发服务器，路径本身含 .claude，会把自己的源码也忽略掉
+const OWN_CLAUDE_DIR = decodeURIComponent(new URL('./.claude/', import.meta.url).pathname);
+
+export default defineConfig(({ mode }) => {
+  const perf = mode === 'perf';
+  return {
+    plugins: [react()],
+    server: {
+      port: 5173,
+      strictPort: true,
+      headers: isolationHeaders,
+      watch: { ignored: [`${OWN_CLAUDE_DIR}**`] },
+      // 试玩子代理用的服务器关掉热更新：worker 在试玩期间还会改代码，热更新会让页面整页重载、场景重置
+      hmr: process.env.TONGTU_NO_HMR ? false : undefined,
+    },
+    preview: { headers: isolationHeaders },
+    test: {
+      environment: 'node',
+      include: perf ? [PERF_TESTS] : ['src/**/*.test.ts'],
+      exclude: perf ? configDefaults.exclude : [...configDefaults.exclude, PERF_TESTS],
+      fileParallelism: !perf,
+      // 日常、验收档只开逻辑核数一半的工作进程（MacBook Pro M4 上 5、i7-8700K 上 6）。默认的"核数 − 1"在 M4 上
+      // 实测不比 5 个快（都约 18 s），CPU 时间却多约五分之一；机器上还有游戏、浏览器和别的 worker 时，进程多于核数
+      // 只会让慢测试互相拖到超时。npm test 等命令另外在整台机器上排队，见 scripts/test-queue.mjs
+      maxWorkers: perf ? undefined : Math.max(2, Math.ceil(availableParallelism() / 2)),
+      // 日常、验收档的测试文件复用工作进程，不为每个文件重新加载模块：省掉每个文件约 0.3～1.3 s 的启动，
+      // 已加载的代码也不用每个文件重新预热，日常检查快约三分之一。测试没有 vi.mock、全局替身，源码的模块级状态
+      // 只有按对象作键的缓存，文件之间不互相影响（打乱文件顺序跑过）。性能测试仍然每个文件单独加载，计时不受前面的文件影响
+      isolate: perf,
+      // 性能测试计时前调用 gc()，见 src/sim/graph/perf.test.ts
+      execArgv: perf ? ['--expose-gc'] : [],
+      // 模糊测试、确定性测试一条要跑几秒；机器同时在跑别的重任务时，默认的 5 s 会误报超时。
+      // 验收档"全部场景各跑一遍"的用例含示例城市、双层道路、样例立交（tier.ts 的 HEAVY_SCENARIOS），并行负载下一条约 40～45 s
+      testTimeout: mode === 'full' ? 120_000 : 30_000,
+    },
+  };
+});

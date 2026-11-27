@@ -1,0 +1,339 @@
+import { createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import type { UndoStack } from '../core/commands/UndoStack';
+import type { GeometryCache } from '../core/geometry/GeometryCache';
+import { PANEL_CROSS_SECTIONS } from '../core/network/crossSections';
+import type { RoadNetwork } from '../core/network/RoadNetwork';
+import { RoadRenderer } from '../render/roads/RoadRenderer';
+import { SceneRenderer } from '../render/SceneRenderer';
+import { ApproachSigns } from '../render/signs/ApproachSigns';
+import { BrowseTool } from '../tools/BrowseTool';
+import { AdjustTool } from '../tools/AdjustTool';
+import { BulldozeTool } from '../tools/BulldozeTool';
+import type { EditorContext } from '../tools/EditorContext';
+import { RoadTool } from '../tools/RoadTool';
+import { TrafficTool } from '../tools/TrafficTool';
+import { InterchangeTool } from '../tools/InterchangeTool';
+import { ToolManager } from '../tools/ToolManager';
+import { BROWSE_HINT } from '../ui/controlsHelp';
+import { UiRoot } from '../ui/UiRoot';
+import { BIKE_KEY, DEFAULT_BIKE_MULTIPLIER, DEFAULT_WALK_MULTIPLIER, WALK_KEY, type ToolInfo, type UiState, loadDemandRate, loadVehicleMix, loadMultiplier, mixFromPercents, useUiStore, wheelDeviceForHints } from '../ui/store';
+import { AppActions } from './AppActions';
+import { AutoSave } from './AutoSave';
+import { crossSectionInfo } from './crossSectionInfo';
+import { createEditorContext } from './editorContext';
+import { FloatingLabel } from './FloatingLabel';
+import { FrameLoop, UiPushTimer } from './frameLoop';
+import { markLoad } from './loadMarks';
+import { NorthAnglePush } from './northAngle';
+import { SignalDisplay } from './SignalDisplay';
+import { type StressStats, generateStress, stressNotice } from './stress';
+import { TrafficSim, readTrafficParams } from './TrafficSim';
+import { pedestrianSetting } from '../core/geometry/constants';
+import { ViewReveal } from './ViewReveal';
+import { VehicleSelection } from './VehicleSelection';
+import { CrosswalkWatch } from './CrosswalkWatch';
+import { World } from './World';
+import { WorldLabels } from './WorldLabels';
+import { type WorldSource, frameCamera, frameWholeNetwork, parseCamera, parseSource, startWorld } from './worldSource';
+
+/** 镜头离地高于这么多米时不画人行道上的人（提案"行人和自行车全路径出行"第 8 节），模拟不写他们的快照记录。 */
+const PEOPLE_VIEW_HEIGHT = 800;
+/** 斜看时只写镜头水平距离这么远以内的人行道行人（米），更远处的人在画面上不到一个像素。 */
+const PEOPLE_VIEW_REACH = 1500;
+
+export type { HistoryHandlers, ToolMeta } from './AppActions';
+export type { StressStats } from './stress';
+
+/** 组装根：创建路网、几何缓存、撤销栈、渲染器、工具和 UI，驱动游戏循环。给界面的操作在父类 AppActions。 */
+export class App extends AppActions {
+  readonly renderer: SceneRenderer;
+  readonly roads: RoadRenderer;
+  readonly tools: ToolManager;
+  readonly roadTool: RoadTool;
+  adjustTool!: AdjustTool;
+  readonly trafficTool: TrafficTool;
+  readonly interchangeTool: InterchangeTool;
+  readonly traffic: TrafficSim;
+  protected readonly selection: VehicleSelection;
+  private readonly crosswalkWatch: CrosswalkWatch;
+  /** 信号灯的显示和"取信号状态"的实现；?signals=off 的开关也在这里（autoSignals）。 */
+  readonly signalDisplay: SignalDisplay;
+  private readonly signs: ApproachSigns;
+  private signsRevision = -1;
+  stressStats: StressStats | null = null;
+
+  private readonly world: World;
+  private readonly uiRoot: Root;
+  private readonly label: FloatingLabel;
+  private readonly worldLabels: WorldLabels;
+  private readonly reveal: ViewReveal;
+  private readonly source: WorldSource;
+  protected readonly save: AutoSave;
+  private readonly disposers: (() => void)[] = [];
+  private lastActiveTool: string | null = null;
+  private readonly loop = new FrameLoop((dt, rawDt) => this.frame(dt, rawDt));
+  private readonly uiPush = new UiPushTimer();
+  private readonly northAnglePush = new NorthAnglePush();
+
+  constructor(viewport: HTMLElement, uiContainer: HTMLElement) {
+    super();
+    this.renderer = new SceneRenderer(viewport);
+    this.roads = new RoadRenderer(this.renderer.layers);
+    this.signs = new ApproachSigns(this.renderer.layers.markings);
+    this.tools = new ToolManager({
+      surface: this.renderer.renderer.domElement,
+      camera: this.renderer.cameraController,
+      overlay: this.renderer.layers.overlay,
+      onUndo: () => this.undo(),
+      onRedo: () => this.redo(),
+      onShortcut: (e) => this.onShortcut(e),
+      getScrollMode: () => useUiStore.getState().scrollMode,
+      onWheelDeviceDetected: (device) => useUiStore.setState({ detectedWheel: device }),
+    });
+    this.tools.subscribe(() => this.onToolsChanged());
+    this.label = new FloatingLabel(document.body, (text) => useUiStore.setState({ labelDetail: text }));
+    this.worldLabels = new WorldLabels();
+    const canvas = this.renderer.renderer.domElement;
+    this.reveal = new ViewReveal(this.renderer.cameraController, uiContainer, canvas);
+    const hideLabel = (): void => this.label.hide();
+    canvas.addEventListener('pointerleave', hideLabel);
+    this.disposers.push(() => canvas.removeEventListener('pointerleave', hideLabel));
+    // 滚动操作切换或自动识别出另一种设备时，操作提示随之换成对应设备的写法
+    this.disposers.push(
+      useUiStore.subscribe((s, prev) => {
+        if (wheelDeviceForHints(s) !== wheelDeviceForHints(prev)) this.status.refreshHint();
+      }),
+    );
+
+    const trafficParams = readTrafficParams(location.search);
+    // 几何缓存不随这个开关失效，要在下面创建 World（GeometryCache）之前设好
+    pedestrianSetting.enabled = trafficParams.pedestrians;
+    const demand = trafficParams.demand ?? loadDemandRate();
+    const vehicleMixPercent = loadVehicleMix();
+    const walkMultiplier = trafficParams.walk ?? loadMultiplier(WALK_KEY, DEFAULT_WALK_MULTIPLIER);
+    const bikeMultiplier = trafficParams.bike ?? loadMultiplier(BIKE_KEY, DEFAULT_BIKE_MULTIPLIER);
+    this.traffic = new TrafficSim({
+      layer: this.renderer.layers.vehicles,
+      overlayLayer: this.renderer.layers.overlay,
+      notify: (text, tone) => this.notify(text, tone),
+      seed: trafficParams.seed,
+      demandPerMinute: demand,
+      vehicleMix: mixFromPercents(vehicleMixPercent),
+      walkMultiplier,
+      bikeMultiplier,
+      params: trafficParams,
+      peopleView: () => this.renderer.cameraController.groundViewRect(PEOPLE_VIEW_HEIGHT, PEOPLE_VIEW_REACH),
+    });
+    this.selection = new VehicleSelection({
+      traffic: this.traffic,
+      camera: this.renderer.cameraController,
+      overlay: this.renderer.layers.overlay,
+      world: () => ({ network: this.network, geometry: this.geometry }),
+      push: (vehicle) => useUiStore.setState({ vehicle }),
+    });
+    this.crosswalkWatch = new CrosswalkWatch(this.traffic, (crosswalkReadings) => useUiStore.setState({ crosswalkReadings }));
+    useUiStore.setState({ simSpeed: this.traffic.simSpeed, demandPerMinute: demand, vehicleMixPercent, walkMultiplier: trafficParams.pedestrians ? walkMultiplier : null, bikeMultiplier: trafficParams.bikes ? bikeMultiplier : null, traffic: null, vehicle: null });
+    // ?signals=off：自动装的灯不画、信号模式里按无信号显示。模拟那一侧的 autoSignals 也取 trafficParams.autoSignals
+    this.signalDisplay = new SignalDisplay(
+      this.renderer.layers.markings,
+      () => this.geometry,
+      () => this.traffic.latestSnapshot(),
+      trafficParams.autoSignals,
+      trafficParams.pedestrians,
+    );
+
+    this.source = parseSource(location.search);
+    this.save = new AutoSave(this.source.kind === 'save', () => this.network, (text, tone) => this.notify(text, tone));
+    this.world = new World({
+      replaced: (network, geometry) => {
+        this.selection.clear();
+        this.traffic.reset(network, geometry);
+      },
+      changed: () => {
+        this.traffic.markDirty();
+        this.save.schedule();
+      },
+      warn: (text) => this.notify(text, 'warn'),
+    });
+    const start = startWorld(this.source);
+    markLoad('读档');
+    this.setWorld(start.network);
+    if (start.frameAll) frameWholeNetwork(this.renderer, this.network, true);
+    const camera = parseCamera(location.search);
+    if (camera) frameCamera(this.renderer, camera);
+    if (this.source.kind === 'save') this.save.listenPageHide();
+    useUiStore.setState({ saveStatus: this.source.kind === 'save' ? 'saved' : 'off' });
+    this.refreshSnapshots();
+
+    const editor = this.editorContext();
+    useUiStore.setState({ crossSections: PANEL_CROSS_SECTIONS.map(crossSectionInfo) });
+    this.roadTool = new RoadTool(
+      editor,
+      (s) => useUiStore.setState({ road: s }),
+      () => useUiStore.getState().snap,
+    );
+    useUiStore.setState({ road: this.roadTool.getSettings() });
+    this.registerTool(new BrowseTool(editor), { label: '浏览' });
+    this.registerTool(this.roadTool, { label: '道路' });
+    this.adjustTool = new AdjustTool(editor, (adjust) => useUiStore.setState({ adjust }));
+    this.roadTool.onBuilt = (sid) => this.adjustTool.select(sid);
+    this.registerTool(this.adjustTool, { label: '调整', parent: 'road' });
+    this.interchangeTool = new InterchangeTool(editor, (interchange) => useUiStore.setState({ interchange }));
+    this.registerTool(this.interchangeTool, { label: '立交', parent: 'road' });
+    this.registerTool(new BulldozeTool(editor), { label: '拆除' });
+    this.trafficTool = new TrafficTool(editor, (trafficEdit) => useUiStore.setState({ trafficEdit }));
+    this.registerTool(this.trafficTool, { label: '交通' });
+    this.setActiveTool('browse');
+    this.setHistoryHandlers({
+      undo: () => this.world.undo(),
+      redo: () => this.world.redo(),
+    });
+
+    this.uiRoot = createRoot(uiContainer);
+    this.uiRoot.render(createElement(UiRoot, { app: this }));
+    if (start.notice) this.notify(start.notice.text, start.notice.tone);
+    if (this.source.kind === 'stress') {
+      // 先让界面把"正在生成"画出来，再阻塞主线程生成
+      setTimeout(() => this.buildStress(), 100);
+    }
+  }
+
+  get network(): RoadNetwork {
+    return this.world.network;
+  }
+
+  get geometry(): GeometryCache {
+    return this.world.geometry;
+  }
+
+  get undoStack(): UndoStack {
+    return this.world.undoStack;
+  }
+
+  start(): void {
+    this.loop.start();
+  }
+
+  stop(): void {
+    this.loop.stop();
+  }
+
+  dispose(): void {
+    this.stop();
+    this.save.dispose();
+    for (const d of this.disposers) d();
+    this.tools.dispose();
+    this.world.dispose();
+    this.selection.dispose();
+    this.traffic.dispose();
+    this.roads.dispose();
+    this.signs.dispose();
+    this.signalDisplay.dispose();
+    this.label.dispose();
+    this.worldLabels.dispose();
+    this.status.dispose();
+    this.uiRoot.unmount();
+    this.renderer.dispose();
+  }
+
+  private frame(dt: number, rawDt: number): void {
+    // 编辑发生在两帧之间的指针事件里；先把网格更新好，工具这一帧的拾取才不会读到旧网格
+    markLoad('首帧开始');
+    if (this.roads.flush()) markLoad('道路网格');
+    if (this.signsRevision !== this.world.revision) {
+      this.signsRevision = this.world.revision;
+      this.signs.update(this.geometry);
+      this.signalDisplay.rebuild();
+    }
+    // 路网修改后的重新编译放在网格更新之后、推进模拟之前，同一帧内的多次修改只编译一次
+    this.traffic.frame(dt);
+    this.selection.frame(dt);
+    this.tools.update(dt);
+    this.crosswalkWatch.frame(this.trafficTool.signalNode, rawDt);
+    this.reveal.frame();
+    this.renderer.cameraController.update(dt);
+    // 指北针按每帧的朝向判断，不走 10 Hz 的帧数据推送：转动时指针跟手，镜头不动时不推送
+    const northAngle = this.northAnglePush.frame(this.renderer.cameraController.northScreenAngle);
+    if (northAngle !== null) useUiStore.setState({ northAngle });
+    this.signs.setCameraDistance(this.renderer.cameraController.distance);
+    this.signalDisplay.frame(this.renderer.cameraController.distance);
+    this.tools.syncPointerToCamera();
+    this.renderer.syncToCamera();
+    this.renderer.render();
+    markLoad('首帧');
+    this.worldLabels.update(this.renderer.camera, this.renderer.renderer.domElement, this.label.area);
+
+    const push = this.uiPush.frame(rawDt);
+    if (!push.push) return;
+    const patch: { -readonly [K in keyof UiState]?: UiState[K] } = {
+      cursor: this.tools.cursorGround,
+      traffic: this.traffic.info(),
+      signalCursor: this.signalDisplay.cursorOf(this.trafficTool.signalNode),
+      // 压力场景会自动改出行率
+      demandPerMinute: this.traffic.demandPerMinute,
+    };
+    if (push.fps !== null) {
+      patch.fps = push.fps;
+      patch.simLoad = this.traffic.loadInfo();
+    }
+    useUiStore.setState(patch);
+  }
+
+  /** 换上一个新路网：几何缓存、撤销栈、道路网格全部重建。 */
+  protected setWorld(network: RoadNetwork): void {
+    this.world.replace(network);
+    this.roads.attach(this.geometry, network.ground);
+    this.renderer.setGround(network.ground);
+    this.world.warnDegraded();
+  }
+
+  private editorContext(): EditorContext {
+    return createEditorContext({
+      network: () => this.network,
+      geometry: () => this.geometry,
+      revision: () => this.world.revision,
+      renderer: this.renderer,
+      roads: this.roads,
+      autoSignals: this.signalDisplay.autoSignals,
+      label: this.label,
+      worldLabels: this.worldLabels,
+      reveal: this.reveal,
+      selection: this.selection,
+      execute: (label, cs) => this.world.execute(label, cs),
+      setHint: (text) => this.setHint(text),
+      setStatusReading: (reading) => this.status.setReading(reading),
+      notify: (text, tone) => this.notify(text, tone),
+      exitTool: () => this.setActiveTool('browse'),
+    });
+  }
+
+  private buildStress(): void {
+    const traffic = this.source.kind === 'stress' && this.source.traffic;
+    this.stressStats = generateStress(
+      traffic,
+      this.traffic,
+      (net) => this.setWorld(net),
+      () => this.roads.flush(),
+    );
+    this.notify(stressNotice(this.stressStats), 'info');
+  }
+
+  private onToolsChanged(): void {
+    const tools: ToolInfo[] = this.tools.tools.map((t) => ({
+      id: t.id,
+      label: this.toolLabels.get(t.id) ?? t.id,
+      parent: this.toolParents.get(t.id),
+    }));
+    const active = this.tools.activeToolId;
+    useUiStore.setState({ tools, activeToolId: active });
+    if (active !== this.lastActiveTool) {
+      this.lastActiveTool = active;
+      // 编辑工具在 activate 里写自己的操作说明；浏览时显示相机操作
+      if (active === 'browse') this.setHint(BROWSE_HINT);
+      this.status.setReading(null);
+      this.label.hide();
+      this.worldLabels.set([]);
+    }
+  }
+}

@@ -1,0 +1,479 @@
+/* ---------- 交通子面板：信号模式（配时编辑器、让行标志、绿波） ---------- */
+
+.tongtu-traffic.signal > .tongtu-traffic-edit {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* 内容变化（生成绿波、改相位）时不要让浏览器为了"保持锚点"自己滚动 */
+  overflow-anchor: none;
+  gap: 6px;
+  padding-right: 2px;
+}
+
+.tongtu-btn.tongtu-btn-small {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+.tongtu-traffic-note.warn {
+  color: var(--tongtu-amber);
+}
+
+.tongtu-traffic-legend .swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: -2px;
+}
+
+.tongtu-signal-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tongtu-pedestrians {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.tongtu-crosswalks {
+  display: flex;
+  flex-direction: column;
+}
+
+.tongtu-pedestrians .tongtu-segmented button {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+.tongtu-signs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* 进口名和三个按钮挨着排，宽面板里不被拉到两头 */
+.tongtu-signs .tongtu-approach {
+  justify-content: flex-start;
+  gap: 12px;
+}
+
+.tongtu-signs .tongtu-approach-name {
+  min-width: 5em;
+}
+
+.tongtu-signs .tongtu-segmented button {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+.tongtu-signal-templates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.tongtu-signal-templates .tongtu-speed-option {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+/* 不可用（原因在浮动提示里）的按钮：没有用 disabled，免得收不到悬停 */
+#ui button.blocked {
+  opacity: 0.32;
+  cursor: help;
+}
+
+#ui .tongtu-speed-option.blocked:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* ---------- 浮动提示（挂在 #ui 下，见 signalWidgets.tsx） ---------- */
+
+.tongtu-tip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 50;
+  /* 量好尺寸、摆好位置之前不显示 */
+  visibility: hidden;
+  max-width: 300px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(14, 18, 24, 0.96);
+  border: 1px solid var(--tongtu-line);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--tongtu-text);
+  pointer-events: none;
+}
+
+.tongtu-tip.warn {
+  color: var(--tongtu-amber);
+}
+
+/* ---------- 相位表：一个相位一行 ---------- */
+
+.tongtu-phases {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tongtu-phase {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 3px 5px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.tongtu-phase .tongtu-step {
+  width: 22px;
+  padding: 2px 0;
+  font-size: 12px;
+}
+
+.tongtu-phase .tongtu-elev-row {
+  gap: 3px;
+}
+
+.tongtu-phase .tongtu-elev {
+  min-width: 34px;
+  font-size: 12px;
+}
+
+.tongtu-phase-greens {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tongtu-phase-no {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #2f9e57;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tongtu-phase-moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+
+.tongtu-phase-tools {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+}
+
+.tongtu-phase-approach {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.tongtu-phase-approach-name {
+  color: var(--tongtu-muted);
+  font-size: 12px;
+  margin-right: 1px;
+}
+
+.tongtu-arrow {
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 5px;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.tongtu-arrow:hover {
+  background: var(--tongtu-hover);
+}
+
+/* 亮绿灯的流向：绿底，箭头颜色与车道连接的转向颜色一致 */
+.tongtu-arrow.on {
+  background: rgba(46, 204, 113, 0.28);
+  border-color: #2ecc71;
+}
+
+.tongtu-arrow.on.left { color: #ffb44d; }
+.tongtu-arrow.on.straight { color: #ffffff; }
+.tongtu-arrow.on.right { color: #5ce4ee; }
+
+.tongtu-signal-extra {
+  justify-content: flex-start;
+  gap: 20px;
+}
+
+.tongtu-phase-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tongtu-phase-foot .tongtu-btn {
+  flex: none;
+}
+
+/* ---------- 进口设置：一行一个进口，三列开关 ---------- */
+
+.tongtu-approach-table {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: start;
+  gap: 2px 28px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.tongtu-approach-table > div {
+  display: contents;
+}
+
+.tongtu-approach-table .head > span {
+  color: var(--tongtu-muted);
+}
+
+/* 开关：小的滑块，开时蓝色 */
+.tongtu-switch {
+  width: 30px;
+  height: 17px;
+  padding: 2px;
+  border: none;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+
+.tongtu-switch i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #cfd8e2;
+  transition: transform 0.12s ease-out;
+}
+
+.tongtu-switch.on {
+  background: var(--tongtu-accent);
+}
+
+.tongtu-switch.on i {
+  background: #fff;
+  transform: translateX(13px);
+}
+
+/* ---------- 时间条 ---------- */
+
+.tongtu-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11px;
+}
+
+.tongtu-timeline-caption {
+  font-size: 12px;
+  color: var(--tongtu-muted);
+  margin-bottom: 2px;
+}
+
+.tongtu-timeline-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tongtu-timeline-label {
+  flex: 0 0 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tongtu-muted);
+  line-height: 11px;
+}
+
+.tongtu-timeline-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 14px;
+  border-radius: 3px;
+  background: rgba(214, 69, 65, 0.35);
+}
+
+.tongtu-timeline-track.movement {
+  height: 8px;
+}
+
+.tongtu-timeline-track i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  font-style: normal;
+  color: #fff;
+  text-align: center;
+  line-height: 14px;
+  overflow: hidden;
+}
+
+.tongtu-timeline-track i.green { background: #2f9e57; }
+.tongtu-timeline-track i.yellow { background: #e9b52f; }
+.tongtu-timeline-track i.allred { background: #b03a35; }
+/* 行人绿闪：绿色和深色相间的斜纹，与常亮的绿灯区分 */
+.tongtu-timeline-track i.flash {
+  background: repeating-linear-gradient(90deg, #2f9e57 0 3px, rgba(47, 158, 87, 0.25) 3px 6px);
+}
+/* 行人绿灯不足：整行标红 */
+.tongtu-timeline-row.short .tongtu-timeline-label { color: #ff6b63; }
+.tongtu-timeline-row.short .tongtu-timeline-track { outline: 1px solid #ff6b63; }
+
+.tongtu-ped-notes {
+  margin: 2px 0 0;
+  padding-left: 16px;
+  font-size: 11px;
+  color: #ff8a80;
+}
+
+.tongtu-phase-walk {
+  flex: none;
+  font-size: 11px;
+  color: var(--tongtu-muted);
+}
+
+.tongtu-timeline-track em {
+  position: absolute;
+  left: 4px;
+  top: -3px;
+  font-style: normal;
+  color: var(--tongtu-amber);
+}
+
+.tongtu-timeline-cursor {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
+}
+
+.tongtu-timeline-track.scale {
+  height: auto;
+  background: none;
+  display: flex;
+  justify-content: space-between;
+  color: var(--tongtu-muted);
+}
+
+/* ---------- 绿波工具：标题行固定，其余内容滚动 ---------- */
+
+.tongtu-traffic.signal > .tongtu-traffic-edit.tongtu-wave {
+  overflow: hidden;
+}
+
+.tongtu-wave-head {
+  flex: none;
+}
+
+.tongtu-wave-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-anchor: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tongtu-wave-body > * {
+  flex-shrink: 0;
+}
+
+.tongtu-wave-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.tongtu-wave-stops {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 16px;
+}
+
+.tongtu-wave-stop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tongtu-wave-stop .tongtu-wave-where {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+
+.tongtu-btn.primary {
+  background: #2f9e57;
+  color: #fff;
+}
+
+.tongtu-btn.primary:hover {
+  background: #36b064;
+}
+
+.tongtu-wave-diagram {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.tongtu-wave-diagram .grid { stroke: rgba(255, 255, 255, 0.08); stroke-width: 1; }
+.tongtu-wave-diagram .tick,
+.tongtu-wave-diagram .label { fill: var(--tongtu-muted); font-size: 11px; }
+.tongtu-wave-diagram .red { fill: rgba(214, 69, 65, 0.45); }
+.tongtu-wave-diagram .green { fill: #2f9e57; }
+.tongtu-wave-diagram .band { fill: rgba(120, 220, 140, 0.22); stroke: rgba(120, 220, 140, 0.55); stroke-width: 1; }
+
+.tongtu-wave-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--tongtu-muted);
+}
+
+.tongtu-wave-legend .swatch {
+  width: 14px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.tongtu-wave-legend .swatch.green { background: #2f9e57; }
+.tongtu-wave-legend .swatch.band { background: rgba(120, 220, 140, 0.35); margin-left: 8px; }
+
+@media (max-width: 560px) {
+  .tongtu-wave-stops {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

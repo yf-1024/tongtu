@@ -1,0 +1,355 @@
+import type { CurveFrame } from '../math/curve';
+import type { Vec2, Vec3 } from '../math/types';
+import { cross, dot, leftNormal, neg, rightNormal, rotate, signedAngle, sub, withZ } from '../math/vec';
+import { type ElementSpan, isMotorUse, mirroredElements, openedMedianRuns } from '../network/crossSections';
+import type { CrossSectionElement } from '../network/types';
+import {
+  CENTER_DASH,
+  CORNER_SAMPLE_SPACING,
+  CORNER_SAMPLE_TURN,
+  DOUBLE_LINE_HALF_SPACING,
+  MARKING_WIDTH,
+  laneDash,
+} from './constants';
+import { dashedMarkings, sliceLine } from './controlMarkings';
+import { lateralPoint, polyline3 } from './frames';
+import { edgeColor } from './segment';
+import type { ArmContext } from './junctionArms';
+import type { Marking, MarkingColor, MarkingKind, SurfaceStrip } from './types';
+
+// 同一条路的转弯（决策记录"同一条路的转弯按弯道画"）：2 条臂、横断面接得上、折角 ≥ 10° 的路口不画成一整块沥青，
+// 而是让每个横断面元素沿转角圆弧从一个端口接续到另一个端口。端口（退让）与普通路口相同，路段几何和车道连接不变。
+// 掉头开口（决策记录"掉头开口"）用同样的元素条带，折角接近 0 时两个端口之间是直线。
+
+/** 圆弧内侧最靠里的元素边缘的最小半径（米）：再小就按普通路口画（规划和不变量保证的退让下不会出现）。 */
+const MIN_INNER_RADIUS = 0.5;
+
+/** 转弯的平面形状。元素按从 arms[0] 走向 arms[1] 的行驶方向从左到右排；车道方向以这个行驶方向为 forward。 */
+export interface BendShape {
+  readonly elements: readonly CrossSectionElement[];
+  /** boundaries[k]：元素 k 的左边缘（k = 元素数时是最后一个元素的右边缘），点从 arms[0] 的端口排到 arms[1] 的端口。 */
+  readonly boundaries: readonly (readonly Vec3[])[];
+  readonly surfaces: readonly SurfaceStrip[];
+  /** 车行道部分（不含两侧人行道），逆时针。 */
+  readonly polygon: readonly Vec2[];
+  /** 两侧人行道条带（逆时针）。 */
+  readonly sidewalks: readonly Vec2[][];
+  readonly markings: readonly Marking[];
+  /** 中心线的中点和那里的切向（高架转弯的桥墩立在这里）。 */
+  readonly mid: { readonly point: Vec2; readonly direction: Vec2 };
+  /** 掉头开口：开口内机动车道（含中间换成路面的分隔带）的范围，逆时针；掉头路径要落在里面。不是开口时没有。 */
+  readonly motorPolygon?: readonly Vec2[];
+  /** 掉头开口里换成路面的分隔带：条带序号和原来的元素（渲染在开口两端画它的端面）。 */
+  readonly openedMedians?: readonly OpenedMedian[];
+}
+
+export interface OpenedMedian {
+  readonly strip: number;
+  readonly element: CrossSectionElement;
+}
+
+/**
+ * 掉头开口哪个方向的车流能掉头（按 arms[0] → arms[1] 的行驶方向）：forward 是从 arms[0] 驶来的车流，backward 是从 arms[1] 驶来的。
+ */
+export interface BendOpening {
+  readonly forward: boolean;
+  readonly backward: boolean;
+  /** 路段横道：所有实体分隔带（绿化带、护栏）都换成路面，不只对向机动车道之间的。 */
+  readonly allMedians?: boolean;
+}
+
+/** 纵向分界线断开的弧长区间（从 arms[0] 的端口量起）。 */
+export interface MarkingGap {
+  readonly from: number;
+  readonly to: number;
+}
+
+interface Station {
+  readonly point: Vec2;
+  /** 行驶方向（arms[0] → arms[1]）的单位切向。 */
+  readonly tangent: Vec2;
+}
+
+/**
+ * 臂在节点处的元素边界 k（0 = 最左元素的左边缘）在路段自身坐标系里的偏移。same 表示路段方向与转弯的行驶方向相同
+ * （进入节点的一臂在 end 端、离开节点的一臂在 start 端）；相反时元素顺序反过来、左右互换。
+ * 端口处的点用这个偏移按 lateralPoint 求，与路段条带的端点逐位相同。
+ */
+function segmentBoundary(spans: readonly ElementSpan[], k: number, same: boolean): number {
+  const n = spans.length;
+  if (same) return k < n ? spans[k]!.left : spans[n - 1]!.right;
+  return k < n ? spans[n - 1 - k]!.right : spans[0]!.left;
+}
+
+/**
+ * 两条臂之间的转弯；做不出来（端口方向线不在前方相交、折角接近 0 或 180°、内侧边缘翻折）时为 null，
+ * 由调用方按普通路口画。arms 是路口布局里的两条臂（横断面已确认接得上），frames 是它们的端口。
+ */
+export function buildBend(
+  arms: readonly [ArmContext, ArmContext],
+  frames: readonly [CurveFrame, CurveFrame],
+  z: number,
+  opening?: BendOpening,
+  gap?: MarkingGap,
+): BendShape | null {
+  const [A, B] = arms;
+  const [fA, fB] = frames;
+  // 行驶方向：沿 A 驶向节点，再沿 B 离开节点
+  const uA = A.end === 'end' ? fA.tangent : neg(fA.tangent);
+  const uB = B.end === 'start' ? fB.tangent : neg(fB.tangent);
+  const phi = signedAngle(uA, uB);
+  const pA = fA.point;
+  const pB = fB.point;
+  const n = B.spans.length;
+  const roadElements = B.end === 'start' ? B.endElements : mirroredElements(B.endElements);
+  const elements = opening ? openingElements(roadElements, Boolean(opening.allMedians)) : roadElements;
+  if (opening && Math.abs(phi) <= 1e-3) {
+    // 直线上的开口：两个端口之间每个元素是一段直线
+    if (!(dot(sub(pB, pA), uA) > 1e-6)) return null;
+    const stations: Station[] = [
+      { point: pA, tangent: uA },
+      { point: pB, tangent: uB },
+    ];
+    const mid = { point: { x: (pA.x + pB.x) / 2, y: (pA.y + pB.y) / 2 }, direction: uA };
+    return assemble(arms, frames, z, stations, elements, roadElements, opening, mid, gap);
+  }
+  if (!(Math.abs(phi) > 1e-3 && Math.abs(phi) < Math.PI - 1e-3)) return null;
+  const w = { x: pB.x - pA.x, y: pB.y - pA.y };
+  const denom = cross(uA, uB);
+  const s = cross(w, uB) / denom;
+  const t = cross(uA, w) / denom;
+  if (!(s > 1e-6 && t > 1e-6)) return null;
+
+  // 两条方向线交于 X：取较短的切线长作圆弧，较长的一侧先走一段直线（弯道两端退让相同时就是一整段圆弧）
+  const T = Math.min(s, t);
+  const R = T / Math.tan(Math.abs(phi) / 2);
+  const X = { x: pA.x + uA.x * s, y: pA.y + uA.y * s };
+  const P1 = { x: X.x - uA.x * T, y: X.y - uA.y * T };
+  const sign = phi > 0 ? 1 : -1;
+  const toCenter = sign > 0 ? leftNormal(uA) : rightNormal(uA);
+  const C = { x: P1.x + toCenter.x * R, y: P1.y + toCenter.y * R };
+
+  const offsets = boundaryOffsets(B);
+  // 向右为正；左转时圆心在左侧，偏移 o 处的半径是 R + o，右转时是 R − o
+  const innerRadius = sign > 0 ? R + offsets[0]! : R - offsets[n]!;
+  if (!(innerRadius >= MIN_INNER_RADIUS)) return null;
+  const outerRadius = sign > 0 ? R + offsets[n]! : R - offsets[0]!;
+
+  const stations: Station[] = [{ point: pA, tangent: uA }];
+  const EPS = 1e-6;
+  if (s - T > EPS) stations.push({ point: P1, tangent: uA });
+  const m = Math.min(64, Math.max(1, Math.ceil(Math.abs(phi) / CORNER_SAMPLE_TURN), Math.ceil((outerRadius * Math.abs(phi)) / CORNER_SAMPLE_SPACING)));
+  const r0 = { x: P1.x - C.x, y: P1.y - C.y };
+  for (let i = 1; i <= m; i++) {
+    const a = (phi * i) / m;
+    const r = rotate(r0, a);
+    const point = i === m && t - T <= EPS ? pB : { x: C.x + r.x, y: C.y + r.y };
+    stations.push({ point, tangent: i === m ? uB : rotate(uA, a) });
+  }
+  if (t - T > EPS) stations.push({ point: pB, tangent: uB });
+  const mr = rotate(r0, phi / 2);
+  const mid = { point: { x: C.x + mr.x, y: C.y + mr.y }, direction: rotate(uA, phi / 2) };
+  return assemble(arms, frames, z, stations, elements, roadElements, opening, mid, gap);
+}
+
+/** 臂 B 的元素边界在行驶方向（arms[0] → arms[1]）坐标系里的横向偏移，向右为正。 */
+function boundaryOffsets(B: ArmContext): number[] {
+  const sameB = B.end === 'start';
+  const offsets: number[] = [];
+  for (let k = 0; k <= B.spans.length; k++) {
+    const o = segmentBoundary(B.spans, k, sameB);
+    offsets.push(sameB ? o : -o);
+  }
+  return offsets;
+}
+
+/**
+ * 开口里的元素：对向机动车道之间的分隔带（两侧最近的车道都是机动车道且方向相反）换成同宽的路面，就是开口；其余不变。
+ * allMedians（路段横道）时所有实体分隔带都换成路面，机非分隔带也断开，人行横道连续画过去（CJJ 193-2012 第 5.5.5 条）。
+ */
+function openingElements(elements: readonly CrossSectionElement[], allMedians: boolean): CrossSectionElement[] {
+  const laneAt = (from: number, step: number) => {
+    for (let k = from; k >= 0 && k < elements.length; k += step) {
+      const e = elements[k]!;
+      if (e.kind === 'lane') return e;
+      if (e.kind !== 'median') return null;
+    }
+    return null;
+  };
+  return elements.map((e, k) => {
+    if (e.kind !== 'median' || e.style === 'paint') return e;
+    if (allMedians) return { kind: 'median', style: 'paint', width: e.width };
+    const l = laneAt(k - 1, -1);
+    const r = laneAt(k + 1, 1);
+    if (!l || !r || !isMotorUse(l.use) || !isMotorUse(r.use) || l.direction === r.direction) return e;
+    return { kind: 'median', style: 'paint', width: e.width };
+  });
+}
+
+/** 由行驶方向上的一串位置（端口、圆弧采样点、端口）生成元素条带、轮廓和标线。 */
+function assemble(
+  arms: readonly [ArmContext, ArmContext],
+  frames: readonly [CurveFrame, CurveFrame],
+  z: number,
+  stations: readonly Station[],
+  elements: readonly CrossSectionElement[],
+  roadElements: readonly CrossSectionElement[],
+  opening: BendOpening | undefined,
+  mid: BendShape['mid'],
+  gap: MarkingGap | undefined,
+): BendShape | null {
+  const [A, B] = arms;
+  const [fA, fB] = frames;
+  const n = B.spans.length;
+  const sameA = A.end === 'end';
+  const sameB = B.end === 'start';
+  const offsets = boundaryOffsets(B);
+  const last = stations.length - 1;
+
+  const boundaries: Vec3[][] = offsets.map((o, k) =>
+    stations.map((st, i) => {
+      if (i === 0) return withZ(lateralPoint(fA, segmentBoundary(A.spans, k, sameA), null), z);
+      if (i === last) return withZ(lateralPoint(fB, segmentBoundary(B.spans, k, sameB), null), z);
+      const rn = rightNormal(st.tangent);
+      return { x: st.point.x + rn.x * o, y: st.point.y + rn.y * o, z };
+    }),
+  );
+  const surfaces: SurfaceStrip[] = elements.map((element, k) => ({ elementIndex: k, element, left: boundaries[k]!, right: boundaries[k + 1]! }));
+
+  const xy = (p: Vec3): Vec2 => ({ x: p.x, y: p.y });
+  const strip = (k: number): Vec2[] => [...boundaries[k + 1]!.map(xy), ...[...boundaries[k]!].reverse().map(xy)];
+  const cl = elements[0]!.kind === 'sidewalk' ? 1 : 0;
+  const cr = elements[n - 1]!.kind === 'sidewalk' ? n - 1 : n;
+  const polygon = [...boundaries[cr]!.map(xy), ...[...boundaries[cl]!].reverse().map(xy)];
+  const sidewalks: Vec2[][] = [];
+  if (cl === 1) sidewalks.push(strip(0));
+  if (cr === n - 1 && n - 1 > 0) sidewalks.push(strip(n - 1));
+
+  const noLaneChange = Boolean(A.segment.noLaneChange || B.segment.noLaneChange);
+  // 标线按原来的元素判断：开口里换成路面的分隔带两侧不画车行道边缘线
+  const markings = bendMarkings(roadElements, stations, offsets, z, B.crossSection.speedLimitKmh, noLaneChange, opening, gap);
+  let motorPolygon: Vec2[] | undefined;
+  if (opening) {
+    const motor = elements.flatMap((e, k) => (e.kind === 'lane' && isMotorUse(e.use) ? [k] : []));
+    if (motor.length === 0) return null;
+    const kl = motor[0]!;
+    const kr = motor[motor.length - 1]! + 1;
+    motorPolygon = [...boundaries[kr]!.map(xy), ...[...boundaries[kl]!].reverse().map(xy)];
+  }
+  const openedMedians = elements.flatMap((e, k) => (e !== roadElements[k] ? [{ strip: k, element: roadElements[k]! }] : []));
+  return {
+    elements,
+    boundaries,
+    surfaces,
+    polygon,
+    sidewalks,
+    markings,
+    mid,
+    ...(motorPolygon ? { motorPolygon } : {}),
+    ...(openedMedians.length ? { openedMedians } : {}),
+  };
+}
+
+/** 机动车道紧挨着路肩 / 路缘带（与 segment.ts 的 isEdgePair 相同）。 */
+function isEdgePair(a: CrossSectionElement, b: CrossSectionElement): boolean {
+  return a.kind === 'lane' && isMotorUse(a.use) && b.kind === 'median' && b.style === 'paint';
+}
+
+/**
+ * 转弯里各元素分界上的纵向标线，规则与路段相同（segment.ts 的 buildMarkings）：车行道边缘线、对向分界（双向两车道单黄虚线，
+ * 否则双黄实线）、机非分界实线、同向车道分界虚线（两条路段有一条整段禁止变道时画实线）。2 条臂的路口没有停止线和进口道实线。
+ * 虚线从 arms[0] 的端口排起。
+ */
+function bendMarkings(
+  elements: readonly CrossSectionElement[],
+  stations: readonly Station[],
+  offsets: readonly number[],
+  z: number,
+  speedKmh: number,
+  noLaneChange: boolean,
+  opening?: BendOpening,
+  gap?: MarkingGap,
+): Marking[] {
+  const out: Marking[] = [];
+  const line = (o: number) =>
+    polyline3(
+      stations.map((st) => {
+        const rn = rightNormal(st.tangent);
+        return { x: st.point.x + rn.x * o, y: st.point.y + rn.y * o, z };
+      }),
+    );
+  // 路段横道：纵向分界线在横道带 [from, to]（离 arms[0] 端口的弧长）里断开，车行道边缘线照画
+  const ranges = (kind: MarkingKind, total: number): [number, number][] => (gap && kind !== 'edge-line' ? [[0, gap.from], [gap.to, total]] : [[0, total]]);
+  const solid = (kind: MarkingKind, color: MarkingColor, o: number) => {
+    const l = line(o);
+    if (!gap || kind === 'edge-line') {
+      out.push({ kind, color, width: MARKING_WIDTH, points: l.points });
+      return;
+    }
+    const total = l.lengths[l.lengths.length - 1]!;
+    for (const [a, b] of ranges(kind, total)) {
+      if (b - a > 0.1) out.push({ kind, color, width: MARKING_WIDTH, points: sliceLine(l, a, b) });
+    }
+  };
+  const dashed = (kind: MarkingKind, color: MarkingColor, o: number, dash: { length: number; gap: number }) => {
+    const l = line(o);
+    const total = l.lengths[l.lengths.length - 1]!;
+    for (const [a, b] of ranges(kind, total)) out.push(...dashedMarkings(l, a, b, dash.length, dash.gap, kind, MARKING_WIDTH, color));
+  };
+  const motorLanes = elements.filter((e) => e.kind === 'lane' && isMotorUse(e.use)).length;
+  const runs = openedMedianRuns(elements);
+  // 开口里中央分隔带与车道之间的分界（元素 k 与 k + 1 之间）：边缘线由下面的黄色线代替
+  const openedEdges = new Set(opening ? runs.flatMap((r) => [r.first - 1, r.last]) : []);
+  for (let k = 0; k + 1 < elements.length; k++) {
+    const ea = elements[k]!;
+    const eb = elements[k + 1]!;
+    const o = offsets[k + 1]!;
+    if (isEdgePair(ea, eb) || isEdgePair(eb, ea)) {
+      if (openedEdges.has(k)) continue;
+      const lane = (ea.kind === 'lane' ? ea : eb) as Extract<CrossSectionElement, { kind: 'lane' }>;
+      solid('edge-line', edgeColor(lane.direction, ea.kind === 'lane' ? 'right' : 'left'), o);
+      continue;
+    }
+    if (ea.kind !== 'lane' || eb.kind !== 'lane') continue;
+    if (ea.direction !== eb.direction) {
+      if (opening) {
+        // 开口里的对向分界（GB 5768.3-2025 第 6.3 节）：两侧都能掉头画单虚线；只有一侧能掉头画虚实线，虚线靠能掉头的车流
+        const may = (e: typeof ea) => (e.direction === 'forward' ? opening.forward : opening.backward);
+        const left = may(ea);
+        const right = may(eb);
+        if (left && right) dashed('center-line', 'yellow', o, CENTER_DASH);
+        else {
+          if (left) dashed('center-line', 'yellow', o - DOUBLE_LINE_HALF_SPACING, CENTER_DASH);
+          else solid('center-line', 'yellow', o - DOUBLE_LINE_HALF_SPACING);
+          if (right) dashed('center-line', 'yellow', o + DOUBLE_LINE_HALF_SPACING, CENTER_DASH);
+          else solid('center-line', 'yellow', o + DOUBLE_LINE_HALF_SPACING);
+        }
+      } else if (motorLanes <= 2) dashed('center-line', 'yellow', o, CENTER_DASH);
+      else {
+        solid('center-line', 'yellow', o - DOUBLE_LINE_HALF_SPACING);
+        solid('center-line', 'yellow', o + DOUBLE_LINE_HALF_SPACING);
+      }
+      continue;
+    }
+    if (isMotorUse(ea.use) !== isMotorUse(eb.use)) {
+      solid('bike-divider', 'white', o);
+      continue;
+    }
+    if (noLaneChange) solid('lane-divider', 'white', o);
+    else dashed('lane-divider', 'white', o, laneDash(speedKmh));
+  }
+  if (opening) {
+    // 开口里实体分隔带换成了路面：两侧各画一条黄色左侧车行道边缘线（GB 5768.3-2025 第 5.4.3 条），
+    // 允许掉头的方向一侧画虚线，其余画实线（GB 51038-2015 第 13.2.4 条第 3 款）
+    for (const run of runs) {
+      const l = elements[run.first - 1] as Extract<CrossSectionElement, { kind: 'lane' }>;
+      const r = elements[run.last + 1] as Extract<CrossSectionElement, { kind: 'lane' }>;
+      const may = (e: typeof l) => (e.direction === 'forward' ? opening.forward : opening.backward);
+      for (const [lane, o] of [[l, offsets[run.first]!], [r, offsets[run.last + 1]!]] as const) {
+        if (may(lane)) dashed('center-line', 'yellow', o, CENTER_DASH);
+        else solid('center-line', 'yellow', o);
+      }
+    }
+  }
+  return out;
+}

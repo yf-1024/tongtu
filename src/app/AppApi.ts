@@ -1,0 +1,100 @@
+import type { SegmentTrafficPatch } from '../core/network/laneOperations';
+import type { ApproachWidening, MidCrossingControl, SegmentId } from '../core/network/types';
+import type { SegmentEnd } from '../core/geometry/types';
+import type { SnapSettings } from '../core/snapping/types';
+import type { GreenWaveAction } from '../tools/greenWaveInfo';
+import type { SignalEditAction } from '../tools/signalEditTypes';
+import type { TrafficMode } from '../tools/trafficEditTypes';
+import type { InterchangeForm, InterchangeTier } from '../core/network/interchangeTemplate';
+import type { ScrollMode } from '../tools/wheelInput';
+import type { Snapshot } from './snapshot';
+import type { JunctionLanesUi, RoadModeUi, SimSpeedUi } from '../ui/store';
+
+export type NewMapKind = 'empty' | 'demo';
+
+/** app 暴露给 UI 的操作。UI 只依赖这个接口，不直接接触渲染器和工具对象。 */
+export interface AppApi {
+  setActiveTool(id: string): void;
+  undo(): void;
+  redo(): void;
+  /** 换成空地图或示例城市，清空撤销栈（界面负责二次确认）。 */
+  newMap(kind: NewMapKind): void;
+  /** 把当前地图、交通设置和镜头存成一份快照（本地存储），存满时提示。 */
+  saveSnapshot(name: string): void;
+  /** 载入本地存储里的一份快照，替换当前地图、清空撤销栈（界面负责二次确认）。 */
+  loadSnapshot(id: number): void;
+  deleteSnapshot(id: number): void;
+  /** 下载成 .json 文件：id 为 null 时导出当前地图。 */
+  exportSnapshot(id: number | null): void;
+  /** 解析导入的文件内容；不合法时提示原因并返回 null，当前地图不变。 */
+  parseSnapshotFile(text: string): Snapshot | null;
+  /** 用解析好的快照替换当前地图（导入文件，界面负责二次确认）。 */
+  applySnapshot(snapshot: Snapshot): void;
+  /** 选道路卡片。选匝道横断面后修路笔按点的位置修出口、入口、连接匝道、分岔。 */
+  setRoadCrossSection(id: string): void;
+  /** 调整工具：把选中的路链换成横断面 id（升级、降级、改单行），每次一条撤销记录。 */
+  changeRoadSection(id: string): void;
+  /** 调整工具：反转选中的单向路的方向。 */
+  reverseRoad(): void;
+  /** 平行开关：开关、间距、每条平行路的横断面（条数是 parallelSections 的长度，2～4）。 */
+  setRoadParallel(patch: { parallel?: boolean; parallelGap?: number; parallelSections?: readonly (string | null)[] }): void;
+  /** 出入口车道数：单车道或双车道变速车道（选 2 车道匝道时才有效）。 */
+  setJunctionLanes(lanes: JunctionLanesUi): void;
+  /** 匝道设计速度（km/h，40～80，选匝道横断面时才有效）。 */
+  setRampSpeed(kmh: number): void;
+  setRoadMode(mode: RoadModeUi): void;
+  /** 立交工具：形式（菱形、单点菱形、部分苜蓿叶、紧凑苜蓿叶）。 */
+  setInterchangeForm(form: InterchangeForm): void;
+  /** 立交工具：规格档（标准用半径一般值，紧凑用极限值；只对部分苜蓿叶、紧凑苜蓿叶有效）。 */
+  setInterchangeTier(tier: InterchangeTier): void;
+  /** 修路工具的绘制离地高度 ± delta 米。 */
+  adjustRoadHeight(delta: number): void;
+  /** 吸附开关（格点 / 对齐 / 角度）；会记在本地存储里。 */
+  setSnapSetting(key: keyof SnapSettings, value: boolean): void;
+  /** 菜单里的“滚动操作”（自动 / 鼠标 / 触控板）；会记在本地存储里。 */
+  setScrollMode(mode: ScrollMode): void;
+  /** 模拟速度档位，0 为暂停。 */
+  setSimSpeed(speed: SimSpeedUi): void;
+  /** 暂停 / 继续；继续时回到暂停前的档位。 */
+  togglePause(): void;
+  /** 出行率（每分钟出行次数）；会记在本地存储里。 */
+  setDemandRate(perMinute: number): void;
+  /** 交通组成：把车型 index（0 小客车、1 小货车、2 大货车、3 大客车）的份额拖到 percent，其余按原比例分摊；会记在本地存储里。 */
+  setVehicleMixShare(index: number, percent: number): void;
+  /** 步行倍数（0～5）：步行出行率 = 倍数 × 出行率。 */
+  setWalkMultiplier(multiplier: number): void;
+  /** 自行车倍数（0～5）：自行车出行率 = 倍数 × 出行率。 */
+  setBikeMultiplier(multiplier: number): void;
+  /** 交通面板开发者数据里的"步行网络"：显示或隐藏步行网络的调试叠加层。 */
+  setWalkOverlay(on: boolean): void;
+  /** 交通面板步行出行一组的"显示人行道服务水平"。 */
+  setWalkLevelOverlay(on: boolean): void;
+  /** 关闭车辆信息面板（取消选中车辆）。 */
+  closeVehiclePanel(): void;
+  /** 相机跟随选中的车。 */
+  setVehicleFollow(on: boolean): void;
+  /** 指北针：镜头平滑转到北朝上，俯仰和距离不变。 */
+  faceNorth(): void;
+  /** 交通子面板的模式：统计、车道连接、信号、实线、限速、限行、掉头开口。 */
+  setTrafficMode(mode: TrafficMode): void;
+  /** 选中路口的某个进口道禁止或恢复左转 / 掉头。 */
+  setTurnBan(segmentId: SegmentId, turn: 'left' | 'uturn', banned: boolean): void;
+  /** 选中路口的车道连接恢复默认。 */
+  resetLaneLinks(): void;
+  /** 信号模式里对选中路口的一次修改（控制方式、让行标志、配时），每次一条撤销记录。 */
+  editSignal(action: SignalEditAction): void;
+  /** 信号模式里的绿波工具：进出、点选的路口、车速、生成，以及改单个路口的相位差。 */
+  editGreenWave(action: GreenWaveAction): void;
+  /** 选中路段的限速、进口道实线长度、整段禁止变道；null 恢复默认。 */
+  setSegmentTraffic(patch: SegmentTrafficPatch): void;
+  /** 展宽模式里设定选中路段 end 一端的进口道展宽：turn 为 null 时取消；length 不给时用默认长度。 */
+  setApproachWidening(end: SegmentEnd, turn: ApproachWidening['turn'] | null, length?: number): void;
+  /** 选中的掉头开口里允许或取消某个方向（从 segmentId 驶来的车流）掉头。 */
+  setUturnDirection(segmentId: SegmentId, on: boolean): void;
+  /** 删除选中的掉头开口。 */
+  removeUturnOpening(): void;
+  /** 路段横道模式里改选中横道的控制方式。 */
+  setMidCrossingControl(control: MidCrossingControl): void;
+  /** 删除选中的路段横道。 */
+  removeMidCrossing(): void;
+}
