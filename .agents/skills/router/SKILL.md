@@ -84,7 +84,7 @@ worker 的消息从两条路来：
 worker 报"PR 可以合并"后，router 合并，不跑测试、不读 diff。理由见[GitHub 上的 PR 开发流程](../../notes/implemented/process/2026-11-26-GitHub上的PR开发流程.md)。
 
 1. **核对**：`gh pr view <PR> --json headRefOid,statusCheckRollup,mergeable`，确认最新提交（`headRefOid`）的 `check` 通过。worker 推送了新提交而 CI 还没跑完的，等它跑完；失败的发回 worker。
-2. **squash 合并**：`gh pr merge <PR> --squash --match-head-commit <headRefOid> --subject "<PR 标题> (#<PR>)" --body-file <PR 正文> --author-email 10936195+yufeng-1024@users.noreply.github.com`，标题和正文用 PR 的（提交说明就是交付说明）。不指定 `--author-email` 时 GitHub 用账号主邮箱作作者，会把私人邮箱写进公开历史。`--match-head-commit` 保证合并的正是核对过的那个提交。不开自动合并（`--auto`）。
+2. **squash 合并**：`gh pr merge <PR> --squash --match-head-commit <headRefOid> --subject "<PR 标题> (#<PR>)" --body-file <PR 正文> --author-email 10936195+yf-1024@users.noreply.github.com`，标题和正文用 PR 的（提交说明就是交付说明）。不指定 `--author-email` 时 GitHub 用账号主邮箱作作者，会把私人邮箱写进公开历史。`--match-head-commit` 保证合并的正是核对过的那个提交。不开自动合并（`--auto`）。
 3. **善后**：删除远端分支（`git push origin --delete <分支>`）；在主目录 `git pull --ff-only origin main`（主目录有未提交改动时不动它，告诉项目负责人）；**台账**只留未结束的任务，直接删掉这一行，不等试玩；提交台账。
 4. **通知项目负责人试玩**：说明这次合并更新了什么，打开 5173 对应场景。
 
