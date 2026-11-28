@@ -66,21 +66,24 @@ for (let i = 0; i < args.length; i++) {
   } else raw[a.slice(2)] = args[++i];
 }
 if (roots.length === 0) roots.push(process.cwd());
+// 存档内容约 80 KB，放进命令行参数会超过 Windows 的长度上限，所以只传绝对路径，由子进程读文件
 if (typeof raw.save === 'string') {
-  try {
-    raw.save = readFileSync(resolve(raw.save), 'utf8');
-  } catch (e) {
-    console.error(`--save 读不了文件：${e.message}`);
+  raw.save = resolve(raw.save);
+  if (!existsSync(raw.save)) {
+    console.error(`--save 读不了文件：${raw.save}`);
     process.exit(2);
   }
 }
 
 function entrySource(root) {
   return `
+import { readFileSync } from 'node:fs';
 import { measure, normalizeOptions } from ${srcPath(root, 'sim/measure')};
 let opt;
 try {
-  opt = normalizeOptions(JSON.parse(process.argv[2]));
+  const raw = JSON.parse(process.argv[2]);
+  if (typeof raw.save === 'string') raw.save = readFileSync(raw.save, 'utf8');
+  opt = normalizeOptions(raw);
 } catch (e) {
   process.stderr.write(e.message + '\\n');
   process.exit(2);

@@ -163,7 +163,7 @@ export class JunctionControl extends JunctionStats {
         conn = e;
         pos = s;
         state = J_COMMIT;
-        this.outClaims.add(g.edgeOutLane[e]!, 1);
+        this.claimOut(e, 1);
         if (speed >= c.waitSpeed || (this.st.pedestrians && crosswalkBlocked(this.st, v, e, s, c.pedestrianTimeMargin, Infinity, true))) this.markActive(this.junctionOf[e]!);
         if (holding) holds.note(v, e, s, true);
         else this.stuck.note(this.junctionOf[e]!, v);
@@ -212,7 +212,7 @@ export class JunctionControl extends JunctionStats {
               state = J_APPROACH;
             }
             if (state === J_COMMIT || state === J_GO) {
-              this.outClaims.add(g.edgeOutLane[n]!, 1);
+              this.claimOut(n, 1);
               if (speed >= c.waitSpeed) this.markActive(this.junctionOf[n]!);
             }
             if (store.flags[v]! & FLAG_JUNCTION_FORCED) this.markActive(this.junctionOf[n]!);
@@ -252,7 +252,7 @@ export class JunctionControl extends JunctionStats {
           const conn = store.junctionEdge[v]!;
           if (conn === -1 || state === J_COMMIT || g.edgeInLane[conn] !== lane) continue;
           if (blocked) {
-            if (state === J_GO) this.outClaims.add(g.edgeOutLane[conn]!, -1);
+            if (state === J_GO) this.claimOut(conn, -1);
             this.wait(v, lane, J_WAIT_QUEUE, dt);
             continue;
           }
@@ -264,6 +264,17 @@ export class JunctionControl extends JunctionStats {
     }
   }
 
+  /**
+   * 连接边 conn 的车占用出口车道起点处的空位（exitHasRoom 按它留位置）。掉头连接（edgeEntryS > 0）在出口车道中间汇入，
+   * 不占起点处的空位：它们在排满的出口车道上等不到汇入的空档，一直停在路口里，若还占着名额，
+   * 从起点驶入的车每次都因"空位不够"让给不受影响的掉头车，在停止线前停上几十分钟。
+   */
+  claimOut(conn: number, delta: number): void {
+    const { g } = this.st;
+    if (g.edgeEntryS[conn]! > 0) return;
+    this.outClaims.add(g.edgeOutLane[conn]!, delta);
+  }
+
   private decide(v: number, lane: number, dt: number): void {
     const { g, store, config: c } = this.st;
     let blocker = -1;
@@ -271,14 +282,14 @@ export class JunctionControl extends JunctionStats {
     const out = g.edgeOutLane[conn]!;
     const pos = approachPos(g, store.edge[v]!, store.s[v]!, conn);
     const granted = store.junctionState[v] === J_GO;
-    if (granted) this.outClaims.add(out, -1);
+    if (granted) this.claimOut(conn, -1);
     const holds = this.holds;
     const wasZone = (store.flags[v]! & FLAG_ZONE) !== 0;
     // 已获准驶向待行区的自行车离停止线太近、按舒适减速度加一步的行程已停不到线前时，不再收回放行：
     // 收回后它仍会越过停止线，而此时已不带 FLAG_ZONE，红灯时就成了闯红灯，并继续以已承诺的身份穿过路口。
     // 带 FLAG_ZONE 的车静止间距是 BIKE_ZONE_GAP，收回后改按 idmMinGap 留的停车点比原来靠前 idmMinGap − BIKE_ZONE_GAP，车来不及在线前停住
     if (granted && wasZone && store.type[v] === VEHICLE_BIKE && (store.v[v]! * store.v[v]!) / (2 * this.st.config.idmDecel) + store.v[v]! * dt + (this.st.config.idmMinGap - BIKE_ZONE_GAP) >= -pos) {
-      this.outClaims.add(out, 1);
+      this.claimOut(conn, 1);
       return;
     }
     if (holds.any) {
@@ -319,7 +330,7 @@ export class JunctionControl extends JunctionStats {
     } else {
       if (isWaiting(store.junctionState[v]!)) store.stopEdge[v] = -1;
       store.junctionState[v] = J_GO;
-      this.outClaims.add(out, 1);
+      this.claimOut(conn, 1);
       if (store.v[v]! >= c.waitSpeed || store.acc[v]! > 0) this.markActive(this.junctionOf[conn]!);
     }
   }
