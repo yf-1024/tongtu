@@ -260,6 +260,22 @@ export class LeaderFinder {
   }
 
   /**
+   * 掉头连接 c 汇入或横跨的驶出车道上，有静止的车（车速低于 KEEP_CLEAR_WAITING）压着汇入点附近（车头过了汇入点 − MERGE_BACK、车尾离汇入点不到 MERGE_FRONT）：
+   * 驶出车道在汇入点处排着静止的队，掉头车驶进去也汇不进，只会停在连接上挡住横穿区。路口控制（junction/control.ts 的 decide）据此让它停在停止线前。
+   */
+  mergeQueued(c: number): boolean {
+    const { g, store: st, lists } = this;
+    const entry = g.edgeEntryS[c]!;
+    for (const out of this.crossed.get(c)!) {
+      for (let x = lists.rear[out]!; x !== -1; x = st.ahead[x]!) {
+        if (st.s[x]! - st.length[x]! >= entry + MERGE_FRONT) break;
+        if (st.s[x]! > entry - MERGE_BACK && st.v[x]! < KEEP_CLEAR_WAITING) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
    * 让出掉头横穿区：车道被掉头连接 c 横穿或汇入，本车（车头在这条车道的弧长 s 处，还没驶入时为负）还在横穿区之前（汇入点 − MERGE_BACK，mergeBlocked 不再算它挡路）时，
    * 下面几种情况停在这一点：
    * - c 上的掉头车已过让行点、正在横穿或汇入，换算到本车道上的车头还在本车之后（considerFeeder 看不到它）；

@@ -312,8 +312,10 @@ export class JunctionControl extends JunctionStats {
       return;
     }
     const forced = (store.flags[v]! & FLAG_JUNCTION_FORCED) !== 0;
-    // 掉头段里的掉头在路口外汇入驶出车道中间，不占端口处的空位；汇入前的让行在 leader.ts
-    const room = g.edgeEntryS[conn]! > 0 || exitHasRoom(this.st, this.outClaims, this.hasMerge, v, conn, pos, granted, this.arrival.exitReserved(v, out));
+    // 掉头段里的掉头在路口外汇入驶出车道中间，不占端口处的空位；汇入前的让行在 leader.ts。
+    // 汇入点处排着静止的队时汇不进去：停在停止线前等，不驶上连接边挡住横穿区（M5.7-P8）
+    const uturn = g.edgeEntryS[conn]! > 0;
+    const room = uturn ? !this.st.leader.mergeQueued(conn) : exitHasRoom(this.st, this.outClaims, this.hasMerge, v, conn, pos, granted, this.arrival.exitReserved(v, out));
     const result = room ? conflictsClear(this.st, this.claims, this.turns, this.reach, this.arrival, v, conn, pos, forced) : CLEAR;
     this.arrival.setReady(v, result === BLOCKED_BY_LATER);
     if (!room) {
