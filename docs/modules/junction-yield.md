@@ -1,6 +1,6 @@
 # 模块页：sim/engine 路口通行（无信号路口与让行标志）
 
-本页是 [sim-engine](sim-engine.md) 的子页，写 `src/sim/engine/junction/` 里不依赖信号灯的通行规则：登记与承诺、放行条件、先到先走、车身宽度、依次交替通行、让行标志、兜底。信号灯在这套规则上加的约束见 [junction-signals](junction-signals.md)。参数都在 `src/sim/engine/config.ts`，取值见 [generated/catalog.md](../generated/catalog.md)，本页只写名字。
+本页是 [sim-engine](sim-engine.md) 的子页，写 `src/sim/engine/junction/` 不依赖信号灯的通行规则：登记与承诺、放行条件、先到先走、车身宽度、交替通行、让行标志、兜底。信号灯加的约束见 [junction-signals](junction-signals.md)。参数在 `src/sim/engine/config.ts`，取值见 [generated/catalog.md](../generated/catalog.md)，本页只写名字。
 
 冲突（交叉、合流）、冲突点弧长和优先方（`conflictWinner`、`conflictRule`）由车道图编译给出，见 [sim-graph](sim-graph.md)。
 
@@ -16,7 +16,7 @@
 
 `JunctionControl.decideAll` 按进口车道从前往后判定：前车在等，后车排队等待（`J_WAIT_QUEUE`）。车道最前面申请进入的车依次检查：
 
-1. **出口有空位**（实施条例第五十三条，`rules.ts` 的 `exitHasRoom`）：出口车道最后一辆车的车尾位置，加上它在本车到达前还会前进的距离（判定未获准的车时，它的前车慢于 `junctionSlowSpeed` 只算到跟上前车），要放得下"已获准、已承诺还没驶上出口车道的车数 + 1"个"车长 + s0"。参与合流冲突的连接再多留半个车头时距；已获准的车不留这段，只看当前车速前进的空位，免得放行来回翻转。否则等待（`J_WAIT_EXIT`）。
+1. **出口有空位**（实施条例第五十三条，`rules.ts` 的 `exitHasRoom`）：出口车道最后一辆车的车尾位置，加上它在本车到达前还会前进的距离（未获准的车：它的前车慢于 `junctionSlowSpeed` 只算到跟上前车），要放得下"已获准、已承诺还没驶上出口车道的车数（汇入出口车道中间的掉头连接上的车不数）+ 1"个"车长 + s0"。合流冲突的连接再多留半个车头时距；已获准的车不留这段、只看当前车速前进的空位，免得放行翻转。否则等待（`J_WAIT_EXIT`）。
 2. **冲突点的时间窗口空着**（`rules.ts` 的 `conflictsClear`）：对每个冲突，本车的窗口是 [最早到达 − 余量, 最晚离开 + 余量]，最早按最大加速度加速到期望速度，最晚按 `accel × junctionSlowAccel`。对方车辆的到达、离开窗口与它重叠就不能走（`J_WAIT_CONFLICT`）。余量默认 `junctionTimeMargin`；对方排队或车速低于 `junctionSlowSpeed` 时不减小。
 3. 两条都满足时获准（`J_GO`），每步重新判定，直到承诺。
 
@@ -36,8 +36,7 @@
 - 两车到达同一冲突点相差不到 `junctionTieTime` 时按让行规则定先后，否则先到的先走。两车都停在停止线前时只按到达停止线的先后（相同时按车辆编号），不按让行规则，避免右方来车规则成环。
 - 只有优先方由道路等级、转向、右方来车、兜底规则决定的冲突按先后；掉头、让行标志（`RULE_SIGN`）决定的冲突一直按优先方。
 - 掉头段里的掉头不在路口里，不登记、不看冲突点，见[掉头段](uturn-zone.md#引擎)。
-- 出口空位也按先后：几个进口都在等同一条出口车道的空位时，登记最早的车之外的车要多留一辆车的位置（`exitReserved`）。
-- 出口空位的名额（`outClaims`）只数在出口车道起点处占位的车：汇入出口车道中间的掉头连接（`edgeEntryS` > 0）上的车不数。它在排满的出口车道上等不到汇入空档、一直停在连接上，若占着名额，从起点驶入的车每次都因空位不够让路（M5.7-P6）。
+- 出口空位也按先后：几个进口等同一条出口车道时，登记最早的车之外的车多留一辆车的位置（`exitReserved`）。
 - `'priority'` 时不登记，`exitReserved` 为 0。
 
 理由和测量见[无信号路口的让行规则](../../.agents/notes/implemented/feature/2026-10-29-无信号路口的让行规则.md)。
