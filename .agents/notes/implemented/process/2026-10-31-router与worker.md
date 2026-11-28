@@ -101,3 +101,5 @@ worker 每结束一轮，系统自动把它的总结发给 router，正文只带
 ## 相关
 
 "合并以复现为准"（worker 本机检查后 `merge --ff-only`）已被[GitHub 上的 PR 开发流程](2026-11-26-GitHub上的PR开发流程.md)取代：合并在 GitHub 上由 router 做，依据是最新提交的 CI `check`。
+
+提案[需求池与文档目录整理](../../proposed/process/2026-11-28-需求池与文档目录整理.md)拟取消台账，"状态放在 git 里"一节届时改为指向它。
