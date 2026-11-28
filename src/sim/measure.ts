@@ -193,7 +193,7 @@ const deg = (a: number): number => Math.round((a * 180) / Math.PI * 10) / 10;
 
 /** 一个 --fields 名对应输出里的多个字段。 */
 const FIELD_GROUPS: Readonly<Record<string, readonly string[]>> = {
-  standing: ['standingSeconds', 'standingOver60', 'standingLongest', 'pedWaitSeconds', 'pedWaitOver60', 'pedWaitLongest'],
+  standing: ['standingSeconds', 'standingOver60', 'standingLongest', 'pedWaitSeconds', 'pedWaitOver60', 'pedWaitLongest', 'uturnConnOver600', 'uturnConnLongest'],
   redPeople: ['redPeopleSeconds', 'redOnCrosswalk'],
   bikeBlock: ['carBlockedByBike', 'rightTurnWaitBike'],
   bikeZone: ['zoneBlocked', 'zoneBlockedEmpty', 'twoStageTrips', 'twoStageDelay', 'bikeMovingBrakes', 'zoneMaxStopped', 'zoneMaxStoppedAtNode', 'zoneBodyOverlaps'],
@@ -238,9 +238,14 @@ class Standing {
   pedTotal = 0;
   pedOver60 = 0;
   pedLongest = 0;
+  /** 停在掉头段的掉头连接边（edgeEntryS > 0）上：连续静止超过 600 s 的次数、最长连续秒数（M5.7-P8）。 */
+  private readonly uturnSince = new Map<number, number>();
+  uturnOver600 = 0;
+  uturnLongest = 0;
   update(sim: Simulation): void {
-    const { store, config, time } = sim.engine;
+    const { store, config, time, g } = sim.engine;
     const seen = new Set<number>();
+    const uturnSeen = new Set<number>();
     const pedSeen = new Set<number>();
     for (let v = 0; v < store.highWater; v++) {
       if (store.alive[v] !== 1) continue;
@@ -255,6 +260,13 @@ class Standing {
       }
       if (store.v[v]! >= config.waitSpeed) continue;
       const id = store.id[v]!;
+      if (g.edgeEntryS[store.edge[v]!]! > 0 && store.edge[v]! >= g.laneEdgeCount) {
+        uturnSeen.add(id);
+        let uf = this.uturnSince.get(id);
+        if (uf === undefined) this.uturnSince.set(id, (uf = time));
+        if (time - uf > this.uturnLongest) this.uturnLongest = time - uf;
+        if (Math.abs(time - uf - 600) < STEP_SECONDS / 2) this.uturnOver600++;
+      }
       seen.add(id);
       this.total += STEP_SECONDS;
       let from = this.since.get(id);
@@ -264,10 +276,12 @@ class Standing {
     }
     for (const id of this.since.keys()) if (!seen.has(id)) this.since.delete(id);
     for (const id of this.pedSince.keys()) if (!pedSeen.has(id)) this.pedSince.delete(id);
+    for (const id of this.uturnSince.keys()) if (!uturnSeen.has(id)) this.uturnSince.delete(id);
   }
   result(): Row {
     return { standingSeconds: Math.round(this.total), standingOver60: this.over60, standingLongest: Math.round(this.longest),
-      pedWaitSeconds: Math.round(this.pedTotal), pedWaitOver60: this.pedOver60, pedWaitLongest: Math.round(this.pedLongest) };
+      pedWaitSeconds: Math.round(this.pedTotal), pedWaitOver60: this.pedOver60, pedWaitLongest: Math.round(this.pedLongest),
+      uturnConnOver600: this.uturnOver600, uturnConnLongest: Math.round(this.uturnLongest) };
   }
 }
 

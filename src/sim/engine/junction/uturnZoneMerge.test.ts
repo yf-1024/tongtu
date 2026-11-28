@@ -49,30 +49,36 @@ describe('掉头段里的掉头汇入让行', () => {
     expect(sim.invariants).toMatchObject({ overlaps: 0, conflictOccupied: 0, negativeSpeed: 0, offRoute: 0 });
   });
 
-  it('掉头车停在连接上等汇入空档：不占驶出车道起点处的空位名额', () => {
-    // 掉头在驶出车道中间汇入（edgeEntryS > 0），不占起点处的空位。排满的出口车道上它等不到空档，一直停在连接上；
-    // 若它还占着名额，从起点驶入的车每次都因"空位不够"让路，在停止线前停几十分钟（M5.7-P6）
+  it('驶出车道在汇入点排着静止的队：掉头车停在进口车道上等，不驶上连接；队散开后汇入', () => {
+    // 排满的出口车道上掉头车等不到汇入空档：驶上连接会停在让行点挡住横穿区，还让横穿区的车道按 keepClear 让位（M5.7-P8）。
+    // 因此静止的队压着汇入点时，它留在进口车道上等（等出口），不占连接边
     const { g, conn, up, out } = zoneUturn();
     const sim = new Simulation(g, { autoSignals: false, demandPerMinute: 0, debugInvariants: true }, 1);
     const st = sim.engine;
     const entry = g.edgeEntryS[conn]!;
-    for (const lane of [out, g.edgeLeft[out]!, g.edgeRight[out]!].filter((l) => l !== -1)) {
+    const lanes = [out, g.edgeLeft[out]!, g.edgeRight[out]!].filter((l) => l !== -1);
+    for (const lane of lanes) {
       sim.setObstacle(lane, entry + 2.5);
       expect(sim.insertVehicle(lane, entry + 2, 0, g.edgeToNode[out]!)).toBeGreaterThanOrEqual(0);
     }
     const turner = sim.insertVehicle(up, g.edgeLength[up]! - 8, 5, g.edgeToNode[out]!);
     expect(turner).toBeGreaterThanOrEqual(0);
     const id = st.store.id[turner]!;
-    let waitingOnConn = 0;
     for (let k = 0; k < 150; k++) {
       sim.step();
-      if (st.store.id[turner] === id && st.store.edge[turner] === conn && st.store.v[turner]! < 0.1) {
-        waitingOnConn++;
-        expect(st.junctions.outClaims.value[out]).toBe(0);
-      }
+      expect(st.store.edge[turner]).not.toBe(conn);
     }
-    // 上面的断言只在掉头车确实停在连接上时才有意义
-    expect(waitingOnConn).toBeGreaterThan(50);
+    expect(st.store.id[turner]).toBe(id);
+    expect(st.store.edge[turner]).toBe(up);
+    expect(st.store.v[turner]!).toBeLessThan(0.1);
+    // 队散开（障碍移走）后掉头车驶上连接、汇入驶出车道
+    for (const lane of lanes) sim.setObstacle(lane, null);
+    let merged = false;
+    for (let k = 0; k < 300 && !merged; k++) {
+      sim.step();
+      merged = st.store.id[turner] === id && st.store.edge[turner] === out;
+    }
+    expect(merged).toBe(true);
   });
 
   it('12 m 的客车驶过汇入点：等在让行点的掉头车不算车身重叠', () => {
