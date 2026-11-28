@@ -25,6 +25,11 @@ const MERGE_FRONT = 7;
 export const KEEP_CLEAR_DECEL = 4;
 /** 掉头车在让行点之前车速低于这个值时算作在等（m/s）：正常驶过让行点的掉头车不让排队车停下。 */
 const KEEP_CLEAR_WAITING = 1;
+/**
+ * 驶出车道在汇入点处的车慢于这个速度算排着队（米/秒）：起步中的队（红灯放行后车速 1～2 m/s 逐辆传开）也算，否则掉头车在队起步的一刻驶上连接，
+ * 队随即又停住，它就困在连接上。
+ */
+const MERGE_QUEUE_SPEED = 3;
 
 export class LeaderFinder {
   /** 车头到前车车尾（或停车点）的距离（米）；查找距离内没有时为 Infinity。 */
@@ -260,7 +265,7 @@ export class LeaderFinder {
   }
 
   /**
-   * 掉头连接 c 汇入或横跨的驶出车道上，有静止的车（车速低于 KEEP_CLEAR_WAITING）压着汇入点附近（车头过了汇入点 − MERGE_BACK、车尾离汇入点不到 MERGE_FRONT）：
+   * 掉头连接 c 汇入或横跨的驶出车道上，有排队的车（车速低于 MERGE_QUEUE_SPEED）压着汇入点附近（车头过了汇入点 − MERGE_BACK、车尾离汇入点不到 MERGE_FRONT）：
    * 驶出车道在汇入点处排着静止的队，掉头车驶进去也汇不进，只会停在连接上挡住横穿区。路口控制（junction/control.ts 的 decide）据此让它停在停止线前。
    */
   mergeQueued(c: number): boolean {
@@ -269,7 +274,7 @@ export class LeaderFinder {
     for (const out of this.crossed.get(c)!) {
       for (let x = lists.rear[out]!; x !== -1; x = st.ahead[x]!) {
         if (st.s[x]! - st.length[x]! >= entry + MERGE_FRONT) break;
-        if (st.s[x]! > entry - MERGE_BACK && st.v[x]! < KEEP_CLEAR_WAITING) return true;
+        if (st.s[x]! > entry - MERGE_BACK && st.v[x]! < MERGE_QUEUE_SPEED) return true;
       }
     }
     return false;
