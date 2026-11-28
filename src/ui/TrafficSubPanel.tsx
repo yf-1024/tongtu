@@ -215,6 +215,8 @@ function Stats({ info }: { info: TrafficInfo | null }) {
         ['平均车速', `${info.averageSpeedKmh.toFixed(0)} km/h`],
         ['出入口', fmt(info.gateways)],
         ['等待驶入', fmt(info.queued)],
+        // 出入口排队满（出行率超过路网能放进去的）时出行被丢弃：不显示的话出行率拉高后车辆稀疏却没有任何解释
+        ...(info.dev.droppedTrips > 0 ? ([['丢弃的出行（出入口排队已满）', fmt(info.dev.droppedTrips)]] as [string, string][]) : []),
         ['已完成出行', fmt(info.completedTrips)],
         ['近 5 分钟出行时间', info.completedTrips > 0 && info.averageTripTime > 0 ? minSecText(info.averageTripTime) : '—'],
         ['模拟时间', hourMinSecText(info.simTime)],
