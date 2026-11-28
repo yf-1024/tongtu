@@ -369,7 +369,7 @@ export class Holds {
     }
     this.setStop(v, conn);
     if (zone === 0) this.markHeld(v, conn, pos);
-    jc.outClaims.add(g.edgeOutLane[conn]!, 1);
+    jc.claimOut(conn, 1);
     return true;
   }
 

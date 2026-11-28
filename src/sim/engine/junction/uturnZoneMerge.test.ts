@@ -49,6 +49,32 @@ describe('掉头段里的掉头汇入让行', () => {
     expect(sim.invariants).toMatchObject({ overlaps: 0, conflictOccupied: 0, negativeSpeed: 0, offRoute: 0 });
   });
 
+  it('掉头车停在连接上等汇入空档：不占驶出车道起点处的空位名额', () => {
+    // 掉头在驶出车道中间汇入（edgeEntryS > 0），不占起点处的空位。排满的出口车道上它等不到空档，一直停在连接上；
+    // 若它还占着名额，从起点驶入的车每次都因"空位不够"让路，在停止线前停几十分钟（M5.7-P6）
+    const { g, conn, up, out } = zoneUturn();
+    const sim = new Simulation(g, { autoSignals: false, demandPerMinute: 0, debugInvariants: true }, 1);
+    const st = sim.engine;
+    const entry = g.edgeEntryS[conn]!;
+    for (const lane of [out, g.edgeLeft[out]!, g.edgeRight[out]!].filter((l) => l !== -1)) {
+      sim.setObstacle(lane, entry + 2.5);
+      expect(sim.insertVehicle(lane, entry + 2, 0, g.edgeToNode[out]!)).toBeGreaterThanOrEqual(0);
+    }
+    const turner = sim.insertVehicle(up, g.edgeLength[up]! - 8, 5, g.edgeToNode[out]!);
+    expect(turner).toBeGreaterThanOrEqual(0);
+    const id = st.store.id[turner]!;
+    let waitingOnConn = 0;
+    for (let k = 0; k < 150; k++) {
+      sim.step();
+      if (st.store.id[turner] === id && st.store.edge[turner] === conn && st.store.v[turner]! < 0.1) {
+        waitingOnConn++;
+        expect(st.junctions.outClaims.value[out]).toBe(0);
+      }
+    }
+    // 上面的断言只在掉头车确实停在连接上时才有意义
+    expect(waitingOnConn).toBeGreaterThan(50);
+  });
+
   it('12 m 的客车驶过汇入点：等在让行点的掉头车不算车身重叠', () => {
     // 掉头车等在让行点时，它车头换算到驶出车道上的位置在汇入点之前；客车车头刚过汇入点时车尾还在这个位置之后，
     // 按换算的间距是负的，但让行点之前车身压不到驶出车道（M5-P33 示例城市默认交通组成种子 1 的 5 次防重叠）
