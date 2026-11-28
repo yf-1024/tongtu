@@ -164,6 +164,23 @@ export class SceneRenderer {
     this.renderer.render(this.scene, this.camera);
   }
 
+  /**
+   * 开发调试用：返回当前 3D 画布的 PNG data URL（不含界面面板）。
+   * 画布没开 preserveDrawingBuffer，帧画完缓冲就清空，所以要在同一个同步段里先渲染再取图。
+   * maxWidth 给出时按比例缩小，控制体积。
+   */
+  screenshot(opts: { maxWidth?: number } = {}): string {
+    this.render();
+    const src = this.renderer.domElement;
+    const w = opts.maxWidth && opts.maxWidth < src.width ? opts.maxWidth : src.width;
+    if (w === src.width) return src.toDataURL('image/png');
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = Math.round((src.height * w) / src.width);
+    out.getContext('2d')!.drawImage(src, 0, 0, out.width, out.height);
+    return out.toDataURL('image/png');
+  }
+
   dispose(): void {
     this.resizeObserver.disconnect();
     this.ground.dispose();

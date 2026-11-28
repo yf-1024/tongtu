@@ -47,4 +47,4 @@ node scripts/scenario-hash.mjs <主目录> <worktree> --demand 60,300   # "逐�
 
 ## 配图
 
-和项目负责人对话、写 PR 时，能用图说明的就配图：浏览器截图（标出问题位置），或按场景生成的示意图（车道、标线、相位、路线等）。对话里用 `SendUserFile` 发图片；PR 正文的示意图优先用 Mermaid（GitHub 直接渲染），截图推到孤立分支 `pr-assets` 的 `<编号>/` 目录，正文用 `https://github.com/yf-1024/tongtu/blob/pr-assets/<编号>/<文件>?raw=true` 引用。截图不提交进任务分支：squash 合并会把图片带进 `main`。
+和项目负责人对话、写 PR 时，能用图说明的就配图：浏览器截图（标出问题位置），或按场景生成的示意图（车道、标线、相位、路线等）。对话里用 `SendUserFile` 发图片；PR 正文的示意图优先用 Mermaid（GitHub 直接渲染），截图推到孤立分支 `pr-assets` 的 `<编号>/` 目录，正文用 `https://github.com/yf-1024/tongtu/blob/pr-assets/<编号>/<文件>?raw=true` 引用。游戏画面存成文件用 `tongtu.screenshot()`（见 playtest.md"页面脚本速查"）。截图不提交进任务分支：squash 合并会把图片带进 `main`。
