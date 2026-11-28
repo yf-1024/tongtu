@@ -204,6 +204,7 @@ function BarButton(props: {
       className={props.active ? 'tongtu-bar-button active' : 'tongtu-bar-button'}
       disabled={props.disabled}
       title={props.title}
+      aria-label={props.label}
       onClick={(e) => {
         // 不保留键盘焦点，否则之后按空格（暂停 / 继续）会同时触发这个按钮
         e.currentTarget.blur();
