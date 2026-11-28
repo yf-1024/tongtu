@@ -219,6 +219,11 @@ export class App extends AppActions {
     this.loop.stop();
   }
 
+  /** 开发调试：当前 3D 画布的 PNG data URL，用法见 docs/process/playtest.md。 */
+  screenshot(opts?: { maxWidth?: number }): string {
+    return this.renderer.screenshot(opts);
+  }
+
   dispose(): void {
     this.stop();
     this.save.dispose();
