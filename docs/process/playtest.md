@@ -38,6 +38,11 @@ router 筛过结果，属于已有任务的发回原来的 worker，新问题交
 - `tongtu.traffic.inspect(id, cb)`：回调收到车辆的起终点、路线（路段和方向）、剩余距离、速度。例：`await new Promise(r => tongtu.traffic.inspect(snap.id(0), r))`。
 - `tongtu.network`：`nodeIds()`、`getNode(id).position`、`segmentIds()`、`getSegment(id)`；`tongtu.geometry`：`getJunction(nodeId)`、`getSegment(segmentId)` 等几何。`cross` 场景节点 1～5（5 个，4 为中心路口）、路段 2～5。
 
+**截图存成文件**（浏览器工具的截图只能看，存不成文件；PR 配图、对话发图要文件）
+- 终端先起接收器：`node scripts/shot-receiver.mjs <输出目录> 5199`（后台运行，收到的 POST 正文按 URL 的文件名写成 png）。
+- 页面脚本：`await fetch('http://localhost:5199/名称.png', { method: 'POST', body: tongtu.screenshot({ maxWidth: 1000 }) })`，返回 200 即已写入。`tongtu.screenshot({ maxWidth })` 在同一个同步段里先渲染再取图，返回 PNG data URL，只含 3D 画布、不含界面面板；不传 maxWidth 是画布原始像素。`cross` 场景 1000 px 宽约 130 KB。
+- 先用 `fastForward`、`?camera=` 把画面调好再截。图在 `scripts/shot-receiver.mjs` 的输出目录里，用 `SendUserFile` 发给项目负责人，或推到 `pr-assets` 分支（见根 `AGENTS.md`"配图"）。
+
 **选中**
 - 车：`tongtu.selection.select(id)`（TypeScript 里是受保护成员，运行时能调；与真实点击相同的面板和路线）；`tongtu.selection.clear()` 取消。
 - 路口、路段：没有公开接口。选中状态在交通工具的子编辑器里，运行时可以调它们的私有方法：先 `tongtu.setActiveTool('traffic')` 再 `tongtu.setTrafficMode(mode)`，然后：

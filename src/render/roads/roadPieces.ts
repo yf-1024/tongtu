@@ -92,7 +92,13 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
     outerL.push(strips[a]!.left[i - ranges[a]![0]]!);
     outerR.push(strips[b]!.right[i - ranges[b]![0]]!);
   }
-  const keepSet = new Set(simplifyIndices([outerL, outerR], SIMPLIFY_TOLERANCE));
+  // 只看最外缘会把渐变段里内侧元素（分隔带、车道）边缘的折点当成共线点丢掉，分隔带、护栏就在折点之间斜着拉成长弦，
+  // 与按自己折点画的标线对不上。这里把铺满整条路段的条带两条边都算进去，一起保留折点
+  const lines: Vec3[][] = [outerL, outerR];
+  strips.forEach((strip, k) => {
+    if (ranges[k]![0] === 0 && ranges[k]![1] === N - 1) lines.push(strip.left as Vec3[], strip.right as Vec3[]);
+  });
+  const keepSet = new Set(simplifyIndices(lines, SIMPLIFY_TOLERANCE));
   // 被裁条带的起止点必须保留：它们与三角区的边和鼻端端面相接
   for (const [i0, i1] of ranges) {
     keepSet.add(i0);

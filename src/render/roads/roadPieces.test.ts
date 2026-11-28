@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GeometryCache } from '../../core/geometry/GeometryCache';
 import type { Vec2 } from '../../core/math/types';
+import { planApproachWidening } from '../../core/network/laneOperations';
 import { RoadNetwork } from '../../core/network/RoadNetwork';
 import { addRoad, buildScenario, v } from '../../core/testing/scenarios';
 import type { JunctionGeometry, Marking } from '../../core/geometry/types';
@@ -517,5 +518,30 @@ describe('桥墩层的桥墩（渲染）', () => {
     const feet = vertices(buildSegmentPiece(g, FLAT_GROUND).structure).filter((p) => p.z < 0.01);
     // 理想位置是双柱（±6 m），立在地面路的车道上
     expect(feet.some((p) => Math.abs(p.y) < 8)).toBe(true);
+  });
+});
+
+describe('进口道展宽渐变段的路面折点', () => {
+  // 简化采样点只看最外缘时，内侧分隔带、护栏的折点被当成共线点丢掉，它们在折点之间斜着拉成长弦，与按自己折点画的标线对不上
+  it.each(['arterial-4board-6', 'arterial-3board-6-barrier'])('%s：分隔带边缘在渐变段两端的折点保留在网格里', (cs) => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-400, 0), v(400, 0), { cs });
+    addRoad(net, v(-100, -150), v(-100, 150), { cs: 'collector-4' });
+    addRoad(net, v(100, -150), v(100, 150), { cs: 'collector-4' });
+    const sid = net.segmentIds().find((s) => {
+      const g = net.getSegment(s)!;
+      const xs = [g.start, g.end].map((n) => net.getNode(n)!.position.x).sort((a, b) => a - b);
+      return Math.abs(xs[0]! + 100) < 1 && Math.abs(xs[1]! - 100) < 1;
+    })!;
+    const r = planApproachWidening(net, sid, 'end', { turn: 'left', length: 70, taper: 35 });
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    const g = new GeometryCache(net).getSegment(sid)!;
+    const mesh = vertices(buildSegmentPiece(g, FLAT_GROUND).surface);
+    const median = g.surfaces.find((st) => st.element.kind === 'median' && st.element.style !== 'paint' && Math.abs(st.left[0]!.y) < 4)!;
+    // 实体分隔带右缘折点：二阶差分不为 0 的采样点（渐变段起点和终点）
+    const kinks = median.right.filter((p, i, a) => i > 0 && i < a.length - 1 && Math.abs(a[i + 1]!.y - 2 * p.y + a[i - 1]!.y) > 1e-3);
+    expect(kinks.length).toBeGreaterThanOrEqual(2);
+    for (const k of kinks) expect(mesh.some((m) => Math.hypot(m.x - k.x, m.y - k.y) < 0.02)).toBe(true);
   });
 });
