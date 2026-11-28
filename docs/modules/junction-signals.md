@@ -77,3 +77,5 @@
 ## 决策记录
 
 [信号灯和让行标志的模拟](../../.agents/notes/implemented/architecture/2026-10-30-信号灯和让行标志的模拟.md)、[许可左转、待转区与感应控制的模拟](../../.agents/notes/implemented/architecture/2026-10-30-许可左转待转区与感应控制的模拟.md)、[让行线、待转区、导向线与绿波](../../.agents/notes/implemented/architecture/2026-10-30-让行线待转区导向线与绿波.md)、[直行待行区](../../.agents/notes/implemented/feature/2026-10-30-直行待行区.md)、[路口控制的数据与默认配时](../../.agents/notes/implemented/architecture/2026-10-29-路口控制的数据与默认配时.md)。
+
+**已知现象**：两相位路口的许可左转等对向空档，示例城市 (−200, 200) 东进口左转车道每绿灯只过 1～2 辆、队列增长；感应只决定何时切相位，不会为许可左转加绿（M5.7-P4）。
