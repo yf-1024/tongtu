@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec2 } from '../math/types';
-import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { addRoad, v } from '../testing/scenarios';
 import { totalWidth } from './crossSections';
 import { type AddRoadRequest, planAddRoad } from './operations';
@@ -39,30 +38,23 @@ function error(net: RoadNetwork, align: 'center' | 'left' | 'right'): string {
   return r.ok ? '' : r.errors.join('；');
 }
 
-/** 放不下时还差的米数：按中心对齐修好后的布局量可用长度（可用长度与对齐方式无关）。 */
-function shortfall(net: RoadNetwork, required: number): number {
-  const plan = planAddRoad(net, narrowRequest(net, 'center'));
-  if (!plan.ok) throw new Error(plan.errors.join('；'));
-  const copy = RoadNetwork.fromJSON(net.toJSON());
-  copy.applyChangeset(plan.changeset, 'forward');
-  const t = computeJunctionLayout(copy, nodeAt(copy, v(0, 0)))!.transition!;
-  return Math.ceil(required - t.available);
-}
-
 describe('变宽相接放不下：报错里的办法', () => {
-  it('路口在 300 m 处、右侧红线对齐：续画较宽的路差的米数，或改用中心对齐（放得下，写出渐变段长度）', () => {
+  it('路口在 300 m 处、右侧红线对齐：提示把路口挪到几米以外（挪过去恰好放得下），或改用中心对齐', () => {
     const net = wideRoad(300);
     const e = error(net, 'right');
     expect(e).toMatch(/^车道变少的渐变段至少要 499\.4 m（GB 5768\.3 第 7\.1\.2 条），较宽的路从变宽点到路口只有 300\.0 m，路口（到转角路缘弧起点）占去 [\d.]+ m，只够 [\d.]+ m。/);
-    const x = shortfall(net, 499.355);
-    expect(e).toContain(`办法：先把较宽的路续画 ${x} m 以上，再从新的端头接较窄的路，或改用中心对齐（渐变段 221 m）`);
+    expect(e).not.toContain('续画');
+    expect(e).toContain('，或改用中心对齐（渐变段 221 m）');
+    const n = Number(/挪到离变宽点 (\d+) m 以外/.exec(e)![1]);
+    expect(planAddRoad(wideRoad(n), narrowRequest(wideRoad(n), 'right')).ok).toBe(true);
+    expect(planAddRoad(wideRoad(n - 1), narrowRequest(wideRoad(n - 1), 'right')).ok).toBe(false);
   });
 
   it('路口在 100 m 处：哪种对齐都放不下，写出中心对齐也要多长', () => {
     const net = wideRoad(100);
     const e = error(net, 'right');
-    expect(e).toMatch(/办法：先把较宽的路续画 \d+ m 以上，再从新的端头接较窄的路，改用中心对齐也要 221 m，仍放不下，或改用宽度更接近的道路$/);
-    expect(error(net, 'center')).toMatch(/办法：先把较宽的路续画 \d+ m 以上，再从新的端头接较窄的路，或改用宽度更接近的道路$/);
+    expect(e).toMatch(/办法：把路口挪到离变宽点 \d+ m 以外，改用中心对齐也要 221 m，仍放不下，或改用宽度更接近的道路$/);
+    expect(error(net, 'center')).toMatch(/办法：把路口挪到离变宽点 \d+ m 以外，或改用宽度更接近的道路$/);
   });
 
   it('较宽的路另一端是断头：建议把较宽的路再画长', () => {

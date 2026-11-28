@@ -1,6 +1,6 @@
 import { RAMP_TANGENT_TOLERANCE } from '../network/rampConstants';
 import { alignAdvice, taperShortfall } from '../network/taperAdvice';
-import { UTURN_OPENING_HALF } from './constants';
+import { CUTBACK_FREE_END_MARGIN, UTURN_OPENING_HALF } from './constants';
 import type { ArmContext } from './junctionArms';
 import type { JunctionLayout, TransitionLayout } from './junctionLayout';
 import { junctionOutlines, makePort } from './junctionOutline';
@@ -44,8 +44,14 @@ export function taperProblem(t: TransitionLayout, arms: readonly ArmContext[]): 
         ? `，那里的渐变段要 ${fmt(t.farUsed)} m`
         : '';
   const x = taperShortfall(t.required, t.available);
-  // 玩家当场做得到的：续画较宽的路会把变宽点推远，可用长度跟着变长；挪远另一端的路口多半做不到
-  const move = t.farKind === 'dead-end' ? `把较宽的路再画长 ${x} m 以上` : `先把较宽的路续画 ${x} m 以上，再从新的端头接较窄的路`;
+  // 玩家当场做得到的：另一端是断头时把较宽的路画长；是路口时较宽的路本来就比差的米数长，续画没用，要把路口挪到渐变段以外；
+  // 其他（接缝等）续画较宽的路会把变宽点推远，可用长度跟着变长
+  const move =
+    t.farKind === 'dead-end'
+      ? `把较宽的路再画长 ${x} m 以上`
+      : t.farKind === 'junction'
+        ? `把路口挪到离变宽点 ${Math.ceil(t.required + t.farUsed + CUTBACK_FREE_END_MARGIN - 1e-6)} m 以外`
+        : `先把较宽的路续画 ${x} m 以上，再从新的端头接较窄的路`;
   return `车道变少的渐变段至少要 ${fmt(t.required)} m（GB 5768.3 第 7.1.2 条），较宽的路从变宽点到${FAR_NAMES[t.farKind]}只有 ${fmt(t.farDistance)} m${used}，只够 ${fmt(t.available)} m。办法：${move}，${alignAdvice(arms, t, t.available)}`;
 }
 
