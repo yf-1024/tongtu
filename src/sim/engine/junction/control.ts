@@ -367,6 +367,9 @@ export class JunctionControl extends JunctionStats {
       store.junctionState[v] = J_GO;
       this.claimOut(conn, 1);
       if (store.v[v]! >= c.waitSpeed || store.acc[v]! > 0) this.markActive(this.junctionOf[conn]!);
+      // 靠强插获准的掉头车（conflictsClear 不等会被拦下的直行车）在承诺前继续拦着开口直行车：
+      // 否则 1 s 后强插失效，直行车重新获准，掉头车下一步又失去放行
+      if (this.uturnForcing(conn)) this.forceAt[conn] = this.st.time;
     }
   }
 
