@@ -13,6 +13,7 @@
     { "path": "docs/modules/*.md", "maxBytes": 11600 },
     { "path": "docs/modules/sim-engine.md", "maxBytes": 20200 },
     { "path": "docs/modules/network.md", "maxBytes": 11800 },
+    { "path": "docs/modules/geometry.md", "maxBytes": 11800 },
     { "path": "docs/modules/junction-yield.md", "maxBytes": 11950 },
     { "path": "docs/modules/walk-trips.md", "maxBytes": 11800 },
     { "path": "docs/modules/pedestrians.md", "maxBytes": 12800 },

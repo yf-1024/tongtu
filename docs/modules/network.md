@@ -40,8 +40,8 @@
 - **有效横断面**：路段的车道、条带、宽度一律用 `segmentProfile`（基本横断面加附加车道），不直接用 `laneInfos(cs)`。附加车道排在基本车道之后，所以基本车道的编号和 `laneLinks` 不受附加车道增删影响。规则见 `rampRules.ts`，理由见[双幅快速路与匝道](../../.agents/notes/implemented/architecture/2026-10-30-双幅快速路与匝道.md)、[变宽相接](../../.agents/notes/implemented/architecture/2026-10-30-变宽相接.md)。
 - **路口数据**：`laneLinks`、`control` 存在节点上，只对平面路口有效；"是不是路口"用 `isIntersection`（`src/core/geometry/types.ts`）。`control` 没有值时按道路等级自动决定；信号相位的合法性在 `controlRules.ts`、`src/core/geometry/signalPlanCheck.ts`。
 - **接缝**：只连两段路的节点。拆路、续画、变宽点渐变段跨接缝时合成一段（`seamMerge.ts`、`seamCleanup.ts`、`seamFixes.ts`），路段 id 会变，由 `splits`、`merges` 记录去向。见[接缝合并与断头修剪](../../.agents/notes/implemented/architecture/2026-10-29-接缝合并与断头修剪.md)。
-- **不变量**（`validateNetwork` 检查）：节点与路段引用双向一致；没有孤立节点；路段不首尾同点、长度不小于 `MIN_SEGMENT_LENGTH`；节点离地不低于 `MIN_HEIGHT_ABOVE_GROUND`（−20 m）；相交的路段共享节点，否则高差不小于 `MIN_CLEARANCE`；横断面已注册；车道连接、控制、附加车道和偏移合法；交通属性在范围内。快速路不与其他道路平面相交只在规划时检查（`planBase.ts` 的 `expresswayAtGradeProblem`），存档里的旧数据照常读取。
-- **隧道**（`tunnelRules.ts`，[下穿隧道](../../.agents/notes/proposed/feature/2026-11-29-下穿隧道.md)）：离地低于 −0.5 m 的节点在隧道里，不能有三条臂以上的平面路口（分合流、匝道出入口可以）；路段人行横道、掉头开口不能放。规划警告：隧道纵坡按 CJJ 221 表 5.2.2（所在隧道暗埋段不足 100 m 时仍按 CJJ 37）、接地点离路口不足 3 s 设计速度行程；带人行道或非机动车道的隧道暗埋段超过 500 m 警告、超过 1000 m 拒绝。地面路面压到敞开段上由同层重叠检查拒绝（挡墙厚不超过 `BAND_MARGIN`）。模拟的爬坡限速不区分隧道。
+- **不变量**（`validateNetwork` 检查）：节点与路段引用双向一致；没有孤立节点；路段不首尾同点、长度不小于 `MIN_SEGMENT_LENGTH`；节点离地不低于 −20 m；相交的路段共享节点，否则高差不小于 `MIN_CLEARANCE`；横断面已注册；车道连接、控制、附加车道和偏移合法；交通属性在范围内。快速路不与其他道路平面相交只在规划时检查（`planBase.ts` 的 `expresswayAtGradeProblem`），存档里的旧数据照常读取。
+- **隧道**（`tunnelRules.ts`）：隧道里不能有平面路口、路段人行横道和掉头开口，并查纵坡、接地点、人行道长度。
 - **规划与应用的关系**：规划用 `PlanBase`（路网加若干未应用变更集，`extendBase` 叠加），平行修路后一条在"路网 + 前一条"上规划。
 - **线形与规范的对照**：半径、平曲线长度、纵坡不合规范只进 `warnings` 不拦（见[线形数据与规范对照](../../.agents/notes/implemented/feature/2026-11-04-线形数据与规范对照.md)）。阈值只在 `alignment.ts`，规划与标签共用；城市道路用 CJJ 37，匝道由 `rampCode.ts` 选 CJJ 152、JTG/T D21。平曲线长度按首尾相接的一串弯道路段累计（`urbanRunWarnings`；平行路由 `planParallelRoads` 整条给）。`RampPlanResult.shape` 是匝道的线形数据和实际出入口车道数。
 
@@ -50,7 +50,6 @@
 - 存档版本 `NETWORK_JSON_VERSION` 只有一个，`fromJSON` 拒绝其他版本；旧横断面 id 在读档时按 `OLD_CROSS_SECTION_IDS` 换名，`LEGACY_CROSS_SECTION_IDS` 里的预设只为读旧存档保留。
 - 附加车道每段路最多 2 条（双车道变速车道），同宽，只能向右加宽，用途固定为 car。`RampRequest.junctionLanes` 为 `'double'` 且匝道有 2 条机动车道时主线加 2 条，缺省 `'single'`；长度表见 `rampConstants.ts`。
 - 横断面不能删除、不能修改，只能新注册。
-- 节点离地高度不低于 `MIN_HEIGHT_ABOVE_GROUND`（−20 m）；隧道里的规则见"语义"。
 - 地面是 `Ground` 接口，现在只有平地 `FLAT_GROUND`，存档不含地面。
 - 地块、小区、公交线路还不是路网的一部分。
 
