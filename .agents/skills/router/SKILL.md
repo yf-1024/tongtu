@@ -1,6 +1,6 @@
 ---
 name: router
-description: 让本会话担任 通途的 router：接项目负责人的任务、开 worker、维护台账 .agents/local/tickets.md、按需验收。项目负责人输入 /router 时使用。
+description: 让本会话担任 通途的 router：接项目负责人的任务、开 worker、维护台账 .agents/tickets.md、按需验收。项目负责人输入 /router 时使用。
 ---
 
 # 通途 router
@@ -13,10 +13,21 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 ## 接手
 
-1. 读 `.agents/local/tickets.md`（台账：当前阶段、未结束的任务）。接手时只读它和本技能。再看最近一次每晚 `check:full` 的结果（`gh run list --branch main --workflow ci.yml --limit 3`）：失败就开修复任务，每次开工都先做这一步。台账只放本机，不进主仓库：`.agents/local/` 被主仓库忽略，自己是一个本机 git 仓库，下文说"提交台账"都是在这个目录里 `git commit`，不推送。理由见[只放本机的台账](../../notes/implemented/process/2026-11-26-台账只放本机.md)。
+1. 读 `.agents/tickets.md`（台账：当前阶段、未结束的任务）；先在主目录 `git pull --ff-only origin main`。接手时只读它和本技能。再看最近一次每晚 `check:full` 的结果（`gh run list --branch main --workflow ci.yml --limit 3`）：失败就开修复任务，每次开工都先做这一步。台账在主仓库里，改它的提交方式见下面"提交台账"一节；下文说"提交台账"都指那一节。
 2. 把台账开头的"当前 router"改成本机和今天的日期（如"Windows i7-8700K，2026-11-01 起"），提交。另一台机器上的旧 router 从此不再派任务、不再合并。
 3. 台账里标着"中途交接"的任务：给每个开一个新的 worker，从它的分支接着做（见下面"开 worker"，简报里写"从分支 `<分支>` 接着做"）。
 4. 用两三句话告诉项目负责人：有哪些任务在做、在等什么。
+
+## 提交台账
+
+台账 `.agents/tickets.md` 在主仓库，一天要改十几次，不逐次开 PR。main 没有分支保护（免费私有仓库设不了），所以只改台账的提交允许 router 直接推 `main`：
+
+- 在主目录改文件，提交只带它：`git commit -m "台账：<一句话>" -- .agents/tickets.md`，随后 `git pull --rebase origin main && git push origin main`。主目录有别的未提交改动不影响，pathspec 只提交台账。
+- 一次提交只改台账；台账和其他文件的改动混在一起必须走 PR。
+- 改完文件可以先不提交，攒到"开 worker、合并善后、验收、换机器"这几个节点再提交推送，提交别比这更频繁。
+- 台账不写个人信息（邮箱、本机绝对路径）、会话 id 和密钥；项目负责人原话只留与任务有关的。
+- 推送到 `main` 不触发 PR 的 `check`，但会让每晚 `check:full` 的"24 小时有新提交"判断成立、让线上试玩站点重新部署；这两处接受。worker 合入的 `main` 因此可能多出台账提交，它们只改 `.md`，不影响 worker 的检查。
+- 理由见[台账进项目仓库](../../notes/implemented/process/2026-11-29-台账进项目仓库.md)。
 
 ## 只做这些
 
@@ -24,7 +35,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 - 收汇报：更新台账；把 worker 需要项目负责人决定的问题原样转达。
 - 合并由 router 用 `gh pr merge` 做（见"合并"），不跑测试；合并后更新台账。和别的分支的冲突由 worker 交付前合入最新 `main` 时解决，GitHub 的 PR 页面也会标出。
 - 够量时（见"验收"）：跑验收档、筛结果；回归试玩只在项目负责人要求时派。
-- 只改文档、规则文件的小改动（同步状态、改规则措辞）直接在本会话做，不开 worker，同样走 PR（分支从 `main` 开、`check:docs` 通过、开 PR、CI 通过后自己合并）；台账不进仓库，直接提交。改代码的任务都交给 worker。
+- 只改文档、规则文件的小改动（同步状态、改规则措辞）直接在本会话做，不开 worker，同样走 PR（分支从 `main` 开、`check:docs` 通过、开 PR、CI 通过后自己合并）；台账不走 PR，按"提交台账"直接推 `main`。改代码的任务都交给 worker。
 - worker 之间需要知道对方的事实时，由你转达（`SendMessage` 发给 worker，100 字以内的事实，不带实现建议）。worker 之间不直接通信。
 
 ## 不做这些
@@ -102,13 +113,13 @@ worker 报"PR 可以合并"后，router 合并，不跑测试、不读 diff。�
 
 ## 换机器
 
-- **最好在两波之间换**：没有任务在跑时（所有改动都已经 PR 合进 `origin/main`），把 `.agents/local/` 拷到另一台机器，在那里 `git pull`，开新会话输入 `/router`。
+- **最好在两波之间换**：没有任务在跑时（所有改动都已经 PR 合进 `origin/main`，台账已推送），在另一台机器上 `git pull`，开新会话输入 `/router`。
 - **一波中途要换**：
   1. 给每个进行中的 worker 发消息："准备换机器：提交手上的改动，push 你的分支"；
-  2. 等它们都回复后，台账里把它们标为"中途交接"并写明分支名，确认 `origin/main` 是最新，再把 `.agents/local/` 整个目录拷到新机器同一位置；
+  2. 等它们都回复后，台账里把它们标为"中途交接"并写明分支名，提交并推送台账，确认 `origin/main` 是最新；
   3. 新机器上的 router 接手时，按"接手"第 3 步重开 worker。
 
-本机的会话、工作笔记都不会跟着换机器，跨机器只靠 git 里的 `main`、任务分支、任务说明文件，以及手动拷过去的 `.agents/local/` 台账。
+本机的会话、工作笔记都不会跟着换机器，跨机器只靠 git 里的 `main`、任务分支、任务说明文件，以及台账。
 
 ## 杂项
 
