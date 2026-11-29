@@ -61,9 +61,18 @@ export interface SimConfig {
   /** 定期重新寻路的间隔（秒）；每次在 ±rerouteJitter 的比例内随机。 */
   readonly rerouteInterval: number;
   readonly rerouteJitter: number;
-  /** 车速低于 waitSpeed 持续 waitReroute 秒时重新寻路。 */
+  /**
+   * 车速低于 waitSpeed 持续 waitReroute 秒时重新寻路；之后每次所需的静止时间翻倍（waitReroute × 2^n，n 是车动起来之后已触发的次数），
+   * 车速回到 waitSpeed 以上时复原。排在队里的车多次算出同一条路，不必反复重算。
+   */
   readonly waitSpeed: number;
   readonly waitReroute: number;
+  /**
+   * 换路阈值：途中重新寻路时，新路线比原路线剩下部分的代价至少省 max(rerouteMinGainRatio × 原代价, rerouteMinGain 秒) 才换，
+   * 否则沿原路线走，免得为几秒钟在两条路之间来回换。原路线走不通（作废、换终点、实线区里接不上）时总是换。
+   */
+  readonly rerouteMinGain: number;
+  readonly rerouteMinGainRatio: number;
   /**
    * 寻路启发值用的按终点下界表（routing/goalBounds.ts）沿用多少秒，过期后用到时按当时的通行时间重算。
    * 越短越接近只用当时通行时间的最短路线，算表的开销越大。
@@ -278,10 +287,12 @@ export const DEFAULT_CONFIG: SimConfig = {
   turnPenaltyRight: 2,
   turnPenaltyUturn: 10,
   turnPenaltyShortLane: 10,
-  rerouteInterval: 90,
+  rerouteInterval: 300,
   rerouteJitter: 0.2,
   waitSpeed: 0.5,
-  waitReroute: 30,
+  waitReroute: 120,
+  rerouteMinGain: 20,
+  rerouteMinGainRatio: 0.1,
   routeBoundRefresh: 10,
   routeBudget: 50,
   gatewayQueueLimit: 500,
