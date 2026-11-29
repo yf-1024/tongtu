@@ -80,7 +80,7 @@
 
 ## 模拟配置默认值
 
-出处：`src/sim/engine/config.ts` 的 `DEFAULT_CONFIG`（字段含义见 `SimConfig`）。固定步长 `STEP_SECONDS` = 0.1 s。共 93 项。
+出处：`src/sim/engine/config.ts` 的 `DEFAULT_CONFIG`（字段含义见 `SimConfig`）。固定步长 `STEP_SECONDS` = 0.1 s。共 95 项。
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
@@ -106,7 +106,7 @@
 | `turnPenaltyRight` | `2` | 寻路：转向惩罚（秒） |
 | `turnPenaltyUturn` | `10` | 掉头的惩罚最大：只有终点在身后、或走错车道后，掉头才比绕行便宜 |
 | `turnPenaltyShortLane` | `10` | 寻路：短进口道惩罚（秒，每条来不及换完的车道 |
-| `rerouteInterval` | `300` | 定期重新寻路的间隔（秒） |
+| `rerouteInterval` | `180` | 定期重新寻路的间隔（秒） |
 | `rerouteJitter` | `0.2` | 定期重新寻路的间隔（秒） |
 | `waitSpeed` | `0.5` | 车速低于 waitSpeed 持续 waitReroute 秒时重新寻路 |
 | `waitReroute` | `120` | 车速低于 waitSpeed 持续 waitReroute 秒时重新寻路 |

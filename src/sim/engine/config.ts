@@ -291,7 +291,7 @@ export const DEFAULT_CONFIG: SimConfig = {
   turnPenaltyRight: 2,
   turnPenaltyUturn: 10,
   turnPenaltyShortLane: 10,
-  rerouteInterval: 300,
+  rerouteInterval: 180,
   rerouteJitter: 0.2,
   waitSpeed: 0.5,
   waitReroute: 120,
