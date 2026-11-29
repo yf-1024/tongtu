@@ -30,6 +30,9 @@ export const COLORS = {
   pier: rgb(0xbdb8ad),
   white: rgb(0xf4f4ef),
   yellow: rgb(0xe9b52f),
+  tunnelWall: rgb(0xb9b4a8),
+  tunnelCeiling: rgb(0x77736b),
+  tunnelOutline: rgb(0xeee8d0),
 } as const;
 
 /** 标线高出路面的距离（另有 polygonOffset）。 */

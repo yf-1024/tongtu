@@ -55,7 +55,8 @@ export interface SegmentTunnel {
   readonly pieces: readonly TunnelPiece[];
 }
 
-interface ProfilePoint {
+/** 剖面上的一点：弧长、中心线离地高度、路面左右最外缘。 */
+export interface ProfileRow {
   readonly s: number;
   readonly h: number;
   readonly left: Vec3;
@@ -65,8 +66,37 @@ interface ProfilePoint {
 const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
 
 /**
+ * 采样点加上相邻采样点之间中心线离地高度穿过 thresholds 各值的插值点（按线性插值：采样间距 ≤ 2 m，误差可以忽略）。
+ * hs 是各采样点中心线的离地高度。渲染按自己的分界（挖开地面从哪里开始）也用它。
+ */
+export function profileRows(
+  stations: readonly number[],
+  hs: readonly number[],
+  left: readonly Vec3[],
+  right: readonly Vec3[],
+  thresholds: readonly number[],
+): ProfileRow[] {
+  const n = stations.length;
+  const rows: ProfileRow[] = [];
+  for (let i = 0; i < n; i++) {
+    rows.push({ s: stations[i]!, h: hs[i]!, left: left[i]!, right: right[i]! });
+    if (i + 1 === n) break;
+    const h0 = hs[i]!;
+    const h1 = hs[i + 1]!;
+    const ts: number[] = [];
+    for (const th of thresholds) {
+      if ((h0 - th) * (h1 - th) < 0) ts.push((th - h0) / (h1 - h0));
+    }
+    ts.sort((a, b) => a - b);
+    for (const t of ts) {
+      rows.push({ s: stations[i]! + (stations[i + 1]! - stations[i]!) * t, h: h0 + (h1 - h0) * t, left: lerp3(left[i]!, left[i + 1]!, t), right: lerp3(right[i]!, right[i + 1]!, t) });
+    }
+  }
+  return rows;
+}
+
+/**
  * 路段的隧道部分。center、left、right 与 stations 一一对应（中心线、路面左右最外缘）；没有隧道部分时为 null。
- * 中心线离地高度在相邻采样点之间按线性插值找分界：采样间距 ≤ 2 m，误差可以忽略。
  */
 export function segmentTunnel(
   stations: readonly number[],
@@ -75,25 +105,9 @@ export function segmentTunnel(
   right: readonly Vec3[],
   ground: Ground,
 ): SegmentTunnel | null {
-  const n = stations.length;
   const hs = center.map((p) => p.z - ground.heightAt(p.x, p.y));
   if (!hs.some(inTunnel)) return null;
-  // 采样点加上相邻采样点之间穿过分界的插值点
-  const pts: ProfilePoint[] = [];
-  for (let i = 0; i < n; i++) {
-    pts.push({ s: stations[i]!, h: hs[i]!, left: left[i]!, right: right[i]! });
-    if (i + 1 === n) break;
-    const h0 = hs[i]!;
-    const h1 = hs[i + 1]!;
-    const ts: number[] = [];
-    for (const th of [-GROUND_BAND, -COVER_MIN_DEPTH]) {
-      if ((h0 - th) * (h1 - th) < 0) ts.push((th - h0) / (h1 - h0));
-    }
-    ts.sort((a, b) => a - b);
-    for (const t of ts) {
-      pts.push({ s: stations[i]! + (stations[i + 1]! - stations[i]!) * t, h: h0 + (h1 - h0) * t, left: lerp3(left[i]!, left[i + 1]!, t), right: lerp3(right[i]!, right[i + 1]!, t) });
-    }
-  }
+  const pts = profileRows(stations, hs, left, right, [-GROUND_BAND, -COVER_MIN_DEPTH]);
   // 每个区间的层取区间中点的离地高度，连续同层的区间合成一段
   const kinds = pts.slice(1).map((p, k) => surfaceLayer((pts[k]!.h + p.h) / 2));
   const pieces: TunnelPiece[] = [];
