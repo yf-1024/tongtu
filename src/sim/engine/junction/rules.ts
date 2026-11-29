@@ -10,7 +10,7 @@ import {
   RULE_TURN,
 } from '../../graph/types';
 import type { EngineState } from '../state';
-import { FLAG_JUNCTION_FORCED, FLAG_STOPPED } from '../vehicles';
+import { FLAG_HOLD, FLAG_JUNCTION_FORCED, FLAG_STOPPED, FLAG_ZONE } from '../vehicles';
 import { type AlternateTurns, SIDE_A, SIDE_B } from './alternate';
 import type { ArrivalTimes } from './arrival';
 import { type ConflictReach, reachSide } from './bodyWidth';
@@ -79,11 +79,11 @@ export function earliestTime(st: EngineState, slot: number, conn: number, d: num
   return travelTime(d, v, Math.max(v, vmax), st.store.accel[slot]!);
 }
 
-/** 车辆 slot 沿连接边 conn 再走 d 米的最晚时间（估计）。 */
-export function latestTime(st: EngineState, slot: number, conn: number, d: number): number {
+/** 车辆 slot 沿连接边 conn 再走 d 米的最晚时间（估计）：加速度按 a × slowAccel。 */
+export function latestTime(st: EngineState, slot: number, conn: number, d: number, slowAccel = st.config.junctionSlowAccel): number {
   const v = st.store.v[slot]!;
   const vmax = st.store.desiredSpeedOn(st.g, slot, conn);
-  return travelTime(d, Math.min(v, vmax), vmax, st.store.accel[slot]! * st.config.junctionSlowAccel);
+  return travelTime(d, Math.min(v, vmax), vmax, st.store.accel[slot]! * slowAccel);
 }
 
 /** 车辆在本步开始时停着且没有加速：被前车或停车点挡住，不会自己开动。 */
@@ -199,6 +199,9 @@ function canStopComfortably(st: EngineState, y: number, yPos: number): boolean {
  * （实施条例第五十二条第一项），见决策记录"无信号路口的让行规则"。
  * forced 的车（防死锁兜底）只避让已承诺的车。
  * 在路口里的等待点前等着的车（holds.ts 的 holdsShort）不会到达它等待点之后的冲突点，不计。
+ * 本车是在路口里等对向空档的许可左转机动车（带 FLAG_HOLD、不在待行区）时：余量一律取 permissiveHoldMargin，最晚离开时间按
+ * 正常加速度估。它停在冲突点前、起步就进冲突区，按 2 s 余量和 0.7 倍加速度要约 7.5 s 的对向间隙才走，远长于可插车间隙理论
+ * 的临界间隙 4.5 s（M5.7-P18）。
  * limit：本车只驶到连接边上弧长 limit 处的等待点（holds.ts）：之后的冲突点不看，车身停下后仍压着的冲突点按一直占着算。
  */
 export function conflictsClear(
@@ -223,6 +226,7 @@ export function conflictsClear(
   const shrunk = firstCome ? c.junctionTimeMargin : timeMargin(st, wait);
   let signShrunk = -1;
   const len = store.length[slot]!;
+  const holder = (store.flags[slot]! & (FLAG_HOLD | FLAG_ZONE)) === FLAG_HOLD && conn < g.bikeEdgeStart;
   for (let i = g.edgeConflictStart[conn]!; i < g.edgeConflictStart[conn + 1]!; i++) {
     const k = g.edgeConflicts[i]!;
     const isA = g.conflictA[k] === conn;
@@ -287,10 +291,10 @@ export function conflictsClear(
       }
       if (tIn < 0) {
         tIn = earliestTime(st, slot, conn, pc - r - pos);
-        tOut = pc + rOut + len > limit ? Infinity : latestTime(st, slot, conn, pc + rOut + len - pos);
+        tOut = pc + rOut + len > limit ? Infinity : latestTime(st, slot, conn, pc + rOut + len - pos, holder ? 1 : c.junctionSlowAccel);
       }
       // 对缓慢的车也减小余量时，更多车在间隔很小时驶入，路口里几辆已承诺的车会互相挡住冲突点、都停下
-      const margin = queued || store.v[y]! < c.junctionSlowSpeed ? c.junctionTimeMargin : base;
+      const margin = holder ? c.permissiveHoldMargin : queued || store.v[y]! < c.junctionSlowSpeed ? c.junctionTimeMargin : base;
       const xIn = tIn - margin;
       const xOut = tOut + margin;
       const yIn = yPos >= po - oIn ? 0 : earliestTime(st, y, other, po - oIn - yPos);

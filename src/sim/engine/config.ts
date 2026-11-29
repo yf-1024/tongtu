@@ -112,6 +112,10 @@ export interface SimConfig {
   readonly junctionSlowAccel: number;
   /** 路口里的避让：在冲突点前多远（米）停下；车头进入这段距离即视为占着冲突点。 */
   readonly junctionGuardBuffer: number;
+  /** 许可左转：每条左转连接最多几辆车驶入路口、在等待点前等对向空档（holds.ts）。 */
+  readonly permissiveHoldMax: number;
+  /** 许可左转：路口里在等待点前等着的车，放行条件里的时间余量（秒），代替 junctionTimeMargin。 */
+  readonly permissiveHoldMargin: number;
   /** 防死锁兜底：路口里没有车在移动、因冲突累计等待超过此时间（秒）的车先走（排队、等出口腾位的时间不算）。 */
   readonly deadlockWait: number;
   /** 等出口太久的车离开（gridlock.ts）：停在停止线前等出口、junctionWait（不含等灯、等行人）超过此时间（秒）的车移除。 */
@@ -298,6 +302,8 @@ export const DEFAULT_CONFIG: SimConfig = {
   junctionCommitDecel: 3,
   junctionSlowAccel: 0.7,
   junctionGuardBuffer: 1.5,
+  permissiveHoldMax: 2,
+  permissiveHoldMargin: 1,
   deadlockWait: 20,
   gridlockWait: 120,
   gridlockCheckInterval: 5,

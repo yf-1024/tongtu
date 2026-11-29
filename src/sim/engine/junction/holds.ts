@@ -13,7 +13,7 @@ import { BIKE_ZONE_GAP, STAGGER_PITCH, STAGGER_RATE, STAGGER_CLEAR, STAGGER_RELE
 
 // 驶过停止线、停在连接边上的等待点前（docs/modules/junction-signals.md"路口里等待"；两相位路口左转饿死的修正）。等待点：
 // - 许可左转（与冲突的对向直行同一相位亮绿灯的左转）：绿灯时等不到空档的车驶入路口，停在与对向直行第一个冲突点
-//   （按车身宽度加宽后）之前等空档，每条左转连接最多 1 辆；黄灯、全红时对向直行停下，路口里等着的车不再等待，按已承诺的车通过（清尾）。
+//   （按车身宽度加宽后）之前等空档，每条左转连接最多 permissiveHoldMax 辆（第二辆停在第一辆后面）；黄灯、全红时对向直行停下，路口里等着的车不再等待，按已承诺的车通过（清尾）。
 //   车长放不下、停好后车尾压在本进口横道上的车，只在这条横道行人绿灯时不驶入，在停止线前等（tailClear）。
 // - 待转区（左转连接边有 waitStop）：同一进口道直行绿灯、左转红灯时，左转车驶入待转区停在 waitStop 前，左转绿灯亮起后再走。
 // - 二次过街的自行车左转（edgeFirstMovement）：本进口直行绿灯、自己（横向直行）红灯时驶入对角的待行区，横向直行绿灯时驶出；
@@ -82,7 +82,7 @@ export class Holds {
   /** 车道图里有没有错开停放的待行区。 */
   readonly anyStagger: boolean;
 
-  /** 每条连接边：本步还在等待的许可左转车（有一辆就是 1）。 */
+  /** 每条连接边：本步还在等待的许可左转车辆数。 */
   readonly permHeld: Uint8Array;
   /** 每条连接边：本步还在等待的车里车尾最靠后的位置（沿连接边，车尾在停止线前为负）；没有为 Infinity。 */
   readonly heldTail: Float64Array;
@@ -248,7 +248,7 @@ export class Holds {
     this.touch(conn);
     const tail = pos - store.length[v]!;
     if ((store.flags[v]! & FLAG_ZONE) === 0) {
-      this.permHeld[conn] = 1;
+      this.permHeld[conn]!++;
       if (tail < this.permTail[conn]!) this.permTail[conn] = tail;
     }
     if (tail < this.heldTail[conn]!) this.heldTail[conn] = tail;
@@ -275,13 +275,13 @@ export class Holds {
   }
 
   /**
-   * 驶向连接边 conn 的车要不要在停止线前等前面在路口里等待的车：conn 上有许可左转的车在等（每条左转连接最多 1 辆），
+   * 驶向连接边 conn 的车要不要在停止线前等前面在路口里等待的车：conn 上在等的许可左转车已有 permissiveHoldMax 辆，
    * 或者同一进口车道接出的另一条连接边上有等待的车、车尾还没到两条路径分开的位置（diverge.ts）。
    * 共用一块待转区的另一条连接边上在待转区里等的车不算：本车也去待转区时排在它后面（跟车见 guard.ts 的 followDiverging），
    * 不去时由 isEntryHeld 拦在停止线前。
    */
   laneBlocked(conn: number): boolean {
-    if (this.permHeld[conn] === 1) return true;
+    if (this.permHeld[conn]! >= this.st.config.permissiveHoldMax) return true;
     const d = this.diverge;
     const slot = this.zoneSlot[conn]!;
     for (let i = d.start[conn]!; i < d.start[conn + 1]!; i++) {
@@ -374,14 +374,16 @@ export class Holds {
   }
 
   /**
-   * 车辆 v 停在许可左转连接 conn 的等待点 limit 前时，车尾压着的本进口横道会不会挡人：车尾让出横道，或者横道现在是行人红灯
+   * 车辆 v 停在许可左转连接 conn 的等待点 limit 前（已有车在等时停在它后面）时，车尾压着的本进口横道会不会挡人：车尾让出横道，或者横道现在是行人红灯
    * 就不挡。本进口横道的行人与横向车流同一相位，本车绿灯时是红灯；等待的车在自己的灯结束时清尾，不会停到行人绿灯。
    * 只在横道行人绿灯时（与本车左转同时放行的方案）放不下的车才不驶入、在停止线前等。
    */
   private tailClear(v: number, conn: number, limit: number): boolean {
     const g = this.st.g;
     const i = entryCrossing(g, conn);
-    if (i < 0 || limit - this.st.store.length[v]! >= g.crossingSOut[i]!) return true;
+    // 已有车在等时本车停在它后面
+    const stop = Math.min(limit, this.permTail[conn]! - minGapOf(this.st, v));
+    if (i < 0 || stop - this.st.store.length[v]! >= g.crossingSOut[i]!) return true;
     return !this.st.signals.walkGreenNow(g.crossingWalk[i]!);
   }
 
