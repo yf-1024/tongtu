@@ -25,7 +25,7 @@ export class JunctionStats {
   /** 兜底按路口类型的拆分，两项之和等于 deadlockBreaks：被放行的车所在连接边在启用的信号路口里 / 在无信号路口里。与上面三类是两个独立的分法。 */
   deadlockBreaksAtSignal = 0;
   deadlockBreaksNoSignal = 0;
-  /** 出口排满的环形互等里被移出路网的车辆数（gridlock.ts）。 */
+  /** 在停止线前等出口太久、被兜底移出路网的车辆数，含自行车（gridlock.ts；自行车另计 BikeTripStats.gridlockRemoved）。 */
   gridlockRemovals = 0;
   /** 不变量：红灯时驶入连接边、且不是黄灯前已来不及停下（承诺时不是红灯）的次数，应为 0。 */
   redLightEntries = 0;

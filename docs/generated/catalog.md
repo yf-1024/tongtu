@@ -128,8 +128,8 @@
 | `junctionSlowAccel` | `0.7` | 路口：估计最晚离开冲突点的时间时，加速度按 a × 此系数计算 |
 | `junctionGuardBuffer` | `1.5` | 路口里的避让：在冲突点前多远（米）停下 |
 | `deadlockWait` | `20` | 防死锁兜底：路口里没有车在移动、因冲突累计等待超过此时间（秒）的车先走（排队、等出口腾位的时间不算） |
-| `gridlockWait` | `60` | 出口排满的环形互等（gridlock.ts）：队首在停止线前等出口超过此时间（秒）才检查是否在环上 |
-| `gridlockCheckInterval` | `5` | 出口排满的环形互等：每隔多少秒检查一次（模拟秒） |
+| `gridlockWait` | `120` | 等出口太久的车离开（gridlock.ts）：停在停止线前等出口、junctionWait（不含等灯、等行人）超过此时间（秒）的车移除 |
+| `gridlockCheckInterval` | `5` | 等出口太久的车离开：每隔多少秒检查一次（模拟秒） |
 | `junctionSlowSpeed` | `4.166666666666667` | 依次交替通行：连接边上有车速低于此值（m/s）的车，视为这个方向在排队或缓慢通过 |
 | `junctionTurnWait` | `5` | 依次交替通行（合流冲突）：不按道路等级分主次的合流里，一侧的车等待超过此时间（秒）时两侧交替放行 |
 | `junctionMarginShrinkStart` | `10` | 主干路优先时，等待超过 junctionMarginShrinkStart 秒后，时间余量从 junctionTimeMargin 线性减小， 到 junctionMarginShrinkEnd 秒时减到 junctionMarginMin（秒） |

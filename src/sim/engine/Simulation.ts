@@ -59,7 +59,7 @@ export interface SimStats {
   readonly deadlockBreaksPedestrians: number;
   readonly deadlockBreaksBikes: number;
   readonly deadlockBreaksVehicles: number;
-  /** 出口排满的环形互等里被移出路网的车辆数。 */
+  /** 在停止线前等出口太久、被兜底移出路网的车辆数，含自行车（gridlock.ts）。 */
   readonly gridlockRemovals: number;
   /** 不变量（应为 0）：红灯时驶入路口的次数，不含黄灯前已来不及停下的车（docs/modules/junction-signals.md）。 */
   readonly redLightEntries: number;

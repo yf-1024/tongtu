@@ -114,9 +114,9 @@ export interface SimConfig {
   readonly junctionGuardBuffer: number;
   /** 防死锁兜底：路口里没有车在移动、因冲突累计等待超过此时间（秒）的车先走（排队、等出口腾位的时间不算）。 */
   readonly deadlockWait: number;
-  /** 出口排满的环形互等（gridlock.ts）：队首在停止线前等出口超过此时间（秒）才检查是否在环上。 */
+  /** 等出口太久的车离开（gridlock.ts）：停在停止线前等出口、junctionWait（不含等灯、等行人）超过此时间（秒）的车移除。 */
   readonly gridlockWait: number;
-  /** 出口排满的环形互等：每隔多少秒检查一次（模拟秒）。 */
+  /** 等出口太久的车离开：每隔多少秒检查一次（模拟秒）。 */
   readonly gridlockCheckInterval: number;
   /** 依次交替通行：连接边上有车速低于此值（m/s）的车，视为这个方向在排队或缓慢通过。 */
   readonly junctionSlowSpeed: number;
@@ -299,7 +299,7 @@ export const DEFAULT_CONFIG: SimConfig = {
   junctionSlowAccel: 0.7,
   junctionGuardBuffer: 1.5,
   deadlockWait: 20,
-  gridlockWait: 60,
+  gridlockWait: 120,
   gridlockCheckInterval: 5,
   junctionSlowSpeed: 15 / 3.6,
   junctionTurnWait: 5,

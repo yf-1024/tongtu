@@ -405,6 +405,7 @@ function bikeRow(sim: Simulation): Row {
     bikeNoDestination: b.noDestination,
     bikeEditRemoved: b.editRemoved,
     bikeLost: b.lost,
+    bikeGridlockRemoved: b.gridlockRemoved,
     bikeTripTime: Math.round(b.averageTripTime ?? 0),
     bikeMixedShare: b.mixedShare === null ? 0 : Math.round(b.mixedShare * 100) / 100,
   };
