@@ -1,8 +1,5 @@
 {
   "env": {
     "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "25"
-  },
-  "enabledPlugins": {
-    "slack@claude-plugins-official": false
   }
 }
