@@ -2,6 +2,7 @@ import { VEHICLE_CAR, VEHICLE_SPECS } from '../../../core/vehicleTypes';
 import { pointAt } from '../../graph/query';
 import { CONFLICT_CROSSING, type LaneGraph } from '../../graph/types';
 import type { SimConfig } from '../config';
+import { PathMemo } from './pathMemo';
 
 // 按车身宽度加宽交叉冲突点的占用范围（docs/modules/junction-yield.md"车身宽度"）。
 // 两条路径以夹角 θ 相交，两车车宽都是 w。本车车头离冲突点 d 时，车头两角离对方路径中心线的距离是
@@ -174,7 +175,8 @@ function scannedAfter(g: LaneGraph, e: number, pe: number, others: readonly Rect
  * 每个冲突在两条路径上的加宽量。冲突点后（离开）都取公式和按车身矩形检查的较大值；冲突点前（进入）只在 atSignal[k] 为 1
  * （启用的信号路口里）时这样取，其余取公式值。按车身矩形检查的结果不超过 sin θ 取下限时的值（不小于公式值）。
  */
-export function conflictReach(g: LaneGraph, c: SimConfig, atSignal: Uint8Array): ConflictReach {
+export function conflictReach(g: LaneGraph, c: SimConfig, atSignal: Uint8Array, memo = new PathMemo()): ConflictReach {
+  memo.begin(g);
   const before = new Float64Array(2 * g.conflictCount);
   const after = new Float64Array(2 * g.conflictCount);
   const w = c.junctionBodyWidth;
@@ -185,25 +187,32 @@ export function conflictReach(g: LaneGraph, c: SimConfig, atSignal: Uint8Array):
     const b = g.conflictB[k]!;
     const sa = g.conflictSA[k]!;
     const sb = g.conflictSB[k]!;
-    const [ax, ay] = directionAt(g, a, sa);
-    const [bx, by] = directionAt(g, b, sb);
-    // 两个单位向量的叉积可能因舍入略大于 1，不截到 1 时 sqrt(1 − sin²) 是 NaN
-    const sin = Math.min(1, Math.max(Math.abs(ax * by - ay * bx), c.junctionMinSin));
-    const r = ((w / 2) * (1 + Math.sqrt(1 - sin * sin))) / sin;
-    const limit = Math.max(r, cap);
-    before.fill(r, 2 * k, 2 * k + 2);
-    after.fill(r, 2 * k, 2 * k + 2);
-    // 两条路径都是直线时公式是准确的
-    if (straight(g, a) && straight(g, b)) continue;
-    const nearA = bodiesNear(g, a, sa);
-    const nearB = bodiesNear(g, b, sb);
+    const signal = atSignal[k] === 1;
+    // 结果只取决于两条路径、两个冲突点、是否在信号路口里（config 在一次模拟里不变），换图时路径没变的直接沿用
+    const [beforeA, beforeB, afterA, afterB] = memo.get('reach', a, b, [sa, sb, signal ? 1 : 0], () => {
+      const [ax, ay] = directionAt(g, a, sa);
+      const [bx, by] = directionAt(g, b, sb);
+      // 两个单位向量的叉积可能因舍入略大于 1，不截到 1 时 sqrt(1 − sin²) 是 NaN
+      const sin = Math.min(1, Math.max(Math.abs(ax * by - ay * bx), c.junctionMinSin));
+      const r = ((w / 2) * (1 + Math.sqrt(1 - sin * sin))) / sin;
+      // 两条路径都是直线时公式是准确的
+      if (straight(g, a) && straight(g, b)) return [r, r, r, r];
+      const limit = Math.max(r, cap);
+      const nearA = bodiesNear(g, a, sa);
+      const nearB = bodiesNear(g, b, sb);
+      return [
+        signal ? Math.min(scannedBefore(g, a, sa, nearB, r, w), limit) : r,
+        signal ? Math.min(scannedBefore(g, b, sb, nearA, r, w), limit) : r,
+        Math.min(scannedAfter(g, a, sa, nearB, r, w), limit),
+        Math.min(scannedAfter(g, b, sb, nearA, r, w), limit),
+      ];
+    });
     const ia = reachSide(k, true);
     const ib = reachSide(k, false);
-    after[ia] = Math.min(scannedAfter(g, a, sa, nearB, r, w), limit);
-    after[ib] = Math.min(scannedAfter(g, b, sb, nearA, r, w), limit);
-    if (atSignal[k] !== 1) continue;
-    before[ia] = Math.min(scannedBefore(g, a, sa, nearB, r, w), limit);
-    before[ib] = Math.min(scannedBefore(g, b, sb, nearA, r, w), limit);
+    before[ia] = beforeA!;
+    before[ib] = beforeB!;
+    after[ia] = afterA!;
+    after[ib] = afterB!;
   }
   return { before, after };
 }

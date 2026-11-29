@@ -92,8 +92,8 @@ export class JunctionControl extends JunctionStats {
     this.atSignal = control.atSignal;
     this.turns = new AlternateTurns(g, control.fixed);
     this.arrival = new ArrivalTimes(st);
-    this.reach = conflictReach(g, st.config, control.atSignal);
-    this.diverge = divergeTable(g, DIVERGE_NEAR);
+    this.reach = conflictReach(g, st.config, control.atSignal, st.pathMemo);
+    this.diverge = divergeTable(g, DIVERGE_NEAR, st.pathMemo);
     this.outClaims = new EdgeCounter(g.edgeCount);
     this.hasMerge = mergeFlags(g);
     this.junctionOf = new Int32Array(g.edgeCount).fill(-1);

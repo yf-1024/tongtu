@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { UndoStack } from '../../../core/commands/UndoStack';
+import { planSetTurnBan } from '../../../core/network/laneOperations';
+import { planMoveNode } from '../../../core/network/moveNode';
 import { VEHICLE_CAR, VEHICLE_SPECS } from '../../../core/vehicleTypes';
 import type { ScenarioName } from '../../../core/testing/scenarios';
-import { compileScenario } from '../../graph/testing';
+import { armSegment, compileNetwork, compileScenario } from '../../graph/testing';
 import { CONFLICT_CROSSING, type LaneGraph, TURN_LEFT, TURN_STRAIGHT } from '../../graph/types';
 import { DEFAULT_CONFIG } from '../config';
 import { Simulation } from '../Simulation';
@@ -149,6 +152,32 @@ describe('分流', () => {
         expect(d.apartOther[i]).toBeLessThanOrEqual(g.edgeLength[o]!);
       }
     }
+  });
+});
+
+describe('换图时沿用', () => {
+  // 编辑车道时换图曾每次重算全城的加宽量和分流位置（大城市约 3 s，模拟卡住），改为沿用路径没变的结果（pathMemo.ts）。
+  // 守的是沿用的结果与按新图重新计算的逐位相同：改连接（禁左）只换一个路口的连接边，挪节点让两个路口的路径都变。
+  it('禁左、挪动路口节点后，加宽量和分流位置与重新计算的相同', () => {
+    const c = compileScenario('corridor');
+    const sim = new Simulation(c.g, {}, 1);
+    const undo = new UndoStack(c.net);
+    const node = c.net.nodeIds().find((id) => c.net.getNode(id)!.segments.length === 4)!;
+    const apply = (label: string, r: ReturnType<typeof planSetTurnBan> | ReturnType<typeof planMoveNode>) => {
+      if (!r.ok) throw new Error(r.errors.join('；'));
+      undo.execute(label, r.changeset);
+      sim.setGraph(compileNetwork(c.net).g);
+      const { g, config, junctions } = sim.engine;
+      const reach = conflictReach(g, config, junctions.atSignal);
+      const diverge = divergeTable(g, DIVERGE_NEAR);
+      expect(Array.from(junctions.reach.before), label).toEqual(Array.from(reach.before));
+      expect(Array.from(junctions.reach.after), label).toEqual(Array.from(reach.after));
+      expect(Array.from(junctions.diverge.apart), label).toEqual(Array.from(diverge.apart));
+      expect(Array.from(junctions.diverge.apartOther), label).toEqual(Array.from(diverge.apartOther));
+    };
+    apply('禁左', planSetTurnBan(c.net, node, armSegment(c.net, node, -1, 0), 'left', true));
+    const p = c.net.getNode(node)!.position;
+    apply('挪节点', planMoveNode(c.net, { nodeId: node, position: { x: p.x + 4, y: p.y + 3 } }));
   });
 });
 
