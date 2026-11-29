@@ -12,7 +12,7 @@ import { withControl } from '../signals/testing';
 import { zoneBodyOverlaps } from '../junction/testing';
 import { J_WAIT_CONTROL, J_WAIT_EXIT } from '../junction/rules';
 import { nodeAt } from '../testing';
-import { FLAG_ZONE } from '../vehicles';
+import { FLAG_HOLD, FLAG_ZONE } from '../vehicles';
 import { staggerOffsetFor, staggerRelief } from './zoneStagger';
 
 // 自行车跟信号相位和二次过街（docs/modules/bikes.md"路口规则"）：两条有非机动车道的主干路十字。
@@ -114,6 +114,40 @@ describe('自行车路口规则：模拟', () => {
     expect(leftZone).toBeGreaterThan(0);
     expect(directEntries).toBe(0);
     expect(maxBeyond).toBeLessThanOrEqual(0);
+  });
+
+  it('已获准驶向待行区的车不在停止线前换列：换列清掉获准后停车点前移，车停不住而闯红灯（M5.7-P21）', () => {
+    // 只放二次左转的自行车，四个进口随机到达（每步概率 8/600，即平均每分钟 8 辆）。
+    // 修之前第 5596 步一辆获准驶向待行区的车在停止线前 0.08 m 换到右边一列，新列上判红灯等待，停不住驶入路口
+    const g = cross(true);
+    const sim = new Simulation(g, { demandPerMinute: 0, pedestrians: false, debugInvariants: true }, 1);
+    const { biking, store } = sim.engine;
+    const lefts = bikeConnections(g).filter((e) => g.edgeFirstMovement[e]! >= 0);
+    // 换列直接数：上一步带 FLAG_HOLD、在进口车道边上的车，这一步到了另一条车道边上（不是驶入连接边）。修之前这次运行里有 8 次，
+    // 闯红灯只是其中紧挨停止线的那一次
+    const heldOn = new Map<number, number>();
+    let heldChanges = 0;
+    let seed = 5 * 7919;
+    const rnd = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    for (let k = 0; k < 5700; k++) {
+      if (rnd() < 8 / 600) {
+        const e = lefts[Math.floor(rnd() * lefts.length)]!;
+        const out = g.edgeOutLane[e]!;
+        biking.addTrip(g.edgeInLane[e]!, 10, out, g.edgeLength[out]! * 0.8, 3 + rnd() * 3, 1);
+      }
+      sim.step();
+      for (const [x, e] of heldOn) if (store.alive[x] === 1 && store.edge[x] !== e && g.edgeKind[store.edge[x]!] === EDGE_LANE) heldChanges++;
+      heldOn.clear();
+      for (let x = 0; x < store.highWater; x++) {
+        if (store.alive[x] === 1 && (store.flags[x]! & FLAG_HOLD) !== 0 && g.edgeKind[store.edge[x]!] === EDGE_LANE) heldOn.set(x, store.edge[x]!);
+      }
+    }
+    expect(heldChanges).toBe(0);
+    expect(sim.stats().redLightEntries).toBe(0);
+    expect(sim.stats().invariantViolations).toBe(0);
   });
 
   it.runIf(FULL)('待行区放不下时左转自行车换到别的列的待行区，至少两列待行区同时有车停着；待行区里相邻的车左右错开、车身不相交、车头间距约 1 m', () => {
