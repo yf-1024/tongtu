@@ -1092,10 +1092,11 @@ function dedupe(xs: string[]): string[] {
 
 /**
  * 规划删除一条路段，同时删除因此变成孤立的节点。
+ * opts.seamsOut：把这次拆除留下的接缝候选节点（含匝道善后产生的）加进去，供调用方自己统一合并。
  * 端点因此只剩两段路、两段能无损合成时，在同一个变更集里合成一段，不留接缝（mergeSeams；opts.mergeSeams 为 false 时不合，匝道重画在拆除后马上重新规划，合了再切分的记录无法表示）。
  * 不做其他路口布局检查：删路不会让任何节点变成路口，相邻路口的退让上限只会变大或不变。
  */
-export function planRemoveSegment(network: RoadNetwork | PlanBase, segmentId: SegmentId, opts: { readonly mergeSeams?: boolean } = {}): RemovePlanResult {
+export function planRemoveSegment(network: RoadNetwork | PlanBase, segmentId: SegmentId, opts: { readonly mergeSeams?: boolean; readonly seamsOut?: Set<NodeId> } = {}): RemovePlanResult {
   const net = toPlanBase(network);
   const seg = net.getSegment(segmentId);
   if (!seg) return { ok: false, errors: ['路段不存在'], warnings: [] };
@@ -1148,6 +1149,7 @@ export function planRemoveSegment(network: RoadNetwork | PlanBase, segmentId: Se
   const seams = [...new Set([...modified.map((m) => m.after.id), ...fix.seams])]
     .filter((nid) => afterView.getNode(nid)?.segments.length === 2)
     .sort((a, b) => a - b);
+  for (const n of seams) opts.seamsOut?.add(n);
   // 善后可能切开主线（恢复变速车道），新路段 id 接在它用过的后面
   const merge = seams.length && opts.mergeSeams !== false ? mergeSeams(afterView, seams, extendBase(net, removal).peekNextSegmentId()) : null;
   const merged = !merge || isEmptyChangeset(merge) ? removal : combineChangesets(removal, merge);
@@ -1185,6 +1187,38 @@ export function planRemoveRoad(network: RoadNetwork | PlanBase, segmentId: Segme
   }
   const sorted = (s: Set<NodeId>) => [...s].sort((a, b) => a - b);
   return { ok: true, changeset: changeset!, warnings: [...new Set(warnings)], laneLinksReset: sorted(laneLinksReset), controlReset: sorted(controlReset) };
+}
+
+/**
+ * 拖选拆除：把几段路（各自带 removalGroup）一次拆掉，合成一个变更集（一步撤销）。
+ * 逐段拆时不合接缝（否则选中的相邻路段会被合成新 id、后面的 id 失效），全拆完再对受影响且只剩两段路的节点统一合接缝、拆回平行路。
+ * 只选一段时与 planRemoveRoad 完全相同。已经不存在的 id 跳过；全都不存在才算失败。
+ */
+export function planRemoveRoads(network: RoadNetwork | PlanBase, segmentIds: readonly SegmentId[]): RemovePlanResult {
+  const base = toPlanBase(network);
+  const ids = [...new Set(segmentIds)].filter((id) => base.getSegment(id));
+  if (ids.length === 0) return { ok: false, errors: ['路段不存在'], warnings: [] };
+  if (ids.length === 1) return planRemoveRoad(base, ids[0]!);
+  const targets = [...new Set(ids.flatMap((id) => removalGroup(base, id)))];
+  let changeset: Changeset | null = null;
+  let cur: PlanBase = base;
+  const warnings: string[] = [];
+  const touched = new Set<NodeId>();
+  for (const sid of targets) {
+    if (!cur.getSegment(sid)) continue;
+    const r = planRemoveSegment(cur, sid, { mergeSeams: false, seamsOut: touched });
+    if (!r.ok) return r;
+    changeset = changeset ? combineChangesets(changeset, r.changeset) : r.changeset;
+    cur = extendBase(cur, r.changeset);
+    warnings.push(...r.warnings);
+  }
+  if (!changeset) return { ok: false, errors: ['路段不存在'], warnings: [] };
+  const seams = [...touched].filter((nid) => cur.getNode(nid)?.segments.length === 2).sort((a, b) => a - b);
+  const merge = seams.length ? mergeSeams(cur, seams, cur.peekNextSegmentId()) : null;
+  const merged = !merge || isEmptyChangeset(merge) ? changeset : combineChangesets(changeset, merge);
+  const final = splitBackAfter(base, merged);
+  const union = (f: (cs: Changeset) => NodeId[]) => [...new Set([...f(changeset), ...(merge ? f(merge) : []), ...f(final)])].sort((a, b) => a - b);
+  return { ok: true, warnings: [...new Set(warnings)], changeset: final, laneLinksReset: union(laneLinksResetBy), controlReset: union(controlResetBy) };
 }
 
 // ---------- 预览 ----------

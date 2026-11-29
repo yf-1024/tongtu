@@ -7,7 +7,7 @@ import { addRoad, planRoad, v } from '../testing/scenarios';
 import { frameAt } from '../math/curve';
 import { projectOnPolyline } from '../math/polyline';
 import { BUILTIN_CROSS_SECTIONS } from './crossSections';
-import { computeRoadPreview, findSnap, planAddRoad, planRemoveSegment } from './operations';
+import { computeRoadPreview, findSnap, planAddRoad, planRemoveRoads, planRemoveSegment } from './operations';
 import { RoadNetwork } from './RoadNetwork';
 import { validateNetwork } from './validate';
 
@@ -381,6 +381,59 @@ describe('planRemoveSegment', () => {
 
   it('不存在的路段报错', () => {
     expect(planRemoveSegment(new RoadNetwork(), 42).ok).toBe(false);
+  });
+});
+
+describe('planRemoveRoads（拖选拆除）', () => {
+  /** 十字路口：四条臂各一段，节点 1 在中心。 */
+  function cross() {
+    const net = new RoadNetwork();
+    addRoad(net, v(-100, 0), v(100, 0));
+    addRoad(net, v(0, -100), v(0, 100));
+    return net;
+  }
+
+  it('一次拆相邻的两条臂：一个变更集，撤销逐字还原，剩下的两条臂合成一段', () => {
+    const net = cross();
+    const before = JSON.stringify(net.contentJSON());
+    const arms = net.segmentIds();
+    expect(arms.length).toBe(4);
+    const r = planRemoveRoads(net, arms.slice(0, 2));
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    expectValid(net);
+    expect(net.segmentIds().some((id) => arms.slice(0, 2).includes(id))).toBe(false);
+    expect(net.segmentCount).toBe(1);
+    net.applyChangeset(r.changeset, 'backward');
+    expect(JSON.stringify(net.contentJSON())).toBe(before);
+  });
+
+  it('选中接缝两侧的两段（单拆会让后一段的 id 被合并掉）：都拆掉，不报路段不存在', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-100, 0), v(0, 0));
+    addRoad(net, v(0, 0), v(100, 0));
+    addRoad(net, v(0, 0), v(0, 100));
+    const [a, b] = net.segmentIds();
+    const r = planRemoveRoads(net, [a!, b!]);
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    expectValid(net);
+    expect(net.segmentCount).toBe(1);
+  });
+
+  it('全拆光；只选一段与 planRemoveSegment 一致；不存在的 id 跳过', () => {
+    const net = cross();
+    const all = planRemoveRoads(net, net.segmentIds());
+    if (!all.ok) throw new Error(all.errors.join('；'));
+    net.applyChangeset(all.changeset, 'forward');
+    expect(net.segmentCount).toBe(0);
+    expect(net.nodeCount).toBe(0);
+    const net2 = cross();
+    const id = net2.segmentIds()[0]!;
+    const one = planRemoveRoads(net2, [id, 999]);
+    const ref = planRemoveSegment(net2, id);
+    expect(one.ok && ref.ok && JSON.stringify(one.changeset)).toBe(ref.ok && JSON.stringify(ref.changeset));
+    expect(planRemoveRoads(net2, [999]).ok).toBe(false);
   });
 });
 

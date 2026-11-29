@@ -324,6 +324,7 @@ export class ToolManager {
     if (e.type === 'lostpointercapture' && this.pressedButtons === 0) return;
     this.pressedButtons = 0;
     this.rightDragging = false;
+    this.active?.onPointerCancel?.();
   }
 
   /** Alt 按下 / 松开时指针不一定在动，补发一次移动事件，让工具立即切换自由放置。 */
