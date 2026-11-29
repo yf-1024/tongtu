@@ -94,6 +94,16 @@ describe('拖动升级', () => {
     }
   });
 
+  it('拖到不连通的路上：两段各按自身方向改单行，不被反过来', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(200, 0));
+    addRoad(net, v(400, 0), v(600, 0));
+    const [w, e] = axis(net);
+    const pr = okResult(planSectionBatch(net, [w!, e!], { kind: 'section', crossSectionId: 'local-oneway-2' }));
+    applyAndUndo(net, pr.changeset);
+    expect([eastbound(net, w!), eastbound(net, e!)]).toEqual([true, true]);
+  });
+
   it('反转：整条路径统一成起点段反过来的方向，双向路跳过', () => {
     const net = new RoadNetwork();
     addRoad(net, v(0, 0), v(200, 0), { cs: 'local-oneway-2' });

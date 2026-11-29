@@ -218,7 +218,7 @@ export class UpgradeTool implements Tool {
   private refreshLabel(): void {
     const b = this.batch;
     const p = this.pointer;
-    if (!b || !p || (!this.dragging && b.changed.length > 0 && b.skipped.length === 0)) {
+    if (!b || !p || (!this.dragging && b.result?.ok && b.skipped.length === 0)) {
       // 悬停在能改的段上只看预览，不挂标签
       this.editor.hideLabel();
       return;

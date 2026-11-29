@@ -6,7 +6,7 @@ import { type PlanBase, toPlanBase } from './planBase';
 import { dualSplitNode, rampFork, rampJunction } from './rampRules';
 import type { RoadNetwork } from './RoadNetwork';
 import type { NodeId, RoadSegment, SegmentId } from './types';
-import { OverlayView } from './view';
+import { type NetworkView, OverlayView } from './view';
 
 // 拖动升级（docs/design/roads.md"编辑辅助"）：沿一条路径（segmentPath）批量改横断面或反转单向路，合成一个变更集。
 // 只改路径上的段，不像调整工具那样扩到整条路链；不能改的段跳过并给原因，规则与单段改横断面相同（finishSectionEdit）。
@@ -28,19 +28,24 @@ export interface SectionBatchPlan {
   readonly result: SectionEditResult | null;
 }
 
-/** path 上第 i 段的 start → end 是否沿路径方向（单段路径算沿方向）。 */
+/** path 上第 i 段的 start → end 是否沿路径方向；单段、与相邻段不连通（拖到不连通的路上）时按自身方向算沿路径。 */
 function pathForward(base: PlanBase, path: readonly SegmentId[]): boolean[] {
+  const touches = (s: RoadSegment, n: NodeId) => s.start === n || s.end === n;
   return path.map((sid, i) => {
-    const s = base.getSegment(sid)!;
+    const s = base.getSegment(sid)! as RoadSegment;
     const next = path[i + 1];
     if (next !== undefined) {
-      const n = base.getSegment(next)!;
-      return s.end === n.start || s.end === n.end;
+      const n = base.getSegment(next)! as RoadSegment;
+      if (touches(n, s.end)) return true;
+      if (touches(n, s.start)) return false;
     }
     const prev = path[i - 1];
-    if (prev === undefined) return true;
-    const p = base.getSegment(prev)!;
-    return s.start === p.start || s.start === p.end;
+    if (prev !== undefined) {
+      const p = base.getSegment(prev)! as RoadSegment;
+      if (touches(p, s.start)) return true;
+      if (touches(p, s.end)) return false;
+    }
+    return true;
   });
 }
 
@@ -97,9 +102,8 @@ export function planSectionBatch(network: RoadNetwork | PlanBase, path: readonly
     plans.set(sid, { flip, crossSectionId: to.id });
   });
   let changed = path.filter((sid) => plans.has(sid));
-  if (changed.length === 0) return { changed, unchanged, skipped, result: null };
-  let result = plan(base, changed, plans);
-  if (!result.ok && changed.length > 1) {
+  let result = changed.length > 0 ? plan(base, changed, plans) : null;
+  if (result && !result.ok && changed.length > 1) {
     // 合在一起不合法：逐段试，不合法的跳过，剩下的再合一次
     for (const sid of changed) {
       const one = plan(base, [sid], plans);
@@ -107,11 +111,10 @@ export function planSectionBatch(network: RoadNetwork | PlanBase, path: readonly
     }
     const bad = new Set(skipped.map((x) => x.segmentId));
     changed = changed.filter((sid) => !bad.has(sid));
-    if (changed.length === 0) return { changed, unchanged, skipped, result: null };
-    result = plan(base, changed, plans);
+    result = changed.length > 0 ? plan(base, changed, plans) : null;
   }
-  if (result.ok) {
-    const headOn = headOnNodes(base, result);
+  if (result?.ok) {
+    const headOn = newHeadOnNodes(base, result);
     if (headOn > 0) result.warnings.push(`有 ${headOn} 处方向相反的单向路对头`);
   }
   skipped.sort((a, b) => path.indexOf(a.segmentId) - path.indexOf(b.segmentId));
@@ -140,8 +143,17 @@ function plan(base: PlanBase, ids: readonly SegmentId[], plans: ReadonlyMap<Segm
   return finishSectionEdit(base, { segments, nodes: [...nodes].sort((a, b) => a - b), lanesChanged });
 }
 
-/** 改完后改动段端点上"两条单向路对头"（度数 2，两段都驶入或都驶出）的处数。 */
-function headOnNodes(base: PlanBase, result: Extract<SectionEditResult, { ok: true }>): number {
+/** 节点 nid 上"两条单向路对头"：度数 2，两段都驶入或都驶出。 */
+function headOn(view: NetworkView, nid: NodeId): boolean {
+  const segs = view.getNode(nid)!.segments;
+  if (segs.length !== 2) return false;
+  const [a, b] = segs.map((sid) => view.getSegment(sid)!);
+  if (!isOneWay(view.getCrossSection(a!.crossSectionId)!) || !isOneWay(view.getCrossSection(b!.crossSectionId)!)) return false;
+  return (a!.end === nid) === (b!.end === nid);
+}
+
+/** 改动段端点上本来不对头、改完对头的处数（原来就对头的不算这次造成的）。 */
+function newHeadOnNodes(base: PlanBase, result: Extract<SectionEditResult, { ok: true }>): number {
   const view = new OverlayView(base, result.changeset);
   const nodes = new Set<NodeId>();
   for (const sid of result.segmentIds) {
@@ -149,13 +161,5 @@ function headOnNodes(base: PlanBase, result: Extract<SectionEditResult, { ok: tr
     nodes.add(s.start);
     nodes.add(s.end);
   }
-  let n = 0;
-  for (const nid of nodes) {
-    const segs = view.getNode(nid)!.segments;
-    if (segs.length !== 2) continue;
-    const [a, b] = segs.map((sid) => view.getSegment(sid)!);
-    if (!isOneWay(view.getCrossSection(a!.crossSectionId)!) || !isOneWay(view.getCrossSection(b!.crossSectionId)!)) continue;
-    if ((a!.end === nid) === (b!.end === nid)) n++;
-  }
-  return n;
+  return [...nodes].filter((nid) => headOn(view, nid) && !headOn(base, nid)).length;
 }
