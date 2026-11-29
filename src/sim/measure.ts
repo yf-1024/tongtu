@@ -253,6 +253,19 @@ function pick(row: Row, fields: readonly string[]): Row {
 }
 
 /** 行人和让行的统计（docs/modules/pedestrians.md"统计"）；不模拟行人时为空。 */
+/** 在网机动车数（不含自行车）、其中车速低于 waitSpeed 的车数，寻路次数（RouteSearch.searches，含出发、改道、换终点）。 */
+function carRow(sim: Simulation): Row {
+  const { store, config, search } = sim.engine;
+  let cars = 0;
+  let carsStopped = 0;
+  for (let v = 0; v < store.highWater; v++) {
+    if (store.alive[v] !== 1 || store.type[v] === VEHICLE_BIKE) continue;
+    cars++;
+    if (store.v[v]! < config.waitSpeed) carsStopped++;
+  }
+  return { cars, carsStopped, searches: search.searches };
+}
+
 function pedestrianRow(sim: Simulation): Row {
   const { pedestrians: p, junctions: j } = sim.engine;
   if (!p) return {};
@@ -1082,7 +1095,7 @@ function runSim(
     brakes?.update(sim.engine);
     if (opt.checks && k % 5 === 0) run.laneBody += bodyOverlaps(sim).length;
     if (k === steps || (everySteps > 0 && k % everySteps === 0)) {
-      const row: Row = { scene, seed, demand: stress ? `${STRESS_WARM_DEMAND}→${STRESS_KEEP_DEMAND}` : demand, signals: autoSignals ? 'on' : 'off', ...statsRow(sim.stats()), uturnTrips: sim.engine.uturnTrips, uturnPasses: sim.engine.uturnPasses, routeWaiting: sim.routeWaiting, deadlockBreaksAtSignal: sim.engine.junctions.deadlockBreaksAtSignal, deadlockBreaksNoSignal: sim.engine.junctions.deadlockBreaksNoSignal, ...pedestrianRow(sim), ...bikeRow(sim) };
+      const row: Row = { scene, seed, demand: stress ? `${STRESS_WARM_DEMAND}→${STRESS_KEEP_DEMAND}` : demand, signals: autoSignals ? 'on' : 'off', ...statsRow(sim.stats()), ...carRow(sim), uturnTrips: sim.engine.uturnTrips, uturnPasses: sim.engine.uturnPasses, routeWaiting: sim.routeWaiting, deadlockBreaksAtSignal: sim.engine.junctions.deadlockBreaksAtSignal, deadlockBreaksNoSignal: sim.engine.junctions.deadlockBreaksNoSignal, ...pedestrianRow(sim), ...bikeRow(sim) };
       if (sites) row.uturnSites = sites.row();
       if (turns) row.turns = turns.result();
       if (cycles) row.cycles = cycles.result();
