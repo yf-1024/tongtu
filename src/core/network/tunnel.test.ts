@@ -70,6 +70,20 @@ describe('underpass 场景', () => {
   });
 });
 
+describe('接着地面路往下修', () => {
+  it('延续节点的竖曲线把地面路段拉到地面以下时，这段也有隧道部分（渲染从这里挖开地面，路面不被草地盖住）', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-300, 0), v(-100, 0));
+    addRoad(net, v(-100, 0), v(100, 0), { z0: 0, z1: -7 });
+    const geo = new GeometryCache(net);
+    const ground = net.segmentIds().find((id) => net.getNode(net.getSegment(id)!.end)!.elevation === 0 && net.getNode(net.getSegment(id)!.start)!.elevation === 0)!;
+    const g = geo.getSegment(ground)!;
+    // 3.5% 的坡：路面最低约 −0.4 m，还在地面层，没有敞开段
+    expect(Math.min(...g.centerline.points.map((p) => p.z))).toBeLessThan(-0.3);
+    expect(g.tunnel?.pieces).toEqual([]);
+  });
+});
+
 describe('修路规则', () => {
   it('离地 −20 m 是下限', () => {
     const net = new RoadNetwork();

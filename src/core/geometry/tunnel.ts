@@ -19,6 +19,12 @@ export const COVER_MIN_DEPTH = LAYER_DZ;
  */
 export const TUNNEL_WALL_THICKNESS = 0.5;
 
+/**
+ * 路面中心线低于地面超过此值（米，浮点余量）就有隧道部分。不取 GROUND_BAND：路接着地面路往下修时，延续节点的竖曲线（凸形）
+ * 把接地点外侧那段地面路段也拉低到地面以下（3.5% 的坡约 0.4 m、6% 以上超过 0.5 m），渲染要从这里开始挖开地面，不然路面被草地盖住。
+ */
+export const BELOW_GROUND_EPS = 0.01;
+
 /** 路面所在的层：高架、地面、敞开段、暗埋段。 */
 export type SurfaceLayer = 'elevated' | 'ground' | 'open' | 'covered';
 
@@ -48,7 +54,7 @@ export interface TunnelPiece {
   readonly endPortal: boolean;
 }
 
-/** 路段的隧道部分。路段有路面低于地面 GROUND_BAND 以上时才有。 */
+/** 路段的隧道部分。路段有路面低于地面（BELOW_GROUND_EPS 以上）时才有；只是竖曲线拉低的一小段时没有 pieces。 */
 export interface SegmentTunnel {
   /** 每个采样点（SegmentGeometry.stations）的层，按中心线离地高度。 */
   readonly layers: readonly SurfaceLayer[];
@@ -106,7 +112,7 @@ export function segmentTunnel(
   ground: Ground,
 ): SegmentTunnel | null {
   const hs = center.map((p) => p.z - ground.heightAt(p.x, p.y));
-  if (!hs.some(inTunnel)) return null;
+  if (!hs.some((h) => h < -BELOW_GROUND_EPS)) return null;
   const pts = profileRows(stations, hs, left, right, [-GROUND_BAND, -COVER_MIN_DEPTH]);
   // 每个区间的层取区间中点的离地高度，连续同层的区间合成一段
   const kinds = pts.slice(1).map((p, k) => surfaceLayer((pts[k]!.h + p.h) / 2));

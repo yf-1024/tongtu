@@ -23,7 +23,10 @@ export function nodeInTunnel(view: NetworkView, nid: NodeId): boolean {
   return inTunnel(nodeHeightAboveGround(view, view.getNode(nid)!));
 }
 
-/** 路段有隧道部分：一端节点在隧道里（两端都在地面上的路段中间不会低于地面以下 0.5 m）。 */
+/**
+ * 路段有隧道部分：一端节点在隧道里。两端都在地面上的路段，路面可能被相邻节点的竖曲线拉到地面以下（几何层的 tunnel 有敞开段），
+ * 这里不算：拉低的深度远不到暗埋段（12% 的坡约 1.4 m），不影响暗埋段长度和纵坡对照；平面路口、横道按节点判断。
+ */
 export function segmentInTunnel(view: NetworkView, seg: ReadonlyRoadSegment): boolean {
   return nodeInTunnel(view, seg.start) || nodeInTunnel(view, seg.end);
 }
