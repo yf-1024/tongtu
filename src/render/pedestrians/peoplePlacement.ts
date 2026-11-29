@@ -77,6 +77,7 @@ export function crosswalkFrames(
   refuges: readonly (Refuge | null)[] = [],
 ): CrosswalkFrame[] {
   const bases = bands.map((b, i) => frameBase(b, lengths[i]!, z));
+  const walks = sidewalks.map(withBox);
   const ends = bases.flatMap((f) => [crosswalkEnd(f, 0), crosswalkEnd(f, 1)]);
   return bases.map((f, i) => {
     const own: [Vec2, Vec2] = [ends[i * 2]!, ends[i * 2 + 1]!];
@@ -84,7 +85,7 @@ export function crosswalkFrames(
     const whole: CrosswalkFrame = {
       ...f,
       ends: own,
-      waits: [waitSlots(f, -1, own[0], sidewalks, others(0)), waitSlots(f, 1, own[1], sidewalks, others(1))],
+      waits: [waitSlots(f, -1, own[0], walks, others(0)), waitSlots(f, 1, own[1], walks, others(1))],
       leg: 0,
       box: 0,
       legs: null,
@@ -162,7 +163,7 @@ function crosswalkEnd(f: FrameBase, dir: 0 | 1): Vec2 {
  * 一端的排队站位：横道端路缘外的六边形格点，按离横道端（中线深度处的路缘）的远近排序，往外的距离多算 20%；
  * 后面接两层六边形三角形空隙的中心（各自也按远近排序），三层合起来人距约 QUEUE_GAP ÷ √3。sign 为 −1 时是 x = 0 一端；own 是这一端，others 是同一路口别的横道端。
  */
-function waitSlots(f: FrameBase, sign: -1 | 1, own: Vec2, sidewalks: readonly (readonly Vec2[])[], others: readonly Vec2[]): Float64Array {
+function waitSlots(f: FrameBase, sign: -1 | 1, own: Vec2, sidewalks: readonly BoxedPolygon[], others: readonly Vec2[]): Float64Array {
   const mid = (f.near + f.far) / 2;
   const leftX = -f.inY;
   const leftY = f.inX;
@@ -201,8 +202,34 @@ function waitSlots(f: FrameBase, sign: -1 | 1, own: Vec2, sidewalks: readonly (r
   return out;
 }
 
+/** 多边形和它的包围盒。 */
+interface BoxedPolygon {
+  readonly pts: readonly Vec2[];
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+}
+
+function withBox(pts: readonly Vec2[]): BoxedPolygon {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of pts) {
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x);
+    maxY = Math.max(maxY, p.y);
+  }
+  return { pts, minX, minY, maxX, maxY };
+}
+
 /** 点 (x, y) 在多边形里，并且离每条边至少 margin。 */
-function insideBy(poly: readonly Vec2[], x: number, y: number, margin: number): boolean {
+function insideBy(box: BoxedPolygon, x: number, y: number, margin: number): boolean {
+  // 包围盒外的点不在多边形里：一个路口的站位候选上千个，逐边判断要十几毫秒（M5.7-P23）
+  if (x < box.minX || x > box.maxX || y < box.minY || y > box.maxY) return false;
+  const poly = box.pts;
   let inside = false;
   for (let i = 0, k = poly.length - 1; i < poly.length; k = i++) {
     const a = poly[i]!;

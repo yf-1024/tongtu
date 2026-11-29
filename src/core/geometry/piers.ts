@@ -357,25 +357,52 @@ class Obstacles {
 
   private ofSegment(id: SegmentId): ObjectObstacles {
     const g = this.world.segment(id);
-    if (!g) return NO_OBSTACLES;
-    let o = segmentObstacleCache.get(g);
-    if (!o) {
-      o = objectObstacles(segmentObstacles(g));
-      segmentObstacleCache.set(g, o);
-    }
-    return o;
+    return g ? segmentObstaclesOf(g) : NO_OBSTACLES;
   }
 
   private ofJunction(id: NodeId): ObjectObstacles {
     const j = this.world.junction(id);
-    if (!j) return NO_OBSTACLES;
-    let o = junctionObstacleCache.get(j);
-    if (!o) {
-      o = objectObstacles(junctionObstacles(j));
-      junctionObstacleCache.set(j, o);
-    }
-    return o;
+    return j ? junctionObstaclesOf(j) : NO_OBSTACLES;
   }
+}
+
+function segmentObstaclesOf(g: SegmentGeometry): ObjectObstacles {
+  let o = segmentObstacleCache.get(g);
+  if (!o) {
+    o = objectObstacles(segmentObstacles(g));
+    segmentObstacleCache.set(g, o);
+  }
+  return o;
+}
+
+function junctionObstaclesOf(j: JunctionGeometry): ObjectObstacles {
+  let o = junctionObstacleCache.get(j);
+  if (!o) {
+    o = objectObstacles(junctionObstacles(j));
+    junctionObstacleCache.set(j, o);
+  }
+  return o;
+}
+
+function sameObstacles(a: ObjectObstacles, b: ObjectObstacles): boolean {
+  if (a.list.length !== b.list.length) return false;
+  return a.list.every((o, i) => {
+    const q = b.list[i]!;
+    return Object.is(o.minZ, q.minZ) && o.pts.length === q.pts.length && o.pts.every((p, k) => Object.is(p.x, q.pts[k]!.x) && Object.is(p.y, q.pts[k]!.y));
+  });
+}
+
+/**
+ * 重算前后路段的不能立路面是否相同。相同时附近高架的桥墩不用跟着重算（桥墩只读别的对象的这些路面）：
+ * 只改车道连接时臂上的路段要重算导向箭头，路面没变（M5.7-P23）。
+ */
+export function sameSegmentObstacles(a: SegmentGeometry, b: SegmentGeometry): boolean {
+  return sameObstacles(segmentObstaclesOf(a), segmentObstaclesOf(b));
+}
+
+/** 重算前后路口的不能立路面是否相同，用法同 sameSegmentObstacles。 */
+export function sameJunctionObstacles(a: JunctionGeometry, b: JunctionGeometry): boolean {
+  return sameObstacles(junctionObstaclesOf(a), junctionObstaclesOf(b));
 }
 
 /** 圆是否碰到这个对象里比 top 低的不能立路面。 */
@@ -637,7 +664,7 @@ export interface PierChange {
   readonly nodes: readonly NodeId[];
   readonly removedSegments: readonly SegmentId[];
   readonly removedNodes: readonly NodeId[];
-  /** 变化前后路面的包围盒；只在已有高架时才需要，所以按需计算。 */
+  /** 变化前后路面的包围盒（不能立路面没变的对象不算）；只在已有高架时才需要，所以按需计算。 */
   readonly boxes: () => readonly Bounds[];
 }
 

@@ -644,6 +644,9 @@ function bikeEnd(part: SegmentPart | undefined, dir: number): BikeEnd | null {
   return null;
 }
 
+// 节点只通过下面两个函数读路段几何；增量编译据此判断路段重建后要不要重建另一端的节点
+// （compile.ts 的 segmentUnchanged），在这里新读路段几何的别的字段时要一并加进那里的比较。
+
 /** 路段 sid 第 lane 条车道的路径点（几何层，按行驶方向）。 */
 function lanePath(cache: GeometryCache, sid: SegmentId, lane: number): readonly { x: number; y: number; z: number }[] {
   return cache.getSegment(sid)!.lanes.find((l) => l.laneIndex === lane)!.path.points;
