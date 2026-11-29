@@ -65,7 +65,7 @@
 - **普通路重画**（`redrawChain.ts` 的 `planRedrawChain`）：两端位置不动；该端节点连着别的路就保持端点切向；中间按**弯点**（`vias`）逐段求相切圆弧链（`solvePath`，最后一段两端相切，`radius` 锁半径，`candidate` 换候选）。结果沿用旧路段 id（多出的新建、多余的删），端点节点的路口设定和车辆因此保留；端点路段 id 变了才清路口设定。带 `auxLanes` 或 `startShift` / `endShift` 的路链、环形路链拒绝。
 - **匝道重画**（`rampRedraw.ts` 的 `planRedrawAny`）：匝道路链先拆掉（不合并主线接缝），再按新位置重新 `planRamp`（与 `RampPen` 同法）；分合流点位置给 `sites`，用 `findRampSite` 沿主线滑动，变速车道和三角区由 `planRamp` 重算。分岔、分幅点上的匝道、两端同为出口或入口的不支持。限制：主线上拆除留下的接缝节点不再合并；非复用路段上的车辆被移除。
 - **拖节点**（`moveNode.ts` 的 `planMoveNode`）：只改位置和高程，关联路段的 c1、c2 跟着平移，id 不变，用 `checkPlannedChange` 校验；分合流、分幅、分岔点，带 `auxLanes` / 偏移、双幅成对（`pairedCarriageway`）的拒绝；展宽或掉头开口放不下也拒绝。
-- **改横断面、反转**（`changeSection.ts`）：`planChangeCrossSection` 换横断面（`sectionGroup` 同组，换成单行时反向路段一起反转）；`planReverseRoad` 反转沿两臂节点连着的整条单向路（免得对头），分合流、分岔、分幅点、附加车道、偏移、双幅成对拒绝。id 不变；车道列表变了的端点清车道连接、展宽并整理配时；再查 `rampProblems`、`checkPlannedChange`。
+- **改横断面、反转**（`changeSection.ts`）：`planChangeCrossSection` 换整条路链（`sectionGroup` 同组，改单行时反向段一起反）；`planReverseRoad` 反转整条单向路，分合流、分岔、分幅点、附加车道、偏移、双幅成对拒绝。id 不变；`finishSectionEdit` 在车道变了的端点清车道连接、展宽，整理配时，再查规则。升级工具按路径改：`sectionBatch.ts`。
 - 每次重画、拖动、改横断面、反转是一个变更集，即一条撤销记录。预览每帧重算（示例城市中位数约 3.5 ms），超过 16 ms 时降到约 10 次/秒。
 
 ## 测试入口

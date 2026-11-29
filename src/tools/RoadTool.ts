@@ -376,10 +376,11 @@ export class RoadTool implements Tool {
     this.updateSettings({ crossSectionId: id, rampSpeedKmh });
     this.candidateIndex = 0;
     this.control = null;
-    if (!wasRamp && this.isRamp() && this.freeChosen() && !this.parallelOn()) this.editor.notify(FREE_RAMP_NOTE, 'info');
+    // 升级工具也用这张卡片选目标：修路笔不是当前工具时不动提示
+    if (this.ctx && !wasRamp && this.isRamp() && this.freeChosen() && !this.parallelOn()) this.editor.notify(FREE_RAMP_NOTE, 'info');
     // 换了横断面：正在画的匝道（按旧横断面规划）放弃
     this.ramp.reset();
-    if (!this.start) this.editor.setHint(this.idleHint());
+    if (this.ctx && !this.start) this.editor.setHint(this.idleHint());
   }
 
   setJunctionLanes(junctionLanes: JunctionLanes): void {

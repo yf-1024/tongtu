@@ -163,6 +163,7 @@ export class Rerouter {
       }
     }
     if (ok) {
+      this.countChange(slot, viaPath!, viaPath!.length);
       st.pool.assign(store, slot, viaPath!, viaPath!.length);
       store.flags[slot]! &= ~FLAG_ROUTE_INVALID;
       st.reroutes++;
@@ -170,12 +171,12 @@ export class Rerouter {
     }
     if (kept >= 0) {
       st.routeBudget--;
-      ok = search.search(rg.edgeDs[g.edgeOutLane[kept]!]!, st.gateways.inDs[store.dest[slot]!]!, st.edgeStats.dsTime, seed, -1, type);
+      ok = search.search(rg.edgeDs[g.edgeOutLane[kept]!]!, st.gateways.inDs[store.dest[slot]!]!, st.edgeStats, seed, -1, type);
       if (!ok) kept = -1;
     }
     if (!ok) {
       st.routeBudget--;
-      ok = search.search(src, st.gateways.inDs[store.dest[slot]!]!, st.edgeStats.dsTime, seed, lane, type);
+      ok = search.search(src, st.gateways.inDs[store.dest[slot]!]!, st.edgeStats, seed, lane, type);
     }
     if (!ok) {
       // 所在路段直通一个出入口（例如走错车道驶进了断头路）时，那里是唯一能到的终点；否则随机换一个
@@ -183,7 +184,7 @@ export class Rerouter {
       const dest = here !== undefined && st.gateways.inDs[here] === src ? here : st.demand.pickDest(store.origin[slot]!, store.dest[slot]!, st.rng);
       if (dest >= 0) {
         st.routeBudget--;
-        ok = search.search(src, st.gateways.inDs[dest]!, st.edgeStats.dsTime, seed, lane, type);
+        ok = search.search(src, st.gateways.inDs[dest]!, st.edgeStats, seed, lane, type);
         if (ok) store.dest[slot] = dest;
       }
       if (!ok && lane >= 0) ok = this.anyReachable(slot, src, lane, dest);
@@ -198,11 +199,21 @@ export class Rerouter {
       const path = new Int32Array(search.pathLength + 1);
       path[0] = src;
       path.set(search.path.subarray(0, search.pathLength), 1);
+      this.countChange(slot, path, path.length);
       st.pool.assign(store, slot, path, path.length);
-    } else st.pool.assign(store, slot, search.path, search.pathLength);
+    } else {
+      this.countChange(slot, search.path, search.pathLength);
+      st.pool.assign(store, slot, search.path, search.pathLength);
+    }
     store.flags[slot]! &= ~FLAG_ROUTE_INVALID;
     st.reroutes++;
     return true;
+  }
+
+  /** 新路线与原来剩下的路线不同（原路线已作废也算）时计一次。 */
+  private countChange(slot: number, path: Int32Array, length: number): void {
+    const { store, pool } = this.st;
+    if ((store.flags[slot]! & FLAG_ROUTE_INVALID) !== 0 || !pool.sameAsRemaining(store, slot, path, length)) this.st.rerouteChanges++;
   }
 
   /**
@@ -216,7 +227,7 @@ export class Rerouter {
       const d = (Math.max(tried, 0) + i) % n;
       if (d === tried || d === st.store.origin[slot] || st.gateways.inDs[d]! < 0) continue;
       st.routeBudget--;
-      if (st.search.search(src, st.gateways.inDs[d]!, st.edgeStats.dsTime, st.store.routeSeed[slot]!, lane, st.store.type[slot]!)) {
+      if (st.search.search(src, st.gateways.inDs[d]!, st.edgeStats, st.store.routeSeed[slot]!, lane, st.store.type[slot]!)) {
         st.store.dest[slot] = d;
         return true;
       }
@@ -232,7 +243,7 @@ export class Rerouter {
   private nearestReachable(slot: number, src: number, lane: number): boolean {
     const st = this.st;
     st.routeBudget--;
-    const dest = st.search.nearestGoal(src, gatewayOfDs(st.gateways, st.rg.count), st.store.origin[slot]!, st.edgeStats.dsTime, st.store.routeSeed[slot]!, lane, st.store.type[slot]!);
+    const dest = st.search.nearestGoal(src, gatewayOfDs(st.gateways, st.rg.count), st.store.origin[slot]!, st.edgeStats, st.store.routeSeed[slot]!, lane, st.store.type[slot]!);
     if (dest < 0) return false;
     st.store.dest[slot] = dest;
     this.nearestExitReroutes++;

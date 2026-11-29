@@ -6,6 +6,7 @@
 
 - 顶点是有向路段（路段 id × 方向），边是路口里存在机动车道连接的转向；延续节点处前后两条车道直接相连，转向记为 `TURN_NONE`（代价 0）。只由车道图决定，每次编译后建一次。
 - 寻路只到有向路段，车道在局部由变道决定（[变道](lane-change.md)"目标车道"）。
+- `succLanes`：每个转向由 u 的哪几条车道接出（掉头段记在前一段车道上）。
 - 自行车不用这张图，路线是车道边序列，见[自行车出行](bikes.md#自行车出行)。
 
 ## 路线与路线池（`routing/routePool.ts` 的 `RoutePool`）
@@ -15,12 +16,12 @@
 
 ## 代价与 A*（`routing/astar.ts` 的 `RouteSearch`）
 
-- 按车型跳过转向：路线图每个后继记录能走的车型（`succVehicleTypes`，底下各边 `edgeVehicleTypes` 的并），`search`、`nearestGoal` 跳过本车车型不能走的后继（半径不够的掉头、驶入限行路段）。
-- 进入有向路段 w 的代价 = w 的通行时间（[车辆与跟车](vehicles.md)"路段统计"）× 车辆对 w 的代价系数 + 转向惩罚（`turnPenaltyLeft`、`turnPenaltyStraight`、`turnPenaltyRight`、`turnPenaltyUturn`，延续 0）+ 路口等待 + 短进口道惩罚。起点路段的代价不计。转向惩罚不乘系数。
-- 代价系数（`routeCostFactor`）在 1 ± `routeFactorSpread` 内，由车辆的寻路种子和 w 的身份（`directedSegmentKey`：路段 id × 2 + 方向）用 splitmix32 的混合步骤算出。种子在生成车辆时取，之后不变，所以同一辆车对同一路段的系数始终相同，换图后也不变。
+- 按车型跳过转向：后继记录能走的车型（`succVehicleTypes`，各边 `edgeVehicleTypes` 的并），搜索跳过本车不能走的（半径不够的掉头、驶入限行路段）。
+- 经转向 k 从 u 进入 w 的代价 = `dsTime[w]`（[车辆与跟车](vehicles.md)"路段统计"）× 代价系数 + `turnExtra[k]` + 转向惩罚（`turnPenalty*`，延续 0）+ 路口等待 + 短进口道惩罚；起点路段不计，后几项不乘系数。`turnExtra[k]` 是 u 上接到 w 的最快车道超出 `dsTime[u]` 的通行时间（≥ 0），转向车道的排队不被平均掉；第一跳限定了车道时不加（[寻路考虑拥堵](../../.agents/notes/implemented/feature/2026-11-29-寻路考虑拥堵.md)）。
+- 代价系数（`routeCostFactor`）在 1 ± `routeFactorSpread` 内，由车辆的寻路种子和 `directedSegmentKey(w)` 经 splitmix32 混合算出。种子生成车辆时取、之后不变，换图后系数也不变。
 - 路口等待（`RouteCosts.edgeDelay`）：信号路口按配时的平均红灯等待，停车让行的进口加 `stopSignRouteDelay`（`signals/controller.ts` 的 `routeDelays`）。
 - 启发函数：终点是出入口的驶入路段时用这个终点的**下界表**（`routing/goalBounds.ts` 的 `GoalBounds`），否则用直线距离 × 系数。
-  - 下界表：从终点反向做一次 Dijkstra，进入有向路段 w 的代价取 w 的通行时间 × 代价系数下限 + 转向惩罚 + 路口等待（不计短进口道惩罚和车型限制）；表里为 Infinity 的有向路段到不了终点，搜索不展开它，起点就到不了时直接返回找不到。表在第一次用到时算，沿用 `routeBoundRefresh` 秒（按通行时间的更新次数 `EdgeStats.version` 计）后，下次用到时按当时的通行时间重算。用当时的通行时间算出的表不高估，搜索结果与只用直线距离时相同；沿用期间通行时间变短的路段会被高估，可能错过比找到的路线略短的路线。换图后新状态里重新建表。理由见[寻路启发值用按终点的下界表](../../.agents/notes/implemented/architecture/2026-11-17-寻路启发值用按终点的下界表.md)。
+  - 下界表：从终点反向做一次 Dijkstra，进入有向路段 w 的代价取 w 的通行时间 × 代价系数下限 + 转向惩罚 + 路口等待（不计转向的额外代价、短进口道惩罚和车型限制）；表里为 Infinity 的不展开。表在第一次用到时算，沿用 `routeBoundRefresh` 秒（按 `EdgeStats.version` 计）后下次用到时重算。沿用期间变快的路段会被高估。理由见[寻路启发值用按终点的下界表](../../.agents/notes/implemented/architecture/2026-11-17-寻路启发值用按终点的下界表.md)。
   - 直线距离的系数取所有转向 u → w 中（w 的长度 / 限速 × 代价系数下限 + 转向惩罚）/ w 两端节点直线距离的最小值。不高估、满足三角不等式。掉头出行去途经路段（不是出入口）的那一段寻路用它。
 - 优先队列是分桶队列（`bucketQueue.ts`）；终点已入队后，键大于终点键的顶点不入队。缓冲区在构造时按顶点数分配，每次查找只用查找编号区分新旧数据，不清零、不分配。
 - `nearestGoal`：不带启发函数的单源搜索，找代价最小的能到的出入口（见下文"终点不可达"）。
@@ -53,6 +54,7 @@
 - 额度：每步 `routeBudget` 次寻路，依次给紧急队列、出入口放车（出发时的寻路）、定期队列；没轮到的请求留在队列里，车辆暂时沿原路线行驶。
 - 起点限制：车头已在实线区里时第一个转向只能走所在车道的后继，否则立刻又走错车道；其他位置（包括在连接边上）不限制，接不上的由强制变道解决。
 - 已承诺通过某条连接边的车（所有路口）保持这条连接，从它的出口车道寻路；从那里到不了终点时才从所在车道寻路。
+- 统计：`reroutes` 中路线变了的计入 `rerouteChanges`（不进快照）；低估最多的转向和路线分布见 `measure.mjs --fields costGap,routeShares`。
 
 ### 终点不可达
 

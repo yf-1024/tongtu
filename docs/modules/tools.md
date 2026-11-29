@@ -32,7 +32,8 @@
 | `RampPen` | `RampPen.ts` | `RoadTool` 选匝道类横断面、没开平行时接管指针的匝道笔，按点的位置决定修什么：起点点主线（或单向匝道）是出口（点在中心线左边是左侧出口）；起点在空地或路端、终点点主线是入口，之前可放中间点（`draft` 模式，不接主线修匝道类路）；与主线高差够净空时是中间点（`passesOver`）；起点点一条主线、终点点另一处主线是连接匝道（`planConnectRamp`，一条撤销记录）；集散车道横断面同侧两点是集散车道；点双车道匝道断头是修分岔（`planRampFork`，先后画两条分支，一起提交）。线形一律用 `tangentCandidates` 解两端相切的线（出口、入口的另一端自由），两端都有方向时传入 `bypassObstacles` 取的障碍，候选末尾是绕行、极限值候选（`limitCandidates`），以 `path` 笔交给 `planRamp`；点已有道路、双击或 Enter 完成；R 半径、Tab 换候选、G 坡度、PageUp / Down 高度（−20～30 m，负的是隧道）由 `RoadTool` 持有；每笔候选序号归零（`newStroke`）；4 切换出入口车道数；设计速度随请求传入；右键 / Esc / Backspace 逐个撤回；预览、条带和交叉点标注每帧重算 |
 | `InterchangeTool` | `InterchangeTool.ts` | 立交模板，见 [interchange-template](interchange-template.md#工具) |
 | `BulldozeTool` | `BulldozeTool.ts` | 点击删除，或按住拖动选起点到当前段的最短路径（`core/network/segmentPath.ts`）后删除（`planRemoveRoads`） |
-| `AdjustTool` | `AdjustTool.ts`、`ChainHandles.ts` | 道路子面板里与"修路"并列的"调整"：点道路选中路链，显示节点、弯点、新增位置手柄；拖弯点重画整条路链，拖节点改形状（匝道分合流点沿主线滑动），R 半径、Tab 换线形、Delete 删弯点、PageUp / PageDown 节点高度；选中后点卡片改横断面、单向路可反转（`AdjustPanelInfo`）；规划交给 `planRedrawAny`、`planMoveNode`、`changeSection.ts`。`RoadTool.onBuilt` 把刚修好的路交给它预先选中；撤销栈有外部变化时弯点手柄清掉 |
+| `AdjustTool` | `AdjustTool.ts`、`ChainHandles.ts` | 道路子面板里与"修路"并列的"调整"：点道路选中路链，显示节点、弯点、新增位置手柄；拖弯点重画整条路链，拖节点改形状（匝道分合流点沿主线滑动），R 半径、Tab 换线形、Delete 删弯点、PageUp / PageDown 节点高度；选中后点卡片改横断面、单向路可反转（`AdjustPanelInfo`）；规划交给 `planRedrawAny`、`planMoveNode`、`changeSection.ts`；`RoadTool.onBuilt` 让它预先选中刚修的路 |
+| `UpgradeTool` | `UpgradeTool.ts` | 道路子面板的"升级"：目标是修路笔的横断面或"反转方向"；单击或拖出 `segmentPath` 路径，交给 `planSectionBatch` |
 | `TrafficTool` | `TrafficTool.ts` | 交通工具，交通面板的页决定点击做什么，各页的编辑器见 [traffic-edit](traffic-edit.md) |
 
 `RoadTool`、`TrafficTool` 的构造参数里有推给界面的回调（设置、子面板数据）；界面的操作经 `App` 转调工具的方法（如 `TrafficTool.editSignal`）。子面板数据的类型在 `trafficEditTypes.ts`、`signalEditTypes.ts`、`greenWaveInfo.ts`；从路网算出这些数据的纯函数在 `signalEditInfo.ts`、`greenWaveInfo.ts`，配时的修改在 `signalPlanEdit.ts`，车道连接的修改在 `laneLinkEdit.ts`。

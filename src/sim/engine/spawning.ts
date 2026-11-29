@@ -133,7 +133,7 @@ function trySpawn(st: EngineState, i: number): boolean {
   }
   if (!ok) {
     st.routeBudget--;
-    ok = search.search(gw.outDs[i]!, gw.inDs[dest]!, st.edgeStats.dsTime, seed, -1, type);
+    ok = search.search(gw.outDs[i]!, gw.inDs[dest]!, st.edgeStats, seed, -1, type);
     path = search.path;
     pathLength = search.pathLength;
   }
@@ -141,7 +141,7 @@ function trySpawn(st: EngineState, i: number): boolean {
     dest = st.demand.pickDest(i, dest, st.rng);
     if (dest >= 0) {
       st.routeBudget--;
-      ok = search.search(gw.outDs[i]!, gw.inDs[dest]!, st.edgeStats.dsTime, seed, -1, type);
+      ok = search.search(gw.outDs[i]!, gw.inDs[dest]!, st.edgeStats, seed, -1, type);
       path = search.path;
       pathLength = search.pathLength;
       store.dest[slot] = dest;

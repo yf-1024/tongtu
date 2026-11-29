@@ -93,6 +93,7 @@ function copyCounters(old: EngineState, st: EngineState): void {
   st.antiOverlap = old.antiOverlap;
   st.wrongLaneReroutes = old.wrongLaneReroutes;
   st.reroutes = old.reroutes;
+  st.rerouteChanges = old.rerouteChanges;
   st.unroutable = old.unroutable;
   st.lostVehicles = old.lostVehicles;
   st.laneEndRuns = old.laneEndRuns;
