@@ -62,7 +62,7 @@ export class JunctionControl extends JunctionStats {
   readonly outClaims: EdgeCounter;
   readonly hasMerge: Uint8Array;
   /** 掉头开口处的直通连接边：路段中间不是路口，排队车跟前车开进开口，不等出口空位（M5.7-P19a）。 */
-  private readonly openingThrough: Uint8Array;
+  readonly openingThrough: Uint8Array;
   /** 开口处的掉头连接最近一次因等待太久要求强插的模拟时刻；开口直行连接在其后一小段时间内不放新车驶入。 */
   private readonly forceAt: Float64Array;
   /** 每个冲突生效的优先方（0 = A，1 = B）：启用的信号路口里按转向，其余同车道图的 conflictWinner（signalRules.ts）。 */
@@ -170,6 +170,9 @@ export class JunctionControl extends JunctionStats {
           this.claims.add(tail, v, head, true);
           this.claims.note(tail, slow, head, 0);
           this.stuck.note(this.junctionOf[tail]!, v);
+          // 车尾还压着连接边、正在驶离的车也算路口里有车在动：它的登记还挡着冲突方，否则冲突方在它让开的前一步被误判为
+          // 停住、兜底放行（M5.7-P22，示例城市掉头开口）
+          if (speed >= c.waitSpeed) this.markActive(this.junctionOf[tail]!);
         } else store.tailEdge[v] = -1;
       }
       // 在路口里的等待点前等着的车：放行判定在 decideHolders，不是兜底要放开的停在路口里的车
@@ -364,6 +367,9 @@ export class JunctionControl extends JunctionStats {
       store.junctionState[v] = J_GO;
       this.claimOut(conn, 1);
       if (store.v[v]! >= c.waitSpeed || store.acc[v]! > 0) this.markActive(this.junctionOf[conn]!);
+      // 靠强插获准的掉头车（conflictsClear 不等会被拦下的直行车）在承诺前继续拦着开口直行车：
+      // 否则 1 s 后强插失效，直行车重新获准，掉头车下一步又失去放行
+      if (this.uturnForcing(conn)) this.forceAt[conn] = this.st.time;
     }
   }
 
@@ -373,9 +379,14 @@ export class JunctionControl extends JunctionStats {
     for (let i = g.edgeConflictStart[conn]!; i < g.edgeConflictStart[conn + 1]!; i++) {
       const k = g.edgeConflicts[i]!;
       const other = g.conflictA[k] === conn ? g.conflictB[k]! : g.conflictA[k]!;
-      if (g.edgeTurn[other] === TURN_UTURN && this.forceAt[other]! >= this.st.time - 1) return true;
+      if (g.edgeTurn[other] === TURN_UTURN && this.uturnForcing(other)) return true;
     }
     return false;
+  }
+
+  /** 开口处的掉头连接边 conn 上等太久的车正在要求强插：冲突的开口直行连接不放新车驶入（uturnForced）。 */
+  uturnForcing(conn: number): boolean {
+    return this.forceAt[conn]! >= this.st.time - 1;
   }
 
   /**
