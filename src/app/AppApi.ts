@@ -36,6 +36,8 @@ export interface AppApi {
   changeRoadSection(id: string): void;
   /** 调整工具：反转选中的单向路的方向。 */
   reverseRoad(): void;
+  /** 升级工具："反转方向"开关：打开时拖动反转单向路，关闭时改成修路笔选的横断面。 */
+  setUpgradeReverse(on: boolean): void;
   /** 平行开关：开关、间距、每条平行路的横断面（条数是 parallelSections 的长度，2～4）。 */
   setRoadParallel(patch: { parallel?: boolean; parallelGap?: number; parallelSections?: readonly (string | null)[] }): void;
   /** 出入口车道数：单车道或双车道变速车道（选 2 车道匝道时才有效）。 */

@@ -47,7 +47,7 @@ export function isOneWay(cs: CrossSection): boolean {
 }
 
 /** 两个横断面的车道列表（条数、方向、用途）相同：车道连接里的车道号仍然指向同样的车道。 */
-function sameLanes(a: CrossSection, b: CrossSection): boolean {
+export function sameLanes(a: CrossSection, b: CrossSection): boolean {
   const la = laneInfos(a);
   const lb = laneInfos(b);
   return la.length === lb.length && la.every((l, i) => l.direction === lb[i]!.direction && l.use === lb[i]!.use);
@@ -57,8 +57,8 @@ function fail(errors: string[], warnings: string[] = []): SectionEditResult {
   return { ok: false, errors, warnings };
 }
 
-/** 路段反过来：start ↔ end、控制点对调，进口道展宽跟着节点走（两端节点都按车道变了处理，由 finish 取消）。调用方先排除了附加车道和端点偏移。 */
-function reversed(s: RoadSegment): RoadSegment {
+/** 路段反过来：start ↔ end、控制点对调，进口道展宽跟着节点走（两端节点都按车道变了处理，由 finishSectionEdit 取消）。调用方先排除了附加车道和端点偏移。 */
+export function reversed(s: RoadSegment): RoadSegment {
   const after = cloneSegment(s);
   after.start = s.end;
   after.end = s.start;
@@ -71,7 +71,7 @@ function reversed(s: RoadSegment): RoadSegment {
   return after;
 }
 
-interface Edit {
+export interface SectionEdit {
   /** 改动后的路段（只含改动的）。 */
   readonly segments: Map<SegmentId, RoadSegment>;
   /** 这条路经过的节点（含两端）。 */
@@ -84,7 +84,7 @@ interface Edit {
  * 把路段改动合成变更集：车道列表变了的节点清掉车道连接和这一端的进口道展宽，整理控制方式；
  * 放不下的掉头开口取消；再查匝道规则和修路规则（重叠、路口形状、展宽长度）。
  */
-function finish(base: PlanBase, edit: Edit): SectionEditResult {
+export function finishSectionEdit(base: PlanBase, edit: SectionEdit): SectionEditResult {
   const warnings: string[] = [];
   const segIds = [...edit.segments.keys()].sort((a, b) => a - b);
   // 车道变了的一端：进口道展宽取消
@@ -177,6 +177,18 @@ function finish(base: PlanBase, edit: Edit): SectionEditResult {
   };
 }
 
+/** 路段 after 的横断面从 from 换成 to（就地改）。 */
+export function setSection(after: RoadSegment, from: CrossSection, to: CrossSection): void {
+  after.crossSectionId = to.id;
+  // 快速路和高速公路互换时限速回到新预设的默认值，免得高速公路留着快速路的限速
+  if (from.roadClass !== to.roadClass && (from.roadClass === 'highway' || to.roadClass === 'highway')) {
+    delete after.speedLimitKmh;
+    const other = defaultOtherSpeedLimit(to);
+    if (other === undefined) delete after.otherSpeedLimitKmh;
+    else after.otherSpeedLimitKmh = other;
+  }
+}
+
 /**
  * 把 segmentId 所在的路链（findRoadChain）换成横断面 crossSectionId：升级、降级、改单行。
  * 只能在同一分组（sectionGroup）里换。换成单行时整条路链的方向取 segmentId 的 start → end，方向相反的路段一起反过来。
@@ -204,14 +216,7 @@ export function planChangeCrossSection(network: RoadNetwork | PlanBase, req: { r
     const flip = oneWay && !chain.forward[i];
     if (flip && (s.auxLanes?.length || s.startShift !== undefined || s.endShift !== undefined)) return;
     const after = flip ? reversed(s) : cloneSegment(s);
-    after.crossSectionId = to.id;
-    // 快速路和高速公路互换时限速回到新预设的默认值，免得高速公路留着快速路的限速
-    if (from.roadClass !== to.roadClass && (from.roadClass === 'highway' || to.roadClass === 'highway')) {
-      delete after.speedLimitKmh;
-      const other = defaultOtherSpeedLimit(to);
-      if (other === undefined) delete after.otherSpeedLimitKmh;
-      else after.otherSpeedLimitKmh = other;
-    }
+    setSection(after, from, to);
     segments.set(sid, after);
     if (flip) {
       flipped.add(s.start);
@@ -221,7 +226,7 @@ export function planChangeCrossSection(network: RoadNetwork | PlanBase, req: { r
   if (segments.size < chain.segments.length) return fail(['路链里有方向相反、带变速车道或匝道偏移的路段，改不成单行（拆了重修）']);
   const ends = [chain.nodes[0]!, chain.nodes[chain.nodes.length - 1]!];
   const lanesChanged = new Set<NodeId>(sameLanes(from, to) ? ends.filter((n) => flipped.has(n)) : ends);
-  return finish(base, { segments, nodes: [...new Set(chain.nodes)], lanesChanged });
+  return finishSectionEdit(base, { segments, nodes: [...new Set(chain.nodes)], lanesChanged });
 }
 
 /**
@@ -273,5 +278,5 @@ export function planReverseRoad(network: RoadNetwork | PlanBase, req: { readonly
     if (pairedCarriageway(base, sid) !== null) return fail(['双幅成对的路段不能反转（拆了重修）']);
     segments.set(sid, reversed(s));
   }
-  return finish(base, { segments, nodes: run.nodes, lanesChanged: new Set(run.ends) });
+  return finishSectionEdit(base, { segments, nodes: run.nodes, lanesChanged: new Set(run.ends) });
 }

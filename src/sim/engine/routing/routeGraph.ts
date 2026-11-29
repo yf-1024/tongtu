@@ -31,6 +31,12 @@ export interface RouteGraph {
   readonly succTurns: Uint8Array;
   /** 每个后继能走的车型，位 i 为车型 i：底下各条边 edgeVehicleTypes 的并（半径不够的掉头不让大车走）。 */
   readonly succVehicleTypes: Uint8Array;
+  /**
+   * 每个后继 u → w 由 u 的哪几条车道接出：succLanes[succLaneStart[k]] …，按编号升序（寻路的转向代价用，EdgeStats.turnExtra）。
+   * 掉头段车道边接出的连接记在它前面那段车道上；延续节点处是直接相连的车道。
+   */
+  readonly succLaneStart: Uint32Array;
+  readonly succLanes: Int32Array;
 }
 
 export function buildRouteGraph(g: LaneGraph): RouteGraph {
@@ -111,8 +117,16 @@ export function buildRouteGraph(g: LaneGraph): RouteGraph {
   // 后继：车道边的后继若是车道边（延续节点），转向为 TURN_NONE；若是连接边，取它的转向和出口车道
   const succSets: Map<number, number>[] = Array.from({ length: count }, () => new Map());
   const typeSets: Map<number, number>[] = Array.from({ length: count }, () => new Map());
+  const laneSets: Map<number, Set<number>>[] = Array.from({ length: count }, () => new Map());
+  // 掉头段车道边 → 它前面那段车道
+  const zoneOwner = new Map<number, number>();
+  for (let e = 0; e < g.laneEdgeCount; e++) {
+    if (g.edgeKind[e] !== EDGE_LANE || g.edgeUturnZone[e] === 1) continue;
+    for (let k = g.succStart[e]!; k < g.succStart[e + 1]!; k++) if (g.edgeUturnZone[g.succ[k]!] === 1) zoneOwner.set(g.succ[k]!, e);
+  }
   for (let e = 0; e < g.laneEdgeCount; e++) {
     const d = edgeDs[e]!;
+    const lane = zoneOwner.get(e) ?? e;
     for (let k = g.succStart[e]!; k < g.succStart[e + 1]!; k++) {
       const n = g.succ[k]!;
       if (g.edgeUturnZone[n] === 1) continue;
@@ -123,21 +137,29 @@ export function buildRouteGraph(g: LaneGraph): RouteGraph {
       m.set(w, (m.get(w) ?? 0) | (1 << turn));
       const t = typeSets[d]!;
       t.set(w, (t.get(w) ?? 0) | g.edgeVehicleTypes[n]!);
+      const l = laneSets[d]!;
+      if (!l.has(w)) l.set(w, new Set());
+      l.get(w)!.add(lane);
     }
   }
   const succStart = new Uint32Array(count + 1);
   const succList: number[] = [];
   const turnList: number[] = [];
   const typeList: number[] = [];
+  const succLaneStart: number[] = [];
+  const succLaneList: number[] = [];
   for (let d = 0; d < count; d++) {
     succStart[d] = succList.length;
     for (const [w, turns] of [...succSets[d]!].sort((a, b) => a[0] - b[0])) {
       succList.push(w);
       turnList.push(turns);
       typeList.push(typeSets[d]!.get(w)!);
+      succLaneStart.push(succLaneList.length);
+      succLaneList.push(...[...laneSets[d]!.get(w)!].sort((a, b) => a - b));
     }
   }
   succStart[count] = succList.length;
+  succLaneStart.push(succLaneList.length);
 
   return {
     count,
@@ -156,6 +178,8 @@ export function buildRouteGraph(g: LaneGraph): RouteGraph {
     succ: Int32Array.from(succList),
     succTurns: Uint8Array.from(turnList),
     succVehicleTypes: Uint8Array.from(typeList),
+    succLaneStart: Uint32Array.from(succLaneStart),
+    succLanes: Int32Array.from(succLaneList),
   };
 }
 

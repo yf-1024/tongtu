@@ -81,6 +81,8 @@ export interface SimStats {
   readonly wrongLaneReroutes: number;
   /** 计算过的路线数（不含出发时的寻路）。 */
   readonly reroutes: number;
+  /** 其中路线与原来剩下的路线不同的次数（决策记录"寻路考虑拥堵"）。 */
+  readonly rerouteChanges: number;
   /** 等待计算的重新寻路请求数。 */
   readonly pendingReroutes: number;
   /** 终点不可达、换终点后仍不可达而移除的车辆和丢弃的出行。 */
@@ -285,7 +287,7 @@ export class Simulation {
     if (d === undefined) throw new Error(`节点 ${destNode} 不是出入口`);
     const slot = st.store.add();
     initVehicle(st, slot, -1, d, type);
-    const ok = st.search.search(edgeTargetDs(st.g, st.rg, e), st.gateways.inDs[d]!, st.edgeStats.dsTime, st.store.routeSeed[slot]!, -1, type);
+    const ok = st.search.search(edgeTargetDs(st.g, st.rg, e), st.gateways.inDs[d]!, st.edgeStats, st.store.routeSeed[slot]!, -1, type);
     if (!ok) {
       st.store.remove(slot);
       return -1;
@@ -421,6 +423,7 @@ export class Simulation {
       mandatoryLaneChanges: st.laneChanger.mandatoryChanges,
       wrongLaneReroutes: st.wrongLaneReroutes,
       reroutes: st.reroutes,
+      rerouteChanges: st.rerouteChanges,
       pendingReroutes: this.rerouter.pending,
       unroutable: st.unroutable,
       nearestExitReroutes: this.rerouter.nearestExitReroutes,

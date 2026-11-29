@@ -48,6 +48,15 @@ const PARENT = 3;
 
 const EMPTY_CACHE = new Int8Array(0);
 
+/**
+ * 寻路用的通行时间（EdgeStats）。进入有向路段 w 的代价里有 dsTime[w]，经转向 k（rg.succ 的下标）离开 u 时再加 turnExtra[k]。
+ * turnExtra 不小于 0，下界表和直线距离启发值只按 dsTime 算，仍不高估。
+ */
+export interface RouteTimes {
+  readonly dsTime: Float64Array;
+  readonly turnExtra: Float64Array;
+}
+
 export interface RouteCosts {
   /** 转向惩罚（秒）。 */
   readonly left: number;
@@ -102,7 +111,7 @@ export class RouteSearch {
   private readonly firstTypes = new Uint8Array(64);
   private readonly firstDelay = new Float64Array(64);
   /** 寻路图每个后继（succ 的下标）的路口等待（秒）。 */
-  private readonly succDelay: Float64Array;
+  readonly succDelay: Float64Array;
   private readonly edgeDelay: Float64Array | null;
   /**
    * 启发函数的系数：直线距离每米至少要花的代价（秒）。取寻路图所有转向 u → w 中
@@ -206,18 +215,18 @@ export class RouteSearch {
 
   /**
    * 从有向路段 src 到 goal 的最短路线，写入 path；找不到返回 false。
-   * travelTime[d] 是有向路段 d 的通行时间（秒）；seed 是车辆的寻路种子，决定它对每条有向路段的代价系数。
+   * times.dsTime[d] 是有向路段 d 的通行时间（秒），times.turnExtra[k] 是转向 k 的额外代价（受限的第一步不加：车道已经定了）；seed 是车辆的寻路种子，决定它对每条有向路段的代价系数。
    * firstLane ≥ 0 时，第一个转向只能走这条车道边的后继：车辆在实线区里不能再变道，只能从所在车道驶出。
    * vehicleType 是车型编号：跳过这种车不能走的转向（半径不够的掉头，RouteGraph.succVehicleTypes）。
    */
-  search(src: number, goal: number, travelTime: Float64Array, seed: number, firstLane: number, vehicleType = 0): boolean {
+  search(src: number, goal: number, times: RouteTimes, seed: number, firstLane: number, vehicleType = 0): boolean {
     const t0 = performance.now();
-    const ok = this.findPath(src, goal, travelTime, seed, firstLane, vehicleType);
+    const ok = this.findPath(src, goal, times, seed, firstLane, vehicleType);
     this.elapsedMs += performance.now() - t0;
     return ok;
   }
 
-  private findPath(src: number, goal: number, travelTime: Float64Array, seed: number, firstLane: number, vehicleType: number): boolean {
+  private findPath(src: number, goal: number, times: RouteTimes, seed: number, firstLane: number, vehicleType: number): boolean {
     const rg = this.rg;
     this.expanded = 0;
     if (src === goal) {
@@ -235,7 +244,7 @@ export class RouteSearch {
     const gx = endXY[goal * 2]!;
     const gy = endXY[goal * 2 + 1]!;
     // 有下界表时用它作启发值；表里为 Infinity 的有向路段到不了终点（表不计车型限制，只会少算不会多算）
-    const bound = this.bounds !== null ? this.bounds.table(goal, travelTime) : null;
+    const bound = this.bounds !== null ? this.bounds.table(goal, times.dsTime) : null;
     this.queue.clear();
     if (bound !== null && bound[src] === Infinity) {
       this.pathLength = 0;
@@ -259,6 +268,8 @@ export class RouteSearch {
     const fitCache = fit !== null ? fit.shortfallCache : EMPTY_CACHE;
     const chainCache = fit !== null ? fit.chainCache : EMPTY_CACHE;
     const shortLane = this.shortLane;
+    const travelTime = times.dsTime;
+    const turnExtra = times.turnExtra;
 
     while (this.queue.size > 0) {
       const u = this.queue.pop();
@@ -289,7 +300,7 @@ export class RouteSearch {
         if (((restricted ? this.firstTypes[k]! : succTypes[k]!) & typeBit) === 0) continue;
         const mask = restricted ? this.firstMask[k]! : succTurns[k]!;
         const wait = restricted ? this.firstDelay[k]! : succDelay[k]!;
-        let cost = gu + travelTime[w]! * routeCostFactor(seed, dsKey[w]!, fMin, fMax) + penalty[mask]! + wait;
+        let cost = gu + travelTime[w]! * routeCostFactor(seed, dsKey[w]!, fMin, fMax) + penalty[mask]! + wait + (restricted ? 0 : turnExtra[k]!);
         if (rowBase !== -1) {
           // 缓存命中的路径写在这里：寻路里最热的一行，不依赖编译器内联
           let s = fitCache[rowBase + k - succStart[u]!]!;
@@ -333,14 +344,14 @@ export class RouteSearch {
    * 找到时路线写入 path，返回终点编号；一个都到不了返回 -1。
    * 只在 search 找不到路线、车辆要被移除之前用，不在热路径上，所以与 search 分开写，不给 A* 的循环加分支。
    */
-  nearestGoal(src: number, goalOf: Int32Array, avoid: number, travelTime: Float64Array, seed: number, firstLane: number, vehicleType = 0): number {
+  nearestGoal(src: number, goalOf: Int32Array, avoid: number, times: RouteTimes, seed: number, firstLane: number, vehicleType = 0): number {
     const t0 = performance.now();
-    const goal = this.findNearest(src, goalOf, avoid, travelTime, seed, firstLane, vehicleType);
+    const goal = this.findNearest(src, goalOf, avoid, times, seed, firstLane, vehicleType);
     this.elapsedMs += performance.now() - t0;
     return goal;
   }
 
-  private findNearest(src: number, goalOf: Int32Array, avoid: number, travelTime: Float64Array, seed: number, firstLane: number, vehicleType: number): number {
+  private findNearest(src: number, goalOf: Int32Array, avoid: number, times: RouteTimes, seed: number, firstLane: number, vehicleType: number): number {
     const rg = this.rg;
     this.expanded = 0;
     const nodes = this.nodes;
@@ -365,6 +376,8 @@ export class RouteSearch {
     const fitCache = fit !== null ? fit.shortfallCache : EMPTY_CACHE;
     const chainCache = fit !== null ? fit.chainCache : EMPTY_CACHE;
     const shortLane = this.shortLane;
+    const travelTime = times.dsTime;
+    const turnExtra = times.turnExtra;
     let fallback = -1;
 
     while (this.queue.size > 0) {
@@ -401,7 +414,7 @@ export class RouteSearch {
         if (((restricted ? this.firstTypes[k]! : succTypes[k]!) & typeBit) === 0) continue;
         const mask = restricted ? this.firstMask[k]! : succTurns[k]!;
         const wait = restricted ? this.firstDelay[k]! : succDelay[k]!;
-        let cost = gu + travelTime[w]! * routeCostFactor(seed, dsKey[w]!, fMin, fMax) + penalty[mask]! + wait;
+        let cost = gu + travelTime[w]! * routeCostFactor(seed, dsKey[w]!, fMin, fMax) + penalty[mask]! + wait + (restricted ? 0 : turnExtra[k]!);
         if (rowBase !== -1) {
           // 缓存命中的路径写在这里：寻路里最热的一行，不依赖编译器内联
           let s = fitCache[rowBase + k - succStart[u]!]!;

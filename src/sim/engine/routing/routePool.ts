@@ -72,6 +72,20 @@ export class RoutePool {
     store.cursor[slot] = 0;
   }
 
+  /**
+   * route[0 … length-1] 是否就是车辆 slot 现在路线从游标起剩下的部分。route[0] 是车所在的有向路段，
+   * 车在连接边上时游标还没前进，所以从游标起找到 route[0] 再逐个比较。
+   */
+  sameAsRemaining(store: VehicleStore, slot: number, route: Int32Array, length: number): boolean {
+    const start = store.routeStart[slot]!;
+    const len = store.routeLength[slot]!;
+    let i = store.cursor[slot]!;
+    while (i < len && this.get(start, i) !== route[0]) i++;
+    if (len - i !== length) return false;
+    for (let j = 1; j < length; j++) if (this.get(start, i + j) !== route[j]) return false;
+    return true;
+  }
+
   release(store: VehicleStore, slot: number): void {
     const len = store.routeLength[slot]!;
     if (len > 0) this.live[store.routeStart[slot]! >>> this.bits]! -= len;

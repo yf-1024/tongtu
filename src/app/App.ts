@@ -9,6 +9,7 @@ import { SceneRenderer } from '../render/SceneRenderer';
 import { ApproachSigns } from '../render/signs/ApproachSigns';
 import { BrowseTool } from '../tools/BrowseTool';
 import { AdjustTool } from '../tools/AdjustTool';
+import { UpgradeTool } from '../tools/UpgradeTool';
 import { BulldozeTool } from '../tools/BulldozeTool';
 import type { EditorContext } from '../tools/EditorContext';
 import { RoadTool } from '../tools/RoadTool';
@@ -52,6 +53,7 @@ export class App extends AppActions {
   readonly tools: ToolManager;
   readonly roadTool: RoadTool;
   adjustTool!: AdjustTool;
+  upgradeTool!: UpgradeTool;
   readonly trafficTool: TrafficTool;
   readonly interchangeTool: InterchangeTool;
   readonly traffic: TrafficSim;
@@ -179,6 +181,8 @@ export class App extends AppActions {
     this.adjustTool = new AdjustTool(editor, (adjust) => useUiStore.setState({ adjust }));
     this.roadTool.onBuilt = (sid) => this.adjustTool.select(sid);
     this.registerTool(this.adjustTool, { label: '调整', parent: 'road' });
+    this.upgradeTool = new UpgradeTool(editor, () => this.roadTool.getSettings().crossSectionId, (upgrade) => useUiStore.setState({ upgrade }));
+    this.registerTool(this.upgradeTool, { label: '升级', parent: 'road' });
     this.interchangeTool = new InterchangeTool(editor, (interchange) => useUiStore.setState({ interchange }));
     this.registerTool(this.interchangeTool, { label: '立交', parent: 'road' });
     this.registerTool(new BulldozeTool(editor), { label: '拆除' });

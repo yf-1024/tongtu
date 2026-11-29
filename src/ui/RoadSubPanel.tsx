@@ -22,7 +22,7 @@ const SNAP_TOGGLES: readonly { key: keyof SnapSettings; label: string; title: st
 
 /**
  * 选中"道路"时出现在操作栏上方：分类标签、道路卡片、工具选项。选匝道横断面后，修路笔按点的位置修出口、入口、连接匝道、分岔。
- * 修路、调整、立交三种模式共用这个面板：立交模式把卡片和选项换成立交的，面板的位置和大小不变。
+ * 修路、调整、升级、立交四种模式共用这个面板：立交模式把卡片和选项换成立交的，面板的位置和大小不变。
  */
 export function RoadSubPanel({ app }: { app: AppApi }) {
   const toolId = useUiStore((s) => s.activeToolId);
@@ -30,6 +30,7 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
   const sections = useUiStore((s) => s.crossSections);
   const snap = useUiStore((s) => s.snap);
   const adjustInfo = useUiStore((s) => s.adjust);
+  const upgrade = useUiStore((s) => s.upgrade);
   const interchange = useUiStore((s) => s.interchange);
   // 调整工具选中了路：卡片显示这条路的横断面，点卡片就是改横断面
   const editing = toolId === 'adjust' ? adjustInfo : null;
@@ -56,7 +57,9 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
     if (pick) app.setRoadCrossSection(pick);
   };
 
-  if (toolId !== 'road' && toolId !== 'adjust' && toolId !== 'interchange') return null;
+  if (toolId !== 'road' && toolId !== 'adjust' && toolId !== 'upgrade' && toolId !== 'interchange') return null;
+  // 升级工具开着"反转方向"时卡片不代表目标，不高亮
+  const reversing = toolId === 'upgrade' && upgrade.reverse;
   const ic = toolId === 'interchange';
   // 只显示有预设的分类，预设列表由 core 决定
   const classes = CLASS_ORDER.filter((rc) => sections.some((c) => c.roadClass === rc));
@@ -90,9 +93,13 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                     <RoadCard
                       key={c.key}
                       info={c.info}
-                      selected={c.crossSectionId === shownId}
+                      selected={c.crossSectionId === shownId && !reversing}
                       disabled={editing !== null && c.crossSectionId !== shownId && !editing.options.includes(c.crossSectionId)}
-                      onSelect={() => (editing ? app.changeRoadSection(c.crossSectionId) : app.setRoadCrossSection(c.crossSectionId))}
+                      onSelect={() => {
+                        if (editing) return app.changeRoadSection(c.crossSectionId);
+                        app.setRoadCrossSection(c.crossSectionId);
+                        if (reversing) app.setUpgradeReverse(false);
+                      }}
                     />
                   ))}
                 </div>
@@ -109,18 +116,36 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
             <button type="button" title="点一条路，拖动圆点重画整条路链、拖节点改形状" className={toolId === 'adjust' ? 'active' : ''} onClick={() => app.setActiveTool('adjust')}>
               调整
             </button>
+            <button type="button" title="选一张道路卡片，点一段路或按住拖过一串路，整条改成这种道路" className={toolId === 'upgrade' ? 'active' : ''} onClick={() => app.setActiveTool('upgrade')}>
+              升级
+            </button>
             <button type="button" title="在两条路的跨线处一次放下整座立交" className={ic ? 'active' : ''} onClick={() => app.setActiveTool('interchange')}>
               立交
             </button>
           </div>
-          {/* 修路选项和立交选项叠在同一格里、只显示当前的：选项栏的宽度和高度在三种模式下相同 */}
+          {/* 修路选项、升级选项和立交选项叠在同一格里、只显示当前的：选项栏的宽度和高度在各模式下相同 */}
           <div className="tongtu-options-stack">
             {ic && (
               <div className="tongtu-options-layer">
                 <InterchangeOptions app={app} info={interchange} />
               </div>
             )}
-            <div className={ic ? 'tongtu-options-layer inactive' : 'tongtu-options-layer'} aria-hidden={ic}>
+            {toolId === 'upgrade' && (
+              <div className="tongtu-options-layer">
+                <div className="tongtu-toggles">
+                  <button
+                    type="button"
+                    className={upgrade.reverse ? 'tongtu-toggle on' : 'tongtu-toggle'}
+                    title="打开后点或拖过单向路，整条反转行车方向（再选卡片关闭）"
+                    onClick={() => app.setUpgradeReverse(!upgrade.reverse)}
+                  >
+                    反转方向
+                  </button>
+                </div>
+              </div>
+            )}
+            {/* 升级只用卡片和反转开关，修路选项藏起来但仍占位，选项栏大小不变 */}
+            <div className={ic || toolId === 'upgrade' ? 'tongtu-options-layer inactive' : 'tongtu-options-layer'} aria-hidden={ic || toolId === 'upgrade'}>
               {editing?.oneWay && (
                 <button type="button" className="tongtu-toggle" title="整条单向路一起反转行车方向" onClick={() => app.reverseRoad()}>
                   反转方向

@@ -123,7 +123,7 @@ describe('两条可选路线', () => {
     // 找出北、南两条路线在 J1 之后的第一个有向路段
     const firstAfterJ1 = (seg: number): number => {
       for (let seed = 0; seed < 1000; seed++) {
-        st.search.search(src, goal, st.edgeStats.dsTime, seed, -1);
+        st.search.search(src, goal, st.edgeStats, seed, -1);
         if (st.rg.dsSegment[st.search.path[2]!] === seg) return st.search.path[1]!;
       }
       throw new Error('没有找到');
@@ -156,7 +156,7 @@ describe('两条可选路线', () => {
       if (lastSeed !== null) expect(blocked.seed[i]).toBe(lastSeed);
       lastSeed = blocked.seed[i]!;
       if (blocked.version[i] !== st.edgeStats.version) continue;
-      expect(st.search.search(src, gw.inDs[blocked.dest[i]!]!, st.edgeStats.dsTime, blocked.seed[i]!, -1)).toBe(true);
+      expect(st.search.search(src, gw.inDs[blocked.dest[i]!]!, st.edgeStats, blocked.seed[i]!, -1)).toBe(true);
       expect(st.search.path[1]).toBe(blocked.nextDs[i]);
       skips++;
     }

@@ -7,6 +7,7 @@ import type { SceneRenderer } from '../render/SceneRenderer';
 import type { HintText } from '../tools/EditorContext';
 import type { GreenWaveAction } from '../tools/greenWaveInfo';
 import type { AdjustTool } from '../tools/AdjustTool';
+import type { UpgradeTool } from '../tools/UpgradeTool';
 import type { RoadTool } from '../tools/RoadTool';
 import type { SignalEditAction } from '../tools/signalEditTypes';
 import type { Tool } from '../tools/Tool';
@@ -65,6 +66,7 @@ export abstract class AppActions implements AppApi {
   abstract readonly tools: ToolManager;
   abstract readonly roadTool: RoadTool;
   abstract readonly adjustTool: AdjustTool;
+  abstract readonly upgradeTool: UpgradeTool;
   abstract readonly trafficTool: TrafficTool;
   abstract readonly interchangeTool: InterchangeTool;
   abstract readonly traffic: TrafficSim;
@@ -240,6 +242,10 @@ export abstract class AppActions implements AppApi {
 
   reverseRoad(): void {
     this.adjustTool.reverse();
+  }
+
+  setUpgradeReverse(on: boolean): void {
+    this.upgradeTool.setReverse(on);
   }
 
   setRoadParallel(patch: Parameters<RoadTool['setParallel']>[0]): void {
