@@ -16,6 +16,7 @@ import { type VehicleInfo, vehicleInfo } from './vehicleInfo';
 import type { CrosswalkReading } from './pedestrians/pedestrians';
 import type { WalkTripStats } from './walking/walking';
 import type { BikeTripStats } from './biking/biking';
+import type { EdgeTraffic } from './edgeStats';
 import { VEHICLE_BIKE } from '../../core/vehicleTypes';
 import { type WalkerInfo, walkerInfo, writeWalkers } from './walking/walkerSnapshot';
 
@@ -210,6 +211,11 @@ export class Simulation {
   /** 每条步行网络边现在的服务水平（Walking.edgeLevels）；没有步行出行时为 null。 */
   walkLevels(): Uint8Array | null {
     return this.st.walking?.edgeLevels() ?? null;
+  }
+
+  /** 分析图层用的机动车边车速比和流量（EdgeStats.traffic）。 */
+  edgeTraffic(): EdgeTraffic {
+    return this.st.edgeStats.traffic(this.st.lists);
   }
 
   /** 交通组成：小客车、小货车、大货车、大客车的比例；只影响之后生成的出行。 */

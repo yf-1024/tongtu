@@ -9,6 +9,16 @@ import type { VehicleStore } from './vehicles';
 
 /** 车辆驶出一条边时，它的通行车速在平均车速里的权重。 */
 const EXIT_WEIGHT = 0.25;
+/** 流量低于它（辆/小时）且边上没有车时，分析图层当作没有观测：平均车速只是回到了限速，不代表畅通。 */
+const OBSERVED_FLOW = 1;
+
+/** 分析图层（拥堵、流量）用的机动车边统计，下标是边编号 0 … bikeEdgeStart-1。 */
+export interface EdgeTraffic {
+  /** 平均车速 ÷ 限速；没有观测的边为 NaN。 */
+  readonly speedRatio: Float32Array;
+  /** 流量（辆/小时）。 */
+  readonly flow: Float32Array;
+}
 
 export class EdgeStats {
   /** 平均车速（m/s）：驶出车辆通行车速的指数滑动平均；没有观测时等于限速。 */
@@ -56,6 +66,18 @@ export class EdgeStats {
     }
     this.sinceUpdate = old.sinceUpdate;
     this.updateTravelTimes();
+  }
+
+  /** 机动车边的车速比和流量（每次新建数组，可以转移给主线程）；lists 给出边上当前的车数，排队还没驶出的车也算观测。 */
+  traffic(lists: EdgeLists): EdgeTraffic {
+    const n = this.g.bikeEdgeStart;
+    const speedRatio = new Float32Array(n);
+    const flow = new Float32Array(n);
+    for (let e = 0; e < n; e++) {
+      flow[e] = this.flow[e]!;
+      speedRatio[e] = this.flow[e]! < OBSERVED_FLOW && lists.count[e] === 0 ? NaN : this.speed[e]! / this.g.edgeSpeed[e]!;
+    }
+    return { speedRatio, flow };
   }
 
   /** 车辆驶出边 e，在边上用了 seconds 秒、走了 distance 米。 */

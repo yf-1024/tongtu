@@ -1,5 +1,6 @@
 import type { SimConfig } from '../engine/config';
 import type { BorderTraffic } from '../engine/Simulation';
+import type { EdgeTraffic } from '../engine/edgeStats';
 import type { CrosswalkReading } from '../engine/pedestrians/pedestrians';
 import type { WalkTripStats } from '../engine/walking/walking';
 import type { BikeTripStats } from '../engine/biking/biking';
@@ -35,7 +36,9 @@ export type ToWorker =
   /** 查询节点 node 上横道的行人统计（Simulation.crosswalkStats）。 */
   | { readonly type: 'inspectCrosswalks'; readonly node: number }
   /** 查询每条步行网络边的人行道服务水平（Simulation.walkLevels）。 */
-  | { readonly type: 'inspectWalkLevels' };
+  | { readonly type: 'inspectWalkLevels' }
+  /** 查询机动车边的车速比和流量（Simulation.edgeTraffic），分析图层用。 */
+  | { readonly type: 'inspectEdgeTraffic' };
 
 export type FromWorker =
   /**
@@ -62,6 +65,8 @@ export type FromWorker =
   | { readonly type: 'crosswalkStats'; readonly node: number; readonly readings: readonly CrosswalkReading[] | null }
   /** 服务水平查询的结果；没有步行出行时 levels 为 null。 */
   | { readonly type: 'walkLevels'; readonly levels: Uint8Array | null }
+  /** 车速比和流量查询的结果，两个数组的缓冲区转移过来。 */
+  | { readonly type: 'edgeTraffic'; readonly traffic: EdgeTraffic }
   /** 处理消息时出错。推进请求出错时把收到的缓冲区原样送回，主线程可以继续发请求。 */
   | { readonly type: 'error'; readonly request: ToWorker['type']; readonly message: string; readonly buffer: ArrayBuffer | null };
 

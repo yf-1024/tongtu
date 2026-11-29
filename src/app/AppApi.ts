@@ -8,6 +8,7 @@ import type { TrafficMode } from '../tools/trafficEditTypes';
 import type { InterchangeForm, InterchangeTier } from '../core/network/interchangeTemplate';
 import type { ScrollMode } from '../tools/wheelInput';
 import type { Snapshot } from './snapshot';
+import type { TrafficLayerKind } from './trafficLayer';
 import type { JunctionLanesUi, RoadModeUi, SimSpeedUi } from '../ui/store';
 
 export type NewMapKind = 'empty' | 'demo';
@@ -73,6 +74,8 @@ export interface AppApi {
   setWalkOverlay(on: boolean): void;
   /** 交通面板步行出行一组的"显示人行道服务水平"。 */
   setWalkLevelOverlay(on: boolean): void;
+  /** 操作栏"图层"：打开拥堵或流量图层（同时只开一个），null 关掉。 */
+  setTrafficLayer(kind: TrafficLayerKind | null): void;
   /** 关闭车辆信息面板（取消选中车辆）。 */
   closeVehiclePanel(): void;
   /** 相机跟随选中的车。 */

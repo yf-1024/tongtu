@@ -44,6 +44,7 @@ import { type Snapshot, type SnapshotTraffic, defaultSnapshotName, parseSnapshot
 import { addSnapshot, listSnapshots, readSnapshot, removeSnapshot, snapshotText } from './snapshotStore';
 import { StatusText } from './StatusText';
 import type { TrafficSim } from './TrafficSim';
+import type { TrafficLayerKind } from './trafficLayer';
 import type { VehicleSelection } from './VehicleSelection';
 import { frameWholeNetwork } from './worldSource';
 
@@ -332,6 +333,11 @@ export abstract class AppActions implements AppApi {
   setWalkLevelOverlay(on: boolean): void {
     this.traffic.setWalkLevelOverlay(on);
     useUiStore.setState({ walkLevelOverlay: on });
+  }
+
+  setTrafficLayer(kind: TrafficLayerKind | null): void {
+    this.traffic.setTrafficLayer(kind);
+    useUiStore.setState({ trafficLayer: kind });
   }
 
   closeVehiclePanel(): void {

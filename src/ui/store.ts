@@ -11,6 +11,7 @@ import type { AdjustPanelInfo } from '../tools/AdjustTool';
 import type { UpgradePanelInfo } from '../tools/UpgradeTool';
 import type { InterchangePanelInfo } from '../tools/InterchangeTool';
 import type { SnapshotEntry } from '../app/snapshotStore';
+import type { TrafficLayerKind } from '../app/trafficLayer';
 
 export interface ToolInfo {
   readonly id: string;
@@ -308,6 +309,8 @@ export interface UiState {
   readonly walkOverlay: boolean;
   /** 人行道服务水平叠加层是否显示（交通面板的步行出行一组）。 */
   readonly walkLevelOverlay: boolean;
+  /** 打开的分析图层（操作栏"图层"）；没有打开时为 null。不进存档和本地存储。 */
+  readonly trafficLayer: TrafficLayerKind | null;
   /** 交通统计；还没有快照时为 null。 */
   readonly traffic: TrafficInfo | null;
   /** 选中的车；没有选中时为 null。 */
@@ -491,6 +494,7 @@ export const useUiStore = create<UiState>()(() => ({
   bikeMultiplier: DEFAULT_BIKE_MULTIPLIER,
   walkOverlay: false,
   walkLevelOverlay: false,
+  trafficLayer: null,
   traffic: null,
   vehicle: null,
   trafficEdit: EMPTY_TRAFFIC_EDIT,

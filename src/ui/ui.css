@@ -69,6 +69,7 @@ kbd {
 }
 
 .tongtu-bottom {
+  position: relative;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -155,6 +156,41 @@ kbd {
 
 .tongtu-menu-item:hover {
   background: var(--tongtu-hover);
+}
+
+.tongtu-menu-item.active {
+  background: var(--tongtu-hover);
+  font-weight: 600;
+}
+
+/* 分析图层的图例：贴在底部区域左下角，和居中的操作栏错开 */
+.tongtu-layer-legend {
+  position: absolute;
+  left: 16px;
+  bottom: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.tongtu-layer-legend-title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.tongtu-layer-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tongtu-layer-legend-swatch {
+  width: 18px;
+  height: 8px;
+  border-radius: 2px;
 }
 
 .tongtu-menu-row {

@@ -7,6 +7,7 @@ import { addRoad, v } from '../core/testing/scenarios';
 import { compileNetwork } from './graph/testing';
 import { SnapshotView } from './snapshot';
 import type { VehicleInfo } from './engine/vehicleInfo';
+import type { EdgeTraffic } from './engine/edgeStats';
 import type { FromWorker, SimPort, ToWorker } from './worker/protocol';
 import { createSimHost } from './worker/simHost';
 
@@ -250,6 +251,25 @@ describe('SimClient', () => {
     port2.flush();
     expect(order).toEqual(['a:true', 'b:false', 'c:true']);
     expect(c2.lastError).toContain('没有初始化');
+  });
+
+  it('inspectEdgeTraffic：转移回来的车速比和流量覆盖全部机动车边；有车的边有车速比，没车的边为 NaN', () => {
+    const port = new FakePort(true);
+    const client = new SimClient(port);
+    const g = grid();
+    const motor = g.bikeEdgeStart;
+    client.init(g, { demandPerMinute: 300 }, 2);
+    client.tick(10);
+    port.flush();
+    let got: EdgeTraffic | null = null;
+    client.inspectEdgeTraffic((t) => (got = t));
+    port.flush();
+    const t = got! as EdgeTraffic;
+    expect(t.speedRatio.length).toBe(motor);
+    expect(t.flow.length).toBe(motor);
+    const ratios = Array.from(t.speedRatio);
+    expect(ratios.some((r) => Number.isNaN(r))).toBe(true);
+    expect(ratios.some((r) => r > 0 && r <= 2)).toBe(true);
   });
 
   it('updateGraph 把切分记录传给 Worker：切分的路段上的车保留', () => {
