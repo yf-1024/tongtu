@@ -4,7 +4,8 @@
 // 不为每个类手写序列化：引擎里的状态散在几十个类里，手写会漏，以后新加字段也会漏。这里通用地遍历对象图：
 // 每个对象一个编号，共享引用记成编号（同一个数组被几个对象引用时读回来仍是同一个）；车道图、配置这类
 // 由调用方重建的只读对象按名字记成外部对象，不存。读回时沿同一路径把数据原地写进新建模拟里对应的对象，
-// 所以原型、闭包（它们引用的是新建模拟里的对象，原地写回后仍然对）都保留；对不上的（数组扩容后换了一个）才新建。
+// 所以原型都保留；对不上的（数组扩容后换了一个）才新建。函数沿用新建模拟里同一位置的那个：引擎里的闭包
+// （如感应信号的 rideWalk）只引用所在的对象，对象原地写回后仍然对；闭包自己的局部变量存不下来，引擎里不要把状态放在那里。
 // 产物只含数、字符串、数组、类型化数组和普通对象，调用方用 v8.serialize 写文件。
 
 /** 检查点格式版本：节点结构变了才加。 */
@@ -42,20 +43,22 @@ const ctorName = (x: object): string | null => {
  */
 function walk(root: object, externals: ReadonlyMap<object, string>, visit: (x: object, path: string) => void): void {
   const seen = new Set<object>();
-  const go = (x: unknown, path: string): void => {
+  // 路径只在遇到新对象时才拼：大场景有上百万个数，给每个数拼路径太慢
+  const go = (x: unknown, path: () => string): void => {
     if (!isObject(x) || seen.has(x)) return;
     seen.add(x);
-    visit(x, path);
+    const p = path();
+    visit(x, p);
     if (externals.has(x) || typeof x === 'function' || ArrayBuffer.isView(x)) return;
-    if (Array.isArray(x)) x.forEach((y, i) => go(y, `${path}[${i}]`));
+    if (Array.isArray(x)) x.forEach((y, i) => go(y, () => `${p}[${i}]`));
     else if (x instanceof Map) for (const [k, v] of x) {
-      go(k, `${path}.<key>`);
-      go(v, `${path}.get(${String(k)})`);
+      go(k, () => `${p}.<key>`);
+      go(v, () => `${p}.get(${isObject(k) ? '<对象>' : isObject(k) ? '<对象>' : String(k)})`);
     }
-    else if (x instanceof Set) for (const v of x) go(v, `${path}.<item>`);
-    else for (const k of Object.keys(x)) go((x as Obj)[k], `${path}.${k}`);
+    else if (x instanceof Set) for (const v of x) go(v, () => `${p}.<item>`);
+    else for (const k of Object.keys(x)) go((x as Obj)[k], () => `${p}.${k}`);
   };
-  go(root, 'root');
+  go(root, () => 'root');
 }
 
 /** 把 root 能到达的全部状态存成 StateData。externals：不存、读回时由调用方给出的对象及其名字。 */
@@ -130,7 +133,8 @@ export function restoreState(
   const used = new Set<object>();
   const reuse = (fresh: unknown, ok: (x: object) => boolean): fresh is object => isObject(fresh) && !used.has(fresh) && ok(fresh);
 
-  const val = (v: Value, fresh: unknown, path: string): unknown => (isObject(v) ? node(v.$, fresh, path) : v);
+  // path 只在值是对象时才拼（报错信息用）
+  const val = (v: Value, fresh: unknown, path: () => string): unknown => (isObject(v) ? node(v.$, fresh, path()) : v);
 
   const node = (id: number, fresh: unknown, path: string): unknown => {
     if (done.has(id)) return done.get(id);
@@ -163,7 +167,7 @@ export function restoreState(
         const old = x === fresh ? x.slice() : [];
         keep(x);
         x.length = n.items.length;
-        n.items.forEach((v, i) => (x[i] = val(v, old[i], `${path}[${i}]`)));
+        n.items.forEach((v, i) => (x[i] = val(v, old[i], () => `${path}[${i}]`)));
         return x;
       }
       case 'map': {
@@ -172,8 +176,8 @@ export function restoreState(
         keep(x);
         x.clear();
         for (const [kv, vv] of n.entries) {
-          const k = val(kv, undefined, `${path}.<key>`);
-          x.set(k, val(vv, old.get(k), `${path}.get(${String(k)})`));
+          const k = val(kv, undefined, () => `${path}.<key>`);
+          x.set(k, val(vv, old.get(k), () => `${path}.get(${isObject(k) ? "<对象>" : String(k)})`));
         }
         return x;
       }
@@ -181,7 +185,7 @@ export function restoreState(
         const x = (reuse(fresh, (x) => x instanceof Set) ? fresh : new Set()) as Set<unknown>;
         keep(x);
         x.clear();
-        for (const v of n.items) x.add(val(v, undefined, `${path}.<item>`));
+        for (const v of n.items) x.add(val(v, undefined, () => `${path}.<item>`));
         return x;
       }
       case 'obj': {
@@ -203,7 +207,7 @@ export function restoreState(
             warnings.push(`检查点里的 ${path}.${k} 新代码里已没有，跳过`);
             continue;
           }
-          x[k] = val(v, old[k], `${path}.${k}`);
+          x[k] = val(v, old[k], () => `${path}.${k}`);
         }
         if (reused) for (const k of Object.keys(old)) if (!(k in n.f)) warnings.push(`${path}.${k} 检查点里没有，沿用新建模拟的初始值`);
         return x;

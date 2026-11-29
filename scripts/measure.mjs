@@ -37,7 +37,8 @@
  *                        cycles 只在这里点名时统计：每个信号路口（节点 id）模拟里的实际平均周期（秒）
  *                        controlDelay 只在这里点名时统计：按信号 / 无信号和进口道路等级分开的进口平均延误（秒）、驶入车次，
  *                          以及无信号路口支路进口累计延误最大的 8 个节点（车·秒）
- *                        stateHash 只在这里点名时输出：模拟完整状态的哈希（检查点存的全部内容，不含本脚本的统计），比较续跑与不中断是否逐位相同
+ *                        stateHash 只在这里点名时输出：模拟完整状态的哈希（检查点存的全部内容，不含本脚本的统计），比较续跑与不中断是否逐位相同；
+ *                          每输出一行都复制一遍全部状态，大场景配小的 --every 会明显变慢
  *     --no-checks        不检查不变量、路口里车身相交、停止线附近急刹（大场景省时间）
  *     --checkpoint-save 文件@分钟   跑到这一分钟时把完整模拟状态存进文件（检查点，gzip 压缩），然后接着跑到 --minutes
  *     --checkpoint-load 文件        从检查点接着跑到 --minutes（要大于检查点的分钟）；同时给 --checkpoint-save 可以再存一个更晚的
@@ -50,7 +51,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { runEach, srcPath } from './bundle-src.mjs';
 
 const FLAGS = new Set(['sum', 'no-checks']);
@@ -91,7 +92,15 @@ if (raw['checkpoint-save'] !== undefined || raw['checkpoint-load'] !== undefined
   }
   if (typeof raw['checkpoint-save'] === 'string') {
     const at = raw['checkpoint-save'].lastIndexOf('@');
-    if (at > 0) raw['checkpoint-save'] = resolve(raw['checkpoint-save'].slice(0, at)) + raw['checkpoint-save'].slice(at);
+    if (at > 0) {
+      const file = resolve(raw['checkpoint-save'].slice(0, at));
+      // 跑到存检查点的时刻才写文件，目录写错要在开跑前报出来，不要白跑几十分钟
+      if (!existsSync(dirname(file))) {
+        console.error(`--checkpoint-save 的目录不存在：${dirname(file)}`);
+        process.exit(2);
+      }
+      raw['checkpoint-save'] = file + raw['checkpoint-save'].slice(at);
+    }
   }
 }
 // 存档内容约 80 KB，放进命令行参数会超过 Windows 的长度上限，所以只传绝对路径，由子进程读文件
@@ -131,7 +140,8 @@ const io = {
 try {
   measure(opt, (row) => process.stdout.write(JSON.stringify(row) + '\\n'), io);
 } catch (e) {
-  process.stderr.write(e.message + '\\n');
+  // 参数、检查点对不上是中文说明，只打印说明；模拟里的意外错误打印堆栈
+  process.stderr.write((/[\\u4e00-\\u9fff]/.test(e.message) ? e.message : e.stack) + '\\n');
   process.exit(2);
 }
 `;
