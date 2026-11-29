@@ -9,6 +9,7 @@ import {
   RULE_ROAD_CLASS,
   RULE_SIGN,
   RULE_TURN,
+  TURN_UTURN,
 } from '../../graph/types';
 import type { EngineState } from '../state';
 import { FLAG_HOLD, FLAG_JUNCTION_FORCED, FLAG_STOPPED } from '../vehicles';
@@ -229,6 +230,8 @@ export function conflictsClear(
   let signShrunk = -1;
   const len = store.length[slot]!;
   const holder = (store.flags[slot]! & FLAG_HOLD) !== 0 && conn < g.bikeEdgeStart && holds.permissive[conn]! >= 0;
+  // 开口处要求强插的掉头车：开口直行连接上还没获准、能舒适停下的车会被拦在开口外（control.ts 的 uturnForced），不用等它们
+  const forcing = g.edgeTurn[conn] === TURN_UTURN && st.junctions.uturnForcing(conn);
   for (let i = g.edgeConflictStart[conn]!; i < g.edgeConflictStart[conn + 1]!; i++) {
     const k = g.edgeConflicts[i]!;
     const isA = g.conflictA[k] === conn;
@@ -278,6 +281,7 @@ export function conflictsClear(
       // 已承诺的车也排先后：本车先到、被后到却已承诺的车挡住时，结果仍是 BLOCKED_BY_LATER
       const xFirst = byOrder && arrival.first(slot, conn, pc - r, y, other, po - oIn, wins);
       if (!committed) {
+        if (forcing && st.junctions.openingThrough[other] === 1 && store.junctionState[y] !== J_GO && canStopComfortably(st, y, yPos)) continue;
         if (byOrder) {
           if (xFirst) {
             if (canStopComfortably(st, y, yPos)) continue;

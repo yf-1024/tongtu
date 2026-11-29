@@ -217,6 +217,16 @@ export class LaneChanger {
   private relaxOffset(v: number, dt: number): void {
     const store = this.st.store;
     const off = store.lateralOffset[v]!;
+    // 横移没收完就驶过了路段交界：旧车道改按新边上偏移那一侧的相邻车道算。否则 ghostRate 只在变道的那条边上看，低速时在
+    // 车道末端换道、画面车身还压着旧车道的车驶进下一段，撞上旧车道下游停着的车（M5.7-P22，laneDropAfterJunction 种子 2）
+    const e = store.edge[v]!;
+    if (e !== this.offsetTo[v]) {
+      const g = this.st.g;
+      const old = off > 0 ? g.edgeRight[e]! : g.edgeLeft[e]!;
+      this.offsetTo[v] = e;
+      this.offsetFrom[v] = old;
+      if (old !== -1) this.offsetWidth[v] = this.neighbors.spacing(e, old);
+    }
     const d = Math.max(this.lateralSpeed(v), this.ghostRate(v, Math.abs(off), dt)) * dt;
     store.lateralOffset[v] = Math.abs(off) > d ? off - Math.sign(off) * d : 0;
   }
