@@ -3,6 +3,7 @@ import { type SegmentProfile, endLanes } from '../network/segmentProfile';
 import type { CrossSection, NodeId } from '../network/types';
 import type { NetworkView, ReadonlyRoadNode, ReadonlyRoadSegment } from '../network/view';
 import { CONTINUATION_MAX_DEVIATION, PIER_MIN_ELEVATION } from './constants';
+import { inTunnel } from './tunnel';
 import { endFrame } from './frames';
 import { type ArmContext, bendBetween, collectArms, throughBend } from './junctionArms';
 import { type ForkRoles, type RampRoles, type SplitRoles, partSign } from './laneConnections';
@@ -220,26 +221,33 @@ export function nodeType(view: NetworkView, nodeId: NodeId): NodeType | null {
 }
 
 /**
+ * 离地高度 h 处能不能设掉头开口、路段人行横道：桥上（高于 PIER_MIN_ELEVATION）不能，隧道里（inTunnel）也不能。
+ */
+export function onSurfaceLevel(h: number): boolean {
+  return h <= PIER_MIN_ELEVATION && !inTunnel(h);
+}
+
+/**
  * 掉头开口生效的条件（docs/modules/junction-settings.md"掉头开口"）：节点带 uturnOpening、本来是延续节点（2 条不同路段、
- * 横断面接得上、折角 < 10°）、两条臂都能放开口（openingArmProblem）、离地高度不超过 PIER_MIN_ELEVATION（桥上不得掉头，
+ * 横断面接得上、折角 < 10°）、两条臂都能放开口（openingArmProblem）、离地高度在 onSurfaceLevel 范围内（桥上不得掉头，
  * 实施条例第四十九条）、from 里至少有一条是这个节点的臂。返回允许掉头的臂序号；不生效时为 null，节点按延续节点处理。
  */
 export function openingFrom(view: NetworkView, node: ReadonlyRoadNode, arms: readonly ArmContext[], type: NodeType): number[] | null {
   const o = node.uturnOpening;
   if (!o || type.kind !== 'continuation' || arms.length !== 2 || arms[0]!.segmentId === arms[1]!.segmentId) return null;
-  if (node.elevation - view.ground.heightAt(node.position.x, node.position.y) > PIER_MIN_ELEVATION) return null;
+  if (!onSurfaceLevel(node.elevation - view.ground.heightAt(node.position.x, node.position.y))) return null;
   if (arms.some((a) => openingArmProblem(a.segment, a.crossSection, a.profile) !== null)) return null;
   const from = arms.flatMap((a, i) => (o.from.includes(a.segmentId) ? [i] : []));
   return from.length ? from : null;
 }
 
 /**
- * 路段人行横道生效的条件：节点带 midCrossing、本来是延续节点、两条臂都能放横道（midCrossingArmProblem）、不在桥上。
+ * 路段人行横道生效的条件：节点带 midCrossing、本来是延续节点、两条臂都能放横道（midCrossingArmProblem）、不在桥上或隧道里（onSurfaceLevel）。
  * 不生效时节点按延续节点处理（没有横道）。
  */
 export function crossingFrom(view: NetworkView, node: ReadonlyRoadNode, arms: readonly ArmContext[], type: NodeType): boolean {
   if (!node.midCrossing || type.kind !== 'continuation' || arms.length !== 2 || arms[0]!.segmentId === arms[1]!.segmentId) return false;
-  if (node.elevation - view.ground.heightAt(node.position.x, node.position.y) > PIER_MIN_ELEVATION) return false;
+  if (!onSurfaceLevel(node.elevation - view.ground.heightAt(node.position.x, node.position.y))) return false;
   return arms.every((a) => midCrossingArmProblem(a.segment, a.crossSection, a.profile) === null);
 }
 

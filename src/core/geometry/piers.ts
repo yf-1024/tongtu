@@ -9,7 +9,8 @@ import { SpatialGrid } from '../network/SpatialGrid';
 import type { CrossSectionElement, NodeId, SegmentId } from '../network/types';
 import type { NetworkView } from '../network/view';
 import { DECK_THICKNESS, PIER_MAX_SPACING, PIER_MIN_ELEVATION } from './constants';
-import type { JunctionGeometry, Pier, PierSpan, SegmentGeometry } from './types';
+import { TUNNEL_WALL_THICKNESS, widenEdges } from './tunnel';
+import type { JunctionGeometry, Pier, PierSpan, SegmentGeometry, SurfaceStrip } from './types';
 
 // 桥墩层（决策记录"桥墩立墩规则"）：桥墩只立在路外空地或桥下道路的实体分隔带里。
 // 路段、路口几何只给出理想位置（只看高度和间距）；这里在全部路段、路口几何算完之后，
@@ -134,13 +135,23 @@ function obstacle(pts3: readonly Vec3[]): PierObstacle {
   return { pts, minZ, minX, minY, maxX, maxY };
 }
 
-/** 路段上不能立墩的路面：除实体分隔带以外每个元素条带的每个采样区间。 */
+/**
+ * 路段上不能立墩的路面：除实体分隔带以外每个元素条带的每个采样区间；隧道的暗埋段上面是地面，照常能立（铺满整条路段的条带两端都在暗埋段的区间跳过），
+ * 敞开段整个挖开范围（路面外缘加挡墙厚）都不能立。
+ */
 export function segmentObstacles(g: SegmentGeometry): PierObstacle[] {
   const out: PierObstacle[] = [];
+  const layers = g.tunnel?.layers;
+  const covered = (strip: SurfaceStrip, i: number) => !!layers && strip.left.length === layers.length && layers[i] === 'covered' && layers[i + 1] === 'covered';
   for (const strip of g.surfaces) {
     if (standable(strip.element)) continue;
     const L = strip.left;
     const R = strip.right;
+    for (let i = 0; i + 1 < L.length; i++) if (!covered(strip, i)) out.push(obstacle([L[i]!, L[i + 1]!, R[i + 1]!, R[i]!]));
+  }
+  for (const piece of g.tunnel?.pieces ?? []) {
+    if (piece.kind !== 'open') continue;
+    const { left: L, right: R } = widenEdges(piece.left, piece.right, TUNNEL_WALL_THICKNESS);
     for (let i = 0; i + 1 < L.length; i++) out.push(obstacle([L[i]!, L[i + 1]!, R[i + 1]!, R[i]!]));
   }
   return out;

@@ -39,9 +39,9 @@ export function validateNetwork(net: RoadNetwork): string[] {
       if (!s) errors.push(`节点 ${id} 引用了不存在的路段 ${sid}`);
       else if (s.start !== id && s.end !== id) errors.push(`节点 ${id} 引用的路段 ${sid} 并不以它为端点`);
     }
-    // 5. 高程：不低于该处地面
+    // 5. 高程：离地不低于下限（负值是隧道）
     const above = nodeHeightAboveGround(net, n);
-    if (!(above >= MIN_HEIGHT_ABOVE_GROUND - GROUND_TOLERANCE)) errors.push(`节点 ${id} 高程 ${n.elevation} 低于地面（离地 ${above}）`);
+    if (!(above >= MIN_HEIGHT_ABOVE_GROUND - GROUND_TOLERANCE)) errors.push(`节点 ${id} 高程 ${n.elevation} 太深（离地 ${above}，下限 ${MIN_HEIGHT_ABOVE_GROUND}）`);
     // 6. 车道连接覆盖值
     if (n.laneLinks) errors.push(...laneLinkProblems(net, id, n.laneLinks));
     // 7. 路口控制（只查结构）

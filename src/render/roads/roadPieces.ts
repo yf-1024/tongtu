@@ -5,16 +5,18 @@ import { FLAT_GROUND, type Ground } from '../../core/ground';
 import type { Vec2, Vec3 } from '../../core/math/types';
 import { PIER_COLUMN_RADIUS } from '../../core/geometry/piers';
 import { type MeshData, MeshBuilder } from './MeshBuilder';
+import { addTunnel, addTunnelEdges } from './tunnelPieces';
 import { type BarrierRun, addBarrierBody, barrierKindOf, isBarrier, trafficSide } from './barriers';
 import { COLORS, DECK_THICKNESS, ELEVATED_MIN_HEIGHT, type ElementLook, MARKING_LIFT, SIDEWALK_HEIGHT, elementLook } from './palette';
 
 // 把一个对象（路段或路口）的几何变成网格片段。片段按对象缓存，分块重建时只做拼接。
 
-/** 一个对象的网格片段：地面路面、高架结构（投射阴影）、标线。 */
+/** 一个对象的网格片段：地面路面、高架结构（投射阴影）、标线、挖开地面的范围（隧道敞开段）。 */
 export interface RoadPiece {
   readonly surface: MeshData;
   readonly structure: MeshData;
   readonly markings: MeshData;
+  readonly cutout: MeshData;
 }
 
 /** 直线段上的采样点在渲染时合并掉：几何层为了车道路径按 ≤ 2 m 采样，画路面用不着这么密。 */
@@ -23,6 +25,7 @@ const SIMPLIFY_TOLERANCE = 0.02;
 const surfaceB = new MeshBuilder();
 const structureB = new MeshBuilder();
 const markingB = new MeshBuilder();
+const cutoutB = new MeshBuilder();
 /** 正在构建的对象所在路网的地面：桥面、桥墩按离地高度判断。 */
 let ground: Ground = FLAT_GROUND;
 
@@ -31,10 +34,11 @@ function begin(g: Ground): void {
   surfaceB.reset();
   structureB.reset();
   markingB.reset();
+  cutoutB.reset();
 }
 
 function finish(): RoadPiece {
-  return { surface: surfaceB.finish(), structure: structureB.finish(), markings: markingB.finish() };
+  return { surface: surfaceB.finish(), structure: structureB.finish(), markings: markingB.finish(), cutout: cutoutB.finish() };
 }
 
 const lift = (p: Vec3, h: number): Vec3 => (h === 0 ? p : { x: p.x, y: p.y, z: p.z + h });
@@ -200,6 +204,8 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
   });
 
   addDeck(g, ranges, keep, outerL, outerR, startJoined, endJoined);
+  addTunnel(g, ground, outerL, outerR, { structure: structureB, markings: markingB, cutout: cutoutB });
+  addTunnelEdges(g, surfaceB);
   for (const p of piers) addPier(p);
   for (const m of g.markings) addMarking(m);
   for (const a of g.laneArrows) addArrow(a);

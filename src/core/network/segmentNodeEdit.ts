@@ -1,7 +1,7 @@
 import { splitBezierMulti, tAtLength } from '../math/bezier';
 import type { SampledCurve } from '../math/curve';
 import { type Changeset, cloneNode, cloneSegment, combineChangesets, isEmptyChangeset } from '../commands/Changeset';
-import { PIER_MIN_ELEVATION } from '../geometry/constants';
+import { onSurfaceLevel } from '../geometry/nodeType';
 import { carryJunctionSettings, controlResetBy } from './controlLinkage';
 import { laneLinksResetBy } from './laneLinks';
 import type { LaneEditResult } from './laneOperations';
@@ -32,7 +32,7 @@ export interface SegmentSplit {
 
 /**
  * 在路段弧长 s 处切开：两段都沿用原路段的交通属性，中间新节点带 mark(a.id, b.id) 给的标记；两端节点的臂换成对应的新段。
- * 路面离地高度超过 PIER_MIN_ELEVATION（桥上）时返回 bridgeError。
+ * 路面在桥上或隧道里（onSurfaceLevel）时返回"桥上不能设 what"或"隧道里不能设 what"。
  */
 export function splitSegmentWithNode(
   net: RoadNetwork,
@@ -40,13 +40,14 @@ export function splitSegmentWithNode(
   c: SampledCurve,
   s: number,
   mark: (first: SegmentId, second: SegmentId) => MidMark,
-  bridgeError: string,
+  what: string,
 ): SegmentSplit | string {
   const elevation = segmentElevationAt(net, seg, s, c.length);
   const t = tAtLength(c.table, s);
   const [p0, p1] = splitBezierMulti(c.bezier, [t]) as [ReturnType<typeof splitBezierMulti>[number], ReturnType<typeof splitBezierMulti>[number]];
   const position = p0.p3;
-  if (elevation - net.ground.heightAt(position.x, position.y) > PIER_MIN_ELEVATION) return bridgeError;
+  const h = elevation - net.ground.heightAt(position.x, position.y);
+  if (!onSurfaceLevel(h)) return h > 0 ? `桥上不能设${what}` : `隧道里不能设${what}`;
 
   const base = networkBase(net);
   const nodeId = base.peekNextNodeId();

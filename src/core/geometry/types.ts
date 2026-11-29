@@ -1,4 +1,5 @@
 import type { Vec2, Vec3 } from '../math/types';
+import type { SegmentTunnel } from './tunnel';
 import type {
   ApproachSign,
   ApproachSignKind,
@@ -523,6 +524,8 @@ export interface SegmentGeometry {
   readonly uturnZones: readonly SegmentUturnZone[];
   /** 分隔带条带的收口（docs/modules/uturn-zone.md"分隔带端面"）：半圆端头。 */
   readonly stripEnds: readonly StripEnd[];
+  /** 隧道部分（敞开段、暗埋段，tunnel.ts）：路段有路面低于地面时才有。 */
+  readonly tunnel?: SegmentTunnel;
 }
 
 /**

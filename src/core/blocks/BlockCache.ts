@@ -183,7 +183,7 @@ export class BlockCache {
 
   private isGroundNode(nid: NodeId): boolean {
     const n = this.network.getNode(nid);
-    return n !== undefined && nodeHeightAboveGround(this.network, n) <= GROUND_MAX_HEIGHT && this.geometry.getJunction(nid) !== undefined;
+    return n !== undefined && Math.abs(nodeHeightAboveGround(this.network, n)) <= GROUND_MAX_HEIGHT && this.geometry.getJunction(nid) !== undefined;
   }
 
   private traceFrom(seeds: readonly number[]): Face[] {

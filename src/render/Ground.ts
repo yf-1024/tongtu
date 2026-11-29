@@ -1,9 +1,12 @@
-import { Color, Mesh, MeshLambertMaterial, PlaneGeometry, Vector3 } from 'three';
+import { Color, Mesh, MeshLambertMaterial, NotEqualStencilFunc, PlaneGeometry, Vector3 } from 'three';
 import { FLAT_GROUND, type Ground as GroundHeight } from '../core/ground';
 import { MAP_SIZE } from '../core/mapBounds';
 import { CELL_SIZE } from '../core/units';
 import { elevationToThreeY, fromThreeXY, layFlat, toThreeXY } from './coords';
 
+
+/** 挖开地面的模板值：草地在模板缓冲等于它的像素不画（隧道敞开段，RoadRenderer 的挖开层写入）。 */
+export const GROUND_CUTOUT_STENCIL = 1;
 
 const GRASS_COLOR = 0x8fb86a;
 /** 调色开启时的草地色：色调映射保留饱和度，原色会偏荧光，这里压低饱和度。 */
@@ -30,7 +33,15 @@ export class Ground {
 
   constructor(ground: GroundHeight = FLAT_GROUND, graded = false) {
     const geometry = groundGeometry(ground);
-    const material = new MeshLambertMaterial({ color: graded ? GRADED_GRASS_COLOR : GRASS_COLOR });
+    // 隧道敞开段挖开的地方不画草地：道路网格的挖开层先往模板缓冲写了 GROUND_CUTOUT_STENCIL（RoadRenderer）。
+    // stencilWrite 在 three 里同时打开模板测试；写掩码为 0，草地自己不改模板
+    const material = new MeshLambertMaterial({
+      color: graded ? GRADED_GRASS_COLOR : GRASS_COLOR,
+      stencilWrite: true,
+      stencilWriteMask: 0,
+      stencilRef: GROUND_CUTOUT_STENCIL,
+      stencilFunc: NotEqualStencilFunc,
+    });
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uCameraDistance = this.uniforms.uCameraDistance;
       shader.uniforms.uGridColor = this.uniforms.uGridColor;

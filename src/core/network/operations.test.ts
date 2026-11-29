@@ -213,8 +213,8 @@ describe('planAddRoad', () => {
     expectError(planRoad(net, v(30, 0), v(30, -100), { cs: 'arterial-3board-6' }), /放不下|太近/);
   });
 
-  it('起点高程低于地面报错；横断面不存在报错', () => {
-    expectError(planRoad(new RoadNetwork(), v(0, 0), v(100, 0), { z0: -1, z1: 0 }), /低于地面/);
+  it('起点太深报错；横断面不存在报错', () => {
+    expectError(planRoad(new RoadNetwork(), v(0, 0), v(100, 0), { z0: -21, z1: 0 }), /起点太深/);
     expectError(planRoad(new RoadNetwork(), v(0, 0), v(100, 0), { cs: 'nope' }), /横断面/);
   });
 

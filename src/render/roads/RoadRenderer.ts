@@ -1,16 +1,21 @@
 import {
+  AlwaysStencilFunc,
   BufferAttribute,
   BufferGeometry,
   type Camera,
+  Material,
   Mesh,
+  MeshBasicMaterial,
   MeshLambertMaterial,
   Raycaster,
+  ReplaceStencilOp,
   Vector2,
 } from 'three';
 import type { Unsubscribe } from '../../core/events';
 import type { GeometryCache, GeometryChangeEvent } from '../../core/geometry/GeometryCache';
 import { FLAT_GROUND, type Ground } from '../../core/ground';
 import type { NodeId, SegmentId } from '../../core/network/types';
+import { GROUND_CUTOUT_STENCIL } from '../Ground';
 import type { SceneLayers } from '../SceneRenderer';
 import { type MeshData, concatMeshData } from './MeshBuilder';
 import type { JunctionGeometry } from '../../core/geometry/types';
@@ -42,8 +47,8 @@ export interface RoadRenderStats {
   readonly lastChunks: number;
 }
 
-type ChunkLayer = 'surface' | 'structure' | 'markings';
-const LAYERS: readonly ChunkLayer[] = ['surface', 'structure', 'markings'];
+type ChunkLayer = 'surface' | 'structure' | 'markings' | 'cutout';
+const LAYERS: readonly ChunkLayer[] = ['surface', 'structure', 'markings', 'cutout'];
 
 interface CachedPiece {
   readonly chunk: string;
@@ -74,7 +79,7 @@ export class RoadRenderer {
   private readonly raycaster = new Raycaster();
   private stats: RoadRenderStats = { chunks: 0, triangles: 0, lastFlushMs: 0, lastPieces: 0, lastChunks: 0 };
 
-  readonly materials: Record<ChunkLayer, MeshLambertMaterial>;
+  readonly materials: Record<ChunkLayer, Material>;
 
   constructor(private readonly layers: SceneLayers) {
     // 地面道路的路面在地面高度上（草地网格下移了 5 cm，见 Ground.ts），再靠 polygonOffset 让路面赢得深度测试；标线再往前拉一档
@@ -90,7 +95,18 @@ export class RoadRenderer {
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -8,
     });
-    this.materials = { surface, structure: surface, markings };
+    // 隧道敞开段挖开地面：先于草地画（renderOrder），只往模板缓冲写 GROUND_CUTOUT_STENCIL，不写颜色和深度；
+    // 不做深度测试，草地之前没有东西要比。只有草地看模板，地面道路、人行横道照常画
+    const cutout = new MeshBasicMaterial({
+      colorWrite: false,
+      depthWrite: false,
+      depthTest: false,
+      stencilWrite: true,
+      stencilRef: GROUND_CUTOUT_STENCIL,
+      stencilFunc: AlwaysStencilFunc,
+      stencilZPass: ReplaceStencilOp,
+    });
+    this.materials = { surface, structure: surface, markings, cutout };
   }
 
   /** 绑定几何缓存并全量构建；之前绑定的缓存先解绑。ground 是这个路网的地面（桥面、桥墩按离地高度画）。 */
@@ -170,6 +186,7 @@ export class RoadRenderer {
     this.detach();
     this.materials.surface.dispose();
     this.materials.markings.dispose();
+    this.materials.cutout.dispose();
   }
 
   // ---------- 内部 ----------
@@ -278,7 +295,7 @@ export class RoadRenderer {
     this.pieces.set(oid, { chunk: key, piece });
     let chunk = this.chunks.get(key);
     if (!chunk) {
-      chunk = { key, objects: new Set(), meshes: { surface: null, structure: null, markings: null } };
+      chunk = { key, objects: new Set(), meshes: { surface: null, structure: null, markings: null, cutout: null } };
       this.chunks.set(key, chunk);
     }
     chunk.objects.add(oid);
@@ -342,6 +359,10 @@ export class RoadRenderer {
     m.receiveShadow = true;
     // 只有高架结构投射阴影：地面路面投影到地面上看不见，还会让阴影通道的绘制调用翻倍
     m.castShadow = layer === 'structure';
+    if (layer === 'cutout') {
+      m.receiveShadow = false;
+      m.renderOrder = -1;
+    }
     (layer === 'markings' ? this.layers.markings : this.layers.segments).add(m);
     chunk.meshes[layer] = m;
   }
