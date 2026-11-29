@@ -1,4 +1,5 @@
 import { heightAboveGround, nodeHeightAboveGround } from '../ground';
+import { nodeType } from '../geometry/nodeType';
 import { COVER_MIN_DEPTH, GROUND_BAND, inTunnel } from '../geometry/tunnel';
 import { TUNNEL_GRADE_MIN_LENGTH } from './alignment';
 import { speedOf } from './segmentSpeed';
@@ -88,7 +89,7 @@ function sharesTube(view: NetworkView, seg: ReadonlyRoadSegment): boolean {
 
 /**
  * 接地点到相邻路口的距离不足 3 s 设计速度行程时的提示：从隧道一端的路段（一端在隧道里、一端在地面上）的接地点出发，
- * 沿地面上两条臂的节点往外走，遇到三条臂以上的节点为止；走出 3 s 行程还没遇到时没有问题。
+ * 沿地面上两条臂的节点往外走，遇到平面路口为止；走出 3 s 行程、遇到分合流节点时没有问题。
  */
 function portalJunctionWarning(view: NetworkView, seg: ReadonlyRoadSegment, groundEnd: NodeId): string | null {
   const limit = ((speedOf(view, seg) / 3.6) * PORTAL_JUNCTION_SECONDS);
@@ -100,7 +101,11 @@ function portalJunctionWarning(view: NetworkView, seg: ReadonlyRoadSegment, grou
   for (;;) {
     if (dist >= limit) return null;
     const n = view.getNode(node)!;
-    if (n.segments.length >= 3) break;
+    // 三条臂以上：平面路口才警告；分合流（匝道出入口）不是路口，往哪条臂走也说不清，不再往外查
+    if (n.segments.length >= 3) {
+      if (nodeType(view, node)?.kind === 'junction') break;
+      return null;
+    }
     if (n.segments.length < 2) return null;
     const next = n.segments[0] === cur ? n.segments[1]! : n.segments[0]!;
     const s = view.getSegment(next)!;
