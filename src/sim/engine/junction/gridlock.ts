@@ -25,8 +25,8 @@ export class GridlockBreaker {
     for (let v = 0; v < store.highWater; v++) {
       if (store.alive[v] !== 1 || store.junctionState[v] !== J_WAIT_EXIT) continue;
       if (store.junctionWait[v]! < c.gridlockWait || store.v[v]! >= c.waitSpeed) continue;
-      if (store.type[v] === VEHICLE_BIKE) biking.dropRider(store.s[v]!, biking.routes.mixed[store.edge[v]!] === 1);
-      this.st.removeVehicle(v);
+      if (store.type[v] === VEHICLE_BIKE) biking.removeStuck(v);
+      else this.st.removeVehicle(v);
       removed++;
     }
     return removed;

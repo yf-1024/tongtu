@@ -56,6 +56,8 @@ export interface BikeTripStats {
   readonly editRemoved: number;
   /** 路线作废后骑到没有后继的车道末端而移除的自行车。 */
   readonly lost: number;
+  /** 在停止线前等出口太久、被兜底移出路网的自行车（junction/gridlock.ts）。 */
+  readonly gridlockRemoved: number;
   /** 驶入沿横道掉头连接边的累计次数。 */
   readonly rides: number;
   /** 完成的出行从驶入路网到到达的平均时间（秒）；还没有完成的出行时为 null。 */
@@ -77,6 +79,7 @@ export class Biking {
   private noDestination = 0;
   private editRemoved = 0;
   private lost = 0;
+  private gridlockRemoved = 0;
   private rides = 0;
   private tripTimeSum = 0;
   private ridden = 0;
@@ -131,6 +134,7 @@ export class Biking {
       noDestination: this.noDestination,
       editRemoved: this.editRemoved,
       lost: this.lost,
+      gridlockRemoved: this.gridlockRemoved,
       rides: this.rides,
       averageTripTime: n > 0 ? this.tripTimeSum / n : null,
       mixedShare: this.ridden > 0 ? this.riddenMixed / this.ridden : null,
@@ -290,6 +294,14 @@ export class Biking {
     this.addMeters(s, mixed);
   }
 
+  /** 兜底移除在停止线前等出口太久的自行车（junction/gridlock.ts）。 */
+  removeStuck(slot: number): void {
+    const { store } = this.st;
+    this.dropRider(store.s[slot]!, this.routes.mixed[store.edge[slot]!] === 1);
+    this.gridlockRemoved++;
+    this.st.removeVehicle(slot);
+  }
+
   /**
    * 走错车道（路线已作废）时从当前位置重新寻路到原终点：在连接边上从它的出口车道起点算。
    * 不可达时计数并移除，返回 false。
@@ -353,6 +365,7 @@ export class Biking {
     this.noDestination = old.noDestination;
     this.editRemoved = old.editRemoved;
     this.lost = old.lost;
+    this.gridlockRemoved = old.gridlockRemoved;
     this.rides = old.rides;
     this.tripTimeSum = old.tripTimeSum;
     this.ridden = old.ridden;

@@ -5,7 +5,7 @@ import { compileNetwork } from '../../graph/testing';
 import { EDGE_CONNECTION, EDGE_LANE } from '../../graph/types';
 import { Simulation } from '../Simulation';
 
-// 出口排满的环形互等（gridlock.ts）：四条边的方环，每个角上有一条通向出入口的支路，
+// 等出口太久的车离开（gridlock.ts）：四条边的方环，每个角上有一条通向出入口的支路，
 // 每条边顺时针方向的车道排满要继续沿环走的车，队首互相等出口，没有一辆能动。
 
 function ring() {
@@ -121,7 +121,7 @@ describe('等出口太久的车离开', () => {
     for (let k = 0; k < 24000; k++) sim.step();
     const removals = sim.engine.junctions.gridlockRemovals;
     const bs = sim.bikeStats();
-    expect([bs.riders, bs.waiting, bs.completed]).toEqual([0, 0, total - removals]);
+    expect([bs.riders, bs.waiting, bs.completed, bs.gridlockRemoved]).toEqual([0, 0, total - removals, removals]);
     // 故意排得比环能容纳的多很多，要移除四成上下才转得动
     expect(removals).toBeLessThan(total / 2);
   });
