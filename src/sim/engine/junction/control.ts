@@ -1,4 +1,4 @@
-import { EDGE_CONNECTION, type LaneGraph } from '../../graph/types';
+import { EDGE_CONNECTION, TURN_STRAIGHT, TURN_UTURN, type LaneGraph } from '../../graph/types';
 import { VEHICLE_BIKE } from '../../../core/vehicleTypes';
 import type { EngineState } from '../state';
 import {
@@ -61,6 +61,8 @@ export class JunctionControl extends JunctionStats {
   /** 每条出口车道上已获准或已承诺、还没驶上这条车道的车数。 */
   readonly outClaims: EdgeCounter;
   readonly hasMerge: Uint8Array;
+  /** 掉头开口处的直通连接边：路段中间不是路口，排队车跟前车开进开口，不等出口空位（M5.7-P19a）。 */
+  private readonly openingThrough: Uint8Array;
   /** 每个冲突生效的优先方（0 = A，1 = B）：启用的信号路口里按转向，其余同车道图的 conflictWinner（signalRules.ts）。 */
   readonly winner: Uint8Array;
   /** 每个冲突是否在启用的信号路口里：不按先到先走。 */
@@ -106,6 +108,15 @@ export class JunctionControl extends JunctionStats {
       this.junctionOf[e] = j;
     }
     this.junctionCount = byNode.size;
+    // 图里没有节点种类：开口节点的特征是有从进口线（entryS = 0）出发的掉头连接，普通路口的掉头只走掉头段（entryS > 0）
+    const openings = new Set<number>();
+    for (let e = 0; e < g.edgeCount; e++) {
+      if (g.edgeKind[e] === EDGE_CONNECTION && g.edgeTurn[e] === TURN_UTURN && g.edgeEntryS[e] === 0) openings.add(g.edgeFromNode[e]!);
+    }
+    this.openingThrough = new Uint8Array(g.edgeCount);
+    for (let e = 0; e < g.edgeCount; e++) {
+      if (g.edgeKind[e] === EDGE_CONNECTION && g.edgeTurn[e] === TURN_STRAIGHT && openings.has(g.edgeFromNode[e]!)) this.openingThrough[e] = 1;
+    }
     this.lanes = new Int32Array(g.edgeCount);
     this.laneMark = new Uint8Array(g.edgeCount);
     this.deadlock = new DeadlockWatch(st, this.junctionCount);
@@ -315,7 +326,7 @@ export class JunctionControl extends JunctionStats {
     // 掉头段里的掉头在路口外汇入驶出车道中间，不占端口处的空位；汇入前的让行在 leader.ts。
     // 汇入点处排着静止的队时汇不进去：停在停止线前等，不驶上连接边挡住横穿区（M5.7-P8）
     const uturn = g.edgeEntryS[conn]! > 0;
-    const room = uturn ? !this.st.leader.mergeQueued(conn) : exitHasRoom(this.st, this.outClaims, this.hasMerge, v, conn, pos, granted, this.arrival.exitReserved(v, out));
+    const room = uturn ? !this.st.leader.mergeQueued(conn) : this.openingThrough[conn] === 1 || exitHasRoom(this.st, this.outClaims, this.hasMerge, v, conn, pos, granted, this.arrival.exitReserved(v, out));
     const result = room ? conflictsClear(this.st, this.claims, this.turns, this.reach, this.arrival, v, conn, pos, forced) : CLEAR;
     this.arrival.setReady(v, result === BLOCKED_BY_LATER);
     if (!room) {
