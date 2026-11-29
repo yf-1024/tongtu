@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { UndoStack } from '../../core/commands/UndoStack';
 import { GeometryCache } from '../../core/geometry/GeometryCache';
 import { BUILTIN_CROSS_SECTIONS } from '../../core/network/crossSections';
+import { armMotorLanes } from '../../core/network/laneLinks';
+import { planSetLaneLinks } from '../../core/network/laneOperations';
 import { type AddRoadRequest, planAddRoad, planRemoveSegment } from '../../core/network/operations';
 import { RoadNetwork } from '../../core/network/RoadNetwork';
+import type { LaneRef } from '../../core/network/types';
 import { planAddMidCrossing, planRemoveMidCrossing, planSetMidCrossingControl } from '../../core/network/midCrossings';
 import { planAddUturnOpening, planRemoveUturnOpening, planSetUturnOpening } from '../../core/network/uturnOpenings';
 import { validateNetwork } from '../../core/network/validate';
@@ -289,4 +292,58 @@ describe('车道图增量编译：路段横道（模糊测试）', () => {
       compiler.dispose();
     }, 120000);
   }
+});
+
+// 改车道连接只重算路口和臂上的路段（导向箭头），臂上路段的中间结果没变时另一端的节点不重建（M5.7-P23）。
+// 随机增删车道连接、夹杂修路和撤销，增量编译与全量相同
+describe('车道图增量编译：车道连接（模糊测试）', () => {
+  it('种子 3：车道连接增删后增量编译与全量编译逐字段相同', () => {
+    const rnd = mulberry32(3);
+    const net = new RoadNetwork();
+    buildGrid(net, 3, 200, 'arterial-3board-6', 120);
+    const undo = new UndoStack(net);
+    const geo = new GeometryCache(net);
+    const compiler = new LaneGraphCompiler(net, geo);
+    const check = (what: string) => {
+      const diff = laneGraphDiff(compiler.compile(), compileLaneGraph(net, geo));
+      if (diff !== null) throw new Error(`${what}：增量与全量不同，${diff}`);
+    };
+    const same = (a: LaneRef, b: LaneRef) => a.segment === b.segment && a.laneIndex === b.laneIndex;
+    let toggles = 0;
+    check('初始');
+    for (let i = 0; i < 60; i++) {
+      const x = rnd();
+      if (x < 0.75) {
+        const junctions = net.nodeIds().filter((id) => geo.getJunction(id)?.kind === 'junction');
+        const id = junctions[Math.floor(rnd() * junctions.length)]!;
+        const arms = armMotorLanes(net, id);
+        const inbound = arms.flatMap((a) => a.inbound.map((k) => ({ segment: a.segmentId, laneIndex: k })));
+        const outbound = arms.flatMap((a) => a.outbound.map((k) => ({ segment: a.segmentId, laneIndex: k })));
+        if (!inbound.length || !outbound.length) continue;
+        const links = geo
+          .getJunction(id)!
+          .connections.filter((c) => !c.alternate && inbound.some((r) => same(r, c.from)))
+          .map((c) => ({ from: c.from, to: c.to }));
+        const from = inbound[Math.floor(rnd() * inbound.length)]!;
+        const to = outbound[Math.floor(rnd() * outbound.length)]!;
+        const k = links.findIndex((l) => same(l.from, from) && same(l.to, to));
+        const next = k < 0 ? [...links, { from, to }] : links.filter((_, j) => j !== k);
+        const r = planSetLaneLinks(net, id, next);
+        if (!r.ok) continue;
+        undo.execute('车道连接', r.changeset);
+        toggles++;
+      } else if (x < 0.9) {
+        const r = planAddRoad(net, gridRequest(net, rnd));
+        if (r.ok) undo.execute('修路', r.changeset);
+      } else {
+        undo.undo();
+      }
+      if (rnd() < 0.7) check(`第 ${i} 次后`);
+    }
+    check('随机修改结束');
+    expect(toggles).toBeGreaterThan(20);
+    while (undo.undo()) {}
+    check('全部撤销后');
+    compiler.dispose();
+  }, 120000);
 });

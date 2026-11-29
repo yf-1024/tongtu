@@ -1,5 +1,6 @@
 import { pedestrianSetting } from '../../core/geometry/constants';
 import type { GeometryCache, GeometryChangeEvent } from '../../core/geometry/GeometryCache';
+import type { SegmentGeometry } from '../../core/geometry/types';
 import type { Unsubscribe } from '../../core/events';
 import type { RoadNetwork } from '../../core/network/RoadNetwork';
 import type { NodeId, SegmentId } from '../../core/network/types';
@@ -7,6 +8,7 @@ import { findBorderNodes } from './border';
 import { type NodePart, buildNodePart } from './nodePart';
 import { packLaneGraph } from './pack';
 import { type CompileOptions, DEFAULT_COMPILE_OPTIONS, type SegmentPart, buildSegmentPart } from './segmentPart';
+import { sameData } from './sameData';
 import type { LaneGraph } from './types';
 import { packWalk } from './packWalk';
 import { type WalkNodePart, type WalkSegmentPart, buildWalkNodePart, buildWalkSegmentPart } from './walkPart';
@@ -48,6 +50,8 @@ export class LaneGraphCompiler {
   private readonly walk: { segments: Map<SegmentId, WalkSegmentPart>; nodes: Map<NodeId, WalkNodePart> } | null = pedestrianSetting.enabled
     ? { segments: new Map(), nodes: new Map() }
     : null;
+  /** 编译各路段时读到的几何对象（GeometryCache 每次重算都换新对象），判断重建的路段变没变用。 */
+  private readonly segmentGeometry = new Map<SegmentId, SegmentGeometry>();
   private readonly dirtySegments = new Set<SegmentId>();
   private readonly dirtyNodes = new Set<NodeId>();
   /** 还没有编译过，或上次编译出错：下次全部重算。 */
@@ -79,6 +83,7 @@ export class LaneGraphCompiler {
     } catch (err) {
       this.rebuildAll = true;
       this.segmentParts.clear();
+      this.segmentGeometry.clear();
       this.nodeParts.clear();
       this.walk?.segments.clear();
       this.walk?.nodes.clear();
@@ -99,6 +104,7 @@ export class LaneGraphCompiler {
 
   private buildAll(): void {
     this.segmentParts.clear();
+    this.segmentGeometry.clear();
     this.nodeParts.clear();
     this.walk?.segments.clear();
     this.walk?.nodes.clear();
@@ -113,19 +119,23 @@ export class LaneGraphCompiler {
     for (const nid of this.dirtyNodes) {
       for (const sid of net.getNode(nid)?.segments ?? []) segments.add(sid);
     }
-    for (const sid of this.dirtySegments) {
-      const old = this.segmentParts.get(sid);
-      if (old) nodes.add(old.start).add(old.end);
-      const seg = net.getSegment(sid);
-      if (seg) nodes.add(seg.start).add(seg.end);
-    }
     // 先路段后节点：节点的中间结果读路段的
     for (const sid of segments) {
-      if (net.getSegment(sid)) this.buildSegment(sid);
+      const old = this.segmentParts.get(sid);
+      const oldWalk = this.walk?.segments.get(sid);
+      const oldGeometry = this.segmentGeometry.get(sid);
+      const seg = net.getSegment(sid);
+      if (seg) this.buildSegment(sid);
       else {
         this.segmentParts.delete(sid);
+        this.segmentGeometry.delete(sid);
         this.walk?.segments.delete(sid);
       }
+      if (!this.dirtySegments.has(sid)) continue;
+      // 几何重算过、但节点读到的东西都没变（例如只改了车道连接，臂上的路段只变了导向箭头）：另一端的节点不用重建
+      if (seg && old && this.segmentUnchanged(sid, old, oldWalk, oldGeometry)) continue;
+      if (old) nodes.add(old.start).add(old.end);
+      if (seg) nodes.add(seg.start).add(seg.end);
     }
     for (const nid of nodes) {
       if (net.getNode(nid)) this.buildNode(nid);
@@ -136,8 +146,22 @@ export class LaneGraphCompiler {
     }
   }
 
+  /** 重建后的路段与重建前相比，节点的中间结果用到的都相同：路段和人行道的中间结果，以及车道路径点和宽度（nodePart.ts 的 lanePath、laneWidth）。 */
+  private segmentUnchanged(sid: SegmentId, old: SegmentPart, oldWalk: WalkSegmentPart | undefined, oldGeometry: SegmentGeometry | undefined): boolean {
+    if (!sameData(this.segmentParts.get(sid), old)) return false;
+    if (this.walk && !sameData(this.walk.segments.get(sid), oldWalk)) return false;
+    const a = oldGeometry?.lanes;
+    const b = this.segmentGeometry.get(sid)?.lanes;
+    if (!a || !b || a.length !== b.length) return false;
+    return a.every((l, i) => {
+      const m = b[i]!;
+      return l.laneIndex === m.laneIndex && Object.is(l.width, m.width) && sameData(l.path.points, m.path.points);
+    });
+  }
+
   private buildSegment(sid: SegmentId): void {
     this.segmentParts.set(sid, buildSegmentPart(this.network, this.cache, sid, this.options));
+    this.segmentGeometry.set(sid, this.cache.getSegment(sid)!);
     this.walk?.segments.set(sid, buildWalkSegmentPart(this.network, this.cache, sid));
   }
 

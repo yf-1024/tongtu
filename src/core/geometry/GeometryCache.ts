@@ -13,7 +13,7 @@ import { type CoreLayouts, type JunctionLayout, computeJunctionLayout, sameTrans
 import { sameNodeType } from './nodeType';
 import { rightYieldLanes } from './controlMarkings';
 import { approachLaneTurns } from './laneArrows';
-import { type PierLayout, type PierWorld, PierLayer, junctionBounds, segmentBounds } from './piers';
+import { type PierLayout, type PierWorld, PierLayer, junctionBounds, sameJunctionObstacles, sameSegmentObstacles, segmentBounds } from './piers';
 import { FREE_END, buildSegmentGeometry } from './segment';
 import { auxBasicLink, auxChainSegments, auxLaneRoles } from './segmentAux';
 import { type RampSign, rampSigns } from './rampSigns';
@@ -298,9 +298,24 @@ export class GeometryCache {
       removedSegments: removedSegs,
       removedNodes,
       boxes: () => {
-        const out: (Bounds | null)[] = [...oldSegs.map(segmentBounds), ...oldJunctions.map(junctionBounds)];
-        for (const sid of segs) out.push(this.segments.has(sid) ? segmentBounds(this.segments.get(sid)!) : null);
-        for (const nid of nodes) out.push(this.junctions.has(nid) ? junctionBounds(this.junctions.get(nid)!) : null);
+        // 不能立路面前后相同的对象不影响附近高架的桥墩，前后两个包围盒都不算
+        const out: (Bounds | null)[] = [];
+        const oldSeg = new Map(oldSegs.map((g) => [g.segmentId, g]));
+        const oldJunction = new Map(oldJunctions.map((j) => [j.nodeId, j]));
+        const sameSeg = new Set(segs.filter((sid) => {
+          const a = oldSeg.get(sid);
+          const b = this.segments.get(sid);
+          return a !== undefined && b !== undefined && sameSegmentObstacles(a, b);
+        }));
+        const sameJunction = new Set(nodes.filter((nid) => {
+          const a = oldJunction.get(nid);
+          const b = this.junctions.get(nid);
+          return a !== undefined && b !== undefined && sameJunctionObstacles(a, b);
+        }));
+        for (const g of oldSegs) if (!sameSeg.has(g.segmentId)) out.push(segmentBounds(g));
+        for (const j of oldJunctions) if (!sameJunction.has(j.nodeId)) out.push(junctionBounds(j));
+        for (const sid of segs) if (!sameSeg.has(sid) && this.segments.has(sid)) out.push(segmentBounds(this.segments.get(sid)!));
+        for (const nid of nodes) if (!sameJunction.has(nid) && this.junctions.has(nid)) out.push(junctionBounds(this.junctions.get(nid)!));
         return out.filter((b): b is Bounds => b !== null);
       },
     });
