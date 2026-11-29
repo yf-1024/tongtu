@@ -37,12 +37,21 @@
  *                        cycles 只在这里点名时统计：每个信号路口（节点 id）模拟里的实际平均周期（秒）
  *                        controlDelay 只在这里点名时统计：按信号 / 无信号和进口道路等级分开的进口平均延误（秒）、驶入车次，
  *                          以及无信号路口支路进口累计延误最大的 8 个节点（车·秒）
+ *                        stateHash 只在这里点名时输出：模拟完整状态的哈希（检查点存的全部内容，不含本脚本的统计），比较续跑与不中断是否逐位相同；
+ *                          每输出一行都复制一遍全部状态，大场景配小的 --every 会明显变慢
  *     --no-checks        不检查不变量、路口里车身相交、停止线附近急刹（大场景省时间）
+ *     --checkpoint-save 文件@分钟   跑到这一分钟时把完整模拟状态存进文件（检查点，gzip 压缩），然后接着跑到 --minutes
+ *     --checkpoint-load 文件        从检查点接着跑到 --minutes（要大于检查点的分钟）；同时给 --checkpoint-save 可以再存一个更晚的
+ *                        用检查点时只能跑一次模拟（场景、种子、出行率各一个，--signals 不能是 both），只能给一份代码。
+ *                        检查点记下存档哈希、决定模拟结果的参数和代码版本（git 提交）：存档或参数（场景、--roads、种子、出行率、
+ *                        --signals、--pedestrians、--bikes、--config、--walk、--bike、--junction）对不上时拒绝；代码版本不同只警告。
+ *                        --fields、--no-checks、--every 可以与存时不同：多点名的统计从检查点时刻开始累计。
  * 输出：每行一个 JSON 对象。给了两份以上代码时，同一序号的行挨着输出，各带 code 字段（目录名）。
  */
 
-import { existsSync, readFileSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { runEach, srcPath } from './bundle-src.mjs';
 
 const FLAGS = new Set(['sum', 'no-checks']);
@@ -66,6 +75,34 @@ for (let i = 0; i < args.length; i++) {
   } else raw[a.slice(2)] = args[++i];
 }
 if (roots.length === 0) roots.push(process.cwd());
+// 检查点：文件路径交给子进程前转成绝对路径；记下代码版本（git 提交，src/ 有未提交改动时加 +dirty）
+if (raw['checkpoint-save'] !== undefined || raw['checkpoint-load'] !== undefined) {
+  if (roots.length > 1) {
+    console.error('用检查点时只能给一份代码');
+    process.exit(2);
+  }
+  const git = (...a) => spawnSync('git', a, { cwd: roots[0], encoding: 'utf8' }).stdout?.trim() ?? '';
+  raw['code-version'] = (git('rev-parse', '--short', 'HEAD') || '未知') + (git('status', '--porcelain', '--', 'src') ? '+dirty' : '');
+  if (typeof raw['checkpoint-load'] === 'string') {
+    raw['checkpoint-load'] = resolve(raw['checkpoint-load']);
+    if (!existsSync(raw['checkpoint-load'])) {
+      console.error(`--checkpoint-load 读不了文件：${raw['checkpoint-load']}`);
+      process.exit(2);
+    }
+  }
+  if (typeof raw['checkpoint-save'] === 'string') {
+    const at = raw['checkpoint-save'].lastIndexOf('@');
+    if (at > 0) {
+      const file = resolve(raw['checkpoint-save'].slice(0, at));
+      // 跑到存检查点的时刻才写文件，目录写错要在开跑前报出来，不要白跑几十分钟
+      if (!existsSync(dirname(file))) {
+        console.error(`--checkpoint-save 的目录不存在：${dirname(file)}`);
+        process.exit(2);
+      }
+      raw['checkpoint-save'] = file + raw['checkpoint-save'].slice(at);
+    }
+  }
+}
 // 存档内容约 80 KB，放进命令行参数会超过 Windows 的长度上限，所以只传绝对路径，由子进程读文件
 if (typeof raw.save === 'string') {
   raw.save = resolve(raw.save);
@@ -77,7 +114,9 @@ if (typeof raw.save === 'string') {
 
 function entrySource(root) {
   return `
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { deserialize, serialize } from 'node:v8';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { measure, normalizeOptions } from ${srcPath(root, 'sim/measure')};
 let opt;
 try {
@@ -88,7 +127,23 @@ try {
   process.stderr.write(e.message + '\\n');
   process.exit(2);
 }
-measure(opt, (row) => process.stdout.write(JSON.stringify(row) + '\\n'));
+// 检查点文件：v8 序列化（保留类型化数组、NaN、-0）再 gzip
+const io = {
+  save(file, data) {
+    const bytes = gzipSync(serialize(data), { level: 1 });
+    writeFileSync(file, bytes);
+    process.stderr.write('检查点已存：' + file + '（第 ' + data.header.steps / 600 + ' 分钟，' + (bytes.length / 1048576).toFixed(1) + ' MB）\\n');
+  },
+  load: (file) => deserialize(gunzipSync(readFileSync(file))),
+  warn: (message) => process.stderr.write('警告：' + message + '\\n'),
+};
+try {
+  measure(opt, (row) => process.stdout.write(JSON.stringify(row) + '\\n'), io);
+} catch (e) {
+  // 参数、检查点对不上是中文说明，只打印说明；模拟里的意外错误打印堆栈
+  process.stderr.write((/[\\u4e00-\\u9fff]/.test(e.message) ? e.message : e.stack) + '\\n');
+  process.exit(2);
+}
 `;
 }
 

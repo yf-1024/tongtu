@@ -20,6 +20,10 @@ import { BodyOverlapCounter, zoneBodyOverlaps } from './engine/junction/testing'
 import { LateralJumps, bodyOverlaps } from './engine/testing';
 import { HardBrakes } from './engine/signals/testing';
 import { Simulation, type SimStats } from './engine/Simulation';
+import { WalkPlaces } from './engine/walking/walkPlaces';
+import { BikePlaces } from './engine/biking/bikePlaces';
+import { PlaceGrid } from './engine/placeGrid';
+import { CHECKPOINT_FORMAT, type StateData, captureState, hashState, restoreState } from './checkpoint';
 import { STRESS_KEEP_DEMAND, STRESS_SIZE, STRESS_SPACING, STRESS_STUB, STRESS_TARGET_VEHICLES, STRESS_WARM_DEMAND } from './stressScene';
 
 // 测量入口（scripts/measure.mjs 打包后运行，用法见 docs/testing.md"测量"）：给定路网、种子、时长、出行率，
@@ -57,6 +61,32 @@ export interface MeasureOptions {
   readonly fields: readonly string[];
   /** 几何输出只看这些节点；空数组表示全部。 */
   readonly nodes: readonly number[];
+  /** 跑到第 minute 分钟时把完整状态存进 file（检查点）；没给为 null。 */
+  readonly checkpointSave: { readonly file: string; readonly minute: number } | null;
+  /** 从这个检查点文件接着跑；没给为 null。 */
+  readonly checkpointLoad: string | null;
+  /** 代码版本（git 提交，有未提交改动时带 +dirty），记进检查点；读入时不同只警告。 */
+  readonly codeVersion: string;
+}
+
+/** 检查点文件内容：头部用来核对能不能续跑，state 是 captureState 的产物。 */
+export interface CheckpointFile {
+  readonly header: {
+    readonly format: number;
+    /** 决定模拟结果的参数（场景、存档哈希、种子、出行率、信号、行人、自行车、SimConfig 覆盖）。 */
+    readonly params: Readonly<Record<string, unknown>>;
+    readonly code: string;
+    /** 存的时刻：第几步。 */
+    readonly steps: number;
+  };
+  readonly state: StateData;
+}
+
+/** 检查点的文件读写（v8 序列化、fs）由调用方给，本模块不依赖 Node。 */
+export interface CheckpointIO {
+  save(file: string, data: CheckpointFile): void;
+  load(file: string): CheckpointFile;
+  warn(message: string): void;
 }
 
 export type Row = Record<string, unknown>;
@@ -84,7 +114,7 @@ export function sceneNames(): string[] {
 
 /** 校验并转换脚本传来的参数；写错时抛中文错误。 */
 export function normalizeOptions(raw: RawOptions): MeasureOptions {
-  const known = new Set(['scene', 'roads', 'save', 'seeds', 'demand', 'minutes', 'signals', 'junction', 'config', 'what', 'no-checks', 'every', 'sum', 'fields', 'nodes', 'pedestrians', 'bikes', 'walk', 'bike']);
+  const known = new Set(['scene', 'roads', 'save', 'seeds', 'demand', 'minutes', 'signals', 'junction', 'config', 'what', 'no-checks', 'every', 'sum', 'fields', 'nodes', 'pedestrians', 'bikes', 'walk', 'bike', 'checkpoint-save', 'checkpoint-load', 'code-version']);
   for (const k of Object.keys(raw)) if (!known.has(k)) throw new Error(`未知参数 --${k}`);
   const roads = list(typeof raw.roads === 'string' ? raw.roads.replaceAll(';', ',') : undefined);
   if (roads.length % 5 !== 0) throw new Error('--roads 每条路要写 x0,y0,x1,y1,横断面，路之间用分号隔开');
@@ -153,6 +183,16 @@ export function normalizeOptions(raw: RawOptions): MeasureOptions {
   if (!(minutes > 0)) throw new Error('--minutes 要是正数');
   const every = raw.every === undefined ? 0 : Number(raw.every);
   if (!(every >= 0)) throw new Error('--every 要是非负数');
+  let checkpointSave: MeasureOptions['checkpointSave'] = null;
+  if (raw['checkpoint-save'] !== undefined) {
+    const s = String(raw['checkpoint-save']);
+    const at = s.lastIndexOf('@');
+    const minute = Number(s.slice(at + 1));
+    if (at <= 0 || !(minute > 0)) throw new Error('--checkpoint-save 要写成 文件@分钟，如 cp.bin@120');
+    if (minute >= minutes) throw new Error(`--checkpoint-save 的分钟（${minute}）要小于 --minutes（${minutes}）`);
+    checkpointSave = { file: s.slice(0, at), minute };
+  }
+  const checkpointLoad = typeof raw['checkpoint-load'] === 'string' ? raw['checkpoint-load'] : null;
   return {
     scenes,
     roads: parsedRoads,
@@ -170,6 +210,9 @@ export function normalizeOptions(raw: RawOptions): MeasureOptions {
     sum: raw.sum === true,
     fields: list(raw.fields),
     nodes: numbers(raw.nodes, 'nodes'),
+    checkpointSave,
+    checkpointLoad,
+    codeVersion: typeof raw['code-version'] === 'string' ? raw['code-version'] : '未知',
   };
 }
 
@@ -839,6 +882,7 @@ function runSim(
   autoSignals: boolean,
   opt: MeasureOptions,
   emit: (row: Row) => void,
+  io: CheckpointIO | null,
 ): void {
   const stress = scene === 'stress-traffic' && demand === 0;
   const config: Partial<SimConfig> = {
@@ -862,16 +906,35 @@ function runSim(
   const jumps = opt.fields.includes('lateralJumps') || opt.fields.includes('lateralFast') ? new LateralJumps() : null;
   const body = opt.checks ? new BodyOverlapCounter() : null;
   const brakes = opt.checks ? new HardBrakes() : null;
-  // 车道上画面车身相交（变道时斜车身擦到相邻车道的车）的车辆对·步，与 laneDropAfterJunction.test.ts 一样每 5 步查一次
-  let laneBody = 0;
-  let switched = false;
+  // 检查点存的根：模拟、统计收集器和循环里的计数。收集器只放这次用到的，--fields 与存检查点时不同也能续跑
+  // （多出的从检查点时刻开始统计，少了的跳过）；读回时原地写进上面这些对象，所以局部变量照常用
+  const collectors = { sites, turns, cycles, redPeople, standing, bikeBlock, stalls, zones, delays, parked, jumps, body, brakes };
+  const run = {
+    sim,
+    collectors: Object.fromEntries(Object.entries(collectors).filter(([, x]) => x !== null)),
+    steps: 0,
+    // 车道上画面车身相交（变道时斜车身擦到相邻车道的车）的车辆对·步，与 laneDropAfterJunction.test.ts 一样每 5 步查一次
+    laneBody: 0,
+    switched: false,
+  };
+  const externals = new Map<object, string>([[g, 'laneGraph'], [sim.config, 'config'], [net, 'network']]);
+  const params = checkpointParams(scene, seed, demand, autoSignals, opt);
+  if (opt.checkpointLoad !== null) {
+    const cp = io!.load(opt.checkpointLoad);
+    checkCheckpoint(cp, params, opt, io!);
+    for (const w of restoreState(run, cp.state, new Map([...externals].map(([k, v]) => [v, k])), LAZY_CLASSES)) io!.warn(w);
+  }
   const steps = Math.round(opt.minutes * 600);
   const everySteps = Math.round(opt.every * 10);
-  for (let k = 1; k <= steps; k++) {
+  const saveStep = opt.checkpointSave ? Math.round(opt.checkpointSave.minute * 600) : -1;
+  if (saveStep >= 0 && saveStep <= run.steps) throw new Error(`--checkpoint-save 的时刻（第 ${saveStep} 步）不在读入的检查点（第 ${run.steps} 步）之后`);
+  if (steps <= run.steps) throw new Error(`--minutes 要大于检查点的时刻（${run.steps / 600} 分钟）`);
+  for (let k = run.steps + 1; k <= steps; k++) {
     sim.step();
-    if (stress && !switched && sim.engine.store.count >= STRESS_TARGET_VEHICLES) {
+    run.steps = k;
+    if (stress && !run.switched && sim.engine.store.count >= STRESS_TARGET_VEHICLES) {
       sim.setDemandRate(STRESS_KEEP_DEMAND);
-      switched = true;
+      run.switched = true;
     }
     sites?.update(sim);
     turns?.update(sim);
@@ -886,7 +949,7 @@ function runSim(
     parked?.update(sim);
     body?.update(sim.engine);
     brakes?.update(sim.engine);
-    if (opt.checks && k % 5 === 0) laneBody += bodyOverlaps(sim).length;
+    if (opt.checks && k % 5 === 0) run.laneBody += bodyOverlaps(sim).length;
     if (k === steps || (everySteps > 0 && k % everySteps === 0)) {
       const row: Row = { scene, seed, demand: stress ? `${STRESS_WARM_DEMAND}→${STRESS_KEEP_DEMAND}` : demand, signals: autoSignals ? 'on' : 'off', ...statsRow(sim.stats()), uturnTrips: sim.engine.uturnTrips, uturnPasses: sim.engine.uturnPasses, routeWaiting: sim.routeWaiting, deadlockBreaksAtSignal: sim.engine.junctions.deadlockBreaksAtSignal, deadlockBreaksNoSignal: sim.engine.junctions.deadlockBreaksNoSignal, ...pedestrianRow(sim), ...bikeRow(sim) };
       if (sites) row.uturnSites = sites.row();
@@ -927,14 +990,51 @@ function runSim(
           bodyOverlapDepthBikeVehicle: round(body!.depthByKind.bikeVehicle),
           bodyOverlapDepthBikeBike: round(body!.depthByKind.bikeBike),
           bodyOverlapTurns: Object.fromEntries([...body!.byTurns].sort()),
-          laneBodyOverlaps: laneBody,
+          laneBodyOverlaps: run.laneBody,
           hardBrakes: brakes!.count,
           hardBrakesYellow: brakes!.yellow,
         });
       }
+      // 模拟的完整状态哈希（不含 measure 的收集器）：比较从检查点续跑与不中断是否逐位相同
+      if (opt.fields.includes('stateHash')) row.stateHash = hashState(captureState(sim, externals));
       emit(row);
     }
+    if (k === saveStep) {
+      io!.save(opt.checkpointSave!.file, { header: { format: CHECKPOINT_FORMAT, params, code: opt.codeVersion, steps: k }, state: captureState(run, externals) });
+    }
   }
+}
+
+/** 模拟跑起来以后才按需创建的类：新建的模拟里还没有实例，读检查点时要从这里拿原型。读入报"没有这个类的对象"时加进来。 */
+const LAZY_CLASSES = [WalkPlaces, BikePlaces, PlaceGrid];
+
+/** 决定模拟结果的参数，记进检查点；读入时逐项相同才续跑。--fields、--no-checks、--every、--minutes 不影响模拟，可以不同。 */
+function checkpointParams(scene: string, seed: number, demand: number, autoSignals: boolean, opt: MeasureOptions): Record<string, unknown> {
+  const config = Object.fromEntries(Object.entries(opt.config).filter(([k]) => k !== 'debugInvariants').sort(([a], [b]) => (a < b ? -1 : 1)));
+  return {
+    scene,
+    roads: opt.roads,
+    save: opt.save === null ? null : hashState({ nodes: [], root: opt.save }),
+    seed,
+    demand,
+    signals: autoSignals,
+    pedestrians: opt.pedestrians,
+    bikes: opt.bikes,
+    config,
+  };
+}
+
+const PARAM_NAMES: Readonly<Record<string, string>> = { scene: '场景', roads: '--roads', save: '存档（哈希）', seed: '种子', demand: '出行率', signals: '--signals', pedestrians: '--pedestrians', bikes: '--bikes', config: '--config / --walk / --bike / --junction' };
+
+/** 存档或参数对不上时拒绝；代码版本不同只警告（改了模拟代码后从检查点续跑正是主要用途）。 */
+function checkCheckpoint(cp: CheckpointFile, params: Record<string, unknown>, opt: MeasureOptions, io: CheckpointIO): void {
+  if (cp.header.format !== CHECKPOINT_FORMAT) throw new Error(`检查点格式版本 ${cp.header.format}，这份代码只认 ${CHECKPOINT_FORMAT}`);
+  const diff = Object.keys(PARAM_NAMES).filter((k) => JSON.stringify(cp.header.params[k]) !== JSON.stringify(params[k]));
+  if (diff.length > 0) {
+    const lines = diff.map((k) => `  ${PARAM_NAMES[k]}：检查点 ${JSON.stringify(cp.header.params[k])}，这次 ${JSON.stringify(params[k])}`);
+    throw new Error(`检查点 ${opt.checkpointLoad} 与这次的参数对不上，不能续跑：\n${lines.join('\n')}`);
+  }
+  if (cp.header.code !== opt.codeVersion) io.warn(`检查点由代码 ${cp.header.code} 存，这次是 ${opt.codeVersion}：结果不再等于从 0 跑`);
 }
 
 /** 求和行里取平均的字段（平均值和结束时刻的车辆数、排队数）和取第一个种子的值的字段（与种子无关）；其余求和。 */
@@ -1053,7 +1153,7 @@ function connectionRows(scene: string, net: RoadNetwork, cache: GeometryCache, n
 }
 
 /** 按选项跑全部场景，每行调用一次 emit。 */
-export function measure(opt: MeasureOptions, emit: (row: Row) => void): void {
+export function measure(opt: MeasureOptions, emit: (row: Row) => void, io: CheckpointIO | null = null): void {
   const out = (row: Row) => emit(pick(row, opt.fields));
   // 几何缓存不随开关失效，在创建 GeometryCache 之前设好
   pedestrianSetting.enabled = opt.pedestrians;
@@ -1067,6 +1167,9 @@ export function measure(opt: MeasureOptions, emit: (row: Row) => void): void {
     const g = compileLaneGraph(net, cache, { bikes: opt.bikes });
     const seeds = opt.seeds.length > 0 ? opt.seeds : scene === 'demo' ? [1, 2, 3] : [1];
     const demands = opt.demand.length > 0 ? opt.demand : scene === 'stress-traffic' ? [0] : [60, 300];
+    if ((opt.checkpointSave || opt.checkpointLoad) && (opt.scenes.length * seeds.length * demands.length * opt.signals.length !== 1 || !io)) {
+      throw new Error('用检查点时只能跑一次模拟：--scene（或 --save、--roads）、--seeds、--demand 各给一个值，--signals 不能是 both');
+    }
     for (const demand of demands) {
       for (const autoSignals of opt.signals) {
         const finals: Row[] = [];
@@ -1075,7 +1178,7 @@ export function measure(opt: MeasureOptions, emit: (row: Row) => void): void {
           runSim(net, scene, g, seed, demand, autoSignals, opt, (row) => {
             last = row;
             out(row);
-          });
+          }, io);
           finals.push(last!);
         }
         if (opt.sum && seeds.length > 1) out(sumRows(finals));
