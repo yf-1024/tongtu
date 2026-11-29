@@ -32,6 +32,8 @@ export interface Tool {
   onPointerDown?(e: ToolPointerEvent): void;
   onPointerMove?(e: ToolPointerEvent): void;
   onPointerUp?(e: ToolPointerEvent): void;
+  /** 指针被浏览器取消或丢失捕获（如切出窗口），按下的状态作废：松开事件不会再来。 */
+  onPointerCancel?(): void;
   /** 右键单击（没有拖动）或按 Esc。 */
   onCancel?(): void;
   /** 返回 true 表示已处理，ToolManager 不再把这个按键交给其他处理者。 */

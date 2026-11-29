@@ -320,8 +320,8 @@ describe('操作提示按设备写', () => {
     const t = setup();
     const tool = new BulldozeTool(t.editor);
     tool.activate({ overlay: new Group(), pickGround: (x, y) => ({ x, y }), pickAboveGround: (x, y) => ({ x, y }) });
-    expect(t.hint('mouse')).toBe('点击路段拆除 · 右键 / Esc 退出');
-    expect(t.hint('trackpad')).toBe('点击路段拆除 · 双指轻点 / Esc 退出');
+    expect(t.hint('mouse')).toBe('点击路段拆除，按住拖到另一段可连续选中 · 右键 / Esc 退出');
+    expect(t.hint('trackpad')).toBe('点击路段拆除，按住拖到另一段可连续选中 · 双指轻点 / Esc 退出');
   });
 });
 

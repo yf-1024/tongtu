@@ -1,4 +1,4 @@
-import { EDGE_CONNECTION, type LaneGraph } from '../../graph/types';
+import { EDGE_CONNECTION, TURN_STRAIGHT, TURN_UTURN, type LaneGraph } from '../../graph/types';
 import { VEHICLE_BIKE } from '../../../core/vehicleTypes';
 import type { EngineState } from '../state';
 import {
@@ -61,6 +61,10 @@ export class JunctionControl extends JunctionStats {
   /** 每条出口车道上已获准或已承诺、还没驶上这条车道的车数。 */
   readonly outClaims: EdgeCounter;
   readonly hasMerge: Uint8Array;
+  /** 掉头开口处的直通连接边：路段中间不是路口，排队车跟前车开进开口，不等出口空位（M5.7-P19a）。 */
+  private readonly openingThrough: Uint8Array;
+  /** 开口处的掉头连接最近一次因等待太久要求强插的模拟时刻；开口直行连接在其后一小段时间内不放新车驶入。 */
+  private readonly forceAt: Float64Array;
   /** 每个冲突生效的优先方（0 = A，1 = B）：启用的信号路口里按转向，其余同车道图的 conflictWinner（signalRules.ts）。 */
   readonly winner: Uint8Array;
   /** 每个冲突是否在启用的信号路口里：不按先到先走。 */
@@ -106,6 +110,24 @@ export class JunctionControl extends JunctionStats {
       this.junctionOf[e] = j;
     }
     this.junctionCount = byNode.size;
+    // 图里没有节点种类：开口节点是只有两条臂、有从进口线（entryS = 0）出发的掉头连接的路口（多臂路口允许掉头时同样有这种连接）
+    const arms = new Map<number, Set<number>>();
+    const uturnAtLine = new Set<number>();
+    for (let e = 0; e < g.edgeCount; e++) {
+      if (g.edgeKind[e] !== EDGE_CONNECTION) continue;
+      const node = g.edgeFromNode[e]!;
+      let set = arms.get(node);
+      if (!set) arms.set(node, (set = new Set()));
+      set.add(g.edgeSegment[g.edgeInLane[e]!]!);
+      if (g.edgeTurn[e] === TURN_UTURN && g.edgeEntryS[e] === 0) uturnAtLine.add(node);
+    }
+    const openings = new Set<number>();
+    for (const node of uturnAtLine) if (arms.get(node)!.size === 2) openings.add(node);
+    this.openingThrough = new Uint8Array(g.edgeCount);
+    this.forceAt = new Float64Array(g.edgeCount).fill(-Infinity);
+    for (let e = 0; e < g.edgeCount; e++) {
+      if (g.edgeKind[e] === EDGE_CONNECTION && g.edgeTurn[e] === TURN_STRAIGHT && openings.has(g.edgeFromNode[e]!)) this.openingThrough[e] = 1;
+    }
     this.lanes = new Int32Array(g.edgeCount);
     this.laneMark = new Uint8Array(g.edgeCount);
     this.deadlock = new DeadlockWatch(st, this.junctionCount);
@@ -315,9 +337,17 @@ export class JunctionControl extends JunctionStats {
     // 掉头段里的掉头在路口外汇入驶出车道中间，不占端口处的空位；汇入前的让行在 leader.ts。
     // 汇入点处排着静止的队时汇不进去：停在停止线前等，不驶上连接边挡住横穿区（M5.7-P8）
     const uturn = g.edgeEntryS[conn]! > 0;
-    const room = uturn ? !this.st.leader.mergeQueued(conn) : exitHasRoom(this.st, this.outClaims, this.hasMerge, v, conn, pos, granted, this.arrival.exitReserved(v, out));
+    // 开口处等太久的掉头车强插：直行车仍优先，但新的直行车停在开口外，已获准的和已在开口里的照常走
+    if (this.openingThrough[conn] === 1 && !granted && this.uturnForced(conn)) {
+      store.flags[v]! &= ~FLAG_JUNCTION_FORCED;
+      this.arrival.setReady(v, false);
+      this.wait(v, lane, J_WAIT_CONFLICT, dt);
+      return;
+    }
+    const room = uturn ? !this.st.leader.mergeQueued(conn) : this.openingThrough[conn] === 1 || exitHasRoom(this.st, this.outClaims, this.hasMerge, v, conn, pos, granted, this.arrival.exitReserved(v, out));
     const result = room ? conflictsClear(this.st, this.claims, this.turns, this.reach, this.arrival, v, conn, pos, forced) : CLEAR;
     this.arrival.setReady(v, result === BLOCKED_BY_LATER);
+    if ((!room || result !== CLEAR) && g.edgeTurn[conn] === TURN_UTURN && !uturn && store.junctionWait[v]! >= c.uturnForceWait) this.forceAt[conn] = this.st.time;
     if (!room) {
       this.wait(v, lane, J_WAIT_EXIT, dt);
     } else if (result !== CLEAR) {
@@ -335,6 +365,17 @@ export class JunctionControl extends JunctionStats {
       this.claimOut(conn, 1);
       if (store.v[v]! >= c.waitSpeed || store.acc[v]! > 0) this.markActive(this.junctionOf[conn]!);
     }
+  }
+
+  /** 开口直行连接边 conn 的某条冲突掉头连接上有车等得太久、正在要求强插（它每步重新判定，停止要求后一秒内失效）。 */
+  private uturnForced(conn: number): boolean {
+    const { g } = this.st;
+    for (let i = g.edgeConflictStart[conn]!; i < g.edgeConflictStart[conn + 1]!; i++) {
+      const k = g.edgeConflicts[i]!;
+      const other = g.conflictA[k] === conn ? g.conflictB[k]! : g.conflictA[k]!;
+      if (g.edgeTurn[other] === TURN_UTURN && this.forceAt[other]! >= this.st.time - 1) return true;
+    }
+    return false;
   }
 
   /**
