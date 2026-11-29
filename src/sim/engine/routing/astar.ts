@@ -442,6 +442,64 @@ export class RouteSearch {
     return -1;
   }
 
+  /**
+   * 沿给定路线 path[0 … length-1] 累加代价，算法与 findPath 相同（第一跳受 firstLane 限制时用所在车道的后继、不加 turnExtra；
+   * 短进口道惩罚按前两跳）。换路阈值比较新旧路线用（rerouter.ts）。相邻两段接不上、车型不能走时返回 Infinity。不计入 searches。
+   */
+  pathCost(path: Int32Array, length: number, times: RouteTimes, seed: number, firstLane: number, vehicleType: number): number {
+    const rg = this.rg;
+    const { succStart, succ } = rg;
+    const typeBit = 1 << vehicleType;
+    const firstCount = firstLane >= 0 ? this.collectFirstHop(path[0]!, firstLane) : -1;
+    let cost = 0;
+    // 驶入 u 的边、驶入 u 的父顶点的边（rg.succ 的下标），与 findPath 里的 PARENT 一致
+    let pe = -1;
+    let pe2 = -1;
+    for (let i = 0; i + 1 < length; i++) {
+      const u = path[i]!;
+      const w = path[i + 1]!;
+      let k = succStart[u]!;
+      while (k < succStart[u + 1]! && succ[k] !== w) k++;
+      if (k === succStart[u + 1]) return Infinity;
+      let mask = rg.succTurns[k]!;
+      let types = rg.succVehicleTypes[k]!;
+      let wait = this.succDelay[k]!;
+      let extra = times.turnExtra[k]!;
+      if (i === 0 && firstCount >= 0) {
+        let j = 0;
+        while (j < firstCount && this.firstDs[j] !== w) j++;
+        if (j === firstCount) return Infinity;
+        mask = this.firstMask[j]!;
+        types = this.firstTypes[j]!;
+        wait = this.firstDelay[j]!;
+        extra = 0;
+      }
+      if ((types & typeBit) === 0) return Infinity;
+      cost += times.dsTime[w]! * routeCostFactor(seed, this.dsKey[w]!, this.factorMin, this.factorMax) + this.penaltyByMask[mask]! + wait + extra;
+      if (pe >= 0 && this.fit !== null) cost += this.shortLane * this.shortfallAlong(pe2, pe, u, w, k);
+      pe2 = pe;
+      pe = k;
+    }
+    return cost;
+  }
+
+  /** pathCost 用：经边 pe2、pe 到达 u 再驶入 w（经 rg.succ 的第 k 条）时的 shortfall，与 findPath 里的算法相同。 */
+  private shortfallAlong(pe2: number, pe: number, u: number, w: number, k: number): number {
+    const fit = this.fit!;
+    const rowBase = fit.shortfallBase[pe]!;
+    if (rowBase === -1) return 0;
+    const j = k - this.rg.succStart[u]!;
+    let s = fit.shortfallCache[rowBase + j]!;
+    if (s < 0) s = this.shortfallMiss(pe, rowBase, u, w, j);
+    const p = this.succFrom[pe]!;
+    if (pe2 < 0 || !fit.isShort(p)) return s;
+    const chainRow = fit.chainBase[fit.shortfallBase[pe2]! + pe - this.rg.succStart[p]!]!;
+    if (chainRow < 0) return s;
+    let s2 = fit.chainCache[chainRow + j]!;
+    if (s2 < 0) s2 = fit.chainShortfall(pe2, k, this.succFrom[pe2]!, p, u, w);
+    return Math.max(s, s2);
+  }
+
   private countSearch(): void {
     this.searches++;
     this.expandedTotal += this.expanded;

@@ -21,10 +21,11 @@ describe.runIf(FULL).each(['cloverleafCD', 'turbine', 'directionalY', 'spui', 'p
 // 走错车道都用 WrongLaneProbe 分类，快速路分流点上不应有没跟踪到的。每条约 5～12 s。门槛 4、5 是提早靠边之前的实测值；
 // M5-P202 主线恢复 ±3000 m 后种子 1 实测：200 次 turbine 0、directionalY 1；300 次完成 1241、1452，门槛约低 4%（单个种子有约 ±3.5% 的混沌波动）。
 // directionalY 200 次门槛：M5-P227 急弯陡坡舒适车速让进口道上车流变密，种子 1 走错 1 → 8 次；M5-P249 后 14 次，都是长进口道上不提前换道的车
-// 只在离分流点约 220 m 的强制窗口里找不到空档；M5-P257 提前 2 km 换道后种子 1 为 5。
+// 只在离分流点约 220 m 的强制窗口里找不到空档；M5-P257 提前 2 km 换道后种子 1 为 5。M5.7-R2 定期改道间隔 90 s → 180 s 后种子 1 为 7：
+// 原因同上（都是出入口生成、进口道上没改过路线、强制变道按时开始但找不到空档），种子 1～6 合计 90 s 时 7 次、180 s 时 10 次，完成数相同。
 const EXIT_CASES = [
   { name: 'turbine', demand: 200, maxWrong: 4, minTrips: 0 },
-  { name: 'directionalY', demand: 200, maxWrong: 5, minTrips: 0 },
+  { name: 'directionalY', demand: 200, maxWrong: 7, minTrips: 0 },
   { name: 'turbine', demand: 300, maxWrong: Infinity, minTrips: 1190 },
   { name: 'directionalY', demand: 300, maxWrong: Infinity, minTrips: 1390 },
 ] as const;

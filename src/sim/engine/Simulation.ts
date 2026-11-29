@@ -84,6 +84,8 @@ export interface SimStats {
   readonly reroutes: number;
   /** 其中路线与原来剩下的路线不同的次数（决策记录"寻路考虑拥堵"）。 */
   readonly rerouteChanges: number;
+  /** 新路线省得不够、沿原路线走的次数（换路阈值），也算在 reroutes 里。 */
+  readonly rerouteKeeps: number;
   /** 等待计算的重新寻路请求数。 */
   readonly pendingReroutes: number;
   /** 终点不可达、换终点后仍不可达而移除的车辆和丢弃的出行。 */
@@ -430,6 +432,7 @@ export class Simulation {
       wrongLaneReroutes: st.wrongLaneReroutes,
       reroutes: st.reroutes,
       rerouteChanges: st.rerouteChanges,
+      rerouteKeeps: st.rerouteKeeps,
       pendingReroutes: this.rerouter.pending,
       unroutable: st.unroutable,
       nearestExitReroutes: this.rerouter.nearestExitReroutes,

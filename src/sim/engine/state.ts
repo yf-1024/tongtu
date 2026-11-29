@@ -71,6 +71,8 @@ export class EngineState {
   reroutes = 0;
   /** 重新寻路后路线与原来剩下的路线不同的次数（含换终点、原路线已作废）；测量用，不进快照。 */
   rerouteChanges = 0;
+  /** 重新寻路算出的新路线省得不够（换路阈值，config.rerouteMinGain）、沿原路线走的次数；测量用，不进快照。 */
+  rerouteKeeps = 0;
   /** 终点不可达、换终点后仍不可达而移除的车辆，以及因此丢弃的出行。 */
   unroutable = 0;
   /** 路线作废后开到没有后继的车道末端而移除的车辆。 */
