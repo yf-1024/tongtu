@@ -8,7 +8,7 @@ import { NO_TARGET } from '../navigator';
 import { RampMerging, auxLanes, kinematicOk } from '../ramp/rampMerge';
 import { headingTurn } from '../snapshotWriter';
 import type { EngineState } from '../state';
-import { FLAG_JUNCTION_FORCED, FLAG_JUNCTION_REQUEST, FLAG_MANDATORY, FLAG_ZONE } from '../vehicles';
+import { FLAG_HOLD, FLAG_JUNCTION_FORCED, FLAG_JUNCTION_REQUEST, FLAG_MANDATORY, FLAG_ZONE } from '../vehicles';
 import { findLeftAhead, recordLeftLeader, rightPassCap } from './keepRight';
 import { LaneNeighbors, idmFor } from './neighbors';
 
@@ -591,6 +591,10 @@ export class LaneChanger {
     if (left === -1 && right === -1) return;
     const s = store.s[v]!;
     if (s < store.length[v]! || store.tailEdge[v] !== -1 || store.junctionState[v] === J_COMMIT) return;
+    // 已获准驶向路口里等待点（待行区、许可左转等待点）的车不换列：换列会清掉获准（execute），新列上重新判定时停车点比待行区里
+    // 靠前 idmMinGap − BIKE_ZONE_GAP，紧挨停止线的车停不住，红灯时就闯了过去（M5.7-P21）。获准后 zoneUsed 里含着它自己，
+    // zoneColumnBias 按"本列放不下"把它往右边的列推，正是在停止线前起步的那一刻
+    if ((store.flags[v]! & FLAG_HOLD) !== 0) return;
     const cursor = store.cursor[v]!;
     leader.find(v, e, s, cursor, this.st.leaderRange(v), store.ahead[v]!, false);
     const gapHere = leader.gap;
