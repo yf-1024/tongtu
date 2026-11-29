@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RoadNetwork } from '../../../core/network/RoadNetwork';
 import { addRoad, v } from '../../../core/testing/scenarios';
 import { compileNetwork } from '../../graph/testing';
-import { EDGE_CONNECTION } from '../../graph/types';
+import { EDGE_CONNECTION, EDGE_LANE } from '../../graph/types';
 import { Simulation } from '../Simulation';
 
 // 出口排满的环形互等（gridlock.ts）：四条边的方环，每个角上有一条通向出入口的支路，
@@ -49,6 +49,30 @@ function run(gridlockWait: number) {
   return { sim, total };
 }
 
+/** 顺时针方向（corner i → corner i+1）的非机动车道第 0 列。 */
+function bikeSide(sim: Simulation, from: number, to: number): number {
+  const { g, biking } = sim.engine;
+  for (let e = g.bikeEdgeStart; e < g.edgeCount; e++) {
+    if (g.edgeKind[e] === EDGE_LANE && biking.routes.lane[e] === 1 && g.edgeFirstColumn[e] === e && g.edgeFromNode[e] === from && g.edgeToNode[e] === to) return e;
+  }
+  throw new Error(`${from} → ${to} 没有非机动车道`);
+}
+
+/** 自行车版的方环：四条边顺时针的非机动车道排满要再沿环骑一条边的自行车。返回排进出发队列的辆数。 */
+function bikeRun(gridlockWait: number) {
+  const { c, cornerNode } = ring();
+  const sim = new Simulation(c.g, { autoSignals: false, demandPerMinute: 0, gridlockWait }, 1);
+  const sides = [0, 1, 2, 3].map((i) => bikeSide(sim, cornerNode[i]!, cornerNode[(i + 1) % 4]!));
+  let total = 0;
+  for (let i = 0; i < 4; i++) {
+    const e = sides[i]!;
+    const len = sim.engine.g.edgeLength[e]!;
+    // 每处排两辆，出发时各找一列有空位的；排不下的在出发点等，跟着队尾补进去
+    for (let s = len - 0.5; s > 2; s -= 2.4) for (let k = 0; k < 2; k++) if (sim.engine.biking.addTrip(e, s, sides[(i + 3) % 4]!, 250, 4.5, 1)) total++;
+  }
+  return { sim, total };
+}
+
 function movingCount(sim: Simulation): number {
   const { store } = sim.engine;
   let n = 0;
@@ -56,7 +80,7 @@ function movingCount(sim: Simulation): number {
   return n;
 }
 
-describe('出口排满的环形互等', () => {
+describe('等出口太久的车离开', () => {
   it('不兜底时 600 s 后全部静止，永远走不完', () => {
     const { sim, total } = run(1e9);
     expect(total).toBeGreaterThan(100);
@@ -66,8 +90,8 @@ describe('出口排满的环形互等', () => {
     expect(sim.engine.junctions.gridlockRemovals).toBe(0);
   });
 
-  it('兜底：环上等得最久的车离开，环重新转动，其余车辆都走完', () => {
-    const { sim, total } = run(60);
+  it('兜底：环上等出口太久的队首离开，环重新转动，其余车辆都走完', () => {
+    const { sim, total } = run(120);
     for (let k = 0; k < 24000; k++) sim.step();
     const removals = sim.engine.junctions.gridlockRemovals;
     expect(removals).toBeGreaterThan(0);
@@ -75,16 +99,30 @@ describe('出口排满的环形互等', () => {
     expect(sim.stats().completedTrips + removals).toBe(total);
   });
 
-  it('没有成环的长队不触发：出口车道被障碍堵住，队首等出口很久也不移除车', () => {
+  it('出口车道被障碍堵住：等出口不到 gridlockWait 不移除，超过后队首离开', () => {
     const { c, cornerNode, stubNode } = ring();
-    const sim = new Simulation(c.g, { autoSignals: false, demandPerMinute: 0 }, 1);
+    const sim = new Simulation(c.g, { autoSignals: false, demandPerMinute: 0, gridlockWait: 120 }, 1);
     fill(sim, sideLanes(c.g, cornerNode[0]!, cornerNode[1]!), stubNode[2]!, 4.5);
     for (const e of sideLanes(c.g, cornerNode[1]!, cornerNode[2]!)) sim.setObstacle(e, 2);
-    for (let k = 0; k < 3000; k++) sim.step();
-    const { store } = sim.engine;
-    let longWait = 0;
-    for (let q = 0; q < store.highWater; q++) if (store.alive[q] === 1 && store.junctionWait[q]! > sim.engine.config.gridlockWait) longWait++;
-    expect(longWait).toBeGreaterThan(0);
+    for (let k = 0; k < 1100; k++) sim.step();
     expect(sim.engine.junctions.gridlockRemovals).toBe(0);
+    for (let k = 0; k < 1000; k++) sim.step();
+    expect(sim.engine.junctions.gridlockRemovals).toBeGreaterThan(0);
+  });
+
+  it('全是自行车的环（沿横道掉头连起两个方向）：不兜底时全部静止；兜底时等出口太久的自行车离开，环重新转动', () => {
+    const stuck = bikeRun(1e9);
+    for (let k = 0; k < 6000; k++) stuck.sim.step();
+    expect(stuck.sim.bikeStats().riders).toBeGreaterThan(500);
+    expect(movingCount(stuck.sim)).toBe(0);
+    expect(stuck.sim.bikeStats().completed).toBe(0);
+
+    const { sim, total } = bikeRun(120);
+    for (let k = 0; k < 24000; k++) sim.step();
+    const removals = sim.engine.junctions.gridlockRemovals;
+    const bs = sim.bikeStats();
+    expect([bs.riders, bs.waiting, bs.completed]).toEqual([0, 0, total - removals]);
+    // 故意排得比环能容纳的多很多，要移除四成上下才转得动
+    expect(removals).toBeLessThan(total / 2);
   });
 });

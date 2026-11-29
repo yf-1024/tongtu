@@ -73,9 +73,9 @@
 
 ## 兜底
 
-- **停止线前**（`junction/deadlock.ts` 的 `DeadlockWatch`）：路口里没车在动、有车因冲突等待超过 `deadlockWait` 时，等待最久的车标 `FLAG_JUNCTION_FORCED`，只避让已承诺的车。等出口空位的车、等灯和停车让行的车不选；启用的信号路口停止线前不兜底。
+- **停止线前**（`junction/deadlock.ts` 的 `DeadlockWatch`）：路口里没车在动、有车因冲突等待超过 `deadlockWait` 时，等待最久的车标 `FLAG_JUNCTION_FORCED`，只避让已承诺的车。不选等出口、等灯、停车让行的车；启用的信号路口停止线前不兜底。
 - **路口里**（`junction/stuck.ts` 的 `StuckRelease`）：连接边上没有车在动、有车连续低速超过 `deadlockWait` 时，停得最久的一辆不再避让还没压到冲突点的车。在等待点前等空档的车（见 [junction-signals](junction-signals.md)"路口里等待"）不参与。等行人的车和等它的车不选（M5-P204）。直接挡住它的车在动（车速不低于 `waitSpeed`）时不选（M5-P244）。等出口的链尾车不选。自行车见 [bikes](bikes.md)。
-- **出口排满的环**（`junction/gridlock.ts` 的 `GridlockBreaker`）：每 `gridlockCheckInterval` 秒，从等出口超过 `gridlockWait` 的车沿“在等谁”找环；环上全部静止时移除环里等出口最久的机动车，环上全是自行车时移除等得最久的自行车（非机动车道沿横道掉头会连成短回路）。计入 `gridlockRemovals`；没成环的长队不处理。
+- **等出口太久**（`junction/gridlock.ts` 的 `GridlockBreaker`）：每 `gridlockCheckInterval` 秒移除停在停止线前等出口、`junctionWait` 超过 `gridlockWait` 的车（含自行车）；理由见[决策记录](../../.agents/notes/implemented/bug-fix/2026-11-24-出口排满的环形互等.md)。
 - 前两项计入 `deadlockBreaks`([分类](pedestrians-give-way.md#兜底分类))
 
 ## 统计与不变量
