@@ -65,6 +65,8 @@ export interface RoadPanelInfo {
   /** 整组从左到右的横断面，null 为与主笔相同；长度就是条数。 */
   readonly parallelSections: readonly (string | null)[];
   readonly mode: RoadModeUi;
+  /** 曲线模式的子模式：false 自动，true 自由（手放控制点）。 */
+  readonly curveFree: boolean;
   /** 匝道出入口车道数（选了 2 车道匝道时才有效）。 */
   readonly junctionLanes: JunctionLanesUi;
   /** 匝道设计速度（km/h）；null 表示按所选匝道横断面的预设限速。 */
@@ -473,7 +475,7 @@ export const useUiStore = create<UiState>()(() => ({
   saveStatus: 'saved',
   history: { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null },
   crossSections: [],
-  road: { crossSectionId: 'collector-4', parallel: false, parallelGap: 0, parallelSections: [null, null], mode: 'straight', junctionLanes: 'double', rampSpeedKmh: null, height: 0 },
+  road: { crossSectionId: 'collector-4', parallel: false, parallelGap: 0, parallelSections: [null, null], mode: 'straight', curveFree: false, junctionLanes: 'double', rampSpeedKmh: null, height: 0 },
   adjust: null,
   snap: loadSnapSettings(),
   scrollMode: loadScrollMode(),

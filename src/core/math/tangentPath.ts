@@ -543,6 +543,44 @@ export function pickTangentCandidate(list: readonly TangentCandidate[]): Tangent
   return pool.reduce<TangentCandidate | null>((best, c) => (best === null || c.radius > best.radius ? c : best), null);
 }
 
+// ───────── 交点法圆弧（M5.7-P14a）：修路工具曲线模式的"自由"子模式 ─────────
+
+export interface VertexArcInput {
+  readonly start: Vec2;
+  /** 两条切线的交点（道路设计里的交点 JD）：曲线沿 start → vertex 出发、沿 vertex → end 到达。 */
+  readonly vertex: Vec2;
+  readonly end: Vec2;
+  /** 规范要求的最小半径（米），低于它的结果标 belowMin。 */
+  readonly minRadius: number;
+  /** 给定时圆弧用这个半径，切线不够长时求不出。 */
+  readonly radius?: number;
+  /** 同 TangentPathInput.minPieceLength。 */
+  readonly minPieceLength?: number;
+}
+
+/**
+ * 交点法圆弧：两条切线 start → vertex、vertex → end 中间一段与两者都相切的圆弧，前后可带直线（lineArcLine）。
+ * 不给半径时取能放下的最大半径：较短的那条切线整条用作切线长，那一侧没有直线。三点共线、vertex 在两点之间时是直线。
+ * 求不出（vertex 与端点重合、方向折返、锁定半径的切线长超过某一条切线）时返回 null。不按 floorRadius 过滤，由调用方判。
+ */
+export function vertexArc(input: VertexArcInput): TangentCandidate | null {
+  const { start, vertex, end } = input;
+  const a = sub(vertex, start);
+  const b = sub(end, vertex);
+  if (Math.hypot(a.x, a.y) < ZERO_LENGTH || Math.hypot(b.x, b.y) < ZERO_LENGTH) return null;
+  const d0 = normalize(a);
+  const d1 = normalize(b);
+  let c: Candidate | null;
+  if (Math.abs(signedAngle(d0, d1)) < STRAIGHT_ANGLE_EPS) {
+    const w = sub(end, start);
+    c = { shape: 'line', elements: [{ kind: 'line', start, direction: normalize(w), length: Math.hypot(w.x, w.y) }], radius: Infinity, turnAngle: 0 };
+  } else {
+    c = lineArcLine(start, d0, end, d1, input.radius ?? null);
+  }
+  if (!c) return null;
+  return { ...finish(c, input), startDirection: c.elements[0]!.direction, endDirection: elementsEndDirection(c.elements) };
+}
+
 /** 起点必有位置，d0、d1 可缺；返回未排序、未去重的候选。 */
 function solveFromStart(p0: Vec2, d0: Vec2 | undefined, p1: Vec2, d1: Vec2 | undefined, lock: number | undefined, floor: number): Candidate[] {
   const w = sub(p1, p0);
