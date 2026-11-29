@@ -358,6 +358,7 @@ export class Holds {
   tryHold(jc: JunctionControl, v: number, conn: number, pos: number, limit: number, zone: number): boolean {
     const { g, store } = this.st;
     if (zone === 0 && conn < g.bikeEdgeStart && !this.tailClear(v, conn, limit)) return false;
+    // 还没带 FLAG_HOLD：驶向等待点按普通余量判断（车还在动、到达时刻不确定），停下以后才按 permissiveHoldMargin 等空档
     if (conflictsClear(this.st, jc.claims, jc.turns, jc.reach, jc.arrival, v, conn, pos, false, limit) !== CLEAR) return false;
     // 等待点在进口横道之后：驶向等待点要先穿过进口横道
     if (crosswalkBlocked(this.st, v, conn, pos, this.st.config.pedestrianTimeMargin, limit)) return false;
@@ -382,7 +383,7 @@ export class Holds {
   private tailClear(v: number, conn: number, limit: number): boolean {
     const g = this.st.g;
     const i = entryCrossing(g, conn);
-    // 已有车在等时本车停在它后面
+    // 已有车在等时本车停在它后面；前车还在驶向等待点时按它现在的车尾算，偏保守
     const stop = Math.min(limit, this.permTail[conn]! - minGapOf(this.st, v));
     if (i < 0 || stop - this.st.store.length[v]! >= g.crossingSOut[i]!) return true;
     return !this.st.signals.walkGreenNow(g.crossingWalk[i]!);
