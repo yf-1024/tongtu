@@ -3,6 +3,7 @@ import type { EdgeLists } from './edgeLists';
 import type { Navigator } from './navigator';
 import type { VehicleStore } from './vehicles';
 import { staggerRelief } from './biking/zoneStagger';
+import { J_WAIT_EXIT } from './junction/rules';
 
 // 找前车（docs/modules/vehicles.md"找前车"）：先在本边上找；本边没有时沿车辆自己的路线向下游查找，连接边上的车也算。
 // 停车点（边上的障碍、加速车道的车道尽头、车辆自己的停车点）当作车尾在该弧长处的一辆静止前车。
@@ -285,7 +286,7 @@ export class LeaderFinder {
    * 下面几种情况停在这一点：
    * - c 上的掉头车已过让行点、正在横穿或汇入，换算到本车道上的车头还在本车之后（considerFeeder 看不到它）；
    * - 本车因前车（leader，车尾在这条车道的弧长 s + gap 处）停不出横穿区（车尾越过汇入点 + MERGE_FRONT），并且 c 上的掉头车停在让行点之前等着
-   *   （车速低于 KEEP_CLEAR_WAITING），或者前车自己是要停在让行点前等着汇入的掉头车（leaderWillWait）。
+   *   （车速低于 KEEP_CLEAR_WAITING）或在进口车道停止线前等着（mergeQueued 让它等出口，waitingAtLine），或者前车自己是要停在让行点前等着汇入的掉头车（leaderWillWait）。
    * 排队车停进横穿区会挡住掉头车，掉头车又挡着自己身后的车：两端掉头段挨得近时，对向两辆掉头车和各自身后的排队车会互相等死。
    * 前车是要等着的掉头车这一条让紧跟掉头车驶来的车不必等对向掉头车停稳就让开。按 KEEP_CLEAR_DECEL 来不及停下的车不受影响。
    */
@@ -302,13 +303,23 @@ export class LeaderFinder {
       if (entry + st.s[y]! - g.edgeLength[c]! > s) return;
     } else {
       if (leader === -1 || s + gap >= entry + MERGE_FRONT + st.length[slot]! + this.minGap) return;
-      const waiting = y !== -1 && st.v[y]! < KEEP_CLEAR_WAITING;
+      const waiting = y !== -1 ? st.v[y]! < KEEP_CLEAR_WAITING : this.waitingAtLine(c);
       if (!waiting && !this.leaderWillWait(leader)) return;
     }
     if (start - s < this.gap) {
       this.considerStop(start - s);
       this.keepClearStop = true;
     }
+  }
+
+  /**
+   * 掉头连接 c 的进口车道上最前面的车在停止线前等着驶入 c：汇入点处排着静止的队（mergeQueued）时它在线前等出口。
+   * 排队车不给它让横穿区时汇入点一直有慢车，它一直汇不进，等出口超过 gridlockWait 后被兜底移除（M5.7-P10）。
+   */
+  private waitingAtLine(c: number): boolean {
+    const st = this.store;
+    const x = this.lists.front[this.g.edgeInLane[c]!]!;
+    return x !== -1 && st.junctionEdge[x] === c && st.junctionState[x] === J_WAIT_EXIT;
   }
 
   /** 车辆 x 是要驶入掉头段里的掉头连接（在进口车道上、路线下一条是它，或已在它上面）、还没过让行点、汇入此刻被挡住的掉头车。 */

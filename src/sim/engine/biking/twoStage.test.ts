@@ -5,11 +5,13 @@ import { addRoad, v } from '../../../core/testing/scenarios';
 import { FULL } from '../../../core/testing/tier';
 import { VEHICLE_BIKE } from '../../../core/vehicleTypes';
 import { compileNetwork, junctionNode } from '../../graph/testing';
-import { EDGE_CONNECTION, type LaneGraph, TURN_LEFT, TURN_STRAIGHT } from '../../graph/types';
+import { EDGE_CONNECTION, EDGE_LANE, type LaneGraph, TURN_LEFT, TURN_STRAIGHT } from '../../graph/types';
 import { Simulation } from '../Simulation';
 import { LIGHT_GREEN } from '../signals/controller';
 import { withControl } from '../signals/testing';
 import { zoneBodyOverlaps } from '../junction/testing';
+import { J_WAIT_CONTROL, J_WAIT_EXIT } from '../junction/rules';
+import { nodeAt } from '../testing';
 import { FLAG_ZONE } from '../vehicles';
 import { staggerOffsetFor, staggerRelief } from './zoneStagger';
 
@@ -159,6 +161,54 @@ describe('自行车路口规则：模拟', () => {
     expect(overlaps).toBe(0);
     expect(closestPitch).toBeGreaterThanOrEqual(0.95);
     expect(closestPitch).toBeLessThan(1.5);
+  });
+});
+
+describe('二次过街左转的出口一直满（M5.7-P10）', () => {
+  it('停止线前进不了待行区时记等出口，超过 gridlockWait 被移除，不一直等灯', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-200, 0), v(200, 0), { cs: 'arterial-4board-6' });
+    addRoad(net, v(0, -200), v(0, 200), { cs: 'arterial-4board-6' });
+    const c = compileNetwork(net);
+    const node = junctionNode(c);
+    const g = withControl(c, node, { kind: 'signal', plan: signalTemplate('fourPhase', c.cache.getJunction(node)!)! });
+    const sim = new Simulation(g, { demandPerMinute: 10, bikeMultiplier: 6, walkMultiplier: 0 }, 1);
+    const { store } = sim.engine;
+    // 车流起来以后，北臂北向的非机动车道在起点处堵死：西进口左转（二次过街）和南进口直行的自行车都出不去
+    for (let i = 0; i < 600; i++) sim.step();
+    const north = nodeAt(net, v(0, 200));
+    const blocked = new Set<number>();
+    for (let e = g.bikeEdgeStart; e < g.edgeCount; e++) {
+      if (g.edgeKind[e] !== EDGE_LANE || g.edgeToNode[e] !== north) continue;
+      blocked.add(e);
+      sim.setObstacle(e, 0.5);
+    }
+    // 停在停止线前、要左转驶入被堵出口的车：车号 → 连续停在线前的秒数
+    const atLine = new Map<number, number>();
+    let exitWaits = 0;
+    let longest = 0;
+    for (let i = 0; i < 9000; i++) {
+      sim.step();
+      const seen = new Set<number>();
+      for (let k = 0; k < store.highWater; k++) {
+        if (store.alive[k] !== 1 || store.type[k] !== VEHICLE_BIKE) continue;
+        const conn = store.junctionEdge[k]!;
+        if (conn < 0 || store.edge[k] === conn || g.edgeFirstMovement[conn]! < 0 || !blocked.has(g.edgeOutLane[conn]!)) continue;
+        const js = store.junctionState[k]!;
+        if (js !== J_WAIT_EXIT && js !== J_WAIT_CONTROL) continue;
+        if (js === J_WAIT_EXIT) exitWaits++;
+        const id = store.id[k]!;
+        seen.add(id);
+        const t = (atLine.get(id) ?? 0) + 0.1;
+        atLine.set(id, t);
+        longest = Math.max(longest, t);
+      }
+      for (const id of atLine.keys()) if (!seen.has(id)) atLine.delete(id);
+    }
+    expect(exitWaits).toBeGreaterThan(0);
+    expect(sim.engine.junctions.gridlockRemovals).toBeGreaterThan(0);
+    // 改前一直等灯（15 分钟里没有移除）；绿灯约占一半，等出口累计 120 s 约需 4～5 分钟
+    expect(longest).toBeLessThan(600);
   });
 });
 
