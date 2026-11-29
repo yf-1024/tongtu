@@ -18,8 +18,14 @@ export const MIN_ANGLE = (15 * Math.PI) / 180;
 export const JUNCTION_ANGLE_WARN = (70 * Math.PI) / 180;
 /** 弯道最小半径 = 半路宽 + 此值（否则内侧路面会翻折）。 */
 export const MIN_RADIUS_MARGIN = 2;
-/** 节点离地高度的下限（还没有隧道）：节点不能低于该处地面。 */
-export const MIN_HEIGHT_ABOVE_GROUND = 0;
+/**
+ * 节点离地高度的下限：负值是隧道（决策记录"下穿隧道"）。下穿通道一般 6～10 m 深，20 m 够两层下穿；与修路工具的上限 30 m 一样是游戏取值。
+ */
+export const MIN_HEIGHT_ABOVE_GROUND = -20;
+/** 节点低于下限时的提示；what 是"起点"、"道路"之类的主语。 */
+export function tooDeepMessage(what: string): string {
+  return `${what}太深（离地不能低于 ${MIN_HEIGHT_ABOVE_GROUND} m）`;
+}
 /**
  * 离地高度下限检查的浮点余量（米）：贴着起伏地面修的路，在路段中间切出的节点高程是沿路段插值算出来的，
  * 与同一点的地面高度可能差 1e-12 m 量级。

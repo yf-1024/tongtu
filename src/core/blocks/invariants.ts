@@ -63,7 +63,7 @@ export function checkBlockInvariants(net: NetworkView, blocks: readonly Block[])
         if (from !== e.from || to !== e.to) errors.push(`${name} 边界路段 ${e.segmentId} 的方向与节点不符`);
         for (const nid of [seg.start, seg.end]) {
           const n = net.getNode(nid);
-          if (!n || nodeHeightAboveGround(net, n) > GROUND_MAX_HEIGHT) errors.push(`${name} 边界路段 ${e.segmentId} 不是地面道路`);
+          if (!n || Math.abs(nodeHeightAboveGround(net, n)) > GROUND_MAX_HEIGHT) errors.push(`${name} 边界路段 ${e.segmentId} 不是地面道路`);
         }
         // 每条有向路段只属于一个面
         const code = heCode(e.segmentId, e.side === 'right');
@@ -100,7 +100,7 @@ export function checkBlocksClearOfRoads(net: NetworkView & { segmentIds(): numbe
     const seg = net.getSegment(sid)!;
     const a = net.getNode(seg.start)!;
     const b = net.getNode(seg.end)!;
-    if (nodeHeightAboveGround(net, a) > GROUND_MAX_HEIGHT || nodeHeightAboveGround(net, b) > GROUND_MAX_HEIGHT) continue;
+    if (Math.abs(nodeHeightAboveGround(net, a)) > GROUND_MAX_HEIGHT || Math.abs(nodeHeightAboveGround(net, b)) > GROUND_MAX_HEIGHT) continue;
     const g = geo.getSegment(sid);
     if (!g) continue;
     for (const p of g.centerline.points) {

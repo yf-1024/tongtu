@@ -4,7 +4,7 @@
 
 ## 测试场景（`?scene=<名称>`）
 
-出处：`src/core/testing/scenarios.ts` 的 `SCENARIOS`、`RAMP_SCENARIOS`，分档见 `src/core/testing/tier.ts`。共 36 个。
+出处：`src/core/testing/scenarios.ts` 的 `SCENARIOS`、`RAMP_SCENARIOS`，分档见 `src/core/testing/tier.ts`。共 37 个。
 
 | 名称 | 说明 | 标记 |
 |---|---|---|
@@ -33,6 +33,7 @@
 | `rampDouble` | 双车道变速车道（M5-P22）：单幅快速路向东，x = 900 处 2 车道出口（两条减速车道 270 m），x = 2400 处 2 车道入口 （两条加速车道 760 m，外侧一条先并入内侧） | 匝道 |
 | `rampFork` | 匝道分岔节点（M5-P133）：单幅快速路向东，x = −1200 处双车道出口，匝道终点断头分成两条单车道匝道 | 匝道 |
 | `doubleDeck` | 双层道路：高架沿主干路（中央绿化带）正上方走，墩在分隔带里 | 验收档 |
+| `underpass` | 下穿隧道（M5.7-T1）：两条次干路在原点十字相交（信号路口） |  |
 | `uturnOpening` | 掉头开口（M5-P31）：东西向 4 车道中央分隔主干路，x = −100 处南侧支路的 T 形路口禁止左转，x = 100 处一个开口 |  |
 | `midCrossing` | 路段人行横道（M5-P216）：东西向 800 m 的主干路（三块板，两侧人行道），x = −100 一条斑马线，x = 100 一条行人按钮信号 |  |
 | `approachWidening` | 进口道展宽（M5-P119）：东西向主干路（中央绿化带）× 南北向次干路（无分隔带）十字路口 |  |
@@ -79,7 +80,7 @@
 
 ## 模拟配置默认值
 
-出处：`src/sim/engine/config.ts` 的 `DEFAULT_CONFIG`（字段含义见 `SimConfig`）。固定步长 `STEP_SECONDS` = 0.1 s。共 91 项。
+出处：`src/sim/engine/config.ts` 的 `DEFAULT_CONFIG`（字段含义见 `SimConfig`）。固定步长 `STEP_SECONDS` = 0.1 s。共 93 项。
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
@@ -127,6 +128,8 @@
 | `junctionCommitDecel` | `3` | 路口：没有获准的车按此减速度（m/s²）也来不及在停止线前停下时视为已承诺 |
 | `junctionSlowAccel` | `0.7` | 路口：估计最晚离开冲突点的时间时，加速度按 a × 此系数计算 |
 | `junctionGuardBuffer` | `1.5` | 路口里的避让：在冲突点前多远（米）停下 |
+| `permissiveHoldMax` | `2` | 许可左转：每条机动车左转连接最多几辆车驶入路口、在等待点前等对向空档（holds.ts） |
+| `permissiveHoldMargin` | `1` | 许可左转：路口里在等待点前等着的车，放行条件里的时间余量（秒），代替 junctionTimeMargin |
 | `deadlockWait` | `20` | 防死锁兜底：路口里没有车在移动、因冲突累计等待超过此时间（秒）的车先走（排队、等出口腾位的时间不算） |
 | `gridlockWait` | `120` | 等出口太久的车离开（gridlock.ts）：停在停止线前等出口、junctionWait（不含等灯、等行人）超过此时间（秒）的车移除 |
 | `uturnForceWait` | `15` | 掉头开口处的掉头车在开口前等待超过此时间（秒）后强行插入：上游的直行车不再驶入开口，让掉头车过去（M5.7-P19a） |

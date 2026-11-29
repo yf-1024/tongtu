@@ -122,48 +122,48 @@ describe('路网的地面：不进存档，视图透传', () => {
   });
 });
 
-describe('高程下限：不低于该处地面', () => {
-  it('平地：高程 0 合法、−1 报错（行为不变）', () => {
+describe('高程下限：离地不低于 −20 m（隧道）', () => {
+  it('平地：高程 −20 合法、−21 报错', () => {
     const net = new RoadNetwork();
-    addRoad(net, v(0, 0), v(100, 0));
+    addRoad(net, v(0, 0), v(400, 0), { z0: -20 });
     expect(validateNetwork(net)).toEqual([]);
-    expect(errorsOf(planRoad(net, v(0, 50), v(100, 50), { z0: -1, z1: 0 }))).toMatch(/起点高程不能低于地面/);
+    expect(errorsOf(planRoad(net, v(0, 50), v(400, 50), { z0: -21, z1: -20 }))).toMatch(/起点太深/);
   });
 
-  it('地面抬高 5 m：高程 5 合法；在 0 m 平地上修好的路读进来后报"低于地面"', () => {
-    const net = new RoadNetwork(raisedGround(5));
-    addRoad(net, v(0, 0), v(100, 0), { z0: 5 });
+  it('地面抬高 25 m：高程 5 合法；在 0 m 平地上修好的路读进来后报"太深"', () => {
+    const net = new RoadNetwork(raisedGround(25));
+    addRoad(net, v(0, 0), v(400, 0), { z0: 5 });
     expect(validateNetwork(net)).toEqual([]);
-    expect(errorsOf(planRoad(net, v(0, 50), v(100, 50), { z0: 4, z1: 5 }))).toMatch(/起点高程不能低于地面/);
-    expect(errorsOf(planRoad(net, v(0, 50), v(100, 50), { z0: 5, z1: 0 }))).toMatch(/终点高程不能低于地面/);
+    expect(errorsOf(planRoad(net, v(0, 50), v(400, 50), { z0: 4, z1: 5 }))).toMatch(/起点太深/);
+    expect(errorsOf(planRoad(net, v(0, 50), v(400, 50), { z0: 5, z1: 4 }))).toMatch(/终点太深/);
 
     const flat = new RoadNetwork();
     addRoad(flat, v(0, 0), v(100, 0));
-    const moved = RoadNetwork.fromJSON(flat.toJSON(), raisedGround(5));
-    expect(validateNetwork(moved).filter((e) => e.includes('低于地面')).length).toBe(2);
+    const moved = RoadNetwork.fromJSON(flat.toJSON(), raisedGround(25));
+    expect(validateNetwork(moved).filter((e) => e.includes('太深')).length).toBe(2);
   });
 
   it('倾斜地面：端点按各自位置的地面判断', () => {
     const g = tiltedGround(0, 0.05, 0);
     const net = new RoadNetwork(g);
-    // 终点处地面 5 m：高程 0 低于地面，高程 5 合法
-    expect(errorsOf(planRoad(net, v(0, 0), v(100, 0), { z0: 0, z1: 0 }))).toMatch(/终点高程不能低于地面/);
+    // 终点处地面 5 m：高程 −16 太深，高程 5 合法
+    expect(errorsOf(planRoad(net, v(0, 0), v(100, 0), { z0: 0, z1: -16 }))).toMatch(/终点太深/);
     roadOnGround(net, v(0, 0), v(100, 0));
     // 起点处地面 −5 m：高程 −5 合法（绝对高程可以是负的）
     roadOnGround(net, v(-100, 30), v(0, 30));
     expect(validateNetwork(net)).toEqual([]);
   });
 
-  it('切分已有路段时在路段中间新建的节点也不能低于地面', () => {
-    // 中间隆起 0.8 m 的地面：南北向的已有道路两端贴地、中段在地面以下（模型层高程是两端插值）
-    const bump: Ground = { heightAt: (_x, y) => (Math.abs(y) < 30 ? 0.8 : 0), flat: false };
+  it('切分已有路段时在路段中间新建的节点也不能低于下限', () => {
+    // (50, 0) 一带隆起 25 m 的地面：南北向的已有道路两端贴地、中段在地面以下 25 m（模型层高程是两端插值）
+    const bump: Ground = { heightAt: (x, y) => (Math.hypot(x - 50, y) < 10 ? 25 : 0), flat: false };
     const net = new RoadNetwork(bump);
     addRoad(net, v(50, -100), v(50, 100));
     expect(validateNetwork(net)).toEqual([]);
-    // 新路在隆起处贴地（0.8 m），与已有道路高差 < 1 m 算平交，交点节点取已有道路的高程 0，低于地面
-    const r = planRoad(net, v(0, 0), v(100, 0), { z0: 0.8 });
+    // 新路两端贴地、高程 0，与已有道路平交，交点节点在隆起处离地 −25 m
+    const r = planRoad(net, v(0, 0), v(100, 0));
     expect(r.ok).toBe(false);
-    expect(errorsOf(r)).toMatch(/道路低于地面/);
+    expect(errorsOf(r)).toMatch(/道路太深/);
   });
 });
 
