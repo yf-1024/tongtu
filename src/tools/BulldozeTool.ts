@@ -1,5 +1,6 @@
 import { Mesh, MeshBasicMaterial } from 'three';
 import { planRemoveRoads, removalGroup } from '../core/network/operations';
+import { removalPath } from '../core/network/removalPath';
 import type { SegmentId } from '../core/network/types';
 import { segmentOverlayGeometry } from '../render/roads/overlayGeometry';
 import type { RoadPick } from '../render/roads/RoadRenderer';
@@ -7,18 +8,17 @@ import type { EditorContext, HintText } from './EditorContext';
 import { cancelKeys, resetNotice } from './hints';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
 
-const HINT: HintText = (d) => `点击路段拆除，按住拖过可连续选中 · ${cancelKeys(d)} 退出`;
+const HINT: HintText = (d) => `点击路段拆除，按住拖到另一段可连续选中 · ${cancelKeys(d)} 退出`;
 const dragHint =
   (n: number): HintText =>
   (d) =>
     `已选 ${n} 段，松开拆除 · ${cancelKeys(d)} 放弃`;
-/** 拖动时相邻两次指针位置之间每隔这么多像素补一次拾取，快速划过也不漏段。 */
-const SAMPLE_PX = 6;
 /** 按下后指针离开按下点这么多像素才算拖动。 */
 const DRAG_PX = 5;
+const HINT_DRAG_ONE: HintText = (d) => `拖到终点路段，起点到终点之间的路一起选中 · ${cancelKeys(d)} 放弃`;
 const JUNCTION_HINT: HintText = (d) => `请点击路段 · ${cancelKeys(d)} 退出`;
 
-/** 删除工具：悬停高亮路段，点击删除，按住左键拖过多段则累积选中、松开一次删（一个变更集）；出口匝道的逐级限速段和它们降到的那一段一起高亮、一起拆。 */
+/** 删除工具：悬停高亮路段，点击删除，按住左键拖过多段则选中起点到当前路段之间连通的整条路、松开一次删（一个变更集）；出口匝道的逐级限速段和它们降到的那一段一起高亮、一起拆。 */
 export class BulldozeTool implements Tool {
   readonly id = 'bulldoze';
   private ctx: ToolContext | null = null;
@@ -30,6 +30,8 @@ export class BulldozeTool implements Tool {
   private highlightKey = '';
   /** 按住拖动时累积选中的路段（拖过的那一段，不含 removalGroup 的其余段）。null = 没在拖。 */
   private selected: Set<SegmentId> | null = null;
+  private startSeg: SegmentId | null = null;
+  private endSeg: SegmentId | null = null;
   private downAt: { x: number; y: number } | null = null;
   private readonly material = new MeshBasicMaterial({
     color: 0xff3b30,
@@ -58,20 +60,15 @@ export class BulldozeTool implements Tool {
   }
 
   onPointerMove(e: ToolPointerEvent): void {
-    const prev = this.pointer;
     this.pointer = { x: e.screenX, y: e.screenY };
     this.dirty = true;
-    if (!this.selected) return;
-    // 手滑几个像素不算拖动：还没离开按下点时只保留按下点下的那一段
+    if (!this.selected || this.startSeg === null) return;
+    // 手滑几个像素不算拖动：还没离开按下点时只选按下点下的那一段
     if (this.downAt && Math.hypot(e.screenX - this.downAt.x, e.screenY - this.downAt.y) < DRAG_PX) return;
     this.downAt = null;
-    const before = this.selected.size;
-    if (prev) {
-      const n = Math.ceil(Math.hypot(e.screenX - prev.x, e.screenY - prev.y) / SAMPLE_PX);
-      for (let i = 1; i < n; i++) this.collect(prev.x + ((e.screenX - prev.x) * i) / n, prev.y + ((e.screenY - prev.y) * i) / n);
-    }
-    this.collect(e.screenX, e.screenY);
-    if (this.selected.size !== before) this.editor.setHint(dragHint(this.selected.size));
+    const pick = this.editor.pickRoad(e.screenX, e.screenY);
+    // 指针在路口或空地上时终点不变（沿用上一次）
+    if (pick?.kind === 'segment' && pick.id !== this.endSeg) this.setEnd(pick.id);
   }
 
   onPointerDown(e: ToolPointerEvent): void {
@@ -79,15 +76,21 @@ export class BulldozeTool implements Tool {
     this.pointer = { x: e.screenX, y: e.screenY };
     this.selected = new Set();
     this.downAt = { x: e.screenX, y: e.screenY };
-    this.collect(e.screenX, e.screenY);
+    this.startSeg = null;
+    this.endSeg = null;
+    const pick = this.editor.pickRoad(e.screenX, e.screenY);
+    if (pick?.kind === 'segment') {
+      this.startSeg = pick.id;
+      this.setEnd(pick.id);
+    }
     this.dirty = true;
-    if (this.selected.size > 0) this.editor.setHint(dragHint(this.selected.size));
   }
 
   onPointerUp(e: ToolPointerEvent): void {
     if (e.button !== 0 || !this.selected) return;
     const ids = [...this.selected];
     this.selected = null;
+    this.startSeg = this.endSeg = null;
     this.dirty = true;
     this.hovered = null; // 让 update() 按光标下的东西重新定提示
     this.editor.setHint(HINT);
@@ -121,10 +124,16 @@ export class BulldozeTool implements Tool {
     else this.editor.exitTool();
   }
 
-  /** 拖动中把屏幕点下的路段（路口不算）加进选中。 */
-  private collect(x: number, y: number): void {
-    const pick = this.editor.pickRoad(x, y);
-    if (pick?.kind === 'segment') this.selected!.add(pick.id);
+  /**
+   * 终点换成路段 id，重算选中集合：起点到终点沿路网的最短路（removalPath）；
+   * 不连通时只选起点和终点这两段（比累积拖过的路更可预测：选中什么只由两端决定）。
+   */
+  private setEnd(id: SegmentId): void {
+    const start = this.startSeg!;
+    this.endSeg = id;
+    const path = removalPath(this.editor.network, start, id) ?? (start === id ? [id] : [start, id]);
+    this.selected = new Set(path);
+    this.editor.setHint(this.selected.size > 1 ? dragHint(this.selected.size) : HINT_DRAG_ONE);
   }
 
   update(): void {
