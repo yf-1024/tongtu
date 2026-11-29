@@ -80,6 +80,8 @@ export async function runEach(roots, entrySource, arg, tag) {
       const file = await bundle(root, join(work, String(i)), entrySource(root));
       const r = spawnSync(process.execPath, [file, arg], { encoding: 'utf8', maxBuffer: 1 << 30 });
       if (r.status !== 0) throw new Error(`${root} 运行失败：${r.stderr}`);
+      // 成功时的标准错误是提示和警告（如 measure 的检查点），照样转给用户
+      if (r.stderr) process.stderr.write(r.stderr);
       outputs.push(r.stdout);
     }
     return outputs;
