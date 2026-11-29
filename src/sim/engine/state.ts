@@ -1,4 +1,5 @@
 import type { LaneGraph } from '../graph/types';
+import { PathMemo } from './junction/pathMemo';
 import { type SimConfig } from './config';
 import { DemandGenerator, TripQueues } from './demand/demand';
 import { type Gateways, findGateways } from './demand/gateways';
@@ -100,6 +101,8 @@ export class EngineState {
     oldWalking: Walking | null = null,
     segMap: ReadonlyMap<number, readonly number[]> = new Map(),
     bikeRng: Random = walkRng,
+    /** 路口里按路径算的量的缓存（junction/pathMemo.ts），换图时沿用。 */
+    readonly pathMemo = new PathMemo(),
   ) {
     this.rg = buildRouteGraph(g);
     this.lists = new EdgeLists(g.edgeCount);

@@ -24,7 +24,7 @@ import { FLAG_HOLD, FLAG_JUNCTION_FORCED, FLAG_JUNCTION_REQUEST, FLAG_ROUTE_INVA
 
 export function moveToGraph(old: EngineState, g: LaneGraph, rerouter: Rerouter, splits: readonly SplitRecord[] = []): EngineState {
   const segMap = composeSplits(splits);
-  const st = new EngineState(g, old.config, old.rng, old.demand.rng, old.store, old.pool, old.pedestrianRng, old.pedestrians, old.walkRng, old.walking, segMap, old.biking.rng);
+  const st = new EngineState(g, old.config, old.rng, old.demand.rng, old.store, old.pool, old.pedestrianRng, old.pedestrians, old.walkRng, old.walking, segMap, old.biking.rng, old.pathMemo);
   const newIndex = edgeIndexByKey(g);
   const fromOld = new Int32Array(g.edgeCount).fill(-1);
   const toNew = new Int32Array(old.g.edgeCount).fill(-1);

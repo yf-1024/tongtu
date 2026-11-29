@@ -1,4 +1,5 @@
 import { EDGE_CONNECTION, type LaneGraph } from '../../graph/types';
+import { PathMemo } from './pathMemo';
 
 // 分流：同一条进口车道接出的几条连接边起点重合，开始一段彼此很近。
 // 前车驶上另一条连接边后，后车按自己的路线找前车时看不到它，会贴上去，车身在分开之前相交。
@@ -79,7 +80,9 @@ function lastNear(a: Float64Array, b: Float64Array, near: number): number {
   return 0;
 }
 
-export function divergeTable(g: LaneGraph, near: number): DivergeTable {
+/** memo：换图时沿用路径没变的连接边对的结果（pathMemo.ts）。 */
+export function divergeTable(g: LaneGraph, near: number, memo = new PathMemo()): DivergeTable {
+  memo.begin(g);
   const byLane = new Map<number, number[]>();
   for (let e = 0; e < g.edgeCount; e++) {
     if (g.edgeKind[e] !== EDGE_CONNECTION) continue;
@@ -98,7 +101,11 @@ export function divergeTable(g: LaneGraph, near: number): DivergeTable {
   };
   for (const list of byLane.values()) {
     for (const a of list) {
-      for (const b of list) if (a !== b) pairs.push([a, b, lastNear(sampled(a), sampled(b), near), lastNear(sampled(b), sampled(a), near)]);
+      for (const b of list) {
+        if (a === b) continue;
+        const [apart, apartOther] = memo.get('diverge', a, b, [near], () => [lastNear(sampled(a), sampled(b), near), lastNear(sampled(b), sampled(a), near)]);
+        pairs.push([a, b, apart!, apartOther!]);
+      }
     }
   }
   pairs.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
