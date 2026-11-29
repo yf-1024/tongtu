@@ -24,7 +24,7 @@ export function midCrossingProblems(net: RoadNetwork, nodeId: NodeId): string[] 
 
 /**
  * 在路段弧长 s 处放一条路段人行横道：把路段切成两段（都沿用原路段的交通属性），中间的新节点带 midCrossing。
- * 路段不能放、离端点不到 MID_CROSSING_END_GAP、桥上、两端路口放不下时拒绝。
+ * 路段不能放、离端点不到 MID_CROSSING_END_GAP、桥上、隧道里、两端路口放不下时拒绝。
  */
 export function planAddMidCrossing(net: RoadNetwork, segmentId: SegmentId, s: number, control: MidCrossingControl): LaneEditResult {
   const seg = net.getSegment(segmentId);
@@ -35,7 +35,7 @@ export function planAddMidCrossing(net: RoadNetwork, segmentId: SegmentId, s: nu
   const problem = midCrossingArmProblem(seg, cs, segmentProfile(net, seg));
   if (problem) return fail(problem);
   if (s < MID_CROSSING_END_GAP || c.length - s < MID_CROSSING_END_GAP) return fail(`离路段端点不到 ${MID_CROSSING_END_GAP} m，不能设路段人行横道`);
-  const split = splitSegmentWithNode(net, seg, c, s, () => ({ midCrossing: { control } }), '桥上不能设路段人行横道');
+  const split = splitSegmentWithNode(net, seg, c, s, () => ({ midCrossing: { control } }), '路段人行横道');
   if (typeof split === 'string') return fail(split);
   const { base, node, a, b, changeset } = split;
   // 横道带画不出来（两侧没有人行道、退让放不下）时，停止线和灯会画出来但没有横道，拒绝

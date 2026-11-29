@@ -22,12 +22,12 @@ describe('拖动节点', () => {
     expect(validateNetwork(net)).toEqual([]);
   });
 
-  it('改离地高度；低于地面拒绝', () => {
+  it('改离地高度；低于 −20 m 拒绝', () => {
     const net = curvedRoad();
     const node = net.getSegment(1)!.end;
     const up = planMoveNode(net, { nodeId: node, elevation: 1 });
     expect(up.ok).toBe(true);
-    const down = planMoveNode(net, { nodeId: node, elevation: -2 });
+    const down = planMoveNode(net, { nodeId: node, elevation: -21 });
     expect(down.ok).toBe(false);
   });
 

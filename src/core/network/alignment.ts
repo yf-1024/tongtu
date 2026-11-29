@@ -292,16 +292,38 @@ export function rampLineWarnings(input: {
   return out;
 }
 
-/** 普通路各路段的纵坡提示（CJJ 37 表 6.3.1）：每段超过一般值、极限值各一句，写明第几段；grade 是纵坡（%，上坡为正），speedKmh 是这段的限速。 */
-export function urbanGradeWarnings(segments: readonly { readonly grade: number; readonly speedKmh: number }[]): string[] {
+/**
+ * 普通路各路段的纵坡提示：每段超过一般值、极限值各一句，写明第几段；grade 是纵坡（%，上坡为正），speedKmh 是这段的限速。
+ * tunnel 为真的路段是隧道（暗埋段不短于 TUNNEL_GRADE_MIN_LENGTH），按 CJJ 221 表 5.2.2，其余按 CJJ 37 表 6.3.1。
+ */
+export function urbanGradeWarnings(segments: readonly { readonly grade: number; readonly speedKmh: number; readonly tunnel?: boolean }[]): string[] {
   const out: string[] = [];
-  segments.forEach(({ grade, speedKmh }, i) => {
-    const limit = urbanMaxGrade(speedKmh);
+  segments.forEach(({ grade, speedKmh, tunnel }, i) => {
+    const limit = tunnel ? tunnelMaxGrade(speedKmh) : urbanMaxGrade(speedKmh);
     const v = Math.abs(grade);
     if (v <= limit.general) return;
     const at = segments.length > 1 ? `（第 ${i + 1} 段）` : '';
     const level = v > limit.limit ? `极限值 ${limit.limit}%` : `一般值 ${limit.general}%`;
-    out.push(`纵坡 ${v.toFixed(1)}%${at}，超过${level}（限速 ${limit.speedKmh} km/h）${gradeSpeedNote(grade, limit.general, speedKmh)}`);
+    const what = tunnel ? '地下道路' : '';
+    out.push(`纵坡 ${v.toFixed(1)}%${at}，超过${what}${level}（限速 ${limit.speedKmh} km/h）${gradeSpeedNote(grade, limit.general, speedKmh)}`);
   });
   return out;
+}
+
+/** CJJ 221-2015 表 5.2.2 的地下道路机动车道最大纵坡（%），一般值 / 最大值，按 TUNNEL_SPEEDS 排列；高于 80 km/h 取 80 一档。 */
+const TUNNEL_SPEEDS = [20, 30, 40, 50, 60, 80] as const;
+const TUNNEL_GRADE: readonly (readonly [number, number])[] = [
+  [8, 8],
+  [7, 8],
+  [5, 6],
+  [4.5, 6],
+  [4, 5],
+  [3, 5],
+];
+/** 暗埋段短于此值（米）的地下道路纵坡可与地面道路相同（CJJ 221 第 5.2.2 条第 3 款），仍按 CJJ 37 对照。 */
+export const TUNNEL_GRADE_MIN_LENGTH = 100;
+
+/** 地下道路最大纵坡（CJJ 221 表 5.2.2，%）：一般值、最大值。 */
+export function tunnelMaxGrade(speedKmh: number): CurveLimit {
+  return curveLimit(TUNNEL_SPEEDS, TUNNEL_GRADE, speedKmh);
 }

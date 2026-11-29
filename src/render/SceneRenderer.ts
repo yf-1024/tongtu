@@ -60,7 +60,8 @@ export class SceneRenderer {
   private readonly resizeObserver: ResizeObserver;
 
   constructor(private readonly container: HTMLElement) {
-    this.renderer = new WebGLRenderer({ antialias: true });
+    // 模板缓冲：隧道敞开段挖开地面（RoadRenderer 的挖开层）
+    this.renderer = new WebGLRenderer({ antialias: true, stencil: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;

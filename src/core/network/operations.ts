@@ -38,7 +38,7 @@ import { planSeamSpeedSteps } from './seamSpeedSteps';
 import { type MergePart, type NewPiece } from './seamMerge';
 import type { RoadNetwork } from './RoadNetwork';
 import { isCombinedSectionId } from './combinedSection';
-import { AT_GRADE_MAX_DZ, GROUND_TOLERANCE, MIN_CLEARANCE, MIN_HEIGHT_ABOVE_GROUND, MIN_RADIUS_MARGIN, MIN_SEGMENT_LENGTH, NODE_REUSE_DISTANCE } from './rules';
+import { AT_GRADE_MAX_DZ, GROUND_TOLERANCE, MIN_CLEARANCE, MIN_HEIGHT_ABOVE_GROUND, MIN_RADIUS_MARGIN, MIN_SEGMENT_LENGTH, NODE_REUSE_DISTANCE, tooDeepMessage } from './rules';
 import type { CrossSection, NodeId, RoadNode, RoadSegment, SegmentId } from './types';
 import { type NetworkView, OverlayView, segmentElevationAt } from './view';
 
@@ -460,7 +460,7 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
     [A, '起点'],
     [B, '终点'],
   ] as const) {
-    if (!Number.isFinite(e.elevation) || heightAboveGround(base, e.position, e.elevation) < MIN_HEIGHT_ABOVE_GROUND - GROUND_TOLERANCE) errors.push(`${name}高程不能低于地面`);
+    if (!Number.isFinite(e.elevation) || heightAboveGround(base, e.position, e.elevation) < MIN_HEIGHT_ABOVE_GROUND - GROUND_TOLERANCE) errors.push(tooDeepMessage(name));
   }
   if (errors.length) return fail();
 

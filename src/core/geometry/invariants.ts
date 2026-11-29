@@ -9,7 +9,7 @@ import {
   signedArea,
 } from '../math/polygon';
 import { distance, dot, normalize, rightNormal, sub } from '../math/vec';
-import { GUARDRAIL_TOUCH_TOLERANCE, MIN_CLEARANCE, PARALLEL_TOUCH_ANGLE } from '../network/rules';
+import { GUARDRAIL_TOUCH_TOLERANCE, PARALLEL_TOUCH_ANGLE } from '../network/rules';
 import { nearlyParallel } from '../math/vec';
 import { type LaneInfo, isExpresswayOrHighway, isMotorUse } from '../network/crossSections';
 import type { RoadNetwork } from '../network/RoadNetwork';
@@ -17,6 +17,7 @@ import { segmentProfile } from '../network/segmentProfile';
 import type { CrossSectionElement, NodeId, SegmentId } from '../network/types';
 import type { GeometryCache } from './GeometryCache';
 import { WAITING_ZONE_MIN_LENGTH } from './constants';
+import { LAYER_DZ } from './tunnel';
 import { type PierObstacle, PIER_COLUMN_RADIUS, PIER_SIDE_CLEARANCE, circleHits, columnPoint, junctionObstacles, segmentObstacles } from './piers';
 import { signalPlanProblems } from './signalPlanCheck';
 import type { JunctionGeometry, Pier, SegmentEnd, SegmentGeometry, SurfaceStrip } from './types';
@@ -118,8 +119,6 @@ function piece(name: string, group: string, pts3: readonly Vec3[], extra: Partia
   return { name, group, pts, z: z / pts3.length, box: [minX, minY, maxX, maxY], ...extra };
 }
 
-/** 路面重叠时，高差不小于此值才算合法的立体交叉（留一点余量给四边形内的高程变化）。 */
-const LAYER_DZ = MIN_CLEARANCE - 0.3;
 
 export interface InvariantOptions {
   /**

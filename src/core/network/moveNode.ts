@@ -5,7 +5,7 @@ import type { Vec2 } from '../math/types';
 import { approachFixes } from './approachRules';
 import { isCombinedSectionId } from './combinedSection';
 import { isSingleCarriageway, totalWidth } from './crossSections';
-import { GROUND_TOLERANCE, MIN_HEIGHT_ABOVE_GROUND } from './rules';
+import { GROUND_TOLERANCE, MIN_HEIGHT_ABOVE_GROUND, tooDeepMessage } from './rules';
 import { type PlanBase, checkPlannedChange, toPlanBase, urbanRunWarnings, extendBase } from './planBase';
 import { dualSplitNode, isShiftedTransition, rampFork, rampJunction } from './rampRules';
 import type { RoadNetwork } from './RoadNetwork';
@@ -82,7 +82,7 @@ export function planMoveNode(network: RoadNetwork | PlanBase, req: MoveNodeReque
   const dy = position.y - node.position.y;
   const next: RoadNode = { ...cloneNode(node), position: { x: position.x, y: position.y }, elevation };
   const above = nodeHeightAboveGround(base, next);
-  if (above < MIN_HEIGHT_ABOVE_GROUND - GROUND_TOLERANCE) return { ok: false, errors: [`道路低于地面（离地 ${above.toFixed(1)} m）`], warnings: [] };
+  if (above < MIN_HEIGHT_ABOVE_GROUND - GROUND_TOLERANCE) return { ok: false, errors: [`${tooDeepMessage('道路')}（离地 ${above.toFixed(1)} m）`], warnings: [] };
   const modified: { before: RoadSegment; after: RoadSegment }[] = [];
   const ids: SegmentId[] = [];
   for (const sid of [...node.segments].sort((a, b) => a - b)) {

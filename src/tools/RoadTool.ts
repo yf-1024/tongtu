@@ -193,7 +193,7 @@ export class RoadTool implements Tool {
     curveFree: false,
     junctionLanes: 'double',
     rampSpeedKmh: null,
-    height: MIN_HEIGHT_ABOVE_GROUND,
+    height: 0,
   };
   private ctx: ToolContext | null = null;
 
@@ -1260,7 +1260,10 @@ export class RoadTool implements Tool {
         : path
           ? alongPreview(path, req)
           : [computeRoadPreview(req)];
-      this.setPreview(geoms.map((g) => segmentOverlayGeometry(g, ground)));
+      this.setPreview(
+        geoms.map((g) => segmentOverlayGeometry(g, ground)),
+        geoms.some((g) => g.tunnel),
+      );
     } catch {
       // 退化的曲线（如控制点与端点重合）算不出几何：只是不显示虚影，规划会给出错误原因
       this.setPreview([]);
@@ -1406,7 +1409,9 @@ export class RoadTool implements Tool {
     return { group, dash, halo, lines: [haloLine, line], curved: new LineGeometry(), curvedPoints: 0 };
   }
 
-  private setPreview(geoms: readonly BufferGeometry[]): void {
+  /** underground：预览里有隧道。隧道在草地下面，虚影不做深度测试，否则被草地挡住看不见。 */
+  private setPreview(geoms: readonly BufferGeometry[], underground = false): void {
+    this.previewMaterial.depthTest = !underground;
     this.preview.set(this.ctx?.overlay ?? null, geoms);
   }
 
@@ -1523,7 +1528,10 @@ export class RoadTool implements Tool {
   private showChangesetPreview(changeset: Changeset): void {
     const ground = this.editor.network.ground;
     const g = rampPreviewGeometry(this.editor.network, changeset);
-    this.setPreview([...g.segments.map((x) => segmentOverlayGeometry(x, ground)), ...g.junctions.map((j) => junctionOverlayGeometry(j, ground))]);
+    this.setPreview(
+      [...g.segments.map((x) => segmentOverlayGeometry(x, ground)), ...g.junctions.map((j) => junctionOverlayGeometry(j, ground))],
+      g.segments.some((x) => x.tunnel),
+    );
   }
 
   /**

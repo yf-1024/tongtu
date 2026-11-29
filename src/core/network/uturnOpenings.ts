@@ -43,7 +43,7 @@ export function planAddUturnOpening(net: RoadNetwork, segmentId: SegmentId, s: n
   if (problem) return fail(problem);
   if (s < MIN_SEGMENT_LENGTH || c.length - s < MIN_SEGMENT_LENGTH) return fail('离路段端点太近，放不下掉头开口');
   if (nearZone(net, seg, s, c.length)) return fail(`离路口掉头段不到 ${UTURN_OPENING_ZONE_GAP} m，不能设掉头开口`);
-  const split = splitSegmentWithNode(net, seg, c, s, (first, second) => ({ uturnOpening: { from: [first, second] } }), '桥上不能设掉头开口');
+  const split = splitSegmentWithNode(net, seg, c, s, (first, second) => ({ uturnOpening: { from: [first, second] } }), '掉头开口');
   if (typeof split === 'string') return fail(split);
   const { base, node, a, b, changeset } = split;
   // 先查开口自己：离路口太近时端点路口的退让往往也放不下，按节点 id 顺序检查会先报出路口的通用文字

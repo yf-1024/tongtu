@@ -161,6 +161,7 @@ export type ScenarioName =
   | 'rampDouble'
   | 'rampFork'
   | 'doubleDeck'
+  | 'underpass'
   | 'uturnOpening'
   | 'midCrossing'
   | 'approachWidening'
@@ -305,6 +306,15 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
       addRoad(net, v(-480, y), v(480, y), { cs: 'collector-4', z0: 8 });
       addRoad(net, v(480, y), v(720, y), { cs: 'collector-4', z0: 8, z1: 0 });
     }
+  },
+  // 下穿隧道（M5.7-T1）：两条次干路在原点十字相交（信号路口）；一条次干路沿对角线从 (−300, −300) 的地面按约 2.5% 降到 −7 m、
+  // 平着从路口下面穿过、再升回 (300, 300) 的地面，修路工具的三笔。两头各一段敞开段，路口下面是暗埋段（共约 470 m，不到 500 m）
+  underpass: (net) => {
+    addRoad(net, v(-250, 0), v(250, 0));
+    addRoad(net, v(0, -250), v(0, 250));
+    addRoad(net, v(-300, -300), v(-100, -100), { z0: 0, z1: -7 });
+    addRoad(net, v(-100, -100), v(100, 100), { z0: -7 });
+    addRoad(net, v(100, 100), v(300, 300), { z0: -7, z1: 0 });
   },
   // 掉头开口（M5-P31）：东西向 4 车道中央分隔主干路，x = −100 处南侧支路的 T 形路口禁止左转，x = 100 处一个开口；
   // 从支路去西端的车右转后在开口掉头
