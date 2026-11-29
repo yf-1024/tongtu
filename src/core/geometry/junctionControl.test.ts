@@ -148,7 +148,8 @@ describe('自动配时', () => {
     const threePlan = defaultSignalPlan(three)!;
     expect(threePlan.waitingZones).toBeDefined();
     expect({ ...threePlan, waitingZones: undefined }).toEqual({ ...actuatedOf(signalTemplate('fourPhase', three)), waitingZones: undefined });
-    // 同样三条车道、左转与直行共用最左车道（没有左转专用车道）时仍用两相位
+    // 同样三条车道、左转与直行共用最左车道（没有左转专用车道）时仍用两相位。
+    // 把左转车道并进直行流向的 fromLanes，等于最左车道既放左转又放直行；左转流向保持不变
     const lane = (from: number, turn: string) => three.movements.find((m) => m.from === from && m.turn === turn)!.fromLanes;
     const shared = three.movements.map((m) => (m.turn === 'straight' ? { ...m, fromLanes: [...new Set([...lane(m.from, 'left'), ...m.fromLanes])].sort((x, y) => x - y) } : m));
     expect(defaultSignalPlan({ arms: three.arms, movements: shared, oppositePairs: three.oppositePairs })!.phases).toHaveLength(2);
