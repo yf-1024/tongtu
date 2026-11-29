@@ -112,7 +112,7 @@ export interface SimConfig {
   readonly junctionSlowAccel: number;
   /** 路口里的避让：在冲突点前多远（米）停下；车头进入这段距离即视为占着冲突点。 */
   readonly junctionGuardBuffer: number;
-  /** 许可左转：每条左转连接最多几辆车驶入路口、在等待点前等对向空档（holds.ts）。 */
+  /** 许可左转：每条机动车左转连接最多几辆车驶入路口、在等待点前等对向空档（holds.ts）。 */
   readonly permissiveHoldMax: number;
   /** 许可左转：路口里在等待点前等着的车，放行条件里的时间余量（秒），代替 junctionTimeMargin。 */
   readonly permissiveHoldMargin: number;

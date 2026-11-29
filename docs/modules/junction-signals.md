@@ -50,7 +50,7 @@
 
 - 车长放不下、停好后车尾压在本进口横道上的机动车，只在这条横道行人红灯时驶向等待点（`tailClear`）；行人绿灯时在停止线前等。本进口横道的行人一般与横向车流同一相位，本车绿灯时是红灯，等待的车在自己的灯结束时清尾。
 
-- 绿灯时停止线前的车因冲突不能走、出口有空位、到等待点之前的冲突点空着时，获准驶向等待点。每条左转连接最多 `permissiveHoldMax`（2）辆在等；同一进口车道接出的另一条连接边上有车在等、车尾还没到两条路径分开的位置时，后车在停止线前等（`laneBlocked`）。
+- 绿灯时停止线前的车因冲突不能走、出口有空位、到等待点之前的冲突点空着时，获准驶向等待点。每条左转连接最多 `permissiveHoldMax`（2）辆机动车、1 辆自行车在等；同一进口车道接出的另一条连接边上有车在等、车尾还没到两条路径分开的位置时，后车在停止线前等（`laneBlocked`）。
 - 等待的车每步先于停止线前的车判定（`decideHolders`）：自己的灯是绿灯时，从当前位置起冲突点的时间窗口空着就放行（机动车余量取 `permissiveHoldMargin`，离开时间按正常加速度估）；不是绿灯（黄灯、全红或已到别的相位）时直接放行，按已承诺的车驶离（清尾），由路口里的避让按实际位置让行。
 - 别的车判断冲突时（`holdsShort`）：等待的车绿灯时不算会越过等待点；黄灯、全红时算已承诺。等待点之前的冲突点照常算已承诺。
 
@@ -72,7 +72,7 @@
 
 ## 测试
 
-`signals/` 下：`controller`（与 `fixedTimeState`、`movementLight` 逐步一致）、`crossing`（十字路口两相位、四相位：红灯驶入、冲突点、车身相交为 0，四相位左转只在左转相位驶入，不受灯控的右转，黄灯急刹，许可左转，许可左转等待时相邻进口清尾的左转车不擦到它，许可左转的通过率，掉头）、`mainMinor`（信号灯与先到先走对比，减速让行、停车让行）、`actuated`、`waitingZone`、`straightWaitingZone`、`greenWave`、`routeDelay`、`snapshot`。共用工具在 `signals/testing.ts`。
+`signals/` 下：`controller`（与 `fixedTimeState`、`movementLight` 逐步一致）、`crossing`（十字路口两相位、四相位：红灯驶入、冲突点、车身相交为 0，四相位左转只在左转相位驶入，不受灯控的右转，黄灯急刹，许可左转，许可左转等待时相邻进口清尾的左转车不擦到它，许可左转通过率，掉头）、`mainMinor`（信号灯与先到先走对比，减速让行、停车让行）、`actuated`、`waitingZone`、`straightWaitingZone`、`greenWave`、`routeDelay`、`snapshot`。共用工具在 `signals/testing.ts`。
 
 ## 决策记录
 

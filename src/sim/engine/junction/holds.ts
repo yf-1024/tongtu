@@ -13,7 +13,7 @@ import { BIKE_ZONE_GAP, STAGGER_PITCH, STAGGER_RATE, STAGGER_CLEAR, STAGGER_RELE
 
 // 驶过停止线、停在连接边上的等待点前（docs/modules/junction-signals.md"路口里等待"；两相位路口左转饿死的修正）。等待点：
 // - 许可左转（与冲突的对向直行同一相位亮绿灯的左转）：绿灯时等不到空档的车驶入路口，停在与对向直行第一个冲突点
-//   （按车身宽度加宽后）之前等空档，每条左转连接最多 permissiveHoldMax 辆（第二辆停在第一辆后面）；黄灯、全红时对向直行停下，路口里等着的车不再等待，按已承诺的车通过（清尾）。
+//   （按车身宽度加宽后）之前等空档，机动车每条左转连接最多 permissiveHoldMax 辆（第二辆停在第一辆后面），自行车 1 辆；黄灯、全红时对向直行停下，路口里等着的车不再等待，按已承诺的车通过（清尾）。
 //   车长放不下、停好后车尾压在本进口横道上的车，只在这条横道行人绿灯时不驶入，在停止线前等（tailClear）。
 // - 待转区（左转连接边有 waitStop）：同一进口道直行绿灯、左转红灯时，左转车驶入待转区停在 waitStop 前，左转绿灯亮起后再走。
 // - 二次过街的自行车左转（edgeFirstMovement）：本进口直行绿灯、自己（横向直行）红灯时驶入对角的待行区，横向直行绿灯时驶出；
@@ -281,7 +281,8 @@ export class Holds {
    * 不去时由 isEntryHeld 拦在停止线前。
    */
   laneBlocked(conn: number): boolean {
-    if (this.permHeld[conn]! >= this.st.config.permissiveHoldMax) return true;
+    // 自行车一次左转仍只等 1 辆（M5.7-P18 只改机动车）
+    if (this.permHeld[conn]! >= (conn < this.st.g.bikeEdgeStart ? this.st.config.permissiveHoldMax : 1)) return true;
     const d = this.diverge;
     const slot = this.zoneSlot[conn]!;
     for (let i = d.start[conn]!; i < d.start[conn + 1]!; i++) {
