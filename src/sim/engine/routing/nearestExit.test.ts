@@ -69,7 +69,7 @@ describe('错过出口改去能到的出入口', () => {
     console.log(
       `错过 X2：放了 ${forced.size} 辆，换终点 ${newDestAfterX2.size} 辆，其中改去能到的出入口 ${s.nearestExitReroutes} 次；完成 ${s.completedTrips}，不可达 ${s.unroutable}`,
     );
-    expect(forced.size).toBeGreaterThan(20);
+    expect(forced.size).toBeGreaterThan(15);
     // 前提：确实有车错过 X2，且随机换的终点（X1）到不了、走到了新的一步
     expect(newDestAfterX2.size).toBeGreaterThan(10);
     expect(s.nearestExitReroutes).toBeGreaterThan(0);

@@ -79,6 +79,8 @@ export class VehicleStore {
   mergeSpeed!: Float64Array;
   /** 连续低速的时间（秒），用于"等待过久重新寻路"。 */
   waitTime!: Float64Array;
+  /** 车速上次回到 waitSpeed 以上之后，等待过久触发重新寻路的次数：下一次要静止 waitReroute × 2^次数 秒。 */
+  waitReroutes!: Uint8Array;
   /** 本次出行累计的低速（低于 waitSpeed）时间（秒）；车辆详情用。 */
   stopTime!: Float64Array;
   /** 本次出行已驶出的边上，实际用时比按期望速度走完整条边多出的时间之和（秒，可为负）；车辆详情用。 */
@@ -172,6 +174,7 @@ export class VehicleStore {
     this.mergeGap[slot] = Infinity;
     this.mergeSpeed[slot] = 0;
     this.waitTime[slot] = 0;
+    this.waitReroutes[slot] = 0;
     this.stopTime[slot] = 0;
     this.delayTime[slot] = 0;
     this.departTime[slot] = 0;
@@ -240,6 +243,7 @@ export class VehicleStore {
     this.mergeGap = f64(this.mergeGap);
     this.mergeSpeed = f64(this.mergeSpeed);
     this.waitTime = f64(this.waitTime);
+    this.waitReroutes = u8(this.waitReroutes);
     this.stopTime = f64(this.stopTime);
     this.delayTime = f64(this.delayTime);
     this.departTime = f64(this.departTime);

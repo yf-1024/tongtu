@@ -22,6 +22,8 @@ export class RoutePool {
   private current = 0;
   /** 压紧时的目标缓冲区，压紧后与原块交换。 */
   private spare: Int32Array;
+  /** copyRemaining 的结果。 */
+  tail = new Int32Array(64);
 
   constructor(chunkBits = DEFAULT_CHUNK_BITS) {
     this.bits = chunkBits;
@@ -84,6 +86,21 @@ export class RoutePool {
     if (len - i !== length) return false;
     for (let j = 1; j < length; j++) if (this.get(start, i + j) !== route[j]) return false;
     return true;
+  }
+
+  /**
+   * 把车辆 slot 现在路线从游标起第一次出现 first 处开始剩下的部分复制进 tail，返回个数；找不到 first 返回 0。
+   * 换路阈值算原路线剩余代价用（rerouter.ts）。
+   */
+  copyRemaining(store: VehicleStore, slot: number, first: number): number {
+    const start = store.routeStart[slot]!;
+    const len = store.routeLength[slot]!;
+    let i = store.cursor[slot]!;
+    while (i < len && this.get(start, i) !== first) i++;
+    const n = len - i;
+    if (n > this.tail.length) this.tail = new Int32Array(Math.max(n, this.tail.length * 2));
+    for (let j = 0; j < n; j++) this.tail[j] = this.get(start, i + j);
+    return n;
   }
 
   release(store: VehicleStore, slot: number): void {

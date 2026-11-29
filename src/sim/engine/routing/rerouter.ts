@@ -178,6 +178,8 @@ export class Rerouter {
       st.routeBudget--;
       ok = search.search(src, st.gateways.inDs[store.dest[slot]!]!, st.edgeStats, seed, lane, type);
     }
+    // 终点没换时才看换路阈值；换了终点原路线就作废了
+    const sameDest = ok;
     if (!ok) {
       // 所在路段直通一个出入口（例如走错车道驶进了断头路）时，那里是唯一能到的终点；否则随机换一个
       const here = st.gateways.byNode.get(rg.dsToNode[src]!);
@@ -195,19 +197,40 @@ export class Rerouter {
       st.removeVehicle(slot);
       return false;
     }
+    let path = search.path;
+    let length = search.pathLength;
     if (kept >= 0) {
-      const path = new Int32Array(search.pathLength + 1);
+      path = new Int32Array(search.pathLength + 1);
       path[0] = src;
       path.set(search.path.subarray(0, search.pathLength), 1);
-      this.countChange(slot, path, path.length);
-      st.pool.assign(store, slot, path, path.length);
-    } else {
-      this.countChange(slot, search.path, search.pathLength);
-      st.pool.assign(store, slot, search.path, search.pathLength);
+      length = path.length;
     }
-    store.flags[slot]! &= ~FLAG_ROUTE_INVALID;
     st.reroutes++;
+    if (sameDest && this.keepsRoute(slot, path, length, lane, kept >= 0)) {
+      st.rerouteKeeps++;
+      return true;
+    }
+    this.countChange(slot, path, length);
+    st.pool.assign(store, slot, path, length);
+    store.flags[slot]! &= ~FLAG_ROUTE_INVALID;
     return true;
+  }
+
+  /**
+   * 换路阈值（config.rerouteMinGain）：新路线 path 比原路线从 path[0] 起剩下的部分省得不够时返回 true，车沿原路线走。
+   * 原路线已作废、找不到所在的有向路段、从所在车道接不上（代价为 Infinity）、不经过已承诺的连接边（committed）时返回 false。
+   */
+  private keepsRoute(slot: number, path: Int32Array, length: number, lane: number, committed: boolean): boolean {
+    const { store, pool, search, edgeStats, config: c } = this.st;
+    if ((store.flags[slot]! & FLAG_ROUTE_INVALID) !== 0) return false;
+    const n = pool.copyRemaining(store, slot, path[0]!);
+    if (n === 0 || (committed && (n < 2 || pool.tail[1] !== path[1]))) return false;
+    const seed = store.routeSeed[slot]!;
+    const type = store.type[slot]!;
+    const old = search.pathCost(pool.tail, n, edgeStats, seed, lane, type);
+    if (old === Infinity) return false;
+    const now = search.pathCost(path, length, edgeStats, seed, lane, type);
+    return old - now < Math.max(c.rerouteMinGainRatio * old, c.rerouteMinGain);
   }
 
   /** 新路线与原来剩下的路线不同（原路线已作废也算）时计一次。 */
