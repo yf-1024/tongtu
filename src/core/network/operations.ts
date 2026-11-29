@@ -1187,6 +1187,39 @@ export function planRemoveRoad(network: RoadNetwork | PlanBase, segmentId: Segme
   return { ok: true, changeset: changeset!, warnings: [...new Set(warnings)], laneLinksReset: sorted(laneLinksReset), controlReset: sorted(controlReset) };
 }
 
+/**
+ * 拖选拆除：把几段路（各自带 removalGroup）一次拆掉，合成一个变更集（一步撤销）。
+ * 逐段拆时不合接缝（否则选中的相邻路段会被合成新 id、后面的 id 失效），全拆完再对受影响且只剩两段路的节点统一合接缝、拆回平行路。
+ * 只选一段时与 planRemoveRoad 完全相同。已经不存在的 id 跳过；全都不存在才算失败。
+ */
+export function planRemoveRoads(network: RoadNetwork | PlanBase, segmentIds: readonly SegmentId[]): RemovePlanResult {
+  const base = toPlanBase(network);
+  const ids = [...new Set(segmentIds)].filter((id) => base.getSegment(id));
+  if (ids.length === 0) return { ok: false, errors: ['路段不存在'], warnings: [] };
+  if (ids.length === 1) return planRemoveRoad(base, ids[0]!);
+  const targets = [...new Set(ids.flatMap((id) => removalGroup(base, id)))];
+  let changeset: Changeset | null = null;
+  let cur: PlanBase = base;
+  const warnings: string[] = [];
+  const touched = new Set<NodeId>();
+  for (const sid of targets) {
+    if (!cur.getSegment(sid)) continue;
+    const r = planRemoveSegment(cur, sid, { mergeSeams: false });
+    if (!r.ok) return r;
+    changeset = changeset ? combineChangesets(changeset, r.changeset) : r.changeset;
+    cur = extendBase(cur, r.changeset);
+    warnings.push(...r.warnings);
+    for (const m of r.changeset.nodes.modified) touched.add(m.after.id);
+  }
+  if (!changeset) return { ok: false, errors: ['路段不存在'], warnings: [] };
+  const seams = [...touched].filter((nid) => cur.getNode(nid)?.segments.length === 2).sort((a, b) => a - b);
+  const merge = seams.length ? mergeSeams(cur, seams, cur.peekNextSegmentId()) : null;
+  const merged = !merge || isEmptyChangeset(merge) ? changeset : combineChangesets(changeset, merge);
+  const final = splitBackAfter(base, merged);
+  const union = (f: (cs: Changeset) => NodeId[]) => [...new Set([...f(changeset), ...(merge ? f(merge) : []), ...f(final)])].sort((a, b) => a - b);
+  return { ok: true, warnings: [...new Set(warnings)], changeset: final, laneLinksReset: union(laneLinksResetBy), controlReset: union(controlResetBy) };
+}
+
 // ---------- 预览 ----------
 
 export interface RoadPreviewRequest {
