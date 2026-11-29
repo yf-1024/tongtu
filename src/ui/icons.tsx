@@ -73,6 +73,14 @@ export function CarIcon() {
   );
 }
 
+export function LayersIcon() {
+  return (
+    <Svg>
+      <path d="m12 4 8 4-8 4-8-4 8-4ZM4 12l8 4 8-4M4 16l8 4 8-4" />
+    </Svg>
+  );
+}
+
 export function PauseIcon() {
   return (
     <svg className="tongtu-icon-small" viewBox="0 0 12 12" width="10" height="10" fill="currentColor" aria-hidden="true">

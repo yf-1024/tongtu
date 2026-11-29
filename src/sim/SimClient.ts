@@ -4,6 +4,7 @@ import type { VehicleInfo } from './engine/vehicleInfo';
 import type { CrosswalkReading } from './engine/pedestrians/pedestrians';
 import type { WalkTripStats } from './engine/walking/walking';
 import type { BikeTripStats } from './engine/biking/biking';
+import type { EdgeTraffic } from './engine/edgeStats';
 import { transferList } from './graph/query';
 import type { LaneGraph } from './graph/types';
 import { LoadMeter, type SimLoad } from './loadMeter';
@@ -42,6 +43,7 @@ export class SimClient {
   private readonly inspectCallbacks: ((info: VehicleInfo | null) => void)[] = [];
   private readonly crosswalkCallbacks: ((readings: readonly CrosswalkReading[] | null) => void)[] = [];
   private readonly levelCallbacks: ((levels: Uint8Array | null) => void)[] = [];
+  private readonly trafficCallbacks: ((traffic: EdgeTraffic | null) => void)[] = [];
   private readonly walkerCallbacks: ((info: WalkerInfo | null) => void)[] = [];
   /** 镜头看到的地面矩形（setPeopleView）；null 时不要人行道行人。 */
   private wantedView: PeopleView | null = null;
@@ -124,6 +126,12 @@ export class SimClient {
     this.port.postMessage({ type: 'inspectWalkLevels' }, []);
   }
 
+  /** 查询机动车边的车速比和流量（Simulation.edgeTraffic）；回调按请求的顺序调用，出错时收到 null。 */
+  inspectEdgeTraffic(callback: (traffic: EdgeTraffic | null) => void): void {
+    this.trafficCallbacks.push(callback);
+    this.port.postMessage({ type: 'inspectEdgeTraffic' }, []);
+  }
+
   /** 查询编号为 id 的车辆；回调按请求的顺序调用，车辆不存在或出错时收到 null。 */
   inspect(id: number, callback: (info: VehicleInfo | null) => void): void {
     this.inspectCallbacks.push(callback);
@@ -185,6 +193,7 @@ export class SimClient {
       if (msg.request === 'inspect') this.inspectCallbacks.shift()?.(null);
       if (msg.request === 'inspectCrosswalks') this.crosswalkCallbacks.shift()?.(null);
       if (msg.request === 'inspectWalkLevels') this.levelCallbacks.shift()?.(null);
+      if (msg.request === 'inspectEdgeTraffic') this.trafficCallbacks.shift()?.(null);
       if (msg.request === 'inspectWalker') this.walkerCallbacks.shift()?.(null);
       if (msg.request === 'advance') {
         this.free.push(msg.buffer ?? new ArrayBuffer(snapshotBytes(INITIAL_VEHICLES)));
@@ -198,6 +207,10 @@ export class SimClient {
     }
     if (msg.type === 'walkLevels') {
       this.levelCallbacks.shift()?.(msg.levels);
+      return;
+    }
+    if (msg.type === 'edgeTraffic') {
+      this.trafficCallbacks.shift()?.(msg.traffic);
       return;
     }
     if (msg.type === 'walkerInfo') {

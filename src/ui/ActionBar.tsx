@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { AppApi, NewMapKind } from '../app/AppApi';
-import { BulldozeIcon, CarIcon, MenuIcon, RedoIcon, RoadIcon, UndoIcon } from './icons';
+import { BulldozeIcon, CarIcon, LayersIcon, MenuIcon, RedoIcon, RoadIcon, UndoIcon } from './icons';
+import { TRAFFIC_LAYER_LEGENDS, type TrafficLayerKind } from '../app/trafficLayer';
 import type { ScrollMode } from '../tools/wheelInput';
 import { shortcutRows } from './controlsHelp';
 import { SnapshotPanel } from './SnapshotPanel';
@@ -18,7 +19,12 @@ const SCROLL_MODES: readonly (readonly [ScrollMode, string])[] = [
   ['trackpad', '触控板'],
 ];
 
-type MenuView = 'closed' | 'main' | 'confirm-empty' | 'confirm-demo' | 'snapshots' | 'shortcuts';
+type MenuView = 'closed' | 'main' | 'confirm-empty' | 'confirm-demo' | 'snapshots' | 'shortcuts' | 'layers';
+
+const LAYER_ITEMS: readonly (readonly [TrafficLayerKind, string])[] = [
+  ['congestion', '拥堵'],
+  ['flow', '流量'],
+];
 
 /** 新建地图的两种选择：二次确认里的说明和确认按钮文字。 */
 const NEW_MAP_CONFIRM: Record<NewMapKind, { text: string; action: string }> = {
@@ -33,6 +39,7 @@ export function ActionBar({ app }: { app: AppApi }) {
   const history = useUiStore((s) => s.history);
   const scrollMode = useUiStore((s) => s.scrollMode);
   const hintDevice = useUiStore(wheelDeviceForHints);
+  const trafficLayer = useUiStore((s) => s.trafficLayer);
   const [menu, setMenu] = useState<MenuView>('closed');
   const root = useRef<HTMLDivElement>(null);
 
@@ -90,6 +97,37 @@ export function ActionBar({ app }: { app: AppApi }) {
                   ))}
                 </div>
               </div>
+            </>
+          )}
+          {menu === 'layers' && (
+            <>
+              {LAYER_ITEMS.map(([kind, label]) => (
+                <button
+                  key={kind}
+                  type="button"
+                  className={trafficLayer === kind ? 'tongtu-menu-item active' : 'tongtu-menu-item'}
+                  title={TRAFFIC_LAYER_LEGENDS[kind].title}
+                  onClick={() => {
+                    setMenu('closed');
+                    // 再点当前图层就关掉
+                    app.setTrafficLayer(trafficLayer === kind ? null : kind);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+              {trafficLayer && (
+                <button
+                  type="button"
+                  className="tongtu-menu-item"
+                  onClick={() => {
+                    setMenu('closed');
+                    app.setTrafficLayer(null);
+                  }}
+                >
+                  关闭图层
+                </button>
+              )}
             </>
           )}
           {(menu === 'confirm-empty' || menu === 'confirm-demo') && (
@@ -153,6 +191,12 @@ export function ActionBar({ app }: { app: AppApi }) {
               />
             );
           })}
+        <BarButton
+          label="图层"
+          icon={<LayersIcon />}
+          active={menu === 'layers' || trafficLayer !== null}
+          onClick={() => setMenu(menu === 'layers' ? 'closed' : 'layers')}
+        />
         <div className="tongtu-bar-sep" />
         <BarButton
           label="撤销"

@@ -53,6 +53,7 @@ kbd {
 }
 
 .tongtu-side {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
@@ -155,6 +156,41 @@ kbd {
 
 .tongtu-menu-item:hover {
   background: var(--tongtu-hover);
+}
+
+.tongtu-menu-item.active {
+  background: var(--tongtu-hover);
+  font-weight: 600;
+}
+
+/* 分析图层的图例：侧栏区域左下角，在底部面板上方，不会被道路面板、操作栏遮住 */
+.tongtu-layer-legend {
+  position: absolute;
+  left: 16px;
+  bottom: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.tongtu-layer-legend-title {
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.tongtu-layer-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tongtu-layer-legend-swatch {
+  width: 18px;
+  height: 8px;
+  border-radius: 2px;
 }
 
 .tongtu-menu-row {

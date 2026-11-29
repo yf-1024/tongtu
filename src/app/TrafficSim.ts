@@ -10,6 +10,9 @@ import type { CrosswalkReading } from '../sim/engine/pedestrians/pedestrians';
 import { LaneGraphCompiler } from '../sim/graph/compile';
 import { DebugCurveOverlay } from '../render/DebugCurveOverlay';
 import { bikeOverlayCurves } from './bikeOverlay';
+import type { EdgeTraffic } from '../sim/engine/edgeStats';
+import { type LayerLanes, type TrafficLayerKind, laneCurves, layerColors, layerLanes } from './trafficLayer';
+import { TrafficLayerOverlay } from '../render/TrafficLayerOverlay';
 import { type LaneGraph, ROAD_CLASS_RANK } from '../sim/graph/types';
 import type { WalkGraph } from '../sim/graph/walkTypes';
 import { WalkNetworkOverlay } from '../render/WalkNetworkOverlay';
@@ -60,6 +63,8 @@ export interface TrafficSimOptions {
 
 /** 人行道服务水平叠加层的查询间隔（真实时间，秒）。 */
 const LEVEL_QUERY_INTERVAL = 1;
+/** 分析图层（拥堵、流量）的查询间隔（真实时间，秒）；EdgeStats 每 1 s 模拟时间更新一次。 */
+const LAYER_QUERY_INTERVAL = 1;
 
 export class TrafficSim {
   private worker: Worker | null = null;
@@ -114,6 +119,16 @@ export class TrafficSim {
   private readonly levelOverlay: WalkNetworkOverlay;
   private levelOverlayOn = false;
   private levelTimer = 0;
+  /** 分析图层：打开时每 LAYER_QUERY_INTERVAL 秒（真实时间）向 Worker 查一次车速比和流量。 */
+  private readonly layerOverlay: TrafficLayerOverlay;
+  private layer: TrafficLayerKind | null = null;
+  private layerTimer = 0;
+  /** 最近一次发出的车道图里图层要画的车道；车道图转移给 Worker 之前抽出，图层随时打开都能建几何。 */
+  private lanes: LayerLanes | null = null;
+  /** 上一次查询还没回来：Worker 一次推进超过查询间隔时不堆积请求。 */
+  private layerQueryPending = false;
+  /** 最近一次查询结果和它所属的车道图版本；切换图层时直接用它上色，不必等下一次查询。 */
+  private lastTraffic: { readonly revision: number; readonly traffic: EdgeTraffic } | null = null;
 
   /** 当前地图的路网：交通面板按节点位置给对外出入口命名。reset 之前为 null。 */
   private network: RoadNetwork | null = null;
@@ -125,6 +140,7 @@ export class TrafficSim {
     this.walkers = new PedestrianRenderer(opts.layer, () => this.geometry);
     this.walkOverlay = new WalkNetworkOverlay(opts.overlayLayer);
     this.levelOverlay = new WalkNetworkOverlay(opts.overlayLayer);
+    this.layerOverlay = new TrafficLayerOverlay(opts.overlayLayer);
     this.demand = opts.demandPerMinute;
     this.mix = opts.vehicleMix;
     this.walkMultiplier = opts.walkMultiplier;
@@ -194,6 +210,10 @@ export class TrafficSim {
     this.walk = null;
     this.walkOverlay.clear();
     this.levelOverlay.clear();
+    this.lanes = null;
+    this.lastTraffic = null;
+    this.layerQueryPending = false;
+    this.layerOverlay.clear();
     const worker = new Worker(new URL('../sim/worker/simWorker.ts', import.meta.url), { type: 'module' });
     worker.onerror = (e) => this.opts.notify(`模拟出错：${e.message}`, 'error');
     // Worker 的 onmessage 签名是 DOM 的 MessageEvent，结构上满足 SimPort，只是类型写法不同
@@ -307,6 +327,7 @@ export class TrafficSim {
     }
 
     this.queryLevels(client, dt);
+    this.queryLayer(client, dt);
 
     const latest = client.latest();
     const previous = client.previous();
@@ -397,6 +418,49 @@ export class TrafficSim {
     this.bikeOverlay?.dispose();
     this.walkOverlay.dispose();
     this.levelOverlay.dispose();
+    this.layerOverlay.dispose();
+  }
+
+  /** 打开分析图层（同时只开一个）或关掉（null）；之后每次换图随之重建。 */
+  setTrafficLayer(kind: TrafficLayerKind | null): void {
+    const wasOn = this.layer !== null;
+    this.layer = kind;
+    this.layerTimer = 0;
+    // 两个图层之间切换几何不变，只换颜色
+    if (!wasOn || !kind) this.refreshLayerGeometry();
+    const last = this.lastTraffic;
+    if (kind && last && last.revision === this.graphRevision) this.colorLayer(kind, last.traffic);
+  }
+
+  private colorLayer(kind: TrafficLayerKind, traffic: EdgeTraffic): void {
+    const colors = layerColors(kind, this.lanes!, traffic);
+    if (colors) this.layerOverlay.setColors(colors);
+    else this.opts.notify('图层数据与车道图对不上，图层没有更新', 'error');
+  }
+
+  private refreshLayerGeometry(): void {
+    if (this.layer && this.lanes) this.layerOverlay.show(laneCurves(this.lanes));
+    else this.layerOverlay.clear();
+  }
+
+  /**
+   * 图层打开时定时查询。查询时记下车道图版本，回来时已换图的结果属于旧图，丢弃；
+   * 同一张图上长度对不上是 Worker 消息出错（入口校验），提示出错。
+   */
+  private queryLayer(client: SimClient, realDt: number): void {
+    if (!this.layer || !this.started) return;
+    this.layerTimer -= realDt;
+    if (this.layerTimer > 0 || this.layerQueryPending) return;
+    this.layerTimer = LAYER_QUERY_INTERVAL;
+    this.layerQueryPending = true;
+    const revision = this.graphRevision;
+    client.inspectEdgeTraffic((traffic) => {
+      // 换地图后旧客户端的回调不再到达（Worker 已终止），所以这里总是本图的请求
+      this.layerQueryPending = false;
+      if (!traffic || revision !== this.graphRevision) return;
+      this.lastTraffic = { revision, traffic };
+      if (this.layer && this.lanes) this.colorLayer(this.layer, traffic);
+    });
   }
 
   /** 显示或隐藏步行网络叠加层；之后每次换图随之更新。 */
@@ -438,6 +502,9 @@ export class TrafficSim {
     // 车道图随后整体转移给 Worker，转移后主线程读不到，先画
     this.bikeOverlay?.show(bikeOverlayCurves(graph));
     this.graphRevision++;
+    this.lanes = layerLanes(graph);
+    this.refreshLayerGeometry();
+    this.layerTimer = 0;
     this.walk = graph.walk ?? null;
     this.refreshWalkOverlay();
     if (this.started) {

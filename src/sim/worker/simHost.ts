@@ -45,6 +45,11 @@ export function createSimHost(post: Post): (message: ToWorker) => void {
           post({ type: 'walkLevels', levels }, levels ? [levels.buffer] : []);
           return;
         }
+        case 'inspectEdgeTraffic': {
+          const traffic = requireSim(sim).edgeTraffic();
+          post({ type: 'edgeTraffic', traffic }, [traffic.speedRatio.buffer, traffic.flow.buffer]);
+          return;
+        }
         case 'advance': {
           const s = requireSim(sim);
           const r0 = s.routeMs;
