@@ -78,4 +78,4 @@
 
 [信号灯和让行标志的模拟](../../.agents/notes/implemented/architecture/2026-10-30-信号灯和让行标志的模拟.md)、[许可左转、待转区与感应控制的模拟](../../.agents/notes/implemented/architecture/2026-10-30-许可左转待转区与感应控制的模拟.md)、[让行线、待转区、导向线与绿波](../../.agents/notes/implemented/architecture/2026-10-30-让行线待转区导向线与绿波.md)、[直行待行区](../../.agents/notes/implemented/feature/2026-10-30-直行待行区.md)、[路口控制的数据与默认配时](../../.agents/notes/implemented/architecture/2026-10-29-路口控制的数据与默认配时.md)。
 
-**已知现象**：示例城市 (−200, 200) 东进口的许可左转队列增长（M5.7-P18 之前测得每绿灯 1～2 辆）；感应不为许可左转加绿（M5.7-P4）。
+**已知现象**：示例城市 (−200, 200) 东进口许可左转队列增长（P18 前每绿灯 1～2 辆）；感应不为它加绿（M5.7-P4）。
