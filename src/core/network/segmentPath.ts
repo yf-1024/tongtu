@@ -4,7 +4,7 @@ import { dot, neg } from '../math/vec';
 import type { NodeId, SegmentId } from './types';
 import type { NetworkView } from './view';
 
-// 拆除拖选的路径（docs/design/roads.md"拆除"）：起点段到终点段之间在路段图上的最短路。
+// 路径选择（拆除拖选用，docs/design/roads.md"拆除工具"；别的拖选操作可复用）：起点段到终点段之间在路段图上的最短路。
 
 /** 换路段时的转弯代价上限（米）。远小于任何真实的绕路差，只在两条路长度几乎一样时决定走哪条。 */
 const TURN_PENALTY_M = 0.3;
@@ -75,7 +75,7 @@ class Heap {
  * 代价 = 中间各段长度之和（两端段不计），长度相差不到约 0.3 m 时优先直行延续、同横断面，避免在路口拐去旁边的路。
  * 序列按 from → to 排列，不考虑路段方向（拆路不分单双向）。两段不连通返回 null；from 与 to 相同返回 [from]。
  */
-export function removalPath(view: NetworkView, from: SegmentId, to: SegmentId): SegmentId[] | null {
+export function segmentPath(view: NetworkView, from: SegmentId, to: SegmentId): SegmentId[] | null {
   if (from === to) return [from];
   const a = view.getSegment(from);
   const b = view.getSegment(to);

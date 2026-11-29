@@ -1,6 +1,6 @@
 import { Mesh, MeshBasicMaterial } from 'three';
 import { planRemoveRoads, removalGroup } from '../core/network/operations';
-import { removalPath } from '../core/network/removalPath';
+import { segmentPath } from '../core/network/segmentPath';
 import type { SegmentId } from '../core/network/types';
 import { segmentOverlayGeometry } from '../render/roads/overlayGeometry';
 import type { RoadPick } from '../render/roads/RoadRenderer';
@@ -125,13 +125,13 @@ export class BulldozeTool implements Tool {
   }
 
   /**
-   * 终点换成路段 id，重算选中集合：起点到终点沿路网的最短路（removalPath）；
+   * 终点换成路段 id，重算选中集合：起点到终点沿路网的最短路（segmentPath）；
    * 不连通时只选起点和终点这两段（比累积拖过的路更可预测：选中什么只由两端决定）。
    */
   private setEnd(id: SegmentId): void {
     const start = this.startSeg!;
     this.endSeg = id;
-    const path = removalPath(this.editor.network, start, id) ?? (start === id ? [id] : [start, id]);
+    const path = segmentPath(this.editor.network, start, id) ?? (start === id ? [id] : [start, id]);
     this.selected = new Set(path);
     this.editor.setHint(this.selected.size > 1 ? dragHint(this.selected.size) : HINT_DRAG_ONE);
   }
