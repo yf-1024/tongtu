@@ -30,7 +30,7 @@
 
 - 给出：从哪条车道能进入路线的下一条有向路段、要跨几条车道（`lanesToTarget`，沿相邻车道到不了时为 `NO_TARGET`），以及变道窗口终点（`windowEnd`：实线区起点和车道尽头的较小者）。变道和寻路共用，结果只取决于车道图。
 - 短进口道：变道窗口（末端接路口的车道边到实线区起点，取最短的一条）短于 `mandatoryDistance + mandatoryPerLane` 的有向路段。变道在它之前按再下一个转向选车道（`targetNeed`）。
-- 短进口道惩罚（`shortfall`）：路线从 p 经短进口道 u 驶入 w 时，在 p 上选最好的车道、驶入 u 后仍要跨而且来不及换完的车道数 × `turnPenaltyShortLane`。p 也是短进口道时（两段短进口道相连，例如示例城市 y = −200 一线路口相距约 100 m），车在 p 上停在哪条车道由从 p 的父顶点 pp 驶入时落在哪条决定，另按 pp 算一次（`chainShortfall`：在 pp 上选最好的车道，驶入 p 后到"驶入 u 后来得及接上 w"的车道仍要跨、而且 p 的窗口里来不及换完的车道数），取两者中大的。两者在被估价的那次转向上只按默认落点算，不计左转的额外落点（`LaneGraph.edgeAlternate`，`landing` 的 `defaultOnly`）；驶入之后的车道选择（`targetNeed`，与变道共用缓存）仍按车辆实际的取法，包括后面路口的额外落点（额外落点只给唯一一条左转，p 上只有那一条车道能驶入 u，`chainShortfall` 内层的目标车道含不含额外落点都是它）。不计额外落点的原因：额外落点让单条左转车道驶入短进口道后不用再跨车道，按它免掉惩罚时出行大量改走两相位下许可左转的单条左转车道，排队回溢到出入口（[转弯连接的额外落点](../../.agents/notes/implemented/architecture/2026-11-16-转弯连接的额外落点.md)）；车辆选连接仍用额外落点（下一节）。惩罚取决于 u 的父顶点（和祖父顶点），所以搜索结果不保证最短：u 只按代价最小的父顶点展开。`shortfall` 按边（`rg.succ` 下标）缓存，`chainShortfall` 按 (pp → p 的边, p → u 的边, u → w 的边) 平铺缓存（`chainBase`、`chainCache`，下标规则见 `laneFit.ts`），寻路里直接读数组。
+- 短进口道惩罚（`shortfall`）：路线从 p 经短进口道 u 驶入 w 时，在 p 上选最好的车道、驶入 u 后仍要跨而且来不及换完的车道数 × `turnPenaltyShortLane`。p 也是短进口道时（两段短进口道相连），车在 p 上停在哪条车道由从 p 的父顶点 pp 驶入时落在哪条决定，另按 pp 算一次（`chainShortfall`：在 pp 上选最好的车道，驶入 p 后到"驶入 u 后来得及接上 w"的车道仍要跨、而且 p 的窗口里来不及换完的车道数），取两者中大的。两者在被估价的那次转向上只按默认落点算，不计左转的额外落点（`LaneGraph.edgeAlternate`，`landing` 的 `defaultOnly`）；驶入之后的车道选择（`targetNeed`，与变道共用缓存）仍按车辆实际的取法，包括后面路口的额外落点。不计额外落点：按它免掉惩罚时出行大量改走许可左转的单条左转车道，排队回溢（[转弯连接的额外落点](../../.agents/notes/implemented/architecture/2026-11-16-转弯连接的额外落点.md)）；车辆选连接仍用额外落点（下一节）。惩罚取决于 u 的父顶点（和祖父顶点），所以搜索结果不保证最短：u 只按代价最小的父顶点展开。`shortfall` 按边（`rg.succ` 下标）缓存，`chainShortfall` 按 (pp → p 的边, p → u 的边, u → w 的边) 平铺缓存（`chainBase`、`chainCache`，下标规则见 `laneFit.ts`），寻路里直接读数组。
 
 ## 路口里选连接（`navigator.ts` 的 `Navigator.next`）
 
@@ -49,12 +49,13 @@
 ## 重新寻路（`routing/rerouter.ts` 的 `Rerouter`）
 
 - 触发：
-  - 紧急（`requestUrgent`）：走错车道、车速低于 `waitSpeed` 累计 `waitReroute` 秒（计时随之清零）、换图后路线作废。
+  - 紧急（`requestUrgent`）：走错车道、换图后路线作废；车速低于 `waitSpeed` 累计 `waitReroute` × 2^n 秒（n 为车动起来后已触发的次数，计时随之清零）。
   - 定期（`requestPeriodic`）：间隔 `rerouteInterval` × (1 ± `rerouteJitter`)，抖动取车辆随机序列。
+- 换路阈值（`keepsRoute`）：终点没换、原路线没作废时，新路线比原路线剩下部分（`RoutePool.copyRemaining`）的代价（`RouteSearch.pathCost`）省不到 max(`rerouteMinGainRatio` × 原代价, `rerouteMinGain`) 就不换；原路线接不上所在车道、已承诺的连接边时总换。
 - 额度：每步 `routeBudget` 次寻路，依次给紧急队列、出入口放车（出发时的寻路）、定期队列；没轮到的请求留在队列里，车辆暂时沿原路线行驶。
 - 起点限制：车头已在实线区里时第一个转向只能走所在车道的后继，否则立刻又走错车道；其他位置（包括在连接边上）不限制，接不上的由强制变道解决。
 - 已承诺通过某条连接边的车（所有路口）保持这条连接，从它的出口车道寻路；从那里到不了终点时才从所在车道寻路。
-- 统计：`reroutes` 中路线变了的计入 `rerouteChanges`（不进快照）；低估最多的转向和路线分布见 `measure.mjs --fields costGap,routeShares`。
+- 统计：`reroutes` 中路线变了的计 `rerouteChanges`（不进快照）；代价低估、路线分布见 `measure.mjs --fields costGap,routeShares`。
 
 ### 终点不可达
 
@@ -67,5 +68,5 @@
 
 ## 限制
 
-- 1 万辆车的性能场景里寻路约占每步耗时的四分之一（`scripts/measure-sim.mjs`），其中约八成是定期重新寻路。网格上等长路线多、每辆车的代价系数各不相同，下界表按系数下限算，一次寻路仍展开约 1000 个顶点；路网更大、车更多时需要分层寻路。
+- 1 万辆车的性能场景里寻路约占每步耗时的四分之一（`scripts/measure-sim.mjs`），约八成是定期重新寻路（R2 前）。网格上等长路线多，下界表按系数下限算，一次寻路仍展开约 1000 个顶点；路网更大、车更多时需要分层寻路。
 - 出行率很高（每分钟 3000 次、约 3 万辆车）时等待重新寻路的请求会积压数千个，期间车辆按旧路线行驶。

@@ -176,12 +176,15 @@ function integrate(st: EngineState, rerouter: Rerouter, dt: number): void {
     if (store.v[v]! < c.waitSpeed) {
       store.waitTime[v]! += dt;
       store.stopTime[v]! += dt;
-      if (store.waitTime[v]! >= c.waitReroute && store.type[v] !== VEHICLE_BIKE) {
+      const n = store.waitReroutes[v]!;
+      if (store.waitTime[v]! >= c.waitReroute * 2 ** n && store.type[v] !== VEHICLE_BIKE) {
         store.waitTime[v] = 0;
+        if (n < 255) store.waitReroutes[v] = n + 1;
         rerouter.requestUrgent(v);
       }
     } else {
       store.waitTime[v] = 0;
+      store.waitReroutes[v] = 0;
     }
     if (st.time >= store.nextReroute[v]!) {
       store.nextReroute[v] = st.time + c.rerouteInterval * st.rng.range(1 - c.rerouteJitter, 1 + c.rerouteJitter);
