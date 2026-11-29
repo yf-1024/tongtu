@@ -14,7 +14,7 @@ import type { RoadNetwork } from './RoadNetwork';
 import type { SegmentId } from './types';
 import { validateNetwork } from './validate';
 import { apply, applyCs, entryReq, exitReq, longNet, shape, v } from './rampPlanTesting';
-import { planRemoveRoad, removalGroup } from './operations';
+import { planRemoveRoad, planRemoveRoads, removalGroup } from './operations';
 import { UndoStack } from '../commands/UndoStack';
 
 // 匝道规则按主线速度分档（M5-P160）：出入口间距分档、主线与匝道逐级限速（GB 5768.5-2017 第 6.13 条）、主线半径警告。
@@ -259,5 +259,23 @@ describe('拆路工具一次拆掉逐级限速段（M5-P183）', () => {
     expect(removalGroup(net, entry.rampSegmentIds[0]!)).toEqual([entry.rampSegmentIds[0]]);
     const main = net.segmentIds().find((id) => net.getCrossSection(net.getSegment(id)!.crossSectionId)!.roadClass !== 'ramp')!;
     expect(removalGroup(net, main)).toEqual([main]);
+  });
+});
+
+describe('拖选拆除多段（planRemoveRoads）与单击拆除结果一致', () => {
+  it('逐级限速段整组都选中：和点其中一段（planRemoveRoad）得到同样的路网，主线接缝照常合并', () => {
+    const build = () => {
+      const net = longNet(2000, 100);
+      const r = apply(net, planRamp(net, exitReq(net, 600, v(1100, -300))));
+      return { net, ramp: r.rampSegmentIds };
+    };
+    const a = build();
+    expect(a.ramp.length).toBeGreaterThan(1);
+    applyCs(a.net, planRemoveRoad(a.net, a.ramp[0]!));
+    const b = build();
+    applyCs(b.net, planRemoveRoads(b.net, b.ramp));
+    expectValid(b.net);
+    expect(shape(b.net)).toBe(shape(a.net));
+    expect(b.net.segmentCount).toBe(a.net.segmentCount);
   });
 });

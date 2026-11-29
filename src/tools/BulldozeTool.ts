@@ -14,6 +14,8 @@ const dragHint =
     `已选 ${n} 段，松开拆除 · ${cancelKeys(d)} 放弃`;
 /** 拖动时相邻两次指针位置之间每隔这么多像素补一次拾取，快速划过也不漏段。 */
 const SAMPLE_PX = 6;
+/** 按下后指针离开按下点这么多像素才算拖动。 */
+const DRAG_PX = 5;
 const JUNCTION_HINT: HintText = (d) => `请点击路段 · ${cancelKeys(d)} 退出`;
 
 /** 删除工具：悬停高亮路段，点击删除，按住左键拖过多段则累积选中、松开一次删（一个变更集）；出口匝道的逐级限速段和它们降到的那一段一起高亮、一起拆。 */
@@ -28,6 +30,7 @@ export class BulldozeTool implements Tool {
   private highlightKey = '';
   /** 按住拖动时累积选中的路段（拖过的那一段，不含 removalGroup 的其余段）。null = 没在拖。 */
   private selected: Set<SegmentId> | null = null;
+  private downAt: { x: number; y: number } | null = null;
   private readonly material = new MeshBasicMaterial({
     color: 0xff3b30,
     transparent: true,
@@ -59,6 +62,9 @@ export class BulldozeTool implements Tool {
     this.pointer = { x: e.screenX, y: e.screenY };
     this.dirty = true;
     if (!this.selected) return;
+    // 手滑几个像素不算拖动：还没离开按下点时只保留按下点下的那一段
+    if (this.downAt && Math.hypot(e.screenX - this.downAt.x, e.screenY - this.downAt.y) < DRAG_PX) return;
+    this.downAt = null;
     const before = this.selected.size;
     if (prev) {
       const n = Math.ceil(Math.hypot(e.screenX - prev.x, e.screenY - prev.y) / SAMPLE_PX);
@@ -72,6 +78,7 @@ export class BulldozeTool implements Tool {
     if (e.button !== 0) return;
     this.pointer = { x: e.screenX, y: e.screenY };
     this.selected = new Set();
+    this.downAt = { x: e.screenX, y: e.screenY };
     this.collect(e.screenX, e.screenY);
     this.dirty = true;
     if (this.selected.size > 0) this.editor.setHint(dragHint(this.selected.size));
@@ -82,13 +89,9 @@ export class BulldozeTool implements Tool {
     const ids = [...this.selected];
     this.selected = null;
     this.dirty = true;
-    if (ids.length === 0) {
-      // 没点到路段：点在路口上给个提示，其余不动
-      if (this.editor.pickRoad(e.screenX, e.screenY)?.kind === 'junction') this.editor.setHint(JUNCTION_HINT);
-      else this.editor.setHint(HINT);
-      return;
-    }
+    this.hovered = null; // 让 update() 按光标下的东西重新定提示
     this.editor.setHint(HINT);
+    if (ids.length === 0) return;
     const plan = planRemoveRoads(this.editor.network, ids);
     if (!plan.ok) {
       this.editor.notify(plan.errors.join('；'), 'error');
@@ -100,11 +103,19 @@ export class BulldozeTool implements Tool {
     this.setHighlight([]);
   }
 
+  onPointerCancel(): void {
+    this.selected = null;
+    this.dirty = true;
+    this.hovered = null;
+    this.editor.setHint(HINT);
+  }
+
   /** 拖动中先放弃本次选中（什么都不删）；有选中的车时先取消选中，再按一次才回到浏览。 */
   onCancel(): void {
     if (this.selected) {
       this.selected = null;
       this.dirty = true;
+      this.hovered = null;
       this.editor.setHint(HINT);
     } else if (this.editor.vehicles.hasSelection) this.editor.vehicles.clear();
     else this.editor.exitTool();

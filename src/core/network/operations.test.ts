@@ -403,6 +403,7 @@ describe('planRemoveRoads（拖选拆除）', () => {
     net.applyChangeset(r.changeset, 'forward');
     expectValid(net);
     expect(net.segmentIds().some((id) => arms.slice(0, 2).includes(id))).toBe(false);
+    expect(net.segmentCount).toBe(1);
     net.applyChangeset(r.changeset, 'backward');
     expect(JSON.stringify(net.contentJSON())).toBe(before);
   });

@@ -1092,10 +1092,11 @@ function dedupe(xs: string[]): string[] {
 
 /**
  * 规划删除一条路段，同时删除因此变成孤立的节点。
+ * opts.seamsOut：把这次拆除留下的接缝候选节点（含匝道善后产生的）加进去，供调用方自己统一合并。
  * 端点因此只剩两段路、两段能无损合成时，在同一个变更集里合成一段，不留接缝（mergeSeams；opts.mergeSeams 为 false 时不合，匝道重画在拆除后马上重新规划，合了再切分的记录无法表示）。
  * 不做其他路口布局检查：删路不会让任何节点变成路口，相邻路口的退让上限只会变大或不变。
  */
-export function planRemoveSegment(network: RoadNetwork | PlanBase, segmentId: SegmentId, opts: { readonly mergeSeams?: boolean } = {}): RemovePlanResult {
+export function planRemoveSegment(network: RoadNetwork | PlanBase, segmentId: SegmentId, opts: { readonly mergeSeams?: boolean; readonly seamsOut?: Set<NodeId> } = {}): RemovePlanResult {
   const net = toPlanBase(network);
   const seg = net.getSegment(segmentId);
   if (!seg) return { ok: false, errors: ['路段不存在'], warnings: [] };
@@ -1148,6 +1149,7 @@ export function planRemoveSegment(network: RoadNetwork | PlanBase, segmentId: Se
   const seams = [...new Set([...modified.map((m) => m.after.id), ...fix.seams])]
     .filter((nid) => afterView.getNode(nid)?.segments.length === 2)
     .sort((a, b) => a - b);
+  for (const n of seams) opts.seamsOut?.add(n);
   // 善后可能切开主线（恢复变速车道），新路段 id 接在它用过的后面
   const merge = seams.length && opts.mergeSeams !== false ? mergeSeams(afterView, seams, extendBase(net, removal).peekNextSegmentId()) : null;
   const merged = !merge || isEmptyChangeset(merge) ? removal : combineChangesets(removal, merge);
@@ -1204,12 +1206,11 @@ export function planRemoveRoads(network: RoadNetwork | PlanBase, segmentIds: rea
   const touched = new Set<NodeId>();
   for (const sid of targets) {
     if (!cur.getSegment(sid)) continue;
-    const r = planRemoveSegment(cur, sid, { mergeSeams: false });
+    const r = planRemoveSegment(cur, sid, { mergeSeams: false, seamsOut: touched });
     if (!r.ok) return r;
     changeset = changeset ? combineChangesets(changeset, r.changeset) : r.changeset;
     cur = extendBase(cur, r.changeset);
     warnings.push(...r.warnings);
-    for (const m of r.changeset.nodes.modified) touched.add(m.after.id);
   }
   if (!changeset) return { ok: false, errors: ['路段不存在'], warnings: [] };
   const seams = [...touched].filter((nid) => cur.getNode(nid)?.segments.length === 2).sort((a, b) => a - b);
