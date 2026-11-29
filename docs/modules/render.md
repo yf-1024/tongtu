@@ -25,6 +25,7 @@
 | 进口道标志、变宽点标志、出入口标志、限速标志 | `src/render/signs/` |
 | 工具覆盖层：车道连接曲线 | `src/render/LaneLinkOverlay.ts` |
 | 调试叠加层：步行网络（TrafficSim 持有，放在 overlay 层） | `src/render/WalkNetworkOverlay.ts` |
+| 分析图层（拥堵、流量）：每条机动车道一条平放的带子，换图时重建几何，数据刷新只改顶点颜色（TrafficSim 持有，放在 overlay 层；颜色由 `src/app/trafficLayer.ts` 给出） | `src/render/TrafficLayerOverlay.ts` |
 
 调用方与入口：
 
