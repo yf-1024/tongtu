@@ -71,22 +71,17 @@ describe('路口下游车道变少', () => {
     expect(r.bodyOverlapSteps).toBe(0);
   });
 
-  function expectAcceptance(demand: number, seed: number): void {
-    const r = run(seed, demand);
-    report(r, `每分钟 ${demand} 次，种子 ${seed}`);
-    expectSound(r);
-    expect(r.maxStop).toBeLessThan(30);
-    expect(r.bodyOverlapSteps).toBe(0);
-  }
-
-  it.runIf(FULL)('验收档：种子 2、3，每分钟 120 次；种子 3，每分钟 300 次', () => {
-    for (const [demand, seed] of [[120, 2], [120, 3], [300, 3]] as const) expectAcceptance(demand, seed);
+  it.runIf(FULL)('验收档：种子 2、3，每分钟 120 和 300 次', () => {
+    for (const demand of [120, 300]) {
+      for (const seed of [2, 3]) {
+        const r = run(seed, demand);
+        report(r, `每分钟 ${demand} 次，种子 ${seed}`);
+        expectSound(r);
+        expect(r.maxStop).toBeLessThan(30);
+        expect(r.bodyOverlapSteps).toBe(0);
+      }
+    }
   }, 180_000);
-
-  // M5.7-P22：R2 定期改道间隔 90 s → 180 s 后种子 2、每分钟 300 次、10 分钟出现 1 对·步车身相交（种子 3～6 为 0），待查。查清修好后去掉 fails
-  it.runIf(FULL).fails('验收档：种子 2，每分钟 300 次（M5.7-P22 待查）', () => {
-    expectAcceptance(300, 2);
-  }, 120_000);
 });
 
 // 两车不在同一处对调车道（laneChanger.ts 的 evaluate 对本车道调用 ghostIn）：路口进口排队时，中间车道上停着的车 B 强制变道换到
