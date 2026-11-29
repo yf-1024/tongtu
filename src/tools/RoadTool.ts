@@ -23,7 +23,7 @@ import { heightAboveGround } from '../core/ground';
 import { type CubicBezier, bezierTangent, straightBezier } from '../core/math/bezier';
 import { buildSampledCurve } from '../core/math/curve';
 import type { Vec2 } from '../core/math/types';
-import { distance, normalize, scale, signedAngle, sub } from '../core/math/vec';
+import { add, distance, normalize, scale, signedAngle, sub } from '../core/math/vec';
 import { TANGENT_SHAPE_NAMES, type TangentCandidate, pickTangentCandidate, tangentCandidates, vertexArc } from '../core/math/tangentPath';
 import { isCombinedSectionId } from '../core/network/combinedSection';
 import { BUILTIN_CROSS_SECTIONS, isCollectorSection, totalWidth } from '../core/network/crossSections';
@@ -223,6 +223,8 @@ export class RoadTool implements Tool {
   private dragEnd: DragEnd | null = null;
   /** 自由子模式已放下的控制点（两条切线的交点）；还没放、或不在自由子模式时为 null。 */
   private control: Vec2 | null = null;
+  /** 控制点放下时的高程：预览的菱形和虚线顶点不随终点光标的高度跳。 */
+  private controlElevation = 0;
   /** 自由子模式的终点吸在路端上，这一笔按自动求（状态栏换提示）。 */
   private freeFallback = false;
   /** 自由子模式下终点本可沿已有路或偏移线走、但按自由曲线修：标签提示。 */
@@ -409,6 +411,7 @@ export class RoadTool implements Tool {
     if (mode === this.settings.mode) return;
     this.candidateIndex = 0;
     this.control = null;
+    this.dragEnd = null;
     this.updateSettings({ mode });
     this.editor.setHint(this.start ? this.drawHint() : this.idleHint());
   }
@@ -417,6 +420,8 @@ export class RoadTool implements Tool {
   setCurveFree(curveFree: boolean): void {
     if (curveFree === this.settings.curveFree) return;
     this.control = null;
+    // 自动下按住拖终点时切到自由：丢掉这次拖动，否则松手会修一条没放控制点的路
+    this.dragEnd = null;
     this.candidateIndex = 0;
     this.updateSettings({ curveFree });
     if (curveFree && this.settings.mode === 'curve') {
@@ -612,6 +617,7 @@ export class RoadTool implements Tool {
     if (distance(h.position, s.position) < MIN_PICK_DISTANCE) return;
     if (role === 'control') {
       this.control = h.position;
+      this.controlElevation = h.elevation;
       this.editor.setHint(this.drawHint());
       this.markDirty();
       return;
@@ -737,6 +743,8 @@ export class RoadTool implements Tool {
         return true;
       case 'Tab':
         if (!this.rampPenOn() && this.settings.mode !== 'curve') return false;
+        // 自由子模式只有一个解；在这里累加会让退回自动时直接跳到别的候选
+        if (this.freeOn() && !this.freeFallback) return true;
         this.candidateIndex++;
         this.markDirty();
         return true;
@@ -748,6 +756,7 @@ export class RoadTool implements Tool {
       case 'Digit2':
       case 'Numpad2':
         if (this.rampPenOn()) {
+          if (this.settings.mode !== 'curve') return false;
           this.editor.notify(FREE_RAMP_NOTE, 'info');
           return true;
         }
@@ -1122,7 +1131,8 @@ export class RoadTool implements Tool {
     const start = startNode ? (s.align ? alignedEndPoint(net, startNode.id, cs.id, s.align, 'start') ?? startNode.position : startNode.position) : s.position;
     const cand = vertexArc({
       start,
-      vertex: control,
+      // 变宽路端的对齐点相对路端横移，切线射线随之平移，控制点跟着移才仍在真实切线上
+      vertex: add(control, sub(start, s.position)),
       end: h.position,
       minRadius: urbanCurveRadius(cs.speedLimitKmh).general,
       ...(this.lockedRadius !== null ? { radius: this.lockedRadius } : {}),
@@ -1259,7 +1269,7 @@ export class RoadTool implements Tool {
   /** 自由子模式的切线：起点 → 控制点（放控制点时是光标）→ 终点两条细虚线，控制点处画菱形。 */
   private showTangentLines(s: PlacedPoint | null, h: SnapResult | null): void {
     const role = this.role();
-    const pts = s && h && (role === 'control' || this.control) ? (this.control ? [s, { position: this.control, elevation: h.elevation }, h] : [s, h]) : [];
+    const pts = s && h && (role === 'control' || this.control) ? (this.control ? [s, { position: this.control, elevation: this.controlElevation }, h] : [s, h]) : [];
     this.tangentLine.visible = pts.length > 0;
     const k = this.screenScale();
     if (this.tangentLine.visible) {
@@ -1272,7 +1282,7 @@ export class RoadTool implements Tool {
     }
     this.controlMarker.visible = !!this.control && !!h;
     if (this.control && h) {
-      toThreeXY(this.control, h.elevation + OVERLAY_LIFT, this.controlMarker.position);
+      toThreeXY(this.control, this.controlElevation + OVERLAY_LIFT, this.controlMarker.position);
       this.controlMarker.scale.setScalar(k * 1.6);
     }
   }
@@ -1577,6 +1587,7 @@ export class RoadTool implements Tool {
       this.setGuides([], 0, null);
       this.heightLine.visible = false;
       this.setPreview([]);
+      this.showTangentLines(null, null);
       this.hover = null;
       this.plan = null;
       this.rampHintKey = '';
