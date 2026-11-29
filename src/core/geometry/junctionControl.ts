@@ -16,6 +16,7 @@ import type {
   OppositePair,
   SegmentEnd,
   SegmentEndCap,
+  TurnType,
 } from './types';
 
 // 默认控制方式、配时模板和自动配时（docs/modules/junction-control.md"默认控制方式""配时模板和自动配时"）。
@@ -41,8 +42,11 @@ const AUTO_GREEN_BASE = 10;
 const AUTO_GREEN_PER_LANE = 4;
 const AUTO_GREEN_MIN = 15;
 const AUTO_GREEN_MAX = 40;
-/** 自动配时用两相位的最大进口车道数：进口车道数最多的进口不超过它时用 twoPhase（左转与对向直行同一相位、许可左转）。 */
-const AUTO_TWO_PHASE_MAX_LANES = 3;
+/**
+ * 自动配时用四相位（保护左转）的最少进口车道数：进口车道数最多的进口达到它、并且有进口设左转专用车道时用 fourPhase，
+ * 否则 twoPhase（左转与对向直行同一相位、许可左转）。
+ */
+const AUTO_FOUR_PHASE_MIN_LANES = 3;
 
 export function isOppositePair(pairs: readonly OppositePair[], a: SegmentId, b: SegmentId): boolean {
   return pairs.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
@@ -138,6 +142,16 @@ function approachLanes(basis: ControlBasis, s: SegmentId): number {
   const lanes = new Set<number>();
   for (const m of basis.movements) if (m.from === s) for (const k of m.fromLanes) lanes.add(k);
   return lanes.size;
+}
+
+/** 进口道有左转专用车道：有一条驶入车道只放左转（可兼掉头）。 */
+function hasLeftOnlyLane(basis: ControlBasis, s: SegmentId): boolean {
+  const turns = new Map<number, Set<TurnType>>();
+  for (const m of basis.movements) {
+    if (m.from !== s) continue;
+    for (const k of m.fromLanes) turns.set(k, (turns.get(k) ?? new Set()).add(m.turn));
+  }
+  return [...turns.values()].some((t) => t.has('left') && [...t].every((x) => x === 'left' || x === 'uturn'));
 }
 
 /** 有驶入流向的臂，按 arms 的顺序。 */
@@ -247,12 +261,12 @@ export function signalTemplate(kind: SignalTemplateKind, basis: ControlBasis, op
 }
 
 /**
- * 自动配时：四条臂、两对相对的臂时，进口车道数最多的进口 ≤ 3 条用 twoPhase，否则 fourPhase；
+ * 自动配时：四条臂、两对相对的臂时，进口车道数最多的进口 ≥ 3 条、并且有进口设左转专用车道时用 fourPhase，否则 twoPhase；
  * 三条臂、一对相对的臂用 tee；其余用 rotation。选中的模板生成不出方案时退回 rotation，仍然不行时返回 null。
  * 感应控制（绿灯按模板算出的时长为最长、AUTO_MIN_GREEN 为最短），相位差 0，右转不受灯控。
  * 给出 basis.crosswalks 时最长、最短绿灯都满足这些横道的行人最短绿灯（pedestrianMinGreens）。
  * fourPhase 时给出路口的车道连接（basis.connections）就把放得下左转待转区的进口道都设上待转区，其余模板没有待转区，
- * 没有直行待行区。为什么三车道进口也用两相位、为什么自动配时用感应控制、为什么四相位默认开待转区，
+ * 没有直行待行区。为什么三车道进口用四相位、为什么自动配时用感应控制、为什么四相位默认开待转区，
  * 见决策记录"路口控制的数据与默认配时"。
  */
 export function defaultSignalPlan(
@@ -260,8 +274,9 @@ export function defaultSignalPlan(
 ): SignalPlan | null {
   let kind: SignalTemplateKind = 'rotation';
   if (templateApplies('twoPhase', basis)) {
-    const maxLanes = Math.max(0, ...approaches(basis).map((s) => approachLanes(basis, s)));
-    kind = maxLanes <= AUTO_TWO_PHASE_MAX_LANES ? 'twoPhase' : 'fourPhase';
+    const ins = approaches(basis);
+    const maxLanes = Math.max(0, ...ins.map((s) => approachLanes(basis, s)));
+    kind = maxLanes >= AUTO_FOUR_PHASE_MIN_LANES && ins.some((s) => hasLeftOnlyLane(basis, s)) ? 'fourPhase' : 'twoPhase';
   } else if (templateApplies('tee', basis)) {
     kind = 'tee';
   }

@@ -205,10 +205,10 @@ export function compileShortArmMixed(): Compiled {
  * 四条臂各 50 m 的次干路十字路口：扣掉退让后放不下掉头段（UTURN_ZONE_MIN_SEGMENT），掉头在路口里（docs/design/lanes.md"掉头有三种"）。
  * 测路口内掉头的用例用它；测试场景的臂都放得下掉头段。
  */
-export function compileShortArmCross(): Compiled {
+export function compileShortArmCross(cs?: string): Compiled {
   const net = new RoadNetwork();
-  addRoad(net, v(-50, 0), v(50, 0));
-  addRoad(net, v(0, -50), v(0, 50));
+  addRoad(net, v(-50, 0), v(50, 0), cs ? { cs } : {});
+  addRoad(net, v(0, -50), v(0, 50), cs ? { cs } : {});
   const c = compileNetwork(net);
   const j = c.cache.getJunction(junctionNode(c))!;
   if (!j.connections.some((x) => x.turn === 'uturn' && !x.uturnZone) || j.connections.some((x) => x.uturnZone)) throw new Error('短臂十字路口应只有路口里的掉头');

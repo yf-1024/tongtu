@@ -141,9 +141,17 @@ describe('自动配时', () => {
   const actuatedOf = (plan: SignalPlan | null): SignalPlan | null =>
     plan && { ...plan, phases: plan.phases.map((p) => ({ ...p, minGreen: Math.min(10, p.green) })), actuated: true };
 
-  it('两车道、三车道进口的十字路口两相位，四车道进口四相位，丁字路口三相位，五岔轮流', () => {
+  it('两车道进口的十字路口两相位，三车道及以上、有左转专用车道的四相位，丁字路口三相位，五岔轮流', () => {
     expect(defaultSignalPlan(junctionOf('cross').j)!.phases).toHaveLength(2);
-    expect(defaultSignalPlan(junctionOf('threeBoard').j)).toEqual(actuatedOf(signalTemplate('twoPhase', junctionOf('threeBoard').j)));
+    // 三车道进口（左转加掉头 | 直行 | 直右）：GB 14886-2016 第 6.1.4 条 b），有左转专用车道时单独放行左转（M5.7-P26）
+    const three = junctionOf('threeBoard').j;
+    const threePlan = defaultSignalPlan(three)!;
+    expect(threePlan.waitingZones).toBeDefined();
+    expect({ ...threePlan, waitingZones: undefined }).toEqual({ ...actuatedOf(signalTemplate('fourPhase', three)), waitingZones: undefined });
+    // 同样三条车道、左转与直行共用最左车道（没有左转专用车道）时仍用两相位
+    const lane = (from: number, turn: string) => three.movements.find((m) => m.from === from && m.turn === turn)!.fromLanes;
+    const shared = three.movements.map((m) => (m.turn === 'straight' ? { ...m, fromLanes: [...new Set([...lane(m.from, 'left'), ...m.fromLanes])].sort((x, y) => x - y) } : m));
+    expect(defaultSignalPlan({ arms: three.arms, movements: shared, oppositePairs: three.oppositePairs })!.phases).toHaveLength(2);
     const big = junctionFrom([
       [-150, 0, 150, 0, 'arterial-4board-8'],
       [0, -150, 0, 150, 'arterial-4board-8'],
@@ -159,7 +167,7 @@ describe('自动配时', () => {
     expect(defaultSignalPlan({ arms: big.arms, movements: big.movements, oppositePairs: big.oppositePairs })!.waitingZones).toBeUndefined();
     expect(plan.phases.map((p) => p.green)).toEqual([18, 15, 18, 15]);
     // 两相位没有左转专用信号，不设待转区
-    expect(defaultSignalPlan(junctionOf('threeBoard').j)!.waitingZones).toBeUndefined();
+    expect(defaultSignalPlan(junctionOf('cross').j)!.waitingZones).toBeUndefined();
     expect(defaultSignalPlan(junctionOf('tee').j)).toEqual(actuatedOf(signalTemplate('tee', junctionOf('tee').j)));
     expect(defaultSignalPlan(junctionOf('fiveWay').j)).toEqual(actuatedOf(signalTemplate('rotation', junctionOf('fiveWay').j)));
   });

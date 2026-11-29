@@ -165,8 +165,8 @@ describe('红灯时的右转', () => {
  * 返回掉头车驶入时所在的相位（本路口的相位序号）、阶段的次数，以及不在本进口直行或左转放行的相位里驶入的次数。
  * 测试场景的臂都放得下掉头段，路口里的掉头用短臂十字路口（compileShortArmCross）。
  */
-function uturns(kind: SignalTemplateKind, c: Compiled = compileShortArmCross(), rate = 60, seed = 8) {
-  const g = withTemplate(c, kind);
+function uturns(kind: SignalTemplateKind | 'auto', c: Compiled = compileShortArmCross(), rate = 60, seed = 8) {
+  const g = kind === 'auto' ? c.g : withTemplate(c, kind);
   const gateways = c.net.nodeIds().filter((id) => c.net.getNode(id)!.segments.length === 1);
   const m0 = g.signalMovementStart[0]!;
   const m1 = g.signalMovementStart[1]!;
@@ -224,6 +224,22 @@ describe('路口里的掉头跟随本进口的直行和左转', () => {
     expect(g.signalPhaseStart[1]! - g.signalPhaseStart[0]!).toBe(4);
     for (const p of [1, 3]) expect(r.byPhase.get(`${p}/绿`) ?? 0).toBeGreaterThan(0);
     expect((r.byPhase.get('0/绿') ?? 0) + (r.byPhase.get('2/绿') ?? 0)).toBeGreaterThan(0);
+  }, 60000);
+});
+
+describe('三车道进口（左转加掉头专用车道）的自动配时', () => {
+  it('四相位、左转待转区：掉头只在本进口直行、左转相位驶入，与不受灯控的右转不冲突', () => {
+    // M5.7-P26：三车道进口、有左转专用车道时自动配时用四相位保护左转（GB 14886-2016 第 6.1.4 条 b））
+    const c = compileShortArmCross('arterial-4board-6');
+    const control = c.cache.getJunction(junctionNode(c))!.control!;
+    if (control.kind !== 'signal') throw new Error('应自动装信号灯');
+    expect(control.plan.phases).toHaveLength(4);
+    expect(control.plan.waitingZones).toHaveLength(4);
+    // run 里检查红灯驶入、冲突点、防重叠、防死锁、车身相交都为 0
+    const r = uturns('auto', c, 60);
+    expect(r.count).toBeGreaterThan(20);
+    expect(r.wrong).toBe(0);
+    for (const p of [1, 3]) expect(r.byPhase.get(`${p}/绿`) ?? 0).toBeGreaterThan(0);
   }, 60000);
 });
 

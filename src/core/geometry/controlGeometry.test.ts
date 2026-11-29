@@ -191,8 +191,12 @@ describe('左转待转区', () => {
     const a = armAt(j, cs.startsWith('skew') ? 180 : deg);
     const plan = { ...signalTemplate('fourPhase', j)!, waitingZones: [a] };
     expect(waitingZoneProblem(j, plan, a)).toBeNull();
+    // 同一方案不设待转区时的几何：三车道进口的自动配时本身是带待转区的四相位，不能拿 j 当"没有待转区"
+    const { waitingZones: _, ...noZone } = plan;
+    edit(net, j.nodeId, (n) => (n.control = { kind: 'signal', plan: noZone }));
+    const bare = rebuild(net, j);
     edit(net, j.nodeId, (n) => (n.control = { kind: 'signal', plan }));
-    return { net, j, a, plan, g: rebuild(net, j) };
+    return { net, j, bare, a, plan, g: rebuild(net, j) };
   }
 
   function skewLocal() {
@@ -204,7 +208,7 @@ describe('左转待转区', () => {
   }
 
   it('左转路径上停在与前一相位放行的其他进口车流第一次相交处之前 4 m', () => {
-    const { net, j, a, plan, g } = withZone('arterial-4board-6');
+    const { net, bare, a, plan, g } = withZone('arterial-4board-6');
     const lefts = motorLefts(net, g, a);
     // 额外落点的连接与默认落点共用一块待转区、一个等待点
     expect(lefts.filter((c) => !c.alternate).length).toBe(1);
@@ -225,7 +229,7 @@ describe('左转待转区', () => {
     // 只有这条车道的左转连接（默认落点和额外落点）有待转区，其余连接与没有待转区时相同
     const zoned = lefts.filter((x) => x.waitStop !== undefined);
     g.connections.forEach((x, k) => {
-      if (!zoned.includes(x)) expect(x).toEqual(j.connections[k]);
+      if (!zoned.includes(x)) expect(x).toEqual(bare.connections[k]);
     });
     expect(waitingZoneStops(g, plan, a).size).toBe(zoned.length);
     expect(checkGeometryInvariants(net, new GeometryCache(net))).toEqual([]);
