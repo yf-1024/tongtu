@@ -308,7 +308,7 @@ export class JunctionControl extends JunctionStats {
       if (holds.any && holds.zone[conn]! >= 0 && holds.tryZone(this, v, conn, pos, wasZone)) return;
       store.flags[v]! &= ~FLAG_JUNCTION_FORCED;
       this.arrival.setReady(v, false);
-      this.wait(v, lane, J_WAIT_CONTROL, dt);
+      this.wait(v, lane, this.zoneExitFull(v, conn, pos, wasZone) ? J_WAIT_EXIT : J_WAIT_CONTROL, dt);
       return;
     }
     const forced = (store.flags[v]! & FLAG_JUNCTION_FORCED) !== 0;
@@ -335,6 +335,17 @@ export class JunctionControl extends JunctionStats {
       this.claimOut(conn, 1);
       if (store.v[v]! >= c.waitSpeed || store.acc[v]! > 0) this.markActive(this.junctionOf[conn]!);
     }
+  }
+
+  /**
+   * 二次过街左转的自行车在停止线前进不了待行区，只因出口没空位（待行区开着、放得下）。它在停止线前总是不放行（signalRules.ts 的 twoStage），
+   * 记成等灯就不计 junctionWait，出口一直满（出口车道在互等的环上）时 gridlock.ts 永远不移除它，环解不开（M5.7-P10）。
+   * 机动车左转待转区不用：它有自己的绿灯，绿灯时出口满照常记等出口。
+   */
+  private zoneExitFull(v: number, conn: number, pos: number, wasZone: boolean): boolean {
+    const holds = this.holds;
+    if (this.st.g.edgeFirstMovement[conn]! < 0 || holds.zone[conn]! < 0 || !holds.zoneOpen(conn) || (!wasZone && !holds.zoneFits(conn))) return false;
+    return !exitHasRoom(this.st, this.outClaims, this.hasMerge, v, conn, pos, false, 0);
   }
 
   /** 停在停止线前：停车点放在车道末端外 s0 − 0.5 m，车头停在停止线前约 0.5 m（IDM 与静止前车保持 s0；自行车按它自己的最小间距 minGapOf）。lane 是连接边的进口车道。 */

@@ -142,6 +142,31 @@ describe('排队车让出等待中掉头车的横穿区', () => {
     expect(sim.stats().antiOverlap).toBe(0);
   });
 
+  it('掉头车在停止线前等（汇入点排着慢队）：排队车也让出横穿区，掉头车汇入，不被兜底移除（M5.7-P10）', () => {
+    const { g, east, west, toWest } = shortSegment();
+    const sim = new Simulation(g, { autoSignals: false, pedestrians: false, demandPerMinute: 0 }, 1);
+    // 西向两条车道终点堵住、每 30 s 放行 2 s，上游每 2 s 来一辆：汇入点处一直排着慢慢挪的队
+    const lanes = crossedLanes(g, east);
+    const stop = (open: boolean) => { for (const l of lanes) sim.setObstacle(l, open ? null : g.edgeLength[l]! - 0.5); };
+    stop(false);
+    const upD = through(g, g.edgeInLane[west]!);
+    for (let k = 0; k < 600; k++) {
+      if (k % 30 === 0) sim.insertVehicle(upD, 1, 8, toWest);
+      sim.step();
+    }
+    // 东向掉头车停在进口车道停止线前（mergeQueued，P8）
+    const inA = g.edgeInLane[east]!;
+    const [aId] = ids(sim, [sim.insertVehicle(inA, g.edgeLength[inA]! - 1, 0, toWest)]);
+    for (let k = 0; k < 3000 && !finished(sim, [aId!]); k++) {
+      stop(k % 300 < 20);
+      if (k % 20 === 0) sim.insertVehicle(upD, 1, 6, toWest);
+      sim.step();
+    }
+    // 改前：排队车停进横穿区，汇入点一直有慢车，掉头车等出口 120 s 后被移除
+    expect(sim.engine.junctions.gridlockRemovals).toBe(0);
+    expect(finished(sim, [aId!])).toBe(true);
+  });
+
   it('没有掉头车等待：排队车照常停进横穿区', () => {
     const { g, east, west, toWest } = shortSegment();
     const sim = new Simulation(g, { autoSignals: false, pedestrians: false, demandPerMinute: 0, debugInvariants: true }, 1);
