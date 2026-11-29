@@ -69,6 +69,8 @@ export class EngineState {
   antiOverlap = 0;
   wrongLaneReroutes = 0;
   reroutes = 0;
+  /** 重新寻路后路线与原来剩下的路线不同的次数（含换终点、原路线已作废）；测量用，不进快照。 */
+  rerouteChanges = 0;
   /** 终点不可达、换终点后仍不可达而移除的车辆，以及因此丢弃的出行。 */
   unroutable = 0;
   /** 路线作废后开到没有后继的车道末端而移除的车辆。 */

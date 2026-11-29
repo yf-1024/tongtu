@@ -15,8 +15,14 @@ export class EdgeStats {
   readonly speed: Float64Array;
   /** 流量（辆/小时）的滑动平均。 */
   readonly flow: Float64Array;
-  /** 有向路段的通行时间（秒），寻路代价用。 */
+  /** 有向路段的通行时间（秒），寻路代价用：路段长度 / 各车道平均车速。 */
   readonly dsTime: Float64Array;
+  /**
+   * 寻路图每个转向 u → w（rg.succ 的下标）的额外代价（秒）：u 上能接到 w 的车道里最快一条的通行时间超出 dsTime[u] 的部分，不小于 0。
+   * 转向专用车道排长队、旁边车道畅通时，平均车速看不出这个转向慢（决策记录"寻路考虑拥堵"）。
+   * 取最快一条：车会在上游换到最快的能用车道。
+   */
+  readonly turnExtra: Float64Array;
   private readonly exits: Int32Array;
   private sinceUpdate = 0;
   /** dsTime 每更新一次加一：版本相同时，同一个寻路种子、同样起终点的寻路结果相同。 */
@@ -31,6 +37,7 @@ export class EdgeStats {
     this.flow = new Float64Array(g.edgeCount);
     this.exits = new Int32Array(g.edgeCount);
     this.dsTime = new Float64Array(rg.count);
+    this.turnExtra = new Float64Array(rg.succ.length);
     this.updateTravelTimes();
   }
 
@@ -89,14 +96,23 @@ export class EdgeStats {
 
   private updateTravelTimes(): void {
     const rg = this.rg;
+    const minSpeed = this.config.routeMinSpeed;
     this.version++;
     for (let d = 0; d < rg.count; d++) {
       let sum = 0;
       const a = rg.dsLaneStart[d]!;
       const b = rg.dsLaneStart[d + 1]!;
       for (let k = a; k < b; k++) sum += this.speed[rg.dsLanes[k]!]!;
-      const v = Math.min(rg.dsSpeedLimit[d]!, Math.max(this.config.routeMinSpeed, sum / (b - a)));
+      const v = Math.min(rg.dsSpeedLimit[d]!, Math.max(minSpeed, sum / (b - a)));
       this.dsTime[d] = rg.dsLength[d]! / v;
+      // 车道车速与上面一样夹在 [routeMinSpeed, 限速] 之间
+      const limit = rg.dsSpeedLimit[d]!;
+      for (let k = rg.succStart[d]!; k < rg.succStart[d + 1]!; k++) {
+        let fastest = 0;
+        for (let i = rg.succLaneStart[k]!; i < rg.succLaneStart[k + 1]!; i++) fastest = Math.max(fastest, this.speed[rg.succLanes[i]!]!);
+        const t = rg.dsLength[d]! / Math.min(limit, Math.max(minSpeed, fastest));
+        this.turnExtra[k] = Math.max(0, t - this.dsTime[d]!);
+      }
     }
   }
 }

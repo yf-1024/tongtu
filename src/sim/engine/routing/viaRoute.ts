@@ -79,15 +79,15 @@ export class ViaRoute {
     // 车头在实线区里（firstLane ≥ 0）且已在 a 上：只能走所在车道的后继，这条车道接不上 b 就不能掉头
     if (src === a && firstLane >= 0 && !st.nav.laneReaches(firstLane, b)) return false;
     st.routeBudget--;
-    if (!search.search(src, a, edgeStats.dsTime, seed, firstLane, type) || search.pathLength > this.maxLegSegments) return false;
+    if (!search.search(src, a, edgeStats, seed, firstLane, type) || search.pathLength > this.maxLegSegments) return false;
     const first = search.pathLength;
     this.ensure(first + 1);
     this.path.set(search.path.subarray(0, first));
     st.routeBudget--;
     let goal = dest;
-    let ok = search.search(b, gateways.inDs[dest]!, edgeStats.dsTime, seed, -1, type);
+    let ok = search.search(b, gateways.inDs[dest]!, edgeStats, seed, -1, type);
     if (!ok) {
-      goal = search.nearestGoal(b, gatewayOfDs(gateways, st.rg.count), -1, edgeStats.dsTime, seed, -1, type);
+      goal = search.nearestGoal(b, gatewayOfDs(gateways, st.rg.count), -1, edgeStats, seed, -1, type);
       ok = goal >= 0;
     }
     if (!ok) return false;

@@ -99,7 +99,7 @@
 | `leaderRangeMin` | `150` | 找前车的最小查找距离（米）和按车速计算的查找时间（秒） |
 | `leaderRangeTime` | `6` | 找前车的最小查找距离（米）和按车速计算的查找时间（秒） |
 | `routeFactorSpread` | `0.15` | 寻路：每辆车对每条有向路段的代价系数在 1 ± routeFactorSpread 内（routing/astar.ts 的 routeCostFactor） |
-| `routeMinSpeed` | `2` | 寻路：代价里使用的最低车速（m/s） |
+| `routeMinSpeed` | `0.2` | 寻路：代价里使用的最低车速（m/s） |
 | `turnPenaltyLeft` | `6` | 寻路：转向惩罚（秒） |
 | `turnPenaltyStraight` | `3` | 寻路：转向惩罚（秒） |
 | `turnPenaltyRight` | `2` | 寻路：转向惩罚（秒） |

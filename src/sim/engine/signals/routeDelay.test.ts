@@ -76,7 +76,7 @@ describe('路口等待', () => {
       const goal = st.gateways.inDs[st.gateways.byNode.get(r.east)!]!;
       let south = 0;
       for (let seed = 1; seed <= 200; seed++) {
-        expect(st.search.search(src, goal, st.edgeStats.dsTime, seed, -1)).toBe(true);
+        expect(st.search.search(src, goal, st.edgeStats, seed, -1)).toBe(true);
         const path = Array.from(st.search.path.subarray(0, st.search.pathLength));
         if (path.some((d) => st.rg.dsSegment[d] === r.south)) south++;
       }

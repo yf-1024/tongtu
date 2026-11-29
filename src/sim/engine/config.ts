@@ -272,7 +272,7 @@ export const DEFAULT_CONFIG: SimConfig = {
   leaderRangeMin: 150,
   leaderRangeTime: 6,
   routeFactorSpread: 0.15,
-  routeMinSpeed: 2,
+  routeMinSpeed: 0.2,
   turnPenaltyLeft: 6,
   turnPenaltyStraight: 3,
   turnPenaltyRight: 2,
