@@ -1,4 +1,5 @@
 import { FLAT_GROUND, type Ground } from '../ground';
+import { type SegmentTunnel, segmentTunnel } from './tunnel';
 import type { Vec3 } from '../math/types';
 import { type CurveFrame, type SampledCurve, frameAt, stationsIn } from '../math/curve';
 import { withZ } from '../math/vec';
@@ -577,7 +578,16 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
     ...chainExtras(input.chains, s0, s1),
     uturnZones,
     stripEnds: buildStripEnds(endPlans, curve, stations, surfaces, edge, zAt),
+    ...tunnelOf(stations, centerline.points, surfaces, input.ground ?? FLAT_GROUND),
   };
+}
+
+/** 路段有隧道部分时的 { tunnel }，否则空对象（没有隧道的路段几何与以前逐位相同）。外缘取铺满整条路段的最左、最右条带。 */
+function tunnelOf(stations: readonly number[], center: readonly Vec3[], surfaces: readonly SurfaceStrip[], ground: Ground): { tunnel?: SegmentTunnel } {
+  const full = surfaces.filter((s) => s.left.length === stations.length);
+  if (full.length === 0) return {};
+  const tunnel = segmentTunnel(stations, center, full[0]!.left, full[full.length - 1]!.right, ground);
+  return tunnel ? { tunnel } : {};
 }
 
 /** 导流线斜纹的间距（GB 5768.3-2025 第 6.3 条：间隔 1 m）和线宽（40 cm）。 */

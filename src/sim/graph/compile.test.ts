@@ -68,6 +68,8 @@ const EXPECTED_CONNECTIONS: Partial<Record<ScenarioName, number>> = {
   combinedCross: 52,
   // 立交模板选址（M5-P192）：只有跨线，没有路口
   interchangeSites: 0,
+  // 下穿隧道：地面十字路口同 cross，隧道的延续节点不生成连接边
+  underpass: 20,
 };
 
 function laneEdge(g: LaneGraph, seg: number, lane: number): number {

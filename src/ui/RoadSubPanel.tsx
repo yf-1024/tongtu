@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AppApi } from '../app/AppApi';
+import { MIN_HEIGHT_ABOVE_GROUND } from '../core/network/rules';
 import { RAMP_DESIGN_SPEEDS } from '../core/network/rampConstants';
 import type { RoadClass } from '../core/network/types';
 import type { SnapSettings } from '../core/snapping/types';
@@ -203,11 +204,13 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                   className="tongtu-step"
                   title="PageDown（Shift −5 m）"
                   onClick={() => app.adjustRoadHeight(-1)}
-                  disabled={road.height <= 0}
+                  disabled={road.height <= MIN_HEIGHT_ABOVE_GROUND}
                 >
                   −
                 </button>
-                <span className="tongtu-elev">{road.height.toFixed(0)} m</span>
+                <span className="tongtu-elev">
+                  {road.height.toFixed(0)} m{road.height < 0 ? '（隧道）' : ''}
+                </span>
                 <button
                   type="button"
                   className="tongtu-step"

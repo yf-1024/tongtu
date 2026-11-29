@@ -4,7 +4,7 @@
 
 ## 测试场景（`?scene=<名称>`）
 
-出处：`src/core/testing/scenarios.ts` 的 `SCENARIOS`、`RAMP_SCENARIOS`，分档见 `src/core/testing/tier.ts`。共 36 个。
+出处：`src/core/testing/scenarios.ts` 的 `SCENARIOS`、`RAMP_SCENARIOS`，分档见 `src/core/testing/tier.ts`。共 37 个。
 
 | 名称 | 说明 | 标记 |
 |---|---|---|
@@ -33,6 +33,7 @@
 | `rampDouble` | 双车道变速车道（M5-P22）：单幅快速路向东，x = 900 处 2 车道出口（两条减速车道 270 m），x = 2400 处 2 车道入口 （两条加速车道 760 m，外侧一条先并入内侧） | 匝道 |
 | `rampFork` | 匝道分岔节点（M5-P133）：单幅快速路向东，x = −1200 处双车道出口，匝道终点断头分成两条单车道匝道 | 匝道 |
 | `doubleDeck` | 双层道路：高架沿主干路（中央绿化带）正上方走，墩在分隔带里 | 验收档 |
+| `underpass` | 下穿隧道（M5.7-T1）：两条次干路在原点十字相交（信号路口） |  |
 | `uturnOpening` | 掉头开口（M5-P31）：东西向 4 车道中央分隔主干路，x = −100 处南侧支路的 T 形路口禁止左转，x = 100 处一个开口 |  |
 | `midCrossing` | 路段人行横道（M5-P216）：东西向 800 m 的主干路（三块板，两侧人行道），x = −100 一条斑马线，x = 100 一条行人按钮信号 |  |
 | `approachWidening` | 进口道展宽（M5-P119）：东西向主干路（中央绿化带）× 南北向次干路（无分隔带）十字路口 |  |

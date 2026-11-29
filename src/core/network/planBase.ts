@@ -13,6 +13,7 @@ import { junctionOutlineShapes } from '../geometry/junctionOutline';
 import { junctionShapeProblem } from '../geometry/junctionProblems';
 import { nodeType, sameNodeType } from '../geometry/nodeType';
 import { planPierWorld } from '../geometry/GeometryCache';
+import { TUNNEL_JUNCTION_MESSAGE, checkTunnels, nodeInTunnel } from './tunnelRules';
 import { newMissingPiers } from '../geometry/piers';
 import { FREE_END, profileElevation } from '../geometry/segment';
 import { curvesOffsetAt, hasVerticalCurve, segmentVerticalCurves, verticalCurveWarnings } from './verticalCurve';
@@ -35,6 +36,7 @@ import {
   MIN_CLEARANCE,
   MIN_HEIGHT_ABOVE_GROUND,
   MIN_SEGMENT_LENGTH,
+  tooDeepMessage,
   AT_GRADE_MAX_DZ,
 } from './rules';
 import { isShiftedTransition } from './rampRules';
@@ -338,7 +340,7 @@ export const OUTSIDE_MAP_MESSAGE = `道路不能超出地图边界（地图范�
 /**
  * 校验一个规划好的变更集，问题写进 errors、warnings。newSegmentIds 是这次新修的路段
  * （夹角检查只看与新路段有关的夹角，交角警告比较新旧两类臂）。
- * 检查：新节点不低于地面、节点和新路段不出地图、新路段长度和坡度、快速路禁止平交、夹角、路口放得下和形状、路面与路口的同层重叠和净空。
+ * 检查：新节点不低于离地下限、隧道（tunnelRules.ts）、节点和新路段不出地图、新路段长度和坡度、快速路禁止平交、夹角、路口放得下和形状、路面与路口的同层重叠和净空。
  * 发现错误就停止（后面的检查依赖前面的结果合法）。
  */
 export function checkPlannedChange(
@@ -352,7 +354,7 @@ export function checkPlannedChange(
   for (const n of changeset.nodes.added) {
     const above = nodeHeightAboveGround(base, n);
     if (above < MIN_HEIGHT_ABOVE_GROUND - GROUND_TOLERANCE) {
-      errors.push(`道路低于地面（离地 ${fmt(above)} m）`);
+      errors.push(`${tooDeepMessage('道路')}（离地 ${fmt(above)} m）`);
       return;
     }
   }
@@ -372,7 +374,14 @@ export function checkPlannedChange(
     }
   }
   const newSegSet = new Set(newSegmentIds);
-  const urbanGrades: { grade: number; speedKmh: number }[] = [];
+  // 隧道：同孔人行道的长度、接地点离路口；纵坡用哪本规范
+  const tunnels = checkTunnels(view, newSegmentIds);
+  if (tunnels.errors.length) {
+    errors.push(...tunnels.errors);
+    return;
+  }
+  warnings.push(...tunnels.warnings);
+  const urbanGrades: { grade: number; speedKmh: number; tunnel: boolean }[] = [];
   for (const sid of newSegmentIds) {
     const seg = view.getSegment(sid)!;
     const c = view.getCurve(sid)!;
@@ -391,10 +400,10 @@ export function checkPlannedChange(
       const forward = dirs.some((l) => l.direction === 'forward');
       const backward = dirs.some((l) => l.direction === 'backward');
       const signed = forward && backward ? grade : (forward ? rise : -rise) / c.length;
-      urbanGrades.push({ grade: signed * 100, speedKmh: speedOf(view, seg) });
+      urbanGrades.push({ grade: signed * 100, speedKmh: speedOf(view, seg), tunnel: tunnels.tunnelGrade.has(sid) });
     }
   }
-  // 普通路每个路段单独对照 CJJ 37 表 6.3.1；匝道在匝道规划里对照
+  // 普通路每个路段单独对照 CJJ 37 表 6.3.1（隧道按 CJJ 221 表 5.2.2）；匝道在匝道规划里对照
   warnings.push(...urbanGradeWarnings(urbanGrades));
   // 新增、修改过的路段：重新算路面，端点节点要检查
   const changedSegs: RoadSegment[] = [...changeset.segments.added, ...changeset.segments.modified.map((m) => m.after)];
@@ -467,6 +476,11 @@ export function checkPlannedChange(
     const problem = layout ? (junctionShapeProblem(layout) ?? (step && !(stepBefore && laneStepProblem(stepBefore) === step) ? step : null)) : null;
     if (problem) {
       errors.push(problem);
+      return;
+    }
+    // 隧道里只能分流、合流，不能有平面路口（三条臂以上的普通路口）
+    if (layout?.kind === 'junction' && layout.arms.length >= 3 && nodeInTunnel(view, nid)) {
+      errors.push(TUNNEL_JUNCTION_MESSAGE);
       return;
     }
   }

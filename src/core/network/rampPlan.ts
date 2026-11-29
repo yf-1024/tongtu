@@ -16,7 +16,7 @@ import { RAMP_WIDENING_TAPER, narrowingTaperLength } from '../geometry/transitio
 import { CUTBACK_FREE_END_MARGIN, GORE_END_MARGIN } from '../geometry/constants';
 import { rampJunction, rampProblems } from './rampRules';
 import type { RoadNetwork } from './RoadNetwork';
-import { GROUND_TOLERANCE, MIN_HEIGHT_ABOVE_GROUND, MIN_RADIUS_MARGIN, MIN_SEGMENT_LENGTH, NODE_REUSE_DISTANCE } from './rules';
+import { GROUND_TOLERANCE, MIN_HEIGHT_ABOVE_GROUND, MIN_RADIUS_MARGIN, MIN_SEGMENT_LENGTH, NODE_REUSE_DISTANCE, tooDeepMessage } from './rules';
 import { mergeSeams } from './seamCleanup';
 import { segmentProfile } from './segmentProfile';
 import type { CrossSection, NodeId, RoadSegment, SegmentId } from './types';
@@ -664,7 +664,7 @@ export function resolveFar(
   }
   if (!Number.isFinite(t.position.x) || !Number.isFinite(t.position.y)) throw new PlanError('匝道远端坐标无效');
   if (!Number.isFinite(farElevation) || heightAboveGround(base, t.position, farElevation) < MIN_HEIGHT_ABOVE_GROUND - GROUND_TOLERANCE) {
-    throw new PlanError('匝道远端高程不能低于地面');
+    throw new PlanError(tooDeepMessage('匝道远端'));
   }
   const nid = draft.newNode(t.position, farElevation);
   return { nodeId: nid, position: t.position, elevation: farElevation };

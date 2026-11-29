@@ -42,6 +42,11 @@
 - **展宽段、渐变段（进口道）**：展宽段是从路口端口往上游、进口道满宽的一段；渐变段在它上游，从路段布置过渡到进口道布置。见 [approach-widening](modules/approach-widening.md#长度)。
 - **进口道链**：进口道实线、导向箭头、车道数变少标志、换道线沿延续节点跨到上游路段的范围。见 [geometry](modules/geometry.md)。
 - **桥墩**：高架路段的支撑；理想位置由几何层给出，实际立墩由 `GeometryCache` 的桥墩层按"只立在路外或实体分隔带里"决定。见 [geometry](modules/geometry.md)。
+- **隧道**：路面离地高度低于 −0.5 m 的路段部分，分敞开段和暗埋段，不存数据，由离地高度推出（`src/core/geometry/tunnel.ts`）。别名：下穿、地道。见 [geometry](modules/geometry.md)。
+- **敞开段**：隧道里离地 −0.5 m 到 −4.7 m 的部分：地面挖开，两侧挡墙（U 形槽），上面不能有地面道路。别名：U 形槽、引道。见 [geometry](modules/geometry.md)。
+- **暗埋段**：隧道里离地 −4.7 m 以下的部分：上面有顶板，地面照常，地面道路可以从上面跨过。见 [geometry](modules/geometry.md)。
+- **洞口**：敞开段与暗埋段的分界（离地 −4.7 m 处），画洞门。见 [geometry](modules/geometry.md)。
+- **接地点**：隧道与地面道路的分界（离地 −0.5 m 处），敞开段从这里开始挖开。见 [geometry](modules/geometry.md)。
 
 - **横道带**：路口一条臂上人行横道占的一条区域，画在端口内侧。见 [junction-markings](modules/junction-markings.md)。
 - **主连接**：路口里按默认规则或玩家的 `laneLinks` 生成的车道连接，每条都是完整的连接；流向、冲突、配时只按主连接算，`laneLinks` 只存主连接。见 [junction-control](modules/junction-control.md)。

@@ -1,0 +1,140 @@
+import type { Ground } from '../ground';
+import type { Vec3 } from '../math/types';
+import { MIN_CLEARANCE } from '../network/rules';
+
+// 隧道（决策记录"下穿隧道"）：离地高度为负的路。敞开段、暗埋段不存数据，由路面离地高度推出。
+
+/** 路面离地高度在 ±此值以内算地面道路（与渲染的 ELEVATED_MIN_HEIGHT、街坊的 GROUND_MAX_HEIGHT 同值）。 */
+export const GROUND_BAND = 0.5;
+/**
+ * 路面重叠时，高差不小于此值才算合法的立体交叉（留 0.3 m 给四边形内的高程变化）。几何不变量用它；
+ * 它同时是暗埋段的最小深度：地面道路压在隧道上方的地方高差必然 ≥ 它，必然落在暗埋段里。
+ */
+export const LAYER_DZ = MIN_CLEARANCE - 0.3;
+/** 路面比地面低这么多以上是暗埋段（上面有顶板，地面照常），以内是敞开段（U 形槽，地面挖开）。 */
+export const COVER_MIN_DEPTH = LAYER_DZ;
+/**
+ * 敞开段挡墙的厚度：挖开范围是路面最外缘再往外这么多。规划的同层重叠检查把两条路的路面带各外扩 0.5 m（planBase.ts 的 BAND_MARGIN），
+ * 墙厚不超过 0.5 m 时，地面道路的路面就碰不到挖开范围，不必另加检查。
+ */
+export const TUNNEL_WALL_THICKNESS = 0.5;
+
+/** 路面所在的层：高架、地面、敞开段、暗埋段。 */
+export type SurfaceLayer = 'elevated' | 'ground' | 'open' | 'covered';
+
+/** 离地高度 h 的路面在哪一层。 */
+export function surfaceLayer(h: number): SurfaceLayer {
+  if (h > GROUND_BAND) return 'elevated';
+  if (h >= -GROUND_BAND) return 'ground';
+  return h > -COVER_MIN_DEPTH ? 'open' : 'covered';
+}
+
+/** 离地高度 h 的路面是不是在隧道里（敞开段或暗埋段）。 */
+export function inTunnel(h: number): boolean {
+  return h < -GROUND_BAND;
+}
+
+/** 路段上连续的一段敞开段或暗埋段。 */
+export interface TunnelPiece {
+  readonly kind: 'open' | 'covered';
+  /** 起止在整条曲线上的弧长（从 start 节点算起）。 */
+  readonly from: number;
+  readonly to: number;
+  /** 路面最外缘（左、右）：区间内的采样点，首尾是分界处的插值点。 */
+  readonly left: readonly Vec3[];
+  readonly right: readonly Vec3[];
+  /** 起点、终点是不是洞口（敞开段与暗埋段的分界）；不是时是接地点或路段端点。 */
+  readonly startPortal: boolean;
+  readonly endPortal: boolean;
+}
+
+/** 路段的隧道部分。路段有路面低于地面 GROUND_BAND 以上时才有。 */
+export interface SegmentTunnel {
+  /** 每个采样点（SegmentGeometry.stations）的层，按中心线离地高度。 */
+  readonly layers: readonly SurfaceLayer[];
+  readonly pieces: readonly TunnelPiece[];
+}
+
+interface ProfilePoint {
+  readonly s: number;
+  readonly h: number;
+  readonly left: Vec3;
+  readonly right: Vec3;
+}
+
+const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t });
+
+/**
+ * 路段的隧道部分。center、left、right 与 stations 一一对应（中心线、路面左右最外缘）；没有隧道部分时为 null。
+ * 中心线离地高度在相邻采样点之间按线性插值找分界：采样间距 ≤ 2 m，误差可以忽略。
+ */
+export function segmentTunnel(
+  stations: readonly number[],
+  center: readonly Vec3[],
+  left: readonly Vec3[],
+  right: readonly Vec3[],
+  ground: Ground,
+): SegmentTunnel | null {
+  const n = stations.length;
+  const hs = center.map((p) => p.z - ground.heightAt(p.x, p.y));
+  if (!hs.some(inTunnel)) return null;
+  // 采样点加上相邻采样点之间穿过分界的插值点
+  const pts: ProfilePoint[] = [];
+  for (let i = 0; i < n; i++) {
+    pts.push({ s: stations[i]!, h: hs[i]!, left: left[i]!, right: right[i]! });
+    if (i + 1 === n) break;
+    const h0 = hs[i]!;
+    const h1 = hs[i + 1]!;
+    const ts: number[] = [];
+    for (const th of [-GROUND_BAND, -COVER_MIN_DEPTH]) {
+      if ((h0 - th) * (h1 - th) < 0) ts.push((th - h0) / (h1 - h0));
+    }
+    ts.sort((a, b) => a - b);
+    for (const t of ts) {
+      pts.push({ s: stations[i]! + (stations[i + 1]! - stations[i]!) * t, h: h0 + (h1 - h0) * t, left: lerp3(left[i]!, left[i + 1]!, t), right: lerp3(right[i]!, right[i + 1]!, t) });
+    }
+  }
+  // 每个区间的层取区间中点的离地高度，连续同层的区间合成一段
+  const kinds = pts.slice(1).map((p, k) => surfaceLayer((pts[k]!.h + p.h) / 2));
+  const pieces: TunnelPiece[] = [];
+  let k = 0;
+  while (k < kinds.length) {
+    const kind = kinds[k]!;
+    let e = k;
+    while (e + 1 < kinds.length && kinds[e + 1] === kind) e++;
+    if (kind === 'open' || kind === 'covered') {
+      const run = pts.slice(k, e + 2);
+      const other = kind === 'open' ? 'covered' : 'open';
+      pieces.push({
+        kind,
+        from: run[0]!.s,
+        to: run[run.length - 1]!.s,
+        left: run.map((p) => p.left),
+        right: run.map((p) => p.right),
+        startPortal: k > 0 && kinds[k - 1] === other,
+        endPortal: e + 1 < kinds.length && kinds[e + 1] === other,
+      });
+    }
+    k = e + 1;
+  }
+  return { layers: hs.map(surfaceLayer), pieces };
+}
+
+/**
+ * 路面外缘沿横向往外扩 d：左缘往左、右缘往右（横向取同一采样处右缘指向左缘的方向）。挡墙外缘、挖开范围用它。
+ */
+export function widenEdges(left: readonly Vec3[], right: readonly Vec3[], d: number): { left: Vec3[]; right: Vec3[] } {
+  const L: Vec3[] = [];
+  const R: Vec3[] = [];
+  left.forEach((l, i) => {
+    const r = right[i]!;
+    const dx = l.x - r.x;
+    const dy = l.y - r.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = (dx / len) * d;
+    const uy = (dy / len) * d;
+    L.push({ x: l.x + ux, y: l.y + uy, z: l.z });
+    R.push({ x: r.x - ux, y: r.y - uy, z: r.z });
+  });
+  return { left: L, right: R };
+}

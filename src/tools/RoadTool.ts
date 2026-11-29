@@ -193,7 +193,7 @@ export class RoadTool implements Tool {
     curveFree: false,
     junctionLanes: 'double',
     rampSpeedKmh: null,
-    height: MIN_HEIGHT_ABOVE_GROUND,
+    height: 0,
   };
   private ctx: ToolContext | null = null;
 

@@ -413,10 +413,12 @@ describe('修路工具：按离地高度放点', () => {
     }
   });
 
-  it('离地高度不能调到地面以下', () => {
+  it('离地高度能调到地面以下（隧道），下限 −20 m', () => {
     const t = setup(new RoadNetwork(g));
     t.tool.adjustHeight(-5);
-    expect(t.tool.getSettings().height).toBe(0);
+    expect(t.tool.getSettings().height).toBe(-5);
+    t.tool.adjustHeight(-30);
+    expect(t.tool.getSettings().height).toBe(-20);
   });
 });
 
