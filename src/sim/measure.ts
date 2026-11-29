@@ -236,6 +236,8 @@ const deg = (a: number): number => Math.round((a * 180) / Math.PI * 10) / 10;
 
 /** 一个 --fields 名对应输出里的多个字段。 */
 const FIELD_GROUPS: Readonly<Record<string, readonly string[]>> = {
+  costGap: ['costGap', 'underestimatedTurns', 'underestimatedDs'],
+  routeShares: ['routeShares'],
   standing: ['standingSeconds', 'standingOver60', 'standingLongest', 'pedWaitSeconds', 'pedWaitOver60', 'pedWaitLongest', 'uturnConnOver600', 'uturnConnLongest'],
   redPeople: ['redPeopleSeconds', 'redOnCrosswalk'],
   bikeBlock: ['carBlockedByBike', 'rightTurnWaitBike'],
@@ -872,6 +874,131 @@ class Cycles {
   }
 }
 
+/**
+ * 寻路代价与实际（--fields costGap、routeShares，决策记录"寻路考虑拥堵"），每个输出窗口（--every）清零重算：
+ * - costGap：按转向 u → w 统计窗口内车辆从驶入 u 到驶入 w 的实际用时（含等灯、过路口），和此刻寻路代价里的时间部分
+ *   dsTime[u] + turnExtra + 路口等待（RouteSearch.succDelay，不含转向惩罚）比，
+ *   列出低估最多的 8 个转向（至少 5 辆车）；underestimatedTurns 是实际超过代价 3 倍的转向数，
+ *   underestimatedDs 是按有向路段合并后实际超过 dsTime + 平均路口等待 3 倍的路段数。
+ * - routeShares：窗口内出发最多的 5 对起终点（出入口节点 id），各条出发路线的车数；路线按这对起终点里第一次出现的先后编号，
+ *   跨窗口不变，比较相邻窗口就能看出路线是否来回摆动。
+ * 只统计机动车。
+ */
+class RouteWatch {
+  private id = new Int32Array(0);
+  private ds = new Int32Array(0);
+  private enter = new Float64Array(0);
+  private sum: Float64Array;
+  private n: Float64Array;
+  /** 起终点 → 路线 → 编号；窗口内起终点 → 各编号的车数。 */
+  private readonly routeIds = new Map<string, Map<string, number>>();
+  private window = new Map<string, number[]>();
+
+  constructor(succCount: number) {
+    this.sum = new Float64Array(succCount);
+    this.n = new Float64Array(succCount);
+  }
+
+  update(sim: Simulation): void {
+    const { store, rg, time, pool, gateways } = sim.engine;
+    if (this.id.length < store.highWater) this.grow(store.capacity);
+    for (let v = 0; v < store.highWater; v++) {
+      if (store.alive[v] !== 1 || store.type[v] === VEHICLE_BIKE) continue;
+      const e = store.edge[v]!;
+      const d = rg.edgeDs[e]!;
+      if (this.id[v] !== store.id[v]) {
+        this.id[v] = store.id[v]!;
+        this.ds[v] = d;
+        this.enter[v] = time;
+        const parts: number[] = [];
+        for (let i = 0; i < store.routeLength[v]!; i++) parts.push(pool.get(store.routeStart[v]!, i));
+        const od = `${gateways.node[store.origin[v]!]}→${gateways.node[store.dest[v]!]}`;
+        let ids = this.routeIds.get(od);
+        if (!ids) this.routeIds.set(od, (ids = new Map()));
+        const key = parts.join(',');
+        let r = ids.get(key);
+        if (r === undefined) ids.set(key, (r = ids.size));
+        let counts = this.window.get(od);
+        if (!counts) this.window.set(od, (counts = []));
+        counts[r] = (counts[r] ?? 0) + 1;
+        continue;
+      }
+      const u = this.ds[v]!;
+      if (d < 0 || d === u) continue;
+      if (u >= 0) {
+        for (let k = rg.succStart[u]!; k < rg.succStart[u + 1]!; k++) {
+          if (rg.succ[k] !== d) continue;
+          this.sum[k]! += time - this.enter[v]!;
+          this.n[k]!++;
+          break;
+        }
+      }
+      this.ds[v] = d;
+      this.enter[v] = time;
+    }
+  }
+
+  result(sim: Simulation): Row {
+    const { rg, edgeStats, search } = sim.engine;
+    const turns: { k: number; u: number; actual: number; cost: number }[] = [];
+    let overTurns = 0;
+    const dsSum = new Float64Array(rg.count);
+    const dsN = new Float64Array(rg.count);
+    for (let u = 0; u < rg.count; u++) {
+      for (let k = rg.succStart[u]!; k < rg.succStart[u + 1]!; k++) {
+        dsSum[u]! += this.sum[k]!;
+        dsN[u]! += this.n[k]!;
+        if (this.n[k]! < 5) continue;
+        const actual = this.sum[k]! / this.n[k]!;
+        const cost = edgeStats.dsTime[u]! + edgeStats.turnExtra[k]! + search.succDelay[k]!;
+        turns.push({ k, u, actual, cost });
+        if (actual > 3 * cost) overTurns++;
+      }
+    }
+    let overDs = 0;
+    // 按有向路段：路口等待取这个路段各转向的平均
+    for (let u = 0; u < rg.count; u++) {
+      if (dsN[u]! < 5) continue;
+      let wait = 0;
+      for (let k = rg.succStart[u]!; k < rg.succStart[u + 1]!; k++) wait += search.succDelay[k]!;
+      wait /= Math.max(1, rg.succStart[u + 1]! - rg.succStart[u]!);
+      if (dsSum[u]! / dsN[u]! > 3 * (edgeStats.dsTime[u]! + wait)) overDs++;
+    }
+    turns.sort((a, b) => b.actual - b.cost - (a.actual - a.cost));
+    const costGap = turns.slice(0, 8).map(({ k, u, actual, cost }) => ({
+      turn: `${rg.dsFromNode[u]}→${rg.dsToNode[u]}→${rg.dsToNode[rg.succ[k]!]}`,
+      length: Math.round(rg.dsLength[u]!),
+      lanes: rg.dsLaneStart[u + 1]! - rg.dsLaneStart[u]!,
+      vehicles: this.n[k],
+      actual: Math.round(actual),
+      dsTime: Math.round(edgeStats.dsTime[u]!),
+      turnExtra: Math.round(edgeStats.turnExtra[k]!),
+      wait: Math.round(search.succDelay[k]!),
+      free: Math.round(rg.dsLength[u]! / rg.dsSpeedLimit[u]!),
+    }));
+    const top = [...this.window].sort((a, b) => total(b[1]) - total(a[1]) || (a[0] < b[0] ? -1 : 1)).slice(0, 5);
+    const routeShares = Object.fromEntries(top.map(([od, c]) => [od, Array.from(c, (x) => x ?? 0)]));
+    this.sum.fill(0);
+    this.n.fill(0);
+    this.window = new Map();
+    return { costGap, underestimatedTurns: overTurns, underestimatedDs: overDs, routeShares };
+  }
+
+  private grow(capacity: number): void {
+    const id = new Int32Array(capacity).fill(-1);
+    id.set(this.id);
+    const ds = new Int32Array(capacity);
+    ds.set(this.ds);
+    const enter = new Float64Array(capacity);
+    enter.set(this.enter);
+    this.id = id;
+    this.ds = ds;
+    this.enter = enter;
+  }
+}
+
+const total = (c: number[]): number => c.reduce((a, x) => a + (x ?? 0), 0);
+
 /** 一次模拟：每隔 every 秒和结束时调用 emit。 */
 function runSim(
   net: RoadNetwork,
@@ -902,13 +1029,14 @@ function runSim(
   const stalls = opt.fields.includes('bikeStalls') ? new BikeStalls() : null;
   const zones = opt.fields.includes('bikeZone') ? new BikeZone() : null;
   const delays = opt.fields.includes('controlDelay') ? new ControlDelay() : null;
+  const routes = opt.fields.includes('costGap') || opt.fields.includes('routeShares') ? new RouteWatch(sim.engine.rg.succ.length) : null;
   const parked = opt.fields.includes('crosswalkParked') ? new CrosswalkParked() : null;
   const jumps = opt.fields.includes('lateralJumps') || opt.fields.includes('lateralFast') ? new LateralJumps() : null;
   const body = opt.checks ? new BodyOverlapCounter() : null;
   const brakes = opt.checks ? new HardBrakes() : null;
   // 检查点存的根：模拟、统计收集器和循环里的计数。收集器只放这次用到的，--fields 与存检查点时不同也能续跑
   // （多出的从检查点时刻开始统计，少了的跳过）；读回时原地写进上面这些对象，所以局部变量照常用
-  const collectors = { sites, turns, cycles, redPeople, standing, bikeBlock, stalls, zones, delays, parked, jumps, body, brakes };
+  const collectors = { sites, turns, cycles, redPeople, standing, bikeBlock, stalls, zones, delays, parked, jumps, body, brakes, routes };
   const run = {
     sim,
     collectors: Object.fromEntries(Object.entries(collectors).filter(([, x]) => x !== null)),
@@ -945,6 +1073,7 @@ function runSim(
     bikeBlock?.update(sim);
     redPeople?.update(sim);
     delays?.update(sim);
+    routes?.update(sim);
     jumps?.update(sim);
     parked?.update(sim);
     body?.update(sim.engine);
@@ -965,6 +1094,7 @@ function runSim(
         row.crosswalkParkedGreen = parked.greenRow();
       }
       if (delays) row.controlDelay = delays.result(sim);
+      if (routes) Object.assign(row, routes.result(sim));
       if (jumps) {
         row.lateralJumps = jumps.count;
         row.lateralFast = jumps.fast;

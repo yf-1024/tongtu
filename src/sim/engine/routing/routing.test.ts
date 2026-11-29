@@ -3,11 +3,12 @@ import { RoadNetwork } from '../../../core/network/RoadNetwork';
 import { addRoad, buildGrid, v } from '../../../core/testing/scenarios';
 import { compileNetwork, compileScenario } from '../../graph/testing';
 import { edgeIndexByKey } from '../../graph/query';
+import { TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT } from '../../graph/types';
 import { DEFAULT_CONFIG } from '../config';
 import { Random } from '../random';
 import { Simulation } from '../Simulation';
 import { sideRoutes } from '../testing';
-import { RouteSearch, directedSegmentKey, routeCostFactor } from './astar';
+import { RouteSearch, type RouteTimes, directedSegmentKey, routeCostFactor } from './astar';
 import { Rerouter } from './rerouter';
 import { type RouteGraph, buildRouteGraph } from './routeGraph';
 
@@ -24,8 +25,26 @@ function turnPenalty(rg: RouteGraph, k: number): number {
   return Math.min(...[0, COSTS.left, COSTS.straight, COSTS.right, COSTS.uturn].filter((_, t) => mask & (1 << t)));
 }
 
+/**
+ * 随机通行时间：不低于"长度 / 最高限速"（与启发函数的前提一致），乘 1 到 1 + spread 的随机数；
+ * 约三分之一的转向带 0～60 s 的额外代价（一条转向车道在排队）。
+ */
+function randomTimes(rg: RouteGraph, rng: Random, spread: number): RouteTimes {
+  const dsTime = new Float64Array(rg.count);
+  for (let d = 0; d < rg.count; d++) dsTime[d] = (rg.dsLength[d]! / rg.dsSpeedLimit[d]!) * (1 + rng.next() * spread);
+  const turnExtra = new Float64Array(rg.succ.length);
+  for (let k = 0; k < turnExtra.length; k++) if (rng.next() < 1 / 3) turnExtra[k] = rng.next() * 60;
+  return { dsTime, turnExtra };
+}
+
+/** 进入后继表第 k 项（u → w）的代价，不含路口等待和短进口道惩罚。 */
+function stepCost(rg: RouteGraph, times: RouteTimes, seed: number | null, k: number): number {
+  const w = rg.succ[k]!;
+  return times.dsTime[w]! * factorOf(rg, seed, w) + turnPenalty(rg, k) + times.turnExtra[k]!;
+}
+
 /** 测试自己写的 Dijkstra（不用启发函数），与 A* 的实现独立；返回从 src 到 goal 的最小代价。 */
-function dijkstra(rg: RouteGraph, time: Float64Array, seed: number, src: number, goal: number): number {
+function dijkstra(rg: RouteGraph, time: RouteTimes, seed: number, src: number, goal: number): number {
   const dist = new Float64Array(rg.count).fill(Infinity);
   const done = new Uint8Array(rg.count);
   dist[src] = 0;
@@ -37,14 +56,14 @@ function dijkstra(rg: RouteGraph, time: Float64Array, seed: number, src: number,
     done[u] = 1;
     for (let k = rg.succStart[u]!; k < rg.succStart[u + 1]!; k++) {
       const w = rg.succ[k]!;
-      const c = dist[u]! + time[w]! * factorOf(rg, seed, w) + turnPenalty(rg, k);
+      const c = dist[u]! + stepCost(rg, time, seed, k);
       if (c < dist[w]!) dist[w] = c;
     }
   }
 }
 
 /** 路线的代价：逐段累加。 */
-function pathCost(rg: RouteGraph, time: Float64Array, seed: number | null, path: ArrayLike<number>, len: number): number {
+function pathCost(rg: RouteGraph, time: RouteTimes, seed: number | null, path: ArrayLike<number>, len: number): number {
   let cost = 0;
   for (let i = 1; i < len; i++) {
     const u = path[i - 1]!;
@@ -52,7 +71,7 @@ function pathCost(rg: RouteGraph, time: Float64Array, seed: number | null, path:
     let k = rg.succStart[u]!;
     while (k < rg.succStart[u + 1]! && rg.succ[k] !== w) k++;
     if (k === rg.succStart[u + 1]) throw new Error(`路线里 ${u} → ${w} 不相连`);
-    cost += time[w]! * factorOf(rg, seed, w) + turnPenalty(rg, k);
+    cost += stepCost(rg, time, seed, k);
   }
   return cost;
 }
@@ -77,6 +96,26 @@ describe('寻路图', () => {
       }
     }
     expect(inbound).toBe(4);
+  });
+});
+
+describe('按转向的车道时间', () => {
+  it('十字路口：只有左侧车道能左转，它排队时左转加额外代价，右侧车道能走的直行、右转不加', () => {
+    const { g } = compileScenario('cross');
+    const st = new Simulation(g, { autoSignals: false, demandPerMinute: 0 }, 1).engine;
+    const { rg, edgeStats } = st;
+    const keys = edgeIndexByKey(g);
+    // 路段 3 的 forward 方向：车道 1（右侧）直行、右转，车道 2（左侧）直行、左转
+    const left = keys.get('s3:2')!;
+    for (let i = 0; i < 40; i++) edgeStats.recordExit(left, 1, 100);
+    edgeStats.tick(st.config.edgeStatsInterval, 1, st.store, st.lists);
+    const u = rg.edgeDs[left]!;
+    const extra = new Map<number, number>();
+    for (let k = rg.succStart[u]!; k < rg.succStart[u + 1]!; k++) extra.set(rg.succTurns[k]!, edgeStats.turnExtra[k]!);
+    // 左车道约 0.01 m/s，夹到 routeMinSpeed：比平均车速算出的 dsTime 慢得多
+    expect(extra.get(1 << TURN_LEFT)!).toBeGreaterThan(edgeStats.dsTime[u]!);
+    expect(extra.get(1 << TURN_RIGHT)).toBe(0);
+    expect(extra.get(1 << TURN_STRAIGHT)).toBe(0);
   });
 });
 
@@ -126,9 +165,7 @@ describe('A*', () => {
     const search = new RouteSearch(g, rg, withBounds ? { ...COSTS, bounds: { goals: allGoals, maxAge: 1, clock } } : COSTS);
     for (let round = 0; round < 40; round++) {
       clock.version++;
-      // 通行时间不低于"长度 / 最高限速"，与启发函数的前提一致
-      const time = new Float64Array(rg.count);
-      for (let d = 0; d < rg.count; d++) time[d] = (rg.dsLength[d]! / rg.dsSpeedLimit[d]!) * (1 + rng.next() * 4);
+      const time = randomTimes(rg, rng, 4);
       const seed = rng.nextU32();
       const src = rng.int(rg.count);
       const goal = rng.int(rg.count);
@@ -149,8 +186,8 @@ describe('A*', () => {
     const rg = buildRouteGraph(g);
     const rng = new Random(17);
     const search = new RouteSearch(g, rg, COSTS);
-    const time = new Float64Array(rg.count);
-    for (let d = 0; d < rg.count; d++) time[d] = (rg.dsLength[d]! / rg.dsSpeedLimit[d]!) * (1 + rng.next() * 2);
+    // 不带转向额外代价：它让等长路线之间的差别变大，下面"换种子路线一般不同"就量不到了
+    const time = { dsTime: randomTimes(rg, rng, 2).dsTime, turnExtra: new Float64Array(rg.succ.length) };
     let checked = 0;
     let differs = 0;
     for (let round = 0; round < 200; round++) {
@@ -177,7 +214,7 @@ describe('A*', () => {
     const rg = buildRouteGraph(g);
     const keys = edgeIndexByKey(g);
     const search = new RouteSearch(g, rg, COSTS);
-    const time = Float64Array.from(rg.dsLength, (l) => l / 10);
+    const time = { dsTime: Float64Array.from(rg.dsLength, (l) => l / 10), turnExtra: new Float64Array(rg.succ.length) };
     // 路段 3 的 forward 方向驶入路口：车道 1（右侧）能直行、右转，车道 2（左侧）能直行、左转
     const right = keys.get('s3:1')!;
     const left = keys.get('s3:2')!;
@@ -196,7 +233,7 @@ describe('两条路线的分流（只寻路，不运行模拟）', () => {
     const st = new Simulation(r.g, { autoSignals: false, demandPerMinute: 0 }, 1).engine;
     const src = st.gateways.outDs[st.gateways.byNode.get(r.west)!]!;
     const goal = st.gateways.inDs[st.gateways.byNode.get(r.east)!]!;
-    const time = st.edgeStats.dsTime;
+    const time = st.edgeStats;
     const rng = new Random(5);
     let north = 0;
     let south = 0;
@@ -246,8 +283,7 @@ describe('代价最小的终点（nearestGoal）', () => {
     const search = new RouteSearch(g, rg, COSTS);
     let avoidedChosen = 0;
     for (let round = 0; round < 40; round++) {
-      const time = new Float64Array(rg.count);
-      for (let d = 0; d < rg.count; d++) time[d] = (rg.dsLength[d]! / rg.dsSpeedLimit[d]!) * (1 + rng.next() * 4);
+      const time = randomTimes(rg, rng, 4);
       const seed = rng.nextU32();
       const src = rng.int(rg.count);
       // 前几轮只放一个终点并让它是 avoid：只有它时也要选它
