@@ -893,6 +893,8 @@ class RouteWatch {
   /** 起终点 → 路线 → 编号；窗口内起终点 → 各编号的车数。 */
   private readonly routeIds = new Map<string, Map<string, number>>();
   private window = new Map<string, number[]>();
+  /** 第一次调用时已在网的车（从检查点续跑时是途中的车）只记下，不算出发：它们的路线是剩下的一段。 */
+  private started = false;
 
   constructor(succCount: number) {
     this.sum = new Float64Array(succCount);
@@ -910,6 +912,7 @@ class RouteWatch {
         this.id[v] = store.id[v]!;
         this.ds[v] = d;
         this.enter[v] = time;
+        if (!this.started) continue;
         const parts: number[] = [];
         for (let i = 0; i < store.routeLength[v]!; i++) parts.push(pool.get(store.routeStart[v]!, i));
         const od = `${gateways.node[store.origin[v]!]}→${gateways.node[store.dest[v]!]}`;
@@ -936,6 +939,7 @@ class RouteWatch {
       this.ds[v] = d;
       this.enter[v] = time;
     }
+    this.started = true;
   }
 
   result(sim: Simulation): Row {
