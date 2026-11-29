@@ -10,6 +10,7 @@ import type { CrosswalkReading } from '../sim/engine/pedestrians/pedestrians';
 import { LaneGraphCompiler } from '../sim/graph/compile';
 import { DebugCurveOverlay } from '../render/DebugCurveOverlay';
 import { bikeOverlayCurves } from './bikeOverlay';
+import type { EdgeTraffic } from '../sim/engine/edgeStats';
 import { type LayerLanes, type TrafficLayerKind, laneCurves, layerColors, layerLanes } from './trafficLayer';
 import { TrafficLayerOverlay } from '../render/TrafficLayerOverlay';
 import { type LaneGraph, ROAD_CLASS_RANK } from '../sim/graph/types';
@@ -124,6 +125,10 @@ export class TrafficSim {
   private layerTimer = 0;
   /** 最近一次发出的车道图里图层要画的车道；车道图转移给 Worker 之前抽出，图层随时打开都能建几何。 */
   private lanes: LayerLanes | null = null;
+  /** 上一次查询还没回来：Worker 一次推进超过查询间隔时不堆积请求。 */
+  private layerQueryPending = false;
+  /** 最近一次查询结果和它所属的车道图版本；切换图层时直接用它上色，不必等下一次查询。 */
+  private lastTraffic: { readonly revision: number; readonly traffic: EdgeTraffic } | null = null;
 
   /** 当前地图的路网：交通面板按节点位置给对外出入口命名。reset 之前为 null。 */
   private network: RoadNetwork | null = null;
@@ -206,6 +211,8 @@ export class TrafficSim {
     this.walkOverlay.clear();
     this.levelOverlay.clear();
     this.lanes = null;
+    this.lastTraffic = null;
+    this.layerQueryPending = false;
     this.layerOverlay.clear();
     const worker = new Worker(new URL('../sim/worker/simWorker.ts', import.meta.url), { type: 'module' });
     worker.onerror = (e) => this.opts.notify(`模拟出错：${e.message}`, 'error');
@@ -416,9 +423,19 @@ export class TrafficSim {
 
   /** 打开分析图层（同时只开一个）或关掉（null）；之后每次换图随之重建。 */
   setTrafficLayer(kind: TrafficLayerKind | null): void {
+    const wasOn = this.layer !== null;
     this.layer = kind;
     this.layerTimer = 0;
-    this.refreshLayerGeometry();
+    // 两个图层之间切换几何不变，只换颜色
+    if (!wasOn || !kind) this.refreshLayerGeometry();
+    const last = this.lastTraffic;
+    if (kind && last && last.revision === this.graphRevision) this.colorLayer(kind, last.traffic);
+  }
+
+  private colorLayer(kind: TrafficLayerKind, traffic: EdgeTraffic): void {
+    const colors = layerColors(kind, this.lanes!, traffic);
+    if (colors) this.layerOverlay.setColors(colors);
+    else this.opts.notify('图层数据与车道图对不上，图层没有更新', 'error');
   }
 
   private refreshLayerGeometry(): void {
@@ -433,16 +450,16 @@ export class TrafficSim {
   private queryLayer(client: SimClient, realDt: number): void {
     if (!this.layer || !this.started) return;
     this.layerTimer -= realDt;
-    if (this.layerTimer > 0) return;
+    if (this.layerTimer > 0 || this.layerQueryPending) return;
     this.layerTimer = LAYER_QUERY_INTERVAL;
+    this.layerQueryPending = true;
     const revision = this.graphRevision;
     client.inspectEdgeTraffic((traffic) => {
-      const kind = this.layer;
-      const lanes = this.lanes;
-      if (!kind || !lanes || !traffic || revision !== this.graphRevision) return;
-      const colors = layerColors(kind, lanes, traffic);
-      if (colors) this.layerOverlay.setColors(colors);
-      else this.opts.notify('图层数据与车道图对不上，图层没有更新', 'error');
+      // 换地图后旧客户端的回调不再到达（Worker 已终止），所以这里总是本图的请求
+      this.layerQueryPending = false;
+      if (!traffic || revision !== this.graphRevision) return;
+      this.lastTraffic = { revision, traffic };
+      if (this.layer && this.lanes) this.colorLayer(this.layer, traffic);
     });
   }
 

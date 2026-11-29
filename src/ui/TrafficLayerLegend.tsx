@@ -1,7 +1,7 @@
 import { TRAFFIC_LAYER_LEGENDS } from '../app/trafficLayer';
 import { useUiStore } from './store';
 
-/** 分析图层的图例：图层打开时显示在左下角，状态栏上方。 */
+/** 分析图层的图例：图层打开时显示在侧栏区域左下角，底部面板上方。 */
 export function TrafficLayerLegend() {
   const kind = useUiStore((s) => s.trafficLayer);
   if (!kind) return null;
