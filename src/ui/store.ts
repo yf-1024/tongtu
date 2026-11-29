@@ -8,6 +8,7 @@ import { EMPTY_TRAFFIC_EDIT, type TrafficEditInfo } from '../tools/trafficEditTy
 import type { ScrollMode, WheelDevice } from '../tools/wheelInput';
 import type { StatusReading } from '../tools/EditorContext';
 import type { AdjustPanelInfo } from '../tools/AdjustTool';
+import type { UpgradePanelInfo } from '../tools/UpgradeTool';
 import type { InterchangePanelInfo } from '../tools/InterchangeTool';
 import type { SnapshotEntry } from '../app/snapshotStore';
 
@@ -287,6 +288,8 @@ export interface UiState {
   readonly road: RoadPanelInfo;
   /** 调整工具选中的道路；没有选中时为 null。 */
   readonly adjust: AdjustPanelInfo | null;
+  /** 升级工具的"反转方向"开关。 */
+  readonly upgrade: UpgradePanelInfo;
   readonly snap: SnapSettings;
   /** 菜单里的“滚动操作”：滚轮事件按哪种设备解释。 */
   readonly scrollMode: ScrollMode;
@@ -477,6 +480,7 @@ export const useUiStore = create<UiState>()(() => ({
   crossSections: [],
   road: { crossSectionId: 'collector-4', parallel: false, parallelGap: 0, parallelSections: [null, null], mode: 'straight', curveFree: false, junctionLanes: 'double', rampSpeedKmh: null, height: 0 },
   adjust: null,
+  upgrade: { reverse: false },
   snap: loadSnapSettings(),
   scrollMode: loadScrollMode(),
   detectedWheel: null,
