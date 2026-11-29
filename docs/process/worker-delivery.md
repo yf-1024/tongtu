@@ -17,3 +17,4 @@ worker 交付前读完本页并照做；开工时不用读。规则总览在 [wo
    - 通过：用 `SendMessage` 给 router 发"<编号> PR 可以合并：<链接>"，结束这一轮，状态"待合并"。
    - `gh pr checks --watch` 被权限拦下，或 CI 一直不出结果：不要换别的办法绕，状态"受阻"，把情况告诉 router。
 8. **合并之后**：router 合并后，同一任务的返工从最新 `main` 开新分支、新 PR，标题仍以任务编号开头。
+9. **删 worktree 前先拆 `node_modules` 联接**：worktree 里的 `node_modules` 是指向主目录 `node_modules` 的目录联接（junction），所有 worker 共用。Windows 上 `git worktree remove --force` 会顺着联接删掉主目录里的包（2026-11-29 P21 收尾时就这样删掉了共享依赖，其他 worker 因此报错，靠 `npm install` 才恢复）。所以删 worktree、或删 worktree 里的目录之前，先用 `cmd /c rmdir <worktree>\node_modules` 只拆联接本身，不要用 `rm -rf` 或 `Remove-Item -Recurse` 删它；再删 worktree，不加 `--force`。
