@@ -3,7 +3,7 @@ import { bezierTangent } from './bezier';
 import { buildSampledCurve } from './curve';
 import type { Vec2 } from './types';
 import { distance, signedAngle } from './vec';
-import { type TangentCandidate, type TangentCandidatesInput, type TangentPathInput, pickTangentCandidate, tangentCandidates, tangentPath } from './tangentPath';
+import { type TangentCandidate, type TangentCandidatesInput, type TangentPathInput, pickTangentCandidate, tangentCandidates, tangentPath, vertexArc } from './tangentPath';
 
 const v = (x: number, y: number): Vec2 => ({ x, y });
 const EAST = v(1, 0);
@@ -350,5 +350,46 @@ describe('tangentCandidates 绕行候选（M5-P187）', () => {
   it('只有一端有方向、或两端方向几乎相同时不求绕行', () => {
     expect(tangentCandidates({ ...SOUTH_EAST, endDirection: undefined, avoid: ring }).some((c) => c.shape === 'bypass')).toBe(false);
     expect(tangentCandidates({ ...SOUTH_EAST, end: v(37, 200), endDirection: NORTH, avoid: ring }).some((c) => c.shape === 'bypass')).toBe(false);
+  });
+});
+
+describe('vertexArc 交点法圆弧（M5.7-P14a）', () => {
+  const ends = (c: TangentCandidate) => {
+    const ps = c.pieces;
+    return { d0: bezierTangent(ps[0]!, 0), d1: bezierTangent(ps[ps.length - 1]!, 1), p0: ps[0]!.p0, p1: ps[ps.length - 1]!.p3 };
+  };
+
+  it('两条切线等长：整条是一段圆弧，半径 = T / tan(Δ/2)，两端沿切线方向', () => {
+    const c = vertexArc({ start: v(0, 0), vertex: v(100, 0), end: v(100, 100), minRadius: 60 })!;
+    expect(c.shape).toBe('arc');
+    expect(c.radius).toBeCloseTo(100 / Math.tan(Math.PI / 4), 6);
+    expect(c.elements.filter((e) => e.kind === 'line' && e.length > 1e-6)).toEqual([]);
+    const e = ends(c);
+    expect(Math.abs(deg(signedAngle(e.d0, EAST)))).toBeLessThan(1e-6);
+    expect(Math.abs(deg(signedAngle(e.d1, NORTH)))).toBeLessThan(1e-6);
+    expect(distance(e.p1, v(100, 100))).toBe(0);
+  });
+
+  it('切线不等长：较短一侧整条用作切线长，较长一侧多出直线', () => {
+    const c = vertexArc({ start: v(0, 0), vertex: v(200, 0), end: v(200, 50), minRadius: 60 })!;
+    expect(c.radius).toBeCloseTo(50, 6);
+    expect(c.elements[0]).toMatchObject({ kind: 'line' });
+    expect((c.elements[0] as { length: number }).length).toBeCloseTo(150, 6);
+    expect(c.belowMin).toBe(true);
+  });
+
+  it('锁定半径：切线长由半径算出，够长时两侧都有直线；超过某一侧时求不出', () => {
+    const c = vertexArc({ start: v(0, 0), vertex: v(100, 0), end: v(100, 100), minRadius: 60, radius: 40 })!;
+    expect(c.radius).toBe(40);
+    const e = ends(c);
+    expect(Math.abs(deg(signedAngle(e.d0, EAST)))).toBeLessThan(1e-6);
+    expect(Math.abs(deg(signedAngle(e.d1, NORTH)))).toBeLessThan(1e-6);
+    expect(vertexArc({ start: v(0, 0), vertex: v(100, 0), end: v(100, 100), minRadius: 60, radius: 150 })).toBeNull();
+  });
+
+  it('三点共线、交点在中间：直线；交点与端点重合或方向折返：求不出', () => {
+    expect(vertexArc({ start: v(0, 0), vertex: v(50, 0), end: v(100, 0), minRadius: 60 })!.shape).toBe('line');
+    expect(vertexArc({ start: v(0, 0), vertex: v(0, 0), end: v(100, 0), minRadius: 60 })).toBeNull();
+    expect(vertexArc({ start: v(0, 0), vertex: v(100, 0), end: v(50, 0), minRadius: 60 })).toBeNull();
   });
 });

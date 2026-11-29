@@ -43,6 +43,8 @@ export interface AppApi {
   /** 匝道设计速度（km/h，40～80，选匝道横断面时才有效）。 */
   setRampSpeed(kmh: number): void;
   setRoadMode(mode: RoadModeUi): void;
+  /** 曲线模式的子模式：false 自动（两端相切自动求），true 自由（起点、控制点、终点）。 */
+  setRoadCurveFree(free: boolean): void;
   /** 立交工具：形式（菱形、单点菱形、部分苜蓿叶、紧凑苜蓿叶）。 */
   setInterchangeForm(form: InterchangeForm): void;
   /** 立交工具：规格档（标准用半径一般值，紧凑用极限值；只对部分苜蓿叶、紧凑苜蓿叶有效）。 */

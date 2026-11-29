@@ -266,6 +266,10 @@ export abstract class AppActions implements AppApi {
     this.roadTool.setMode(mode);
   }
 
+  setRoadCurveFree(free: boolean): void {
+    this.roadTool.setCurveFree(free);
+  }
+
   adjustRoadHeight(delta: number): void {
     this.roadTool.adjustHeight(delta);
   }

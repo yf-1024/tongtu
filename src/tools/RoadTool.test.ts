@@ -15,6 +15,9 @@ import { addRoad, targetAt, v } from '../core/testing/scenarios';
 import { BulldozeTool } from './BulldozeTool';
 import type { EditorContext, HintText, LabelLine, WorldLabel } from './EditorContext';
 import type { SnapSettings } from '../core/snapping/types';
+import type { Vec2 } from '../core/math/types';
+import type { CubicBezier } from '../core/math/bezier';
+import { urbanCurveRadius } from '../core/network/alignment';
 import type { GuideLineMaterial } from './guideLine';
 import { buildPathLine, locateOnLine, roadChainPieces } from '../core/snapping/offsetLine';
 import { RoadTool } from './RoadTool';
@@ -116,6 +119,15 @@ function setup(net = defaultNetwork(), snap: SnapSettings = { grid: false, align
     click(x: number, y: number, alt = false) {
       tool.onPointerDown(event(x, y, alt));
       tool.onPointerUp(event(x, y, alt));
+      tool.update();
+    },
+    /** 按住 Shift 移动、点击。 */
+    clickShift(x: number, y: number) {
+      const e = { ...event(x, y), shiftKey: true };
+      tool.onPointerMove(e);
+      tool.update();
+      tool.onPointerDown(e);
+      tool.onPointerUp(e);
       tool.update();
     },
     /** 按住 Shift 移动光标。 */
@@ -1171,6 +1183,173 @@ describe('修路工具：曲线模式（M5-P150）', () => {
     expect(t.label()).toContain('与旁边的道路靠得太近（路面会重叠）');
     t.click(10, 10);
     expect(t.executed.length).toBe(0);
+  });
+});
+
+describe('修路工具：曲线·自由（M5.7-P14a）', () => {
+  const noSnap = { grid: false, align: false, angle: false };
+  const deg = (r: number) => (r * 180) / Math.PI;
+  /** 第 k 次提交里新修的路：沿画线方向的曲线链。 */
+  function built(t: ReturnType<typeof setup>, k = 0) {
+    return roadChainPieces(t.net, t.executed[k]!.segments.added[0]!.id);
+  }
+  function freeTool(net = new RoadNetwork(), snap: SnapSettings = noSnap) {
+    const t = setup(net, snap);
+    t.tool.setMode('curve');
+    expect(t.key('Digit2')).toBe(true);
+    return t;
+  }
+  const angleTo = (a: Vec2, b: Vec2) => Math.abs(deg(signedAngle(a, b)));
+  /** 链里从 p 出发的方向、到达 p 的方向（链可能连着之前相切的路）。 */
+  const leaving = (ps: CubicBezier[], p: Vec2) => bezierTangent(ps.find((bz) => distance(bz.p0, p) < 1e-6)!, 0);
+  const arriving = (ps: CubicBezier[], p: Vec2) => bezierTangent(ps.find((bz) => distance(bz.p3, p) < 1e-6)!, 1);
+
+  it('空地第一笔：起点、控制点、终点三次点击，两端分别沿两条切线；等切线长时整条圆弧', () => {
+    const t = freeTool();
+    expect(t.tool.getSettings().curveFree).toBe(true);
+    expect(t.hint('mouse')).toContain('曲线·自由');
+    t.click(0, 0);
+    expect(t.hint('mouse')).toContain('放下控制点');
+    t.click(100, 0);
+    expect(t.hint('mouse')).toContain('放下终点');
+    t.move(100, 100);
+    expect(t.label()).toContain('自由曲线 · 交点法圆弧 · 半径 100 m · 切线长 100.0 m');
+    t.click(100, 100);
+    expect(t.errors).toEqual([]);
+    expect(t.executed.length).toBe(1);
+    const ps = built(t);
+    expect(angleTo(leaving(ps, v(0, 0)), v(1, 0))).toBeLessThan(0.1);
+    expect(angleTo(arriving(ps, v(100, 100)), v(0, 1))).toBeLessThan(0.1);
+    // 圆弧上每一点到圆心 (0, 100) 的距离都是 100：整条都是圆弧，没有直线
+    for (const bz of ps) for (const u of [0, 0.5, 1]) expect(distance(bezierPoint(bz, u), v(0, 100))).toBeCloseTo(100, 0);
+    // 自动续画：下一笔先放控制点
+    expect(t.hint('mouse')).toContain('放下控制点');
+  });
+
+  it('切线不等长：较长一边是直线；半径低于一般值时写出达到一般值要的切线长，可以修', () => {
+    const t = freeTool();
+    t.click(0, 0);
+    t.click(200, 0);
+    t.move(200, 30);
+    expect(t.label()).toContain('自由曲线 · 交点法圆弧 · 半径 30 m · 切线长 30.0 m');
+    // 转角 90°：达到一般值要的切线长就等于一般值；30 m 低于极限值，红色
+    const lim = urbanCurveRadius(t.net.getCrossSection('local-2')!.speedLimitKmh);
+    expect(lim.limit).toBeGreaterThan(30);
+    const hint = t.labelLines().find((l) => l.text.startsWith('控制点离起点、终点各至少'));
+    expect(hint).toMatchObject({ text: `控制点离起点、终点各至少 ${lim.general} m 才能达到一般值 ${lim.general} m`, tone: 'error' });
+    t.click(200, 30);
+    expect(t.errors).toEqual([]);
+    const ps = built(t);
+    // 第一段是 170 m 的直线
+    expect(bezierPoint(ps[0]!, 0.5).y).toBeCloseTo(0, 6);
+    expect(angleTo(arriving(ps, v(200, 30)), v(0, 1))).toBeLessThan(0.1);
+  });
+
+  it('半径小于"半路宽 + 2 m"：拒绝，不修', () => {
+    const t = freeTool();
+    t.click(0, 0);
+    t.click(100, 0);
+    t.click(100, 3);
+    expect(t.executed.length).toBe(0);
+    expect(t.errors.some((e) => e.includes('弯道半径太小'))).toBe(true);
+  });
+
+  it('R 锁半径：修出的名义半径等于锁定值；切线不够长时报错不修', () => {
+    const t = freeTool();
+    t.click(0, 0);
+    t.click(100, 0);
+    for (const k of ['KeyR', 'Digit5', 'Digit0', 'Enter']) t.key(k, k === 'KeyR' ? 'r' : k === 'Enter' ? 'Enter' : k.slice(-1));
+    expect(t.tool.radiusSetting).toBe(50);
+    t.move(100, 100);
+    expect(t.label()).toContain('自由曲线 · 交点法圆弧 · 半径 50 m · 切线长 50.0 m');
+    t.click(100, 100);
+    expect(t.errors).toEqual([]);
+    expect(t.executed.length).toBe(1);
+    // 下一笔：锁 50 m、两条切线各 20 m，放不下
+    t.click(100, 120);
+    t.move(80, 120);
+    expect(t.label()).toContain('锁定半径 50 m 放不下（R 取消锁定）');
+    t.click(80, 120);
+    expect(t.executed.length).toBe(1);
+  });
+
+  it('续画：控制点锁在上一笔终点的切线射线上（角度吸附关着也一样），路链切向连续；Shift 折角并写出度数', () => {
+    const t = freeTool();
+    t.click(0, 0);
+    t.click(100, 0);
+    t.click(100, 100);
+    // 光标偏到东边，控制点仍落在向北的射线上
+    t.move(140, 200);
+    expect(t.label()).toContain('切线长 100 m（12.5 格）');
+    t.click(140, 200);
+    t.click(200, 200);
+    expect(t.errors).toEqual([]);
+    const ps = built(t, 1);
+    expect(angleTo(leaving(ps, v(100, 100)), v(0, 1))).toBeLessThan(0.1);
+    expect(angleTo(arriving(ps, v(100, 100)), v(0, 1))).toBeLessThan(0.1);
+    expect(angleTo(arriving(ps, v(200, 200)), v(1, 0))).toBeLessThan(0.1);
+    // 第三笔按住 Shift 放控制点：折 45°
+    t.moveShift(300, 300);
+    expect(t.label()).toContain('节点处折角 45°，车辆在这里会减速');
+    t.clickShift(300, 300);
+    t.click(400, 300);
+    expect(t.errors).toEqual([]);
+    expect(angleTo(leaving(built(t, 2), v(200, 200)), v(1, 1))).toBeLessThan(0.1);
+  });
+
+  it('从路端出发：控制点吸在路端向外的方向上', () => {
+    const t = freeTool(defaultNetwork());
+    t.click(200, 0);
+    t.click(260, 40);
+    t.click(260, 100);
+    expect(t.errors).toEqual([]);
+    expect(angleTo(leaving(built(t), v(200, 0)), v(1, 0))).toBeLessThan(0.1);
+  });
+
+  it('终点吸到路端：按自动求两端相切，状态栏写明；Tab 候选照常', () => {
+    const net = defaultNetwork();
+    addRoad(net, v(400, 200), v(600, 200), { cs: 'local-2' });
+    const t = freeTool(net);
+    t.click(200, 0);
+    t.click(300, 0);
+    t.move(400, 200);
+    expect(t.hint('mouse')).toContain('终点接路端：两端相切，按自动求');
+    expect(t.label()).toContain('终点接路端：两端相切，按自动求');
+    expect(t.label().some((l) => l.startsWith('曲线 · '))).toBe(true);
+    t.click(400, 200);
+    expect(t.errors).toEqual([]);
+    expect(angleTo(arriving(built(t), v(400, 200)), v(1, 0))).toBeLessThan(0.1);
+  });
+
+  it('右键 / Esc 先撤控制点，再撤起点；放点时按 2 切回自动，控制点丢弃、起点保留', () => {
+    const t = freeTool();
+    t.click(0, 0);
+    t.click(100, 0);
+    t.tool.onCancel();
+    expect(t.tool.startPoint).not.toBeNull();
+    expect(t.hint('mouse')).toContain('放下控制点');
+    t.tool.onCancel();
+    expect(t.tool.startPoint).toBeNull();
+    t.click(0, 0);
+    t.click(100, 0);
+    t.key('Digit2');
+    expect(t.tool.getSettings().curveFree).toBe(false);
+    expect(t.tool.startPoint).not.toBeNull();
+    expect(t.hint('mouse')).toContain('按住拖出终点方向');
+  });
+
+  it('平行、匝道不开放自由：按 2 不切到自由，给提示', () => {
+    const t = setup(new RoadNetwork(), noSnap);
+    t.tool.setParallel({ parallel: true });
+    t.tool.setMode('curve');
+    t.key('Digit2');
+    expect(t.tool.getSettings().curveFree).toBe(false);
+    expect(t.notices).toContain('平行修路暂不支持自由曲线，按自动求');
+    const r = freeTool();
+    r.tool.setCrossSection('ramp-1-8m');
+    expect(r.notices).toContain('匝道的线形按两端相切自动求，没有自由曲线');
+    r.key('Digit2');
+    expect(r.tool.getSettings().curveFree).toBe(true);
   });
 });
 

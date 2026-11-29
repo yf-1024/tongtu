@@ -5,6 +5,7 @@ import {
   Group,
   Line,
   LineBasicMaterial,
+  LineDashedMaterial,
   MathUtils,
   Mesh,
   MeshBasicMaterial,
@@ -22,8 +23,8 @@ import { heightAboveGround } from '../core/ground';
 import { type CubicBezier, bezierTangent, straightBezier } from '../core/math/bezier';
 import { buildSampledCurve } from '../core/math/curve';
 import type { Vec2 } from '../core/math/types';
-import { distance, normalize, scale, sub } from '../core/math/vec';
-import { TANGENT_SHAPE_NAMES, type TangentCandidate, pickTangentCandidate, tangentCandidates } from '../core/math/tangentPath';
+import { distance, normalize, scale, signedAngle, sub } from '../core/math/vec';
+import { TANGENT_SHAPE_NAMES, type TangentCandidate, pickTangentCandidate, tangentCandidates, vertexArc } from '../core/math/tangentPath';
 import { isCombinedSectionId } from '../core/network/combinedSection';
 import { BUILTIN_CROSS_SECTIONS, isCollectorSection, totalWidth } from '../core/network/crossSections';
 import {
@@ -70,7 +71,7 @@ import { PreviewMeshes } from './PreviewMeshes';
 import { RampPen } from './RampPen';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
 
-/** 形状：直线（任意方向，可折角），或曲线（线形全自动：续画和接路端时相切，见 solveCurve）。 */
+/** 形状：直线（任意方向，可折角），或曲线（自动子模式线形全自动，见 solveCurve；自由子模式手放控制点，见 solveFree）。 */
 export type RoadMode = 'straight' | 'curve';
 
 export interface RoadToolSettings {
@@ -82,6 +83,11 @@ export interface RoadToolSettings {
   /** 整组从左到右的横断面，null 表示与主笔（crossSectionId）相同；长度就是条数（2～4）。 */
   readonly parallelSections: readonly (string | null)[];
   readonly mode: RoadMode;
+  /**
+   * 曲线模式的子模式：false 为自动（两端相切自动求），true 为自由（起点、控制点、终点，控制点是两条切线的交点）。
+   * 切到直线、换横断面后保留；匝道笔、平行修路不用它（按自动）。
+   */
+  readonly curveFree: boolean;
   /** 匝道出入口车道数：选 2 车道匝道时 'double' 为两条车道宽的变速车道；1 车道匝道忽略。 */
   readonly junctionLanes: JunctionLanes;
   /** 匝道设计速度（km/h，RAMP_DESIGN_SPEEDS 之一）；null 表示按所选匝道横断面的预设限速。只对匝道类横断面生效。 */
@@ -108,6 +114,16 @@ const MAX_LOCK_RADIUS = 20000;
 
 const IDLE_HINT: HintText = (d) =>
   `点击放下起点 · 1 直线 / 2 曲线 · ${HEIGHT_KEYS} · R 半径 · G 按坡度建造 · 按住 Alt 自由放置 · ${cancelKeys(d)} 退出`;
+const CURVE_IDLE_HINT: HintText = (d) =>
+  `曲线·自动：点击放下起点 · 1 直线 / 2 切到自由（手放控制点）· ${HEIGHT_KEYS} · R 半径 · G 按坡度建造 · ${cancelKeys(d)} 退出`;
+const FREE_IDLE_HINT: HintText = (d) =>
+  `曲线·自由：点击放下起点 · 1 直线 / 2 切回自动 · ${HEIGHT_KEYS} · R 半径 · G 按坡度建造 · ${cancelKeys(d)} 退出`;
+const FREE_CONTROL_HINT: HintText = (d) =>
+  `自由曲线：点击放下控制点（两条切线的交点）· 2 切回自动 · R 半径 · Shift 本笔折角 · ${cancelKeys(d)} 撤回起点`;
+const FREE_END_HINT: HintText = (d) => `点击放下终点 · R 半径 · G 坡度 · ${cancelKeys(d)} 撤回控制点`;
+const FREE_FALLBACK_HINT: HintText = (d) => `终点接路端：两端相切，按自动求 · Tab 切线形 · R 半径 · ${cancelKeys(d)} 撤回控制点`;
+const FREE_RAMP_NOTE = '匝道的线形按两端相切自动求，没有自由曲线';
+const FREE_PARALLEL_NOTE = '平行修路暂不支持自由曲线，按自动求';
 const CURVE_END_HINT: HintText = (d) =>
   `点击放下终点，按住拖出终点方向 · Tab 切线形 · R 半径 · G 坡度 · Shift 本笔折角 · ${cancelKeys(d)} 结束这条路`;
 const END_HINT: HintText = (d) => `点击放下终点 · 按住 Alt 自由放置 · ${cancelKeys(d)} 取消`;
@@ -154,13 +170,18 @@ interface EntryState {
   readonly preset?: string;
 }
 
+/** 折角超过此值（度）时标签提示车辆在节点处减速。 */
+const FOLD_WARN_DEG = 15;
+/** 折角小于此值（度）时不写折角。 */
+const FOLD_SHOW_DEG = 0.5;
+
 /** 曲线模式终点按住拖动：终点固定在按下处，拖出的方向作为到达方向。 */
 interface DragEnd {
   readonly hover: SnapResult;
   dir: Vec2 | null;
 }
 
-/** 修路工具：直线（起点、终点）或曲线（起点、控制点、终点），连续绘制。所有点都经过吸附引擎。 */
+/** 修路工具：直线（起点、终点）或曲线（线形自动求解，或自由子模式手放控制点），连续绘制。所有点都经过吸附引擎。 */
 export class RoadTool implements Tool {
   readonly id = 'road';
   private settings: RoadToolSettings = {
@@ -169,6 +190,7 @@ export class RoadTool implements Tool {
     parallelGap: 0,
     parallelSections: [null, null],
     mode: 'straight',
+    curveFree: false,
     junctionLanes: 'double',
     rampSpeedKmh: null,
     height: MIN_HEIGHT_ABOVE_GROUND,
@@ -199,6 +221,12 @@ export class RoadTool implements Tool {
   /** R 锁定的圆弧半径（米）；null 为自动。 */
   private lockedRadius: number | null = null;
   private dragEnd: DragEnd | null = null;
+  /** 自由子模式已放下的控制点（两条切线的交点）；还没放、或不在自由子模式时为 null。 */
+  private control: Vec2 | null = null;
+  /** 自由子模式的终点吸在路端上，这一笔按自动求（状态栏换提示）。 */
+  private freeFallback = false;
+  /** 自由子模式下终点本可沿已有路或偏移线走、但按自由曲线修：标签提示。 */
+  private alongSkipped = false;
   /** 上一段的终点切向，给吸附引擎做角度参考、给测量算转角。 */
   private prevDir: Vec2 | null = null;
   private pointer: PointerState | null = null;
@@ -239,6 +267,9 @@ export class RoadTool implements Tool {
   /** 宽度不同的路端的三个吸附点（中心、左右红线），光标吸在其中一个上时都显示出来。 */
   private readonly alignDots: Mesh[];
   private readonly ramp: RampPen;
+  /** 自由子模式的切线预览：起点 → 控制点 → 终点的细虚线，和控制点处的菱形。 */
+  private readonly tangentLine: Line;
+  private readonly controlMarker: Mesh;
 
   constructor(
     private readonly editor: EditorContext,
@@ -274,6 +305,12 @@ export class RoadTool implements Tool {
     lineGeom.setAttribute('position', new Float32BufferAttribute([0, 0, 0, THREE_UP.x, THREE_UP.y, THREE_UP.z], 3));
     this.heightLine = new Line(lineGeom, new LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 }));
     this.guideGeometry.setPositions([0, 0, 0, 1, 0, 0]);
+    this.tangentLine = new Line(new BufferGeometry(), new LineDashedMaterial({ color: GUIDE_COLOR, depthTest: false, transparent: true }));
+    this.tangentLine.renderOrder = 9;
+    this.tangentLine.visible = false;
+    this.controlMarker = new Mesh(flat(new CircleGeometry(0.7, 4)), guideMarkerMaterial);
+    this.controlMarker.renderOrder = 10;
+    this.controlMarker.visible = false;
     this.ramp = new RampPen({
       editor,
       inputs: () => ({
@@ -322,6 +359,7 @@ export class RoadTool implements Tool {
   setParallel(patch: Partial<Pick<RoadToolSettings, 'parallel' | 'parallelGap' | 'parallelSections'>>): void {
     const sections = patch.parallelSections ?? this.settings.parallelSections;
     if (patch.parallel !== undefined && patch.parallel !== this.settings.parallel && this.start) this.reset();
+    if (patch.parallel && !this.settings.parallel && this.freeChosen()) this.editor.notify(FREE_PARALLEL_NOTE, 'info');
     this.updateSettings({ ...patch, parallelSections: sections });
     this.ramp.reset();
     if (!this.start) this.editor.setHint(this.idleHint());
@@ -332,8 +370,11 @@ export class RoadTool implements Tool {
     if (!cs) return;
     // 选的匝道设计速度等于新横断面的预设时记为按预设，同一速度不因先选哪张卡片而不同（分岔分支按预设走）
     const rampSpeedKmh = this.settings.rampSpeedKmh === cs.speedLimitKmh ? null : this.settings.rampSpeedKmh;
+    const wasRamp = this.isRamp();
     this.updateSettings({ crossSectionId: id, rampSpeedKmh });
     this.candidateIndex = 0;
+    this.control = null;
+    if (!wasRamp && this.isRamp() && this.freeChosen() && !this.parallelOn()) this.editor.notify(FREE_RAMP_NOTE, 'info');
     // 换了横断面：正在画的匝道（按旧横断面规划）放弃
     this.ramp.reset();
     if (!this.start) this.editor.setHint(this.idleHint());
@@ -367,8 +408,32 @@ export class RoadTool implements Tool {
   setMode(mode: RoadMode): void {
     if (mode === this.settings.mode) return;
     this.candidateIndex = 0;
+    this.control = null;
     this.updateSettings({ mode });
     this.editor.setHint(this.start ? this.drawHint() : this.idleHint());
+  }
+
+  /** 曲线模式的子模式（自动 / 自由）。正在放点时切换：已放的控制点丢弃，起点保留。匝道、平行时只记下选择，提示按自动修。 */
+  setCurveFree(curveFree: boolean): void {
+    if (curveFree === this.settings.curveFree) return;
+    this.control = null;
+    this.candidateIndex = 0;
+    this.updateSettings({ curveFree });
+    if (curveFree && this.settings.mode === 'curve') {
+      if (this.rampPenOn()) this.editor.notify(FREE_RAMP_NOTE, 'info');
+      else if (this.parallelOn()) this.editor.notify(FREE_PARALLEL_NOTE, 'info');
+    }
+    this.editor.setHint(this.start ? this.drawHint() : this.idleHint());
+  }
+
+  /** 选了曲线·自由（不管眼下能不能用）。 */
+  private freeChosen(): boolean {
+    return this.settings.mode === 'curve' && this.settings.curveFree;
+  }
+
+  /** 自由子模式生效：选了曲线·自由，且不是匝道类横断面、没开平行（P14c 之前平行按自动）。 */
+  private freeOn(): boolean {
+    return this.freeChosen() && !this.parallelOn() && !this.isRamp();
   }
 
   /** 正在画的路的起点（核心坐标），给测试和外部查询用；没有时为 null。 */
@@ -483,7 +548,7 @@ export class RoadTool implements Tool {
 
   activate(ctx: ToolContext): void {
     this.ctx = ctx;
-    ctx.overlay.add(this.heightLine, ...Object.values(this.markers), ...this.alignDots);
+    ctx.overlay.add(this.heightLine, this.tangentLine, this.controlMarker, ...Object.values(this.markers), ...this.alignDots);
     this.ramp.activate(ctx);
     this.reset();
     this.showMarker(null);
@@ -492,6 +557,8 @@ export class RoadTool implements Tool {
   deactivate(): void {
     this.ramp.deactivate();
     this.heightLine.removeFromParent();
+    this.tangentLine.removeFromParent();
+    this.controlMarker.removeFromParent();
     for (const m of Object.values(this.markers)) m.removeFromParent();
     for (const m of this.alignDots) m.removeFromParent();
     this.crossingLabels = [];
@@ -543,8 +610,15 @@ export class RoadTool implements Tool {
     }
     const s = this.actualStart ?? this.start!;
     if (distance(h.position, s.position) < MIN_PICK_DISTANCE) return;
-    // 曲线模式：按下定终点位置，按住拖出终点方向，松开时修（onPointerUp）
-    if (this.settings.mode === 'curve') {
+    if (role === 'control') {
+      this.control = h.position;
+      this.editor.setHint(this.drawHint());
+      this.markDirty();
+      return;
+    }
+    if (this.control && distance(h.position, this.control) < MIN_PICK_DISTANCE) return;
+    // 曲线·自动：按下定终点位置，按住拖出终点方向，松开时修（onPointerUp）；自由子模式的终点方向由控制点定，按下即修
+    if (this.settings.mode === 'curve' && !this.freeOn()) {
       this.dragEnd = { hover: h, dir: null };
       this.markDirty();
       return;
@@ -591,6 +665,7 @@ export class RoadTool implements Tool {
     this.startAlong = this.start ? (h.along ?? null) : null;
     this.startOnGrid = false;
     this.candidateIndex = 0;
+    this.control = null;
     this.prevDir = dir;
     this.editor.setHint(this.start ? this.continueHint() : this.idleHint());
     this.markDirty();
@@ -608,7 +683,7 @@ export class RoadTool implements Tool {
     return hit ? { target: hit.target, position: hit.position, elevation: hit.elevation } : null;
   }
 
-  /** 有选中的车时先取消选中；再按一次才放弃正在修的路或回到浏览。 */
+  /** 有选中的车时先取消选中；再按一次才逐级退回：拖出的终点方向、控制点、锁定的半径、起点，最后回到浏览。 */
   onCancel(): void {
     if (this.editor.vehicles.hasSelection) {
       this.editor.vehicles.clear();
@@ -617,6 +692,12 @@ export class RoadTool implements Tool {
     if (this.ramp.cancel()) return;
     if (this.dragEnd) {
       this.dragEnd = null;
+      this.markDirty();
+      return;
+    }
+    if (this.control) {
+      this.control = null;
+      this.editor.setHint(this.drawHint());
       this.markDirty();
       return;
     }
@@ -666,8 +747,14 @@ export class RoadTool implements Tool {
         return true;
       case 'Digit2':
       case 'Numpad2':
-        if (this.rampPenOn()) return false;
-        this.setMode('curve');
+        if (this.rampPenOn()) {
+          this.editor.notify(FREE_RAMP_NOTE, 'info');
+          return true;
+        }
+        // 已在曲线模式：在自动、自由之间切换；平行修路首版不开放自由（P14c）
+        if (this.settings.mode !== 'curve') this.setMode('curve');
+        else if (this.parallelOn()) this.editor.notify(FREE_PARALLEL_NOTE, 'info');
+        else this.setCurveFree(!this.settings.curveFree);
         return true;
       case 'PageUp':
         this.adjustHeight(e.shiftKey ? 5 : 1);
@@ -739,17 +826,27 @@ export class RoadTool implements Tool {
 
   private idleHint(): HintText {
     if (this.rampPenOn()) return isCollectorSection(this.settings.crossSectionId) ? COLLECTOR_IDLE_HINT : RAMP_IDLE_HINT;
-    return this.parallelOn() ? PARALLEL_IDLE_HINT : IDLE_HINT;
+    if (this.parallelOn()) return PARALLEL_IDLE_HINT;
+    if (this.settings.mode !== 'curve') return IDLE_HINT;
+    return this.settings.curveFree ? FREE_IDLE_HINT : CURVE_IDLE_HINT;
   }
 
   /** 放下起点之后的提示。 */
   private drawHint(): HintText {
+    if (this.freeOn()) return this.freeHint();
     return this.settings.mode === 'curve' ? CURVE_END_HINT : END_HINT;
   }
 
   /** 修完一笔、接着画时的提示。 */
   private continueHint(): HintText {
+    if (this.freeOn()) return this.freeHint();
     return this.settings.mode === 'curve' ? CURVE_END_HINT : CONTINUE_HINT;
+  }
+
+  /** 自由子模式放下起点之后：放控制点、放终点，或终点接路端按自动求。 */
+  private freeHint(): HintText {
+    if (!this.control) return FREE_CONTROL_HINT;
+    return this.freeFallback ? FREE_FALLBACK_HINT : FREE_END_HINT;
   }
 
   private reset(): void {
@@ -763,15 +860,23 @@ export class RoadTool implements Tool {
     this.alongPath = null;
     this.curve = null;
     this.dragEnd = null;
+    this.control = null;
+    this.freeFallback = false;
     this.candidateIndex = 0;
     this.prevDir = null;
     this.plan = null;
     this.markDirty();
   }
 
-  /** 正在放哪个点。 */
+  /** 正在放哪个点：自由子模式在起点、终点之间多一个控制点。 */
   private role(): SnapRole {
-    return this.start ? 'end' : 'start';
+    if (!this.start) return 'start';
+    return this.freeOn() && !this.control ? 'control' : 'end';
+  }
+
+  /** 起点的行进方向：续画时是上一笔的终点切向，起点在路端时是路端向外的方向，否则没有。 */
+  private startDirection(s: PlacedPoint): Vec2 | null {
+    return this.prevDir ?? roadEndOutward(this.editor.network, s);
   }
 
   /** 撤销等操作之后，起点引用的对象可能已经不存在了。 */
@@ -827,7 +932,7 @@ export class RoadTool implements Tool {
     }
     // Alt 只保留对已有道路的吸附，不挪起点；平行路的起点是整组中心线上的点，不换成断头
     if (this.start && !p.alt && !parallel) {
-      const toward = dragEnd?.hover.position ?? cursor;
+      const toward = dragEnd?.hover.position ?? this.control ?? cursor;
       const net = this.editor.network;
       this.actualStart =
         extendFromRoadEnd(net, this.start, toward) ??
@@ -841,12 +946,30 @@ export class RoadTool implements Tool {
       role,
       crossSectionId: this.settings.crossSectionId,
       start: this.actualStart,
-      control: null,
-      previousDirection: this.prevDir,
+      control: this.control,
+      // 控制点：起点有方向时吸在切线射线上（吸附引擎的 tangent 锁定）；Shift 本笔折角，不给方向
+      previousDirection: role === 'control' ? (p.shift || !this.actualStart ? null : this.startDirection(this.actualStart)) : this.prevDir,
       settings: this.getSnapSettings(),
       free: p.alt,
       ...(parallel ? { width: this.parallelTotalWidth() } : {}),
     });
+    // 吸附引擎的切线锁定只在角度吸附打开、没按 Alt 时生效，吸到已有道路时也不在射线上：相切是硬约束，这里再投一次
+    if (role === 'control' && !p.shift && this.actualStart) {
+      const s = this.actualStart;
+      const dir = this.startDirection(s);
+      const q = dir ? projectOntoRay(s.position, dir, this.hover.position, MIN_PICK_DISTANCE) : null;
+      if (q && distance(q, this.hover.position) > 1e-6) {
+        const net = this.editor.network;
+        this.hover = {
+          position: q,
+          elevation: net.ground.heightAt(q.x, q.y) + this.settings.height,
+          kind: 'extension',
+          target: { kind: 'point', position: q },
+          guides: [{ kind: 'extension', from: s.position, to: q, label: '与上一段相切' }],
+          notes: [],
+        };
+      }
+    }
     // 平行匝道：笔线是整组中心线，吸到已有路上会让贴主线那条压进主线中间；端点要落在主线右侧边缘才修出入口，所以不吸已有道路
     if (parallel && this.isRamp() && (this.hover.kind === 'node' || this.hover.kind === 'segment' || this.hover.kind === 'junction-align')) {
       this.hover = { position: cursor, elevation: z, kind: 'free', target: { kind: 'point', position: cursor }, guides: [], notes: [] };
@@ -868,12 +991,21 @@ export class RoadTool implements Tool {
     // 起点、终点都在已有道路正上方（起点没有换成断头）：沿那条路走，不用直线或控制点
     const endAlong = role === 'end' ? this.hover.along : undefined;
     const offsetPath = role === 'end' && this.actualStart === this.start ? this.offsetPathTo(this.hover) : null;
-    if (endAlong && this.startAlong && this.actualStart === this.start && !parallel) {
-      this.alongPath = alongRoadPath(this.editor.network, this.startAlong, endAlong);
-    } else if (offsetPath) {
+    const alongRoad = !!endAlong && !!this.startAlong && this.actualStart === this.start && !parallel;
+    const free = this.freeOn();
+    // 自由子模式：控制点是玩家放的，不沿已有路或偏移线走
+    this.alongSkipped = free && (alongRoad || !!offsetPath);
+    const fallback = free && role === 'end' && this.endRoadEnd(this.hover) !== null;
+    if (alongRoad && !free) {
+      this.alongPath = alongRoadPath(this.editor.network, this.startAlong!, endAlong!);
+    } else if (offsetPath && !free) {
       this.alongPath = offsetPath;
     } else if (this.settings.mode === 'curve' && role === 'end' && this.actualStart) {
-      this.curve = this.solveCurve(this.actualStart, this.hover, p.shift);
+      this.curve = free ? this.solveFree(this.actualStart, this.hover, fallback) : this.solveCurve(this.actualStart, this.hover, p.shift);
+    }
+    if (fallback !== this.freeFallback) {
+      this.freeFallback = fallback;
+      if (this.start) this.editor.setHint(this.drawHint());
     }
     this.applyGrade();
   }
@@ -912,7 +1044,7 @@ export class RoadTool implements Tool {
   private applyGrade(): void {
     const s = this.actualStart;
     const h = this.hover;
-    if (this.gradePercent === null || !s || !h || this.role() === 'start' || h.target.kind !== 'point') return;
+    if (this.gradePercent === null || !s || !h || this.role() !== 'end' || h.target.kind !== 'point') return;
     if (distance(s.position, h.position) < MIN_PICK_DISTANCE) return;
     const m = measureRoad(this.editor.network, {
       start: s,
@@ -931,14 +1063,13 @@ export class RoadTool implements Tool {
    * 匝道按 rampCode.ts 取 CJJ 152 表 5.3.2-1 或 JTG/T D21 表 8.2.1），放不下时取能放下的最大半径，由规划按档位警告；比"半路宽 + 2 m"还小就求不出。
    * Tab 在候选间循环（默认候选排第一）。
    */
-  private solveCurve(s: PlacedPoint, h: SnapResult, shift: boolean): CurveSolve | null {
+  private solveCurve(s: PlacedPoint, h: SnapResult, shift: boolean, startDirection?: Vec2): CurveSolve | null {
     if (shift) return null;
     const net = this.editor.network;
     const startNode = s.target.kind === 'node' ? net.getNode(s.target.nodeId) : null;
-    const startDir = this.prevDir ?? roadEndOutward(net, s);
-    const endNode = h.target.kind === 'node' ? net.getNode(h.target.nodeId) : null;
-    const endIsRoadEnd = !this.parallelOn() && !!endNode && endNode.segments.length === 1 && endNode.id !== startNode?.id;
-    const nodeDir = endIsRoadEnd ? outgoingTangent(net, endNode.segments[0]!, endNode.id) : null;
+    const startDir = startDirection ?? this.startDirection(s);
+    const endNode = this.parallelOn() ? null : this.endRoadEnd(h);
+    const nodeDir = endNode ? outgoingTangent(net, endNode.segments[0]!, endNode.id) : null;
     const endDir = nodeDir ?? this.dragEnd?.dir ?? null;
     if (!startDir && !endDir) return null;
     const cs = net.getCrossSection(this.settings.crossSectionId)!;
@@ -966,6 +1097,42 @@ export class RoadTool implements Tool {
     const ordered = [pick, ...list.filter((c) => c !== pick)];
     const index = this.candidateIndex % ordered.length;
     return { ok: true, cand: ordered[index]!, index, count: ordered.length };
+  }
+
+  /** 终点吸在路端（只连一条路段、不是起点）上时为那个节点，否则 null。 */
+  private endRoadEnd(h: SnapResult) {
+    if (h.target.kind !== 'node') return null;
+    const s = this.actualStart;
+    const n = this.editor.network.getNode(h.target.nodeId);
+    if (!n || n.segments.length !== 1) return null;
+    return s?.target.kind === 'node' && s.target.nodeId === n.id ? null : n;
+  }
+
+  /**
+   * 自由子模式的线形：交点法圆弧（vertexArc），起点沿"起点 → 控制点"出发、终点沿"控制点 → 终点"到达，
+   * 不锁半径时取能放下的最大半径，R 锁定时按锁定值（切线不够长时求不出）。半径低于"半路宽 + 2 m"时由规划拒绝。
+   * 终点吸在路端上时两端方向都定了、控制点没有自由度：按自动求（fallback），起向取"起点 → 控制点"，Tab 候选照常。
+   */
+  private solveFree(s: PlacedPoint, h: SnapResult, fallback: boolean): CurveSolve | null {
+    const control = this.control!;
+    if (fallback) return this.solveCurve(s, h, false, normalize(sub(control, s.position)));
+    const net = this.editor.network;
+    const cs = net.getCrossSection(this.settings.crossSectionId)!;
+    const startNode = s.target.kind === 'node' ? net.getNode(s.target.nodeId) : null;
+    const start = startNode ? (s.align ? alignedEndPoint(net, startNode.id, cs.id, s.align, 'start') ?? startNode.position : startNode.position) : s.position;
+    const cand = vertexArc({
+      start,
+      vertex: control,
+      end: h.position,
+      minRadius: urbanCurveRadius(cs.speedLimitKmh).general,
+      ...(this.lockedRadius !== null ? { radius: this.lockedRadius } : {}),
+      minPieceLength: MIN_SEGMENT_LENGTH,
+    });
+    if (!cand) {
+      const error = this.lockedRadius !== null ? `锁定半径 ${this.lockedRadius.toFixed(0)} m 放不下（R 取消锁定）` : '终点折回到控制点后面，接不上（换个位置，或撤回控制点）';
+      return { ok: false, error };
+    }
+    return { ok: true, cand, index: 0, count: 1 };
   }
 
   /** 曲线求出的贝塞尔分段；没有时为 null。 */
@@ -1053,8 +1220,10 @@ export class RoadTool implements Tool {
     }
 
     const s = this.actualStart;
+    this.showTangentLines(s, h);
     const cs = this.editor.network.getCrossSection(this.settings.crossSectionId);
-    if (!s || !h || !cs || distance(s.position, h.position) < MIN_PICK_DISTANCE) {
+    // 放控制点时还没有路：只画切线
+    if (!s || !h || !cs || this.role() === 'control' || distance(s.position, h.position) < MIN_PICK_DISTANCE) {
       this.setPreview([]);
       if (!s) this.plan = null;
       return;
@@ -1084,6 +1253,27 @@ export class RoadTool implements Tool {
     } catch {
       // 退化的曲线（如控制点与端点重合）算不出几何：只是不显示虚影，规划会给出错误原因
       this.setPreview([]);
+    }
+  }
+
+  /** 自由子模式的切线：起点 → 控制点（放控制点时是光标）→ 终点两条细虚线，控制点处画菱形。 */
+  private showTangentLines(s: PlacedPoint | null, h: SnapResult | null): void {
+    const role = this.role();
+    const pts = s && h && (role === 'control' || this.control) ? (this.control ? [s, { position: this.control, elevation: h.elevation }, h] : [s, h]) : [];
+    this.tangentLine.visible = pts.length > 0;
+    const k = this.screenScale();
+    if (this.tangentLine.visible) {
+      this.tangentLine.geometry.dispose();
+      this.tangentLine.geometry = new BufferGeometry().setFromPoints(pts.map((q) => toThreeXY(q.position, q.elevation + OVERLAY_LIFT)));
+      this.tangentLine.computeLineDistances();
+      const m = this.tangentLine.material as LineDashedMaterial;
+      m.dashSize = 1.2 * k;
+      m.gapSize = 0.8 * k;
+    }
+    this.controlMarker.visible = !!this.control && !!h;
+    if (this.control && h) {
+      toThreeXY(this.control, h.elevation + OVERLAY_LIFT, this.controlMarker.position);
+      this.controlMarker.scale.setScalar(k * 1.6);
     }
   }
 
@@ -1408,6 +1598,37 @@ export class RoadTool implements Tool {
     }
   }
 
+  /** 起点有方向、控制点不在切线上（Shift 折角）时的折角一行；超过 FOLD_WARN_DEG 加减速提示。 */
+  private foldLine(s: PlacedPoint, control: Vec2): LabelLine | null {
+    const dir = this.startDirection(s);
+    if (!dir || distance(s.position, control) < MIN_PICK_DISTANCE) return null;
+    const deg = Math.abs((signedAngle(dir, normalize(sub(control, s.position))) * 180) / Math.PI);
+    if (deg < FOLD_SHOW_DEG) return null;
+    return deg > FOLD_WARN_DEG
+      ? { text: `节点处折角 ${deg.toFixed(0)}°，车辆在这里会减速`, tone: 'warn' }
+      : { text: `节点处折角 ${deg.toFixed(0)}°`, tone: 'info' };
+  }
+
+  /** 自由子模式的线形标签：半径、切线长；半径低于一般值时写出达到一般值要的切线长；本笔折角。 */
+  private freeLines(s: PlacedPoint, c: TangentCandidate): LabelLine[] {
+    const out: LabelLine[] = [];
+    const fold = this.foldLine(s, this.control!);
+    if (!Number.isFinite(c.radius)) {
+      out.push({ text: '自由曲线 · 直线（控制点在两点连线上）', tone: 'info' });
+      return fold ? [...out, fold] : out;
+    }
+    const half = Math.tan(c.turnAngle / 2);
+    out.push({ text: `自由曲线 · 交点法圆弧 · 半径 ${c.radius.toFixed(0)} m · 切线长 ${(c.radius * half).toFixed(1)} m`, tone: 'info' });
+    const cs = this.editor.network.getCrossSection(this.settings.crossSectionId);
+    if (cs && c.belowMin) {
+      const general = urbanCurveRadius(cs.speedLimitKmh);
+      const tone = limitLine('半径', c.radius, 'm', general, RADIUS_TOLERANCE).tone;
+      out.push({ text: `控制点离起点、终点各至少 ${(general.general * half).toFixed(0)} m 才能达到一般值 ${general.general} m`, tone });
+    }
+    if (fold) out.push(fold);
+    return out;
+  }
+
   private refreshLabel(): void {
     const p = this.pointer;
     const h = this.hover;
@@ -1421,7 +1642,13 @@ export class RoadTool implements Tool {
     const s = this.actualStart;
     const role = this.role();
     const path = this.alongPath ?? this.curvePieces();
-    if (s && distance(s.position, h.position) >= MIN_PICK_DISTANCE && !(this.curve && !this.curve.ok)) {
+    if (s && role === 'control' && distance(s.position, h.position) >= MIN_PICK_DISTANCE) {
+      // 放控制点：只有第一条切线
+      lines.push({ text: `切线长 ${lengthText(distance(s.position, h.position))}` });
+      lines.push({ text: `方向 ${bearingText((Math.atan2(h.position.x - s.position.x, h.position.y - s.position.y) * 180) / Math.PI)}` });
+      const fold = this.foldLine(s, h.position);
+      if (fold) lines.push(fold);
+    } else if (s && distance(s.position, h.position) >= MIN_PICK_DISTANCE && !(this.curve && !this.curve.ok)) {
       const curve = null;
       const m = measureRoad(this.editor.network, {
         start: s,
@@ -1442,7 +1669,8 @@ export class RoadTool implements Tool {
       lines.push({ text: `方向 ${dir}` });
       const solved = this.curve?.ok ? this.curve : null;
       if (isCurve && !solved) lines.push({ text: `圆心角 ${angleText(m.includedAngle)}` });
-      if (solved) {
+      if (solved && this.freeOn() && !this.freeFallback) lines.push(...this.freeLines(s, solved.cand));
+      else if (solved) {
         const c = solved.cand;
         const radius = Number.isFinite(c.radius) ? ` · 半径 ${c.radius.toFixed(0)} m` : '';
         const turn = c.turnAngle > 0 ? ` · 总转角 ${angleText((c.turnAngle * 180) / Math.PI)}` : '';
@@ -1481,6 +1709,8 @@ export class RoadTool implements Tool {
     for (const t of this.taperLengths) lines.push({ text: `渐变段 ${t.toFixed(0)} m`, tone: 'info' });
     if (this.parallelOn() && s) lines.push({ text: `平行 ${this.parallelRoads().length} 条${this.startGroup ? ' · 从已有路端续画整组' : ` · 间距 ${this.settings.parallelGap} m`}`, tone: 'info' });
     for (const n of h.notes) lines.push({ text: n, tone: 'info' });
+    if (this.freeFallback && role === 'end') lines.push({ text: '终点接路端：两端相切，按自动求', tone: 'info' });
+    if (this.alongSkipped) lines.push({ text: '自由曲线不沿已有路走（2 切回自动可沿线修）', tone: 'info' });
     const plan = this.plan;
     if (plan) {
       if (!plan.ok) for (const e of plan.errors) lines.push({ text: e, tone: 'error' });
