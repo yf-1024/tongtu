@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { type SignalTemplateKind, signalTemplate } from '../../../core/geometry/junctionControl';
 import { cycleLength } from '../../../core/network/signals';
 import { FULL } from '../../../core/testing/tier';
-import { type Compiled, compileScenario, compileShortArmCross, junctionNode } from '../../graph/testing';
+import { RoadNetwork } from '../../../core/network/RoadNetwork';
+import { addRoad, v } from '../../../core/testing/scenarios';
+import { type Compiled, armSegment, compileNetwork, compileScenario, compileShortArmCross, junctionNode } from '../../graph/testing';
 import { EDGE_CONNECTION, type LaneGraph, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_UTURN } from '../../graph/types';
 import { ApproachStats, BodyOverlapCounter } from '../junction/testing';
 import { Simulation } from '../Simulation';
-import { LIGHT_NONE, LIGHT_RED } from './controller';
+import { LIGHT_GREEN, LIGHT_NONE, LIGHT_RED } from './controller';
+import { FLAG_HOLD } from '../vehicles';
 import { EntryLog, HardBrakes, HeldLeftWatch, withControl } from './testing';
 import { isBikeRide } from '../../graph/bikeRide';
 
@@ -281,5 +284,82 @@ describe('许可左转等待时，相邻进口清尾的左转车不擦到它', (
         expect(sim.stats().deadlockBreaks).toBe(0);
       }
     }
+  });
+});
+
+/**
+ * 单个两相位十字路口（collector-4，臂长 200 m，不模拟行人）：北进口对向直行每 headway 秒投放一辆，南进口左转（去西）
+ * 始终保持 8 辆还没驶入路口。跑 cycles 个周期，统计在路口里等过的左转车按什么方式走：绿灯时插空（gap）、黄灯全红时清尾（clear）。
+ */
+function permissiveRun(headway: number, cycles: number) {
+  const net = new RoadNetwork();
+  addRoad(net, v(-200, 0), v(200, 0), { cs: 'collector-4' });
+  addRoad(net, v(0, -200), v(0, 200), { cs: 'collector-4' });
+  const c = compileNetwork(net);
+  const node = junctionNode(c);
+  const plan = signalTemplate('twoPhase', c.cache.getJunction(node)!)!;
+  const g = withControl(c, node, { kind: 'signal', plan });
+  const far = (dx: number, dy: number) => {
+    const seg = c.net.getSegment(armSegment(c.net, node, dx, dy))!;
+    return seg.start === node ? seg.end : seg.start;
+  };
+  const [south, north, west] = [far(0, -1), far(0, 1), far(-1, 0)];
+  const sim = new Simulation(g, { demandPerMinute: 0, pedestrians: false, debugInvariants: true }, 1);
+  const st = sim.engine;
+  const body = new BodyOverlapCounter();
+  const gate = st.gateways.byNode.get(south)!;
+  const dest = st.gateways.byNode.get(west)!;
+  const wasHeld = new Map<number, number>();
+  const passed = new Set<number>();
+  let gap = 0;
+  let clear = 0;
+  let nextOpp = 0;
+  const end = cycles * cycleLength(plan);
+  while (st.time < end) {
+    for (; nextOpp <= st.time; nextOpp += headway) sim.addTrip(north, south);
+    const { store } = st;
+    let left = st.queues.length[gate]!;
+    for (let s = 0; s < store.highWater; s++) {
+      if (store.alive[s] !== 1 || store.origin[s] !== gate || store.dest[s] !== dest) continue;
+      if (g.edgeKind[store.edge[s]!] === EDGE_CONNECTION) passed.add(store.id[s]!);
+      if (!passed.has(store.id[s]!)) left++;
+    }
+    for (; left < 8; left++) sim.addTrip(south, west);
+    sim.step();
+    body.update(st);
+    for (let s = 0; s < store.highWater; s++) {
+      if (store.alive[s] !== 1) continue;
+      const id = store.id[s]!;
+      const conn = wasHeld.get(id);
+      if (store.flags[s]! & FLAG_HOLD) wasHeld.set(id, store.junctionEdge[s]!);
+      else if (conn !== undefined) {
+        wasHeld.delete(id);
+        if (st.signals.edgeLight(conn) === LIGHT_GREEN) gap++;
+        else clear++;
+      }
+    }
+  }
+  const s = sim.stats();
+  expect(s.redLightEntries).toBe(0);
+  expect(s.deadlockBreaks).toBe(0);
+  expect(body.hits).toBe(0);
+  expect(sim.invariants).toMatchObject({ overlaps: 0, conflictOccupied: 0 });
+  return { gap, clear };
+}
+
+// 许可左转通过率（M5.7-P18）：对向有车时只有可插车间隙理论参考值的 40～60%（HCM 2010：临界间隙 4.5 s、每周期尾随 2 辆）
+describe('许可左转的通过率', () => {
+  it('对向直行不断（每 1.5 s 一辆）：路口里最多等 2 辆，黄灯、全红时每周期清尾 2 辆', () => {
+    const r = permissiveRun(1.5, 8);
+    console.log(`对向每 1.5 s 一辆，8 个周期：插空 ${r.gap}，清尾 ${r.clear}`);
+    // 最多等 1 辆时每周期清尾 1 辆（8 个周期 8 辆）
+    expect(r.clear).toBeGreaterThanOrEqual(14);
+  });
+
+  it('对向直行每 6 s 一辆：路口里等着的车接受 6 s 的间隙，绿灯时插空走', () => {
+    const r = permissiveRun(6, 8);
+    console.log(`对向每 6 s 一辆，8 个周期：插空 ${r.gap}，清尾 ${r.clear}`);
+    // 等待车按 2 s 余量、0.7 倍加速度估时要约 7.5 s 的间隙，只插空约 1 辆；只放宽到最多等 2 辆约 10 辆；两项都改约 31 辆
+    expect(r.gap).toBeGreaterThanOrEqual(20);
   });
 });
