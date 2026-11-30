@@ -29,7 +29,7 @@ export interface Tree {
   readonly keepFar: boolean;
 }
 
-function hash01(ix: number, iy: number, seed: number): number {
+export function hash01(ix: number, iy: number, seed: number): number {
   let z = (Math.imul(ix, 0x27d4eb2d) ^ Math.imul(iy, 0x165667b1) ^ Math.imul(seed, 0x9e3779b1)) >>> 0;
   z = Math.imul(z ^ (z >>> 15), 0x85ebca6b);
   z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35);
