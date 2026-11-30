@@ -299,35 +299,78 @@ describe('立交模板：主线下穿被交路（下穿式）', () => {
     expect(c.cross.elevation).toBe(0);
   });
 
-  it('菱形：无警告，四条匝道都在地面落到被交路，撤销、重做完整往返', () => {
+  /** 下穿式放模板：成功、路网合法、撤销重做完整往返；返回新修的匝道。 */
+  function placeUnderpass(form: InterchangeForm, tier: InterchangeTier) {
     const net = underpassNet();
     const before = JSON.stringify(net.contentJSON());
-    const r = planInterchange(networkBase(net), crossingAt(net), 'diamond', 'standard');
+    const r = planInterchange(networkBase(net), crossingAt(net), form, tier);
     if (!r.ok) throw new Error(r.errors.join('；'));
-    expect(r.warnings).toEqual([]);
+    // 紧凑档用极限值，必然带"低于一般值"
+    expect(r.warnings.filter((w) => !(tier === 'compact' && w.includes('低于一般值')))).toEqual([]);
+    expect(r.footprint!.area).toBeGreaterThan(0);
     const undo = new UndoStack(net);
     undo.execute('修立交', r.changeset);
     expect(validateNetwork(net)).toEqual([]);
     expect(checkGeometryInvariants(net, new GeometryCache(net))).toEqual([]);
     const ramps = r.changeset.segments.added.filter((s) => net.getCrossSection(s.crossSectionId)!.roadClass === 'ramp');
-    expect(ramps.length).toBeGreaterThanOrEqual(8);
-    // 匝道在被交路上的端点高程是地面
-    const ends = ramps.flatMap((s) => [net.getNode(s.start)!, net.getNode(s.end)!]).filter((n) => Math.abs(n.position.x) < 1);
-    expect(ends.length).toBe(4);
-    for (const n of ends) expect(n.elevation).toBeCloseTo(0, 6);
     const after = JSON.stringify(net.contentJSON());
     undo.undo();
     expect(JSON.stringify(net.contentJSON())).toBe(before);
     undo.redo();
     expect(JSON.stringify(net.contentJSON())).toBe(after);
+    return { net, r, ramps };
+  }
+
+  it('菱形：无警告，四条匝道都在地面落到被交路，撤销、重做完整往返', () => {
+    const { net, r, ramps } = placeUnderpass('diamond', 'standard');
+    expect(ramps.length).toBeGreaterThanOrEqual(8);
+    // 匝道在被交路上的端点高程是地面
+    const ends = ramps.flatMap((s) => [net.getNode(s.start)!, net.getNode(s.end)!]).filter((n) => Math.abs(n.position.x) < 1);
+    expect(ends.length).toBe(4);
+    for (const n of ends) expect(n.elevation).toBeCloseTo(0, 6);
+    expect(r.changeset.segments.added.length).toBeGreaterThan(0);
   });
 
-  it('其余三种形式：报还不支持主线下穿', () => {
+  it.each(['standard', 'compact'] as const)('部分苜蓿叶（%s）：两个对角象限各一条斜匝道出口、一条环形匝道入口，匝道都在地面', (tier) => {
+    const { net, ramps } = placeUnderpass('parclo', tier);
+    // 每个象限：斜匝道 + 环形匝道（各分成几段），匝道端点的高程不低于主线且不高于地面
+    expect(ramps.length).toBeGreaterThanOrEqual(8);
+    for (const s of ramps) for (const id of [s.start, s.end]) expect(net.getNode(id)!.elevation).toBeLessThanOrEqual(0.001);
+    // 端部路口在被交路上，是地面
+    const pairNodes = net.nodeIds().filter((id) => Math.abs(net.getNode(id)!.position.x) < 1 && Math.abs(net.getNode(id)!.position.y) > 100);
+    expect(pairNodes.length).toBeGreaterThanOrEqual(2);
+    for (const id of pairNodes) expect(net.getNode(id)!.elevation).toBeCloseTo(0, 6);
+  });
+
+  it('单点菱形：无警告，单行路在地面（主线隧道顶上），四条匝道在敞开段或地面分合流', () => {
+    const { net, ramps } = placeUnderpass('spui', 'standard');
+    expect(ramps.length).toBeGreaterThanOrEqual(8);
+    const centerNode = net.nodeIds().find((id) => Math.hypot(net.getNode(id)!.position.x, net.getNode(id)!.position.y) < 1)!;
+    expect(net.getNode(centerNode)!.elevation).toBeCloseTo(0, 6);
+    // 匝道在主线上的分合流点离地深度不超过 3 m
+    for (const s of ramps) for (const id of [s.start, s.end]) expect(net.getNode(id)!.elevation).toBeGreaterThanOrEqual(-3.001);
+  });
+
+  it('紧凑苜蓿叶：报还不支持主线下穿', () => {
     const net = underpassNet();
     const base = networkBase(net);
     const c = crossingAt(net);
-    for (const form of ['spui', 'parclo', 'cloverleaf'] as const) expect(crossingProblem(base, c, form)).toMatch(/还不支持主线下穿/);
-    expect(crossingProblem(base, c, 'diamond')).toBeNull();
+    expect(crossingProblem(base, c, 'cloverleaf')).toMatch(/还不支持主线下穿/);
+    for (const form of ['diamond', 'spui', 'parclo'] as const) expect(crossingProblem(base, c, form)).toBeNull();
+  });
+
+  it('单点菱形：主线在交点两侧单行路范围内是敞开段时不放', () => {
+    // 主线在交点处低 5.5 m（净空够），但只在交点前后 30 m 内平，到 ±120 m 处深度不到暗埋段的 4.7 m
+    const net = new RoadNetwork();
+    const a = addDualRoad(net, v(-2000, 0), v(-200, 0));
+    const b = addDualRoad(net, v(-200, 0), v(-30, 0), { z0: 0, z1: -5.5, from: a.endPair });
+    const c = addDualRoad(net, v(-30, 0), v(30, 0), { z0: -5.5, from: b.endPair });
+    const d = addDualRoad(net, v(30, 0), v(200, 0), { z0: -5.5, z1: 0, from: c.endPair });
+    addDualRoad(net, v(200, 0), v(2000, 0), { from: d.endPair });
+    addRoad(net, v(0, -800), v(0, 800), { cs: 'arterial-3board-6-barrier' });
+    const cr = crossingAt(net);
+    expect(cr.mainBelow).toBe(true);
+    expect(crossingProblem(networkBase(net), cr, 'spui')).toMatch(/暗埋段/);
   });
 
   it('被交路不在地面上（在高架上）：不放', () => {

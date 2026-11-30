@@ -20,7 +20,7 @@ import { GRADE_WARN, MIN_CLEARANCE } from './rules';
 import type { Movement, NodeId, RoadNode, RoadSegment, SegmentId, SignalPlan } from './types';
 import { segmentElevationAt } from './view';
 import { outgoingTangent } from '../snapping/roadWalk';
-import { GROUND_BAND } from '../geometry/tunnel';
+import { COVER_MIN_DEPTH, GROUND_BAND } from '../geometry/tunnel';
 
 // 立交模板（M5-P192）：在两条已有道路的立体交叉处一次放下整座立交。每种形式按局部坐标写出修路笔的各步（出口、入口、
 // 连接匝道、集散车道、单行路、路口控制），由 InterchangeBuilder 在"路网 + 前面各步"上规划，合成一个变更集。
@@ -283,7 +283,7 @@ export function crossingProblem(base: PlanBase, c: Crossing, form: InterchangeFo
   if (skew > MAX_SKEW_DEG) return `交角 ${(90 - skew).toFixed(0)}°，立交模板要求两条路交角在 ${90 - MAX_SKEW_DEG}° 以上`;
   if (!c.main.dual) return `${name}要求上层是双幅快速路或高速公路`;
   if (c.mainBelow) {
-    if (form !== 'diamond') return `${name}还不支持主线下穿；下穿时用菱形`;
+    if (form === 'cloverleaf') return `${name}还不支持主线下穿；下穿时用菱形、单点菱形或部分苜蓿叶`;
     if (Math.abs(c.cross.elevation - base.ground.heightAt(c.center.x, c.center.y)) > GROUND_BAND) return `${name}下穿时被交路要在地面上（匝道在地面落地接被交路）`;
   }
   if (form === 'cloverleaf') {
@@ -293,7 +293,10 @@ export function crossingProblem(base: PlanBase, c: Crossing, form: InterchangeFo
     if (c.cross.dual || cs.roadClass === 'expressway' || cs.roadClass === 'highway') return `${name}的下层要是快速路、高速公路以外的道路（端部路口与它平交）；两条快速路相交用紧凑苜蓿叶`;
     if (isOneWay(cs)) return `${name}的下层要是双向道路`;
   }
-  if (form === 'spui' && c.main.elevation - c.cross.elevation < SPUI_MIN_RISE - 0.01) {
+  if (form === 'spui' && c.mainBelow && !spuiCovered(base, c)) {
+    return `${name}下穿时主线在交点两侧 ${SPUI.pairEnd} m 内要是暗埋段（离地深度至少 ${COVER_MIN_DEPTH.toFixed(1)} m）：主线下方的单行路在隧道顶上`;
+  }
+  if (form === 'spui' && !c.mainBelow && c.main.elevation - c.cross.elevation < SPUI_MIN_RISE - 0.01) {
     return `${name}要求主线比被交路高 ${SPUI_MIN_RISE} m 以上（匝道在主线下方的单行路旁落地，太低时与单行路净空不足）`;
   }
   // 已有立交：交点附近已有匝道
@@ -304,6 +307,15 @@ export function crossingProblem(base: PlanBase, c: Crossing, form: InterchangeFo
     if (base.getCurve(sid)!.points.some((q) => Math.hypot(q.x - c.center.x, q.y - c.center.y) <= reach)) return `这里已有立交（交点 ${EXISTING_REACH} m 内有匝道）`;
   }
   return null;
+}
+
+/** 单点菱形下穿式：交点两侧单行路的两端处，主线都是暗埋段（单行路在顶板上，不压在敞开段的槽口上）。 */
+function spuiCovered(base: PlanBase, c: Crossing): boolean {
+  const f = frameOf(c, false);
+  return [-1, 1].every((sign) => {
+    const site = findRampSite(base, f.m(sign * SPUI.pairEnd, 0.75 * c.main.width), 2);
+    return site !== null && base.ground.heightAt(site.position.x, site.position.y) - site.elevation >= COVER_MIN_DEPTH;
+  });
 }
 
 /** 交点处与主线的偏角（度）：方向 d 与主线法向的夹角，0 表示正交。 */
@@ -534,8 +546,12 @@ function spuiSteps(c: Crossing): TemplateStep[] {
     const f = frameOf(c, flip);
     const vz = f.z(p.viaZ);
     // 右侧一幅（沿 u 行驶）在交点下游入口；左侧一幅（逆 u）在交点上游（正 x 一侧）出口
-    steps.push({ label: '出口', run: (b) => b.exit('出口', f.m(p.rampX, 0.75 * wm), f.m(p.pairEnd, y), { ...o, via: [via(f.m(p.viaX, p.viaLat), vz)] }) });
-    steps.push({ label: '入口', run: (b) => b.entry('入口', f.m(p.pairEnd, -y), f.m(p.rampX, -0.75 * wm), { ...o, via: [via(f.m(p.viaX, -p.viaLat), vz)] }) });
+    // 下穿式：出入口按主线离地深度找（placeAlongMain），中间点随出入口外移同样的量，高程取地面
+    const dx = p.rampX - p.viaX;
+    const exit = (b: InterchangeBuilder, px: number) => b.exit('出口', f.m(px, 0.75 * wm), f.m(p.pairEnd, y), { ...o, via: [via(f.m(px - dx, p.viaLat), c.mainBelow ? c.cross.elevation : vz)] });
+    const entry = (b: InterchangeBuilder, px: number) => b.entry('入口', f.m(p.pairEnd, -y), f.m(px, -0.75 * wm), { ...o, via: [via(f.m(px - dx, -p.viaLat), c.mainBelow ? c.cross.elevation : vz)] });
+    steps.push({ label: '出口', run: (b) => (c.mainBelow ? placeAlongMain(b, f, p.rampX, 1, 0.75 * wm, (px) => exit(b, px)) : exit(b, p.rampX)) });
+    steps.push({ label: '入口', run: (b) => (c.mainBelow ? placeAlongMain(b, f, p.rampX, 1, -0.75 * wm, (px) => entry(b, px)) : entry(b, p.rampX)) });
   }
   steps.push({
     label: '信号',
@@ -622,11 +638,33 @@ function parcloSteps(c: Crossing, tier: InterchangeTier, fast: boolean): Templat
         [loopEnd, exitEnd] = b.onewayPair('单行路', addScaled(term, f.dir(1), -p.pairLength), end, PAIR_SECTION, p.pairGap, c.cross.elevation) as [Vec2, Vec2];
       },
     });
-    steps.push({
-      label: '出口',
-      run: (b) => b.exit('出口', f.m(-p.exitX, -0.75 * wm), exitEnd, { speed: p.exitSpeed, limit: tier === 'compact', via: [via(f.m(-p.viaX, -(wm + p.viaOut)), f.z(p.viaZ))] }),
-    });
-    steps.push({ label: '环形匝道', run: (b) => b.entry('环形匝道', loopEnd, f.m(-p.loopX, -0.75 * wm), { radius: loopRadius(c, tier), limit: tier === 'compact' }) });
+    if (c.mainBelow) {
+      // 下穿式：环形匝道入口、斜匝道出口都要在主线的敞开段里，位置按离地深度找；出口在入口上游，间距同上跨式
+      let loopPx = p.loopX;
+      const lat = -0.75 * wm;
+      const loopOpts = { radius: loopRadius(c, tier), limit: tier === 'compact' };
+      steps.push({
+        label: '环形匝道',
+        run: (b) =>
+          placeAlongMain(b, f, p.loopX, -1, lat, (px) => {
+            b.entry('环形匝道', loopEnd, f.m(-px, lat), loopOpts);
+            loopPx = px;
+          }),
+      });
+      steps.push({
+        label: '出口',
+        run: (b) =>
+          placeAlongMain(b, f, loopPx + p.exitX - p.loopX, -1, lat, (px) =>
+            b.exit('出口', f.m(-px, lat), exitEnd, { speed: p.exitSpeed, limit: tier === 'compact', via: [via(f.m(-(px - (p.exitX - p.viaX)), -(wm + p.viaOut)), c.cross.elevation)] }),
+          ),
+      });
+    } else {
+      steps.push({
+        label: '出口',
+        run: (b) => b.exit('出口', f.m(-p.exitX, -0.75 * wm), exitEnd, { speed: p.exitSpeed, limit: tier === 'compact', via: [via(f.m(-p.viaX, -(wm + p.viaOut)), f.z(p.viaZ))] }),
+      });
+      steps.push({ label: '环形匝道', run: (b) => b.entry('环形匝道', loopEnd, f.m(-p.loopX, -0.75 * wm), { radius: loopRadius(c, tier), limit: tier === 'compact' }) });
+    }
     steps.push({ label: '信号', run: (b) => b.control('信号', b.nodeAt('信号', term), { kind: 'signal' }) });
   }
   return steps;
