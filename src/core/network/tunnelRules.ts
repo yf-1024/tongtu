@@ -1,12 +1,10 @@
 import { heightAboveGround, nodeHeightAboveGround } from '../ground';
-import { nodeType } from '../geometry/nodeType';
-import { COVER_MIN_DEPTH, GROUND_BAND, inTunnel } from '../geometry/tunnel';
+import { COVER_MIN_DEPTH, inTunnel } from '../geometry/tunnel';
 import { TUNNEL_GRADE_MIN_LENGTH } from './alignment';
-import { speedOf } from './segmentSpeed';
 import type { NodeId, SegmentId } from './types';
 import type { NetworkView, ReadonlyRoadSegment } from './view';
 
-// 隧道的修路规则（决策记录"下穿隧道"）：隧道里不修平面路口、纵坡按 CJJ 221、接地点离路口的距离、同孔的人行道和非机动车道长度。
+// 隧道的修路规则（决策记录"下穿隧道"）：隧道里不修平面路口、纵坡按 CJJ 221、同孔的人行道和非机动车道长度；洞口附近的提示在 portalRules.ts。
 // 规划时用路网数据（节点高程按路段线性插值，不含竖曲线）：这里的长度只用来和 100 m、500 m、1000 m、3 s 行程比较，竖曲线的差别可以忽略。
 
 /** 隧道里修平面路口时的提示。 */
@@ -15,8 +13,6 @@ export const TUNNEL_JUNCTION_MESSAGE = '隧道里不能修平面路口（只能�
 export const TUNNEL_SHARED_MAX = 1000;
 /** 超过此值（米）时警告（CJJ 221-2015 第 4.3.3 条"宜不超过"）。 */
 export const TUNNEL_SHARED_WARN = 500;
-/** 接地点到相邻路口的最短距离：设计速度下的行程时间（秒，GB 55011 第 7.1.4 条，游戏取值）。 */
-export const PORTAL_JUNCTION_SECONDS = 3;
 
 /** 节点在隧道里（离地低于 −GROUND_BAND）。 */
 export function nodeInTunnel(view: NetworkView, nid: NodeId): boolean {
@@ -32,7 +28,7 @@ export function segmentInTunnel(view: NetworkView, seg: ReadonlyRoadSegment): bo
 }
 
 /** 路段离地高度沿曲线采样点的剖面（高程按两端节点线性插值）。 */
-function heights(view: NetworkView, seg: ReadonlyRoadSegment): { s: number[]; h: number[] } {
+export function heights(view: NetworkView, seg: ReadonlyRoadSegment): { s: number[]; h: number[] } {
   const c = view.getCurve(seg.id)!;
   const z0 = view.getNode(seg.start)!.elevation;
   const z1 = view.getNode(seg.end)!.elevation;
@@ -90,52 +86,25 @@ function sharesTube(view: NetworkView, seg: ReadonlyRoadSegment): boolean {
   return view.getCrossSection(seg.crossSectionId)!.elements.some((e) => e.kind === 'sidewalk' || (e.kind === 'lane' && e.use === 'bike'));
 }
 
-/**
- * 接地点到相邻路口的距离不足 3 s 设计速度行程时的提示：从隧道一端的路段（一端在隧道里、一端在地面上）的接地点出发，
- * 沿地面上两条臂的节点往外走，遇到平面路口为止；走出 3 s 行程、遇到分合流节点时没有问题。
- */
-function portalJunctionWarning(view: NetworkView, seg: ReadonlyRoadSegment, groundEnd: NodeId): string | null {
-  const limit = ((speedOf(view, seg) / 3.6) * PORTAL_JUNCTION_SECONDS);
-  const prof = heights(view, seg);
-  // 接地点到地面一端节点的距离：路段在接地点外侧（离地 ≥ −GROUND_BAND）的长度
-  let dist = view.getCurve(seg.id)!.length - lengthBelow(prof, -GROUND_BAND);
-  let cur = seg.id;
-  let node = groundEnd;
-  for (;;) {
-    if (dist >= limit) return null;
-    const n = view.getNode(node)!;
-    // 三条臂以上：平面路口才警告；分合流（匝道出入口）不是路口，往哪条臂走也说不清，不再往外查
-    if (n.segments.length >= 3) {
-      if (nodeType(view, node)?.kind === 'junction') break;
-      return null;
-    }
-    if (n.segments.length < 2) return null;
-    const next = n.segments[0] === cur ? n.segments[1]! : n.segments[0]!;
-    const s = view.getSegment(next)!;
-    cur = next;
-    node = s.start === node ? s.end : s.start;
-    if (nodeInTunnel(view, node)) return null;
-    dist += view.getCurve(next)!.length;
-  }
-  return `隧道接地点离路口只有 ${Math.round(dist)} m，不足 ${PORTAL_JUNCTION_SECONDS} s 行程 ${Math.round(limit)} m（GB 55011 第 7.1.4 条）`;
-}
-
 /** 新修路段所在隧道的检查结果。 */
 export interface TunnelChecks {
   readonly errors: string[];
   readonly warnings: string[];
   /** 纵坡按 CJJ 221 对照的路段（所在隧道的暗埋段不短于 TUNNEL_GRADE_MIN_LENGTH）。 */
   readonly tunnelGrade: Set<SegmentId>;
+  /** 新修路段所在的每条隧道，以及新路段接在分合流节点上时主线所在的隧道（tunnelRun）。 */
+  readonly runs: SegmentId[][];
 }
 
-/** 新修路段所在的每条隧道：纵坡用哪本规范、同孔人行道和非机动车道的长度、接地点离路口的距离。 */
+/** 新修路段所在的每条隧道：纵坡用哪本规范、同孔人行道和非机动车道的长度。 */
 export function checkTunnels(view: NetworkView, newSegmentIds: readonly SegmentId[]): TunnelChecks {
-  const result: TunnelChecks = { errors: [], warnings: [], tunnelGrade: new Set() };
+  const result: TunnelChecks = { errors: [], warnings: [], tunnelGrade: new Set(), runs: [] };
   const seen = new Set<SegmentId>();
   for (const sid of newSegmentIds) {
     if (seen.has(sid) || !segmentInTunnel(view, view.getSegment(sid)!)) continue;
     const run = tunnelRun(view, sid);
     for (const id of run) seen.add(id);
+    result.runs.push(run);
     const segs = run.map((id) => view.getSegment(id)!);
     const covered = segs.reduce((sum, s) => sum + coveredLength(view, s), 0);
     if (covered >= TUNNEL_GRADE_MIN_LENGTH) for (const id of run) result.tunnelGrade.add(id);
@@ -146,11 +115,18 @@ export function checkTunnels(view: NetworkView, newSegmentIds: readonly SegmentI
         result.warnings.push(`隧道暗埋段 ${Math.round(covered)} m，带人行道或非机动车道的隧道宜不超过 ${TUNNEL_SHARED_WARN} m（CJJ 221 第 4.3.3 条）`);
       }
     }
-    for (const s of segs) {
-      for (const [a, b] of [[s.start, s.end], [s.end, s.start]] as const) {
-        if (!nodeInTunnel(view, a) || Math.abs(nodeHeightAboveGround(view, view.getNode(b)!)) > GROUND_BAND) continue;
-        const w = portalJunctionWarning(view, s, b);
-        if (w && !result.warnings.includes(w)) result.warnings.push(w);
+  }
+  // 新路段接在分合流节点上（匝道）：主线所在的隧道也要查洞口（汇流鼻端离洞口的距离）
+  for (const sid of newSegmentIds) {
+    const seg = view.getSegment(sid)!;
+    for (const nid of [seg.start, seg.end]) {
+      const node = view.getNode(nid)!;
+      if (node.segments.length < 3) continue;
+      for (const other of node.segments) {
+        if (seen.has(other) || !segmentInTunnel(view, view.getSegment(other)!)) continue;
+        const run = tunnelRun(view, other);
+        for (const id of run) seen.add(id);
+        result.runs.push(run);
       }
     }
   }

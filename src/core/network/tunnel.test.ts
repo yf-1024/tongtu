@@ -151,7 +151,7 @@ describe('修路规则', () => {
     addRoad(net, v(0, -200), v(0, 0));
     // 从路口往北下坡：接地点就在路口边上
     const r = planRoad(net, v(0, 0), v(0, 200), { z0: 0, z1: -7 });
-    expect(r.ok && r.warnings.join()).toMatch(/接地点离路口只有/);
+    expect(r.ok && r.warnings.join()).toMatch(/接地点离信号路口只有 14 m，不足 1 倍停车视距 40 m/);
   });
 
   it('带人行道的隧道：暗埋段超过 500 m 警告，超过 1000 m 拒绝；快速路横断面不受限', () => {

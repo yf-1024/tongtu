@@ -31,6 +31,7 @@ import { OUTSIDE_MAP_MESSAGE, type PlanBase, checkPlannedChange, extendBase, sur
 import { speedStepGroup } from './rampChain';
 import { dualSplitNode, isShiftedTransition } from './rampRules';
 import { rampRemovalFix } from './rampRemoval';
+import { TUNNEL_JUNCTION_MESSAGE, nodeInTunnel } from './tunnelRules';
 import { type MergeGroup, mergeForJunction, mergeForTaper, mergeSeams, mergeSeamsDetailed } from './seamCleanup';
 import { nodeType } from '../geometry/nodeType';
 import { SeamFixes } from './seamFixes';
@@ -1020,6 +1021,11 @@ function finishPlan(base: PlanBase, planned: Planned, errors: string[], warnings
     if (kind !== 'transition' && kind !== 'junction') continue;
     // 只管这次修改新产生的问题：原来就放不下的节点不挡无关的修路
     if (!touched.has(nid) && (kind === 'transition' ? base.layout(nid)?.problem : base.layout(nid)?.cuts.some((c) => c.capped))) continue;
+    // 隧道里不能修平面路口：先于接缝合并报，否则会先报"接缝合不成一段"
+    if (touched.has(nid) && kind === 'junction' && nodeInTunnel(view, nid)) {
+      errors.push(TUNNEL_JUNCTION_MESSAGE);
+      return { ...planned, groups };
+    }
     const firstId = extendBase(base, cs).peekNextSegmentId();
     const r = kind === 'transition' ? mergeForTaper(view, nid, firstId) : mergeForJunction(view, nid, firstId);
     if ('error' in r) {
