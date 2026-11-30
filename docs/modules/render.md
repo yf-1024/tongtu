@@ -38,10 +38,10 @@
 
 ## 语义
 
-- **坐标**：core 的 (x 东, y 北, z 上) 换到 Three.js 是 `(x, z, -y)`，是不含镜像的真旋转。其他文件通过 `coords.ts` 的函数转换（`toThree`、`toThreeXY`、`fromThree`、`headingToThreeYaw`、`layFlat` 等），不自己写符号。逐车热路径用 `toThreeComponents`，避免每辆车建对象。
+- **坐标**：core 的 (x 东, y 北, z 上) 换到 Three.js 是 `(x, z, -y)`，是不含镜像的真旋转。其他文件通过 `coords.ts` 的函数转换（`toThree`、`toThreeXY`、`fromThree`、`headingToThreeYaw`、`layFlat` 等），不自己写符号。逐车热路径用 `toThreeComponents`。
 - **高度**：地面高度来自 `Ground`（`src/core/ground.ts`）；地面道路的路面在地面高度上，草地网格比它低一个固定偏移，两者不共面（`Ground.ts`）。桥面、桥墩按离地高度判断，阈值在 `roads/palette.ts`。
 - **场景分层**：`SceneLayers` 的 `ground`、`segments`、`intersections`、`markings`、`vehicles`、`overlay` 六个组。渲染器自己只管 `ground`；其余组里对象的增删与 geometry 释放由放入者负责。`overlay` 就是工具的 `ToolContext.overlay`。
-- **道路网格**（理由见[道路网格按空间分块合并](../../.agents/notes/implemented/architecture/2026-10-28-道路网格按空间分块合并.md)）：
+- **道路网格**：
   - 每个路段、路口生成一个 `RoadPiece`（路面、高架结构、标线三份 `MeshData`），按对象缓存；按 `CHUNK_SIZE`（256 m）分块，块内三层各合并成一个网格。
   - 几何变更只标脏；`flush()` 重建脏对象的片段，并重新拼接受影响的块。路段的网格取决于两端节点的类型和相邻路口几何，所以邻接对象一并标脏。
   - 每个顶点带 `objectId`：路段为路段 id，路口为 `-(节点 id + 1)`，`decodeObjectId` 反解；`pick` 用射线命中的三角形反查对象。

@@ -1,6 +1,6 @@
 # core/network：主辅路自动合幅
 
-[network](network.md) 的子页。一组平行路（主路加辅路）与别的路平面相交时，`planAddRoad`、`planParallelRoads` 在交点两侧把这组路合成一条组合路段（[组合横断面](cross-sections.md#组合横断面)），交点是普通路口；拆掉相交的路后拆回。合幅点的数据和合法性见 [ramp-data](ramp-data.md#合法性规则)，理由见[合并路口](../../.agents/notes/implemented/feature/2026-11-18-合并路口.md)。代码在 `src/core/network/autoCombine.ts`、`src/core/network/parallelCombine.ts`。
+[network](network.md) 的子页。一组平行路（主路加辅路）与别的路平面相交时，`planAddRoad`、`planParallelRoads` 在交点两侧把这组路合成一条组合路段（[组合横断面](cross-sections.md#组合横断面)），交点是普通路口；拆掉相交的路后拆回。合幅点的数据和合法性见 [ramp-data](ramp-data.md#合法性规则)。代码在 `src/core/network/autoCombine.ts`、`src/core/network/parallelCombine.ts`。
 
 ## 平行路组
 

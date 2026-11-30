@@ -40,7 +40,7 @@
   - 每条边带能走它的车型掩码（`edgeVehicleTypes`，位 i 为车型 i）：车道边去掉所在路段限行的车型（`bannedVehicleTypes`）；连接边与出口车道边的掩码取交，所以驶入限行路段的连接边也不让被禁的车型走；掉头连接还按 `uturnRadius` 只放最小掉头半径不大于它的车型（`uturnTypeMask`）。寻路图的后继掩码由它合成（[寻路](routing.md)）。
   - 生效的控制方式（信号灯或无信号、让行标志、配时方案）只由几何层的 `JunctionGeometry.control` 给出。
   - 生效控制方式是信号灯的路口（含没有 `control`、按道路等级自动装的，`signalAuto`）各占一个信号路口编号，按节点 id 升序。每个信号路口有相位表、流向表（驶入、驶出路段和转向）、相位差、是否感应控制、右转受灯控的进口道；全图的表按信号路口编号排列，用 `signalPhaseStart`、`signalMovementStart` 分段（`packSignals.ts`）；方案里已不存在的流向不进相位表。
-  - 车道图只存方案；亮灯相位和感应延长由引擎推进（`docs/modules/sim-engine.md`，灯色判定在 `src/core/geometry/signalState.ts`）。数据模型和默认配时见[路口控制的数据与默认配时](../../.agents/notes/implemented/architecture/2026-10-29-路口控制的数据与默认配时.md)，模拟侧的用法见[信号灯和让行标志的模拟](../../.agents/notes/implemented/architecture/2026-10-30-信号灯和让行标志的模拟.md)。
+  - 车道图只存方案；亮灯相位和感应延长由引擎推进（`docs/modules/sim-engine.md`，灯色判定在 `src/core/geometry/signalState.ts`）。
 - **增量编译**：中间结果按路段（`segmentPart.ts`）和按节点（`nodePart.ts`）缓存，几何变更事件里涉及的才重算，打包（`pack.ts`、`packSignals.ts`）仍是整图一次，数组每次新分配。失效只扩展一层：路段变了，它新旧两端的节点重算；节点变了，关联路段重算（实线区取决于终点路口的臂数）。编译抛错后下一次全部重算。
 
 ## 限制

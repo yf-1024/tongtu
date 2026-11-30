@@ -1,6 +1,6 @@
 # core/network：附加车道、端点偏移与匝道
 
-[network](network.md) 的子页：附加车道和端点偏移的数据、合法性规则，平行修路、匝道、切分时的处理。形状和标线见 [geometry](geometry.md)，驾驶行为见 [sim/engine](sim-engine.md)。取舍见[双幅快速路与匝道](../../.agents/notes/implemented/architecture/2026-10-30-双幅快速路与匝道.md)、[变宽相接](../../.agents/notes/implemented/architecture/2026-10-30-变宽相接.md)、[双车道变速车道](../../.agents/notes/implemented/feature/2026-11-04-双车道变速车道.md)。
+[network](network.md) 的子页：附加车道和端点偏移的数据、合法性规则，平行修路、匝道、切分时的处理。形状和标线见 [geometry](geometry.md)，驾驶行为见 [sim/engine](sim-engine.md)。
 
 ## 数据
 

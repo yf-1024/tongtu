@@ -1,6 +1,6 @@
 # 斑马线车人轮流放行
 
-属于[行人过街](pedestrians.md)。只在步行倍数大于 0 时对斑马线生效（步行倍数为 0 和信号路口不变）。静止且被行人挡住的车静止累计满 `VEHICLE_WAIT_LIMIT`（30 s）后可以让新到的人暂停起步。取舍和实测见[斑马线车人轮流放行](../../.agents/notes/implemented/feature/2026-11-24-斑马线车人轮流放行.md)。
+属于[行人过街](pedestrians.md)。只在步行倍数大于 0 时对斑马线生效（步行倍数为 0 和信号路口不变）。静止且被行人挡住的车静止累计满 `VEHICLE_WAIT_LIMIT`（30 s）后可以让新到的人暂停起步。
 
 - 报告：静止（慢于 `waitSpeed`）的车因行人停在停止线前（`JunctionControl`）或路口里的横道前（`crosswalkStopGap`）时调 `Pedestrians.noteVehicleWait`；按车辆编号记起算时刻，报告断开超过 1.5 s 的车不算。
 - 开始：任一辆车等满 30 s，这辆车还要经过的所有斑马线（进口、出口横道）一起进入放车阶段（`CrosswalkPeople.giveWay`）：在等的和新到的人不起步（`startOpen` 为假，车辆让行也不再算他们），已在横道上的人走完。

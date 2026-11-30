@@ -14,7 +14,7 @@
 6. 夹角：与新路段有关的臂之间小于 `MIN_ANGLE`（15°）拒绝（分合流节点、分幅点除外）；成为路口时新旧臂的交角小于 `JUNCTION_ANGLE_WARN`（70°）警告。
 7. 受影响的节点路口放得下、形状合法；节点类型变了时，相关路段另一端的路口和变宽点也查，只报这次修改新产生的问题。
 8. 路面与不共享节点的路面、路口同层重叠（红线贴合按 `GUARDRAIL_TOUCH_TOLERANCE` 豁免：护栏贴护栏，或方向夹角不超过 `PARALLEL_TOUCH_ANGLE` 的平行贴合），立体交叉的高差不小于 `MIN_CLEARANCE`（5 m）。
-9. 附近高架的桥墩因这次修改挪不开、门式墩也跨不过去时只警告"桥墩无处落地"，不拒绝；这一步的路口几何（`planPierWorld`）不算标线。立墩规则见[桥墩立墩规则](../../.agents/notes/implemented/architecture/2026-10-30-桥墩立墩规则.md)。
+9. 附近高架的桥墩因这次修改挪不开、门式墩也跨不过去时只警告"桥墩无处落地"，不拒绝；这一步的路口几何（`planPierWorld`）不算标线。
 
 ## 双层道路
 
@@ -28,23 +28,23 @@
 
 ## 接缝和断头附近
 
-接缝是只连两段路的节点。无损合成的条件（`seamMerge.ts` 的 `mergeRoad`：横断面和按段设置相同、切线夹角不超过 0.5°、曲线和高程偏差不超过 0.1 m、反向相接只合左右对称的横断面）见[接缝合并与断头修剪](../../.agents/notes/implemented/architecture/2026-10-29-接缝合并与断头修剪.md)。
+接缝是只连两段路的节点。无损合成的条件（`seamMerge.ts` 的 `mergeRoad`：横断面和按段设置相同、切线夹角不超过 0.5°、曲线和高程偏差不超过 0.1 m、反向相接只合左右对称的横断面）。
 
 - **修路穿过接缝、断头附近**（`seamFixes.ts` 的 `SeamFixes`）：交点或吸附在路段上的端点离路段端点 3～8 m（`NODE_REUSE_DISTANCE`～`MIN_SEGMENT_LENGTH`）时：端点是能合成的接缝就先合成一段，再在交点处分割；端点是断头就去掉断头外那一截，交点成为路口；端点是路口或接缝合不成时拒绝，提示分别是"离已有路口太近（x m，至少 8 m）"和"离两段路的接缝太近（x m，至少 8 m）"。
 - **拆路后不留接缝**（`seamCleanup.ts` 的 `mergeSeams`）：删掉一条臂后只剩两段路、能无损合成时，在同一个变更集里合成一段；合成后另一端路口出现新的形状问题时保留接缝。
 - **空地端点压在中心线上**（`operations.ts` 的 `touchedSegment`）：距中心线不超过 1e-6 m 且同层时接在路上。
-- **续画自动合成**（`operations.ts` 的 `joinAtEnds`）：新路的起点或终点原来是断头、修完正好连着两段路、能无损合成且都没有附加车道时，在同一个变更集里合成一段，撤销一次撤回。`mergeSeams: false` 时不合成。合成后通不过校验时用不合成的。
-- **路口退让被紧挨的接缝截断**（`operations.ts` 的 `finishPlan`、`seamCleanup.ts` 的 `mergeForJunction`）：先沿这条路合掉接缝，退让仍落在紧邻的一段；合不成时报"路口需要退让 X m，这条路离路口 D m 处的接缝两侧合不成一段"。见[非机动车横道虚线对齐边线、路口退让沿路合接缝](../../.agents/notes/implemented/feature/2026-11-04-非机动车横道虚线对齐边线和路口沿路合接缝.md)。
+- **续画自动合成**（`operations.ts` 的 `joinAtEnds`）：新路的起点或终点是断头、修完正好连着两段路、能无损合成且都没有附加车道时，在同一个变更集里合成一段，撤销一次撤回。`mergeSeams: false` 时不合成。合成后通不过校验时用不合成的。
+- **路口退让被紧挨的接缝截断**（`operations.ts` 的 `finishPlan`、`seamCleanup.ts` 的 `mergeForJunction`）：先沿这条路合掉接缝，退让仍落在紧邻的一段；合不成时报"路口需要退让 X m，这条路离路口 D m 处的接缝两侧合不成一段"。
 
 沿路往远处走只有一套：`src/core/geometry/approachChain.ts` 的 `nextAcrossNode`，渐变段、路口合接缝都经 `seamCleanup.ts` 的 `mergeAlongRoad`。
 
 ## 变宽相接
 
 - **对齐方式**（`AddRoadRequest.startAlign` / `endAlign`）：只用在吸附到断头节点的一端，`'center'`、`'left'`、`'right'`，左右按新路的画线方向。新路较窄时新路段这一端带偏移，节点不动；新路较宽时节点挪到新路的中心线端点，已有路段在这一端加偏移，曲线不变。`alignedEndPoint` 给出新路这一端中心线端点的位置。
-- **渐变段的可用长度**：渐变段画在较宽的一条路段里，可用长度的规则见[续画合成一段与按整条路量长度](../../.agents/notes/implemented/architecture/2026-10-31-续画合成一段与按整条路量长度.md)。放不下时 `seamCleanup.ts` 的 `mergeForTaper` 沿较宽的路一段一段往远处合掉接缝，直到放得下；遇到合不成的接缝、路口、变宽点、分合流点或路的尽头仍放不下时拒绝，提示写明需要多长、量到了什么、只够多少。
-- **车道数的步长**（`planBase.ts` 的 `laneStepProblem`）：两条单幅快速路接成的变宽点车道数相差大于 1 时拒绝（JTG D20 第 11.4.1 条，参照公路规范），只查规划、不进 `validateNetwork`。见[主线车道数增减](../../.agents/notes/implemented/feature/2026-11-09-主线车道数增减.md)。
-- **报错里的办法**（`taperAdvice.ts`）：原因之后接"办法：……"，给出把路口挪远或把较宽的路画长的米数、更短的对齐方式（`shorterAligns`），或改用宽度更接近的道路。规则见[变宽相接](../../.agents/notes/implemented/architecture/2026-10-30-变宽相接.md)"放不下时报错里的办法"。
-- **高速接快速路的逐级限速**（`seamSpeedSteps.ts`）：见[高速与快速路直接相接](../../.agents/notes/implemented/feature/2026-11-19-高速与快速路直接相接.md)。
+- **渐变段的可用长度**：渐变段画在较宽的一条路段里，可用长度按整条路量。放不下时 `seamCleanup.ts` 的 `mergeForTaper` 沿较宽的路一段一段往远处合掉接缝，直到放得下；遇到合不成的接缝、路口、变宽点、分合流点或路的尽头仍放不下时拒绝，提示写明需要多长、量到了什么、只够多少。
+- **车道数的步长**（`planBase.ts` 的 `laneStepProblem`）：两条单幅快速路接成的变宽点车道数相差大于 1 时拒绝（JTG D20 第 11.4.1 条，参照公路规范），只查规划、不进 `validateNetwork`。
+- **报错里的办法**（`taperAdvice.ts`）：原因之后接"办法：……"，给出把路口挪远或把较宽的路画长的米数、更短的对齐方式（`shorterAligns`），或改用宽度更接近的道路。
+- **高速接快速路的逐级限速**（`seamSpeedSteps.ts`）。
 
 ## 规划的缓存
 
@@ -56,7 +56,7 @@
 
 ## 切分和合并的记录
 
-修路切分已有路段、合成接缝、修剪断头都会让路段换 id。变更集的 `splits`（`SegmentSplit`，字段见其注释）和 `merges` 说明哪几条新路段接替了被删的路段，模拟据此保留车辆和路线；撤销时同一条记录反过来用。同一个变更集里先切分、后合并，中间的小段用 `tempSegments` 里的临时 id。多步合成时改写见 `combineRecords`。格式见[变更集与撤销](../../.agents/notes/implemented/architecture/2026-10-28-变更集与撤销.md)，拆法见[接缝合并与断头修剪](../../.agents/notes/implemented/architecture/2026-10-29-接缝合并与断头修剪.md)。
+修路切分已有路段、合成接缝、修剪断头都会让路段换 id。变更集的 `splits`（`SegmentSplit`，字段见其注释）和 `merges` 说明哪几条新路段接替了被删的路段，模拟据此保留车辆和路线；撤销时同一条记录反过来用。同一个变更集里先切分、后合并，中间的小段用 `tempSegments` 里的临时 id。多步合成时改写见 `combineRecords`。
 
 ## 路链重画和拖节点
 

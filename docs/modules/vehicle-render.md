@@ -1,11 +1,11 @@
 # render：车辆和选中车辆的路线
 
-目录 `src/render/vehicles/`。[render 主页](render.md)的子页：车辆怎么画、怎么在两份快照之间插值、选中的车和它的路线怎么画。车型的尺寸和比例见[基础车型](../../.agents/notes/implemented/feature/2026-11-03-基础车型.md)，贴地阴影见[车辆贴地阴影](../../.agents/notes/implemented/feature/2026-10-31-车辆贴地阴影.md)。
+目录 `src/render/vehicles/`。[render 主页](render.md)的子页：车辆怎么画、怎么在两份快照之间插值、选中的车和它的路线怎么画。
 
 ## 车身和颜色
 
 - 每种车型一个 `InstancedMesh`，放在 `SceneLayers.vehicles`，容量不够时按两倍重建；关掉视锥剔除。实例矩阵直接写缓冲区，每帧不分配与车辆数成正比的对象。
-- 模型（`vehicleModel.ts` 的 `createVehicleGeometry`，见[车辆、行人、自行车模型可辨](../../.agents/notes/implemented/feature/2026-11-24-车辆行人自行车模型可辨.md)）按车型表 `src/core/vehicleTypes.ts` 的长、宽、高建，用 `src/render/modelParts.ts` 的 `ModelBuilder` 拼六面体（可前后倾斜，不画底面）。原点在车底中心，车头朝本地 +x。车头一条浅黄前灯带、车尾一条红色尾灯带。小客车是低矮车身加偏后、前后倾斜的车厢（深色车窗、车身色车顶）；小货车、大货车是车身色驾驶室加浅色货箱，大货车三轴；大客车是车身加一排分开的侧窗、浅色车顶；自行车是车轮、车架和前倾的骑车人（浅色头盔）。
+- 模型（`vehicleModel.ts` 的 `createVehicleGeometry`）按车型表 `src/core/vehicleTypes.ts` 的长、宽、高建，用 `src/render/modelParts.ts` 的 `ModelBuilder` 拼六面体（可前后倾斜，不画底面）。原点在车底中心，车头朝本地 +x。车头一条浅黄前灯带、车尾一条红色尾灯带。小客车是低矮车身加偏后、前后倾斜的车厢（深色车窗、车身色车顶）；小货车、大货车是车身色驾驶室加浅色货箱，大货车三轴；大客车是车身加一排分开的侧窗、浅色车顶；自行车是车轮、车架和前倾的骑车人（浅色头盔）。
 - 材质（`src/render/instancePaint.ts` 的 `createPaintMaterial`）：顶点属性 `paint`（0～1）决定顶点吃多少实例颜色，颜色 = 顶点色 × mix(1, 实例颜色, paint)。车窗、车灯、轮胎、货箱是固定色，车身（自行车是骑车人上衣）乘实例颜色。自行车和行人的材质另带最小显示尺寸：投影高度低于 11 像素（行人 9 像素）时在顶点着色器里以车底、脚底为中心放大，最多 3 倍；拾取仍按真实尺寸。
 - 车身颜色按车辆编号散列（`paintOffset`、`writePaint`），同一辆车颜色不变；每种车型一组颜色和比例（`PAINT_WEIGHTS`），小客车是白、黑、银、灰、蓝、红、深绿、香槟，约 30 : 20 : 15 : 10 : 10 : 8 : 4 : 3；骑车人上衣不用红色和黑色。
 - 位置和绕竖直轴的转角经 `src/render/coords.ts` 转换；车身不随坡度俯仰。快照里的位置已含变道的横向偏移，朝向已含横向偏移带来的转角。

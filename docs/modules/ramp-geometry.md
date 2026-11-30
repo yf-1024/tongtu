@@ -18,8 +18,6 @@
 - **主线车道数增减**（`auxBasicLink`）：内侧附加车道一端接匝道、另一端在变宽点接基本车道时，与主线之间的标线按 GB 51038-2015 第 12.11.4 条改画：入口的附加车道延伸成新增车道，粗实线之后画同向车行道分界线；收掉的车道延续成减速车道，只在出口前 `laneDropMarkingLength`（单车道减速车道全长，限在 100～300 m）画粗虚线，之外是同向车行道分界线（`AuxLayoutOnSegment.plain`）。变道窗口不变。
 - **角色**（`auxLaneRoles`）：加速、减速、辅助按整条车道两头接什么推导，经满宽的延续节点贯通的几段共用一个角色；一端接匝道、一端在变宽点接基本车道的按辅助车道；双车道时外侧一条的规则见 [geometry 主页](geometry.md#语义)的"附加车道"。
 
-理由见[双幅快速路与匝道](../../.agents/notes/implemented/architecture/2026-10-30-双幅快速路与匝道.md)"路段几何"一节、[双车道变速车道](../../.agents/notes/implemented/feature/2026-11-04-双车道变速车道.md)。
-
 ## 出入口导向箭头
 
 实现在 `src/core/geometry/rampArrows.ts`（`buildRampArrows`），由 `segment.ts` 接进 `SegmentGeometry.laneArrows`（形状模板和尺寸规则复用 `laneArrows.ts`）。只画在带附加车道的路段里：
@@ -44,11 +42,9 @@
 - **三角区标线**（`goreMarkings`）：边缘线 `GORE_OUTLINE_WIDTH`（0.2 m）沿主线车行道右缘、匝道车行道左缘并在末端封口；V 形线宽 `GORE_CHEVRON_WIDTH`（0.45 m），与边缘线夹 45°，尖端迎向来车，相邻两条之间垂直净距 `GORE_CHEVRON_SPACING`（1 m）。
 - **几何不变量**（`invariants.ts`）：三角区多边形逆时针、简单、面积大于 0，与同层路面条带不重叠；红线贴合（重叠不超过 `GUARDRAIL_TOUCH_TOLERANCE`，且护栏贴护栏或夹角不超过 `PARALLEL_TOUCH_ANGLE`）不算重叠。
 
-理由见[双幅快速路与匝道](../../.agents/notes/implemented/architecture/2026-10-30-双幅快速路与匝道.md)"节点几何"一节。
-
 ### 路肩加宽
 
-`computeGore` 给相连路段算出 `SegmentEndCap.shoulders`（侧、加宽量、离节点保持长 `hold`、收回长 `taper`），`segment.ts` 加宽这一侧的路肩元素（`shoulderElements`），护栏跟着外移；没有另外的多边形。规范依据和取舍见[出入口路肩宽度过渡](../../.agents/notes/implemented/feature/2026-11-19-出入口路肩宽度过渡.md)。
+`computeGore` 给相连路段算出 `SegmentEndCap.shoulders`（侧、加宽量、离节点保持长 `hold`、收回长 `taper`），`segment.ts` 加宽这一侧的路肩元素（`shoulderElements`），护栏跟着外移；没有另外的多边形。
 
 - **外侧路肩**（三角区对面，匝道分岔节点两侧）：外缘错开时较窄一条加宽到外缘重合；匝道保持到自己的三角区裁剪长度，主线臂保持 0。
 - **鼻端偏置**（只在分流）：三角区一侧主线臂是匝道 → C1 2.5 m；否则匝道臂是匝道 → 3.0 m；否则 1.8 m（`NOSE_OFFSET`）。主线侧补到 C1，匝道侧加 0.6 m（`NOSE_OFFSET_WIDENING`；主线相互分流也补到 C1）。
@@ -74,4 +70,3 @@
 - 放不下时规划拒绝，提示（`taperProblem`）写明需要多长、较宽的路从变宽点到什么有多长，再给续画、换对齐方式或换宽度更接近的路的办法（`src/core/network/taperAdvice.ts`）。
 - 旧存档或删路后留下的变宽点放不下时渐变段截短（`TaperGeometry.length` 小于 `required`），几何照常生成。
 
-理由见[变宽相接](../../.agents/notes/implemented/architecture/2026-10-30-变宽相接.md)、[续画合成一段与按整条路量长度](../../.agents/notes/implemented/architecture/2026-10-31-续画合成一段与按整条路量长度.md)。

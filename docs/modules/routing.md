@@ -1,6 +1,6 @@
 # 模块页：sim/engine 寻路
 
-[sim/engine 主页](sim-engine.md)的子页：路线图、路线代价、A*、车道适配与短进口道、路口里选连接、重新寻路、终点不可达。实现在 `src/sim/engine/routing/` 和 `navigator.ts`。取舍见[车辆模拟架构](../../.agents/notes/implemented/architecture/2026-10-29-车辆模拟架构.md)和[寻路提速的取舍](../../.agents/notes/implemented/architecture/2026-11-03-寻路提速的取舍.md)。
+[sim/engine 主页](sim-engine.md)的子页：路线图、路线代价、A*、车道适配与短进口道、路口里选连接、重新寻路、终点不可达。实现在 `src/sim/engine/routing/` 和 `navigator.ts`。
 
 ## 路线图（`routing/routeGraph.ts`）
 
@@ -21,7 +21,7 @@
 - 代价系数（`routeCostFactor`）在 1 ± `routeFactorSpread` 内，由车辆的寻路种子和 `directedSegmentKey(w)` 经 splitmix32 混合算出。种子生成车辆时取、之后不变，换图后系数也不变。
 - 路口等待（`RouteCosts.edgeDelay`）：信号路口按配时的平均红灯等待，停车让行的进口加 `stopSignRouteDelay`（`signals/controller.ts` 的 `routeDelays`）。
 - 启发函数：终点是出入口的驶入路段时用这个终点的**下界表**（`routing/goalBounds.ts` 的 `GoalBounds`），否则用直线距离 × 系数。
-  - 下界表：从终点反向做一次 Dijkstra，进入有向路段 w 的代价取 w 的通行时间 × 代价系数下限 + 转向惩罚 + 路口等待（不计转向的额外代价、短进口道惩罚和车型限制）；表里为 Infinity 的不展开。表在第一次用到时算，沿用 `routeBoundRefresh` 秒（按 `EdgeStats.version` 计）后下次用到时重算。沿用期间变快的路段会被高估。见[寻路启发值用按终点的下界表](../../.agents/notes/implemented/architecture/2026-11-17-寻路启发值用按终点的下界表.md)。
+  - 下界表：从终点反向做一次 Dijkstra，进入有向路段 w 的代价取 w 的通行时间 × 代价系数下限 + 转向惩罚 + 路口等待（不计转向的额外代价、短进口道惩罚和车型限制）；表里为 Infinity 的不展开。表在第一次用到时算，沿用 `routeBoundRefresh` 秒（按 `EdgeStats.version` 计）后下次用到时重算。沿用期间变快的路段会被高估。
   - 直线距离的系数取所有转向 u → w 中（w 的长度 / 限速 × 代价系数下限 + 转向惩罚）/ w 两端节点直线距离的最小值。不高估、满足三角不等式。掉头出行去途经路段（不是出入口）的那一段寻路用它。
 - 优先队列是分桶队列（`bucketQueue.ts`）；终点已入队后，键大于终点键的顶点不入队。缓冲区在构造时按顶点数分配，每次查找只用查找编号区分新旧数据，不清零、不分配。
 - `nearestGoal`：不带启发函数的单源搜索，找代价最小的能到的出入口（见下文"终点不可达"）。
@@ -30,7 +30,7 @@
 
 - 给出：从哪条车道能进入路线的下一条有向路段、要跨几条车道（`lanesToTarget`，沿相邻车道到不了时为 `NO_TARGET`），以及变道窗口终点（`windowEnd`：实线区起点和车道尽头的较小者）。变道和寻路共用，结果只取决于车道图。
 - 短进口道：变道窗口（末端接路口的车道边到实线区起点，取最短的一条）短于 `mandatoryDistance + mandatoryPerLane` 的有向路段。变道在它之前按再下一个转向选车道（`targetNeed`）。
-- 短进口道惩罚（`shortfall`）：路线从 p 经短进口道 u 驶入 w 时，在 p 上选最好的车道、驶入 u 后仍要跨而且来不及换完的车道数 × `turnPenaltyShortLane`。p 也是短进口道时（两段短进口道相连），车在 p 上停在哪条车道由从 p 的父顶点 pp 驶入时落在哪条决定，另按 pp 算一次（`chainShortfall`：在 pp 上选最好的车道，驶入 p 后到"驶入 u 后来得及接上 w"的车道仍要跨、而且 p 的窗口里来不及换完的车道数），取两者中大的。两者在被估价的那次转向上只按默认落点算，不计左转的额外落点（`LaneGraph.edgeAlternate`，`landing` 的 `defaultOnly`）；驶入之后的车道选择（`targetNeed`，与变道共用缓存）仍按车辆实际的取法，包括后面路口的额外落点。不计额外落点见[转弯连接的额外落点](../../.agents/notes/implemented/architecture/2026-11-16-转弯连接的额外落点.md)；车辆选连接仍用额外落点（下一节）。惩罚取决于 u 的父顶点（和祖父顶点），所以搜索结果不保证最短：u 只按代价最小的父顶点展开。`shortfall` 按边（`rg.succ` 下标）缓存，`chainShortfall` 按 (pp → p 的边, p → u 的边, u → w 的边) 平铺缓存（`chainBase`、`chainCache`，下标规则见 `laneFit.ts`），寻路里直接读数组。
+- 短进口道惩罚（`shortfall`）：路线从 p 经短进口道 u 驶入 w 时，在 p 上选最好的车道、驶入 u 后仍要跨而且来不及换完的车道数 × `turnPenaltyShortLane`。p 也是短进口道时（两段短进口道相连），车在 p 上停在哪条车道由从 p 的父顶点 pp 驶入时落在哪条决定，另按 pp 算一次（`chainShortfall`：在 pp 上选最好的车道，驶入 p 后到"驶入 u 后来得及接上 w"的车道仍要跨、而且 p 的窗口里来不及换完的车道数），取两者中大的。两者在被估价的那次转向上只按默认落点算，不计左转的额外落点（`LaneGraph.edgeAlternate`，`landing` 的 `defaultOnly`）；驶入之后的车道选择（`targetNeed`，与变道共用缓存）仍按车辆实际的取法，包括后面路口的额外落点。车辆选连接仍用额外落点（下一节）。惩罚取决于 u 的父顶点（和祖父顶点），所以搜索结果不保证最短：u 只按代价最小的父顶点展开。`shortfall` 按边（`rg.succ` 下标）缓存，`chainShortfall` 按 (pp → p 的边, p → u 的边, u → w 的边) 平铺缓存（`chainBase`、`chainCache`，下标规则见 `laneFit.ts`），寻路里直接读数组。
 
 ## 路口里选连接（`navigator.ts` 的 `Navigator.next`）
 
@@ -53,7 +53,7 @@
   - 定期（`requestPeriodic`）：间隔 `rerouteInterval` × (1 ± `rerouteJitter`)，抖动取车辆随机序列。
 - 换路阈值（`keepsRoute`）：终点没换、原路线没作废时，新路线比原路线剩下部分（`RoutePool.copyRemaining`）的代价（`RouteSearch.pathCost`）省不到 max(`rerouteMinGainRatio` × 原代价, `rerouteMinGain`) 就不换；原路线接不上所在车道、已承诺的连接边时总换。
 - 额度：每步 `routeBudget` 次寻路，依次给紧急队列、出入口放车（出发时的寻路）、定期队列；没轮到的请求留在队列里，车辆暂时沿原路线行驶。
-- 起点限制：车头已在实线区里时第一个转向只能走所在车道的后继，否则立刻又走错车道；其他位置（包括在连接边上）不限制，接不上的由强制变道解决。
+- 起点限制：车头已在实线区里时第一个转向只能走所在车道的后继；其他位置（包括在连接边上）不限制，接不上的由强制变道解决。
 - 已承诺通过某条连接边的车（所有路口）保持这条连接，从它的出口车道寻路；从那里到不了终点时才从所在车道寻路。
 - 统计：`reroutes` 中路线变了的计 `rerouteChanges`（不进快照）；代价低估、路线分布见 `measure.mjs --fields costGap,routeShares`。
 

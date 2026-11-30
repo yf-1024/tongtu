@@ -1,6 +1,6 @@
 # 行人过街与转弯车让行
 
-每条人行横道有一份过街时刻序列，穿过横道的车在横道前让行：信号路口的人随行人灯走，无信号路口的斑马线上人到了就走。过街的人来自[步行出行](walk-trips.md)（步行倍数大于 0），或按[过街流量](../glossary.md)随机到达（步行倍数为 0）。玩法规则见 [junctions](../design/junctions.md#行人过街)，取舍见[转弯车让行人](../../.agents/notes/implemented/feature/2026-11-19-转弯车让行人.md)。
+每条人行横道有一份过街时刻序列，穿过横道的车在横道前让行：信号路口的人随行人灯走，无信号路口的斑马线上人到了就走。过街的人来自[步行出行](walk-trips.md)（步行倍数大于 0），或按[过街流量](../glossary.md)随机到达（步行倍数为 0）。玩法规则见 [junctions](../design/junctions.md#行人过街)。
 
 ## 职责
 
@@ -46,7 +46,7 @@
 - 起步窗口（`SignalController.walkOpen`）：行人灯变绿后 max(W − 长度 / `WALK_SPEED`, 0) 秒加一步。W 是行人绿灯（`runWalkTime`）：定时控制是这一段连续放行的相位的绿灯；感应控制只算当前相位的最短绿灯（`ActuatedJunction.minGreenOf`）。窗口开着时在等的人按到达先后起步。
 - 步行倍数大于 0 时行人绿灯（不含绿闪，`walkGreenNow`）期间都能起步，按排起步，受起步额度（`allow`）限制，见 [walk-trips](walk-trips.md#通行能力)。
 - 已承诺、停不下（`canStopBeforeCrosswalk` 为假）的车正要驶过这个人要走的位置时，这个人等它过去；停在横道带上、慢于 `waitSpeed` 的车按一直占着算。同方向后面的人也等。
-- 绕车过街（只在步行倍数大于 0 时）：一个方向的人被停在横道带上的车连续挡住 `AROUND_PARKED_AFTER`（3 s）以上时从车后起步，计 `aroundParked`，按方向计时、不分车辆（理由见[人行道和横道通行能力](../../.agents/notes/implemented/feature/2026-11-19-人行道和横道通行能力.md)）。
+- 绕车过街（只在步行倍数大于 0 时）：一个方向的人被停在横道带上的车连续挡住 `AROUND_PARKED_AFTER`（3 s）以上时从车后起步，计 `aroundParked`，按方向计时、不分车辆。
 - 感应控制：有人在等的横道呼叫放行它的相位（`ActuatedJunction.pedestrianWaiting`），与车辆请求同样参与切换。路口停在该相位不切换、起步窗口已过时，`restartWalk` 从现在起重新计绿灯并重开窗口。
 
 ## 斑马线
@@ -80,8 +80,6 @@
 每条横道另有累计 `CrosswalkPeople.stats`（过街人数、等待总秒数、最长等待、没放完次数），换图时随横道接上、流量变了清零。`Simulation.crosswalkStats(node)`（`Pedestrians.readings`）经 Worker 消息 `inspectCrosswalks` 取一个路口的横道统计，`src/app/CrosswalkWatch.ts` 在信号模式选中路口时每 0.5 s 查一次显示在交通子面板"行人过街"一行。
 
 ## 画面
-
-理由见[画出过街的人](../../.agents/notes/implemented/feature/2026-11-19-画出过街的人.md)。
 
 - **快照**：`Pedestrians.writePeople` 把 `people` 写进行人记录区（[sim-engine](sim-engine.md)"快照"）：横道（节点、路段、端）、方向、到达和起步时刻（相对快照时间）、外观编号、人的编号（[walk-trips](walk-trips.md#画面)）。同一横道的人连在一起，先在等的。
 - **摆位**（`peoplePlacement.ts` 的 `placePeople`）：只用最近快照和显示时间 t；没到达、走完的不画。两端路缘见 `crosswalkFrames`。

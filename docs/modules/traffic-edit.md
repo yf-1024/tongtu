@@ -1,6 +1,6 @@
 # tools：交通工具（交通统计、路口设置、路段设置）
 
-位置：`src/tools/TrafficTool.ts` 和它的各个编辑器，子面板在 `src/ui/`，覆盖层在 `src/render/`。[tools 主页](tools.md)的子页。绿波见 [green-wave](green-wave.md)；标志、信号灯、路口着色的画法见 [junction-signs](junction-signs.md)。各处交互细节见[车道编辑界面](../../.agents/notes/implemented/feature/2026-10-29-车道编辑界面.md)和[信号配时界面](../../.agents/notes/implemented/feature/2026-10-30-信号配时界面.md)。
+位置：`src/tools/TrafficTool.ts` 和它的各个编辑器，子面板在 `src/ui/`，覆盖层在 `src/render/`。[tools 主页](tools.md)的子页。绿波见 [green-wave](green-wave.md)；标志、信号灯、路口着色的画法见 [junction-signs](junction-signs.md)。
 
 ## 模式
 
