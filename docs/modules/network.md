@@ -41,7 +41,8 @@
 - **路口数据**：`laneLinks`、`control` 存在节点上，只对平面路口有效；"是不是路口"用 `isIntersection`（`src/core/geometry/types.ts`）。`control` 没有值时按道路等级自动决定；信号相位的合法性在 `controlRules.ts`、`src/core/geometry/signalPlanCheck.ts`。
 - **接缝**：只连两段路的节点。拆路、续画、变宽点渐变段跨接缝时合成一段（`seamMerge.ts`、`seamCleanup.ts`、`seamFixes.ts`），路段 id 会变，由 `splits`、`merges` 记录去向。见[接缝合并与断头修剪](../../.agents/notes/implemented/architecture/2026-10-29-接缝合并与断头修剪.md)。
 - **不变量**（`validateNetwork` 检查）：节点与路段引用双向一致；没有孤立节点；路段不首尾同点、长度不小于 `MIN_SEGMENT_LENGTH`；节点离地不低于 −20 m；相交的路段共享节点，否则高差不小于 `MIN_CLEARANCE`；横断面已注册；车道连接、控制、附加车道和偏移合法；交通属性在范围内。快速路不与其他道路平面相交只在规划时检查（`planBase.ts` 的 `expresswayAtGradeProblem`），存档里的旧数据照常读取。
-- **隧道**（`tunnelRules.ts`）：隧道里不能有平面路口、路段人行横道和掉头开口，并查纵坡、接地点、人行道长度。
+- **隧道**（`tunnelRules.ts`）：隧道里不能有平面路口、路段人行横道和掉头开口，并查纵坡、人行道长度。`planBase.ts` 的 `checkPlannedChange` 在隧道里的平面路口之前就报错：`operations.ts` 的 `finishPlan` 先于接缝合并检查，否则暗埋段端点接路口会先报"接缝合不成一段"。
+- **洞口提示**（`portalRules.ts` 的 `portalWarnings`，只警告）：洞口（暗埋段起终点）前后 3 s 行程内平面、纵断面线形一致（CJJ 221 第 5.2.6 条；阈值是游戏取值，见文件头常量）；进洞后汇流鼻端到洞口的距离不小于表 6.3.5（`alignment.ts` 的 `portalMergeDistance`）；接地点到平面路口：信号路口 1 倍、无信号路口 2 倍停车视距（表 17，`stoppingDistance` 取 CJJ 37 表 6.2.7）。新路段接在分合流节点上（匝道）时，主线所在的隧道也查。
 - **规划与应用的关系**：规划用 `PlanBase`（路网加若干未应用变更集，`extendBase` 叠加），平行修路后一条在"路网 + 前一条"上规划。
 - **线形与规范的对照**：半径、平曲线长度、纵坡不合规范只进 `warnings` 不拦（见[线形数据与规范对照](../../.agents/notes/implemented/feature/2026-11-04-线形数据与规范对照.md)）。阈值只在 `alignment.ts`，规划与标签共用；城市道路用 CJJ 37，匝道由 `rampCode.ts` 选 CJJ 152、JTG/T D21。平曲线长度按首尾相接的一串弯道路段累计（`urbanRunWarnings`；平行路由 `planParallelRoads` 整条给）。`RampPlanResult.shape` 是匝道的线形数据和实际出入口车道数。
 

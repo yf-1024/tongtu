@@ -349,6 +349,8 @@ export class LaneChanger {
     const s = store.s[v]!;
     const distSolid = g.edgeSolidStart[e]! - s;
     if (distSolid <= 0 || s < store.length[v]! || store.tailEdge[v] !== -1) return;
+    // 洞口前后的实线范围：看车头所在位置，车身不压线的要求与实线区起点一样不另算
+    if (g.edgeNoChangeFrom && s >= g.edgeNoChangeFrom[e]! && s <= g.edgeNoChangeTo![e]!) return;
     if (store.junctionState[v] === J_COMMIT) return;
     const special = this.special[e] === 1;
     if (special && s < g.edgeChangeFrom[e]!) return;
@@ -893,7 +895,7 @@ export class LaneChanger {
     const sp = (store.s[v]! * g.edgeLength[t]!) / g.edgeLength[e]!;
     this.sp = sp;
     this.blocked = 0;
-    if (sp < len || sp >= g.edgeSolidStart[t]! || sp < g.edgeChangeFrom[t]!) return false;
+    if (sp < len || sp >= g.edgeSolidStart[t]! || sp < g.edgeChangeFrom[t]! || (g.edgeNoChangeFrom !== undefined && sp >= g.edgeNoChangeFrom[t]! && sp <= g.edgeNoChangeTo![t]!)) return false;
     nb.find(t, sp, len);
     // t 与 e 属于同一条有向路段，路线游标不变
     leader.find(v, t, sp, store.cursor[v]!, this.st.leaderRange(v), nb.ahead);

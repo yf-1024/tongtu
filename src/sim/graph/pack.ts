@@ -115,6 +115,8 @@ export function packLaneGraph(
   const edgeLeft = new Int32Array(n).fill(-1);
   const edgeRight = new Int32Array(n).fill(-1);
   const edgeSolidStart = new Float64Array(n);
+  const edgeNoChangeFrom = new Float64Array(n).fill(Infinity);
+  const edgeNoChangeTo = new Float64Array(n);
   // 普通边的值：变道不受起点限制、没有车道尽头；有附加车道的路段再写入自己的值
   const edgeChangeFrom = new Float64Array(n);
   const edgeLaneEnd = new Float64Array(n).fill(Infinity);
@@ -199,6 +201,10 @@ export function packLaneGraph(
     edgeFromNode.set(p.fromNode, e0);
     edgeToNode.set(p.toNode, e0);
     edgeSolidStart.set(p.solidStart, e0);
+    if (p.noChangeFrom) {
+      edgeNoChangeFrom.set(p.noChangeFrom, e0);
+      edgeNoChangeTo.set(p.noChangeTo!, e0);
+    }
     if (p.changeFrom) edgeChangeFrom.set(p.changeFrom, e0);
     if (p.laneEnd) edgeLaneEnd.set(p.laneEnd, e0);
     if (p.aux) edgeAux.set(p.aux, e0);
@@ -360,6 +366,7 @@ export function packLaneGraph(
     edgeLeft,
     edgeRight,
     edgeSolidStart,
+    ...(segs.some((p) => p.noChangeFrom) ? { edgeNoChangeFrom, edgeNoChangeTo } : {}),
     edgeChangeFrom,
     edgeLaneEnd,
     edgeAux,

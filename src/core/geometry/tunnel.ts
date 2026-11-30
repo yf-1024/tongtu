@@ -158,3 +158,25 @@ export function widenEdges(left: readonly Vec3[], right: readonly Vec3[], d: num
   });
   return { left: L, right: R };
 }
+
+/** 洞口内外各这么远（米）的同向车道分界线画实线、禁止变道（CJJ 221 第 7.3.1 条"洞口内及洞外 50 m～100 m 宜设置实线车道分界线"，取 50 m）。 */
+export const PORTAL_SOLID_LENGTH = 50;
+
+/** 路段上洞口（敞开段与暗埋段的分界）前后各 PORTAL_SOLID_LENGTH 的范围（路段弧长），相交的合并；没有洞口时为空。 */
+export function portalSolidRanges(tunnel: SegmentTunnel | undefined, length: number): [number, number][] {
+  const ranges: [number, number][] = [];
+  for (const p of tunnel?.pieces ?? []) {
+    if (p.kind !== 'covered') continue;
+    for (const [portal, isPortal] of [[p.from, p.startPortal], [p.to, p.endPortal]] as const) {
+      if (isPortal) ranges.push([Math.max(0, portal - PORTAL_SOLID_LENGTH), Math.min(length, portal + PORTAL_SOLID_LENGTH)]);
+    }
+  }
+  ranges.sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const r of ranges) {
+    const last = merged[merged.length - 1];
+    if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
+    else merged.push([r[0], r[1]]);
+  }
+  return merged;
+}
