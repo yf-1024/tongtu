@@ -21,7 +21,6 @@ import { computeSegmentGeometry } from '../core/geometry/GeometryCache';
 import { buildJunctionGeometry } from '../core/geometry/junction';
 import type { JunctionGeometry } from '../core/geometry/types';
 import { heightAboveGround } from '../core/ground';
-import { GROUND_BAND } from '../core/geometry/tunnel';
 import { type CubicBezier, bezierTangent, straightBezier } from '../core/math/bezier';
 import { buildSampledCurve } from '../core/math/curve';
 import type { Vec2 } from '../core/math/types';
@@ -52,6 +51,7 @@ import { GRADE_MAX, GRADE_WARN, MIN_CLEARANCE, MIN_HEIGHT_ABOVE_GROUND, MIN_RADI
 import type { CrossSection, NodeId, SegmentId } from '../core/network/types';
 import { OverlayView } from '../core/network/view';
 import { buildProfile, chainFromSegments, profileOffGround } from '../core/network/longitudinalProfile';
+import { canHugTerrain } from '../core/network/terrainSegment';
 import { alongRoadPath, planAlongRoad } from '../core/snapping/alongRoad';
 import { OFFSET_SNAP_REACH, type PathLine, locateOnLine, mergeShortPieces, parallelRefLine, pointAtLength, sliceLine } from '../core/snapping/offsetLine';
 import { outgoingTangent } from '../core/snapping/roadWalk';
@@ -430,12 +430,10 @@ export class RoadTool implements Tool, XrayDemandSource {
     return cs.roadClass === 'ramp' ? (this.settings.rampSpeedKmh ?? cs.speedLimitKmh) : cs.speedLimitKmh;
   }
 
-  /** 纵断面方式：选了贴地、两端在地面带内时写 terrain（匝道、下穿上跨不写）；平地上 planAddRoad 不写。 */
+  /** 纵断面方式：选了贴地、两端在地面带内时写 terrain（匝道笔不写；下穿上跨不写）；平地上 planAddRoad 不写。 */
   private profileField(s: PlacedPoint, h: SnapResult): { profile?: 'terrain' } {
     if (this.settings.profile !== 'terrain' || this.isRamp()) return {};
-    const ground = this.editor.network.ground;
-    const level = (p: { position: Vec2; elevation: number }) => Math.abs(p.elevation - ground.heightAt(p.position.x, p.position.y)) <= GROUND_BAND;
-    return level(s) && level(h) ? { profile: 'terrain' } : {};
+    return canHugTerrain(this.editor.network.ground, [s, h]) ? { profile: 'terrain' } : {};
   }
 
   /** 匝道类横断面按选的设计速度修时写进路段的限速。 */
@@ -1554,6 +1552,7 @@ export class RoadTool implements Tool, XrayDemandSource {
       endElevation: h.elevation,
       junctionLanes: this.settings.junctionLanes,
       ...(this.settings.rampSpeedKmh !== null ? { rampSpeedKmh: this.settings.rampSpeedKmh } : {}),
+      ...this.profileField(s, h),
     });
   }
 

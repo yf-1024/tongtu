@@ -1,13 +1,13 @@
 import { Emitter, type Unsubscribe } from '../events';
-import { nodeHeightAboveGround } from '../ground';
 import type { GeometryCache, GeometryChangeEvent } from '../geometry/GeometryCache';
 import { pointInPolygon } from '../math/polygon';
 import type { Vec2 } from '../math/types';
 import type { NodeId, SegmentId } from '../network/types';
 import type { NetworkView } from '../network/view';
 import { type BlockSource, type Face, faceBoundary, faceCenterPoly, faceRing, heCode, heSegment, traceFace } from './faces';
+import { isGroundRoad } from './groundRoad';
 import { boundsContainPoint, ringInsideRing } from './ring';
-import { type Block, type BlockBoundaryEdge, type BlockChangeEvent, type BlockEvents, GROUND_MAX_HEIGHT, MIN_BLOCK_AREA, MIN_BLOCK_WIDTH } from './types';
+import { type Block, type BlockBoundaryEdge, type BlockChangeEvent, type BlockEvents, MIN_BLOCK_AREA, MIN_BLOCK_WIDTH } from './types';
 
 /**
  * 街坊缓存：订阅几何缓存的变更事件，维护地面道路平面图的全部面，并由此得到街坊。
@@ -175,15 +175,15 @@ export class BlockCache {
     const ok =
       seg !== undefined &&
       this.geometry.getSegment(sid) !== undefined &&
-      this.isGroundNode(seg.start) &&
-      this.isGroundNode(seg.end);
+      isGroundRoad(this.network, seg) &&
+      this.hasJunction(seg.start) &&
+      this.hasJunction(seg.end);
     if (ok) this.ground.set(sid, [seg.start, seg.end]);
     else this.ground.delete(sid);
   }
 
-  private isGroundNode(nid: NodeId): boolean {
-    const n = this.network.getNode(nid);
-    return n !== undefined && Math.abs(nodeHeightAboveGround(this.network, n)) <= GROUND_MAX_HEIGHT && this.geometry.getJunction(nid) !== undefined;
+  private hasJunction(nid: NodeId): boolean {
+    return this.network.getNode(nid) !== undefined && this.geometry.getJunction(nid) !== undefined;
   }
 
   private traceFrom(seeds: readonly number[]): Face[] {

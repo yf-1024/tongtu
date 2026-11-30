@@ -1,12 +1,12 @@
 import type { GeometryCache } from '../geometry/GeometryCache';
-import { nodeHeightAboveGround } from '../ground';
+import { isGroundRoad } from './groundRoad';
 import { distanceToPolygonBoundary, isSelfIntersecting, pointInPolygon, signedArea } from '../math/polygon';
 import { segmentIntersection } from '../math/polyline';
 import type { Vec2 } from '../math/types';
 import type { NetworkView } from '../network/view';
 import { faceKey, heCode } from './faces';
 import { ringBounds, ringInsideRing } from './ring';
-import { type Block, GROUND_MAX_HEIGHT, MIN_BLOCK_AREA, MIN_BLOCK_WIDTH } from './types';
+import { type Block, MIN_BLOCK_AREA, MIN_BLOCK_WIDTH } from './types';
 
 // 街坊不变量检查。测试用，也可以在开发时对整张地图跑一遍找 bug。
 
@@ -61,10 +61,7 @@ export function checkBlockInvariants(net: NetworkView, blocks: readonly Block[])
         }
         const [from, to] = e.side === 'left' ? [seg.start, seg.end] : [seg.end, seg.start];
         if (from !== e.from || to !== e.to) errors.push(`${name} 边界路段 ${e.segmentId} 的方向与节点不符`);
-        for (const nid of [seg.start, seg.end]) {
-          const n = net.getNode(nid);
-          if (!n || Math.abs(nodeHeightAboveGround(net, n)) > GROUND_MAX_HEIGHT) errors.push(`${name} 边界路段 ${e.segmentId} 不是地面道路`);
-        }
+        if (!isGroundRoad(net, seg)) errors.push(`${name} 边界路段 ${e.segmentId} 不是地面道路`);
         // 每条有向路段只属于一个面
         const code = heCode(e.segmentId, e.side === 'right');
         const owner = seenEdges.get(code);
@@ -98,9 +95,7 @@ export function checkBlocksClearOfRoads(net: NetworkView & { segmentIds(): numbe
     );
   for (const sid of net.segmentIds()) {
     const seg = net.getSegment(sid)!;
-    const a = net.getNode(seg.start)!;
-    const b = net.getNode(seg.end)!;
-    if (Math.abs(nodeHeightAboveGround(net, a)) > GROUND_MAX_HEIGHT || Math.abs(nodeHeightAboveGround(net, b)) > GROUND_MAX_HEIGHT) continue;
+    if (!isGroundRoad(net, seg)) continue;
     const g = geo.getSegment(sid);
     if (!g) continue;
     for (const p of g.centerline.points) {

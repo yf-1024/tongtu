@@ -7,8 +7,10 @@ import { distanceToSegment, pointInPolygon, signedArea } from '../math/polygon';
 import type { Vec2 } from '../math/types';
 import { totalWidth } from '../network/crossSections';
 import { planRemoveSegment } from '../network/operations';
+import { nodeHeightAboveGround } from '../ground';
 import { RoadNetwork } from '../network/RoadNetwork';
 import { segmentBezier } from '../network/view';
+import { hillyGround } from '../testing/grounds';
 import { addRoad, buildGrid, planRoad, v } from '../testing/scenarios';
 import { BlockCache, computeBlocks } from './BlockCache';
 import { checkBlockInvariants, checkBlocksClearOfRoads } from './invariants';
@@ -361,5 +363,27 @@ describe('街坊识别', () => {
       const c = v((b.bounds.minX + b.bounds.maxX) / 2, (b.bounds.minY + b.bounds.maxY) / 2);
       expect(pointInPolygon(c, b.polygon)).toBe(true);
     }
+  });
+});
+
+describe('贴地路段围出的街坊', () => {
+  it('丘陵上用贴地路围出一个街坊，即使路口节点离地超过 0.5 m', () => {
+    const net = new RoadNetwork(hillyGround(6, 150));
+    const add = (a: Vec2, b: Vec2) => {
+      const r = planRoad(net, a, b, { z0: net.ground.heightAt(a.x, a.y), z1: net.ground.heightAt(b.x, b.y), profile: 'terrain' });
+      if (!r.ok) throw new Error(r.errors.join('；'));
+      net.applyChangeset(r.changeset, 'forward');
+    };
+    const [x0, y0, x1, y1] = [-150, -100, 150, 100];
+    add(v(x0 - 80, y0), v(x1 + 80, y0));
+    add(v(x0 - 80, y1), v(x1 + 80, y1));
+    add(v(x1, y0 - 80), v(x1, y1 + 80));
+    add(v(x0, y0 - 80), v(x0, y1 + 80));
+    const high = net.nodeIds().filter((id) => Math.abs(nodeHeightAboveGround(net, net.getNode(id)!)) > 0.5);
+    expect(high.length).toBeGreaterThan(0);
+    const geo = new GeometryCache(net);
+    const blocks = new BlockCache(net, geo);
+    expect(blocks.blocks()).toHaveLength(1);
+    expectValid(net, blocks.blocks(), geo);
   });
 });

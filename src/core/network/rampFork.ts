@@ -1,3 +1,4 @@
+import { rampHugsTerrain } from './rampTerrain';
 import type { Vec2 } from '../math/types';
 import { bezierTangent, reverseBezier } from '../math/bezier';
 import { buildSampledCurve } from '../math/curve';
@@ -195,13 +196,14 @@ export function planRampFork(network: RoadNetwork | PlanBase, req: RampForkReque
       const shape = rampShapeOf(curves, pieces, speedKmh, req.kind, 'single', code);
       shapes.push(shape);
       warnings.push(...rampLineWarnings({ radius: shape.minRadius, grade: shape.grade, grades: shape.grades, speedKmh: shape.speedKmh, kind: req.kind, code }));
-      const joints = pieces.slice(1).map((p) => draft.newNode(p.bez.p0, p.za));
+      const hug = rampHugsTerrain(base, site.trunkId, { position: P, elevation: zN }, { target: b.far, position: far.position, elevation: far.elevation }, b.strokes.flatMap((st) => (st.end ? [st.end] : [])));
+      const joints = pieces.slice(1).map((p) => draft.newNode(p.bez.p0, hug ? base.ground.heightAt(p.bez.p0.x, p.bez.p0.y) : p.za));
       const nodes = exit ? [req.nodeId, ...joints, far.nodeId] : [far.nodeId, ...joints, req.nodeId];
       const ids: SegmentId[] = [];
       pieces.forEach((p, i) => {
         const id = draft.nextSeg++;
         const sh = i === 0 && exit ? { startShift: shift } : i === pieces.length - 1 && !exit ? { endShift: shift } : {};
-        draft.addSegment({ id, start: nodes[i]!, end: nodes[i + 1]!, c1: p.bez.p1, c2: p.bez.p2, crossSectionId: SINGLE_LANE_RAMP, ...sh, ...speedKey });
+        draft.addSegment({ id, start: nodes[i]!, end: nodes[i + 1]!, c1: p.bez.p1, c2: p.bez.p2, crossSectionId: SINGLE_LANE_RAMP, ...sh, ...speedKey, ...(hug ? { profile: 'terrain' as const } : {}) });
         ids.push(id);
       });
       branchSegmentIds.push(ids);

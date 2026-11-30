@@ -20,6 +20,7 @@ import { type ConnectRampResult, planConnectRamp } from '../core/network/rampCon
 import { type RampPathPiece, type RampPoint, type RampRadiusSpan, type RampStroke, rampPath, rampRadiusSpans, splitMiddle } from '../core/network/rampPath';
 import { type ForkSide, type RampForkBranch, type RampForkResult, type RampForkSite, findRampForkSite, forkDrawStart, forkSideOf, planRampFork } from '../core/network/rampFork';
 import { planRamp } from '../core/network/rampPlan';
+import { canHugTerrain } from '../core/network/terrainSegment';
 import { type Interchange, findInterchanges, interchangeNear, interchangeWith } from '../core/network/interchangeFootprint';
 import { OverlayView } from '../core/network/view';
 export { splitMiddle };
@@ -975,7 +976,9 @@ export class RampPen {
       const last = k === strokes.length - 1;
       const end: SnapTarget = last ? far : { kind: 'point', position: st.end!.position };
       const z1 = last ? farElevation : st.end!.elevation;
-      const res = planAlongRoad(current, { start: prev, end, path: st.beziers!, crossSectionId: this.cs(), startElevation: z0, endElevation: z1, ...speed });
+      const bz = st.beziers!;
+      const hug = canHugTerrain(current.ground, [{ position: bz[0]!.p0, elevation: z0 }, { position: bz[bz.length - 1]!.p3, elevation: z1 }]);
+      const res = planAlongRoad(current, { start: prev, end, path: bz, crossSectionId: this.cs(), startElevation: z0, endElevation: z1, ...speed, ...(hug ? { profile: 'terrain' as const } : {}) });
       warnings.push(...res.warnings);
       if (!res.ok) return { ok: false, errors: res.errors, warnings: [...new Set(warnings)] };
       changeset = changeset ? combineChangesets(changeset, res.changeset) : res.changeset;

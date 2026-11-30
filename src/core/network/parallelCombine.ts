@@ -14,8 +14,9 @@ import { type SnapTarget, finishPlannedChange, planAddRoad } from './operations'
 import type { ParallelLine, ParallelPlanResult, ParallelRequest, ParallelRoadResult } from './parallelRoad';
 import { type PlanBase, extendBase, urbanRunWarnings } from './planBase';
 import { AT_GRADE_MAX_DZ } from './rules';
+import { canHugTerrain, isTerrainSegment } from './terrainSegment';
 import type { NodeId, RoadNode, RoadSegment, SegmentId } from './types';
-import { OverlayView } from './view';
+import { OverlayView, segmentElevationAt } from './view';
 
 // 平行修路遇到平交时的分段规划（合并路口决策记录"什么情况下合并"）：沿笔线找出与已有道路平交的范围，
 // 交点前后各 COMBINE_REACH 修成一条组合路段（横断面是这一组拼起来的组合横断面），其余部分各条分开修，
@@ -109,7 +110,17 @@ export function planParallelCombined(base: PlanBase, req: ParallelRequest, lines
   const startNodes = req.roads.flatMap((r) => (r.startNode !== undefined ? [r.startNode] : []));
   const z0 = startNodes.length ? base.getNode(startNodes[0]!)!.elevation : req.startElevation;
   const z1 = req.endElevation;
-  const zAt = (u: number) => z0 + ((z1 - z0) * u) / L;
+  // 贴地：笔线两端和接上的已有节点都在地面上时，各段端点取地面高程，各段写 profile
+  const hug =
+    req.profile === 'terrain' &&
+    canHugTerrain(base.ground, [{ position: req.pieces[0]!.p0, elevation: z0 }, { position: req.pieces[req.pieces.length - 1]!.p3, elevation: z1 }, ...startNodes.map((id) => base.getNode(id)!)]);
+  const groundAt = (p: Vec2) => base.ground.heightAt(p.x, p.y);
+  const zAt = hug
+    ? (u: number) => {
+        const at = locate(pen, u);
+        return groundAt(bezierPoint(pen.curves[at.k]!.bezier, at.t));
+      }
+    : (u: number) => z0 + ((z1 - z0) * u) / L;
 
   // ---- 与已有道路平交的范围（笔线弧长） ----
   const own = new Set<SegmentId>();
@@ -134,7 +145,9 @@ export function planParallelCombined(base: PlanBase, req: ParallelRequest, lines
       if (Math.abs(dot(rel, pr.tangent)) > END_ALONG_TOL) continue;
       const lat = dot(rel, rightNormal(pr.tangent));
       if (lat < left || lat > right) continue;
-      const zq = base.getNode(seg.start)!.elevation + ((base.getNode(seg.end)!.elevation - base.getNode(seg.start)!.elevation) * c.stations[k]!) / c.length;
+      const zq = isTerrainSegment(base, seg)
+        ? segmentElevationAt(base, seg, c.stations[k]!, c.length)
+        : base.getNode(seg.start)!.elevation + ((base.getNode(seg.end)!.elevation - base.getNode(seg.start)!.elevation) * c.stations[k]!) / c.length;
       if (Math.abs(zq - zAt(pr.u)) >= AT_GRADE_MAX_DZ) continue;
       const kk = Math.min(k, c.points.length - 2);
       const tq = normalize(sub(c.points[kk + 1]!, c.points[kk]!));
@@ -200,6 +213,7 @@ export function planParallelCombined(base: PlanBase, req: ParallelRequest, lines
         ignoreSegments: ignoreSegs,
         ignoreNodes,
         deferCheck: true,
+        ...(hug ? { profile: 'terrain' as const } : {}),
       });
       warnings.push(...res.warnings);
       if (!res.ok) {
@@ -219,7 +233,8 @@ export function planParallelCombined(base: PlanBase, req: ParallelRequest, lines
     return { start: first!, end: prev!, ids };
   };
   /** 各段端点的高程：投影到笔线上按笔线弧长插值。 */
-  const zsOf = (pieces: readonly CubicBezier[]) => [zAt(project(pen, pieces[0]!.p0).u), ...pieces.map((p) => zAt(project(pen, p.p3).u))];
+  const zsOf = (pieces: readonly CubicBezier[]) =>
+    hug ? [groundAt(pieces[0]!.p0), ...pieces.map((p) => groundAt(p.p3))] : [zAt(project(pen, pieces[0]!.p0).u), ...pieces.map((p) => zAt(project(pen, p.p3).u))];
 
   // 每条路各分开段的结果；组合段的结果
   const legs: (Leg | null)[][] = stretches.map(() => req.roads.map(() => null));

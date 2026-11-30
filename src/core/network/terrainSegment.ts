@@ -1,6 +1,8 @@
 import { type SmoothedTerrain, TERRAIN_END_BAND, TERRAIN_STEP, smoothedTerrain, terrainSurface, terrainWindow } from '../geometry/terrainProfile';
 import { frameAt } from '../math/curve';
-import { nodeHeightAboveGround } from '../ground';
+import { GROUND_BAND } from '../geometry/tunnel';
+import { type Ground, nodeHeightAboveGround } from '../ground';
+import type { Vec2 } from '../math/types';
 import { speedOf } from './segmentSpeed';
 import type { NetworkView, ReadonlyRoadNode, ReadonlyRoadSegment } from './view';
 
@@ -74,4 +76,9 @@ export function terrainCutFill(view: NetworkView, seg: ReadonlyRoadSegment, half
     }
   }
   return worst;
+}
+
+/** 一笔新路的两端都在地面带内（离地不超过 GROUND_BAND），且地面不是平地：可以写 profile: 'terrain'。 */
+export function canHugTerrain(ground: Ground, ends: readonly { readonly position: Vec2; readonly elevation: number }[]): boolean {
+  return !ground.flat && ends.every((e) => Math.abs(e.elevation - ground.heightAt(e.position.x, e.position.y)) <= GROUND_BAND);
 }

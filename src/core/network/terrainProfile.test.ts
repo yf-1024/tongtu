@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Ground } from '../ground';
 import { GeometryCache } from '../geometry/GeometryCache';
 import { groundFromTerrain } from '../terrain/terrain';
 import { tiltedGround } from '../testing/grounds';
@@ -121,5 +122,21 @@ describe('贴地路段', () => {
     expect(validateNetwork(net)).toEqual([]);
     const geo = new GeometryCache(net);
     for (const id of net.segmentIds()) expect(geo.getSegment(id)!.tunnel).toBeUndefined();
+  });
+
+  it('新路切开旧的贴地路后，旧路各段也要检查坡度', () => {
+    // 地形的起伏在旧路修好后加大（只为让旧路切开后的各段超限）：新路的两端不在旧路上，只切开旧路
+    let amp = 0;
+    const k = (2 * Math.PI) / 100;
+    const ground: Ground = { heightAt: (x, y) => amp * Math.sin(k * x) * Math.cos(k * y), flat: false };
+    const net = new RoadNetwork(ground);
+    const old = planRoad(net, v(-300, 0), v(300, 0), { z0: 0, z1: 0, profile: 'terrain' });
+    expect(old.ok).toBe(true);
+    if (!old.ok) return;
+    net.applyChangeset(old.changeset, 'forward');
+    amp = 5;
+    const r = planRoad(net, v(-100, -200), v(-100, 200), { z0: 0, z1: 0, profile: 'terrain' });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join()).toMatch(/切开或改动后的已有道路：地形太陡/);
   });
 });
