@@ -56,7 +56,7 @@ describe('示例城市的模拟', () => {
     );
     // 入口是加速车道上的变道汇入（M5-T4），不是路口
     expect(merges).toBeGreaterThan(0);
-    // 种子 1 在 2 分钟时完成 0 次、6 分钟时 114 次、10 分钟时 534 次（M5-P178）
+    // 种子 1 在 6 分钟时完成 80 次（#118 环线放射式示例城市；10 分钟的数在验收档跑）
     expect(s.completedTrips).toBeGreaterThan(FULL ? 400 : 60);
     expect(origins.size).toBeGreaterThanOrEqual(10);
     expect(dests.size).toBeGreaterThanOrEqual(10);

@@ -65,7 +65,11 @@ describe('桥墩层：旧场景', () => {
           const key = `路段 ${id} 的第 ${k} 根桥墩`;
           const same = actual.find((q) => q === p);
           if (blockedIdeal.has(key)) expect(same).toBeUndefined();
-          else expect(same).toBeDefined();
+          // 相邻的墩被挪开后，为保住跨径上限，它的邻墩会被带着挪 1 m 以内（示例城市里高架快速路跨内环：450 处的墩挪到 429，
+          // 490 处的墩为让跨度不超 60 m 挪到 489）
+          else if (same === undefined && ideal.some((_, j) => blockedIdeal.has(`路段 ${id} 的第 ${j} 根桥墩`))) {
+            expect(actual.some((q) => Math.hypot(q.position.x - p.position.x, q.position.y - p.position.y) <= 1)).toBe(true);
+          } else expect(same).toBeDefined();
         });
       }
       // 没有缺墩的路段：相邻跨径 ≤ 60 m，离高架区间两端 ≤ 30 m；门式墩横梁 ≤ 40 m

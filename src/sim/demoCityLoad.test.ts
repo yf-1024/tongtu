@@ -165,7 +165,7 @@ describe.runIf(FULL)('示例城市每分钟 300 次出行 10 分钟（种子 1�
           `重新寻路 ${s.reroutes}，没认出 ${probe!.missed}\n${summarize(probe!.events)}`,
       );
       expect(probe!.missed).toBe(0);
-      // 单个种子的完成出行有约 ±3.5% 的混沌波动（M5-P7），门槛取 COMPLETED_BASELINE 最少一个的约 93%
+      // 单个种子的完成出行有约 ±3.5% 的混沌波动（M5-P7），门槛取 COMPLETED_BASELINE 最少一个的约 92%
       expect(s.completedTrips).toBeGreaterThan(900);
       expect(s.antiOverlap).toBe(0);
     }, 600_000);
@@ -173,15 +173,8 @@ describe.runIf(FULL)('示例城市每分钟 300 次出行 10 分钟（种子 1�
 
   // 剩下的走错车道多是左转车道排满、直行驶入的车找不到空当（lane-change.md"限制"），单个种子波动大，所以按三个种子合计，
   // 改动前合计 2403。不加 chainShortfall 时合计 807（多出的主要是"右转驶入窗口 11 m 的进口、下一个路口直行、再下一个路口左转"）。
-  // 门槛 800：示例城市 y = 200 北侧 x = 80 的右进右出支路（M5-P91）有两段固有的短并道，合计从 616 增到 750：
-  // (200, 200) 西进口丁字路口到掉头段约 35 m，东行车要并到最左车道掉头，每个种子约 43 次；支路出口到 (0, 200) 约 29 m，
-  // 出支路要在 (0, 200) 左转的车，每个种子约 25 次。
-  // 门槛 1600：M5-P178 加高速公路和苜蓿叶后合计 555 → 1471。其中苜蓿叶集散车道的三个分流点（(−1936, 8) 西行快速路、
-  // (−2592, −664) 北行和 (−2608, 664) 南行高速公路）合计 311 次，都是在最左车道到了分流点仍没换到集散车道
-  // （样例场景 cloverleafCD 每分钟 60 次、种子 1～3 也有 90 次）；路网上的车从约 1370 辆增到约 1950 辆。
-  // 门槛 1400：M5-P196、P197 行人让行后路口排队变长、进路口的车变少，合计 1245（关掉行人 1560），门槛按同样约 10% 的余量下调。
-  // 门槛 1400：M5-P252 合并 P251 后 1424，M5-P249 加速度标定后 1505（长进口道上不提前换道的车只在末端约 220 m 的强制窗口里找不到空档）；
-  // M5-P257 提前换道后 1388。剩下的主要是苜蓿叶集散车道进口：车已提前换到最右主线车道，最后一步换进减速车道时被出口排队挡住。
+  // 门槛 1500：#118 环线放射式示例城市合计 1382（513 / 435 / 434），余量约 8%。多出来的主要是快速路上的出入口：
+  // 车已提前换到最右主线车道，最后一步换进减速车道时被出口排队挡住，苜蓿叶集散车道进口尤其多。
   it('自动装灯，种子 1～3 合计：走错车道不超过门槛', () => {
     const total = SEEDS.reduce((sum, seed) => sum + demoRun(seed, true).s.wrongLaneReroutes, 0);
     console.log(`种子 1～3 走错车道合计 ${total}`);
@@ -210,8 +203,8 @@ describe.runIf(FULL)('示例城市每分钟 300 次出行 10 分钟（种子 1�
     expect(s.antiOverlap).toBe(0);
     expect(s.unroutable).toBe(0);
     expect(s.lostVehicles).toBe(0);
-    // 种子 1 完成 919（M5-P196 让行人之后），门槛取约 93%
-    expect(s.completedTrips).toBeGreaterThan(850);
+    // 种子 1 完成 947（#118 环线放射式示例城市），门槛取约 93%
+    expect(s.completedTrips).toBeGreaterThan(880);
     expect(sim.invariants).toMatchObject({ overlaps: 0, overSpeed: 0, negativeSpeed: 0, offRoute: 0 });
   }, 600_000);
 });

@@ -227,10 +227,10 @@ describe('人行横道（M5-P6）', () => {
     const arterial = [...byNode.values()].flat().filter((b) => classOf(net, b) === 'arterial');
     expect(arterial.length).toBeGreaterThan(50);
     for (const b of arterial) expect(widthOf(b)).toBe(5);
-    // (−280, 600)（外环与斜着接入的支路相交、主干路一条臂退让只有 2 m）的主干路臂也都画人行横道
+    // (425, 425)（内环角上斜向放射线斜着接入、主干路臂退让小）的主干路臂也都画人行横道
     const skew = net.nodeIds().find((id) => {
       const p = net.getNode(id)!.position;
-      return Math.abs(p.x + 280) < 1e-6 && Math.abs(p.y - 600) < 1e-6;
+      return Math.abs(p.x - 425) < 1 && Math.abs(p.y - 425) < 1;
     })!;
     const arms = cache.getJunction(skew)!.arms.filter((a) => net.getCrossSection(net.getSegment(a.segmentId)!.crossSectionId)!.roadClass === 'arterial');
     expect(arms.length).toBeGreaterThan(0);

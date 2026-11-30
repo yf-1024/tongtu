@@ -93,7 +93,8 @@ describe('示例城市', () => {
       // 主线 80、匝道 40 km/h 的出入口在分合流点这一段是 50 km/h 的逐级限速段（M5-P160），半径按匝道的 40 km/h 设计
       if (!s.crossSectionId.startsWith('ramp')) continue;
       const speed = s.speedLimitKmh ?? BUILTIN_CROSS_SECTIONS.find((c) => c.id === s.crossSectionId)!.speedLimitKmh;
-      if (speed === 50) continue;
+      // 部分苜蓿叶模板（x > 0）的出入口逐级限速段；城西苜蓿叶的外侧匝道（50 km/h）照查
+      if (speed === 50 && net.getNode(s.start)!.position.x > 0) continue;
       expect(1 / net.getCurve(sid)!.maxCurvature, `路段 ${sid}（${s.crossSectionId}）`).toBeGreaterThanOrEqual(rampCurveRadius(speed, rampCodeOf(net, [sid])).limit);
     }
   });
@@ -127,6 +128,47 @@ describe('示例城市', () => {
   it('内环北侧 x = −120 的右进右出支路：只能右转和主路直行', () => {
     const j = cache.getJunction(nodeAt(-120, 450))!;
     expect(new Set(j.movements.map((m) => m.turn))).toEqual(new Set(['right', 'straight']));
+  });
+
+  it('双黄线全程平行：两条黄线相距 0.3 m，路口前不分开（M5-P102）', () => {
+    const near = (p: { x: number; y: number }, line: readonly { x: number; y: number }[]) => {
+      // 点到折线的距离；最近点落在折线两端时返回 null（另一条线已经结束）
+      const first = line[0]!;
+      const last = line[line.length - 1]!;
+      const end = (q: { x: number; y: number }) => Math.hypot(q.x - first.x, q.y - first.y) < 1e-6 || Math.hypot(q.x - last.x, q.y - last.y) < 1e-6;
+      let best = Infinity;
+      let inner = false;
+      for (let i = 0; i + 1 < line.length; i++) {
+        const a = line[i]!;
+        const b = line[i + 1]!;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len2 = dx * dx + dy * dy;
+        const t = len2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+        const q = { x: a.x + dx * t, y: a.y + dy * t };
+        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        if (d < best) {
+          best = d;
+          inner = !end(q);
+        }
+      }
+      return inner ? best : null;
+    };
+    let pairs = 0;
+    for (const sid of net.segmentIds()) {
+      const lines = cache.getSegment(sid)!.markings.filter((m) => m.kind === 'center-line').map((m) => m.points);
+      for (const a of lines) {
+        for (const b of lines) {
+          if (a === b) continue;
+          const ds = a.map((p) => near(p, b)).filter((d): d is number => d !== null);
+          // 只看成对的双黄线（有一处相距约 0.3 m）
+          if (!ds.some((d) => Math.abs(d - 0.3) < 0.05)) continue;
+          pairs++;
+          for (const d of ds) expect(d, `路段 ${sid}`).toBeCloseTo(0.3, 2);
+        }
+      }
+    }
+    expect(pairs).toBeGreaterThan(100);
   });
 
   it('对外出入口：快速路西端、东端高速公路、x = −3100 南北向高速公路两端，共 8 个断头在地图边界上', () => {
@@ -193,7 +235,7 @@ describe('示例城市', () => {
     expect(segs.filter((x) => x.startApproach?.turn === 'right' || x.endApproach?.turn === 'right')).toHaveLength(1);
     const crossings = net.nodeIds().map((id) => net.getNode(id)!.midCrossing?.control).filter(Boolean);
     expect(crossings.sort()).toEqual(['button', 'zebra']);
-    expect(segs.filter((x) => x.bannedVehicleTypes !== undefined).length).toBeGreaterThanOrEqual(2);
+    expect(segs.filter((x) => x.bannedVehicleTypes !== undefined)).toHaveLength(2);
     expect(segs.filter((x) => x.noLaneChange)).toHaveLength(2);
     expect(segs.filter((x) => x.approachSolidLength !== undefined)).toHaveLength(1);
     const control = net.getNode(nodeAt(-250, -620))!.control;
