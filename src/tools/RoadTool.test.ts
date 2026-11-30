@@ -1456,3 +1456,27 @@ describe('修路工具：交叉方式', () => {
     expect(last?.data.portals).toHaveLength(2);
   });
 });
+
+describe('修路工具：起点、终点吸在同一条偏移线上（P27）', () => {
+  // 沿偏移线修时按路径逐段规划，前几段会把终点吸附的路段切开，终点要换成切出来的那一段
+  it('曲线模式：Esc 后在已有路上放起点、终点吸在另一条路上，沿偏移线修成', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(300, 0), { cs: 'local-2' });
+    addRoad(net, v(0, 120), v(300, 120), { cs: 'local-2' });
+    const t = setup(net);
+    t.tool.setMode('curve');
+    t.move(289, -34);
+    t.click(289, -34);
+    t.move(259, -13);
+    t.click(259, -13);
+    expect(t.executed.length).toBe(1);
+    t.tool.onCancel();
+    t.tool.update();
+    t.move(93, 1);
+    t.click(93, 1);
+    t.move(217, 110);
+    t.click(217, 110);
+    expect(t.errors).toEqual([]);
+    expect(t.executed.length).toBe(2);
+  });
+});
