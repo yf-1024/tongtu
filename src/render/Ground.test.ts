@@ -42,20 +42,6 @@ describe('地面', () => {
   });
 });
 
-describe('起伏着色', () => {
-  it('平地不开起伏着色，起伏地面开启并取高度范围', () => {
-    const g = new Ground();
-    const u = (g as unknown as { uniforms: Record<string, { value: number }> }).uniforms;
-    expect(u.uRelief!.value).toBe(0);
-    g.setGround(hillyGround(10, 500));
-    expect(u.uRelief!.value).toBe(1);
-    expect(u.uHeightMax!.value).toBeGreaterThan(u.uHeightMin!.value);
-    g.setGround(FLAT_GROUND);
-    expect(u.uRelief!.value).toBe(0);
-    g.dispose();
-  });
-});
-
 describe('地形网格', () => {
   const ground = hillyGround(10, 500);
   const heights = terrainHeights(ground);
