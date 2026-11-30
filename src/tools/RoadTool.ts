@@ -14,6 +14,7 @@ import {
   RingGeometry,
   Vector3,
 } from 'three';
+import { type XrayDemand, type XrayDemandSource } from './xrayDemand';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { computeSegmentGeometry } from '../core/geometry/GeometryCache';
@@ -182,7 +183,7 @@ interface DragEnd {
 }
 
 /** 修路工具：直线（起点、终点）或曲线（线形自动求解，或自由子模式手放控制点），连续绘制。所有点都经过吸附引擎。 */
-export class RoadTool implements Tool {
+export class RoadTool implements Tool, XrayDemandSource {
   readonly id = 'road';
   private settings: RoadToolSettings = {
     crossSectionId: 'collector-4',
@@ -259,6 +260,7 @@ export class RoadTool implements Tool {
     polygonOffsetUnits: -8,
   });
   private readonly preview = new PreviewMeshes(this.previewMaterial);
+  private previewUnderground = false;
   private readonly markerMaterial = new MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true });
   /** 吸附标记：节点为圆环，路段为圆点，格点为小十字，引导线交点为菱形，单条引导线和角度锁定为琥珀色圆点。 */
   private readonly markers: Readonly<Record<MarkerName, Object3D>>;
@@ -1409,8 +1411,14 @@ export class RoadTool implements Tool {
     return { group, dash, halo, lines: [haloLine, line], curved: new LineGeometry(), curvedPoints: 0 };
   }
 
+  /** 地下视图自动打开：离地高度为负，或这一笔预览有隧道部分。 */
+  xrayDemand(): XrayDemand | null {
+    return this.settings.height < 0 || this.previewUnderground ? { circle: true, segments: [] } : null;
+  }
+
   /** underground：预览里有隧道。隧道在草地下面，虚影不做深度测试，否则被草地挡住看不见。 */
   private setPreview(geoms: readonly BufferGeometry[], underground = false): void {
+    this.previewUnderground = underground;
     this.previewMaterial.depthTest = !underground;
     this.preview.set(this.ctx?.overlay ?? null, geoms);
   }

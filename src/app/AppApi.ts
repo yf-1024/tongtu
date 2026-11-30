@@ -76,6 +76,8 @@ export interface AppApi {
   setWalkLevelOverlay(on: boolean): void;
   /** 操作栏"图层"：打开拥堵或流量图层（同时只开一个），null 关掉。 */
   setTrafficLayer(kind: TrafficLayerKind | null): void;
+  /** 操作栏“地下视图”和快捷键 U：手动打开 / 关闭整个画面的透视。 */
+  setXrayManual(on: boolean): void;
   /** 关闭车辆信息面板（取消选中车辆）。 */
   closeVehiclePanel(): void;
   /** 相机跟随选中的车。 */

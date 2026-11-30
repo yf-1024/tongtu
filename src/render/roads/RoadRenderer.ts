@@ -16,6 +16,7 @@ import type { GeometryCache, GeometryChangeEvent } from '../../core/geometry/Geo
 import { FLAT_GROUND, type Ground } from '../../core/ground';
 import type { NodeId, SegmentId } from '../../core/network/types';
 import { GROUND_CUTOUT_STENCIL } from '../Ground';
+import { XRAY_ABOVE, XrayView, patchXray } from '../xray';
 import type { SceneLayers } from '../SceneRenderer';
 import { type MeshData, concatMeshData } from './MeshBuilder';
 import type { JunctionGeometry } from '../../core/geometry/types';
@@ -81,7 +82,10 @@ export class RoadRenderer {
 
   readonly materials: Record<ChunkLayer, Material>;
 
-  constructor(private readonly layers: SceneLayers) {
+  constructor(
+    private readonly layers: SceneLayers,
+    private readonly xray: XrayView = new XrayView(),
+  ) {
     // 地面道路的路面在地面高度上（草地网格下移了 5 cm，见 Ground.ts），再靠 polygonOffset 让路面赢得深度测试；标线再往前拉一档
     const surface = new MeshLambertMaterial({
       vertexColors: true,
@@ -106,6 +110,8 @@ export class RoadRenderer {
       stencilFunc: AlwaysStencilFunc,
       stencilZPass: ReplaceStencilOp,
     });
+    patchXray(surface, xray);
+    patchXray(markings, xray);
     this.materials = { surface, structure: surface, markings, cutout };
   }
 
@@ -173,13 +179,16 @@ export class RoadRenderer {
       if (c.meshes.surface) targets.push(c.meshes.surface);
       if (c.meshes.structure) targets.push(c.meshes.structure);
     }
-    const hits = this.raycaster.intersectObjects(targets, false);
-    for (const h of hits) {
-      if (!h.face) continue;
-      const attr = (h.object as Mesh).geometry.getAttribute('objectId');
-      return decodeObjectId(attr.getX(h.face.a));
+    const hits = this.raycaster.intersectObjects(targets, false).filter((h) => h.face);
+    const objectOf = (h: (typeof hits)[number]): RoadPick => decodeObjectId((h.object as Mesh).geometry.getAttribute('objectId').getX(h.face!.a));
+    if (this.xray.active) {
+      // 透视范围里被网点丢掉的是地面以上的东西：优先点中下面的隧道（离地低于 XRAY_ABOVE 的路面和结构）
+      for (const h of hits) {
+        const { x, z } = h.point;
+        if (h.point.y - this.ground.heightAt(x, -z) < XRAY_ABOVE && this.xray.maskAt(x, -z) > 0.5) return objectOf(h);
+      }
     }
-    return null;
+    return hits[0] ? objectOf(hits[0]) : null;
   }
 
   dispose(): void {
