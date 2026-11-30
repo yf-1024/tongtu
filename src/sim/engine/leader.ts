@@ -40,6 +40,11 @@ export class LeaderFinder {
   leader = -1;
   /** gap 来自让出掉头横穿区的停车点（keepClear）：按它减速时不超过 KEEP_CLEAR_DECEL（movement.ts），停不住、越过横穿区起点后照常跟车。 */
   keepClearStop = false;
+  /**
+   * 车辆自己的停车点（路口停止线前等待）的间距，不论前车是否更近；没有为 Infinity。前车车尾还在停车点之前时 gap 取前车，
+   * 后车不会对停车点减速，等前车越过停车点才发现停不住（movement.ts 按它另算一次加速度取较小值）。
+   */
+  ownStopGap = Infinity;
   private ownStop = true;
   /** 正在找前车的车辆：待行区里错开停放时前车少算一段车长（zoneStagger.ts）。 */
   private self = -1;
@@ -115,6 +120,7 @@ export class LeaderFinder {
     this.ownStop = ownStop;
     this.self = slot;
     this.keepClearStop = false;
+    this.ownStopGap = Infinity;
     this.findLeader(slot, e, s, cursor, range, firstAhead);
     if (!ownStop) return;
     const leader = this.leader;
@@ -387,6 +393,7 @@ export class LeaderFinder {
     const st = this.store;
     if (this.ownStop && st.stopEdge[slot] === e) {
       const ss = st.stopS[slot]!;
+      if (ss >= fromS && offset + ss - fromS < this.ownStopGap) this.ownStopGap = offset + ss - fromS;
       if (ss >= fromS && offset + ss - fromS < this.gap) {
         this.gap = offset + ss - fromS;
         this.leader = LEADER_STOP;

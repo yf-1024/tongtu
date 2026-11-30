@@ -64,6 +64,11 @@ function computeAccelerations(st: EngineState, dt: number): void {
     }
     // 让出掉头横穿区的停车点：减速不超过 KEEP_CLEAR_DECEL，停不住时越过横穿区起点后照常跟车（leader.ts 的 keepClear）
     if (leader.keepClearStop && gap === leader.gap && store.acc[v]! < -KEEP_CLEAR_DECEL) store.acc[v] = -KEEP_CLEAR_DECEL;
+    // 自己的停车点比前车远时 gap 取的是前车：停车点也要单独按它减速，否则前车越过停车点时已来不及（leader.ts 的 ownStopGap）
+    if (leader.ownStopGap !== Infinity && leader.ownStopGap !== gap) {
+      const a = idmAcceleration(speed, v0, leader.ownStopGap, speed, store.headway[v]!, store.accel[v]!, c.idmDecel, minGap, c.idmDelta);
+      if (a < store.acc[v]!) store.acc[v] = a;
+    }
     // 横道的停车点放在汇入车道的下限、掉头横穿区的减速上限之后：那两条只针对前车，不能把为行人停车的减速抬高
     const walkGap = st.guard.crosswalkGap;
     if (walkGap !== Infinity) {
