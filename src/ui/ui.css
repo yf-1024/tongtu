@@ -664,6 +664,7 @@ kbd {
 }
 
 .tongtu-status-save,
+.tongtu-status-version,
 .tongtu-status-fps,
 .tongtu-status-load {
   color: var(--tongtu-muted);
@@ -722,6 +723,7 @@ kbd {
     min-width: 0;
   }
   .tongtu-status-fps,
+  .tongtu-status-version,
   .tongtu-status-load {
     display: none;
   }
