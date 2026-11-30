@@ -1459,9 +1459,10 @@ export class RoadTool implements Tool, XrayDemandSource {
     return { group, dash, halo, lines: [haloLine, line], curved: new LineGeometry(), curvedPoints: 0 };
   }
 
-  /** 地下视图自动打开：离地高度为负，或这一笔预览有隧道部分。 */
+  /** 地下视图自动打开：离地高度为负、这一笔预览有隧道部分，或交叉方式是下穿（只对单幅普通道路生效）。 */
   xrayDemand(): XrayDemand | null {
-    return this.settings.height < 0 || this.previewUnderground ? { circle: true, segments: [] } : null;
+    const underpass = this.settings.crossing === 'under' && !this.isRamp() && !this.parallelOn();
+    return this.settings.height < 0 || this.previewUnderground || underpass ? { circle: true, segments: [] } : null;
   }
 
   /** underground：预览里有隧道。隧道在草地下面，虚影不做深度测试，否则被草地挡住看不见。 */

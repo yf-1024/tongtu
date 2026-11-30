@@ -428,6 +428,10 @@ describe('修路工具：按离地高度放点', () => {
     expect(t.tool.xrayDemand()).toEqual({ circle: true, segments: [] });
     t.tool.adjustHeight(5);
     expect(t.tool.xrayDemand()).toBeNull();
+    t.tool.setCrossing('under');
+    expect(t.tool.xrayDemand()).toEqual({ circle: true, segments: [] });
+    t.tool.setCrossing('over');
+    expect(t.tool.xrayDemand()).toBeNull();
   });
 });
 
