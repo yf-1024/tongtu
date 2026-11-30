@@ -1,0 +1,97 @@
+import { TERRAIN_CELL, TERRAIN_SIZE } from './heightmap';
+
+// 地形生成器。同样的 (preset, seed, generator) 在任何浏览器上得到逐位相同的高度图：
+// 只用整数哈希、加减乘除、Math.floor 和 Float32 存储，不用 Math.sin / exp / pow 这类各引擎精度可能不同的函数。
+// 改了生成结果就新增版本号、保留旧版本的生成函数：旧存档按自己的版本生成。
+
+export type GeneratedPreset = 'flat' | 'hills' | 'mountains';
+
+export const GENERATED_PRESETS: readonly GeneratedPreset[] = ['flat', 'hills', 'mountains'];
+
+/** 当前生成器版本：新建地图写入这个值。 */
+export const CURRENT_GENERATOR = 1;
+
+interface Shape {
+  /** 最大高差（米）：高度在 [0, range] 内。 */
+  readonly range: number;
+  /** 最大一层噪声的波长（米），每往上一层减半。 */
+  readonly wavelength: number;
+  readonly octaves: number;
+  /** 把噪声值拉向两端（山地多平台和陡坡）：次数 0 不处理，1 做一次平滑阶跃。 */
+  readonly contrast: number;
+}
+
+const SHAPES: Record<Exclude<GeneratedPreset, 'flat'>, Shape> = {
+  hills: { range: 30, wavelength: 800, octaves: 4, contrast: 0 },
+  mountains: { range: 120, wavelength: 1200, octaves: 4, contrast: 1 },
+};
+
+/** 无符号 32 位整数哈希，结果除以 2^32 得 [0, 1)。 */
+function hash01(ix: number, iy: number, seed: number): number {
+  let z = (Math.imul(ix, 0x27d4eb2d) ^ Math.imul(iy, 0x165667b1) ^ seed) >>> 0;
+  z = Math.imul(z ^ (z >>> 15), 0x85ebca6b);
+  z = Math.imul(z ^ (z >>> 13), 0xc2b2ae35);
+  z = (z ^ (z >>> 16)) >>> 0;
+  return z / 4294967296;
+}
+
+/** 一层值噪声，格点值用哈希、格内做平滑插值，结果在 [0, 1)。u、v 非负。 */
+function valueNoise(u: number, v: number, seed: number): number {
+  const iu = Math.floor(u);
+  const iv = Math.floor(v);
+  const fu = u - iu;
+  const fv = v - iv;
+  const su = fu * fu * (3 - 2 * fu);
+  const sv = fv * fv * (3 - 2 * fv);
+  const a = hash01(iu, iv, seed);
+  const b = hash01(iu + 1, iv, seed);
+  const c = hash01(iu, iv + 1, seed);
+  const d = hash01(iu + 1, iv + 1, seed);
+  const top = a + su * (b - a);
+  const bottom = c + su * (d - c);
+  return top + sv * (bottom - top);
+}
+
+function generateV1(preset: Exclude<GeneratedPreset, 'flat'>, seed: number): Float32Array {
+  const shape = SHAPES[preset];
+  const heights = new Float32Array(TERRAIN_SIZE * TERRAIN_SIZE);
+  // 每层的振幅依次减半，权重和归一化后噪声在 [0, 1)
+  let weightSum = 0;
+  for (let o = 0, w = 1; o < shape.octaves; o++, w /= 2) weightSum += w;
+  const layerSeeds: number[] = [];
+  for (let o = 0; o < shape.octaves; o++) layerSeeds.push((Math.imul(o + 1, 0x9e3779b9) + (seed >>> 0)) >>> 0);
+  for (let j = 0; j < TERRAIN_SIZE; j++) {
+    for (let i = 0; i < TERRAIN_SIZE; i++) {
+      // 点相对西南角的距离（米），非负
+      const px = i * TERRAIN_CELL;
+      const py = j * TERRAIN_CELL;
+      let sum = 0;
+      let wavelength = shape.wavelength;
+      let w = 1;
+      for (let o = 0; o < shape.octaves; o++) {
+        sum += w * valueNoise(px / wavelength, py / wavelength, layerSeeds[o]!);
+        wavelength /= 2;
+        w /= 2;
+      }
+      let n = sum / weightSum;
+      if (shape.contrast > 0) n = n * n * (3 - 2 * n);
+      heights[j * TERRAIN_SIZE + i] = n * shape.range;
+    }
+  }
+  return heights;
+}
+
+const GENERATORS: Readonly<Record<number, (preset: Exclude<GeneratedPreset, 'flat'>, seed: number) => Float32Array>> = {
+  1: generateV1,
+};
+
+export function isKnownGenerator(version: number): boolean {
+  return Object.hasOwn(GENERATORS, version);
+}
+
+/** 生成高度图；preset 为 flat 时调用方不该来这里（直接用 FLAT_GROUND）。 */
+export function generateHeights(preset: Exclude<GeneratedPreset, 'flat'>, seed: number, generator: number): Float32Array {
+  const gen = GENERATORS[generator];
+  if (!gen) throw new Error(`不认识的地形生成器版本 ${generator}`);
+  return gen(preset, seed);
+}

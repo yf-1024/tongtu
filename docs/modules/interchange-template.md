@@ -36,7 +36,7 @@
 ## 工具
 
 - `InterchangeTool`（id `interchange`，道路的子工具）：指针移动只置脏；`update` 里重找交点，交点、形式、规格档或 `revision` 变了就让 `InterchangeClient.start` 在 Worker 里开始新的规划，旧的作废；每帧只处理已收到的最新进度。
-- **Worker 规划**：`createPlanHost`（`interchangeJob.ts`）建 `TemplateRun`，每步让出事件循环并发回 `FromPlanWorker` 进度（`done`、`total`、预览路段和路口 id 列表、新出现的几何对象、生成完时的 `TemplatePlan`）。`InterchangeClient`（`PlanPort` 为通道，测试里用内存通道）按任务号丢弃过期消息，用 id 表还原几何对象列表；路网用 `toJSON` 传入，`revision` 没变不重发；Worker 里地面固定为平地。
+- **Worker 规划**：`createPlanHost`（`interchangeJob.ts`）建 `TemplateRun`，每步让出事件循环并发回 `FromPlanWorker` 进度（`done`、`total`、预览路段和路口 id 列表、新出现的几何对象、生成完时的 `TemplatePlan`）。`InterchangeClient`（`PlanPort` 为通道，测试里用内存通道）按任务号丢弃过期消息，用 id 表还原几何对象列表；路网用 `toJSON` 传入，`revision` 没变不重发；地形随路网 JSON 的 `terrain` 字段传入，Worker 里的 `Ground` 与主线程相同。
 - 预览：已规划部分用 `plannedPreviewGeometry(run.view, run.changeset)` 画：几何取自规划时已算好的缓存（`planPierWorld`），网格按几何对象复用（`PreviewMeshes.sync`），几何在 Worker 里算好后发来，每步只为新改动的路段和路口建网格；生成中蓝色，生成完按结果绿、琥珀、红；挡路的路段红色高亮；占地画凸包轮廓，状态栏读数用 `interchangeReading`。
 - 左键：生成完且成功时放下；还在生成时提示"立交还在生成"；失败时通知错误。
 

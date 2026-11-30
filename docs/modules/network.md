@@ -50,7 +50,7 @@
 - 存档版本 `NETWORK_JSON_VERSION` 只有一个，`fromJSON` 拒绝其他版本；旧横断面 id 在读档时按 `OLD_CROSS_SECTION_IDS` 换名，`LEGACY_CROSS_SECTION_IDS` 里的预设只用于读档。
 - 附加车道每段路最多 2 条（双车道变速车道），同宽，只能向右加宽，用途固定为 car。`RampRequest.junctionLanes` 为 `'double'` 且匝道有 2 条机动车道时主线加 2 条，缺省 `'single'`；长度表见 `rampConstants.ts`。
 - 横断面不能删除、不能修改，只能新注册。
-- 地面是 `Ground` 接口，只有平地 `FLAT_GROUND`，存档不含地面。
+- 地面是 `Ground` 接口，归路网所有；存档里的 `terrain` 字段决定它，没有就是平地。数据、生成器和存档字段见 [地形](terrain.md)。
 - 地块、小区、公交线路不是路网的一部分。
 
 ## 扩展点
@@ -80,4 +80,5 @@
 - [下穿 / 上跨](crossing-road.md)：自动算纵断面。
 - [修路和拆路的规划规则](road-planning.md)：规划检查、双层道路、接缝合并、续画合成、变宽对齐。
 - [主辅路自动合幅](road-planning-combine.md)：平行路组平交时合幅、拆回。
+- [地形](terrain.md)：高度图、生成器、`terrain` 存档字段。
 - [横断面预设](cross-sections.md)：分类、宽度规则、id 和变体名的命名规则。

@@ -1,5 +1,4 @@
 import type { JunctionGeometry, SegmentGeometry } from '../geometry/types';
-import { FLAT_GROUND } from '../ground';
 import { networkBase } from './planBase';
 import { RoadNetwork, type NetworkJSON } from './RoadNetwork';
 import { plannedPreviewGeometry } from './rampSite';
@@ -54,7 +53,7 @@ export function createPlanHost(post: PlanPost, yieldNow: Yield): (message: ToPla
   async function run(msg: Extract<ToPlanWorker, { type: 'plan' }>, token: number): Promise<void> {
     try {
       if (msg.network) {
-        net = RoadNetwork.fromJSON(msg.network, FLAT_GROUND);
+        net = RoadNetwork.fromJSON(msg.network);
         netVersion = msg.netVersion;
       } else if (net === null || netVersion !== msg.netVersion) {
         throw new Error('路网版本不一致');

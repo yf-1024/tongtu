@@ -1,0 +1,14 @@
+# core/terrain：地形数据、生成和存档
+
+[network](network.md) 的子页：原始地形的数据、生成器和存档字段。玩法规则见 [terrain 设计](../design/terrain.md)，所有"与地面比"的判断通过 `Ground`（`src/core/ground.ts`）。
+
+## 数据与存档
+
+- 地面是 `Ground` 接口，归路网所有：`RoadNetwork` 构造时带 `Ground` 和可选的 `terrain`（`TerrainJSON`）；`toJSON` 有 `terrain` 才写这个字段，`fromJSON` 由它建出 `Ground`（`groundFromTerrain`），不再接收 `ground` 参数。没有 `terrain` 字段的存档读成 `FLAT_GROUND`，结果与改动前逐位相同。
+- 地形模块在 `src/core/terrain/`：`heightmap.ts` 的 `HeightmapGround`（格距 16 m、626 × 626 个高度值、以原点为中心覆盖 10 km，格子沿左下—右上对角线分两个三角形线性插值，网格外取边缘值）；`generate.ts` 的生成器（版本 `CURRENT_GENERATOR`，只用整数哈希和加减乘除，各浏览器逐位相同，改动结果必须新增版本、保留旧版本）；`terrain.ts` 的 `TerrainJSON`（`source: 'generated'`、`preset`、`seed`、`generator`）、`parseTerrain`（不认识的 `source`、类型、版本报错）和 `groundFromTerrain`（`preset` 为平地返回 `FLAT_GROUND`，其余按参数缓存）。丘陵高度 0～30 m、坡度不超过 8%；山地 0～120 m，约 5% 的格边坡度超过 12%。
+- 测试场景 `hills`（`SCENARIO_TERRAIN`）带丘陵地形，`buildScenario` 按它建路网。
+- 立交规划 Worker 随路网 JSON 的 `terrain` 字段拿到同一份地形。
+
+## 测试
+
+`src/core/terrain/terrain.test.ts`：锁定若干格点高度、高差和坡度分布、插值、存档往返、不认识的来源报错、没有 `terrain` 字段读成平地。
