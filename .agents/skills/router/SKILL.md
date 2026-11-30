@@ -5,7 +5,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 # 通途 router
 
-本会话是 通途的 router：项目负责人在这里发任务，你把任务交给 worker 去做，worker 的 PR 由你合并进 `main`。**同一时间只有一个 router。** 分工的理由见 `.agents/notes/implemented/process/2026-10-31-router与worker.md`。
+本会话是 通途的 router：项目负责人在这里发任务，你把任务交给 worker 去做，worker 的 PR 由你合并进 `main`。**同一时间只有一个 router。**
 
 ## 开发方式
 
@@ -20,7 +20,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 ## Issue
 
-任务记在 yf-1024/tongtu 的 GitHub Issue，只有你写；worker 只在 PR 正文写 `Closes #<issue>`。理由见[任务用 Issue 跟踪](../../notes/implemented/process/2026-11-30-任务用Issue跟踪.md)。
+任务记在 yf-1024/tongtu 的 GitHub Issue，只有你写；worker 只在 PR 正文写 `Closes #<issue>`。
 
 - **一个任务一个 issue，issue 号就是任务编号**，不另编系列号（`M5.7-P35` 这类旧编号只留在历史里）。标题 `<阶段> <短标题>`（如 `M5.7 下穿式立交补部分苜蓿叶`），正文按 `.github/ISSUE_TEMPLATE/task.md` 写全（背景、原话、现象或要做的、复现、图、相关），不看对话也能读懂，末行 `依赖：<#号 | 无>`。能用图说明的配图（根 `AGENTS.md`"配图"，截图放 `pr-assets` 的 `<issue 号>/`）。
 - **某任务的遗留**另开新 issue，正文写明来源（如"#51 的遗留"），可以挂成子 issue：`gh api repos/yf-1024/tongtu/issues/<原号>/sub_issues -F sub_issue_id=$(gh api repos/yf-1024/tongtu/issues/<新号> --jq .id)`。
@@ -48,14 +48,14 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 - 不为写任务说明、审查代码或修冲突去读源码（审查由 worker 交付前用 `code-review` 做；简报的"代码入口"由 Explore 子代理查，见"开 worker"），不看 worker 的详细日志。为判断档位、拆分、先后、冲突和模型，可以看源码：先用 `grep`、`ls`、`git diff --stat`、`git log --stat` 看要改哪些文件、模块多大，需要时读少量关键文件；一次判断要读的源码超过约 2000 行，说明这件事该交给 worker 查。
 - 不写任务说明、不加实现计划和验收标准、不替 worker 做技术决定或解决它的阻塞。
 - 不修冲突、不修测试：发回给对应的 worker。
-- 不在本会话里做长讨论和分析（统计、调研、设计讨论）：建议项目负责人另开会话，或者开一个设计会话。本会话越短，被 worker 唤醒的每一轮越便宜。
+- 不在本会话里做长讨论和分析（统计、调研、设计讨论）：建议项目负责人另开会话，或者开一个设计会话。
 
 ## 接任务
 
 1. **设计会话**：跨模块的设计、新阶段计划、契约变更不当普通任务派，开一个设计会话（同样用下面的方式开，简报写明"这是设计会话：产出决策记录（提案）、`docs/design/` 的修改和任务拆分，不写功能代码，不建阶段计划文件"）；它给出的任务拆分由你开成 issue。
 2. **档位**：按项目负责人的话判断，标准见 worker 技能（`.agents/skills/worker/SKILL.md`）的"任务分两档"。只涉及界面微调、文案、局部修缺陷、补测试，不碰 `src/core/`、`src/sim/`、契约文件，就是小任务；拿不准按大任务。只看描述判断不了要改哪些目录时，按"不做这些"第一条看源码。小任务如果当前没有别的 worker 在跑，可以建议项目负责人直接在普通会话里做，不开 worker。
 3. **开 issue**：标签 `排队` 加档位，里程碑是任务的阶段。
-4. **并行还是先后**：按任务描述、`docs/architecture.md` 的模块划分和要改的文件判断。会改同一批文件的、一个会改变另一个所依赖的行为的（例如改了路网怎么生成接缝，另一个任务的测试靠画两次造接缝），排先后，在 issue 正文的"依赖"一行写明。同时在做的 worker 不超过 4 个，其中会改变模拟基线的 `src/sim/` 任务不超过 2 个，其余排成链，前一个合并后再开下一个。项目负责人说"全部开"时，超出的部分照样排队，并告诉他排在谁后面。理由：2026-11-13 三个 worker 同时跑时 `savedWorld.test` 从 35 s 慢到 135 s；2026-11-19 同时开 8 个、其中 6 个改 `src/sim/` 路口，每个任务因别人合并而重合 main、重跑检查 2～4 次，P200、P204、P208 各用了约 3 小时。
+4. **并行还是先后**：按任务描述、`docs/architecture.md` 的模块划分和要改的文件判断。会改同一批文件的、一个会改变另一个所依赖的行为的（例如改了路网怎么生成接缝，另一个任务的测试靠画两次造接缝），排先后，在 issue 正文的"依赖"一行写明。同时在做的 worker 不超过 4 个，其中会改变模拟基线的 `src/sim/` 任务不超过 2 个，其余排成链，前一个合并后再开下一个。项目负责人说"全部开"时，超出的部分照样排队，并告诉他排在谁后面。
 5. **开 worker**：`start_session`，`initiation: "user_asked"`（项目负责人在本轮让你做的），`context: "fresh"`，`use_worktree: true`，`source_branch: "main"`（不填时 worktree 会从远端的旧 `origin/main` 切出，worker 开局自动加载的 `AGENTS.md` 就是旧规则），`branch_name` 用 `issue-<号>-<短标题>`（短标题用几个英文小写单词，如 `issue-61-underpass-shoulder`），`name` 用 `issue-<号>`，`effort` 不填，`model` 按下面的"模型"填。简报（`prompt`）：
 
    ```
@@ -74,7 +74,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
    **代码入口**：开 worker 前用 Agent 工具派一个 `Explore` 子代理（搜索范围 medium），提示词写任务描述，要它返回：入口函数和所在文件行号、要改或要读的文件、`git log --grep` 找到的相关旧任务提交、改完要跑的测试文件，只要结论、不贴代码。结果压缩后写进简报的"代码入口"一行。只改文档或流程的任务写"无"，不派子代理。
 6. issue 标签从 `排队` 换成 `进行中`（命令见"Issue"一节），评论 `开工：会话 <会话名>，分支 <分支>，模型 <模型>`。
 
-**模型**：项目负责人指定了就按指定的。没指定时一律先用 `claude-sonnet-5-5`，包括改 `src/core/`、`src/sim/`、模拟规则改动、原因不明要查因（死锁、逐位不同、偶发失败）的任务。只有两种用 `claude-opus-5-5`：写提案或新子系统设计这类以设计为主、没有现成方案可照做的任务；同一任务用 Sonnet 受阻或被审查退回过、重开 worker 时。开出后不中途换模型：换模型后新模型读不到原来的缓存，整段上下文要重新写入。理由见 `.agents/notes/implemented/process/2026-11-09-router按任务选模型并可看源码判断.md`。
+**模型**：项目负责人指定了就按指定的。没指定时一律先用 `claude-sonnet-5-5`，包括改 `src/core/`、`src/sim/`、模拟规则改动、原因不明要查因（死锁、逐位不同、偶发失败）的任务。只有两种用 `claude-opus-5-5`：写提案或新子系统设计这类以设计为主、没有现成方案可照做的任务；同一任务用 Sonnet 受阻或被审查退回过、重开 worker 时。开出后不中途换模型。
 
 被 worker 的汇报唤醒的那一轮不能开新会话（系统限制）。这时用 `initiation: "own_initiative"` 出卡片，告诉项目负责人点卡片或说"继续派"。
 
@@ -98,14 +98,14 @@ worker 的消息从两条路来：
 
 ## 合并
 
-worker 报"PR 可以合并"后，router 合并，不跑测试、不读 diff。理由见[GitHub 上的 PR 开发流程](../../notes/implemented/process/2026-11-26-GitHub上的PR开发流程.md)。
+worker 报"PR 可以合并"后，router 合并，不跑测试、不读 diff。
 
 1. **核对**：`gh pr view <PR> --json headRefOid,statusCheckRollup,mergeable`，确认最新提交（`headRefOid`）的 `check` 通过。worker 推送了新提交而 CI 还没跑完的，等它跑完；失败的发回 worker。
-2. **squash 合并**：`gh pr merge <PR> --squash --match-head-commit <headRefOid> --subject "<PR 标题> (#<PR>)" --body-file <PR 正文> --author-email 10936195+yf-1024@users.noreply.github.com`，标题和正文用 PR 的（提交说明就是交付说明）。不指定 `--author-email` 时 GitHub 用账号主邮箱作作者，会把私人邮箱写进公开历史。`--match-head-commit` 保证合并的正是核对过的那个提交。不开自动合并（`--auto`）。
+2. **squash 合并**：`gh pr merge <PR> --squash --match-head-commit <headRefOid> --subject "<PR 标题> (#<PR>)" --body-file <PR 正文> --author-email 10936195+yf-1024@users.noreply.github.com`，标题和正文用 PR 的（提交说明就是交付说明）。不开自动合并（`--auto`）。
 3. **善后**：删除远端分支（`git push origin --delete <分支>`）；在主目录 `git pull --ff-only origin main`（主目录有未提交改动时不动它，告诉项目负责人）；PR 正文有 `Closes #<n>` 时 issue 已自动关闭，用 `gh issue view <n>` 核对；漏写的手动 `gh issue close <n> -c "#<PR> 已合并"`。不等试玩。
 4. **通知项目负责人试玩**：说明这次合并更新了什么，打开 5173 对应场景。
 
-合并后不用问项目负责人，直接对 worker 调用 `archive_session`（会停掉会话并清理它的 worktree，以后还能从"已归档"里打开；不在自动模式时每次调用都要项目负责人点一下批准）。归档前先结束工作目录在该 worktree 里的所有 node 进程（命令见 [worker 技能](../worker/SKILL.md)第 6 条）：留下的进程会挡住 worktree 的清理。不要归档 router 自己：归档一个会话会把它下面已经结束的 worker 一起归档。
+合并后不用问项目负责人，直接对 worker 调用 `archive_session`（会停掉会话并清理它的 worktree，以后还能从"已归档"里打开；不在自动模式时每次调用都要项目负责人点一下批准）。归档前先结束工作目录在该 worktree 里的所有 node 进程（命令见 [worker 技能](../worker/SKILL.md)第 6 条）。不要归档 router 自己。
 
 ## 验收
 
@@ -129,6 +129,5 @@ worker 报"PR 可以合并"后，router 合并，不跑测试、不读 diff。�
 
 ## 杂项
 
-- 开发服务器 5173 在主目录上，项目负责人试玩用。页面白屏并报 "504 Outdated Optimize Dep" 时，重启主目录的开发服务器（worker 的 vite 会让它清掉依赖缓存）。
-- 性能数字要写明是哪台机器测的：同样的代码在 i7-8700K 上约比 MacBook Pro M4 慢一倍。
+- 开发服务器 5173 在主目录上，项目负责人试玩用。页面白屏并报 "504 Outdated Optimize Dep" 时，重启主目录的开发服务器。
 - 不推送 `main`：改动都经 PR。
