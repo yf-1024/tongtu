@@ -50,7 +50,7 @@
 - **进口道链**（`approachChain.ts`）：进口道实线、导向箭头、车道数变少标志、换道线可沿延续节点跨到上游路段，范围 `CHAIN_REACH`。见[进口道标线和车道数变少标志跨接缝](../../.agents/notes/implemented/feature/2026-10-31-进口道标线和车道数变少标志跨接缝.md)。
 - **车道连接**（`laneConnections.ts`）：没有节点覆盖值时按规则自动生成；有 `laneLinks` 时机动车道按它生成。导向箭头由实际连接推导，见[路口导向箭头](../../.agents/notes/implemented/feature/2026-10-30-路口导向箭头.md)；覆盖与掉头见[车道连接覆盖与掉头](../../.agents/notes/implemented/architecture/2026-10-29-车道连接覆盖与掉头.md)。
 - **路口标线与横道**：`junctionMarkings.ts`、`controlMarkings.ts`、`crossings.ts`、`waitingZones.ts`；形状尺寸按 GB 5768.3-2025，修正见[路口标线按国标修正](../../.agents/notes/implemented/feature/2026-10-30-路口标线按国标修正.md)、[路口里的人行横道和非机动车横道](../../.agents/notes/implemented/feature/2026-10-31-路口里的人行横道和非机动车横道.md)。
-- **隧道**（`tunnel.ts`）：按离地高度分敞开段、暗埋段（`surfaceLayer`）；`SegmentGeometry.tunnel` 只在有隧道部分时出现。洞口（敞开段与暗埋段的分界）前后各 50 m（`PORTAL_SOLID_LENGTH`，CJJ 221 第 7.3.1 条）同向车道分界线画实线，范围在 `SegmentGeometry.portalSolids`（路段弧长，`portalSolidRanges`）；只取本路段内的部分，洞口离路段端点不足 50 m 时不延伸到相邻路段。车道图把它换成车道边的 `edgeNoChangeFrom/To`，范围内禁止变道（`laneChanger.ts` 的 `consider`、`evaluate`）；只管变道决策，变道窗口、强制变道的期限仍按实线区起点算。
+- **隧道**（`tunnel.ts`）：按离地高度分敞开段、暗埋段（`surfaceLayer`）；`SegmentGeometry.tunnel` 只在有隧道部分时出现。
 - **桥墩**（`piers.ts`）：`SegmentGeometry.piers`、`JunctionGeometry.pier` 是理想桥墩，不看桥下的路；实际立墩由 `GeometryCache` 的桥墩层决定，规则见[桥墩立墩规则](../../.agents/notes/implemented/architecture/2026-10-30-桥墩立墩规则.md)。
 - **重算依赖**：路段增删改、节点移动或改高程、节点类型或折角变化、延续链上 `CHAIN_REACH` 以内的路段变化，都会传导到相邻路口和路段；完整规则写在 `GeometryCache.ts` 类注释，改依赖时同步改。
 
