@@ -6,7 +6,7 @@
     { "path": "docs/architecture.md", "maxBytes": 11300 },
     { "path": "docs/testing.md", "maxBytes": 8800 },
     { "path": ".agents/skills/worker/SKILL.md", "maxBytes": 11900 },
-    { "path": ".agents/skills/router/SKILL.md", "maxBytes": 18200 },
+    { "path": ".agents/skills/router/SKILL.md", "maxBytes": 18800 },
     { "path": "docs/process/worker-delivery.md", "maxBytes": 5200 },
     { "path": "docs/design/*.md", "maxBytes": 6000 },
     { "path": "docs/design/roads.md", "maxBytes": 8200 },

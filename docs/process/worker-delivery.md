@@ -11,7 +11,7 @@ worker 交付前读完本页并照做；开工时不用读。规则总览在 [wo
 3. **处理结果**：审查报的问题先对照代码核实再改。只修能说出具体出错场景的问题；为不可能发生的情况加校验、兜底或测试的建议不采纳（根 `AGENTS.md` 和 [.claude/rules/testing.md](../../.claude/rules/testing.md) 已有同类规则）；没修的条目和理由写进交付说明。试玩范围内的问题当场修，修完自己在浏览器里复核那几条，不再派第二次；能写成断言的先补成测试再修；超出范围的写进交付说明的"试玩发现、不在范围"。等试玩报告时留在本轮里等完成通知，不用 `sleep` 或前台 `until` 循环。
 4. **检查**：`npm run check:quick` 通过（类型检查和重复代码检查，规则见 [testing.md](../testing.md)）。`scenario-hash` 去掉 `--scenes` 全量跑一次（需要时）。`test:full`、`test:perf` 只在简报写明时跑。测试由 CI 跑：PR 上跑受改动影响的测试，本机不跑完整的 `check`。
 5. **提交并推送**：最后一次提交的说明写交付说明；文档按根 `AGENTS.md` 和 [docs/AGENTS.md](../AGENTS.md) 处理。`git push -u origin HEAD`。
-6. **开 PR**：`gh pr create --base main`，标题以任务编号开头，正文是交付说明：完成了什么、改了哪些文件和入口函数（以后碰同一块代码的 worker 拿它当指针）、偏差及理由、试玩发现了什么、怎么处理的、已知问题和没做完的、没验证过的。合并后标题和正文就是 `main` 上的提交说明（`git log --grep <编号>` 能找到）。
+6. **开 PR**：`gh pr create --base main`，标题以任务编号开头；正文第一行写 `Closes #<issue>`（issue 号在简报里，合并时 GitHub 自动关闭它；简报没给就不写），其余是交付说明：完成了什么、改了哪些文件和入口函数（以后碰同一块代码的 worker 拿它当指针）、偏差及理由、试玩发现了什么、怎么处理的、已知问题和没做完的、没验证过的。合并后标题和正文就是 `main` 上的提交说明（`git log --grep <编号>` 能找到）。
 7. **等 CI**：用 `run_in_background` 运行一次 `gh pr checks <PR> --watch`，留在本轮等它结束的通知，不轮询、不用 `sleep`。
    - 失败：读失败作业的日志（`gh run view <运行 id> --log-failed`），修复、`check:quick`、推送，再等。
    - 通过：用 `SendMessage` 给 router 发"<编号> PR 可以合并：<链接>"，结束这一轮，状态"待合并"。
