@@ -16,6 +16,19 @@ describe('路基边坡', () => {
     expect(slopeWidth(ground, { x: 0, y: 0, z: -2 }, { x: 1, y: 0 })).toBeCloseTo(2 * SLOPE_RATIO, 1);
   });
 
+  it('倾斜地面上：坡脚落在地形上', () => {
+    const ground = tiltedGround(0, 0.1, 0.05);
+    for (const [z, n] of [
+      [3, { x: 1, y: 0 }],
+      [-3, { x: 0, y: 1 }],
+    ] as const) {
+      const p = { x: 10, y: 10, z: z + ground.heightAt(10, 10) };
+      const d = slopeWidth(ground, p, n);
+      const toeZ = p.z - (Math.sign(z) * d) / SLOPE_RATIO;
+      expect(toeZ).toBeCloseTo(ground.heightAt(p.x + n.x * d, p.y + n.y * d), 1);
+    }
+  });
+
   it('路面与地形没有高差、或地面是平地：不写任何网格', () => {
     const edge = [
       { x: 0, y: 0, z: 0 },

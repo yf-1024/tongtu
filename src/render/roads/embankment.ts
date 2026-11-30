@@ -8,8 +8,8 @@ import { COLORS } from './palette';
 
 /** 边坡的水平距离与高差之比。 */
 export const SLOPE_RATIO = 1.5;
-/** 边坡水平宽度的上限（米）；地形陡于边坡时找不到交点，画到这里为止。 */
-export const SLOPE_MAX_WIDTH = 30;
+/** 边坡水平宽度的上限（米）；地形陡于边坡时找不到交点，画到这里为止（路基高度上限 6 m 对应 9 m 宽）。 */
+export const SLOPE_MAX_WIDTH = 12;
 /** 路面外缘与地形的高差小于此值（米）不画边坡。 */
 const MIN_DIFF = 0.02;
 /** 沿外法向找交点的步长和二分次数。 */
