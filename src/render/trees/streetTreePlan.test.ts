@@ -27,6 +27,43 @@ describe('streetPlantingFor', () => {
     }
   });
 
+  it('弯道两侧人行道的树数量相同、位置沿中心线对齐', () => {
+    const n = new RoadNetwork();
+    addRoad(n, v(-150, 0), v(150, 0), { cs: 'arterial-4board-6', control: v(0, 120) });
+    const g = new GeometryCache(n).getSegment([...n.segmentIds()][0]!)!;
+    const c = g.centerline.points;
+    // 树到中心线的最近采样点序号，代表沿路位置
+    const alongOf = (x: number, y: number): number => {
+      let best = 0;
+      let bd = Infinity;
+      c.forEach((p, i) => {
+        const d = Math.hypot(p.x - x, p.y - y);
+        if (d < bd) { bd = d; best = i; }
+      });
+      return g.stations[best]!;
+    };
+    const trees = streetPlantingFor(g, FLAT_GROUND).trees;
+    const left = trees.filter((t) => sideOf(t) > 3).map((t) => alongOf(t.x, t.y));
+    const right = trees.filter((t) => sideOf(t) < -3).map((t) => alongOf(t.x, t.y));
+    function sideOf(t: { x: number; y: number }): number {
+      let best = 0;
+      let bd = Infinity;
+      c.forEach((p, i) => {
+        const d = Math.hypot(p.x - t.x, p.y - t.y);
+        if (d < bd) { bd = d; best = i; }
+      });
+      const a = c[Math.max(0, best - 1)]!;
+      const b = c[Math.min(c.length - 1, best + 1)]!;
+      // 叉乘符号：正为路的左侧
+      return ((b.x - a.x) * (t.y - c[best]!.y) - (b.y - a.y) * (t.x - c[best]!.x)) / Math.hypot(b.x - a.x, b.y - a.y);
+    }
+    expect(left.length).toBeGreaterThan(5);
+    expect(right.length).toBe(left.length);
+    left.sort((a, b) => a - b);
+    right.sort((a, b) => a - b);
+    left.forEach((s, i) => expect(Math.abs(s - right[i]!)).toBeLessThan(1.5));
+  });
+
   it('没有绿化带和人行道不够宽的路没有树', () => {
     const n = new RoadNetwork();
     addRoad(n, v(-200, 0), v(200, 0), { cs: 'local-2' });
