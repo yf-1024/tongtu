@@ -52,7 +52,7 @@ function walkFrom(view: NetworkView, seg: ReadonlyRoadSegment, s: number, dir: 1
     const len = view.getCurve(cur.id)!.length;
     const room = d > 0 ? len - pos : pos;
     const take = Math.min(room, limit - acc);
-    pieces.push({ seg: cur, s0: pos, s1: pos + d * take });
+    if (take > 0) pieces.push({ seg: cur, s0: pos, s1: pos + d * take });
     acc += take;
     if (take < room) return { pieces, end: null };
     const node = d > 0 ? cur.end : cur.start;
@@ -148,7 +148,7 @@ function mergeWarnings(view: NetworkView, p: Portal): string[] {
   const required = portalMergeDistance(speedOf(view, p.seg));
   const walk = walkFrom(view, p.seg, p.s, p.into, required);
   const last = walk.pieces[walk.pieces.length - 1]!;
-  if (!walk.end || nodeType(view, walk.end.node)?.kind !== 'merge') return [];
+  if (!walk.end || walk.end.dist >= required || nodeType(view, walk.end.node)?.kind !== 'merge') return [];
   // 汇流点前的主线路段要朝洞里的走向有行车道：驶出隧道方向的汇流不在"进入洞口后的适应范围"里
   if (!flowsAlong(view, last.seg, last.s1 >= last.s0 ? 1 : -1)) return [];
   return [`进洞后汇流鼻端离洞口只有 ${Math.round(walk.end.dist)} m，不足 ${required} m（CJJ 221 表 6.3.5）`];

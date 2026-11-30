@@ -224,17 +224,18 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
       const span = geom.length - geom.startCutback - geom.endCutback;
       const k = span > 0 ? len / span : 1;
       const forward = direction[i] === DIR_FORWARD;
-      for (const [a, b] of portal) {
-        const x = forward ? a - geom.startCutback : geom.length - geom.endCutback - b;
-        const y = forward ? b - geom.startCutback : geom.length - geom.endCutback - a;
-        const from = Math.max(0, x * k);
-        const to = Math.min(len, y * k);
-        if (to <= from) continue;
-        // 一条边只记一段：几个洞口的范围相交已在几何层合并，分开的两段取第一段（隧道路段一般只有一两个洞口）
-        if (noChangeFrom![i] === Infinity) {
-          noChangeFrom![i] = from;
-          noChangeTo![i] = to;
-        }
+      // 加速车道、变宽点的车道要并出去，有掉头段的车道路径被截短（长度与路段对不上），都不记；
+      // 一个路段有几个洞口范围时两个方向都取弧长最小的那个（反向车道的范围镜像后，"第一个"会是另一个洞口）
+      if (auxOf.has(lane[i]!) || trOf.has(lane[i]!) || inZoneOf(motor[i]!) !== undefined) continue;
+      const [a, b] = portal[0]!;
+      const x = forward ? a - geom.startCutback : geom.length - geom.endCutback - b;
+      const y = forward ? b - geom.startCutback : geom.length - geom.endCutback - a;
+      const from = Math.max(0, x * k);
+      // 不超过实线区起点：实线区里本来就不能变道，强制变道的期限按它算
+      const to = Math.min(len, y * k, solidStart[i]!);
+      if (to > from) {
+        noChangeFrom![i] = from;
+        noChangeTo![i] = to;
       }
     }
   }
