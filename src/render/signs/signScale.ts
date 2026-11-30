@@ -49,12 +49,20 @@ export function speedLimitScreenSize(distance: number): number {
 }
 
 const _dir = new Vector3();
+const ORBIT_DISTANCE_KEY = 'orbitDistance';
+
+/** 渲染器每帧把 CameraController 的镜头距离记在相机上，orbitDistanceOf 读它：目标点在起伏地面上时，相机高度不等于离地高度。 */
+export function recordOrbitDistance(camera: Camera, distance: number): void {
+  camera.userData[ORBIT_DISTANCE_KEY] = distance;
+}
 
 /**
- * 从相机本身推出镜头距离：轨道相机的目标点在 Three.js 的 y = 0 平面上（CameraController 只把目标点放在地面上），
- * 所以距离 = 相机高度 / 视线向下的分量。给拿不到 CameraController 的对象（工具里建的限速标志）用。
+ * 镜头距离，给拿不到 CameraController 的对象（工具里建的限速标志）用。
+ * 记过镜头距离（recordOrbitDistance）就用它；没有时从相机推：目标点在 Three.js 的 y = 0 平面上，距离 = 相机高度 / 视线向下的分量（只适用于平地）。
  */
 export function orbitDistanceOf(camera: Camera): number {
+  const recorded = camera.userData[ORBIT_DISTANCE_KEY];
+  if (typeof recorded === 'number') return recorded;
   camera.getWorldDirection(_dir);
   const down = -_dir.y;
   return down > 1e-3 ? camera.position.y / down : SIGN_FULL_DISTANCE;

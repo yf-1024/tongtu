@@ -7,6 +7,7 @@ import {
   TURN_BAN_SIGN_MIN,
   TURN_BAN_SIGN_SIZE,
   orbitDistanceOf,
+  recordOrbitDistance,
   speedLimitScreenSize,
   turnBanSignSize,
 } from './signScale';
@@ -45,5 +46,18 @@ describe('标志随镜头距离的大小', () => {
     cam.lookAt(target);
     cam.updateMatrixWorld();
     expect(orbitDistanceOf(cam)).toBeCloseTo(250, 6);
+  });
+
+  it('目标点在高处时用记下的镜头距离，不按相机高度推', () => {
+    const cam = new PerspectiveCamera(45, 1, 0.5, 30000);
+    const pitch = (50 * Math.PI) / 180;
+    // 目标点在 200 m 高的山上：相机高度 200 + 250·sin
+    const target = new Vector3(0, 200, 0);
+    cam.position.set(0, target.y + 250 * Math.sin(pitch), 250 * Math.cos(pitch));
+    cam.lookAt(target);
+    cam.updateMatrixWorld();
+    expect(orbitDistanceOf(cam)).toBeGreaterThan(400);
+    recordOrbitDistance(cam, 250);
+    expect(orbitDistanceOf(cam)).toBe(250);
   });
 });

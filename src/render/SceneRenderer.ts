@@ -21,6 +21,7 @@ import { MIN_HEIGHT_ABOVE_GROUND } from '../core/network/rules';
 import { Ground } from './Ground';
 import { elevationToThreeY, layFlat, toThree } from './coords';
 import { CHUNK_CELLS, CHUNK_COUNT, terrainGeometry, terrainHeights } from './terrainMesh';
+import { recordOrbitDistance } from './signs/signScale';
 import { XrayView } from './xray';
 
 /** 地下视图的底面：比允许的最深路面再深几米，颜色接近深色土层。 */
@@ -170,6 +171,7 @@ export class SceneRenderer {
   syncToCamera(): void {
     const target = this.cameraController.target;
     const distance = this.cameraController.distance;
+    recordOrbitDistance(this.camera, distance);
 
     // 阴影范围跟随目标点，并按距离缩放；按阴影贴图像素对齐，避免平移时阴影边缘闪烁
     const half = MathUtils.clamp(distance * 0.9, 40, 1200);
