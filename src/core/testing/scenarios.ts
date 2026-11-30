@@ -1,6 +1,5 @@
 import type { Vec2 } from '../math/types';
-import type { TerrainJSON } from '../terrain/terrain';
-import { groundFromTerrain } from '../terrain/terrain';
+import { type TerrainJSON, groundFromTerrain } from '../terrain/terrain';
 import { RoadNetwork } from '../network/RoadNetwork';
 import type { CrossSection, NodeId } from '../network/types';
 import type { TransitionAlign } from '../geometry/transition';

@@ -95,4 +95,3 @@ export function generateHeights(preset: Exclude<GeneratedPreset, 'flat'>, seed: 
   if (!gen) throw new Error(`不认识的地形生成器版本 ${generator}`);
   return gen(preset, seed);
 }
-

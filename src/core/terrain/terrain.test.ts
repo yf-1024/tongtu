@@ -81,9 +81,9 @@ describe('HeightmapGround', () => {
     expect(g.heightAt(x0 + 16, x0 + 16)).toBe(48);
     // 对角线上的点：两个三角形给出相同的值
     expect(g.heightAt(x0 + 8, x0 + 8)).toBe(24);
-    // 右下三角形（fx ≥ fy）：h00 + fx·(h10 − h00) + fy·(h11 − h10) = 12 + 2·... 取 fx = 0.75, fy = 0.25
+    // 右下三角形（fx ≥ fy）：fx = 0.75、fy = 0.25
     expect(g.heightAt(x0 + 12, x0 + 4)).toBeCloseTo(0.75 * 16 + 0.25 * 32, 9);
-    // 左上三角形（fx < fy）：h00 + fx·(h11 − h01) + fy·(h01 − h00)，取 fx = 0.25, fy = 0.75
+    // 左上三角形（fx < fy）：fx = 0.25、fy = 0.75
     expect(g.heightAt(x0 + 4, x0 + 12)).toBeCloseTo(0.25 * 16 + 0.75 * 32, 9);
   });
 
