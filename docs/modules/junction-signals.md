@@ -74,4 +74,4 @@
 
 `signals/` 下：`controller`（与 `fixedTimeState`、`movementLight` 逐步一致）、`crossing`（十字路口两相位、四相位：红灯驶入、冲突点、车身相交为 0，四相位左转只在左转相位驶入，不受灯控的右转，黄灯急刹，许可左转，许可左转等待时相邻进口清尾的左转车不擦到它，许可左转通过率，掉头）、`mainMinor`（信号灯与先到先走对比，减速让行、停车让行）、`actuated`、`waitingZone`、`straightWaitingZone`、`greenWave`、`routeDelay`、`snapshot`。共用工具在 `signals/testing.ts`。
 
-**已知现象**：示例城市 (−200, 200) 东进口许可左转队列增长；感应不为它加绿。
+**已知现象**：许可左转队列增长时，感应不为它加绿（原示例城市 (−200, 200) 东进口出现过，#118 换了布局后该路口已不存在）。

@@ -88,13 +88,13 @@ function play(seed: number, autoSignals: boolean): DemoRun {
 const SEEDS = [1, 2, 3];
 
 /**
- * 快速路上等并线：完成出行数的基线，取 M5-P197（无信号路口斑马线让行）之后同样配置的结果
- * 990、960、974（模拟是确定的，与机器无关）。关掉行人时为 1123、1072、1111：转弯车在横道前等人、
+ * 快速路上等并线：完成出行数的基线，取 #118（环线放射式示例城市）之后同样配置的结果
+ * 993、977、1004（模拟是确定的，与机器无关）。M5-P197 的旧布局关掉行人时为 1123、1072、1111：转弯车在横道前等人、
  * 感应控制按行人呼叫轮到没有车的相位、配时按行人最短绿灯加长（M5-P195），完成数少约 12%（M5-P198 种子 1～5 合计 −12.6%）。
  * 完成数按三个种子合计比：单个种子随路网里任何小改动有约 ±3.5% 的混沌波动（M5-P7 量了种子 1～12，合计只差 −0.04%），
  * 逐个种子比会让无关的改动随机地失败。
  */
-const COMPLETED_BASELINE = [990, 960, 974];
+const COMPLETED_BASELINE = [993, 977, 1004];
 
 describe.runIf(FULL)('示例城市每分钟 300 次出行 10 分钟（种子 1～3 自动装灯，种子 1 另跑一次无信号）', () => {
   // 错过出口的车改去能到的出入口（M5-T14），原 engine/routing/nearestExit.test.ts
@@ -166,7 +166,7 @@ describe.runIf(FULL)('示例城市每分钟 300 次出行 10 分钟（种子 1�
       );
       expect(probe!.missed).toBe(0);
       // 单个种子的完成出行有约 ±3.5% 的混沌波动（M5-P7），门槛取 COMPLETED_BASELINE 最少一个的约 93%
-      expect(s.completedTrips).toBeGreaterThan(890);
+      expect(s.completedTrips).toBeGreaterThan(900);
       expect(s.antiOverlap).toBe(0);
     }, 600_000);
   }
@@ -185,7 +185,8 @@ describe.runIf(FULL)('示例城市每分钟 300 次出行 10 分钟（种子 1�
   it('自动装灯，种子 1～3 合计：走错车道不超过门槛', () => {
     const total = SEEDS.reduce((sum, seed) => sum + demoRun(seed, true).s.wrongLaneReroutes, 0);
     console.log(`种子 1～3 走错车道合计 ${total}`);
-    expect(total).toBeLessThan(1400);
+    // #118 换成环线放射式示例城市后合计 1382（513 / 435 / 434），门槛放到 1500 留约 8% 余量
+    expect(total).toBeLessThan(1500);
   }, 600_000);
 
   // 变道画面不穿模（M5-P1），原 engine/laneChange/bodyOverlap.test.ts 验收档的示例城市。改动前 1896 车辆对·步
