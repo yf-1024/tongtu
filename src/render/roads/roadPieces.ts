@@ -5,6 +5,7 @@ import { FLAT_GROUND, type Ground } from '../../core/ground';
 import type { Vec2, Vec3 } from '../../core/math/types';
 import { PIER_COLUMN_RADIUS } from '../../core/geometry/piers';
 import { type MeshData, MeshBuilder } from './MeshBuilder';
+import { addEmbankment } from './embankment';
 import { addTunnel, addTunnelEdges } from './tunnelPieces';
 import { type BarrierRun, addBarrierBody, barrierKindOf, isBarrier, trafficSide } from './barriers';
 import { COLORS, DECK_THICKNESS, ELEVATED_MIN_HEIGHT, type ElementLook, MARKING_LIFT, SIDEWALK_HEIGHT, elementLook } from './palette';
@@ -207,6 +208,13 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
   });
 
   addDeck(g, ranges, keep, outerL, outerR, startJoined, endJoined);
+  if (onGround && !ground.flat) {
+    const edgeL = keep.map((i) => outerL[i]!);
+    const edgeR = keep.map((i) => outerR[i]!);
+    for (let k = 0; k + 1 < keep.length; k++) cutoutB.quadUp(edgeL[k]!, edgeR[k]!, edgeR[k + 1]!, edgeL[k + 1]!, COLORS.asphalt);
+    addEmbankment(edgeL, 1, ground, surfaceB, cutoutB);
+    addEmbankment(edgeR, -1, ground, surfaceB, cutoutB);
+  }
   addTunnel(g, ground, outerL, outerR, { structure: structureB, cutout: cutoutB });
   addTunnelEdges(g, surfaceB);
   for (const p of piers) addPier(p);
@@ -583,6 +591,7 @@ function addArrow(a: LaneArrow): void {
 /** 路口的网格片段。piers 同 buildSegmentPiece：没有给出时画理想桥墩。 */
 export function buildJunctionPiece(j: JunctionGeometry, ground: Ground, piers: readonly Pier[] = j.pier ? [j.pier] : []): RoadPiece {
   begin(ground, j.onGround === true);
+  if (onGround && !ground.flat) addJunctionEmbankment(j);
   if (j.gore) return buildGorePiece(j, j.gore);
   if (j.bend) return buildBendPiece(j, j.bend, piers);
   const h = above(j.position);
@@ -617,6 +626,27 @@ export function buildJunctionPiece(j: JunctionGeometry, ground: Ground, piers: r
   for (const m of j.markings) addMarking(m);
   for (const p of piers) addPier(p);
   return finish();
+}
+
+/**
+ * 地面路口嵌入地形：路面和人行道转角的范围挖开地面；普通路口沿每个转角的外缘（街坊红线）、弯道路口沿最外两条条带的外缘画边坡。
+ * 路口与路段相接的端口边由路段自己的边坡接上。
+ */
+function addJunctionEmbankment(j: JunctionGeometry): void {
+  const fill = (poly: readonly Vec3[]) => fillPolygon(poly, 0, COLORS.asphalt, cutoutB);
+  if (j.polygon.length >= 3) fill(j.polygon);
+  for (const corner of j.sidewalkCorners) if (corner.length >= 3) fill(corner);
+  if (j.bend) {
+    const strips = j.bend.surfaces;
+    for (const s of strips) for (let k = 0; k + 1 < s.left.length; k++) cutoutB.quadUp(s.left[k]!, s.right[k]!, s.right[k + 1]!, s.left[k + 1]!, COLORS.asphalt);
+    if (strips.length > 0) {
+      addEmbankment(strips[0]!.left, 1, ground, surfaceB, cutoutB);
+      addEmbankment(strips[strips.length - 1]!.right, -1, ground, surfaceB, cutoutB);
+    }
+    return;
+  }
+  // 转角外缘从一条臂的左侧走向逆时针下一条臂的右侧，节点在左手边、外侧在右
+  for (const edge of j.cornerEdges) addEmbankment(edge, -1, ground, surfaceB, cutoutB);
 }
 
 /**
