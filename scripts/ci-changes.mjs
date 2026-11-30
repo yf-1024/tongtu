@@ -3,13 +3,13 @@
 // 用法：node scripts/ci-changes.mjs <基准提交>，比较基准提交和当前 HEAD（PR 的合并提交），写入 $GITHUB_OUTPUT（没有该变量时打印到标准输出）：
 //   docs_only=true|false  只改了文档范围内的文件（范围见 scripts/lib/docs-files.mjs）
 //   test_scope=none|related|full
-//     none：只改文档，不跑测试；
 //     full：改了配置文件或 src/ 下的数据文件（见 scripts/lib/test-scope.mjs），跑完整日常档；
-//     related：其余，只跑受改动的 src/ 下 .ts/.tsx 文件影响的测试。
+//     related：改了 src/ 下的 .ts/.tsx 文件，只跑受它们影响的测试；
+//     none：其余（只改文档、或只改 src/ 之外的非配置文件），不启动测试作业。
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { isDocsFile } from './lib/docs-files.mjs';
-import { needsFullTests } from './lib/test-scope.mjs';
+import { isSourceCode, needsFullTests } from './lib/test-scope.mjs';
 
 const base = process.argv[2];
 if (!base) {
@@ -23,7 +23,7 @@ if (r.status !== 0) {
 }
 const files = r.stdout.split('\n').filter(Boolean);
 const docsOnly = files.length > 0 && files.every(isDocsFile);
-const testScope = docsOnly ? 'none' : files.some(needsFullTests) ? 'full' : 'related';
+const testScope = files.some(needsFullTests) ? 'full' : files.some(isSourceCode) ? 'related' : 'none';
 console.log(`改动 ${files.length} 个文件，只改文档：${docsOnly}，测试范围：${testScope}`);
 const text = `docs_only=${docsOnly}\ntest_scope=${testScope}\n`;
 if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, text);
