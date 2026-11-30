@@ -16,7 +16,7 @@
 
 ## 洞口前后实线
 
-洞口前后各 50 m（`PORTAL_SOLID_LENGTH`，第 7.3.1 条）同向车道分界线画实线，范围在 `SegmentGeometry.portalSolids`（路段弧长，`portalSolidRanges`）。车道图换成车道边的 `edgeNoChangeFrom`、`edgeNoChangeTo`（路网里没有洞口时字段不存在），范围内禁止变道（`laneChanger.ts` 的 `consider`、`evaluate`）。限制：加速车道、变宽点的车道和有掉头段的车道不记；一个路段有几个洞口范围时每条车道边只记弧长最小的一个，且截到实线区起点；只取本路段内的部分，洞口离路段端点不足 50 m 时不延伸到相邻路段；变道窗口、强制变道的期限仍按实线区起点算，不计这段范围。
+洞口前后各 50 m（`PORTAL_SOLID_LENGTH`，第 7.3.1 条）同向车道分界线画实线，范围在 `SegmentGeometry.portalSolids`（路段弧长，`portalSolidRanges`）。车道图换成车道边的 `edgeNoChangeFrom`、`edgeNoChangeTo`（路网里没有洞口时字段不存在），范围内禁止变道（`laneChanger.ts` 的 `consider`、`evaluate`）。变宽点新增的车道照常记（范围按中心线长度比例换算）；有掉头段的车道按整条车道算范围，再分到上游段和掉头段两条车道边上。限制：加速车道和变宽点收掉的车道不记（它们只靠自己的变道窗口并入主线，记了会并不进去）；一个路段有几个洞口范围时每条车道边只记弧长最小的一个，且截到实线区起点；只取本路段内的部分，洞口离路段端点不足 50 m 时不延伸到相邻路段；变道窗口、强制变道的期限仍按实线区起点算，不计这段范围。
 
 ## 测试入口
 

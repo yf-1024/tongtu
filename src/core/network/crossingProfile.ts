@@ -31,6 +31,8 @@ export interface ProfileInput {
   readonly grade: number;
   /** 竖曲线切线长：区间两头各外扩这么远，竖曲线不会把区间里的路面拉到约束之外。 */
   readonly tangent: number;
+  /** 路面与被交路路面的高差（米），默认 CROSSING_CLEARANCE；下穿要让洞口离坡底够远时调大。 */
+  readonly clearance?: number;
   readonly constraints: readonly CrossingConstraint[];
 }
 
@@ -68,13 +70,14 @@ export function crossingProfile(input: ProfileInput): ProfileResult {
   const sign = input.kind === 'under' ? 1 : -1;
   const L = input.length;
   const g = input.grade;
+  const clearance = input.clearance ?? CROSSING_CLEARANCE;
   const b0 = sign * input.startElevation;
   const b1 = sign * input.endElevation;
   const base: Line = { a: b0, b: (b1 - b0) / L };
   // 两个区间之间的空隙放不下两个变坡点时并成一个，取较低的一个高程（下穿更深、上跨更高，不违反约束）
   const wells: { zc: number; A: number; B: number; ids: number[] }[] = [];
   const sorted = input.constraints
-    .map((c, id) => ({ zc: sign * c.elevation - CROSSING_CLEARANCE, A: c.s - c.half - input.tangent, B: c.s + c.half + input.tangent, ids: [id] }))
+    .map((c, id) => ({ zc: sign * c.elevation - clearance, A: c.s - c.half - input.tangent, B: c.s + c.half + input.tangent, ids: [id] }))
     .sort((a, b) => a.A - b.A);
   for (const w of sorted) {
     const prev = wells[wells.length - 1];
