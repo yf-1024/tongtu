@@ -1,4 +1,6 @@
 import type { Vec2 } from '../math/types';
+import type { TerrainJSON } from '../terrain/terrain';
+import { groundFromTerrain } from '../terrain/terrain';
 import { RoadNetwork } from '../network/RoadNetwork';
 import type { CrossSection, NodeId } from '../network/types';
 import type { TransitionAlign } from '../geometry/transition';
@@ -173,7 +175,8 @@ export type ScenarioName =
   | 'combinedCross'
   | 'interchangeSites'
   | 'underpassSite'
-  | 'demo';
+  | 'demo'
+  | 'hills';
 
 /** M1.md A9 列出的测试场景（外加几个补充场景）。 */
 export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
@@ -344,6 +347,17 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
   underpassSite: buildUnderpassSite,
   // 示例城市（开局默认的路网）：读仓库里的快照文件，不逐条修路
   demo: addDemoCityFromFile,
+  // 丘陵地形上的一条路：路面两端按各自位置的地面高度（地面道路贴地是 #90 的事，这里只放一条短路，数据和存档的测试用）
+  hills: (net) => {
+    const a = v(-60, 0);
+    const b = v(60, 0);
+    addRoad(net, a, b, { z0: net.ground.heightAt(a.x, a.y), z1: net.ground.heightAt(b.x, b.y) });
+  },
+};
+
+/** 带地形的场景：buildScenario 建出的路网用这里的地形；不在表里的场景是平地。 */
+export const SCENARIO_TERRAIN: Partial<Record<ScenarioName, TerrainJSON>> = {
+  hills: { source: 'generated', preset: 'hills', seed: 1, generator: 1 },
 };
 
 /**
@@ -584,7 +598,8 @@ function rampLoopWith(net: RoadNetwork, o: RampLoopOpts): { exit: RampPlanResult
 }
 
 export function buildScenario(name: ScenarioName): RoadNetwork {
-  const net = new RoadNetwork();
+  const terrain = SCENARIO_TERRAIN[name];
+  const net = terrain ? new RoadNetwork(groundFromTerrain(terrain), terrain) : new RoadNetwork();
   SCENARIOS[name](net);
   return net;
 }

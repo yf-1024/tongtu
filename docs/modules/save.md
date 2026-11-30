@@ -2,6 +2,8 @@
 
 路网的持久化都在 `src/app/`：一份自动存档、玩家手动存的多份道路快照、仓库里的示例城市文件。三者都只含路网和界面设置，不含车辆和信号相位，读入后车流从零开始。
 
+路网 JSON 带可选的 `terrain` 字段（地形类型、种子、生成器版本，见 [network](network.md)），自动存档、快照和示例城市都经 `RoadNetwork.toJSON`/`fromJSON`，所以自动带上；没有这个字段的存档读成平地。
+
 ## 自动存档
 
 - 本地存储的 `tongtu.save`，内容是 `RoadNetwork.toJSON()`。`src/app/AutoSave.ts` 的 `AutoSave` 在路网变化 1 秒后写入，关闭页面前补写；测试场景、压力场景不读写。

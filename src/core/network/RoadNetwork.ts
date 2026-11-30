@@ -1,6 +1,7 @@
 import { Emitter } from '../events';
 import { FLAT_GROUND, type Ground } from '../ground';
 import type { Bounds, SampledCurve } from '../math/curve';
+import { type TerrainJSON, groundFromTerrain, parseTerrain } from '../terrain/terrain';
 import { buildSampledCurve } from '../math/curve';
 import {
   type ApplyDirection,
@@ -50,6 +51,8 @@ export interface NetworkContentJSON {
   readonly version: number;
   /** 只保存非内置的横断面（M5 起玩家自定义）。 */
   readonly crossSections: readonly CrossSection[];
+  /** 地形参数；没有这个字段（旧存档、测试场景）就是平地。 */
+  readonly terrain?: TerrainJSON;
   readonly nodes: readonly {
     readonly id: NodeId;
     readonly x: number;
@@ -108,8 +111,15 @@ export class RoadNetwork implements NetworkView {
   private nextNodeId = 1;
   private nextSegmentId = 1;
 
-  /** 地面高度：不进存档，由创建路网的一方给出（现在都是平地）。 */
-  constructor(readonly ground: Ground = FLAT_GROUND) {
+  /**
+   * 地面高度。有 terrain 时 ground 由它生成（fromJSON、建有地形的路网时用 groundFromTerrain 得到）；
+   * 只给 ground 不给 terrain 时 ground 不进存档（测试里的替身地面）。
+   */
+  constructor(
+    readonly ground: Ground = FLAT_GROUND,
+    /** 地形参数：写进存档。 */
+    readonly terrain?: TerrainJSON,
+  ) {
     for (const cs of BUILTIN_CROSS_SECTIONS) this.crossSections.set(cs.id, cs);
   }
 
@@ -333,6 +343,7 @@ export class RoadNetwork implements NetworkView {
     const custom = [...all.filter((c) => !isCombinedSectionId(c.id)), ...combined];
     return {
       version: NETWORK_JSON_VERSION,
+      ...(this.terrain ? { terrain: { ...this.terrain } } : {}),
       crossSections: custom.map(cloneCrossSection),
       nodes: this.nodeIds().map((id) => {
         const n = this.nodes.get(id)!;
@@ -363,8 +374,9 @@ export class RoadNetwork implements NetworkView {
    * 从存档恢复。结构不合法时抛错（错误信息为中文）。
    * id 计数器取存档里的值；没有该字段（旧存档）或值小于"现有最大 id + 1"时取后者。
    */
-  static fromJSON(data: unknown, ground: Ground = FLAT_GROUND): RoadNetwork {
-    const net = new RoadNetwork(ground);
+  static fromJSON(data: unknown): RoadNetwork {
+    const terrain = isObject(data) && data['terrain'] !== undefined ? parseTerrain(data['terrain']) : undefined;
+    const net = terrain ? new RoadNetwork(groundFromTerrain(terrain), terrain) : new RoadNetwork();
     const fail = (msg: string): never => {
       throw new Error(`路网存档格式错误：${msg}`);
     };
