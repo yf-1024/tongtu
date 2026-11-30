@@ -21,8 +21,8 @@ router 开 worker 时在简报里写明，不确定按大任务：
 
 ## 规则
 
-1. **开工**：读简报"相关"一行指向的内容，以及任务涉及的其他任务说明、决策记录和规范条文。找代码入口先查涉及的模块页（`docs/modules/`）和 [docs/testing.md](../../../docs/testing.md) 的测试辅助，没写的再搜源码；靠搜源码才找到的入口和辅助函数，交付时补进对应模块页。
-2. **先写任务说明** `docs/tasks/<号>-<短标题>.md，写完提交一次：
+1. **开工**：先读任务的 issue（`gh issue view <号> --comments`），再读简报"相关"一行指向的内容，以及任务涉及的其他任务说明、决策记录和规范条文。找代码入口先查涉及的模块页（`docs/modules/`）和 [docs/testing.md](../../../docs/testing.md) 的测试辅助，没写的再搜源码；靠搜源码才找到的入口和辅助函数，交付时补进对应模块页。
+2. **先写任务说明** `docs/tasks/<号>-<短标题>.md`，写完提交一次：
    - 背景两三句；要做的（逐条，含项目负责人的原话）；文件范围；同时在做的任务（照抄简报）；验收（测试、场景哈希、浏览器各看什么），验收下面一小节"试玩要点"，按[试玩清单](../../../docs/process/playtest.md)"试玩要点怎么写"的模板写；改动是数值、几何坐标、模拟结果、测试、文档、流程或场景哈希逐位不变的重构时写"不需要"。
 
    任务说明提交后直接接着实现，不用等 router。写任务说明时遇到第 3 条里的问题，照常先问。
@@ -51,5 +51,5 @@ router 开 worker 时在简报里写明，不确定按大任务：
    - 读车流统计（完成次数、走错车道、车身相交、急刹等）和路口几何量（退让、停止线、横道、连接）用 `scripts/measure.mjs`（用法见 [docs/testing.md](../../../docs/testing.md)），不另写临时测试；它量不到的再写，并考虑给它加一项。
 6. **浏览器验证**（数值、几何坐标、模拟结果用测试、场景哈希或读数据验证，不靠浏览器看）：用自己的端口（`npx vite --port <端口> --strictPort`，5196 起）和自己的标签页（`tabs_create`），不碰 5173 和别人的标签页。只看任务说明要求看的东西，改动前后各截几张关键的图，一般不超过 10 次浏览器操作（要派试玩子代理的任务，自己只确认页面能加载、改动可见）。截图用 `scale: 0.5`（要存成文件放 PR 用 `tongtu.screenshot()`，见 [playtest.md](../../../docs/process/playtest.md)"页面脚本速查"），看细节用 `zoom` 截局部；能读数据判断的用 `read_page` 或页面脚本，不截图：截图会一直留在上下文里，每次调用都带着。像玩家一样到处试交给交付流程的试玩子代理，它做同样的操作更便宜；不测帧率，测不准。结束时结束工作目录在你 worktree 里的所有 node 进程：macOS 用 `lsof -a -c node -d cwd -Fpn | awk -v w="n$PWD" '/^p/{p=substr($0,2)} /^n/ && ($0==w || index($0,w"/")==1) {print p}' | xargs kill`（在 worktree 根目录执行）；Windows 查不到工作目录，用 `Get-NetTCPConnection -LocalPort <端口> -State Listen` 找到 vite，连同它的父进程（`npm exec`）一起结束。不能按命令行找：worktree 没有自己的 `node_modules` 时，vite 用的是主目录的，命令行里只有主目录路径；只按端口杀又会留下父进程。
 7. **提交**：每完成一块，`npm run check:quick` 通过后在自己的分支提交一次：中文提交说明，末尾加一行 `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`。分支从最新 `main` 开，不基于别的 worker 的分支；依赖别的任务的，等它合并后再开工。可以推送自己的分支、开 PR，不推送 `main`、不合并 PR、不改仓库设置，不切换或删除别人的分支。发现新词时，在同一次提交里给 [docs/glossary.md](../../../docs/glossary.md) 加一条。
-8. **交付前**读完 [worker 交付流程](../../../docs/process/worker-delivery.md)并照做：合入最新 `main`、试玩和审查、`check:quick`、开 PR（正文写 `Closes #<issue>`）、CI 通过后通知 router。
+8. **交付前**读完 [worker 交付流程](../../../docs/process/worker-delivery.md)并照做：合入最新 `main`、试玩和审查、核对 issue 里的结论已落进文档、`check:quick`、开 PR（正文写 `Closes #<issue>`）、CI 通过后通知 router。
 9. **汇报**：每轮结束的总结第一句写状态（进展 / 等你回答 / 受阻 / 退回 / 无需处理 / 待合并），后面一两句写结果或问题，待合并的写上 PR 链接，细节写在提交说明里。状态是待合并、等你回答、受阻、退回、无需处理时，结束这一轮前先用 `SendMessage` 给 router（会话 id 在简报里）发同样的一两句，因为 router 不会及时收到每轮总结。router 发来的验收档失败或返工：PR 还没合并就在原来的分支上接着修；已合并就从最新 `main` 开新分支，修完按[交付流程](../../../docs/process/worker-delivery.md)再交。

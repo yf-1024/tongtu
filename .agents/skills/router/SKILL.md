@@ -22,15 +22,17 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 任务记在 yf-1024/tongtu 的 GitHub Issue，只有你写；worker 只在 PR 正文写 `Closes #<issue>`。理由见[任务用 Issue 跟踪](../../notes/implemented/process/2026-11-30-任务用Issue跟踪.md)。
 
-- **一个任务一个 issue，issue 号就是任务编号**，不另编系列号（`M5.7-P35` 这类旧编号只留在历史里）。标题 `<阶段> <短标题>`（如 `M5.7 下穿式立交补部分苜蓿叶`），正文一两句要做什么，末行 `依赖：<#号 | 无>`。
+- **一个任务一个 issue，issue 号就是任务编号**，不另编系列号（`M5.7-P35` 这类旧编号只留在历史里）。标题 `<阶段> <短标题>`（如 `M5.7 下穿式立交补部分苜蓿叶`），正文按 `.github/ISSUE_TEMPLATE/task.md` 写全（背景、原话、现象或要做的、复现、图、相关），不看对话也能读懂，末行 `依赖：<#号 | 无>`。能用图说明的配图（根 `AGENTS.md`"配图"，截图放 `pr-assets` 的 `<issue 号>/`）。
 - **某任务的遗留**另开新 issue，正文写明来源（如"#51 的遗留"），可以挂成子 issue：`gh api repos/yf-1024/tongtu/issues/<原号>/sub_issues -F sub_issue_id=$(gh api repos/yf-1024/tongtu/issues/<新号> --jq .id)`。
 - **标签**：状态 `排队` / `进行中` / `等负责人` 三选一（等 CI、待合并都算 `进行中`），档位 `小任务` / `大任务`。
 - **阶段用里程碑**（`-m M5.7`），里程碑兼作路线图的进度：每个阶段一个，描述写阶段目标并链接设计页或提案，不填截止日期。新阶段：`gh api repos/yf-1024/tongtu/milestones -f title=<阶段> -f description="<目标>。设计：<链接>"`；阶段验收通过后关：`gh api -X PATCH repos/yf-1024/tongtu/milestones/<里程碑号> -f state=closed`（号从 `gh api repos/yf-1024/tongtu/milestones?state=all` 查）。
 - **会话名、分支、模型、中途交接、验收失败**写成评论：`gh issue comment <n> -b "<一句话>"`。
-- **等项目负责人决定、不属于某个任务的事项**：标题 `待定：<一句话>`，只加 `等负责人`。
+- **等项目负责人决定、不属于某个任务的事项**：按 `decision.md` 写问题、做法和推荐，标题 `待定：<一句话>`，只加 `等负责人`。
+- **零散的想法**（含 worker 交付说明里"不在范围"的）：按 `idea.md` 开，标题 `想法：<短标题>`，只加 `想法`；决定做时改标题，换成 `排队` 加档位和里程碑。
+- **issue 记经过，不记现状**：worker 不写 issue（原因、截图写在 PR 正文）；没有 PR 就结束的和项目负责人对 `等负责人` 的答复由你写成评论。issue 里的结论要在 PR 里落进 `docs/` 或决策记录，合并前核对；关闭后不再更新。
 - **全局信息**在置顶的 #54：当前 router 和当前阶段，`gh issue edit 54 -b "<全文>"` 改正文，不关闭。
 - 不写个人信息（邮箱、本机绝对路径）、会话 id 和密钥；项目负责人原话只留与任务有关的。
-- 开：`gh issue create -t "<阶段> <短标题>" -b "<正文>" -l 排队 -l <档位> -m <阶段>`；改状态：`gh issue edit <n> --remove-label 排队 --add-label 进行中`。
+- 开：`gh issue create -t "<阶段> <短标题>" -F <正文文件> -l 排队 -l <档位> -m <阶段>`；改状态：`gh issue edit <n> --remove-label 排队 --add-label 进行中`。
 
 ## 只做这些
 

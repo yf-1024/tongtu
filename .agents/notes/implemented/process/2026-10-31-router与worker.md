@@ -102,4 +102,4 @@ worker 每结束一轮，系统自动把它的总结发给 router，正文只带
 
 "合并以复现为准"（worker 本机检查后 `merge --ff-only`）已被[GitHub 上的 PR 开发流程](2026-11-26-GitHub上的PR开发流程.md)取代：合并在 GitHub 上由 router 做，依据是最新提交的 CI `check`。
 
-任务记在哪里见[任务用 Issue 跟踪](2026-11-30-任务用Issue跟踪.md)；提案[需求池与文档目录整理](../../proposed/process/2026-11-28-需求池与文档目录整理.md)拟取消任务清单的部分已被它取代。
+任务记在哪里见[任务用 Issue 跟踪](2026-11-30-任务用Issue跟踪.md)。
