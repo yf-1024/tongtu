@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest';
+import { GeometryCache } from '../geometry/GeometryCache';
+import { straightBezier } from '../math/bezier';
+import { addRoad, v } from '../testing/scenarios';
+import { CROSSING_CLEARANCE } from './crossingProfile';
+import { planAddRoad } from './operations';
+import { CROSSING_HINT, planCrossingRoad, withCrossingHint } from './crossingRoad';
+import { RoadNetwork } from './RoadNetwork';
+import { validateNetwork } from './validate';
+import { EXPRESSWAY_AT_GRADE_MESSAGE } from './rules';
+
+/** 沿 y 方向、过 x 的一笔：从 (x, y0) 到 (x, y1)。 */
+function stroke(x: number, y0: number, y1: number, kind: 'under' | 'over', extra: Partial<Parameters<typeof planCrossingRoad>[1]> = {}) {
+  const a = v(x, y0);
+  const b = v(x, y1);
+  return {
+    kind,
+    start: { kind: 'point' as const, position: a },
+    end: { kind: 'point' as const, position: b },
+    path: [straightBezier(a, b)],
+    crossSectionId: 'collector-4',
+    startElevation: 0,
+    endElevation: 0,
+    ...extra,
+  };
+}
+
+function crossRoadNet(): RoadNetwork {
+  const net = new RoadNetwork();
+  addRoad(net, v(-300, 0), v(300, 0), { cs: 'arterial-3board-6' });
+  return net;
+}
+
+function apply(net: RoadNetwork, r: ReturnType<typeof planCrossingRoad>): void {
+  if (!r || !r.ok) throw new Error(`规划失败：${r && !r.ok ? r.errors.join('；') : '无交点'}`);
+  net.applyChangeset(r.changeset, 'forward');
+}
+
+describe('planCrossingRoad', () => {
+  it('没有交点时返回 null', () => {
+    const net = crossRoadNet();
+    expect(planCrossingRoad(net, stroke(500, -300, 300, 'under'))).toBeNull();
+  });
+
+  it('下穿：交点处净空够、没有警告、路网合法、一步撤销', () => {
+    const net = crossRoadNet();
+    const r = planCrossingRoad(net, stroke(0, -300, 300, 'under'));
+    expect(r?.ok).toBe(true);
+    if (!r?.ok) return;
+    expect(r.warnings).toEqual([]);
+    expect(r.marks).toHaveLength(1);
+    expect(r.marks[0]!.otherElevation).toBe(0);
+    expect(r.marks[0]!.newElevation).toBeCloseTo(-CROSSING_CLEARANCE, 6);
+    apply(net, r);
+    expect(validateNetwork(net)).toEqual([]);
+    // 被交路没有被切开，没有平面路口
+    expect(net.nodeIds().filter((id) => net.getNode(id)!.segments.length >= 3)).toEqual([]);
+    const geo = new GeometryCache(net);
+    const kinds = net.segmentIds().flatMap((id) => geo.getSegment(id)!.tunnel?.pieces.map((p) => p.kind) ?? []);
+    expect(kinds).toContain('covered');
+    net.applyChangeset(r.changeset, 'backward');
+    expect(net.segmentIds()).toHaveLength(1);
+  });
+
+  it('上跨按 CJJ 37 一般值（限速 40 km/h：6%）取坡度，规划没有纵坡警告', () => {
+    const net = crossRoadNet();
+    const r = planCrossingRoad(net, stroke(0, -300, 300, 'over'));
+    expect(r?.ok && r.warnings).toEqual([]);
+  });
+
+  it('下穿的坡度不超过 CJJ 221 一般值（collector-4 限速 40 km/h：5%）', () => {
+    const net = crossRoadNet();
+    const r = planCrossingRoad(net, stroke(0, -300, 300, 'under'));
+    if (!r?.ok) throw new Error('应成功');
+    apply(net, r);
+    const seg = net.segmentIds().map((id) => net.getSegment(id)!).filter((s) => s.crossSectionId === 'collector-4');
+    for (const s of seg) {
+      const g = Math.abs(net.getNode(s.end)!.elevation - net.getNode(s.start)!.elevation) / net.getCurve(s.id)!.length;
+      expect(g).toBeLessThanOrEqual(0.05 + 1e-9);
+    }
+  });
+
+  it('相距约 80 m 的两条路：连续下穿，中间不回到地面', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-300, -40), v(300, -40), { cs: 'arterial-3board-6' });
+    addRoad(net, v(-300, 40), v(300, 40), { cs: 'arterial-3board-6' });
+    const r = planCrossingRoad(net, stroke(0, -400, 400, 'under'));
+    expect(r?.ok).toBe(true);
+    if (!r?.ok) return;
+    expect(r.marks).toHaveLength(2);
+    apply(net, r);
+    expect(validateNetwork(net)).toEqual([]);
+    const mid = net.nodeIds().map((id) => net.getNode(id)!).filter((n) => n.position.x === 0 && Math.abs(n.position.y) < 40 && n.segments.length === 2);
+    for (const n of mid) expect(n.elevation).toBeLessThan(-CROSSING_CLEARANCE + 1e-6);
+  });
+
+  it('曲线笔同样成立', () => {
+    const net = crossRoadNet();
+    const a = v(-30, -300);
+    const b = v(30, 300);
+    const bz = { p0: a, p1: v(40, -100), p2: v(-40, 100), p3: b };
+    const r = planCrossingRoad(net, { ...stroke(0, 0, 0, 'under'), start: { kind: 'point', position: a }, end: { kind: 'point', position: b }, path: [bz] });
+    expect(r?.ok).toBe(true);
+    if (!r?.ok) return;
+    apply(net, r);
+    expect(validateNetwork(net)).toEqual([]);
+    expect(net.nodeIds().filter((id) => net.getNode(id)!.segments.length >= 3)).toEqual([]);
+  });
+
+  it('上跨：修出高架跨过被交路', () => {
+    const net = crossRoadNet();
+    const r = planCrossingRoad(net, stroke(0, -300, 300, 'over'));
+    expect(r?.ok).toBe(true);
+    if (!r?.ok) return;
+    expect(r.marks[0]!.newElevation).toBeCloseTo(CROSSING_CLEARANCE, 6);
+    apply(net, r);
+    expect(validateNetwork(net)).toEqual([]);
+    expect(net.nodeIds().filter((id) => net.getNode(id)!.segments.length >= 3)).toEqual([]);
+  });
+
+  it('交点离笔端太近：报错并写明差多少米', () => {
+    const net = crossRoadNet();
+    const r = planCrossingRoad(net, stroke(0, -60, 300, 'under'));
+    expect(r?.ok).toBe(false);
+    if (!r || r.ok) return;
+    expect(r.errors.join('')).toMatch(/下穿放不下：到起点.*低于端点 \d+\.\d m.*至少还要延长 \d+ m/);
+  });
+
+  it('G 坡度更陡时放得下', () => {
+    const net = crossRoadNet();
+    const r = planCrossingRoad(net, stroke(0, -150, 300, 'under', { grade: 0.1 }));
+    expect(r && !r.ok ? r.errors : []).toEqual([]);
+    expect(r?.ok).toBe(true);
+  });
+
+  it('端点接在被交路上的不算交点', () => {
+    const net = crossRoadNet();
+    const seg = net.segmentIds()[0]!;
+    const a = v(0, 0);
+    const b = v(0, 300);
+    const r = planCrossingRoad(net, { ...stroke(0, 0, 300, 'under'), start: { kind: 'segment', segmentId: seg, t: 0.5 }, path: [straightBezier(a, b)] });
+    expect(r).toBeNull();
+  });
+
+  it('平交模式照旧：高差不足净空时仍被拒绝（与 planAddRoad 一致）', () => {
+    const net = crossRoadNet();
+    const a = v(0, -300);
+    const b = v(0, 300);
+    const r = planAddRoad(net, { start: { kind: 'point', position: a }, end: { kind: 'point', position: b }, crossSectionId: 'collector-4', startElevation: -3, endElevation: -3 });
+    expect(r.ok).toBe(false);
+  });
+});
+
+describe('withCrossingHint', () => {
+  it('净空不足、快速路禁止平交加提示，其他不加', () => {
+    expect(withCrossingHint(['净空不足（高差 3 m）', EXPRESSWAY_AT_GRADE_MESSAGE, '道路太短'])).toEqual([`净空不足（高差 3 m）${CROSSING_HINT}`, EXPRESSWAY_AT_GRADE_MESSAGE + CROSSING_HINT, '道路太短']);
+  });
+});

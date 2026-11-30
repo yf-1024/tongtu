@@ -208,6 +208,20 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                 </div>
               )}
               <ParallelOptions app={app} road={road} sections={sections} />
+              {!rampSelected && !road.parallel && (
+                <div
+                  className="tongtu-segmented"
+                  title="这一笔与已有道路相交时怎么处理。平交：生成路口（高差不足 5 m 时拒绝）；下穿、上跨：这一笔里原本平交或净空不足的交点都改成立体交叉，按设计速度对应的规范纵坡自动算纵断面，生成的是普通路段和节点，之后可用调整工具逐个节点修改。设置跨笔保留。按 3 切换。G 输入过坡度时按它的坡度。"
+                >
+                  <span className="tongtu-segmented-label">交叉</span>
+                  {CROSSING_OPTIONS.map(([mode, label]) => (
+                    <button key={mode} type="button" className={road.crossing === mode ? 'active' : ''} onClick={() => app.setRoadCrossing(mode)}>
+                      {label}
+                    </button>
+                  ))}
+                  <kbd>3</kbd>
+                </div>
+              )}
               <div className="tongtu-toggles">
                 {SNAP_TOGGLES.map((t) => (
                   <button
@@ -253,6 +267,12 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
     </div>
   );
 }
+
+const CROSSING_OPTIONS = [
+  ['level', '平交'],
+  ['under', '下穿'],
+  ['over', '上跨'],
+] as const;
 
 function trim(x: number): string {
   return String(Number(x.toFixed(1)));

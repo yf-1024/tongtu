@@ -281,6 +281,10 @@ export abstract class AppActions implements AppApi {
     this.roadTool.adjustHeight(delta);
   }
 
+  setRoadCrossing(mode: 'level' | 'under' | 'over'): void {
+    this.roadTool.setCrossing(mode);
+  }
+
   setSnapSetting(key: keyof SnapSettings, value: boolean): void {
     const snap = { ...useUiStore.getState().snap, [key]: value };
     useUiStore.setState({ snap });

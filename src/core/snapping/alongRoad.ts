@@ -98,6 +98,8 @@ export interface AlongRoadRequest {
   readonly crossSectionId: string;
   readonly startElevation: number;
   readonly endElevation: number;
+  /** path 各段端点的高程（长度为 path.length + 1，首尾等于起终点高程）；不给时按弧长线性插值。交叉方式（crossingRoad.ts）用它放变坡点。 */
+  readonly elevations?: readonly number[];
   /** 首段起点、末段终点接在宽度不同的路端上时的对齐方式（AddRoadRequest.startAlign / endAlign）；path 的端点要是对齐后的中心线端点。 */
   readonly startAlign?: TransitionAlign;
   readonly endAlign?: TransitionAlign;
@@ -120,6 +122,7 @@ export function planAlongRoad(network: RoadNetwork | PlanBase, req: AlongRoadReq
     zs.push(req.startElevation + ((req.endElevation - req.startElevation) * acc) / total);
   }
   zs[zs.length - 1] = req.endElevation;
+  if (req.elevations) zs.splice(0, zs.length, ...req.elevations);
   let current = toPlanBase(network);
   let changeset: Changeset | null = null;
   let startNodeId: NodeId | null = null;
