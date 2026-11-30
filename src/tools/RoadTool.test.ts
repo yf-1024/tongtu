@@ -48,6 +48,7 @@ function setup(net = defaultNetwork(), snap: SnapSettings = { grid: false, align
   let revision = 0;
   let label: readonly LabelLine[] = [];
   const executed: Changeset[] = [];
+  const profiles: unknown[] = [];
   const notices: string[] = [];
   // 修路成功时也可能给线形规范警告（warn），失败才是 error；测试里分开看，别把警告当成失败。
   const errors: string[] = [];
@@ -79,6 +80,9 @@ function setup(net = defaultNetwork(), snap: SnapSettings = { grid: false, align
     hideLabel() {
       label = [];
     },
+    showProfile(p: unknown) {
+      profiles.push(p);
+    },
     showWorldLabels(labels: readonly WorldLabel[]) {
       worldLabels = labels;
     },
@@ -107,6 +111,7 @@ function setup(net = defaultNetwork(), snap: SnapSettings = { grid: false, align
     labelLines: () => label,
     editor,
     executed,
+    profiles,
     notices,
     errors,
     overlay,
@@ -1421,5 +1426,20 @@ describe('修路工具：交叉方式', () => {
     t.click(0, 300, true);
     expect(t.executed).toHaveLength(1);
     expect(t.net.nodeIds().filter((id) => t.net.getNode(id)!.segments.length >= 3)).toEqual([]);
+  });
+
+  it('下穿：预览时发布只读纵断面图，平路不发布', () => {
+    const t = setup(crossNet());
+    t.click(-300, 100);
+    t.move(300, 100);
+    expect(t.profiles.filter(Boolean)).toHaveLength(0);
+    const u = setup(crossNet());
+    u.key('Digit3');
+    u.click(0, -300, true);
+    u.move(0, 300, true);
+    const last = u.profiles[u.profiles.length - 1] as { editable: boolean; data: { crossings: unknown[]; portals: number[] } } | null;
+    expect(last?.editable).toBe(false);
+    expect(last?.data.crossings).toHaveLength(1);
+    expect(last?.data.portals).toHaveLength(2);
   });
 });

@@ -1,3 +1,4 @@
+import type { NodeId } from '../core/network/types';
 import type { CrossingMode } from '../core/network/crossingRoad';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
@@ -280,6 +281,22 @@ export abstract class AppActions implements AppApi {
 
   adjustRoadHeight(delta: number): void {
     this.roadTool.adjustHeight(delta);
+  }
+
+  selectProfileNode(id: NodeId): void {
+    this.adjustTool.selectProfileNode(id);
+  }
+
+  previewProfileNode(id: NodeId, elevation: number): void {
+    this.adjustTool.previewProfileNode(id, elevation);
+  }
+
+  commitProfileNode(id: NodeId, elevation: number): void {
+    this.adjustTool.commitProfileNode(id, elevation);
+  }
+
+  cancelProfileDrag(): void {
+    this.adjustTool.cancelProfileDrag();
   }
 
   setRoadCrossing(mode: CrossingMode): void {

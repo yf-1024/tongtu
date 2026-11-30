@@ -1371,3 +1371,66 @@ kbd {
     max-width: 100%;
   }
 }
+
+/* ---------- 纵断面图 ---------- */
+
+.tongtu-profile {
+  box-sizing: border-box;
+  width: min(760px, 100%);
+  padding: 6px 8px;
+  pointer-events: auto;
+  flex: none;
+}
+
+.tongtu-profile.collapsed {
+  width: auto;
+  padding: 2px 6px;
+}
+
+.tongtu-profile button {
+  background: none;
+  border: none;
+  color: var(--tongtu-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tongtu-profile button:hover { color: var(--tongtu-text); }
+
+.tongtu-profile-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--tongtu-muted);
+}
+
+.tongtu-profile-svg { width: 100%; height: auto; display: block; touch-action: none; }
+.tongtu-profile-svg .grid { stroke: rgba(255, 255, 255, 0.08); stroke-width: 1; }
+.tongtu-profile-svg .tick { fill: var(--tongtu-muted); font-size: 10px; }
+.tongtu-profile-svg .earth { fill: rgba(120, 140, 90, 0.16); }
+.tongtu-profile-svg .ground { fill: none; stroke: #7fb26b; stroke-width: 1.5; }
+.tongtu-profile-svg .road { fill: none; stroke-width: 2.5; }
+.tongtu-profile-svg .road.ok { stroke: #8ecbff; }
+.tongtu-profile-svg .road.warn { stroke: var(--tongtu-amber); }
+.tongtu-profile-svg .road.bad { stroke: var(--tongtu-red); }
+.tongtu-profile-svg .grade { font-size: 10px; fill: var(--tongtu-muted); }
+.tongtu-profile-svg .grade.warn { fill: var(--tongtu-amber); }
+.tongtu-profile-svg .grade.bad { fill: var(--tongtu-red); }
+.tongtu-profile-svg .vcurve { fill: rgba(255, 255, 255, 0.05); }
+.tongtu-profile-svg .vcurve.bad { fill: rgba(255, 123, 112, 0.18); }
+.tongtu-profile-svg .crossing line { stroke: var(--tongtu-muted); stroke-dasharray: 3 3; }
+.tongtu-profile-svg .crossing line.other { stroke: #d0d8e0; stroke-dasharray: none; stroke-width: 3; }
+.tongtu-profile-svg .crossing text { fill: var(--tongtu-text); font-size: 10px; }
+.tongtu-profile-svg .crossing.bad line { stroke: var(--tongtu-red); }
+.tongtu-profile-svg .crossing.bad text { fill: var(--tongtu-red); }
+.tongtu-profile-svg .portal { stroke: var(--tongtu-amber); stroke-dasharray: 4 3; opacity: 0.7; }
+.tongtu-profile-svg .portal.bad { stroke: var(--tongtu-red); }
+.tongtu-profile-svg .node { fill: #fff; stroke: #3d8bf0; stroke-width: 2; }
+.tongtu-profile-svg .node.editable { cursor: ns-resize; }
+.tongtu-profile-svg .node.selected { fill: var(--tongtu-accent); stroke: #fff; }
+
+.tongtu-profile-notes { margin: 4px 0 0; padding: 0; list-style: none; font-size: 11px; }
+.tongtu-profile-notes li.warn { color: var(--tongtu-amber); }
+.tongtu-profile-notes li.bad { color: var(--tongtu-red); }

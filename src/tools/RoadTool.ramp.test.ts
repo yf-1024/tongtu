@@ -56,6 +56,7 @@ function setup(net = mainNet()) {
     hideLabel() {
       label = [];
     },
+    showProfile() {},
     showWorldLabels() {},
     reveal() {},
     exitTool() {

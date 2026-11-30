@@ -5,14 +5,17 @@ import { bezierPoint } from '../core/math/bezier';
 import { distance } from '../core/math/vec';
 import { isOneWay, planChangeCrossSection, planReverseRoad, sectionGroup, type SectionEditResult } from '../core/network/changeSection';
 import { PANEL_CROSS_SECTIONS } from '../core/network/crossSections';
+import { buildProfile } from '../core/network/longitudinalProfile';
 import { planMoveNode } from '../core/network/moveNode';
+import { toPlanBase } from '../core/network/planBase';
+import { type NetworkView, OverlayView } from '../core/network/view';
 import { type RoadChain, chainBeziers, findRoadChain } from '../core/network/roadChain';
 import { type RampChainInfo, planRedrawAny, rampChainOf } from '../core/network/rampRedraw';
 import { rampPreviewGeometry } from '../core/network/rampSite';
 import type { NodeId, SegmentId } from '../core/network/types';
 import { junctionOverlayGeometry, segmentOverlayGeometry } from '../render/roads/overlayGeometry';
 import { ChainHandles, HANDLE_PICK_RADIUS, type Handle } from './ChainHandles';
-import type { EditorContext, LabelLine } from './EditorContext';
+import type { EditorContext, LabelLine, ProfileUi } from './EditorContext';
 import type { WheelDevice } from './wheelInput';
 import { cancelKeys, resetNotice } from './hints';
 import { PreviewMeshes } from './PreviewMeshes';
@@ -80,6 +83,11 @@ export class AdjustTool implements Tool {
   /** 最近一次预览规划的耗时（毫秒），量性能用。 */
   lastPlanMs = 0;
   private lastPlanAt = 0;
+
+  /** 纵断面图上正在拖的变坡点：预览期间不用路网的纵断面覆盖图。 */
+  private profilePreview: NodeId | null = null;
+  /** 上次推给纵断面图的内容的键，没变时不重复计算。 */
+  private profileKey = '';
 
   /** 上次推给子面板的选中道路（JSON），没变时不重复推送。 */
   private publishedKey = 'null';
@@ -157,6 +165,7 @@ export class AdjustTool implements Tool {
     this.ctx = ctx;
     ctx.overlay.add(this.group);
     this.lastRevision = -1;
+    this.profileKey = '';
     this.dirty = true;
     this.updateHint();
   }
@@ -169,6 +178,8 @@ export class AdjustTool implements Tool {
     this.drag = null;
     this.entry = null;
     this.ctx = null;
+    this.profilePreview = null;
+    this.editor.showProfile(null);
     this.publishInfo();
   }
 
@@ -215,6 +226,11 @@ export class AdjustTool implements Tool {
     for (const id of [first, last]) {
       const active = dragNode?.id === id || (this.selection?.kind === 'node' && this.selection.id === id);
       list.push({ kind: 'node', position: dragNode?.id === id ? dragNode.position : this.nodePosition(id), elevation: this.nodeElevation(id), active, node: id });
+    }
+    // 选中的是路链中间的节点（在纵断面图上点的变坡点）：也画出它的手柄
+    if (this.selection?.kind === 'node' && !list.some((h) => h.node === (this.selection as { id: NodeId }).id) && chain.nodes.includes(this.selection.id)) {
+      const id = this.selection.id;
+      list.push({ kind: 'node', position: this.nodePosition(id), elevation: this.nodeElevation(id), active: true, node: id });
     }
     const vias = this.currentVias();
     const mid = (this.nodeElevation(first) + this.nodeElevation(last)) / 2;
@@ -384,6 +400,63 @@ export class AdjustTool implements Tool {
     return m.ok ? { ok: true, changeset: m.changeset, warnings: m.warnings, segmentIds: null, radius: null, candidateCount: 1, label: '移动节点' } : { ok: false, errors: m.errors };
   }
 
+  /** 纵断面图的内容：view 是读取路段的视图（拖动预览时是"路网 + 变更集"）。 */
+  private profileUi(view: NetworkView, chain: RoadChain, extra: { error: string | null; warnings: readonly string[] }): ProfileUi {
+    const net = this.editor.network;
+    const data = buildProfile(view, chain, (box) => net.querySegments(box));
+    return { data, editable: true, selectedNode: this.selection?.kind === 'node' ? this.selection.id : null, ...extra };
+  }
+
+  private publishProfile(): void {
+    if (this.profilePreview !== null) return;
+    const chain = this.ctx ? this.chain() : null;
+    const key = chain ? `${this.editor.revision}|${this.seed}|${this.selection?.kind === 'node' ? this.selection.id : ''}` : 'none';
+    if (key === this.profileKey) return;
+    this.profileKey = key;
+    this.editor.showProfile(chain ? this.profileUi(this.editor.network, chain, { error: null, warnings: [] }) : null);
+  }
+
+  /** 纵断面图上点了变坡点：与点三维里的节点手柄是同一个选中。 */
+  selectProfileNode(id: NodeId): void {
+    const chain = this.chain();
+    if (!chain || this.drag || !chain.nodes.includes(id)) return;
+    this.selection = { kind: 'node', id };
+    this.dirty = true;
+  }
+
+  /** 拖变坡点中：用与 PageUp / PageDown 相同的规划函数算，三维和图都显示结果；不通过时图上显示原因，三维不变。 */
+  previewProfileNode(id: NodeId, elevation: number): void {
+    const chain = this.chain();
+    if (!chain || this.drag || !this.ctx) return;
+    this.selectProfileNode(id);
+    this.profilePreview = id;
+    const net = this.editor.network;
+    const m = planMoveNode(net, { nodeId: id, elevation });
+    if (!m.ok) {
+      this.preview.clear();
+      this.editor.showProfile(this.profileUi(net, chain, { error: m.errors.join('；'), warnings: [] }));
+      return;
+    }
+    const geo = rampPreviewGeometry(net, m.changeset);
+    this.preview.set(this.group, [...geo.segments.map((g) => segmentOverlayGeometry(g, net.ground)), ...geo.junctions.map((j) => junctionOverlayGeometry(j, net.ground))]);
+    this.editor.showProfile(this.profileUi(new OverlayView(toPlanBase(net), m.changeset), chain, { error: null, warnings: m.warnings }));
+  }
+
+  /** 松手：提交；没有拖动或规划不通过时恢复。 */
+  commitProfileNode(id: NodeId, elevation: number): void {
+    this.cancelProfileDrag();
+    if (Math.abs(elevation - this.nodeElevation(id)) < 0.05) return;
+    const m = planMoveNode(this.editor.network, { nodeId: id, elevation });
+    this.commitNow(m.ok ? { ok: true, changeset: m.changeset, warnings: m.warnings, segmentIds: null, radius: null, candidateCount: 1, label: '改节点高度' } : { ok: false, errors: m.errors });
+  }
+
+  /** 结束图上的拖动预览，纵断面图回到路网当前的内容。 */
+  cancelProfileDrag(): void {
+    this.profilePreview = null;
+    this.preview.clear();
+    this.profileKey = '';
+  }
+
   /** 命令式提交：删弯点、键入半径、改高度，不经过拖动。 */
   private commitNow(o: Outcome): void {
     if (!o.ok) {
@@ -517,6 +590,7 @@ export class AdjustTool implements Tool {
       this.dirty = true;
     }
     this.publishInfo();
+    this.publishProfile();
     if (!this.dirty) return;
     // 规划慢（示例城市上 5% 的重画超过 28 ms）时拖动预览降到约 10 次/秒，不拖累帧率
     const now = performance.now();

@@ -1,3 +1,4 @@
+import type { NodeId } from '../core/network/types';
 import type { CrossingMode } from '../core/network/crossingRoad';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
 import type { ApproachWidening, MidCrossingControl, SegmentId } from '../core/network/types';
@@ -55,6 +56,11 @@ export interface AppApi {
   setInterchangeTier(tier: InterchangeTier): void;
   /** 修路工具的绘制离地高度 ± delta 米。 */
   adjustRoadHeight(delta: number): void;
+  /** 纵断面图：点变坡点（与三维里的节点手柄同一个选中）、拖动预览、松手提交、取消。 */
+  selectProfileNode(id: NodeId): void;
+  previewProfileNode(id: NodeId, elevation: number): void;
+  commitProfileNode(id: NodeId, elevation: number): void;
+  cancelProfileDrag(): void;
   /** 修路的交叉方式：平交、下穿、上跨。 */
   setRoadCrossing(mode: CrossingMode): void;
   /** 吸附开关（格点 / 对齐 / 角度）；会记在本地存储里。 */
