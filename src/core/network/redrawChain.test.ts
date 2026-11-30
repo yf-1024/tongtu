@@ -4,7 +4,9 @@ import type { Vec2 } from '../math/types';
 import { distance, signedAngle } from '../math/vec';
 import { planAddRoad } from './operations';
 import { RoadNetwork } from './RoadNetwork';
-import { planRedrawChain } from './redrawChain';
+import { vertexArc } from '../math/tangentPath';
+import { planAlongRoad } from '../snapping/alongRoad';
+import { chainVertex, planRedrawChain } from './redrawChain';
 import { chainBeziers, findRoadChain } from './roadChain';
 import { curvedRoad } from './redrawTesting';
 import { validateNetwork } from './validate';
@@ -89,5 +91,62 @@ describe('重画路链', () => {
     const r = planRedrawChain(net, { chain, vias: [v(-5, 1)], lockStart: true });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors[0]).toBeTruthy();
+  });
+});
+
+describe('交点（M5.7-P14d）', () => {
+  /** 空地上按交点法修一条路：(0,0) → 交点 (200,0) → (200,100)，圆弧半径 100，起点侧带 100 m 直线。 */
+  function vertexRoad(): RoadNetwork {
+    const net = new RoadNetwork();
+    const arc = vertexArc({ start: v(0, 0), vertex: v(200, 0), end: v(200, 100), minRadius: 20, minPieceLength: 8 })!;
+    const r = planAlongRoad(net, { start: { kind: 'point', position: v(0, 0) }, end: { kind: 'point', position: v(200, 100) }, path: arc.pieces, crossSectionId: 'local-2', startElevation: 0, endElevation: 0 });
+    if (!r.ok) throw new Error(r.errors.join());
+    net.applyChangeset(r.changeset, 'forward');
+    return net;
+  }
+
+  it('直线—单圆弧—直线的路链有交点，直路没有', () => {
+    const net = vertexRoad();
+    const cv = chainVertex(net, findRoadChain(net, 1)!)!;
+    expect(distance(cv.vertex, v(200, 0))).toBeLessThan(1e-6);
+    expect(cv.lockStart || cv.lockEnd).toBe(false);
+    const straight = new RoadNetwork();
+    const a = planAddRoad(straight, { start: { kind: 'point', position: v(0, 0) }, end: { kind: 'point', position: v(100, 0) }, crossSectionId: 'local-2', startElevation: 0, endElevation: 0 });
+    if (!a.ok) throw new Error('a');
+    straight.applyChangeset(a.changeset, 'forward');
+    expect(chainVertex(straight, findRoadChain(straight, 1)!)).toBeNull();
+  });
+
+  it('锁定半径画的路（圆弧两侧都有直线）也有交点', () => {
+    const net = new RoadNetwork();
+    const arc = vertexArc({ start: v(0, 0), vertex: v(200, 0), end: v(200, 200), minRadius: 20, radius: 50, minPieceLength: 8 })!;
+    const r = planAlongRoad(net, { start: { kind: 'point', position: v(0, 0) }, end: { kind: 'point', position: v(200, 200) }, path: arc.pieces, crossSectionId: 'local-2', startElevation: 0, endElevation: 0 });
+    if (!r.ok) throw new Error(r.errors.join());
+    net.applyChangeset(r.changeset, 'forward');
+    const cv = chainVertex(net, findRoadChain(net, 1)!)!;
+    expect(distance(cv.vertex, v(200, 0))).toBeLessThan(1e-6);
+  });
+
+  it('按新交点重画：两端位置不变，起点切向仍向东，终点切向沿"交点 → 终点"', () => {
+    const net = vertexRoad();
+    const chain = findRoadChain(net, 1)!;
+    const r = planRedrawChain(net, { chain, vias: [], vertex: v(150, 0) });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    net.applyChangeset(r.changeset, 'forward');
+    expect(validateNetwork(net)).toEqual([]);
+    const bz = chainBeziers(net, findRoadChain(net, r.segmentIds[0]!)!);
+    expect(distance(bz[0]!.p0, v(0, 0))).toBeLessThan(1e-6);
+    expect(distance(bz[bz.length - 1]!.p3, v(200, 100))).toBeLessThan(1e-6);
+    expect(Math.abs(signedAngle(bezierTangent(bz[0]!, 0), v(1, 0)))).toBeLessThan(1e-6);
+    expect(Math.abs(signedAngle(bezierTangent(bz[bz.length - 1]!, 1), v(50, 100)))).toBeLessThan(1e-6);
+    // 切线长取较短的 T2 = |(150,0) → (200,100)|，半径 = T2 / tan(Δ/2)
+    expect(r.radius).toBeGreaterThan(20);
+  });
+
+  it('半径小于半路宽加余量时拒绝', () => {
+    const net = vertexRoad();
+    const r = planRedrawChain(net, { chain: findRoadChain(net, 1)!, vias: [], vertex: v(0.5, 0) });
+    expect(r.ok).toBe(false);
   });
 });

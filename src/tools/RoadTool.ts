@@ -128,7 +128,6 @@ const FREE_CONTROL_HINT: HintText = (d) =>
 const FREE_END_HINT: HintText = (d) => `点击放下终点 · R 半径 · G 坡度 · ${cancelKeys(d)} 撤回控制点`;
 const FREE_FALLBACK_HINT: HintText = (d) => `终点接路端：两端相切，按自动求 · Tab 切线形 · R 半径 · ${cancelKeys(d)} 撤回控制点`;
 const FREE_RAMP_NOTE = '匝道的线形按两端相切自动求，没有自由曲线';
-const FREE_PARALLEL_NOTE = '平行修路暂不支持自由曲线，按自动求';
 const CURVE_END_HINT: HintText = (d) =>
   `点击放下终点，按住拖出终点方向 · Tab 切线形 · R 半径 · G 坡度 · Shift 本笔折角 · ${cancelKeys(d)} 结束这条路`;
 const END_HINT: HintText = (d) => `点击放下终点 · 按住 Alt 自由放置 · ${cancelKeys(d)} 取消`;
@@ -373,7 +372,6 @@ export class RoadTool implements Tool, XrayDemandSource {
   setParallel(patch: Partial<Pick<RoadToolSettings, 'parallel' | 'parallelGap' | 'parallelSections'>>): void {
     const sections = patch.parallelSections ?? this.settings.parallelSections;
     if (patch.parallel !== undefined && patch.parallel !== this.settings.parallel && this.start) this.reset();
-    if (patch.parallel && !this.settings.parallel && this.freeChosen()) this.editor.notify(FREE_PARALLEL_NOTE, 'info');
     this.updateSettings({ ...patch, parallelSections: sections });
     this.ramp.reset();
     if (!this.start) this.editor.setHint(this.idleHint());
@@ -389,7 +387,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     this.candidateIndex = 0;
     this.control = null;
     // 升级工具也用这张卡片选目标：修路笔不是当前工具时不动提示
-    if (this.ctx && !wasRamp && this.isRamp() && this.freeChosen() && !this.parallelOn()) this.editor.notify(FREE_RAMP_NOTE, 'info');
+    if (this.ctx && !wasRamp && this.isRamp() && this.freeChosen()) this.editor.notify(FREE_RAMP_NOTE, 'info');
     // 换了横断面：正在画的匝道（按旧横断面规划）放弃
     this.ramp.reset();
     if (this.ctx && !this.start) this.editor.setHint(this.idleHint());
@@ -444,10 +442,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     this.dragEnd = null;
     this.candidateIndex = 0;
     this.updateSettings({ curveFree });
-    if (curveFree && this.settings.mode === 'curve') {
-      if (this.rampPenOn()) this.editor.notify(FREE_RAMP_NOTE, 'info');
-      else if (this.parallelOn()) this.editor.notify(FREE_PARALLEL_NOTE, 'info');
-    }
+    if (curveFree && this.settings.mode === 'curve' && this.isRamp()) this.editor.notify(FREE_RAMP_NOTE, 'info');
     this.editor.setHint(this.start ? this.drawHint() : this.idleHint());
   }
 
@@ -456,9 +451,9 @@ export class RoadTool implements Tool, XrayDemandSource {
     return this.settings.mode === 'curve' && this.settings.curveFree;
   }
 
-  /** 自由子模式生效：选了曲线·自由，且不是匝道类横断面、没开平行（P14c 之前平行按自动）。 */
+  /** 自由子模式生效：选了曲线·自由，且不是匝道类横断面（平行时笔线是整组中心线，控制点定中心线）。 */
   private freeOn(): boolean {
-    return this.freeChosen() && !this.parallelOn() && !this.isRamp();
+    return this.freeChosen() && !this.isRamp();
   }
 
   /** 正在画的路的起点（核心坐标），给测试和外部查询用；没有时为 null。 */
@@ -786,9 +781,8 @@ export class RoadTool implements Tool, XrayDemandSource {
           this.editor.notify(FREE_RAMP_NOTE, 'info');
           return true;
         }
-        // 已在曲线模式：在自动、自由之间切换；平行修路首版不开放自由（P14c）
+        // 已在曲线模式：在自动、自由之间切换
         if (this.settings.mode !== 'curve') this.setMode('curve');
-        else if (this.parallelOn()) this.editor.notify(FREE_PARALLEL_NOTE, 'info');
         else this.setCurveFree(!this.settings.curveFree);
         return true;
       case 'PageUp':
@@ -1033,7 +1027,8 @@ export class RoadTool implements Tool, XrayDemandSource {
     const free = this.freeOn();
     // 自由子模式：控制点是玩家放的，不沿已有路或偏移线走
     this.alongSkipped = free && (alongRoad || !!offsetPath);
-    const fallback = free && role === 'end' && this.endRoadEnd(this.hover) !== null;
+    // 平行修路不接单个路端（solveCurve 同样不取路端方向），没有"终点接路端按自动"
+    const fallback = free && !parallel && role === 'end' && this.endRoadEnd(this.hover) !== null;
     if (alongRoad && !free) {
       this.alongPath = alongRoadPath(this.editor.network, this.startAlong!, endAlong!);
     } else if (offsetPath && !free) {
@@ -1158,12 +1153,15 @@ export class RoadTool implements Tool, XrayDemandSource {
     const cs = net.getCrossSection(this.settings.crossSectionId)!;
     const startNode = s.target.kind === 'node' ? net.getNode(s.target.nodeId) : null;
     const start = startNode ? (s.align ? alignedEndPoint(net, startNode.id, cs.id, s.align, 'start') ?? startNode.position : startNode.position) : s.position;
+    // 转向一侧最内的那条路决定要求的中心线半径（非平行时就是本路自己）
+    const left = signedAngle(normalize(sub(control, s.position)), normalize(sub(h.position, control))) > 0;
+    const inner = this.innerLimit(left);
     const cand = vertexArc({
       start,
       // 变宽路端的对齐点相对路端横移，切线射线随之平移，控制点跟着移才仍在真实切线上
       vertex: add(control, sub(start, s.position)),
       end: h.position,
-      minRadius: urbanCurveRadius(cs.speedLimitKmh).general,
+      minRadius: inner.limit.general + inner.offset,
       ...(this.lockedRadius !== null ? { radius: this.lockedRadius } : {}),
       minPieceLength: MIN_SEGMENT_LENGTH,
     });
@@ -1172,6 +1170,23 @@ export class RoadTool implements Tool, XrayDemandSource {
       return { ok: false, error };
     }
     return { ok: true, cand, index: 0, count: 1 };
+  }
+
+  /**
+   * 转向内侧最苛刻的那条路：平行修路时每条路的半径是笔线半径减去它在转向内侧的偏移（外侧为负），
+   * 要求的中心线半径 = 该路一般值 + 内侧偏移，取最大的那条。非平行时只有本路，偏移为 0。
+   * left：笔线向左转。offset 向右为正（ParallelRoadSpec.offset）。
+   */
+  private innerLimit(left: boolean): { offset: number; limit: ReturnType<typeof urbanCurveRadius> } {
+    const net = this.editor.network;
+    const roads: { crossSectionId: string; offset: number }[] = this.parallelOn() ? this.parallelRoads() : [{ crossSectionId: this.settings.crossSectionId, offset: 0 }];
+    let best: { offset: number; limit: ReturnType<typeof urbanCurveRadius> } | null = null;
+    for (const r of roads) {
+      const limit = urbanCurveRadius(net.getCrossSection(r.crossSectionId)!.speedLimitKmh);
+      const offset = left ? -r.offset : r.offset;
+      if (!best || limit.general + offset > best.limit.general + best.offset) best = { offset, limit };
+    }
+    return best!;
   }
 
   /** 曲线求出的贝塞尔分段；没有时为 null。 */
@@ -1555,6 +1570,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     // 接着从新的一组路端画
     const group = findParallelGroup(this.editor.network, result.roads[0]!.endNodeId);
     this.candidateIndex = 0;
+    this.control = null;
     if (!group) {
       this.reset();
       return;
@@ -1740,11 +1756,15 @@ export class RoadTool implements Tool, XrayDemandSource {
     }
     const half = Math.tan(c.turnAngle / 2);
     out.push({ text: `自由曲线 · 交点法圆弧 · 半径 ${c.radius.toFixed(0)} m · 切线长 ${(c.radius * half).toFixed(1)} m`, tone: 'info' });
-    const cs = this.editor.network.getCrossSection(this.settings.crossSectionId);
-    if (cs && c.belowMin) {
-      const general = urbanCurveRadius(cs.speedLimitKmh);
-      const tone = limitLine('半径', c.radius, 'm', general, RADIUS_TOLERANCE).tone;
-      out.push({ text: `控制点离起点、终点各至少 ${(general.general * half).toFixed(0)} m 才能达到一般值 ${general.general} m`, tone });
+    const parallel = this.parallelOn();
+    const inner = this.innerLimit(signedAngle(c.startDirection, c.endDirection) > 0);
+    // 平行时中心线半径不是各路的半径：按最内侧那条路（笔线半径减内侧偏移）对照
+    const innerRadius = c.radius - inner.offset;
+    if (parallel && inner.offset > 0) out.push({ text: `最内侧路半径 ${innerRadius.toFixed(0)} m`, tone: 'info' });
+    if (c.belowMin) {
+      const tone = limitLine('半径', innerRadius, 'm', inner.limit, RADIUS_TOLERANCE).tone;
+      const need = inner.limit.general + inner.offset;
+      out.push({ text: `控制点离起点、终点各至少 ${(need * half).toFixed(0)} m 才能达到${parallel ? '最内侧路的' : ''}一般值 ${inner.limit.general} m`, tone });
     }
     if (fold) out.push(fold);
     return out;

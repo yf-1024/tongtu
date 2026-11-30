@@ -31,6 +31,8 @@ export interface AnyRedrawRequest {
   readonly sites?: Readonly<Record<NodeId, Vec2>>;
   readonly radius?: number;
   readonly candidate?: number;
+  /** 交点法圆弧的交点（普通路链，见 RedrawRequest.vertex）；匝道不用。 */
+  readonly vertex?: Vec2;
 }
 
 export interface RampChainInfo {
@@ -100,7 +102,7 @@ export function planRedrawAny(network: RoadNetwork | PlanBase, req: AnyRedrawReq
   if (!info || (!info.ends[0] && !info.ends[1])) {
     const chain = info ? info.chain : findRoadChain(base, req.segmentId);
     if (!chain) return fail(['路段不存在']);
-    return planRedrawChain(base, { chain, vias: req.vias, ...(req.radius !== undefined ? { radius: req.radius } : {}), ...(req.candidate !== undefined ? { candidate: req.candidate } : {}) });
+    return planRedrawChain(base, { chain, vias: req.vias, ...(req.radius !== undefined ? { radius: req.radius } : {}), ...(req.candidate !== undefined ? { candidate: req.candidate } : {}), ...(req.vertex ? { vertex: req.vertex } : {}) });
   }
   return planRedrawRamp(base, info, req);
 }

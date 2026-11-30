@@ -167,16 +167,13 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                   </button>
                 </div>
               )}
-              {/* 曲线的子模式：自动（两端相切自动求）、自由（手放控制点）；平行修路暂按自动（P14c），按钮禁用 */}
+              {/* 曲线的子模式：自动（两端相切自动求）、自由（手放控制点）；平行修路时控制点定整组中心线 */}
               {!rampSelected && road.mode === 'curve' && (
-                <div
-                  className="tongtu-segmented"
-                  title={road.parallel ? '平行修路暂不支持自由曲线，按自动求' : '曲线模式下再按 2 在自动、自由之间切换。自由：起点、控制点（两条切线的交点）、终点三次点击'}
-                >
-                  <button type="button" className={!road.curveFree || road.parallel ? 'active' : ''} onClick={() => app.setRoadCurveFree(false)}>
+                <div className="tongtu-segmented" title="曲线模式下再按 2 在自动、自由之间切换。自由：起点、控制点（两条切线的交点）、终点三次点击">
+                  <button type="button" className={!road.curveFree ? 'active' : ''} onClick={() => app.setRoadCurveFree(false)}>
                     自动
                   </button>
-                  <button type="button" className={road.curveFree && !road.parallel ? 'active' : ''} disabled={road.parallel} onClick={() => app.setRoadCurveFree(true)}>
+                  <button type="button" className={road.curveFree ? 'active' : ''} onClick={() => app.setRoadCurveFree(true)}>
                     自由
                   </button>
                 </div>
