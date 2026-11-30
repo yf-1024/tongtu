@@ -1,4 +1,5 @@
 import { Group, MeshBasicMaterial } from 'three';
+import { type XrayDemand, type XrayDemandSource } from './xrayDemand';
 import type { Changeset } from '../core/commands/Changeset';
 import type { Vec2 } from '../core/math/types';
 import { bezierPoint } from '../core/math/bezier';
@@ -57,7 +58,7 @@ type Outcome =
   | { ok: true; changeset: Changeset; warnings: string[]; segmentIds: readonly SegmentId[] | null; radius: number | null; candidateCount: number; label: string }
   | { ok: false; errors: string[] };
 
-export class AdjustTool implements Tool {
+export class AdjustTool implements Tool, XrayDemandSource {
   readonly id = 'adjust';
   private ctx: ToolContext | null = null;
   private readonly handles = new ChainHandles();
@@ -190,6 +191,12 @@ export class AdjustTool implements Tool {
       const r = this.radius;
       this.editor.setHint((d) => `半径已锁定 ${r} m（R 后直接 Enter 取消）· ${selectedHint(d)}`);
     }
+  }
+
+  /** 地下视图自动打开：选中了路链时给出路链的路段，是否有隧道部分由 App 查几何。 */
+  xrayDemand(): XrayDemand | null {
+    const chain = this.chain();
+    return chain ? { circle: false, segments: chain.segments } : null;
   }
 
   private chain(): RoadChain | null {

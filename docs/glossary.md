@@ -150,6 +150,7 @@
 - **覆盖层**：工具放预览对象的场景组（`ToolContext.overlay`），工具停用时必须清空。别名：overlay。见 [tools](modules/tools.md)、[render](modules/render.md)。
 
 - **时距图**：绿波面板里的图，横轴是时间、纵轴是沿线距离，画出各路口的绿灯时段和按设定车速行驶的线。见 [green-wave](modules/green-wave.md)。
+- **地下视图**：把透视范围里离地 −0.5 m 以上的草地、路面、标线、桥体改成稀疏网点、露出隧道的显示方式。范围是光标圆、选中隧道路链的沿线，或手动打开时整个画面；快捷键 U。见 [render](modules/render.md)。
 
 ## 地块
 

@@ -317,6 +317,8 @@ export interface UiState {
   readonly walkLevelOverlay: boolean;
   /** 打开的分析图层（操作栏"图层"）；没有打开时为 null。不进存档和本地存储。 */
   readonly trafficLayer: TrafficLayerKind | null;
+  /** 手动打开的地下视图（整个画面透视）。 */
+  readonly xrayManual: boolean;
   /** 交通统计；还没有快照时为 null。 */
   readonly traffic: TrafficInfo | null;
   /** 选中的车；没有选中时为 null。 */
@@ -502,6 +504,7 @@ export const useUiStore = create<UiState>()(() => ({
   walkOverlay: false,
   walkLevelOverlay: false,
   trafficLayer: null,
+  xrayManual: false,
   traffic: null,
   vehicle: null,
   trafficEdit: EMPTY_TRAFFIC_EDIT,
