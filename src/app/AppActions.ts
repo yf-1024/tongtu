@@ -111,8 +111,8 @@ export abstract class AppActions implements AppApi {
 
   newMap(kind: NewMapKind, terrain?: GeneratedTerrainJSON): void {
     // 平地不写 terrain 字段，和没有这个字段的旧存档一致
-    const empty = terrain && terrain.preset !== 'flat' ? new RoadNetwork(groundFromTerrain(terrain), terrain) : new RoadNetwork();
-    this.setWorld(kind === 'demo' ? loadDemoCity() : empty);
+    const empty = () => (terrain && terrain.preset !== 'flat' ? new RoadNetwork(groundFromTerrain(terrain), terrain) : new RoadNetwork());
+    this.setWorld(kind === 'demo' ? loadDemoCity() : empty());
     if (kind === 'demo') {
       frameWholeNetwork(this.renderer, this.network, false);
       // 示例城市相当于一份存档，带默认的交通设置；新建空地图不动交通设置

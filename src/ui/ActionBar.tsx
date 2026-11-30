@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { AppApi, NewMapKind } from '../app/AppApi';
-import { type GeneratedPreset } from '../core/terrain/generate';
+import type { GeneratedPreset } from '../core/terrain/generate';
 import { type GeneratedTerrainJSON, newTerrain } from '../core/terrain/terrain';
 import { BulldozeIcon, CarIcon, LayersIcon, MenuIcon, RedoIcon, RoadIcon, UndoIcon, XrayIcon } from './icons';
 import { TRAFFIC_LAYER_LEGENDS, type TrafficLayerBy, type TrafficLayerKind } from '../app/trafficLayer';
@@ -287,6 +287,7 @@ function NewMapConfirm(props: { kind: NewMapKind; onCancel: () => void; onConfir
               </button>
             </div>
           )}
+          {preset !== 'flat' && !seedValid && <div>种子须为 0～4294967295 的整数</div>}
         </>
       )}
       <div className="tongtu-menu-actions">
