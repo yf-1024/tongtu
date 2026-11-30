@@ -12,13 +12,13 @@
 | [design/](design/README.md) | 玩法设计：玩家能做什么、规则是什么；README 放定位、设计支柱、画面和路线图并列出各页，其余按玩法领域一页；超过上限时按子主题拆页，新页必须列进 README 的"各页" | 代码结构、实现取舍 |
 | [architecture.md](architecture.md) | 总图：分层、依赖方向、坐标与单位、数据流、硬性规则 | 模块内部的类型和语义（放模块页）、决策理由（放决策记录） |
 | 模块页（`docs/modules/`，主页列出各自的子页） | 一个模块一页：对外契约、语义、规则和参数、限制、扩展点；超过上限时按子主题拆成 `<模块>-<子主题>.md` | 流程叙述、历史、决策理由 |
-| [testing.md](testing.md) | 测试分档、写测试的规则、怎么跑 | 规则的理由（链接决策记录） |
-| [process/](process/worker-delivery.md) | 开发流程：[交付流程](process/worker-delivery.md)、[CI](process/ci.md)、[试玩清单](process/playtest.md)、[router 的验收和换机器](process/router-ops.md)、[部署](process/deploy.md)，用到时才读 | 规则理由（链接决策记录） |
+| [testing.md](testing.md) | 测试分档、写测试的规则、怎么跑 | 规则的理由 |
+| [process/](process/worker-delivery.md) | 开发流程：[交付流程](process/worker-delivery.md)、[CI](process/ci.md)、[试玩清单](process/playtest.md)、[router 的验收和换机器](process/router-ops.md)、[部署](process/deploy.md)，用到时才读 | 规则理由 |
 | [.agents/skills/](../.agents/skills/worker/SKILL.md) | 会话规则（router、worker 等技能，`.claude/skills/` 是指向它的链接）：压缩后自动重新注入 | 只在某一步才用的流程（放 process/） |
-| `.claude/agents/`、`.claude/rules/` | 子代理定义（试玩 agent）；按路径自动加载的规则（写测试） | 规则的理由（链接决策记录） |
+| `.claude/agents/`、`.claude/rules/` | 子代理定义（试玩 agent）；按路径自动加载的规则（写测试） | 规则的理由 |
 | [generated/catalog.md](generated/catalog.md) | 生成的目录：场景、横断面预设、模拟配置默认值（`node scripts/gen-doc-catalog.mjs` 生成，`npm run verify-catalog` 检查新鲜度） | 任何手写内容 |
 | [glossary.md](glossary.md) | 术语表：一个概念一个词，一句话定义，链接到定义所在页 | 展开的解释 |
-| `docs/cookbook/` | 分步指南，每步带验证命令或检查点 | 设计理由（链接决策记录） |
+| `docs/cookbook/` | 分步指南，每步带验证命令或检查点 | 设计理由 |
 | [决策记录](../.agents/notes/README.md) | 为什么这样、放弃了什么、怎么验证；新阶段的方案和已定的决定以提案起步 | 决定交付后用"应该"写的要求口吻 |
 | `docs/tasks/` | 大任务的说明，只在任务分支里，交付时删除 | 交付后还要读的内容（搬进上面各自的家） |
 | GitHub Issue（不在仓库里） | 一件事的经过：为什么做、原话、现象截图、查到的原因、讨论、遗留；零散的想法（`想法` 标签）。关闭后不再更新 | 现在的状态和长期理由：issue 里得出的结论在合并的 PR 里落进 `docs/` 或决策记录，issue 不作为现状的依据 |
@@ -28,8 +28,7 @@
 
 ## 写法
 
-- **只写当前态**。文档描述现在是什么，不写"以前是、后来改成"，不写"已实现""将来会"类状态标注（状态会过期，只写在 GitHub 的 issue 和里程碑里）。历史放提交说明和决策记录。
-- **规则写在家里，理由链到决策记录**，不在相邻位置重复理由。
+- **只描述现状**。不写理由从句、"以前是、后来改成"、日期和当时的数字、"已实现""将来会"类状态标注、"理由见……"指向。历史原因只进决策记录，由代码注释指向它；文档里不写。
 - **不手抄生成得出的内容**：场景列表、预设列表、配置常数这类，以代码为准；需要列出时链接到 [generated/catalog.md](generated/catalog.md)。
 - **结论先行**，写主体不写过程：不写推导步骤、被放弃的局部做法、测试走查。
 - **每段一个意思**。一段里塞多条规则时拆成列表；强调只用在改变行为的那一句。

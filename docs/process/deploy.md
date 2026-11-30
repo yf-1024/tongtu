@@ -1,10 +1,10 @@
 # 线上试玩部署
 
-游戏用 Cloudflare Workers 的静态资源托管发布，别人打开链接就能玩。选它的理由见决策记录[用 Cloudflare 部署线上试玩](../../.agents/notes/implemented/process/2026-11-27-用Cloudflare部署线上试玩.md)。
+游戏用 Cloudflare Workers 的静态资源托管发布，打开链接就能玩。
 
 ## 怎么发布
 
-Cloudflare 连着 GitHub 仓库，`main` 有新提交就自动构建、发布，不用手动操作。其他分支不构建：免费档每月只有 3000 构建分钟、同时只能跑 1 个构建，worker 分支的推送会占额度并让 `main` 的发布排队。
+Cloudflare 连着 GitHub 仓库，`main` 有新提交就自动构建、发布。其他分支不构建。
 
 | 设置项 | 值 |
 |---|---|
