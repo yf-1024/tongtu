@@ -74,3 +74,12 @@ export function streetMid(): BufferGeometry {
 export function streetFar(): BufferGeometry {
   return merge([part(new ConeGeometry(2.4, 6, 4, 1, true), 3.5, STREET_CROWN)]);
 }
+
+// 灌木：压扁的低面数球，近处才画；半径 1 m，高约 1 m（实例缩放决定实际大小）。
+const SHRUB = new Color(0x4f8a45);
+
+export function shrubModel(): BufferGeometry {
+  const g = new IcosahedronGeometry(1, 0);
+  g.scale(1, 0.9, 1);
+  return merge([part(g, 0.3, SHRUB)]);
+}

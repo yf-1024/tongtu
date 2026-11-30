@@ -4,9 +4,9 @@ import { GeometryCache } from '../../core/geometry/GeometryCache';
 import { FLAT_GROUND } from '../../core/ground';
 import { RoadNetwork } from '../../core/network/RoadNetwork';
 import { addRoad, buildScenario, v } from '../../core/testing/scenarios';
-import { JUNCTION_CLEAR, STREET_TREE_SPACING, streetTreesFor } from './streetTreePlan';
+import { JUNCTION_CLEAR, SHRUB_SPACING, STREET_TREE_SPACING, streetPlantingFor } from './streetTreePlan';
 
-describe('streetTreesFor', () => {
+describe('streetPlantingFor', () => {
   const net = new RoadNetwork();
   addRoad(net, v(-300, 0), v(300, 0), { cs: 'arterial-4board-6' });
   addRoad(net, v(0, -200), v(0, 200), { cs: 'local-2' });
@@ -16,7 +16,7 @@ describe('streetTreesFor', () => {
   it('中央绿化带和宽人行道里有树，间距不小于规定值，路口端 20 m 内没有', () => {
     for (const id of arterial) {
       const g = cache.getSegment(id)!;
-      const trees = streetTreesFor(g, FLAT_GROUND);
+      const trees = streetPlantingFor(g, FLAT_GROUND).trees;
       expect(trees.length).toBeGreaterThan(10);
       // 中线上（y = 0）的绿化带树：到节点（原点）的距离
       const median = trees.filter((t) => Math.abs(t.y) < 0.1);
@@ -34,7 +34,7 @@ describe('streetTreesFor', () => {
     for (const id of n.segmentIds()) {
       const g = c.getSegment(id)!;
       const wide = g.surfaces.some((s) => s.element.kind === 'sidewalk' && s.element.width >= 3);
-      const trees = streetTreesFor(g, FLAT_GROUND);
+      const trees = streetPlantingFor(g, FLAT_GROUND).trees;
       expect(wide ? trees.length > 0 : trees.length === 0).toBe(true);
     }
   });
@@ -46,7 +46,7 @@ describe('streetTreesFor', () => {
     for (const id of n.segmentIds()) {
       const g = c.getSegment(id)!;
       if (!g.surfaces.every((s) => s.left.every((p) => p.z > 3))) continue;
-      expect(streetTreesFor(g, FLAT_GROUND)).toEqual([]);
+      expect(streetPlantingFor(g, FLAT_GROUND)).toEqual({ trees: [], shrubs: [] });
       checked++;
     }
     expect(checked).toBeGreaterThan(0);
@@ -64,12 +64,53 @@ describe('streetTreesFor', () => {
       for (const id of n.segmentIds()) {
         const g = c.getSegment(id)!;
         if (g.uturnZones.length === 0) continue;
-        const trees = streetTreesFor(g, FLAT_GROUND).filter((t) => Math.abs(t.y) < 0.1);
+        const trees = streetPlantingFor(g, FLAT_GROUND).trees.filter((t) => Math.abs(t.y) < 0.1);
         for (const z of g.uturnZones) {
           const xs = [z.far, z.near].map((i) => g.centerline.points[i]!.x);
           const lo = Math.min(...xs) - 6;
           const hi = Math.max(...xs) + 6;
           expect(trees.some((t) => t.x >= lo && t.x <= hi)).toBe(false);
+          checked++;
+        }
+      }
+      expect(checked).toBeGreaterThanOrEqual(2);
+    } finally {
+      uturnSetting.defaultEnabled = saved;
+    }
+  });
+
+  it('中央绿化带的灌木连续种，路口端 20 m 内乔木留空的地方也有灌木', () => {
+    for (const id of arterial) {
+      const g = cache.getSegment(id)!;
+      const { trees, shrubs } = streetPlantingFor(g, FLAT_GROUND);
+      const median = shrubs.filter((t) => Math.abs(t.y) < 0.1);
+      const xs = median.map((t) => Math.abs(t.x));
+      expect(median.length).toBeGreaterThan(20);
+      const treeXs = trees.filter((t) => Math.abs(t.y) < 0.1).map((t) => Math.abs(t.x));
+      // 路口端：灌木比乔木多往路口靠近一段（乔木留空 JUNCTION_CLEAR，灌木只让出分隔带端头）
+      expect(Math.min(...treeXs) - Math.min(...xs)).toBeGreaterThan(5);
+      // 灌木比乔木密，同一排间距就是灌木间距（横道处断开除外）
+      const sorted = median.map((t) => t.x).sort((a, b) => a - b);
+      expect(Math.min(...sorted.slice(1).map((x, i) => x - sorted[i]!))).toBeGreaterThanOrEqual(SHRUB_SPACING - 1e-6);
+    }
+  });
+
+  it('灌木不进掉头开口', () => {
+    const saved = uturnSetting.defaultEnabled;
+    uturnSetting.defaultEnabled = true;
+    try {
+      const n = new RoadNetwork();
+      addRoad(n, v(-300, 0), v(300, 0), { cs: 'arterial-4board-6' });
+      addRoad(n, v(0, -200), v(0, 200), { cs: 'local-2' });
+      const c = new GeometryCache(n);
+      let checked = 0;
+      for (const id of n.segmentIds()) {
+        const g = c.getSegment(id)!;
+        for (const z of g.uturnZones) {
+          const xs = [z.far, z.near].map((i) => g.centerline.points[i]!.x);
+          const { shrubs } = streetPlantingFor(g, FLAT_GROUND);
+          const inside = shrubs.filter((t) => Math.abs(t.y) < 0.1 && t.x >= Math.min(...xs) && t.x <= Math.max(...xs));
+          expect(inside).toEqual([]);
           checked++;
         }
       }
