@@ -18,8 +18,11 @@
 - 规划（`checkPlannedChange`）：`terrainSegmentErrors` 平顺后最大坡度超过 `GRADE_MAX` 拒绝，路面（中心线和两侧路缘）与原始地形高差超过 `EMBANKMENT_MAX`（6 m）拒绝，提示改用直线（桥）、高架或隧道；坡度对照 CJJ 37 的警告沿用原有逻辑（取最大坡度）；`approachGradeWarnings` 对路口相连的贴地路段取靠路口 30 m 的坡度，2.5%～3% 提示，超过 3% 警告。
 - 写入：`AddRoadRequest.profile`（修路工具选"贴地"且两端离地 ≤ 0.5 m 时给；平地不写）；`planAlongRoad` 在贴地时把中间节点放在该处地面上；切分继承原路段的 `profile`。接缝合并要求两段 `profile` 相同。
 - 节点连着贴地路段时不算隧道（`nodeOnTerrain`）：掉头开口、横道、平面路口按地面判断。
-- 已知限制：路段中间切出新节点后，各段的路基高度、坡度不重新检查；规划和几何用的区间不同（规划 0..长度，几何为路口裁剪后的区间），路口附近高程有微小差别。
-- 没做：跨水面自动用直线（水系是 M5.6）；平行修路（双幅）、下穿上跨、匝道不写 `profile`；街坊识别的"地面道路"仍按节点离地 0.5 m 判断。后两项见 #93。
+- 并行路和匝道：`ParallelRequest.profile`、匝道（`rampPlan`、`rampFork`、`RampPen`）在两端和中间点都离地 ≤ 0.5 m（`canHugTerrain`、`rampHugsTerrain`）时写 `terrain`，中间节点取地面高程；主线是贴地路段时匝道也按贴地。任一端抬高（跨线桥一类）按直线。
+- 街坊识别的"地面道路"用 `isGroundRoad`（`blocks/groundRoad.ts`）：贴地路段，或两端节点离地 ≤ 0.5 m。
+- 切分后检查：`checkPlannedChange` 对被切开或改动的已有贴地路段重新跑 `terrainSegmentErrors`，不满足时拒绝整个改动。
+- 约定：规划区间（0..长度）与几何区间（路口裁剪后的 s0..s1）不同，这是全项目对所有路段的约定。贴地路段在路口附近两者的路面高程差约为"路段坡度 × 路口裁剪距离"，丘陵（坡度 ≤ 8%）下不超过数十厘米，不单独处理。
+- 没做：跨水面自动用直线（水系是 M5.6）；下穿上跨不写 `profile`，在起伏地形上仍是直线剖面（基线按两端线性插值，不跟随地面）；立交模板按平地站点布置；修路预览的虚影不跟随地形。
 
 ## 测试
 
@@ -28,3 +31,4 @@
 ## 渲染
 
 起伏地面（`Ground.flat` 为假）的画法见 [render](render.md)：`src/render/terrainMesh.ts` 按同样的对角线划分建分块网格（每块 32 格 = 512 m，按到相机的距离取 1/2/4/8/16 格的精度，块边加向下 30 m 的裙边盖缝，法线按高度图中心差分）；最细精度的顶点高度等于 `heightAt`。不是 `HeightmapGround` 的起伏地面（测试替身）由 `terrainHeights` 按 `heightAt` 采样成同样大小的数组。
+并行路、匝道贴地和街坊识别在 `network/terrainLimits.test.ts`、`blocks/blocks.test.ts`。

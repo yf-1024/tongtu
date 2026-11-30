@@ -16,3 +16,5 @@
 显示：`EditorContext.showProfile(ProfileUi | null)` → `useUiStore().profile` → `src/ui/ProfilePanel.tsx`（SVG；收起状态存本地存储 `tongtu.profileCollapsed`）。调整工具选中路链时 `AdjustTool.publishProfile` 发布（可编辑）；修路工具 `RoadTool.publishProfile` 在这一笔规划通过且 `profileOffGround` 时发布只读图，平行笔和匝道笔不发布。图上竖直拖变坡点：`AdjustTool.previewProfileNode`（`planMoveNode` 预览，三维和图同时更新，不通过时图上写原因）→ 松手 `commitProfileNode`（与 PageUp / PageDown 同一个 `planMoveNode`）。点变坡点用 `selectProfileNode`，与三维里的节点手柄是同一个选中（路链中间的节点选中后也画手柄）。
 
 测试：`longitudinalProfile.test.ts`；`RoadTool.test.ts` 的"交叉方式"组里有发布纵断面的用例。
+
+起伏地形：下穿上跨的纵断面基线是两端高程的线性插值，不写 `profile`、不跟随地面；见 [terrain](terrain.md)。
