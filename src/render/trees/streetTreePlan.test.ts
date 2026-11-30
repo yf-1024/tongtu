@@ -88,7 +88,7 @@ describe('streetPlantingFor', () => {
       expect(median.length).toBeGreaterThan(20);
       const treeXs = trees.filter((t) => Math.abs(t.y) < 0.1).map((t) => Math.abs(t.x));
       // 路口端：灌木比乔木多往路口靠近一段（乔木留空 JUNCTION_CLEAR，灌木只让出分隔带端头）
-      expect(Math.min(...treeXs) - Math.min(...xs)).toBeGreaterThan(JUNCTION_CLEAR / 2);
+      expect(Math.min(...treeXs) - Math.min(...xs)).toBeGreaterThan(5);
       // 灌木比乔木密，同一排间距就是灌木间距（横道处断开除外）
       const sorted = median.map((t) => t.x).sort((a, b) => a - b);
       expect(Math.min(...sorted.slice(1).map((x, i) => x - sorted[i]!))).toBeGreaterThanOrEqual(SHRUB_SPACING - 1e-6);
