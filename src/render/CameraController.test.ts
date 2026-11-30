@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { tiltedGround } from '../core/testing/grounds';
+import { hillyGround, tiltedGround } from '../core/testing/grounds';
 import { wheelAction } from '../tools/wheelInput';
 import { CameraController } from './CameraController';
 import { THREE_NORTH, fromThree } from './coords';
@@ -160,6 +160,22 @@ describe('相机与地面', () => {
     expect(Math.hypot(hit.x - t.x, hit.y - t.y, hit.z - t.z)).toBeLessThan(1e-3);
     const high = c.pickAboveGround(400, 300, 10)!;
     expect(high.z - g.heightAt(high.x, high.y)).toBeCloseTo(10, 6);
+  });
+});
+
+describe('起伏地面上的相机', () => {
+  it('把相机压低贴近山坡时，相机位置仍高于所在位置的地面', () => {
+    const g = hillyGround(60, 400);
+    const c = makeCamera();
+    c.setGround(g);
+    for (let i = 0; i < 12; i++) {
+      c.moveTargetTo(new Vector3(37 * i, 0, -53 * i));
+      c.zoomAt(400, 300, -3000);
+      c.rotateByPixels(0, 400);
+      settle(c);
+      const p = fromThree(c.camera.position);
+      expect(p.z).toBeGreaterThan(g.heightAt(p.x, p.y) + 2);
+    }
   });
 });
 

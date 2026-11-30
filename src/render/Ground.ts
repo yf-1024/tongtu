@@ -1,8 +1,10 @@
-import { Color, Mesh, MeshLambertMaterial, NotEqualStencilFunc, PlaneGeometry, Vector3 } from 'three';
+import { BufferGeometry, Color, DoubleSide, FrontSide, Group, Mesh, MeshLambertMaterial, NotEqualStencilFunc, Object3D, PlaneGeometry, Vector3 } from 'three';
 import { FLAT_GROUND, type Ground as GroundHeight } from '../core/ground';
 import { MAP_SIZE } from '../core/mapBounds';
 import { CELL_SIZE } from '../core/units';
-import { elevationToThreeY, fromThreeXY, layFlat, toThreeXY } from './coords';
+import { TERRAIN_CELL, TERRAIN_ORIGIN } from '../core/terrain/heightmap';
+import { elevationToThreeY, layFlat, toThreeXY } from './coords';
+import { CHUNK_CELLS, CHUNK_COUNT, terrainGeometry, terrainHeights } from './terrainMesh';
 import { XrayView, patchXray } from './xray';
 
 
@@ -18,22 +20,35 @@ const GRID_COLOR = 0x4f7038;
  * 只影响渲染，拾取用的是 Ground 本身。
  */
 const GROUND_RENDER_OFFSET = -0.05;
-/** 起伏地面的网格分段数（每边）：8 km / 200 = 40 m 一格。平地只用一格。 */
-const HILLY_SEGMENTS = 200;
+/** 起伏地面分块的精度：到相机的距离（米）不超过 LOD_DISTANCES[k] 的块，网格格子含 2^k 个高度图格子（16 m × 2^k）。 */
+const LOD_DISTANCES = [600, 1200, 2400, 4800, Infinity];
+
+interface Chunk {
+  readonly mesh: Mesh;
+  /** 块中心（Three.js 坐标，y 取中心点的地面高度）。 */
+  readonly center: Vector3;
+  /** 各精度的网格，用到时才建。 */
+  readonly geometries: (BufferGeometry | null)[];
+  lod: number;
+}
 
 /**
  * 草地平面 + 着色器网格线：细线每格（CELL_SIZE），粗线每 10 格。
  * 网格线画在地面材质里而不是另起一层透明平面：以后道路盖在地面上时不会和网格线抢深度。
  */
 export class Ground {
-  readonly mesh: Mesh;
+  /** 草地的根节点：平地是一块平面，起伏地面是一组分块网格。 */
+  readonly root: Object3D;
+  private chunks: Chunk[] = [];
+  private heights: Float32Array | null = null;
+  private readonly cameraPosition = new Vector3(0, 1000, 0);
+  private readonly material: MeshLambertMaterial;
   private readonly uniforms = {
     uCameraDistance: { value: 400 },
     uGridColor: { value: new Color(GRID_COLOR) },
   };
 
   constructor(ground: GroundHeight = FLAT_GROUND, graded = false, xray: XrayView = new XrayView()) {
-    const geometry = groundGeometry(ground);
     // 隧道敞开段挖开的地方不画草地：道路网格的挖开层先往模板缓冲写了 GROUND_CUTOUT_STENCIL（RoadRenderer）。
     // stencilWrite 在 three 里同时打开模板测试；写掩码为 0，草地自己不改模板
     const material = new MeshLambertMaterial({
@@ -57,44 +72,97 @@ export class Ground {
         .replace('#include <color_fragment>', `#include <color_fragment>\n${GRID_FRAGMENT_APPLY}`);
     };
     material.customProgramCacheKey = () => 'tongtu-ground-grid';
-    patchXray(material, xray);
-    this.mesh = new Mesh(geometry, material);
-    toThreeXY({ x: 0, y: 0 }, GROUND_RENDER_OFFSET, this.mesh.position);
-    this.mesh.receiveShadow = true;
-    this.mesh.name = 'ground';
+    // 草地本身永远在地面上：透视范围里整块丢掉（含裙边）
+    patchXray(material, xray, true);
+    this.material = material;
+    this.root = new Group();
+    this.root.name = 'ground';
+    toThreeXY({ x: 0, y: 0 }, GROUND_RENDER_OFFSET, this.root.position);
+    this.build(ground);
   }
 
-  /** 换路网时调用：草地网格的高度取新的地面。 */
+  /** 换路网时调用：草地网格取新的地面。 */
   setGround(ground: GroundHeight): void {
-    this.mesh.geometry.dispose();
-    this.mesh.geometry = groundGeometry(ground);
+    this.clear();
+    this.build(ground);
   }
 
-  /** 网格线的整体淡出取决于镜头距离。 */
-  setCameraDistance(distance: number): void {
+  /** 网格线的整体淡出取决于镜头距离；起伏地面按相机位置（Three.js 坐标）给每块选精度。 */
+  syncToCamera(position: Vector3, distance: number): void {
     this.uniforms.uCameraDistance.value = distance;
+    this.cameraPosition.copy(position);
+    this.updateLod();
+  }
+
+  private updateLod(): void {
+    for (const c of this.chunks) {
+      const d = this.cameraPosition.distanceTo(c.center);
+      const lod = LOD_DISTANCES.findIndex((limit) => d <= limit);
+      if (lod === c.lod) continue;
+      c.lod = lod;
+      c.mesh.geometry = c.geometries[lod] ?? (c.geometries[lod] = this.chunkGeometry(c, lod));
+    }
   }
 
   dispose(): void {
-    this.mesh.geometry.dispose();
-    (this.mesh.material as MeshLambertMaterial).dispose();
+    this.clear();
+    this.material.dispose();
   }
-}
 
-/** 地图范围的草地网格，顶点高度取地面高度。 */
-function groundGeometry(ground: GroundHeight): PlaneGeometry {
-  const n = ground.flat ? 1 : HILLY_SEGMENTS;
-  const geometry = layFlat(new PlaneGeometry(MAP_SIZE, MAP_SIZE, n, n));
-  const pos = geometry.getAttribute('position');
-  const v = new Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    const p = fromThreeXY(v.fromBufferAttribute(pos, i));
-    pos.setY(i, elevationToThreeY(ground.heightAt(p.x, p.y)));
+  private build(ground: GroundHeight): void {
+    // 分块网格的裙边朝向不定，起伏地面两面都画；平地保持单面
+    this.material.side = ground.flat ? FrontSide : DoubleSide;
+    if (ground.flat) {
+      this.heights = null;
+      // 平地：一块覆盖地图的平面，高度取地面高度（抬高的平地也可能 flat）
+      const geometry = layFlat(new PlaneGeometry(MAP_SIZE, MAP_SIZE, 1, 1));
+      geometry.translate(0, elevationToThreeY(ground.heightAt(0, 0)), 0);
+      const mesh = new Mesh(geometry, this.material);
+      mesh.receiveShadow = true;
+      this.root.add(mesh);
+      return;
+    }
+    const heights = terrainHeights(ground);
+    this.heights = heights;
+    for (let cj = 0; cj < CHUNK_COUNT; cj++) {
+      for (let ci = 0; ci < CHUNK_COUNT; ci++) {
+        const x = TERRAIN_ORIGIN + (ci + 0.5) * CHUNK_CELLS * TERRAIN_CELL;
+        const y = TERRAIN_ORIGIN + (cj + 0.5) * CHUNK_CELLS * TERRAIN_CELL;
+        const chunk: Chunk = {
+          mesh: new Mesh(undefined, this.material),
+          center: new Vector3(x, ground.heightAt(x, y), -y),
+          geometries: [],
+          lod: -1,
+        };
+        chunk.mesh.receiveShadow = true;
+        chunk.mesh.userData.chunk = [ci, cj];
+        this.root.add(chunk.mesh);
+        this.chunks.push(chunk);
+      }
+    }
+    this.updateLod();
   }
-  pos.needsUpdate = true;
-  if (!ground.flat) geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
-  return geometry;
+
+  private chunkGeometry(c: Chunk, lod: number): BufferGeometry {
+    const [ci, cj] = c.mesh.userData.chunk as [number, number];
+    return terrainGeometry(this.heights!, {
+      i0: ci * CHUNK_CELLS,
+      j0: cj * CHUNK_CELLS,
+      cells: CHUNK_CELLS,
+      stride: 2 ** lod,
+      skirt: true,
+      normals: true,
+    });
+  }
+
+  private clear(): void {
+    for (const c of this.chunks) for (const g of c.geometries) g?.dispose();
+    this.chunks = [];
+    for (const child of [...this.root.children]) {
+      (child as Mesh).geometry.dispose();
+      this.root.remove(child);
+    }
+  }
 }
 
 const GRID_FRAGMENT_DECL = /* glsl */ `

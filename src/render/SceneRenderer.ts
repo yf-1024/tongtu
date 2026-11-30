@@ -20,11 +20,15 @@ import { MAP_HALF_SIZE, MAP_SIZE } from '../core/mapBounds';
 import { MIN_HEIGHT_ABOVE_GROUND } from '../core/network/rules';
 import { Ground } from './Ground';
 import { elevationToThreeY, layFlat, toThree } from './coords';
+import { CHUNK_CELLS, CHUNK_COUNT, terrainGeometry, terrainHeights } from './terrainMesh';
 import { XrayView } from './xray';
 
 /** 地下视图的底面：比允许的最深路面再深几米，颜色接近深色土层。 */
 const UNDERGROUND_FLOOR_COLOR = 0x262a27;
 const UNDERGROUND_FLOOR_MARGIN = 5;
+
+/** 起伏地面上底面网格的精度：每个格子含这么多个高度图格子。 */
+const FLOOR_STRIDE = 4;
 
 const SKY_COLOR = 0xbcd9f0;
 /** 调色开启时的天空色：偏暖的浅蓝，经色调映射后与地平线衔接。 */
@@ -111,7 +115,7 @@ export class SceneRenderer {
     };
 
     this.ground = new Ground(undefined, this.graded, this.xray);
-    this.layers.ground.add(this.ground.mesh);
+    this.layers.ground.add(this.ground.root);
     this.undergroundFloor = new Mesh(layFlat(new PlaneGeometry(MAP_SIZE, MAP_SIZE)), new MeshBasicMaterial({ color: UNDERGROUND_FLOOR_COLOR }));
     this.undergroundFloor.position.y = elevationToThreeY(MIN_HEIGHT_ABOVE_GROUND - UNDERGROUND_FLOOR_MARGIN);
     this.undergroundFloor.name = 'underground-floor';
@@ -148,6 +152,18 @@ export class SceneRenderer {
   setGround(ground: GroundHeight): void {
     this.ground.setGround(ground);
     this.cameraController.setGround(ground);
+    this.xray.setGround(ground);
+    this.undergroundFloor.geometry.dispose();
+    this.undergroundFloor.geometry = ground.flat
+      ? layFlat(new PlaneGeometry(MAP_SIZE, MAP_SIZE))
+      : terrainGeometry(terrainHeights(ground), {
+          i0: 0,
+          j0: 0,
+          cells: CHUNK_COUNT * CHUNK_CELLS,
+          stride: FLOOR_STRIDE,
+          skirt: false,
+          normals: false,
+        });
   }
 
   /** 相机更新之后、渲染之前调用：让阴影范围、网格淡出跟随相机。 */
@@ -175,7 +191,7 @@ export class SceneRenderer {
     this.sun.position.copy(snapped).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
     this.sun.target.updateMatrixWorld();
 
-    this.ground.setCameraDistance(distance);
+    this.ground.syncToCamera(this.camera.position, distance);
     this.undergroundFloor.visible = this.xray.active;
   }
 
@@ -203,6 +219,7 @@ export class SceneRenderer {
   dispose(): void {
     this.resizeObserver.disconnect();
     this.ground.dispose();
+    this.xray.dispose();
     this.undergroundFloor.geometry.dispose();
     (this.undergroundFloor.material as MeshBasicMaterial).dispose();
     this.renderer.dispose();
