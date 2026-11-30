@@ -1,5 +1,5 @@
 import { FLAT_GROUND, type Ground } from '../ground';
-import { GENERATED_PRESETS, type GeneratedPreset, generateHeights, isKnownGenerator } from './generate';
+import { CURRENT_GENERATOR, GENERATED_PRESETS, type GeneratedPreset, generateHeights, isKnownGenerator } from './generate';
 import { HeightmapGround } from './heightmap';
 
 // 存档里的 terrain 字段（docs/design/terrain.md）。按 source 区分来源：现在只有 generated（由参数生成），
@@ -15,6 +15,11 @@ export interface GeneratedTerrainJSON {
 }
 
 export type TerrainJSON = GeneratedTerrainJSON;
+
+/** 新建地图用：当前生成器版本的生成地形参数。 */
+export function newTerrain(preset: GeneratedPreset, seed: number): GeneratedTerrainJSON {
+  return { source: 'generated', preset, seed, generator: CURRENT_GENERATOR };
+}
 
 /** 读入存档里的 terrain 字段，不合法时抛中文错误。 */
 export function parseTerrain(data: unknown): TerrainJSON {

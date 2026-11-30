@@ -1,5 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { AppApi, NewMapKind } from '../app/AppApi';
+import { type GeneratedPreset } from '../core/terrain/generate';
+import { type GeneratedTerrainJSON, newTerrain } from '../core/terrain/terrain';
 import { BulldozeIcon, CarIcon, LayersIcon, MenuIcon, RedoIcon, RoadIcon, UndoIcon, XrayIcon } from './icons';
 import { TRAFFIC_LAYER_LEGENDS, type TrafficLayerBy, type TrafficLayerKind } from '../app/trafficLayer';
 import type { ScrollMode } from '../tools/wheelInput';
@@ -152,9 +154,9 @@ export function ActionBar({ app }: { app: AppApi }) {
             <NewMapConfirm
               kind={menu === 'confirm-empty' ? 'empty' : 'demo'}
               onCancel={() => setMenu('main')}
-              onConfirm={(kind) => {
+              onConfirm={(kind, terrain) => {
                 setMenu('closed');
-                app.newMap(kind);
+                app.newMap(kind, terrain);
               }}
             />
           )}
@@ -242,16 +244,61 @@ export function ActionBar({ app }: { app: AppApi }) {
   );
 }
 
-function NewMapConfirm(props: { kind: NewMapKind; onCancel: () => void; onConfirm: (kind: NewMapKind) => void }) {
+const TERRAIN_PRESETS: readonly (readonly [GeneratedPreset, string])[] = [
+  ['flat', '平地'],
+  ['hills', '丘陵'],
+  ['mountains', '山地'],
+];
+
+const MAX_SEED = 0xffffffff;
+
+function randomSeed(): number {
+  return Math.floor(Math.random() * (MAX_SEED + 1));
+}
+
+function NewMapConfirm(props: { kind: NewMapKind; onCancel: () => void; onConfirm: (kind: NewMapKind, terrain?: GeneratedTerrainJSON) => void }) {
   const c = NEW_MAP_CONFIRM[props.kind];
+  const [preset, setPreset] = useState<GeneratedPreset>('flat');
+  const [seedText, setSeedText] = useState(() => String(randomSeed()));
+  // 种子必须是 32 位无符号整数，不合法时不能确认
+  const seed = /^\d{1,10}$/.test(seedText) ? Number(seedText) : null;
+  const seedValid = seed !== null && seed <= MAX_SEED;
+  const pickTerrain = props.kind === 'empty';
   return (
     <div className="tongtu-menu-confirm">
       <div>{c.text}</div>
+      {pickTerrain && (
+        <>
+          <div className="tongtu-segmented">
+            {TERRAIN_PRESETS.map(([id, label]) => (
+              <button key={id} type="button" className={preset === id ? 'active' : ''} onClick={() => setPreset(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          {preset !== 'flat' && (
+            <div className="tongtu-seed-row">
+              <label>
+                种子
+                <input type="text" inputMode="numeric" value={seedText} aria-invalid={!seedValid} onChange={(e) => setSeedText(e.target.value.trim())} />
+              </label>
+              <button type="button" className="tongtu-btn" onClick={() => setSeedText(String(randomSeed()))}>
+                随机
+              </button>
+            </div>
+          )}
+        </>
+      )}
       <div className="tongtu-menu-actions">
         <button type="button" className="tongtu-btn" onClick={props.onCancel}>
           取消
         </button>
-        <button type="button" className="tongtu-btn danger" onClick={() => props.onConfirm(props.kind)}>
+        <button
+          type="button"
+          className="tongtu-btn danger"
+          disabled={pickTerrain && preset !== 'flat' && !seedValid}
+          onClick={() => props.onConfirm(props.kind, pickTerrain ? newTerrain(preset, preset === 'flat' ? 0 : seed!) : undefined)}
+        >
           {c.action}
         </button>
       </div>
