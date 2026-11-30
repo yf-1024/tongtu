@@ -34,7 +34,6 @@ router、worker 两个名称沿用 deepseek-harness 的 dsh-superagent，概念�
 
 - 任务记在 GitHub Issue：一个任务一个 issue（编号、状态、依赖，会话和分支写在评论里），置顶 issue 写当前 router 在哪台机器。**只由 router 写**，见[任务用 Issue 跟踪](2026-11-30-任务用Issue跟踪.md)。
 - 任务的说明由 worker 写，跟代码一起提交在任务分支上，进展写在提交说明里。换机器后新的 worker 读分支的提交和任务说明就能接着做。
-- 当前阶段写在置顶 issue #54 里，各阶段进度是 GitHub 里程碑，阶段验收通过时由 router 关闭。
 
 router 每轮结束都以 issue 为准，不依赖自己的对话记忆，所以 router 的上下文可以压缩（`/compact`，约 15 万时压一次），也可以换一个新会话接手。压缩保留了与 worker 的关联，换会话不保留，因此平时只压缩；换会话放在两波之间、没有任务在跑的时候。一波中途要换机器时，router 让每个进行中的 worker 提交、push 分支，在它的 issue 下评论"中途交接"，新机器上的 router 为它们重开 worker。
 
