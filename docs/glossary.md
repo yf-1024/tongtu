@@ -47,7 +47,6 @@
 - **暗埋段**：隧道里离地 −4.7 m 以下的部分：上面有顶板，地面照常，地面道路可以从上面跨过。见 [geometry](modules/geometry.md)。
 - **洞口**：敞开段与暗埋段的分界（离地 −4.7 m 处），画洞门。见 [geometry](modules/geometry.md)。
 - **接地点**：隧道与地面道路的分界（离地 −0.5 m 处），敞开段从这里开始挖开。见 [geometry](modules/geometry.md)。
-- **纵断面图**：屏幕下方的图，横轴沿路距离、竖轴高程（竖向放大），画地面线、路面线、变坡点、坡度、与其他道路的净空、洞口；调整工具里可拖变坡点。见 [crossing-road](modules/crossing-road.md#纵断面图)。
 - **交叉方式**：修路时一笔与已有道路交点的处理方式：平交、下穿、上跨；下穿、上跨时自动改这一笔的纵断面。见 [crossing-road](modules/crossing-road.md)、[roads](design/roads.md)。
 - **纵断面图**：沿一条路画地面线、路面高程、坡度和交点净空的图，修路和调整时显示。见 [roads](design/roads.md)。
 - **地下视图**：把透视范围里地面以上的东西改成网点、露出隧道的显示方式。别名：地下模式。见 [roads](design/roads.md)。

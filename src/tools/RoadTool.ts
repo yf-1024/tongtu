@@ -1680,6 +1680,7 @@ export class RoadTool implements Tool, XrayDemandSource {
       this.showTangentLines(null, null);
       this.hover = null;
       this.plan = null;
+      this.editor.showProfile(null);
       this.rampHintKey = '';
     }
     const key = this.ramp.hintKey;

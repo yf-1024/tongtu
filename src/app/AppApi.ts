@@ -1,7 +1,6 @@
-import type { NodeId } from '../core/network/types';
 import type { CrossingMode } from '../core/network/crossingRoad';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
-import type { ApproachWidening, MidCrossingControl, SegmentId } from '../core/network/types';
+import type { ApproachWidening, MidCrossingControl, NodeId, SegmentId } from '../core/network/types';
 import type { SegmentEnd } from '../core/geometry/types';
 import type { SnapSettings } from '../core/snapping/types';
 import type { GreenWaveAction } from '../tools/greenWaveInfo';
