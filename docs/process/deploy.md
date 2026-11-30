@@ -15,6 +15,10 @@ Cloudflare 连着 GitHub 仓库，`main` 有新提交就自动构建、发布，
 | 分支构建 | 关闭：Settings → Build → Branch control 里不勾选非生产分支的构建 |
 | Node 版本 | 仓库根目录的 `.node-version`，与 CI 一致 |
 
+## 界面上的版本信息
+
+状态栏最右侧显示 `v版本 · 提交短哈希 · 编译时间（北京时间）`，由 `vite.config.ts` 的 `define` 在编译时注入 `__APP_VERSION__`、`__APP_COMMIT__`、`__APP_BUILD_TIME__`（声明在 `src/globals.d.ts`）。哈希优先取 Cloudflare 构建提供的 `WORKERS_CI_COMMIT_SHA`，其次 `git rev-parse --short HEAD`，都没有时显示 `dev`。开发服务器的时间是服务器启动时间。窗口窄于 720 px 时隐藏。
+
 ## 相关文件
 
 - `wrangler.jsonc`：项目名和静态资源目录 `dist/`，没有 Worker 脚本。

@@ -1,6 +1,8 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { availableParallelism } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 // 跨源隔离头：以后模拟 Worker 要用 SharedArrayBuffer
 const isolationHeaders = {
@@ -17,10 +19,43 @@ const PERF_TESTS = 'src/**/*perf.test.ts';
 // 不能写成 **/.claude/**：在 worktree 里启动的开发服务器，路径本身含 .claude，会把自己的源码也忽略掉
 const OWN_CLAUDE_DIR = decodeURIComponent(new URL('./.claude/', import.meta.url).pathname);
 
+// 界面角落显示的版本信息，编译时注入。哈希：Cloudflare 自动构建提供 WORKERS_CI_COMMIT_SHA；
+// 其他环境用 git；都拿不到（没有 .git 的源码包）时写 'dev'，是这里唯一的兜底。时间是北京时间
+function buildInfo() {
+  const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
+  let commit = process.env.WORKERS_CI_COMMIT_SHA?.slice(0, 7) ?? '';
+  if (!commit) {
+    try {
+      commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    } catch {
+      commit = 'dev';
+    }
+  }
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Shanghai',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date());
+  const get = (type: string) => parts.find((p) => p.type === type)!.value;
+  const time = `${get('month')}-${get('day')} ${get('hour')}:${get('minute')}`;
+  return { version, commit, time };
+}
+
+const info = buildInfo();
+const buildDefine = {
+  __APP_VERSION__: JSON.stringify(info.version),
+  __APP_COMMIT__: JSON.stringify(info.commit),
+  __APP_BUILD_TIME__: JSON.stringify(info.time),
+};
+
 export default defineConfig(({ mode }) => {
   const perf = mode === 'perf';
   return {
     plugins: [react()],
+    define: buildDefine,
     server: {
       port: 5173,
       strictPort: true,
