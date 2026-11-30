@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { RoadNetwork } from './RoadNetwork';
 import { UndoStack } from '../commands/UndoStack';
-import { SCENARIOS, addDualRoad, addRoad, v } from '../testing/scenarios';
+import { SCENARIOS, addDualRoad, addRoad, buildUnderpassSite, v } from '../testing/scenarios';
 import { FULL } from '../testing/tier';
 import { networkBase } from './planBase';
 import { validateNetwork } from './validate';
+import { GeometryCache } from '../geometry/GeometryCache';
+import { checkGeometryInvariants } from '../geometry/invariants';
 import {
   type Crossing,
   type InterchangeForm,
@@ -279,5 +281,63 @@ describe('立交模板：不能放的情形', () => {
     // 平行路与被交路平交，被切成两段；挡路的都是它
     for (const sid of r.blocked) expect(net.getSegment(sid)!.crossSectionId).toBe('local-2');
     expect(r.footprint).not.toBeNull();
+  });
+});
+
+describe('立交模板：主线下穿被交路（下穿式）', () => {
+  function underpassNet(): RoadNetwork {
+    const net = new RoadNetwork();
+    buildUnderpassSite(net);
+    return net;
+  }
+
+  it('findCrossing：双幅路在下是主线，单幅路在上是被交路', () => {
+    const c = crossingAt(underpassNet());
+    expect(c.mainBelow).toBe(true);
+    expect(c.main.dual).toBe(true);
+    expect(c.main.elevation).toBeCloseTo(-7);
+    expect(c.cross.elevation).toBe(0);
+  });
+
+  it('菱形：无警告，四条匝道都在地面落到被交路，撤销、重做完整往返', () => {
+    const net = underpassNet();
+    const before = JSON.stringify(net.contentJSON());
+    const r = planInterchange(networkBase(net), crossingAt(net), 'diamond', 'standard');
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    expect(r.warnings).toEqual([]);
+    const undo = new UndoStack(net);
+    undo.execute('修立交', r.changeset);
+    expect(validateNetwork(net)).toEqual([]);
+    expect(checkGeometryInvariants(net, new GeometryCache(net))).toEqual([]);
+    const ramps = r.changeset.segments.added.filter((s) => net.getCrossSection(s.crossSectionId)!.roadClass === 'ramp');
+    expect(ramps.length).toBeGreaterThanOrEqual(8);
+    // 匝道在被交路上的端点高程是地面
+    const ends = ramps.flatMap((s) => [net.getNode(s.start)!, net.getNode(s.end)!]).filter((n) => Math.abs(n.position.x) < 1);
+    expect(ends.length).toBe(4);
+    for (const n of ends) expect(n.elevation).toBeCloseTo(0, 6);
+    const after = JSON.stringify(net.contentJSON());
+    undo.undo();
+    expect(JSON.stringify(net.contentJSON())).toBe(before);
+    undo.redo();
+    expect(JSON.stringify(net.contentJSON())).toBe(after);
+  });
+
+  it('其余三种形式：报还不支持主线下穿', () => {
+    const net = underpassNet();
+    const base = networkBase(net);
+    const c = crossingAt(net);
+    for (const form of ['spui', 'parclo', 'cloverleaf'] as const) expect(crossingProblem(base, c, form)).toMatch(/还不支持主线下穿/);
+    expect(crossingProblem(base, c, 'diamond')).toBeNull();
+  });
+
+  it('被交路不在地面上（在高架上）：不放', () => {
+    const net = new RoadNetwork();
+    addDualRoad(net, v(-2000, 0), v(2000, 0), { z0: 0 });
+    addRoad(net, v(0, -800), v(0, -300), { z0: 0, z1: 9 });
+    addRoad(net, v(0, -300), v(0, 800), { z0: 9 });
+    const c = findCrossing(networkBase(net), v(5, 5));
+    if (c === null || typeof c === 'string') throw new Error(`没有立体交叉：${c}`);
+    expect(c.mainBelow).toBe(true);
+    expect(crossingProblem(networkBase(net), c, 'diamond')).toMatch(/被交路要在地面上/);
   });
 });

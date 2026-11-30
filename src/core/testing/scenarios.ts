@@ -172,6 +172,7 @@ export type ScenarioName =
   | 'parcloA'
   | 'combinedCross'
   | 'interchangeSites'
+  | 'underpassSite'
   | 'demo';
 
 /** M1.md A9 列出的测试场景（外加几个补充场景）。 */
@@ -338,6 +339,9 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
   // 立交模板的选址（M5-P192）：东西向双幅快速路高 9 m，在 x = −2400、−800 跨过两条地面主干路，在 x = 1600 跨过地面上的南北向双幅快速路；
   // 用立交工具在这三处放模板
   interchangeSites: buildInterchangeSites,
+  // 下穿式立交的选址（M5.7-T6）：东西向双幅快速路在 x = −700 起以约 2.5% 降到 −7 m、从 x = 0 的地面主干路下面穿过、在 x = 700 升回地面；
+  // 用立交工具在交点上放菱形
+  underpassSite: buildUnderpassSite,
   // 示例城市（开局默认的路网）：读仓库里的快照文件，不逐条修路
   demo: addDemoCityFromFile,
 };
@@ -452,6 +456,16 @@ function buildInterchangeSites(net: RoadNetwork): void {
   addDualRoad(net, v(-3600, 0), v(3200, 0), { z0: 9, z1: 9 });
   for (const x of [-2400, -800]) addRoad(net, v(x, -900), v(x, 900), { cs: 'arterial-3board-6-barrier' });
   addDualRoad(net, v(1600, -2000), v(1600, 2000));
+}
+
+/** 东西向双幅快速路下穿南北向地面主干路：地面 → 降到 −7 m（280 m）→ 平 840 m → 升回地面，每段一次修路笔。 */
+export function buildUnderpassSite(net: RoadNetwork): void {
+  const a = addDualRoad(net, v(-2000, 0), v(-700, 0));
+  const b = addDualRoad(net, v(-700, 0), v(-420, 0), { z0: 0, z1: -7, from: a.endPair });
+  const c = addDualRoad(net, v(-420, 0), v(420, 0), { z0: -7, from: b.endPair });
+  const d = addDualRoad(net, v(420, 0), v(700, 0), { z0: -7, z1: 0, from: c.endPair });
+  addDualRoad(net, v(700, 0), v(2000, 0), { from: d.endPair });
+  addRoad(net, v(0, -800), v(0, 800), { cs: 'arterial-3board-6-barrier' });
 }
 
 function buildDualExpressway(net: RoadNetwork): void {

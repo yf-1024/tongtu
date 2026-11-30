@@ -13,12 +13,14 @@ import { BuildStepError, InterchangeBuilder, via } from './interchangeBuild';
 import { pairedCarriageway } from './moveNode';
 import { isOneWay } from './parallelRoad';
 import { type PlanBase, extendBase } from './planBase';
+import { findRampSite } from './rampSite';
 import { type RampCode, rampCurveRadius } from './alignment';
 import { rampCodeOf } from './rampCode';
 import { GRADE_WARN, MIN_CLEARANCE } from './rules';
 import type { Movement, NodeId, RoadNode, RoadSegment, SegmentId, SignalPlan } from './types';
 import { segmentElevationAt } from './view';
 import { outgoingTangent } from '../snapping/roadWalk';
+import { GROUND_BAND } from '../geometry/tunnel';
 
 // 立交模板（M5-P192）：在两条已有道路的立体交叉处一次放下整座立交。每种形式按局部坐标写出修路笔的各步（出口、入口、
 // 连接匝道、集散车道、单行路、路口控制），由 InterchangeBuilder 在"路网 + 前面各步"上规划，合成一个变更集。
@@ -77,6 +79,11 @@ export interface Crossing {
   readonly code: RampCode;
   /** 单幅被交路在交点附近弯曲时的中线；直线或双幅被交路时 null，模板按交点处的切线取点。 */
   readonly crossPath: CrossPath | null;
+  /**
+   * 主线在被交路下面（下穿式：双幅快速路下穿地面上的单幅被交路）。此时 main 仍是双幅主线、cross 仍是被交路，
+   * 只是 main.elevation 低于 cross.elevation。
+   */
+  readonly mainBelow: boolean;
 }
 
 /** 被交路的中线：点列沿 w 方向排列，s0 是交点在其上的弧长。 */
@@ -232,19 +239,25 @@ export function findCrossing(base: PlanBase, p: Vec2): Crossing | string | null 
   const aUpper = h.za > h.zb;
   const upper = aUpper ? h.a : h.b;
   const lower = aUpper ? h.b : h.a;
+  // 上层是单幅路、下层是双幅路：下穿式，双幅路是主线（cross 仍是单幅被交路）
+  const mainBelow = roads[roadOf.get(upper)!]!.length === 1 && roads[roadOf.get(lower)!]!.length === 2;
+  const mainSeg = mainBelow ? lower : upper;
+  const crossSeg = mainBelow ? upper : lower;
+  const sOf = (sid: SegmentId) => (sid === h.a ? h.sa : h.sb);
+  const zOf = (sid: SegmentId) => (sid === h.a ? h.za : h.zb);
   const describe = (sid: SegmentId, z: number): CrossingRoad => {
     const segments = roads[roadOf.get(sid)!]!;
     const cs = base.getCrossSection(base.getSegment(sid)!.crossSectionId)!;
     return { segments, crossSectionId: cs.id, dual: segments.length === 2, width: totalWidth(cs), elevation: z };
   };
   // u：上层一条路段在交点处的行车方向，翻到使这条路段在中线右侧（右侧通行，双幅的右侧一幅沿 u 行驶）
-  const tu = tangentAt(base, upper, aUpper ? h.sa : h.sb);
-  const upperPoint = list.find((x) => x.a === upper || x.b === upper)!.point;
+  const tu = tangentAt(base, mainSeg, sOf(mainSeg));
+  const upperPoint = list.find((x) => x.a === mainSeg || x.b === mainSeg)!.point;
   const u = dot(sub(upperPoint, best.center), rightNormal(tu)) >= 0 ? tu : scale(tu, -1);
-  const tw = tangentAt(base, lower, aUpper ? h.sb : h.sa);
+  const tw = tangentAt(base, crossSeg, sOf(crossSeg));
   const w = dot(tw, leftNormal(u)) >= 0 ? tw : scale(tw, -1);
-  const main = describe(upper, aUpper ? h.za : h.zb);
-  const cross = describe(lower, aUpper ? h.zb : h.za);
+  const main = describe(mainSeg, zOf(mainSeg));
+  const cross = describe(crossSeg, zOf(crossSeg));
   return {
     center: best.center,
     u,
@@ -252,7 +265,8 @@ export function findCrossing(base: PlanBase, p: Vec2): Crossing | string | null 
     main,
     cross,
     code: rampCodeOf(base, [...main.segments, ...cross.segments]),
-    crossPath: cross.dual ? null : crossPathOf(base, lower, best.center, w),
+    crossPath: cross.dual ? null : crossPathOf(base, crossSeg, best.center, w),
+    mainBelow,
   };
 }
 
@@ -268,6 +282,10 @@ export function crossingProblem(base: PlanBase, c: Crossing, form: InterchangeFo
   const skew = skewDeg(c, c.w);
   if (skew > MAX_SKEW_DEG) return `交角 ${(90 - skew).toFixed(0)}°，立交模板要求两条路交角在 ${90 - MAX_SKEW_DEG}° 以上`;
   if (!c.main.dual) return `${name}要求上层是双幅快速路或高速公路`;
+  if (c.mainBelow) {
+    if (form !== 'diamond') return `${name}还不支持主线下穿；下穿时用菱形`;
+    if (Math.abs(c.cross.elevation - base.ground.heightAt(c.center.x, c.center.y)) > GROUND_BAND) return `${name}下穿时被交路要在地面上（匝道在地面落地接被交路）`;
+  }
   if (form === 'cloverleaf') {
     if (!c.cross.dual) return `${name}要求两条路都是双幅快速路或高速公路`;
   } else {
@@ -404,16 +422,62 @@ function diamondRampX(c: Crossing, p: DiamondParams): number {
 function diamondSteps(c: Crossing, fast: boolean): TemplateStep[] {
   const p = { ...DIAMOND, ...(fast ? DIAMOND_FAST : {}) };
   const wm = c.main.width;
-  const x = diamondRampX(c, p);
+  // 下穿式：出入口要在主线的敞开段里，位置按主线实际的离地深度找（underpassRampX）；上跨式按高差取
+  const x = c.mainBelow ? p.rampX : diamondRampX(c, p);
   const o = { speed: p.speed };
   const steps: TemplateStep[] = [];
   for (const flip of [false, true]) {
     const f = frameOf(c, flip);
     const t = -(wm + p.terminal);
-    steps.push({ label: '出口', run: (b) => b.exit('出口', f.m(-x, -0.75 * wm), f.c(t, 0), { ...o, endDirection: f.dir(1), shape: 'reverse' }) });
-    steps.push({ label: '入口', run: (b) => b.entry('入口', f.c(t, 0), f.m(x, -0.75 * wm), { ...o, endDirection: f.dir(1), shape: 'reverse' }) });
+    const lat = -0.75 * wm;
+    const opts = { ...o, endDirection: f.dir(1), shape: 'reverse' as const };
+    // 下穿式：匝道在出入口外 UNDERPASS_VIA_X 处离开主线 UNDERPASS_VIA_OUT，落到被交路高程；
+    // 不加中间点时反向曲线贴着主线走很远，三角区跨过主线纵坡变化处的接缝
+    const viaOf = (px: number, sign: 1 | -1) => (c.mainBelow ? { ...opts, via: [via(f.m(sign * (px - UNDERPASS_VIA_X), -(wm + UNDERPASS_VIA_OUT)), c.cross.elevation)] } : opts);
+    const exit = (b: InterchangeBuilder, px: number) => b.exit('出口', f.m(-px, lat), f.c(t, 0), viaOf(px, -1));
+    const entry = (b: InterchangeBuilder, px: number) => b.entry('入口', f.c(t, 0), f.m(px, lat), viaOf(px, 1));
+    steps.push({ label: '出口', run: (b) => (c.mainBelow ? placeAlongMain(b, f, x, -1, lat, (px) => exit(b, px)) : exit(b, x)) });
+    steps.push({ label: '入口', run: (b) => (c.mainBelow ? placeAlongMain(b, f, x, 1, lat, (px) => entry(b, px)) : entry(b, x)) });
   }
   return steps;
+}
+
+/** 下穿式出入口所在处主线的离地深度上限（米）：比敞开段的上限（COVER_MIN_DEPTH）浅，匝道才在敞开段里分合流、爬到地面。 */
+const UNDERPASS_RAMP_DEPTH = 3;
+/** 下穿式出入口外的中间点：沿主线离出入口、离主线外侧边缘的距离（米），高程取被交路的高程（地面）。 */
+const UNDERPASS_VIA_X = 140;
+const UNDERPASS_VIA_OUT = 10;
+/** 下穿式出入口离交点的搜索上限和步长（米）。 */
+const UNDERPASS_RAMP_REACH = 900;
+const UNDERPASS_RAMP_STEP = 10;
+
+/**
+ * 下穿式出入口：从离交点 from 起沿主线（sign 为 -1 往上游，1 往下游）每 UNDERPASS_RAMP_STEP 试一处，
+ * 主线路面离地深度不超过 UNDERPASS_RAMP_DEPTH 的位置才试，place(x) 规划成功且没有警告就停。三角区、变速车道不能跨主线上的接缝
+ * （纵坡变化处），靠近洞口的位置常放不下，或把接缝处的竖曲线挤得过短（报警告），要往外找到纵坡一致的一段。
+ * 都带警告时用警告最少的位置（并列取离交点近的）；都放不下时报最后一次的原因。
+ */
+function placeAlongMain(b: InterchangeBuilder, f: Frame, from: number, sign: 1 | -1, lat: number, place: (x: number) => void): void {
+  let last: BuildStepError | null = null;
+  let best: { x: number; count: number } | null = null;
+  const start = b.snapshot();
+  for (let x = from; x <= UNDERPASS_RAMP_REACH; x += UNDERPASS_RAMP_STEP) {
+    const site = findRampSite(b.base, f.m(sign * x, lat), 2);
+    if (!site || b.base.ground.heightAt(site.position.x, site.position.y) - site.elevation > UNDERPASS_RAMP_DEPTH) continue;
+    try {
+      place(x);
+    } catch (e) {
+      if (!(e instanceof BuildStepError)) throw e;
+      last = e;
+      continue;
+    }
+    const count = b.warnings.length - start.warnings;
+    if (count === 0) return;
+    if (best === null || count < best.count) best = { x, count };
+    b.restore(start);
+  }
+  if (best !== null) return place(best.x);
+  throw last ?? new BuildStepError('出入口', [`主线在交点 ${UNDERPASS_RAMP_REACH} m 内没有离地深度不超过 ${UNDERPASS_RAMP_DEPTH} m 的位置，匝道爬不到地面`]);
 }
 
 interface SpuiParams {
