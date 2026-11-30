@@ -13,7 +13,7 @@
 | [architecture.md](architecture.md) | 总图：分层、依赖方向、坐标与单位、数据流、硬性规则 | 模块内部的类型和语义（放模块页）、决策理由（放决策记录） |
 | 模块页（`docs/modules/`，主页列出各自的子页） | 一个模块一页：对外契约、语义、规则和参数、限制、扩展点；超过上限时按子主题拆成 `<模块>-<子主题>.md` | 流程叙述、历史、决策理由 |
 | [testing.md](testing.md) | 测试分档、写测试的规则、怎么跑 | 规则的理由 |
-| [process/](process/worker-delivery.md) | 开发流程：[交付流程](process/worker-delivery.md)、[CI](process/ci.md)、[试玩清单](process/playtest.md)、[router 的验收和换机器](process/router-ops.md)、[部署](process/deploy.md)，用到时才读 | 规则理由 |
+| [process/](process/worker-delivery.md) | 开发流程：[交付流程](process/worker-delivery.md)、[CI](process/ci.md)、[试玩清单](process/playtest.md)、[router 的验收和换机器](process/router-ops.md)、[部署](process/deploy.md)、[配图](process/images.md)，用到时才读 | 规则理由 |
 | [.agents/skills/](../.agents/skills/worker/SKILL.md) | 会话规则（router、worker 等技能，`.claude/skills/` 是指向它的链接）：压缩后自动重新注入 | 只在某一步才用的流程（放 process/） |
 | `.claude/agents/`、`.claude/rules/` | 子代理定义（试玩 agent）；按路径自动加载的规则（写测试） | 规则的理由 |
 | [generated/catalog.md](generated/catalog.md) | 生成的目录：场景、横断面预设、模拟配置默认值（`node scripts/gen-doc-catalog.mjs` 生成，`npm run verify-catalog` 检查新鲜度） | 任何手写内容 |
