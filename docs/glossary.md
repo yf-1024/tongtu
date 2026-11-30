@@ -50,6 +50,9 @@
 - **交叉方式**：修路时一笔与已有道路交点的处理方式：平交、下穿、上跨；下穿、上跨时自动改这一笔的纵断面。见 [crossing-road](modules/crossing-road.md)、[roads](design/roads.md)。
 - **纵断面图**：沿一条路画地面线、路面高程、坡度和交点净空的图，修路和调整时显示。见 [roads](design/roads.md)。
 - **地下视图**：把透视范围里地面以上的东西改成网点、露出隧道的显示方式。别名：地下模式。见 [roads](design/roads.md)。
+- **原始地形**：由地形类型和种子生成的地面高度，一张地图里不变，修路和建筑都不改写它；`Ground` 取的就是它。别名：自然地面。见 [terrain](design/terrain.md)。
+- **贴地路段**：两端节点都在地面带内（离地高度绝对值 ≤ 0.5 m）的路段，路面沿平顺后的原始地形起伏，一律算地面道路。见 [terrain](design/terrain.md)。
+- **路基边坡**：地面道路、路口与原始地形的高差画成的 1 : 1.5 土坡，由几何推出、不存数据。别名：填挖、路堤、路堑。见 [terrain](design/terrain.md)。
 
 - **横道带**：路口一条臂上人行横道占的一条区域，画在端口内侧。见 [junction-markings](modules/junction-markings.md)。
 - **主连接**：路口里按默认规则或玩家的 `laneLinks` 生成的车道连接，每条都是完整的连接；流向、冲突、配时只按主连接算，`laneLinks` 只存主连接。见 [junction-control](modules/junction-control.md)。
