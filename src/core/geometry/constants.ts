@@ -105,7 +105,7 @@ export const UTURN_RADII: readonly number[] = [6, 5, 4, 3];
 export const UTURN_LEADS: readonly number[] = [0, 2, 4, 6];
 /**
  * 掉头开口每条臂的退让（米），开口全长是它的两倍：取 CJJ 37-2012（2016 年版）第 6.2.8 条分隔带开口长度 20～30 m 的下限。
- * 掉头路径（最大半径 6 m 的灯泡形约 14 m）放得下。
+ * 掉头路径（最大半径 6 m 的灯泡形约 14 m）放得下；横向更宽时用半圆（r = w / 2，见 uturn.ts），不受这个列表限制。
  */
 export const UTURN_OPENING_HALF = 10;
 /**
