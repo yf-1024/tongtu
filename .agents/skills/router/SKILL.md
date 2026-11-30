@@ -20,7 +20,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 任务记在 yf-1024/tongtu 的 GitHub Issue，只有你写；worker 只在 PR 正文写 `Closes #<issue>`。
 
-- 一个任务一个 issue，issue 号就是任务编号。标题把问题或需求说清楚，不写阶段，正文按 `.github/ISSUE_TEMPLATE/task.md` 写全（背景、现象或要做的、复现、图、相关），末行 `依赖：<#号 | 无>`。能用图说明的配图（根 `AGENTS.md`"配图"，截图放 `pr-assets` 的 `<issue 号>/`）。
+- 一个任务一个 issue，issue 号就是任务编号。标题把问题或需求说清楚，不写阶段，正文按 `.github/ISSUE_TEMPLATE/task.md` 写全（背景、现象或需求、期望、复现、图、相关），只写问题和期望，不写做法，末行 `依赖：<#号 | 无>`。能用图说明的配图（根 `AGENTS.md`"配图"，截图放 `pr-assets` 的 `<issue 号>/`）。
 - 遗留另开新 issue，正文写来源（如"#51 的遗留"），可挂成子 issue：`gh api repos/yf-1024/tongtu/issues/<原号>/sub_issues -F sub_issue_id=$(gh api repos/yf-1024/tongtu/issues/<新号> --jq .id)`。
 - 标签：状态 `排队` / `进行中` / `等负责人` 三选一（等 CI、待合并算 `进行中`），档位 `小任务` / `大任务`。
 - 阶段用里程碑（`-m M5.7`）。流程类任务和不属于某阶段玩法的遗留不挂里程碑。里程碑描述写阶段目标并链接设计页或提案，不填截止日期。新建：`gh api repos/yf-1024/tongtu/milestones -f title=<阶段> -f description="<目标>。设计：<链接>"`；验收通过后关：`gh api -X PATCH repos/yf-1024/tongtu/milestones/<号> -f state=closed`（号从 `gh api repos/yf-1024/tongtu/milestones?state=all` 查）。
