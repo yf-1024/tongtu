@@ -6,7 +6,7 @@ import type { MeshBuilder } from './MeshBuilder';
 import { addBarrierBody } from './barriers';
 import { COLORS } from './palette';
 
-// 隧道的网格（决策记录"下穿隧道"）：敞开段的 U 形槽挡墙和挖开地面的范围、洞门、暗埋段的内壁和顶板、暗埋段在地面上的虚线轮廓。
+// 隧道的网格（决策记录"下穿隧道"）：敞开段的 U 形槽挡墙和挖开地面的范围、洞门、暗埋段的内壁和顶板。暗埋段上方的地面不画任何标记。
 // 敞开段、暗埋段由路面离地高度推出，与 core 的 SegmentTunnel 同一套分界；挖开地面另从离地 −CUT_DEPTH 开始。
 
 /**
@@ -20,12 +20,6 @@ const PARAPET_HEIGHT = 1.1;
 const PARAPET_TAPER_DEPTH = 1.5;
 /** 暗埋段顶板底面高出路面（米）：留 4.5 m 净高（CJJ 221 小客车与大车混行的最小净高）。 */
 const CEILING_HEIGHT = 4.5;
-/** 暗埋段虚线轮廓：线宽、实线长、间隔（米）。 */
-const OUTLINE_WIDTH = 0.3;
-const OUTLINE_DASH = 4;
-const OUTLINE_GAP = 4;
-/** 虚线轮廓高出地面（米），另有标线材质的 polygonOffset。 */
-const OUTLINE_LIFT = 0.03;
 /** 隔离护栏（机动车道与人行道、非机动车道之间）占非机动车一侧的宽度（米）。 */
 const SEPARATOR_WIDTH = 0.4;
 /** 检修道：宽、高出路面（米，CJJ 221 第 4.3.4 条：宽不小于 0.75 m，高 0.25～0.8 m）。 */
@@ -35,8 +29,6 @@ const WALKWAY_HEIGHT = 0.25;
 export interface TunnelBuilders {
   /** 挡墙、洞门、内壁、顶板：投射阴影（敞开段里有挡墙的影子，暗埋段里被顶板挡住阳光）。 */
   readonly structure: MeshBuilder;
-  /** 地面上的虚线轮廓。 */
-  readonly markings: MeshBuilder;
   /** 挖开地面的范围（只写模板缓冲，见 RoadRenderer）。 */
   readonly cutout: MeshBuilder;
 }
@@ -120,46 +112,10 @@ export function addTunnel(g: SegmentGeometry, ground: Ground, outerL: readonly V
     out.structure.quadUp(at(l, top), at(rr, top), rb, lb, COLORS.barrier);
     out.structure.wall(lb, rb, groundAt(lb) - 0.1, groundAt(rb) - 0.1, COLORS.tunnelWall, { x: -toOpen.x, y: -toOpen.y });
   }
-
-  // 暗埋段在地面上的虚线轮廓：沿挡墙外缘
-  for (const side of ['left', 'right'] as const) {
-    const line = wide[side];
-    let s = 0;
-    for (let k = 0; k < kinds.length; k++) {
-      const p = line[k]!;
-      const q = line[k + 1]!;
-      const d = Math.hypot(q.x - p.x, q.y - p.y);
-      if (kinds[k] === 'covered') dashes(p, q, s, d, groundAt, out.markings);
-      s += d;
-    }
-  }
 }
 
 function mid(a: Vec3, b: Vec3): Vec3 {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };
-}
-
-/** p → q 一段线（起点在整条线上的弧长 s0，长 d）上落在虚线实线部分的小矩形，贴着地面。 */
-function dashes(p: Vec3, q: Vec3, s0: number, d: number, groundAt: (p: Vec2) => number, out: MeshBuilder): void {
-  if (d < 1e-6) return;
-  const period = OUTLINE_DASH + OUTLINE_GAP;
-  const ux = (q.x - p.x) / d;
-  const uy = (q.y - p.y) / d;
-  const nx = (-uy * OUTLINE_WIDTH) / 2;
-  const ny = (ux * OUTLINE_WIDTH) / 2;
-  const point = (t: number, sign: number): Vec3 => {
-    const x = p.x + ux * t + sign * nx;
-    const y = p.y + uy * t + sign * ny;
-    return { x, y, z: groundAt({ x, y }) + OUTLINE_LIFT };
-  };
-  let m = Math.floor(s0 / period);
-  for (;;) {
-    const a = Math.max(m * period, s0) - s0;
-    const b = Math.min(m * period + OUTLINE_DASH, s0 + d) - s0;
-    if (a >= d) break;
-    if (b > a) out.quadUp(point(a, 1), point(a, -1), point(b, -1), point(b, 1), COLORS.tunnelOutline);
-    m++;
-  }
 }
 
 /**

@@ -19,11 +19,11 @@ export class TrafficLayerOverlay {
 
   constructor(private readonly parent: Group) {}
 
-  /** 按车道折线建带子，先画成灰色；每条折线至少两个点。 */
-  show(curves: readonly (readonly Vec3[])[]): void {
+  /** 按车道折线建带子，先画成灰色；每条折线至少两个点。高程不低于 groundHeight：隧道里的车道也画在地面上。 */
+  show(curves: readonly (readonly Vec3[])[], groundHeight: (x: number, y: number) => number): void {
     this.clear();
     const geometry = coloredRibbonGeometry(
-      curves.map((points) => ({ points, color: PENDING_COLOR })),
+      curves.map((points) => ({ points: points.map((p) => ({ x: p.x, y: p.y, z: Math.max(p.z, groundHeight(p.x, p.y)) })), color: PENDING_COLOR })),
       WIDTH,
     );
     // coloredRibbonGeometry 每个点出两个顶点
