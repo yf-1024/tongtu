@@ -119,14 +119,20 @@ export function corridorOf(tunnels: readonly SegmentTunnel[]): Corridor | null {
       lines.push(line);
     }
   }
-  const total = lines.reduce((s, l) => s + l.length - 1, 0);
-  if (total === 0) return null;
-  const step = Math.max(1, Math.ceil(total / MAX_CAPSULES));
+  if (lines.length === 0) return null;
+  // 每条线至少 1 段；抽稀步长逐步加大，直到总段数不超过 MAX_CAPSULES（线数本身超过时按线数，后面的线被丢）
+  const indicesOf = (n: number, step: number): number[] => {
+    const idx: number[] = [];
+    for (let i = 0; i < n - 1; i += step) idx.push(i);
+    idx.push(n - 1);
+    return idx;
+  };
+  let step = 1;
+  const count = (): number => lines.reduce((s, l) => s + indicesOf(l.length, step).length - 1, 0);
+  while (count() > MAX_CAPSULES && step < 1024) step *= 2;
   const capsules: number[] = [];
   for (const line of lines) {
-    const idx: number[] = [];
-    for (let i = 0; i < line.length - 1; i += step) idx.push(i);
-    idx.push(line.length - 1);
+    const idx = indicesOf(line.length, step);
     for (let j = 0; j + 1 < idx.length; j++) {
       const p = line[idx[j]!]!;
       const q = line[idx[j + 1]!]!;

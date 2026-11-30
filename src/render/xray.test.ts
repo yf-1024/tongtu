@@ -76,4 +76,14 @@ describe('corridorOf', () => {
     expect(c.capsules[0]).toBe(0);
     expect(c.capsules[c.capsules.length - 2]).toBe(2000);
   });
+
+  it('隧道部分很多时每段至少保留一条线段，超出预算就整体抽稀，尾部不丢', () => {
+    const many = Array.from({ length: 30 }, (_, i) => {
+      const t = straightTunnel(40, 5, 10);
+      return { ...t, pieces: t.pieces.map((p) => ({ ...p, left: p.left.map((q) => ({ ...q, x: q.x + i * 100 })), right: p.right.map((q) => ({ ...q, x: q.x + i * 100 })) })) };
+    });
+    const c = corridorOf(many)!;
+    expect(c.capsules.length / 4).toBeLessThanOrEqual(MAX_CAPSULES);
+    expect(c.capsules[c.capsules.length - 2]).toBe(29 * 100 + 40);
+  });
 });

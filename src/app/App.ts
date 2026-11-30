@@ -1,6 +1,4 @@
 import { createElement } from 'react';
-import { type Corridor, corridorOf } from '../render/xray';
-import { xrayDemandOf } from '../tools/xrayDemand';
 import { createRoot, type Root } from 'react-dom/client';
 import type { UndoStack } from '../core/commands/UndoStack';
 import type { GeometryCache } from '../core/geometry/GeometryCache';
@@ -36,6 +34,8 @@ import { pedestrianSetting } from '../core/geometry/constants';
 import { ViewReveal } from './ViewReveal';
 import { VehicleSelection } from './VehicleSelection';
 import { CrosswalkWatch } from './CrosswalkWatch';
+import { type Corridor, corridorOf } from '../render/xray';
+import { xrayDemandOf } from '../tools/xrayDemand';
 import { World } from './World';
 import { WorldLabels } from './WorldLabels';
 import { type WorldSource, frameCamera, frameWholeNetwork, parseCamera, parseSource, startWorld } from './worldSource';
@@ -48,11 +48,11 @@ const PEOPLE_VIEW_REACH = 1500;
 export type { HistoryHandlers, ToolMeta } from './AppActions';
 export type { StressStats } from './stress';
 
-/** 组装根：创建路网、几何缓存、撤销栈、渲染器、工具和 UI，驱动游戏循环。给界面的操作在父类 AppActions。 */
 /** 光标圆的半径：镜头距离的这个倍数约为屏幕高度的五分之一（竖直视角 45°，tan(22.5°) × 2 / 5）；近处不小于最小值。 */
 const XRAY_RADIUS_PER_DISTANCE = 0.166;
 const XRAY_MIN_RADIUS = 20;
 
+/** 组装根：创建路网、几何缓存、撤销栈、渲染器、工具和 UI，驱动游戏循环。给界面的操作在父类 AppActions。 */
 export class App extends AppActions {
   readonly renderer: SceneRenderer;
   readonly roads: RoadRenderer;
@@ -89,7 +89,7 @@ export class App extends AppActions {
   constructor(viewport: HTMLElement, uiContainer: HTMLElement) {
     super();
     this.renderer = new SceneRenderer(viewport);
-    this.roads = new RoadRenderer(this.renderer.layers);
+    this.roads = new RoadRenderer(this.renderer.layers, this.renderer.xray);
     this.signs = new ApproachSigns(this.renderer.layers.markings);
     this.tools = new ToolManager({
       surface: this.renderer.renderer.domElement,

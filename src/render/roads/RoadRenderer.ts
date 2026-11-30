@@ -84,7 +84,7 @@ export class RoadRenderer {
 
   constructor(
     private readonly layers: SceneLayers,
-    private readonly xray: XrayView = new XrayView(),
+    private readonly xray: XrayView,
   ) {
     // 地面道路的路面在地面高度上（草地网格下移了 5 cm，见 Ground.ts），再靠 polygonOffset 让路面赢得深度测试；标线再往前拉一档
     const surface = new MeshLambertMaterial({
