@@ -19,7 +19,12 @@
   --force-device-scale-factor=2 --window-size=<宽>,<高> --screenshot="$PWD/<名>.png" "file://$PWD/<名>.svg"
 ```
 
-SVG 里给 `<svg>` 一个白色底（`<rect width="100%" height="100%" fill="#fff"/>`），文字用 `font-family="PingFang SC"`。渲染后先看一眼图片再上传。
+同一份 SVG 既在对话里显示（`show_widget`），也渲染成 PNG 放进 issue 和 PR。写法要让两处都能用：
+
+- 颜色写死，不用 CSS 变量；第一个元素是白色底（`<rect width="100%" height="100%" fill="#fff"/>`）。
+- 文字同时带 class（`th` 或 `ts`）和 inline style（`fill`、`font-family:'PingFang SC'`、`font-size`）。
+
+渲染后先看一眼图片再上传。
 
 ## 上传到 `pr-assets`
 
