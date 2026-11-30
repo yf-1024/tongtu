@@ -750,7 +750,7 @@ export class AdjustTool implements Tool, XrayDemandSource {
   onKeyDown(e: KeyboardEvent): boolean {
     if (this.seed === null) return false;
     if (this.entry !== null) return this.entryKey(e);
-    if (this.drag?.kind === "via" || this.drag?.kind === "node") {
+    if (this.drag?.kind === "via" || this.drag?.kind === "node" || this.drag?.kind === "vertex") {
       if (e.code === "Tab") {
         const count = this.outcome?.ok ? this.outcome.candidateCount : 1;
         this.candidate = (this.candidate + 1) % Math.max(1, count);

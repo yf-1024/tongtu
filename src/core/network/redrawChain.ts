@@ -1,5 +1,5 @@
 import { type Changeset, cloneNode, cloneSegment, emptyChangeset } from '../commands/Changeset';
-import { type CubicBezier, bezierTangent, reverseBezier } from '../math/bezier';
+import { type CubicBezier, bezierPoint, bezierTangent, reverseBezier } from '../math/bezier';
 import { buildSampledCurve } from '../math/curve';
 import { type TangentCandidate, pickTangentCandidate, tangentCandidates, vertexArc } from '../math/tangentPath';
 import type { Vec2 } from '../math/types';
@@ -298,10 +298,25 @@ export function chainVertex(network: RoadNetwork | PlanBase, chain: RoadChain): 
   const t1 = -cross(w, d0) / denom;
   if (t0 <= 0 || t1 <= 0) return null;
   const vertex = add(startNode.position, scale(d0, t0));
-  const cand = vertexArc({ start: startNode.position, vertex, end: endNode.position, minRadius: 0, minPieceLength: MIN_SEGMENT_LENGTH });
-  if (!cand || cand.pieces.length !== old.length) return null;
-  for (let i = 0; i < old.length; i++) {
-    if (distance(cand.pieces[i]!.p3, old[i]!.p3) > SAME_CURVE_TOLERANCE || distance(cand.pieces[i]!.p1, old[i]!.p1) > SAME_CURVE_TOLERANCE) return null;
-  }
+  // 先按"取能放下的最大半径"重现；对不上时（锁定半径画的路，两侧都有直线）按路上圆弧的实际半径再试
+  const same = (radius?: number): boolean => {
+    const cand = vertexArc({ start: startNode.position, vertex, end: endNode.position, minRadius: 0, minPieceLength: MIN_SEGMENT_LENGTH, ...(radius !== undefined ? { radius } : {}) });
+    if (!cand || cand.pieces.length !== old.length) return false;
+    return old.every((o, i) => distance(cand.pieces[i]!.p3, o.p3) <= SAME_CURVE_TOLERANCE && distance(cand.pieces[i]!.p1, o.p1) <= SAME_CURVE_TOLERANCE);
+  };
+  if (!same() && !same(arcRadius(old))) return null;
   return { vertex, startDirection: d0, endDirection: d1, lockStart: startNode.segments.length >= 2, lockEnd: endNode.segments.length >= 2 };
+}
+
+/** 分段里弯着的那一段的半径（p0、中点、p3 三点的外接圆）；没有弯着的分段时为 undefined。 */
+function arcRadius(pieces: readonly CubicBezier[]): number | undefined {
+  for (const bz of pieces) {
+    const m = bezierPoint(bz, 0.5);
+    const a = sub(m, bz.p0);
+    const b = sub(bz.p3, bz.p0);
+    const area2 = Math.abs(cross(a, b));
+    if (area2 < 1e-3) continue;
+    return (Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y) * Math.hypot(b.x - a.x, b.y - a.y)) / (2 * area2);
+  }
+  return undefined;
 }

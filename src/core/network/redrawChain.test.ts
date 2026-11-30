@@ -117,6 +117,16 @@ describe('交点（M5.7-P14d）', () => {
     expect(chainVertex(straight, findRoadChain(straight, 1)!)).toBeNull();
   });
 
+  it('锁定半径画的路（圆弧两侧都有直线）也有交点', () => {
+    const net = new RoadNetwork();
+    const arc = vertexArc({ start: v(0, 0), vertex: v(200, 0), end: v(200, 200), minRadius: 20, radius: 50, minPieceLength: 8 })!;
+    const r = planAlongRoad(net, { start: { kind: 'point', position: v(0, 0) }, end: { kind: 'point', position: v(200, 200) }, path: arc.pieces, crossSectionId: 'local-2', startElevation: 0, endElevation: 0 });
+    if (!r.ok) throw new Error(r.errors.join());
+    net.applyChangeset(r.changeset, 'forward');
+    const cv = chainVertex(net, findRoadChain(net, 1)!)!;
+    expect(distance(cv.vertex, v(200, 0))).toBeLessThan(1e-6);
+  });
+
   it('按新交点重画：两端位置不变，起点切向仍向东，终点切向沿"交点 → 终点"', () => {
     const net = vertexRoad();
     const chain = findRoadChain(net, 1)!;
