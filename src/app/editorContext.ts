@@ -5,6 +5,7 @@ import type { RoadPick, RoadRenderer } from '../render/roads/RoadRenderer';
 import type { SceneRenderer } from '../render/SceneRenderer';
 import type { EditorContext, HintText, NoticeTone, StatusReading } from '../tools/EditorContext';
 import type { FloatingLabel } from './FloatingLabel';
+import type { RoadAnalysis } from './RoadAnalysis';
 import type { VehicleSelection } from './VehicleSelection';
 import type { ViewReveal } from './ViewReveal';
 import type { WorldLabels } from './WorldLabels';
@@ -21,6 +22,7 @@ export interface EditorParts {
   readonly worldLabels: WorldLabels;
   readonly reveal: ViewReveal;
   readonly selection: VehicleSelection;
+  readonly analysis: RoadAnalysis;
   execute(label: string, changeset: Changeset): void;
   setHint(text: HintText): void;
   setStatusReading(reading: StatusReading | null): void;
@@ -52,12 +54,22 @@ export function createEditorContext(p: EditorParts): EditorContext {
     showWorldLabels: (labels) => p.worldLabels.set(labels),
     reveal: (points) => p.reveal.request(points),
     exitTool: () => p.exitTool(),
+    // 先找车和行人，都没有再找路段、路口（路段用车、路口统计）
     vehicles: {
-      pickAt: (x, y) => p.selection.pickAt(x, y),
-      get hasSelection() {
-        return p.selection.hasSelection;
+      pickAt: (x, y) => {
+        if (p.selection.pickAt(x, y)) {
+          p.analysis.clear();
+          return true;
+        }
+        return p.analysis.select(pickRoad(p.renderer, p.roads, x, y));
       },
-      clear: () => p.selection.clear(),
+      get hasSelection() {
+        return p.selection.hasSelection || p.analysis.hasSelection;
+      },
+      clear: () => {
+        p.selection.clear();
+        p.analysis.clear();
+      },
     },
   };
 }

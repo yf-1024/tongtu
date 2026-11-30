@@ -32,6 +32,7 @@ import { type StressStats, generateStress, stressNotice } from './stress';
 import { TrafficSim, readTrafficParams } from './TrafficSim';
 import { pedestrianSetting } from '../core/geometry/constants';
 import { ViewReveal } from './ViewReveal';
+import { RoadAnalysis } from './RoadAnalysis';
 import { VehicleSelection } from './VehicleSelection';
 import { CrosswalkWatch } from './CrosswalkWatch';
 import { World } from './World';
@@ -58,6 +59,7 @@ export class App extends AppActions {
   readonly interchangeTool: InterchangeTool;
   readonly traffic: TrafficSim;
   protected readonly selection: VehicleSelection;
+  protected readonly analysis: RoadAnalysis;
   private readonly crosswalkWatch: CrosswalkWatch;
   /** 信号灯的显示和"取信号状态"的实现；?signals=off 的开关也在这里（autoSignals）。 */
   readonly signalDisplay: SignalDisplay;
@@ -135,6 +137,12 @@ export class App extends AppActions {
       world: () => ({ network: this.network, geometry: this.geometry }),
       push: (vehicle) => useUiStore.setState({ vehicle }),
     });
+    this.analysis = new RoadAnalysis({
+      traffic: this.traffic,
+      overlay: this.renderer.layers.overlay,
+      world: () => ({ network: this.network, geometry: this.geometry }),
+      push: (roadAnalysis) => useUiStore.setState({ roadAnalysis }),
+    });
     this.crosswalkWatch = new CrosswalkWatch(this.traffic, (crosswalkReadings) => useUiStore.setState({ crosswalkReadings }));
     useUiStore.setState({ simSpeed: this.traffic.simSpeed, demandPerMinute: demand, vehicleMixPercent, walkMultiplier: trafficParams.pedestrians ? walkMultiplier : null, bikeMultiplier: trafficParams.bikes ? bikeMultiplier : null, traffic: null, vehicle: null });
     // ?signals=off：自动装的灯不画、信号模式里按无信号显示。模拟那一侧的 autoSignals 也取 trafficParams.autoSignals
@@ -151,6 +159,7 @@ export class App extends AppActions {
     this.world = new World({
       replaced: (network, geometry) => {
         this.selection.clear();
+        this.analysis.clear();
         this.traffic.reset(network, geometry);
       },
       changed: () => {
@@ -236,6 +245,7 @@ export class App extends AppActions {
     this.tools.dispose();
     this.world.dispose();
     this.selection.dispose();
+    this.analysis.dispose();
     this.traffic.dispose();
     this.roads.dispose();
     this.signs.dispose();
@@ -259,6 +269,7 @@ export class App extends AppActions {
     // 路网修改后的重新编译放在网格更新之后、推进模拟之前，同一帧内的多次修改只编译一次
     this.traffic.frame(dt);
     this.selection.frame(dt);
+    this.analysis.frame(rawDt);
     this.tools.update(dt);
     this.crosswalkWatch.frame(this.trafficTool.signalNode, rawDt);
     this.reveal.frame();
@@ -310,6 +321,7 @@ export class App extends AppActions {
       worldLabels: this.worldLabels,
       reveal: this.reveal,
       selection: this.selection,
+      analysis: this.analysis,
       execute: (label, cs) => this.world.execute(label, cs),
       setHint: (text) => this.setHint(text),
       setStatusReading: (reading) => this.status.setReading(reading),

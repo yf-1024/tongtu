@@ -78,6 +78,8 @@ export interface AppApi {
   setTrafficLayer(kind: TrafficLayerKind | null): void;
   /** 关闭车辆信息面板（取消选中车辆）。 */
   closeVehiclePanel(): void;
+  /** 关闭路段用车、路口统计面板（取消选中的路段或路口）。 */
+  closeRoadAnalysis(): void;
   /** 相机跟随选中的车。 */
   setVehicleFollow(on: boolean): void;
   /** 指北针：镜头平滑转到北朝上，俯仰和距离不变。 */

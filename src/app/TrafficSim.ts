@@ -5,7 +5,7 @@ import type { RoadNetwork } from '../core/network/RoadNetwork';
 import { PedestrianRenderer } from '../render/pedestrians/PedestrianRenderer';
 import { VehicleRenderer } from '../render/vehicles/VehicleRenderer';
 import { interpolationAlpha, nextDisplayTime } from '../render/vehicles/interpolate';
-import type { NodeId, RoadClass } from '../core/network/types';
+import type { NodeId, RoadClass, SegmentId } from '../core/network/types';
 import type { CrosswalkReading } from '../sim/engine/pedestrians/pedestrians';
 import { LaneGraphCompiler } from '../sim/graph/compile';
 import { DebugCurveOverlay } from '../render/DebugCurveOverlay';
@@ -23,6 +23,8 @@ import { markLoad } from './loadMarks';
 import type { PeopleView, SnapshotView } from '../sim/snapshot';
 import type { SimConfig } from '../sim/engine/config';
 import type { SplitRecord } from '../sim/engine/segmentSplits';
+import type { JunctionStats } from '../sim/engine/junctionStats';
+import type { RoadUse } from '../sim/engine/roadUse';
 import type { VehicleInfo } from '../sim/engine/vehicleInfo';
 import type { WalkerInfo } from '../sim/engine/walking/walkerSnapshot';
 import type { SimPort } from '../sim/worker/protocol';
@@ -237,6 +239,18 @@ export class TrafficSim {
   /** 查询一个步行出行的人（SimClient.inspectWalker）；还没有模拟时立即回调 null。 */
   inspectWalker(id: number, callback: (info: WalkerInfo | null) => void): void {
     if (this.client && this.started) this.client.inspectWalker(id, callback);
+    else callback(null);
+  }
+
+  /** 查询经过路段的车（SimClient.inspectRoadUse）；还没有模拟时立即回调 null。 */
+  inspectRoadUse(segment: SegmentId, callback: (use: RoadUse | null) => void): void {
+    if (this.client && this.started) this.client.inspectRoadUse(segment, callback);
+    else callback(null);
+  }
+
+  /** 查询路口各进口的统计（SimClient.inspectJunction）；还没有模拟时立即回调 null。 */
+  inspectJunction(node: NodeId, callback: (stats: JunctionStats | null) => void): void {
+    if (this.client && this.started) this.client.inspectJunction(node, callback);
     else callback(null);
   }
 
