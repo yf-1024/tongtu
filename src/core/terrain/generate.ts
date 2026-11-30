@@ -9,7 +9,7 @@ export type GeneratedPreset = 'flat' | 'hills' | 'mountains';
 export const GENERATED_PRESETS: readonly GeneratedPreset[] = ['flat', 'hills', 'mountains'];
 
 /** 当前生成器版本：新建地图写入这个值。 */
-export const CURRENT_GENERATOR = 2;
+export const CURRENT_GENERATOR = 3;
 
 interface Shape {
   /** 最大高差（米）：高度在 [0, range] 内。 */
@@ -115,9 +115,57 @@ function generateV2(preset: Exclude<GeneratedPreset, 'flat'>, seed: number): Flo
   return heights;
 }
 
+// 版本 3：中心平原、外围起伏。外围高度就是版本 2 的结果；以地图中心为原点，
+// 有效距离 d' = 到中心距离 − 边界扰动 − 山谷缩短量。d' < 2500 m 是平原，2500～3500 m 过渡，之外是外围。
+// 平原只有几米的缓坡；过渡带用 t² 做权重，起伏从零逐渐长出来。
+const PLAIN_RADIUS = 2500;
+const TRANSITION_WIDTH = 1000;
+/** 边界扰动幅度（米）：噪声 [0, 1) 映射到 [0, 这个值)，平原边界只会向外推，核心平原不会变小。 */
+const EDGE_JITTER = 700;
+/** 山谷中心线处把平原向外推的距离（米）。 */
+const VALLEY_REACH = 1400;
+/** 山谷半宽：谷噪声离 0.5 在这个值以内算山谷。 */
+const VALLEY_HALF_WIDTH = 0.07;
+/** 平原缓坡的起伏范围（米）。 */
+const PLAIN_RANGE = 6;
+const PLAIN_SHAPE: Shape = { range: 0, wavelength: 1600, octaves: 1, contrast: 0 };
+const EDGE_SHAPE: Shape = { range: 0, wavelength: 1500, octaves: 2, contrast: 0 };
+const VALLEY_SHAPE: Shape = { range: 0, wavelength: 3000, octaves: 2, contrast: 0 };
+
+function smoothStep(t: number): number {
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  return t * t * (3 - 2 * t);
+}
+
+function generateV3(preset: Exclude<GeneratedPreset, 'flat'>, seed: number): Float32Array {
+  const outer = generateV2(preset, seed);
+  const s = seed >>> 0;
+  const plain = generateNoise(PLAIN_SHAPE, (s ^ 0x51ed270b) >>> 0);
+  const edge = generateNoise(EDGE_SHAPE, (s ^ 0x2545f491) >>> 0);
+  const valley = generateNoise(VALLEY_SHAPE, (s ^ 0x7a3c9e15) >>> 0);
+  const center = (TERRAIN_SIZE - 1) * TERRAIN_CELL / 2;
+  const heights = new Float32Array(outer.length);
+  for (let j = 0; j < TERRAIN_SIZE; j++) {
+    for (let i = 0; i < TERRAIN_SIZE; i++) {
+      const k = j * TERRAIN_SIZE + i;
+      const dx = i * TERRAIN_CELL - center;
+      const dy = j * TERRAIN_CELL - center;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const jitter = edge[k]! * EDGE_JITTER;
+      const reach = smoothStep(1 - Math.abs(valley[k]! - 0.5) / VALLEY_HALF_WIDTH) * VALLEY_REACH;
+      const t = smoothStep((dist - jitter - reach - PLAIN_RADIUS) / TRANSITION_WIDTH);
+      const flat = 2 + plain[k]! * PLAIN_RANGE;
+      const w = t * t;
+      heights[k] = flat + (outer[k]! - flat) * w;
+    }
+  }
+  return heights;
+}
+
 const GENERATORS: Readonly<Record<number, (preset: Exclude<GeneratedPreset, 'flat'>, seed: number) => Float32Array>> = {
   1: generateV1,
   2: generateV2,
+  3: generateV3,
 };
 
 export function isKnownGenerator(version: number): boolean {
