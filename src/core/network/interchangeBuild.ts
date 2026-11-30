@@ -76,6 +76,17 @@ export class InterchangeBuilder {
     this.base = root;
   }
 
+  /** 当前进度：restore 退回到这里（下穿式出入口试多个位置时，放一个位置带警告就退回换下一个）。 */
+  snapshot(): { base: PlanBase; changeset: Changeset | null; warnings: number } {
+    return { base: this.base, changeset: this.changeset, warnings: this.warnings.length };
+  }
+
+  restore(s: { base: PlanBase; changeset: Changeset | null; warnings: number }): void {
+    this.base = s.base;
+    this.changeset = s.changeset;
+    this.warnings.length = s.warnings;
+  }
+
   private take<T extends Result>(label: string, r: T): Extract<T, { ok: true }> {
     if (!r.ok) throw new BuildStepError(label, r.errors);
     this.warnings.push(...r.warnings.map((w) => `${label}：${w}`));

@@ -1,5 +1,5 @@
 import { FLAT_GROUND, type Ground } from '../ground';
-import { type SegmentTunnel, portalSolidRanges, segmentTunnel } from './tunnel';
+import { BELOW_GROUND_EPS, type SegmentTunnel, portalSolidRanges, segmentTunnel } from './tunnel';
 import type { Vec3 } from '../math/types';
 import { type CurveFrame, type SampledCurve, frameAt, stationsIn } from '../math/curve';
 import { withZ } from '../math/vec';
@@ -320,10 +320,13 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
   };
 
   const surfaces: SurfaceStrip[] = [];
+  /** 每条条带第一个点的采样点序号，与 surfaces 对应（被三角区截短的条带不从 0 起）。 */
+  const surfaceFrom: number[] = [];
   for (const sp of spans) {
     const e = sp.elementIndex;
     const [i0, i1] = stripRange(e);
     if (i0 === 0 && i1 === last) {
+      surfaceFrom.push(0);
       surfaces.push({
         elementIndex: e,
         element: sp.element,
@@ -335,6 +338,7 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
     // 整条都在三角区里的条带不画
     if (i1 - i0 < 1) continue;
     const idx = range(i0, i1);
+    surfaceFrom.push(i0);
     surfaces.push({
       elementIndex: e,
       element: sp.element,
@@ -510,7 +514,7 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
   }
   const chainLines = chainChangeLines(input.chains, spans, s0, s1);
   const ctx: MarkCtx = { curve, stations, frames, zs, point, zAt, s0, s1 };
-  const tunnelPart = tunnelOf(stations, centerline.points, surfaces, input.ground ?? FLAT_GROUND);
+  const tunnelPart = tunnelOf(stations, centerline.points, surfaces, surfaceFrom, input.ground ?? FLAT_GROUND);
   const portalSolids = portalSolidRanges(tunnelPart.tunnel, L);
   const markings = buildMarkings(ctx, cs, spans, input, {
     portalSolids,
@@ -586,11 +590,37 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
   };
 }
 
-/** 路段有隧道部分时的 { tunnel }，否则空对象（没有隧道的路段几何与以前逐位相同）。外缘取铺满整条路段的最左、最右条带。 */
-function tunnelOf(stations: readonly number[], center: readonly Vec3[], surfaces: readonly SurfaceStrip[], ground: Ground): { tunnel?: SegmentTunnel } {
-  const full = surfaces.filter((s) => s.left.length === stations.length);
-  if (full.length === 0) return {};
-  const tunnel = segmentTunnel(stations, center, full[0]!.left, full[full.length - 1]!.right, ground);
+/**
+ * 路段有隧道部分时的 { tunnel }，否则空对象（没有隧道的路段几何与以前逐位相同）。外缘按采样点取最外侧的条带：
+ * 附加车道（变速车道）只在一段采样点上有条带，匝道在敞开段里分合流时挡墙要贴着它的外缘。
+ */
+function tunnelOf(stations: readonly number[], center: readonly Vec3[], surfaces: readonly SurfaceStrip[], from: readonly number[], ground: Ground): { tunnel?: SegmentTunnel } {
+  if (!center.some((q) => q.z - ground.heightAt(q.x, q.y) < -BELOW_GROUND_EPS)) return {};
+  const left: (Vec3 | null)[] = [];
+  const right: (Vec3 | null)[] = [];
+  for (let i = 0; i < stations.length; i++) {
+    let l: { e: number; p: Vec3 } | null = null;
+    let r: { e: number; p: Vec3 } | null = null;
+    surfaces.forEach((strip, k) => {
+      const j = i - from[k]!;
+      if (j < 0 || j >= strip.left.length) return;
+      if (l === null || strip.elementIndex < l.e) l = { e: strip.elementIndex, p: strip.left[j]! };
+      if (r === null || strip.elementIndex > r.e) r = { e: strip.elementIndex, p: strip.right[j]! };
+    });
+    left.push(l === null ? null : (l as { p: Vec3 }).p);
+    right.push(r === null ? null : (r as { p: Vec3 }).p);
+  }
+  // 条带都被三角区截掉的采样点（路段两端）沿用相邻采样点的外缘
+  const fill = (a: (Vec3 | null)[]): Vec3[] | null => {
+    const first = a.findIndex((q) => q !== null);
+    if (first < 0) return null;
+    let prev = a[first]!;
+    return a.map((q) => (prev = q ?? prev));
+  };
+  const lf = fill(left);
+  const rf = fill(right);
+  if (lf === null || rf === null) return {};
+  const tunnel = segmentTunnel(stations, center, lf, rf, ground);
   return tunnel ? { tunnel } : {};
 }
 
