@@ -85,6 +85,8 @@ export class LaneChanger {
    * 其余车道边跳过这些判定，没有匝道的路网逐位不变，每步也少几次数组读取。
    */
   private readonly special: Uint8Array;
+  /** 进口道展宽新车道：只能从旁边换入、没有车道尽头、不是附加车道。 */
+  private readonly approachLane: Uint8Array;
   /**
    * 接缝下游的车道尽头（构造时算好）：从车道边 e 沿唯一的零长度直连后继往前，第一条有车道尽头的车道边上那处尽头离 e 起点的
    * 距离（米），以及要并出去的一侧（-1 向左、1 向右）；e 本身有车道尽头、或前方没有时为 Infinity。车到接缝前就按它强制并线，
@@ -146,6 +148,10 @@ export class LaneChanger {
     this.ramp = new RampMerging(st.g);
     const g = st.g;
     this.special = new Uint8Array(g.laneEdgeCount);
+    this.approachLane = new Uint8Array(g.laneEdgeCount);
+    for (let e = 0; e < g.laneEdgeCount; e++) {
+      if (g.edgeChangeFrom[e]! > 0 && g.edgeLeft[e] === -1 && g.edgeRight[e] === -1 && g.edgeAux[e] === 0 && g.edgeLaneEnd[e] === Infinity) this.approachLane[e] = 1;
+    }
     this.seamLaneEnd = new Float64Array(g.laneEdgeCount).fill(Infinity);
     this.seamLaneSide = new Int8Array(g.laneEdgeCount);
     if (g.edgeLaneEnd.some((x) => x !== Infinity)) {
@@ -899,9 +905,12 @@ export class LaneChanger {
     this.blocked = 0;
     if (sp < len || sp >= g.edgeSolidStart[t]! || (g.edgeNoChangeFrom !== undefined && sp >= g.edgeNoChangeFrom[t]! && sp <= g.edgeNoChangeTo![t]!)) return false;
     if (sp < g.edgeChangeFrom[t]!) {
-      // 还没到目标车道允许换入的位置：记下目标车道上的前车，强制变道的车据此提前减速、到换入起点时已在队尾后方（seekGap）
-      nb.find(t, sp, len);
-      if (nb.ahead !== -1 && g.edgeChangeFrom[t]! - sp < PRE_ENTRY_RANGE) this.blocked = 1;
+      // 展宽新车道还没到允许换入的位置：新车道上的前车车尾在换入起点附近时记下它，强制变道的车据此提前减速、到起点时已在队尾后方（seekGap）
+      if (this.approachLane[t] === 1 && g.edgeChangeFrom[t]! - sp < PRE_ENTRY_RANGE) {
+        nb.find(t, sp, len);
+        const x = nb.ahead;
+        if (x !== -1 && store.s[x]! - store.length[x]! - g.edgeChangeFrom[t]! < PRE_ENTRY_RANGE) this.blocked = 1;
+      }
       return false;
     }
     nb.find(t, sp, len);

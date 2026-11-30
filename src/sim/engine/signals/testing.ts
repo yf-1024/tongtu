@@ -102,10 +102,10 @@ export class EntryLog {
   }
 }
 
-/** 停止线附近（进口车道末端 near 米内、或连接边上）减速度超过 limit 的车·步。 */
 /** 车速低于它的车是停着的：间距小于 s0 时 IDM 给出很大的负加速度，但车速已是 0，不是急刹。 */
 const MOVING_SPEED = 0.3;
 
+/** 停止线附近（进口车道末端 near 米内、或连接边上）减速度超过 limit 的车·步。 */
 export class HardBrakes {
   count = 0;
   /** 其中所接近（或正在通过）的连接边当时是黄灯的。 */
