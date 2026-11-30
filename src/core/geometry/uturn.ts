@@ -13,6 +13,8 @@ const ARC_TURN = (5 * Math.PI) / 180;
 const LINE_SPACING = 1;
 /** 两条车道的横向距离小于此值时不生成掉头（数据异常，例如驶出车道在右侧）。 */
 const MIN_WIDTH = 0.1;
+/** 最小半径候选。 */
+const MIN_RADIUS = UTURN_RADII[UTURN_RADII.length - 1]!;
 
 /** 局部坐标系：x 沿驶入方向，y 指向左侧。 */
 interface Local {
@@ -97,9 +99,9 @@ export interface UturnRoute {
 export function uturnRoute(start: Vec2, dir: Vec2, end: Vec2, polygon: readonly Vec2[]): UturnRoute | null {
   const w = lateralWidth(start, dir, end);
   if (w === null || polygon.length < 3) return null;
-  // 横向距离够宽时先试半圆（r = w/2），比更大半径的灯泡形更自然
+  // 横向距离够宽时先试半圆（r = w/2）：比灯泡形、也比"弧 + 长直线 + 弧"的方盒形自然
   const half = w / 2;
-  const radii = half >= UTURN_RADII[UTURN_RADII.length - 1]! && half < UTURN_RADII[0]! ? [half, ...UTURN_RADII.filter((r) => r < half)] : UTURN_RADII;
+  const radii = half >= MIN_RADIUS ? [half, ...UTURN_RADII.filter((r) => r < half)] : UTURN_RADII;
   for (const r of radii) {
     for (const lead of UTURN_LEADS) {
       const pts = toWorld(localPath(w, r, lead), start, dir, end);
@@ -115,11 +117,12 @@ export function uturnPath(start: Vec2, dir: Vec2, end: Vec2, polygon: readonly V
 }
 
 /**
- * 不检查是否放得下的掉头路径（最小半径、不直行）。玩家编辑过的连接里的掉头在路口形状变了以后
+ * 不检查是否放得下的掉头路径（不直行；半圆，横向距离窄于 2 × 最小半径时用最小半径的灯泡形）。玩家编辑过的连接里的掉头在路口形状变了以后
  * 可能放不下，仍要有一条路径给模拟用，否则这条车道可能没有去向。
  */
 export function uturnRouteUnchecked(start: Vec2, dir: Vec2, end: Vec2): UturnRoute {
   const w = lateralWidth(start, dir, end) ?? MIN_WIDTH;
-  const r = UTURN_RADII[UTURN_RADII.length - 1]!;
+  // 横向距离够宽时半圆（不带直线）；窄时最小半径的灯泡形
+  const r = Math.max(w / 2, MIN_RADIUS);
   return { points: toWorld(localPath(w, r, 0), start, dir, end), radius: r };
 }

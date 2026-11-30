@@ -135,6 +135,11 @@ describe('默认掉头', () => {
     // 横向 10 m：先试半圆 r = 5
     expect(uturnRoute(v(0, 0), v(1, 0), v(0, 10), big)!.radius).toBe(5);
     expect(uturnRouteUnchecked(v(0, 0), v(1, 0), v(0, 3.5)).radius).toBe(3);
+    // 横向 20.8 m（宽中央分隔带）：整条是半圆，不是 3 m 弧夹 15 m 直线的方盒形（#120）
+    const wide = uturnRouteUnchecked(v(0, 0), v(1, 0), v(0, 20.8));
+    expect(wide.radius).toBeCloseTo(10.4);
+    expect(Math.max(...wide.points.map((p) => p.x))).toBeCloseTo(10.4, 1);
+    expect(uturnRoute(v(0, 0), v(1, 0), v(0, 14), [v(0, -20), v(40, -20), v(40, 40), v(0, 40)])!.radius).toBe(7);
   });
 });
 
