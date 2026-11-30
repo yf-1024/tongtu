@@ -110,6 +110,12 @@ export interface LaneGraph {
   /** 从这个弧长起禁止变道。没有实线区的车道边等于边长；连接边为 0。附加车道取几何层 AuxLaneGeometry.changeTo。 */
   readonly edgeSolidStart: Float64Array;
   /**
+   * 洞口前后的实线范围（几何层 portalSolids 换成车道边弧长）：范围内禁止变道（离开本边、被换入都不行）。
+   * 一条边最多一段；没有的边 from 为 Infinity、to 为 0。路网里没有洞口时整个字段不存在（车道图哈希与没有这个字段时相同）。
+   */
+  readonly edgeNoChangeFrom?: Float64Array;
+  readonly edgeNoChangeTo?: Float64Array;
+  /**
    * 从这个弧长起才能变道：离开本边，或作为目标边被换入（目标边上的位置按弧长比例投影）。
    * 附加车道取几何层 AuxLaneGeometry.changeFrom；其余边为 0。
    */

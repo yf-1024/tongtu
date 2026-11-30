@@ -327,3 +327,21 @@ export const TUNNEL_GRADE_MIN_LENGTH = 100;
 export function tunnelMaxGrade(speedKmh: number): CurveLimit {
   return curveLimit(TUNNEL_SPEEDS, TUNNEL_GRADE, speedKmh);
 }
+
+const STOPPING_SPEEDS = [20, 30, 40, 50, 60, 80, 100] as const;
+/** CJJ 37-2012（2016 年版）表 6.2.7 的停车视距（米），按 STOPPING_SPEEDS 排列。 */
+const STOPPING_DISTANCE = [20, 30, 40, 60, 70, 110, 160] as const;
+
+/** 停车视距（米，CJJ 37 表 6.2.7）；速度按就高不就低查表。 */
+export function stoppingDistance(speedKmh: number): number {
+  return STOPPING_DISTANCE[STOPPING_SPEEDS.indexOf(tableSpeed(STOPPING_SPEEDS, speedKmh) as (typeof STOPPING_SPEEDS)[number])]!;
+}
+
+const PORTAL_MERGE_SPEEDS = [40, 50, 60, 80] as const;
+/** CJJ 221-2015 表 6.3.5 的洞口与汇流鼻端最小距离（米），按 PORTAL_MERGE_SPEEDS 排列（40 km/h 一档是"≤ 40"）。 */
+const PORTAL_MERGE_DISTANCE = [35, 60, 85, 165] as const;
+
+/** 洞口与汇流鼻端的最小距离（米，CJJ 221 表 6.3.5）；速度按就高不就低查表。 */
+export function portalMergeDistance(speedKmh: number): number {
+  return PORTAL_MERGE_DISTANCE[PORTAL_MERGE_SPEEDS.indexOf(tableSpeed(PORTAL_MERGE_SPEEDS, speedKmh) as (typeof PORTAL_MERGE_SPEEDS)[number])]!;
+}

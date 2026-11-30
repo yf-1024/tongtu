@@ -70,6 +70,23 @@ describe('underpass 场景', () => {
   });
 });
 
+describe('洞口前后的实线车道分界线', () => {
+  it('洞口前后各 50 m 的同向车道分界线是实线，其余是虚线；没有隧道的路段没有 portalSolids', () => {
+    const net = buildScenario('underpass');
+    const geo = new GeometryCache(net);
+    const ids = net.segmentIds().filter((id) => geo.getSegment(id)!.tunnel);
+    expect(ids.length).toBeGreaterThan(0);
+    const first = geo.getSegment(ids[0]!)!;
+    const portal = first.tunnel!.pieces[0]!.to;
+    expect(first.portalSolids).toEqual([[portal - 50, portal + 50]]);
+    // 同向车道分界线（白色）每条的长度：范围内是一整条实线，范围外是 3 m 的短虚线
+    const dividers = first.markings.filter((m) => m.kind === 'lane-divider');
+    const arc = (m: (typeof dividers)[number]) => m.points.reduce((sum, p, i) => (i ? sum + Math.hypot(p.x - m.points[i - 1]!.x, p.y - m.points[i - 1]!.y) : 0), 0);
+    expect(dividers.filter((m) => arc(m) > 90).length).toBeGreaterThan(0);
+    expect('portalSolids' in geo.getSegment(net.segmentIds().find((id) => !geo.getSegment(id)!.tunnel)!)!).toBe(false);
+  });
+});
+
 describe('接着地面路往下修', () => {
   it('延续节点的竖曲线把地面路段拉到地面以下时，这段也有隧道部分（渲染从这里挖开地面，路面不被草地盖住）', () => {
     const net = new RoadNetwork();
@@ -151,7 +168,7 @@ describe('修路规则', () => {
     addRoad(net, v(0, -200), v(0, 0));
     // 从路口往北下坡：接地点就在路口边上
     const r = planRoad(net, v(0, 0), v(0, 200), { z0: 0, z1: -7 });
-    expect(r.ok && r.warnings.join()).toMatch(/接地点离路口只有/);
+    expect(r.ok && r.warnings.join()).toMatch(/接地点离信号路口只有 14 m，不足 1 倍停车视距 40 m/);
   });
 
   it('带人行道的隧道：暗埋段超过 500 m 警告，超过 1000 m 拒绝；快速路横断面不受限', () => {

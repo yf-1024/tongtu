@@ -357,3 +357,21 @@ describe('方向编码', () => {
     }
   });
 });
+
+describe('洞口前后禁止变道', () => {
+  it('有隧道的路段：洞口前后 50 m 的车道边记下禁止变道范围；没有隧道的路网没有这个字段', () => {
+    const { net, cache, g } = compileScenario('underpass');
+    expect(g.edgeNoChangeFrom).toBeDefined();
+    const withZone = new Set<number>();
+    for (let e = 0; e < g.laneEdgeCount; e++) {
+      if (g.edgeNoChangeFrom![e] === Infinity) continue;
+      withZone.add(g.edgeSegment[e]!);
+      expect(g.edgeNoChangeTo![e]! - g.edgeNoChangeFrom![e]!).toBeGreaterThan(0);
+      expect(g.edgeNoChangeTo![e]!).toBeLessThanOrEqual(g.edgeLength[e]! + 1e-6);
+    }
+    expect(withZone.size).toBeGreaterThan(0);
+    for (const sid of withZone) expect(cache.getSegment(sid)!.portalSolids).toBeDefined();
+    expect(net.segmentIds().length).toBeGreaterThan(withZone.size);
+    expect(compileScenario('cross').g.edgeNoChangeFrom).toBeUndefined();
+  });
+});

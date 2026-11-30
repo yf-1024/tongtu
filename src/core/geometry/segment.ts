@@ -1,5 +1,5 @@
 import { FLAT_GROUND, type Ground } from '../ground';
-import { type SegmentTunnel, segmentTunnel } from './tunnel';
+import { type SegmentTunnel, portalSolidRanges, segmentTunnel } from './tunnel';
 import type { Vec3 } from '../math/types';
 import { type CurveFrame, type SampledCurve, frameAt, stationsIn } from '../math/curve';
 import { withZ } from '../math/vec';
@@ -510,7 +510,10 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
   }
   const chainLines = chainChangeLines(input.chains, spans, s0, s1);
   const ctx: MarkCtx = { curve, stations, frames, zs, point, zAt, s0, s1 };
+  const tunnelPart = tunnelOf(stations, centerline.points, surfaces, input.ground ?? FLAT_GROUND);
+  const portalSolids = portalSolidRanges(tunnelPart.tunnel, L);
   const markings = buildMarkings(ctx, cs, spans, input, {
+    portalSolids,
     edge,
     clipSide,
     startClip: startClip ?? s0,
@@ -578,7 +581,8 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
     ...chainExtras(input.chains, s0, s1),
     uturnZones,
     stripEnds: buildStripEnds(endPlans, curve, stations, surfaces, edge, zAt),
-    ...tunnelOf(stations, centerline.points, surfaces, input.ground ?? FLAT_GROUND),
+    ...tunnelPart,
+    ...(portalSolids.length > 0 ? { portalSolids } : {}),
   };
 }
 
@@ -935,6 +939,8 @@ interface StopPlace {
 
 /** 附加车道和三角区裁剪带来的标线信息。没有附加车道、没有裁剪时 edge 返回 spans 的常数位置。 */
 interface MarkAux {
+  /** 洞口前后的实线范围（路段弧长）。 */
+  readonly portalSolids: readonly Range[];
   readonly edge: (e: number, side: 'left' | 'right', s: number) => number;
   /** 元素在车行道左侧以外、右侧以外，或在车行道内（null）。 */
   readonly clipSide: (e: number) => 'left' | 'right' | null;
@@ -1098,6 +1104,7 @@ function buildMarkings(ctx: MarkCtx, cs: CrossSection, spans: readonly ElementSp
     const ranges = dashRanges(laneDash(cs.speedLimitKmh), s0, la, lb);
     const r = approachSolid(dir, la, lb);
     if (r) ranges.push(r);
+    for (const [x, y] of mx.portalSolids) if (Math.min(y, lb) > Math.max(x, la)) ranges.push([Math.max(x, la), Math.min(y, lb)]);
     add('lane-divider', 'white', MARKING_WIDTH, mergeRanges(ranges), boundary);
   }
 

@@ -42,12 +42,12 @@ describe('planCrossingRoad', () => {
     expect(planCrossingRoad(net, stroke(500, -300, 300, 'under'))).toBeNull();
   });
 
-  it('下穿：交点处净空够、没有警告、路网合法、一步撤销', () => {
+  it('下穿：交点处净空够、没有警告（洞口 3 s 线形一致的提示除外：洞口离坡底只有约 16 m）、路网合法、一步撤销', () => {
     const net = crossRoadNet();
     const r = planCrossingRoad(net, stroke(0, -300, 300, 'under'));
     expect(r?.ok).toBe(true);
     if (!r?.ok) return;
-    expect(r.warnings).toEqual([]);
+    expect(r.warnings.filter((w) => !w.startsWith('洞口前后'))).toEqual([]);
     expect(r.marks).toHaveLength(1);
     expect(r.marks[0]!.otherElevation).toBe(0);
     expect(r.marks[0]!.newElevation).toBeCloseTo(-CROSSING_CLEARANCE, 6);

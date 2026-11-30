@@ -62,6 +62,9 @@ export interface SegmentPart {
   readonly left: Int32Array;
   readonly right: Int32Array;
   readonly solidStart: Float64Array;
+  /** 洞口前后的实线范围（LaneGraph.edgeNoChangeFrom、edgeNoChangeTo）；路段没有洞口时为 null，打包时取默认值。 */
+  readonly noChangeFrom: Float64Array | null;
+  readonly noChangeTo: Float64Array | null;
   /** 变道窗口起点（LaneGraph.edgeChangeFrom）、车道尽头（LaneGraph.edgeLaneEnd）；没有附加车道、没有变宽点渐变段的路段为 null，打包时取默认值。 */
   readonly changeFrom: Float64Array | null;
   readonly laneEnd: Float64Array | null;
@@ -186,6 +189,11 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
   });
   const paths = builder.build();
   const solidLength = seg.approachSolidLength ?? SOLID_ZONE_LENGTH;
+  // 洞口前后的实线范围：几何层按路段弧长给，车道边弧长从路径起点算（forward 车道从起点切口，backward 车道从终点切口往回）；
+  // 路径与中心线长度略有差别（车道偏移），按长度比例换算
+  const portal = geom.portalSolids?.[0] ? geom.portalSolids : null;
+  const noChangeFrom = portal ? new Float64Array(total).fill(Infinity) : null;
+  const noChangeTo = portal ? new Float64Array(total) : null;
   for (let i = 0; i < n; i++) {
     const len = pathLength(paths, i);
     const aux = auxOf.get(lane[i]!);
@@ -208,6 +216,27 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
       // 变宽点收掉的车道：车道尽头与加速车道同义；新增的车道：渐变段宽到一半之前不许换入
       changeFrom![i] = tr.changeFrom;
       laneEnd![i] = tr.endStop ?? Infinity;
+    }
+  }
+  if (portal) {
+    for (let i = 0; i < n; i++) {
+      const len = pathLength(paths, i);
+      const span = geom.length - geom.startCutback - geom.endCutback;
+      const k = span > 0 ? len / span : 1;
+      const forward = direction[i] === DIR_FORWARD;
+      // 加速车道、变宽点的车道要并出去，有掉头段的车道路径被截短（长度与路段对不上），都不记；
+      // 一个路段有几个洞口范围时两个方向都取弧长最小的那个（反向车道的范围镜像后，"第一个"会是另一个洞口）
+      if (auxOf.has(lane[i]!) || trOf.has(lane[i]!) || inZoneOf(motor[i]!) !== undefined) continue;
+      const [a, b] = portal[0]!;
+      const x = forward ? a - geom.startCutback : geom.length - geom.endCutback - b;
+      const y = forward ? b - geom.startCutback : geom.length - geom.endCutback - a;
+      const from = Math.max(0, x * k);
+      // 不超过实线区起点：实线区里本来就不能变道，强制变道的期限按它算
+      const to = Math.min(len, y * k, solidStart[i]!);
+      if (to > from) {
+        noChangeFrom![i] = from;
+        noChangeTo![i] = to;
+      }
     }
   }
   // 进口车道切成两段：实线区、变道窗口按整条车道算出，再分到两段上；驶出车道不截短
@@ -324,6 +353,8 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
     left,
     right,
     solidStart,
+    noChangeFrom,
+    noChangeTo,
     changeFrom,
     laneEnd,
     aux: isAux,

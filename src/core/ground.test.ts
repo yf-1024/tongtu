@@ -163,7 +163,8 @@ describe('高程下限：离地不低于 −20 m（隧道）', () => {
     // 新路两端贴地、高程 0，与已有道路平交，交点节点在隆起处离地 −25 m
     const r = planRoad(net, v(0, 0), v(100, 0));
     expect(r.ok).toBe(false);
-    expect(errorsOf(r)).toMatch(/道路太深/);
+    // 交点在隧道里：先报"不能修平面路口"，不再报"道路太深"
+    expect(errorsOf(r)).toMatch(/隧道里不能修平面路口/);
   });
 });
 

@@ -13,6 +13,7 @@ import { junctionOutlineShapes } from '../geometry/junctionOutline';
 import { junctionShapeProblem } from '../geometry/junctionProblems';
 import { nodeType, sameNodeType } from '../geometry/nodeType';
 import { planPierWorld } from '../geometry/GeometryCache';
+import { portalWarnings } from './portalRules';
 import { TUNNEL_JUNCTION_MESSAGE, checkTunnels, nodeInTunnel } from './tunnelRules';
 import { newMissingPiers } from '../geometry/piers';
 import { FREE_END, profileElevation } from '../geometry/segment';
@@ -381,6 +382,7 @@ export function checkPlannedChange(
     return;
   }
   warnings.push(...tunnels.warnings);
+  for (const run of tunnels.runs) warnings.push(...portalWarnings(view, run));
   const urbanGrades: { grade: number; speedKmh: number; tunnel: boolean }[] = [];
   for (const sid of newSegmentIds) {
     const seg = view.getSegment(sid)!;

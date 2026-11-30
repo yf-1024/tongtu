@@ -526,6 +526,8 @@ export interface SegmentGeometry {
   readonly stripEnds: readonly StripEnd[];
   /** 隧道部分（敞开段、暗埋段，tunnel.ts）：路段有路面低于地面时才有。 */
   readonly tunnel?: SegmentTunnel;
+  /** 洞口前后的实线范围（路段弧长，tunnel.ts 的 portalSolidRanges）：同向车道之间画实线、禁止变道；路段没有洞口时没有这个字段。 */
+  readonly portalSolids?: readonly (readonly [number, number])[];
 }
 
 /**
