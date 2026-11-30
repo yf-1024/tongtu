@@ -45,7 +45,7 @@ import { type Snapshot, type SnapshotTraffic, defaultSnapshotName, parseSnapshot
 import { addSnapshot, listSnapshots, readSnapshot, removeSnapshot, snapshotText } from './snapshotStore';
 import { StatusText } from './StatusText';
 import type { TrafficSim } from './TrafficSim';
-import type { TrafficLayerKind } from './trafficLayer';
+import type { TrafficLayerBy, TrafficLayerKind } from './trafficLayer';
 import type { RoadAnalysis } from './RoadAnalysis';
 import type { VehicleSelection } from './VehicleSelection';
 import { frameWholeNetwork } from './worldSource';
@@ -349,6 +349,11 @@ export abstract class AppActions implements AppApi {
   setTrafficLayer(kind: TrafficLayerKind | null): void {
     this.traffic.setTrafficLayer(kind);
     useUiStore.setState({ trafficLayer: kind });
+  }
+
+  setTrafficLayerBy(by: TrafficLayerBy): void {
+    this.traffic.setTrafficLayerBy(by);
+    useUiStore.setState({ trafficLayerBy: by });
   }
 
   closeVehiclePanel(): void {

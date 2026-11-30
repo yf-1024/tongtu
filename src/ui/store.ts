@@ -13,7 +13,7 @@ import type { UpgradePanelInfo } from '../tools/UpgradeTool';
 import type { InterchangePanelInfo } from '../tools/InterchangeTool';
 import type { SnapshotEntry } from '../app/snapshotStore';
 import type { RoadAnalysisPanel } from '../app/roadAnalysisPanel';
-import type { TrafficLayerKind } from '../app/trafficLayer';
+import type { TrafficLayerBy, TrafficLayerKind } from '../app/trafficLayer';
 
 export interface ToolInfo {
   readonly id: string;
@@ -315,6 +315,8 @@ export interface UiState {
   readonly walkLevelOverlay: boolean;
   /** 打开的分析图层（操作栏"图层"）；没有打开时为 null。不进存档和本地存储。 */
   readonly trafficLayer: TrafficLayerKind | null;
+  /** 分析图层的着色单位，默认按道路。不进存档和本地存储。 */
+  readonly trafficLayerBy: TrafficLayerBy;
   /** 手动打开的地下视图（整个画面透视）。 */
   readonly xrayManual: boolean;
   /** 交通统计；还没有快照时为 null。 */
@@ -503,6 +505,7 @@ export const useUiStore = create<UiState>()(() => ({
   walkOverlay: false,
   walkLevelOverlay: false,
   trafficLayer: null,
+  trafficLayerBy: 'road',
   xrayManual: false,
   traffic: null,
   vehicle: null,

@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { AppApi, NewMapKind } from '../app/AppApi';
 import { BulldozeIcon, CarIcon, LayersIcon, MenuIcon, RedoIcon, RoadIcon, UndoIcon, XrayIcon } from './icons';
-import { TRAFFIC_LAYER_LEGENDS, type TrafficLayerKind } from '../app/trafficLayer';
+import { TRAFFIC_LAYER_LEGENDS, type TrafficLayerBy, type TrafficLayerKind } from '../app/trafficLayer';
 import type { ScrollMode } from '../tools/wheelInput';
 import { shortcutRows } from './controlsHelp';
 import { SnapshotPanel } from './SnapshotPanel';
@@ -17,6 +17,11 @@ const SCROLL_MODES: readonly (readonly [ScrollMode, string])[] = [
   ['auto', '自动'],
   ['mouse', '鼠标'],
   ['trackpad', '触控板'],
+];
+
+const LAYER_BY_ITEMS: readonly (readonly [TrafficLayerBy, string])[] = [
+  ['road', '按道路'],
+  ['lane', '按车道'],
 ];
 
 type MenuView = 'closed' | 'main' | 'confirm-empty' | 'confirm-demo' | 'snapshots' | 'shortcuts' | 'layers';
@@ -40,6 +45,7 @@ export function ActionBar({ app }: { app: AppApi }) {
   const scrollMode = useUiStore((s) => s.scrollMode);
   const hintDevice = useUiStore(wheelDeviceForHints);
   const trafficLayer = useUiStore((s) => s.trafficLayer);
+  const trafficLayerBy = useUiStore((s) => s.trafficLayerBy);
   const xrayManual = useUiStore((s) => s.xrayManual);
   const [menu, setMenu] = useState<MenuView>('closed');
   const root = useRef<HTMLDivElement>(null);
@@ -113,6 +119,17 @@ export function ActionBar({ app }: { app: AppApi }) {
                     // 再点当前图层就关掉
                     app.setTrafficLayer(trafficLayer === kind ? null : kind);
                   }}
+                >
+                  {label}
+                </button>
+              ))}
+              {LAYER_BY_ITEMS.map(([by, label]) => (
+                <button
+                  key={by}
+                  type="button"
+                  className={trafficLayerBy === by ? 'tongtu-menu-item active' : 'tongtu-menu-item'}
+                  title={by === 'road' ? '每个行驶方向一种颜色，按车流量加权汇总各车道' : '每条车道各一种颜色，能看出转向车道排队'}
+                  onClick={() => app.setTrafficLayerBy(by)}
                 >
                   {label}
                 </button>

@@ -11,7 +11,7 @@ import { LaneGraphCompiler } from '../sim/graph/compile';
 import { DebugCurveOverlay } from '../render/DebugCurveOverlay';
 import { bikeOverlayCurves } from './bikeOverlay';
 import type { EdgeTraffic } from '../sim/engine/edgeStats';
-import { type LayerLanes, type TrafficLayerKind, laneCurves, layerColors, layerLanes } from './trafficLayer';
+import { type LayerLanes, type TrafficLayerBy, type TrafficLayerKind, laneCurves, layerColors, layerLanes } from './trafficLayer';
 import { TrafficLayerOverlay } from '../render/TrafficLayerOverlay';
 import { type LaneGraph, ROAD_CLASS_RANK } from '../sim/graph/types';
 import type { WalkGraph } from '../sim/graph/walkTypes';
@@ -126,6 +126,7 @@ export class TrafficSim {
   /** 分析图层：打开时每 LAYER_QUERY_INTERVAL 秒（真实时间）向 Worker 查一次车速比和流量。 */
   private readonly layerOverlay: TrafficLayerOverlay;
   private layer: TrafficLayerKind | null = null;
+  private layerBy: TrafficLayerBy = 'road';
   private layerTimer = 0;
   /** 最近一次发出的车道图里图层要画的车道；车道图转移给 Worker 之前抽出，图层随时打开都能建几何。 */
   private lanes: LayerLanes | null = null;
@@ -448,8 +449,15 @@ export class TrafficSim {
     if (kind && last && last.revision === this.graphRevision) this.colorLayer(kind, last.traffic);
   }
 
+  /** 分析图层按道路还是按车道着色；之后用最近一次数据重新着色。 */
+  setTrafficLayerBy(by: TrafficLayerBy): void {
+    this.layerBy = by;
+    const last = this.lastTraffic;
+    if (this.layer && last && last.revision === this.graphRevision) this.colorLayer(this.layer, last.traffic);
+  }
+
   private colorLayer(kind: TrafficLayerKind, traffic: EdgeTraffic): void {
-    const colors = layerColors(kind, this.lanes!, traffic);
+    const colors = layerColors(kind, this.lanes!, traffic, this.layerBy);
     if (colors) this.layerOverlay.setColors(colors);
     else this.opts.notify('图层数据与车道图对不上，图层没有更新', 'error');
   }
