@@ -20,6 +20,8 @@ const TILE_RANGE = Math.ceil((MAP_HALF_SIZE + OUTSIDE) / TILE);
 /** 到相机超过这个距离（米）的块不建、不画。 */
 const DRAW_RANGE = 4200;
 /** 精度分界：到块中心的距离（米）。 */
+/** 超过这个距离（米）的块释放网格，回到相机附近时再建。 */
+const FREE_RANGE = DRAW_RANGE * 1.25;
 const NEAR_RANGE = 800;
 const MID_RANGE = 2000;
 /** 每帧最多建几块。 */
@@ -89,11 +91,15 @@ export class TreeLayer {
       for (let tx = -TILE_RANGE; tx < TILE_RANGE; tx++) {
         const tile = this.tile(tx, ty);
         const d = Math.hypot(tile.center.x - cameraPosition.x, tile.center.z - cameraPosition.z);
+        if (d > FREE_RANGE) {
+          this.release(tile);
+          continue;
+        }
         if (d > DRAW_RANGE) {
           if (tile.mesh) tile.mesh.visible = false;
           continue;
         }
-        if (!tile.mesh || tile.dirty) candidates.push({ tile, d });
+        if (tile.dirty) candidates.push({ tile, d });
         else this.setLod(tile, d);
       }
     }
@@ -135,6 +141,14 @@ export class TreeLayer {
     mesh.geometry = this.geometries[lod]!;
     mesh.count = lod === 2 ? tile.keepCount : tile.total;
     mesh.castShadow = lod === 0;
+  }
+
+  private release(tile: Tile): void {
+    if (!tile.mesh) return;
+    tile.mesh.removeFromParent();
+    tile.mesh.dispose();
+    tile.mesh = null;
+    tile.dirty = true;
   }
 
   private build(tile: Tile): void {

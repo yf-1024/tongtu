@@ -59,7 +59,6 @@
 - **信号灯、标志、信号模式的路口着色**：位置规则、显示条件、随镜头距离放大的规则，见 [junction-signs](junction-signs.md)。
 - **相机**：`CameraController` 是围绕地面目标点的轨道相机，距离和俯仰有上下限，目标点可超出地图边界 1000 m（`SceneRenderer` 的 `CAMERA_OUTSIDE_MAP`），键鼠操作带阻尼。WASD / 方向键平移，Q/E 旋转，R/F 调俯仰，滚轮朝光标缩放；中键拖动旋转，右键拖动平移；右键单击（没有拖动）交给工具，作为取消。`orbitCamera.ts` 摆相机位姿；`cameraReveal.ts` 算选中对象被底部面板挡住时的平移与拉远（`reveal`）。射线与地面求交走 `Ground`（`src/core/ground.ts` 的 `rayGroundHit`）。起伏地面上相机不低于所在位置地面加 2 m 加近裁剪面距离（`applyToCamera` 抬高、仍朝向目标）；`groundViewRect` 按视线与地面交点算。
 
-
 ## 限制
 
 - 路网变化后，信号灯、进口道标志、路口着色是整体重建（信号灯按几何对象缓存灯头矩阵，修一段路不重算全部）；道路网格是增量重建。

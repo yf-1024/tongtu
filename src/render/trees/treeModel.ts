@@ -46,10 +46,10 @@ export function treeNear(): BufferGeometry {
 
 /** 中：单层树冠（10 个三角形）。 */
 export function treeMid(): BufferGeometry {
-  return merge([part(new ConeGeometry(2.9, 7, 5, 1, true), 4.5, CROWN_LOW)]);
+  return merge([part(new ConeGeometry(2.9, 7, 5, 1, true), 3.5, CROWN_LOW)]);
 }
 
 /** 远：四棱锥（4 个三角形）。 */
 export function treeFar(): BufferGeometry {
-  return merge([part(new ConeGeometry(3.0, 8, 4, 1, true), 4.5, CROWN_LOW)]);
+  return merge([part(new ConeGeometry(3.0, 8, 4, 1, true), 4, CROWN_LOW)]);
 }
