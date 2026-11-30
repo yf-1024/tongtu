@@ -43,8 +43,8 @@ node scripts/scenario-hash.mjs <主目录> <worktree> --demand 60,300   # "逐�
 
 ## 开发方式
 
-项目负责人在 router 会话（`/router`）发任务，router 给每个任务开一个 worker。所有改动经 PR 进 `main`，由 router 合并，CI 见 [docs/process/ci.md](docs/process/ci.md)。写代码、改文档的会话（worker，以及不经过 router 直接做小任务的普通会话），开工前用 Skill 工具调用 `worker` 技能（[.agents/skills/worker/SKILL.md](.agents/skills/worker/SKILL.md)）并照做；router 的规则是 `router` 技能（[.agents/skills/router/SKILL.md](.agents/skills/router/SKILL.md)）。两份规则写成技能，是因为上下文压缩后技能正文会自动重新注入，普通文件不会。
+项目负责人在 router 会话（`/router`）发任务，router 给每个任务开一个 worker。所有改动经 PR 进 `main`，由 router 合并，CI 见 [docs/process/ci.md](docs/process/ci.md)。写代码、改文档的会话（worker，以及不经过 router 直接做小任务的普通会话），开工前用 Skill 工具调用 `worker` 技能（[.agents/skills/worker/SKILL.md](.agents/skills/worker/SKILL.md)）并照做；router 的规则是 `router` 技能（[.agents/skills/router/SKILL.md](.agents/skills/router/SKILL.md)）。
 
 ## 配图
 
-和项目负责人对话、写 issue 和 PR 时，能用图说明的就配图：浏览器截图（标出问题位置），或按场景生成的示意图（车道、标线、相位、路线等）。对话里用 `SendUserFile` 发图片；issue 和 PR 正文的示意图优先用 Mermaid（GitHub 直接渲染），截图推到孤立分支 `pr-assets` 的 `<issue 或 PR 号>/` 目录（两者共用一套号，不会重名），正文用 `https://github.com/yf-1024/tongtu/blob/pr-assets/<号>/<文件>?raw=true` 引用。游戏画面存成文件用 `tongtu.screenshot()`（见 playtest.md"页面脚本速查"）。截图不提交进任务分支：squash 合并会把图片带进 `main`。
+和项目负责人对话、写 issue 和 PR 时，能用图说明的就配图：浏览器截图（标出问题位置），或按场景生成的示意图（车道、标线、相位、路线等）。对话里用 `SendUserFile` 发图片；issue 和 PR 正文的示意图优先用 Mermaid（GitHub 直接渲染），截图推到孤立分支 `pr-assets` 的 `<issue 或 PR 号>/` 目录，正文用 `https://github.com/yf-1024/tongtu/blob/pr-assets/<号>/<文件>?raw=true` 引用。游戏画面存成文件用 `tongtu.screenshot()`（见 playtest.md"页面脚本速查"）。截图不提交进任务分支。
