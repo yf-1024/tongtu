@@ -10,6 +10,7 @@ import { AT_GRADE_MAX_DZ, MIN_CLEARANCE } from './rules';
 import { speedOf } from './segmentSpeed';
 import { checkTunnels } from './tunnelRules';
 import type { NodeId, SegmentId } from './types';
+import { isTerrainSegment, terrainMaxGrade } from './terrainSegment';
 import { type NetworkView, segmentElevationAt } from './view';
 import { nodeVerticalCurve, verticalCurveWarnings } from './verticalCurve';
 
@@ -32,6 +33,8 @@ export interface ProfileSample {
   readonly ground: number;
   /** 路面高程（含竖曲线）。 */
   readonly road: number;
+  /** 在贴地路段上：按地面道路算，不分桥和隧道。 */
+  readonly onGround?: true;
 }
 
 export interface ProfileNode {
@@ -170,13 +173,13 @@ export function buildProfile(view: NetworkView, chain: RoadChain, queryOthers: (
   const positionAt = (i: number, s: number): Vec2 => pointAt(curves[i]!, chain.forward[i]! ? s : curves[i]!.length - s);
 
   const samples: ProfileSample[] = [];
-  segs.forEach((_, i) => {
+  segs.forEach((seg, i) => {
     const L = curves[i]!.length;
     const n = Math.max(1, Math.ceil(L / step));
     for (let k = i === 0 ? 0 : 1; k <= n; k++) {
       const s = (L * k) / n;
       const p = positionAt(i, s);
-      samples.push({ s: offsets[i]! + s, ground: view.ground.heightAt(p.x, p.y), road: roadAt(i, s) });
+      samples.push({ s: offsets[i]! + s, ground: view.ground.heightAt(p.x, p.y), road: roadAt(i, s), ...(isTerrainSegment(view, seg) ? { onGround: true as const } : {}) });
     }
   });
 
@@ -188,7 +191,9 @@ export function buildProfile(view: NetworkView, chain: RoadChain, queryOthers: (
   const tunnel = checkTunnels(view, chain.segments);
   const segments: ProfileSegment[] = segs.map((seg, i) => {
     const L = curves[i]!.length;
-    const grade = ((nodes[i + 1]!.elevation - nodes[i]!.elevation) / L) * 100;
+    // terrainMaxGrade 沿路段 start → end 方向，链上反向的路段要变号
+    const terrain = terrainMaxGrade(view, seg);
+    const grade = (terrain !== null ? (chain.forward[i]! ? terrain : -terrain) : (nodes[i + 1]!.elevation - nodes[i]!.elevation) / L) * 100;
     const speed = speedOf(view, seg);
     const tunnelRule = tunnel.tunnelGrade.has(seg.id);
     let general: number;
@@ -212,7 +217,7 @@ export function buildProfile(view: NetworkView, chain: RoadChain, queryOthers: (
   const portals: number[] = [];
   let prevTunnel = false;
   samples.forEach((p, i) => {
-    const h = p.road - p.ground;
+    const h = p.onGround ? 0 : p.road - p.ground;
     const layer = surfaceLayer(h);
     const last = layers[layers.length - 1];
     if (last && last.layer === layer) layers[layers.length - 1] = { ...last, s1: p.s };
@@ -287,5 +292,5 @@ function findCrossings(
 
 /** 有任何一点不在地面上（离地高度超出地面带）或有立体交叉：修路工具据此决定要不要显示纵断面图。 */
 export function profileOffGround(data: ProfileData): boolean {
-  return data.samples.some((p) => surfaceLayer(p.road - p.ground) !== 'ground') || data.crossings.length > 0;
+  return data.samples.some((p) => !p.onGround && surfaceLayer(p.road - p.ground) !== 'ground') || data.crossings.length > 0;
 }

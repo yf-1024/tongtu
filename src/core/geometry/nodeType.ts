@@ -1,5 +1,6 @@
 import { isExpresswayOrHighway } from '../network/crossSections';
 import { type SegmentProfile, endLanes } from '../network/segmentProfile';
+import { nodeOnTerrain } from '../network/terrainSegment';
 import type { CrossSection, NodeId } from '../network/types';
 import type { NetworkView, ReadonlyRoadNode, ReadonlyRoadSegment } from '../network/view';
 import { CONTINUATION_MAX_DEVIATION, PIER_MIN_ELEVATION } from './constants';
@@ -235,7 +236,7 @@ export function onSurfaceLevel(h: number): boolean {
 export function openingFrom(view: NetworkView, node: ReadonlyRoadNode, arms: readonly ArmContext[], type: NodeType): number[] | null {
   const o = node.uturnOpening;
   if (!o || type.kind !== 'continuation' || arms.length !== 2 || arms[0]!.segmentId === arms[1]!.segmentId) return null;
-  if (!onSurfaceLevel(node.elevation - view.ground.heightAt(node.position.x, node.position.y))) return null;
+  if (!nodeOnTerrain(view, node) && !onSurfaceLevel(node.elevation - view.ground.heightAt(node.position.x, node.position.y))) return null;
   if (arms.some((a) => openingArmProblem(a.segment, a.crossSection, a.profile) !== null)) return null;
   const from = arms.flatMap((a, i) => (o.from.includes(a.segmentId) ? [i] : []));
   return from.length ? from : null;
@@ -247,7 +248,7 @@ export function openingFrom(view: NetworkView, node: ReadonlyRoadNode, arms: rea
  */
 export function crossingFrom(view: NetworkView, node: ReadonlyRoadNode, arms: readonly ArmContext[], type: NodeType): boolean {
   if (!node.midCrossing || type.kind !== 'continuation' || arms.length !== 2 || arms[0]!.segmentId === arms[1]!.segmentId) return false;
-  if (!onSurfaceLevel(node.elevation - view.ground.heightAt(node.position.x, node.position.y))) return false;
+  if (!nodeOnTerrain(view, node) && !onSurfaceLevel(node.elevation - view.ground.heightAt(node.position.x, node.position.y))) return false;
   return arms.every((a) => midCrossingArmProblem(a.segment, a.crossSection, a.profile) === null);
 }
 

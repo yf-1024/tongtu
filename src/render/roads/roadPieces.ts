@@ -28,9 +28,12 @@ const markingB = new MeshBuilder();
 const cutoutB = new MeshBuilder();
 /** 正在构建的对象所在路网的地面：桥面、桥墩按离地高度判断。 */
 let ground: Ground = FLAT_GROUND;
+/** 正在构建的对象是贴地路段或接贴地路段的路口：离地高度一律按 0，不画桥面和立面。 */
+let onGround = false;
 
-function begin(g: Ground): void {
+function begin(g: Ground, flat = false): void {
   ground = g;
+  onGround = flat;
   surfaceB.reset();
   structureB.reset();
   markingB.reset();
@@ -46,7 +49,7 @@ const down = (p: Vec3, h: number): Vec3 => ({ x: p.x, y: p.y, z: p.z - h });
 const sub2 = (a: Vec3, b: Vec3): Vec2 => ({ x: a.x - b.x, y: a.y - b.y });
 const groundAt = (p: Vec2): number => ground.heightAt(p.x, p.y);
 /** 离地高度。 */
-const above = (p: Vec3): number => p.z - ground.heightAt(p.x, p.y);
+const above = (p: Vec3): number => (onGround ? 0 : p.z - ground.heightAt(p.x, p.y));
 /** 按离地高度 h 选网格：高于桥面下限的进投射阴影的结构网格。 */
 const pick = (h: number): MeshBuilder => (h > ELEVATED_MIN_HEIGHT ? structureB : surfaceB);
 
@@ -81,7 +84,7 @@ function endSeamless(g: SegmentGeometry, neighbors: SegmentNeighbors | undefined
  * 路段的网格片段。piers 是桥墩层给出的实际桥墩；没有给出时（修路预览、删除高亮）画几何里的理想桥墩。
  */
 export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?: SegmentNeighbors, piers: readonly Pier[] = g.piers): RoadPiece {
-  begin(ground);
+  begin(ground, g.onGround === true);
   const strips = g.surfaces;
   const N = g.stations.length;
   if (strips.length === 0 || N < 2) return finish();
@@ -579,7 +582,7 @@ function addArrow(a: LaneArrow): void {
 
 /** 路口的网格片段。piers 同 buildSegmentPiece：没有给出时画理想桥墩。 */
 export function buildJunctionPiece(j: JunctionGeometry, ground: Ground, piers: readonly Pier[] = j.pier ? [j.pier] : []): RoadPiece {
-  begin(ground);
+  begin(ground, j.onGround === true);
   if (j.gore) return buildGorePiece(j, j.gore);
   if (j.bend) return buildBendPiece(j, j.bend, piers);
   const h = above(j.position);

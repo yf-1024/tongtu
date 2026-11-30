@@ -69,7 +69,7 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
 
   // 转弯的节点可能在路面以外（折角大时离弯道很远），桥墩立在弯道中点
   const pier =
-    kind === 'junction' && z - layout.groundHeight > PIER_MIN_ELEVATION
+    kind === 'junction' && !layout.onGround && z - layout.groundHeight > PIER_MIN_ELEVATION
       ? bend
         ? idealJunctionPier(bend.mid.point, z, bend.mid.direction, arms[0]!.halfWidth * 2)
         : idealJunctionPier(node.position, z, arms[0]?.outward ?? { x: 1, y: 0 }, Math.max(...arms.map((a) => a.halfWidth * 2)))
@@ -87,6 +87,7 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
     connections: rules.connections,
     degraded: outlines.degraded,
     pier,
+    ...(layout.onGround ? { onGround: true as const } : {}),
     approachBans: rules.approachBans,
     movements: rules.movements,
     movementConflicts: rules.movementConflicts,

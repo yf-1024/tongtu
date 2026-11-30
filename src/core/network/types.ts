@@ -133,6 +133,11 @@ export interface RoadSegment {
   c1: Vec2;
   c2: Vec2;
   crossSectionId: string;
+  /**
+   * 纵断面方式：'terrain' 是贴地（路面沿平顺后的地形起伏，terrainSegment.ts）；没有值是直线（两端节点高程连直线加竖曲线）。
+   * 两端节点离地太高时按直线走，字段保留。
+   */
+  profile?: 'terrain';
   /** 单独设定的限速（km/h）；没有值时用横断面预设的限速。 */
   speedLimitKmh?: number;
   /** 进口道实线的长度（米），两端都适用；没有值时 30 m。 */

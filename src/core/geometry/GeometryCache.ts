@@ -21,6 +21,7 @@ import { type BorderSign, borderSigns } from './borderSigns';
 import { endLanes, segmentProfile } from '../network/segmentProfile';
 import { laneInfos } from '../network/crossSections';
 import { segmentVerticalCurves } from '../network/verticalCurve';
+import { terrainOf } from '../network/terrainSegment';
 import type { JunctionGeometry, LaneConnection, SegmentEnd, SegmentEndCap, SegmentGeometry } from './types';
 
 /** 几何变更事件：只携带 id，id 升序。 */
@@ -372,6 +373,7 @@ export function computeSegmentGeometry(
   const a = view.getNode(seg.start);
   const b = view.getNode(seg.end);
   if (!cs || !a || !b) return null;
+  const terrain = terrainOf(view, seg);
   const resolve = (nid: NodeId) => layoutOf(nid) ?? computeJunctionLayout(view, nid) ?? undefined;
   const la = resolve(seg.start);
   const lb = resolve(seg.end);
@@ -403,6 +405,7 @@ export function computeSegmentGeometry(
     startElevation: a.elevation,
     endElevation: b.elevation,
     vertical: segmentVerticalCurves(view, seg),
+    ...(terrain ? { terrain: terrain.at } : {}),
     startCap,
     endCap,
     approachSolidLength: seg.approachSolidLength,

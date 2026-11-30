@@ -105,6 +105,8 @@ export interface AlongRoadRequest {
   readonly endAlign?: TransitionAlign;
   /** 新路段的限速（AddRoadRequest.speedLimitKmh）。 */
   readonly speedLimitKmh?: number;
+  /** 新路段的纵断面方式（AddRoadRequest.profile）。贴地时中间的节点落在该处地面上，不按两端线性插值。 */
+  readonly profile?: 'terrain';
 }
 
 /**
@@ -150,6 +152,9 @@ export function planAlongRoad(network: RoadNetwork | PlanBase, req: AlongRoadReq
   zs[zs.length - 1] = req.endElevation;
   if (req.elevations) zs.splice(0, zs.length, ...req.elevations);
   const original = toPlanBase(network);
+  if (req.profile === 'terrain') {
+    for (let k = 1; k < req.path.length; k++) zs[k] = original.ground.heightAt(req.path[k - 1]!.p3.x, req.path[k - 1]!.p3.y);
+  }
   let current = original;
   let changeset: Changeset | null = null;
   let startNodeId: NodeId | null = null;
@@ -169,6 +174,7 @@ export function planAlongRoad(network: RoadNetwork | PlanBase, req: AlongRoadReq
       ...(k === 0 && req.startAlign ? { startAlign: req.startAlign } : {}),
       ...(last && req.endAlign ? { endAlign: req.endAlign } : {}),
       ...(req.speedLimitKmh !== undefined ? { speedLimitKmh: req.speedLimitKmh } : {}),
+      ...(req.profile ? { profile: req.profile } : {}),
     });
     warnings.push(...res.warnings);
     if (!res.ok) return { ok: false, errors: res.errors, warnings: [...new Set(warnings)] };

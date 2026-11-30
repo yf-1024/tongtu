@@ -30,6 +30,8 @@ export interface RoadOpts {
   readonly mergeSeams?: boolean;
   /** 从宽度不同的路端续画时按哪种方式对齐（AddRoadRequest.startAlign）。 */
   readonly align?: TransitionAlign;
+  /** 纵断面方式（AddRoadRequest.profile）。 */
+  readonly profile?: 'terrain';
 }
 
 /** 坐标附近 0.5 m 内有节点 / 路段就吸附上去，否则是空地。 */
@@ -49,6 +51,7 @@ export function roadRequest(net: RoadNetwork, a: Vec2, b: Vec2, opts: RoadOpts =
     startElevation: z0,
     endElevation: z1,
     ...(opts.mergeSeams === false ? { mergeSeams: false } : {}),
+    ...(opts.profile ? { profile: opts.profile } : {}),
     ...(opts.align ? { startAlign: opts.align } : {}),
   };
 }
@@ -346,11 +349,11 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
   underpassSite: buildUnderpassSite,
   // 示例城市（开局默认的路网）：读仓库里的快照文件，不逐条修路
   demo: addDemoCityFromFile,
-  // 丘陵地形上的一条路：路面两端按各自位置的地面高度（地面道路贴地是 #90 的事，这里只放一条短路，数据和存档的测试用）
+  // 丘陵地形上的一条贴地路：两端按各自位置的地面高度
   hills: (net) => {
     const a = v(-60, 0);
     const b = v(60, 0);
-    addRoad(net, a, b, { z0: net.ground.heightAt(a.x, a.y), z1: net.ground.heightAt(b.x, b.y) });
+    addRoad(net, a, b, { z0: net.ground.heightAt(a.x, a.y), z1: net.ground.heightAt(b.x, b.y), profile: 'terrain' });
   },
 };
 
