@@ -40,7 +40,7 @@ export function parseLookOn(search: string): boolean {
   return new URLSearchParams(search).get('look') !== 'off';
 }
 /** 太阳方向（core 坐标：从西南偏南高处照下来），只用于决定方向光位置。 */
-const SUN_DIRECTION = toThree({ x: -0.45, y: -0.6, z: 0.85 }).normalize();
+const SUN_DIRECTION = toThree({ x: -0.45, y: -0.6, z: 0.5 }).normalize();
 const SUN_DISTANCE = 1500;
 /** 镜头目标点可超出地图边界的距离（米）：目标点只到边界时边界停在画面中线，会被下半屏的修路、交通面板挡住。 */
 const CAMERA_OUTSIDE_MAP = 1000;
@@ -126,7 +126,7 @@ export class SceneRenderer {
     const hemi = new HemisphereLight(0xeaf4ff, 0x6f8a52, this.graded ? 1.2 : 1.6);
     this.scene.add(hemi);
 
-    this.sun = new DirectionalLight(0xfff3e0, this.graded ? 2.6 : 2.2);
+    this.sun = new DirectionalLight(0xfff3e0, this.graded ? 3.0 : 2.2);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0005;

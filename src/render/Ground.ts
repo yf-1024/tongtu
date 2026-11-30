@@ -19,6 +19,10 @@ const GRID_COLOR = 0x4f7038;
 const LOW_COLOR = 0x5f8f4d;
 const MID_COLOR = 0x93b369;
 const HIGH_COLOR = 0xd2c690;
+/** 陡坡的岩石色，以及岩石色开始出现、完全覆盖的坡度（竖直升高 / 水平距离）：0.25 约 14°，0.6 约 31°。按坡度定，与地形高度范围无关。 */
+const ROCK_COLOR = 0x8a8178;
+const ROCK_SLOPE_START = 0.25;
+const ROCK_SLOPE_FULL = 0.6;
 /** 起伏地面光照用的法线，水平分量放大这么多倍：真实坡度只有几个百分点，不放大就看不出明暗。 */
 const RELIEF_NORMAL_SCALE = 4;
 /**
@@ -59,6 +63,7 @@ export class Ground {
     uLowColor: { value: new Color(LOW_COLOR) },
     uMidColor: { value: new Color(MID_COLOR) },
     uHighColor: { value: new Color(HIGH_COLOR) },
+    uRockColor: { value: new Color(ROCK_COLOR) },
   };
 
   constructor(ground: GroundHeight = FLAT_GROUND, graded = false, xray: XrayView = new XrayView()) {
@@ -75,10 +80,10 @@ export class Ground {
       shader.uniforms.uCameraDistance = this.uniforms.uCameraDistance;
       Object.assign(shader.uniforms, this.uniforms);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vGridPos;\nuniform float uRelief;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vGridPos;\nvarying float vSlope;\nuniform float uRelief;')
         .replace(
           '#include <beginnormal_vertex>',
-          `#include <beginnormal_vertex>\nobjectNormal = normalize(mix(objectNormal, vec3(objectNormal.x * ${RELIEF_NORMAL_SCALE.toFixed(1)}, objectNormal.y, objectNormal.z * ${RELIEF_NORMAL_SCALE.toFixed(1)}), uRelief));`,
+          `#include <beginnormal_vertex>\nvSlope = length(objectNormal.xz) / max(objectNormal.y, 0.05);\nobjectNormal = normalize(mix(objectNormal, vec3(objectNormal.x * ${RELIEF_NORMAL_SCALE.toFixed(1)}, objectNormal.y, objectNormal.z * ${RELIEF_NORMAL_SCALE.toFixed(1)}), uRelief));`,
         )
         .replace(
           '#include <begin_vertex>',
@@ -194,6 +199,8 @@ export class Ground {
 
 const GRID_FRAGMENT_DECL = /* glsl */ `
 varying vec3 vGridPos;
+varying float vSlope;
+uniform vec3 uRockColor;
 uniform float uCameraDistance;
 uniform vec3 uGridColor;
 uniform float uRelief;
@@ -224,6 +231,7 @@ const GRID_FRAGMENT_APPLY = /* glsl */ `
   if (uRelief > 0.5) {
     float t = clamp((vGridPos.y - uHeightMin) / (uHeightMax - uHeightMin), 0.0, 1.0);
     diffuseColor.rgb = t < 0.5 ? mix(uLowColor, uMidColor, t * 2.0) : mix(uMidColor, uHighColor, t * 2.0 - 1.0);
+    diffuseColor.rgb = mix(diffuseColor.rgb, uRockColor, smoothstep(${ROCK_SLOPE_START.toFixed(2)}, ${ROCK_SLOPE_FULL.toFixed(2)}, vSlope));
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, uGridColor, max(fine, coarse));
 }
