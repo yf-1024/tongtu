@@ -8,7 +8,7 @@ import { FAR_KEEP, hash01 } from './treePlan';
 // 行道树和灌木的位置（纯函数）：沿横断面里的绿化带和人行道分层种，只由路段几何决定，不进存档。
 // 宽绿带（≥ 3 m）乔木加灌木；窄绿带只种灌木（CJJ 37-2012 第 16.2.2 条：< 1.5 m 的分隔带不宜种乔木，乔木、灌木相结合）；人行道只种乔木。
 
-/** 绿化带种乔木的最小宽度（米）：圆冠约 4.6 m，再窄的带树冠会压到两侧车道上方。 */
+/** 绿化带种乔木的最小宽度（米）：游戏自己的取值，不是条文数值（条文只说 < 1.5 m 不宜种）；圆冠约 4.6 m，再窄的带树冠会压到两侧车道上方。快速路中间带不宜种乔木（CJJ 37-2012 第 16.2.2 条）这一条没实现，几何里没有道路等级。 */
 export const MEDIAN_MIN_WIDTH = 3;
 /** 种树的人行道最小宽度（米）：树池和通行宽度都要留。 */
 export const SIDEWALK_MIN_WIDTH = 3;
@@ -51,13 +51,23 @@ export interface StreetPlanting {
 
 type Range = readonly [number, number];
 
+/** 点到线段 ab 的距离（米，水平面）。 */
+function distToSegment(x: number, y: number, a: Vec3, b: Vec3): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - a.x) * dx + (y - a.y) * dy) / len2));
+  return Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t));
+}
+
 /** 路段里的行道树和灌木；与散布的树同一结构，keepFar 表示远处精度也画。 */
 export function streetPlantingFor(g: SegmentGeometry, ground: Ground): StreetPlanting {
   const out: Tree[] = [];
   const shrubs: Tree[] = [];
   const lanes = g.surfaces.filter((s) => s.element.kind === 'lane').map((s) => s.elementIndex);
   // 路段中间的人行横道（路口横道在路口端留空里已经避开）
-  const crosswalks = g.markings.filter((m) => m.kind === 'crosswalk').flatMap((m) => m.points);
+  const crosswalks = g.markings.filter((m) => m.kind === 'crosswalk').map((m) => m.points);
+  const nearCrosswalk = (x: number, y: number, r: number): boolean => crosswalks.some((c) => distToSegment(x, y, c[0]!, c[1]!) < r);
   const firstLane = lanes.length > 0 ? Math.min(...lanes) : null;
   const ranges = stripRanges(g);
   g.surfaces.forEach((strip, index) => {
@@ -114,14 +124,16 @@ export function streetPlantingFor(g: SegmentGeometry, ground: Ground): StreetPla
     };
     // 灌木：沿绿带中线连续种，低矮通透，所以乔木避让的路口端、分隔带端头也种；只避开横道和掉头开口（它们之间是通道）
     if (isShrubStrip) {
-      const open: Range[] = g.uturnZones
-        .filter((z) => z.openedStrips.includes(index))
-        .map((z) => [Math.min(at(z.far), at(z.near)), Math.max(at(z.far), at(z.near))]);
+      // 掉头开口和分隔带端头（半圆收口，比整带窄）里不种，灌木球会压到路面上
+      const open: Range[] = [
+        ...g.uturnZones.filter((z) => z.openedStrips.includes(index)).map((z): Range => [Math.min(at(z.far), at(z.near)), Math.max(at(z.far), at(z.near))]),
+        ...g.stripEnds.filter((e) => e.strip === index).map((e): Range => [Math.min(at(e.base), at(e.tip)), Math.max(at(e.base), at(e.tip))]),
+      ];
       const radius = Math.min(0.9, Math.max(0.4, el.width * 0.4));
       for (let d = SHRUB_SPACING / 2; d < total; d += SHRUB_SPACING) {
         if (open.some(([a, b]) => d >= a && d <= b)) continue;
         const p = place(d);
-        if (crosswalks.some((c) => Math.hypot(c.x - p.x, c.y - p.y) < SHRUB_CROSSWALK_CLEAR)) continue;
+        if (nearCrosswalk(p.x, p.y, SHRUB_CROSSWALK_CLEAR)) continue;
         if (!growable(p)) continue;
         const qx = Math.round(p.x * 4);
         const qy = Math.round(p.y * 4);
@@ -148,7 +160,7 @@ export function streetPlantingFor(g: SegmentGeometry, ground: Ground): StreetPla
       const d = first + k * STREET_TREE_SPACING;
       if (blocked.some(([a, b]) => d >= a && d <= b)) continue;
       const { x, y, z } = place(d);
-      if (crosswalks.some((c) => Math.hypot(c.x - x, c.y - y) < CROSSWALK_CLEAR)) continue;
+      if (nearCrosswalk(x, y, CROSSWALK_CLEAR)) continue;
       if (!growable({ x, y, z })) continue;
       const qx = Math.round(x * 4);
       const qy = Math.round(y * 4);

@@ -87,11 +87,36 @@ describe('streetPlantingFor', () => {
       const xs = median.map((t) => Math.abs(t.x));
       expect(median.length).toBeGreaterThan(20);
       const treeXs = trees.filter((t) => Math.abs(t.y) < 0.1).map((t) => Math.abs(t.x));
-      // 路口端：灌木比乔木多往路口靠近一段（乔木留空 JUNCTION_CLEAR）
-      expect(Math.min(...treeXs) - Math.min(...xs)).toBeGreaterThan(JUNCTION_CLEAR - 3 * SHRUB_SPACING);
+      // 路口端：灌木比乔木多往路口靠近一段（乔木留空 JUNCTION_CLEAR，灌木只让出分隔带端头）
+      expect(Math.min(...treeXs) - Math.min(...xs)).toBeGreaterThan(JUNCTION_CLEAR / 2);
       // 灌木比乔木密，同一排间距就是灌木间距（横道处断开除外）
       const sorted = median.map((t) => t.x).sort((a, b) => a - b);
       expect(Math.min(...sorted.slice(1).map((x, i) => x - sorted[i]!))).toBeGreaterThanOrEqual(SHRUB_SPACING - 1e-6);
+    }
+  });
+
+  it('灌木不进掉头开口', () => {
+    const saved = uturnSetting.defaultEnabled;
+    uturnSetting.defaultEnabled = true;
+    try {
+      const n = new RoadNetwork();
+      addRoad(n, v(-300, 0), v(300, 0), { cs: 'arterial-4board-6' });
+      addRoad(n, v(0, -200), v(0, 200), { cs: 'local-2' });
+      const c = new GeometryCache(n);
+      let checked = 0;
+      for (const id of n.segmentIds()) {
+        const g = c.getSegment(id)!;
+        for (const z of g.uturnZones) {
+          const xs = [z.far, z.near].map((i) => g.centerline.points[i]!.x);
+          const { shrubs } = streetPlantingFor(g, FLAT_GROUND);
+          const inside = shrubs.filter((t) => Math.abs(t.y) < 0.1 && t.x >= Math.min(...xs) && t.x <= Math.max(...xs));
+          expect(inside).toEqual([]);
+          checked++;
+        }
+      }
+      expect(checked).toBeGreaterThanOrEqual(2);
+    } finally {
+      uturnSetting.defaultEnabled = saved;
     }
   });
 });

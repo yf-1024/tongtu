@@ -27,6 +27,14 @@ const NEAR_RANGE = 800;
 const MID_RANGE = 2000;
 /** 每帧最多建几块。 */
 const BUILD_PER_FRAME = 3;
+/** 灌木层在 layers / geometries 里的下标。 */
+const SHRUB_LAYER = 2;
+
+/** 灌木只有一档模型，三档共用同一份几何体。 */
+function shrubGeometries(): BufferGeometry[] {
+  const g = shrubModel();
+  return [g, g, g];
+}
 
 interface TileMesh {
   mesh: InstancedMesh | null;
@@ -58,7 +66,7 @@ export class TreeLayer {
   private readonly geometries: BufferGeometry[][] = [
     [treeNear(), treeMid(), treeFar()],
     [streetNear(), streetMid(), streetFar()],
-    [shrubModel(), shrubModel(), shrubModel()],
+    shrubGeometries(),
   ];
   /** 每条路段的行道树、灌木及其范围（minX, minY, maxX, maxY）。 */
   private readonly street = new Map<number, { trees: Tree[]; shrubs: Tree[]; bounds: [number, number, number, number] }>();
@@ -150,11 +158,11 @@ export class TreeLayer {
       const mesh = layer.mesh;
       if (!mesh) return;
       // 灌木太小，只在近处画
-      mesh.visible = kind < 2 || lod === 0;
+      mesh.visible = kind !== SHRUB_LAYER || lod === 0;
       if (lod === tile.lod) return;
       mesh.geometry = this.geometries[kind]![lod]!;
       mesh.count = lod === 2 ? layer.keepCount : layer.total;
-      mesh.castShadow = kind < 2 && lod === 0;
+      mesh.castShadow = kind !== SHRUB_LAYER && lod === 0;
     });
     tile.lod = lod;
   }
