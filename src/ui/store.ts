@@ -1,3 +1,4 @@
+import type { CrossingMode } from '../core/network/crossingRoad';
 import { create } from 'zustand';
 import type { Vec2 } from '../core/math/types';
 import { DEFAULT_VEHICLE_MIX, MOTOR_TYPE_COUNT } from '../core/vehicleTypes';
@@ -75,6 +76,8 @@ export interface RoadPanelInfo {
   readonly rampSpeedKmh: number | null;
   /** 绘制的离地高度（米）。 */
   readonly height: number;
+  /** 交叉方式：平交、下穿、上跨。 */
+  readonly crossing: CrossingMode;
 }
 
 export type JunctionLanesUi = 'single' | 'double';
@@ -481,7 +484,7 @@ export const useUiStore = create<UiState>()(() => ({
   saveStatus: 'saved',
   history: { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null },
   crossSections: [],
-  road: { crossSectionId: 'collector-4', parallel: false, parallelGap: 0, parallelSections: [null, null], mode: 'straight', curveFree: false, junctionLanes: 'double', rampSpeedKmh: null, height: 0 },
+  road: { crossSectionId: 'collector-4', parallel: false, parallelGap: 0, parallelSections: [null, null], mode: 'straight', curveFree: false, junctionLanes: 'double', rampSpeedKmh: null, height: 0, crossing: 'level' },
   adjust: null,
   upgrade: { reverse: false },
   snap: loadSnapSettings(),
