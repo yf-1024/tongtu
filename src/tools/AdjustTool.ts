@@ -33,6 +33,7 @@ import {
   segmentOverlayGeometry,
 } from "../render/roads/overlayGeometry";
 import { ChainHandles, HANDLE_PICK_RADIUS, type Handle } from "./ChainHandles";
+import { segmentRevealPoints } from "./revealPoints";
 import type { EditorContext, LabelLine, ProfileUi } from "./EditorContext";
 import type { WheelDevice } from "./wheelInput";
 import { cancelKeys, resetNotice } from "./hints";
@@ -124,6 +125,8 @@ export class AdjustTool implements Tool, XrayDemandSource {
   private profilePreview: NodeId | null = null;
   /** 上次推给纵断面图的内容的键，没变时不重复计算。 */
   private profileKey = "";
+  /** 已请求过镜头避让的选中路段。 */
+  private revealedSeed: SegmentId | null = null;
 
   /** 上次推给子面板的选中道路（JSON），没变时不重复推送。 */
   private publishedKey = "null";
@@ -200,6 +203,7 @@ export class AdjustTool implements Tool, XrayDemandSource {
   /** 选中这条路所在的路链（RoadTool 修完一条路后也调用它）。 */
   select(segmentId: SegmentId | null): void {
     this.seed = segmentId;
+    this.revealedSeed = null;
     this.profilePreview = null;
     this.vias = [];
     this.radius = undefined;
@@ -230,6 +234,7 @@ export class AdjustTool implements Tool, XrayDemandSource {
     this.entry = null;
     this.ctx = null;
     this.profilePreview = null;
+    this.revealedSeed = null;
     this.editor.showProfile(null);
     this.publishInfo();
   }
@@ -593,6 +598,11 @@ export class AdjustTool implements Tool, XrayDemandSource {
       : "none";
     if (key === this.profileKey) return;
     this.profileKey = key;
+    // 纵断面图出现在底部会盖住选中的路：换了选中的路时请镜头避让
+    if (chain && this.seed !== this.revealedSeed) {
+      this.revealedSeed = this.seed;
+      this.editor.reveal(segmentRevealPoints(this.editor.geometry.getSegment(this.seed!), null));
+    }
     this.editor.showProfile(
       chain
         ? this.profileUi(this.editor.network, chain, {
