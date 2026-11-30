@@ -1,4 +1,4 @@
-import { BufferGeometry, Color, DoubleSide, Group, Mesh, MeshLambertMaterial, NotEqualStencilFunc, Object3D, PlaneGeometry, Vector3 } from 'three';
+import { BufferGeometry, Color, DoubleSide, FrontSide, Group, Mesh, MeshLambertMaterial, NotEqualStencilFunc, Object3D, PlaneGeometry, Vector3 } from 'three';
 import { FLAT_GROUND, type Ground as GroundHeight } from '../core/ground';
 import { MAP_SIZE } from '../core/mapBounds';
 import { CELL_SIZE } from '../core/units';
@@ -57,8 +57,6 @@ export class Ground {
       stencilWriteMask: 0,
       stencilRef: GROUND_CUTOUT_STENCIL,
       stencilFunc: NotEqualStencilFunc,
-      // 分块网格的裙边朝向不定，两面都画
-      side: DoubleSide,
     });
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uCameraDistance = this.uniforms.uCameraDistance;
@@ -112,6 +110,8 @@ export class Ground {
   }
 
   private build(ground: GroundHeight): void {
+    // 分块网格的裙边朝向不定，起伏地面两面都画；平地保持单面
+    this.material.side = ground.flat ? FrontSide : DoubleSide;
     if (ground.flat) {
       this.heights = null;
       // 平地：一块覆盖地图的平面，高度取地面高度（抬高的平地也可能 flat）

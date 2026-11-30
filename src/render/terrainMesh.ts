@@ -3,7 +3,7 @@ import type { Ground } from '../core/ground';
 import { HeightmapGround, TERRAIN_CELL, TERRAIN_CELLS, TERRAIN_ORIGIN, TERRAIN_SIZE } from '../core/terrain/heightmap';
 
 // 起伏地形的网格：按高度图的格子建，每个格子沿"左下—右上"对角线分成两个三角形，与 HeightmapGround.heightAt 的插值一致，
-// 最细精度的网格上，拾取点落在画出来的地面上。
+// 最细精度（stride 1）的网格上，拾取点落在画出来的地面上。
 
 /** 分块的边长（格）。 */
 export const CHUNK_CELLS = 32;
@@ -51,6 +51,20 @@ function at(heights: Float32Array, i: number, j: number): number {
   return heights[cj * TERRAIN_SIZE + ci]!;
 }
 
+/**
+ * 粗网格顶点的高度：取以它为中心、边长 stride 格的范围内 3 × 3 个采样点的最小值。
+ * 粗三角形不会高出真实地面太多，贴地的路面不会被远处的草地盖住；stride 为 1 时就是高度图的值。
+ */
+function pooled(heights: Float32Array, i: number, j: number, stride: number): number {
+  if (stride === 1) return at(heights, i, j);
+  const half = stride / 2;
+  let low = Infinity;
+  for (let dj = -half; dj <= half; dj += half) {
+    for (let di = -half; di <= half; di += half) low = Math.min(low, at(heights, i + di, j + dj));
+  }
+  return low;
+}
+
 /** Three.js 坐标下的地形网格：顶点 x = 东、z = −北（见 coords.ts）。 */
 export function terrainGeometry(heights: Float32Array, o: TerrainGeometryOptions): BufferGeometry {
   const n = o.cells / o.stride;
@@ -59,11 +73,14 @@ export function terrainGeometry(heights: Float32Array, o: TerrainGeometryOptions
   const skirtCount = o.skirt ? 4 * side : 0;
   const count = gridCount + skirtCount;
   const position = new Float32Array(count * 3);
+  // 裙边顶点标 1，其余 0：地下视图里裙边整体丢掉
+  const skirtMark = new Float32Array(count);
+  skirtMark.fill(1, gridCount);
   const normal = o.normals ? new Float32Array(count * 3) : null;
   const step = 2 * TERRAIN_CELL;
 
   const put = (k: number, i: number, j: number, drop: number): void => {
-    const h = at(heights, i, j);
+    const h = pooled(heights, i, j, o.stride);
     position[3 * k] = TERRAIN_ORIGIN + i * TERRAIN_CELL;
     position[3 * k + 1] = h - drop;
     position[3 * k + 2] = -(TERRAIN_ORIGIN + j * TERRAIN_CELL);
@@ -110,6 +127,7 @@ export function terrainGeometry(heights: Float32Array, o: TerrainGeometryOptions
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(position, 3));
+  geometry.setAttribute('aSkirt', new BufferAttribute(skirtMark, 1));
   if (normal) geometry.setAttribute('normal', new BufferAttribute(normal, 3));
   geometry.setIndex(index);
   geometry.computeBoundingSphere();

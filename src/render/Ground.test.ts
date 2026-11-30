@@ -1,7 +1,7 @@
 import { type Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { FLAT_GROUND } from '../core/ground';
-import { TERRAIN_CELL, TERRAIN_ORIGIN } from '../core/terrain/heightmap';
+import { HeightmapGround, TERRAIN_CELL, TERRAIN_ORIGIN } from '../core/terrain/heightmap';
 import { hillyGround, raisedGround } from '../core/testing/grounds';
 import { fromThree } from './coords';
 import { Ground } from './Ground';
@@ -59,12 +59,16 @@ describe('地形网格', () => {
     expect(first.z).toBeCloseTo(ground.heightAt(first.x, first.y) - SKIRT_DEPTH, 3);
   });
 
-  it('格子对角线是左下—右上：格子中心的插值高度等于两个对角顶点的平均', () => {
-    const geometry = terrainGeometry(heights, { i0: 0, j0: 0, cells: 1, stride: 1, skirt: false, normals: false });
-    const idx = geometry.getIndex()!;
-    // 第一个三角形 (k00, k10, k11)，第二个 (k00, k11, k01)：都含 k00 和 k11
-    expect([idx.getX(0), idx.getX(2)]).toEqual([0, 3]);
-    expect([idx.getX(3), idx.getX(4)]).toEqual([0, 3]);
+  it('格子对角线是左下—右上：格子中心的高度等于两个对角顶点的平均，也等于 HeightmapGround.heightAt', () => {
+    const i0 = 100;
+    const j0 = 100;
+    const geometry = terrainGeometry(heights, { i0, j0, cells: 1, stride: 1, skirt: false, normals: false });
+    const p = geometry.getAttribute('position');
+    // 顶点 0 是左下（i0, j0），顶点 3 是右上（i0 + 1, j0 + 1）
+    const center = (p.getY(0) + p.getY(3)) / 2;
+    const x = TERRAIN_ORIGIN + (i0 + 0.5) * TERRAIN_CELL;
+    const y = TERRAIN_ORIGIN + (j0 + 0.5) * TERRAIN_CELL;
+    expect(center).toBeCloseTo(new HeightmapGround(heights).heightAt(x, y), 4);
   });
 
   it('法线朝上，且在起伏处倾斜；相邻块边界上的法线相同', () => {

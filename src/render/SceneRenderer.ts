@@ -28,7 +28,7 @@ const UNDERGROUND_FLOOR_COLOR = 0x262a27;
 const UNDERGROUND_FLOOR_MARGIN = 5;
 
 /** 起伏地面上底面网格的精度：每个格子含这么多个高度图格子。 */
-const FLOOR_STRIDE = 8;
+const FLOOR_STRIDE = 4;
 
 const SKY_COLOR = 0xbcd9f0;
 /** 调色开启时的天空色：偏暖的浅蓝，经色调映射后与地平线衔接。 */

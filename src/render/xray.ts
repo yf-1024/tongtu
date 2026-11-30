@@ -183,11 +183,12 @@ function mid(a: Vec3, b: Vec3): { x: number; z: number } {
   return { x: (a.x + b.x) / 2, z: -(a.y + b.y) / 2 };
 }
 
-const VERTEX_DECL = 'varying vec3 vXrayPos;';
-const VERTEX_APPLY = 'vXrayPos = (modelMatrix * vec4(transformed, 1.0)).xyz;';
+const vertexDecl = (allHeights: boolean): string => `varying vec3 vXrayPos;${allHeights ? '\nattribute float aSkirt;\nvarying float vSkirt;' : ''}`;
+const vertexApply = (allHeights: boolean): string => `vXrayPos = (modelMatrix * vec4(transformed, 1.0)).xyz;${allHeights ? '\nvSkirt = aSkirt;' : ''}`;
 
 const fragmentDecl = (allHeights: boolean): string => /* glsl */ `
 varying vec3 vXrayPos;
+${allHeights ? 'varying float vSkirt;' : ''}
 uniform sampler2D uXrayHeights;
 uniform vec4 uXrayGround;
 
@@ -243,6 +244,7 @@ void xrayDiscard() {
   if (m <= 0.0) return;
   ivec2 q = ivec2(mod(gl_FragCoord.xy, 4.0));
   float threshold = (xrayBayer[q.x + q.y * 4] + 0.5) / 16.0;
+  ${allHeights ? 'if (vSkirt > 0.5) discard;' : ''}
   if (threshold >= 1.0 - (1.0 - ${XRAY_KEEP.toFixed(2)}) * m) discard;
 }
 `;
@@ -264,8 +266,8 @@ export function patchXray(material: Material, view: XrayView, allHeights = false
     shader.uniforms.uXrayHeights = view.uniforms.heights;
     shader.uniforms.uXrayGround = view.uniforms.groundInfo;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX_DECL}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_APPLY}`);
+      .replace('#include <common>', `#include <common>\n${vertexDecl(allHeights)}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertexApply(allHeights)}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${fragmentDecl(allHeights)}`)
       .replace('void main() {', 'void main() {\n  xrayDiscard();');
