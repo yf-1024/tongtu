@@ -1,8 +1,9 @@
 import { type Changeset, cloneNode, cloneSegment, emptyChangeset } from '../commands/Changeset';
 import { type CubicBezier, bezierTangent, reverseBezier } from '../math/bezier';
 import { buildSampledCurve } from '../math/curve';
-import { type TangentCandidate, pickTangentCandidate, tangentCandidates } from '../math/tangentPath';
+import { type TangentCandidate, pickTangentCandidate, tangentCandidates, vertexArc } from '../math/tangentPath';
 import type { Vec2 } from '../math/types';
+import { add, cross, distance, scale, sub } from '../math/vec';
 import { rampCurveRadius, urbanCurveRadius } from './alignment';
 import { rampCodeOf } from './rampCode';
 import { isCombinedSectionId } from './combinedSection';
@@ -29,6 +30,8 @@ export interface RedrawRequest {
   /** 保持起点、终点处的切向；缺省时该端节点还连着别的路就保持，断头不保持。 */
   readonly lockStart?: boolean;
   readonly lockEnd?: boolean;
+  /** 交点（两端切线的交点）：给定时按交点法圆弧（vertexArc）重画，此时 vias、candidate 不用；锁定切向的一端，交点要在它的切线射线上。 */
+  readonly vertex?: Vec2;
 }
 
 export type RedrawResult =
@@ -118,7 +121,7 @@ export function solvePath(input: PathSolveInput): PathSolve {
 }
 
 /** 沿路链求线形：返回按路链方向的贝塞尔分段和最后一段的候选信息。 */
-export function solveChain(base: PlanBase, chain: RoadChain, req: Pick<RedrawRequest, 'vias' | 'radius' | 'candidate' | 'lockStart' | 'lockEnd'>): PathSolve {
+export function solveChain(base: PlanBase, chain: RoadChain, req: Pick<RedrawRequest, 'vias' | 'radius' | 'candidate' | 'lockStart' | 'lockEnd' | 'vertex'>): PathSolve {
   const old = chainBeziers(base, chain);
   const startNode = base.getNode(chain.nodes[0]!)!;
   const endNode = base.getNode(chain.nodes[chain.nodes.length - 1]!)!;
@@ -126,6 +129,13 @@ export function solveChain(base: PlanBase, chain: RoadChain, req: Pick<RedrawReq
   const lockEnd = req.lockEnd ?? endNode.segments.length >= 2;
   const cs = base.getCrossSection(base.getSegment(chain.segments[0]!)!.crossSectionId)!;
   const limit = cs.roadClass === 'ramp' ? rampCurveRadius(rampDesignSpeed(base, chain.segments), rampCodeOf(base, chain.segments)) : urbanCurveRadius(cs.speedLimitKmh);
+  if (req.vertex) {
+    const floor = totalWidth(cs) / 2 + MIN_RADIUS_MARGIN;
+    const cand = vertexArc({ start: startNode.position, vertex: req.vertex, end: endNode.position, minRadius: limit.general, ...(req.radius !== undefined ? { radius: req.radius } : {}), minPieceLength: MIN_SEGMENT_LENGTH });
+    if (!cand) return { ok: false, error: req.radius !== undefined ? `锁定半径 ${req.radius.toFixed(0)} m 放不下` : '交点在两端的后面，接不上' };
+    if (cand.radius < floor) return { ok: false, error: `半径 ${cand.radius.toFixed(0)} m 太小，路面放不下（至少 ${floor.toFixed(0)} m）` };
+    return { ok: true, pieces: [...cand.pieces], count: 1, index: 0, radius: cand.radius };
+  }
   return solvePath({
     start: startNode.position,
     ...(lockStart ? { startDirection: bezierTangent(old[0]!, 0) } : {}),
@@ -255,4 +265,43 @@ export function planRedrawChain(network: RoadNetwork | PlanBase, req: RedrawRequ
   if (errors.length > 0) return { ok: false, errors, warnings };
   warnings.push(...urbanRunWarnings(extendBase(base, changeset), ids));
   return { ok: true, changeset, warnings: [...new Set(warnings)], segmentIds: ids, pieces, candidateCount: solved.count, candidateIndex: solved.index, radius: solved.radius };
+}
+
+export interface ChainVertex {
+  /** 两端切线的交点。 */
+  readonly vertex: Vec2;
+  /** 起点、终点处的切向（路链方向），锁定的一端交点只能沿它的射线移动。 */
+  readonly startDirection: Vec2;
+  readonly endDirection: Vec2;
+  readonly lockStart: boolean;
+  readonly lockEnd: boolean;
+}
+
+/** 重画出的曲线与原路各分段端点的最大偏差（米）以内算同一条线。 */
+const SAME_CURVE_TOLERANCE = 0.05;
+
+/**
+ * 路链的"交点"：路链是一段直线—单圆弧—直线（交点法圆弧 vertexArc 能原样重现的形状）时，两端切线的交点；否则 null。
+ * 两端切线平行（直线、S 形、半圆）或交点在端点后方时没有交点。
+ */
+export function chainVertex(network: RoadNetwork | PlanBase, chain: RoadChain): ChainVertex | null {
+  const base = toPlanBase(network);
+  const old = chainBeziers(base, chain);
+  const startNode = base.getNode(chain.nodes[0]!)!;
+  const endNode = base.getNode(chain.nodes[chain.nodes.length - 1]!)!;
+  const d0 = bezierTangent(old[0]!, 0);
+  const d1 = bezierTangent(old[old.length - 1]!, 1);
+  const denom = cross(d0, d1);
+  if (Math.abs(denom) < 1e-6) return null;
+  const w = sub(endNode.position, startNode.position);
+  const t0 = cross(w, d1) / denom;
+  const t1 = -cross(w, d0) / denom;
+  if (t0 <= 0 || t1 <= 0) return null;
+  const vertex = add(startNode.position, scale(d0, t0));
+  const cand = vertexArc({ start: startNode.position, vertex, end: endNode.position, minRadius: 0, minPieceLength: MIN_SEGMENT_LENGTH });
+  if (!cand || cand.pieces.length !== old.length) return null;
+  for (let i = 0; i < old.length; i++) {
+    if (distance(cand.pieces[i]!.p3, old[i]!.p3) > SAME_CURVE_TOLERANCE || distance(cand.pieces[i]!.p1, old[i]!.p1) > SAME_CURVE_TOLERANCE) return null;
+  }
+  return { vertex, startDirection: d0, endDirection: d1, lockStart: startNode.segments.length >= 2, lockEnd: endNode.segments.length >= 2 };
 }

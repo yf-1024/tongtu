@@ -4,6 +4,7 @@ import type { Changeset } from "../core/commands/Changeset";
 import type { Vec2 } from "../core/math/types";
 import { bezierPoint } from "../core/math/bezier";
 import { distance } from "../core/math/vec";
+import { projectOntoRay } from "./drawConstraints";
 import {
   isOneWay,
   planChangeCrossSection,
@@ -15,6 +16,7 @@ import { PANEL_CROSS_SECTIONS } from "../core/network/crossSections";
 import { buildProfile } from "../core/network/longitudinalProfile";
 import { planMoveNode } from "../core/network/moveNode";
 import { toPlanBase } from "../core/network/planBase";
+import { chainRedrawBlocker, chainVertex, type ChainVertex } from "../core/network/redrawChain";
 import { type NetworkView, OverlayView } from "../core/network/view";
 import {
   type RoadChain,
@@ -55,7 +57,7 @@ const HEIGHT_STEP = 1;
 const idleHint = (d: WheelDevice): string =>
   `点击道路选中 · ${cancelKeys(d)} 退出`;
 const selectedHint = (d: WheelDevice): string =>
-  `点道路卡片换横断面 · 拖动圆点重画，拖空心圆新增弯点 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · PageUp/PageDown 节点高度 · ${cancelKeys(d)} 取消选中`;
+  `点道路卡片换横断面 · 拖动圆点重画，拖空心圆新增弯点，拖菱形（切线交点）改半径 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · PageUp/PageDown 节点高度 · ${cancelKeys(d)} 取消选中`;
 
 /** 调整工具选中的道路：子面板据此高亮它的横断面、只让可换的卡片能点。 */
 export interface AdjustPanelInfo {
@@ -71,7 +73,8 @@ type Selection =
 
 type Drag =
   | { kind: "via"; index: number; origin: Vec2 | null; vias: Vec2[] }
-  | { kind: "node"; id: NodeId; position: Vec2 };
+  | { kind: "node"; id: NodeId; position: Vec2 }
+  | { kind: "vertex"; position: Vec2 };
 
 /** 一次规划的结果：给预览和提交用。 */
 type Outcome =
@@ -284,10 +287,10 @@ export class AdjustTool implements Tool, XrayDemandSource {
 
   private handleList(
     chain: RoadChain,
-  ): (Handle & { via?: number; add?: number; node?: NodeId })[] {
+  ): (Handle & { via?: number; add?: number; node?: NodeId; vertex?: boolean })[] {
     const first = chain.nodes[0]!;
     const last = chain.nodes[chain.nodes.length - 1]!;
-    const list: (Handle & { via?: number; add?: number; node?: NodeId })[] = [];
+    const list: (Handle & { via?: number; add?: number; node?: NodeId; vertex?: boolean })[] = [];
     const dragNode = this.drag?.kind === "node" ? this.drag : null;
     for (const id of [first, last]) {
       const active =
@@ -319,6 +322,11 @@ export class AdjustTool implements Tool, XrayDemandSource {
     }
     const vias = this.currentVias();
     const mid = (this.nodeElevation(first) + this.nodeElevation(last)) / 2;
+    const cv = !this.drag || this.drag.kind === "vertex" ? this.vertexInfo(chain) : null;
+    if (cv) {
+      const drag = this.drag?.kind === "vertex" ? this.drag : null;
+      list.push({ kind: "vertex", position: drag ? drag.position : cv.vertex, elevation: mid, active: !!drag, vertex: true });
+    }
     vias.forEach((p, i) => {
       const active =
         (this.drag?.kind === "via" && this.drag.index === i) ||
@@ -362,11 +370,37 @@ export class AdjustTool implements Tool, XrayDemandSource {
     return list;
   }
 
+  /** 交点手柄的信息：路链没有弯点、不是匝道、没被拦下、形状是直线—单圆弧—直线，且至少一端没锁切向（两端都锁时交点固定）。 */
+  private vertexInfo(chain: RoadChain): ChainVertex | null {
+    if (this.vias.length > 0 || this.rampInfo()) return null;
+    const net = this.editor.network;
+    if (chainRedrawBlocker(net, chain)) return null;
+    if (chain.nodes[0] === chain.nodes[chain.nodes.length - 1]) return null;
+    const cv = chainVertex(net, chain);
+    return cv && !(cv.lockStart && cv.lockEnd) ? cv : null;
+  }
+
+  /** 拖动开始时的交点位置（松手时判断有没有动）。 */
+  private vertexOrigin: Vec2 = { x: 0, y: 0 };
+
+  /** 锁了切向的一端，交点只能在那端的切线射线上：起点端沿出发方向，终点端沿到达方向的反向。 */
+  private constrainVertex(p: Vec2): Vec2 {
+    const chain = this.chain();
+    const cv = chain ? this.vertexInfo(chain) : null;
+    if (!chain || !cv) return p;
+    if (cv.lockStart) return projectOntoRay(this.nodePosition(chain.nodes[0]!), cv.startDirection, p, MIN_DRAG);
+    if (cv.lockEnd) {
+      const back = { x: -cv.endDirection.x, y: -cv.endDirection.y };
+      return projectOntoRay(this.nodePosition(chain.nodes[chain.nodes.length - 1]!), back, p, MIN_DRAG);
+    }
+    return p;
+  }
+
   private pickHandle(
     e: ToolPointerEvent,
     chain: RoadChain,
-  ): (Handle & { via?: number; add?: number; node?: NodeId }) | null {
-    let best: (Handle & { via?: number; add?: number; node?: NodeId }) | null =
+  ): (Handle & { via?: number; add?: number; node?: NodeId; vertex?: boolean }) | null {
+    let best: (Handle & { via?: number; add?: number; node?: NodeId; vertex?: boolean }) | null =
       null;
     let bestScore = Infinity;
     for (const h of this.handleList(chain)) {
@@ -375,7 +409,7 @@ export class AdjustTool implements Tool, XrayDemandSource {
       const d = distance(p, h.position);
       if (d > HANDLE_PICK_RADIUS) continue;
       // 同样近时弯点优先于节点，节点优先于"新增"
-      const score = d + (h.kind === "via" ? 0 : h.kind === "node" ? 0.5 : 1);
+      const score = d + (h.kind === "via" || h.kind === "vertex" ? 0 : h.kind === "node" ? 0.5 : 1);
       if (score < bestScore) {
         best = h;
         bestScore = score;
@@ -405,7 +439,11 @@ export class AdjustTool implements Tool, XrayDemandSource {
     h: Handle & { via?: number; add?: number; node?: NodeId },
   ): void {
     this.entry = null;
-    if (h.kind === "via") {
+    if (h.kind === "vertex") {
+      this.vertexOrigin = h.position;
+      this.selection = null;
+      this.drag = { kind: "vertex", position: h.position };
+    } else if (h.kind === "via") {
       this.selection = { kind: "via", index: h.via! };
       this.drag = {
         kind: "via",
@@ -440,6 +478,7 @@ export class AdjustTool implements Tool, XrayDemandSource {
     const p = this.ctx.pickGround(e.screenX, e.screenY, elevation);
     if (!p) return;
     if (d.kind === "via") d.vias[d.index] = p;
+    else if (d.kind === "vertex") d.position = this.constrainVertex(p);
     else d.position = p;
     this.dirty = true;
   }
@@ -466,7 +505,9 @@ export class AdjustTool implements Tool, XrayDemandSource {
     const origin =
       d.kind === "via"
         ? (d.origin ?? this.vias[d.index]!)
-        : this.nodePosition(d.id);
+        : d.kind === "vertex"
+          ? this.vertexOrigin
+          : this.nodePosition(d.id);
     const target = d.kind === "via" ? d.vias[d.index]! : d.position;
     if (distance(origin, target) <= MIN_DRAG) {
       this.dirty = true;
@@ -526,6 +567,20 @@ export class AdjustTool implements Tool, XrayDemandSource {
       candidate: this.candidate,
     };
     if (!d) return null;
+    if (d.kind === "vertex") {
+      const r = planRedrawAny(net, { ...base, vias: [], vertex: d.position });
+      return r.ok
+        ? {
+            ok: true,
+            changeset: r.changeset,
+            warnings: r.warnings,
+            segmentIds: r.segmentIds,
+            radius: r.radius,
+            candidateCount: 1,
+            label: "拖动切线交点",
+          }
+        : { ok: false, errors: r.errors };
+    }
     if (d.kind === "via") {
       const r = planRedrawAny(net, { ...base, vias: d.vias });
       return r.ok
