@@ -59,6 +59,8 @@ export interface TrafficSimOptions {
   readonly params: ReturnType<typeof readTrafficParams>;
   /** 镜头看到的地面矩形（core 坐标），每帧随推进请求发给 Worker，只写这里面的人行道行人；null 时不写（镜头太高）。 */
   readonly peopleView: () => PeopleView | null;
+  /** 当前地面高度；分析图层的色带不低于它，隧道里的车流画在地面上。 */
+  readonly groundHeight: (x: number, y: number) => number;
 }
 
 /** 人行道服务水平叠加层的查询间隔（真实时间，秒）。 */
@@ -439,7 +441,7 @@ export class TrafficSim {
   }
 
   private refreshLayerGeometry(): void {
-    if (this.layer && this.lanes) this.layerOverlay.show(laneCurves(this.lanes));
+    if (this.layer && this.lanes) this.layerOverlay.show(laneCurves(this.lanes), this.opts.groundHeight);
     else this.layerOverlay.clear();
   }
 

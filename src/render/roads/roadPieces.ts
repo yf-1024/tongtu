@@ -204,7 +204,7 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
   });
 
   addDeck(g, ranges, keep, outerL, outerR, startJoined, endJoined);
-  addTunnel(g, ground, outerL, outerR, { structure: structureB, markings: markingB, cutout: cutoutB });
+  addTunnel(g, ground, outerL, outerR, { structure: structureB, cutout: cutoutB });
   addTunnelEdges(g, surfaceB);
   for (const p of piers) addPier(p);
   for (const m of g.markings) addMarking(m);
