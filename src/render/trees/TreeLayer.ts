@@ -5,8 +5,8 @@ import { MAP_HALF_SIZE } from '../../core/mapBounds';
 import type { NodeId, SegmentId } from '../../core/network/types';
 import type { XrayView } from '../xray';
 import { elevationToThreeY, toThreeXY } from '../coords';
-import { streetFar, streetMid, streetNear, treeFar, treeMid, treeNear } from './treeModel';
-import { streetTreesFor } from './streetTreePlan';
+import { shrubModel, streetFar, streetMid, streetNear, treeFar, treeMid, treeNear } from './treeModel';
+import { streetPlantingFor } from './streetTreePlan';
 import { type Tree, RoadClearance, addJunctionFootprint, addSegmentFootprint, treesIn } from './treePlan';
 
 /** URL 参数 ?trees=off 关闭树木；默认开启。 */
@@ -38,8 +38,8 @@ interface Tile {
   readonly tx: number;
   readonly ty: number;
   readonly center: Vector3;
-  /** 散布的树和行道树各一个网格。 */
-  readonly layers: [TileMesh, TileMesh];
+  /** 散布的树、行道树、灌木各一个网格。 */
+  readonly layers: [TileMesh, TileMesh, TileMesh];
   dirty: boolean;
   lod: number;
 }
@@ -58,9 +58,10 @@ export class TreeLayer {
   private readonly geometries: BufferGeometry[][] = [
     [treeNear(), treeMid(), treeFar()],
     [streetNear(), streetMid(), streetFar()],
+    [shrubModel(), shrubModel(), shrubModel()],
   ];
-  /** 每条路段的行道树及其范围（minX, minY, maxX, maxY）。 */
-  private readonly street = new Map<number, { trees: Tree[]; bounds: [number, number, number, number] }>();
+  /** 每条路段的行道树、灌木及其范围（minX, minY, maxX, maxY）。 */
+  private readonly street = new Map<number, { trees: Tree[]; shrubs: Tree[]; bounds: [number, number, number, number] }>();
   private readonly material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private readonly ownerBounds = new Map<number, [number, number, number, number]>();
   private cache: GeometryCache | null = null;
@@ -137,7 +138,7 @@ export class TreeLayer {
       // 块中心（Three.js 坐标）：只用来算到相机的距离
       const center = new Vector3();
       toThreeXY({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE }, 0, center);
-      t = { tx, ty, center, layers: [{ mesh: null, keepCount: 0, total: 0 }, { mesh: null, keepCount: 0, total: 0 }], dirty: true, lod: -1 };
+      t = { tx, ty, center, layers: [{ mesh: null, keepCount: 0, total: 0 }, { mesh: null, keepCount: 0, total: 0 }, { mesh: null, keepCount: 0, total: 0 }], dirty: true, lod: -1 };
       this.tiles.set(key, t);
     }
     return t;
@@ -148,11 +149,12 @@ export class TreeLayer {
     tile.layers.forEach((layer, kind) => {
       const mesh = layer.mesh;
       if (!mesh) return;
-      mesh.visible = true;
+      // 灌木太小，只在近处画
+      mesh.visible = kind < 2 || lod === 0;
       if (lod === tile.lod) return;
       mesh.geometry = this.geometries[kind]![lod]!;
       mesh.count = lod === 2 ? layer.keepCount : layer.total;
-      mesh.castShadow = lod === 0;
+      mesh.castShadow = kind < 2 && lod === 0;
     });
     tile.lod = lod;
   }
@@ -176,9 +178,12 @@ export class TreeLayer {
     const y1 = y0 + TILE;
     const scatter = treesIn(x0, y0, x1, y1, ground, this.clearance);
     const street: Tree[] = [];
-    for (const { trees, bounds } of this.street.values()) {
+    const shrubs: Tree[] = [];
+    const inTile = (t: Tree): boolean => t.x >= x0 && t.x < x1 && t.y >= y0 && t.y < y1;
+    for (const { trees, shrubs: low, bounds } of this.street.values()) {
       if (bounds[0] >= x1 || bounds[2] < x0 || bounds[1] >= y1 || bounds[3] < y0) continue;
-      for (const t of trees) if (t.x >= x0 && t.x < x1 && t.y >= y0 && t.y < y1) street.push(t);
+      for (const t of trees) if (inTile(t)) street.push(t);
+      for (const t of low) if (inTile(t)) shrubs.push(t);
     }
     // 保留的树排在前面：远处精度只画前 keepCount 棵
     street.sort((a, b) => Number(b.keepFar) - Number(a.keepFar));
@@ -186,6 +191,7 @@ export class TreeLayer {
     tile.lod = -1;
     this.fill(tile.layers[0], scatter, 0);
     this.fill(tile.layers[1], street, 1);
+    this.fill(tile.layers[2], shrubs, 2);
   }
 
   private fill(layer: TileMesh, trees: readonly Tree[], kind: number): void {
@@ -252,19 +258,19 @@ export class TreeLayer {
     });
     const old = this.street.get(id);
     if (old) this.markBox(old.bounds, 1);
-    const trees = g ? streetTreesFor(g, this.ground!) : [];
-    if (trees.length === 0) {
+    const { trees, shrubs } = g ? streetPlantingFor(g, this.ground!) : { trees: [], shrubs: [] };
+    if (trees.length + shrubs.length === 0) {
       this.street.delete(id);
       return;
     }
     const bounds: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
-    for (const t of trees) {
+    for (const t of [...trees, ...shrubs]) {
       bounds[0] = Math.min(bounds[0], t.x);
       bounds[1] = Math.min(bounds[1], t.y);
       bounds[2] = Math.max(bounds[2], t.x);
       bounds[3] = Math.max(bounds[3], t.y);
     }
-    this.street.set(id, { trees, bounds });
+    this.street.set(id, { trees, shrubs, bounds });
     this.markBox(bounds, 1);
   }
 
