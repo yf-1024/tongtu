@@ -12,7 +12,8 @@ import type { AdjustPanelInfo } from '../tools/AdjustTool';
 import type { UpgradePanelInfo } from '../tools/UpgradeTool';
 import type { InterchangePanelInfo } from '../tools/InterchangeTool';
 import type { SnapshotEntry } from '../app/snapshotStore';
-import type { TrafficLayerKind } from '../app/trafficLayer';
+import type { RoadAnalysisPanel } from '../app/roadAnalysisPanel';
+import type { TrafficLayerBy, TrafficLayerKind } from '../app/trafficLayer';
 
 export interface ToolInfo {
   readonly id: string;
@@ -316,12 +317,16 @@ export interface UiState {
   readonly walkLevelOverlay: boolean;
   /** 打开的分析图层（操作栏"图层"）；没有打开时为 null。不进存档和本地存储。 */
   readonly trafficLayer: TrafficLayerKind | null;
+  /** 分析图层的着色单位，默认按道路。不进存档和本地存储。 */
+  readonly trafficLayerBy: TrafficLayerBy;
   /** 手动打开的地下视图（整个画面透视）。 */
   readonly xrayManual: boolean;
   /** 交通统计；还没有快照时为 null。 */
   readonly traffic: TrafficInfo | null;
   /** 选中的车；没有选中时为 null。 */
   readonly vehicle: VehiclePanelInfo | null;
+  /** 选中的路段（用车）或路口（排队、延误、转向流量）；没有选中时为 null。 */
+  readonly roadAnalysis: RoadAnalysisPanel | null;
   /** 交通子面板的模式和选中的路口、路段。 */
   readonly trafficEdit: TrafficEditInfo;
   /** 立交工具选的形式和规格档。 */
@@ -503,9 +508,11 @@ export const useUiStore = create<UiState>()(() => ({
   walkOverlay: false,
   walkLevelOverlay: false,
   trafficLayer: null,
+  trafficLayerBy: 'road',
   xrayManual: false,
   traffic: null,
   vehicle: null,
+  roadAnalysis: null,
   trafficEdit: EMPTY_TRAFFIC_EDIT,
   interchange: { form: 'diamond', tier: 'standard' },
   signalCursor: null,

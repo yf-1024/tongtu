@@ -1,6 +1,8 @@
 import type { SimConfig } from '../engine/config';
 import type { BorderTraffic } from '../engine/Simulation';
 import type { EdgeTraffic } from '../engine/edgeStats';
+import type { JunctionStats } from '../engine/junctionStats';
+import type { RoadUse } from '../engine/roadUse';
 import type { CrosswalkReading } from '../engine/pedestrians/pedestrians';
 import type { WalkTripStats } from '../engine/walking/walking';
 import type { BikeTripStats } from '../engine/biking/biking';
@@ -38,7 +40,11 @@ export type ToWorker =
   /** 查询每条步行网络边的人行道服务水平（Simulation.walkLevels）。 */
   | { readonly type: 'inspectWalkLevels' }
   /** 查询机动车边的车速比和流量（Simulation.edgeTraffic），分析图层用。 */
-  | { readonly type: 'inspectEdgeTraffic' };
+  | { readonly type: 'inspectEdgeTraffic' }
+  /** 查询经过路段 segment 的车（Simulation.roadUse）。 */
+  | { readonly type: 'inspectRoadUse'; readonly segment: number }
+  /** 查询路口 node 各进口的排队、延误和转向流量（Simulation.junctionStats）。 */
+  | { readonly type: 'inspectJunction'; readonly node: number };
 
 export type FromWorker =
   /**
@@ -67,6 +73,10 @@ export type FromWorker =
   | { readonly type: 'walkLevels'; readonly levels: Uint8Array | null }
   /** 车速比和流量查询的结果，两个数组的缓冲区转移过来。 */
   | { readonly type: 'edgeTraffic'; readonly traffic: EdgeTraffic }
+  /** 路段用车查询的结果。 */
+  | { readonly type: 'roadUse'; readonly use: RoadUse }
+  /** 路口统计查询的结果。 */
+  | { readonly type: 'junctionStats'; readonly stats: JunctionStats }
   /** 处理消息时出错。推进请求出错时把收到的缓冲区原样送回，主线程可以继续发请求。 */
   | { readonly type: 'error'; readonly request: ToWorker['type']; readonly message: string; readonly buffer: ArrayBuffer | null };
 

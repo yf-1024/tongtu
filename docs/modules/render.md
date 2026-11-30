@@ -27,6 +27,7 @@
 | 调试叠加层：步行网络（TrafficSim 持有，放在 overlay 层） | `src/render/WalkNetworkOverlay.ts` |
 | 地下视图：着色器网格透视补丁、透视范围（光标圆、选中路链隧道沿线、整片）、沿线采样、地下底面 | `src/render/xray.ts`（`XrayView`、`patchXray`、`corridorOf`）；底面在 `SceneRenderer.ts`；开关与自动规则在 `src/app/App.ts` 的 `updateXray`，工具需求接口 `src/tools/xrayDemand.ts` |
 | 分析图层（拥堵、流量）：每条机动车道一条平放的带子，换图时重建几何，数据刷新只改顶点颜色（TrafficSim 持有，放在 overlay 层；颜色由 `src/app/trafficLayer.ts` 给出） | `src/render/TrafficLayerOverlay.ts` |
+| 路段用车叠加层：经过选中路段的各组车的路线（每组一种颜色，起终点各一个圆环），选中的路段画白色粗线；Line2 按屏幕像素定宽（RoadAnalysis 持有，放在 overlay 层） | `src/render/RoadUseOverlay.ts` |
 
 调用方与入口：
 
