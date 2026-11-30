@@ -3,6 +3,7 @@ import { FLAT_GROUND, type Ground as GroundHeight } from '../core/ground';
 import { MAP_SIZE } from '../core/mapBounds';
 import { CELL_SIZE } from '../core/units';
 import { elevationToThreeY, fromThreeXY, layFlat, toThreeXY } from './coords';
+import { XrayView, patchXray } from './xray';
 
 
 /** 挖开地面的模板值：草地在模板缓冲等于它的像素不画（隧道敞开段，RoadRenderer 的挖开层写入）。 */
@@ -31,7 +32,7 @@ export class Ground {
     uGridColor: { value: new Color(GRID_COLOR) },
   };
 
-  constructor(ground: GroundHeight = FLAT_GROUND, graded = false) {
+  constructor(ground: GroundHeight = FLAT_GROUND, graded = false, xray: XrayView = new XrayView()) {
     const geometry = groundGeometry(ground);
     // 隧道敞开段挖开的地方不画草地：道路网格的挖开层先往模板缓冲写了 GROUND_CUTOUT_STENCIL（RoadRenderer）。
     // stencilWrite 在 three 里同时打开模板测试；写掩码为 0，草地自己不改模板
@@ -56,6 +57,7 @@ export class Ground {
         .replace('#include <color_fragment>', `#include <color_fragment>\n${GRID_FRAGMENT_APPLY}`);
     };
     material.customProgramCacheKey = () => 'tongtu-ground-grid';
+    patchXray(material, xray);
     this.mesh = new Mesh(geometry, material);
     toThreeXY({ x: 0, y: 0 }, GROUND_RENDER_OFFSET, this.mesh.position);
     this.mesh.receiveShadow = true;

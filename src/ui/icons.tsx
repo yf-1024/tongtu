@@ -89,3 +89,12 @@ export function PauseIcon() {
     </svg>
   );
 }
+
+/** 地下视图：地面线下面的隧道。 */
+export function XrayIcon() {
+  return (
+    <Svg>
+      <path d="M3 8h18M7 8v6a5 5 0 0 0 10 0V8M3 20h18" />
+    </Svg>
+  );
+}

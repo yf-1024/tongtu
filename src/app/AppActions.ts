@@ -316,6 +316,10 @@ export abstract class AppActions implements AppApi {
     saveVehicleMix(percents);
   }
 
+  setXrayManual(on: boolean): void {
+    useUiStore.setState({ xrayManual: on });
+  }
+
   setWalkMultiplier(multiplier: number): void {
     // 服务水平叠加层的开关在步行出行一组里，倍数为 0 时这一组不显示，叠加层随之关掉
     if (multiplier === 0 && useUiStore.getState().walkLevelOverlay) this.setWalkLevelOverlay(false);
@@ -416,10 +420,14 @@ export abstract class AppActions implements AppApi {
     this.status.notify(text, tone);
   }
 
-  /** 全局快捷键：B 切到拆除工具，空格暂停 / 继续。 */
+  /** 全局快捷键：B 切到拆除工具，U 地下视图，空格暂停 / 继续。 */
   protected onShortcut(e: KeyboardEvent): boolean {
     if (e.code === 'Space') {
       if (!e.repeat) this.togglePause();
+      return true;
+    }
+    if (e.code === 'KeyU') {
+      if (!e.repeat) this.setXrayManual(!useUiStore.getState().xrayManual);
       return true;
     }
     if (e.code === 'KeyB') {
