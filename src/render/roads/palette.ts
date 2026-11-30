@@ -30,6 +30,7 @@ export const COLORS = {
   pier: rgb(0xbdb8ad),
   white: rgb(0xf4f4ef),
   yellow: rgb(0xe9b52f),
+  embankment: rgb(0x93a869),
   tunnelWall: rgb(0xb9b4a8),
   tunnelCeiling: rgb(0x77736b),
 } as const;

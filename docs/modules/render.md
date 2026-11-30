@@ -46,7 +46,7 @@
   - 几何变更只标脏；`flush()` 重建脏对象的片段，并重新拼接受影响的块。路段的网格取决于两端节点的类型和相邻路口几何，所以邻接对象一并标脏。
   - 每个顶点带 `objectId`：路段为路段 id，路口为 `-(节点 id + 1)`，`decodeObjectId` 反解；`pick` 用射线命中的三角形反查对象。
   - 路段归属于其中点所在的块，路口归属于节点所在的块；只有含高架内容的块才有结构网格（桥面、桥墩）。
-  - 隧道（`roads/tunnelPieces.ts`）：敞开段的挡墙、洞门、暗埋段内壁和顶板进结构网格；暗埋段上方的地面不画任何标记；敞开段挖开地面的范围是第四层"挖开层"，先于草地画、只写模板缓冲，草地在这些像素上不画（`Ground.ts` 的 `GROUND_CUTOUT_STENCIL`，渲染器开了 `stencil`）。隧道里有人行道、非机动车道时画隔离护栏，没有人行道时画检修道。见[下穿隧道](../../.agents/notes/proposed/feature/2026-11-29-下穿隧道.md)。同一帧内的多次变更合并成一次重建，重建时释放旧 geometry；材质全局共享。
+  - 隧道（`roads/tunnelPieces.ts`）：敞开段的挡墙、洞门、暗埋段内壁和顶板进结构网格；暗埋段上方的地面不画任何标记；敞开段、地面路面和边坡（[terrain](terrain.md)）的挖开范围是第四层"挖开层"，先于草地画、只写模板缓冲，草地在这些像素上不画（`Ground.ts` 的 `GROUND_CUTOUT_STENCIL`，渲染器开了 `stencil`）。隧道里有人行道、非机动车道时画隔离护栏，没有人行道时画检修道。见[下穿隧道](../../.agents/notes/proposed/feature/2026-11-29-下穿隧道.md)。同一帧内的多次变更合并成一次重建，重建时释放旧 geometry；材质全局共享。
   - **地下视图**（`xray.ts`）：草地、路面、标线、结构四种材质共用一段着色器补丁（`patchXray`）；透视范围里世界高程高于 −0.5 m 的片元按 4×4 有序网点丢掉 75 %，范围边缘平滑过渡，绘制仍不透明。范围三种：光标圆（半径约屏幕高度的 1/5）、选中路链隧道沿线（最多 48 条线段，`corridorOf`）、手动整片。透视打开时地面以下铺一层深色底面（`SceneRenderer`）。`RoadRenderer.pick` 在透视范围里优先命中离地低于 −0.5 m 的路面和结构。自动规则：当前工具实现 `XrayDemandSource`（修路工具：离地高度为负、预览有隧道或交叉方式为下穿；调整工具：选中路链），App 每帧查询。离地高度 = 片元高程 − 高度图纹理（`XrayView.setGround` 上传，三角形插值同 `heightAt`）；草地（含裙边）范围内整块丢掉；起伏地面上底面跟随地形。限制：信号灯、标志、车辆不丢像素；隧道顶板法向朝下，从上往下看被背面剔除。
   - 地面路面与草地同在地面高度，路面开启 `polygonOffset`；标线高出路面 `MARKING_LIFT`（2 cm），`polygonOffset` 更大。
   - 只有高架结构网格投射太阳阴影；路面、标线不投射。
@@ -81,4 +81,4 @@
 - `src/render/vehicles/interpolate.test.ts`、`vehicleModel.test.ts`、`shadowModel.test.ts`、`routePath.test.ts`。
 - `src/render/signals/signalHeads.test.ts`、`infoBoards.test.ts`；`src/render/signs/ApproachSigns.test.ts`、`laneReductionSigns.test.ts`、`signScale.test.ts`。
 - `src/render/CameraController.test.ts`、`Ground.test.ts`。
-- 颜色、线宽、着色器等样式不进单元测试，在浏览器里看（见[测试精简与写测试的规则](../../.agents/notes/implemented/testing/2026-10-31-测试精简与写测试的规则.md)）。
+- 颜色、线宽、着色器等样式不进单元测试，在浏览器里看。

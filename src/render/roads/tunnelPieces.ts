@@ -104,12 +104,14 @@ export function addTunnel(g: SegmentGeometry, ground: Ground, outerL: readonly V
     const back = { x: (-toOpen.x / len) * TUNNEL_WALL_THICKNESS, y: (-toOpen.y / len) * TUNNEL_WALL_THICKNESS };
     const l = wide.left[k]!;
     const rr = wide.right[k]!;
-    const top = Math.max(parapetTop(l, k), parapetTop(rr, k));
+    // 墙顶左右各取自己位置的地形：横向有坡时洞门顶随地形倾斜，不会在低的一侧高出地面
+    const topL = parapetTop(l, k);
+    const topR = parapetTop(rr, k);
     const bottom = Math.min(r.left.z, r.right.z) + CEILING_HEIGHT;
-    const lb = { x: l.x + back.x, y: l.y + back.y, z: top };
-    const rb = { x: rr.x + back.x, y: rr.y + back.y, z: top };
-    out.structure.wall(at(l, top), at(rr, top), bottom, bottom, COLORS.tunnelWall, toOpen);
-    out.structure.quadUp(at(l, top), at(rr, top), rb, lb, COLORS.barrier);
+    const lb = { x: l.x + back.x, y: l.y + back.y, z: topL };
+    const rb = { x: rr.x + back.x, y: rr.y + back.y, z: topR };
+    out.structure.wall(at(l, topL), at(rr, topR), bottom, bottom, COLORS.tunnelWall, toOpen);
+    out.structure.quadUp(at(l, topL), at(rr, topR), rb, lb, COLORS.barrier);
     out.structure.wall(lb, rb, groundAt(lb) - 0.1, groundAt(rb) - 0.1, COLORS.tunnelWall, { x: -toOpen.x, y: -toOpen.y });
   }
 }

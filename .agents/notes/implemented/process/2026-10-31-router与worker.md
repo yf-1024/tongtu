@@ -47,7 +47,7 @@ worker 每结束一轮，系统自动把它的总结发给 router，正文只带
 - 并行的 worker 各用自己的 worktree：`npm run typecheck` 覆盖整个项目，共用一个目录时一方没写完的代码会让另一方的检查失败。
 - 同时在做的 worker 有上限：2026-10-31 五个同时跑时，日常检查从 25 s 拖到 50～55 s。现行上限和依据在 [router 技能](../../../skills/router/SKILL.md)的"并行还是先后"。
 - 合并以复现为准：worker 只合并已经合入最新 `main`、`npm run check` 通过的分支，用 `git merge --ff-only`，合并结果就是检查过的代码，`main` 不会坏着等修。验收档和性能测试不由 worker 跑（几个 worker 同时跑会互相拖慢），由 router 按量在主目录跑，性能测试在机器空闲时跑。每合并一个任务，router 用 `git merge-tree --write-tree` 对其他分支试算合并，提前告诉会冲突的 worker；只有合在一起测试才失败的行为冲突，靠验收档发现。
-- 执行强度：worker 沿用 router 的档位，不按任务调整（项目负责人 2026-10-31 定，部分取代[执行强度按任务评估](2026-10-29-执行强度按任务评估.md)）。`start_session` 只能开出不高于当前会话档位的会话；按任务调高要先开出 worker 再用 `set_session_effort` 改，新档位从下一轮起生效，就得让 worker 写完任务说明停一轮等 router，而 router 要等所有 worker 空闲才被唤醒（见"通信"），停的那一轮可能等很久。
+- 执行强度：worker 一律 `high`，router 保持 `medium`（项目负责人 2026-11-30 定）。`start_session` 只能开出不高于当前会话档位的会话，所以 router 开出 worker 后立即用 `set_session_effort` 改成 `high`；新档位从 worker 的下一轮起生效，第一轮仍是 `medium`。
 
 ## 曾考虑的替代方案
 

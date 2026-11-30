@@ -27,8 +27,13 @@
 ## 测试
 
 `src/core/terrain/terrain.test.ts`：锁定若干格点高度、高差和坡度分布、插值、存档往返、不认识的来源报错、没有 `terrain` 字段读成平地。贴地路段的测试在 `src/core/network/terrainProfile.test.ts`：贴地与直线对比、端点高程、平地不写字段、存档往返、坡度和路基高度拒绝、坡上路口的进口道纵坡。
+并行路、匝道贴地和街坊识别在 `network/terrainLimits.test.ts`、`blocks/blocks.test.ts`。
 
 ## 渲染
 
-起伏地面（`Ground.flat` 为假）的画法见 [render](render.md)：`src/render/terrainMesh.ts` 按同样的对角线划分建分块网格（每块 32 格 = 512 m，按到相机的距离取 1/2/4/8/16 格的精度，块边加向下 30 m 的裙边盖缝，法线按高度图中心差分）；最细精度的顶点高度等于 `heightAt`。不是 `HeightmapGround` 的起伏地面（测试替身）由 `terrainHeights` 按 `heightAt` 采样成同样大小的数组。
-并行路、匝道贴地和街坊识别在 `network/terrainLimits.test.ts`、`blocks/blocks.test.ts`。
+起伏地面（`Ground.flat` 为假）的画法和路基边坡（贴地路段、地面路口的 1 : 1.5 斜坡与挖开层）见 [render](render.md)：`src/render/terrainMesh.ts` 按同样的对角线划分建分块网格（每块 32 格 = 512 m，按到相机的距离取 1/2/4/8/16 格的精度，块边加向下 30 m 的裙边盖缝，法线按高度图中心差分）；最细精度的顶点高度等于 `heightAt`。不是 `HeightmapGround` 的起伏地面（测试替身）由 `terrainHeights` 按 `heightAt` 采样成同样大小的数组。
+
+- **路基边坡**（`roads/embankment.ts`）：起伏地面上，贴地路段（`SegmentGeometry.onGround`）和地面路口（`JunctionGeometry.onGround`）的路面外缘与原始地形之间画 1 : 1.5 的斜坡（填方向下、挖方向上）：沿外缘每 4 m 取点，沿水平外法向每 1 m 查找斜坡面与地形的交点并二分细化，宽度上限 30 m，高差小于 2 cm 不画；斜坡条带写进路面网格（颜色 `COLORS.embankment`）。路面范围和斜坡范围同时写进挖开层，草地在这些像素上不画（粗精度的地形网格盖不住路面）。路段取最外条带的两条外缘；普通路口取每个转角的 `cornerEdges`，弯道路口取最外条带的外缘；路口与路段相接的端口边由路段自己的斜坡接上。平地（`ground.flat`）不生成。限制：尽头路的路端不画边坡；分合流节点（三角区）不画边坡；折线急转弯内侧的斜坡条带可能互相重叠。
+- **隧道洞门**：敞开段挡墙顶、洞门墙顶都取各自位置的地形（洞门顶左右各取自己位置，横向有坡时随地形倾斜）。
+- 测试：`src/render/roads/embankment.test.ts`。
+
