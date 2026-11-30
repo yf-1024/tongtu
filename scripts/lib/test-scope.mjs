@@ -9,3 +9,8 @@ export function needsFullTests(file) {
   if (CONFIG_FILE.test(file)) return true;
   return file.startsWith('src/') && !/\.tsx?$/.test(file);
 }
+
+/** 受 vitest related 影响的源码：src/ 下的 .ts/.tsx 文件 */
+export function isSourceCode(file) {
+  return file.startsWith('src/') && /\.tsx?$/.test(file);
+}

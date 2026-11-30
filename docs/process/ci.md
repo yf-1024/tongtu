@@ -8,7 +8,7 @@
 
 | 作业 | 内容 |
 |---|---|
-| `changes` | PR 上用 [scripts/ci-changes.mjs](../../scripts/ci-changes.mjs) 算出两个值：是否只改了文档范围内的文件（[scripts/lib/docs-files.mjs](../../scripts/lib/docs-files.mjs)）；测试范围 `none`（只改文档）、`related`（其余）、`full`（改了配置文件或 `src/` 下的数据文件，见 [scripts/lib/test-scope.mjs](../../scripts/lib/test-scope.mjs)） |
+| `changes` | PR 上用 [scripts/ci-changes.mjs](../../scripts/ci-changes.mjs) 算出两个值：是否只改了文档范围内的文件（[scripts/lib/docs-files.mjs](../../scripts/lib/docs-files.mjs)）；测试范围 `full`（改了配置文件或 `src/` 下的数据文件，见 [scripts/lib/test-scope.mjs](../../scripts/lib/test-scope.mjs)）、`related`（改了 `src/` 下的 `.ts/.tsx` 文件）、`none`（其余，例如只改文档、`.gitignore`、issue 模板；两路测试作业都不启动） |
 | `typecheck-docs` | `npm run typecheck` 和 `npm run duplication`（只改文档的 PR 都跳过）加 `npm run check:docs` |
 | `test (1/3)`～`test (3/3)` | 测试范围是 `full` 时运行：`npm test -- --shard=<n>/3`，三路并行。`--shard` 经 [scripts/test-queue.mjs](../../scripts/test-queue.mjs) 原样传给 vitest |
 | `test (related 1/3)`～`test (related 3/3)` | 测试范围是 `related` 时运行：对相对 PR 基准提交改动的 `src/**/*.ts(x)` 文件跑 `vitest related --run --shard=<n>/3`，三路并行（改核心模块时受影响的测试可达大半，一路要跑 7 分钟以上）；没有受影响的测试时算通过 |
@@ -19,7 +19,7 @@
 | 时机 | 跑什么 |
 |---|---|
 | worker 本机 | 类型检查和重复代码检查（`check:quick`） |
-| PR | 受本次改动影响的日常档测试；改了配置文件或 `src/` 下的数据文件时跑完整日常档 |
+| PR | 受本次改动影响的日常档测试；改了配置文件或 `src/` 下的数据文件时跑完整日常档；没改 `src/` 代码也没改配置时不跑测试 |
 | 每晚 | 日常档加验收档加 `check:docs`（`check:full`） |
 | 性能测试 | 不在 CI，也不在日常检查里；项目负责人觉得卡或任务是性能优化时，router 在本机跑 |
 
