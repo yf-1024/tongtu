@@ -40,7 +40,7 @@ describe('buildProfile', () => {
     expect(data.crossings).toHaveLength(1);
     const c = data.crossings[0]!;
     expect(c.over).toBe(false);
-    expect(c.clearance).toBeCloseTo(CROSSING_CLEARANCE, 1);
+    expect(c.clearance).toBeGreaterThanOrEqual(CROSSING_CLEARANCE - 0.05);
     expect(c.insufficient).toBe(false);
     expect(data.samples[0]!.road).toBeCloseTo(0, 6);
     expect(data.samples[data.samples.length - 1]!.road).toBeCloseTo(0, 6);

@@ -218,27 +218,6 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
       laneEnd![i] = tr.endStop ?? Infinity;
     }
   }
-  if (portal) {
-    for (let i = 0; i < n; i++) {
-      const len = pathLength(paths, i);
-      const span = geom.length - geom.startCutback - geom.endCutback;
-      const k = span > 0 ? len / span : 1;
-      const forward = direction[i] === DIR_FORWARD;
-      // 加速车道、变宽点的车道要并出去，有掉头段的车道路径被截短（长度与路段对不上），都不记；
-      // 一个路段有几个洞口范围时两个方向都取弧长最小的那个（反向车道的范围镜像后，"第一个"会是另一个洞口）
-      if (auxOf.has(lane[i]!) || trOf.has(lane[i]!) || inZoneOf(motor[i]!) !== undefined) continue;
-      const [a, b] = portal[0]!;
-      const x = forward ? a - geom.startCutback : geom.length - geom.endCutback - b;
-      const y = forward ? b - geom.startCutback : geom.length - geom.endCutback - a;
-      const from = Math.max(0, x * k);
-      // 不超过实线区起点：实线区里本来就不能变道，强制变道的期限按它算
-      const to = Math.min(len, y * k, solidStart[i]!);
-      if (to > from) {
-        noChangeFrom![i] = from;
-        noChangeTo![i] = to;
-      }
-    }
-  }
   // 进口车道切成两段：实线区、变道窗口按整条车道算出，再分到两段上；驶出车道不截短
   for (let j = 0; j < nz; j++) {
     const up = zoneLinks[j * 2]!;
@@ -251,6 +230,38 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
     if (changeFrom) changeFrom[z] = Math.max(0, changeFrom[up]! - lenUp);
     if (laneEnd) laneEnd[z] = laneEnd[up]! - lenUp;
     if (laneEnd && laneEnd[up]! > lenUp) laneEnd[up] = Infinity;
+  }
+  // 洞口前后的禁止变道范围：必须在上面拆分掉头段 solidStart 之后算。
+  // 加速车道和变宽点收掉的车道只靠自己的变道窗口并入主线，范围盖住窗口会让车停在车道尽头并不进去，所以不记
+  if (portal) {
+    const zoneEdgeOf = new Map(zonePaths.map((z, j) => [z.up, n + j]));
+    const span = geom.length - geom.startCutback - geom.endCutback;
+    for (let i = 0; i < n; i++) {
+      if (auxOf.has(lane[i]!) || trOf.get(lane[i]!)?.kind === 'drop') continue;
+      const z = zoneEdgeOf.get(i);
+      // 有掉头段的车道在上游端切成两段，按整条车道算范围再分到两段上
+      const lenUp = pathLength(paths, i);
+      const len = z === undefined ? lenUp : lenUp + pathLength(paths, z);
+      const k = span > 0 ? len / span : 1;
+      const forward = direction[i] === DIR_FORWARD;
+      // 一个路段有几个洞口范围时两个方向都取弧长最小的那个（反向车道的范围镜像后，"第一个"会是另一个洞口）
+      const [a, b] = portal[0]!;
+      const x = forward ? a - geom.startCutback : geom.length - geom.endCutback - b;
+      const y = forward ? b - geom.startCutback : geom.length - geom.endCutback - a;
+      const from = Math.max(0, x * k);
+      // 不超过实线区起点：实线区里本来就不能变道，强制变道的期限按它算
+      const solid = z === undefined ? solidStart[i]! : solidStart[i]! + solidStart[z]!;
+      const to = Math.min(len, y * k, solid);
+      if (to <= from) continue;
+      if (from < lenUp) {
+        noChangeFrom![i] = from;
+        noChangeTo![i] = Math.min(to, lenUp);
+      }
+      if (z !== undefined && to > lenUp) {
+        noChangeFrom![z] = Math.max(from, lenUp) - lenUp;
+        noChangeTo![z] = to - lenUp;
+      }
+    }
   }
   // 掉头段车道边之间的相邻关系与前一段相同
   const zoneOf = (i: number) => (byLaneZone && i >= 0 ? byLaneZone[lane[i]!]! : -1);
