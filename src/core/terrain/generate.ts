@@ -9,7 +9,7 @@ export type GeneratedPreset = 'flat' | 'hills' | 'mountains';
 export const GENERATED_PRESETS: readonly GeneratedPreset[] = ['flat', 'hills', 'mountains'];
 
 /** 当前生成器版本：新建地图写入这个值。 */
-export const CURRENT_GENERATOR = 1;
+export const CURRENT_GENERATOR = 2;
 
 interface Shape {
   /** 最大高差（米）：高度在 [0, range] 内。 */
@@ -52,9 +52,9 @@ function valueNoise(u: number, v: number, seed: number): number {
   return top + sv * (bottom - top);
 }
 
-function generateV1(preset: Exclude<GeneratedPreset, 'flat'>, seed: number): Float32Array {
-  const shape = SHAPES[preset];
-  const heights = new Float32Array(TERRAIN_SIZE * TERRAIN_SIZE);
+/** 多层值噪声，结果在 [0, 1)。 */
+function generateNoise(shape: Shape, seed: number): Float64Array {
+  const heights = new Float64Array(TERRAIN_SIZE * TERRAIN_SIZE);
   // 每层的振幅依次减半，权重和归一化后噪声在 [0, 1)
   let weightSum = 0;
   for (let o = 0, w = 1; o < shape.octaves; o++, w /= 2) weightSum += w;
@@ -73,16 +73,51 @@ function generateV1(preset: Exclude<GeneratedPreset, 'flat'>, seed: number): Flo
         wavelength /= 2;
         w /= 2;
       }
-      let n = sum / weightSum;
-      if (shape.contrast > 0) n = n * n * (3 - 2 * n);
-      heights[j * TERRAIN_SIZE + i] = n * shape.range;
+      heights[j * TERRAIN_SIZE + i] = sum / weightSum;
     }
+  }
+  return heights;
+}
+
+function generateV1(preset: Exclude<GeneratedPreset, 'flat'>, seed: number): Float32Array {
+  const shape = SHAPES[preset];
+  const noise = generateNoise(shape, seed);
+  const heights = new Float32Array(noise.length);
+  for (let k = 0; k < heights.length; k++) {
+    let n = noise[k]!;
+    if (shape.contrast > 0) n = n * n * (3 - 2 * n);
+    heights[k] = n * shape.range;
+  }
+  return heights;
+}
+
+// 版本 2：谷地平缓、山体陡峭、高差加大。噪声先拉伸到 [0, 1]（原噪声集中在中间），
+// 再过平滑阶跃（两头平、中间陡）：低处成片缓坡，高处有台地，之间是陡坡。
+const SHAPES_V2: Record<Exclude<GeneratedPreset, 'flat'>, Shape> = {
+  hills: { range: 60, wavelength: 800, octaves: 4, contrast: 1 },
+  mountains: { range: 350, wavelength: 2400, octaves: 4, contrast: 2 },
+};
+
+/** 噪声拉伸区间：版本 1 的归一化噪声约落在 [0.25, 0.75]。 */
+const NOISE_LOW = 0.25;
+const NOISE_SPAN = 0.5;
+
+function generateV2(preset: Exclude<GeneratedPreset, 'flat'>, seed: number): Float32Array {
+  const shape = SHAPES_V2[preset];
+  const noise = generateNoise(shape, seed);
+  const heights = new Float32Array(noise.length);
+  for (let k = 0; k < heights.length; k++) {
+    let t = (noise[k]! - NOISE_LOW) / NOISE_SPAN;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    t = t * t * t * (t * (t * 6 - 15) + 10);
+    heights[k] = (shape.contrast > 1 ? t * t : t) * shape.range;
   }
   return heights;
 }
 
 const GENERATORS: Readonly<Record<number, (preset: Exclude<GeneratedPreset, 'flat'>, seed: number) => Float32Array>> = {
   1: generateV1,
+  2: generateV2,
 };
 
 export function isKnownGenerator(version: number): boolean {

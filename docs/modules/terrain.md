@@ -5,9 +5,9 @@
 ## 数据与存档
 
 - 地面是 `Ground` 接口，归路网所有：`RoadNetwork` 构造时带 `Ground` 和可选的 `terrain`（`TerrainJSON`）；`toJSON` 有 `terrain` 才写这个字段，`fromJSON` 由它建出 `Ground`（`groundFromTerrain`），不再接收 `ground` 参数。没有 `terrain` 字段的存档读成 `FLAT_GROUND`，结果与改动前逐位相同。
-- 地形模块在 `src/core/terrain/`：`heightmap.ts` 的 `HeightmapGround`（格距 16 m、626 × 626 个高度值、以原点为中心覆盖 10 km，格子沿左下—右上对角线分两个三角形线性插值，网格外取边缘值）；`generate.ts` 的生成器（版本 `CURRENT_GENERATOR`，只用整数哈希和加减乘除，各浏览器逐位相同，改动结果必须新增版本、保留旧版本）；`terrain.ts` 的 `TerrainJSON`（`source: 'generated'`、`preset`、`seed`、`generator`）、`parseTerrain`（不认识的 `source`、类型、版本报错）和 `groundFromTerrain`（`preset` 为平地返回 `FLAT_GROUND`，其余按参数缓存）。丘陵高度 0～30 m、坡度不超过 8%；山地 0～120 m，约 5% 的格边坡度超过 12%。
+- 地形模块在 `src/core/terrain/`：`heightmap.ts` 的 `HeightmapGround`（格距 16 m、626 × 626 个高度值、以原点为中心覆盖 10 km，格子沿左下—右上对角线分两个三角形线性插值，网格外取边缘值）；`generate.ts` 的生成器（版本 `CURRENT_GENERATOR`，只用整数哈希和加减乘除，各浏览器逐位相同，改动结果必须新增版本、保留旧版本）；`terrain.ts` 的 `TerrainJSON`（`source: 'generated'`、`preset`、`seed`、`generator`）、`parseTerrain`（不认识的 `source`、类型、版本报错）和 `groundFromTerrain`（`preset` 为平地返回 `FLAT_GROUND`，其余按参数缓存）。版本 1：丘陵 0～30 m、坡度不超过 8%；山地 0～120 m，约 5% 的格边坡度超过 12%。版本 2（`CURRENT_GENERATOR`）：噪声拉伸到 [0, 1] 后过平滑阶跃（山地再平方），谷地平缓、山体陡峭；丘陵 0～60 m（波长 800 m），山地 0～350 m（波长 2400 m）；坡度 ≤ 12% 的面积占比：丘陵约 66%～69%，山地约 44%～52%（种子 1～3）。
 - 新建地图选地形：菜单"新建空地图"的确认面板选类型（平地、丘陵、山地）和种子（32 位无符号整数，可点"随机"），`newTerrain` 按当前生成器版本组出参数，`AppApi.newMap('empty', terrain)` 用它建路网；选平地不写 `terrain` 字段。示例城市始终是平地。入口：`src/ui/ActionBar.tsx` 的 `NewMapConfirm`、`src/app/AppActions.ts` 的 `newMap`。
-- 测试场景 `hills`（`SCENARIO_TERRAIN`）带丘陵地形，`buildScenario` 按它建路网。
+- 测试场景 `hills`（`SCENARIO_TERRAIN`）带版本 1 的丘陵地形，`buildScenario` 按它建路网。
 - 立交规划 Worker 随路网 JSON 的 `terrain` 字段拿到同一份地形。
 
 ## 贴地路段

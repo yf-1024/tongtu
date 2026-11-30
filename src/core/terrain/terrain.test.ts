@@ -15,6 +15,9 @@ const LOCKED = {
   'mountains:2': [93.014892578125, 14.069238662719727, 86.13481903076172, 65.64808654785156, 50.550228118896484],
 } as const;
 
+const HILLS_V2 = [0.09057600051164627, 59.958274841308594, 54.0374641418457, 20.50208854675293, 58.19343566894531];
+const MOUNTAINS_V2 = [0.0007976123015396297, 205.1314697265625, 331.6107482910156, 331.0812072753906, 1.8476451635360718];
+
 describe('生成器 v1', () => {
   it.each(Object.entries(LOCKED))('%s 的锁定格点高度', (key, expected) => {
     const [preset, seed] = key.split(':') as ['hills' | 'mountains', string];
@@ -143,5 +146,50 @@ describe('terrain 存档字段', () => {
     const back = RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON())));
     expect(JSON.stringify(back.toJSON())).toBe(JSON.stringify(net.toJSON()));
     expect(back.ground.heightAt(0, 0)).toBe(net.ground.heightAt(0, 0));
+  });
+});
+
+describe('生成器 v2', () => {
+  const pointsOf = (preset: 'hills' | 'mountains', seed: number) => {
+    const h = generateHeights(preset, seed, 2);
+    return POINTS.map((i) => h[i]!);
+  };
+
+  it('锁定格点高度', () => {
+    expect(pointsOf('hills', 1)).toEqual(HILLS_V2);
+    expect(pointsOf('mountains', 1)).toEqual(MOUNTAINS_V2);
+  });
+
+  it('同样的参数逐位相同', () => {
+    expect(generateHeights('mountains', 7, 2)).toEqual(generateHeights('mountains', 7, 2));
+  });
+
+  it.each([
+    ['hills', 60, 0.6],
+    ['mountains', 350, 0.4],
+  ] as const)('%s：高度在 0～%i m，坡度不超过 12%% 的面积占比至少 %f', (preset, range, minFlat) => {
+    const h = generateHeights(preset, 1, 2);
+    let max = -Infinity;
+    let min = Infinity;
+    for (const v of h) {
+      max = Math.max(max, v);
+      min = Math.min(min, v);
+    }
+    expect(min).toBeGreaterThanOrEqual(0);
+    expect(max).toBeLessThanOrEqual(range);
+    expect(max - min).toBeGreaterThan(range * 0.9);
+    let flat = 0;
+    let n = 0;
+    for (let j = 0; j < TERRAIN_SIZE - 1; j++) {
+      for (let i = 0; i < TERRAIN_SIZE - 1; i++) {
+        const k = j * TERRAIN_SIZE + i;
+        n++;
+        const gx = (h[k + 1]! - h[k]!) / TERRAIN_CELL;
+        const gy = (h[k + TERRAIN_SIZE]! - h[k]!) / TERRAIN_CELL;
+        if (Math.hypot(gx, gy) <= 0.12) flat++;
+      }
+    }
+    expect(flat / n).toBeGreaterThan(minFlat);
+    expect(flat / n).toBeLessThan(0.9);
   });
 });
