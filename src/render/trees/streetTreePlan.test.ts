@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { uturnSetting } from '../../core/geometry/constants';
 import { GeometryCache } from '../../core/geometry/GeometryCache';
 import { FLAT_GROUND } from '../../core/ground';
 import { RoadNetwork } from '../../core/network/RoadNetwork';
@@ -49,5 +50,32 @@ describe('streetTreesFor', () => {
       checked++;
     }
     expect(checked).toBeGreaterThan(0);
+  });
+
+  it('掉头开口前后 6 m 内的绿化带没有树，路段两个方向都一样', () => {
+    const saved = uturnSetting.defaultEnabled;
+    uturnSetting.defaultEnabled = true;
+    try {
+      const n = new RoadNetwork();
+      addRoad(n, v(-300, 0), v(300, 0), { cs: 'arterial-4board-6' });
+      addRoad(n, v(0, -200), v(0, 200), { cs: 'local-2' });
+      const c = new GeometryCache(n);
+      let checked = 0;
+      for (const id of n.segmentIds()) {
+        const g = c.getSegment(id)!;
+        if (g.uturnZones.length === 0) continue;
+        const trees = streetTreesFor(g, FLAT_GROUND).filter((t) => Math.abs(t.y) < 0.1);
+        for (const z of g.uturnZones) {
+          const xs = [z.far, z.near].map((i) => g.centerline.points[i]!.x);
+          const lo = Math.min(...xs) - 6;
+          const hi = Math.max(...xs) + 6;
+          expect(trees.some((t) => t.x >= lo && t.x <= hi)).toBe(false);
+          checked++;
+        }
+      }
+      expect(checked).toBeGreaterThanOrEqual(2);
+    } finally {
+      uturnSetting.defaultEnabled = saved;
+    }
   });
 });

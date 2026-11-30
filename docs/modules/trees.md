@@ -8,7 +8,7 @@
 
 ## 行道树
 
-`streetTreePlan.ts` 的 `streetTreesFor(SegmentGeometry, Ground)` 沿横断面条带每 8 m 种一棵：宽 ≥ 1.5 m 的绿化带（`median` / `green`，CJJ 37-2012 单排行道树最小宽）种在中线，宽 ≥ 3 m 的人行道种在离车行道一侧 0.75 m 处；窄的、护栏和画线分隔带不种。避让：路口端（`kind` 为 `junction`）20 m 内不种（信号灯、标志、横道、视距三角形，JTG/T 3322-2026、GB 50647-2011、CJJ 37-2012），路段中间的人行横道线 10 m 内不种，分隔带端头（`stripEnds`）和掉头开口（`uturnZones.openedStrips`）前后各 6 m 不种，离地高度 > 1.5 m（高架）或 < −0.5 m（隧道）的不种。位置只由路段几何和位置哈希决定，不进存档，改路后跟着重排（树的大小、朝向按位置哈希，位置不动的树不变）。`TreeLayer` 每块有散布树、行道树两个网格，行道树用圆冠模型（`treeModel.ts` 的 `street*`），三档精度和 `?trees=off` 与散布的树相同；行道树不进 `RoadClearance`（它本来就在路面条带上）。
+`streetTreePlan.ts` 的 `streetTreesFor(SegmentGeometry, Ground)` 沿横断面条带每 8 m 种一棵：宽 ≥ 1.5 m 的绿化带（`median` / `green`，CJJ 37-2012 单排行道树最小宽）种在中线，宽 ≥ 3 m 的人行道种在离车行道一侧 0.75 m 处；窄的、护栏和画线分隔带不种。避让：路口端（除死端、延续、变宽外的端点）20 m 内、延续和变宽点处 4 m 内（两侧路段的树不挤在一起）不种（信号灯、标志、横道、视距三角形，JTG/T 3322-2026、GB 50647-2011、CJJ 37-2012），路段中间的人行横道线 10 m 内不种，分隔带端头（`stripEnds`）和掉头开口（`uturnZones.openedStrips`）前后各 6 m 不种，离地高度 > 1.5 m（高架）或 < −0.5 m（隧道）的不种。位置只由路段几何和位置哈希决定，不进存档，改路后跟着重排（树的大小、朝向按位置哈希，位置不动的树不变）。`TreeLayer` 每块有散布树、行道树两个网格，行道树用圆冠模型（`treeModel.ts` 的 `street*`），三档精度和 `?trees=off` 与散布的树相同；行道树不进 `RoadClearance`（它本来就在路面条带上）。
 
 ## 限制
 
