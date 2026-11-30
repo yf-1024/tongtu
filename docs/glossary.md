@@ -66,7 +66,7 @@
 - **起步窗口**：行人绿灯开始后行人可以起步的一段时间，之后到达的人等下一次行人绿灯；步行倍数大于 0 时行人绿灯（不含绿闪）期间都能起步。见 [pedestrians](modules/pedestrians.md#起步)。
 - **起步额度**：步行倍数大于 0 时一条横道此刻还能起步的人数，上限一排人（横道宽 ÷ 0.75 m），按每秒 宽度 × 0.6 人恢复。见 [walk-trips](modules/walk-trips.md#通行能力)。
 - **人行道服务水平**：按人均面积把人行道分为一至四级（CJJ 37 表 4.5.2），游戏里按近 60 s 的平均人数算，人越挤走得越慢。见 [walk-trips](modules/walk-trips.md#通行能力)。
-- **画线方框**：长于 16 m 的人行横道在实体中央分隔带对应位置画的白线方框，行人可在里面停留、分两次过街；横道在方框处拆成两段。见 [横道画线方框二次过街](../.agents/notes/implemented/feature/2026-11-24-横道画线方框二次过街.md)、[junction-markings](modules/junction-markings.md#横道线)。
+- **画线方框**：长于 16 m 的人行横道在实体中央分隔带对应位置画的白线方框，行人可在里面停留、分两次过街；横道在方框处拆成两段。见 [junction-markings](modules/junction-markings.md#横道线)。
 - **行人最短绿灯**：一条人行横道的行人绿灯（含绿闪）至少要有的秒数，起步时间（`PED_START_TIME`，5 s）+ 横道长度（有画线方框时取较长的半段）÷ 1.0 m/s（GB 50647 第 7.1.6 条第 2 款）。见 [junctions](design/junctions.md#行人信号)、[junction-control](modules/junction-control.md#行人信号)。
 - **行人专用相位**：没有机动车流向的相位，各方向行人同时过街（GB 50647 第 7.1.6 条第 3 款）；只在信号编辑器里由玩家加。见 [junctions](design/junctions.md#行人信号)。
 

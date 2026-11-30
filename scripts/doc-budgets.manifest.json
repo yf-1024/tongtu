@@ -4,12 +4,12 @@
     { "path": "AGENTS.md", "maxBytes": 5530, "maxLines": 60 },
     { "path": "docs/AGENTS.md", "maxBytes": 6000 },
     { "path": "docs/architecture.md", "maxBytes": 11300 },
-    { "path": "docs/testing.md", "maxBytes": 8800 },
+    { "path": "docs/testing.md", "maxBytes": 8200 },
     { "path": ".agents/skills/worker/SKILL.md", "maxBytes": 7300 },
     { "path": ".agents/skills/router/SKILL.md", "maxBytes": 9900 },
-    { "path": "docs/process/worker-delivery.md", "maxBytes": 5200 },
+    { "path": "docs/process/worker-delivery.md", "maxBytes": 4950 },
     { "path": "docs/process/router-ops.md", "maxBytes": 3400 },
-    { "path": "docs/design/*.md", "maxBytes": 6000 },
+    { "path": "docs/design/*.md", "maxBytes": 5800 },
     { "path": "docs/design/roads.md", "maxBytes": 8200 },
     { "path": "docs/modules/*.md", "maxBytes": 11600 },
     { "path": "docs/modules/road-planning.md", "maxBytes": 12000 },
@@ -26,6 +26,6 @@
     { "path": "docs/modules/junction-control.md", "maxBytes": 13460 },
     { "path": "docs/modules/junction-markings.md", "maxBytes": 11000 },
     { "path": "docs/modules/ramp-geometry.md", "maxBytes": 14200 },
-    { "path": "docs/cookbook/*.md", "maxBytes": 8500 }
+    { "path": "docs/cookbook/*.md", "maxBytes": 6200 }
   ]
 }

@@ -2,7 +2,6 @@
 
 > "怎么做"的依据。玩法设计见 [design/](design/README.md)。
 > 本文档中标为**规则**的条目是硬性约束；要改动需要先说明理由（见 [worker 技能](../.agents/skills/worker/SKILL.md)）。
-> 本文档只写现在的规则；每条规则为什么这样定、放弃了哪些方案，见[决策记录](../.agents/notes/README.md)。
 
 ## 1. 技术栈
 
@@ -13,7 +12,7 @@
 | 3D 渲染 | Three.js（低多边形风格） |
 | UI 面板 | React + zustand（只用于覆盖在画面上的界面） |
 | 测试 | Vitest（Node 环境，测试 core 层） |
-| 模拟（M2 起） | Web Worker + 定长数组（TypedArray） |
+| 模拟 | Web Worker + 定长数组（TypedArray） |
 
 ## 2. 分层与依赖方向
 
@@ -21,7 +20,7 @@
  ui (React)  ─┐
  tools       ─┼──►  render (Three.js)  ──►  core (纯 TS)
  app         ─┘                               ▲
- sim (Worker, M2 起) ─────────────────────────┘
+ sim (Worker) ───────────────────────────┘
 ```
 
 | 层 | 目录 | 职责 | 可以依赖 |
@@ -41,13 +40,13 @@
 ## 3. 坐标与单位约定（规则）
 
 - 单位：米、秒、弧度。km/h 只用于限速数据和界面显示。
-- **画面里的物体一律按实物尺寸建模**（车道、车辆、灯杆，以后的行人、树木、房屋同样）。唯一的例外是玩家需要读出内容的交通设施（标志牌、信号灯头、限速标志）：镜头远时放大，拉近到约 50 m 以内回到接近实物（`src/render/signs/signScale.ts`）。放大只影响画面；布置、重叠检查按实物尺寸算（例如 `signalHeads.ts` 的 `REAL_UNIT`）。
+- **画面里的物体一律按实物尺寸建模**（车道、车辆、灯杆）。唯一的例外是玩家需要读出内容的交通设施（标志牌、信号灯头、限速标志）：镜头远时放大，拉近到约 50 m 以内回到接近实物（`src/render/signs/signScale.ts`）。放大只影响画面；布置、重叠检查按实物尺寸算（例如 `signalHeads.ts` 的 `REAL_UNIT`）。
 - 规划长度单位是**格**：`CELL_SIZE = 8` 米（`src/core/units.ts`）。横断面总宽度（道路红线宽度）必须是它的整数倍；世界网格以原点为格点。
 - core 坐标：x 向东，y 向北，z 向上（高程）。角度从 +x 轴起逆时针为正。类型见 `src/core/math/types.ts`。
-- 转换到 Three.js（Y 轴向上）：`three = (x, z, -y)`。这是一个真旋转，不会产生镜像，所以从上往下看时"左"仍然是"左"。**这个转换只能写在 `src/render/coords.ts`**，其他地方不得自行换算。
+- 转换到 Three.js（Y 轴向上）：`three = (x, z, -y)`。这是真旋转，不产生镜像。**这个转换只能写在 `src/render/coords.ts`**，其他地方不得自行换算。
 - 右侧通行。对于单位方向向量 d：右侧法向 = `(d.y, -d.x)`，左侧法向 = `(-d.y, d.x)`。
 - 横断面元素从左到右排列（面向路段 start → end 方向看）；车道编号 laneIndex 只数车道元素，从左到右，从 0 开始。
-- **地面高度只能通过 `Ground`（`src/core/ground.ts`）取，不得写死 0。** 高程（z）是绝对高度；离地高度 = 高程 − `ground.heightAt(x, y)`。与地面比较的判断（高程下限、地面道路、桥面和桥墩、相机目标点、光标拾取）用离地高度；路与路比较的判断（同层、净空、平交、吸附高差）直接比较高程。`Ground` 由 `NetworkView.ground` 提供，现在恒为平地，不进存档。
+- **地面高度只能通过 `Ground`（`src/core/ground.ts`）取，不得写死 0。** 高程（z）是绝对高度；离地高度 = 高程 − `ground.heightAt(x, y)`。与地面比较的判断（高程下限、地面道路、桥面和桥墩、相机目标点、光标拾取）用离地高度；路与路比较的判断（同层、净空、平交、吸附高差）直接比较高程。`Ground` 由 `NetworkView.ground` 提供，恒为平地，不进存档。
 
 ## 4. 目录结构
 
@@ -60,13 +59,13 @@ src/
     network/              路网模型（RoadNetwork）、横断面与预设、修改操作
     geometry/             从路网推导几何：路段、路口、车道曲线、标线（纯函数 + 缓存）
     commands/             变更集（Changeset）、命令、撤销栈
-    snapping/             吸附与对齐引擎、修路测量（M1.5 起）
+    snapping/             吸附与对齐引擎、修路测量
     events.ts             类型安全的事件发射器
     units.ts              格子边长等单位常量
   render/                 Three.js：场景、相机、地面、道路网格、标线
   tools/                  Tool 接口、ToolManager、各种工具
   ui/                     React 组件、zustand store
-  sim/                    （M2 起）模拟 Worker
+  sim/                    模拟 Worker
 docs/
   design/  architecture.md  modules/  process/  standards/
 ```
@@ -84,13 +83,13 @@ docs/
                                ▼
                          Renderer（只重建变了的网格）
 
- （M2 起）RoadNetwork + GeometryCache ─► 编译成车道图 ─► 模拟 Worker
+ RoadNetwork + GeometryCache ─► 编译成车道图 ─► 模拟 Worker
                                                          │ 车辆快照
                                                          ▼
                                                       Renderer（实例化渲染车辆）
 ```
 
-- **权威数据**只有 `RoadNetwork`（以后还有地块、小区、公交线路）。存档只保存权威数据；道路快照另带交通设置和镜头，见 [存档页](modules/save.md)。
+- **权威数据**只有 `RoadNetwork`。存档只保存权威数据；道路快照另带交通设置和镜头，见 [存档页](modules/save.md)。
 - **几何是缓存**：路口形状、车道曲线、标线都由纯函数从权威数据算出来，随时可以丢掉重算。
 - 事件只携带 id 集合，接收方自己去查最新数据。
 
@@ -125,7 +124,7 @@ docs/
 - 布局参考《都市天际线》：最底部是通栏状态栏（操作提示、通知、坐标与状态分区显示，互不覆盖）；其上居中是按类别排列的操作栏；选中类别后在操作栏上方弹出子面板。只显示已经实现的类别。
 - 界面文字用中文。
 
-## 11. 模拟（M2 起）
+## 11. 模拟
 
 - 模拟在 Web Worker 中运行，固定步长，可以暂停和加速。引擎见 [sim/engine 页](modules/sim-engine.md)，路网编译成车道图见 [sim/graph 页](modules/sim-graph.md)。
 - 渲染层在最近两份快照之间插值显示。
