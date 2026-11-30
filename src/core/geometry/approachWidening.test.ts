@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { defaultTaper, lengthRange } from '../network/approachRules';
 import { planApproachWidening } from '../network/laneOperations';
 import { RoadNetwork } from '../network/RoadNetwork';
 import { segmentProfile } from '../network/segmentProfile';
@@ -130,5 +131,31 @@ describe('另一端有进口道展宽时的掉头段', () => {
     addRoad(plain, v(75, -120), v(75, 120), { cs: 'local-2' });
     const pc = new GeometryCache(plain);
     expect(plain.segmentIds().some((s) => pc.getSegment(s)!.uturnZones.length === 2)).toBe(true);
+  });
+});
+
+describe('进口道展宽与自动配时', () => {
+  // 左转展宽新增的车道不计入进口车道数，否则三车道进口加展宽后换成四相位（决策记录：自动配时不计展宽车道）
+  it('三车道进口加左转展宽后自动配时仍是两相位', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-400, 0), v(400, 0), { cs: 'arterial-4board-6' });
+    addRoad(net, v(0, -300), v(0, 300), { cs: 'collector-4' });
+    const center = net.nodeIds().find((n) => net.getNode(n)!.segments.length === 4)!;
+    const phases = () => {
+      const c = new GeometryCache(net).getJunction(center)!.control;
+      if (c?.kind !== 'signal') throw new Error('不是信号路口');
+      return c.plan.phases.length;
+    };
+    expect(phases()).toBe(2);
+    for (const sid of net.getNode(center)!.segments) {
+      const seg = net.getSegment(sid)!;
+      const end = seg.end === center ? 'end' : 'start';
+      const cs = net.getCrossSection(seg.crossSectionId)!;
+      const taper = defaultTaper(cs.roadClass, seg.speedLimitKmh ?? cs.speedLimitKmh);
+      const r = planApproachWidening(net, sid, end, { turn: 'left', length: lengthRange(cs.roadClass)[0], taper });
+      if (!r.ok) throw new Error(r.errors.join('；'));
+      net.applyChangeset(r.changeset, 'forward');
+    }
+    expect(phases()).toBe(2);
   });
 });
