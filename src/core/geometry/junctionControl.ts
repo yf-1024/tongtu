@@ -26,7 +26,7 @@ export interface ControlBasis {
   readonly arms: readonly Pick<JunctionArm, 'segmentId' | 'angle'>[];
   readonly movements: readonly JunctionMovement[];
   readonly oppositePairs: readonly OppositePair[];
-  /** 臂的进口道展宽新增的车道（laneIndex），按路段 id；没有展宽的臂不在里面。 */
+  /** 臂的左转展宽新增的车道（laneIndex），按路段 id；右转展宽新增的车道增加直行能力，不在里面。 */
   readonly widenedLanes?: ReadonlyMap<SegmentId, number>;
 }
 
@@ -135,7 +135,7 @@ function classOfArms(layout: JunctionLayout): (s: SegmentId) => RoadClass | unde
   return (s) => bySegment.get(s);
 }
 
-/** 进口道的车道数：这条臂有流向的驶入车道数；进口道展宽新增的车道不算（加展宽不改变自动配时选哪种模板）。 */
+/** 进口道的车道数：这条臂有流向的驶入车道数；左转展宽新增的车道不算（加左转候车道不改变自动配时选哪种模板）。 */
 function approachLanes(basis: ControlBasis, s: SegmentId): number {
   const widened = basis.widenedLanes?.get(s);
   const lanes = new Set<number>();
@@ -333,7 +333,7 @@ export function junctionControlData(layout: JunctionLayout, connections: readonl
   const widenedLanes = new Map<SegmentId, number>();
   for (const a of arms) {
     const w = a.profile.approaches[a.end];
-    if (w) widenedLanes.set(a.segmentId, w.newLane);
+    if (w?.widening.turn === 'left') widenedLanes.set(a.segmentId, w.newLane);
   }
   const basis = { arms, movements, oppositePairs, widenedLanes };
   return {
