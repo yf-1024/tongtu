@@ -1,8 +1,8 @@
 import { Mesh, MeshBasicMaterial } from 'three';
 import { planRemoveRoads, removalGroup } from '../core/network/operations';
 import { segmentPath } from '../core/network/segmentPath';
-import type { SegmentId } from '../core/network/types';
-import { segmentOverlayGeometry } from '../render/roads/overlayGeometry';
+import type { NodeId, SegmentId } from '../core/network/types';
+import { junctionOverlayGeometry, segmentOverlayGeometry } from '../render/roads/overlayGeometry';
 import type { RoadPick } from '../render/roads/RoadRenderer';
 import type { EditorContext, HintText } from './EditorContext';
 import { cancelKeys, resetNotice } from './hints';
@@ -173,6 +173,23 @@ export class BulldozeTool implements Tool {
       const g = this.editor.geometry.getSegment(sid);
       if (!g) continue;
       const m = new Mesh(segmentOverlayGeometry(g, this.editor.network.ground), this.material);
+      m.renderOrder = 5;
+      this.ctx.overlay.add(m);
+      this.highlight.push(m);
+    }
+    // 连着的路段全被拆掉的节点（转角、断头等）一起消失，也标红；还有别的路段连着的路口会留下，不标
+    const removed = new Set(ids);
+    const nodes = new Set<NodeId>();
+    for (const sid of ids) {
+      const seg = this.editor.network.getSegment(sid);
+      if (seg) for (const nid of [seg.start, seg.end]) nodes.add(nid);
+    }
+    for (const nid of nodes) {
+      const node = this.editor.network.getNode(nid);
+      if (!node || !node.segments.every((s) => removed.has(s))) continue;
+      const j = this.editor.geometry.getJunction(nid);
+      if (!j) continue;
+      const m = new Mesh(junctionOverlayGeometry(j, this.editor.network.ground), this.material);
       m.renderOrder = 5;
       this.ctx.overlay.add(m);
       this.highlight.push(m);
