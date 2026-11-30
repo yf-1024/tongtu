@@ -211,6 +211,36 @@ kbd {
   white-space: nowrap;
 }
 
+.tongtu-seed-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tongtu-seed-row label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+}
+
+.tongtu-seed-row input {
+  flex: 1;
+  min-width: 0;
+  width: 110px;
+  padding: 5px 8px;
+  border: 1px solid var(--tongtu-line);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font: inherit;
+  user-select: text;
+}
+
+.tongtu-seed-row input[aria-invalid='true'] {
+  border-color: var(--tongtu-amber);
+}
+
 .tongtu-menu-actions {
   display: flex;
   justify-content: flex-end;

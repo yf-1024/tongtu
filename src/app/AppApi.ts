@@ -2,6 +2,7 @@ import type { CrossingMode } from '../core/network/crossingRoad';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
 import type { ApproachWidening, MidCrossingControl, NodeId, SegmentId } from '../core/network/types';
 import type { SegmentEnd } from '../core/geometry/types';
+import type { GeneratedTerrainJSON } from '../core/terrain/terrain';
 import type { SnapSettings } from '../core/snapping/types';
 import type { GreenWaveAction } from '../tools/greenWaveInfo';
 import type { SignalEditAction } from '../tools/signalEditTypes';
@@ -19,8 +20,8 @@ export interface AppApi {
   setActiveTool(id: string): void;
   undo(): void;
   redo(): void;
-  /** 换成空地图或示例城市，清空撤销栈（界面负责二次确认）。 */
-  newMap(kind: NewMapKind): void;
+  /** 换成空地图或示例城市，清空撤销栈（界面负责二次确认）。terrain 只对空地图有效，不给时是平地；示例城市始终是平地。 */
+  newMap(kind: NewMapKind, terrain?: GeneratedTerrainJSON): void;
   /** 把当前地图、交通设置和镜头存成一份快照（本地存储），存满时提示。 */
   saveSnapshot(name: string): void;
   /** 载入本地存储里的一份快照，替换当前地图、清空撤销栈（界面负责二次确认）。 */
