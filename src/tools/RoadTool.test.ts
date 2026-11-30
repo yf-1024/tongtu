@@ -1478,5 +1478,8 @@ describe('修路工具：起点、终点吸在同一条偏移线上（P27）', (
     t.click(217, 110);
     expect(t.errors).toEqual([]);
     expect(t.executed.length).toBe(2);
+    // 终点落在点击处吸附到的那条路中心线上（终点换成切出的路段后位置不变）
+    const ends = t.net.nodeIds().map((id) => t.net.getNode(id)!.position);
+    expect(ends.some((p) => Math.abs(p.y - 120) < 0.5 && Math.abs(p.x - 0.71 * 300) < 3)).toBe(true);
   });
 });
