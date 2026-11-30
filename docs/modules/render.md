@@ -25,6 +25,7 @@
 | 进口道标志、变宽点标志、出入口标志、限速标志 | `src/render/signs/` |
 | 工具覆盖层：车道连接曲线 | `src/render/LaneLinkOverlay.ts` |
 | 调试叠加层：步行网络（TrafficSim 持有，放在 overlay 层） | `src/render/WalkNetworkOverlay.ts` |
+| 地下视图：着色器网格透视补丁、透视范围（光标圆、选中路链隧道沿线、整片）、沿线采样、地下底面 | `src/render/xray.ts`（`XrayView`、`patchXray`、`corridorOf`）；底面在 `SceneRenderer.ts`；开关与自动规则在 `src/app/App.ts` 的 `updateXray`，工具需求接口 `src/tools/xrayDemand.ts` |
 | 分析图层（拥堵、流量）：每条机动车道一条平放的带子，换图时重建几何，数据刷新只改顶点颜色（TrafficSim 持有，放在 overlay 层；颜色由 `src/app/trafficLayer.ts` 给出） | `src/render/TrafficLayerOverlay.ts` |
 | 路段用车叠加层：经过选中路段的各组车的路线（每组一种颜色，起终点各一个圆环），选中的路段画白色粗线；Line2 按屏幕像素定宽（RoadAnalysis 持有，放在 overlay 层） | `src/render/RoadUseOverlay.ts` |
 
@@ -46,6 +47,7 @@
   - 每个顶点带 `objectId`：路段为路段 id，路口为 `-(节点 id + 1)`，`decodeObjectId` 反解；`pick` 用射线命中的三角形反查对象。
   - 路段归属于其中点所在的块，路口归属于节点所在的块；只有含高架内容的块才有结构网格（桥面、桥墩）。
   - 隧道（`roads/tunnelPieces.ts`）：敞开段的挡墙、洞门、暗埋段内壁和顶板进结构网格；暗埋段上方的地面不画任何标记；敞开段挖开地面的范围是第四层"挖开层"，先于草地画、只写模板缓冲，草地在这些像素上不画（`Ground.ts` 的 `GROUND_CUTOUT_STENCIL`，渲染器开了 `stencil`）。隧道里有人行道、非机动车道时画隔离护栏，没有人行道时画检修道。见[下穿隧道](../../.agents/notes/proposed/feature/2026-11-29-下穿隧道.md)。同一帧内的多次变更合并成一次重建，重建时释放旧 geometry；材质全局共享。
+  - **地下视图**（`xray.ts`）：草地、路面、标线、结构四种材质共用一段着色器补丁（`patchXray`）；透视范围里世界高程高于 −0.5 m 的片元按 4×4 有序网点丢掉 75 %，范围边缘平滑过渡，绘制仍不透明。范围三种：光标圆（半径约屏幕高度的 1/5）、选中路链隧道沿线（最多 48 条线段，`corridorOf`）、手动整片。透视打开时地面以下铺一层深色底面（`SceneRenderer`）。`RoadRenderer.pick` 在透视范围里优先命中离地低于 −0.5 m 的路面和结构。自动规则：当前工具实现 `XrayDemandSource`（修路工具：离地高度为负、预览有隧道或交叉方式为下穿；调整工具：选中路链），App 每帧查询。限制：着色器按世界高程与 0 比较，只对平地正确；信号灯、标志、车辆不丢像素；隧道顶板法向朝下，从上往下看被背面剔除，不需要特殊处理。
   - 地面路面与草地同在地面高度，路面开启 `polygonOffset`；标线高出路面 `MARKING_LIFT`（2 cm），`polygonOffset` 更大，避免闪烁。
   - 只有高架结构网格投射太阳阴影；路面、标线不投射。
   - **端面**（`roadPieces.ts`）：两段直接相接的地方（延续节点、分合流节点、分幅点、按弯道画的路口）各元素接着画下去，不画端面；路段最外侧人行道在路口端也不画，由路口的人行道转角接上，路口没有转角时由路口一侧补画端口立面；只有断头画端面。背对背的端面会透过顶面露出一条细线。修路预览没有相邻路口几何时按普通路口画端面。

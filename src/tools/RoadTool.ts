@@ -14,6 +14,7 @@ import {
   RingGeometry,
   Vector3,
 } from 'three';
+import { type XrayDemand, type XrayDemandSource } from './xrayDemand';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import { computeSegmentGeometry } from '../core/geometry/GeometryCache';
@@ -40,6 +41,7 @@ import {
 } from '../core/network/parallelRoad';
 import type { Changeset } from '../core/commands/Changeset';
 import { rampPreviewGeometry } from '../core/network/rampSite';
+import { CROSSING_MODE_NAMES, type CrossingMark, type CrossingMode, planCrossingRoad, withCrossingHint } from '../core/network/crossingRoad';
 import { type AddRoadRequest, type PlanResult, alignedEndPoint, computeRoadPreview, findSnap, planAddRoad } from '../core/network/operations';
 import { RADIUS_TOLERANCE, rampCurveRadius, urbanCurveLength, urbanCurveRadius, urbanMaxGrade } from '../core/network/alignment';
 import { rampCodeOf, targetSegments } from '../core/network/rampCode';
@@ -94,6 +96,8 @@ export interface RoadToolSettings {
   readonly rampSpeedKmh: number | null;
   /** 当前绘制的离地高度（米）：新放的点高程 = 该处地面 + 它。吸附到已有道路时用道路的高程。 */
   readonly height: number;
+  /** 交叉方式：平交（默认）、下穿、上跨。下穿、上跨时这一笔与已有道路的平交点（或净空不足处）自动算纵断面做立体交叉。 */
+  readonly crossing: CrossingMode;
 }
 
 /** 绘制离地高度的上限（米）。 */
@@ -182,7 +186,7 @@ interface DragEnd {
 }
 
 /** 修路工具：直线（起点、终点）或曲线（线形自动求解，或自由子模式手放控制点），连续绘制。所有点都经过吸附引擎。 */
-export class RoadTool implements Tool {
+export class RoadTool implements Tool, XrayDemandSource {
   readonly id = 'road';
   private settings: RoadToolSettings = {
     crossSectionId: 'collector-4',
@@ -194,6 +198,7 @@ export class RoadTool implements Tool {
     junctionLanes: 'double',
     rampSpeedKmh: null,
     height: 0,
+    crossing: 'level',
   };
   private ctx: ToolContext | null = null;
 
@@ -259,6 +264,7 @@ export class RoadTool implements Tool {
     polygonOffsetUnits: -8,
   });
   private readonly preview = new PreviewMeshes(this.previewMaterial);
+  private previewUnderground = false;
   private readonly markerMaterial = new MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true });
   /** 吸附标记：节点为圆环，路段为圆点，格点为小十字，引导线交点为菱形，单条引导线和角度锁定为琥珀色圆点。 */
   private readonly markers: Readonly<Record<MarkerName, Object3D>>;
@@ -381,6 +387,13 @@ export class RoadTool implements Tool {
     // 换了横断面：正在画的匝道（按旧横断面规划）放弃
     this.ramp.reset();
     if (this.ctx && !this.start) this.editor.setHint(this.idleHint());
+  }
+
+  /** 交叉方式。匝道类横断面、平行修路、沿已有道路修（双层）不支持，设置照存但规划时不生效。 */
+  setCrossing(crossing: CrossingMode): void {
+    if (crossing === this.settings.crossing) return;
+    this.updateSettings({ crossing });
+    if (this.isRamp() || this.parallelOn()) this.editor.notify(`交叉方式「${CROSSING_MODE_NAMES[crossing]}」只对单幅的普通道路生效`, 'info');
   }
 
   setJunctionLanes(junctionLanes: JunctionLanes): void {
@@ -736,6 +749,10 @@ export class RoadTool implements Tool {
         return this.ramp.finish();
       case 'Backspace':
         return this.ramp.back();
+      case 'Digit3':
+      case 'Numpad3':
+        this.setCrossing(this.settings.crossing === 'level' ? 'under' : this.settings.crossing === 'under' ? 'over' : 'level');
+        return true;
       case 'Digit4':
       case 'Numpad4':
         // 出入口车道数只对 2 车道匝道有意义（面板上也只在这时出现开关）
@@ -1155,7 +1172,35 @@ export class RoadTool implements Tool {
   private planSingle(s: PlacedPoint, h: SnapResult): PlanResult {
     if (this.curve && !this.curve.ok) return { ok: false, errors: [this.curve.error], warnings: [] };
     const path = this.alongPath ?? this.curvePieces();
-    if (!path) return planAddRoad(this.editor.network, this.request(s, h));
+    const mode = this.settings.crossing;
+    if (mode !== 'level' && !this.alongPath && !s.align && !h.align && !this.isRamp()) {
+      const crossed = planCrossingRoad(this.editor.network, {
+        start: s.target,
+        end: h.target,
+        path: path ?? [straightBezier(s.position, h.position)],
+        crossSectionId: this.settings.crossSectionId,
+        startElevation: s.elevation,
+        endElevation: h.elevation,
+        ...(this.gradePercent !== null ? { grade: Math.abs(this.gradePercent) / 100 } : {}),
+        kind: mode,
+        ...this.rampSpeedField(),
+      });
+      if (crossed) {
+        this.crossingMarks = crossed.marks;
+        return crossed;
+      }
+      this.crossingNone = true;
+    }
+    const hint = mode === 'level' && !this.alongPath && !this.isRamp();
+    if (!path) {
+      const plain = planAddRoad(this.editor.network, this.request(s, h));
+      return plain.ok || !hint ? plain : { ...plain, errors: withCrossingHint(plain.errors) };
+    }
+    const along = this.planAlong(s, h, path);
+    return along.ok || !hint ? along : { ...along, errors: withCrossingHint(along.errors) };
+  }
+
+  private planAlong(s: PlacedPoint, h: SnapResult, path: readonly CubicBezier[]): PlanResult {
     return planAlongRoad(this.editor.network, {
       start: s.target,
       end: h.target,
@@ -1168,6 +1213,11 @@ export class RoadTool implements Tool {
       ...this.rampSpeedField(),
     });
   }
+
+  /** 最近一次规划里按下穿、上跨处理的交点，预览标签用。 */
+  private crossingMarks: readonly CrossingMark[] = [];
+  /** 最近一次规划按下穿、上跨查过交点，但这一笔没有要处理的。 */
+  private crossingNone = false;
 
   private request(s: PlacedPoint, h: SnapResult): AddRoadRequest {
     return {
@@ -1354,11 +1404,11 @@ export class RoadTool implements Tool {
   }
 
   /** 新路与已有道路的交叉点：标出两条路在该处的高程和高差，高差低于最小净空时用警告色（标签文字里带"不足"）。 */
-  private setCrossingLabels(crossings: readonly RoadCrossing[]): void {
+  private setCrossingLabels(crossings: readonly RoadCrossing[], name = '交叉'): void {
     this.crossingLabels = crossings.map((c) => ({
       position: c.position,
       elevation: Math.max(c.newElevation, c.otherElevation),
-      text: `交叉 本路 ${c.newElevation.toFixed(1)} m · 对方 ${c.otherElevation.toFixed(1)} m · ${clearanceText(c.clearance)}${c.clearance < MIN_CLEARANCE ? '（不足）' : ''}`,
+      text: `${name} 本路 ${c.newElevation.toFixed(1)} m · 对方 ${c.otherElevation.toFixed(1)} m · ${clearanceText(c.clearance)}${c.clearance < MIN_CLEARANCE ? '（不足）' : ''}`,
     }));
     this.flushWorldLabels();
   }
@@ -1409,8 +1459,15 @@ export class RoadTool implements Tool {
     return { group, dash, halo, lines: [haloLine, line], curved: new LineGeometry(), curvedPoints: 0 };
   }
 
+  /** 地下视图自动打开：离地高度为负、这一笔预览有隧道部分，或交叉方式是下穿（只对单幅普通道路生效）。 */
+  xrayDemand(): XrayDemand | null {
+    const underpass = this.settings.crossing === 'under' && !this.isRamp() && !this.parallelOn();
+    return this.settings.height < 0 || this.previewUnderground || underpass ? { circle: true, segments: [] } : null;
+  }
+
   /** underground：预览里有隧道。隧道在草地下面，虚影不做深度测试，否则被草地挡住看不见。 */
   private setPreview(geoms: readonly BufferGeometry[], underground = false): void {
+    this.previewUnderground = underground;
     this.previewMaterial.depthTest = !underground;
     this.preview.set(this.ctx?.overlay ?? null, geoms);
   }
@@ -1501,6 +1558,8 @@ export class RoadTool implements Tool {
   }
 
   private runPlan(): void {
+    this.crossingMarks = [];
+    this.crossingNone = false;
     const h = this.hover;
     const s = this.actualStart;
     if (!s || !h || this.role() !== 'end' || distance(s.position, h.position) < MIN_PICK_DISTANCE) {
@@ -1741,7 +1800,18 @@ export class RoadTool implements Tool {
         lines.push({ text: w, tone: 'warn' });
       }
     }
-    this.setCrossingLabels(crossings);
+    const marks = this.crossingMarks;
+    if (marks.length > 0) {
+      const name = CROSSING_MODE_NAMES[marks[0]!.kind];
+      lines.push({ text: `${name} ${marks.length} 处（3 切换交叉方式）`, tone: 'info' });
+      this.setCrossingLabels(
+        marks.map((m) => ({ position: m.position, newElevation: m.newElevation, otherElevation: m.otherElevation, clearance: Math.abs(m.newElevation - m.otherElevation) })),
+        name,
+      );
+    } else {
+      if (this.crossingNone && this.plan) lines.push({ text: `交叉方式 ${CROSSING_MODE_NAMES[this.settings.crossing]}：这一笔没有要立体交叉的交点`, tone: 'info' });
+      this.setCrossingLabels(crossings);
+    }
     this.editor.showLabel(p.x, p.y, lines);
   }
 }

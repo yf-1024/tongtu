@@ -420,6 +420,19 @@ describe('修路工具：按离地高度放点', () => {
     t.tool.adjustHeight(-30);
     expect(t.tool.getSettings().height).toBe(-20);
   });
+
+  it('地下视图需求：离地高度为负时要光标圆，回到地面就不要', () => {
+    const t = setup(new RoadNetwork(g));
+    expect(t.tool.xrayDemand()).toBeNull();
+    t.tool.adjustHeight(-5);
+    expect(t.tool.xrayDemand()).toEqual({ circle: true, segments: [] });
+    t.tool.adjustHeight(5);
+    expect(t.tool.xrayDemand()).toBeNull();
+    t.tool.setCrossing('under');
+    expect(t.tool.xrayDemand()).toEqual({ circle: true, segments: [] });
+    t.tool.setCrossing('over');
+    expect(t.tool.xrayDemand()).toBeNull();
+  });
 });
 
 describe('修路工具：按坡度建造与交叉点标注（M5-P142）', () => {
@@ -1383,4 +1396,43 @@ describe('修路工具：沿弯道的偏移线修平行路', () => {
       expect(Math.max(...ds) - Math.min(...ds)).toBeLessThan(0.3);
     });
   }
+});
+
+describe('修路工具：交叉方式', () => {
+  function crossNet(): RoadNetwork {
+    const net = new RoadNetwork();
+    addRoad(net, v(-300, 0), v(300, 0), { cs: 'arterial-3board-6' });
+    return net;
+  }
+
+  it('按 3 在平交、下穿、上跨间切换，设置保留到下一笔', () => {
+    const t = setup(crossNet());
+    expect(t.tool.getSettings().crossing).toBe('level');
+    t.key('Digit3');
+    expect(t.tool.getSettings().crossing).toBe('under');
+    t.key('Digit3');
+    expect(t.tool.getSettings().crossing).toBe('over');
+    t.key('Digit3');
+    expect(t.tool.getSettings().crossing).toBe('level');
+  });
+
+  it('平交：穿过地面主干路高差够净空时被拒，提示后面加"可改用下穿或上跨"', () => {
+    const t = setup(crossNet());
+    t.tool.adjustHeight(-3);
+    t.click(0, -300, true);
+    t.move(0, 300, true);
+    expect(t.label().some((l) => l.includes('净空不足') && l.includes('可改用下穿或上跨'))).toBe(true);
+  });
+
+  it('下穿：一笔修成，交点标签写"下穿"，修好后路网里没有平面路口', () => {
+    const t = setup(crossNet());
+    t.key('Digit3');
+    t.click(0, -300, true);
+    t.move(0, 300, true);
+    expect(t.label().some((l) => l.startsWith('下穿 1 处'))).toBe(true);
+    expect(t.worldLabels().some((l) => l.text.startsWith('下穿 本路'))).toBe(true);
+    t.click(0, 300, true);
+    expect(t.executed).toHaveLength(1);
+    expect(t.net.nodeIds().filter((id) => t.net.getNode(id)!.segments.length >= 3)).toEqual([]);
+  });
 });

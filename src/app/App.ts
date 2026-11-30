@@ -35,6 +35,8 @@ import { ViewReveal } from './ViewReveal';
 import { RoadAnalysis } from './RoadAnalysis';
 import { VehicleSelection } from './VehicleSelection';
 import { CrosswalkWatch } from './CrosswalkWatch';
+import { type Corridor, corridorOf } from '../render/xray';
+import { xrayDemandOf } from '../tools/xrayDemand';
 import { World } from './World';
 import { WorldLabels } from './WorldLabels';
 import { type WorldSource, frameCamera, frameWholeNetwork, parseCamera, parseSource, startWorld } from './worldSource';
@@ -46,6 +48,10 @@ const PEOPLE_VIEW_REACH = 1500;
 
 export type { HistoryHandlers, ToolMeta } from './AppActions';
 export type { StressStats } from './stress';
+
+/** 光标圆的半径：镜头距离的这个倍数约为屏幕高度的五分之一（竖直视角 45°，tan(22.5°) × 2 / 5）；近处不小于最小值。 */
+const XRAY_RADIUS_PER_DISTANCE = 0.166;
+const XRAY_MIN_RADIUS = 20;
 
 /** 组装根：创建路网、几何缓存、撤销栈、渲染器、工具和 UI，驱动游戏循环。给界面的操作在父类 AppActions。 */
 export class App extends AppActions {
@@ -79,11 +85,13 @@ export class App extends AppActions {
   private readonly loop = new FrameLoop((dt, rawDt) => this.frame(dt, rawDt));
   private readonly uiPush = new UiPushTimer();
   private readonly northAnglePush = new NorthAnglePush();
+  private xrayCorridorKey = '';
+  private xrayCorridor: Corridor | null = null;
 
   constructor(viewport: HTMLElement, uiContainer: HTMLElement) {
     super();
     this.renderer = new SceneRenderer(viewport);
-    this.roads = new RoadRenderer(this.renderer.layers);
+    this.roads = new RoadRenderer(this.renderer.layers, this.renderer.xray);
     this.signs = new ApproachSigns(this.renderer.layers.markings);
     this.tools = new ToolManager({
       surface: this.renderer.renderer.domElement,
@@ -257,6 +265,25 @@ export class App extends AppActions {
     this.renderer.dispose();
   }
 
+  /** 地下视图：手动打开时整片透视；否则按当前工具的需求自动打开光标圆或选中路链的隧道沿线。 */
+  private updateXray(): void {
+    const demand = xrayDemandOf(this.tools.activeTool);
+    const cursor = this.tools.cursorGround;
+    const circle = !!demand?.circle && cursor !== null;
+    const key = demand && demand.segments.length > 0 ? `${this.world.revision}:${demand.segments.join(',')}` : '';
+    if (key !== this.xrayCorridorKey) {
+      this.xrayCorridorKey = key;
+      const tunnels = (demand?.segments ?? []).flatMap((id) => {
+        const t = this.geometry.getSegment(id)?.tunnel;
+        return t && t.pieces.length > 0 ? [t] : [];
+      });
+      this.xrayCorridor = corridorOf(tunnels);
+    }
+    const xray = this.renderer.xray;
+    xray.configure(useUiStore.getState().xrayManual, circle, this.xrayCorridor);
+    if (circle) xray.setCircle(cursor.x, cursor.y, Math.max(XRAY_MIN_RADIUS, this.renderer.cameraController.distance * XRAY_RADIUS_PER_DISTANCE));
+  }
+
   private frame(dt: number, rawDt: number): void {
     // 编辑发生在两帧之间的指针事件里；先把网格更新好，工具这一帧的拾取才不会读到旧网格
     markLoad('首帧开始');
@@ -280,6 +307,7 @@ export class App extends AppActions {
     this.signs.setCameraDistance(this.renderer.cameraController.distance);
     this.signalDisplay.frame(this.renderer.cameraController.distance);
     this.tools.syncPointerToCamera();
+    this.updateXray();
     this.renderer.syncToCamera();
     this.renderer.render();
     markLoad('首帧');

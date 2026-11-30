@@ -1,3 +1,4 @@
+import type { CrossingMode } from '../core/network/crossingRoad';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
 import type { ApproachWidening, MidCrossingControl, SegmentId } from '../core/network/types';
 import type { SegmentEnd } from '../core/geometry/types';
@@ -54,6 +55,8 @@ export interface AppApi {
   setInterchangeTier(tier: InterchangeTier): void;
   /** 修路工具的绘制离地高度 ± delta 米。 */
   adjustRoadHeight(delta: number): void;
+  /** 修路的交叉方式：平交、下穿、上跨。 */
+  setRoadCrossing(mode: CrossingMode): void;
   /** 吸附开关（格点 / 对齐 / 角度）；会记在本地存储里。 */
   setSnapSetting(key: keyof SnapSettings, value: boolean): void;
   /** 菜单里的“滚动操作”（自动 / 鼠标 / 触控板）；会记在本地存储里。 */
@@ -76,6 +79,8 @@ export interface AppApi {
   setWalkLevelOverlay(on: boolean): void;
   /** 操作栏"图层"：打开拥堵或流量图层（同时只开一个），null 关掉。 */
   setTrafficLayer(kind: TrafficLayerKind | null): void;
+  /** 操作栏“地下视图”和快捷键 U：手动打开 / 关闭整个画面的透视。 */
+  setXrayManual(on: boolean): void;
   /** 关闭车辆信息面板（取消选中车辆）。 */
   closeVehiclePanel(): void;
   /** 关闭路段用车、路口统计面板（取消选中的路段或路口）。 */

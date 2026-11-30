@@ -1,3 +1,4 @@
+import type { CrossingMode } from '../core/network/crossingRoad';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
 import type { ApproachWidening, MidCrossingControl, SegmentId } from '../core/network/types';
@@ -283,6 +284,10 @@ export abstract class AppActions implements AppApi {
     this.roadTool.adjustHeight(delta);
   }
 
+  setRoadCrossing(mode: CrossingMode): void {
+    this.roadTool.setCrossing(mode);
+  }
+
   setSnapSetting(key: keyof SnapSettings, value: boolean): void {
     const snap = { ...useUiStore.getState().snap, [key]: value };
     useUiStore.setState({ snap });
@@ -311,6 +316,10 @@ export abstract class AppActions implements AppApi {
     this.traffic.setVehicleMix(mixFromPercents(percents));
     useUiStore.setState({ vehicleMixPercent: percents });
     saveVehicleMix(percents);
+  }
+
+  setXrayManual(on: boolean): void {
+    useUiStore.setState({ xrayManual: on });
   }
 
   setWalkMultiplier(multiplier: number): void {
@@ -417,10 +426,14 @@ export abstract class AppActions implements AppApi {
     this.status.notify(text, tone);
   }
 
-  /** 全局快捷键：B 切到拆除工具，空格暂停 / 继续。 */
+  /** 全局快捷键：B 切到拆除工具，U 地下视图，空格暂停 / 继续。 */
   protected onShortcut(e: KeyboardEvent): boolean {
     if (e.code === 'Space') {
       if (!e.repeat) this.togglePause();
+      return true;
+    }
+    if (e.code === 'KeyU') {
+      if (!e.repeat) this.setXrayManual(!useUiStore.getState().xrayManual);
       return true;
     }
     if (e.code === 'KeyB') {

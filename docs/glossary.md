@@ -47,7 +47,7 @@
 - **暗埋段**：隧道里离地 −4.7 m 以下的部分：上面有顶板，地面照常，地面道路可以从上面跨过。见 [geometry](modules/geometry.md)。
 - **洞口**：敞开段与暗埋段的分界（离地 −4.7 m 处），画洞门。见 [geometry](modules/geometry.md)。
 - **接地点**：隧道与地面道路的分界（离地 −0.5 m 处），敞开段从这里开始挖开。见 [geometry](modules/geometry.md)。
-- **交叉方式**：修路时一笔与已有道路交点的处理方式：平交、下穿、上跨；下穿、上跨时自动改这一笔的纵断面。见 [roads](design/roads.md)。
+- **交叉方式**：修路时一笔与已有道路交点的处理方式：平交、下穿、上跨；下穿、上跨时自动改这一笔的纵断面。见 [crossing-road](modules/crossing-road.md)、[roads](design/roads.md)。
 - **纵断面图**：沿一条路画地面线、路面高程、坡度和交点净空的图，修路和调整时显示。见 [roads](design/roads.md)。
 - **地下视图**：把透视范围里地面以上的东西改成网点、露出隧道的显示方式。别名：地下模式。见 [roads](design/roads.md)。
 
@@ -151,6 +151,7 @@
 - **覆盖层**：工具放预览对象的场景组（`ToolContext.overlay`），工具停用时必须清空。别名：overlay。见 [tools](modules/tools.md)、[render](modules/render.md)。
 
 - **时距图**：绿波面板里的图，横轴是时间、纵轴是沿线距离，画出各路口的绿灯时段和按设定车速行驶的线。见 [green-wave](modules/green-wave.md)。
+- **地下视图**：把透视范围里离地 −0.5 m 以上的草地、路面、标线、桥体改成稀疏网点、露出隧道的显示方式。范围是光标圆、选中隧道路链的沿线，或手动打开时整个画面；快捷键 U。见 [render](modules/render.md)。
 
 ## 地块
 

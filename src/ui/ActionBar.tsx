@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { AppApi, NewMapKind } from '../app/AppApi';
-import { BulldozeIcon, CarIcon, LayersIcon, MenuIcon, RedoIcon, RoadIcon, UndoIcon } from './icons';
+import { BulldozeIcon, CarIcon, LayersIcon, MenuIcon, RedoIcon, RoadIcon, UndoIcon, XrayIcon } from './icons';
 import { TRAFFIC_LAYER_LEGENDS, type TrafficLayerKind } from '../app/trafficLayer';
 import type { ScrollMode } from '../tools/wheelInput';
 import { shortcutRows } from './controlsHelp';
@@ -40,6 +40,7 @@ export function ActionBar({ app }: { app: AppApi }) {
   const scrollMode = useUiStore((s) => s.scrollMode);
   const hintDevice = useUiStore(wheelDeviceForHints);
   const trafficLayer = useUiStore((s) => s.trafficLayer);
+  const xrayManual = useUiStore((s) => s.xrayManual);
   const [menu, setMenu] = useState<MenuView>('closed');
   const root = useRef<HTMLDivElement>(null);
 
@@ -196,6 +197,13 @@ export function ActionBar({ app }: { app: AppApi }) {
           icon={<LayersIcon />}
           active={menu === 'layers' || trafficLayer !== null}
           onClick={() => setMenu(menu === 'layers' ? 'closed' : 'layers')}
+        />
+        <BarButton
+          label="地下"
+          icon={<XrayIcon />}
+          active={xrayManual}
+          title="地下视图：整个画面透视，看隧道（U）"
+          onClick={() => app.setXrayManual(!xrayManual)}
         />
         <div className="tongtu-bar-sep" />
         <BarButton
