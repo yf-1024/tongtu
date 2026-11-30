@@ -1,4 +1,8 @@
+import type { DataTexture } from 'three';
 import { describe, expect, it } from 'vitest';
+import { FLAT_GROUND } from '../core/ground';
+import { TERRAIN_CELL, TERRAIN_CELLS, TERRAIN_ORIGIN, TERRAIN_SIZE } from '../core/terrain/heightmap';
+import { hillyGround } from '../core/testing/grounds';
 import type { SegmentTunnel } from '../core/geometry/tunnel';
 import { MAX_CAPSULES, XrayView, corridorOf } from './xray';
 
@@ -85,5 +89,22 @@ describe('corridorOf', () => {
     const c = corridorOf(many)!;
     expect(c.capsules.length / 4).toBeLessThanOrEqual(MAX_CAPSULES);
     expect(c.capsules[c.capsules.length - 2]).toBe(29 * 100 + 40);
+  });
+});
+
+describe('XrayView.setGround', () => {
+  it('起伏地面：高度图作为纹理，信息里带原点、格距和格数；平地时关闭', () => {
+    const v = new XrayView();
+    expect(v.uniforms.groundInfo.value.x).toBe(0);
+    const ground = hillyGround(10, 500);
+    v.setGround(ground);
+    const info = v.uniforms.groundInfo.value;
+    expect([info.x, info.y, info.z, info.w]).toEqual([1, TERRAIN_ORIGIN, TERRAIN_CELL, TERRAIN_CELLS]);
+    const data = (v.uniforms.heights.value as DataTexture).image.data as Float32Array;
+    const k = 300 * TERRAIN_SIZE + 200;
+    expect(data[k]).toBeCloseTo(ground.heightAt(TERRAIN_ORIGIN + 200 * TERRAIN_CELL, TERRAIN_ORIGIN + 300 * TERRAIN_CELL), 4);
+    v.setGround(FLAT_GROUND);
+    expect(v.uniforms.groundInfo.value.x).toBe(0);
+    v.dispose();
   });
 });

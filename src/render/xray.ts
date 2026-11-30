@@ -1,6 +1,9 @@
-import { type Material, type WebGLProgramParametersWithUniforms, Vector4 } from 'three';
+import { DataTexture, FloatType, type Material, NearestFilter, RedFormat, type Texture, type WebGLProgramParametersWithUniforms, Vector4 } from 'three';
+import type { Ground } from '../core/ground';
 import type { SegmentTunnel } from '../core/geometry/tunnel';
 import type { Vec3 } from '../core/math/types';
+import { TERRAIN_CELL, TERRAIN_CELLS, TERRAIN_ORIGIN, TERRAIN_SIZE } from '../core/terrain/heightmap';
+import { terrainHeights } from './terrainMesh';
 
 // 地下视图（决策记录"隧道建造与地下视图"）：透视范围里离地 XRAY_ABOVE 以上的东西改成稀疏网点，露出下面的隧道。
 // 着色器按片元的世界坐标判断，各材质共用 patchXray 这一段补丁；绘制仍是不透明的，深度正确，块之间不用排序。
@@ -31,6 +34,16 @@ export interface XrayUniforms {
   /** x = 线段数，y = 范围半宽。 */
   readonly corridorInfo: { value: Vector4 };
   readonly corridor: { value: Vector4[] };
+  /** 高度图纹理（R32F，每个高度值一个像素）；平地时是 1 × 1 的占位。 */
+  readonly heights: { value: Texture };
+  /** x = 地面是否起伏（0 / 1），y = 高度图西南角坐标，z = 格距，w = 每边格数；平地时全 0，地面高度取 0。 */
+  readonly groundInfo: { value: Vector4 };
+}
+
+function placeholderTexture(): DataTexture {
+  const texture = new DataTexture(new Float32Array(1), 1, 1, RedFormat, FloatType);
+  texture.needsUpdate = true;
+  return texture;
 }
 
 const smoothstep = (a: number, b: number, x: number): number => {
@@ -45,8 +58,31 @@ export class XrayView {
     flags: { value: new Vector4(0, 0, 0, 0) },
     corridorInfo: { value: new Vector4(0, 0, 0, 0) },
     corridor: { value: Array.from({ length: MAX_CAPSULES }, () => new Vector4()) },
+    heights: { value: placeholderTexture() },
+    groundInfo: { value: new Vector4(0, 0, 0, 0) },
   };
   private corridorCapsules: readonly number[] = [];
+
+  /** 换路网时调用：着色器按新地面取离地高度。 */
+  setGround(ground: Ground): void {
+    const old = this.uniforms.heights.value;
+    if (ground.flat) {
+      this.uniforms.groundInfo.value.set(0, 0, 0, 0);
+      this.uniforms.heights.value = placeholderTexture();
+    } else {
+      const texture = new DataTexture(terrainHeights(ground), TERRAIN_SIZE, TERRAIN_SIZE, RedFormat, FloatType);
+      texture.minFilter = NearestFilter;
+      texture.magFilter = NearestFilter;
+      texture.needsUpdate = true;
+      this.uniforms.heights.value = texture;
+      this.uniforms.groundInfo.value.set(1, TERRAIN_ORIGIN, TERRAIN_CELL, TERRAIN_CELLS);
+    }
+    old.dispose();
+  }
+
+  dispose(): void {
+    this.uniforms.heights.value.dispose();
+  }
 
   get active(): boolean {
     return this.uniforms.flags.value.x > 0.5;
@@ -147,11 +183,29 @@ function mid(a: Vec3, b: Vec3): { x: number; z: number } {
   return { x: (a.x + b.x) / 2, z: -(a.y + b.y) / 2 };
 }
 
-const VERTEX_DECL = 'varying vec3 vXrayPos;';
-const VERTEX_APPLY = 'vXrayPos = (modelMatrix * vec4(transformed, 1.0)).xyz;';
+const vertexDecl = (allHeights: boolean): string => `varying vec3 vXrayPos;${allHeights ? '\nattribute float aSkirt;\nvarying float vSkirt;' : ''}`;
+const vertexApply = (allHeights: boolean): string => `vXrayPos = (modelMatrix * vec4(transformed, 1.0)).xyz;${allHeights ? '\nvSkirt = aSkirt;' : ''}`;
 
-const FRAGMENT_DECL = /* glsl */ `
+const fragmentDecl = (allHeights: boolean): string => /* glsl */ `
 varying vec3 vXrayPos;
+${allHeights ? 'varying float vSkirt;' : ''}
+uniform sampler2D uXrayHeights;
+uniform vec4 uXrayGround;
+
+// 与 HeightmapGround.heightAt 同一套三角形插值：格子沿左下—右上对角线分成两个三角形
+float xrayGroundHeight(vec2 p) {
+  if (uXrayGround.x < 0.5) return 0.0;
+  // Three.js 的 z 是 core 的 −y
+  vec2 g = clamp((vec2(p.x, -p.y) - uXrayGround.y) / uXrayGround.z, vec2(0.0), vec2(uXrayGround.w));
+  ivec2 ij = ivec2(min(floor(g), vec2(uXrayGround.w - 1.0)));
+  vec2 f = g - vec2(ij);
+  float h00 = texelFetch(uXrayHeights, ij, 0).r;
+  float h10 = texelFetch(uXrayHeights, ij + ivec2(1, 0), 0).r;
+  float h01 = texelFetch(uXrayHeights, ij + ivec2(0, 1), 0).r;
+  float h11 = texelFetch(uXrayHeights, ij + ivec2(1, 1), 0).r;
+  return f.x >= f.y ? h00 + f.x * (h10 - h00) + f.y * (h11 - h10) : h00 + f.x * (h11 - h01) + f.y * (h01 - h00);
+}
+
 uniform vec4 uXrayCircle;
 uniform vec4 uXrayFlags;
 uniform vec4 uXrayCorridorInfo;
@@ -184,20 +238,23 @@ float xrayMask(vec2 p) {
 const float xrayBayer[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
 
 void xrayDiscard() {
-  if (uXrayFlags.x < 0.5 || vXrayPos.y < ${XRAY_ABOVE.toFixed(2)}) return;
+  if (uXrayFlags.x < 0.5) return;
+  ${allHeights ? '' : `if (vXrayPos.y - xrayGroundHeight(vXrayPos.xz) < ${XRAY_ABOVE.toFixed(2)}) return;`}
   float m = xrayMask(vXrayPos.xz);
   if (m <= 0.0) return;
   ivec2 q = ivec2(mod(gl_FragCoord.xy, 4.0));
   float threshold = (xrayBayer[q.x + q.y * 4] + 0.5) / 16.0;
+  ${allHeights ? 'if (vSkirt > 0.5) discard;' : ''}
   if (threshold >= 1.0 - (1.0 - ${XRAY_KEEP.toFixed(2)}) * m) discard;
 }
 `;
 
 /**
  * 给材质接上网点透视：片元离地高于 XRAY_ABOVE 且在透视范围里时按网点丢掉。
- * 材质原有的 onBeforeCompile、customProgramCacheKey 保留。离地高度按世界高程（平地的地面高度为 0）算。
+ * 材质原有的 onBeforeCompile、customProgramCacheKey 保留。离地高度 = 片元世界高程 − 该处地面高度（取自高度图纹理）。
+ * allHeights 为真时不比较高度，范围内的片元一律丢掉：草地本身用它（裙边在地面以下，也要丢）。
  */
-export function patchXray(material: Material, view: XrayView): void {
+export function patchXray(material: Material, view: XrayView, allHeights = false): void {
   const previous = material.onBeforeCompile;
   const previousKey = material.customProgramCacheKey.bind(material);
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms, renderer) => {
@@ -206,12 +263,14 @@ export function patchXray(material: Material, view: XrayView): void {
     shader.uniforms.uXrayFlags = view.uniforms.flags;
     shader.uniforms.uXrayCorridorInfo = view.uniforms.corridorInfo;
     shader.uniforms.uXrayCorridor = view.uniforms.corridor;
+    shader.uniforms.uXrayHeights = view.uniforms.heights;
+    shader.uniforms.uXrayGround = view.uniforms.groundInfo;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${VERTEX_DECL}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_APPLY}`);
+      .replace('#include <common>', `#include <common>\n${vertexDecl(allHeights)}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertexApply(allHeights)}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${FRAGMENT_DECL}`)
+      .replace('#include <common>', `#include <common>\n${fragmentDecl(allHeights)}`)
       .replace('void main() {', 'void main() {\n  xrayDiscard();');
   };
-  material.customProgramCacheKey = () => `${previousKey()}+tongtu-xray`;
+  material.customProgramCacheKey = () => `${previousKey()}+tongtu-xray${allHeights ? '-all' : ''}`;
 }
