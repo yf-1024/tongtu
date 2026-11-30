@@ -6,6 +6,7 @@ import { PANEL_CROSS_SECTIONS } from '../core/network/crossSections';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
 import { RoadRenderer } from '../render/roads/RoadRenderer';
 import { SceneRenderer } from '../render/SceneRenderer';
+import { TreeLayer, parseTreesOn } from '../render/trees/TreeLayer';
 import { ApproachSigns } from '../render/signs/ApproachSigns';
 import { BrowseTool } from '../tools/BrowseTool';
 import { AdjustTool } from '../tools/AdjustTool';
@@ -57,6 +58,7 @@ const XRAY_MIN_RADIUS = 20;
 export class App extends AppActions {
   readonly renderer: SceneRenderer;
   readonly roads: RoadRenderer;
+  readonly trees: TreeLayer;
   readonly tools: ToolManager;
   readonly roadTool: RoadTool;
   adjustTool!: AdjustTool;
@@ -92,6 +94,7 @@ export class App extends AppActions {
     super();
     this.renderer = new SceneRenderer(viewport);
     this.roads = new RoadRenderer(this.renderer.layers, this.renderer.xray);
+    this.trees = new TreeLayer(this.renderer.layers.ground, this.renderer.xray, parseTreesOn(location.search));
     this.signs = new ApproachSigns(this.renderer.layers.markings);
     this.tools = new ToolManager({
       surface: this.renderer.renderer.domElement,
@@ -256,6 +259,7 @@ export class App extends AppActions {
     this.analysis.dispose();
     this.traffic.dispose();
     this.roads.dispose();
+    this.trees.dispose();
     this.signs.dispose();
     this.signalDisplay.dispose();
     this.label.dispose();
@@ -309,6 +313,7 @@ export class App extends AppActions {
     this.tools.syncPointerToCamera();
     this.updateXray();
     this.renderer.syncToCamera();
+    this.trees.update(this.renderer.camera.position);
     this.renderer.render();
     markLoad('首帧');
     this.worldLabels.update(this.renderer.camera, this.renderer.renderer.domElement, this.label.area);
@@ -333,6 +338,7 @@ export class App extends AppActions {
   protected setWorld(network: RoadNetwork): void {
     this.world.replace(network);
     this.roads.attach(this.geometry, network.ground);
+    this.trees.attach(this.geometry, network.ground);
     this.renderer.setGround(network.ground);
     this.world.warnDegraded();
   }
