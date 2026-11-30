@@ -24,7 +24,7 @@
 router、worker 两个名称沿用 deepseek-harness 的 dsh-superagent，概念和它对齐（见"曾考虑的替代方案"）。
 
 - **router**：一个长期使用的会话，新会话里输入 `/router`（[.agents/skills/router/SKILL.md](../../../../.agents/skills/router/SKILL.md)）就成为 router。它接项目负责人的任务，开 issue，开 worker，转达需要项目负责人决定的问题，CI 通过后合并 PR，看每晚 `check:full` 的结果；不查分支冲突，回归试玩只在项目负责人要求时派。合并方式见[GitHub 上的 PR 开发流程](2026-11-26-GitHub上的PR开发流程.md)。它不写任务说明、不修冲突、不审查代码，只为判断档位、拆分、冲突和模型看源码，见[router 按任务选模型并可看源码判断](2026-11-09-router按任务选模型并可看源码判断.md)；简报的内容不再限于路由事实，见[删除导致低效的 worker 规则](2026-11-05-删除导致低效的worker规则.md)。同一时间只有一个 router。
-- **worker**：一个任务一个 Claude Code 会话（`start_session`，自带 worktree，挂在 router 下面）。规则在 [worker 技能](../../../skills/worker/SKILL.md)（根 `AGENTS.md` 只放链接，不写摘要，免得两处同步修改）：自己调研、写任务说明 `docs/tasks/<编号>-<短标题>.md`（只在任务分支里，交付时删除）、遇到设计取舍才问项目负责人、实现和测试、交付前派审查子代理、合入最新 `main` 并自己解决冲突。合并后归档，之后发现的问题开新任务；项目负责人可以直接点开它说话。
+- **worker**：一个任务一个 Claude Code 会话（`start_session`，自带 worktree，挂在 router 下面）。规则在 [worker 技能](../../../skills/worker/SKILL.md)（根 `AGENTS.md` 只放链接，不写摘要，免得两处同步修改）：自己调研、写任务说明 `docs/tasks/<issue 号>-<短标题>.md`（只在任务分支里，交付时删除）、遇到设计取舍才问项目负责人、实现和测试、交付前派审查子代理、合入最新 `main` 并自己解决冲突。合并后归档，之后发现的问题开新任务；项目负责人可以直接点开它说话。
 - **设计会话**：跨模块的设计、新阶段计划、契约变更，开一个会话产出阶段计划或决策记录，用完就结束，不常驻。
 - **试玩 agent**：按 [试玩清单](../../../../docs/process/playtest.md) 像玩家一样操作、只报告不修改的子代理；worker 交付前派一次只试本任务，router 在一波有两个以上画面任务时合并后派一次回归，分工见[试玩分任务和波次两级](2026-10-31-试玩分任务和波次两级.md)。
 
@@ -34,7 +34,7 @@ router、worker 两个名称沿用 deepseek-harness 的 dsh-superagent，概念�
 
 - 任务记在 GitHub Issue：一个任务一个 issue（编号、状态、依赖，会话和分支写在评论里），置顶 issue 写当前 router 在哪台机器。**只由 router 写**，见[任务用 Issue 跟踪](2026-11-30-任务用Issue跟踪.md)。
 - 任务的说明由 worker 写，跟代码一起提交在任务分支上，进展写在提交说明里。换机器后新的 worker 读分支的提交和任务说明就能接着做。
-- 当前阶段写在置顶 issue #54 里，各阶段状态在 `docs/design/README.md` 路线图的"状态"列，阶段验收通过时由 router 更新。
+- 当前阶段写在置顶 issue #54 里，各阶段进度是 GitHub 里程碑，阶段验收通过时由 router 关闭。
 
 router 每轮结束都以 issue 为准，不依赖自己的对话记忆，所以 router 的上下文可以压缩（`/compact`，约 15 万时压一次），也可以换一个新会话接手。压缩保留了与 worker 的关联，换会话不保留，因此平时只压缩；换会话放在两波之间、没有任务在跑的时候。一波中途要换机器时，router 让每个进行中的 worker 提交、push 分支，在它的 issue 下评论"中途交接"，新机器上的 router 为它们重开 worker。
 

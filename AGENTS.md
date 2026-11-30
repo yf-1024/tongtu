@@ -5,7 +5,7 @@
 - 玩法设计：[docs/design/](docs/design/README.md)
 - 架构与硬性规则：[docs/architecture.md](docs/architecture.md)
 - 文档标准（文档放哪、怎么写）：[docs/AGENTS.md](docs/AGENTS.md)；术语表：[docs/glossary.md](docs/glossary.md)
-- 各阶段状态：[docs/design/](docs/design/README.md) 的"路线图"；当前阶段和未结束的任务记在 router 维护的 GitHub Issue（`gh issue list`；置顶的 #54 写当前 router 和当前阶段）
+- 各阶段：[docs/design/](docs/design/README.md) 的"路线图"，进度看 GitHub 里程碑；任务记在 router 维护的 GitHub Issue，issue 号就是任务编号（`gh issue list`；置顶的 #54 写当前 router 和当前阶段）
 - 国内规范原文（设计依据，以最新现行版为准）：[docs/standards/](docs/standards/README.md)。涉及道路、标线、信号、立交、用地的规格和设计，先查对应条文
 
 ## 命令

@@ -22,18 +22,19 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 任务记在 yf-1024/tongtu 的 GitHub Issue，只有你写；worker 只在 PR 正文写 `Closes #<issue>`。理由见[任务用 Issue 跟踪](../../notes/implemented/process/2026-11-30-任务用Issue跟踪.md)。
 
-- **一个任务一个 issue**：标题 `<编号> <短标题>`，正文一两句要做什么，末行 `依赖：<编号 #issue | 无>`。
+- **一个任务一个 issue，issue 号就是任务编号**，不另编系列号（`M5.7-P35` 这类旧编号只留在历史里）。标题 `<阶段> <短标题>`（如 `M5.7 下穿式立交补部分苜蓿叶`），正文一两句要做什么，末行 `依赖：<#号 | 无>`。
+- **某任务的遗留**另开新 issue，正文写明来源（如"#51 的遗留"），可以挂成子 issue：`gh api repos/yf-1024/tongtu/issues/<原号>/sub_issues -F sub_issue_id=$(gh api repos/yf-1024/tongtu/issues/<新号> --jq .id)`。
 - **标签**：状态 `排队` / `进行中` / `等负责人` 三选一（等 CI、待合并都算 `进行中`），档位 `小任务` / `大任务`。
-- **阶段用里程碑**（`-m M5.7`）。新阶段先建：`gh api repos/yf-1024/tongtu/milestones -f title=<阶段> -f description="<一句话>"`；阶段验收通过后关：`gh api -X PATCH repos/yf-1024/tongtu/milestones/<号> -f state=closed`（号从 `gh api repos/yf-1024/tongtu/milestones` 查）。
+- **阶段用里程碑**（`-m M5.7`），里程碑兼作路线图的进度：每个阶段一个，描述写阶段目标并链接设计页或提案，不填截止日期。新阶段：`gh api repos/yf-1024/tongtu/milestones -f title=<阶段> -f description="<目标>。设计：<链接>"`；阶段验收通过后关：`gh api -X PATCH repos/yf-1024/tongtu/milestones/<里程碑号> -f state=closed`（号从 `gh api repos/yf-1024/tongtu/milestones?state=all` 查）。
 - **会话名、分支、模型、中途交接、验收失败**写成评论：`gh issue comment <n> -b "<一句话>"`。
 - **等项目负责人决定、不属于某个任务的事项**：标题 `待定：<一句话>`，只加 `等负责人`。
 - **全局信息**在置顶的 #54：当前 router 和当前阶段，`gh issue edit 54 -b "<全文>"` 改正文，不关闭。
 - 不写个人信息（邮箱、本机绝对路径）、会话 id 和密钥；项目负责人原话只留与任务有关的。
-- 开：`gh issue create -t "<编号> <短标题>" -b "<正文>" -l 排队 -l <档位> -m <阶段>`；改状态：`gh issue edit <n> --remove-label 排队 --add-label 进行中`。
+- 开：`gh issue create -t "<阶段> <短标题>" -b "<正文>" -l 排队 -l <档位> -m <阶段>`；改状态：`gh issue edit <n> --remove-label 排队 --add-label 进行中`。
 
 ## 只做这些
 
-- 接任务：编号、定档位（小/大）、开 issue、判断并行和先后、开 worker。
+- 接任务：定档位（小/大）、开 issue、判断并行和先后、开 worker。
 - 收汇报：更新 issue；把 worker 需要项目负责人决定的问题原样转达。
 - 合并由 router 用 `gh pr merge` 做（见"合并"），不跑测试；合并后核对 issue 已关闭。和别的分支的冲突由 worker 交付前合入最新 `main` 时解决，GitHub 的 PR 页面也会标出。
 - 够量时（见"验收"）：跑验收档、筛结果；回归试玩只在项目负责人要求时派。
@@ -49,20 +50,20 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 ## 接任务
 
-1. **编号**：`<阶段>-P<n>`，n 接着已用过的最大编号往下数（`{ gh issue list --state all --limit 500 --json title -q '.[].title'; git log --oneline; } | grep -o '<阶段>-P[0-9]*' | sort -t P -k2 -n | tail -1`）。跨模块的设计、新阶段计划、契约变更不当普通任务派，开一个设计会话（同样用下面的方式开，简报写明"这是设计会话：产出决策记录（提案）、`docs/design/` 的修改和任务拆分，不写功能代码，不建阶段计划文件"）；它给出的任务拆分由你开成 issue。
+1. **设计会话**：跨模块的设计、新阶段计划、契约变更不当普通任务派，开一个设计会话（同样用下面的方式开，简报写明"这是设计会话：产出决策记录（提案）、`docs/design/` 的修改和任务拆分，不写功能代码，不建阶段计划文件"）；它给出的任务拆分由你开成 issue。
 2. **档位**：按项目负责人的话判断，标准见 worker 技能（`.agents/skills/worker/SKILL.md`）的"任务分两档"。只涉及界面微调、文案、局部修缺陷、补测试，不碰 `src/core/`、`src/sim/`、契约文件，就是小任务；拿不准按大任务。只看描述判断不了要改哪些目录时，按"不做这些"第一条看源码。小任务如果当前没有别的 worker 在跑，可以建议项目负责人直接在普通会话里做，不开 worker。
 3. **开 issue**：标签 `排队` 加档位，里程碑是任务的阶段。
 4. **并行还是先后**：按任务描述、`docs/architecture.md` 的模块划分和要改的文件判断。会改同一批文件的、一个会改变另一个所依赖的行为的（例如改了路网怎么生成接缝，另一个任务的测试靠画两次造接缝），排先后，在 issue 正文的"依赖"一行写明。同时在做的 worker 不超过 4 个，其中会改变模拟基线的 `src/sim/` 任务不超过 2 个，其余排成链，前一个合并后再开下一个。项目负责人说"全部开"时，超出的部分照样排队，并告诉他排在谁后面。理由：2026-11-13 三个 worker 同时跑时 `savedWorld.test` 从 35 s 慢到 135 s；2026-11-19 同时开 8 个、其中 6 个改 `src/sim/` 路口，每个任务因别人合并而重合 main、重跑检查 2～4 次，P200、P204、P208 各用了约 3 小时。
-5. **开 worker**：`start_session`，`initiation: "user_asked"`（项目负责人在本轮让你做的），`context: "fresh"`，`use_worktree: true`，`source_branch: "main"`（不填时 worktree 会从远端的旧 `origin/main` 切出，worker 开局自动加载的 `AGENTS.md` 就是旧规则），`branch_name` 用编号（如 `m5-p11`），`name` 用编号，`effort` 不填，`model` 按下面的"模型"填。简报（`prompt`）：
+5. **开 worker**：`start_session`，`initiation: "user_asked"`（项目负责人在本轮让你做的），`context: "fresh"`，`use_worktree: true`，`source_branch: "main"`（不填时 worktree 会从远端的旧 `origin/main` 切出，worker 开局自动加载的 `AGENTS.md` 就是旧规则），`branch_name` 用 `issue-<号>-<短标题>`（短标题用几个英文小写单词，如 `issue-61-underpass-shoulder`），`name` 用 `issue-<号>`，`effort` 不填，`model` 按下面的"模型"填。简报（`prompt`）：
 
    ```
-   你是 通途的 worker，任务 <编号>，档位：<小任务 | 大任务>。项目负责人的原话：「……」
-   基线：main 的 <提交>。先用 Skill 工具调用 worker 技能并照它做，大任务第一步是写 docs/tasks/<编号>-<短标题>.md（小任务不建任务说明文件），写完提交后直接接着实现，检查通过后自己开 PR、等 CI 通过后用 SendMessage 通知 router：没有需要项目负责人决定的事就不要停下来等确认。分支从 main 开，不基于别的 worker 的分支。开发期间不跑长程运行：单次模拟、measure、测试控制在几分钟（上限约 10 分钟），长时段稳定性交给 CI 每晚的验收档。
-   同时在做：<编号：一句话，可能碰到的目录>（没有就写"无"）。
+   你是 通途的 worker，任务 #<号>，档位：<小任务 | 大任务>。项目负责人的原话：「……」
+   基线：main 的 <提交>。先用 Skill 工具调用 worker 技能并照它做，大任务第一步是写 docs/tasks/<号>-<短标题>.md（小任务不建任务说明文件），写完提交后直接接着实现，检查通过后自己开 PR、等 CI 通过后用 SendMessage 通知 router：没有需要项目负责人决定的事就不要停下来等确认。分支从 main 开，不基于别的 worker 的分支。开发期间不跑长程运行：单次模拟、measure、测试控制在几分钟（上限约 10 分钟），长时段稳定性交给 CI 每晚的验收档。
+   同时在做：<#号：一句话，可能碰到的目录>（没有就写"无"）。
    依赖：<要等哪个任务合并，或"无">。
-   相关：<涉及的模块页（`docs/modules/` 下具体哪几页）；已有工作的位置，例如某个已合并任务的交付提交（`git log --grep M5-P6`）、某份决策记录；没有就写"无">。
+   相关：<涉及的模块页（`docs/modules/` 下具体哪几页）；已有工作的位置，例如某个已合并任务的交付提交（`git log --grep '#51'`，旧任务用旧编号 `git log --grep M5-P6`）、某份决策记录；没有就写"无">。
    代码入口：<Explore 子代理查到的入口函数（文件:行号）、要改或要读的文件、相关旧任务的提交、改完要跑的测试文件；10 行以内>。
-   Issue：#<n>。PR 正文写 `Closes #<n>`。
+   PR 标题 `#<号> <短标题>`，正文写 `Closes #<号>`。
    router 会话 id：<本会话的 id，用 get_session("self") 查>。
    ```
 
@@ -108,10 +109,10 @@ worker 报"PR 可以合并"后，router 合并，不跑测试、不读 diff。�
 
 不是每次合并都做：验收档看每晚 `check:full` 的结果，回归试玩和性能测试只在下面写的情况下做。
 
-1. **回归试玩只由项目负责人发起**：router 不自行派。验收时如果这一波有 2 个以上有画面改动的大任务，在汇报里提一句"可以做回归试玩"，由项目负责人决定。项目负责人要求时，用 Agent 工具派 `playtester` 类型的子代理，`model` 填 `opus`（代理定义里是 Sonnet，给单任务试玩用；回归试玩没有检查清单，要自己判断哪里不对），简报：要试哪些任务（编号、标题、交付提交；没指定就是自上次回归以来合并的）、主目录当前提交、报告文件路径（`$TEMP/tongtu-<日期>-playtest.md`）；按 `docs/process/playtest.md` 的"回归试玩"做，约 40 次工具调用。
+1. **回归试玩只由项目负责人发起**：router 不自行派。验收时如果这一波有 2 个以上有画面改动的大任务，在汇报里提一句"可以做回归试玩"，由项目负责人决定。项目负责人要求时，用 Agent 工具派 `playtester` 类型的子代理，`model` 填 `opus`（代理定义里是 Sonnet，给单任务试玩用；回归试玩没有检查清单，要自己判断哪里不对），简报：要试哪些任务（issue 号、标题、交付提交；没指定就是自上次回归以来合并的）、主目录当前提交、报告文件路径（`$TEMP/tongtu-<日期>-playtest.md`）；按 `docs/process/playtest.md` 的"回归试玩"做，约 40 次工具调用。
 2. **筛结果**：连同各任务交付提交说明里的"试玩发现、不在范围"一起筛。所有问题（包括属于已合并任务的）都列给项目负责人，由他决定哪些开新任务。
 3. **验收档和性能测试**：验收档由 CI 每晚跑（`check:full`），看结果即可；需要立刻看时用 `gh workflow run ci.yml --ref main`。失败时按失败的测试文件和这一天合并的提交（`git log --stat`）找到相关任务，发回原来的 worker 修；分不清是哪个任务的，告诉项目负责人。性能测试不定期跑，只在项目负责人觉得游戏卡、或任务本身是性能优化时，在主目录后台跑 `npm run test:perf > "$TEMP/tongtu-perf.log" 2>&1; echo "exit=$?" >> "$TEMP/tongtu-perf.log"`，只读 `grep -E "exit=|FAIL" <日志> | head`；失败先看是哪台机器（i7-8700K 约比 MacBook Pro M4 慢一倍，阈值已按机器速度换算）。
-4. **记结果**：验收结论（数字、机器、失败项）写成 #54 的评论，不另写文档；失败项在对应任务的 issue 下评论，已关闭的 `gh issue reopen`。阶段整体验收通过时，`docs/design/README.md` 路线图的"状态"列走只改文档的 PR，#54 正文的"当前阶段"改掉，里程碑关闭。
+4. **记结果**：验收结论（数字、机器、失败项）写成 #54 的评论，不另写文档；失败项按"某任务的遗留"开新 issue。阶段整体验收通过时关闭里程碑，#54 正文的"当前阶段"改掉。
 5. **提醒压缩**：本会话的上下文超过约 15 万时，请项目负责人输入 `/compact 只保留未结束的任务和等项目负责人决定的问题`。压缩后本技能会自动重新注入；先跑 `gh issue view 54` 和 `gh issue list -L 100`，以它们为准，不以记忆为准。
 
 ## 换机器
