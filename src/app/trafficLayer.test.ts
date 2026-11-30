@@ -29,4 +29,32 @@ describe('trafficLayer', () => {
     expect(Array.from(layerColors('congestion', lanes, ok)!)).toEqual(new Array(lanes.edges.length).fill(jam));
     expect(layerColors('flow', lanes, { speedRatio: new Float32Array(n - 1), flow: new Float32Array(n - 1) })).toBeNull();
   });
+
+  it('按道路着色：同一有向路段的车道共用一种颜色，车速比取最低，流量按长度加权；按车道时各自着色', () => {
+    const g = gridWithGateways(3, 150, 100).g;
+    const lanes = layerLanes(g);
+    // 找一个有两条以上车道的有向路段
+    const counts = new Map<number, number[]>();
+    lanes.group.forEach((k, i) => counts.set(k, [...(counts.get(k) ?? []), i]));
+    const members = [...counts.values()].find((m) => m.length >= 2)!;
+    const speedRatio = new Float32Array(g.bikeEdgeStart).fill(NaN);
+    const flow = new Float32Array(g.bikeEdgeStart);
+    const [a, b] = members.map((i) => lanes.edges[i]!);
+    // a 车道很慢，b 车道畅通且车更多：路段取最差的 a（流量加权会让 b 盖住 a）
+    speedRatio[a!] = 0.1;
+    flow[a!] = 10;
+    speedRatio[b!] = 1;
+    flow[b!] = 900;
+    const road = layerColors('congestion', lanes, { speedRatio, flow }, 'road')!;
+    expect(new Set(members.map((i) => road[i])).size).toBe(1);
+    expect(road[members[0]!]).toBe(severe);
+    const lane = layerColors('congestion', lanes, { speedRatio, flow }, 'lane')!;
+    expect(lane[members[0]!]).toBe(severe);
+    expect(lane[members[1]!]).toBe(free);
+    // 路段上其余车道没有观测：只有 a、b 参与；其他路段全部为灰
+    const flowColors = layerColors('flow', lanes, { speedRatio, flow }, 'road')!;
+    expect(new Set(members.map((i) => flowColors[i])).size).toBe(1);
+    const none = layerColors('congestion', lanes, { speedRatio: new Float32Array(g.bikeEdgeStart).fill(NaN), flow: new Float32Array(g.bikeEdgeStart) }, 'road')!;
+    expect(new Set(none)).toEqual(new Set([GRAY]));
+  });
 });

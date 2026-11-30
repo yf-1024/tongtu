@@ -1,6 +1,6 @@
 import type { CrossingMode } from '../core/network/crossingRoad';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
-import type { ApproachWidening, MidCrossingControl, SegmentId } from '../core/network/types';
+import type { ApproachWidening, MidCrossingControl, NodeId, SegmentId } from '../core/network/types';
 import type { SegmentEnd } from '../core/geometry/types';
 import type { SnapSettings } from '../core/snapping/types';
 import type { GreenWaveAction } from '../tools/greenWaveInfo';
@@ -9,7 +9,7 @@ import type { TrafficMode } from '../tools/trafficEditTypes';
 import type { InterchangeForm, InterchangeTier } from '../core/network/interchangeTemplate';
 import type { ScrollMode } from '../tools/wheelInput';
 import type { Snapshot } from './snapshot';
-import type { TrafficLayerKind } from './trafficLayer';
+import type { TrafficLayerBy, TrafficLayerKind } from './trafficLayer';
 import type { JunctionLanesUi, RoadModeUi, SimSpeedUi } from '../ui/store';
 
 export type NewMapKind = 'empty' | 'demo';
@@ -55,6 +55,11 @@ export interface AppApi {
   setInterchangeTier(tier: InterchangeTier): void;
   /** 修路工具的绘制离地高度 ± delta 米。 */
   adjustRoadHeight(delta: number): void;
+  /** 纵断面图：点变坡点（与三维里的节点手柄同一个选中）、拖动预览、松手提交、取消。 */
+  selectProfileNode(id: NodeId): void;
+  previewProfileNode(id: NodeId, elevation: number): void;
+  commitProfileNode(id: NodeId, elevation: number): void;
+  cancelProfileDrag(): void;
   /** 修路的交叉方式：平交、下穿、上跨。 */
   setRoadCrossing(mode: CrossingMode): void;
   /** 吸附开关（格点 / 对齐 / 角度）；会记在本地存储里。 */
@@ -79,10 +84,14 @@ export interface AppApi {
   setWalkLevelOverlay(on: boolean): void;
   /** 操作栏"图层"：打开拥堵或流量图层（同时只开一个），null 关掉。 */
   setTrafficLayer(kind: TrafficLayerKind | null): void;
+  /** 分析图层按整条路（每个行驶方向一种颜色）或按车道着色。 */
+  setTrafficLayerBy(by: TrafficLayerBy): void;
   /** 操作栏“地下视图”和快捷键 U：手动打开 / 关闭整个画面的透视。 */
   setXrayManual(on: boolean): void;
   /** 关闭车辆信息面板（取消选中车辆）。 */
   closeVehiclePanel(): void;
+  /** 关闭路段用车、路口统计面板（取消选中的路段或路口）。 */
+  closeRoadAnalysis(): void;
   /** 相机跟随选中的车。 */
   setVehicleFollow(on: boolean): void;
   /** 指北针：镜头平滑转到北朝上，俯仰和距离不变。 */

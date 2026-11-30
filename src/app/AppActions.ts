@@ -1,7 +1,7 @@
 import type { CrossingMode } from '../core/network/crossingRoad';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
-import type { ApproachWidening, MidCrossingControl, SegmentId } from '../core/network/types';
+import type { ApproachWidening, MidCrossingControl, NodeId, SegmentId } from '../core/network/types';
 import type { SegmentEnd } from '../core/geometry/types';
 import type { SnapSettings } from '../core/snapping/types';
 import type { SceneRenderer } from '../render/SceneRenderer';
@@ -45,7 +45,8 @@ import { type Snapshot, type SnapshotTraffic, defaultSnapshotName, parseSnapshot
 import { addSnapshot, listSnapshots, readSnapshot, removeSnapshot, snapshotText } from './snapshotStore';
 import { StatusText } from './StatusText';
 import type { TrafficSim } from './TrafficSim';
-import type { TrafficLayerKind } from './trafficLayer';
+import type { TrafficLayerBy, TrafficLayerKind } from './trafficLayer';
+import type { RoadAnalysis } from './RoadAnalysis';
 import type { VehicleSelection } from './VehicleSelection';
 import { frameWholeNetwork } from './worldSource';
 
@@ -74,6 +75,7 @@ export abstract class AppActions implements AppApi {
   abstract readonly traffic: TrafficSim;
   abstract readonly network: RoadNetwork;
   protected abstract readonly selection: VehicleSelection;
+  protected abstract readonly analysis: RoadAnalysis;
   protected abstract readonly save: AutoSave;
   protected abstract setWorld(network: RoadNetwork): void;
 
@@ -282,6 +284,22 @@ export abstract class AppActions implements AppApi {
     this.roadTool.adjustHeight(delta);
   }
 
+  selectProfileNode(id: NodeId): void {
+    this.adjustTool.selectProfileNode(id);
+  }
+
+  previewProfileNode(id: NodeId, elevation: number): void {
+    this.adjustTool.previewProfileNode(id, elevation);
+  }
+
+  commitProfileNode(id: NodeId, elevation: number): void {
+    this.adjustTool.commitProfileNode(id, elevation);
+  }
+
+  cancelProfileDrag(): void {
+    this.adjustTool.cancelProfileDrag();
+  }
+
   setRoadCrossing(mode: CrossingMode): void {
     this.roadTool.setCrossing(mode);
   }
@@ -349,8 +367,17 @@ export abstract class AppActions implements AppApi {
     useUiStore.setState({ trafficLayer: kind });
   }
 
+  setTrafficLayerBy(by: TrafficLayerBy): void {
+    this.traffic.setTrafficLayerBy(by);
+    useUiStore.setState({ trafficLayerBy: by });
+  }
+
   closeVehiclePanel(): void {
     this.selection.clear();
+  }
+
+  closeRoadAnalysis(): void {
+    this.analysis.clear();
   }
 
   setVehicleFollow(on: boolean): void {

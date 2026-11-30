@@ -5,9 +5,12 @@ import { gridWithGateways } from './engine/testing';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import { addRoad, v } from '../core/testing/scenarios';
 import { compileNetwork } from './graph/testing';
+import { EDGE_CONNECTION } from './graph/types';
 import { SnapshotView } from './snapshot';
 import type { VehicleInfo } from './engine/vehicleInfo';
 import type { EdgeTraffic } from './engine/edgeStats';
+import type { JunctionStats } from './engine/junctionStats';
+import type { RoadUse } from './engine/roadUse';
 import type { FromWorker, SimPort, ToWorker } from './worker/protocol';
 import { createSimHost } from './worker/simHost';
 
@@ -270,6 +273,28 @@ describe('SimClient', () => {
     const ratios = Array.from(t.speedRatio);
     expect(ratios.some((r) => Number.isNaN(r))).toBe(true);
     expect(ratios.some((r) => r > 0 && r <= 2)).toBe(true);
+  });
+
+  it('inspectRoadUse、inspectJunction：结果按请求顺序回到回调，路口统计覆盖所有进口', () => {
+    const port = new FakePort(true);
+    const client = new SimClient(port);
+    const g = grid();
+    // 图转移给 Worker 后不能再读
+    const connection = Array.from(g.edgeKind).findIndex((k, e) => k === EDGE_CONNECTION && e < g.bikeEdgeStart);
+    const node = g.edgeFromNode[connection]!;
+    const segment = g.edgeSegment[connection]!;
+    client.init(g, { demandPerMinute: 300 }, 2);
+    client.tick(10);
+    port.flush();
+    let use: RoadUse | null = null;
+    let stats: JunctionStats | null = null;
+    client.inspectRoadUse(segment, (u) => (use = u));
+    client.inspectJunction(node, (s) => (stats = s));
+    port.flush();
+    expect((use as RoadUse | null)?.segment).toBe(segment);
+    const s = stats as JunctionStats | null;
+    expect(s?.node).toBe(node);
+    expect(s!.approaches.length).toBeGreaterThan(0);
   });
 
   it('updateGraph 把切分记录传给 Worker：切分的路段上的车保留', () => {

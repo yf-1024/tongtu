@@ -47,10 +47,10 @@
 
 ### SimClient 与 Worker
 
-- `src/sim/SimClient.ts`（主线程）：不自己创建 Worker，接收一个有 `postMessage` 和 `onmessage` 的对象（浏览器里是 Worker，测试里是同一进程里运行模拟的替身）。`init`、`updateGraph` 会 transfer 车道图，调用后主线程那份不能再用；`tick(realDt)` 每帧调用，上一次推进未返回时不发新请求，时间累计到下次，暂停时不累计，每次请求至多 `MAX_STEPS_PER_REQUEST` 步；`setSpeed` 取 0、1、2、4、6；`inspect(id, cb)`、`inspectWalker(id, cb)`、`inspectCrosswalks(node, cb)`、`inspectWalkLevels(cb)`、`inspectEdgeTraffic(cb)` 回调按请求顺序触发，出错得 `null`；`lastError` 记最近一次 Worker 错误。
+- `src/sim/SimClient.ts`（主线程）：不自己创建 Worker，接收一个有 `postMessage` 和 `onmessage` 的对象（浏览器里是 Worker，测试里是同一进程里运行模拟的替身）。`init`、`updateGraph` 会 transfer 车道图，调用后主线程那份不能再用；`tick(realDt)` 每帧调用，上一次推进未返回时不发新请求，时间累计到下次，暂停时不累计，每次请求至多 `MAX_STEPS_PER_REQUEST` 步；`setSpeed` 取 0、1、2、4、6；`inspect(id, cb)`、`inspectWalker(id, cb)`、`inspectCrosswalks(node, cb)`、`inspectWalkLevels(cb)`、`inspectEdgeTraffic(cb)`、`inspectRoadUse(segment, cb)`、`inspectJunction(node, cb)` 回调按请求顺序触发，出错得 `null`；`lastError` 记最近一次 Worker 错误。
 - `latest()`、`previous()` 供插值：`previous()` 的模拟时间早于 `latest()`。新快照与 `latest()` 同一时刻（1× 时多数请求不足一步）时只替换 `latest()`，`previous()` 保留更早的一份；时间不同时才轮换。
 - 3 块快照缓冲区在线程间 transfer：一块在 Worker 写，主线程留最近两份；放不下时 Worker 按所需大小的 1.5 倍新分配。暂停或换图后强制取一次快照，否则画面上还留着已移除的车。
-- `src/sim/worker/protocol.ts`：`ToWorker`（init、updateGraph、advance（带人行道行人的地面范围 `view`）、setDemandRate、setVehicleMix、setWalkMultiplier、setBikeMultiplier、inspect、inspectWalker、inspectCrosswalks、inspectWalkLevels、inspectEdgeTraffic）与 `FromWorker`（snapshot、vehicleInfo、walkerInfo、crosswalkStats、walkLevels、edgeTraffic（两个数组的缓冲区转移过来）、error）。出错时 error 消息把 advance 收到的缓冲区送回，客户端可以继续。`simHost.ts` 的 `createSimHost` 分发消息，`simWorker.ts` 只做入口转发。
+- `src/sim/worker/protocol.ts`：`ToWorker`（init、updateGraph、advance（带人行道行人的地面范围 `view`）、setDemandRate、setVehicleMix、setWalkMultiplier、setBikeMultiplier、inspect、inspectWalker、inspectCrosswalks、inspectWalkLevels、inspectEdgeTraffic、inspectRoadUse、inspectJunction）与 `FromWorker`（snapshot、vehicleInfo、walkerInfo、crosswalkStats、walkLevels、edgeTraffic（两个数组的缓冲区转移过来）、roadUse、junctionStats、error）。出错时 error 消息把 advance 收到的缓冲区送回，客户端可以继续。`simHost.ts` 的 `createSimHost` 分发消息，`simWorker.ts` 只做入口转发。
 
 ### 主线程接线（`src/app/TrafficSim.ts`、`src/app/VehicleSelection.ts`）
 
@@ -61,6 +61,7 @@
 - 状态栏帧率旁显示「模拟 X ms · Y×」：Worker 在 `simHost` 里给每次 `advance` 计时、随 `snapshot` 消息的 `advanceMs` 送回；`SimClient.load()`（`src/sim/loadMeter.ts` 的 `LoadMeter`）统计最近约 1 秒的每步平均耗时和实际倍速（模拟时间前进秒数 ÷ 真实秒数），倍速变化时重新统计；和帧率同一时刻推给界面（`App.ts`，约 0.5 s 一次）。暂停显示「暂停」，实际倍速低于设定的 90% 时用提示色，快进期间不比较。引擎内的 `stats().stepMs`（最近一步耗时）只给开发面板。
 - 同一处显示寻路耗时和等寻路车数：「模拟 X ms（寻路 Z）· Y×」，等寻路车数大于 0 时追加「· 等寻路 N」（提示色）。寻路耗时在 `RouteSearch.search`／`nearestGoal` 入口计时（`elapsedMs`），`simHost` 取 `advance` 前后的差随 `snapshot` 消息的 `routeMs` 送回，`LoadMeter` 按步平均。等寻路车数是 `Simulation.routeWaiting`：每步处理完改道队列、车辆移动之前，改道队列里仍有效的车数（`Rerouter.waitingVehicles`，去掉已离开的车和同时在两个队列里的重复）加上因额度用完没轮到的出入口数（`spawnFromQueues` 的返回值，每个出入口只算排头一辆），随 `snapshot` 消息的 `routeWaiting` 送回；`scripts/measure.mjs` 的行里也有 `routeWaiting`。
 - 分析图层的查询见 [vehicles](vehicles.md)"分析图层"。
+- 路段用车与路口统计（`src/app/RoadAnalysis.ts`）见 [vehicles](vehicles.md)"路段用车与路口统计"。
 - 选中车辆（或行人）时每 0.5 s（真实时间）以及每次 `updateGraph` 之后查询一次 `inspect`（行人 `inspectWalker`），更新路线和面板。
 - 每帧把镜头看到的地面矩形（`CameraController.groundViewRect`，镜头高于 800 m 时为 null）交给 `SimClient.setPeopleView`，随推进请求四边各放宽 30 m 发出；超出上一次发出的范围时即使暂停也取一次快照。
 

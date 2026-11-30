@@ -50,6 +50,12 @@ export function createSimHost(post: Post): (message: ToWorker) => void {
           post({ type: 'edgeTraffic', traffic }, [traffic.speedRatio.buffer, traffic.flow.buffer]);
           return;
         }
+        case 'inspectRoadUse':
+          post({ type: 'roadUse', use: requireSim(sim).roadUse(msg.segment) }, []);
+          return;
+        case 'inspectJunction':
+          post({ type: 'junctionStats', stats: requireSim(sim).junctionStats(msg.node) }, []);
+          return;
         case 'advance': {
           const s = requireSim(sim);
           const r0 = s.routeMs;

@@ -87,6 +87,9 @@ export function StatusBar({ app }: { app: AppApi }) {
         <span className={`tongtu-status-save save-${saveStatus}`}>{SAVE_TEXT[saveStatus]}</span>
         <span className="tongtu-status-fps">{fps} FPS</span>
         <SimLoadText speed={speed} load={simLoad} />
+        <span className="tongtu-status-version" title="版本 · 提交 · 编译时间（北京时间）">
+          v{__APP_VERSION__} · {__APP_COMMIT__} · {__APP_BUILD_TIME__}
+        </span>
       </div>
     </div>
   );
