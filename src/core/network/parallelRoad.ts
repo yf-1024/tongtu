@@ -15,6 +15,7 @@ import { OUTSIDE_MAP_MESSAGE, type PlanBase, extendBase, toPlanBase, urbanRunWar
 import type { JunctionLanes } from './rampTypes';
 import type { RoadNetwork } from './RoadNetwork';
 import { AT_GRADE_MAX_DZ } from './rules';
+import { canHugTerrain } from './terrainSegment';
 import type { CrossSection, NodeId, SegmentId } from './types';
 import { type NetworkView, OverlayView } from './view';
 
@@ -82,6 +83,8 @@ export interface ParallelRequest {
   readonly junctionLanes?: JunctionLanes;
   /** 匝道类的路的设计速度（RampRequest.designSpeedKmh）：修成出入口时交给匝道规划，修成普通路时写成路段限速。 */
   readonly rampSpeedKmh?: number;
+  /** 'terrain'：两端在地面上的普通路贴地（RoadSegment.profile），中间节点落在地面上；不给是直线。平地上不写。 */
+  readonly profile?: 'terrain';
 }
 
 export interface ParallelRoadResult {
@@ -218,6 +221,9 @@ export function planParallelRoads(network: RoadNetwork | PlanBase, req: Parallel
     }
     zs[zs.length - 1] = line.reversed ? z0 : z1;
     const rampCs = base.getCrossSection(spec.crossSectionId)!.roadClass === 'ramp';
+    // 贴地：两端在地面上时，中间节点落在地面上，各段写 profile
+    const hug = req.profile === 'terrain' && !rampCs && canHugTerrain(base.ground, [{ position: curves[0]!.p0, elevation: zs[0]! }, { position: curves[curves.length - 1]!.p3, elevation: zs[zs.length - 1]! }]);
+    if (hug) for (let k = 1; k < curves.length; k++) zs[k] = base.ground.heightAt(curves[k - 1]!.p3.x, curves[k - 1]!.p3.y);
     const ramp = rampCs
       ? planParallelRamp(base, current, {
           crossSectionId: spec.crossSectionId,
@@ -265,6 +271,7 @@ export function planParallelRoads(network: RoadNetwork | PlanBase, req: Parallel
         mergeSeams: false,
         lineWarnings: false,
         ...(rampCs && req.rampSpeedKmh !== undefined ? { speedLimitKmh: req.rampSpeedKmh } : {}),
+        ...(hug ? { profile: 'terrain' as const } : {}),
       });
       warnings.push(...res.warnings);
       if (!res.ok) {

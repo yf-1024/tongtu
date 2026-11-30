@@ -7,6 +7,7 @@ import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { GORE_MAIN_TOO_SHORT, GORE_RAMP_TOO_CLOSE } from '../geometry/gore';
 import { type RampCode, rampCurveRadius, rampLineWarnings, rampMaxGrade } from './alignment';
 import { rampCodeOf, targetSegments } from './rampCode';
+import { rampHugsTerrain } from './rampTerrain';
 import { rampPath, rampRadiusSpans } from './rampPath';
 import { isMotorUse, laneInfos, totalWidth } from './crossSections';
 import { laneLinksResetBy } from './laneLinks';
@@ -350,7 +351,9 @@ function planOnce(
     });
   }
   if (steps) parts = splitForSpeedSteps(parts, steps, exit);
-  const joints = parts.slice(1).map((p) => draft.newNode(p.bez.p0, p.za));
+  // 贴地：主线贴地或在地面上，远端和中间点在地面上时，中间节点落在地面上，各段写 profile
+  const hug = rampHugsTerrain(base, req.segmentId, { position: P, elevation: zN }, { target: req.far, position: F, elevation: far.elevation }, (req.strokes ?? []).flatMap((st) => (st.end ? [st.end] : [])));
+  const joints = parts.slice(1).map((p) => draft.newNode(p.bez.p0, hug ? base.ground.heightAt(p.bez.p0.x, p.bez.p0.y) : p.za));
   const rampSegmentIds: SegmentId[] = [];
   const nodes = [exit ? nodeId : far.nodeId, ...joints, exit ? far.nodeId : nodeId];
   parts.forEach((p, i) => {
@@ -358,7 +361,7 @@ function planOnce(
     const sh = i === 0 && exit ? { startShift: shift } : i === parts.length - 1 && !exit ? { endShift: shift } : {};
     const kmh = p.speed ?? req.designSpeedKmh;
     const speed = kmh !== undefined && kmh !== p.cs.speedLimitKmh ? { speedLimitKmh: kmh } : {};
-    draft.addSegment({ id, start: nodes[i]!, end: nodes[i + 1]!, c1: p.bez.p1, c2: p.bez.p2, crossSectionId: p.cs.id, ...sh, ...speed });
+    draft.addSegment({ id, start: nodes[i]!, end: nodes[i + 1]!, c1: p.bez.p1, c2: p.bez.p2, crossSectionId: p.cs.id, ...sh, ...speed, ...(hug ? { profile: 'terrain' as const } : {}) });
     rampSegmentIds.push(id);
   });
   const drafted = draft.changeset();
