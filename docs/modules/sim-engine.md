@@ -26,8 +26,6 @@
 - [换图](graph-change.md)：路网修改后车辆、路线、状态搬到新车道图。
 - [路口通行](junction-yield.md)、[信号](junction-signals.md)、[行人过街](pedestrians.md)、[步行出行](walk-trips.md)、[自行车出行](bikes.md#自行车出行)、[匝道](ramp-driving.md)。
 
-决策背景：[车辆模拟架构](../../.agents/notes/implemented/architecture/2026-10-29-车辆模拟架构.md)。
-
 ## 对外契约
 
 ### Simulation（`src/sim/engine/Simulation.ts`）
@@ -38,7 +36,7 @@
 - `setGraph(graph, splits)`：换图（[换图](graph-change.md)）。换图后 `engine` getter 指向新状态，调用方不得缓存旧的 `EngineState`。
 - `addTrip`（参数必须是出入口节点 id，否则抛错）、`insertVehicle`（终点不可达返回 -1）、`setObstacle`：测试与调试用；前两者可带车型，默认小客车。
 - `setDemandRate`、`setVehicleMix`、`setWalkMultiplier`、`setBikeMultiplier`、`stats()`（`SimStats`，车辆数和平均车速只算机动车）、`walkStats()`、`bikeStats()`：调参与只读查询。统计里的"每步耗时"是最后一步的实际耗时，确定性比较时除外。
-- `vehicleInfo(id)`（`src/sim/engine/vehicleInfo.ts`）：只读，车辆不存在时返回 null。按编号逐个槽位查找，不建编号索引（只在选中车辆期间每 0.5 s 查一次）。剩余路线从所在有向路段（在连接边上时是出口车道所属的）到终点；剩余路程 = 所在边剩下的长度（在连接边上时再加出口车道全长）+ 之后每个路口里一条连接边的长度（取这两条有向路段之间最短的，延续节点处为 0，车辆驶进路口时剩余路程不跳高）+ 之后各有向路段的长度（各车道长度的平均）。路线作废时剩余路线为空、剩余路程为 null。自行车另给实际路线折线 `path`（所在列、实际连接边，画选中路线用）。另给停车原因 `wait`（`src/sim/engine/waitReason.ts` 的 `vehicleWait`：等红灯、路口里让行、等行人、等出口、排队、变道，附挡住它的车或横道；按上一步的路口状态和登记表只读重算，只为被查询的车算，重算后恢复统计计数）、限速、期望车速、累计停车时间 `stopSeconds`（低速时在 `integrate` 里累加）和延误 `delaySeconds`（每驶出一条边累加实际用时减边长除以期望速度，再加当前边的部分，不小于 0）。
+- `vehicleInfo(id)`（`src/sim/engine/vehicleInfo.ts`）：只读，车辆不存在时返回 null。按编号逐个槽位查找，不建编号索引。剩余路线从所在有向路段（在连接边上时是出口车道所属的）到终点；剩余路程 = 所在边剩下的长度（在连接边上时再加出口车道全长）+ 之后每个路口里一条连接边的长度（取这两条有向路段之间最短的，延续节点处为 0，车辆驶进路口时剩余路程不跳高）+ 之后各有向路段的长度（各车道长度的平均）。路线作废时剩余路线为空、剩余路程为 null。自行车另给实际路线折线 `path`（所在列、实际连接边，画选中路线用）。另给停车原因 `wait`（`src/sim/engine/waitReason.ts` 的 `vehicleWait`：等红灯、路口里让行、等行人、等出口、排队、变道，附挡住它的车或横道；按上一步的路口状态和登记表只读重算，只为被查询的车算，重算后恢复统计计数）、限速、期望车速、累计停车时间 `stopSeconds`（低速时在 `integrate` 里累加）和延误 `delaySeconds`（每驶出一条边累加实际用时减边长除以期望速度，再加当前边的部分，不小于 0）。
 - 快照：`snapshotBytes()` 给出所需字节数；`writeSnapshot(buffer)` 容量不足时不写并返回 false，由调用方换更大的缓冲区。
 
 ### 快照（`src/sim/snapshot.ts`）
@@ -49,12 +47,12 @@
 
 - `src/sim/SimClient.ts`（主线程）：不自己创建 Worker，接收一个有 `postMessage` 和 `onmessage` 的对象（浏览器里是 Worker，测试里是同一进程里运行模拟的替身）。`init`、`updateGraph` 会 transfer 车道图，调用后主线程那份不能再用；`tick(realDt)` 每帧调用，上一次推进未返回时不发新请求，时间累计到下次，暂停时不累计，每次请求至多 `MAX_STEPS_PER_REQUEST` 步；`setSpeed` 取 0、1、2、4、6；`inspect(id, cb)`、`inspectWalker(id, cb)`、`inspectCrosswalks(node, cb)`、`inspectWalkLevels(cb)`、`inspectEdgeTraffic(cb)`、`inspectRoadUse(segment, cb)`、`inspectJunction(node, cb)` 回调按请求顺序触发，出错得 `null`；`lastError` 记最近一次 Worker 错误。
 - `latest()`、`previous()` 供插值：`previous()` 的模拟时间早于 `latest()`。新快照与 `latest()` 同一时刻（1× 时多数请求不足一步）时只替换 `latest()`，`previous()` 保留更早的一份；时间不同时才轮换。
-- 3 块快照缓冲区在线程间 transfer：一块在 Worker 写，主线程留最近两份；放不下时 Worker 按所需大小的 1.5 倍新分配。暂停或换图后强制取一次快照，否则画面上还留着已移除的车。
+- 3 块快照缓冲区在线程间 transfer：一块在 Worker 写，主线程留最近两份；放不下时 Worker 按所需大小的 1.5 倍新分配。暂停或换图后强制取一次快照。
 - `src/sim/worker/protocol.ts`：`ToWorker`（init、updateGraph、advance（带人行道行人的地面范围 `view`）、setDemandRate、setVehicleMix、setWalkMultiplier、setBikeMultiplier、inspect、inspectWalker、inspectCrosswalks、inspectWalkLevels、inspectEdgeTraffic、inspectRoadUse、inspectJunction）与 `FromWorker`（snapshot、vehicleInfo、walkerInfo、crosswalkStats、walkLevels、edgeTraffic（两个数组的缓冲区转移过来）、roadUse、junctionStats、error）。出错时 error 消息把 advance 收到的缓冲区送回，客户端可以继续。`simHost.ts` 的 `createSimHost` 分发消息，`simWorker.ts` 只做入口转发。
 
 ### 主线程接线（`src/app/TrafficSim.ts`、`src/app/VehicleSelection.ts`）
 
-- 换地图（读档、新建地图、测试场景、压力场景）时终止旧 Worker，新建 Worker、`SimClient` 和增量编译器 `LaneGraphCompiler`，编译后 `init`。旧地图的快照因此不会混进新地图。
+- 换地图（读档、新建地图、测试场景、压力场景）时终止旧 Worker，新建 Worker、`SimClient` 和增量编译器 `LaneGraphCompiler`，编译后 `init`。
 - 路网的 `change` 事件只做标记（`markDirty`）并累积切分记录；`frame()` 里在道路网格刷新之后、推进模拟之前，有标记就重新编译并 `updateGraph`，同一帧内的多次修改只编译一次。编译出错时状态栏提示，Worker 继续用原来的车道图。
 - 每帧 `tick(dt)`，dt 用截断过的帧间隔；页面在后台时不推进，回到前台不补跑。`lastError` 变化时状态栏提示"模拟出错：…"，同一条只提示一次。
 - URL 参数：`?seed=N`（默认 1）、`?demand=N`、`?uturn=比例`（掉头出行占小客车出行的比例，0 关闭）、`?checkInvariants=1`、`?junction=priority`、`?signals=off`（`readTrafficParams`）。
@@ -70,8 +68,8 @@
 - 单位：米、秒、米/秒；流量为辆/小时。坐标沿用 [architecture.md](../architecture.md) §3。
 - 快照中的 x、y、z 是车身中心（车头与车尾中点）并含变道横向偏移；朝向是车尾指向车头的方向角。车尾在上一条边上时，上一条边取连接边的进口车道、刚驶出路口的车的连接边或唯一的前驱，都没有时夹到本边起点。
 - 车辆数组、车辆 id、车型见[车辆与跟车](vehicles.md)。
-- 确定性：全部随机走 `src/sim/engine/random.ts` 的 `Random`，不用 `Math.random`；同图、同配置、同种子、同推进序列结果逐项相同。两条独立序列：出行序列 `new Random(deriveSeed(seed, DEMAND_STREAM))` 只给 `DemandGenerator` 的到达间隔、起点、终点、车型用；车辆序列 `new Random(seed)`（`EngineState.rng`）给个体参数、重新寻路抖动、换终点（`pickDest` 由调用方传入随机数）用。行人另有 `PEDESTRIAN_STREAM`（横道上随机到达）和 `WALK_STREAM`（步行出行）两条，自行车出行用 `BIKE_STREAM`。出行的时间、入口、目的地因此只取决于路网和流量设置，与车辆怎么跑无关（`demand/demandDecouple.test.ts`）。新增随机用途时，取决于车辆行为的用车辆序列，只取决于路网和流量设置的用出行序列。车辆按槽位顺序处理；所有变道先于路口登记、按槽位顺序即时执行。
-- 编号只在一次编译内有效：边、有向路段、出入口靠稳定键跨图对应，路段 id 永不复用（见[变更集与撤销](../../.agents/notes/implemented/architecture/2026-10-28-变更集与撤销.md)）。
+- 确定性：全部随机走 `src/sim/engine/random.ts` 的 `Random`，不用 `Math.random`；同图、同配置、同种子、同推进序列结果逐项相同。两条独立序列：出行序列 `new Random(deriveSeed(seed, DEMAND_STREAM))` 只给 `DemandGenerator` 的到达间隔、起点、终点、车型用；车辆序列 `new Random(seed)`（`EngineState.rng`）给个体参数、重新寻路抖动、换终点（`pickDest` 由调用方传入随机数）用。行人另有 `PEDESTRIAN_STREAM`（横道上随机到达）和 `WALK_STREAM`（步行出行）两条，自行车出行用 `BIKE_STREAM`。出行的时间、入口、目的地只取决于路网和流量设置，与车辆怎么跑无关（`demand/demandDecouple.test.ts`）。新增随机用途：取决于车辆行为的用车辆序列，只取决于路网和流量设置的用出行序列。车辆按槽位顺序处理；所有变道先于路口登记、按槽位顺序即时执行。
+- 编号只在一次编译内有效：边、有向路段、出入口靠稳定键跨图对应，路段 id 永不复用。
 - 只模拟机动车；出入口就是断头节点，出行起终点只能是出入口（[出行生成与出入口](demand.md)）。
 - 配置：全部在 `src/sim/engine/config.ts` 的 `SimConfig` / `DEFAULT_CONFIG`，本页不抄数值。模块私有常数写在各自文件顶部。
 
@@ -92,19 +90,19 @@
 
 ## 寻路与换图
 
-规则见[寻路](routing.md)、[换图](graph-change.md)。决策记录：[接缝合并与断头修剪](../../.agents/notes/implemented/architecture/2026-10-29-接缝合并与断头修剪.md)、[续画合成一段与按整条路量长度](../../.agents/notes/implemented/architecture/2026-10-31-续画合成一段与按整条路量长度.md)、[寻路提速的取舍](../../.agents/notes/implemented/architecture/2026-11-03-寻路提速的取舍.md)。
+规则见[寻路](routing.md)、[换图](graph-change.md)。
 
 ## 限制
 
 - 车型（小客车、小货车、大货车、大客车；车长、最大加速度、最高车速随车型）；舒适减速度、最小间距、车头时距、路口里的车宽（`junctionBodyWidth`）不分车型。
-- 出行起终点只能是出入口；出入口少于 2 个或不连通时不生成车辆，原因码为 `DEMAND_*`（`demand/demand.ts`）；出入口排队满（`gatewayQueueLimit`，每个出入口 500）直接丢弃出行；交通面板主统计在丢弃数大于 0 时显示"丢弃的出行"，开发者数据里一直有（M5.7-P4）。
+- 出行起终点只能是出入口；出入口少于 2 个或不连通时不生成车辆，原因码为 `DEMAND_*`（`demand/demand.ts`）；出入口排队满（`gatewayQueueLimit`，每个出入口 500）直接丢弃出行；交通面板主统计在丢弃数大于 0 时显示"丢弃的出行"，开发者数据里一直有。
 - 感应控制只看紧接停止线的那条进口车道边，进口车道短于检测距离时上游车不算请求；不用相位差。
 - 冲突时间窗口基于运动学估计，靠余量、`guard.ts` 与死锁兜底收尾，兜底偶尔触发。
 - 掉头与让行标志冲突按优先权，不按先后。
 - 加速车道汇入在条件不成立时仍可能让后车急刹（统计“让行急刹”）。
 - 变道、寻路、出行生成的限制见各子页。
 - 车辆与模拟状态不进存档，读档后车流从零开始。
-- 单步的长停顿来自整堆垃圾回收，耗时与堆里存活对象的多少成正比；没有在浏览器里测过。
+- 单步的长停顿来自垃圾回收，耗时与堆里存活对象的多少成正比；未在浏览器里测过。
 
 ## 扩展点
 
@@ -119,7 +117,7 @@
 
 ## 测试入口
 
-测试分档与写法见 [testing.md](../testing.md) 与 [测试精简与写测试的规则](../../.agents/notes/implemented/testing/2026-10-31-测试精简与写测试的规则.md)。
+测试分档与写法见 [testing.md](../testing.md)。
 
 - 总体：`engine/determinism.test.ts`（同输入逐项相同，含中途改路网）、`straightRoad.test.ts`（单车道通行能力、不重叠、不超速）、`vehicles.test.ts`（`VehicleStore`、`RoutePool`、`Random`）、`leader.test.ts`、`vehicleInfo.test.ts`、`recentTrips.test.ts`、`vehicleTypes.test.ts`。
 - 车道选择：`laneChoice.test.ts`、`shortApproach.test.ts`、`seamLookahead.test.ts`、`laneDropAfterJunction.test.ts`、`transitionMerge.test.ts`、`laneEditing.test.ts`。`wrongLaneProbe.ts` 在模拟外逐步观察、按原因分类走错车道，仅测试与诊断用（进口道末端是路口或分流点，快速路分流点按 `navigator.ts` 的 `findDiverges` 同样的条件认）；`src/sim/demoCityLoad.test.ts`、`src/sim/interchanges.test.ts` 用它。
@@ -131,6 +129,6 @@
 - 信号：`signals/` 下 `controller`、`actuated`、`crossing`、`greenWave`、`mainMinor`、`routeDelay`、`snapshot`、`waitingZone`、`straightWaitingZone`。
 - 匝道：`ramp/` 下 `entry`、`exit`、`exitQueue`、`transition`、`weave`、`edit`。
 - 线程与快照：`src/sim/snapshot.test.ts`、`src/sim/SimClient.test.ts`。
-- 大规模与性能：`src/sim/demoCity.test.ts`、`src/sim/demoCityLoad.test.ts`（验收档）、`src/sim/perf/perf.test.ts`（40 × 40 网格、1 万辆车，另有加默认倍数行人和自行车的一项，场景 `perf/scenario.ts` 用 Vite 打包后放进 worker_threads 运行，量的是与浏览器 Worker 相同的打包代码；升温阶段每步最大值也有上限；阈值按机器速度换算，见[性能阈值按机器速度换算](../../.agents/notes/implemented/testing/2026-10-30-性能阈值按机器速度换算.md)）、`src/sim/perf/opCounts.test.ts`（操作次数回归）。
+- 大规模与性能：`src/sim/demoCity.test.ts`、`src/sim/demoCityLoad.test.ts`（验收档）、`src/sim/perf/perf.test.ts`（40 × 40 网格、1 万辆车，另有加默认倍数行人和自行车的一项，场景 `perf/scenario.ts` 用 Vite 打包后放进 worker_threads 运行，量的是与浏览器 Worker 相同的打包代码；升温阶段每步最大值也有上限；阈值按机器速度换算）、`src/sim/perf/opCounts.test.ts`（操作次数回归）。
 - 车身相交：`src/sim/engine/testing.ts` 的 `bodyOverlaps`（只看车身完全在车道边上的车）与 `OverlapCensus`（全部车两两相交按位置分类计数）都按快照里的位置和朝向画车身矩形（车长 × 1.8 m，各边内缩 5 cm），上下两层（高程差 > 2 m）不算。
 - 各子目录的 `testing.ts` 是共用测试工具，不是测试。

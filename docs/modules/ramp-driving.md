@@ -9,7 +9,7 @@
 - **附加车道**（`ramp/rampMerge.ts` 的 `auxLanes`）：从匝道车道沿零长度直连（前后两个方向，经过延续节点）只经过附加车道（车道图的 `edgeAux`）能走到的车道，即分合流节点的变速车道和贯通的辅助车道。主线车道数增减时附加车道在变宽点接较宽一条的基本车道，走到那里停下。
 - **加速车道**（`RampMerging.accel`）：附加车道里朝主线一侧的相邻车道是主线车道、主线车道却不能换入的车道边；汇入时换过去的车道是 `RampMerging.mergeTo`（右侧入口是左邻，左侧入口是右邻）。双车道入口的外侧一条（`RampMerging.outer`）先并入内侧加速车道（`movedInside`，不计入汇入统计），再由内侧并入主线；外侧车道尽头在渐变段起点，内侧在渐变段起点 + `END_STOP_FRACTION` × 渐变段长。
 - **快速路主线车道**（`LaneChanger` 的 `mainline`）：快速路等级、不是附加车道；路网里有分流节点时才算。
-- **收掉的车道延续成的减速车道**（`LaneChanger` 的 `droppedMain`，主线车道数增减）：从主线车道沿零长度直连往下游走到的附加车道。上面的车换到主线车道时按主线车道上的车处理（"出口排队"一节的"不在车道内停车等并线"）；作为目标车道时仍是减速车道，出口车照常排队换入。理由见[主线车道数增减](../../.agents/notes/implemented/feature/2026-11-09-主线车道数增减.md)。
+- **收掉的车道延续成的减速车道**（`LaneChanger` 的 `droppedMain`，主线车道数增减）：从主线车道沿零长度直连往下游走到的附加车道。上面的车换到主线车道时按主线车道上的车处理（"出口排队"一节的"不在车道内停车等并线"）；作为目标车道时仍是减速车道，出口车照常排队换入。
 - **收掉的车道**：变宽点处有车道尽头、单向相邻，但不与匝道相连的车道（含双车道匝道 2→1 的过渡）。不是加速车道。
 - **分流节点**：同一条有向路段的车道边在节点上零长度直连到两条以上不同的有向路段（`Navigator` 构造时识别）。
 
@@ -29,7 +29,7 @@
 
 - 离车道尽头不到"`mandatoryDistance` + `mandatoryPerLane` × 车道数"才强制，之前照常自由变道。可以减速让到旁边车道某辆车后方（`seekGap`）；安全减速度随紧急程度放宽。
 - 判定也接受运动学条件，后车的减速度随紧急程度从 `rampYieldDecel` 放宽到 `laneDropYieldDecel`，换过去后新后车按这个值登记 `soften`。
-- 自由变道不换进离车道尽头（含接缝下游收掉的车道）不到 `mandatoryDistance` + `mandatoryPerLane` 的车道（`laneChanger.ts` 的 `endsSoon`），否则换过去立刻又要强制并回来，找不到空当就停在尽头。
+- 自由变道不换进离车道尽头（含接缝下游收掉的车道）不到 `mandatoryDistance` + `mandatoryPerLane` 的车道（`laneChanger.ts` 的 `endsSoon`）。
 - 在尽头停等超过 `zipperWait`、旁边车道后车车速低于 `laneDropZipperSpeed` 且按 `laneDropYieldDecel` 停得下时依次交替，让行减速度上限也是它。
 
 ## 驶出
@@ -53,7 +53,7 @@
 
 ## 错过出口
 
-错过出口的车按终点不可达处理，规则见[寻路](routing.md)\"终点不可达\"。
+错过出口的车按终点不可达处理，规则见[寻路](routing.md)"终点不可达"。
 
 ## 交织
 
@@ -68,8 +68,6 @@
 
 快速路主线上的交织段（`mainWeave`：其余等级上两侧都能换道的辅助车道和双向相邻的主线车道）按普通强制变道和出口排队规则，只有两条与父匝道相同：并排互换车道由后车让；两车道之间分流前的强制变道按上面的减速下限。
 
-理由和数值见[交织段的换道](../../.agents/notes/implemented/feature/2026-11-09-交织段的换道.md)。
-
 ## 修改路网
 
 换图规则见 [sim-engine](sim-engine.md)"寻路与换图"。匝道相关的结果：在附加车道所在路段中间切开主线、修下游出口贯通辅助车道时，车辆全部保留；拆匝道只移除匝道和附加车道上的车，主线上的车保留。`RampMerging.inherit` 沿用统计和按槽位的状态，观察中的汇入和本步的让行不跨图。
@@ -77,7 +75,3 @@
 ## 测试
 
 `ramp/` 下：`entry`（入口，含左侧）、`exit`（出口：驶入匝道比例、提前靠右、直行车不进减速车道，含左侧）、`exitQueue`（排队回溢）、`weave`、`weaveSwap`（并排互换车道不互等）、`branch`（匝道之间的分合流和交织）、`double`（双车道变速车道）、`transition`（双车道匝道过渡）、`fork`（匝道分岔、汇合）、`edit`。样例立交的出口走错车道在 `src/sim/interchanges.test.ts`。车道变少在 `src/sim/engine/transitionMerge.test.ts`、`laneDropAfterJunction.test.ts`。共用工具在 `ramp/testing.ts`。
-
-## 决策记录
-
-[双幅快速路与匝道](../../.agents/notes/implemented/architecture/2026-10-30-双幅快速路与匝道.md)（"模拟"一节有各项取值的理由和放弃的做法）、[立交出口走错车道原因](../../.agents/notes/implemented/bug-fix/2026-11-19-立交出口走错车道原因.md)、[双车道变速车道](../../.agents/notes/implemented/feature/2026-11-04-双车道变速车道.md)、[变宽相接](../../.agents/notes/implemented/architecture/2026-10-30-变宽相接.md)。

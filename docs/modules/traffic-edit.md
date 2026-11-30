@@ -1,6 +1,6 @@
 # tools：交通工具（交通统计、路口设置、路段设置）
 
-位置：`src/tools/TrafficTool.ts` 和它的各个编辑器，子面板在 `src/ui/`，覆盖层在 `src/render/`。[tools 主页](tools.md)的子页。绿波见 [green-wave](green-wave.md)；标志、信号灯、路口着色的画法见 [junction-signs](junction-signs.md)。各处交互细节的理由见[车道编辑界面](../../.agents/notes/implemented/feature/2026-10-29-车道编辑界面.md)和[信号配时界面](../../.agents/notes/implemented/feature/2026-10-30-信号配时界面.md)。
+位置：`src/tools/TrafficTool.ts` 和它的各个编辑器，子面板在 `src/ui/`，覆盖层在 `src/render/`。[tools 主页](tools.md)的子页。绿波见 [green-wave](green-wave.md)；标志、信号灯、路口着色的画法见 [junction-signs](junction-signs.md)。
 
 ## 模式
 
@@ -25,7 +25,7 @@
 
 `LaneLinkEditor`，纯函数在 `laneLinkEdit.ts`，画面在 `src/render/LaneLinkOverlay.ts`：
 
-- 光标移到路口上时高亮，点击选中。选中后每条驶入车道在停止线处一个蓝色圆点，每条驶出车道起点一个绿色圆点；现有连接画成曲线，直行、左转、右转、掉头分别是白、橙、青、紫（`TURN_COLORS`）。覆盖层抬高 0.25 m，免得转角处被人行道挡住。
+- 光标移到路口上时高亮，点击选中。选中后每条驶入车道在停止线处一个蓝色圆点，每条驶出车道起点一个绿色圆点；现有连接画成曲线，直行、左转、右转、掉头分别是白、橙、青、紫（`TURN_COLORS`）。覆盖层抬高 0.25 m。
 - 圆点在路口高程平面上拾取，离光标 1.7 m 以内最近的一个（`nearestDot`）。点蓝点选中这条驶入车道，只高亮它的连接，其余连接淡显；再点绿点增加或删掉一条连接（`toggleLaneLink`），只增删主连接：左转的额外落点照常画出，但不在被增删的连接里；点额外落点的出口车道是把它加成完整的主连接（[路口的车道连接与控制](junction-control.md)"玩家的覆盖值"）。不能删掉一条驶入车道的最后一个连接，状态栏说明原因。再点已选中的蓝点、或点路口以外，取消选中车道。
 - 子面板按进口道列出（"东进口"等，core 的 `approachShortName`），每个进口道有"禁止左转""禁止掉头"开关；默认规则下这个进口道没有这个转向时开关不可用。另有"恢复默认"按钮。
 - 修改都经 core 的 `planSetLaneLinks`、`planSetTurnBan`、`planResetLaneLinks`。
