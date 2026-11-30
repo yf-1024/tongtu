@@ -2,11 +2,12 @@ import { type CubicBezier, splitBezierMulti, tAtLength } from '../math/bezier';
 import { type SampledCurve, buildSampledCurve } from '../math/curve';
 import { polylineIntersections } from '../math/polyline';
 import type { Vec2 } from '../math/types';
-import { TUNNEL_WALL_THICKNESS } from '../geometry/tunnel';
+import { COVER_MIN_DEPTH, TUNNEL_WALL_THICKNESS } from '../geometry/tunnel';
 import { type AlongRoadRequest, planAlongRoad } from '../snapping/alongRoad';
+import { PORTAL_SECONDS } from './portalRules';
 import { rampMaxGrade, tunnelMaxGrade, urbanMaxGrade, verticalCurveLimit } from './alignment';
 import { totalWidth } from './crossSections';
-import { type CrossingConstraint, type CrossingKind, crossingProfile } from './crossingProfile';
+import { CROSSING_CLEARANCE, type CrossingConstraint, type CrossingKind, crossingProfile } from './crossingProfile';
 import type { PlanResult } from './operations';
 import { type PlanBase, toPlanBase } from './planBase';
 import type { RoadNetwork } from './RoadNetwork';
@@ -140,7 +141,12 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
 
   const marksOf = (at: (s: number) => number): CrossingMark[] =>
     constraints.map((c) => ({ position: c.position, kind: req.kind, newElevation: at(c.s), otherElevation: c.elevation }));
-  const profile = crossingProfile({ kind: req.kind, length: L, startElevation: req.startElevation, endElevation: req.endElevation, grade, tangent, constraints });
+  // 下穿：洞口（路面低于地面 COVER_MIN_DEPTH 处）离坡底不少于 3 s 行程，洞口前后纵坡才一致（CJJ 221 第 5.2.6 条）；
+  // 地面按与被交路路面同高算，多留 0.5 m 余量。笔线太短放不下这个深度时退回最小净空，洞口检查照常给出警告
+  const clearance = req.kind === 'under' ? Math.max(CROSSING_CLEARANCE, COVER_MIN_DEPTH + ((speed / 3.6) * PORTAL_SECONDS) * grade + 0.5) : CROSSING_CLEARANCE;
+  const solve = (c: number) => crossingProfile({ kind: req.kind, length: L, startElevation: req.startElevation, endElevation: req.endElevation, grade, tangent, clearance: c, constraints });
+  const deep = solve(clearance);
+  const profile = deep.ok || clearance === CROSSING_CLEARANCE ? deep : solve(CROSSING_CLEARANCE);
   if (!profile.ok) {
     const c = constraints[profile.constraint]!;
     const where = profile.end === 'start' ? `起点（交点在笔线 ${c.s.toFixed(0)} m 处）` : `终点（交点距终点 ${(L - c.s).toFixed(0)} m）`;

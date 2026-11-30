@@ -14,7 +14,7 @@ import { junctionShapeProblem } from '../geometry/junctionProblems';
 import { nodeType, sameNodeType } from '../geometry/nodeType';
 import { planPierWorld } from '../geometry/GeometryCache';
 import { portalWarnings } from './portalRules';
-import { TUNNEL_JUNCTION_MESSAGE, checkTunnels, nodeInTunnel } from './tunnelRules';
+import { TUNNEL_JUNCTION_MESSAGE, checkTunnels, junctionInTunnel } from './tunnelRules';
 import { newMissingPiers } from '../geometry/piers';
 import { FREE_END, profileElevation } from '../geometry/segment';
 import { curvesOffsetAt, hasVerticalCurve, segmentVerticalCurves, verticalCurveWarnings } from './verticalCurve';
@@ -481,7 +481,7 @@ export function checkPlannedChange(
       return;
     }
     // 隧道里只能分流、合流，不能有平面路口（三条臂以上的普通路口）
-    if (layout?.kind === 'junction' && layout.arms.length >= 3 && nodeInTunnel(view, nid)) {
+    if (junctionInTunnel(view, nid)) {
       errors.push(TUNNEL_JUNCTION_MESSAGE);
       return;
     }
