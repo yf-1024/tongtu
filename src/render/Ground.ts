@@ -15,6 +15,13 @@ const GRASS_COLOR = 0x8fb86a;
 /** 调色开启时的草地色：色调映射保留饱和度，原色会偏荧光，这里压低饱和度。 */
 const GRADED_GRASS_COLOR = 0x86a868;
 const GRID_COLOR = 0x4f7038;
+/** 起伏地面按高度着色：最低处、中间、最高处的草地色。 */
+const LOW_COLOR = 0x5f8f4d;
+const MID_COLOR = 0x93b369;
+const HIGH_COLOR = 0xd2c690;
+const CONTOUR_COLOR = 0x4a3a20;
+/** 起伏地面光照用的法线，水平分量放大这么多倍：真实坡度只有几个百分点，不放大就看不出明暗。 */
+const RELIEF_NORMAL_SCALE = 4;
 /**
  * 草地网格比地面高度低这么多（米）。地面道路的路面就在地面高度上：下移 5 cm 让两者不共面，不必只靠 polygonOffset 分胜负。
  * 只影响渲染，拾取用的是 Ground 本身。
@@ -46,6 +53,16 @@ export class Ground {
   private readonly uniforms = {
     uCameraDistance: { value: 400 },
     uGridColor: { value: new Color(GRID_COLOR) },
+    /** 起伏地面为 1：按高度着色、画等高线、放大坡度明暗；平地为 0，画面不变。 */
+    uRelief: { value: 0 },
+    uHeightMin: { value: 0 },
+    uHeightMax: { value: 1 },
+    /** 细等高线的高差（米）；粗线每 5 条细线一条。 */
+    uContourStep: { value: 5 },
+    uLowColor: { value: new Color(LOW_COLOR) },
+    uMidColor: { value: new Color(MID_COLOR) },
+    uHighColor: { value: new Color(HIGH_COLOR) },
+    uContourColor: { value: new Color(CONTOUR_COLOR) },
   };
 
   constructor(ground: GroundHeight = FLAT_GROUND, graded = false, xray: XrayView = new XrayView()) {
@@ -60,12 +77,16 @@ export class Ground {
     });
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uCameraDistance = this.uniforms.uCameraDistance;
-      shader.uniforms.uGridColor = this.uniforms.uGridColor;
+      Object.assign(shader.uniforms, this.uniforms);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vGridPos;')
+        .replace('#include <common>', '#include <common>\nvarying vec3 vGridPos;\nuniform float uRelief;')
+        .replace(
+          '#include <beginnormal_vertex>',
+          `#include <beginnormal_vertex>\nobjectNormal = normalize(mix(objectNormal, vec3(objectNormal.x * ${RELIEF_NORMAL_SCALE.toFixed(1)}, objectNormal.y, objectNormal.z * ${RELIEF_NORMAL_SCALE.toFixed(1)}), uRelief));`,
+        )
         .replace(
           '#include <begin_vertex>',
-          '#include <begin_vertex>\nvGridPos = (modelMatrix * vec4(transformed, 1.0)).xz;',
+          '#include <begin_vertex>\nvGridPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
         );
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>\n${GRID_FRAGMENT_DECL}`)
@@ -112,6 +133,7 @@ export class Ground {
   private build(ground: GroundHeight): void {
     // 分块网格的裙边朝向不定，起伏地面两面都画；平地保持单面
     this.material.side = ground.flat ? FrontSide : DoubleSide;
+    this.uniforms.uRelief.value = 0;
     if (ground.flat) {
       this.heights = null;
       // 平地：一块覆盖地图的平面，高度取地面高度（抬高的平地也可能 flat）
@@ -124,6 +146,16 @@ export class Ground {
     }
     const heights = terrainHeights(ground);
     this.heights = heights;
+    let low = Infinity;
+    let high = -Infinity;
+    for (const h of heights) {
+      if (h < low) low = h;
+      if (h > high) high = h;
+    }
+    this.uniforms.uRelief.value = 1;
+    this.uniforms.uHeightMin.value = low;
+    this.uniforms.uHeightMax.value = Math.max(high, low + 1);
+    this.uniforms.uContourStep.value = contourStep(high - low);
     for (let cj = 0; cj < CHUNK_COUNT; cj++) {
       for (let ci = 0; ci < CHUNK_COUNT; ci++) {
         const x = TERRAIN_ORIGIN + (ci + 0.5) * CHUNK_CELLS * TERRAIN_CELL;
@@ -165,10 +197,24 @@ export class Ground {
   }
 }
 
+/** 细等高线的高差：整个高度范围画出约 12～25 条线。 */
+export function contourStep(range: number): number {
+  for (const step of [1, 2, 5, 10, 20, 50]) if (range / step <= 25) return step;
+  return 100;
+}
+
 const GRID_FRAGMENT_DECL = /* glsl */ `
-varying vec2 vGridPos;
+varying vec3 vGridPos;
 uniform float uCameraDistance;
 uniform vec3 uGridColor;
+uniform float uRelief;
+uniform float uHeightMin;
+uniform float uHeightMax;
+uniform float uContourStep;
+uniform vec3 uLowColor;
+uniform vec3 uMidColor;
+uniform vec3 uHighColor;
+uniform vec3 uContourColor;
 
 // 按像素宽度画线；线距在屏幕上小于几个像素时自动淡出，避免远处摩尔纹
 float tongtuGridLine(vec2 p, float spacing, float widthPx) {
@@ -186,8 +232,24 @@ const GRID_FRAGMENT_APPLY = /* glsl */ `
   float fineFade = 1.0 - smoothstep(250.0, 700.0, uCameraDistance);
   // 粗线（10 格）在最远处仍保留一点，给大尺度一个参照
   float coarseFade = 1.0 - 0.6 * smoothstep(1500.0, 3000.0, uCameraDistance);
-  float fine = tongtuGridLine(vGridPos, ${CELL_SIZE.toFixed(1)}, 1.0) * 0.22 * fineFade;
-  float coarse = tongtuGridLine(vGridPos, ${(CELL_SIZE * 10).toFixed(1)}, 2.0) * 0.4 * coarseFade;
+  float fine = tongtuGridLine(vGridPos.xz, ${CELL_SIZE.toFixed(1)}, 1.0) * 0.22 * fineFade;
+  float coarse = tongtuGridLine(vGridPos.xz, ${(CELL_SIZE * 10).toFixed(1)}, 2.0) * 0.4 * coarseFade;
+  if (uRelief > 0.5) {
+    float t = clamp((vGridPos.y - uHeightMin) / (uHeightMax - uHeightMin), 0.0, 1.0);
+    diffuseColor.rgb = t < 0.5 ? mix(uLowColor, uMidColor, t * 2.0) : mix(uMidColor, uHighColor, t * 2.0 - 1.0);
+    // 等高线：按像素宽度画，间距小于几个像素时淡出（同网格线）；细线在近处淡一些，粗线每 5 条一条
+    float h = vGridPos.y / uContourStep;
+    float fwh = max(fwidth(h), 1e-6);
+    float minor = 1.0 - clamp(abs(fract(h - 0.5) - 0.5) / fwh - 0.25, 0.0, 1.0);
+    float h5 = h / 5.0;
+    float fw5 = max(fwidth(h5), 1e-6);
+    float major = 1.0 - clamp(abs(fract(h5 - 0.5) - 0.5) / fw5 - 0.5, 0.0, 1.0);
+    minor *= 1.0 - smoothstep(0.1, 0.4, fwh);
+    major *= 1.0 - smoothstep(0.1, 0.4, fw5);
+    float contourFade = 1.0 - 0.5 * smoothstep(1500.0, 4000.0, uCameraDistance);
+    float contour = max(minor * 0.2, major * 0.45) * contourFade;
+    diffuseColor.rgb = mix(diffuseColor.rgb, uContourColor, contour);
+  }
   diffuseColor.rgb = mix(diffuseColor.rgb, uGridColor, max(fine, coarse));
 }
 `;
