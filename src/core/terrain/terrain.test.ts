@@ -67,6 +67,33 @@ describe('生成器 v1', () => {
   });
 });
 
+describe('生成器 v3', () => {
+  // 守的问题：开局必须有一块平地（离中心 2.5 km 内坡度 < 2%、只有几米起伏），外围起伏与版本 2 相同
+  it.each(['hills', 'mountains'] as const)('%s：核心平原平缓，外围等于版本 2', (preset) => {
+    const h = generateHeights(preset, 2, 3);
+    const v2 = generateHeights(preset, 2, 2);
+    const c = ((TERRAIN_SIZE - 1) * TERRAIN_CELL) / 2;
+    let maxSlope = 0;
+    let min = Infinity;
+    let max = -Infinity;
+    let outerSame = 0;
+    for (let j = 1; j < TERRAIN_SIZE; j++) {
+      for (let i = 1; i < TERRAIN_SIZE; i++) {
+        const k = j * TERRAIN_SIZE + i;
+        const dist = Math.hypot(i * TERRAIN_CELL - c, j * TERRAIN_CELL - c);
+        if (dist < 2500) {
+          maxSlope = Math.max(maxSlope, Math.abs(h[k]! - h[k - 1]!) / TERRAIN_CELL, Math.abs(h[k]! - h[k - TERRAIN_SIZE]!) / TERRAIN_CELL);
+          min = Math.min(min, h[k]!);
+          max = Math.max(max, h[k]!);
+        } else if (dist > 4700 && h[k] === v2[k]) outerSame++;
+      }
+    }
+    expect(maxSlope).toBeLessThan(0.02);
+    expect(max - min).toBeLessThan(10);
+    expect(outerSame).toBeGreaterThan(0);
+  });
+});
+
 describe('HeightmapGround', () => {
   it('格点处等于格点值，格内在三角形上线性插值', () => {
     const heights = new Float32Array(TERRAIN_SIZE * TERRAIN_SIZE);
