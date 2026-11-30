@@ -1,5 +1,5 @@
 import { type Changeset, combineChangesets } from '../commands/Changeset';
-import { type CubicBezier, reverseBezier, subBezier } from '../math/bezier';
+import { type CubicBezier, lengthAtT, reverseBezier, subBezier, tAtLength } from '../math/bezier';
 import { buildSampledCurve } from '../math/curve';
 import { controlResetBy } from '../network/controlLinkage';
 import { laneLinksResetBy } from '../network/laneLinks';
@@ -108,6 +108,32 @@ export interface AlongRoadRequest {
 }
 
 /**
+ * 终点吸在路段上时，前面几段的规划可能把这条路段切开（原 id 已不在叠加后的路网里）：
+ * 按切分记录把终点换成切出来的、含终点位置的那一段，终点位置不变。
+ */
+function remapEnd(original: PlanBase, current: PlanBase, changeset: Changeset | null, end: SnapTarget): SnapTarget {
+  if (end.kind !== 'segment' || current.getSegment(end.segmentId)) return end;
+  const curve = original.getCurve(end.segmentId);
+  if (!curve) return end;
+  let id = end.segmentId;
+  let s = lengthAtT(curve.table, Math.min(1, Math.max(0, end.t)));
+  let fraction = s / curve.length;
+  // 切分记录按先后顺序排列，一条路段可能被切开后其中一段又被切
+  for (const split of changeset?.splits ?? []) {
+    if (split.whole !== id) continue;
+    const index = split.at.filter((a) => a <= fraction).length;
+    const from = index === 0 ? 0 : split.at[index - 1]!;
+    const to = index === split.at.length ? 1 : split.at[index]!;
+    id = split.pieces[index]!;
+    fraction = to > from ? (fraction - from) / (to - from) : 0;
+  }
+  const piece = current.getCurve(id);
+  if (!piece || id === end.segmentId) return end;
+  s = fraction * piece.length;
+  return { kind: 'segment', segmentId: id, t: tAtLength(piece.table, s) };
+}
+
+/**
  * 按 path 逐段规划（每段都经过 planAddRoad 的全部校验），合成一个变更集，撤销一次撤回。
  * 各段相接处的高程按弧长在两端之间线性插值。
  */
@@ -123,7 +149,8 @@ export function planAlongRoad(network: RoadNetwork | PlanBase, req: AlongRoadReq
   }
   zs[zs.length - 1] = req.endElevation;
   if (req.elevations) zs.splice(0, zs.length, ...req.elevations);
-  let current = toPlanBase(network);
+  const original = toPlanBase(network);
+  let current = original;
   let changeset: Changeset | null = null;
   let startNodeId: NodeId | null = null;
   let prev: NodeId | null = null;
@@ -133,7 +160,7 @@ export function planAlongRoad(network: RoadNetwork | PlanBase, req: AlongRoadReq
     const last = k === req.path.length - 1;
     const res = planAddRoad(current, {
       start: prev !== null ? { kind: 'node', nodeId: prev } : req.start,
-      end: last ? req.end : { kind: 'point', position: bz.p3 },
+      end: last ? remapEnd(original, current, changeset, req.end) : { kind: 'point', position: bz.p3 },
       cubic: [bz.p1, bz.p2],
       crossSectionId: req.crossSectionId,
       startElevation: zs[k]!,
