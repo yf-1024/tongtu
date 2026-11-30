@@ -28,12 +28,12 @@
 
 ## 接缝和断头附近
 
-接缝是只连两段路的节点，画面上看不出来。无损合成的条件（`seamMerge.ts` 的 `mergeRoad`：横断面和按段设置相同、切线夹角不超过 0.5°、曲线和高程偏差不超过 0.1 m、反向相接只合左右对称的横断面）见[接缝合并与断头修剪](../../.agents/notes/implemented/architecture/2026-10-29-接缝合并与断头修剪.md)。
+接缝是只连两段路的节点。无损合成的条件（`seamMerge.ts` 的 `mergeRoad`：横断面和按段设置相同、切线夹角不超过 0.5°、曲线和高程偏差不超过 0.1 m、反向相接只合左右对称的横断面）见[接缝合并与断头修剪](../../.agents/notes/implemented/architecture/2026-10-29-接缝合并与断头修剪.md)。
 
 - **修路穿过接缝、断头附近**（`seamFixes.ts` 的 `SeamFixes`）：交点或吸附在路段上的端点离路段端点 3～8 m（`NODE_REUSE_DISTANCE`～`MIN_SEGMENT_LENGTH`）时：端点是能合成的接缝就先合成一段，再在交点处分割；端点是断头就去掉断头外那一截，交点成为路口；端点是路口或接缝合不成时拒绝，提示分别是"离已有路口太近（x m，至少 8 m）"和"离两段路的接缝太近（x m，至少 8 m）"。
 - **拆路后不留接缝**（`seamCleanup.ts` 的 `mergeSeams`）：删掉一条臂后只剩两段路、能无损合成时，在同一个变更集里合成一段；合成后另一端路口出现新的形状问题时保留接缝。
-- **空地端点压在中心线上**（`operations.ts` 的 `touchedSegment`）：距中心线不超过 1e-6 m 且同层时接在路上，不靠求交的浮点结果。
-- **续画自动合成**（`operations.ts` 的 `joinAtEnds`）：新路的起点或终点原来是断头、修完正好连着两段路、能无损合成且都没有附加车道时，在同一个变更集里合成一段，撤销一次撤回。`mergeSeams: false` 时不合成（测试用）。合成后通不过校验时用不合成的。
+- **空地端点压在中心线上**（`operations.ts` 的 `touchedSegment`）：距中心线不超过 1e-6 m 且同层时接在路上。
+- **续画自动合成**（`operations.ts` 的 `joinAtEnds`）：新路的起点或终点原来是断头、修完正好连着两段路、能无损合成且都没有附加车道时，在同一个变更集里合成一段，撤销一次撤回。`mergeSeams: false` 时不合成。合成后通不过校验时用不合成的。
 - **路口退让被紧挨的接缝截断**（`operations.ts` 的 `finishPlan`、`seamCleanup.ts` 的 `mergeForJunction`）：先沿这条路合掉接缝，退让仍落在紧邻的一段；合不成时报"路口需要退让 X m，这条路离路口 D m 处的接缝两侧合不成一段"。见[非机动车横道虚线对齐边线、路口退让沿路合接缝](../../.agents/notes/implemented/feature/2026-11-04-非机动车横道虚线对齐边线和路口沿路合接缝.md)。
 
 沿路往远处走只有一套：`src/core/geometry/approachChain.ts` 的 `nextAcrossNode`，渐变段、路口合接缝都经 `seamCleanup.ts` 的 `mergeAlongRoad`。
@@ -42,18 +42,17 @@
 
 - **对齐方式**（`AddRoadRequest.startAlign` / `endAlign`）：只用在吸附到断头节点的一端，`'center'`、`'left'`、`'right'`，左右按新路的画线方向。新路较窄时新路段这一端带偏移，节点不动；新路较宽时节点挪到新路的中心线端点，已有路段在这一端加偏移，曲线不变。`alignedEndPoint` 给出新路这一端中心线端点的位置。
 - **渐变段的可用长度**：渐变段画在较宽的一条路段里，可用长度的规则见[续画合成一段与按整条路量长度](../../.agents/notes/implemented/architecture/2026-10-31-续画合成一段与按整条路量长度.md)。放不下时 `seamCleanup.ts` 的 `mergeForTaper` 沿较宽的路一段一段往远处合掉接缝，直到放得下；遇到合不成的接缝、路口、变宽点、分合流点或路的尽头仍放不下时拒绝，提示写明需要多长、量到了什么、只够多少。
-- **车道数的步长**（`planBase.ts` 的 `laneStepProblem`）：两条单幅快速路接成的变宽点车道数相差大于 1 时拒绝（JTG D20 第 11.4.1 条，参照公路规范），只查规划、不进 `validateNetwork`。理由见[主线车道数增减](../../.agents/notes/implemented/feature/2026-11-09-主线车道数增减.md)。
+- **车道数的步长**（`planBase.ts` 的 `laneStepProblem`）：两条单幅快速路接成的变宽点车道数相差大于 1 时拒绝（JTG D20 第 11.4.1 条，参照公路规范），只查规划、不进 `validateNetwork`。见[主线车道数增减](../../.agents/notes/implemented/feature/2026-11-09-主线车道数增减.md)。
 - **报错里的办法**（`taperAdvice.ts`）：原因之后接"办法：……"，给出把路口挪远或把较宽的路画长的米数、更短的对齐方式（`shorterAligns`），或改用宽度更接近的道路。规则见[变宽相接](../../.agents/notes/implemented/architecture/2026-10-30-变宽相接.md)"放不下时报错里的办法"。
 - **高速接快速路的逐级限速**（`seamSpeedSteps.ts`）：见[高速与快速路直接相接](../../.agents/notes/implemented/feature/2026-11-19-高速与快速路直接相接.md)。
 
 ## 规划的缓存
 
-画线时每次重新规划都要重算变更集附近节点的路口布局，其实大多没变。`planLayouts.ts` 的 `plannedLayout` 代替 `computeJunctionLayout` 给规划用（`planBase.ts`、`seamCleanup.ts`、`approachRules.ts`）：
+`planLayouts.ts` 的 `plannedLayout` 代替 `computeJunctionLayout` 给规划用（`planBase.ts`、`seamCleanup.ts`、`approachRules.ts`）：
 
 - 计算时记下读到的每一项（节点、路段、横断面、曲线、地面）的内容；下次同一节点读到的内容全部相同时，直接返回上次的布局对象。
 - 节点、路段、横断面按内容比较（0 和 −0 算不同）；曲线按它的输入（路段和两端节点）比较，叠加视图里改过的路段每次都重建曲线对象；地面按对象比较；掉头默认开关（`uturnSetting`，不经过视图读取）也要相同。
-- 只比较内容，不看是哪个路网或叠加视图，所以同一次规划里接缝合并、规划校验、规划基座在不同叠加视图上算同一个路口也能命中；不需要在路网变更时清空。每个节点只留最近一次，最多 256 个节点。
-- 复用布局对象也让按它缓存的桥墩检查几何命中。
+- 只比较内容，不看是哪个路网或叠加视图，同一次规划里在不同叠加视图上算同一个路口也能命中；不在路网变更时清空。复用布局对象也让按它缓存的桥墩检查几何命中。每个节点只留最近一次，最多 256 个节点。
 
 ## 切分和合并的记录
 

@@ -29,7 +29,7 @@
 
 - 离车道尽头不到"`mandatoryDistance` + `mandatoryPerLane` × 车道数"才强制，之前照常自由变道。可以减速让到旁边车道某辆车后方（`seekGap`）；安全减速度随紧急程度放宽。
 - 判定也接受运动学条件，后车的减速度随紧急程度从 `rampYieldDecel` 放宽到 `laneDropYieldDecel`，换过去后新后车按这个值登记 `soften`。
-- 自由变道不换进离车道尽头（含接缝下游收掉的车道）不到 `mandatoryDistance` + `mandatoryPerLane` 的车道（`laneChanger.ts` 的 `endsSoon`），否则换过去立刻又要强制并回来，找不到空当就停在尽头。
+- 自由变道不换进离车道尽头（含接缝下游收掉的车道）不到 `mandatoryDistance` + `mandatoryPerLane` 的车道（`laneChanger.ts` 的 `endsSoon`）。
 - 在尽头停等超过 `zipperWait`、旁边车道后车车速低于 `laneDropZipperSpeed` 且按 `laneDropYieldDecel` 停得下时依次交替，让行减速度上限也是它。
 
 ## 驶出
@@ -53,7 +53,7 @@
 
 ## 错过出口
 
-错过出口的车按终点不可达处理，规则见[寻路](routing.md)\"终点不可达\"。
+错过出口的车按终点不可达处理，规则见[寻路](routing.md)"终点不可达"。
 
 ## 交织
 
@@ -80,4 +80,4 @@
 
 ## 决策记录
 
-[双幅快速路与匝道](../../.agents/notes/implemented/architecture/2026-10-30-双幅快速路与匝道.md)（"模拟"一节有各项取值的理由和放弃的做法）、[立交出口走错车道原因](../../.agents/notes/implemented/bug-fix/2026-11-19-立交出口走错车道原因.md)、[双车道变速车道](../../.agents/notes/implemented/feature/2026-11-04-双车道变速车道.md)、[变宽相接](../../.agents/notes/implemented/architecture/2026-10-30-变宽相接.md)。
+[双幅快速路与匝道](../../.agents/notes/implemented/architecture/2026-10-30-双幅快速路与匝道.md)、[立交出口走错车道原因](../../.agents/notes/implemented/bug-fix/2026-11-19-立交出口走错车道原因.md)、[双车道变速车道](../../.agents/notes/implemented/feature/2026-11-04-双车道变速车道.md)、[变宽相接](../../.agents/notes/implemented/architecture/2026-10-30-变宽相接.md)。
