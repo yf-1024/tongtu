@@ -340,7 +340,7 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
   // 用立交工具在这三处放模板
   interchangeSites: buildInterchangeSites,
   // 下穿式立交的选址（M5.7-T6）：东西向双幅快速路在 x = −700 起以约 2.5% 降到 −7 m、从 x = 0 的地面主干路下面穿过、在 x = 700 升回地面；
-  // 用立交工具在交点上放菱形
+  // 用立交工具在交点上放菱形、单点菱形或部分苜蓿叶
   underpassSite: buildUnderpassSite,
   // 示例城市（开局默认的路网）：读仓库里的快照文件，不逐条修路
   demo: addDemoCityFromFile,

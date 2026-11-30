@@ -312,8 +312,8 @@ export function crossingProblem(base: PlanBase, c: Crossing, form: InterchangeFo
 /** 单点菱形下穿式：交点两侧单行路的两端处，主线都是暗埋段（单行路在顶板上，不压在敞开段的槽口上）。 */
 function spuiCovered(base: PlanBase, c: Crossing): boolean {
   const f = frameOf(c, false);
-  return [-1, 1].every((sign) => {
-    const site = findRampSite(base, f.m(sign * SPUI.pairEnd, 0.75 * c.main.width), 2);
+  return [-1, -0.5, 0, 0.5, 1].every((k) => {
+    const site = findRampSite(base, f.m(k * SPUI.pairEnd, 0.75 * c.main.width), 2);
     return site !== null && base.ground.heightAt(site.position.x, site.position.y) - site.elevation >= COVER_MIN_DEPTH;
   });
 }

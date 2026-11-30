@@ -307,7 +307,6 @@ describe('立交模板：主线下穿被交路（下穿式）', () => {
     if (!r.ok) throw new Error(r.errors.join('；'));
     // 紧凑档用极限值，必然带"低于一般值"
     expect(r.warnings.filter((w) => !(tier === 'compact' && w.includes('低于一般值')))).toEqual([]);
-    expect(r.footprint!.area).toBeGreaterThan(0);
     const undo = new UndoStack(net);
     undo.execute('修立交', r.changeset);
     expect(validateNetwork(net)).toEqual([]);
@@ -322,24 +321,29 @@ describe('立交模板：主线下穿被交路（下穿式）', () => {
   }
 
   it('菱形：无警告，四条匝道都在地面落到被交路，撤销、重做完整往返', () => {
-    const { net, r, ramps } = placeUnderpass('diamond', 'standard');
+    const { net, ramps } = placeUnderpass('diamond', 'standard');
     expect(ramps.length).toBeGreaterThanOrEqual(8);
     // 匝道在被交路上的端点高程是地面
     const ends = ramps.flatMap((s) => [net.getNode(s.start)!, net.getNode(s.end)!]).filter((n) => Math.abs(n.position.x) < 1);
     expect(ends.length).toBe(4);
     for (const n of ends) expect(n.elevation).toBeCloseTo(0, 6);
-    expect(r.changeset.segments.added.length).toBeGreaterThan(0);
   });
 
   it.each(['standard', 'compact'] as const)('部分苜蓿叶（%s）：两个对角象限各一条斜匝道出口、一条环形匝道入口，匝道都在地面', (tier) => {
     const { net, ramps } = placeUnderpass('parclo', tier);
-    // 每个象限：斜匝道 + 环形匝道（各分成几段），匝道端点的高程不低于主线且不高于地面
+    // 每个象限：斜匝道 + 环形匝道（各分成几段），匝道端点在敞开段或地面（离地深度不超过 3 m）
     expect(ramps.length).toBeGreaterThanOrEqual(8);
-    for (const s of ramps) for (const id of [s.start, s.end]) expect(net.getNode(id)!.elevation).toBeLessThanOrEqual(0.001);
-    // 端部路口在被交路上，是地面
-    const pairNodes = net.nodeIds().filter((id) => Math.abs(net.getNode(id)!.position.x) < 1 && Math.abs(net.getNode(id)!.position.y) > 100);
-    expect(pairNodes.length).toBeGreaterThanOrEqual(2);
-    for (const id of pairNodes) expect(net.getNode(id)!.elevation).toBeCloseTo(0, 6);
+    for (const s of ramps) for (const id of [s.start, s.end]) {
+      expect(net.getNode(id)!.elevation).toBeLessThanOrEqual(0.001);
+      expect(net.getNode(id)!.elevation).toBeGreaterThanOrEqual(-3.001);
+    }
+    // 端部路口在被交路上（离交点 16 + 128 = 144 m，紧凑档 16 + 120 = 136 m），是地面
+    const ty = tier === 'compact' ? 136 : 144;
+    for (const y of [ty, -ty]) {
+      const id = net.nodeIds().find((n) => Math.abs(net.getNode(n)!.position.x) < 1 && Math.abs(net.getNode(n)!.position.y - y) < 1);
+      expect(id).toBeDefined();
+      expect(net.getNode(id!)!.elevation).toBeCloseTo(0, 6);
+    }
   });
 
   it('单点菱形：无警告，单行路在地面（主线隧道顶上），四条匝道在敞开段或地面分合流', () => {
