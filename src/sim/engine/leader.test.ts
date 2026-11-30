@@ -35,6 +35,8 @@ describe('找前车', () => {
     st.leader.find(f, inLane, st.store.s[f]!, st.store.cursor[f]!, st.leaderRange(f), st.store.ahead[f]!);
     expect(st.leader.leader).toBe(lead);
     expect(st.leader.gap).toBeCloseTo(1, 6);
+    // 前车更近时停车点的间距仍单独记下（movement.ts 按它另算减速）
+    expect(st.leader.ownStopGap).toBeCloseTo(6.8, 6);
 
     // 前车已离开到停车点之后：停车点更近
     st.store.s[lead] = 8;

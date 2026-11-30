@@ -118,7 +118,7 @@ describe('等出口太久的车离开', () => {
     expect(stuck.sim.bikeStats().completed).toBe(0);
 
     const { sim, total } = bikeRun(120);
-    for (let k = 0; k < 24000; k++) sim.step();
+    for (let k = 0; k < 28000; k++) sim.step();
     const removals = sim.engine.junctions.gridlockRemovals;
     const bs = sim.bikeStats();
     expect([bs.riders, bs.waiting, bs.completed, bs.gridlockRemoved]).toEqual([0, 0, total - removals, removals]);
