@@ -219,7 +219,7 @@ describe('立交模板：不能放的情形', () => {
   it('示例城市：高架快速路下城区主干路的交叉处已有匝道', () => {
     const net = new RoadNetwork();
     SCENARIOS.demo(net);
-    expect(crossingProblem(networkBase(net), crossingAt(net, -200, 0), 'diamond')).toMatch(/已有立交/);
+    expect(crossingProblem(networkBase(net), crossingAt(net, -1000, 0), 'diamond')).toMatch(/已有立交/);
   });
 
   it('平面交叉不是立体交叉', () => {

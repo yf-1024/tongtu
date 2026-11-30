@@ -88,13 +88,13 @@ function play(seed: number, autoSignals: boolean): DemoRun {
 const SEEDS = [1, 2, 3];
 
 /**
- * 快速路上等并线：完成出行数的基线，取 M5-P197（无信号路口斑马线让行）之后同样配置的结果
- * 990、960、974（模拟是确定的，与机器无关）。关掉行人时为 1123、1072、1111：转弯车在横道前等人、
+ * 快速路上等并线：完成出行数的基线，取 #118（环线放射式示例城市）之后同样配置的结果
+ * 993、977、1004（模拟是确定的，与机器无关）。M5-P197 的旧布局关掉行人时为 1123、1072、1111：转弯车在横道前等人、
  * 感应控制按行人呼叫轮到没有车的相位、配时按行人最短绿灯加长（M5-P195），完成数少约 12%（M5-P198 种子 1～5 合计 −12.6%）。
  * 完成数按三个种子合计比：单个种子随路网里任何小改动有约 ±3.5% 的混沌波动（M5-P7 量了种子 1～12，合计只差 −0.04%），
  * 逐个种子比会让无关的改动随机地失败。
  */
-const COMPLETED_BASELINE = [990, 960, 974];
+const COMPLETED_BASELINE = [993, 977, 1004];
 
 describe.runIf(FULL)('示例城市每分钟 300 次出行 10 分钟（种子 1～3 自动装灯，种子 1 另跑一次无信号）', () => {
   // 错过出口的车改去能到的出入口（M5-T14），原 engine/routing/nearestExit.test.ts
@@ -165,27 +165,21 @@ describe.runIf(FULL)('示例城市每分钟 300 次出行 10 分钟（种子 1�
           `重新寻路 ${s.reroutes}，没认出 ${probe!.missed}\n${summarize(probe!.events)}`,
       );
       expect(probe!.missed).toBe(0);
-      // 单个种子的完成出行有约 ±3.5% 的混沌波动（M5-P7），门槛取 COMPLETED_BASELINE 最少一个的约 93%
-      expect(s.completedTrips).toBeGreaterThan(890);
+      // 单个种子的完成出行有约 ±3.5% 的混沌波动（M5-P7），门槛取 COMPLETED_BASELINE 最少一个的约 92%
+      expect(s.completedTrips).toBeGreaterThan(900);
       expect(s.antiOverlap).toBe(0);
     }, 600_000);
   }
 
   // 剩下的走错车道多是左转车道排满、直行驶入的车找不到空当（lane-change.md"限制"），单个种子波动大，所以按三个种子合计，
   // 改动前合计 2403。不加 chainShortfall 时合计 807（多出的主要是"右转驶入窗口 11 m 的进口、下一个路口直行、再下一个路口左转"）。
-  // 门槛 800：示例城市 y = 200 北侧 x = 80 的右进右出支路（M5-P91）有两段固有的短并道，合计从 616 增到 750：
-  // (200, 200) 西进口丁字路口到掉头段约 35 m，东行车要并到最左车道掉头，每个种子约 43 次；支路出口到 (0, 200) 约 29 m，
-  // 出支路要在 (0, 200) 左转的车，每个种子约 25 次。
-  // 门槛 1600：M5-P178 加高速公路和苜蓿叶后合计 555 → 1471。其中苜蓿叶集散车道的三个分流点（(−1936, 8) 西行快速路、
-  // (−2592, −664) 北行和 (−2608, 664) 南行高速公路）合计 311 次，都是在最左车道到了分流点仍没换到集散车道
-  // （样例场景 cloverleafCD 每分钟 60 次、种子 1～3 也有 90 次）；路网上的车从约 1370 辆增到约 1950 辆。
-  // 门槛 1400：M5-P196、P197 行人让行后路口排队变长、进路口的车变少，合计 1245（关掉行人 1560），门槛按同样约 10% 的余量下调。
-  // 门槛 1400：M5-P252 合并 P251 后 1424，M5-P249 加速度标定后 1505（长进口道上不提前换道的车只在末端约 220 m 的强制窗口里找不到空档）；
-  // M5-P257 提前换道后 1388。剩下的主要是苜蓿叶集散车道进口：车已提前换到最右主线车道，最后一步换进减速车道时被出口排队挡住。
+  // 门槛 1500：#118 环线放射式示例城市合计 1382（513 / 435 / 434），余量约 8%。多出来的主要是快速路上的出入口：
+  // 车已提前换到最右主线车道，最后一步换进减速车道时被出口排队挡住，苜蓿叶集散车道进口尤其多。
   it('自动装灯，种子 1～3 合计：走错车道不超过门槛', () => {
     const total = SEEDS.reduce((sum, seed) => sum + demoRun(seed, true).s.wrongLaneReroutes, 0);
     console.log(`种子 1～3 走错车道合计 ${total}`);
-    expect(total).toBeLessThan(1400);
+    // #118 换成环线放射式示例城市后合计 1382（513 / 435 / 434），门槛放到 1500 留约 8% 余量
+    expect(total).toBeLessThan(1500);
   }, 600_000);
 
   // 变道画面不穿模（M5-P1），原 engine/laneChange/bodyOverlap.test.ts 验收档的示例城市。改动前 1896 车辆对·步
@@ -209,8 +203,8 @@ describe.runIf(FULL)('示例城市每分钟 300 次出行 10 分钟（种子 1�
     expect(s.antiOverlap).toBe(0);
     expect(s.unroutable).toBe(0);
     expect(s.lostVehicles).toBe(0);
-    // 种子 1 完成 919（M5-P196 让行人之后），门槛取约 93%
-    expect(s.completedTrips).toBeGreaterThan(850);
+    // 种子 1 完成 947（#118 环线放射式示例城市），门槛取约 93%
+    expect(s.completedTrips).toBeGreaterThan(880);
     expect(sim.invariants).toMatchObject({ overlaps: 0, overSpeed: 0, negativeSpeed: 0, offRoute: 0 });
   }, 600_000);
 });

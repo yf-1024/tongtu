@@ -80,10 +80,10 @@ describe('立交分组与占地', () => {
     expect(list[0]!.segments).toEqual([...ramps].sort((a, b) => a - b));
   });
 
-  it('示例城市：一座枢纽立交（快速路接高速公路）、四座一般立交（菱形、半菱形、部分苜蓿叶）', () => {
+  it('示例城市：一座枢纽立交（苜蓿叶）、三座一般立交（菱形、半菱形、部分苜蓿叶）', () => {
     const net = scene('demo');
     const kinds = findInterchanges(net, net.segmentIds()).map((ic) => ic.kind);
-    expect(kinds.sort()).toEqual(['general', 'general', 'general', 'general', 'hub']);
+    expect(kinds.sort()).toEqual(['general', 'general', 'general', 'hub']);
   });
 
   // turbine 去掉一条外侧右转匝道（与其余匝道不共用节点，只靠距离合进来），parcloA 去掉一个象限的匝道（只经被交路合进来），再加回来
