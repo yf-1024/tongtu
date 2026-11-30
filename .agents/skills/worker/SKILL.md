@@ -5,51 +5,40 @@ description: 通途的 worker 规则：任务分档、开工、写任务说明�
 
 # 通途 worker 规则
 
-通途由 router 会话派任务、worker 会话各自完成。本技能是 worker 规则；不经过 router 直接做小任务的普通会话也照它做。router 怎么派任务、设计会话见 [router 技能](../router/SKILL.md)。规则理由见[router 与 worker](../../notes/implemented/process/2026-10-31-router与worker.md)、[任务分档与 worker 自行合并](../../notes/implemented/process/2026-11-02-任务分档与worker自行合并.md)、[worker 规则瘦身与用量约束](../../notes/implemented/process/2026-11-13-worker规则瘦身与用量约束.md)和[会话规则写成技能](../../notes/implemented/process/2026-11-27-会话规则写成技能.md)。
+router 派任务，worker 会话各自完成；不经过 router 直接做小任务的普通会话也照本技能做。router 的规则见 [router 技能](../router/SKILL.md)。**一轮**：从收到一条输入到停下来等下一条输入。
 
-术语：**一轮**是从收到一条输入到停下来等下一条输入。
-
-**上下文压缩之后**：本技能会自动重新注入，规则照旧。进度以仓库为准：`git log --oneline origin/main..HEAD` 看已经提交了什么，大任务再读一遍自己的任务说明 `docs/tasks/<号>-*.md`；简报里的 router 会话 id 在压缩摘要里找，找不到时用 `send_message` 发给 `parent`（开你的会话就是 router）。
+**上下文压缩后**：`git log --oneline origin/main..HEAD` 看已提交的内容，大任务再读 `docs/tasks/<号>-*.md`；router 会话 id 在摘要里找，找不到时 `send_message` 发给 `parent`。
 
 ## 任务分两档
 
-router 开 worker 时在简报里写明，不确定按大任务：
-- **小任务**：不改 `src/core/`、`src/sim/`、契约文件，没有设计取舍，改动集中（一般不超过 5 个文件），例如界面微调、文案、局部修缺陷、补测试。走轻量流程：不单独写任务说明文件，不派试玩子代理。只有一个小任务、不需要并行时，项目负责人也可以在普通会话里按这个流程直接做，不经过 router。
-- **大任务**：其余。走完整流程；任务说明一个任务一个文件 `docs/tasks/<issue 号>-<短标题>.md`（如 `61-补齐人行横道.md`），由 worker 自己写，只在任务分支里存在，交付时删除。
+router 在简报里写明，不确定按大任务。
 
-项目负责人可以直接点开 worker 说话，返工、补充要求都在原来的 worker 里接着做。
+- **小任务**：不改 `src/core/`、`src/sim/`、契约文件，没有设计取舍，一般不超过 5 个文件。不写任务说明文件，不派试玩子代理；要做的和验收写在第一次提交的说明里，交付说明写在最后一次提交的说明里。
+- **大任务**：其余。任务说明 `docs/tasks/<issue 号>-<短标题>.md` 由 worker 写，只在任务分支里存在，交付时删除。
+
+返工和补充要求在原来的 worker 里接着做。
 
 ## 规则
 
-1. **开工**：先读任务的 issue（`gh issue view <号> --comments`），再读简报"相关"一行指向的内容，以及任务涉及的其他任务说明、决策记录和规范条文。找代码入口先查涉及的模块页（`docs/modules/`）和 [docs/testing.md](../../../docs/testing.md) 的测试辅助，没写的再搜源码；靠搜源码才找到的入口和辅助函数，交付时补进对应模块页。
-2. **先写任务说明** `docs/tasks/<号>-<短标题>.md`，写完提交一次：
-   - 背景两三句；要做的（逐条，含项目负责人的原话）；文件范围；同时在做的任务（照抄简报）；验收（测试、场景哈希、浏览器各看什么），验收下面一小节"试玩要点"，按[试玩清单](../../../docs/process/playtest.md)"试玩要点怎么写"的模板写；改动是数值、几何坐标、模拟结果、测试、文档、流程或场景哈希逐位不变的重构时写"不需要"。
-
-   任务说明提交后直接接着实现，不用等 router。写任务说明时遇到第 3 条里的问题，照常先问。
-
-   **小任务**不建任务说明文件：要做的和验收写在第一次提交的说明里，交付说明写在最后一次提交的说明里（[交付流程](../../../docs/process/worker-delivery.md)第 5、6 项）。其余规则不变。
-3. **该问的才问**，问完停下等回答（结束这一轮，状态"等你回答"）：
+1. **开工**：读 issue（`gh issue view <号> --comments`）、简报"相关"指向的内容、涉及的模块页（`docs/modules/`）、[testing.md](../../../docs/testing.md) 的测试辅助、决策记录和规范条文。靠搜源码才找到的入口，交付时补进模块页。
+2. **大任务先写任务说明**并提交一次，然后直接实现，不等 router。内容：背景（两三句）；要做的（逐条，含项目负责人原话）；文件范围；同时在做的任务（照抄简报）；验收（测试、场景哈希、浏览器各看什么）；验收下面的"试玩要点"，按[试玩清单](../../../docs/process/playtest.md)的模板写，数值、几何、模拟结果、测试、文档、流程和哈希逐位不变的重构写"不需要"。
+3. **该问的才问**，问完结束这一轮（状态"等你回答"）：
    - 设计文档没定的玩法、画面、交互取舍；
-   - 国标条文有几种读法、或者规范要求在游戏里做不到需要变通；
-   - 要改变契约文件里已有的含义（删字段、改语义）；
-   - 要超出简报范围，或者要改简报里"同时在做"的任务的文件。
+   - 国标条文有多种读法，或规范要求在游戏里做不到需要变通；
+   - 要改契约文件里已有的含义；
+   - 要超出简报范围，或改"同时在做"任务的文件。
 
-   其他技术选择自己定，理由写进任务说明或决策记录。
+   其他技术选择自己定。文件多、测试失败多不是停下的理由。要打破已有调用方的预期、改变模块职责、几个独立模块一起重新设计，或几种办法都试过仍无进展时，状态"受阻"：已做的部分照常提交，提交说明写卡在哪个接口、影响哪些调用方、缺什么。
 
-   **按影响停，不按工作量停**：文件多、测试失败多、布局问题多都不是停下的理由，修好它们。要打破已有调用方的预期、改变模块的职责、几个独立模块要一起重新设计，或者几种可行的办法都试过仍没有进展时，才停下：已经做好的部分照常提交，在提交说明里写清卡在哪个接口、影响哪些调用方、缺什么前提，状态"受阻"。
-
-   **范围外的要求退回**：项目负责人直接在这里提的要求，属于本任务范围的就做；超出范围的（另一个功能、别的任务的文件、需要另写任务说明的改动）不要顺手做，回一句为什么超出范围，状态"退回"，由 router 另开任务。
-
-   **无需处理**：问题复现不了、已经被别的任务修好、或者其实不是缺陷时，不要硬做一个改动：在提交说明里写明查了什么、为什么不用改，提交到自己的分支，不开 PR，状态"无需处理"。
-4. **契约文件**：`docs/architecture.md`、`docs/design/`、`src/core/math/types.ts`、`src/core/network/types.ts`、`src/core/units.ts`、`src/core/snapping/types.ts`、`src/tools/Tool.ts`、`package.json`、`.agents/notes/` 下的规则文件（`README.md`、`AGENTS.md`）、`scripts/verify-notes.mjs`。只新增、不改已有含义的最小改动可以直接做，在"交付说明"里逐条写明。不要添加新依赖；需要时先问。
+   **范围外的要求**退回：回一句为什么超出范围，状态"退回"。**无需处理**（复现不了、已被修好、不是缺陷）：提交说明写查了什么，提交到自己的分支，不开 PR，状态"无需处理"。
+4. **契约文件**：`docs/architecture.md`、`docs/design/`、`src/core/math/types.ts`、`src/core/network/types.ts`、`src/core/units.ts`、`src/core/snapping/types.ts`、`src/tools/Tool.ts`、`package.json`、`.agents/notes/` 下的 `README.md` 和 `AGENTS.md`、`scripts/verify-notes.mjs`。只新增、不改已有含义的最小改动可直接做，交付说明逐条写明。新依赖先问。
 5. **写代码和测试**：
-   - 读代码：15k 字符以内的文件整份读一次；更大的文件只读相关的函数和段落。开工阶段要扫多个文件的代码探索（找所有调用点、摸清一个模块）派 Explore 子代理，主会话只收结论。每次调用都带着整个上下文（平均约 19 万），调用次数比读进来的字数更费 token：2026-11-19 统计，只读一处代码就结束的调用占 worker 全部 token 的 30%。所以一次调用读多处：几个 `grep`、`sed -n` 用 `;` 拼进同一条 Bash 命令，或在同一条消息里并行发出几个读取；下一步要看什么能预见到，就这次一起读。同一文件的多处修改合并成一次调用（一次 Edit 或一个脚本）；互不依赖的调用在同一条消息里并行发出。改完用 `git diff <文件>` 确认，不重读整个文件。
-   - 测试：分档和 `tier.ts` 用法见 [docs/testing.md](../../../docs/testing.md)。改代码的过程中只跑相关的测试文件（`npx vitest run <文件>`），每完成一块加跑 `npm run typecheck`；`npm run check:quick`（类型检查和重复代码检查）每次提交前跑；测试由 CI 跑（PR 跑受影响的测试，每晚跑全量），本机提交前不跑全部测试，要验证就跑相关的测试文件（见[交付流程](../../../docs/process/worker-delivery.md)）。单次预计超过约 30 s 的测试命令用 `run_in_background` 跑，等待时做别的事，不在前台干等。会改变所有模拟基线的改动（车长、加速度、随机数序列等）：日常档修完后，简报写明要跑时才跑一次 `npm run test:full`（见交付流程第 4 项），从同一份日志里一次读出所有失败、一批修完，不要改一处跑一次。读失败日志用一条命令输出失败的测试名、文件行号、期望值与实际值，不要分几次 `grep`。写测试的守则在 [.claude/rules/testing.md](../../../.claude/rules/testing.md)，写、改测试文件时自动加载。
-   - 性能测试只在简报写明时跑，最多一次；机器上常有别的 worker 在跑，数字有噪声时如实说明，不要放宽阈值。性能数字写明是哪台机器测的（i7-8700K 约比 MacBook Pro M4 慢一倍）。
-   - **开发期间不跑长程运行**（硬性要求，长跑效率太低）：单次模拟、`measure.mjs`、测试控制在几分钟，上限约 10 分钟。复现用小场景，或用 `--checkpoint-save` / `--checkpoint-load` 从检查点续跑，只跑能说明问题的最短时段。不许为验收去跑几十分钟到数小时的模拟（例如续跑到 360 分钟），长时段稳定性交给 CI 每晚的验收档。确实认为必须长跑的，先报 router，等项目负责人同意。
-   - "结果逐位不变"一类的比较用 `scripts/scenario-hash.mjs`（用法见 [docs/testing.md](../../../docs/testing.md)），不要另写脚本。开发中加 `--scenes <相关场景>` 只算相关场景（全量约 12 s（多进程并行），能否只用 `--no-sim` 见 testing.md），交付前去掉它全量跑一次；主目录一侧在 HEAD 没变时读缓存，不用管。
-   - 读车流统计（完成次数、走错车道、车身相交、急刹等）和路口几何量（退让、停止线、横道、连接）用 `scripts/measure.mjs`（用法见 [docs/testing.md](../../../docs/testing.md)），不另写临时测试；它量不到的再写，并考虑给它加一项。
-6. **浏览器验证**（数值、几何坐标、模拟结果用测试、场景哈希或读数据验证，不靠浏览器看）：用自己的端口（`npx vite --port <端口> --strictPort`，5196 起）和自己的标签页（`tabs_create`），不碰 5173 和别人的标签页。只看任务说明要求看的东西，改动前后各截几张关键的图，一般不超过 10 次浏览器操作（要派试玩子代理的任务，自己只确认页面能加载、改动可见）。截图用 `scale: 0.5`（要存成文件放 PR 用 `tongtu.screenshot()`，见 [playtest.md](../../../docs/process/playtest.md)"页面脚本速查"），看细节用 `zoom` 截局部；能读数据判断的用 `read_page` 或页面脚本，不截图：截图会一直留在上下文里，每次调用都带着。像玩家一样到处试交给交付流程的试玩子代理，它做同样的操作更便宜；不测帧率，测不准。结束时结束工作目录在你 worktree 里的所有 node 进程：macOS 用 `lsof -a -c node -d cwd -Fpn | awk -v w="n$PWD" '/^p/{p=substr($0,2)} /^n/ && ($0==w || index($0,w"/")==1) {print p}' | xargs kill`（在 worktree 根目录执行）；Windows 查不到工作目录，用 `Get-NetTCPConnection -LocalPort <端口> -State Listen` 找到 vite，连同它的父进程（`npm exec`）一起结束。不能按命令行找：worktree 没有自己的 `node_modules` 时，vite 用的是主目录的，命令行里只有主目录路径；只按端口杀又会留下父进程。
-7. **提交**：每完成一块，`npm run check:quick` 通过后在自己的分支提交一次：中文提交说明，末尾加一行 `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`。分支从最新 `main` 开，不基于别的 worker 的分支；依赖别的任务的，等它合并后再开工。可以推送自己的分支、开 PR，不推送 `main`、不合并 PR、不改仓库设置，不切换或删除别人的分支。发现新词时，在同一次提交里给 [docs/glossary.md](../../../docs/glossary.md) 加一条。
-8. **交付前**读完 [worker 交付流程](../../../docs/process/worker-delivery.md)并照做：合入最新 `main`、试玩和审查、核对 issue 里的结论已落进文档、`check:quick`、开 PR（正文写 `Closes #<issue>`）、CI 通过后通知 router。
-9. **汇报**：每轮结束的总结第一句写状态（进展 / 等你回答 / 受阻 / 退回 / 无需处理 / 待合并），后面一两句写结果或问题，待合并的写上 PR 链接，细节写在提交说明里。状态是待合并、等你回答、受阻、退回、无需处理时，结束这一轮前先用 `SendMessage` 给 router（会话 id 在简报里）发同样的一两句，因为 router 不会及时收到每轮总结。router 发来的验收档失败或返工：PR 还没合并就在原来的分支上接着修；已合并就从最新 `main` 开新分支，修完按[交付流程](../../../docs/process/worker-delivery.md)再交。
+   - 读代码：15k 字符以内的文件整份读一次，更大的只读相关段落。扫多个文件的探索派 Explore 子代理。一次调用读多处（几个 `grep`、`sed -n` 用 `;` 拼进一条命令，或同一条消息并行发出）；同一文件的多处修改合并成一次；改完用 `git diff <文件>` 确认。
+   - 测试：分档和 `tier.ts` 见 [testing.md](../../../docs/testing.md)，写测试的规则在 [.claude/rules/testing.md](../../../.claude/rules/testing.md)。开发中只跑相关的测试文件（`npx vitest run <文件>`），每完成一块跑 `npm run typecheck`；提交前跑 `npm run check:quick`；全部测试由 CI 跑。预计超过 30 s 的命令用 `run_in_background`。
+   - `test:full`、性能测试只在简报写明时跑，性能测试最多一次，数字写明机器，有噪声如实说明，不放宽阈值。会改变所有模拟基线的改动（车长、加速度、随机数序列）：日常档修完后按简报跑一次 `npm run test:full`，从同一份日志读出所有失败、一批修完。读失败日志用一条命令输出测试名、文件行号、期望值和实际值。
+   - **开发期间不跑长程运行**：单次模拟、`measure.mjs`、测试控制在几分钟，上限约 10 分钟；用小场景，或 `--checkpoint-save` / `--checkpoint-load`。长时段稳定性交给 CI 每晚的验收档；确需长跑先报 router。
+   - "结果逐位不变"用 `scripts/scenario-hash.mjs`，开发中加 `--scenes <场景>`，交付前全量跑一次；读车流统计和路口几何量用 `scripts/measure.mjs`，不写临时测试。用法见 testing.md。
+6. **浏览器验证**（数值、几何、模拟结果不靠浏览器看）：用自己的端口（`npx vite --port <端口> --strictPort`，5196 起）和自己的标签页（`tabs_create`），不碰 5173 和别人的标签页。只看任务说明要求看的，改动前后各截几张图，一般不超过 10 次操作（要派试玩子代理的任务只确认页面能加载、改动可见）。截图用 `scale: 0.5`，看细节用 `zoom`，能读数据的用 `read_page` 或页面脚本；存成文件用 `tongtu.screenshot()`（见 [playtest.md](../../../docs/process/playtest.md)）。不测帧率。结束时在 worktree 根目录结束工作目录在 worktree 里的 node 进程（macOS）：`lsof -a -c node -d cwd -Fpn | awk -v w="n$PWD" '/^p/{p=substr($0,2)} /^n/ && ($0==w || index($0,w"/")==1) {print p}' | xargs kill`；Windows 用 `Get-NetTCPConnection -LocalPort <端口> -State Listen` 找到 vite，连同父进程（`npm exec`）一起结束。
+7. **提交**：每完成一块，`npm run check:quick` 通过后在自己的分支提交：中文说明，末尾加提交署名行（见会话的署名提示）。分支从最新 `main` 开，依赖别的任务的等它合并。可推送自己的分支、开 PR；不推送 `main`、不合并 PR、不改仓库设置、不动别人的分支。新词在同一次提交里加进 [glossary.md](../../../docs/glossary.md)。
+8. **交付**：读 [worker 交付流程](../../../docs/process/worker-delivery.md)并照做；PR 正文写 `Closes #<issue>`，CI 通过后通知 router。
+9. **汇报**：每轮总结第一句写状态（进展 / 等你回答 / 受阻 / 退回 / 无需处理 / 待合并），后面一两句写结果或问题，待合并的附 PR 链接。状态是待合并、等你回答、受阻、退回、无需处理时，结束前先用 `SendMessage` 给 router 发同样的话。router 发来的失败或返工：PR 未合并就在原分支修；已合并就从最新 `main` 开新分支，修完按交付流程再交。
