@@ -102,6 +102,9 @@ export class EntryLog {
   }
 }
 
+/** 车速低于它的车是停着的：间距小于 s0 时 IDM 给出很大的负加速度，但车速已是 0，不是急刹。 */
+const MOVING_SPEED = 0.3;
+
 /** 停止线附近（进口车道末端 near 米内、或连接边上）减速度超过 limit 的车·步。 */
 export class HardBrakes {
   count = 0;
@@ -115,7 +118,7 @@ export class HardBrakes {
   update(st: EngineState): void {
     const { g, store } = st;
     for (let v = 0; v < store.highWater; v++) {
-      if (store.alive[v] !== 1 || store.acc[v]! >= -this.limit) continue;
+      if (store.alive[v] !== 1 || store.acc[v]! >= -this.limit || store.v[v]! < MOVING_SPEED) continue;
       const e = store.edge[v]!;
       if (g.edgeKind[e] === EDGE_CONNECTION || store.junctionEdge[v] !== -1) {
         if (g.edgeKind[e] !== EDGE_CONNECTION && g.edgeLength[e]! - store.s[v]! > this.near) continue;

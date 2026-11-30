@@ -49,6 +49,8 @@ import { LaneNeighbors, idmFor } from './neighbors';
 const FREE_AWAY_MARGIN = 50;
 /** 变道后与前车、后车的最小间距（米）：自由变道取 s0，强制变道取这个值。 */
 const MANDATORY_MIN_GAP = 1;
+/** 离目标车道允许换入的位置不到这个距离（米）时，强制变道的车按目标车道上的前车提前减速。 */
+const PRE_ENTRY_RANGE = 30;
 /** 分流前的强制变道（多段前瞻）：目标车道上的后车比本车慢不到这么多（m/s）时也减速让它先过去。 */
 const AHEAD_PASS_SPEED = 2;
 /** 强制变道减速让到目标车道某辆车后方的前提：它后面的空当至少有"车长 + 2 × s0 + 此值"（米）。 */
@@ -83,6 +85,8 @@ export class LaneChanger {
    * 其余车道边跳过这些判定，没有匝道的路网逐位不变，每步也少几次数组读取。
    */
   private readonly special: Uint8Array;
+  /** 进口道展宽新车道：只能从旁边换入、没有车道尽头、不是附加车道。 */
+  private readonly approachLane: Uint8Array;
   /**
    * 接缝下游的车道尽头（构造时算好）：从车道边 e 沿唯一的零长度直连后继往前，第一条有车道尽头的车道边上那处尽头离 e 起点的
    * 距离（米），以及要并出去的一侧（-1 向左、1 向右）；e 本身有车道尽头、或前方没有时为 Infinity。车到接缝前就按它强制并线，
@@ -144,6 +148,10 @@ export class LaneChanger {
     this.ramp = new RampMerging(st.g);
     const g = st.g;
     this.special = new Uint8Array(g.laneEdgeCount);
+    this.approachLane = new Uint8Array(g.laneEdgeCount);
+    for (let e = 0; e < g.laneEdgeCount; e++) {
+      if (g.edgeChangeFrom[e]! > 0 && g.edgeLeft[e] === -1 && g.edgeRight[e] === -1 && g.edgeAux[e] === 0 && g.edgeLaneEnd[e] === Infinity) this.approachLane[e] = 1;
+    }
     this.seamLaneEnd = new Float64Array(g.laneEdgeCount).fill(Infinity);
     this.seamLaneSide = new Int8Array(g.laneEdgeCount);
     if (g.edgeLaneEnd.some((x) => x !== Infinity)) {
@@ -895,7 +903,16 @@ export class LaneChanger {
     const sp = (store.s[v]! * g.edgeLength[t]!) / g.edgeLength[e]!;
     this.sp = sp;
     this.blocked = 0;
-    if (sp < len || sp >= g.edgeSolidStart[t]! || sp < g.edgeChangeFrom[t]! || (g.edgeNoChangeFrom !== undefined && sp >= g.edgeNoChangeFrom[t]! && sp <= g.edgeNoChangeTo![t]!)) return false;
+    if (sp < len || sp >= g.edgeSolidStart[t]! || (g.edgeNoChangeFrom !== undefined && sp >= g.edgeNoChangeFrom[t]! && sp <= g.edgeNoChangeTo![t]!)) return false;
+    if (sp < g.edgeChangeFrom[t]!) {
+      // 展宽新车道还没到允许换入的位置：新车道上的前车车尾在换入起点附近时记下它，强制变道的车据此提前减速、到起点时已在队尾后方（seekGap）
+      if (this.approachLane[t] === 1 && g.edgeChangeFrom[t]! - sp < PRE_ENTRY_RANGE) {
+        nb.find(t, sp, len);
+        const x = nb.ahead;
+        if (x !== -1 && store.s[x]! - store.length[x]! - g.edgeChangeFrom[t]! < PRE_ENTRY_RANGE) this.blocked = 1;
+      }
+      return false;
+    }
     nb.find(t, sp, len);
     // t 与 e 属于同一条有向路段，路线游标不变
     leader.find(v, t, sp, store.cursor[v]!, this.st.leaderRange(v), nb.ahead);

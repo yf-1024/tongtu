@@ -1,6 +1,6 @@
 import { Group, Line, MathUtils, Mesh, type MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type Changeset, invertChangeset } from '../core/commands/Changeset';
 import { bezierPoint, bezierTangent, straightBezier } from '../core/math/bezier';
 import { isCombinedSectionId } from '../core/network/combinedSection';
@@ -1454,5 +1454,54 @@ describe('修路工具：交叉方式', () => {
     expect(last?.editable).toBe(false);
     expect(last?.data.crossings).toHaveLength(1);
     expect(last?.data.portals).toHaveLength(2);
+  });
+
+  it('纵断面图节流：间隔内的规划不重建，间隔过后 update 补建最后一次', () => {
+    let now = 1000;
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      const u = setup(crossNet());
+      u.key('Digit3');
+      u.click(0, -300, true);
+      u.move(0, 300, true);
+      const built = u.profiles.length;
+      now += 10;
+      u.move(0, 310, true);
+      expect(u.profiles).toHaveLength(built);
+      now += 200;
+      u.tool.update();
+      expect(u.profiles).toHaveLength(built + 1);
+      u.tool.update();
+      expect(u.profiles).toHaveLength(built + 1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe('修路工具：起点、终点吸在同一条偏移线上（P27）', () => {
+  // 沿偏移线修时按路径逐段规划，前几段会把终点吸附的路段切开，终点要换成切出来的那一段
+  it('曲线模式：Esc 后在已有路上放起点、终点吸在另一条路上，沿偏移线修成', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(300, 0), { cs: 'local-2' });
+    addRoad(net, v(0, 120), v(300, 120), { cs: 'local-2' });
+    const t = setup(net);
+    t.tool.setMode('curve');
+    t.move(289, -34);
+    t.click(289, -34);
+    t.move(259, -13);
+    t.click(259, -13);
+    expect(t.executed.length).toBe(1);
+    t.tool.onCancel();
+    t.tool.update();
+    t.move(93, 1);
+    t.click(93, 1);
+    t.move(217, 110);
+    t.click(217, 110);
+    expect(t.errors).toEqual([]);
+    expect(t.executed.length).toBe(2);
+    // 终点落在点击处吸附到的那条路中心线上（终点换成切出的路段后位置不变）
+    const ends = t.net.nodeIds().map((id) => t.net.getNode(id)!.position);
+    expect(ends.some((p) => Math.abs(p.y - 120) < 0.5 && Math.abs(p.x - 0.71 * 300) < 3)).toBe(true);
   });
 });
