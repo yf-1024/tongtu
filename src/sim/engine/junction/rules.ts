@@ -11,6 +11,7 @@ import {
   RULE_TURN,
   TURN_UTURN,
 } from '../../graph/types';
+import { VEHICLE_BIKE } from '../../../core/vehicleTypes';
 import type { EngineState } from '../state';
 import { FLAG_HOLD, FLAG_JUNCTION_FORCED, FLAG_STOPPED } from '../vehicles';
 import { type AlternateTurns, SIDE_A, SIDE_B } from './alternate';
@@ -199,7 +200,7 @@ function canStopComfortably(st: EngineState, y: number, yPos: number): boolean {
  * 按右侧来车分主次的合流（如车道减少处，实施条例第五十三条）；没有任何进口装让行标志的路口里按转向分主次的合流
  * （道路交通安全法第四十五条）。按道路等级分主次的合流、有让行标志的路口里按转向分主次的合流不严格交替
  * （实施条例第五十二条第一项），见决策记录"无信号路口的让行规则"。
- * forced 的车（防死锁兜底）只避让已承诺的车。
+ * forced 的车（防死锁兜底）只避让已承诺的车。无信号路口里机动车为冲突等待满 junctionBikeWait 秒后，对还没承诺的自行车同样只避让已承诺的。
  * 在路口里的等待点前等着的车（holds.ts 的 holdsShort）不会到达它等待点之后的冲突点，不计。
  * 本车是在路口里等对向空档的许可左转机动车（带 FLAG_HOLD、连接边有许可左转等待点；待行区里的车放行时 FLAG_ZONE 已清，
  * 要按连接边判断）时，与机动车的交叉冲突余量一律取 permissiveHoldMargin，最晚离开时间按正常加速度估；合流冲突（出口与对向右转）
@@ -232,6 +233,8 @@ export function conflictsClear(
   const holder = (store.flags[slot]! & FLAG_HOLD) !== 0 && conn < g.bikeEdgeStart && holds.permissive[conn]! >= 0;
   // 开口处要求强插的掉头车：开口直行连接上还没获准、能舒适停下的车会被拦在开口外（control.ts 的 uturnForced），不用等它们
   const forcing = g.edgeTurn[conn] === TURN_UTURN && st.junctions.uturnForcing(conn);
+  // 机动车等自行车等久了：不再避让还没承诺的自行车（见函数注释）
+  const bikeYield = carYieldsBikes(st, slot);
   for (let i = g.edgeConflictStart[conn]!; i < g.edgeConflictStart[conn + 1]!; i++) {
     const k = g.edgeConflicts[i]!;
     const isA = g.conflictA[k] === conn;
@@ -266,7 +269,8 @@ export function conflictsClear(
     // 对方是红灯或黄灯：还没承诺的车会停在停止线前，不用等
     const otherHeld = signal && signals.held(other);
     // 本车优先或被兜底放行时只看已承诺的车
-    if (!byOrder && (wins || forced) && !strict && claims.committedOn[other] === 0) continue;
+    const bike = store.type[slot] === VEHICLE_BIKE && !signal && !forced;
+    if (!byOrder && (wins || forced) && !strict && claims.committedOn[other] === 0 && !(bike && longWaitingCar(st, claims, other))) continue;
     let tIn = -1;
     let tOut = -1;
     for (let q = claims.head[other]!; q !== -1; q = claims.next[q]!) {
@@ -279,8 +283,13 @@ export function conflictsClear(
       if (otherHeld && !committed) continue;
       if (holds.any && holds.holdsShort(y, other, po - oIn)) continue;
       // 已承诺的车也排先后：本车先到、被后到却已承诺的车挡住时，结果仍是 BLOCKED_BY_LATER
-      const xFirst = byOrder && arrival.first(slot, conn, pc - r, y, other, po - oIn, wins);
-      if (!committed) {
+      // 自行车：停止线前等冲突满 junctionBikeWait 秒的机动车，按它先到处理（不看先后和优先权），自行车在它前面停下
+      const yLong = bike && isLongWaitingCar(st, y);
+      // 还没驶入路口的自行车一律停下，不按时间窗口：窗口足够时放行的自行车要几秒后才到冲突点，连续的车流里机动车的窗口始终被它们占着
+      if (yLong && pos < 0) return BLOCKED;
+      const xFirst = byOrder && !yLong && arrival.first(slot, conn, pc - r, y, other, po - oIn, wins);
+      if (!committed && !yLong) {
+        if (bikeYield && store.type[y] === VEHICLE_BIKE && !signal) continue;
         if (forcing && st.junctions.openingThrough[other] === 1 && store.junctionState[y] !== J_GO && canStopComfortably(st, y, yPos)) continue;
         if (byOrder) {
           if (xFirst) {
@@ -318,6 +327,35 @@ export function conflictsClear(
     }
   }
   return later ? BLOCKED_BY_LATER : CLEAR;
+}
+
+/**
+ * 机动车 y 是否要求自行车让它（无信号路口）：为冲突累计等待满 junctionBikeWait 秒，或它的进口车道在 junctionBikeHold 秒内有车满足过这一条
+ * （等满的车通过后，后面排着的车趁自行车还停着一起过，不必每辆都再等一遍）。
+ */
+function carYieldsBikes(st: EngineState, y: number): boolean {
+  const { store, g, config: c } = st;
+  if (store.type[y] === VEHICLE_BIKE) return false;
+  const conn = store.junctionEdge[y]!;
+  if (conn === -1) return false;
+  const lane = g.edgeInLane[conn]!;
+  const marks = st.junctions.bikeYieldAt;
+  if (store.conflictWait[y]! >= c.junctionBikeWait) {
+    marks[lane] = st.time;
+    return true;
+  }
+  return st.time - marks[lane]! <= c.junctionBikeHold;
+}
+
+/** 机动车 y 在停止线前等冲突（或已获准、还没承诺）并要求自行车让它（carYieldsBikes）：自行车在它前面停下，见 conflictsClear。 */
+function isLongWaitingCar(st: EngineState, y: number): boolean {
+  const state = st.store.junctionState[y];
+  return (state === J_WAIT_CONFLICT || state === J_GO) && carYieldsBikes(st, y);
+}
+
+function longWaitingCar(st: EngineState, claims: ConnectionClaims, conn: number): boolean {
+  for (let q = claims.head[conn]!; q !== -1; q = claims.next[q]!) if (isLongWaitingCar(st, claims.vehicle[q]!)) return true;
+  return false;
 }
 
 /** 每条连接边是否参与合流冲突：合流时出口车道上还要留出跟车间隙。 */

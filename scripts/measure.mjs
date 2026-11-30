@@ -30,6 +30,8 @@
  *                          crosswalkParkedGreen 是同样分类下这条横道行人绿灯时停在上面的车·秒
  *                        turns 只在这里点名时统计：按信号 / 无信号和左转、直行、右转分开的驶入车次、停止线前约 20 m 内的停车车·秒、等行人车·秒
  *                        standing 只在这里点名时统计：机动车车速低于 waitSpeed 的车·秒（standingSeconds）、连续静止超过 60 s 的次数、最长连续静止秒数；pedWait* 是停止线前等行人（J_WAIT_PED）的车·秒、连续超过 60 s 的次数、最长连续秒数；uturnConn* 是停在掉头连接边上连续静止超过 600 s 的次数、最长连续秒数
+ *                        noSignalWait 只在这里点名时统计：无信号路口停止线前机动车因等自行车（noSignalConflictBike，上界）、等机动车（noSignalConflictMotor）、
+ *                          等行人（noSignalPed）、等出口（noSignalExit）的车·秒，一辆车连续等待的最长秒数 noSignalWaitLongest 和超过 30 s、60 s 的次数
  *                        redPeople 只在这里点名时统计：信号横道行人灯红灯时还在横道上走的人·秒（redPeopleSeconds），以及行人灯由非红变红那一步横道上的人次（redOnCrosswalk）
  *                        bikeStalls 只在这里点名时统计：自行车在停止线前、路口里连续静止超过 90 s 的次数（按位置、转向、列、路口状态分类），
  *                          自行车在已登记连接边上按转向和状态累计的静止车·秒（不含排队、等灯、已承诺），自行车急刹（减速度超过 4 m/s²）车·步

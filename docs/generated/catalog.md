@@ -82,7 +82,7 @@
 
 ## 模拟配置默认值
 
-出处：`src/sim/engine/config.ts` 的 `DEFAULT_CONFIG`（字段含义见 `SimConfig`）。固定步长 `STEP_SECONDS` = 0.1 s。共 95 项。
+出处：`src/sim/engine/config.ts` 的 `DEFAULT_CONFIG`（字段含义见 `SimConfig`）。固定步长 `STEP_SECONDS` = 0.1 s。共 97 项。
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
@@ -148,6 +148,8 @@
 | `junctionSignMarginMin` | `1` | 让行标志决定的冲突里，让行一方的时间余量随等待时间减小（两种 junctionRule 都生效）：等待超过 junctionSignShrinkStart 秒后 从 junctionTimeMargin 线性减小，到 junctionSignShrinkEnd 秒时减到 junctionSignMarginMin（秒） |
 | `junctionSignTurnWait` | `30` | 让行标志决定的冲突里，优先一方在冲突点上游有车速低于 junctionSlowSpeed 的车（慢行或排队）、让行一方等待超过此时间（秒）时， 两侧依次交替通过（junction/alternate.ts） |
 | `junctionSignMaxWait` | `90` | 让行一方等待超过此时间（秒，计法同 junctionSignTurnWait）时，优先一方不慢也交替一辆：主路转弯车流比 junctionSlowSpeed 稍快且连续不断时，支路车找不到空档又等不到交替 |
+| `junctionBikeWait` | `30` | 无信号路口里机动车为冲突在停止线前累计等待超过此时间（秒）后，不再避让还没承诺的自行车，只避让已承诺的（M5-124）： 自行车流连续时先到先走下机动车找不到空档 |
+| `junctionBikeHold` | `10` | 同一进口车道上有车等满 junctionBikeWait 后，这条车道的车在此时间内（秒）也要求自行车让行，让排队的车一起通过 |
 | `junctionBodyWidth` | `1.8` | 交叉冲突点在每条路径上的占用范围前后各加 (车宽/2)(1 + \|cos θ\|) / sin θ（junction/bodyWidth.ts）：车宽（米）和 sin θ 的下限 |
 | `junctionMinSin` | `0.3` | 交叉冲突点在每条路径上的占用范围前后各加 (车宽/2)(1 + \|cos θ\|) / sin θ（junction/bodyWidth.ts）：车宽（米）和 sin θ 的下限 |
 | `mobilPoliteness` | `0.2` | 自由变道（MOBIL）：礼让系数、加速度增益阈值（m/s²）、安全减速度（m/s²） |

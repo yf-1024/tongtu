@@ -60,6 +60,10 @@
 - **严格按轮次**（`rules.ts` 的 `fullTurn`）：没轮到的一侧也让停止线前等它的车。用于按右侧来车分主次的合流，和没有任何进口装让行标志的路口里按转向分主次的合流（`AlternateTurns.signedJunction`）。
 - **交叉冲突不交替**：先到先走时按先后，主干路优先时按优先方加随等待减小的余量。
 
+## 机动车等自行车
+
+无信号路口机动车为冲突等满 `junctionBikeWait`（30 s）后，只避让已承诺的自行车，同车道 `junctionBikeHold`（10 s）内的后车同样；还没入路口的自行车改停在停止线前（`carYieldsBikes`、`bikeYieldAt`；[决策](../../.agents/notes/implemented/feature/2026-12-01-无信号路口机动车等自行车的上限.md)）。统计：`measure.mjs --fields noSignalWait`。
+
 ## 让行标志
 
 有让行标志（减速让行、停车让行）的进口让没有标志的进口的所有冲突车流，不论等级、转向；这在车道图编译时写进 `conflictWinner`，规则为 `RULE_SIGN`。标志来自玩家设定，或自动方式下支路接次干路以上的无信号路口按道路等级默认的停车让行（几何层给出）。
