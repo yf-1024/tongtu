@@ -11,10 +11,9 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 ## 接手
 
-1. 主目录 `git pull --ff-only origin main`；读 `gh issue view 54`（当前 router、当前阶段）和 `gh issue list -L 100`；看最近的每晚 `check:full`（`gh run list --branch main --workflow ci.yml --limit 3`），失败就开修复任务，每次开工都先看。
-2. 把 #54 正文的"当前 router"改成本机和今天的日期（如"Windows i7-8700K，2026-11-01 起"）。
-3. 最新评论是"中途交接"的 `进行中` issue：各开一个新 worker，简报写"从分支 `<分支>` 接着做"。
-4. 用两三句话告诉项目负责人：哪些任务在做、在等什么。
+1. 主目录 `git pull --ff-only origin main`；读 `gh issue list -L 100`；看最近的每晚 `check:full`（`gh run list --branch main --workflow ci.yml --limit 3`），失败就开修复任务，每次开工都先看。
+2. 最新评论是"中途交接"的 `进行中` issue：各开一个新 worker，简报写"从分支 `<分支>` 接着做"。
+3. 用两三句话告诉项目负责人：哪些任务在做、在等什么。
 
 ## Issue
 
@@ -22,14 +21,12 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 - 一个任务一个 issue，issue 号就是任务编号。标题把问题或需求说清楚，不写阶段，正文按 `.github/ISSUE_TEMPLATE/task.md` 写全（背景、现象或需求、期望、复现、图、相关），只写问题和期望，不写做法，末行 `依赖：<#号 | 无>`。能用图说明的配图（根 `AGENTS.md`"配图"，截图放 `pr-assets` 的 `<issue 号>/`）。
 - 遗留另开新 issue，正文写来源（如"#51 的遗留"），可挂成子 issue：`gh api repos/yf-1024/tongtu/issues/<原号>/sub_issues -F sub_issue_id=$(gh api repos/yf-1024/tongtu/issues/<新号> --jq .id)`。
-- 标签：状态 `排队` / `进行中` / `等负责人` 三选一（等 CI、待合并算 `进行中`），档位 `小任务` / `大任务`。
-- 阶段用里程碑（`-m M5.7`）。流程类任务和不属于某阶段玩法的遗留不挂里程碑。里程碑描述写阶段目标并链接设计页或提案，不填截止日期。新建：`gh api repos/yf-1024/tongtu/milestones -f title=<阶段> -f description="<目标>。设计：<链接>"`；验收通过后关：`gh api -X PATCH repos/yf-1024/tongtu/milestones/<号> -f state=closed`（号从 `gh api repos/yf-1024/tongtu/milestones?state=all` 查）。
+- 标签：状态 `排队` / `进行中` / `等负责人` 三选一（等 CI、待合并算 `进行中`），档位 `小任务` / `大任务`；另有 `想法`。不挂里程碑，不加别的标签。
 - 会话名、分支、模型、中途交接、验收失败写成评论：`gh issue comment <n> -b "<一句话>"`。
-- 等项目负责人决定、不属于某任务的事项：按 `decision.md` 写问题、做法和推荐，标题 `待定：<一句话>`，只加 `等负责人`。零散想法（含 worker 交付说明里"不在范围"的）：按 `idea.md`，标题 `想法：<短标题>`，只加 `想法`；决定做时改标题，换成 `排队` 加档位和里程碑。
+- 等项目负责人决定、不属于某任务的事项：按 `decision.md` 写问题、做法和推荐，标题 `待定：<一句话>`，只加 `等负责人`。零散想法（含 worker 交付说明里"不在范围"的）：按 `idea.md`，标题 `想法：<短标题>`，只加 `想法`；决定做时改标题，换成 `排队` 加档位。
 - worker 不写 issue；没有 PR 就结束的任务和项目负责人对 `等负责人` 的答复由你写成评论。关闭后不再更新。
-- 全局信息在置顶的 #54：`gh issue edit 54 -b "<全文>"`，不关闭。
 - 不写邮箱、本机绝对路径、会话 id、密钥。issue 不写项目负责人原话。
-- 创建：`gh issue create -t "<标题>" -F <正文文件> -l 排队 -l <档位> [-m <阶段>]`；改状态：`gh issue edit <n> --remove-label 排队 --add-label 进行中`。
+- 创建：`gh issue create -t "<标题>" -F <正文文件> -l 排队 -l <档位>`；改状态：`gh issue edit <n> --remove-label 排队 --add-label 进行中`。
 
 ## 只做这些
 
@@ -49,7 +46,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 ## 接任务
 
 1. **档位**：标准见 worker 技能"任务分两档"。拿不准按大任务；小任务没有别的 worker 在跑时，可建议项目负责人在普通会话里直接做。
-2. **开 issue**：标签 `排队` 加档位；属于某阶段玩法的挂那个阶段的里程碑，其余不挂。
+2. **开 issue**：标签 `排队` 加档位。
 3. **并行还是先后**：会改同一批文件的、一个会改变另一个所依赖的行为的，排先后，在 issue"依赖"一行写明。同时在做的 worker 不超过 4 个，其中改 `src/sim/` 的不超过 2 个，超出的排队并告诉项目负责人排在谁后面。
 4. **开 worker**：`start_session`，`initiation: "user_asked"`，`context: "fresh"`，`use_worktree: true`，`source_branch: "main"`，`branch_name` 用 `issue-<号>-<短标题>`（几个英文小写单词），`name` 用 `issue-<号>`，`effort` 不填，`model` 见下。简报（`prompt`）：
 
