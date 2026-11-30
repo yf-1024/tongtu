@@ -5,8 +5,9 @@ import { MAP_HALF_SIZE } from '../../core/mapBounds';
 import type { NodeId, SegmentId } from '../../core/network/types';
 import type { XrayView } from '../xray';
 import { elevationToThreeY, toThreeXY } from '../coords';
-import { treeFar, treeMid, treeNear } from './treeModel';
-import { RoadClearance, addJunctionFootprint, addSegmentFootprint, treesIn } from './treePlan';
+import { streetFar, streetMid, streetNear, treeFar, treeMid, treeNear } from './treeModel';
+import { streetTreesFor } from './streetTreePlan';
+import { type Tree, RoadClearance, addJunctionFootprint, addSegmentFootprint, treesIn } from './treePlan';
 
 /** URL 参数 ?trees=off 关闭树木；默认开启。 */
 export function parseTreesOn(search: string): boolean {
@@ -27,13 +28,18 @@ const MID_RANGE = 2000;
 /** 每帧最多建几块。 */
 const BUILD_PER_FRAME = 3;
 
+interface TileMesh {
+  mesh: InstancedMesh | null;
+  keepCount: number;
+  total: number;
+}
+
 interface Tile {
   readonly tx: number;
   readonly ty: number;
   readonly center: Vector3;
-  mesh: InstancedMesh | null;
-  keepCount: number;
-  total: number;
+  /** 散布的树和行道树各一个网格。 */
+  readonly layers: [TileMesh, TileMesh];
   dirty: boolean;
   lod: number;
 }
@@ -49,7 +55,12 @@ export class TreeLayer {
   readonly root = new Group();
   private readonly clearance = new RoadClearance();
   private readonly tiles = new Map<string, Tile>();
-  private readonly geometries: BufferGeometry[] = [treeNear(), treeMid(), treeFar()];
+  private readonly geometries: BufferGeometry[][] = [
+    [treeNear(), treeMid(), treeFar()],
+    [streetNear(), streetMid(), streetFar()],
+  ];
+  /** 每条路段的行道树及其范围（minX, minY, maxX, maxY）。 */
+  private readonly street = new Map<number, { trees: Tree[]; bounds: [number, number, number, number] }>();
   private readonly material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
   private readonly ownerBounds = new Map<number, [number, number, number, number]>();
   private cache: GeometryCache | null = null;
@@ -71,6 +82,7 @@ export class TreeLayer {
     this.clearTiles();
     this.clearance.clear();
     this.ownerBounds.clear();
+    this.street.clear();
     this.cache = cache;
     this.ground = ground;
     this.unsubscribe = cache.events.on('change', (e) => {
@@ -96,7 +108,7 @@ export class TreeLayer {
           continue;
         }
         if (d > DRAW_RANGE) {
-          if (tile.mesh) tile.mesh.visible = false;
+          for (const layer of tile.layers) if (layer.mesh) layer.mesh.visible = false;
           continue;
         }
         if (tile.dirty) candidates.push({ tile, d });
@@ -113,7 +125,7 @@ export class TreeLayer {
   dispose(): void {
     this.unsubscribe?.();
     this.clearTiles();
-    for (const g of this.geometries) g.dispose();
+    for (const set of this.geometries) for (const g of set) g.dispose();
     this.material.dispose();
     this.root.removeFromParent();
   }
@@ -125,44 +137,63 @@ export class TreeLayer {
       // 块中心（Three.js 坐标）：只用来算到相机的距离
       const center = new Vector3();
       toThreeXY({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE }, 0, center);
-      t = { tx, ty, center, mesh: null, keepCount: 0, total: 0, dirty: true, lod: -1 };
+      t = { tx, ty, center, layers: [{ mesh: null, keepCount: 0, total: 0 }, { mesh: null, keepCount: 0, total: 0 }], dirty: true, lod: -1 };
       this.tiles.set(key, t);
     }
     return t;
   }
 
   private setLod(tile: Tile, d: number): void {
-    const mesh = tile.mesh;
-    if (!mesh) return;
-    mesh.visible = true;
     const lod = d <= NEAR_RANGE ? 0 : d <= MID_RANGE ? 1 : 2;
-    if (lod === tile.lod) return;
+    tile.layers.forEach((layer, kind) => {
+      const mesh = layer.mesh;
+      if (!mesh) return;
+      mesh.visible = true;
+      if (lod === tile.lod) return;
+      mesh.geometry = this.geometries[kind]![lod]!;
+      mesh.count = lod === 2 ? layer.keepCount : layer.total;
+      mesh.castShadow = lod === 0;
+    });
     tile.lod = lod;
-    mesh.geometry = this.geometries[lod]!;
-    mesh.count = lod === 2 ? tile.keepCount : tile.total;
-    mesh.castShadow = lod === 0;
   }
 
   private release(tile: Tile): void {
-    if (!tile.mesh) return;
-    tile.mesh.removeFromParent();
-    tile.mesh.dispose();
-    tile.mesh = null;
+    for (const layer of tile.layers) this.dropMesh(layer);
     tile.dirty = true;
+  }
+
+  private dropMesh(layer: TileMesh): void {
+    layer.mesh?.removeFromParent();
+    layer.mesh?.dispose();
+    layer.mesh = null;
   }
 
   private build(tile: Tile): void {
     const ground = this.ground!;
-    const trees = treesIn(tile.tx * TILE, tile.ty * TILE, (tile.tx + 1) * TILE, (tile.ty + 1) * TILE, ground, this.clearance);
+    const x0 = tile.tx * TILE;
+    const y0 = tile.ty * TILE;
+    const x1 = x0 + TILE;
+    const y1 = y0 + TILE;
+    const scatter = treesIn(x0, y0, x1, y1, ground, this.clearance);
+    const street: Tree[] = [];
+    for (const { trees, bounds } of this.street.values()) {
+      if (bounds[0] >= x1 || bounds[2] < x0 || bounds[1] >= y1 || bounds[3] < y0) continue;
+      for (const t of trees) if (t.x >= x0 && t.x < x1 && t.y >= y0 && t.y < y1) street.push(t);
+    }
+    // 保留的树排在前面：远处精度只画前 keepCount 棵
+    street.sort((a, b) => Number(b.keepFar) - Number(a.keepFar));
     tile.dirty = false;
     tile.lod = -1;
-    tile.total = trees.length;
-    tile.keepCount = trees.filter((t) => t.keepFar).length;
-    tile.mesh?.removeFromParent();
-    tile.mesh?.dispose();
-    tile.mesh = null;
+    this.fill(tile.layers[0], scatter, 0);
+    this.fill(tile.layers[1], street, 1);
+  }
+
+  private fill(layer: TileMesh, trees: readonly Tree[], kind: number): void {
+    layer.total = trees.length;
+    layer.keepCount = trees.filter((t) => t.keepFar).length;
+    this.dropMesh(layer);
     if (trees.length === 0) return;
-    const mesh = new InstancedMesh(this.geometries[0], this.material, trees.length);
+    const mesh = new InstancedMesh(this.geometries[kind]![0], this.material, trees.length);
     const matrix = new Matrix4();
     const position = new Vector3();
     const rotation = new Quaternion();
@@ -180,11 +211,14 @@ export class TreeLayer {
     mesh.receiveShadow = true;
     mesh.computeBoundingSphere();
     this.root.add(mesh);
-    tile.mesh = mesh;
+    layer.mesh = mesh;
   }
 
   private markDirty(b: [number, number, number, number]): void {
-    const r = 35;
+    this.markBox(b, 35);
+  }
+
+  private markBox(b: [number, number, number, number], r: number): void {
     const tx0 = Math.floor((b[0] - r) / TILE);
     const tx1 = Math.floor((b[2] + r) / TILE);
     const ty0 = Math.floor((b[1] - r) / TILE);
@@ -216,6 +250,22 @@ export class TreeLayer {
     this.replace(segmentOwner(id), (add) => {
       if (g) addSegmentFootprint(g, this.ground!, add);
     });
+    const old = this.street.get(id);
+    if (old) this.markBox(old.bounds, 1);
+    const trees = g ? streetTreesFor(g, this.ground!) : [];
+    if (trees.length === 0) {
+      this.street.delete(id);
+      return;
+    }
+    const bounds: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const t of trees) {
+      bounds[0] = Math.min(bounds[0], t.x);
+      bounds[1] = Math.min(bounds[1], t.y);
+      bounds[2] = Math.max(bounds[2], t.x);
+      bounds[3] = Math.max(bounds[3], t.y);
+    }
+    this.street.set(id, { trees, bounds });
+    this.markBox(bounds, 1);
   }
 
   private refreshJunction(id: NodeId): void {
@@ -226,10 +276,7 @@ export class TreeLayer {
   }
 
   private clearTiles(): void {
-    for (const t of this.tiles.values()) {
-      t.mesh?.removeFromParent();
-      t.mesh?.dispose();
-    }
+    for (const t of this.tiles.values()) for (const layer of t.layers) this.dropMesh(layer);
     this.tiles.clear();
   }
 }

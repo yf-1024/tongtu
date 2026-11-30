@@ -1,4 +1,4 @@
-import { BufferGeometry, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute } from 'three';
+import { BufferGeometry, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, IcosahedronGeometry } from 'three';
 
 // 树的三档模型（Three.js 坐标，树脚在 y = 0）：近处树干加两层树冠，中距离单层树冠，远处四棱锥。
 // 颜色写在顶点上，实例颜色只做亮度变化。
@@ -52,4 +52,25 @@ export function treeMid(): BufferGeometry {
 /** 远：四棱锥（4 个三角形）。 */
 export function treeFar(): BufferGeometry {
   return merge([part(new ConeGeometry(3.0, 8, 4, 1, true), 4, CROWN_LOW)]);
+}
+
+// 行道树：圆冠阔叶树，树干高、树冠圆，与散布的锥形树区分。
+const STREET_CROWN = new Color(0x5f9a4c);
+
+/** 行道树近：树干加两层球冠。 */
+export function streetNear(): BufferGeometry {
+  return merge([
+    part(new CylinderGeometry(0.16, 0.24, 3, 5, 1, true), 1.5, TRUNK),
+    part(new IcosahedronGeometry(2.3, 1), 5.2, STREET_CROWN),
+  ]);
+}
+
+/** 行道树中：低面数球冠。 */
+export function streetMid(): BufferGeometry {
+  return merge([part(new IcosahedronGeometry(2.3, 0), 4.8, STREET_CROWN)]);
+}
+
+/** 行道树远：四棱锥。 */
+export function streetFar(): BufferGeometry {
+  return merge([part(new ConeGeometry(2.4, 6, 4, 1, true), 3.5, STREET_CROWN)]);
 }
