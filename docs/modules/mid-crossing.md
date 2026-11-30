@@ -1,6 +1,6 @@
 # 路段人行横道
 
-[junction-settings](junction-settings.md) 的子页，涉及 [geometry](geometry.md)、[sim/graph](sim-graph.md)、[步行网络](walk-network.md)、[traffic-edit](traffic-edit.md)。理由见[决策记录](../../.agents/notes/implemented/feature/2026-11-24-路段人行横道.md)。
+[junction-settings](junction-settings.md) 的子页，涉及 [geometry](geometry.md)、[sim/graph](sim-graph.md)、[步行网络](walk-network.md)、[traffic-edit](traffic-edit.md)。
 
 路段中间由玩家放置的人行横道，默认没有。依据：CJJ 37-2012（2016 年版）第 9.2.4 条（间距宜 250～300 m）；GB 5768.3-2025 第 8.5.5、8.5.6 条（横道处标线断开、无信号横道设停止线和预告标识线）；GB 51038-2015 第 13.5.3 条第 5 款（预告菱形）。
 

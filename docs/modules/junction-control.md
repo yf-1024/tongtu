@@ -16,7 +16,7 @@
   - 没有左转出口：全部直行，最右一条兼右转；没有右转出口：全部直行，最左一条兼左转。
   - 没有直行出口：左半部分左转、右半部分右转，奇数时左转多一条。
 - **去向车道**：左转从出口最左一条起依次进入，右转从出口最右一条起依次进入；直行按顺序对齐，尽量保持与进口车道相同的横向位置，出口车道不够时多出的并入最右一条。
-- **左转的额外落点**（`leftAlternates`，只在路口，默认规则和 `laneLinks` 同样适用）：一个进口驶向某个出口的左转只有一条主连接时，这条车道还接默认落点右侧的出口车道（`alternate`）；别的进口右转、生效的直行待行区所在进口直行驶入的除外，左转待转区放不下它时也不加。右转、直行没有。见[转弯连接的额外落点](../../.agents/notes/implemented/architecture/2026-11-16-转弯连接的额外落点.md)。
+- **左转的额外落点**（`leftAlternates`，只在路口，默认规则和 `laneLinks` 同样适用）：一个进口驶向某个出口的左转只有一条主连接时，这条车道还接默认落点右侧的出口车道（`alternate`）；别的进口右转、生效的直行待行区所在进口直行驶入的除外，左转待转区放不下它时也不加。右转、直行没有。
 - **连接路径**（`connectionPath`）：三次贝塞尔，从进口车道终点沿进口切线出发，到出口车道起点沿出口切线进入；控制点长度 = 弦长 × `arcHandleRatio`（按两端切线的夹角近似圆弧，夹角趋于 0 时为 1/3）。两条切线交于前方、控制点长度超过近的一端到交点的距离时（停止线退后很远的臂），远的一端先沿切线直行到控制点长度正好等于这个距离，再接贝塞尔，路径不向转弯的反方向鼓出。
 
 ### 掉头
@@ -28,7 +28,7 @@
 
 节点有 `laneLinks` 时（只在 ≥ 3 条臂的路口生效），机动车道的主连接只按它生成，路径和转向仍由几何算出（同一条臂往回的就是掉头）。`laneLinks` 只存主连接，额外落点按规则加在上面。编辑时检查过掉头放得下；之后路口形状变了放不下时用不检查的路径（`uturnRouteUnchecked`，半径记最小候选 3 m）保留这条连接。非机动车道始终按默认规则。
 
-默认规则下某进口有左转（掉头）、当前连接里一条都没有时，`ApproachBan` 的 `noLeft`（`noUturn`）为真，渲染层据此画禁行标志。覆盖值的存法、联动和理由见[车道连接覆盖与掉头](../../.agents/notes/implemented/architecture/2026-10-29-车道连接覆盖与掉头.md)。
+默认规则下某进口有左转（掉头）、当前连接里一条都没有时，`ApproachBan` 的 `noLeft`（`noUturn`）为真，渲染层据此画禁行标志。
 
 ## 流向、相对的臂、流向冲突
 
@@ -72,13 +72,11 @@
 - 感应控制：上面的绿灯是最长绿灯，最短绿灯 10 s（不超过最长），再按行人加长；相位差 0；右转不受灯控。
 - `fourPhase` 时放得下左转待转区（`waitingZoneStops` 不为空）的进口道都设待转区；其余模板没有待转区；自动方案不开直行待行区。
 
-理由见[路口控制的数据与默认配时](../../.agents/notes/implemented/architecture/2026-10-29-路口控制的数据与默认配时.md)。
-
 ## 行人信号
 
-实现在 `src/core/geometry/pedestrianSignal.ts`，配时、编辑器、模拟、渲染层共用；规格见[路口设计](../design/junctions.md#行人信号)，理由见[行人最短绿灯](../../.agents/notes/implemented/feature/2026-11-19-行人最短绿灯.md)。
+实现在 `src/core/geometry/pedestrianSignal.ts`，配时、编辑器、模拟、渲染层共用；规格见[路口设计](../design/junctions.md#行人信号)。
 
-- `crosswalkReleased`：相位是否放行一条横道；有来自这条臂的驶入、驶出到这条臂的直行、或驶出到这条臂的保护左转（同相位没有别的进口道的直行）时不放行，理由见[保护左转相位行人红灯](../../.agents/notes/implemented/feature/2026-11-24-保护左转相位行人红灯.md)；`pedestrianLight`：由 `SignalState` 给出行人灯色。
+- `crosswalkReleased`：相位是否放行一条横道；有来自这条臂的驶入、驶出到这条臂的直行、或驶出到这条臂的保护左转（同相位没有别的进口道的直行）时不放行；`pedestrianLight`：由 `SignalState` 给出行人灯色。
 - `pedestrianGreenNeed`：行人最短绿灯 = `PED_START_TIME`（5 s）+ 横道长度 ÷ `PED_WALK_SPEED`（有画线方框的横道取较长的半段，即 `walkLength`）；模拟的起步窗口（`SignalController.walkOpen`）、编辑器的不足提示都从它或 `runWalkTime` 取值。
 - `raiseForPedestrians`：按连续放行段（`pedestrianRuns`）把绿灯加长到行人最短绿灯；定时加在绿灯上（`pedestrianGreens`），感应加在最短绿灯上（`pedestrianMinGreens`）。只算 `timedCrosswalks`（行人开关 `pedestrianSetting` 打开、过街流量 > 0），开关要在创建 `GeometryCache` 前设好。
 - `pedestrianTiming`：编辑器行人灯行和 `measure.mjs --what plans` 用。`signalPlanProblems` 不检查行人绿灯；`reconcilePlan` 保留原来就没有流向的相位。

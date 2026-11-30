@@ -1,6 +1,6 @@
 # tools：绿波工具
 
-位置：`src/tools/GreenWaveEditor.ts`、`greenWaveInfo.ts`，面板在 `src/ui/GreenWavePanel.tsx`、`GreenWaveDiagram.tsx`。[tools 主页](tools.md)的子页，交通工具的其他模式见 [traffic-edit](traffic-edit.md)。理由和放弃的做法见[绿波工具与导向线拖动](../../.agents/notes/implemented/feature/2026-10-30-绿波工具与导向线拖动.md)（导向线拖动已删掉，见[去掉左转导向线](../../.agents/notes/implemented/simplification/2026-11-13-去掉左转导向线.md)）；绿波的生成规则在 core 的 `planGreenWave`（`src/core/network/greenWave.ts`）。
+位置：`src/tools/GreenWaveEditor.ts`、`greenWaveInfo.ts`，面板在 `src/ui/GreenWavePanel.tsx`、`GreenWaveDiagram.tsx`。[tools 主页](tools.md)的子页，交通工具的其他模式见 [traffic-edit](traffic-edit.md)。绿波的生成规则在 core 的 `planGreenWave`（`src/core/network/greenWave.ts`）。
 
 ## 绿波工具
 
@@ -10,7 +10,7 @@
 - 车速默认取第一段路的限速（`defaultWaveSpeed`），−/+ 每步 5 km/h，范围 `GREEN_WAVE_SPEED_MIN`～`GREEN_WAVE_SPEED_MAX`。
 - 面板里每个路口一行相位差 −/+，每步 1 s，改完立即进撤销栈、时距图跟着变。生成后状态栏说一句结果，如"已生成绿波：5 个路口，周期 46 s，车速 60 km/h"。
 - 选中的路口用绿色半透明高亮，上方标"绿波 n"。每选一个路口做一次镜头避让，要露出的是最后选的路口和沿"倒数第二个 → 最后一个"方向往前 `WAVE_LOOKAHEAD`（300 m）的点（`waveRevealPoints`）。
-- 面板标题行（含"完成"）固定在顶部，下面依次是车速和"去掉最后一个 / 清空 / 生成绿波"、说明、时距图和图例、各路口的相位差；时距图在相位差列表前面，矮窗口里不用滚动就能看到。
+- 面板标题行（含"完成"）固定在顶部，下面依次是车速和"去掉最后一个 / 清空 / 生成绿波"、说明、时距图和图例、各路口的相位差。
 
 ## 时距图
 

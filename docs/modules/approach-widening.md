@@ -1,6 +1,6 @@
 # core：进口道展宽
 
-[network](network.md) 的子页。玩家在路段一端的进口道上不改红线宽度，多出一条左转或右转专用车道（CJJ 152-2010 第 4.2.8 条）。本页写数据、做法选择、合法性、几何、车道连接、标线和车道图。理由和放弃的方案见[进口道展宽](../../.agents/notes/implemented/feature/2026-11-17-进口道展宽.md)。
+[network](network.md) 的子页。玩家在路段一端的进口道上不改红线宽度，多出一条左转或右转专用车道（CJJ 152-2010 第 4.2.8 条）。本页写数据、做法选择、合法性、几何、车道连接、标线和车道图。
 
 ## 数据
 
@@ -49,7 +49,7 @@
 - 路段被切开或合并时，节点 `laneLinks` 里的新车道按"这个节点上的新车道"重新取编号（`laneLinks.ts` 的 `carryLaneLinks`、`approachLaneAt`）。
 - 路段被切开时，展宽跟着靠路口的那一段；切点落在展宽段或渐变段内时由 `approachFixes` 清掉并提示。放掉头开口离展宽太近时拒绝。接缝合并时保留。
 
-- 自动配时选模板时，进口车道数不含左转展宽新增的车道（`junctionControl.ts` 的 `approachLanes` 按 `ControlBasis.widenedLanes` 排除）：三车道进口加左转后仍用两相位；右转展宽新增的车道增加直行能力，照常计入。理由见[自动配时不计展宽车道](../../.agents/notes/implemented/bug-fix/2026-11-30-自动配时不计展宽车道.md)。
+- 自动配时选模板时，进口车道数不含左转展宽新增的车道（`junctionControl.ts` 的 `approachLanes` 按 `ControlBasis.widenedLanes` 排除）：三车道进口加左转后仍用两相位；右转展宽新增的车道照常计入。
 
 ## 有效横断面和车道编号
 
