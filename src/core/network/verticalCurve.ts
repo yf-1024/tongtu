@@ -2,6 +2,7 @@ import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { nodeType } from '../geometry/nodeType';
 import type { JunctionKind } from '../geometry/types';
 import { type VerticalShape, lowLimitText, verticalCurveLimit } from './alignment';
+import { isTerrainSegment } from './terrainSegment';
 import { speedOf } from './segmentSpeed';
 import type { NodeId } from './types';
 import type { NetworkView, ReadonlyRoadNode, ReadonlyRoadSegment } from './view';
@@ -47,6 +48,8 @@ export function nodeVerticalCurve(view: NetworkView, nodeId: NodeId, knownKind?:
   const sa = view.getSegment(node.segments[0]!);
   const sb = view.getSegment(node.segments[1]!);
   if (!sa || !sb || sa.start === sa.end || sb.start === sb.end) return null;
+  // 贴地路段的路面已按平顺后的地形走，不再加竖曲线
+  if (isTerrainSegment(view, sa) || isTerrainSegment(view, sb)) return null;
   const la = view.getCurve(sa.id)?.length;
   const lb = view.getCurve(sb.id)?.length;
   if (!la || !lb) return null;

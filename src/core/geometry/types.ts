@@ -313,6 +313,8 @@ export interface JunctionGeometry {
    * 实际立墩由桥墩层（piers.ts，GeometryCache.getJunctionPiers）决定；修路预览等没有桥墩层的地方直接画它。
    */
   readonly pier: Pier | null;
+  /** 有贴地路段接在这个节点上：渲染一律按地面路口画（不画桥面、立面）。 */
+  readonly onGround?: true;
   /** 每条有驶入机动车道的臂一项，按 arms 的顺序；只有路口（isIntersection）有，其余为空数组。 */
   readonly approachBans: readonly ApproachBan[];
   /**
@@ -505,6 +507,8 @@ export interface SegmentGeometry {
   readonly piers: readonly Pier[];
   /** 离地高度超过桥墩下限的区间；没有理想桥墩时为 null。 */
   readonly pierSpan: PierSpan | null;
+  /** 贴地路段（RoadSegment.profile = terrain 且两端离地不高）：路面按地形起伏，不立桥墩、没有隧道部分，渲染一律按地面道路画。 */
+  readonly onGround?: true;
   /** 每条附加车道一项，按 laneIndex 升序；没有附加车道时为空数组。标线和车道图都读这里。 */
   readonly aux: readonly AuxLaneGeometry[];
   /** 进口道上的导向箭头（路口进口道才有）。 */

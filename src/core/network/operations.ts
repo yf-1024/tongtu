@@ -83,6 +83,8 @@ export interface AddRoadRequest {
   readonly lineWarnings?: boolean;
   /** 新路段的限速（km/h）：匝道类横断面按玩家选的设计速度修时给（M5-P144）；不给或等于横断面预设时不写。 */
   readonly speedLimitKmh?: number;
+  /** 新路段的纵断面方式：'terrain' 贴地（RoadSegment.profile）；不给是直线。平地上不写。 */
+  readonly profile?: 'terrain';
   /**
    * 不当作已有道路的路段、节点（不相交、不吸附、不合幅）：平行修路分段规划时，同一组里先规划的各段与后面的段首尾相接，
    * 要等全部规划完在合幅点上接起来（parallelRoad.ts）。
@@ -836,6 +838,7 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
       c1: pc.p1,
       c2: pc.p2,
       crossSectionId: cs.id,
+      ...(req.profile && !base.ground.flat ? { profile: req.profile } : {}),
       ...(req.speedLimitKmh !== undefined && req.speedLimitKmh !== cs.speedLimitKmh ? { speedLimitKmh: req.speedLimitKmh } : {}),
       ...(otherSpeed !== undefined ? { otherSpeedLimitKmh: otherSpeed } : {}),
       ...(shiftStart ? { startShift: narrowStart } : {}),

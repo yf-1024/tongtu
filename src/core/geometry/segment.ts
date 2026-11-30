@@ -33,6 +33,7 @@ import { type MainArrowLane, buildRampArrows } from './rampArrows';
 import { CHANGE_LINE_DASH } from './transition';
 import { type VerticalCurve, curvesOffsetAt } from '../network/verticalCurve';
 import { idealSegmentPiers } from './piers';
+import { terrainSurface } from './terrainProfile';
 import { type AuxBasicLink, type AuxLayoutOnSegment, type AuxShape, type TaperEnd, type TaperShape, auxEndKind, auxLaneOfElement, auxLayoutOnSegment, auxSpanEdge, localAuxRole, taperSpanEdge } from './segmentAux';
 import type {
   ApproachLink,
@@ -71,6 +72,11 @@ export interface SegmentGeometryInput {
   readonly noLaneChange?: boolean;
   /** 路段单独设定的限速（km/h）；没有值时用横断面的限速。导向箭头按它选尺寸。 */
   readonly speedLimitKmh?: number;
+  /**
+   * 贴地路段沿中心线的平顺地形（terrainProfile.ts）：给了就按 terrainSurface 算路面高程，不立桥墩、不分敞开段和暗埋段（SegmentGeometry.onGround）。
+   * 没有值时按两端节点高程线性插值。
+   */
+  readonly terrain?: (s: number) => number;
   /** 路段的附加车道（RoadSegment.auxLanes）。有附加车道时必须同时给 profile。 */
   readonly auxLanes?: readonly AuxLane[];
   /** 有效横断面（segmentProfile），只在有附加车道时使用。 */
@@ -286,7 +292,8 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
   const z1 = input.endElevation;
   const vertical = input.vertical && (input.vertical.start || input.vertical.end) ? input.vertical : null;
   const offset = (s: number): number => (vertical ? curvesOffsetAt(vertical, s, L) : 0);
-  const zAt = (s: number): number => profileElevation(s, s0, s1, z0, z1, flats) + offset(s);
+  const terrain = input.terrain;
+  const zAt = (s: number): number => (terrain ? terrainSurface(s, s0, s1, z0, z1, terrain) : profileElevation(s, s0, s1, z0, z1, flats) + offset(s));
   const zs = stations.map((s, i) => (i === 0 ? z0 + offset(s) : i === last ? z1 + offset(s) : zAt(s)));
 
   const point = (i: number, offset: number): Vec3 => {
@@ -514,7 +521,7 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
   }
   const chainLines = chainChangeLines(input.chains, spans, s0, s1);
   const ctx: MarkCtx = { curve, stations, frames, zs, point, zAt, s0, s1 };
-  const tunnelPart = tunnelOf(stations, centerline.points, surfaces, surfaceFrom, input.ground ?? FLAT_GROUND);
+  const tunnelPart = terrain ? {} : tunnelOf(stations, centerline.points, surfaces, surfaceFrom, input.ground ?? FLAT_GROUND);
   const portalSolids = portalSolidRanges(tunnelPart.tunnel, L);
   const markings = buildMarkings(ctx, cs, spans, input, {
     portalSolids,
@@ -530,7 +537,7 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
     laneRanges,
     diversions,
   });
-  const piers = idealSegmentPiers(curve, s0, s1, zAt, totalWidth(cs), input.ground ?? FLAT_GROUND);
+  const piers = terrain ? { piers: [], span: null } : idealSegmentPiers(curve, s0, s1, zAt, totalWidth(cs), input.ground ?? FLAT_GROUND);
   const opened = openedMedianStrips(spans, surfaces);
   const uturnZones: SegmentUturnZone[] = zoneEnds.map((z) => {
     const far = stationIndex(stations, z.far);
@@ -586,6 +593,7 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
     uturnZones,
     stripEnds: buildStripEnds(endPlans, curve, stations, surfaces, edge, zAt),
     ...tunnelPart,
+    ...(terrain ? { onGround: true as const } : {}),
     ...(portalSolids.length > 0 ? { portalSolids } : {}),
   };
 }

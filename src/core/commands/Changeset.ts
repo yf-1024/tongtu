@@ -279,6 +279,7 @@ export function cloneSegment(s: RoadSegment): RoadSegment {
     c2: { x: s.c2.x, y: s.c2.y },
     crossSectionId: s.crossSectionId,
   };
+  if (s.profile !== undefined) out.profile = s.profile;
   if (s.speedLimitKmh !== undefined) out.speedLimitKmh = s.speedLimitKmh;
   if (s.approachSolidLength !== undefined) out.approachSolidLength = s.approachSolidLength;
   if (s.noLaneChange !== undefined) out.noLaneChange = s.noLaneChange;
@@ -353,6 +354,7 @@ export function sameSegment(a: RoadSegment, b: RoadSegment): boolean {
     a.c2.x === b.c2.x &&
     a.c2.y === b.c2.y &&
     a.crossSectionId === b.crossSectionId &&
+    a.profile === b.profile &&
     a.speedLimitKmh === b.speedLimitKmh &&
     a.approachSolidLength === b.approachSolidLength &&
     a.noLaneChange === b.noLaneChange &&

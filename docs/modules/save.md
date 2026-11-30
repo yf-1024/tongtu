@@ -2,7 +2,7 @@
 
 路网的持久化都在 `src/app/`：一份自动存档、玩家手动存的多份道路快照、仓库里的示例城市文件。三者都只含路网和界面设置，不含车辆和信号相位，读入后车流从零开始。
 
-路网 JSON 带可选的 `terrain` 字段（地形类型、种子、生成器版本，见 [network](network.md)），自动存档、快照和示例城市都经 `RoadNetwork.toJSON`/`fromJSON`，所以自动带上；没有这个字段的存档读成平地。
+路网 JSON 带可选的 `terrain` 字段（地形类型、种子、生成器版本，见 [network](network.md)），自动存档、快照和示例城市都经 `RoadNetwork.toJSON`/`fromJSON`，所以自动带上；没有这个字段的存档读成平地。路段有可选的 `profile`（`terrain` 为贴地，见 [terrain](terrain.md#贴地路段)），没有就是直线。
 
 ## 自动存档
 

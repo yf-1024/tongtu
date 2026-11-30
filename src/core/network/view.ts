@@ -3,6 +3,8 @@ import type { Vec2 } from '../math/types';
 import type { CubicBezier } from '../math/bezier';
 import { type SampledCurve, buildSampledCurve } from '../math/curve';
 import type { Changeset } from '../commands/Changeset';
+import { terrainSurface } from '../geometry/terrainProfile';
+import { terrainOf } from './terrainSegment';
 import { curvesOffsetAt, hasVerticalCurve, segmentVerticalCurves } from './verticalCurve';
 import type { CrossSection, JunctionControl, LaneLink, MidCrossing, NodeId, RoadNode, RoadSegment, SegmentId, StoredPedestrianLevel, UturnOpening } from './types';
 
@@ -98,11 +100,13 @@ export function tangentControlPoint(node: Vec2, tangent: Vec2, shift: number, ha
   return { x: px + k * tangent.x, y: py + k * tangent.y };
 }
 
-/** 权威高程：沿弧长在两端节点高程之间线性插值，再加两端节点上的竖曲线修正（verticalCurve.ts）。 */
+/** 权威高程：沿弧长在两端节点高程之间线性插值，再加两端节点上的竖曲线修正（verticalCurve.ts）；贴地路段沿平顺后的地形（terrainSurface）。 */
 export function segmentElevationAt(view: NetworkView, seg: ReadonlyRoadSegment, s: number, length: number): number {
   const a = view.getNode(seg.start)!;
   const b = view.getNode(seg.end)!;
   if (length <= 0) return a.elevation;
+  const terrain = terrainOf(view, seg);
+  if (terrain) return terrainSurface(s, 0, length, a.elevation, b.elevation, terrain.at);
   const u = Math.min(1, Math.max(0, s / length));
   const z = a.elevation + (b.elevation - a.elevation) * u;
   const curves = segmentVerticalCurves(view, seg);

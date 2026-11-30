@@ -19,6 +19,7 @@ import { type GoreLayout, computeGore, forkGoreRoles } from './gore';
 import { type ArmContext, armGrade, collectArms, cornerHasSidewalk, withNodeEdges } from './junctionArms';
 import { sidewalkStarts } from './junctionCorners';
 import { continuationMiters, rampMiters, transitionMiters } from './junctionMiters';
+import { isTerrainSegment } from '../network/terrainSegment';
 import { nodeSurfaceElevation } from '../network/verticalCurve';
 import { splitProblem, taperProblem } from './junctionProblems';
 import type { ForkRoles, RampRoles, SplitRoles } from './laneConnections';
@@ -58,6 +59,8 @@ export interface JunctionLayout {
   readonly problem: string | null;
   /** 节点处的地面高程（view.ground）：路口桥墩按离地高度判断。 */
   readonly groundHeight: number;
+  /** 有贴地路段（RoadSegment.profile = terrain）接在这个节点上：路口按地面路口画，不立桥墩。 */
+  readonly onGround: boolean;
   /** 节点处的路面高程：节点高程加竖曲线修正（verticalCurve.ts）；没有竖曲线时等于节点高程。路口、端口、车道连接的 z 都取它。只有 computeJunctionLayout 的结果带修正，核心布局里等于节点高程。 */
   readonly surfaceZ: number;
   /** ≥ 3 条臂的路口每个转角（臂 c 与臂 c+1 之间）的路缘弧，没有弧的转角为 null；其他节点为空数组。 */
@@ -219,6 +222,7 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
     transition: null,
     problem: null,
     groundHeight,
+    onGround: arms.some((a) => isTerrainSegment(view, a.segment)),
     surfaceZ: node.elevation,
     curbs: [] as readonly (CornerCurb | null)[],
     opening: null,

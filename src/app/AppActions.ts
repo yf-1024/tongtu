@@ -304,6 +304,10 @@ export abstract class AppActions implements AppApi {
     this.roadTool.setCrossing(mode);
   }
 
+  setRoadProfile(profile: 'terrain' | 'straight'): void {
+    this.roadTool.setProfile(profile);
+  }
+
   setSnapSetting(key: keyof SnapSettings, value: boolean): void {
     const snap = { ...useUiStore.getState().snap, [key]: value };
     useUiStore.setState({ snap });

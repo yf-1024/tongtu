@@ -17,6 +17,9 @@ import { portalWarnings } from './portalRules';
 import { TUNNEL_JUNCTION_MESSAGE, checkTunnels, junctionInTunnel } from './tunnelRules';
 import { newMissingPiers } from '../geometry/piers';
 import { FREE_END, profileElevation } from '../geometry/segment';
+import { terrainSurface } from '../geometry/terrainProfile';
+import { terrainMaxGrade, terrainOf } from './terrainSegment';
+import { approachGradeWarnings, terrainSegmentErrors } from './terrainRules';
 import { curvesOffsetAt, hasVerticalCurve, segmentVerticalCurves, verticalCurveWarnings } from './verticalCurve';
 import { urbanGradeWarnings } from './alignment';
 import type { JunctionKind } from '../geometry/types';
@@ -388,9 +391,15 @@ export function checkPlannedChange(
     const seg = view.getSegment(sid)!;
     const c = view.getCurve(sid)!;
     if (c.length < MIN_SEGMENT_LENGTH - 1e-3) errors.push(`路段太短（${fmt(c.length)} m，至少 ${MIN_SEGMENT_LENGTH} m）`);
+    const terrainErrors = terrainSegmentErrors(view, seg);
+    if (terrainErrors.length) {
+      errors.push(...terrainErrors);
+      continue;
+    }
     const rise = view.getNode(seg.end)!.elevation - view.getNode(seg.start)!.elevation;
-    const dz = Math.abs(rise);
-    const grade = dz / c.length;
+    // 贴地路段按平顺后路面上坡度最大的一处对照规范
+    const slope = terrainMaxGrade(view, seg) ?? rise / c.length;
+    const grade = Math.abs(slope);
     if (grade > GRADE_MAX) errors.push(`坡度过大（${fmt(grade * 100)}%，最大 ${GRADE_MAX * 100}%）`);
     else if (view.getCrossSection(seg.crossSectionId)?.roadClass === 'ramp') {
       // 匝道按 CJJ 152 表 5.3.3-1 或 JTG/T D21 表 8.3.1 逐段对照（rampCode.ts），由匝道规划给出；这里只留不分等级的粗提示
@@ -401,7 +410,7 @@ export function checkPlannedChange(
       const dirs = laneInfos(cs).filter((l) => isMotorUse(l.use));
       const forward = dirs.some((l) => l.direction === 'forward');
       const backward = dirs.some((l) => l.direction === 'backward');
-      const signed = forward && backward ? grade : (forward ? rise : -rise) / c.length;
+      const signed = forward && backward ? grade : forward ? slope : -slope;
       urbanGrades.push({ grade: signed * 100, speedKmh: speedOf(view, seg), tunnel: tunnels.tunnelGrade.has(sid) });
     }
   }
@@ -415,7 +424,7 @@ export function checkPlannedChange(
     touched.add(s.end);
   }
   // 两端节点上的竖曲线：半径、长度低于规范时提示（只警告，不拒绝）
-  for (const nid of touched) warnings.push(...verticalCurveWarnings(view, nid));
+  for (const nid of touched) warnings.push(...verticalCurveWarnings(view, nid), ...approachGradeWarnings(view, nid));
   const atGrade = expresswayAtGradeProblem(base, view, touched);
   if (atGrade) {
     errors.push(atGrade);
@@ -890,6 +899,17 @@ export function surfaceProfile(view: NetworkView, sid: SegmentId, layoutOf: (nid
   const seg = view.getSegment(sid)!;
   const z0 = view.getNode(seg.start)!.elevation;
   const z1 = view.getNode(seg.end)!.elevation;
+  const terrain = terrainOf(view, seg);
+  if (terrain) {
+    const L = view.getCurve(sid)!.length;
+    const cut = (nid: NodeId, end: 'start' | 'end') => {
+      const l = layoutOf(nid);
+      return l ? endCapFor(l, sid, end).cutback : 0;
+    };
+    const s0 = cut(seg.start, 'start');
+    const s1 = L - cut(seg.end, 'end');
+    return (s) => terrainSurface(s, s0, s1, z0, z1, terrain.at);
+  }
   const vertical = segmentVerticalCurves(view, seg);
   const curved = hasVerticalCurve(vertical);
   // 水平且两端没有竖曲线的路段不需要路口布局

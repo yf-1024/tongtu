@@ -21,6 +21,7 @@ import { computeSegmentGeometry } from '../core/geometry/GeometryCache';
 import { buildJunctionGeometry } from '../core/geometry/junction';
 import type { JunctionGeometry } from '../core/geometry/types';
 import { heightAboveGround } from '../core/ground';
+import { GROUND_BAND } from '../core/geometry/tunnel';
 import { type CubicBezier, bezierTangent, straightBezier } from '../core/math/bezier';
 import { buildSampledCurve } from '../core/math/curve';
 import type { Vec2 } from '../core/math/types';
@@ -99,6 +100,8 @@ export interface RoadToolSettings {
   readonly height: number;
   /** 交叉方式：平交（默认）、下穿、上跨。下穿、上跨时这一笔与已有道路的平交点（或净空不足处）自动算纵断面做立体交叉。 */
   readonly crossing: CrossingMode;
+  /** 纵断面方式：贴地（默认，两端在地面上时路面沿平顺后的地形起伏）或直线（两端高程连直线，跨谷的桥用它）。 */
+  readonly profile: 'terrain' | 'straight';
 }
 
 /** 绘制离地高度的上限（米）。 */
@@ -202,6 +205,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     rampSpeedKmh: null,
     height: 0,
     crossing: 'level',
+    profile: 'terrain',
   };
   private ctx: ToolContext | null = null;
 
@@ -400,6 +404,12 @@ export class RoadTool implements Tool, XrayDemandSource {
     if (this.isRamp() || this.parallelOn()) this.editor.notify(`交叉方式「${CROSSING_MODE_NAMES[crossing]}」只对单幅的普通道路生效`, 'info');
   }
 
+  /** 纵断面方式：贴地或直线。匝道、平行修路、下穿上跨不用，设置照存。 */
+  setProfile(profile: 'terrain' | 'straight'): void {
+    if (profile === this.settings.profile) return;
+    this.updateSettings({ profile });
+  }
+
   setJunctionLanes(junctionLanes: JunctionLanes): void {
     if (junctionLanes === this.settings.junctionLanes) return;
     this.updateSettings({ junctionLanes });
@@ -421,6 +431,14 @@ export class RoadTool implements Tool, XrayDemandSource {
   }
 
   /** 匝道类横断面按选的设计速度修时写进路段的限速。 */
+  /** 纵断面方式：选了贴地、两端在地面带内时写 terrain（匝道、下穿上跨不写）；平地上 planAddRoad 不写。 */
+  private profileField(s: PlacedPoint, h: SnapResult): { profile?: 'terrain' } {
+    if (this.settings.profile !== 'terrain' || this.isRamp()) return {};
+    const ground = this.editor.network.ground;
+    const level = (p: { position: Vec2; elevation: number }) => Math.abs(p.elevation - ground.heightAt(p.position.x, p.position.y)) <= GROUND_BAND;
+    return level(s) && level(h) ? { profile: 'terrain' } : {};
+  }
+
   private rampSpeedField(): { speedLimitKmh?: number } {
     return this.isRamp() && this.settings.rampSpeedKmh !== null ? { speedLimitKmh: this.settings.rampSpeedKmh } : {};
   }
@@ -1237,6 +1255,7 @@ export class RoadTool implements Tool, XrayDemandSource {
       ...(s.align ? { startAlign: s.align } : {}),
       ...(h.align ? { endAlign: h.align } : {}),
       ...this.rampSpeedField(),
+      ...this.profileField(s, h),
     });
   }
 
@@ -1257,6 +1276,7 @@ export class RoadTool implements Tool, XrayDemandSource {
       ...(s.align ? { startAlign: s.align } : {}),
       ...(h.align ? { endAlign: h.align } : {}),
       ...this.rampSpeedField(),
+      ...this.profileField(s, h),
     };
   }
 

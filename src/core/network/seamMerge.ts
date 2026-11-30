@@ -95,6 +95,7 @@ function walkChain(view: NetworkView, seam: NodeId, alsoMerge: ReadonlySet<NodeI
 function sameTraffic(a: ReadonlyRoadSegment, b: ReadonlyRoadSegment): boolean {
   return (
     a.crossSectionId === b.crossSectionId &&
+    a.profile === b.profile &&
     a.speedLimitKmh === b.speedLimitKmh &&
     a.approachSolidLength === b.approachSolidLength &&
     a.noLaneChange === b.noLaneChange &&

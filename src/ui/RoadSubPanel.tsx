@@ -219,6 +219,19 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                   <kbd>3</kbd>
                 </div>
               )}
+              {!rampSelected && !road.parallel && (
+                <div
+                  className="tongtu-segmented"
+                  title="两端都在地面上时路面怎么走。贴地：路面沿平顺后的地形起伏，只画两端，坡度超过 12% 或路面与地面高差超过 6 m 时拒绝；直线：两端高程连直线，离地高的部分是桥，跨谷的桥用它。平地上没有区别。"
+                >
+                  <span className="tongtu-segmented-label">纵断面</span>
+                  {PROFILE_OPTIONS.map(([mode, label]) => (
+                    <button key={mode} type="button" className={road.profile === mode ? 'active' : ''} onClick={() => app.setRoadProfile(mode)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="tongtu-toggles">
                 {SNAP_TOGGLES.map((t) => (
                   <button
@@ -264,6 +277,11 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
     </div>
   );
 }
+
+const PROFILE_OPTIONS = [
+  ['terrain', '贴地'],
+  ['straight', '直线'],
+] as const;
 
 const CROSSING_OPTIONS = [
   ['level', '平交'],

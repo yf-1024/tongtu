@@ -79,6 +79,8 @@ export interface RoadPanelInfo {
   readonly height: number;
   /** 交叉方式：平交、下穿、上跨。 */
   readonly crossing: CrossingMode;
+  /** 纵断面方式：贴地、直线。 */
+  readonly profile: 'terrain' | 'straight';
 }
 
 export type JunctionLanesUi = 'single' | 'double';
@@ -493,7 +495,7 @@ export const useUiStore = create<UiState>()(() => ({
   saveStatus: 'saved',
   history: { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null },
   crossSections: [],
-  road: { crossSectionId: 'collector-4', parallel: false, parallelGap: 0, parallelSections: [null, null], mode: 'straight', curveFree: false, junctionLanes: 'double', rampSpeedKmh: null, height: 0, crossing: 'level' },
+  road: { crossSectionId: 'collector-4', parallel: false, parallelGap: 0, parallelSections: [null, null], mode: 'straight', curveFree: false, junctionLanes: 'double', rampSpeedKmh: null, height: 0, crossing: 'level', profile: 'terrain' },
   adjust: null,
   profile: null,
   upgrade: { reverse: false },
