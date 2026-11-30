@@ -1,3 +1,4 @@
+import type { CrossingMode } from '../core/network/crossingRoad';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
 import type { ApproachWidening, MidCrossingControl, SegmentId } from '../core/network/types';
@@ -281,7 +282,7 @@ export abstract class AppActions implements AppApi {
     this.roadTool.adjustHeight(delta);
   }
 
-  setRoadCrossing(mode: 'level' | 'under' | 'over'): void {
+  setRoadCrossing(mode: CrossingMode): void {
     this.roadTool.setCrossing(mode);
   }
 

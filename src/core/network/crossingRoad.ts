@@ -8,9 +8,8 @@ import { rampMaxGrade, tunnelMaxGrade, urbanMaxGrade, verticalCurveLimit } from 
 import { totalWidth } from './crossSections';
 import { type CrossingConstraint, type CrossingKind, crossingProfile } from './crossingProfile';
 import type { PlanResult } from './operations';
-import { toPlanBase } from './planBase';
+import { type PlanBase, toPlanBase } from './planBase';
 import type { RoadNetwork } from './RoadNetwork';
-import type { PlanBase } from './planBase';
 import { EXPRESSWAY_AT_GRADE_MESSAGE, GRADE_MAX, MIN_ANGLE, MIN_CLEARANCE, NODE_REUSE_DISTANCE } from './rules';
 import { segmentElevationAt } from './view';
 

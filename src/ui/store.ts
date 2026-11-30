@@ -1,3 +1,4 @@
+import type { CrossingMode } from '../core/network/crossingRoad';
 import { create } from 'zustand';
 import type { Vec2 } from '../core/math/types';
 import { DEFAULT_VEHICLE_MIX, MOTOR_TYPE_COUNT } from '../core/vehicleTypes';
@@ -76,7 +77,7 @@ export interface RoadPanelInfo {
   /** 绘制的离地高度（米）。 */
   readonly height: number;
   /** 交叉方式：平交、下穿、上跨。 */
-  readonly crossing: 'level' | 'under' | 'over';
+  readonly crossing: CrossingMode;
 }
 
 export type JunctionLanesUi = 'single' | 'double';

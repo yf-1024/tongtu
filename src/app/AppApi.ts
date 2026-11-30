@@ -1,3 +1,4 @@
+import type { CrossingMode } from '../core/network/crossingRoad';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
 import type { ApproachWidening, MidCrossingControl, SegmentId } from '../core/network/types';
 import type { SegmentEnd } from '../core/geometry/types';
@@ -54,7 +55,8 @@ export interface AppApi {
   setInterchangeTier(tier: InterchangeTier): void;
   /** 修路工具的绘制离地高度 ± delta 米。 */
   adjustRoadHeight(delta: number): void;
-  setRoadCrossing(mode: 'level' | 'under' | 'over'): void;
+  /** 修路的交叉方式：平交、下穿、上跨。 */
+  setRoadCrossing(mode: CrossingMode): void;
   /** 吸附开关（格点 / 对齐 / 角度）；会记在本地存储里。 */
   setSnapSetting(key: keyof SnapSettings, value: boolean): void;
   /** 菜单里的“滚动操作”（自动 / 鼠标 / 触控板）；会记在本地存储里。 */

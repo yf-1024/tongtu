@@ -1169,7 +1169,6 @@ export class RoadTool implements Tool {
   /** 单幅修路的规划：沿已有道路正上方时按 alongPath 逐段规划。 */
   private planSingle(s: PlacedPoint, h: SnapResult): PlanResult {
     if (this.curve && !this.curve.ok) return { ok: false, errors: [this.curve.error], warnings: [] };
-    this.crossingMarks = [];
     const path = this.alongPath ?? this.curvePieces();
     const mode = this.settings.crossing;
     if (mode !== 'level' && !this.alongPath && !s.align && !h.align && !this.isRamp()) {
@@ -1188,11 +1187,18 @@ export class RoadTool implements Tool {
         this.crossingMarks = crossed.marks;
         return crossed;
       }
+      this.crossingNone = true;
     }
+    const hint = mode === 'level' && !this.alongPath && !this.isRamp();
     if (!path) {
       const plain = planAddRoad(this.editor.network, this.request(s, h));
-      return plain.ok || mode !== 'level' ? plain : { ...plain, errors: withCrossingHint(plain.errors) };
+      return plain.ok || !hint ? plain : { ...plain, errors: withCrossingHint(plain.errors) };
     }
+    const along = this.planAlong(s, h, path);
+    return along.ok || !hint ? along : { ...along, errors: withCrossingHint(along.errors) };
+  }
+
+  private planAlong(s: PlacedPoint, h: SnapResult, path: readonly CubicBezier[]): PlanResult {
     return planAlongRoad(this.editor.network, {
       start: s.target,
       end: h.target,
@@ -1208,6 +1214,8 @@ export class RoadTool implements Tool {
 
   /** 最近一次规划里按下穿、上跨处理的交点，预览标签用。 */
   private crossingMarks: readonly CrossingMark[] = [];
+  /** 最近一次规划按下穿、上跨查过交点，但这一笔没有要处理的。 */
+  private crossingNone = false;
 
   private request(s: PlacedPoint, h: SnapResult): AddRoadRequest {
     return {
@@ -1541,6 +1549,8 @@ export class RoadTool implements Tool {
   }
 
   private runPlan(): void {
+    this.crossingMarks = [];
+    this.crossingNone = false;
     const h = this.hover;
     const s = this.actualStart;
     if (!s || !h || this.role() !== 'end' || distance(s.position, h.position) < MIN_PICK_DISTANCE) {
@@ -1790,7 +1800,7 @@ export class RoadTool implements Tool {
         name,
       );
     } else {
-      if (this.settings.crossing !== 'level' && !this.parallelOn() && !this.isRamp()) lines.push({ text: `交叉方式 ${CROSSING_MODE_NAMES[this.settings.crossing]}：这一笔没有要立体交叉的交点`, tone: 'info' });
+      if (this.crossingNone && this.plan) lines.push({ text: `交叉方式 ${CROSSING_MODE_NAMES[this.settings.crossing]}：这一笔没有要立体交叉的交点`, tone: 'info' });
       this.setCrossingLabels(crossings);
     }
     this.editor.showLabel(p.x, p.y, lines);

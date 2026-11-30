@@ -70,6 +70,19 @@ describe('crossingProfile', () => {
     expect(r.extraLength).toBeCloseTo(r.deficit / 0.045, 6);
   });
 
+  it('并成一段的几个交点放不下时，报离这一端最近的那个交点的下标', () => {
+    const r = crossingProfile({
+      ...base,
+      kind: 'under',
+      constraints: [
+        { s: 60, half: 10, elevation: 0 },
+        { s: 80, half: 10, elevation: 0 },
+      ],
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.constraint).toBe(0);
+  });
+
   it('凹点离邻点太近时去掉，路段不短于最小长度', () => {
     const r = crossingProfile({
       ...base,

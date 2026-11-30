@@ -45,7 +45,7 @@ export type ProfileResult =
       readonly ok: false;
       /** 回不到端点高程的那一端。 */
       readonly end: 'start' | 'end';
-      /** 造成它的交点（constraints 的下标）。 */
+      /** 造成它的交点（输入 constraints 的下标）：并成一段的几个交点里取离这一端最近的。 */
       readonly constraint: number;
       /** 端点处包络比端点高程低（下穿）或高（上跨）多少米。 */
       readonly deficit: number;
@@ -72,15 +72,16 @@ export function crossingProfile(input: ProfileInput): ProfileResult {
   const b1 = sign * input.endElevation;
   const base: Line = { a: b0, b: (b1 - b0) / L };
   // 两个区间之间的空隙放不下两个变坡点时并成一个，取较低的一个高程（下穿更深、上跨更高，不违反约束）
-  const wells: { zc: number; A: number; B: number }[] = [];
+  const wells: { zc: number; A: number; B: number; ids: number[] }[] = [];
   const sorted = input.constraints
-    .map((c) => ({ zc: sign * c.elevation - CROSSING_CLEARANCE, A: c.s - c.half - input.tangent, B: c.s + c.half + input.tangent }))
+    .map((c, id) => ({ zc: sign * c.elevation - CROSSING_CLEARANCE, A: c.s - c.half - input.tangent, B: c.s + c.half + input.tangent, ids: [id] }))
     .sort((a, b) => a.A - b.A);
   for (const w of sorted) {
     const prev = wells[wells.length - 1];
     if (prev && w.A - prev.B < 2 * MIN_POINT_GAP) {
       prev.zc = Math.min(prev.zc, w.zc);
       prev.B = Math.max(prev.B, w.B);
+      prev.ids.push(...w.ids);
     } else wells.push({ ...w });
   }
   const envelope = (s: number): number => {
@@ -122,15 +123,17 @@ export function crossingProfile(input: ProfileInput): ProfileResult {
     ['end', last, b1, L],
   ] as const) {
     if (p.z < z - tol) {
-      let constraint = 0;
+      let bound = wells[0]!;
       let best = Infinity;
-      wells.forEach((w, i) => {
+      for (const w of wells) {
         const v = w.zc + g * Math.max(0, w.A - s, s - w.B);
         if (v < best) {
           best = v;
-          constraint = i;
+          bound = w;
         }
-      });
+      }
+      const byDistance = [...bound.ids].sort((a, b) => Math.abs(input.constraints[a]!.s - s) - Math.abs(input.constraints[b]!.s - s));
+      const constraint = byDistance[0]!;
       const deficit = z - p.z;
       return { ok: false, end, constraint, deficit, extraLength: deficit / g };
     }
