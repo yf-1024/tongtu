@@ -103,17 +103,22 @@ export function streetPlantingFor(g: SegmentGeometry, ground: Ground): StreetPla
     // stations 序号换算成沿条带的弧长；被裁的条带只覆盖一段采样点
     const [i0] = ranges[index]!;
     const at = (i: number): number => s[Math.min(n - 1, Math.max(0, i - i0))]!;
+    // 乔木按路段中心线弧长定位：两侧条带长度不同（弯道内外侧），各按自己的弧长排会错位；条带采样点 i 对应的中心线弧长
+    const base0 = g.stations[0]!;
+    const cs = s.map((_, i) => g.stations[Math.min(g.stations.length - 1, i0 + i)]! - base0);
+    const centerAt = (i: number): number => g.stations[Math.min(g.stations.length - 1, Math.max(0, i))]! - base0;
     const blocked: Range[] = [];
     const block = (a: number, b: number): void => {
-      blocked.push([Math.min(at(a), at(b)) - OPENING_CLEAR, Math.max(at(a), at(b)) + OPENING_CLEAR]);
+      blocked.push([Math.min(centerAt(a), centerAt(b)) - OPENING_CLEAR, Math.max(centerAt(a), centerAt(b)) + OPENING_CLEAR]);
     };
     for (const e of g.stripEnds) if (e.strip === index) block(e.base, e.tip);
     for (const z of g.uturnZones) if (z.openedStrips.includes(index)) block(z.far, z.near);
-    const place = (d: number): Vec3 => {
+    // d 是沿 arcs（条带自己的弧长或中心线弧长）的距离
+    const place = (d: number, arcs: readonly number[] = s): Vec3 => {
       let seg = 1;
-      while (seg < n - 1 && s[seg]! < d) seg++;
-      const len = s[seg]! - s[seg - 1]!;
-      const t = len > 0 ? (d - s[seg - 1]!) / len : 0;
+      while (seg < n - 1 && arcs[seg]! < d) seg++;
+      const len = arcs[seg]! - arcs[seg - 1]!;
+      const t = len > 0 ? Math.min(1, Math.max(0, (d - arcs[seg - 1]!) / len)) : 0;
       const a = pt(seg - 1);
       const b = pt(seg);
       return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
@@ -150,7 +155,8 @@ export function streetPlantingFor(g: SegmentGeometry, ground: Ground): StreetPla
       if (el.width < MEDIAN_MIN_WIDTH) return;
     }
     const from = endClear(g.startKind, junctionClear);
-    const to = total - endClear(g.endKind, junctionClear);
+    const centerTotal = g.stations[g.stations.length - 1]! - base0;
+    const to = centerTotal - endClear(g.endKind, junctionClear);
     const room = to - from;
     if (room < 0) return;
     const count = Math.floor(room / STREET_TREE_SPACING) + 1;
@@ -159,7 +165,9 @@ export function streetPlantingFor(g: SegmentGeometry, ground: Ground): StreetPla
     for (let k = 0; k < count; k++) {
       const d = first + k * STREET_TREE_SPACING;
       if (blocked.some(([a, b]) => d >= a && d <= b)) continue;
-      const { x, y, z } = place(d);
+      // 被裁的条带只覆盖中心线的一段，范围外没有这条带
+      if (d < cs[0]! || d > cs[n - 1]!) continue;
+      const { x, y, z } = place(d, cs);
       if (nearCrosswalk(x, y, CROSSWALK_CLEAR)) continue;
       if (!growable({ x, y, z })) continue;
       const qx = Math.round(x * 4);
