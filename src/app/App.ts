@@ -126,6 +126,7 @@ export class App extends AppActions {
       bikeMultiplier,
       params: trafficParams,
       peopleView: () => this.renderer.cameraController.groundViewRect(PEOPLE_VIEW_HEIGHT, PEOPLE_VIEW_REACH),
+      groundHeight: (x, y) => this.network.ground.heightAt(x, y),
     });
     this.selection = new VehicleSelection({
       traffic: this.traffic,
