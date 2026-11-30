@@ -241,6 +241,7 @@ const FIELD_GROUPS: Readonly<Record<string, readonly string[]>> = {
   standing: ['standingSeconds', 'standingOver60', 'standingLongest', 'pedWaitSeconds', 'pedWaitOver60', 'pedWaitLongest', 'uturnConnOver600', 'uturnConnLongest'],
   redPeople: ['redPeopleSeconds', 'redOnCrosswalk'],
   bikeBlock: ['carBlockedByBike', 'rightTurnWaitBike'],
+  noSignalWait: ['noSignalConflictBike', 'noSignalConflictMotor', 'noSignalPed', 'noSignalExit', 'noSignalWaitOver30', 'noSignalWaitOver60', 'noSignalWaitLongest'],
   bikeZone: ['zoneBlocked', 'zoneBlockedEmpty', 'twoStageTrips', 'twoStageDelay', 'bikeMovingBrakes', 'zoneMaxStopped', 'zoneMaxStoppedAtNode', 'zoneBodyOverlaps'],
 };
 
@@ -354,6 +355,21 @@ class Standing {
 const BLOCK_REACH = 20;
 const BLOCK_SPEED = 6;
 const BLOCK_LIMIT_RATIO = 0.9;
+/** 与连接边 conn 有冲突的某条连接边上，登记着已承诺或已过停止线、车尾还没驶过冲突点的自行车。 */
+function bikeOnConflict(g: Simulation['engine']['g'], claims: Simulation['engine']['junctions']['claims'], store: Simulation['engine']['store'], conn: number): boolean {
+  for (let i = g.edgeConflictStart[conn]!; i < g.edgeConflictStart[conn + 1]!; i++) {
+    const k = g.edgeConflicts[i]!;
+    const isA = g.conflictA[k] === conn;
+    const other = isA ? g.conflictB[k]! : g.conflictA[k]!;
+    const point = isA ? g.conflictSB[k]! : g.conflictSA[k]!;
+    for (let q = claims.head[other]!; q !== -1; q = claims.next[q]!) {
+      const y = claims.vehicle[q]!;
+      if (store.type[y] !== VEHICLE_BIKE || (claims.committed[q] !== 1 && claims.pos[q]! < 0)) continue;
+      if (claims.pos[q]! - store.length[y]! < point) return true;
+    }
+  }
+  return false;
+}
 class BikeBlock {
   carBlocked = 0;
   rightWait = 0;
@@ -374,25 +390,57 @@ class BikeBlock {
       const conn = onConnection ? e : store.junctionEdge[v]!;
       if (conn === -1 || g.edgeTurn[conn] !== TURN_RIGHT) continue;
       const waiting = onConnection ? speed < config.waitSpeed : store.junctionState[v] === J_WAIT_CONFLICT;
-      if (waiting && this.bikeOnConflict(g, claims, store, conn)) this.rightWait += STEP_SECONDS;
+      if (waiting && bikeOnConflict(g, claims, store, conn)) this.rightWait += STEP_SECONDS;
     }
-  }
-  private bikeOnConflict(g: Simulation['engine']['g'], claims: Simulation['engine']['junctions']['claims'], store: Simulation['engine']['store'], conn: number): boolean {
-    for (let i = g.edgeConflictStart[conn]!; i < g.edgeConflictStart[conn + 1]!; i++) {
-      const k = g.edgeConflicts[i]!;
-      const isA = g.conflictA[k] === conn;
-      const other = isA ? g.conflictB[k]! : g.conflictA[k]!;
-      const point = isA ? g.conflictSB[k]! : g.conflictSA[k]!;
-      for (let q = claims.head[other]!; q !== -1; q = claims.next[q]!) {
-        const y = claims.vehicle[q]!;
-        if (store.type[y] !== VEHICLE_BIKE || (claims.committed[q] !== 1 && claims.pos[q]! < 0)) continue;
-        if (claims.pos[q]! - store.length[y]! < point) return true;
-      }
-    }
-    return false;
   }
   result(): Row {
     return { carBlockedByBike: Math.round(this.carBlocked), rightTurnWaitBike: Math.round(this.rightWait) };
+  }
+}
+
+/**
+ * 无信号路口停止线前机动车的等待（--fields noSignalWait），按原因累计（车·秒）：
+ * conflictBike：等冲突，且冲突连接边上登记着自行车（上界，同 bikeBlock 的 rightTurnWaitBike，不判断真正挡住它的那一辆）；
+ * conflictMotor：等冲突，冲突连接边上没有自行车；ped：等行人；exit：等出口。
+ * 另给一辆车在无信号路口停止线前连续等待（上述任一状态）的最长秒数和超过 30 s、60 s 的次数。
+ */
+class NoSignalWait {
+  conflictBike = 0;
+  conflictMotor = 0;
+  ped = 0;
+  exit = 0;
+  over30 = 0;
+  over60 = 0;
+  longest = 0;
+  private readonly since = new Map<number, number>();
+  update(sim: Simulation): void {
+    const { store, g, time } = sim.engine;
+    const { claims } = sim.engine.junctions;
+    const seen = new Set<number>();
+    for (let v = 0; v < store.highWater; v++) {
+      if (store.alive[v] !== 1 || store.type[v] === VEHICLE_BIKE) continue;
+      const conn = store.junctionEdge[v]!;
+      if (conn === -1 || sim.engine.signals.atSignal(conn)) continue;
+      const state = store.junctionState[v];
+      if (state === J_WAIT_CONFLICT) {
+        if (bikeOnConflict(g, claims, store, conn)) this.conflictBike += STEP_SECONDS;
+        else this.conflictMotor += STEP_SECONDS;
+      } else if (state === J_WAIT_PED) this.ped += STEP_SECONDS;
+      else if (state === J_WAIT_EXIT) this.exit += STEP_SECONDS;
+      else continue;
+      const id = store.id[v]!;
+      seen.add(id);
+      let from = this.since.get(id);
+      if (from === undefined) this.since.set(id, (from = time));
+      if (time - from > this.longest) this.longest = time - from;
+      if (Math.abs(time - from - 30) < STEP_SECONDS / 2) this.over30++;
+      if (Math.abs(time - from - 60) < STEP_SECONDS / 2) this.over60++;
+    }
+    for (const id of this.since.keys()) if (!seen.has(id)) this.since.delete(id);
+  }
+  result(): Row {
+    return { noSignalConflictBike: Math.round(this.conflictBike), noSignalConflictMotor: Math.round(this.conflictMotor), noSignalPed: Math.round(this.ped), noSignalExit: Math.round(this.exit),
+      noSignalWaitOver30: this.over30, noSignalWaitOver60: this.over60, noSignalWaitLongest: Math.round(this.longest) };
   }
 }
 
@@ -1041,6 +1089,7 @@ function runSim(
   const redPeople = opt.fields.includes('redPeople') ? new RedPeople() : null;
   const standing = opt.fields.includes('standing') ? new Standing() : null;
   const bikeBlock = opt.fields.includes('bikeBlock') ? new BikeBlock() : null;
+  const noSignalWait = opt.fields.includes('noSignalWait') ? new NoSignalWait() : null;
   const stalls = opt.fields.includes('bikeStalls') ? new BikeStalls() : null;
   const zones = opt.fields.includes('bikeZone') ? new BikeZone() : null;
   const delays = opt.fields.includes('controlDelay') ? new ControlDelay() : null;
@@ -1051,7 +1100,7 @@ function runSim(
   const brakes = opt.checks ? new HardBrakes() : null;
   // 检查点存的根：模拟、统计收集器和循环里的计数。收集器只放这次用到的，--fields 与存检查点时不同也能续跑
   // （多出的从检查点时刻开始统计，少了的跳过）；读回时原地写进上面这些对象，所以局部变量照常用
-  const collectors = { sites, turns, cycles, redPeople, standing, bikeBlock, stalls, zones, delays, parked, jumps, body, brakes, routes };
+  const collectors = { sites, turns, cycles, redPeople, standing, bikeBlock, noSignalWait, stalls, zones, delays, parked, jumps, body, brakes, routes };
   const run = {
     sim,
     collectors: Object.fromEntries(Object.entries(collectors).filter(([, x]) => x !== null)),
@@ -1086,6 +1135,7 @@ function runSim(
     zones?.update(sim);
     standing?.update(sim);
     bikeBlock?.update(sim);
+    noSignalWait?.update(sim);
     redPeople?.update(sim);
     delays?.update(sim);
     routes?.update(sim);
@@ -1103,6 +1153,7 @@ function runSim(
       if (zones) Object.assign(row, zones.result());
       if (standing) Object.assign(row, standing.result());
       if (bikeBlock) Object.assign(row, bikeBlock.result());
+      if (noSignalWait) Object.assign(row, noSignalWait.result());
       if (redPeople) Object.assign(row, redPeople.result());
       if (parked) {
         row.crosswalkParked = { ...parked.count };
