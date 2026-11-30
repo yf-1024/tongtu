@@ -191,7 +191,9 @@ export function buildProfile(view: NetworkView, chain: RoadChain, queryOthers: (
   const tunnel = checkTunnels(view, chain.segments);
   const segments: ProfileSegment[] = segs.map((seg, i) => {
     const L = curves[i]!.length;
-    const grade = (terrainMaxGrade(view, seg) ?? (nodes[i + 1]!.elevation - nodes[i]!.elevation) / L) * 100;
+    // terrainMaxGrade 沿路段 start → end 方向，链上反向的路段要变号
+    const terrain = terrainMaxGrade(view, seg);
+    const grade = (terrain !== null ? (chain.forward[i]! ? terrain : -terrain) : (nodes[i + 1]!.elevation - nodes[i]!.elevation) / L) * 100;
     const speed = speedOf(view, seg);
     const tunnelRule = tunnel.tunnelGrade.has(seg.id);
     let general: number;

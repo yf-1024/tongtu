@@ -19,6 +19,7 @@ import { type PolylineOverlap, polylineIntersections, projectOnPolyline } from '
 import { addScaled, cross, distance, dot, neg, normalize, rightNormal, sub } from '../math/vec';
 import { type Changeset, type SegmentSplit, cloneNode, cloneSegment, combineChangesets, isEmptyChangeset } from '../commands/Changeset';
 import { FREE_END, buildSegmentGeometry } from '../geometry/segment';
+import { TERRAIN_END_BAND, smoothedTerrain, terrainSurface, terrainWindow } from '../geometry/terrainProfile';
 import type { TransitionAlign } from '../geometry/transition';
 import type { SegmentGeometry } from '../geometry/types';
 import { approachFixes } from './approachRules';
@@ -477,7 +478,17 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
     errors.push(`弯道半径太小（${fmt(1 / curve.maxCurvature)} m，此横断面至少 ${fmt(hw + MIN_RADIUS_MARGIN)} m）`);
     return fail();
   }
-  const zNew = (s: number) => A.elevation + ((B.elevation - A.elevation) * s) / L;
+  // 贴地新路：规划用的路面高程与写入后的贴地路段一致（交叉、重叠、复用节点都按它判断）
+  const terrainNew =
+    req.profile === 'terrain' &&
+    !base.ground.flat &&
+    Math.abs(heightAboveGround(base, A.position, A.elevation)) <= TERRAIN_END_BAND &&
+    Math.abs(heightAboveGround(base, B.position, B.elevation)) <= TERRAIN_END_BAND
+      ? smoothedTerrain(curve, base.ground, terrainWindow(req.speedLimitKmh ?? cs.speedLimitKmh))
+      : null;
+  const zNew = terrainNew
+    ? (s: number) => terrainSurface(s, 0, L, A.elevation, B.elevation, terrainNew.at)
+    : (s: number) => A.elevation + ((B.elevation - A.elevation) * s) / L;
   const ignoreSegs = req.ignoreSegments ?? NO_IDS;
   const ignoreNodes = req.ignoreNodes ?? NO_IDS;
 

@@ -2,6 +2,7 @@ import { heightAboveGround, nodeHeightAboveGround } from '../ground';
 import { nodeType } from '../geometry/nodeType';
 import { COVER_MIN_DEPTH, inTunnel } from '../geometry/tunnel';
 import { TUNNEL_GRADE_MIN_LENGTH } from './alignment';
+import { nodeOnTerrain } from './terrainSegment';
 import type { NodeId, SegmentId } from './types';
 import type { NetworkView, ReadonlyRoadSegment } from './view';
 
@@ -17,7 +18,8 @@ export const TUNNEL_SHARED_WARN = 500;
 
 /** 节点在隧道里（离地低于 −GROUND_BAND）。 */
 export function nodeInTunnel(view: NetworkView, nid: NodeId): boolean {
-  return inTunnel(nodeHeightAboveGround(view, view.getNode(nid)!));
+  const node = view.getNode(nid)!;
+  return !nodeOnTerrain(view, node) && inTunnel(nodeHeightAboveGround(view, node));
 }
 
 /** 节点是隧道里的平面路口（规划时不允许）。 */

@@ -430,7 +430,6 @@ export class RoadTool implements Tool, XrayDemandSource {
     return cs.roadClass === 'ramp' ? (this.settings.rampSpeedKmh ?? cs.speedLimitKmh) : cs.speedLimitKmh;
   }
 
-  /** 匝道类横断面按选的设计速度修时写进路段的限速。 */
   /** 纵断面方式：选了贴地、两端在地面带内时写 terrain（匝道、下穿上跨不写）；平地上 planAddRoad 不写。 */
   private profileField(s: PlacedPoint, h: SnapResult): { profile?: 'terrain' } {
     if (this.settings.profile !== 'terrain' || this.isRamp()) return {};
@@ -439,6 +438,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     return level(s) && level(h) ? { profile: 'terrain' } : {};
   }
 
+  /** 匝道类横断面按选的设计速度修时写进路段的限速。 */
   private rampSpeedField(): { speedLimitKmh?: number } {
     return this.isRamp() && this.settings.rampSpeedKmh !== null ? { speedLimitKmh: this.settings.rampSpeedKmh } : {};
   }

@@ -45,20 +45,20 @@ export function smoothedTerrain(curve: SampledCurve, ground: Ground, window: num
     const p = frameAt(curve, s).point;
     prefix[i + 1] = prefix[i]! + ground.heightAt(p.x, p.y);
   }
-  const count = Math.max(1, Math.ceil(L / TERRAIN_STEP));
+  const count = Math.ceil(L / TERRAIN_STEP);
   const step = L / count;
   const samples: number[] = [];
   for (let k = 0; k <= count; k++) {
     const c = k * step;
     // 窗口 [c − half, c + half] 对应的原始采样序号范围
-    const i0 = Math.max(0, Math.round((c - half + half) / RAW_STEP));
-    const i1 = Math.min(rawN, Math.round((c + half + half) / RAW_STEP));
+    const i0 = Math.max(0, Math.round(c / RAW_STEP));
+    const i1 = Math.min(rawN, Math.round((c + window) / RAW_STEP));
     samples.push((prefix[i1 + 1]! - prefix[i0]!) / (i1 - i0 + 1));
   }
   const at = (s: number): number => {
     const x = Math.min(count, Math.max(0, s / step));
     const i = Math.min(count - 1, Math.floor(x));
-    return count === 0 ? samples[0]! : samples[i]! + (samples[i + 1]! - samples[i]!) * (x - i);
+    return samples[i]! + (samples[i + 1]! - samples[i]!) * (x - i);
   };
   const value = { at, samples, step };
   cache.set(curve, { ground, window, value });

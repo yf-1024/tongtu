@@ -2,7 +2,7 @@ import { type SmoothedTerrain, TERRAIN_END_BAND, TERRAIN_STEP, smoothedTerrain, 
 import { frameAt } from '../math/curve';
 import { nodeHeightAboveGround } from '../ground';
 import { speedOf } from './segmentSpeed';
-import type { NetworkView, ReadonlyRoadSegment } from './view';
+import type { NetworkView, ReadonlyRoadNode, ReadonlyRoadSegment } from './view';
 
 /**
  * 路段是不是贴地路段：profile 为 terrain、地面不是平地、两端节点离地高度绝对值不超过 TERRAIN_END_BAND。
@@ -14,6 +14,14 @@ export function isTerrainSegment(view: NetworkView, seg: ReadonlyRoadSegment): b
   const b = view.getNode(seg.end);
   if (!a || !b) return false;
   return Math.abs(nodeHeightAboveGround(view, a)) <= TERRAIN_END_BAND && Math.abs(nodeHeightAboveGround(view, b)) <= TERRAIN_END_BAND;
+}
+
+/** 节点连着贴地路段：节点高程是路面高程，可低于原始地形数米（路堑），不当作隧道，掉头开口、横道、平面路口按地面处理。 */
+export function nodeOnTerrain(view: NetworkView, node: ReadonlyRoadNode): boolean {
+  return node.segments.some((id) => {
+    const seg = view.getSegment(id);
+    return seg !== undefined && isTerrainSegment(view, seg);
+  });
 }
 
 /** 贴地路段沿中心线的平顺地形；不是贴地路段时为 null。 */

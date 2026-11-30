@@ -109,4 +109,17 @@ describe('贴地路段', () => {
     expect(cross(-1500, -254)).toEqual(['路口进口道纵坡 3.5%，超过困难情况的 3%（CJJ 152 第 4.3.4 条）']);
     expect(cross(-1500, 1259)).toEqual(['路口进口道纵坡 2.6%，超过一般值 2.5%，属困难情况（CJJ 152 第 4.3.4 条）']);
   });
+
+  it('丘陵上两条贴地路相交：规划按贴地路面判断，切开后四段都是贴地且路网合法', () => {
+    const net = terrainNet('hills');
+    build(net, v(-300, 0), v(300, 0), true);
+    const r = strokeOf(net, v(0, -300), v(0, 300), true);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    net.applyChangeset(r.changeset, 'forward');
+    expect(net.segmentIds()).toHaveLength(4);
+    expect(validateNetwork(net)).toEqual([]);
+    const geo = new GeometryCache(net);
+    for (const id of net.segmentIds()) expect(geo.getSegment(id)!.tunnel).toBeUndefined();
+  });
 });

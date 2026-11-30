@@ -17,6 +17,8 @@
 - 贴地路段：两端节点上不生成竖曲线；几何不立桥墩、没有隧道部分（`SegmentGeometry.onGround`）；接贴地路段的路口不立墩（`JunctionLayout.onGround`、`JunctionGeometry.onGround`）；渲染按地面画（`roadPieces.ts` 的 `onGround`）；纵断面图的层按地面。
 - 规划（`checkPlannedChange`）：`terrainSegmentErrors` 平顺后最大坡度超过 `GRADE_MAX` 拒绝，路面（中心线和两侧路缘）与原始地形高差超过 `EMBANKMENT_MAX`（6 m）拒绝，提示改用直线（桥）、高架或隧道；坡度对照 CJJ 37 的警告沿用原有逻辑（取最大坡度）；`approachGradeWarnings` 对路口相连的贴地路段取靠路口 30 m 的坡度，2.5%～3% 提示，超过 3% 警告。
 - 写入：`AddRoadRequest.profile`（修路工具选"贴地"且两端离地 ≤ 0.5 m 时给；平地不写）；`planAlongRoad` 在贴地时把中间节点放在该处地面上；切分继承原路段的 `profile`。接缝合并要求两段 `profile` 相同。
+- 节点连着贴地路段时不算隧道（`nodeOnTerrain`）：掉头开口、横道、平面路口按地面判断。
+- 已知限制：路段中间切出新节点后，各段的路基高度、坡度不重新检查；规划和几何用的区间不同（规划 0..长度，几何为路口裁剪后的区间），路口附近高程有微小差别。
 - 没做：跨水面自动用直线（水系是 M5.6）；平行修路（双幅）、下穿上跨、匝道不写 `profile`；街坊识别的"地面道路"仍按节点离地 0.5 m 判断。后两项见 #93。
 
 ## 测试

@@ -2,6 +2,7 @@ import { splitBezierMulti, tAtLength } from '../math/bezier';
 import type { SampledCurve } from '../math/curve';
 import { type Changeset, cloneNode, cloneSegment, combineChangesets, isEmptyChangeset } from '../commands/Changeset';
 import { onSurfaceLevel } from '../geometry/nodeType';
+import { isTerrainSegment } from './terrainSegment';
 import { carryJunctionSettings, controlResetBy } from './controlLinkage';
 import { laneLinksResetBy } from './laneLinks';
 import type { LaneEditResult } from './laneOperations';
@@ -47,7 +48,7 @@ export function splitSegmentWithNode(
   const [p0, p1] = splitBezierMulti(c.bezier, [t]) as [ReturnType<typeof splitBezierMulti>[number], ReturnType<typeof splitBezierMulti>[number]];
   const position = p0.p3;
   const h = elevation - net.ground.heightAt(position.x, position.y);
-  if (!onSurfaceLevel(h)) return h > 0 ? `桥上不能设${what}` : `隧道里不能设${what}`;
+  if (!isTerrainSegment(net, seg) && !onSurfaceLevel(h)) return h > 0 ? `桥上不能设${what}` : `隧道里不能设${what}`;
 
   const base = networkBase(net);
   const nodeId = base.peekNextNodeId();
