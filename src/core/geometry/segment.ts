@@ -596,8 +596,8 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
  */
 function tunnelOf(stations: readonly number[], center: readonly Vec3[], surfaces: readonly SurfaceStrip[], from: readonly number[], ground: Ground): { tunnel?: SegmentTunnel } {
   if (!center.some((q) => q.z - ground.heightAt(q.x, q.y) < -BELOW_GROUND_EPS)) return {};
-  const left: Vec3[] = [];
-  const right: Vec3[] = [];
+  const left: (Vec3 | null)[] = [];
+  const right: (Vec3 | null)[] = [];
   for (let i = 0; i < stations.length; i++) {
     let l: { e: number; p: Vec3 } | null = null;
     let r: { e: number; p: Vec3 } | null = null;
@@ -607,11 +607,20 @@ function tunnelOf(stations: readonly number[], center: readonly Vec3[], surfaces
       if (l === null || strip.elementIndex < l.e) l = { e: strip.elementIndex, p: strip.left[j]! };
       if (r === null || strip.elementIndex > r.e) r = { e: strip.elementIndex, p: strip.right[j]! };
     });
-    if (l === null || r === null) return {};
-    left.push((l as { p: Vec3 }).p);
-    right.push((r as { p: Vec3 }).p);
+    left.push(l === null ? null : (l as { p: Vec3 }).p);
+    right.push(r === null ? null : (r as { p: Vec3 }).p);
   }
-  const tunnel = segmentTunnel(stations, center, left, right, ground);
+  // 条带都被三角区截掉的采样点（路段两端）沿用相邻采样点的外缘
+  const fill = (a: (Vec3 | null)[]): Vec3[] | null => {
+    const first = a.findIndex((q) => q !== null);
+    if (first < 0) return null;
+    let prev = a[first]!;
+    return a.map((q) => (prev = q ?? prev));
+  };
+  const lf = fill(left);
+  const rf = fill(right);
+  if (lf === null || rf === null) return {};
+  const tunnel = segmentTunnel(stations, center, lf, rf, ground);
   return tunnel ? { tunnel } : {};
 }
 

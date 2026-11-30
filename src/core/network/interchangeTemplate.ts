@@ -431,7 +431,7 @@ function diamondSteps(c: Crossing, fast: boolean): TemplateStep[] {
     const t = -(wm + p.terminal);
     const lat = -0.75 * wm;
     const opts = { ...o, endDirection: f.dir(1), shape: 'reverse' as const };
-    // 下穿式：匝道在出入口外 UNDERPASS_VIA_X 处离开主线 UNDERPASS_VIA_OUT，落到被交路高程；
+    // 下穿式：匝道在出入口朝交点 UNDERPASS_VIA_X 处离开主线 UNDERPASS_VIA_OUT，落到被交路高程；
     // 不加中间点时反向曲线贴着主线走很远，三角区跨过主线纵坡变化处的接缝
     const viaOf = (px: number, sign: 1 | -1) => (c.mainBelow ? { ...opts, via: [via(f.m(sign * (px - UNDERPASS_VIA_X), -(wm + UNDERPASS_VIA_OUT)), c.cross.elevation)] } : opts);
     const exit = (b: InterchangeBuilder, px: number) => b.exit('出口', f.m(-px, lat), f.c(t, 0), viaOf(px, -1));
@@ -444,7 +444,7 @@ function diamondSteps(c: Crossing, fast: boolean): TemplateStep[] {
 
 /** 下穿式出入口所在处主线的离地深度上限（米）：比敞开段的上限（COVER_MIN_DEPTH）浅，匝道才在敞开段里分合流、爬到地面。 */
 const UNDERPASS_RAMP_DEPTH = 3;
-/** 下穿式出入口外的中间点：沿主线离出入口、离主线外侧边缘的距离（米），高程取被交路的高程（地面）。 */
+/** 下穿式出入口的中间点：从出入口沿主线朝交点 UNDERPASS_VIA_X（要小于 DIAMOND.rampX）、离主线外侧边缘 UNDERPASS_VIA_OUT（米），高程取被交路的高程（地面）。 */
 const UNDERPASS_VIA_X = 140;
 const UNDERPASS_VIA_OUT = 10;
 /** 下穿式出入口离交点的搜索上限和步长（米）。 */
@@ -471,7 +471,8 @@ function placeAlongMain(b: InterchangeBuilder, f: Frame, from: number, sign: 1 |
       last = e;
       continue;
     }
-    const count = b.warnings.length - start.warnings;
+    // 缺墩警告由 TemplateRun.result 统一重数，这里不计
+    const count = b.warnings.slice(start.warnings).filter((w) => !PIER_WARNING.test(w)).length;
     if (count === 0) return;
     if (best === null || count < best.count) best = { x, count };
     b.restore(start);

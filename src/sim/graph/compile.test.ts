@@ -21,6 +21,8 @@ function compiledOnce(name: ScenarioName): Compiled {
 // 连接边 = 非延续路口里机动车道连接的数量（含每条双向臂一条默认掉头、左转的额外落点）
 const EXPECTED_CONNECTIONS: Partial<Record<ScenarioName, number>> = {
   continuation: 0,
+  // 只有跨线和隧道延续节点，没有路口
+  underpassSite: 0,
   cross: 20,
   tee: 15,
   wye: 14,
