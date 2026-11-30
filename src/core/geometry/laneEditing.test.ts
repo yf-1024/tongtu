@@ -129,7 +129,7 @@ describe('默认掉头', () => {
     expect(uturnPath(start, v(1, 0), v(0, -3.5), big)).toBeNull();
   });
 
-  it('掉头记下用的转弯半径（M5-P61）：横向 3.5 m 放得下时用最大候选 6 m 的灯泡形；不检查的路径用最小候选 3 m', () => {
+  it('掉头记下用的转弯半径（M5-P61）：横向 3.5 m 放得下时用最大候选 6 m 的灯泡形；不检查的路径用最小候选 3 m；半圆的半径记录不超过 6 m，车型范围不变（#120）', () => {
     const big = [v(0, -20), v(40, -20), v(40, 20), v(0, 20)];
     expect(uturnRoute(v(0, 0), v(1, 0), v(0, 3.5), big)!.radius).toBe(6);
     // 横向 10 m：先试半圆 r = 5
@@ -137,9 +137,9 @@ describe('默认掉头', () => {
     expect(uturnRouteUnchecked(v(0, 0), v(1, 0), v(0, 3.5)).radius).toBe(3);
     // 横向 20.8 m（宽中央分隔带）：整条是半圆，不是 3 m 弧夹 15 m 直线的方盒形（#120）
     const wide = uturnRouteUnchecked(v(0, 0), v(1, 0), v(0, 20.8));
-    expect(wide.radius).toBeCloseTo(10.4);
+    expect(wide.radius).toBeCloseTo(6);
     expect(Math.max(...wide.points.map((p) => p.x))).toBeCloseTo(10.4, 1);
-    expect(uturnRoute(v(0, 0), v(1, 0), v(0, 14), [v(0, -20), v(40, -20), v(40, 40), v(0, 40)])!.radius).toBe(7);
+    expect(uturnRoute(v(0, 0), v(1, 0), v(0, 14), [v(0, -20), v(40, -20), v(40, 40), v(0, 40)])!.radius).toBe(6);
   });
 });
 
