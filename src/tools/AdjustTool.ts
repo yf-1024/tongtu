@@ -600,8 +600,12 @@ export class AdjustTool implements Tool, XrayDemandSource {
     this.profileKey = key;
     // 纵断面图出现在底部会盖住选中的路：换了选中的路时请镜头避让
     if (chain && this.seed !== this.revealedSeed) {
-      this.revealedSeed = this.seed;
-      this.editor.reveal(segmentRevealPoints(this.editor.geometry.getSegment(this.seed!), null));
+      // 几何还没算出来时点是空的：不记为已请求，下次再试
+      const points = segmentRevealPoints(this.editor.geometry.getSegment(this.seed!), null);
+      if (points.length > 0) {
+        this.revealedSeed = this.seed;
+        this.editor.reveal(points);
+      }
     }
     this.editor.showProfile(
       chain

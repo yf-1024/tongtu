@@ -22,7 +22,7 @@ function setup() {
   const reveals: unknown[] = [];
   const editor = {
     network: net,
-    geometry: { getSegment: () => undefined },
+    geometry: { getSegment: () => ({ centerline: { points: [{ x: 100, y: 0, z: 0 }], lengths: [0] } }) },
     get revision() {
       return revision;
     },
@@ -53,7 +53,7 @@ describe('AdjustTool 纵断面图拖变坡点', () => {
     expect(t.last()?.editable).toBe(true);
     expect(t.last()?.data.nodes).toHaveLength(3);
     t.tool.update();
-    expect(t.reveals).toHaveLength(1);
+    expect(t.reveals).toEqual([[{ x: 100, y: 0, z: 0 }]]);
   });
 
   it('拖动中预览新高程，路网不变；松手提交一次改高度', () => {

@@ -186,10 +186,10 @@ interface DragEnd {
   dir: Vec2 | null;
 }
 
-/** 修路工具：直线（起点、终点）或曲线（线形自动求解，或自由子模式手放控制点），连续绘制。所有点都经过吸附引擎。 */
 /** 两次建纵断面图的最短间隔（毫秒）。 */
 const PROFILE_INTERVAL_MS = 100;
 
+/** 修路工具：直线（起点、终点）或曲线（线形自动求解，或自由子模式手放控制点），连续绘制。所有点都经过吸附引擎。 */
 export class RoadTool implements Tool, XrayDemandSource {
   readonly id = 'road';
   private settings: RoadToolSettings = {
@@ -590,6 +590,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     this.setGuides([], 0, null);
     this.preview.clear();
     this.editor.hideLabel();
+    this.profileStale = false;
     this.editor.showProfile(null);
     // app 切换工具时清掉状态栏读数，下次启用要重新写
     this.rampReading = null;
@@ -808,6 +809,7 @@ export class RoadTool implements Tool, XrayDemandSource {
       this.markDirty();
     }
     if (this.rampPenOn()) {
+      this.profileStale = false;
       if (this.ramp.update(this.pointer, this.start)) {
         this.showRampState();
         return;
@@ -1594,6 +1596,12 @@ export class RoadTool implements Tool, XrayDemandSource {
 
   /** 这一笔不全在地面上（离地高度不为 0、用了坡度、有立体交叉）时显示只读的纵断面图。平行和匝道笔不显示。 */
   private publishProfile(): void {
+    const plan = this.plan;
+    if (!plan || !plan.ok || this.parallelOn() || this.isRamp()) {
+      this.profileStale = false;
+      this.editor.showProfile(null);
+      return;
+    }
     // 建纵断面要采样和查交叉，拖动时每次规划都建太费；间隔内只记下"过期"，由 update 补建
     const now = performance.now();
     if (now - this.profileAt < PROFILE_INTERVAL_MS) {
@@ -1602,11 +1610,6 @@ export class RoadTool implements Tool, XrayDemandSource {
     }
     this.profileStale = false;
     this.profileAt = now;
-    const plan = this.plan;
-    if (!plan || !plan.ok || this.parallelOn() || this.isRamp()) {
-      this.editor.showProfile(null);
-      return;
-    }
     const net = this.editor.network;
     const view = new OverlayView(toPlanBase(net), plan.changeset);
     const chain = chainFromSegments(view, (plan as PlanResult & { ok: true }).newSegmentIds);
