@@ -30,7 +30,7 @@ export function RoadAnalysisPanel({ app }: { app: AppApi }) {
           <div className="tongtu-road-analysis-note">现在没有车的路线经过这里</div>
         ) : (
           p.directions.map((d) => (
-            <div key={d.name} className="tongtu-road-analysis-block">
+            <div key={d.name + d.count} className="tongtu-road-analysis-block">
               <div className="tongtu-road-analysis-title">
                 {d.name}：{d.count} 辆（占路网车辆 {d.percent}%）
               </div>
@@ -49,7 +49,7 @@ export function RoadAnalysisPanel({ app }: { app: AppApi }) {
       ) : (
         <>
           {p.approaches.map((a) => (
-            <div key={a.name} className={`tongtu-road-analysis-block${a.worst ? ' worst' : ''}`}>
+            <div key={`${a.segment}-${a.direction}`} className={`tongtu-road-analysis-block${a.worst ? ' worst' : ''}`}>
               <div className="tongtu-road-analysis-title">{a.name}</div>
               <div className="tongtu-road-analysis-row">
                 <span>排队</span>

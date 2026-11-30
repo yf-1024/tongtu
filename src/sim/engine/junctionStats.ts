@@ -17,7 +17,7 @@ export interface ApproachStats {
   readonly direction: number;
   /** 进口车道边上车速低于 1 m/s 的车数。 */
   readonly queueCount: number;
-  /** 这些车里车尾离停止线最远的距离（米）：各车道取最大。 */
+  /** 这些车里车尾离停止线最远的距离（米）：各车道取最大，不超过边长（排到上游边的部分不计）。 */
   readonly queueLength: number;
   /** 平均延误（秒/车，估算）：各进口车道边 L / 平均车速 − L / 限速，按流量加权，不小于 0；没有观测时为 null。 */
   readonly delay: number | null;
@@ -60,7 +60,7 @@ export function junctionStats(st: EngineState, node: number): JunctionStats {
       for (let v = lists.front[e]!; v !== -1; v = store.behind[v]!) {
         if (store.v[v]! >= QUEUE_SPEED) continue;
         a.queueCount++;
-        a.queueLength = Math.max(a.queueLength, length - store.s[v]! + store.length[v]!);
+        a.queueLength = Math.max(a.queueLength, Math.min(length, length - store.s[v]! + store.length[v]!));
       }
       const flow = edgeStats.flow[e]!;
       const delay = Math.max(0, length / Math.max(MIN_SPEED, edgeStats.speed[e]!) - length / g.edgeSpeed[e]!);

@@ -30,7 +30,7 @@ describe('trafficLayer', () => {
     expect(layerColors('flow', lanes, { speedRatio: new Float32Array(n - 1), flow: new Float32Array(n - 1) })).toBeNull();
   });
 
-  it('按道路着色：同一有向路段的车道共用一种颜色，车速比按流量加权，流量按长度加权；按车道时各自着色', () => {
+  it('按道路着色：同一有向路段的车道共用一种颜色，车速比取最低，流量按长度加权；按车道时各自着色', () => {
     const g = gridWithGateways(3, 150, 100).g;
     const lanes = layerLanes(g);
     // 找一个有两条以上车道的有向路段
@@ -40,11 +40,11 @@ describe('trafficLayer', () => {
     const speedRatio = new Float32Array(g.bikeEdgeStart).fill(NaN);
     const flow = new Float32Array(g.bikeEdgeStart);
     const [a, b] = members.map((i) => lanes.edges[i]!);
-    // a 车道车多且很慢，b 车道车少且畅通：路段整体偏向 a
+    // a 车道很慢，b 车道畅通且车更多：路段取最差的 a（流量加权会让 b 盖住 a）
     speedRatio[a!] = 0.1;
-    flow[a!] = 900;
+    flow[a!] = 10;
     speedRatio[b!] = 1;
-    flow[b!] = 100;
+    flow[b!] = 900;
     const road = layerColors('congestion', lanes, { speedRatio, flow }, 'road')!;
     expect(new Set(members.map((i) => road[i])).size).toBe(1);
     expect(road[members[0]!]).toBe(severe);

@@ -117,37 +117,25 @@ export function laneCurves(lanes: LayerLanes): Vec3[][] {
 }
 
 /**
- * 按道路汇总每个有向路段的车速比和流量：车速比按"流量 × 长度"加权平均（路段上都没有流量时按长度），没有观测的车道不计，全没有为 NaN，
- * 这样一条车道排长队、其余车道畅通时，路段颜色偏向车多的车道；流量按长度加权平均，仍是辆/小时/车道。
+ * 按道路汇总每个有向路段的车速比和流量：车速比取有观测的车道里最低的一个（转向专用车道排长队时整条路显示拥堵，
+ * 要看是哪条车道用"按车道"；按流量加权会因堵住的车道放不出车、权重近 0 而掩盖拥堵），全没有观测为 NaN；
+ * 流量按长度加权平均，仍是辆/小时/车道。
  */
 function roadTraffic(lanes: LayerLanes, traffic: EdgeTraffic): { speedRatio: Float64Array; flow: Float64Array } {
   const n = lanes.groupCount;
-  const ratioSum = new Float64Array(n);
-  const weight = new Float64Array(n);
-  const lengthOnly = new Float64Array(n);
-  const ratioByLength = new Float64Array(n);
+  const speedRatio = new Float64Array(n).fill(NaN);
   const flowSum = new Float64Array(n);
   const length = new Float64Array(n);
   for (let i = 0; i < lanes.edges.length; i++) {
     const e = lanes.edges[i]!;
     const k = lanes.group[i]!;
-    const len = lanes.length[i]!;
-    const flow = traffic.flow[e]!;
+    flowSum[k]! += traffic.flow[e]! * lanes.length[i]!;
+    length[k]! += lanes.length[i]!;
     const ratio = traffic.speedRatio[e]!;
-    flowSum[k]! += flow * len;
-    length[k]! += len;
-    if (Number.isNaN(ratio)) continue;
-    ratioSum[k]! += ratio * flow * len;
-    weight[k]! += flow * len;
-    ratioByLength[k]! += ratio * len;
-    lengthOnly[k]! += len;
+    if (!Number.isNaN(ratio) && !(ratio >= speedRatio[k]!)) speedRatio[k] = ratio;
   }
-  const speedRatio = new Float64Array(n);
   const flow = new Float64Array(n);
-  for (let k = 0; k < n; k++) {
-    speedRatio[k] = weight[k]! > 0 ? ratioSum[k]! / weight[k]! : lengthOnly[k]! > 0 ? ratioByLength[k]! / lengthOnly[k]! : NaN;
-    flow[k] = flowSum[k]! / length[k]!;
-  }
+  for (let k = 0; k < n; k++) flow[k] = flowSum[k]! / length[k]!;
   return { speedRatio, flow };
 }
 

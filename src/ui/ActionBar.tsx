@@ -128,7 +128,7 @@ export function ActionBar({ app }: { app: AppApi }) {
                   key={by}
                   type="button"
                   className={trafficLayerBy === by ? 'tongtu-menu-item active' : 'tongtu-menu-item'}
-                  title={by === 'road' ? '每个行驶方向一种颜色，按车流量加权汇总各车道' : '每条车道各一种颜色，能看出转向车道排队'}
+                  title={by === 'road' ? '每个行驶方向一种颜色，取各车道里最拥堵的' : '每条车道各一种颜色，能看出转向车道排队'}
                   onClick={() => app.setTrafficLayerBy(by)}
                 >
                   {label}

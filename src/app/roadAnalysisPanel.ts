@@ -26,8 +26,10 @@ export interface JunctionPanel {
   readonly kind: 'junction';
   readonly node: number;
   readonly approaches: readonly {
-    /** 如"南进口"。 */
+    /** 如"南进口"。两条臂在同一个八方位时名称相同，用 segment、direction 区分。 */
     readonly name: string;
+    readonly segment: number;
+    readonly direction: number;
     readonly queueCount: number;
     readonly queueLength: number;
     readonly delay: number | null;
@@ -93,7 +95,7 @@ export function junctionPanel(stats: JunctionStats, name: (segment: number, dire
     approaches: stats.approaches.map((a) => {
       const worst = !marked && longest > 0 && a.queueLength === longest;
       if (worst) marked = true;
-      return { name: name(a.segment, a.direction), queueCount: a.queueCount, queueLength: a.queueLength, delay: a.delay, left: a.left, straight: a.straight, right: a.right, uturn: a.uturn, worst };
+      return { name: name(a.segment, a.direction), segment: a.segment, direction: a.direction, queueCount: a.queueCount, queueLength: a.queueLength, delay: a.delay, left: a.left, straight: a.straight, right: a.right, uturn: a.uturn, worst };
     }),
   };
 }

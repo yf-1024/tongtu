@@ -87,12 +87,19 @@ export class RoadAnalysis {
     };
     if (pick.kind === 'segment') {
       this.opts.traffic.inspectRoadUse(pick.id, (use) => {
-        if (done() && use) this.showRoad(use);
+        if (!done()) return;
+        // 出错，或选中的路段已被删掉：取消选中
+        if (!use || !this.opts.world().network.getSegment(use.segment)) this.clear();
+        else this.showRoad(use);
       });
     } else {
       this.opts.traffic.inspectJunction(pick.id, (stats) => {
-        if (!done() || !stats) return;
+        if (!done()) return;
         const { network, geometry } = this.opts.world();
+        if (!stats || !network.getNode(stats.node)) {
+          this.clear();
+          return;
+        }
         this.opts.push(
           junctionPanel(stats, (segment, direction) => {
             const g = geometry.getSegment(segment);
@@ -108,7 +115,7 @@ export class RoadAnalysis {
   private showRoad(use: RoadUse): void {
     const { network, geometry } = this.opts.world();
     const seg = geometry.getSegment(use.segment);
-    if (!seg || !network.getSegment(use.segment)) return;
+    if (!seg) return;
     const panel = roadUsePanel(use, (direction) => headingName(seg.centerline.points, direction));
     const lines: RoadUseLine[] = [];
     for (const d of use.directions) {
