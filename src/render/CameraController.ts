@@ -31,6 +31,8 @@ const WHEEL_ZOOM_PER_PX = 0.0015;
 const OVERVIEW_PITCH = MathUtils.degToRad(55);
 /** 看全一片区域时，区域的角点在画面里最多到 NDC 的这个比例，四周留出边距（也给界面面板留位置）。 */
 const OVERVIEW_FILL = 0.85;
+/** 起伏地面上，相机比它所在位置的地面至少高这么多（米），再加近裁剪面距离。 */
+const CAMERA_CLEARANCE = 2;
 
 /** 存进快照的镜头：目标点（core 坐标，米）、距离（米）、yaw、pitch（弧度，同 OrbitState）。 */
 export interface CameraView {
@@ -289,6 +291,11 @@ export class CameraController {
       const d = this.raycaster.ray.direction;
       const flat = Math.hypot(d.x, d.z);
       let t = d.y < -1e-6 ? (planeY - o.y) / d.y : Infinity;
+      if (!this.ground.flat) {
+        // 起伏地面：视线与地面的第一个交点；打不到地面（朝天、超出查找范围）时取 maxReach 处
+        const hit = rayGroundHit(fromThree(o), fromThree(d), this.ground);
+        t = hit ? o.distanceTo(toThree(hit)) : Infinity;
+      }
       if (flat * t > maxReach) t = flat > 1e-9 ? maxReach / flat : 0;
       const { x, y } = fromThreeXY(_hit.set(o.x + d.x * t, planeY, o.z + d.z * t));
       minX = Math.min(minX, x);
@@ -390,6 +397,15 @@ export class CameraController {
     placeOrbitCamera(this.camera, c.target, c.distance, c.yaw, c.pitch);
     // 近裁剪面随距离放大，保住远景的深度精度
     const near = MathUtils.clamp(c.distance * 0.02, 0.3, 40);
+    if (!this.ground.flat) {
+      // 相机不入地：低于所在位置的地面时抬高，仍朝向目标点
+      const lowest = this.groundY(this.camera.position) + CAMERA_CLEARANCE + near;
+      if (this.camera.position.y < lowest) {
+        this.camera.position.y = lowest;
+        this.camera.lookAt(c.target);
+        this.camera.updateMatrixWorld();
+      }
+    }
     if (Math.abs(this.camera.near - near) > 1e-3) {
       this.camera.near = near;
       this.camera.updateProjectionMatrix();

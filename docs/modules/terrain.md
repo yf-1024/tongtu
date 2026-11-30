@@ -12,3 +12,7 @@
 ## 测试
 
 `src/core/terrain/terrain.test.ts`：锁定若干格点高度、高差和坡度分布、插值、存档往返、不认识的来源报错、没有 `terrain` 字段读成平地。
+
+## 渲染
+
+起伏地面（`Ground.flat` 为假）的画法见 [render](render.md)：`src/render/terrainMesh.ts` 按同样的对角线划分建分块网格（每块 32 格 = 512 m，按到相机的距离取 1/2/4/8/16 格的精度，块边加向下 30 m 的裙边盖缝，法线按高度图中心差分）；最细精度的顶点高度等于 `heightAt`。不是 `HeightmapGround` 的起伏地面（测试替身）由 `terrainHeights` 按 `heightAt` 采样成同样大小的数组。
