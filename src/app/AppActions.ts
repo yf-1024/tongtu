@@ -45,7 +45,8 @@ import { type Snapshot, type SnapshotTraffic, defaultSnapshotName, parseSnapshot
 import { addSnapshot, listSnapshots, readSnapshot, removeSnapshot, snapshotText } from './snapshotStore';
 import { StatusText } from './StatusText';
 import type { TrafficSim } from './TrafficSim';
-import type { TrafficLayerKind } from './trafficLayer';
+import type { TrafficLayerBy, TrafficLayerKind } from './trafficLayer';
+import type { RoadAnalysis } from './RoadAnalysis';
 import type { VehicleSelection } from './VehicleSelection';
 import { frameWholeNetwork } from './worldSource';
 
@@ -74,6 +75,7 @@ export abstract class AppActions implements AppApi {
   abstract readonly traffic: TrafficSim;
   abstract readonly network: RoadNetwork;
   protected abstract readonly selection: VehicleSelection;
+  protected abstract readonly analysis: RoadAnalysis;
   protected abstract readonly save: AutoSave;
   protected abstract setWorld(network: RoadNetwork): void;
 
@@ -349,8 +351,17 @@ export abstract class AppActions implements AppApi {
     useUiStore.setState({ trafficLayer: kind });
   }
 
+  setTrafficLayerBy(by: TrafficLayerBy): void {
+    this.traffic.setTrafficLayerBy(by);
+    useUiStore.setState({ trafficLayerBy: by });
+  }
+
   closeVehiclePanel(): void {
     this.selection.clear();
+  }
+
+  closeRoadAnalysis(): void {
+    this.analysis.clear();
   }
 
   setVehicleFollow(on: boolean): void {

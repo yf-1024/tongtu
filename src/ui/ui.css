@@ -1231,6 +1231,59 @@ kbd {
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* ---------- 路段用车、路口统计面板（左上角，与车辆信息面板同位置） ---------- */
+
+.tongtu-road-analysis {
+  position: absolute;
+  top: 84px;
+  left: 12px;
+  width: 260px;
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tongtu-road-analysis-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-left: 6px;
+  border-left: 3px solid transparent;
+}
+
+.tongtu-road-analysis-block.worst {
+  border-left-color: #ff3b30;
+}
+
+.tongtu-road-analysis-title {
+  font-weight: 600;
+}
+
+.tongtu-road-analysis-note {
+  color: var(--tongtu-muted);
+}
+
+.tongtu-road-analysis-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tongtu-road-analysis-count {
+  margin-left: auto;
+  color: var(--tongtu-muted);
+}
+
+.tongtu-road-analysis-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  flex: none;
+}
+
 /* ---------- 窄窗口：报错全文、操作栏 ---------- */
 
 .tongtu-notice-detail {

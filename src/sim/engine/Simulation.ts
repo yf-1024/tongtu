@@ -2,6 +2,8 @@ import type { LaneGraph } from '../graph/types';
 import { DEFAULT_CONFIG, STEP_SECONDS, type SimConfig } from './config';
 import { type InvariantReport, checkInvariants, newReport, violationCount } from './invariants';
 import { moveVehicles } from './movement';
+import { type JunctionStats, junctionStats } from './junctionStats';
+import { type RoadUse, roadUse } from './roadUse';
 import { Rerouter } from './routing/rerouter';
 import { edgeTargetDs } from './routing/routeGraph';
 import { moveToGraph } from './graphChange';
@@ -218,6 +220,16 @@ export class Simulation {
   /** 分析图层用的机动车边车速比和流量（EdgeStats.traffic）。 */
   edgeTraffic(): EdgeTraffic {
     return this.st.edgeStats.traffic(this.st.lists);
+  }
+
+  /** 经过路段 segment 的车（roadUse.ts）。 */
+  roadUse(segment: number): RoadUse {
+    return roadUse(this.st, segment);
+  }
+
+  /** 路口 node 各进口的排队、延误和转向流量（junctionStats.ts）。 */
+  junctionStats(node: number): JunctionStats {
+    return junctionStats(this.st, node);
   }
 
   /** 交通组成：小客车、小货车、大货车、大客车的比例；只影响之后生成的出行。 */
