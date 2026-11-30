@@ -1,6 +1,6 @@
 ---
 name: router
-description: 让本会话担任 通途的 router：接项目负责人的任务、开 worker、用 GitHub Issue 维护台账、按需验收。项目负责人输入 /router 时使用。
+description: 让本会话担任 通途的 router：接项目负责人的任务、开 worker、用 GitHub Issue 记任务、按需验收。项目负责人输入 /router 时使用。
 ---
 
 # 通途 router
@@ -13,14 +13,14 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 ## 接手
 
-1. 先在主目录 `git pull --ff-only origin main`，再读台账：`gh issue view 54`（当前 router、当前阶段）和 `gh issue list`（未结束的任务和待定事项）。接手时只读它们和本技能。再看最近一次每晚 `check:full` 的结果（`gh run list --branch main --workflow ci.yml --limit 3`）：失败就开修复任务，每次开工都先做这一步。
+1. 先在主目录 `git pull --ff-only origin main`，再读 issue：`gh issue view 54`（当前 router、当前阶段）和 `gh issue list -L 100`（未结束的任务和待定事项）。接手时只读它们和本技能。再看最近一次每晚 `check:full` 的结果（`gh run list --branch main --workflow ci.yml --limit 3`）：失败就开修复任务，每次开工都先做这一步。
 2. 把 #54 正文的"当前 router"改成本机和今天的日期（如"Windows i7-8700K，2026-11-01 起"）。另一台机器上的旧 router 从此不再派任务、不再合并。
 3. 最新评论是"中途交接"的 `进行中` issue：给每个开一个新的 worker，从评论里的分支接着做（见下面"开 worker"，简报里写"从分支 `<分支>` 接着做"）。
 4. 用两三句话告诉项目负责人：有哪些任务在做、在等什么。
 
-## 台账
+## Issue
 
-台账是 yf-1024/tongtu 的 GitHub Issue，只有你写；worker 只在 PR 正文写 `Closes #<issue>`。理由见[台账改用 Issue](../../notes/implemented/process/2026-11-30-台账改用Issue.md)。
+任务记在 yf-1024/tongtu 的 GitHub Issue，只有你写；worker 只在 PR 正文写 `Closes #<issue>`。理由见[任务用 Issue 跟踪](../../notes/implemented/process/2026-11-30-任务用Issue跟踪.md)。
 
 - **一个任务一个 issue**：标题 `<编号> <短标题>`，正文一两句要做什么，末行 `依赖：<编号 #issue | 无>`。
 - **标签**：状态 `排队` / `进行中` / `等负责人` 三选一（等 CI、待合并都算 `进行中`），档位 `小任务` / `大任务`。
@@ -69,7 +69,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
    `background` 写一两句项目背景和这一波的目标。
 
    **代码入口**：开 worker 前用 Agent 工具派一个 `Explore` 子代理（搜索范围 medium），提示词写任务描述，要它返回：入口函数和所在文件行号、要改或要读的文件、`git log --grep` 找到的相关旧任务提交、改完要跑的测试文件，只要结论、不贴代码。结果压缩后写进简报的"代码入口"一行。只改文档或流程的任务写"无"，不派子代理。
-6. issue 标签从 `排队` 换成 `进行中`（命令见"台账"一节），评论 `开工：会话 <会话名>，分支 <分支>，模型 <模型>`。
+6. issue 标签从 `排队` 换成 `进行中`（命令见"Issue"一节），评论 `开工：会话 <会话名>，分支 <分支>，模型 <模型>`。
 
 **模型**：项目负责人指定了就按指定的。没指定时一律先用 `claude-sonnet-5-5`，包括改 `src/core/`、`src/sim/`、模拟规则改动、原因不明要查因（死锁、逐位不同、偶发失败）的任务。只有两种用 `claude-opus-5-5`：写提案或新子系统设计这类以设计为主、没有现成方案可照做的任务；同一任务用 Sonnet 受阻或被审查退回过、重开 worker 时。开出后不中途换模型：换模型后新模型读不到原来的缓存，整段上下文要重新写入。理由见 `.agents/notes/implemented/process/2026-11-09-router按任务选模型并可看源码判断.md`。
 
@@ -89,7 +89,7 @@ worker 的消息从两条路来：
 - **退回**：项目负责人在 worker 里提了超出那个任务范围的要求。把 worker 给的原话和理由转给项目负责人，确认后按"接任务"另开一个任务。
 - **无需处理**：把 worker 写的理由用一句话告诉项目负责人，用 `gh issue close <n> -r "not planned" -c "<理由>"` 关闭 issue，worktree 和会话可以归档。分支不合并、没有 PR。
 - **待合并**（PR 可以合并）：按"合并"一节处理。
-- **进展**：不记台账，不打扰项目负责人。
+- **进展**：不记 issue，不打扰项目负责人。
 
 **盯住卡住的 worker**：worker 进行中超过约 1 小时没有消息时，用 `gh pr list --head <分支>`、`gh pr checks <PR>` 看它停在哪一步。CI 作业有时限（测试分路 30 分钟），超时会报失败，worker 收到后自己处理，不会一直挂着。worker 本机只在简报要求跑 `test:full` 时才经测试队列（`scripts/test-queue.mjs`，排队者会打印持有者的目录、进程号和已跑时间）：持有者跑了超过 20 分钟，发消息让持有它的 worker 结束自己的测试并排查；不要自己结束别的 worker 的进程，也不要让 worker 绕开队列直接跑 vitest。
 
@@ -112,7 +112,7 @@ worker 报"PR 可以合并"后，router 合并，不跑测试、不读 diff。�
 2. **筛结果**：连同各任务交付提交说明里的"试玩发现、不在范围"一起筛。所有问题（包括属于已合并任务的）都列给项目负责人，由他决定哪些开新任务。
 3. **验收档和性能测试**：验收档由 CI 每晚跑（`check:full`），看结果即可；需要立刻看时用 `gh workflow run ci.yml --ref main`。失败时按失败的测试文件和这一天合并的提交（`git log --stat`）找到相关任务，发回原来的 worker 修；分不清是哪个任务的，告诉项目负责人。性能测试不定期跑，只在项目负责人觉得游戏卡、或任务本身是性能优化时，在主目录后台跑 `npm run test:perf > "$TEMP/tongtu-perf.log" 2>&1; echo "exit=$?" >> "$TEMP/tongtu-perf.log"`，只读 `grep -E "exit=|FAIL" <日志> | head`；失败先看是哪台机器（i7-8700K 约比 MacBook Pro M4 慢一倍，阈值已按机器速度换算）。
 4. **记结果**：验收结论（数字、机器、失败项）写成 #54 的评论，不另写文档；失败项在对应任务的 issue 下评论，已关闭的 `gh issue reopen`。阶段整体验收通过时，`docs/design/README.md` 路线图的"状态"列走只改文档的 PR，#54 正文的"当前阶段"改掉，里程碑关闭。
-5. **提醒压缩**：本会话的上下文超过约 15 万时，请项目负责人输入 `/compact 只保留未结束的任务和等项目负责人决定的问题`。压缩后本技能会自动重新注入；先跑 `gh issue view 54` 和 `gh issue list`，以它们为准，不以记忆为准。
+5. **提醒压缩**：本会话的上下文超过约 15 万时，请项目负责人输入 `/compact 只保留未结束的任务和等项目负责人决定的问题`。压缩后本技能会自动重新注入；先跑 `gh issue view 54` 和 `gh issue list -L 100`，以它们为准，不以记忆为准。
 
 ## 换机器
 

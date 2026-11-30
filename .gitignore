@@ -12,5 +12,5 @@ docs/standards/**/*.docx
 # 个人配置，不提交
 .claude/settings.local.json
 
-# router 的本机草稿，可以没有；台账是 GitHub Issue
+# router 的本机草稿，可以没有；任务记在 GitHub Issue
 .agents/local/
