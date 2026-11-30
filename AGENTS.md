@@ -5,7 +5,7 @@
 - 玩法设计：[docs/design/](docs/design/README.md)
 - 架构与硬性规则：[docs/architecture.md](docs/architecture.md)
 - 文档标准（文档放哪、怎么写）：[docs/AGENTS.md](docs/AGENTS.md)；术语表：[docs/glossary.md](docs/glossary.md)
-- 各阶段状态：[docs/design/](docs/design/README.md) 的"路线图"；当前阶段和进行中的任务记在 router 维护的台账 [.agents/tickets.md](.agents/tickets.md)
+- 各阶段：[docs/design/](docs/design/README.md) 的"路线图"，进度看 GitHub 里程碑；任务记在 router 维护的 GitHub Issue，issue 号就是任务编号（`gh issue list`；置顶的 #54 写当前 router 和当前阶段）
 - 国内规范原文（设计依据，以最新现行版为准）：[docs/standards/](docs/standards/README.md)。涉及道路、标线、信号、立交、用地的规格和设计，先查对应条文
 
 ## 命令
@@ -47,4 +47,4 @@ node scripts/scenario-hash.mjs <主目录> <worktree> --demand 60,300   # "逐�
 
 ## 配图
 
-和项目负责人对话、写 PR 时，能用图说明的就配图：浏览器截图（标出问题位置），或按场景生成的示意图（车道、标线、相位、路线等）。对话里用 `SendUserFile` 发图片；PR 正文的示意图优先用 Mermaid（GitHub 直接渲染），截图推到孤立分支 `pr-assets` 的 `<编号>/` 目录，正文用 `https://github.com/yf-1024/tongtu/blob/pr-assets/<编号>/<文件>?raw=true` 引用。游戏画面存成文件用 `tongtu.screenshot()`（见 playtest.md"页面脚本速查"）。截图不提交进任务分支：squash 合并会把图片带进 `main`。
+和项目负责人对话、写 issue 和 PR 时，能用图说明的就配图：浏览器截图（标出问题位置），或按场景生成的示意图（车道、标线、相位、路线等）。对话里用 `SendUserFile` 发图片；issue 和 PR 正文的示意图优先用 Mermaid（GitHub 直接渲染），截图推到孤立分支 `pr-assets` 的 `<issue 或 PR 号>/` 目录（两者共用一套号，不会重名），正文用 `https://github.com/yf-1024/tongtu/blob/pr-assets/<号>/<文件>?raw=true` 引用。游戏画面存成文件用 `tongtu.screenshot()`（见 playtest.md"页面脚本速查"）。截图不提交进任务分支：squash 合并会把图片带进 `main`。

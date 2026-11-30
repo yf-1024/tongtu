@@ -159,4 +159,4 @@
 
 ## 开发流程
 
-- **任务说明**：大任务开工时 worker 写在 `docs/tasks/<编号>-<短标题>.md` 的文件，写背景、要做的事、文件范围、验收和试玩要点，交付时删除。别名：规格、spec。见 [worker 技能](../.agents/skills/worker/SKILL.md)。
+- **任务说明**：大任务开工时 worker 写在 `docs/tasks/<issue 号>-<短标题>.md` 的文件，写背景、要做的事、文件范围、验收和试玩要点，交付时删除。别名：规格、spec。见 [worker 技能](../.agents/skills/worker/SKILL.md)。
