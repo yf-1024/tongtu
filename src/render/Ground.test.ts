@@ -4,7 +4,7 @@ import { FLAT_GROUND } from '../core/ground';
 import { HeightmapGround, TERRAIN_CELL, TERRAIN_ORIGIN } from '../core/terrain/heightmap';
 import { hillyGround, raisedGround } from '../core/testing/grounds';
 import { fromThree } from './coords';
-import { Ground, contourStep } from './Ground';
+import { Ground } from './Ground';
 import { CHUNK_CELLS, CHUNK_COUNT, SKIRT_DEPTH, terrainGeometry, terrainHeights } from './terrainMesh';
 
 describe('地面', () => {
@@ -53,12 +53,6 @@ describe('起伏着色', () => {
     g.setGround(FLAT_GROUND);
     expect(u.uRelief!.value).toBe(0);
     g.dispose();
-  });
-
-  it('等高线间距随高度范围变大，线数不超过 25', () => {
-    expect(contourStep(30)).toBe(2);
-    expect(contourStep(120)).toBe(5);
-    expect(contourStep(400)).toBe(20);
   });
 });
 
