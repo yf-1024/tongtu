@@ -1,6 +1,6 @@
 # core/network：立交模板
 
-位置：`src/core/network/interchangeTemplate.ts`（交点、适用条件、各形式的步骤、逐步规划）、`src/core/network/interchangeBuild.ts`（在规划基座上逐步调用修路笔的规划函数）；工具在 `src/tools/InterchangeTool.ts`，Worker 端处理器在 `src/core/network/interchangeJob.ts`，主线程端在 `src/tools/InterchangeClient.ts`，面板内容在 `src/ui/InterchangeSubPanel.tsx`（立交形式卡片和规格，放在道路面板 `RoadSubPanel` 的框架里）。本页是 [network 页](network.md)的子页；匝道本身的数据和规则见 [ramp-data](ramp-data.md)。设计和取舍见[立交模板](../../.agents/notes/implemented/feature/2026-11-19-立交模板.md)和[立交逐步规划在 Worker 里跑](../../.agents/notes/implemented/feature/2026-11-23-立交规划在Worker里跑.md)。
+位置：`src/core/network/interchangeTemplate.ts`（交点、适用条件、各形式的步骤、逐步规划）、`src/core/network/interchangeBuild.ts`（在规划基座上逐步调用修路笔的规划函数）；工具在 `src/tools/InterchangeTool.ts`，Worker 端处理器在 `src/core/network/interchangeJob.ts`，主线程端在 `src/tools/InterchangeClient.ts`，面板内容在 `src/ui/InterchangeSubPanel.tsx`（立交形式卡片和规格，放在道路面板 `RoadSubPanel` 的框架里）。本页是 [network 页](network.md)的子页；匝道本身的数据和规则见 [ramp-data](ramp-data.md)。
 
 ## 对外契约
 
@@ -18,7 +18,7 @@
 ## 规则
 
 - **形式**（`InterchangeForm`）：菱形、单点菱形、部分苜蓿叶（A 型）、紧凑苜蓿叶。各形式中心对称，按局部坐标写出两半的步骤（`frameOf` 的 `flip` 绕交点转 180°）。
-- **下穿式**（`Crossing.mainBelow`）：上层是单幅路、下层是双幅路时，下层双幅路是主线、上层单幅路是被交路。支持菱形、单点菱形、部分苜蓿叶，被交路要在地面上（离地不超过 `GROUND_BAND`）；紧凑苜蓿叶报"还不支持主线下穿"。出入口不按高差取，而是 `placeAlongMain` 从 `DIAMOND.rampX` 起沿主线每 10 m 试一处：主线离地深度不超过 3 m（敞开段里或地面上）才试，规划成功且无警告就用，都有警告时用警告最少的（`InterchangeBuilder` 的 `snapshot`、`restore` 退回）。匝道加一个中间点（出入口朝交点 140 m、离主线外缘 10 m、地面高程），否则反向曲线贴着主线走很远，三角区跨过主线纵坡变化处的接缝。出入口在接缝（纵坡变化处）附近会把竖曲线挤短而报警告，所以常落在远离接缝的一段，匝道可达数百米。部分苜蓿叶：环形匝道入口先按同样办法找位置，出口从入口位置外移（出口与入口的设计间距）起找，中间点随出口外移、高程取地面。单点菱形：单行路在交点两侧 `SPUI.pairEnd` 内贴地面（压在主线隧道顶上），所以 `spuiCovered` 要求这两处主线都是暗埋段（离地深度不小于 `COVER_MIN_DEPTH`）；四条匝道各自 `placeAlongMain`，中间点随出入口外移同样的量、高程取地面，不检查与被交路的最小高差。场景 `underpassSite`。
+- **下穿式**（`Crossing.mainBelow`）：上层是单幅路、下层是双幅路时，下层双幅路是主线、上层单幅路是被交路。支持菱形、单点菱形、部分苜蓿叶，被交路要在地面上（离地不超过 `GROUND_BAND`）；紧凑苜蓿叶报"还不支持主线下穿"。出入口不按高差取，而是 `placeAlongMain` 从 `DIAMOND.rampX` 起沿主线每 10 m 试一处：主线离地深度不超过 3 m（敞开段里或地面上）才试，规划成功且无警告就用，都有警告时用警告最少的（`InterchangeBuilder` 的 `snapshot`、`restore` 退回）。匝道加一个中间点（出入口朝交点 140 m、离主线外缘 10 m、地面高程）。出入口在接缝（纵坡变化处）附近会把竖曲线挤短而报警告，所以常落在远离接缝的一段，匝道可达数百米。部分苜蓿叶：环形匝道入口先按同样办法找位置，出口从入口位置外移（出口与入口的设计间距）起找，中间点随出口外移、高程取地面。单点菱形：单行路在交点两侧 `SPUI.pairEnd` 内贴地面（压在主线隧道顶上）；`spuiCovered` 要求这两处主线都是暗埋段（离地深度不小于 `COVER_MIN_DEPTH`）；四条匝道各自 `placeAlongMain`，中间点随出入口外移同样的量、高程取地面，不检查与被交路的最小高差。场景 `underpassSite`。
 - **适用条件**（`crossingProblem`）：
   - 交角离 90° 不超过 20°（`MAX_SKEW_DEG`）；主线是双幅路（上跨时在上层，下穿时在下层）。
   - 菱形、单点菱形、部分苜蓿叶：下层是快速路、高速公路以外的双向单幅道路。
@@ -46,7 +46,7 @@
 
 - 主线按交点处的切向直线取，主线在交点附近有弯时出入口点吸附不到主线（`findRampSite`），规划失败。
 - 紧凑苜蓿叶的被交路（双幅路）按切线取点，弯曲时集散车道和匝道可能接不上。
-- 样例立交（`src/core/testing/interchanges.ts`）没有改用模板生成，它们的参数是按车流调过的。
+- 样例立交（`src/core/testing/interchanges.ts`）没有改用模板生成，它们的参数按车流调过。
 
 ## 测试入口
 

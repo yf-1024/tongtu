@@ -1,6 +1,6 @@
 # 自行车横道掉头与边界出入口
 
-[自行车](bikes.md)的子页。自行车不能在路口里像机动车那样掉头，改为骑车慢速过横道：从进口的非机动车道，沿本进口的人行横道骑到同一路段对向的非机动车道。断头节点上的非机动车道是自行车出入口。取舍理由见[决策记录](../../.agents/notes/implemented/feature/2026-11-24-自行车横道掉头与边界出入口.md)。
+[自行车](bikes.md)的子页。自行车不能在路口里像机动车那样掉头，改为骑车慢速过横道：从进口的非机动车道，沿本进口的人行横道骑到同一路段对向的非机动车道。断头节点上的非机动车道是自行车出入口。
 
 ## 骑行边（车道图）
 
@@ -12,8 +12,8 @@
 
 ## 灯控和让行
 
-- **起步条件**（`junction/signalRules.ts` 的 `rideHeld`，并入 `entryHeld`）：行人开着（`config.pedestrians`）时，骑行边穿过的第一条横道必须行人绿灯，且剩余绿灯够按 3 m/s 骑过去（`SignalController.rideOpen`，同行人的 `walkOpen` 窗口，按骑行速度算）；斑马线恒放行。行人关闭时不等灯。不闯行人红灯。感应控制的路口里，停止线前 `DETECT_RANGE` 内下一步是骑行边的自行车，和行人一样呼叫放行这条横道的相位（`ActuatedJunction` 的 `bikeWaiting`）：放行横道的相位只在有请求时才来，没有行人的横道否则一直不放行。
-- **不等横道上的人走空**（`junction/crosswalkYield.ts`）：骑行边不查 `Pedestrians.occupied`。骑行沿横道长度方向走，横道上行人不断时窗口永远不空：示例城市实测，查行人时自行车完成数从 2578 降到 426，不查时 3053。骑行和行人同横道同时存在，按 `junctions.rideEncounters` 计（每次骑行最多一次），不计入 `crosswalkOverlapsBikes`。
+- **起步条件**（`junction/signalRules.ts` 的 `rideHeld`，并入 `entryHeld`）：行人开着（`config.pedestrians`）时，骑行边穿过的第一条横道必须行人绿灯，且剩余绿灯够按 3 m/s 骑过去（`SignalController.rideOpen`，同行人的 `walkOpen` 窗口，按骑行速度算）；斑马线恒放行。行人关闭时不等灯。不闯行人红灯。感应控制的路口里，停止线前 `DETECT_RANGE` 内下一步是骑行边的自行车，和行人一样呼叫放行这条横道的相位（`ActuatedJunction` 的 `bikeWaiting`）：放行横道的相位只在有请求时才来。
+- **不等横道上的人走空**（`junction/crosswalkYield.ts`）：骑行边不查 `Pedestrians.occupied`。骑行和行人同横道同时存在，按 `junctions.rideEncounters` 计（每次骑行最多一次），不计入 `crosswalkOverlapsBikes`。
 - 机动车在冲突点按优先方让骑行边，车头已经压过冲突点的不受影响。
 
 ## 寻路和统计
@@ -29,5 +29,5 @@
 
 ## 限制
 
-- 骑行和行人同在一条横道时不互相让，示例城市 300/分、行人倍数 2、40 分钟里约 85% 的骑行和行人同时在横道上（`rideEncounters`）。
+- 骑行和行人同在一条横道时不互相让（`rideEncounters` 统计）。
 - 骑行边前方的自行车在行人灯不绿时停在停止线，会挡住同一列后面直行的自行车（非机动车道每列单车道，不超车）。
