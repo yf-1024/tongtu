@@ -48,7 +48,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 1. **档位**：标准见 worker 技能"任务分两档"。拿不准按大任务；小任务没有别的 worker 在跑时，可建议项目负责人在普通会话里直接做。
 2. **开 issue**：标签 `排队` 加档位。
 3. **并行还是先后**：会改同一批文件的、一个会改变另一个所依赖的行为的，排先后，在 issue"依赖"一行写明。同时在做的 worker 不超过 4 个，其中改 `src/sim/` 的不超过 2 个，超出的排队并告诉项目负责人排在谁后面。
-4. **开 worker**：`start_session`，`initiation: "user_asked"`，`context: "fresh"`，`use_worktree: true`，`source_branch: "main"`，`branch_name` 用 `issue-<号>-<短标题>`（几个英文小写单词），`name` 用 `issue-<号>`，`effort` 不填，`model` 见下；开出后立即对它调用 `set_session_effort` 设为 `high`。简报（`prompt`）：
+4. **开 worker**：`start_session`，`initiation: "user_asked"`，`context: "fresh"`，`use_worktree: true`，`source_branch: "main"`，`branch_name` 用 `issue-<号>-<短标题>`（几个英文小写单词），`name` 用 `issue-<号>`，`effort` 不填，`model` 见下。简报（`prompt`）：
 
    ```
    你是 通途的 worker，任务 #<号>，档位：<小任务 | 大任务>。项目负责人的原话：「……」
@@ -64,7 +64,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
    `background` 写一两句项目背景和这一波的目标。**代码入口**：开 worker 前派 `Explore` 子代理（搜索范围 medium），提示词写任务描述，要它返回入口函数和行号、要改或读的文件、`git log --grep` 找到的相关提交、要跑的测试文件，只要结论。只改文档或流程的任务写"无"。
 5. issue 标签 `排队` 换成 `进行中`，评论 `开工：会话 <会话名>，分支 <分支>，模型 <模型>`。
 
-**模型**：项目负责人指定的按指定。否则一律 `claude-sonnet-5-5`、执行强度 `high`；只有两种用 `claude-opus-5-5`：写提案或新子系统设计这类以设计为主、没有现成方案的任务，以及同一任务用 Sonnet 受阻或被审查退回后重开 worker。开出后不中途换模型。
+**模型**：项目负责人指定的按指定。否则一律 `claude-sonnet-5-5`；只有两种用 `claude-opus-5-5`：写提案或新子系统设计这类以设计为主、没有现成方案的任务，以及同一任务用 Sonnet 受阻或被审查退回后重开 worker。开出后不中途换模型。
 
 被 worker 的汇报唤醒的那一轮不能开新会话：用 `initiation: "own_initiative"` 出卡片，告诉项目负责人点卡片或说"继续派"。
 
