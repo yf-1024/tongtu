@@ -50,6 +50,7 @@ import type { JunctionLanes } from '../core/network/rampTypes';
 import { GRADE_MAX, GRADE_WARN, MIN_CLEARANCE, MIN_HEIGHT_ABOVE_GROUND, MIN_RADIUS_MARGIN, MIN_SEGMENT_LENGTH } from '../core/network/rules';
 import type { CrossSection, NodeId, SegmentId } from '../core/network/types';
 import { OverlayView } from '../core/network/view';
+import { buildProfile, chainFromSegments, profileOffGround } from '../core/network/longitudinalProfile';
 import { alongRoadPath, planAlongRoad } from '../core/snapping/alongRoad';
 import { OFFSET_SNAP_REACH, type PathLine, locateOnLine, mergeShortPieces, parallelRefLine, pointAtLength, sliceLine } from '../core/snapping/offsetLine';
 import { outgoingTangent } from '../core/snapping/roadWalk';
@@ -584,6 +585,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     this.setGuides([], 0, null);
     this.preview.clear();
     this.editor.hideLabel();
+    this.editor.showProfile(null);
     // app 切换工具时清掉状态栏读数，下次启用要重新写
     this.rampReading = null;
     this.pointer = null;
@@ -1566,11 +1568,13 @@ export class RoadTool implements Tool, XrayDemandSource {
       this.plan = null;
       this.taperLengths = [];
       this.previewMaterial.color.setHex(TONE_COLORS.info);
+      this.editor.showProfile(null);
       return;
     }
     const t0 = performance.now();
     this.plan = this.parallelOn() ? this.planParallel(s, h) : this.planSingle(s, h);
     this.lastPlanMs = performance.now() - t0;
+    this.publishProfile();
     const tone = !this.plan.ok ? 'error' : this.plan.warnings.length > 0 ? 'warn' : 'ok';
     this.previewMaterial.color.setHex(TONE_COLORS[tone]);
     this.taperLengths = [];
@@ -1578,6 +1582,24 @@ export class RoadTool implements Tool, XrayDemandSource {
     if (this.plan.ok && this.plan.changeset.segments.added.some((x) => isCombinedSectionId(x.crossSectionId))) this.showChangesetPreview(this.plan.changeset);
     else if (this.plan.ok && !this.parallelOn()) this.showPlannedPreview(this.plan as PlanResult & { ok: true }, !!(s.align || h.align));
     else if (this.plan.ok && (this.plan as ParallelPlanResult & { ok: true }).roads.some((r) => r.ramp)) this.showChangesetPreview(this.plan.changeset);
+  }
+
+  /** 这一笔不全在地面上（离地高度不为 0、用了坡度、有立体交叉）时显示只读的纵断面图。平行和匝道笔不显示。 */
+  private publishProfile(): void {
+    const plan = this.plan;
+    if (!plan || !plan.ok || this.parallelOn() || this.isRamp()) {
+      this.editor.showProfile(null);
+      return;
+    }
+    const net = this.editor.network;
+    const view = new OverlayView(toPlanBase(net), plan.changeset);
+    const chain = chainFromSegments(view, (plan as PlanResult & { ok: true }).newSegmentIds);
+    if (!chain) {
+      this.editor.showProfile(null);
+      return;
+    }
+    const data = buildProfile(view, chain, (box) => net.querySegments(box));
+    this.editor.showProfile(profileOffGround(data) ? { data, editable: false, selectedNode: null, error: null, warnings: [] } : null);
   }
 
   /**
@@ -1658,6 +1680,7 @@ export class RoadTool implements Tool, XrayDemandSource {
       this.showTangentLines(null, null);
       this.hover = null;
       this.plan = null;
+      this.editor.showProfile(null);
       this.rampHintKey = '';
     }
     const key = this.ramp.hintKey;

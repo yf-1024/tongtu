@@ -4,6 +4,7 @@ import type { RoadNetwork } from '../core/network/RoadNetwork';
 import type { RoadPick, RoadRenderer } from '../render/roads/RoadRenderer';
 import type { SceneRenderer } from '../render/SceneRenderer';
 import type { EditorContext, HintText, NoticeTone, StatusReading } from '../tools/EditorContext';
+import { useUiStore } from '../ui/store';
 import type { FloatingLabel } from './FloatingLabel';
 import type { RoadAnalysis } from './RoadAnalysis';
 import type { VehicleSelection } from './VehicleSelection';
@@ -51,6 +52,7 @@ export function createEditorContext(p: EditorParts): EditorContext {
     pickRoad: (x, y) => pickRoad(p.renderer, p.roads, x, y),
     showLabel: (x, y, lines) => p.label.show(x, y, lines),
     hideLabel: () => p.label.hide(),
+    showProfile: (profile) => useUiStore.setState({ profile }),
     showWorldLabels: (labels) => p.worldLabels.set(labels),
     reveal: (points) => p.reveal.request(points),
     exitTool: () => p.exitTool(),

@@ -1,3 +1,5 @@
+import type { ProfileData } from '../core/network/longitudinalProfile';
+import type { NodeId } from '../core/network/types';
 import type { Changeset } from '../core/commands/Changeset';
 import type { GeometryCache } from '../core/geometry/GeometryCache';
 import type { Vec2, Vec3 } from '../core/math/types';
@@ -63,6 +65,8 @@ export interface EditorContext {
   /** 光标旁的浮动标签；lines 为空时隐藏。 */
   showLabel(screenX: number, screenY: number, lines: readonly LabelLine[]): void;
   hideLabel(): void;
+  /** 屏幕下方的纵断面图；null 时隐藏。 */
+  showProfile(profile: ProfileUi | null): void;
   /** 画面上的说明文字（如引导线旁的说明），位置为 core 坐标；空数组时全部隐藏。 */
   showWorldLabels(labels: readonly WorldLabel[]): void;
   /**
@@ -73,6 +77,19 @@ export interface EditorContext {
   /** 切回浏览工具。 */
   exitTool(): void;
   readonly vehicles: VehiclePicker;
+}
+
+/** 纵断面图要显示的内容。 */
+export interface ProfileUi {
+  readonly data: ProfileData;
+  /** 能在图上拖变坡点（调整工具）；修路工具里只读。 */
+  readonly editable: boolean;
+  /** 调整工具选中的节点（与三维里的手柄是同一个选中）。 */
+  readonly selectedNode: NodeId | null;
+  /** 拖动变坡点时规划不通过的原因。 */
+  readonly error: string | null;
+  /** 拖动变坡点时规划通过但有警告。 */
+  readonly warnings: readonly string[];
 }
 
 export interface LabelLine {
