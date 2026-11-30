@@ -49,6 +49,8 @@ import { LaneNeighbors, idmFor } from './neighbors';
 const FREE_AWAY_MARGIN = 50;
 /** 变道后与前车、后车的最小间距（米）：自由变道取 s0，强制变道取这个值。 */
 const MANDATORY_MIN_GAP = 1;
+/** 离目标车道允许换入的位置不到这个距离（米）时，强制变道的车按目标车道上的前车提前减速。 */
+const PRE_ENTRY_RANGE = 30;
 /** 分流前的强制变道（多段前瞻）：目标车道上的后车比本车慢不到这么多（m/s）时也减速让它先过去。 */
 const AHEAD_PASS_SPEED = 2;
 /** 强制变道减速让到目标车道某辆车后方的前提：它后面的空当至少有"车长 + 2 × s0 + 此值"（米）。 */
@@ -895,7 +897,13 @@ export class LaneChanger {
     const sp = (store.s[v]! * g.edgeLength[t]!) / g.edgeLength[e]!;
     this.sp = sp;
     this.blocked = 0;
-    if (sp < len || sp >= g.edgeSolidStart[t]! || sp < g.edgeChangeFrom[t]! || (g.edgeNoChangeFrom !== undefined && sp >= g.edgeNoChangeFrom[t]! && sp <= g.edgeNoChangeTo![t]!)) return false;
+    if (sp < len || sp >= g.edgeSolidStart[t]! || (g.edgeNoChangeFrom !== undefined && sp >= g.edgeNoChangeFrom[t]! && sp <= g.edgeNoChangeTo![t]!)) return false;
+    if (sp < g.edgeChangeFrom[t]!) {
+      // 还没到目标车道允许换入的位置：记下目标车道上的前车，强制变道的车据此提前减速、到换入起点时已在队尾后方（seekGap）
+      nb.find(t, sp, len);
+      if (nb.ahead !== -1 && g.edgeChangeFrom[t]! - sp < PRE_ENTRY_RANGE) this.blocked = 1;
+      return false;
+    }
     nb.find(t, sp, len);
     // t 与 e 属于同一条有向路段，路线游标不变
     leader.find(v, t, sp, store.cursor[v]!, this.st.leaderRange(v), nb.ahead);
