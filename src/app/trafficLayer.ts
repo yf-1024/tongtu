@@ -6,6 +6,8 @@ import { EDGE_LANE, type LaneGraph } from '../sim/graph/types';
 // 分档依据见任务说明 M8-A1 和 docs/modules/vehicles.md。
 
 export type TrafficLayerKind = 'congestion' | 'flow';
+/** 着色单位：每条车道各自一种颜色，或同一有向路段（一条路的一个行驶方向）的车道共用汇总后的一种颜色。 */
+export type TrafficLayerBy = 'road' | 'lane';
 
 export interface LegendBand {
   readonly label: string;
@@ -56,6 +58,11 @@ export interface LayerLanes {
   /** 车道图的机动车边数（bikeEdgeStart），Worker 回来的数组长度应等于它。 */
   readonly motorEdgeCount: number;
   readonly edges: Int32Array;
+  /** 每条车道所属有向路段的组号（0 起，连续），按道路着色时同组共用一种颜色。 */
+  readonly group: Int32Array;
+  readonly groupCount: number;
+  /** 每条车道边的长度（米），汇总时的权重。 */
+  readonly length: Float64Array;
   /** 第 i 条车道的点是 pointStart[i] … pointStart[i+1]-1。 */
   readonly pointStart: Uint32Array;
   readonly points: Float64Array;
@@ -64,11 +71,16 @@ export interface LayerLanes {
 /** 抽出图层要画的车道（复制，不引用车道图的数组）。 */
 export function layerLanes(g: LaneGraph): LayerLanes {
   const edges: number[] = [];
+  const groups = new Map<number, number>();
+  const group: number[] = [];
   let total = 0;
   for (let e = 0; e < g.bikeEdgeStart; e++) {
     const n = g.pointStart[e + 1]! - g.pointStart[e]!;
     if (g.edgeKind[e] !== EDGE_LANE || n < 2) continue;
     edges.push(e);
+    const key = g.edgeSegment[e]! * 2 + g.edgeDirection[e]!;
+    if (!groups.has(key)) groups.set(key, groups.size);
+    group.push(groups.get(key)!);
     total += n;
   }
   const pointStart = new Uint32Array(edges.length + 1);
@@ -81,7 +93,15 @@ export function layerLanes(g: LaneGraph): LayerLanes {
     k += b - a;
     pointStart[i + 1] = k / 3;
   });
-  return { motorEdgeCount: g.bikeEdgeStart, edges: Int32Array.from(edges), pointStart, points };
+  return {
+    motorEdgeCount: g.bikeEdgeStart,
+    edges: Int32Array.from(edges),
+    group: Int32Array.from(group),
+    groupCount: groups.size,
+    length: Float64Array.from(edges, (e) => g.edgeLength[e]!),
+    pointStart,
+    points,
+  };
 }
 
 /** 每条车道的折线，给渲染层建带子。 */
@@ -97,15 +117,41 @@ export function laneCurves(lanes: LayerLanes): Vec3[][] {
 }
 
 /**
- * 每条车道的颜色。traffic 来自 Worker 消息（入口，architecture.md 第 14 节）：数组长度与车道图的机动车边数不符时返回 null，
- * 由调用方报错。
+ * 按道路汇总每个有向路段的车速比和流量：车速比取有观测的车道里最低的一个（转向专用车道排长队时整条路显示拥堵，
+ * 要看是哪条车道用"按车道"；按流量加权会因堵住的车道放不出车、权重近 0 而掩盖拥堵），全没有观测为 NaN；
+ * 流量按长度加权平均，仍是辆/小时/车道。
  */
-export function layerColors(kind: TrafficLayerKind, lanes: LayerLanes, traffic: EdgeTraffic): Uint32Array | null {
+function roadTraffic(lanes: LayerLanes, traffic: EdgeTraffic): { speedRatio: Float64Array; flow: Float64Array } {
+  const n = lanes.groupCount;
+  const speedRatio = new Float64Array(n).fill(NaN);
+  const flowSum = new Float64Array(n);
+  const length = new Float64Array(n);
+  for (let i = 0; i < lanes.edges.length; i++) {
+    const e = lanes.edges[i]!;
+    const k = lanes.group[i]!;
+    flowSum[k]! += traffic.flow[e]! * lanes.length[i]!;
+    length[k]! += lanes.length[i]!;
+    const ratio = traffic.speedRatio[e]!;
+    if (!Number.isNaN(ratio) && !(ratio >= speedRatio[k]!)) speedRatio[k] = ratio;
+  }
+  const flow = new Float64Array(n);
+  for (let k = 0; k < n; k++) flow[k] = flowSum[k]! / length[k]!;
+  return { speedRatio, flow };
+}
+
+/**
+ * 每条车道的颜色。traffic 来自 Worker 消息（入口，architecture.md 第 14 节）：数组长度与车道图的机动车边数不符时返回 null，
+ * 由调用方报错。by 为 'road' 时同一有向路段的车道颜色相同。
+ */
+export function layerColors(kind: TrafficLayerKind, lanes: LayerLanes, traffic: EdgeTraffic, by: TrafficLayerBy = 'road'): Uint32Array | null {
   if (traffic.speedRatio.length !== lanes.motorEdgeCount || traffic.flow.length !== lanes.motorEdgeCount) return null;
   const out = new Uint32Array(lanes.edges.length);
+  const road = by === 'road' ? roadTraffic(lanes, traffic) : null;
   for (let i = 0; i < out.length; i++) {
     const e = lanes.edges[i]!;
-    out[i] = kind === 'congestion' ? congestionColor(traffic.speedRatio[e]!) : flowColor(traffic.flow[e]!);
+    const ratio = road ? road.speedRatio[lanes.group[i]!]! : traffic.speedRatio[e]!;
+    const flow = road ? road.flow[lanes.group[i]!]! : traffic.flow[e]!;
+    out[i] = kind === 'congestion' ? congestionColor(ratio) : flowColor(flow);
   }
   return out;
 }

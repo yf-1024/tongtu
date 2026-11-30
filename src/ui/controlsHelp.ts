@@ -36,6 +36,7 @@ export function shortcutRows(device: WheelDevice): readonly HelpRow[] {
     ...CAMERA_POINTER_ROWS[device],
     ['左键点车', '查看路线（浏览、交通时）'],
     ['B', '拆除'],
+    ['U', '地下视图：整个画面透视，看隧道（修隧道、选中隧道时光标周围或沿线自动透视）'],
     ['空格', '暂停 / 继续'],
     ['1 / 2', '直线 / 曲线（修路时）'],
     ['3', '交叉方式：平交 / 下穿 / 上跨（修路时）'],

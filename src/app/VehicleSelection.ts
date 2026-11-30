@@ -330,13 +330,13 @@ function vehicleDetails(info: VehicleInfo): VehicleDetails {
   };
 }
 
-function nodePoint(network: RoadNetwork, id: number): Vec3 | null {
+export function nodePoint(network: RoadNetwork, id: number): Vec3 | null {
   const n = id >= 0 ? network.getNode(id) : undefined;
   return n ? { x: n.position.x, y: n.position.y, z: n.elevation } : null;
 }
 
 /** 方向 direction（0 正向，1 反向）上全部机动车道横向偏移的平均值；没有机动车道时为 0（画在中心线上）。 */
-function meanCarOffset(lanes: readonly LaneGeometry[], direction: number): number {
+export function meanCarOffset(lanes: readonly LaneGeometry[], direction: number): number {
   const want = direction === 1 ? 'backward' : 'forward';
   let sum = 0;
   let n = 0;

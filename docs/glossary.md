@@ -126,6 +126,8 @@
 - **短进口道**：变道窗口短于跨 1 条车道的强制变道起点的有向路段；寻路给经过它还要跨车道的路线加惩罚。见 [routing](modules/routing.md)。
 - **下界表**：按终点（出入口）算的、每个有向路段到这个终点的最小寻路代价下界，用作 A* 的启发值，沿用一段时间后重算（`routing/goalBounds.ts`）。见 [routing](modules/routing.md)。
 - **分析图层**：操作栏"图层"里的拥堵、流量图层，按机动车道给路面上色，同时只开一个。别名：交通图层、热力图。见 [vehicles](modules/vehicles.md#分析图层)。
+- **路段用车**：点一条路段，列出现在剩余路线经过它的机动车，按起终点出入口分组，并画出各组路线。见 [vehicles](modules/vehicles.md#路段用车与路口统计)。
+- **路口统计**：点一个路口，列出各进口的排队、延误（估算）和各转向流量。见 [vehicles](modules/vehicles.md#路段用车与路口统计)。
 - **车速比**：车道边的平均车速 ÷ 限速，拥堵图层按它分档。见 [vehicles](modules/vehicles.md#分析图层)。
 - **出行序列**：出行生成专用的随机数序列，与车辆行为用的车辆序列分开，车辆怎么跑不影响出行的时间、起点、终点。见 [demand](modules/demand.md)。
 
@@ -149,6 +151,7 @@
 - **覆盖层**：工具放预览对象的场景组（`ToolContext.overlay`），工具停用时必须清空。别名：overlay。见 [tools](modules/tools.md)、[render](modules/render.md)。
 
 - **时距图**：绿波面板里的图，横轴是时间、纵轴是沿线距离，画出各路口的绿灯时段和按设定车速行驶的线。见 [green-wave](modules/green-wave.md)。
+- **地下视图**：把透视范围里离地 −0.5 m 以上的草地、路面、标线、桥体改成稀疏网点、露出隧道的显示方式。范围是光标圆、选中隧道路链的沿线，或手动打开时整个画面；快捷键 U。见 [render](modules/render.md)。
 
 ## 地块
 

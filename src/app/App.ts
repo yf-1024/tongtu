@@ -32,8 +32,11 @@ import { type StressStats, generateStress, stressNotice } from './stress';
 import { TrafficSim, readTrafficParams } from './TrafficSim';
 import { pedestrianSetting } from '../core/geometry/constants';
 import { ViewReveal } from './ViewReveal';
+import { RoadAnalysis } from './RoadAnalysis';
 import { VehicleSelection } from './VehicleSelection';
 import { CrosswalkWatch } from './CrosswalkWatch';
+import { type Corridor, corridorOf } from '../render/xray';
+import { xrayDemandOf } from '../tools/xrayDemand';
 import { World } from './World';
 import { WorldLabels } from './WorldLabels';
 import { type WorldSource, frameCamera, frameWholeNetwork, parseCamera, parseSource, startWorld } from './worldSource';
@@ -45,6 +48,10 @@ const PEOPLE_VIEW_REACH = 1500;
 
 export type { HistoryHandlers, ToolMeta } from './AppActions';
 export type { StressStats } from './stress';
+
+/** 光标圆的半径：镜头距离的这个倍数约为屏幕高度的五分之一（竖直视角 45°，tan(22.5°) × 2 / 5）；近处不小于最小值。 */
+const XRAY_RADIUS_PER_DISTANCE = 0.166;
+const XRAY_MIN_RADIUS = 20;
 
 /** 组装根：创建路网、几何缓存、撤销栈、渲染器、工具和 UI，驱动游戏循环。给界面的操作在父类 AppActions。 */
 export class App extends AppActions {
@@ -58,6 +65,7 @@ export class App extends AppActions {
   readonly interchangeTool: InterchangeTool;
   readonly traffic: TrafficSim;
   protected readonly selection: VehicleSelection;
+  protected readonly analysis: RoadAnalysis;
   private readonly crosswalkWatch: CrosswalkWatch;
   /** 信号灯的显示和"取信号状态"的实现；?signals=off 的开关也在这里（autoSignals）。 */
   readonly signalDisplay: SignalDisplay;
@@ -77,11 +85,13 @@ export class App extends AppActions {
   private readonly loop = new FrameLoop((dt, rawDt) => this.frame(dt, rawDt));
   private readonly uiPush = new UiPushTimer();
   private readonly northAnglePush = new NorthAnglePush();
+  private xrayCorridorKey = '';
+  private xrayCorridor: Corridor | null = null;
 
   constructor(viewport: HTMLElement, uiContainer: HTMLElement) {
     super();
     this.renderer = new SceneRenderer(viewport);
-    this.roads = new RoadRenderer(this.renderer.layers);
+    this.roads = new RoadRenderer(this.renderer.layers, this.renderer.xray);
     this.signs = new ApproachSigns(this.renderer.layers.markings);
     this.tools = new ToolManager({
       surface: this.renderer.renderer.domElement,
@@ -135,6 +145,12 @@ export class App extends AppActions {
       world: () => ({ network: this.network, geometry: this.geometry }),
       push: (vehicle) => useUiStore.setState({ vehicle }),
     });
+    this.analysis = new RoadAnalysis({
+      traffic: this.traffic,
+      overlay: this.renderer.layers.overlay,
+      world: () => ({ network: this.network, geometry: this.geometry }),
+      push: (roadAnalysis) => useUiStore.setState({ roadAnalysis }),
+    });
     this.crosswalkWatch = new CrosswalkWatch(this.traffic, (crosswalkReadings) => useUiStore.setState({ crosswalkReadings }));
     useUiStore.setState({ simSpeed: this.traffic.simSpeed, demandPerMinute: demand, vehicleMixPercent, walkMultiplier: trafficParams.pedestrians ? walkMultiplier : null, bikeMultiplier: trafficParams.bikes ? bikeMultiplier : null, traffic: null, vehicle: null });
     // ?signals=off：自动装的灯不画、信号模式里按无信号显示。模拟那一侧的 autoSignals 也取 trafficParams.autoSignals
@@ -151,6 +167,7 @@ export class App extends AppActions {
     this.world = new World({
       replaced: (network, geometry) => {
         this.selection.clear();
+        this.analysis.clear();
         this.traffic.reset(network, geometry);
       },
       changed: () => {
@@ -236,6 +253,7 @@ export class App extends AppActions {
     this.tools.dispose();
     this.world.dispose();
     this.selection.dispose();
+    this.analysis.dispose();
     this.traffic.dispose();
     this.roads.dispose();
     this.signs.dispose();
@@ -245,6 +263,25 @@ export class App extends AppActions {
     this.status.dispose();
     this.uiRoot.unmount();
     this.renderer.dispose();
+  }
+
+  /** 地下视图：手动打开时整片透视；否则按当前工具的需求自动打开光标圆或选中路链的隧道沿线。 */
+  private updateXray(): void {
+    const demand = xrayDemandOf(this.tools.activeTool);
+    const cursor = this.tools.cursorGround;
+    const circle = !!demand?.circle && cursor !== null;
+    const key = demand && demand.segments.length > 0 ? `${this.world.revision}:${demand.segments.join(',')}` : '';
+    if (key !== this.xrayCorridorKey) {
+      this.xrayCorridorKey = key;
+      const tunnels = (demand?.segments ?? []).flatMap((id) => {
+        const t = this.geometry.getSegment(id)?.tunnel;
+        return t && t.pieces.length > 0 ? [t] : [];
+      });
+      this.xrayCorridor = corridorOf(tunnels);
+    }
+    const xray = this.renderer.xray;
+    xray.configure(useUiStore.getState().xrayManual, circle, this.xrayCorridor);
+    if (circle) xray.setCircle(cursor.x, cursor.y, Math.max(XRAY_MIN_RADIUS, this.renderer.cameraController.distance * XRAY_RADIUS_PER_DISTANCE));
   }
 
   private frame(dt: number, rawDt: number): void {
@@ -259,6 +296,7 @@ export class App extends AppActions {
     // 路网修改后的重新编译放在网格更新之后、推进模拟之前，同一帧内的多次修改只编译一次
     this.traffic.frame(dt);
     this.selection.frame(dt);
+    this.analysis.frame(rawDt);
     this.tools.update(dt);
     this.crosswalkWatch.frame(this.trafficTool.signalNode, rawDt);
     this.reveal.frame();
@@ -269,6 +307,7 @@ export class App extends AppActions {
     this.signs.setCameraDistance(this.renderer.cameraController.distance);
     this.signalDisplay.frame(this.renderer.cameraController.distance);
     this.tools.syncPointerToCamera();
+    this.updateXray();
     this.renderer.syncToCamera();
     this.renderer.render();
     markLoad('首帧');
@@ -310,6 +349,7 @@ export class App extends AppActions {
       worldLabels: this.worldLabels,
       reveal: this.reveal,
       selection: this.selection,
+      analysis: this.analysis,
       execute: (label, cs) => this.world.execute(label, cs),
       setHint: (text) => this.setHint(text),
       setStatusReading: (reading) => this.status.setReading(reading),

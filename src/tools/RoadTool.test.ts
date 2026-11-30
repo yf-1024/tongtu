@@ -420,6 +420,19 @@ describe('修路工具：按离地高度放点', () => {
     t.tool.adjustHeight(-30);
     expect(t.tool.getSettings().height).toBe(-20);
   });
+
+  it('地下视图需求：离地高度为负时要光标圆，回到地面就不要', () => {
+    const t = setup(new RoadNetwork(g));
+    expect(t.tool.xrayDemand()).toBeNull();
+    t.tool.adjustHeight(-5);
+    expect(t.tool.xrayDemand()).toEqual({ circle: true, segments: [] });
+    t.tool.adjustHeight(5);
+    expect(t.tool.xrayDemand()).toBeNull();
+    t.tool.setCrossing('under');
+    expect(t.tool.xrayDemand()).toEqual({ circle: true, segments: [] });
+    t.tool.setCrossing('over');
+    expect(t.tool.xrayDemand()).toBeNull();
+  });
 });
 
 describe('修路工具：按坡度建造与交叉点标注（M5-P142）', () => {
