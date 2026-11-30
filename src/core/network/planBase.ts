@@ -389,6 +389,9 @@ export function checkPlannedChange(
   // 变更集里不是新修的贴地路段（被新路切开的旧路各段、挪动节点后改变的路段）：路面按各自的新长度重新平顺，路基高度和坡度要重新检查
   for (const sid of [...changeset.segments.added.map((x) => x.id), ...changeset.segments.modified.map((m) => m.after.id)]) {
     if (newSegSet.has(sid)) continue;
+    // 原来就不合格的路段（旧存档）不因相邻编辑被拦
+    const before = base.getSegment(sid);
+    if (before && terrainSegmentErrors(base, before).length) continue;
     const terrainErrors = terrainSegmentErrors(view, view.getSegment(sid)!);
     if (terrainErrors.length) errors.push(...terrainErrors.map((e) => `切开或改动后的已有道路：${e}`));
   }

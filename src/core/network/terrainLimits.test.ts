@@ -10,7 +10,7 @@ import { findRampSite } from './rampSite';
 import { RoadNetwork } from './RoadNetwork';
 import { validateNetwork } from './validate';
 
-// 起伏地形上平行修路、匝道、下穿上跨也贴地（#93）。地形用 #88 的生成地形。
+// 起伏地形上平行修路、匝道也贴地（#93）。地形用 #88 的生成地形。
 
 function hillsNet(): RoadNetwork {
   const terrain = { source: 'generated', preset: 'hills', seed: 1, generator: 1 } as const;
