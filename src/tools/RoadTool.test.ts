@@ -1358,18 +1358,76 @@ describe('修路工具：曲线·自由（M5.7-P14a）', () => {
     expect(t.hint('mouse')).toContain('按住拖出终点方向');
   });
 
-  it('平行、匝道不开放自由：按 2 不切到自由，给提示', () => {
-    const t = setup(new RoadNetwork(), noSnap);
-    t.tool.setParallel({ parallel: true });
-    t.tool.setMode('curve');
-    t.key('Digit2');
-    expect(t.tool.getSettings().curveFree).toBe(false);
-    expect(t.notices).toContain('平行修路暂不支持自由曲线，按自动求');
+  it('匝道不开放自由：切横断面时给提示，按 2 照常切子模式', () => {
     const r = freeTool();
     r.tool.setCrossSection('ramp-1-8m');
     expect(r.notices).toContain('匝道的线形按两端相切自动求，没有自由曲线');
     r.key('Digit2');
     expect(r.tool.getSettings().curveFree).toBe(true);
+  });
+
+  describe('平行修路（M5.7-P14c）', () => {
+    /** 两条单向快速路、间距 0（中线在笔线两侧 ±8 m）开平行，曲线·自由。 */
+    function parallelFree() {
+      const t = setup(new RoadNetwork(), noSnap);
+      t.tool.setCrossSection('expressway-1way-3');
+      t.tool.setParallel({ parallel: true, parallelGap: 0, parallelSections: [null, null] });
+      t.tool.setMode('curve');
+      expect(t.key('Digit2')).toBe(true);
+      return t;
+    }
+
+    it('按 2 能切到自由，没有"暂不支持"的提示；三次点击修出两条同心圆弧', () => {
+      const t = parallelFree();
+      expect(t.tool.getSettings().curveFree).toBe(true);
+      expect(t.notices).toEqual([]);
+      t.click(0, 0);
+      expect(t.hint('mouse')).toContain('放下控制点');
+      t.click(200, 0);
+      t.move(200, 200);
+      expect(t.label()).toContain('自由曲线 · 交点法圆弧 · 半径 200 m · 切线长 200.0 m');
+      t.click(200, 200);
+      expect(t.errors).toEqual([]);
+      expect(t.executed.length).toBe(1);
+      // 向左转：左边那条在内侧，终点在 x = 192；右边那条在外侧，终点在 x = 208（y = 200 处的路端）
+      const tops = t.net.nodeIds().map((id) => t.net.getNode(id)!.position).filter((p) => Math.abs(p.y - 200) < 1e-6);
+      expect(tops.map((p) => Math.round(p.x)).sort((x, y) => x - y)).toEqual([192, 208]);
+    });
+
+    it('标签按最内侧那条路算半径：中心线半径 40 m，内侧路 32 m；达到一般值要的切线长加上内侧偏移', () => {
+      const t = parallelFree();
+      t.click(0, 0);
+      t.click(200, 0);
+      t.move(200, 40);
+      expect(t.labelLines().map((l) => l.text)).toContain('最内侧路半径 32 m');
+      const lim = urbanCurveRadius(t.net.getCrossSection('expressway-1way-3')!.speedLimitKmh);
+      expect(t.labelLines().map((l) => l.text)).toContain(`控制点离起点、终点各至少 ${lim.general + 8} m 才能达到最内侧路的一般值 ${lim.general} m`);
+    });
+
+    it('内侧折叠：半径比内侧偏移还小时不能修', () => {
+      const t = parallelFree();
+      t.click(0, 0);
+      t.click(200, 0);
+      t.click(200, 5);
+      expect(t.executed.length).toBe(0);
+      expect(t.errors.length).toBeGreaterThan(0);
+    });
+
+    it('从一组路端续画：控制点锁在整组方向的射线上，两笔都修成', () => {
+      const t = parallelFree();
+      t.click(0, 0);
+      t.click(200, 0);
+      t.click(200, 200);
+      expect(t.executed.length).toBe(1);
+      // 光标偏到东边，控制点仍落在向北的射线上（切线长 150 m）
+      t.move(260, 350);
+      expect(t.label()).toContain('切线长 150 m（18.8 格）');
+      expect(t.label()).toContain('方向 正北');
+      t.click(260, 350);
+      t.click(300, 400);
+      expect(t.errors).toEqual([]);
+      expect(t.executed.length).toBe(2);
+    });
   });
 });
 
