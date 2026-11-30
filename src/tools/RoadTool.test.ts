@@ -1,6 +1,6 @@
 import { Group, Line, MathUtils, Mesh, type MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three';
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { type Changeset, invertChangeset } from '../core/commands/Changeset';
 import { bezierPoint, bezierTangent, straightBezier } from '../core/math/bezier';
 import { isCombinedSectionId } from '../core/network/combinedSection';
@@ -1454,5 +1454,27 @@ describe('修路工具：交叉方式', () => {
     expect(last?.editable).toBe(false);
     expect(last?.data.crossings).toHaveLength(1);
     expect(last?.data.portals).toHaveLength(2);
+  });
+
+  it('纵断面图节流：间隔内的规划不重建，间隔过后 update 补建最后一次', () => {
+    let now = 1000;
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      const u = setup(crossNet());
+      u.key('Digit3');
+      u.click(0, -300, true);
+      u.move(0, 300, true);
+      const built = u.profiles.length;
+      now += 10;
+      u.move(0, 310, true);
+      expect(u.profiles).toHaveLength(built);
+      now += 200;
+      u.tool.update();
+      expect(u.profiles).toHaveLength(built + 1);
+      u.tool.update();
+      expect(u.profiles).toHaveLength(built + 1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
