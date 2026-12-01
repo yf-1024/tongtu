@@ -35,6 +35,9 @@ interface Departure {
   route: Int32Array;
   readonly speed: number;
   readonly headway: number;
+  /** 起点车道的列数（0 = 还没数过），和各列上次查到的"弧长在放车点之后的第一辆车"（hasRoom 的起点）；换图后清零。 */
+  cols: number;
+  hints: Int32Array | null;
 }
 
 /** 自行车出行的累计统计（Simulation.bikeStats）。 */
@@ -179,7 +182,7 @@ export class Biking {
       return false;
     }
     const route = this.routes.path.slice(0, this.routes.pathLength);
-    this.waiting.push({ lane: this.st.g.edgeFirstColumn[lane]!, s: at, goal, goalS, route, speed, headway });
+    this.waiting.push({ lane: this.st.g.edgeFirstColumn[lane]!, s: at, goal, goalS, route, speed, headway, cols: 0, hints: null });
     return true;
   }
 
@@ -188,13 +191,18 @@ export class Biking {
     const { st } = this;
     const { g, store, lists } = st;
     const len = VEHICLE_SPECS[VEHICLE_BIKE]!.length;
-    let last = d.lane;
-    while (last + 1 < g.edgeCount && g.edgeFirstColumn[last + 1] === d.lane) last++;
+    if (d.cols === 0) {
+      let last = d.lane;
+      while (last + 1 < g.edgeCount && g.edgeFirstColumn[last + 1] === d.lane) last++;
+      d.cols = last - d.lane + 1;
+      d.hints = new Int32Array(d.cols).fill(-1);
+    }
+    const last = d.lane + d.cols - 1;
     let lane = -1;
     let s = 0;
     for (let x = last; x >= d.lane; x--) {
       s = Math.min(Math.max((d.s * g.edgeLength[x]!) / g.edgeLength[d.lane]!, len), g.edgeLength[x]!);
-      if (this.hasRoom(x, s, len)) {
+      if (this.hasRoom(x, s, len, d.hints!, x - d.lane)) {
         lane = x;
         break;
       }
@@ -221,16 +229,35 @@ export class Biking {
    * 车道 lane 上车头放在 s 处、车长 len 的自行车前后有没有空间：到前车车尾不小于最小间距；
    * 后车按舒适减速度停得下、并保持最小间距和车头时距。不看相邻的边。
    */
-  private hasRoom(lane: number, s: number, len: number): boolean {
+  private hasRoom(lane: number, s: number, len: number, hints: Int32Array, col: number): boolean {
     const { store, lists, config: c, edgeStop } = this.st;
     const stop = edgeStop[lane]!;
     if (stop !== Infinity && stop < s + c.idmMinGap && stop > s - len - c.idmMinGap) return false;
-    const ahead = lists.firstBeyond(store, lane, s);
+    const ahead = this.firstBeyondNear(lane, s, hints, col);
     if (ahead !== -1 && store.s[ahead]! - store.length[ahead]! - s < c.idmMinGap) return false;
     const behind = ahead === -1 ? lists.front[lane]! : store.behind[ahead]!;
     if (behind === -1) return true;
     const vb = store.v[behind]!;
     return s - len - store.s[behind]! >= c.idmMinGap + vb * store.headway[behind]! + (vb * vb) / (2 * c.idmDecel);
+  }
+
+  /**
+   * 等了很久的出发点每步都问同一处：从上次的结果出发沿链表挪到位，结果与 lists.firstBeyond 相同；
+   * 上次的车已离开这条边（或槽位被别的边复用）时才从头找。
+   */
+  private firstBeyondNear(lane: number, s: number, hints: Int32Array, col: number): number {
+    const { store, lists } = this.st;
+    let v = hints[col]!;
+    if (v === -1 || store.alive[v] !== 1 || store.edge[v] !== lane) {
+      v = lists.firstBeyond(store, lane, s);
+    } else if (store.s[v]! > s) {
+      for (let b = store.behind[v]!; b !== -1 && store.s[b]! > s; b = store.behind[v]!) v = b;
+    } else {
+      do v = store.ahead[v]!;
+      while (v !== -1 && store.s[v]! <= s);
+    }
+    hints[col] = v;
+    return v;
   }
 
   /**
@@ -386,7 +413,7 @@ export class Biking {
         this.unreachable++;
         continue;
       }
-      this.waiting.push({ ...d, lane, s, goal, goalS, route: this.routes.path.slice(0, this.routes.pathLength) });
+      this.waiting.push({ ...d, lane, s, goal, goalS, route: this.routes.path.slice(0, this.routes.pathLength), cols: 0, hints: null });
     }
   }
 }
