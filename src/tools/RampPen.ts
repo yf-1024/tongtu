@@ -313,13 +313,13 @@ export class RampPen {
           `修匝道分岔 第 ${this.forkFirst ? 2 : 1} 条分支：点空地放中间点；点在已有道路上或双击、Enter 画完这条分支 · Tab 换线形 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
       case 'draft':
         return (d) =>
-          `修匝道：点空地放中间点；点主线修入口（与主线高差够净空时放跨线中间点）；不接主线时点已有道路、双击或 Enter 在空地完成 · Tab 换线形 · R 半径 · G 坡度 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
+          `修匝道：点空地放中间点；点主线修入口（光标点在路面上就接主线，用主线高程；上跨、下穿的中间点放在路面外）；不接主线时点已有道路、双击或 Enter 在空地完成 · Tab 换线形 · R 半径 · G 坡度 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
       case 'exit':
         if (this.collectorStart()) {
           return (d) => `修集散车道：在同一条主线右侧下游点击放下终点（从这里汇回主线）；点空地按出口画 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
         }
         return (d) =>
-          `修出口：点空地放中间点、接着画下一笔；点已有道路的端头、路段，双击或 Enter 在空地完成；点另一处主线修连接匝道（高差够净空时放跨线中间点）· Tab 换线形 · R 半径 · G 坡度 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
+          `修出口：点空地放中间点、接着画下一笔；点已有道路的端头、路段，双击或 Enter 在空地完成；点另一处主线修连接匝道（光标点在路面上就接主线；上跨、下穿的中间点放在路面外）· Tab 换线形 · R 半径 · G 坡度 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
     }
   }
 

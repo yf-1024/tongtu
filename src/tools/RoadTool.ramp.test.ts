@@ -863,6 +863,8 @@ describe('修路笔选匝道：主线上方或下方的点按高差判断（M5-P
     expect(pen(t).mode).toBe('entry');
     t.click(900, -5);
     expect(t.executed.map((e) => e.label)).toEqual(['修入口']);
+    const nodes = t.executed[0]!.cs.nodes?.added ?? [];
+    expect(nodes.some((n) => n.elevation === 8)).toBe(true);
   });
 
   it('连接匝道：两端都直接点在主线上，绘制高度抬高也接主线（#140）', () => {
