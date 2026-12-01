@@ -1,12 +1,12 @@
 import type { Changeset } from '../commands/Changeset';
 import { buildJunctionGeometry } from '../geometry/junction';
-import { autoGreen } from '../geometry/junctionControl';
+import { autoGreen, defaultApproachSigns } from '../geometry/junctionControl';
 import { isControlledMovement, reconcilePlan } from '../geometry/signalPlanCheck';
 import type { ArmChange } from './controlLinkage';
 import { defaultView, motorConnections, normalize, toLink } from './laneOperations';
 import { armMotorLanes, isIntersectionNode } from './laneLinks';
 import { clonePlan, movementKey } from './signals';
-import type { LaneLink, NodeId, RoadNode, SegmentId, SignalPhase } from './types';
+import type { ApproachSign, LaneLink, NodeId, RoadNode, SegmentId, SignalPhase, SignalPlan } from './types';
 import { type NetworkView, OverlayView } from './view';
 
 // 路口接上或拆掉一条路后，玩家已有的设定哪些还有效、哪些补默认（docs/modules/junction-settings.md"路网修改时的联动"）。
@@ -59,15 +59,31 @@ function completeControl(view: NetworkView, after: RoadNode, added: ReadonlySet<
   if (!control) return;
   const arms = new Set(after.segments);
   if (control.kind === 'unsignalized') {
-    const signs = control.signs.filter((s) => arms.has(s.approach));
-    if (signs.length === control.signs.length) return;
-    if (signs.length > 0) after.control = { kind: 'unsignalized', signs };
+    const signs: ApproachSign[] = control.signs.filter((s) => arms.has(s.approach));
+    // 新接的支路按道路等级补默认的让行标志（没有标志的进口道按主路处理）
+    const j = added.size > 0 ? buildJunctionGeometry(view, after.id) : null;
+    if (j) {
+      const classOf = (s: SegmentId) => {
+        const seg = view.getSegment(s);
+        return seg && view.getCrossSection(seg.crossSectionId)?.roadClass;
+      };
+      const approachesIn = armMotorLanes(view, after.id).filter((a) => a.inbound.length > 0).map((a) => a.segmentId);
+      const have = new Set(signs.map((x) => x.approach));
+      for (const sign of defaultApproachSigns(j.arms, approachesIn, classOf)) {
+        if (added.has(sign.approach) && !have.has(sign.approach)) signs.push(sign);
+      }
+    }
+    if (signs.length === control.signs.length && signs.every((x, i) => x === control.signs[i])) return;
+    if (signs.length > 0) after.control = { kind: 'unsignalized', signs: signs.sort((a, b) => a.approach - b.approach) };
     else delete after.control;
     return;
   }
   if (!control.plan) return;
   const j = buildJunctionGeometry(view, after.id);
-  if (!j || j.control === null) return;
+  if (!j || j.control === null) {
+    after.control = { kind: 'signal' };
+    return;
+  }
   const old = control.plan;
   const plan = clonePlan(old);
   const phases: SignalPhase[] = [];
@@ -83,14 +99,18 @@ function completeControl(view: NetworkView, after: RoadNode, added: ReadonlySet<
   const lit = new Set(phases.flatMap((p) => p.movements.map(movementKey)));
   const fresh = j.movements.filter((m) => added.has(m.from) && isControlledMovement(m, right) && !lit.has(movementKey(m))).map((m) => ({ from: m.from, to: m.to }));
   if (fresh.length > 0) phases.push({ movements: fresh, green: autoGreen(fresh, j) });
+  const waiting = (plan.waitingZones ?? []).filter((s) => arms.has(s));
+  const straightWaiting = (plan.straightWaitingZones ?? []).filter((s) => arms.has(s));
   const next = {
     ...plan,
     phases,
     ...(controlledRight.length > 0 ? { controlledRight } : {}),
-    ...(plan.waitingZones ? { waitingZones: plan.waitingZones.filter((s) => arms.has(s)) } : {}),
-    ...(plan.straightWaitingZones ? { straightWaitingZones: plan.straightWaitingZones.filter((s) => arms.has(s)) } : {}),
-  };
-  if (controlledRight.length === 0) delete (next as { controlledRight?: unknown }).controlledRight;
+  } as { -readonly [K in keyof SignalPlan]: SignalPlan[K] };
+  if (controlledRight.length === 0) delete next.controlledRight;
+  if (waiting.length > 0) next.waitingZones = waiting;
+  else delete next.waitingZones;
+  if (straightWaiting.length > 0) next.straightWaitingZones = straightWaiting;
+  else delete next.straightWaitingZones;
   const result = reconcilePlan(j, next);
   if (!result) {
     after.control = { kind: 'signal' };

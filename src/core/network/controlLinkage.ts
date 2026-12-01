@@ -62,7 +62,7 @@ export function carryJunctionSettings(
     renamed,
     reversed,
     { before: (id) => laneAt(base.getSegment(id)), after: (id) => laneAt(segments.after(id)) },
-    keepOnArmChange,
+    keepOnArmChange && armsChanged,
   );
   if (links) after.laneLinks = links;
   else delete after.laneLinks;

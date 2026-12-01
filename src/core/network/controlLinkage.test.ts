@@ -260,3 +260,18 @@ describe('validateNetwork：路口控制的结构', () => {
     expect(msg).toMatch(/路段 99999 不是这个路口的臂/);
   });
 });
+
+describe('臂变了：无信号标志和掉头开口', () => {
+  it('接上新路：无信号路口的让行标志保留，删掉被拆臂的标志', () => {
+    const { net, j } = junctionOf('cross');
+    const signs = [armAt(j, 0), armAt(j, 90)].map((approach) => ({ approach, sign: 'stop' as const }));
+    apply(net, planSetJunctionControl(net, j.nodeId, { kind: 'unsignalized', signs }));
+    const gone = armAt(j, 90);
+    const r = planRemoveSegment(net, gone);
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    const c = net.getNode(j.nodeId)!.control;
+    expect(c?.kind === 'unsignalized' && c.signs.map((s) => s.approach)).toEqual([armAt(j, 0)]);
+    expectValid(net);
+  });
+});
