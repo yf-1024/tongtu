@@ -12,7 +12,7 @@ import type { InterchangeForm, InterchangeTier } from '../core/network/interchan
 import type { ScrollMode } from '../tools/wheelInput';
 import type { Snapshot } from './snapshot';
 import type { TrafficLayerBy, TrafficLayerKind } from './trafficLayer';
-import type { JunctionLanesUi, RoadModeUi, SimSpeedUi } from '../ui/store';
+import type { InfoPage, JunctionLanesUi, RoadModeUi, SimSpeedUi } from '../ui/store';
 
 export type NewMapKind = 'empty' | 'demo';
 
@@ -94,6 +94,8 @@ export interface AppApi {
   setTrafficLayer(kind: TrafficLayerKind | null): void;
   /** 分析图层按整条路（每个行驶方向一种颜色）或按车道着色。 */
   setTrafficLayerBy(by: TrafficLayerBy): void;
+  /** 信息视图：打开到某一页（流量、拥堵页同时打开对应图层，其他页关掉图层），null 关闭。 */
+  setInfoPage(page: InfoPage | null): void;
   /** 操作栏“地下视图”和快捷键 U：手动打开 / 关闭整个画面的透视。 */
   setXrayManual(on: boolean): void;
   /** 关闭车辆信息面板（取消选中车辆）。 */

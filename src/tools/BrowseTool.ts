@@ -67,8 +67,10 @@ export class BrowseTool implements Tool, XrayDemandSource {
   }
 
   /** 逐级退回：路的编辑（拖动、半径、一段回整条路、取消选中），再取消选中的车。 */
-  onCancel(): void {
-    if (this.roads.cancel()) return;
+  onCancel(): boolean {
+    if (this.roads.cancel()) return true;
+    const had = this.editor.vehicles.hasSelection;
     this.editor.vehicles.clear();
+    return had;
   }
 }

@@ -59,7 +59,8 @@ kbd {
   display: flex;
   justify-content: flex-end;
   align-items: flex-start;
-  padding: 16px 16px 8px;
+  /* 右上角是菜单按钮（12 + 40 px），面板从它下面开始 */
+  padding: 60px 16px 8px;
 }
 
 /* 状态栏窄窗口下会换行变高，操作栏和子面板与它放在同一个纵向弹性容器里，由状态栏的实际高度把它们顶上去 */
@@ -78,19 +79,56 @@ kbd {
   padding: 0 16px 8px;
 }
 
-.tongtu-actionbar-wrap {
+.tongtu-actionbar {
   position: relative;
   max-width: 100%;
+  box-sizing: border-box;
   /* 底部区域高度不够时只收缩子面板，操作栏保持原高，不会被挤得盖到状态栏上 */
   flex: none;
-}
-
-.tongtu-actionbar {
   display: flex;
   align-items: stretch;
   gap: 2px;
   padding: 4px;
-  overflow-x: auto;
+  /* 窗口不够宽时三区换行，不裁掉两端按钮 */
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+/* 底栏的一区：左 时间和查看，中 建造，右 修改工具 */
+.tongtu-bar-zone {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.tongtu-bar-zone.left {
+  gap: 8px;
+}
+
+/* 时间控制：上排倍速按钮，下排车辆数、平均车速、保存状态 */
+.tongtu-time {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 6px;
+}
+
+.tongtu-time-info {
+  display: flex;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--tongtu-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tongtu-time-vehicles {
+  min-width: 9em;
+}
+
+.tongtu-time-save.save-error {
+  color: var(--tongtu-red);
 }
 
 .tongtu-bar-button {
@@ -131,10 +169,59 @@ kbd {
 
 /* ---------- 菜单 ---------- */
 
+.tongtu-menu-wrap {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.tongtu-menu-button {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--tongtu-text);
+}
+
+.tongtu-menu-button:hover,
+.tongtu-menu-button.active {
+  background: var(--tongtu-bg-strong);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+/* 指北针旁的看地下按钮 */
+.tongtu-xray-button {
+  position: absolute;
+  top: 12px;
+  left: 84px;
+  height: 40px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--tongtu-text);
+}
+
+.tongtu-xray-button:hover {
+  background: var(--tongtu-bg-strong);
+}
+
+.tongtu-xray-button.active {
+  background: var(--tongtu-accent);
+  color: #fff;
+}
+
 .tongtu-menu {
   position: absolute;
-  left: 0;
-  bottom: calc(100% + 8px);
+  right: 0;
+  top: calc(100% + 8px);
   z-index: 2;
   min-width: 180px;
   padding: 6px;
@@ -163,12 +250,42 @@ kbd {
   font-weight: 600;
 }
 
-/* 分析图层的图例：侧栏区域左下角，在底部面板上方，不会被道路面板、操作栏遮住 */
-.tongtu-layer-legend {
+/* 信息视图：左下角，在底部面板上方 */
+.tongtu-traffic.tongtu-infoview {
   position: absolute;
   left: 16px;
   bottom: 8px;
-  padding: 8px 10px;
+  width: 360px;
+  max-height: calc(100% - 16px);
+}
+
+.tongtu-infoview-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.tongtu-infoview-head > .tongtu-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tongtu-infoview-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--tongtu-muted);
+  line-height: 1.5;
+}
+
+.tongtu-traffic-idle {
+  color: var(--tongtu-muted);
+  line-height: 1.5;
+}
+
+/* 分析图层的图例：信息视图的流量、拥堵页里 */
+.tongtu-layer-legend {
+  padding: 2px 2px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -875,15 +992,6 @@ kbd {
   flex-shrink: 0;
 }
 
-.tongtu-traffic.stats {
-  padding-block: 6px;
-  gap: 6px;
-}
-
-.tongtu-traffic.stats > .tongtu-traffic-scroll {
-  gap: 6px;
-}
-
 .tongtu-traffic-toggles {
   display: flex;
   /* 交通组成收起时的说明较长，放不下时"开发者数据"换到下一行 */
@@ -1338,10 +1446,22 @@ kbd {
   .tongtu-status-notice:has(.tongtu-notice-detail.expanded) {
     flex: 1 0 100%;
   }
-  /* 375 px 下操作栏放得下全部按钮：按钮收窄，图标和文字缩小间距 */
+  /* 375 px 下操作栏分行：三区各占一行内放得下的宽度，按钮收窄 */
   .tongtu-actionbar {
     gap: 0;
     padding: 3px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .tongtu-bar-zone.left {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px;
+  }
+  .tongtu-traffic.tongtu-infoview {
+    width: calc(100% - 32px);
+    /* 不盖住左上角的指北针和地下按钮（12 + 64 + 8 px） */
+    max-height: min(34vh, calc(100% - 84px));
   }
   .tongtu-bar-button {
     min-width: 0;
@@ -1349,7 +1469,7 @@ kbd {
     font-size: 11px;
   }
   .tongtu-bar-sep {
-    margin: 6px 1px;
+    display: none;
   }
 }
 
@@ -1444,7 +1564,7 @@ kbd {
 /* 手机宽度：交通面板放到指北针下面并限制高度（内容在面板内滚动），不挡住地图中央；
    "交通组成"一行较长，允许换行而不是撑出横向滚动条 */
 @media (max-width: 640px) {
-  .tongtu-side:has(.tongtu-traffic) {
+  .tongtu-side:has(.tongtu-traffic:not(.tongtu-infoview)) {
     padding-top: 84px;
   }
   .tongtu-traffic {
@@ -1620,4 +1740,110 @@ kbd {
 
 .tongtu-quick button:hover {
   background: var(--tongtu-hover);
+}
+
+/* ---------- 道路面板：图标选项 ---------- */
+
+.tongtu-road-panel {
+  position: relative;
+}
+
+/* 修路 / 立交切换在分类标签行的右端 */
+.tongtu-tabs-end {
+  margin-left: auto;
+  display: flex;
+  gap: 2px;
+  padding-left: 12px;
+}
+
+.tongtu-icon-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+}
+
+.tongtu-icon-button {
+  height: 28px;
+  min-width: 30px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: none;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.tongtu-icon-button .tongtu-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.tongtu-icon-button:hover:not(:disabled) {
+  background: var(--tongtu-hover);
+}
+
+.tongtu-icon-button.active {
+  background: var(--tongtu-accent);
+  color: #fff;
+}
+
+.tongtu-icon-button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.tongtu-icon-row-sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: var(--tongtu-line);
+}
+
+.tongtu-height-kind {
+  display: inline-flex;
+  width: 30px;
+  justify-content: center;
+  color: var(--tongtu-muted);
+}
+
+/* 平行路设置：浮在道路面板上方右侧，不占面板的高度 */
+.tongtu-parallel-pop {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 2;
+  width: 260px;
+  box-sizing: border-box;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--tongtu-bg-strong);
+}
+
+.tongtu-parallel-head > span {
+  white-space: nowrap;
+}
+
+.tongtu-parallel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tongtu-parallel-pop select {
+  max-width: 100%;
+}
+
+/* 中等宽度：信息视图收窄，不盖住右侧 400 px 的交通管理面板 */
+@media (max-width: 900px) {
+  .tongtu-traffic.tongtu-infoview {
+    width: 300px;
+  }
 }

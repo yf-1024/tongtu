@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { AppApi } from '../app/AppApi';
 import { MIN_HEIGHT_ABOVE_GROUND } from '../core/network/rules';
 import { RAMP_DESIGN_SPEEDS } from '../core/network/rampConstants';
 import type { RoadClass } from '../core/network/types';
 import type { SnapSettings } from '../core/snapping/types';
+import {
+  AlignIcon, AngleIcon, CrossLevelIcon, CrossOverIcon, CrossUnderIcon, CurveIcon, ElevatedIcon, GridIcon, GroundIcon, InterchangeIcon, ParallelIcon, RoadIcon, StraightIcon, TerrainIcon, TunnelIcon,
+} from './icons';
 import { InterchangeCards, InterchangeOptions } from './InterchangeSubPanel';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
 import { RoadCard } from './RoadCard';
@@ -16,10 +19,10 @@ const GAP_OPTIONS = [0, 1, 2, 4, 8, 16];
 /** 标签页顺序和分类名（国标道路等级加匝道）。 */
 const CLASS_ORDER: readonly RoadClass[] = ['local', 'collector', 'arterial', 'expressway', 'highway', 'ramp'];
 
-const SNAP_TOGGLES: readonly { key: keyof SnapSettings; label: string; title: string }[] = [
-  { key: 'grid', label: '格点', title: '在空地上吸附到格点，让道路红线落在格线上' },
-  { key: 'align', label: '对齐', title: '延长线、垂线、平行线、路口对位' },
-  { key: 'angle', label: '角度', title: '15° 角度锁定和整格长度' },
+const SNAP_TOGGLES: readonly { key: keyof SnapSettings; icon: ReactNode; title: string }[] = [
+  { key: 'grid', icon: <GridIcon />, title: '格点：空地上吸附到格点' },
+  { key: 'align', icon: <AlignIcon />, title: '对齐：延长线、垂线、平行线、路口对位' },
+  { key: 'angle', icon: <AngleIcon />, title: '角度：15° 角度锁定和整格长度' },
 ];
 
 /**
@@ -59,7 +62,7 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
   const classes = CLASS_ORDER.filter((rc) => sections.some((c) => c.roadClass === rc));
 
   return (
-    <div className="tongtu-panel tongtu-subpanel">
+    <div className="tongtu-panel tongtu-subpanel tongtu-road-panel">
       <div className="tongtu-tabs" role="tablist">
         {ic && <span className="tongtu-tab tongtu-tab-title">立交形式（悬停卡片看适用条件和规范依据）</span>}
         {!ic && classes.map((rc) => (
@@ -74,6 +77,10 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
             {ROAD_CLASS_NAMES[rc]}
           </button>
         ))}
+        <div className="tongtu-tabs-end" role="group" aria-label="工具">
+          <IconButton icon={<RoadIcon />} label="修路" title="修路" active={!ic} onClick={() => app.setActiveTool('road')} />
+          <IconButton icon={<InterchangeIcon />} label="立交" title="在两条路的跨线处一次放下整座立交" active={ic} onClick={() => app.setActiveTool('interchange')} />
+        </div>
       </div>
       <div className="tongtu-subpanel-body">
         {/* 所有分类的卡片叠在同一格里、只显示当前的：面板宽度由最宽的分类定，切换标签时不变 */}
@@ -98,14 +105,6 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
           <InterchangeCards app={app} info={interchange} shown={ic} />
         </div>
         <div className="tongtu-options">
-          <div className="tongtu-segmented">
-            <button type="button" className={toolId === 'road' ? 'active' : ''} onClick={() => app.setActiveTool('road')}>
-              修路
-            </button>
-            <button type="button" title="在两条路的跨线处一次放下整座立交" className={ic ? 'active' : ''} onClick={() => app.setActiveTool('interchange')}>
-              立交
-            </button>
-          </div>
           {/* 修路选项和立交选项叠在同一格里、只显示当前的：选项栏的宽度和高度在两种模式下相同 */}
           <div className="tongtu-options-stack">
             {ic && (
@@ -113,146 +112,149 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                 <InterchangeOptions app={app} info={interchange} />
               </div>
             )}
-            {/* 立交选项和修路选项叠在同一格里、只显示当前的 */}
             <div className={ic ? 'tongtu-options-layer inactive' : 'tongtu-options-layer'} aria-hidden={ic}>
-              {/* 匝道笔的线形一律两端相切，没有模式；开平行时匝道类路按平行路画，模式照常生效 */}
-              {(!rampSelected || road.parallel) && (
-                <div className="tongtu-segmented">
-                  <button
-                    type="button"
-                    className={road.mode === 'straight' ? 'active' : ''}
-                    onClick={() => app.setRoadMode('straight')}
-                  >
-                    直线 <kbd>1</kbd>
-                  </button>
-                  <button type="button" className={road.mode === 'curve' ? 'active' : ''} onClick={() => app.setRoadMode('curve')}>
-                    曲线 <kbd>2</kbd>
-                  </button>
-                </div>
-              )}
-              {/* 曲线的子模式：自动（两端相切自动求）、自由（手放控制点）；平行修路时控制点定整组中心线 */}
-              {!rampSelected && road.mode === 'curve' && (
-                <div className="tongtu-segmented" title="曲线模式下再按 2 在自动、自由之间切换。自由：起点、控制点（两条切线的交点）、终点三次点击">
-                  <button type="button" className={!road.curveFree ? 'active' : ''} onClick={() => app.setRoadCurveFree(false)}>
-                    自动
-                  </button>
-                  <button type="button" className={road.curveFree ? 'active' : ''} onClick={() => app.setRoadCurveFree(true)}>
-                    自由
-                  </button>
-                </div>
-              )}
-              {rampSelected && (
-                <div
-                  className="tongtu-segmented"
-                  title="匝道设计速度：决定最小半径、最大纵坡的规范对照（城市道路的立交按 CJJ 152 表 5.3.2-1、5.3.3-1，两端都是高速公路的按 JTG/T D21 表 8.2.1、8.3.1）和匝道限速，车按它开；变速车道长度仍按主线设计速度。环形匝道一般 40 km/h，定向匝道 50～80 km/h（JTG/T D21 表 4.3.2）。"
-                >
-                  <span className="tongtu-segmented-label">设计速度</span>
-                  {RAMP_DESIGN_SPEEDS.map((v) => (
-                    <button key={v} type="button" className={rampSpeed === v ? 'active' : ''} onClick={() => app.setRampSpeed(v)}>
-                      {v}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {rampSelected && rampLanes === 2 && (
-                <div
-                  className="tongtu-segmented"
-                  title={`出口、入口变速车道的车道数。双车道匝道在设计小时交通量小于单车道设计通行能力时宜取单车道，大于等于时应取双车道（JTG/T D21-2014 第 7.3.1 条）。城市规范没有变速车道长度表，参照公路规范 JTG/T D21 表 10.2.5；接在双车道匝道上时按第 10.4 节（分流取表 10.4.3，合流加 150 m 辅助车道）。`}
-                >
-                  <button type="button" className={road.junctionLanes === 'single' ? 'active' : ''} onClick={() => app.setJunctionLanes('single')}>
-                    出入口 单车道
-                  </button>
-                  <button type="button" className={road.junctionLanes === 'double' ? 'active' : ''} onClick={() => app.setJunctionLanes('double')}>
-                    出入口 双车道变速车道
-                  </button>
-                </div>
-              )}
-              <ParallelOptions app={app} road={road} sections={sections} />
-              {!rampSelected && !road.parallel && (
-                <div
-                  className="tongtu-segmented"
-                  title="这一笔与已有道路相交时怎么处理。平交（默认）：每个交点按两路实际高差决定，同高生成路口，高差够 5 m 立体交叉，介于两者之间拒绝；高度用 PageUp/PageDown 逐点定，可为负（地下）。下穿、上跨是快捷方式：这一笔里原本平交或净空不足的交点都改成立体交叉，按设计速度对应的规范纵坡自动算纵断面，生成的是普通路段和节点，之后可用调整工具逐个节点修改。设置跨笔保留。按 3 切换。G 输入过坡度时按它的坡度。"
-                >
-                  <span className="tongtu-segmented-label">交叉</span>
-                  {CROSSING_OPTIONS.map(([mode, label]) => (
-                    <button key={mode} type="button" className={road.crossing === mode ? 'active' : ''} onClick={() => app.setRoadCrossing(mode)}>
-                      {label}
-                    </button>
-                  ))}
-                  <kbd>3</kbd>
-                </div>
-              )}
-              {!rampSelected && !road.parallel && (
-                <div
-                  className="tongtu-segmented"
-                  title="两端都在地面上时路面怎么走。贴地：路面沿平顺后的地形起伏，只画两端，坡度超过 12% 或路面与地面高差超过 6 m 时拒绝；直线：两端高程连直线，离地高的部分是桥，跨谷的桥用它。平地上没有区别。"
-                >
-                  <span className="tongtu-segmented-label">纵断面</span>
-                  {PROFILE_OPTIONS.map(([mode, label]) => (
-                    <button key={mode} type="button" className={road.profile === mode ? 'active' : ''} onClick={() => app.setRoadProfile(mode)}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="tongtu-toggles">
-                {SNAP_TOGGLES.map((t) => (
-                  <button
-                    key={t.key}
-                    type="button"
-                    title={t.title}
-                    aria-pressed={snap[t.key]}
-                    className={snap[t.key] ? 'tongtu-toggle on' : 'tongtu-toggle'}
-                    onClick={() => app.setSnapSetting(t.key, !snap[t.key])}
-                  >
-                    {t.label}
-                  </button>
-                ))}
+              {/* 线形：匝道笔的线形一律两端相切，没有模式；开平行时匝道类路按平行路画，模式照常生效 */}
+              <div className="tongtu-icon-row" role="group" aria-label="线形">
+                <IconButton
+                  icon={<StraightIcon />}
+                  title="直线（1）"
+                  active={road.mode === 'straight'}
+                  disabled={rampSelected && !road.parallel}
+                  onClick={() => app.setRoadMode('straight')}
+                />
+                <IconButton
+                  icon={<CurveIcon />}
+                  title="曲线（2）"
+                  active={road.mode === 'curve'}
+                  disabled={rampSelected && !road.parallel}
+                  onClick={() => app.setRoadMode('curve')}
+                />
+                <IconButton
+                  label="自由"
+                  title="自由曲线：手放控制点，三次点击（曲线下再按 2 切换）"
+                  active={road.curveFree}
+                  disabled={rampSelected || road.mode !== 'curve'}
+                  onClick={() => app.setRoadCurveFree(!road.curveFree)}
+                />
+                <IconButton
+                  icon={<ParallelIcon />}
+                  title="平行：一笔同时修 2～4 条平行路"
+                  active={road.parallel}
+                  onClick={() => app.setRoadParallel({ parallel: !road.parallel })}
+                />
               </div>
-              <div className="tongtu-elev-row">
-                <span title="新放的点比该处地面高出多少">离地</span>
-                <button
-                  type="button"
-                  className="tongtu-step"
-                  title="PageDown（Shift −5 m）"
-                  onClick={() => app.adjustRoadHeight(-1)}
+              {/* 高度：离地高度、交叉方式、纵断面；匝道时第三行换成设计速度和出入口车道，行数不变 */}
+              <div className="tongtu-icon-row" role="group" aria-label="高度">
+                <span className="tongtu-height-kind" title="路面离地：正为高架，负为隧道">
+                  {road.height < 0 ? <TunnelIcon /> : road.height > 0 ? <ElevatedIcon /> : <GroundIcon />}
+                </span>
+                <IconButton
+                  label="−"
+                  title="降低离地高度（PageDown，Shift −5 m）"
                   disabled={road.height <= MIN_HEIGHT_ABOVE_GROUND}
-                >
-                  −
-                </button>
+                  onClick={() => app.adjustRoadHeight(-1)}
+                />
                 <span className="tongtu-elev">
                   {road.height.toFixed(0)} m{road.height < 0 ? '（隧道）' : ''}
                 </span>
-                <button
-                  type="button"
-                  className="tongtu-step"
-                  title="PageUp（Shift +5 m）"
-                  onClick={() => app.adjustRoadHeight(1)}
-                  disabled={road.height >= 30}
-                >
-                  +
-                </button>
+                <IconButton label="+" title="升高离地高度（PageUp，Shift +5 m）" disabled={road.height >= 30} onClick={() => app.adjustRoadHeight(1)} />
+              </div>
+              <div className="tongtu-options-stack">
+                <div className={rampSelected ? 'tongtu-options-layer inactive' : 'tongtu-options-layer'} aria-hidden={rampSelected}>
+                  <div className="tongtu-icon-row" role="group" aria-label="交叉方式">
+                    {CROSSING_OPTIONS.map(([mode, icon, title]) => (
+                      <IconButton
+                        key={mode}
+                        icon={icon}
+                        title={title}
+                        active={road.crossing === mode}
+                        disabled={rampSelected || road.parallel}
+                        onClick={() => app.setRoadCrossing(mode)}
+                      />
+                    ))}
+                    <span className="tongtu-icon-row-sep" />
+                    {PROFILE_OPTIONS.map(([mode, icon, title]) => (
+                      <IconButton
+                        key={mode}
+                        icon={icon}
+                        title={title}
+                        active={road.profile === mode}
+                        disabled={rampSelected || road.parallel}
+                        onClick={() => app.setRoadProfile(mode)}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <div className={rampSelected ? 'tongtu-options-layer' : 'tongtu-options-layer inactive'} aria-hidden={!rampSelected}>
+                  <div className="tongtu-icon-row" role="group" aria-label="匝道设计速度" title="匝道设计速度（km/h），决定最小半径、最大纵坡和限速">
+                    {RAMP_DESIGN_SPEEDS.map((v) => (
+                      <IconButton key={v} label={String(v)} title={`设计速度 ${v} km/h`} active={rampSpeed === v} disabled={!rampSelected} onClick={() => app.setRampSpeed(v)} />
+                    ))}
+                    <span className="tongtu-icon-row-sep" />
+                    <IconButton
+                      label="1车道"
+                      title="出入口单车道变速车道"
+                      active={road.junctionLanes === 'single'}
+                      disabled={!rampSelected || rampLanes !== 2}
+                      onClick={() => app.setJunctionLanes('single')}
+                    />
+                    <IconButton
+                      label="2车道"
+                      title="出入口双车道变速车道（双车道匝道，JTG/T D21 第 7.3.1 条）"
+                      active={road.junctionLanes === 'double'}
+                      disabled={!rampSelected || rampLanes !== 2}
+                      onClick={() => app.setJunctionLanes('double')}
+                    />
+                  </div>
+                </div>
+              </div>
+              {/* 吸附 */}
+              <div className="tongtu-icon-row" role="group" aria-label="吸附">
+                {SNAP_TOGGLES.map((t) => (
+                  <IconButton key={t.key} icon={t.icon} title={t.title} active={snap[t.key]} onClick={() => app.setSnapSetting(t.key, !snap[t.key])} />
+                ))}
               </div>
             </div>
           </div>
         </div>
       </div>
+      {!ic && road.parallel && <ParallelOptions app={app} road={road} sections={sections} />}
     </div>
   );
 }
 
+function IconButton(props: { icon?: ReactNode; label?: string; title: string; active?: boolean; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className={props.active ? 'tongtu-icon-button active' : 'tongtu-icon-button'}
+      title={props.title}
+      aria-label={props.title}
+      aria-pressed={props.active}
+      disabled={props.disabled}
+      onClick={(e) => {
+        e.currentTarget.blur();
+        props.onClick();
+      }}
+    >
+      {props.icon}
+      {props.label}
+    </button>
+  );
+}
+
 const PROFILE_OPTIONS = [
-  ['terrain', '贴地'],
-  ['straight', '直线'],
+  ['terrain', <TerrainIcon />, '贴地：路面沿地形起伏，只画两端'],
+  ['straight', <StraightIcon />, '直线：两端高程连直线，跨谷的桥用它'],
 ] as const;
 
 const CROSSING_OPTIONS = [
-  ['level', '平交'],
-  ['under', '下穿'],
-  ['over', '上跨'],
+  ['level', <CrossLevelIcon />, '平交：按两路实际高差决定，同高生成路口（3）'],
+  ['under', <CrossUnderIcon />, '下穿：平交或净空不足的交点改成立体交叉（3）'],
+  ['over', <CrossOverIcon />, '上跨：平交或净空不足的交点改成立体交叉（3）'],
 ] as const;
 
-/** 平行开关：条数、间距、每条平行路的横断面（默认与主笔相同）。 */
+/** 平行路的条数、间距、每条的横断面（默认与主笔相同）：浮在面板上方，不撑高面板。 */
 function ParallelOptions({ app, road, sections }: { app: AppApi; road: RoadPanelInfo; sections: readonly CrossSectionInfo[] }) {
   const count = road.parallelSections.length;
   const setCount = (n: number) => {
@@ -265,47 +267,35 @@ function ParallelOptions({ app, road, sections }: { app: AppApi; road: RoadPanel
     app.setRoadParallel({ parallelSections: next });
   };
   return (
-    <div className="tongtu-parallel">
-      <button
-        type="button"
-        className={road.parallel ? 'tongtu-toggle on' : 'tongtu-toggle'}
-        aria-pressed={road.parallel}
-        title="一笔同时修 2～4 条平行路；笔线是整组中心线，单向路方向以笔为界"
-        onClick={() => app.setRoadParallel({ parallel: !road.parallel })}
-      >
-        平行
-      </button>
-      {road.parallel && (
-        <>
-          <div className="tongtu-segmented" title="平行路条数">
-            {[2, 3, 4].map((n) => (
-              <button key={n} type="button" className={count === n ? 'active' : ''} onClick={() => setCount(n)}>
-                {n} 条
-              </button>
+    <div className="tongtu-panel tongtu-parallel-pop" title="从左到右；笔左侧的单向路与笔反向，右侧的与笔同向">
+      <div className="tongtu-parallel-head">
+        <span>平行路</span>
+        <div className="tongtu-segmented" title="平行路条数">
+          {[2, 3, 4].map((n) => (
+            <button key={n} type="button" className={count === n ? 'active' : ''} onClick={() => setCount(n)}>
+              {n} 条
+            </button>
+          ))}
+        </div>
+        <label className="tongtu-parallel-gap" title="相邻平行路红线之间的间距，0 为贴合">
+          间距
+          <select value={road.parallelGap} onChange={(e) => app.setRoadParallel({ parallelGap: Number(e.target.value) })}>
+            {GAP_OPTIONS.map((g) => (
+              <option key={g} value={g}>
+                {g === 0 ? '贴合' : `${g} m`}
+              </option>
             ))}
-          </div>
-          <label className="tongtu-parallel-gap" title="相邻平行路红线之间的间距，0 为贴合">
-            间距
-            <select value={road.parallelGap} onChange={(e) => app.setRoadParallel({ parallelGap: Number(e.target.value) })}>
-              {GAP_OPTIONS.map((g) => (
-                <option key={g} value={g}>
-                  {g === 0 ? '贴合' : `${g} m`}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="tongtu-parallel-list" style={{ display: "flex", flexDirection: "column", gap: 4, maxWidth: "100%" }} title="从左到右；笔左侧的单向路与笔反向，右侧的与笔同向">
-            {road.parallelSections.map((id, i) => (
-              <select key={i} style={{ maxWidth: "100%" }} value={id ?? ''} onChange={(e) => setSection(i, e.target.value)}>
-                <option value="">{`第 ${i + 1} 条 · 同主笔`}</option>
-                {sections.map((c) => (
-                  <option key={c.id} value={c.id}>{`第 ${i + 1} 条 · ${c.fullName}`}</option>
-                ))}
-              </select>
-            ))}
-          </div>
-        </>
-      )}
+          </select>
+        </label>
+      </div>
+      {road.parallelSections.map((id, i) => (
+        <select key={i} value={id ?? ''} onChange={(e) => setSection(i, e.target.value)}>
+          <option value="">{`第 ${i + 1} 条 · 同主笔`}</option>
+          {sections.map((c) => (
+            <option key={c.id} value={c.id}>{`第 ${i + 1} 条 · ${c.fullName}`}</option>
+          ))}
+        </select>
+      ))}
     </div>
   );
 }
