@@ -36,6 +36,8 @@ export interface StatusReading {
 export interface VehiclePicker {
   /** 屏幕坐标（相对画布，CSS 像素）处有车就选中它并返回 true，否则取消选中并返回 false。 */
   pickAt(screenX: number, screenY: number): boolean;
+  /** 只找车和行人：有就选中并返回 true；没有则取消车辆选中（不碰路的分析选中）。浏览工具用，路段交给点选编辑，路口仍用 pickAt。 */
+  pickVehicleAt(screenX: number, screenY: number): boolean;
   readonly hasSelection: boolean;
   clear(): void;
 }

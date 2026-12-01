@@ -1,9 +1,10 @@
 import { Group } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Changeset } from '../core/commands/Changeset';
+import { GeometryCache } from '../core/geometry/GeometryCache';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import { addRoad, v } from '../core/testing/scenarios';
-import { AdjustTool } from './AdjustTool';
+import { RoadEditor } from './RoadEditor';
 import type { EditorContext, ProfileUi } from './EditorContext';
 
 // 纵断面图上拖变坡点：预览、松手提交、规划不通过时的提示。
@@ -22,7 +23,7 @@ function setup() {
   const reveals: unknown[] = [];
   const editor = {
     network: net,
-    geometry: { getSegment: () => ({ centerline: { points: [{ x: 100, y: 0, z: 0 }], lengths: [0] } }) },
+    geometry: new GeometryCache(net),
     get revision() {
       return revision;
     },
@@ -40,20 +41,21 @@ function setup() {
     setHint() {},
     reveal: (points: unknown) => reveals.push(points),
   } as unknown as EditorContext;
-  const tool = new AdjustTool(editor, () => {});
+  const tool = new RoadEditor(editor, () => {});
   tool.activate({ overlay: new Group(), pickGround: (x, y) => ({ x, y }), pickAboveGround: (x, y) => ({ x, y }) });
   tool.select(seed);
   tool.update();
   return { net, tool, middle, profiles, executed, errors, reveals, last: () => profiles[profiles.length - 1] };
 }
 
-describe('AdjustTool 纵断面图拖变坡点', () => {
+describe('RoadEditor 纵断面图拖变坡点', () => {
   it('选中路后发布可编辑的纵断面图，并请镜头避让一次', () => {
     const t = setup();
     expect(t.last()?.editable).toBe(true);
     expect(t.last()?.data.nodes).toHaveLength(3);
     t.tool.update();
-    expect(t.reveals).toEqual([[{ x: 100, y: 0, z: 0 }]]);
+    expect(t.reveals).toHaveLength(1);
+    expect((t.reveals[0] as { x: number }[])[0]!.x).toBeCloseTo(100);
   });
 
   it('拖动中预览新高程，路网不变；松手提交一次改高度', () => {

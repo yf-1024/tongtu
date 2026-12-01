@@ -1,6 +1,7 @@
 import type { AppApi } from '../app/AppApi';
 import { ActionBar } from './ActionBar';
 import { Compass } from './Compass';
+import { EditPanel, QuickButtons } from './EditPanel';
 import { ProfilePanel } from './ProfilePanel';
 import { RoadAnalysisPanel } from './RoadAnalysisPanel';
 import { RoadSubPanel } from './RoadSubPanel';
@@ -20,9 +21,11 @@ export function UiRoot({ app }: { app: AppApi }) {
       <Compass app={app} />
       <VehiclePanel app={app} />
       <RoadAnalysisPanel app={app} />
+      <QuickButtons app={app} />
       <div className="tongtu-screen">
         <div className="tongtu-side">
           <TrafficLayerLegend />
+          <EditPanel app={app} />
           <TrafficSubPanel app={app} />
         </div>
         <div className="tongtu-dock">

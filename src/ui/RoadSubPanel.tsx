@@ -6,6 +6,7 @@ import type { RoadClass } from '../core/network/types';
 import type { SnapSettings } from '../core/snapping/types';
 import { InterchangeCards, InterchangeOptions } from './InterchangeSubPanel';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
+import { RoadCard } from './RoadCard';
 import { cardForTab, roadCardGroups } from './roadPanelCards';
 import { type CrossSectionInfo, type RoadPanelInfo, useUiStore } from './store';
 
@@ -23,19 +24,15 @@ const SNAP_TOGGLES: readonly { key: keyof SnapSettings; label: string; title: st
 
 /**
  * 选中"道路"时出现在操作栏上方：分类标签、道路卡片、工具选项。选匝道横断面后，修路笔按点的位置修出口、入口、连接匝道、分岔。
- * 修路、调整、升级、立交四种模式共用这个面板：立交模式把卡片和选项换成立交的，面板的位置和大小不变。
+ * 修路、立交两种模式共用这个面板：立交模式把卡片和选项换成立交的，面板的位置和大小不变。
  */
 export function RoadSubPanel({ app }: { app: AppApi }) {
   const toolId = useUiStore((s) => s.activeToolId);
   const road = useUiStore((s) => s.road);
   const sections = useUiStore((s) => s.crossSections);
   const snap = useUiStore((s) => s.snap);
-  const adjustInfo = useUiStore((s) => s.adjust);
-  const upgrade = useUiStore((s) => s.upgrade);
   const interchange = useUiStore((s) => s.interchange);
-  // 调整工具选中了路：卡片显示这条路的横断面，点卡片就是改横断面
-  const editing = toolId === 'adjust' ? adjustInfo : null;
-  const shownId = editing ? editing.crossSectionId : road.crossSectionId;
+  const shownId = road.crossSectionId;
   const rampSelected = sections.find((c) => c.id === road.crossSectionId)?.roadClass === 'ramp';
   const rampLanes = sections.find((c) => c.id === road.crossSectionId)?.lanes ?? 1;
   const rampSpeed = road.rampSpeedKmh ?? sections.find((c) => c.id === road.crossSectionId)?.speedLimitKmh;
@@ -46,21 +43,17 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
 
   // 每个分类上次用过的卡片：切换标签时选中它，没用过就选第一张，画面上的高亮和实际修的路一致
   const lastUsed = useRef(new Map<RoadClass, string>());
-  // 记的是修路笔的横断面，不是调整工具选中的路
   const penClass: RoadClass = sections.find((c) => c.id === road.crossSectionId)?.roadClass ?? 'local';
   useEffect(() => {
     lastUsed.current.set(penClass, road.crossSectionId);
   }, [penClass, road.crossSectionId]);
   const selectTab = (rc: RoadClass) => {
     setTab(rc);
-    if (editing) return;
     const pick = cardForTab(sections, rc, lastUsed.current.get(rc));
     if (pick) app.setRoadCrossSection(pick);
   };
 
-  if (toolId !== 'road' && toolId !== 'adjust' && toolId !== 'upgrade' && toolId !== 'interchange') return null;
-  // 升级工具开着"反转方向"时卡片不代表目标，不高亮
-  const reversing = toolId === 'upgrade' && upgrade.reverse;
+  if (toolId !== 'road' && toolId !== 'interchange') return null;
   const ic = toolId === 'interchange';
   // 只显示有预设的分类，预设列表由 core 决定
   const classes = CLASS_ORDER.filter((rc) => sections.some((c) => c.roadClass === rc));
@@ -94,13 +87,8 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                     <RoadCard
                       key={c.key}
                       info={c.info}
-                      selected={c.crossSectionId === shownId && !reversing}
-                      disabled={editing !== null && c.crossSectionId !== shownId && !editing.options.includes(c.crossSectionId)}
-                      onSelect={() => {
-                        if (editing) return app.changeRoadSection(c.crossSectionId);
-                        app.setRoadCrossSection(c.crossSectionId);
-                        if (reversing) app.setUpgradeReverse(false);
-                      }}
+                      selected={c.crossSectionId === shownId}
+                      onSelect={() => app.setRoadCrossSection(c.crossSectionId)}
                     />
                   ))}
                 </div>
@@ -114,44 +102,19 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
             <button type="button" className={toolId === 'road' ? 'active' : ''} onClick={() => app.setActiveTool('road')}>
               修路
             </button>
-            <button type="button" title="点一条路，拖动圆点重画整条路链、拖节点改形状" className={toolId === 'adjust' ? 'active' : ''} onClick={() => app.setActiveTool('adjust')}>
-              调整
-            </button>
-            <button type="button" title="选一张道路卡片，点一段路或按住拖过一串路，整条改成这种道路" className={toolId === 'upgrade' ? 'active' : ''} onClick={() => app.setActiveTool('upgrade')}>
-              升级
-            </button>
             <button type="button" title="在两条路的跨线处一次放下整座立交" className={ic ? 'active' : ''} onClick={() => app.setActiveTool('interchange')}>
               立交
             </button>
           </div>
-          {/* 修路选项、升级选项和立交选项叠在同一格里、只显示当前的：选项栏的宽度和高度在各模式下相同 */}
+          {/* 修路选项和立交选项叠在同一格里、只显示当前的：选项栏的宽度和高度在两种模式下相同 */}
           <div className="tongtu-options-stack">
             {ic && (
               <div className="tongtu-options-layer">
                 <InterchangeOptions app={app} info={interchange} />
               </div>
             )}
-            {toolId === 'upgrade' && (
-              <div className="tongtu-options-layer">
-                <div className="tongtu-toggles">
-                  <button
-                    type="button"
-                    className={upgrade.reverse ? 'tongtu-toggle on' : 'tongtu-toggle'}
-                    title="打开后点或拖过单向路，整条反转行车方向（再选卡片关闭）"
-                    onClick={() => app.setUpgradeReverse(!upgrade.reverse)}
-                  >
-                    反转方向
-                  </button>
-                </div>
-              </div>
-            )}
-            {/* 升级只用卡片和反转开关，修路选项藏起来但仍占位，选项栏大小不变 */}
-            <div className={ic || toolId === 'upgrade' ? 'tongtu-options-layer inactive' : 'tongtu-options-layer'} aria-hidden={ic || toolId === 'upgrade'}>
-              {editing?.oneWay && (
-                <button type="button" className="tongtu-toggle" title="整条单向路一起反转行车方向" onClick={() => app.reverseRoad()}>
-                  反转方向
-                </button>
-              )}
+            {/* 立交选项和修路选项叠在同一格里、只显示当前的 */}
+            <div className={ic ? 'tongtu-options-layer inactive' : 'tongtu-options-layer'} aria-hidden={ic}>
               {/* 匝道笔的线形一律两端相切，没有模式；开平行时匝道类路按平行路画，模式照常生效 */}
               {(!rampSelected || road.parallel) && (
                 <div className="tongtu-segmented">
@@ -288,39 +251,6 @@ const CROSSING_OPTIONS = [
   ['under', '下穿'],
   ['over', '上跨'],
 ] as const;
-
-function trim(x: number): string {
-  return String(Number(x.toFixed(1)));
-}
-
-function RoadCard({ info, selected, disabled = false, onSelect }: { info: CrossSectionInfo; selected: boolean; disabled?: boolean; onSelect: () => void }) {
-  return (
-    <button
-      type="button"
-      className={selected ? 'tongtu-card active' : 'tongtu-card'}
-      title={disabled ? `${info.fullName}（不能换成这一类，拆了重修）` : info.fullName}
-      disabled={disabled}
-      onClick={onSelect}
-    >
-      <div className="tongtu-strip" aria-hidden="true">
-        {info.strip.map((p, i) => (
-          <span
-            key={i}
-            style={{
-              flexGrow: p.width,
-              background: p.color,
-              boxShadow: p.divider ? `inset 1px 0 0 ${p.divider}` : undefined,
-            }}
-          />
-        ))}
-      </div>
-      <div className="tongtu-card-name">{info.name}</div>
-      <div className="tongtu-card-meta">
-        {info.cells} 格 · {trim(info.width)} m · 限速 {info.speedLimitKmh}
-      </div>
-    </button>
-  );
-}
 
 /** 平行开关：条数、间距、每条平行路的横断面（默认与主笔相同）。 */
 function ParallelOptions({ app, road, sections }: { app: AppApi; road: RoadPanelInfo; sections: readonly CrossSectionInfo[] }) {

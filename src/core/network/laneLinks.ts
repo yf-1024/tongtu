@@ -131,6 +131,7 @@ export interface ApproachLaneLookup {
  * 臂变了（接上或删掉路段）：返回 undefined，恢复默认，因为旧连接里的转向关系对新的臂不再成立。
  * reversed：新路段与旧路段方向相反的旧路段 → 它的车道数。合并时反向的那段横断面左右对称，
  * 同一条车道在新路段上的车道号是"车道数 − 1 − 原车道号"。
+ * keepOnArmChange：臂变了时也返回改指后的连接（可能引用已不存在的臂或车道，调用方按新路网筛掉、补默认），不恢复默认。
  * approach：进口道展宽的新车道按"这个节点上的新车道"对应（切分、合并后它的编号可能变）；新路段在这里没有新车道时恢复默认。
  */
 export function carryLaneLinks(
@@ -139,11 +140,12 @@ export function carryLaneLinks(
   renamed: ReadonlyMap<SegmentId, SegmentId>,
   reversed: ReadonlyMap<SegmentId, number>,
   approach: ApproachLaneLookup,
+  keepOnArmChange = false,
 ): LaneLink[] | undefined {
   if (!before.laneLinks) return undefined;
   const mapped = new Set(before.segments.map((s) => renamed.get(s) ?? s));
   const after = new Set(afterSegments);
-  if (mapped.size !== after.size || [...after].some((s) => !mapped.has(s))) return undefined;
+  if (!keepOnArmChange && (mapped.size !== after.size || [...after].some((s) => !mapped.has(s)))) return undefined;
   let lost = false;
   const ref = (r: LaneRef): LaneRef => {
     const segment = renamed.get(r.segment) ?? r.segment;
@@ -156,7 +158,8 @@ export function carryLaneLinks(
     return { segment, laneIndex: n === undefined ? r.laneIndex : n - 1 - r.laneIndex };
   };
   const links = before.laneLinks.map((l) => ({ from: ref(l.from), to: ref(l.to) }));
-  return lost ? undefined : links;
+  // 臂变了时车道号对不上的连接留给 armChange.ts 按新路网筛掉
+  return lost && !keepOnArmChange ? undefined : links;
 }
 
 /** 变更集里车道连接被清掉（恢复默认）的节点，升序。界面据此提示"路口的车道连接已恢复默认"。 */

@@ -2,7 +2,7 @@ import { CircleGeometry, type Group, Mesh, MeshBasicMaterial, RingGeometry } fro
 import type { Vec2 } from '../core/math/types';
 import { layFlat, toThree } from '../render/coords';
 
-// 路链的手柄：节点（圆环）、弯点（实心圆点）、可新增弯点的位置（小空心圆）、交点（菱形，圆弧两端切线的交点）。只负责画，拾取在 AdjustTool 里按地面距离判断。
+// 路链的手柄：节点（圆环）、弯点（实心圆点）、可新增弯点的位置（小空心圆）、交点（菱形，圆弧两端切线的交点）。只负责画，拾取在 RoadEditor 里按地面距离判断。
 
 export type HandleKind = 'node' | 'via' | 'add' | 'vertex';
 

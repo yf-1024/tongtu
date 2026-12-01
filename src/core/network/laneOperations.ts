@@ -69,14 +69,14 @@ function nodeLinksChange(net: NetworkView, nodeId: NodeId, links: LaneLink[] | u
  * 路口当前的机动车道主连接（含转向）：不含左转的额外落点，它们由规则生成、不存进 laneLinks。
  * 节点没有 laneLinks 时就是默认规则的主连接。
  */
-function motorConnections(view: NetworkView, nodeId: NodeId): LaneConnection[] {
+export function motorConnections(view: NetworkView, nodeId: NodeId): LaneConnection[] {
   const j = buildJunctionGeometry(view, nodeId);
   if (!j) return [];
   return j.connections.filter((c) => !c.alternate && isMotorUse(segmentProfile(view, view.getSegment(c.from.segment)!).lanes[c.from.laneIndex]!.use));
 }
 
 /** 去掉节点 laneLinks 的视图：用来算默认连接。 */
-function defaultView(net: NetworkView, nodeId: NodeId): NetworkView {
+export function defaultView(net: NetworkView, nodeId: NodeId): NetworkView {
   const before = net.getNode(nodeId)! as RoadNode;
   if (!before.laneLinks) return net;
   const after = cloneNode(before);
@@ -87,13 +87,13 @@ function defaultView(net: NetworkView, nodeId: NodeId): NetworkView {
   });
 }
 
-const toLink = (c: LaneConnection): LaneLink => ({ from: c.from, to: c.to });
+export const toLink = (c: LaneConnection): LaneLink => ({ from: c.from, to: c.to });
 
 /**
  * 存储前整理：按车道排序，保证同一组连接只有一种存法；与默认连接完全相同时存 undefined，
  * 这样默认规则（例如默认掉头的开关）变了，没有实际编辑过的路口跟着变。
  */
-function normalize(net: NetworkView, nodeId: NodeId, links: readonly LaneLink[]): LaneLink[] | undefined {
+export function normalize(net: NetworkView, nodeId: NodeId, links: readonly LaneLink[]): LaneLink[] | undefined {
   const keyed = [...new Map(links.map((l) => [laneLinkKey(l), l])).values()];
   const cmp = (a: LaneLink, b: LaneLink) =>
     a.from.segment - b.from.segment ||

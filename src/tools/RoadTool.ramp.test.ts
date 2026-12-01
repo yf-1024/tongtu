@@ -63,7 +63,7 @@ function setup(net = mainNet(), picked: { id: number | null } = { id: null }) {
     exitTool() {
       exited++;
     },
-    vehicles: { pickAt: () => false, hasSelection: false, clear() {} },
+    vehicles: { pickAt: () => false, pickVehicleAt: () => false, hasSelection: false, clear() {} },
   } as unknown as EditorContext;
   const tool = new RoadTool(editor, () => {}, () => ({ grid: false, align: false, angle: false }));
   tool.slowPlanIntervalMs = 0;

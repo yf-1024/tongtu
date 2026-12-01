@@ -26,7 +26,8 @@ import { approachFixes } from './approachRules';
 import { combineForRoad, splitBackAfter } from './autoCombine';
 import { splitAuxLanes, setAuxLanes } from './auxSplit';
 import { defaultOtherSpeedLimit, totalWidth } from './crossSections';
-import { carryJunctionSettings, clearJunctionSettings, controlResetBy } from './controlLinkage';
+import { completeArmChanges } from './armChange';
+import { type ArmChange, carryJunctionSettings, controlResetBy } from './controlLinkage';
 import { laneLinksResetBy } from './laneLinks';
 import { OUTSIDE_MAP_MESSAGE, type PlanBase, checkPlannedChange, extendBase, surfaceProfile, toPlanBase, urbanRunWarnings } from './planBase';
 import { speedStepGroup } from './rampChain';
@@ -893,6 +894,7 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
   const addedNodes: RoadNode[] = [];
   const removedNodes: RoadNode[] = [];
   const modifiedNodes: { before: RoadNode; after: RoadNode }[] = [];
+  const armChanges = new Map<NodeId, ArmChange>();
   for (const nid of [...lists.keys()].sort((a, b) => a - b)) {
     const segs = [...lists.get(nid)!].sort((a, b) => a - b);
     const fresh = newNodes.get(nid);
@@ -906,7 +908,7 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
       const after: RoadNode = { ...cloneNode(before), segments: segs };
       const moved = movedNodes.get(nid);
       if (moved) after.position = { x: moved.x, y: moved.y };
-      carryJunctionSettings(before, after, renamedAt.get(nid) ?? new Map(), { base, after: afterSegment }, reversedAt.get(nid));
+      armChanges.set(nid, carryJunctionSettings(before, after, renamedAt.get(nid) ?? new Map(), { base, after: afterSegment }, reversedAt.get(nid), true));
       modifiedNodes.push({ before, after });
     }
   }
@@ -917,6 +919,8 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
     ...(mergeRecords.length ? { merges: mergeRecords } : {}),
     ...(tempSegments.length ? { tempSegments } : {}),
   };
+  // 接上新路的路口：原有的车道连接、配时保留，新路补默认
+  warnings.push(...completeArmChanges(base, plain, armChanges));
 
   if (req.deferCheck) {
     return {
@@ -1135,6 +1139,7 @@ export function planRemoveSegment(network: RoadNetwork | PlanBase, segmentId: Se
   }
   const removedNodes: RoadNode[] = [];
   const modified: { before: RoadNode; after: RoadNode }[] = [];
+  const armChanges = new Map<NodeId, ArmChange>();
   const ends = seg.start === seg.end ? [seg.start] : [seg.start, seg.end].sort((a, b) => a - b);
   for (const nid of ends) {
     const n = cloneNode(net.getNode(nid)! as RoadNode);
@@ -1143,15 +1148,16 @@ export function planRemoveSegment(network: RoadNetwork | PlanBase, segmentId: Se
       removedNodes.push(n);
       continue;
     }
-    // 少了一条臂：车道连接、路口控制恢复默认
+    // 少了一条臂：连到它的车道连接和信号流向去掉，其余保留
     const after: RoadNode = { ...cloneNode(n), segments: rest };
-    clearJunctionSettings(after);
+    armChanges.set(nid, carryJunctionSettings(n, after, new Map(), { base: net, after: (s) => net.getSegment(s) }, new Map(), true));
     modified.push({ before: n, after });
   }
   let removal: Changeset = {
     nodes: { added: [], removed: removedNodes, modified },
     segments: { added: [], removed: [cloneSegment(seg as RoadSegment)], modified: [] },
   };
+  const armWarnings = completeArmChanges(net, removal, armChanges);
   // 匝道脱钩、附加车道去掉或补渐变（rampRemoval.ts）
   const fix = rampRemovalFix(net, removal);
   if (!fix.ok) return { ok: false, errors: [fix.error], warnings: [] };
@@ -1167,8 +1173,8 @@ export function planRemoveSegment(network: RoadNetwork | PlanBase, segmentId: Se
     }
   }
   const approach = approachFixes(removalView, approachNodes);
-  const warnings = approach.warnings;
-  if (warnings.length) removal = combineChangesets(removal, approach.changeset);
+  const warnings = [...armWarnings, ...approach.warnings];
+  if (approach.warnings.length) removal = combineChangesets(removal, approach.changeset);
   const afterView = new OverlayView(net, removal);
   const seams = [...new Set([...modified.map((m) => m.after.id), ...fix.seams])]
     .filter((nid) => afterView.getNode(nid)?.segments.length === 2)
