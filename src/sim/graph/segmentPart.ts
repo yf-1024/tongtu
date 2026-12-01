@@ -6,6 +6,7 @@ import { isExpresswayOrHighway, isMotorUse } from '../../core/network/crossSecti
 import { BIKE_TYPES, MOTOR_TYPES } from '../../core/vehicleTypes';
 import type { RoadNetwork } from '../../core/network/RoadNetwork';
 import { segmentProfile } from '../../core/network/segmentProfile';
+import { partOfLane, partSpeedsOf, speedOf } from '../../core/network/segmentSpeed';
 import type { NodeId, SegmentId } from '../../core/network/types';
 import { type PathBlock, PathBlockBuilder, pathLength } from './paths';
 import { columnCount, columnOffset, columnRef, shiftPath } from './bikeColumns';
@@ -27,6 +28,9 @@ export interface SegmentPart {
   readonly speed: number;
   /** 小客车以外车型的限速（m/s）：分车型限速与 speed 的较小者。 */
   readonly speedOther: number;
+  /** 每条机动车道边的限速（m/s）、分车型限速（m/s）：组合路段各幅限速不同，其余路段每条边都等于 speed、speedOther。 */
+  readonly edgeSpeed: Float64Array;
+  readonly edgeSpeedOther: Float64Array;
   /** 能走本路段机动车道边的车型掩码：全部机动车车型去掉限行的。混行车道再加上 bikeTypes。 */
   readonly vehicleTypes: number;
   /** 本路段能不能骑自行车：自行车的掩码去掉限行；快速路、高速公路、匝道和编译时关掉自行车时为 0。 */
@@ -309,7 +313,10 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
     left[z] = zoneOf(left[up]!);
     right[z] = zoneOf(right[up]!);
   }
-  const speedKmh = seg.speedLimitKmh ?? cs.speedLimitKmh;
+  const speedKmh = speedOf(network, seg);
+  const laneSpeeds = partSpeedsOf(network, seg);
+  const partOf = laneSpeeds ? partOfLane(network, seg)! : null;
+  const edgeKmh = Array.from(lane, (l) => (laneSpeeds && partOf![l] !== undefined ? laneSpeeds[partOf![l]!]! : speedKmh));
   const banned = seg.bannedVehicleTypes ?? 0;
   // 快速路主路以外均设非机动车道（GB/T 51328 第 10.3.2 条），快速路、高速公路、匝道禁止非机动车（GB 51038 第 6.13 节）
   const bikeTypes = options.bikes && !isExpresswayOrHighway(cs.roadClass) && cs.roadClass !== 'ramp' ? BIKE_TYPES & ~banned : 0;
@@ -336,8 +343,9 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
   // 附加车道和变宽点收掉、新增的车道在渐变段里横向偏移，折线转角处的外接圆半径很小，会把直路算成急弯，所以不算
   const comfort = edgePaths.map((p, i) => {
     if (i < n && (auxOf.has(lane[i]!) || trOf.has(lane[i]!))) return null;
-    const speeds = combinedSpeeds(comfortSamples(p, speed, maxGrade));
-    return speeds.some((v) => v < speed) ? speeds : null;
+    const own = edgeKmh[i]! / 3.6;
+    const speeds = combinedSpeeds(comfortSamples(p, own, maxGrade));
+    return speeds.some((v) => v < own) ? speeds : null;
   });
   return {
     segment: sid,
@@ -345,6 +353,8 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
     end: seg.end,
     speed,
     speedOther: Math.min(speedKmh, seg.otherSpeedLimitKmh ?? Infinity) / 3.6,
+    edgeSpeed: Float64Array.from(edgeKmh, (k) => k / 3.6),
+    edgeSpeedOther: Float64Array.from(edgeKmh, (k) => Math.min(k, seg.otherSpeedLimitKmh ?? Infinity) / 3.6),
     vehicleTypes: MOTOR_TYPES & ~banned,
     bikeTypes,
     mixed,

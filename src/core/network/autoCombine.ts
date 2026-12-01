@@ -408,6 +408,9 @@ export function combineRun(base: PlanBase, run: GroupRun, u0: number, u1: number
   const trunk: RoadSegment = flip
     ? { id: trunkId, start: endNodes[1]!, end: endNodes[0]!, c1: bez.p2, c2: bez.p1, crossSectionId: csId }
     : { id: trunkId, start: endNodes[0]!, end: endNodes[1]!, c1: bez.p1, c2: bez.p2, crossSectionId: csId };
+  // 各幅限速：接长已有组合路段时沿用它的；否则取各条路在合幅范围起点那一段的限速，都等于各自预设时不存
+  const partSpeeds = absorbed?.kind === 'absorb' ? base.getSegment(dualSplitNode(base, absorbed.node)!.trunk)!.partSpeedsKmh : speedsOfRun(base, run, chains, cuts, flip);
+  if (partSpeeds) trunk.partSpeedsKmh = [...partSpeeds];
   segmentsOf(endNodes[0]!).push(trunkId);
   segmentsOf(endNodes[1]!).push(trunkId);
   const addedSegs: RoadSegment[] = [trunk];
@@ -515,6 +518,17 @@ export function combineRun(base: PlanBase, run: GroupRun, u0: number, u1: number
     trunkOut = r.groups.find((g) => g.parts.includes(trunkId))?.id ?? trunkId;
   }
   return { ok: true, changeset, trunk: trunkOut, removed };
+}
+
+/** 各条路在合幅范围起点那一段的生效限速，按组合横断面的幅序；都等于这条路自己横断面的预设限速时返回 undefined。 */
+function speedsOfRun(base: PlanBase, run: GroupRun, chains: readonly Chain[], cuts: readonly ({ k: number; s: number } | null)[][], flip: boolean): number[] | undefined {
+  const speeds = run.members.map((m, i) => {
+    const link = chains[i]!.links[cuts[i]![0] ? cuts[i]![0]!.k : 0]!.seg;
+    return { own: link.speedLimitKmh ?? base.getCrossSection(link.crossSectionId)!.speedLimitKmh, preset: base.getCrossSection(m.crossSectionId)!.speedLimitKmh };
+  });
+  if (speeds.every((x) => x.own === x.preset)) return undefined;
+  const list = speeds.map((x) => x.own);
+  return flip ? list.reverse() : list;
 }
 
 // ---------- 修路时识别要合幅的组 ----------
@@ -637,7 +651,7 @@ export function combineForRoad(
 // ---------- 拆回、缩短、加长 ----------
 
 /** 合幅点上的一幅：路段、在组合路段坐标系里的横向位置、在这一幅上的端点位置。 */
-interface PartEnd {
+export interface PartEnd {
   readonly seg: RoadSegment;
   readonly lateral: number;
   /** 这一幅接合幅点的一端。 */
@@ -647,7 +661,7 @@ interface PartEnd {
   readonly away: Vec2;
 }
 
-function partEnds(view: NetworkView, node: NodeId, trunk: SegmentId): PartEnd[] | null {
+export function partEnds(view: NetworkView, node: NodeId, trunk: SegmentId): PartEnd[] | null {
   const s = dualSplitNode(view, node);
   if (!s || s.trunk !== trunk) return null;
   const k = view.getSegment(trunk)!;
@@ -789,6 +803,12 @@ export function uncombineRange(base: PlanBase, trunk: SegmentId, s0: number, s1:
     const pe = sources.find((x) => Math.abs(x.lateral - offsets[i]!) < 0.5);
     const seg: RoadSegment = pe ? { ...cloneSegment(pe.seg), id } : { id, start: 0, end: 0, c1: { x: 0, y: 0 }, c2: { x: 0, y: 0 }, crossSectionId: parsed.parts[i]!.crossSectionId };
     for (const key of ['startShift', 'endShift', 'startApproach', 'endApproach', 'auxLanes'] as const) delete seg[key];
+    // 组合路段上这一幅设过限速：中间这一截沿用它（等于预设的不存）
+    const set = k.partSpeedsKmh?.[i];
+    if (set !== undefined) {
+      if (set === base.getCrossSection(parsed.parts[i]!.crossSectionId)!.speedLimitKmh) delete seg.speedLimitKmh;
+      else seg.speedLimitKmh = set;
+    }
     return seg;
   };
   for (let i = 0; i < offsets.length; i++) {

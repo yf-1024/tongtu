@@ -281,6 +281,7 @@ export function cloneSegment(s: RoadSegment): RoadSegment {
   };
   if (s.profile !== undefined) out.profile = s.profile;
   if (s.speedLimitKmh !== undefined) out.speedLimitKmh = s.speedLimitKmh;
+  if (s.partSpeedsKmh !== undefined) out.partSpeedsKmh = [...s.partSpeedsKmh];
   if (s.approachSolidLength !== undefined) out.approachSolidLength = s.approachSolidLength;
   if (s.noLaneChange !== undefined) out.noLaneChange = s.noLaneChange;
   if (s.otherSpeedLimitKmh !== undefined) out.otherSpeedLimitKmh = s.otherSpeedLimitKmh;
@@ -356,6 +357,7 @@ export function sameSegment(a: RoadSegment, b: RoadSegment): boolean {
     a.crossSectionId === b.crossSectionId &&
     a.profile === b.profile &&
     a.speedLimitKmh === b.speedLimitKmh &&
+    samePartSpeeds(a.partSpeedsKmh, b.partSpeedsKmh) &&
     a.approachSolidLength === b.approachSolidLength &&
     a.noLaneChange === b.noLaneChange &&
     a.otherSpeedLimitKmh === b.otherSpeedLimitKmh &&
@@ -366,6 +368,12 @@ export function sameSegment(a: RoadSegment, b: RoadSegment): boolean {
     sameApproach(a.startApproach, b.startApproach) &&
     sameApproach(a.endApproach, b.endApproach)
   );
+}
+
+/** 分幅限速相同（都没有值或逐幅相等）。 */
+export function samePartSpeeds(a: readonly number[] | undefined, b: readonly number[] | undefined): boolean {
+  if (!a || !b) return a === b;
+  return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
 export function sameApproach(a: ApproachWidening | undefined, b: ApproachWidening | undefined): boolean {

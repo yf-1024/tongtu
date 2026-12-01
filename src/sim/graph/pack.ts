@@ -192,8 +192,8 @@ export function packLaneGraph(
   for (const p of segs) {
     copyPaths(p.paths, 0, p.count, e0);
     edgeSegment.fill(p.segment, e0, e0 + p.count);
-    edgeSpeed.fill(p.speed, e0, e0 + p.count);
-    edgeSpeedOther.fill(p.speedOther, e0, e0 + p.count);
+    edgeSpeed.set(p.edgeSpeed, e0);
+    edgeSpeedOther.set(p.edgeSpeedOther, e0);
     edgeVehicleTypes.fill(p.vehicleTypes, e0, e0 + p.count);
     edgeClassRank.fill(p.classRank, e0, e0 + p.count);
     edgeLane.set(p.lane, e0);

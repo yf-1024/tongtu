@@ -140,6 +140,11 @@ export interface RoadSegment {
   profile?: 'terrain';
   /** 单独设定的限速（km/h）；没有值时用横断面预设的限速。 */
   speedLimitKmh?: number;
+  /**
+   * 组合路段（横断面 id 以 combo: 开头）各幅的限速（km/h），按组合横断面从左到右的幅序，条数与幅数相同；
+   * 没有值时每幅取 speedLimitKmh，再没有取这一幅自己横断面预设的限速。
+   */
+  partSpeedsKmh?: number[];
   /** 进口道实线的长度（米），两端都适用；没有值时 30 m。 */
   approachSolidLength?: number;
   /** 整段禁止变道：同向机动车道之间全程画实线。 */

@@ -112,10 +112,10 @@ export type SegmentPartOf = (sid: SegmentId) => SegmentPart | undefined;
 export function buildNodePart(cache: GeometryCache, nid: NodeId, partOf: SegmentPartOf): NodePart {
   const junction = cache.getJunction(nid);
   if (!junction) throw new Error(`节点 ${nid} 缺少路口几何`);
-  const motorLane = (ref: LaneRef): { part: SegmentPart; i: number } | undefined => {
+  const motorLane = (ref: LaneRef): { part: SegmentPart; i: number; motor: true } | undefined => {
     const part = partOf(ref.segment);
     const i = part?.byLane[ref.laneIndex];
-    return part === undefined || i === undefined || i < 0 ? undefined : { part, i };
+    return part === undefined || i === undefined || i < 0 ? undefined : { part, i, motor: true };
   };
   const bikeLane = (ref: LaneRef): { part: SegmentPart; i: number } | undefined => {
     const part = partOf(ref.segment);
@@ -145,8 +145,8 @@ export function buildNodePart(cache: GeometryCache, nid: NodeId, partOf: Segment
   /** 追加一条连接边；返回本节点内序号。 */
   const add = (
     c: LaneConnection,
-    a: { part: SegmentPart; i: number },
-    b: { part: SegmentPart; i: number },
+    a: { part: SegmentPart; i: number; motor?: true },
+    b: { part: SegmentPart; i: number; motor?: true },
     dir: number,
     types: number,
     fromZone: boolean,
@@ -159,8 +159,11 @@ export function buildNodePart(cache: GeometryCache, nid: NodeId, partOf: Segment
     keys.push(connectionKey(nid, c.from, c.to));
     refs.push(c.from.segment, c.from.laneIndex, c.to.segment, c.to.laneIndex);
     const turnSpeed = Math.sqrt(CONNECTION_LATERAL_ACCEL * radius);
-    speed.push(Math.min(a.part.speed, b.part.speed, turnSpeed));
-    speedOther.push(Math.min(a.part.speedOther, b.part.speedOther, turnSpeed));
+    // 机动车道边按各自的限速（组合路段各幅不同），非机动车道边按路段的限速
+    const limit = (x: { part: SegmentPart; i: number; motor?: true }) => (x.motor ? x.part.edgeSpeed[x.i]! : x.part.speed);
+    const limitOther = (x: { part: SegmentPart; i: number; motor?: true }) => (x.motor ? x.part.edgeSpeedOther[x.i]! : x.part.speedOther);
+    speed.push(Math.min(limit(a), limit(b), turnSpeed));
+    speedOther.push(Math.min(limitOther(a), limitOther(b), turnSpeed));
     direction.push(dir);
     classRank.push(a.part.classRank);
     turn.push(TURN_CODE[c.turn]);

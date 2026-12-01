@@ -74,6 +74,7 @@ export interface NetworkContentJSON {
     readonly crossSectionId: string;
     readonly profile?: 'terrain';
     readonly speedLimitKmh?: number;
+    readonly partSpeedsKmh?: readonly number[];
     readonly approachSolidLength?: number;
     readonly noLaneChange?: boolean;
     readonly otherSpeedLimitKmh?: number;
@@ -452,6 +453,11 @@ export class RoadNetwork implements NetworkView {
         seg.profile = 'terrain';
       }
       if (ss['speedLimitKmh'] !== undefined) seg.speedLimitKmh = num(ss['speedLimitKmh'], 'segment.speedLimitKmh', fail);
+      const partSpeeds = ss['partSpeedsKmh'];
+      if (partSpeeds !== undefined) {
+        if (!Array.isArray(partSpeeds)) fail(`路段 ${id} 的 partSpeedsKmh 不是数组`);
+        seg.partSpeedsKmh = (partSpeeds as unknown[]).map((x) => num(x, 'segment.partSpeedsKmh', fail));
+      }
       if (ss['approachSolidLength'] !== undefined) {
         seg.approachSolidLength = num(ss['approachSolidLength'], 'segment.approachSolidLength', fail);
       }
