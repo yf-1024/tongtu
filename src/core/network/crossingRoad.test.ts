@@ -185,12 +185,12 @@ describe('逐点定高度（不选交叉方式）', () => {
     expect(crossNodes.map((id) => net.getNode(id)!.position.y)).toEqual([-1160]);
   });
 
-  it('高差不够净空：点明交点在这一笔多少米处、差多少米', () => {
+  it('高差不够净空：点明高差和还差多少米', () => {
     const net = build();
     const r = planRoad(net, v(0, -900), v(0, -1100), { cs: 'collector-4', z0: -3, z1: -3 });
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.errors.join('')).toMatch(/净空不足：交点在这一笔 \d+\.\d m 处，两路高差 3\.0 m.*还差 2\.0 m/);
+    expect(r.errors.join('')).toMatch(/净空不足（高差 3\.0 m.*还差 2\.0 m/);
   });
 
   it('下穿放不下的提示不再提 G', () => {
