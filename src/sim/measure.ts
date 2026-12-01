@@ -10,7 +10,7 @@ import { waitingZoneStops } from '../core/geometry/waitingZones';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import { SCENARIOS, type ScenarioName, addRoad, buildGrid, buildScenario, v } from '../core/testing/scenarios';
 import { compileLaneGraph } from './graph/compile';
-import { EDGE_CONNECTION, ROAD_CLASS_RANK, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_UTURN } from './graph/types';
+import { EDGE_CONNECTION, EDGE_LANE, ROAD_CLASS_RANK, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_UTURN } from './graph/types';
 import { STEP_SECONDS } from './engine/config';
 import { J_APPROACH, J_COMMIT, J_GO, J_NONE, J_WAIT_CONFLICT, J_WAIT_CONTROL, J_WAIT_EXIT, J_WAIT_PED, J_WAIT_QUEUE, approachPos } from './engine/junction/rules';
 import { FLAG_HOLD, FLAG_ZONE } from './engine/vehicles';
@@ -558,10 +558,12 @@ function bikeJam(sim: Simulation): Row {
     pe.still += still;
     perEdge.set(e, pe);
   }
+  let columnLength = 0;
+  for (let e = g.bikeEdgeStart; e < g.edgeCount; e++) if (g.edgeKind[e] === EDGE_LANE) columnLength += g.edgeLength[e]!;
   let queued = 0;
   for (const x of perEdge.values()) if (x.still >= 10) queued++;
   const top = [...perEdge].sort((a, b) => b[1].still - a[1].still).slice(0, 8).map(([e, x]) => ({ edge: e, from: g.edgeFromNode[e], to: g.edgeToNode[e], length: Math.round(g.edgeLength[e]!), still: x.still, n: x.n }));
-  return { bikeJam: { 排满的车道边数: queued, 位置: Object.fromEntries([...kinds].sort((a, b) => b[1].n - a[1].n).map(([k, x]) => [k, `${x.still}/${x.n}`])), topEdges: top } };
+  return { bikeJam: { 非机动车道各列总长: Math.round(columnLength), 排满的车道边数: queued, 位置: Object.fromEntries([...kinds].sort((a, b) => b[1].n - a[1].n).map(([k, x]) => [k, `${x.still}/${x.n}`])), topEdges: top } };
 }
 
 function bikeRow(sim: Simulation): Row {
@@ -577,6 +579,7 @@ function bikeRow(sim: Simulation): Row {
     bikeEditRemoved: b.editRemoved,
     bikeLost: b.lost,
     bikeGridlockRemoved: b.gridlockRemoved,
+    bikeGaveUp: b.gaveUp,
     bikeTripTime: Math.round(b.averageTripTime ?? 0),
     bikeMixedShare: b.mixedShare === null ? 0 : Math.round(b.mixedShare * 100) / 100,
   };
