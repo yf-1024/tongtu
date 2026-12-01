@@ -7,8 +7,7 @@ import type { SnapSettings } from '../core/snapping/types';
 import type { SceneRenderer } from '../render/SceneRenderer';
 import type { HintText } from '../tools/EditorContext';
 import type { GreenWaveAction } from '../tools/greenWaveInfo';
-import type { AdjustTool } from '../tools/AdjustTool';
-import type { UpgradeTool } from '../tools/UpgradeTool';
+import type { RoadEditor } from '../tools/RoadEditor';
 import type { RoadTool } from '../tools/RoadTool';
 import type { SignalEditAction } from '../tools/signalEditTypes';
 import type { Tool } from '../tools/Tool';
@@ -69,8 +68,7 @@ export abstract class AppActions implements AppApi {
   abstract readonly renderer: SceneRenderer;
   abstract readonly tools: ToolManager;
   abstract readonly roadTool: RoadTool;
-  abstract readonly adjustTool: AdjustTool;
-  abstract readonly upgradeTool: UpgradeTool;
+  abstract readonly roadEditor: RoadEditor;
   abstract readonly trafficTool: TrafficTool;
   abstract readonly interchangeTool: InterchangeTool;
   abstract readonly traffic: TrafficSim;
@@ -244,15 +242,23 @@ export abstract class AppActions implements AppApi {
   }
 
   changeRoadSection(id: string): void {
-    this.adjustTool.changeCrossSection(id);
+    this.roadEditor.changeCrossSection(id);
   }
 
   reverseRoad(): void {
-    this.adjustTool.reverse();
+    this.roadEditor.reverse();
   }
 
-  setUpgradeReverse(on: boolean): void {
-    this.upgradeTool.setReverse(on);
+  setRoadSpeed(kmh: number): void {
+    this.roadEditor.changeSpeed(kmh);
+  }
+
+  deleteSelectedRoad(): void {
+    this.roadEditor.deleteSelected();
+  }
+
+  addAtClick(kind: 'uturn' | 'crossing'): void {
+    this.roadEditor.addAtClick(kind);
   }
 
   setRoadParallel(patch: Parameters<RoadTool['setParallel']>[0]): void {
@@ -288,19 +294,19 @@ export abstract class AppActions implements AppApi {
   }
 
   selectProfileNode(id: NodeId): void {
-    this.adjustTool.selectProfileNode(id);
+    this.roadEditor.selectProfileNode(id);
   }
 
   previewProfileNode(id: NodeId, elevation: number): void {
-    this.adjustTool.previewProfileNode(id, elevation);
+    this.roadEditor.previewProfileNode(id, elevation);
   }
 
   commitProfileNode(id: NodeId, elevation: number): void {
-    this.adjustTool.commitProfileNode(id, elevation);
+    this.roadEditor.commitProfileNode(id, elevation);
   }
 
   cancelProfileDrag(): void {
-    this.adjustTool.cancelProfileDrag();
+    this.roadEditor.cancelProfileDrag();
   }
 
   setRoadCrossing(mode: CrossingMode): void {

@@ -8,8 +8,7 @@ import type { SnapSettings } from '../core/snapping/types';
 import { EMPTY_TRAFFIC_EDIT, type TrafficEditInfo } from '../tools/trafficEditTypes';
 import type { ScrollMode, WheelDevice } from '../tools/wheelInput';
 import type { ProfileUi, StatusReading } from '../tools/EditorContext';
-import type { AdjustPanelInfo } from '../tools/AdjustTool';
-import type { UpgradePanelInfo } from '../tools/UpgradeTool';
+import type { EditPanelInfo } from '../tools/RoadEditor';
 import type { InterchangePanelInfo } from '../tools/InterchangeTool';
 import type { SnapshotEntry } from '../app/snapshotStore';
 import type { RoadAnalysisPanel } from '../app/roadAnalysisPanel';
@@ -293,12 +292,10 @@ export interface UiState {
   readonly history: HistoryInfo;
   readonly crossSections: readonly CrossSectionInfo[];
   readonly road: RoadPanelInfo;
-  /** 调整工具选中的道路；没有选中时为 null。 */
-  readonly adjust: AdjustPanelInfo | null;
+  /** 点选编辑选中的道路；没有选中时为 null。 */
+  readonly edit: EditPanelInfo | null;
   /** 纵断面图：调整工具选中路链、修路这一笔不全在地面上时有值（EditorContext.showProfile）。 */
   readonly profile: ProfileUi | null;
-  /** 升级工具的"反转方向"开关。 */
-  readonly upgrade: UpgradePanelInfo;
   readonly snap: SnapSettings;
   /** 菜单里的“滚动操作”：滚轮事件按哪种设备解释。 */
   readonly scrollMode: ScrollMode;
@@ -496,9 +493,8 @@ export const useUiStore = create<UiState>()(() => ({
   history: { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null },
   crossSections: [],
   road: { crossSectionId: 'collector-4', parallel: false, parallelGap: 0, parallelSections: [null, null], mode: 'straight', curveFree: false, junctionLanes: 'double', rampSpeedKmh: null, height: 0, crossing: 'level', profile: 'terrain' },
-  adjust: null,
+  edit: null,
   profile: null,
-  upgrade: { reverse: false },
   snap: loadSnapSettings(),
   scrollMode: loadScrollMode(),
   detectedWheel: null,

@@ -9,8 +9,7 @@ import { SceneRenderer } from '../render/SceneRenderer';
 import { TreeLayer, parseTreesOn } from '../render/trees/TreeLayer';
 import { ApproachSigns } from '../render/signs/ApproachSigns';
 import { BrowseTool } from '../tools/BrowseTool';
-import { AdjustTool } from '../tools/AdjustTool';
-import { UpgradeTool } from '../tools/UpgradeTool';
+import { RoadEditor } from '../tools/RoadEditor';
 import { BulldozeTool } from '../tools/BulldozeTool';
 import type { EditorContext } from '../tools/EditorContext';
 import { RoadTool } from '../tools/RoadTool';
@@ -61,8 +60,7 @@ export class App extends AppActions {
   readonly trees: TreeLayer;
   readonly tools: ToolManager;
   readonly roadTool: RoadTool;
-  adjustTool!: AdjustTool;
-  upgradeTool!: UpgradeTool;
+  roadEditor!: RoadEditor;
   readonly trafficTool: TrafficTool;
   readonly interchangeTool: InterchangeTool;
   readonly traffic: TrafficSim;
@@ -197,13 +195,10 @@ export class App extends AppActions {
       () => useUiStore.getState().snap,
     );
     useUiStore.setState({ road: this.roadTool.getSettings() });
-    this.registerTool(new BrowseTool(editor), { label: '浏览' });
+    this.roadEditor = new RoadEditor(editor, (edit) => useUiStore.setState({ edit }));
+    this.roadTool.onBuilt = (sid) => this.roadEditor.select(sid);
+    this.registerTool(new BrowseTool(editor, this.roadEditor), { label: '浏览' });
     this.registerTool(this.roadTool, { label: '道路' });
-    this.adjustTool = new AdjustTool(editor, (adjust) => useUiStore.setState({ adjust }));
-    this.roadTool.onBuilt = (sid) => this.adjustTool.select(sid);
-    this.registerTool(this.adjustTool, { label: '调整', parent: 'road' });
-    this.upgradeTool = new UpgradeTool(editor, () => this.roadTool.getSettings().crossSectionId, (upgrade) => useUiStore.setState({ upgrade }));
-    this.registerTool(this.upgradeTool, { label: '升级', parent: 'road' });
     this.interchangeTool = new InterchangeTool(editor, (interchange) => useUiStore.setState({ interchange }));
     this.registerTool(this.interchangeTool, { label: '立交', parent: 'road' });
     this.registerTool(new BulldozeTool(editor), { label: '拆除' });
@@ -302,6 +297,8 @@ export class App extends AppActions {
     this.selection.frame(dt);
     this.analysis.frame(rawDt);
     this.tools.update(dt);
+    // 修路等其他工具下，右侧编辑面板仍要跟着路网变化（撤销、重做）
+    if (this.tools.activeToolId !== 'browse') this.roadEditor.syncPanel();
     this.crosswalkWatch.frame(this.trafficTool.signalNode, rawDt);
     this.reveal.frame();
     this.renderer.cameraController.update(dt);

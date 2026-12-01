@@ -35,12 +35,16 @@ export interface AppApi {
   applySnapshot(snapshot: Snapshot): void;
   /** 选道路卡片。选匝道横断面后修路笔按点的位置修出口、入口、连接匝道、分岔。 */
   setRoadCrossSection(id: string): void;
-  /** 调整工具：把选中的路链换成横断面 id（升级、降级、改单行），每次一条撤销记录。 */
+  /** 点选编辑：把选中的路段换成横断面 id（升级、降级、改单行），一批一条撤销记录。 */
   changeRoadSection(id: string): void;
-  /** 调整工具：反转选中的单向路的方向。 */
+  /** 点选编辑：反转选中的单向路的方向。 */
   reverseRoad(): void;
-  /** 升级工具："反转方向"开关：打开时拖动反转单向路，关闭时改成修路笔选的横断面。 */
-  setUpgradeReverse(on: boolean): void;
+  /** 点选编辑：把选中的路段限速改成 kmh。 */
+  setRoadSpeed(kmh: number): void;
+  /** 点选编辑：删除选中的路段。 */
+  deleteSelectedRoad(): void;
+  /** 点选编辑：在最近点选的位置放掉头开口或路段人行横道。 */
+  addAtClick(kind: 'uturn' | 'crossing'): void;
   /** 平行开关：开关、间距、每条平行路的横断面（条数是 parallelSections 的长度，2～4）。 */
   setRoadParallel(patch: { parallel?: boolean; parallelGap?: number; parallelSections?: readonly (string | null)[] }): void;
   /** 出入口车道数：单车道或双车道变速车道（选 2 车道匝道时才有效）。 */
