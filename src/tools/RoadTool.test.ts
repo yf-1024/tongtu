@@ -88,7 +88,7 @@ function setup(net = defaultNetwork(), snap: SnapSettings = { grid: false, align
     },
     reveal() {},
     exitTool() {},
-    vehicles: { pickAt: () => false, hasSelection: false, clear() {} },
+    vehicles: { pickAt: () => false, pickVehicleAt: () => false, hasSelection: false, clear() {} },
   } as unknown as EditorContext;
   const tool = new RoadTool(editor, () => {}, () => snap);
   tool.slowPlanIntervalMs = 0;
@@ -336,7 +336,7 @@ describe('修路、拆除工具里取消选中', () => {
     const state = { selected: true, exits: 0 };
     Object.assign(editor, {
       vehicles: {
-        pickAt: () => false,
+        pickAt: () => false, pickVehicleAt: () => false,
         get hasSelection() {
           return state.selected;
         },

@@ -17,7 +17,7 @@
 
 `longitudinalProfile.ts` 的 `buildProfile(view, chain, queryOthers)` 给一条路段链（`RoadChain`；规划结果用 `chainFromSegments(view, newSegmentIds)`，视图用 `OverlayView(路网, 变更集)`）算纵断面数据 `ProfileData`：沿路采样（地面、含竖曲线的路面）、变坡点、逐段纵坡及其档位（`ok` / `warn` 超一般值 / `bad` 超最大值；限值与规划的纵坡警告同一组函数：地下道路 `tunnelMaxGrade`、匝道 `climbGradeLimit` / `rampMaxGrade`、其余 `urbanMaxGrade`）、分层区间（`surfaceLayer`）、洞口、与其他道路的交点净空（`MIN_CLEARANCE`）、竖曲线及其警告（`verticalCurveWarnings`）、隧道检查警告（`checkTunnels`）。`profileOffGround` 判断这一笔是否不全在地面上。
 
-显示：`EditorContext.showProfile(ProfileUi | null)` → `useUiStore().profile` → `src/ui/ProfilePanel.tsx`（SVG；收起状态存本地存储 `tongtu.profileCollapsed`）。调整工具选中路链时 `AdjustTool.publishProfile` 发布（可编辑）；修路工具 `RoadTool.publishProfile` 在这一笔规划通过且 `profileOffGround` 时发布只读图，平行笔和匝道笔不发布。图上竖直拖变坡点：`AdjustTool.previewProfileNode`（`planMoveNode` 预览，三维和图同时更新，不通过时图上写原因）→ 松手 `commitProfileNode`（与 PageUp / PageDown 同一个 `planMoveNode`）。点变坡点用 `selectProfileNode`，与三维里的节点手柄是同一个选中（路链中间的节点选中后也画手柄）。
+显示：`EditorContext.showProfile(ProfileUi | null)` → `useUiStore().profile` → `src/ui/ProfilePanel.tsx`（SVG；收起状态存本地存储 `tongtu.profileCollapsed`）。点选编辑选中一条路时 `RoadEditor.publishProfile` 发布（可编辑）；修路工具 `RoadTool.publishProfile` 在这一笔规划通过且 `profileOffGround` 时发布只读图，平行笔和匝道笔不发布。图上竖直拖变坡点：`RoadEditor.previewProfileNode`（`planMoveNode` 预览，三维和图同时更新，不通过时图上写原因）→ 松手 `commitProfileNode`（与 PageUp / PageDown 同一个 `planMoveNode`）。点变坡点用 `selectProfileNode`，与三维里的节点手柄是同一个选中（路链中间的节点选中后也画手柄）。
 
 测试：`longitudinalProfile.test.ts`；`RoadTool.test.ts` 的"交叉方式"组里有发布纵断面的用例。
 

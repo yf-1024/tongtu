@@ -5,15 +5,16 @@ import { bezierTangent } from '../core/math/bezier';
 import { vertexArc } from '../core/math/tangentPath';
 import type { Vec2 } from '../core/math/types';
 import { distance, signedAngle } from '../core/math/vec';
+import { GeometryCache } from '../core/geometry/GeometryCache';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import { chainBeziers, findRoadChain } from '../core/network/roadChain';
 import { planAlongRoad } from '../core/snapping/alongRoad';
 import { addRoad, v } from '../core/testing/scenarios';
-import { AdjustTool } from './AdjustTool';
+import { RoadEditor } from './RoadEditor';
 import type { EditorContext } from './EditorContext';
 import type { ToolPointerEvent } from './Tool';
 
-// 调整工具的交点手柄：选中直线—单圆弧—直线的路，拖切线交点改半径和切点。
+// 点选编辑的交点手柄：选中直线—单圆弧—直线的路，拖切线交点改半径和切点。
 
 /** (0,0) → 交点 (200,0) → (200,100) 的交点法圆弧；crossRoad 为真时起点接一条垂直的路，起点切向被锁。 */
 function setup(crossRoad: boolean) {
@@ -28,7 +29,7 @@ function setup(crossRoad: boolean) {
   const errors: string[] = [];
   const editor = {
     network: net,
-    geometry: { getSegment: () => ({ centerline: { points: [{ x: 100, y: 0, z: 0 }], lengths: [0] } }) },
+    geometry: new GeometryCache(net),
     get revision() {
       return revision;
     },
@@ -46,7 +47,7 @@ function setup(crossRoad: boolean) {
     setHint() {},
     reveal() {},
   } as unknown as EditorContext;
-  const tool = new AdjustTool(editor, () => {});
+  const tool = new RoadEditor(editor, () => {});
   tool.activate({ overlay: new Group(), pickGround: (x, y) => ({ x, y }), pickAboveGround: (x, y) => ({ x, y }) });
   tool.select(r.newSegmentIds[0]!);
   tool.update();
@@ -66,7 +67,7 @@ function setup(crossRoad: boolean) {
   return { net, executed, errors, drag, pieces };
 }
 
-describe('调整工具：交点手柄（M5.7-P14d）', () => {
+describe('点选编辑：交点手柄（M5.7-P14d）', () => {
   it('两端都自由：拖交点到 (150, 0) 提交一次，终点切向变成"交点 → 终点"', () => {
     const t = setup(false);
     t.drag(v(200, 0), v(150, 0));
