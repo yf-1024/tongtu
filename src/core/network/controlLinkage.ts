@@ -26,9 +26,17 @@ function renameControl(c: JunctionControl, to: (s: SegmentId) => SegmentId): Jun
   };
 }
 
+/** 节点的臂在修改后多了、少了哪些路段（renamed 已折算）。 */
+export interface ArmChange {
+  readonly added: readonly SegmentId[];
+  readonly removed: readonly SegmentId[];
+}
+
 /**
- * 节点的路段列表变成 afterSegments 后，把 before 上的 laneLinks、control、uturnOpening 带到 after 上（就地修改 after）。
- * renamed、reversed 的含义见 carryLaneLinks。臂没变时改指新路段；臂变了时全部清掉，恢复默认。
+ * 节点的路段列表变成 after.segments 后，把 before 上的 laneLinks、control、uturnOpening 带到 after 上（就地修改 after），
+ * 返回臂的变化。renamed、reversed 的含义见 carryLaneLinks。臂没变时改指新路段。
+ * 臂变了：keepOnArmChange 为假时三项全部清掉，恢复默认；为真时只改指新路段，保留所有设定，
+ * 调用方随后必须用 armChange.ts 的 completeArmChanges 按新路网筛掉失效的部分、给新臂补默认。
  * 行人档位不引用路段，节点还有 ≥ 3 条臂就保留。
  * segments.base 是修改前的路网，segments.after 按 id 给出修改后的路段（进口道展宽新车道的编号用）。
  */
@@ -38,13 +46,24 @@ export function carryJunctionSettings(
   renamed: ReadonlyMap<SegmentId, SegmentId>,
   segments: { readonly base: NetworkView; readonly after: (id: SegmentId) => ReadonlyRoadSegment | undefined },
   reversed: ReadonlyMap<SegmentId, number> = new Map(),
-): void {
+  keepOnArmChange = false,
+): ArmChange {
   const { base } = segments;
+  const to = (s: SegmentId) => renamed.get(s) ?? s;
+  const mapped = new Set(before.segments.map(to));
+  const now = new Set(after.segments);
+  const change: ArmChange = { added: [...now].filter((s) => !mapped.has(s)), removed: [...mapped].filter((s) => !now.has(s)) };
+  const armsChanged = change.added.length > 0 || change.removed.length > 0;
+  const keep = !armsChanged || keepOnArmChange;
   const laneAt = (seg: ReadonlyRoadSegment | undefined) => (seg ? approachLaneAt(base, seg, before.id) : undefined);
-  const links = carryLaneLinks(before, after.segments, renamed, reversed, {
-    before: (id) => laneAt(base.getSegment(id)),
-    after: (id) => laneAt(segments.after(id)),
-  });
+  const links = carryLaneLinks(
+    before,
+    after.segments,
+    renamed,
+    reversed,
+    { before: (id) => laneAt(base.getSegment(id)), after: (id) => laneAt(segments.after(id)) },
+    keepOnArmChange,
+  );
   if (links) after.laneLinks = links;
   else delete after.laneLinks;
   delete after.control;
@@ -54,25 +73,14 @@ export function carryJunctionSettings(
   else delete after.midCrossing;
   if (before.pedestrianLevel && after.segments.length >= 3) after.pedestrianLevel = before.pedestrianLevel;
   else delete after.pedestrianLevel;
-  if (!before.control && !before.uturnOpening) return;
-  const mapped = new Set(before.segments.map((s) => renamed.get(s) ?? s));
-  const now = new Set(after.segments);
-  if (mapped.size !== now.size || [...now].some((s) => !mapped.has(s))) return;
-  const to = (s: SegmentId) => renamed.get(s) ?? s;
-  if (before.uturnOpening) after.uturnOpening = { from: before.uturnOpening.from.map(to).sort((a, b) => a - b) };
+  if (!keep) return change;
+  if (before.uturnOpening) {
+    // 掉头开口是两条臂的节点：还剩两条臂，且允许掉头的方向还在
+    const from = before.uturnOpening.from.map(to).filter((s) => now.has(s)).sort((a, b) => a - b);
+    if (after.segments.length === 2 && from.length > 0) after.uturnOpening = { from };
+  }
   if (before.control) after.control = renameControl(before.control, to);
-}
-
-/**
- * 少了或多了一条臂：清掉节点上与臂有关的路口设定。行人档位说的是路口所在的地方，臂变了照样保留；
- * 少于 3 条臂时节点不再有人行横道，一起清掉。
- */
-export function clearJunctionSettings(after: RoadNode): void {
-  delete after.laneLinks;
-  delete after.control;
-  delete after.uturnOpening;
-  delete after.midCrossing;
-  if (after.segments.length < 3) delete after.pedestrianLevel;
+  return change;
 }
 
 /**

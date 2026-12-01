@@ -48,7 +48,13 @@
 
 在同一个变更集里完成，实现在 `controlLinkage.ts`：
 
-- **节点的臂变了**（接上或删掉路段）：三项路口设定和掉头开口全部清掉，恢复默认（`carryJunctionSettings`、`clearJunctionSettings`）。行人档位保留，节点少于 3 条臂时清掉。
+- **节点的臂变了**（接上或删掉路段，`operations.ts` 的 `planAddRoad`、`planRemoveSegment`）：`carryJunctionSettings(…, keepOnArmChange = true)` 把设定改指新路段并返回臂的变化，`armChange.ts` 的 `completeArmChanges` 再按新路网整理：
+  - 车道连接：筛掉连到被拆的臂、或车道已不存在的连接；新臂的连接用默认；因此没有连接的驶入车道补默认。拆路时提示"路口的车道连接已去掉连向被拆路段的部分"。
+  - 信号配时：相位里去掉被拆的臂的流向，原来有流向现在空了的相位删掉；新臂的流向加一个新相位（提示一行），旧臂驶向新臂的流向放进该进口直行所在的相位（`reconcilePlan`）；整理不出合法方案时恢复自动配时（`controlReset`），右转灯控、待转区、待行区不再满足条件时取消并提示。
+  - 无信号的让行标志：去掉被拆的臂的标志，其余保留。
+  - 掉头开口：节点仍是两条臂且允许掉头的方向还在就保留。路段人行横道：仍是两条臂就保留。
+  - 节点不再是路口时车道连接和控制方式清掉。行人档位保留，节点少于 3 条臂时清掉。
+  - 其余入口（`autoCombine.ts` 续画合并、`rampDraft.ts`、`seamCleanup.ts`）不传 `keepOnArmChange`，臂变了仍全部恢复默认；`approachFixes` 取消进口道展宽时节点的车道连接也恢复默认。
 - **切分路段、接缝合并**：设定里指向原路段的引用改指现在接着这个节点的路段；车道连接在与合成方向相反的一段上翻转车道号（`carryLaneLinks`）。切出来的每段路沿用原路段的交通属性。
 - **车道连接变了**（`planSetLaneLinks`、`planSetTurnBan`、`planResetLaneLinks`）：已存方案按 `reconcileControl` 整理：去掉不再存在的流向、空相位、不再满足条件的待转区和受灯控右转，新出现的受灯控流向放进同一进口道直行所在的相位；不到 2 个相位或仍不合法时去掉 `plan`，恢复自动配时，控制方式仍是信号灯。
 - **改横断面、反转方向**（`changeSection.ts`）：臂不变，设定保留；这条路的车道列表变了的一端清掉车道连接和进口道展宽，配时按 `reconcileControl` 整理（见 [road-planning](road-planning.md)"路链重画和拖节点"）。

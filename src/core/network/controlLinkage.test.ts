@@ -67,26 +67,37 @@ function configuredCross(): { net: RoadNetwork; j: JunctionGeometry; e: SegmentI
   return { net, j, e };
 }
 
-describe('臂变了：清掉路口控制', () => {
-  it('接上新路', () => {
-    const { net, j } = configuredCross();
+describe('臂变了：保留还有效的设定', () => {
+  it('接上新路：原有相位保留，新路的流向加一个新相位并提示', () => {
+    const { net, j, e } = configuredCross();
+    const old = planOf(net, j.nodeId)!;
     const r = planRoad(net, v(0, 0), v(80, -80));
     if (!r.ok) throw new Error(r.errors.join('；'));
-    expect(r.controlReset).toEqual([j.nodeId]);
+    expect(r.controlReset).toEqual([]);
+    expect(r.warnings).toContain('路口接上新路，信号配时里加了一个新路的相位');
     net.applyChangeset(r.changeset, 'forward');
-    expect(net.getNode(j.nodeId)!.control).toBeUndefined();
+    const plan = planOf(net, j.nodeId)!;
+    expect(plan.offset).toBe(old.offset);
+    expect(plan.controlledRight).toEqual([e]);
+    // 原有相位的绿灯时间不变，新相位排在最后
+    expect(plan.phases.slice(0, old.phases.length).map((p) => p.green)).toEqual(old.phases.map((p) => p.green));
+    expect(plan.phases.length).toBe(old.phases.length + 1);
     expectValid(net);
   });
 
-  it('删掉一条臂；撤销后恢复', () => {
+  it('删掉一条臂：相位里去掉这条臂的流向，其余保留；撤销后恢复', () => {
     const { net, j } = configuredCross();
     const before = JSON.stringify(net.contentJSON());
-    const r = planRemoveSegment(net, armAt(j, 90));
+    const gone = armAt(j, 90);
+    const r = planRemoveSegment(net, gone);
     if (!r.ok) throw new Error(r.errors.join('；'));
-    expect(r.controlReset).toEqual([j.nodeId]);
+    expect(r.controlReset).toEqual([]);
     const stack = new UndoStack(net);
     stack.execute('拆路', r.changeset);
-    expect(net.getNode(j.nodeId)!.control).toBeUndefined();
+    const plan = planOf(net, j.nodeId)!;
+    expect(referenced(net.getNode(j.nodeId)!.control)).not.toContain(gone);
+    expect(referenced(net.getNode(j.nodeId)!.control).length).toBeGreaterThan(0);
+    expect(plan.offset).toBeLessThan(plan.phases.length * 200);
     expectValid(net);
     stack.undo();
     expect(JSON.stringify(net.contentJSON())).toBe(before);

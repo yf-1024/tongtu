@@ -35,7 +35,7 @@
 - **id**：节点、路段各一个计数器，单调递增、永不复用；撤销不回退计数器；计数器随存档保存，读档时取存档值与"现有最大 id + 1"中较大的。重做用变更集里的原 id 重建对象。
 - **变更集**：新增、删除（完整快照）、修改（前后快照）。`applyChangeset` 先核对快照与当前状态一致，不一致抛错。切分、合并记录（`splits`、`merges`）说明哪几条新路段接替了被删的路段，模拟靠它搬车；只出现在记录里、从未入网的路段 id 放在 `tempSegments`，也不再分配给别的路段。
 - **可选字段没有值时不写键**（`cloneNode`、`cloneSegment` 保证）。没有值与空数组是两种状态。
-- **删除联动**：删除或改变路口的臂时，指向它的玩家设定（`laneLinks`、`control`、`uturnOpening`）在同一个变更集里恢复默认；切分、接缝合并时改指新路段。规划结果的 `laneLinksReset`、`controlReset` 列出被恢复的节点。实现在 `laneLinks.ts`、`controlLinkage.ts`。
+- **删除联动**：接上或删掉路口的臂时，玩家设定（`laneLinks`、`control`、`uturnOpening`）在同一个变更集里保留还有效的部分、失效的部分恢复默认（见 junction-settings 页）；切分、接缝合并时改指新路段。规划结果的 `laneLinksReset`、`controlReset` 列出被恢复的节点。实现在 `laneLinks.ts`、`controlLinkage.ts`。
 - **横断面**：从左到右的元素列表；`laneIndex` 只数车道元素；总宽度（红线宽度）是 `CELL_SIZE`（8 m）整数倍，单幅快速路和匝道可以是半格（`isValidWidth`）。内置预设见 `crossSections.ts` 的 `BUILTIN_CROSS_SECTIONS`，玩家自定义的经 `registerCrossSection` 注册，只有非内置的进存档。注册不属于变更集，注册后不删除。
 - **有效横断面**：路段的车道、条带、宽度一律用 `segmentProfile`（基本横断面加附加车道），不直接用 `laneInfos(cs)`。附加车道排在基本车道之后，基本车道的编号和 `laneLinks` 不受附加车道增删影响。规则见 `rampRules.ts`。
 - **路口数据**：`laneLinks`、`control` 存在节点上，只对平面路口有效；判断是不是路口用 `isIntersection`（`src/core/geometry/types.ts`）。`control` 没有值时按道路等级自动决定；信号相位的合法性在 `controlRules.ts`、`src/core/geometry/signalPlanCheck.ts`。
