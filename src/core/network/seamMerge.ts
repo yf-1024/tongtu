@@ -11,7 +11,7 @@ import {
 import { type SampledCurve, buildSampledCurve } from '../math/curve';
 import { polylineBlocks, projectOnBlocks, projectOnPolyline } from '../math/polyline';
 import { cross, distance, dot, length, sub } from '../math/vec';
-import { type SegmentSplit, cloneSegment, samePartSpeeds } from '../commands/Changeset';
+import { type SegmentSplit, cloneSegment, sameTrafficFields } from '../commands/Changeset';
 import { oppositeShift } from './combinedSection';
 import { mirroredElements, sameElements } from './crossSections';
 import type { AuxLane, NodeId, RoadSegment, SegmentId } from './types';
@@ -95,13 +95,7 @@ function walkChain(view: NetworkView, seam: NodeId, alsoMerge: ReadonlySet<NodeI
 export function sameTraffic(a: ReadonlyRoadSegment, b: ReadonlyRoadSegment): boolean {
   return (
     a.crossSectionId === b.crossSectionId &&
-    a.profile === b.profile &&
-    a.speedLimitKmh === b.speedLimitKmh &&
-    samePartSpeeds(a.partSpeedsKmh, b.partSpeedsKmh) &&
-    a.approachSolidLength === b.approachSolidLength &&
-    a.noLaneChange === b.noLaneChange &&
-    a.otherSpeedLimitKmh === b.otherSpeedLimitKmh &&
-    a.bannedVehicleTypes === b.bannedVehicleTypes &&
+    sameTrafficFields(a, b) &&
     sameAuxWidths(a.auxLanes, b.auxLanes)
   );
 }
