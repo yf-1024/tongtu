@@ -1,6 +1,6 @@
 import { cloneControl, sameControl } from '../network/signals';
 import type { ApproachWidening, AuxLane, CrosswalkEdit, LaneLink, RoadNode, RoadSegment, SegmentId, UturnOpening } from '../network/types';
-
+import type { ReadonlyRoadSegment } from '../network/view';
 // 变更集：对权威数据的一次修改的完整记录（architecture.md 第 6 节）。
 // 记录完整对象快照，所以撤销 / 重做不需要任何额外信息，也不依赖当时的路网状态。
 
@@ -284,6 +284,7 @@ export function cloneSegment(s: RoadSegment): RoadSegment {
   };
   if (s.profile !== undefined) out.profile = s.profile;
   if (s.speedLimitKmh !== undefined) out.speedLimitKmh = s.speedLimitKmh;
+  if (s.partSpeedsKmh !== undefined) out.partSpeedsKmh = [...s.partSpeedsKmh];
   if (s.approachSolidLength !== undefined) out.approachSolidLength = s.approachSolidLength;
   if (s.noLaneChange !== undefined) out.noLaneChange = s.noLaneChange;
   if (s.otherSpeedLimitKmh !== undefined) out.otherSpeedLimitKmh = s.otherSpeedLimitKmh;
@@ -355,6 +356,19 @@ export function sameLaneLinks(a: readonly LaneLink[] | undefined, b: readonly La
   return true;
 }
 
+/** 路段的交通属性字段（剖面、限速、分幅限速、进口道实线、禁变道、分车型限速、限行）相同。 */
+export function sameTrafficFields(a: RoadSegment | ReadonlyRoadSegment, b: RoadSegment | ReadonlyRoadSegment): boolean {
+  return (
+    a.profile === b.profile &&
+    a.speedLimitKmh === b.speedLimitKmh &&
+    samePartSpeeds(a.partSpeedsKmh, b.partSpeedsKmh) &&
+    a.approachSolidLength === b.approachSolidLength &&
+    a.noLaneChange === b.noLaneChange &&
+    a.otherSpeedLimitKmh === b.otherSpeedLimitKmh &&
+    a.bannedVehicleTypes === b.bannedVehicleTypes
+  );
+}
+
 export function sameSegment(a: RoadSegment, b: RoadSegment): boolean {
   return (
     a.id === b.id &&
@@ -365,18 +379,19 @@ export function sameSegment(a: RoadSegment, b: RoadSegment): boolean {
     a.c2.x === b.c2.x &&
     a.c2.y === b.c2.y &&
     a.crossSectionId === b.crossSectionId &&
-    a.profile === b.profile &&
-    a.speedLimitKmh === b.speedLimitKmh &&
-    a.approachSolidLength === b.approachSolidLength &&
-    a.noLaneChange === b.noLaneChange &&
-    a.otherSpeedLimitKmh === b.otherSpeedLimitKmh &&
-    a.bannedVehicleTypes === b.bannedVehicleTypes &&
+    sameTrafficFields(a, b) &&
     a.startShift === b.startShift &&
     a.endShift === b.endShift &&
     sameAuxLanes(a.auxLanes, b.auxLanes) &&
     sameApproach(a.startApproach, b.startApproach) &&
     sameApproach(a.endApproach, b.endApproach)
   );
+}
+
+/** 分幅限速相同（都没有值或逐幅相等）。 */
+export function samePartSpeeds(a: readonly number[] | undefined, b: readonly number[] | undefined): boolean {
+  if (!a || !b) return a === b;
+  return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
 export function sameApproach(a: ApproachWidening | undefined, b: ApproachWidening | undefined): boolean {

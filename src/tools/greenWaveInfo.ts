@@ -1,6 +1,7 @@
 import { GREEN_WAVE_SPEED_MAX, GREEN_WAVE_SPEED_MIN, greenWaveCorridor, phaseGreenStart } from '../core/network/greenWave';
 import { cycleLength } from '../core/network/signals';
 import type { NodeId, SignalPlan } from '../core/network/types';
+import { speedOf } from '../core/network/segmentSpeed';
 import type { NetworkView } from '../core/network/view';
 
 // 绿波工具（docs/modules/green-wave.md"时距图"）的面板数据：选了哪些路口、时距图。
@@ -69,9 +70,8 @@ export function defaultWaveSpeed(view: NetworkView, nodeIds: readonly NodeId[]):
   const c = nodeIds.length >= 2 ? greenWaveCorridor(view, nodeIds) : null;
   if (!c || typeof c === 'string') return null;
   const seg = view.getSegment(c.stops[1]!.movement.from);
-  const cs = seg && view.getCrossSection(seg.crossSectionId);
-  if (!seg || !cs) return null;
-  return seg.speedLimitKmh ?? cs.speedLimitKmh;
+  if (!seg) return null;
+  return speedOf(view, seg);
 }
 
 /** 面板数据：nodeIds 是已经点选的路口（按点选顺序），speedKmh 是车速。 */

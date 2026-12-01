@@ -23,7 +23,7 @@ export function isSpeedStepNode(network: RoadNetwork | PlanBase, nodeId: NodeId)
   if (!isSeam(base, nodeId)) return false;
   const [a, b] = base.getNode(nodeId)!.segments.map((s) => base.getSegment(s)!);
   if (speedOf(base, a!) === speedOf(base, b!)) return false;
-  return sameTraffic({ ...a!, speedLimitKmh: undefined }, { ...b!, speedLimitKmh: undefined });
+  return sameTraffic({ ...a!, speedLimitKmh: undefined, partSpeedsKmh: undefined }, { ...b!, speedLimitKmh: undefined, partSpeedsKmh: undefined });
 }
 
 export function planMergeSpeedStep(network: RoadNetwork | PlanBase, nodeId: NodeId): MergeSpeedStepResult {
@@ -36,7 +36,12 @@ export function planMergeSpeedStep(network: RoadNetwork | PlanBase, nodeId: Node
     segments: {
       added: [],
       removed: [],
-      modified: segs.map((s) => ({ before: cloneSegment(s), after: { ...cloneSegment(s), speedLimitKmh: speed } })),
+      modified: segs.map((s) => {
+        const after = { ...cloneSegment(s), speedLimitKmh: speed };
+        // 组合路段各幅统一取较低值，不再保留分幅限速
+        delete after.partSpeedsKmh;
+        return { before: cloneSegment(s), after };
+      }),
     },
   };
   const view = new OverlayView(base, unify);

@@ -85,6 +85,7 @@
 - **分幅点**：一条不带偏移的路（双向路或组合路段）分成 2～4 幅（或合回）的节点，节点类型 `dual-split`，不是路口。见 [ramp-geometry](modules/ramp-geometry.md#分合流节点和分幅点)。
 - **合幅点**：一组平行路（主辅路）接组合路段的分幅点。见 [ramp-data](modules/ramp-data.md#合法性规则)。
 - **组合横断面、组合路段**：一组平行路在路口前后合成一条路段时的横断面，相邻两条的人行道加间距合成绿化分隔带，id 以 `combo:` 开头；用这种横断面的路段叫组合路段。见 [ramp-data](modules/ramp-data.md#合法性规则)。
+- **分幅限速、分幅换横断面**：组合路段（主辅路合幅）的各幅可单独设限速（`partSpeedsKmh`）和横断面。见 [road-planning-combine](modules/road-planning-combine.md#分幅编辑)。
 - **自动合幅**：一组平行路与别的路平交时，规划在交点两侧把这组路换成组合路段，交点是普通路口；拆掉相交的路后拆回。见 [road-planning-combine](modules/road-planning-combine.md)。
 - **匝道**：连接快速路主线与其他道路的单向路段，一端接分流或合流节点，端点相对节点有横向偏移（`startShift`、`endShift`）。别名：ramp、出入口连接线。见 [network](modules/network.md)、[sim/engine](modules/sim-engine.md)。
 - **笔、中间点**：修匝道时从分合流点往远端一段一段画，每一段叫一笔（曲线或圆弧，与上一笔末端相切），笔与笔之间的点叫中间点；笔只在规划请求里（`RampRequest.strokes`），修好后每一笔（圆弧的每 45°）是一条匝道路段。见 [ramp-data](modules/ramp-data.md)、[tools](modules/tools.md)。
