@@ -6,7 +6,7 @@ import type { Changeset } from '../commands/Changeset';
 import { terrainSurface } from '../geometry/terrainProfile';
 import { terrainOf } from './terrainSegment';
 import { curvesOffsetAt, hasVerticalCurve, segmentVerticalCurves } from './verticalCurve';
-import type { CrossSection, JunctionControl, LaneLink, MidCrossing, NodeId, RoadNode, RoadSegment, SegmentId, StoredPedestrianLevel, UturnOpening } from './types';
+import type { CrosswalkEdit, CrossSection, JunctionControl, LaneLink, MidCrossing, NodeId, RoadNode, RoadSegment, SegmentId, StoredPedestrianLevel, UturnMode, UturnOpening } from './types';
 
 // 路网的只读视图。几何推导和规划校验都只依赖这个接口，
 // 所以规划时可以把"路网 + 尚未应用的变更集"包装成视图，直接复用几何代码做校验。
@@ -21,6 +21,9 @@ export interface ReadonlyRoadNode {
   readonly uturnOpening?: UturnOpening;
   readonly pedestrianLevel?: StoredPedestrianLevel;
   readonly midCrossing?: MidCrossing;
+  readonly uturnMode?: UturnMode;
+  readonly uturnZoneLength?: number;
+  readonly crosswalkEdits?: readonly CrosswalkEdit[];
 }
 
 export type ReadonlyRoadSegment = Readonly<RoadSegment>;

@@ -1,5 +1,5 @@
 import type { AppApi } from '../app/AppApi';
-import { SIGNAL_GREEN_MAX, SIGNAL_GREEN_MIN } from '../core/network/signals';
+import { SIGNAL_ALL_RED_MAX, SIGNAL_ALL_RED_MIN, SIGNAL_GREEN_MAX, SIGNAL_GREEN_MIN, SIGNAL_YELLOW_MAX, SIGNAL_YELLOW_MIN } from '../core/network/signals';
 import type { SignalEditInfo, SignalPhaseRow, SignalPlanInfo } from '../tools/signalEditTypes';
 import { SignalTimeline } from './SignalTimeline';
 import { GatedButton, SecondsStepper, TURN_GLYPHS, blurAfter } from './signalWidgets';
@@ -64,6 +64,14 @@ export function SignalPlanEditor({ app, signal, plan }: Props) {
             感应控制
           </GatedButton>
         </span>
+        <div className="tongtu-elev-row">
+          <span>黄灯</span>
+          <SecondsStepper value={plan.yellow} step={1} min={SIGNAL_YELLOW_MIN} max={SIGNAL_YELLOW_MAX} label="黄灯" onChange={(d) => edit({ kind: 'yellow', delta: d })} />
+        </div>
+        <div className="tongtu-elev-row">
+          <span>全红</span>
+          <SecondsStepper value={plan.allRed} step={1} min={SIGNAL_ALL_RED_MIN} max={SIGNAL_ALL_RED_MAX} label="全红" onChange={(d) => edit({ kind: 'allRed', delta: d })} />
+        </div>
         <div className="tongtu-elev-row">
           <span>相位差</span>
           <SecondsStepper

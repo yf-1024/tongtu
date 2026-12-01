@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AppApi } from '../app/AppApi';
 import { SignalPanel } from './SignalPanel';
 import { useUiStore } from './store';
-import { LaneLinksPanel, SolidLinePanel, SpeedLimitPanel, MidCrossingPanel, TRAFFIC_GROUPS, type TrafficPage, UturnOpeningPanel, VehicleBanPanel, WideningPanel } from './TrafficEditPanels';
+import { JunctionDetailPanel, LaneLinksPanel, SolidLinePanel, SpeedLimitPanel, MidCrossingPanel, TRAFFIC_GROUPS, type TrafficPage, UturnOpeningPanel, VehicleBanPanel, WideningPanel } from './TrafficEditPanels';
 
 /** 选中"交通"时出现在屏幕右侧：顶部两行是分组和组里的页，下面是当前页的内容。 */
 export function TrafficSubPanel({ app }: { app: AppApi }) {
@@ -77,6 +77,7 @@ export function TrafficSubPanel({ app }: { app: AppApi }) {
         <div className="tongtu-traffic-scroll">
           {edit.mode === 'stats' && <div className="tongtu-traffic-idle">点路口改信号、让行、车道功能，点路段改限速、车型限行等；看全城交通数据用左下角的“信息视图”。</div>}
           {edit.mode === 'links' && <LaneLinksPanel app={app} junction={edit.junction} />}
+          {edit.mode === 'detail' && <JunctionDetailPanel app={app} detail={edit.detail} />}
           {edit.mode === 'solid' && <SolidLinePanel app={app} segment={edit.segment} />}
           {edit.mode === 'speed' && <SpeedLimitPanel app={app} segment={edit.segment} />}
           {edit.mode === 'ban' && <VehicleBanPanel app={app} segment={edit.segment} />}

@@ -1,5 +1,14 @@
 import { armMotorLanes, isIntersectionNode } from './laneLinks';
-import { SIGNAL_GREEN_MAX, SIGNAL_GREEN_MIN, cycleLength, movementKey } from './signals';
+import {
+  SIGNAL_ALL_RED_MAX,
+  SIGNAL_ALL_RED_MIN,
+  SIGNAL_GREEN_MAX,
+  SIGNAL_GREEN_MIN,
+  SIGNAL_YELLOW_MAX,
+  SIGNAL_YELLOW_MIN,
+  cycleLength,
+  movementKey,
+} from './signals';
 import type { JunctionControl, NodeId, SegmentId, SignalPlan } from './types';
 import type { NetworkView } from './view';
 
@@ -79,6 +88,12 @@ function planStructureProblems(
       errors.push(`${at}：${name}的最短绿灯 ${p.minGreen} s 不在 ${SIGNAL_GREEN_MIN} s 到绿灯时长之间`);
     }
   });
+  if (plan.yellow !== undefined && !(plan.yellow >= SIGNAL_YELLOW_MIN && plan.yellow <= SIGNAL_YELLOW_MAX)) {
+    errors.push(`${at}：黄灯 ${plan.yellow} s 不在 ${SIGNAL_YELLOW_MIN}–${SIGNAL_YELLOW_MAX} s 之间`);
+  }
+  if (plan.allRed !== undefined && !(plan.allRed >= SIGNAL_ALL_RED_MIN && plan.allRed <= SIGNAL_ALL_RED_MAX)) {
+    errors.push(`${at}：全红 ${plan.allRed} s 不在 ${SIGNAL_ALL_RED_MIN}–${SIGNAL_ALL_RED_MAX} s 之间`);
+  }
   const cycle = cycleLength(plan);
   if (!(plan.offset >= 0 && plan.offset < cycle)) errors.push(`${at}：相位差 ${plan.offset} s 不在 0 到周期 ${cycle} s 之间`);
   for (const s of plan.controlledRight ?? []) inbound(s, '右转受灯控');

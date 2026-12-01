@@ -42,6 +42,8 @@ function plan(x: unknown, fail: Fail): SignalPlan {
     controlledRight?: number[];
     waitingZones?: number[];
     straightWaitingZones?: number[];
+    yellow?: number;
+    allRed?: number;
   } = {
     phases: arr(x['phases'], 'plan.phases', fail).map((p) => phase(p, fail)),
     offset: num(x['offset'], 'plan.offset', fail),
@@ -50,6 +52,8 @@ function plan(x: unknown, fail: Fail): SignalPlan {
     if (typeof x['actuated'] !== 'boolean') fail('plan.actuated 不是布尔值');
     out.actuated = x['actuated'] as boolean;
   }
+  if (x['yellow'] !== undefined) out.yellow = num(x['yellow'], 'plan.yellow', fail);
+  if (x['allRed'] !== undefined) out.allRed = num(x['allRed'], 'plan.allRed', fail);
   if (x['controlledRight'] !== undefined) {
     out.controlledRight = arr(x['controlledRight'], 'plan.controlledRight', fail).map((v) => num(v, 'plan.controlledRight', fail));
   }

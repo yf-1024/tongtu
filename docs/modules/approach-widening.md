@@ -5,7 +5,7 @@
 ## 数据
 
 - `RoadSegment.startApproach` / `endApproach`（`ApproachWidening`）：这一端驶入路口的方向多一条专用车道。`turn` 是 `'left'` 或 `'right'`；`length` 是展宽段长度（从路口端口往上游、进口道满宽的一段）；`taper` 是渐变段长度（展宽段上游，从路段布置过渡到进口道布置的一段）。
-- 用的做法不存，由横断面推导（`src/core/network/approachLayout.ts` 的 `chooseWidening`）。渐变段长度在设置时按当时限速算好存下，之后改限速不改几何。
+- `method`（可选）：玩家选的做法 `'median'`、`'shift'`、`'narrow'`；没有值时由横断面按下面的顺序推导（`src/core/network/approachLayout.ts` 的 `chooseWidening(elements, newLane, method?)`），默认值不存。`taper` 玩家可调，范围 `taperRange`：下限同 `defaultTaper` 的最小值，上限 `TAPER_MAX` = 80 m，步长 `TAPER_STEP` = 5 m；设置时默认按当时限速算好存下，之后改限速不改几何。
 - 存档：可选键，没有值时不写；`NETWORK_JSON_VERSION` 不变；读档在 `RoadNetwork.ts` 的 `parseApproach` 校验。
 
 ## 做法
@@ -84,7 +84,7 @@
 
 ## 界面
 
-交通面板"路段设置"组的"进口道加车道"页（[traffic-edit](traffic-edit.md#禁止变道限速车型限行进口道加车道页)）：点一段路，两端各一行（只在能设的一端显示），选"无 / 加左转专用车道 / 加右转专用车道"。选中后显示做法、渐变段长度、出口道减少的条数，展宽段按 ± 10 m 调；放不下的选项置灰并写出原因。
+交通面板"路段设置"组的"进口道加车道"页（[traffic-edit](traffic-edit.md#禁止变道限速车型限行进口道加车道页)）：点一段路，两端各一行（只在能设的一端显示），选"无 / 加左转专用车道 / 加右转专用车道"。选中后显示做法按钮（自动 / 压缩中央分隔带 / 中线偏移 / 缩窄进口车道，`approachOptions` 给出每种做法放不放得下和原因，放不下的置灰）、渐变段长度（± 5 m）、出口道减少的条数，展宽段按 ± 10 m 调。换做法使车道位置变化时，这个进口的车道连接恢复默认并提示。
 
 ## 测试入口
 

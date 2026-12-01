@@ -1,6 +1,6 @@
 import { STOP_LINE_SETBACK, pedestrianSetting } from '../core/geometry/constants';
 import { pedestrianTiming, releaseTable, timedCrosswalks } from '../core/geometry/pedestrianSignal';
-import { actuatedMinGreen, cycleLength } from '../core/network/signals';
+import { actuatedMinGreen, cycleLength, planGap } from '../core/network/signals';
 import { junctionCrossings } from '../core/geometry/crossings';
 import { GeometryCache } from '../core/geometry/GeometryCache';
 import { computeJunctionLayout } from '../core/geometry/junctionLayout';
@@ -1394,7 +1394,7 @@ function planRows(scene: string, net: RoadNetwork, cache: GeometryCache, nodes: 
       minCycle,
       arterialGreen: arterialStraight.length > 0 ? round(lit.reduce((t, p) => t + p.green, 0) / cycle) : null,
       longestCrosswalk: crosswalks.length > 0 ? round(Math.max(...crosswalks.map((c) => c.length))) : null,
-      longestPedRed: crosswalks.length > 0 ? Math.max(...table.map((r) => pedestrianTiming(r, greens).longestRed)) : null,
+      longestPedRed: crosswalks.length > 0 ? Math.max(...table.map((r) => pedestrianTiming(r, greens, planGap(plan)).longestRed)) : null,
     });
   }
 }
