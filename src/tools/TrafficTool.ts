@@ -32,6 +32,8 @@ interface ModeEditor {
   hint(): string;
   onPointerMove(e: ToolPointerEvent): void;
   onPointerDown(e: ToolPointerEvent): void;
+  onPointerUp?(): void;
+  onPointerCancel?(): void;
   cancel(): boolean;
   update(): void;
 }
@@ -148,6 +150,14 @@ export class TrafficTool implements Tool {
     const editor = this.current();
     if (editor) editor.onPointerDown(e);
     else this.editor.vehicles.pickAt(e.screenX, e.screenY);
+  }
+
+  onPointerUp(): void {
+    this.current()?.onPointerUp?.();
+  }
+
+  onPointerCancel(): void {
+    this.current()?.onPointerCancel?.();
   }
 
   /** 一级一级退回：选中的车 → 选中的车道 → 选中的路口或路段 → 交通统计页 → 浏览工具。 */

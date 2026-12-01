@@ -1,0 +1,47 @@
+import { type Changeset, cloneSegment, combineChangesets, emptyChangeset } from '../commands/Changeset';
+import { type PlanBase, extendBase, toPlanBase } from './planBase';
+import type { RoadNetwork } from './RoadNetwork';
+import { isSeam } from './seamMerge';
+import { mergeSeamsDetailed } from './seamCleanup';
+import { speedOf } from './segmentSpeed';
+import { speedStepWarnings } from './rampChecks';
+import type { NodeId, RoadSegment, SegmentId } from './types';
+import { OverlayView } from './view';
+
+// 删掉逐级限速切出的节点（两段限速不同的延续节点）：两段合回一段，限速取较低的一个。
+
+export type MergeSpeedStepResult =
+  | { readonly ok: true; readonly changeset: Changeset; readonly warnings: string[]; readonly segmentId: SegmentId }
+  | { readonly ok: false; readonly errors: string[] };
+
+/** 节点是限速不同的两段之间的延续节点（玩家看得见的分段点）。 */
+export function isSpeedStepNode(network: RoadNetwork | PlanBase, nodeId: NodeId): boolean {
+  const base = toPlanBase(network);
+  if (!isSeam(base, nodeId)) return false;
+  const [a, b] = base.getNode(nodeId)!.segments.map((s) => base.getSegment(s)!);
+  return speedOf(base, a!) !== speedOf(base, b!);
+}
+
+export function planMergeSpeedStep(network: RoadNetwork | PlanBase, nodeId: NodeId): MergeSpeedStepResult {
+  const base = toPlanBase(network);
+  if (!isSpeedStepNode(base, nodeId)) return { ok: false, errors: ['这个点两侧限速相同，不是限速分段点'] };
+  const segs = base.getNode(nodeId)!.segments.map((s) => base.getSegment(s)! as RoadSegment);
+  const speed = Math.min(...segs.map((s) => speedOf(base, s)));
+  const unify: Changeset = {
+    ...emptyChangeset(),
+    segments: {
+      added: [],
+      removed: [],
+      modified: segs.map((s) => ({ before: cloneSegment(s), after: { ...cloneSegment(s), speedLimitKmh: speed } })),
+    },
+  };
+  const view = new OverlayView(base, unify);
+  const merged = mergeSeamsDetailed(view, [nodeId], extendBase(base, unify).peekNextSegmentId());
+  const added = merged.changeset.segments.added[0];
+  if (!added) return { ok: false, errors: ['这两段合不成一段（带匝道偏移的中间段、渐变段在接缝处或曲线对不上）'] };
+  const changeset = combineChangesets(unify, merged.changeset);
+  const warnings: string[] = [];
+  const after = new OverlayView(base, changeset);
+  for (const nid of [added.start, added.end]) warnings.push(...speedStepWarnings(after, nid));
+  return { ok: true, changeset, warnings: [...new Set(warnings)], segmentId: added.id };
+}

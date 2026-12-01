@@ -15,6 +15,7 @@ export class UturnOpeningEditor extends SegmentNodeEditor {
     notInJunction: '路口里不能放掉头开口，请点击路段',
     addAction: '放掉头开口',
     removeAction: '删除掉头开口',
+    moveAction: '移动掉头开口',
     hoverOk: '点击放掉头开口',
   };
 
