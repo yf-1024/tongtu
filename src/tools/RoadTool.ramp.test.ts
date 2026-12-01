@@ -21,7 +21,8 @@ function mainNet(): RoadNetwork {
   return buildNet({ 1: v(0, 0), 2: v(1200, 0) }, [{ id: 1, from: 1, to: 2 }]);
 }
 
-function setup(net = mainNet()) {
+/** pickRoad 返回的路段 id：模拟光标直接落在那条路的路面上；null 是没落在路上。 */
+function setup(net = mainNet(), picked: { id: number | null } = { id: null }) {
   let revision = 0;
   let label: readonly LabelLine[] = [];
   let hint: HintText = '';
@@ -49,7 +50,7 @@ function setup(net = mainNet()) {
     notify(text: string) {
       notices.push(text);
     },
-    pickRoad: () => null,
+    pickRoad: () => (picked.id === null ? null : { kind: 'segment', id: picked.id }),
     showLabel(_x: number, _y: number, lines: readonly LabelLine[]) {
       label = lines;
     },
@@ -834,6 +835,48 @@ describe('修路笔选匝道：主线上方或下方的点按高差判断（M5-P
     expect(pen(t).lastPlan?.ok, t.label().join('\n')).toBe(true);
     t.click(900, -5);
     expect(t.executed.map((e) => e.label)).toEqual(['修入口']);
+  });
+
+  it('光标直接落在主线上：不论绘制高度，都接这条主线（#140）', () => {
+    const picked = { id: null as number | null };
+    const t = setup(undefined, picked);
+    t.click(300, -200);
+    height(t, true, true);
+    height(t, true, false);
+    picked.id = 1;
+    t.move(900, -5);
+    expect(pen(t).mode).toBe('entry');
+    expect(t.label().some((l) => l.startsWith('中间点：'))).toBe(false);
+    expect(pen(t).lastPlan?.ok, t.label().join('\n')).toBe(true);
+    t.click(900, -5);
+    expect(t.executed.map((e) => e.label)).toEqual(['修入口']);
+  });
+
+  it('主线离地 8 m、从地面起笔：直接点主线修入口，合流点用主线高程（#140）', () => {
+    const picked = { id: 1 as number | null };
+    const net = buildNet({ 1: v(0, 0), 2: v(1200, 0) }, [{ id: 1, from: 1, to: 2 }], { 1: { elevation: 8 }, 2: { elevation: 8 } });
+    const t = setup(net, picked);
+    picked.id = null;
+    t.click(300, -200);
+    picked.id = 1;
+    t.move(900, -5);
+    expect(pen(t).mode).toBe('entry');
+    t.click(900, -5);
+    expect(t.executed.map((e) => e.label)).toEqual(['修入口']);
+  });
+
+  it('连接匝道：两端都直接点在主线上，绘制高度抬高也接主线（#140）', () => {
+    const picked = { id: null as number | null };
+    const t = setup(buildNet({ 1: v(0, 0), 2: v(1200, 0), 3: v(1200, -500), 4: v(0, -500) }, [
+      { id: 1, from: 1, to: 2 },
+      { id: 2, from: 3, to: 4 },
+    ]), picked);
+    picked.id = 1;
+    t.click(300, -5);
+    height(t, true, true);
+    picked.id = 2;
+    t.move(300, -495);
+    expect(pen(t).mode).toBe('connect');
   });
 
   it('高差不到净空（4 m）：仍是合流点', () => {
