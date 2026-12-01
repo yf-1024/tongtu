@@ -1,5 +1,4 @@
 import { type Changeset, cloneSegment } from '../commands/Changeset';
-import type { Vec2 } from '../math/types';
 import { normalize, rightNormal, sub } from '../math/vec';
 import { partEnds } from './autoCombine';
 import { type SectionEditResult, finishSectionEdit, isOneWay, sameLanes, sectionGroup, setSection } from './changeSection';
@@ -124,7 +123,17 @@ export function planChangePartSection(
     const lookup = (id: string) => base.getCrossSection(id);
     const oldOffsets = partOffsets(lookup, parsed.parts, parsed.gaps);
     const newOffsets = partOffsets(lookup, newParts, parsed.gaps);
-    for (const sid of chain.segments) edit(sid).crossSectionId = newId;
+    const newPresets = newParts.map((p) => lookup(p.crossSectionId)!.speedLimitKmh);
+    for (const sid of chain.segments) {
+      // 换了断面的这一幅用新断面的预设限速，其余幅的限速不变；各幅都等于预设时不存
+      const speeds = partSpeedsOf(base, base.getSegment(sid)!)!;
+      speeds[part] = newPresets[part]!;
+      const s = edit(sid);
+      s.crossSectionId = newId;
+      delete s.speedLimitKmh;
+      if (speeds.every((v, i) => v === newPresets[i])) delete s.partSpeedsKmh;
+      else s.partSpeedsKmh = speeds;
+    }
     for (const nid of chain.nodes) nodes.add(nid);
     const ends = [
       { node: chain.nodes[0]!, seg: chain.segments[0]! },
@@ -172,4 +181,3 @@ function failEdit(...errors: string[]): SectionEditResult {
   return { ok: false, errors, warnings: [] };
 }
 
-export type { Vec2 };

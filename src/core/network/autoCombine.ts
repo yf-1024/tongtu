@@ -1,4 +1,5 @@
 import { type Changeset, type SegmentSplit, cloneNode, cloneSegment, combineChangesets } from '../commands/Changeset';
+import { partSpeedsOf } from './segmentSpeed';
 import { SOLID_APPROACH_LENGTH } from '../geometry/constants';
 import { type CubicBezier, bezierPoint, bezierTangent, splitBezierMulti, subBezier, tAtLength } from '../math/bezier';
 import type { SampledCurve } from '../math/curve';
@@ -804,7 +805,7 @@ export function uncombineRange(base: PlanBase, trunk: SegmentId, s0: number, s1:
     const seg: RoadSegment = pe ? { ...cloneSegment(pe.seg), id } : { id, start: 0, end: 0, c1: { x: 0, y: 0 }, c2: { x: 0, y: 0 }, crossSectionId: parsed.parts[i]!.crossSectionId };
     for (const key of ['startShift', 'endShift', 'startApproach', 'endApproach', 'auxLanes'] as const) delete seg[key];
     // 组合路段上这一幅设过限速：中间这一截沿用它（等于预设的不存）
-    const set = k.partSpeedsKmh?.[i];
+    const set = k.partSpeedsKmh || k.speedLimitKmh !== undefined ? partSpeedsOf(base, k)![i] : undefined;
     if (set !== undefined) {
       if (set === base.getCrossSection(parsed.parts[i]!.crossSectionId)!.speedLimitKmh) delete seg.speedLimitKmh;
       else seg.speedLimitKmh = set;

@@ -6,6 +6,7 @@ import { nodeType } from '../geometry/nodeType';
 import { straightBezier } from '../math/bezier';
 import type { Vec2 } from '../math/types';
 import { isCombinedSectionId, parseCombinedSectionId } from './combinedSection';
+import { planSetSegmentTraffic } from './laneOperations';
 import { planAddRoad, planRemoveSegment } from './operations';
 import { layoutParallel, planParallelRoads } from './parallelRoad';
 import { planChangePartSection, planSetPartSpeed } from './partEdit';
@@ -74,6 +75,52 @@ describe('分幅限速', () => {
     net.applyChangeset(r.changeset, 'forward');
     const loaded = RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON())));
     expect(loaded.getSegment(t.id)!.partSpeedsKmh).toEqual(net.getSegment(t.id)!.partSpeedsKmh);
+  });
+
+  it('存档里的分幅限速：超范围、长度与幅数不符、非组合路段都拒绝', () => {
+    const net = setup();
+    const t = trunks(net)[0]!;
+    const load = (id: number, v: unknown) => {
+      const json = JSON.parse(JSON.stringify(net.toJSON()));
+      json.segments.find((x: { id: number }) => x.id === id).partSpeedsKmh = v;
+      return () => RoadNetwork.fromJSON(json);
+    };
+    expect(load(t.id, [0, 30, 30])).toThrow();
+    expect(load(t.id, [30, 30])).toThrow();
+    const plain = net.segmentIds().find((id) => !isCombinedSectionId(net.getSegment(id)!.crossSectionId))!;
+    expect(load(plain, [30])).toThrow();
+    expect(load(t.id, [30, 30, 30])).not.toThrow();
+  });
+
+  it('改整段限速清掉分幅限速', () => {
+    const net = setup();
+    const t = trunks(net)[0]!;
+    const r = planSetPartSpeed(net, { segmentId: t.id, part: 1, kmh: 30 });
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    const w = planSetSegmentTraffic(net, t.id, { speedLimitKmh: 25 });
+    if (!w.ok) throw new Error(w.errors.join('；'));
+    net.applyChangeset(w.changeset, 'forward');
+    expect(net.getSegment(t.id)!.partSpeedsKmh).toBeUndefined();
+    expect(partSpeedsOf(net, net.getSegment(t.id)!)).toEqual([25, 25, 25]);
+  });
+
+  it('换一幅的横断面：这一幅回到新断面的预设限速，别的幅保留', () => {
+    const net = setup();
+    const t = trunks(net)[0]!;
+    const idx = parseCombinedSectionId(t.crossSectionId)!.parts.findIndex((p) => p.crossSectionId === 'collector-4');
+    const other = idx === 0 ? 1 : 0;
+    for (const part of [idx, other]) {
+      const r = planSetPartSpeed(net, { segmentId: t.id, part, kmh: 25 });
+      if (!r.ok) throw new Error(r.errors.join('；'));
+      net.applyChangeset(r.changeset, 'forward');
+    }
+    const c = planChangePartSection(net, { segmentId: t.id, part: idx, crossSectionId: 'local-2' });
+    if (!c.ok) throw new Error(c.errors.join('；'));
+    net.applyChangeset(c.changeset, 'forward');
+    const speeds = partSpeedsOf(net, net.getSegment(t.id)!)!;
+    expect(speeds[idx]).toBe(net.getCrossSection('local-2')!.speedLimitKmh);
+    expect(speeds[other]).toBe(25);
   });
 
   it('拆掉横穿的路拆回各条平行路：每一幅沿用组合路段上设的限速', () => {

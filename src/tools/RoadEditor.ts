@@ -204,7 +204,7 @@ export class RoadEditor implements XrayDemandSource {
       const anchor = this.sel.seeds.length === 1 && this.clickAt ? { x: this.clickAt.x, y: this.clickAt.y } : null;
       const combo = this.comboParts();
       if (combo) {
-        const cur = combo.parts[Math.min(this.part, combo.parts.length - 1)]!;
+        const cur = combo.parts[this.part]!;
         info = {
           level: this.sel.level,
           itemCount: 1,
@@ -215,7 +215,7 @@ export class RoadEditor implements XrayDemandSource {
           oneWay: false,
           anchor,
           parts: combo.parts,
-          part: Math.min(this.part, combo.parts.length - 1),
+          part: this.part,
         };
       }
       else info = {
@@ -303,10 +303,6 @@ export class RoadEditor implements XrayDemandSource {
         this.editor.notify(r.errors.join("；"), "error");
         return;
       }
-      if (r.changeset.segments.modified.length === 0) {
-        this.editor.notify("已经是这个限速", "info");
-        return;
-      }
       this.editor.execute("改这一幅的限速", r.changeset);
       this.ownRevision = this.editor.revision;
       this.dirty = true;
@@ -386,6 +382,7 @@ export class RoadEditor implements XrayDemandSource {
 
   /** 选中的路变了：弯点、半径、拖动、预览都作废。 */
   private resetEditState(): void {
+    this.part = 0;
     this.revealedSeed = null;
     this.profilePreview = null;
     this.vias = [];
