@@ -27,11 +27,10 @@ const SPEED_MAX = 5.5;
 const BIKE_HEADWAY = 1.0;
 /**
  * 路网里自行车总数的上限 = 非机动车道各列总长 ÷ BIKE_SPACING（米/辆）：达到时新出行在出发点等。
- * 示例城市（倍数 4）实测：在途数超过约 5500 后每秒通过路口的次数和完成数反而下降（排满的队沿车道往回蔓延，出口被占满），
- * 每辆 40 m（示例城市约 4000 辆）时完成数最高，见 docs/modules/bikes.md"自行车出行"。
+ * 取值依据见 docs/modules/bikes-demand.md。
  */
 const BIKE_SPACING = 40;
-/** 等出发超过这个时长（秒）的出行放弃：骑行的人不会无限等下去，等待队列也不会无限增长。 */
+/** 因路网里自行车数到达上限而连续等出发超过这个时长（秒）的出行放弃。 */
 const DEPART_WAIT_MAX = 60;
 
 /** 等着出发的自行车出行：起点、终点、路线和个体参数。 */
@@ -46,8 +45,8 @@ interface Departure {
   /** 起点车道的列数（0 = 还没数过），和各列上次查到的"弧长在放车点之后的第一辆车"（hasRoom 的起点）；换图后清零。 */
   cols: number;
   hints: Int32Array | null;
-  /** 进入等待队列的模拟时刻。 */
-  readonly since: number;
+  /** 开始因总量上限等待的模拟时刻；因起点车道放不下而等待时每步重置。 */
+  since: number;
 }
 
 /** 自行车出行的累计统计（Simulation.bikeStats）。 */
@@ -111,7 +110,7 @@ export class Biking {
     const { g } = st;
     let columnLength = 0;
     for (let e = g.bikeEdgeStart; e < g.edgeCount; e++) if (g.edgeKind[e] === EDGE_LANE) columnLength += g.edgeLength[e]!;
-    this.capacity = columnLength / (BIKE_SPACING);
+    this.capacity = columnLength / BIKE_SPACING;
   }
 
   /**
@@ -137,19 +136,29 @@ export class Biking {
       this.nextTrip += this.rng.exponential(60 / this.ratePerMinute);
     }
     if (this.waiting.length === 0) return;
-    this.room = this.capacity - this.countRiders();
-    const giveUpAt = t - (DEPART_WAIT_MAX);
+    // 在途数每秒重数一次，两次之间按本步放出的车数递减
+    if (t - this.countedAt >= 1) {
+      this.countedAt = t;
+      this.room = this.capacity - this.countRiders();
+    }
+    const giveUpAt = t - DEPART_WAIT_MAX;
     let k = 0;
     for (const d of this.waiting) {
+      const full = this.room <= 0;
       if (this.tryDepart(d)) continue;
-      if (d.since < giveUpAt) this.gaveUp++;
-      else this.waiting[k++] = d;
+      if (!full) d.since = t;
+      else if (d.since < giveUpAt) {
+        this.gaveUp++;
+        continue;
+      }
+      this.waiting[k++] = d;
     }
     this.waiting.length = k;
   }
 
-  /** 本步还能放进路网的自行车数（update 开头算好，放一辆减一）。 */
+  /** 还能放进路网的自行车数：每秒重数一次（countedAt 是上次数的时刻），之间放一辆减一。 */
   private room = 0;
+  private countedAt = -Infinity;
 
   private countRiders(): number {
     const { store } = this.st;
@@ -160,9 +169,7 @@ export class Biking {
 
   stats(): BikeTripStats {
     const n = this.completed;
-    const store = this.st.store;
-    let riders = 0;
-    for (let v = 0; v < store.highWater; v++) if (store.alive[v] === 1 && store.type[v] === VEHICLE_BIKE) riders++;
+    const riders = this.countRiders();
     return {
       multiplier: this.multiplier,
       riders,
@@ -432,6 +439,7 @@ export class Biking {
     this.editRemoved = old.editRemoved;
     this.lost = old.lost;
     this.gridlockRemoved = old.gridlockRemoved;
+    this.gaveUp = old.gaveUp;
     this.rides = old.rides;
     this.tripTimeSum = old.tripTimeSum;
     this.ridden = old.ridden;

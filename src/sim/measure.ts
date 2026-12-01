@@ -498,7 +498,6 @@ function walkRow(sim: Simulation): Row {
   };
 }
 
-/** 自行车出行的统计（docs/modules/bikes.md"自行车出行"）；自行车倍数为 0 时为空。 */
 /**
  * 自行车驶入路口的次数（--fields bikeFlow，累计）：自行车从车道边驶上连接边的次数，按信号 / 无信号和转向分类，
  * 合计和每秒平均次数。看自行车通过路口的能力用。
@@ -556,7 +555,7 @@ function bikeJam(sim: Simulation): Row {
     const pe = perEdge.get(e) ?? { n: 0, still: 0 };
     pe.n++;
     pe.still += still;
-    perEdge.set(e, pe);
+    if (!inside) perEdge.set(e, pe);
   }
   let columnLength = 0;
   for (let e = g.bikeEdgeStart; e < g.edgeCount; e++) if (g.edgeKind[e] === EDGE_LANE) columnLength += g.edgeLength[e]!;
@@ -566,6 +565,7 @@ function bikeJam(sim: Simulation): Row {
   return { bikeJam: { 非机动车道各列总长: Math.round(columnLength), 排满的车道边数: queued, 位置: Object.fromEntries([...kinds].sort((a, b) => b[1].n - a[1].n).map(([k, x]) => [k, `${x.still}/${x.n}`])), topEdges: top } };
 }
 
+/** 自行车出行的统计（docs/modules/bikes.md"自行车出行"）；自行车倍数为 0 时为空。 */
 function bikeRow(sim: Simulation): Row {
   const b = sim.bikeStats();
   if (b.multiplier <= 0) return {};
