@@ -1460,7 +1460,8 @@ kbd {
   }
   .tongtu-traffic.tongtu-infoview {
     width: calc(100% - 32px);
-    max-height: 34vh;
+    /* 不盖住左上角的指北针和地下按钮（12 + 64 + 8 px） */
+    max-height: min(34vh, calc(100% - 84px));
   }
   .tongtu-bar-button {
     min-width: 0;
