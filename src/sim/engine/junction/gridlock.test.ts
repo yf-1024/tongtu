@@ -61,7 +61,7 @@ function bikeSide(sim: Simulation, from: number, to: number): number {
 /** 自行车版的方环：四条边顺时针的非机动车道排满要再沿环骑一条边的自行车。返回排进出发队列的辆数。 */
 function bikeRun(gridlockWait: number) {
   const { c, cornerNode } = ring();
-  const sim = new Simulation(c.g, { autoSignals: false, demandPerMinute: 0, gridlockWait }, 1);
+  const sim = new Simulation(c.g, { autoSignals: false, demandPerMinute: 0, gridlockWait, bikeSpacing: 0.1 }, 1);
   const sides = [0, 1, 2, 3].map((i) => bikeSide(sim, cornerNode[i]!, cornerNode[(i + 1) % 4]!));
   let total = 0;
   for (let i = 0; i < 4; i++) {

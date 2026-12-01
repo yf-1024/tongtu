@@ -25,11 +25,6 @@ const SPEED_MIN = 3.5;
 const SPEED_MAX = 5.5;
 /** 自行车的车头时距基准值（秒）：单列跟驰，饱和流量约 2000 辆/h（CJJ 37 第 4.4.1 条一条自行车道 1400～1800 辆/h 同量级）。 */
 const BIKE_HEADWAY = 1.0;
-/**
- * 路网里自行车总数的上限 = 非机动车道各列总长 ÷ BIKE_SPACING（米/辆）：达到时新出行在出发点等。
- * 取值依据见 docs/modules/bikes-demand.md。
- */
-const BIKE_SPACING = 40;
 /** 因路网里自行车数到达上限而连续等出发超过这个时长（秒）的出行放弃。 */
 const DEPART_WAIT_MAX = 60;
 
@@ -95,7 +90,7 @@ export class Biking {
   private lost = 0;
   private gridlockRemoved = 0;
   private gaveUp = 0;
-  /** 路网里最多容纳的自行车数（BIKE_SPACING）；达到时新出行在出发点等。 */
+  /** 路网里最多容纳的自行车数（自行车能走的车道边（非机动车道、混行车道）总长 ÷ config.bikeSpacing，取值依据见 docs/modules/bikes-demand.md）；达到时新出行在出发点等。 */
   private readonly capacity: number;
   private rides = 0;
   private tripTimeSum = 0;
@@ -109,8 +104,9 @@ export class Biking {
   ) {
     const { g } = st;
     let columnLength = 0;
-    for (let e = g.bikeEdgeStart; e < g.edgeCount; e++) if (g.edgeKind[e] === EDGE_LANE) columnLength += g.edgeLength[e]!;
-    this.capacity = columnLength / BIKE_SPACING;
+    const bikeBit = 1 << VEHICLE_BIKE;
+    for (let e = 0; e < g.edgeCount; e++) if (g.edgeKind[e] === EDGE_LANE && (g.edgeVehicleTypes[e]! & bikeBit) !== 0) columnLength += g.edgeLength[e]!;
+    this.capacity = columnLength / st.config.bikeSpacing;
   }
 
   /**

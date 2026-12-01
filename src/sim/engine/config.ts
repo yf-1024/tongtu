@@ -129,6 +129,8 @@ export interface SimConfig {
   readonly deadlockWait: number;
   /** 等出口太久的车离开（gridlock.ts）：停在停止线前等出口、junctionWait（不含等灯、等行人）超过此时间（秒）的车移除。 */
   readonly gridlockWait: number;
+  /** 路网里自行车总数上限的车道长度（米/辆）：上限 = 非机动车道各列总长 ÷ 此值（biking.ts）。 */
+  readonly bikeSpacing: number;
   /** 掉头开口处的掉头车在开口前等待超过此时间（秒）后强行插入：上游的直行车不再驶入开口，让掉头车过去（M5.7-P19a）。 */
   readonly uturnForceWait: number;
   /** 等出口太久的车离开：每隔多少秒检查一次（模拟秒）。 */
@@ -326,6 +328,7 @@ export const DEFAULT_CONFIG: SimConfig = {
   permissiveHoldMargin: 1,
   deadlockWait: 20,
   gridlockWait: 120,
+  bikeSpacing: 40,
   uturnForceWait: 15,
   gridlockCheckInterval: 5,
   junctionSlowSpeed: 15 / 3.6,
