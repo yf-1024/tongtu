@@ -117,14 +117,14 @@ export function editPlan(j: PlanJunction, current: SignalPlan, action: SignalPla
     case 'template': {
       const problem = templateProblem(action.template, j, current);
       if (problem) return problem;
-      const t = copy(signalTemplate(action.template, j, { controlledRight: current.controlledRight, crosswalks: j.crosswalks })!);
+      const t = copy(signalTemplate(action.template, j, { controlledRight: current.controlledRight, crosswalks: j.crosswalks, gap: planGap(current) })!);
       t.offset = current.offset;
       if (current.yellow !== undefined) t.yellow = current.yellow;
       if (current.allRed !== undefined) t.allRed = current.allRed;
       if (current.actuated) {
         t.actuated = true;
         for (const p of t.phases) p.minGreen = Math.min(DEFAULT_MIN_GREEN, p.green);
-        t.phases = pedestrianMinGreens(t.phases, j.movements, j.crosswalks ?? []).map((p) => ({ ...p, movements: [...p.movements] }));
+        t.phases = pedestrianMinGreens(t.phases, j.movements, j.crosswalks ?? [], planGap(current)).map((p) => ({ ...p, movements: [...p.movements] }));
       }
       // 换了模板以后相位顺序变了，还满足条件的待转区、直行待行区才保留
       const zones = (current.waitingZones ?? []).filter((s) => waitingZoneProblem(j, t, s) === null);

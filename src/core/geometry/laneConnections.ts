@@ -481,7 +481,8 @@ export function buildLaneConnections(input: LaneConnectionInput): LaneConnection
   }
 
   const isIntersection = kind === 'junction' && arms.length >= 3;
-  const links = isIntersection ? input.laneLinks : undefined;
+  // 禁止掉头时玩家连接里的掉头不生效（仍存着，改回别的掉头方式后恢复）
+  const links = isIntersection ? (input.uturnMode === 'none' ? input.laneLinks?.filter((l) => l.from.segment !== l.to.segment) : input.laneLinks) : undefined;
   const approachBans: ApproachBan[] = [];
   const defaults = data.map((src) => defaultPairs(data, src, 'motor'));
   // 两条臂的折角节点没有车道可选，不加额外落点

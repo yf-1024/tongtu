@@ -6,15 +6,15 @@
 
 | 数据 | 含义 | 没有值时 |
 |---|---|---|
-| `RoadNode.uturnMode` | 路口掉头方式：`'inside'`（路口内掉头，不用掉头段）、`'none'`（禁止掉头，删掉所有掉头连接）；读档只接受这两个值，≥ 3 条臂的节点才有 | 路段掉头段（有放得下的臂时），放不下的臂路口内掉头 |
+| `RoadNode.uturnMode` | 路口掉头方式：`'inside'`（路口内掉头，不用掉头段）、`'none'`（禁止掉头：不生成默认掉头，`laneLinks` 里的掉头连接不生效但保留）；读档只接受这两个值，≥ 3 条臂的节点才有 | 路段掉头段（有放得下的臂时），放不下的臂路口内掉头 |
 | `RoadNode.uturnZoneLength` | 掉头段长度（米，整数，`UTURN_ZONE_LENGTH_MIN`～`UTURN_ZONE_LENGTH_MAX` = 10～40）；只对路段掉头段有意义 | `UTURN_ZONE_LENGTH`（20 m） |
 | `RoadNode.crosswalkEdits` | 路口人行横道的修改，每条 `{segment, removed?, shift?}`：`removed` 删掉这条臂的横道（行人绕行），`shift`（1～`CROSSWALK_SHIFT_MAX` = 6 m，整数）把横道沿这条臂往路段内挪；按路段 id 升序，没有修改的臂不写 | 每条臂都画横道，位置按 `CROSSWALK_OFFSET` |
 
 `src/core/network/junctionDetail.ts`：
 
-- `planSetUturn(net, nodeId, choice, length?)`：`choice` 为 `'zone'`（默认）、`'inside'`、`'none'`，默认值不存。选 `'none'` 时去掉节点 `laneLinks` 里所有掉头连接；有臂放不下掉头段时给提示。`uturnChoiceOf`、`uturnLengthOf` 读当前值。
+- `planSetUturn(net, nodeId, choice, length?)`：`choice` 为 `'zone'`（默认）、`'inside'`、`'none'`，默认值不存。选 `'none'` 时 `laneLinks` 里的掉头连接保留、生成连接时跳过，改回别的方式后恢复；有臂放不下掉头段时给提示。`uturnChoiceOf`、`uturnLengthOf` 读当前值。
 - `planSetCrosswalk(net, nodeId, segment, change)`：删除或挪动一条臂的横道；挪动后横道带不复存在时拒绝。`crosswalkEditOf` 读当前值。
-- 校验（`junctionDetailProblems`，`validate.ts` 第 10 步调用）：字段只出现在 ≥ 3 条臂的节点、`crosswalkEdits` 里的路段是这个节点的臂、`shift` 在范围内。读档入口（`RoadNetwork.ts`）校验字段形状。
+- 校验（`junctionDetailProblems`，`validate.ts` 第 10 步调用）：`crosswalkEdits` 里的路段是这个节点的臂、`shift` 在范围内。读档入口（`RoadNetwork.ts`）校验字段形状。
 - 联动（`controlLinkage.ts`）：臂数变到 < 3 时三项设定都去掉；加减臂时 `uturnMode`、`uturnZoneLength` 保留，`crosswalkEdits` 只保留还在的臂并跟着路段改名。
 - 几何：`junctionLayout.ts` 的 `withZones` 取 `uturnZoneLength`；`uturnMode` 有值时不用掉头段；`armAllowsUturn`、`laneConnections` 在 `'none'` 时不生成默认掉头；`crossings.ts` 读 `crosswalkEdits`（删除的臂横道宽度 0，挪动的臂横道带内移）。玩家写的 `laneLinks` 优先于默认掉头。
 

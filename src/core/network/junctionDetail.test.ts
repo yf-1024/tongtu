@@ -50,15 +50,17 @@ describe('掉头方式', () => {
     expect(JSON.stringify(net.contentJSON())).toBe(before);
   });
 
-  it('禁止掉头：没有掉头连接；车道连接里已有的掉头被去掉', () => {
+  it('禁止掉头：没有掉头连接；车道连接里已有的掉头仍存着，改回默认后恢复', () => {
     const { net, j } = junctionOf('cross');
     // 先把一个进口道的左转禁掉，让节点有 laneLinks 覆盖值
     apply(net, planSetTurnBan(net, j.nodeId, armAt(j, 0), 'left', true));
     expect(net.getNode(j.nodeId)!.laneLinks).toBeDefined();
     apply(net, planSetUturn(net, j.nodeId, 'none'));
     expect(uturns(net, j.nodeId)).toEqual([]);
-    expect(net.getNode(j.nodeId)!.laneLinks!.some((l) => l.from.segment === l.to.segment)).toBe(false);
+    expect(net.getNode(j.nodeId)!.laneLinks!.some((l) => l.from.segment === l.to.segment)).toBe(true);
     expectValid(net);
+    apply(net, planSetUturn(net, j.nodeId, 'zone'));
+    expect(uturns(net, j.nodeId).length).toBeGreaterThan(0);
   });
 
   it('掉头段长度：改后几何跟着变，默认值不存', () => {

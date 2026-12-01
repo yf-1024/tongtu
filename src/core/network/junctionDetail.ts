@@ -4,7 +4,7 @@ import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { type ControlEditResult, nodeEdit } from './controlOperations';
 import { isIntersectionNode } from './laneLinks';
 import type { RoadNetwork } from './RoadNetwork';
-import type { CrosswalkEdit, LaneLink, NodeId, SegmentId } from './types';
+import type { CrosswalkEdit, NodeId, SegmentId } from './types';
 import { type NetworkView, OverlayView } from './view';
 
 // 路口细项（docs/modules/junction-settings.md"路口细项"）：掉头方式、掉头段长度、路口人行横道的删除和挪动。
@@ -15,20 +15,18 @@ const fail = (...errors: string[]): ControlEditResult => ({ ok: false, errors, w
 /** 掉头方式：zone 是路段上的掉头段（默认），inside 是路口里掉头，none 是禁止掉头。 */
 export type UturnChoice = 'zone' | 'inside' | 'none';
 
-const isUturnLink = (l: LaneLink) => l.from.segment === l.to.segment;
 
-/** 路口细项字段的结构问题（validateNetwork 用）：只能设在路口上，范围、重复、臂的引用、禁止掉头与掉头连接矛盾。 */
+/** 路口细项字段的结构问题（validateNetwork 用）：范围、重复、臂的引用。 */
 export function junctionDetailProblems(view: NetworkView, nodeId: NodeId): string[] {
   const node = view.getNode(nodeId);
   if (!node) return [];
   if (node.uturnMode === undefined && node.uturnZoneLength === undefined && node.crosswalkEdits === undefined) return [];
   const out: string[] = [];
-  if (!isIntersectionNode(view, nodeId)) return [`节点 ${nodeId} 不是路口，不能设掉头方式、掉头段长度或人行横道`];
+  // 臂数 ≥ 3 但已不是普通路口（改成分合流、变宽点）的节点，设定留着不生效，和 pedestrianLevel 一样不报错
   const length = node.uturnZoneLength;
   if (length !== undefined && !(length >= UTURN_ZONE_LENGTH_MIN && length <= UTURN_ZONE_LENGTH_MAX)) {
     out.push(`节点 ${nodeId} 的掉头段长度要在 ${UTURN_ZONE_LENGTH_MIN}–${UTURN_ZONE_LENGTH_MAX} m 之间`);
   }
-  if (node.uturnMode === 'none' && node.laneLinks?.some(isUturnLink)) out.push(`节点 ${nodeId} 设为禁止掉头，车道连接里却有掉头`);
   const seen = new Set<SegmentId>();
   for (const e of node.crosswalkEdits ?? []) {
     if (!node.segments.includes(e.segment)) out.push(`节点 ${nodeId} 的人行横道设定引用的路段 ${e.segment} 不是它的臂`);
@@ -55,7 +53,7 @@ export function uturnLengthOf(node: { readonly uturnZoneLength?: number }): numb
 
 /**
  * 设路口的掉头方式；choice 为 'zone' 时可同时设掉头段长度 length（米，整数，默认值不存）。
- * 设为禁止掉头时去掉车道连接里的掉头。掉头段放不下的臂仍在路口里掉头，在 warnings 里说明。
+ * 设为禁止掉头时车道连接里的掉头不生效（仍存着）。掉头段放不下的臂仍在路口里掉头，在 warnings 里说明。
  */
 export function planSetUturn(net: RoadNetwork, nodeId: NodeId, choice: UturnChoice, length?: number): ControlEditResult {
   if (!isIntersectionNode(net, nodeId)) return fail(`节点 ${nodeId} 不是路口，不能设掉头方式`);
@@ -68,10 +66,6 @@ export function planSetUturn(net: RoadNetwork, nodeId: NodeId, choice: UturnChoi
     if (length !== undefined) {
       if (length === UTURN_ZONE_LENGTH) delete after.uturnZoneLength;
       else after.uturnZoneLength = length;
-    }
-    if (choice === 'none' && after.laneLinks) {
-      const rest = after.laneLinks.filter((l) => !isUturnLink(l));
-      if (rest.length !== after.laneLinks.length) after.laneLinks = rest;
     }
   });
   if (!result.ok || choice !== 'zone') return result;

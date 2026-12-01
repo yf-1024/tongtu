@@ -156,5 +156,5 @@ export function junctionLaneData(
   if (!layout || layout.kind !== 'junction' || layout.arms.length < 3) return null;
   const ports = layout.arms.map((a, i) => makePort(a, layout.cuts[i]!.cutback, layout.miters[i]!));
   const lanes = layout.arms.map((a, i) => armLanes(a, ports[i]!.frame, layout.miters[i]!));
-  return { lanes, polygon: junctionOutlines(layout, ports).polygon, zones: layout.zoneRoom };
+  return { lanes, polygon: junctionOutlines(layout, ports).polygon, zones: layout.node.uturnMode ? layout.zoneRoom.map(() => null) : layout.zoneRoom };
 }
