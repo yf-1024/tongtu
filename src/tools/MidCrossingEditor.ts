@@ -11,11 +11,12 @@ import type { MidCrossingInfo } from './trafficEditTypes';
 
 export class MidCrossingEditor extends SegmentNodeEditor {
   protected readonly text: SegmentNodeText = {
-    hintSelected: '在面板里改控制方式或删除横道',
+    hintSelected: '在面板里改控制方式或删除横道；按住横道可沿路拖动',
     hintIdle: '点路段放人行横道，点已有横道选中',
     notInJunction: '路口里不能放路段人行横道，请点击路段',
     addAction: '放路段人行横道',
     removeAction: '删除路段人行横道',
+    moveAction: '移动路段人行横道',
     hoverOk: '点击放人行横道',
   };
 

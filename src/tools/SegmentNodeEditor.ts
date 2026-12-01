@@ -3,6 +3,8 @@ import type { Changeset } from '../core/commands/Changeset';
 import { buildJunctionGeometry } from '../core/geometry/junction';
 import { projectOnPolyline } from '../core/math/polyline';
 import type { LaneEditResult } from '../core/network/laneOperations';
+import { planMoveNode, slideTarget } from '../core/network/moveNode';
+import { toPlanBase } from '../core/network/planBase';
 import type { NodeId, SegmentId } from '../core/network/types';
 import { OverlayView, type ReadonlyRoadNode } from '../core/network/view';
 import { junctionOverlayGeometry } from '../render/roads/overlayGeometry';
@@ -24,6 +26,8 @@ export interface SegmentNodeText {
   /** 放下、删除后的撤销记录名。 */
   addAction: string;
   removeAction: string;
+  /** 沿路拖动后的撤销记录名。 */
+  moveAction: string;
   /** 光标在可放位置时的标签。 */
   hoverOk: string;
 }
@@ -58,6 +62,8 @@ export abstract class SegmentNodeEditor {
   private pointer: { x: number; y: number; ground: { x: number; y: number } | null } | null = null;
   private hoverDirty = false;
   private lastRevision = -1;
+  /** 正在沿路拖的节点和当前落点。 */
+  private drag: { id: NodeId; target: { x: number; y: number } } | null = null;
 
   constructor(
     protected readonly editor: EditorContext,
@@ -79,6 +85,7 @@ export abstract class SegmentNodeEditor {
     this.selectMark.clear();
     this.editor.hideLabel();
     this.nodeId = null;
+    this.drag = null;
     this.pointer = null;
     this.ctx = null;
   }
@@ -90,14 +97,43 @@ export abstract class SegmentNodeEditor {
   onPointerMove(e: ToolPointerEvent): void {
     this.pointer = { x: e.screenX, y: e.screenY, ground: e.ground };
     this.hoverDirty = true;
+    if (this.drag && e.ground) {
+      this.drag.target = slideTarget(toPlanBase(this.editor.network), this.drag.id, e.ground);
+      const r = planMoveNode(this.editor.network, { nodeId: this.drag.id, position: this.drag.target });
+      if (r.ok) this.editor.hideLabel();
+      else this.editor.showLabel(e.screenX, e.screenY, [{ text: r.errors.join('；'), tone: 'error' }]);
+    }
+  }
+
+  onPointerUp(): void {
+    const d = this.drag;
+    this.drag = null;
+    this.editor.hideLabel();
+    if (!d) return;
+    const node = this.editor.network.getNode(d.id);
+    if (!node || Math.hypot(d.target.x - node.position.x, d.target.y - node.position.y) < 0.5) return;
+    const r = planMoveNode(this.editor.network, { nodeId: d.id, position: d.target });
+    if (!r.ok) {
+      this.editor.notify(r.errors.join('；'), 'error');
+      return;
+    }
+    this.editor.execute(this.text.moveAction, r.changeset);
+    if (r.warnings.length > 0) this.editor.notify(r.warnings.join('；'), 'warn');
+  }
+
+  onPointerCancel(): void {
+    this.drag = null;
+    this.editor.hideLabel();
   }
 
   onPointerDown(e: ToolPointerEvent): void {
     if (e.button !== 0) return;
     const pick = this.editor.pickRoad(e.screenX, e.screenY);
     if (pick?.kind === 'junction') {
-      if (this.isMineAt(pick.id)) this.select(pick.id);
-      else this.editor.notify(this.text.notInJunction, 'info');
+      if (this.isMineAt(pick.id)) {
+        this.select(pick.id);
+        this.drag = { id: pick.id, target: this.editor.network.getNode(pick.id)!.position };
+      } else this.editor.notify(this.text.notInJunction, 'info');
       return;
     }
     if (pick?.kind !== 'segment' || !e.ground) return;
@@ -127,7 +163,7 @@ export abstract class SegmentNodeEditor {
       this.showSelected();
       this.changed();
     }
-    if (this.hoverDirty || revised) {
+    if ((this.hoverDirty || revised) && !this.drag) {
       this.hoverDirty = false;
       this.showHover();
     }

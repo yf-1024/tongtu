@@ -15,7 +15,8 @@ import { planSectionBatch, type SectionBatchOp } from "../core/network/sectionBa
 import { segmentOverlayGeometry as segmentGeo } from "../render/roads/overlayGeometry";
 import { PANEL_CROSS_SECTIONS } from "../core/network/crossSections";
 import { buildProfile } from "../core/network/longitudinalProfile";
-import { planMoveNode } from "../core/network/moveNode";
+import { planMergeSpeedStep, isSpeedStepNode } from "../core/network/mergeSpeedStep";
+import { planMoveNode, slideTarget } from "../core/network/moveNode";
 import { toPlanBase } from "../core/network/planBase";
 import { chainRedrawBlocker, chainVertex, type ChainVertex } from "../core/network/redrawChain";
 import { type NetworkView, OverlayView } from "../core/network/view";
@@ -446,6 +447,18 @@ export class RoadEditor implements XrayDemandSource {
         node: id,
       });
     }
+    // 逐级限速切出的点：看得见，可拖、可删
+    for (const id of chain.nodes.slice(1, -1)) {
+      if (list.some((h) => h.node === id) || !isSpeedStepNode(this.editor.network, id)) continue;
+      const active = dragNode?.id === id || (this.selection?.kind === "node" && this.selection.id === id);
+      list.push({
+        kind: "node",
+        position: dragNode?.id === id ? dragNode.position : this.nodePosition(id),
+        elevation: this.nodeElevation(id),
+        active,
+        node: id,
+      });
+    }
     const vias = this.currentVias();
     const mid = (this.nodeElevation(first) + this.nodeElevation(last)) / 2;
     const cv = !this.drag || this.drag.kind === "vertex" ? this.vertexInfo(chain) : null;
@@ -624,7 +637,7 @@ export class RoadEditor implements XrayDemandSource {
     if (!p) return;
     if (d.kind === "via") d.vias[d.index] = p;
     else if (d.kind === "vertex") d.position = this.constrainVertex(p);
-    else d.position = p;
+    else d.position = slideTarget(toPlanBase(this.editor.network), d.id, p);
     this.dirty = true;
   }
 
@@ -913,6 +926,16 @@ export class RoadEditor implements XrayDemandSource {
     if (e.code === "KeyR") {
       this.entry = "";
       this.showEntry();
+      return true;
+    }
+    if ((e.code === "Delete" || e.code === "Backspace") && this.selection?.kind === "node" && isSpeedStepNode(this.editor.network, this.selection.id)) {
+      const m = planMergeSpeedStep(this.editor.network, this.selection.id);
+      this.selection = null;
+      this.commitNow(
+        m.ok
+          ? { ok: true, changeset: m.changeset, warnings: m.warnings, segmentIds: [m.segmentId], radius: null, candidateCount: 1, label: "删除限速点" }
+          : { ok: false, errors: m.errors },
+      );
       return true;
     }
     if (e.code === "Delete" || e.code === "Backspace") {
