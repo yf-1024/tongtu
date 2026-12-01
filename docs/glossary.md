@@ -130,7 +130,7 @@
 - **感应控制**：绿灯时长随车流在最短和最长绿灯之间变化的信号控制。见 [junction-signals](modules/junction-signals.md)。
 - **短进口道**：变道窗口短于跨 1 条车道的强制变道起点的有向路段；寻路给经过它还要跨车道的路线加惩罚。见 [routing](modules/routing.md)。
 - **下界表**：按终点（出入口）算的、每个有向路段到这个终点的最小寻路代价下界，用作 A* 的启发值，沿用一段时间后重算（`routing/goalBounds.ts`）。见 [routing](modules/routing.md)。
-- **分析图层**：操作栏"图层"里的拥堵、流量图层，按机动车道给路面上色，同时只开一个。别名：交通图层、热力图。见 [vehicles](modules/vehicles.md#分析图层)。
+- **分析图层**：信息视图的流量、拥堵页打开的图层，按机动车道给路面上色，同时只开一个。别名：交通图层、热力图。见 [vehicles](modules/vehicles.md#分析图层)。
 - **路段用车**：点一条路段，列出现在剩余路线经过它的机动车，按起终点出入口分组，并画出各组路线。见 [vehicles](modules/vehicles.md#路段用车与路口统计)。
 - **路口统计**：点一个路口，列出各进口的排队、延误（估算）和各转向流量。见 [vehicles](modules/vehicles.md#路段用车与路口统计)。
 - **车速比**：车道边的平均车速 ÷ 限速，拥堵图层按它分档。见 [vehicles](modules/vehicles.md#分析图层)。

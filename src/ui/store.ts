@@ -14,6 +14,12 @@ import type { SnapshotEntry } from '../app/snapshotStore';
 import type { RoadAnalysisPanel } from '../app/roadAnalysisPanel';
 import type { TrafficLayerBy, TrafficLayerKind } from '../app/trafficLayer';
 
+/** 信息视图的分页：概览是交通统计和出行率，流量和拥堵各开一个分析图层，路线说明怎么看车的路线。 */
+export type InfoPage = 'overview' | 'flow' | 'congestion' | 'routes';
+
+/** 右上角菜单的页。 */
+export type MenuView = 'closed' | 'main' | 'confirm-empty' | 'confirm-demo' | 'snapshots' | 'shortcuts';
+
 export interface ToolInfo {
   readonly id: string;
   /** 界面上显示的中文名 */
@@ -320,6 +326,10 @@ export interface UiState {
   readonly trafficLayerBy: TrafficLayerBy;
   /** 手动打开的地下视图（整个画面透视）。 */
   readonly xrayManual: boolean;
+  /** 信息视图当前的分页；关闭时为 null。不进存档和本地存储。 */
+  readonly infoPage: InfoPage | null;
+  /** 右上角菜单的当前页；关闭时为 'closed'。 */
+  readonly menu: MenuView;
   /** 交通统计；还没有快照时为 null。 */
   readonly traffic: TrafficInfo | null;
   /** 选中的车；没有选中时为 null。 */
@@ -508,6 +518,8 @@ export const useUiStore = create<UiState>()(() => ({
   trafficLayer: null,
   trafficLayerBy: 'road',
   xrayManual: false,
+  infoPage: null,
+  menu: 'closed',
   traffic: null,
   vehicle: null,
   roadAnalysis: null,
