@@ -17,6 +17,8 @@ export interface ToolManagerOptions {
   readonly onRedo: () => void;
   /** 全局快捷键（如 B 切到拆除）：在当前工具之后、相机之前处理；返回 true 表示已处理。 */
   readonly onShortcut?: (e: KeyboardEvent) => boolean;
+  /** 浏览工具下按 Esc 而没有任何东西可取消时回调（用来打开菜单）。 */
+  readonly onIdleEscape?: () => void;
   /** 菜单里的“滚动操作”；不提供时自动识别。 */
   readonly getScrollMode?: () => ScrollMode;
   /** 自动识别的滚轮来源变化时回调（手动指定时不调用），用于切换操作说明。 */
@@ -362,7 +364,8 @@ export class ToolManager {
       return;
     }
     if (e.code === 'Escape') {
-      this.active?.onCancel?.();
+      const handled = this.active?.onCancel?.();
+      if (handled !== true && this.active?.id === 'browse') this.opts.onIdleEscape?.();
       return;
     }
     if (!mod && !e.altKey && this.opts.onShortcut?.(e)) {

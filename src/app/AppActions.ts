@@ -36,6 +36,7 @@ import {
   saveScrollMode,
   saveSnapSettings,
   useUiStore,
+  type InfoPage,
 } from '../ui/store';
 import type { AppApi, NewMapKind } from './AppApi';
 import { type GeneratedTerrainJSON, groundFromTerrain } from '../core/terrain/terrain';
@@ -349,6 +350,17 @@ export abstract class AppActions implements AppApi {
 
   setXrayManual(on: boolean): void {
     useUiStore.setState({ xrayManual: on });
+  }
+
+  setInfoPage(page: InfoPage | null): void {
+    useUiStore.setState({ infoPage: page });
+    this.setTrafficLayer(page === 'flow' ? 'flow' : page === 'congestion' ? 'congestion' : null);
+  }
+
+  /** 浏览工具里没有选中任何东西时按 Esc：信息视图开着就先关它，否则打开菜单。 */
+  protected onIdleEscape(): void {
+    if (useUiStore.getState().infoPage !== null) this.setInfoPage(null);
+    else useUiStore.setState({ menu: 'main' });
   }
 
   setWalkMultiplier(multiplier: number): void {

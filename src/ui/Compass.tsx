@@ -1,4 +1,5 @@
 import type { AppApi } from '../app/AppApi';
+import { XrayIcon } from './icons';
 import { GatedButton } from './signalWidgets';
 import { useUiStore } from './store';
 
@@ -18,7 +19,9 @@ const LETTER_RADIUS = 21;
  */
 export function Compass({ app }: { app: AppApi }) {
   const angle = useUiStore((s) => s.northAngle);
+  const xray = useUiStore((s) => s.xrayManual);
   return (
+    <>
     <GatedButton className="tongtu-panel tongtu-compass" blocked={null} title="点击朝北" label="指北针，点击朝北" onClick={() => app.faceNorth()}>
       <svg className="tongtu-compass-needle" viewBox="-16 -16 32 32" aria-hidden="true" style={{ transform: `rotate(${angle}rad)` }}>
         <polygon points="0,-15 4,0 -4,0" fill="#e5483d" />
@@ -42,5 +45,20 @@ export function Compass({ app }: { app: AppApi }) {
         );
       })}
     </GatedButton>
+    <button
+      type="button"
+      className={xray ? 'tongtu-panel tongtu-xray-button active' : 'tongtu-panel tongtu-xray-button'}
+      title="地下视图：整个画面透视，看隧道（U）"
+      aria-label="地下视图"
+      aria-pressed={xray}
+      onClick={(e) => {
+        e.currentTarget.blur();
+        app.setXrayManual(!xray);
+      }}
+    >
+      <XrayIcon />
+      <span>地下</span>
+    </button>
+    </>
   );
 }

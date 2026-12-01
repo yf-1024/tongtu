@@ -10,7 +10,6 @@ export type TrafficPage = TrafficMode | 'wave';
 
 /** 交通面板的分组和页，页名按规范叫法定（理由见 docs/design/traffic.md"交通面板"）。 */
 export const TRAFFIC_GROUPS: readonly { readonly label: string; readonly pages: readonly { readonly id: TrafficPage; readonly label: string }[] }[] = [
-  { label: '交通统计', pages: [{ id: 'stats', label: '交通统计' }] },
   {
     label: '路口设置',
     pages: [
