@@ -1,5 +1,4 @@
 import type { AppApi } from '../app/AppApi';
-import type { EditPanelInfo } from '../tools/RoadEditor';
 import type { RoadClass } from '../core/network/types';
 import { RoadCard } from './RoadCard';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
@@ -57,7 +56,6 @@ export function EditPanel({ app }: { app: AppApi }) {
             ))}
           </div>
         </div>
-        {info.rampLane && <RampLaneSection app={app} lane={info.rampLane} />}
         <div className="tongtu-edit-actions">
           {info.oneWay && (
             <button type="button" className="tongtu-toggle" title="选中的单向路反转行车方向" onClick={() => app.reverseRoad()}>
@@ -70,63 +68,6 @@ export function EditPanel({ app }: { app: AppApi }) {
         </div>
       </div>
     </div>
-  );
-}
-
-const LANE_LENGTH_STEP = 10;
-
-/** 选中分合流点时的变速车道设定：改过的项深色，"恢复自动"回到自动取值；放不下的修改由 core 拒绝并提示。 */
-function RampLaneSection({ app, lane }: { app: AppApi; lane: NonNullable<EditPanelInfo['rampLane']> }) {
-  const { state, custom } = lane;
-  const exit = state.kind === 'exit';
-  const isCustom = Object.keys(custom).length > 0;
-  const row = (on: boolean) => `tongtu-edit-section tongtu-lane-row${on ? ' custom' : ''}`;
-  return (
-    <>
-      <div className="tongtu-edit-label">{exit ? '分流点变速车道' : '合流点变速车道'}</div>
-      {state.form !== null && (
-        <div className={row(custom.form !== undefined)}>
-          <div className="tongtu-edit-label">形式</div>
-          <div className="tongtu-segmented">
-            <button type="button" className={state.form === 'direct' ? 'active' : ''} onClick={() => app.changeRampLane({ form: 'direct' })}>
-              直接式
-            </button>
-            <button type="button" className={state.form === 'parallel' ? 'active' : ''} onClick={() => app.changeRampLane({ form: 'parallel' })}>
-              平行式
-            </button>
-          </div>
-        </div>
-      )}
-      {state.length !== null && (
-        <div className={row(custom.length !== undefined)}>
-          <div className="tongtu-edit-label">长度</div>
-          <div className="tongtu-elev-row">
-            <button type="button" className="tongtu-step" onClick={() => app.changeRampLane({ length: Math.max(LANE_LENGTH_STEP, Math.round(state.length! / LANE_LENGTH_STEP) * LANE_LENGTH_STEP - LANE_LENGTH_STEP) })}>
-              −
-            </button>
-            <span>{state.length.toFixed(0)} m</span>
-            <button type="button" className="tongtu-step" onClick={() => app.changeRampLane({ length: Math.round(state.length! / LANE_LENGTH_STEP) * LANE_LENGTH_STEP + LANE_LENGTH_STEP })}>
-              +
-            </button>
-          </div>
-        </div>
-      )}
-      <div className={row(custom.through !== undefined)}>
-        <button type="button" className={`tongtu-toggle${state.through ? ' on' : ''}`} title={exit ? '与下游入口匝道接成一条辅助车道' : '与上游出口匝道接成一条辅助车道'} onClick={() => app.changeRampLane({ through: !state.through })}>
-          {exit ? '与下游入口贯通' : '与上游出口贯通'}
-        </button>
-      </div>
-      <div className={row(custom.laneChange !== undefined)}>
-        <button type="button" className={`tongtu-toggle${state.laneChange ? ' on' : ''}`} title="主线车道数在这里增减（取消后是普通变速车道）" onClick={() => app.changeRampLane({ laneChange: !state.laneChange })}>
-          主线车道数增减
-        </button>
-      </div>
-      {isCustom && (
-        <button type="button" className="tongtu-toggle" onClick={() => app.changeRampLane({ form: null, length: null, through: null, laneChange: null })}>
-          恢复自动
-        </button>
-      )}
-    </>
   );
 }
 

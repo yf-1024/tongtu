@@ -1,4 +1,3 @@
-import type { RampLanePatch } from '../core/network/rampLane';
 import type { CrossingMode } from '../core/network/crossingRoad';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
@@ -249,10 +248,6 @@ export abstract class AppActions implements AppApi {
 
   reverseRoad(): void {
     this.roadEditor.reverse();
-  }
-
-  changeRampLane(patch: RampLanePatch): void {
-    this.roadEditor.changeRampLane(patch);
   }
 
   setRoadSpeed(kmh: number): void {
