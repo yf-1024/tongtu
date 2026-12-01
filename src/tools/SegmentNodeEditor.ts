@@ -163,7 +163,7 @@ export abstract class SegmentNodeEditor {
       this.showSelected();
       this.changed();
     }
-    if (this.hoverDirty || revised) {
+    if ((this.hoverDirty || revised) && !this.drag) {
       this.hoverDirty = false;
       this.showHover();
     }

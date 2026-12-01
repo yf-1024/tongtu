@@ -1,7 +1,7 @@
 import { type Changeset, cloneSegment, combineChangesets, emptyChangeset } from '../commands/Changeset';
 import { type PlanBase, checkPlannedChange, extendBase, toPlanBase } from './planBase';
 import type { RoadNetwork } from './RoadNetwork';
-import { isSeam } from './seamMerge';
+import { isSeam, sameTraffic } from './seamMerge';
 import { mergeSeamsDetailed } from './seamCleanup';
 import { speedOf } from './segmentSpeed';
 import { speedStepWarnings } from './rampChecks';
@@ -17,12 +17,13 @@ export type MergeSpeedStepResult =
   | { readonly ok: true; readonly changeset: Changeset; readonly warnings: string[]; readonly segmentId: SegmentId }
   | { readonly ok: false; readonly errors: string[] };
 
-/** 节点是限速不同的两段之间的延续节点（玩家看得见的分段点）。 */
+/** 节点是两段之间的延续节点，两段除限速外完全相同、限速不同（玩家看得见的限速分段点）。 */
 export function isSpeedStepNode(network: RoadNetwork | PlanBase, nodeId: NodeId): boolean {
   const base = toPlanBase(network);
   if (!isSeam(base, nodeId)) return false;
   const [a, b] = base.getNode(nodeId)!.segments.map((s) => base.getSegment(s)!);
-  return speedOf(base, a!) !== speedOf(base, b!);
+  if (speedOf(base, a!) === speedOf(base, b!)) return false;
+  return sameTraffic({ ...a!, speedLimitKmh: undefined }, { ...b!, speedLimitKmh: undefined });
 }
 
 export function planMergeSpeedStep(network: RoadNetwork | PlanBase, nodeId: NodeId): MergeSpeedStepResult {

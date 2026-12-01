@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { Vec2 } from '../math/types';
 import { totalWidth } from './crossSections';
 import { planAddRoad } from './operations';
+import { planAddMidCrossing } from './midCrossings';
 import { planMoveNode } from './moveNode';
+import { planAddUturnOpening } from './uturnOpenings';
+import { addRoad } from '../testing/scenarios';
 import { buildNet, divergeNet, forkNet, mergeNet } from './rampTesting';
 import { tangentControlPoint } from './view';
 import { curvedRoad } from './redrawTesting';
@@ -137,5 +140,33 @@ describe('拖动分合流点、分岔节点和带变速车道的路段', () => {
     expect(net.getNode(2)!.position.x).toBeCloseTo(340, 5);
     expect(net.getNode(2)!.position.y).toBeCloseTo(0, 5);
     expect(validateNetwork(net)).toEqual([]);
+  });
+
+  it('路段人行横道、掉头开口沿路拖，偏离路线的位置落回路线上', () => {
+    for (const kind of ['crossing', 'opening'] as const) {
+      const net = new RoadNetwork();
+      addRoad(net, v(-200, 0), v(200, 0), { cs: 'arterial-3board-6' });
+      const plan = kind === 'crossing' ? planAddMidCrossing(net, net.segmentIds()[0]!, 200, 'zebra') : planAddUturnOpening(net, net.segmentIds()[0]!, 200);
+      if (!plan.ok) throw new Error(plan.errors.join('；'));
+      net.applyChangeset(plan.changeset, 'forward');
+      const node = net.nodeIds().find((id) => net.getNode(id)!.midCrossing || net.getNode(id)!.uturnOpening)!;
+      applyOk(net, node, v(-20, 30));
+      expect(net.getNode(node)!.position.x).toBeCloseTo(-20, 5);
+      expect(net.getNode(node)!.position.y).toBeCloseTo(0, 5);
+      expect(validateNetwork(net)).toEqual([]);
+    }
+  });
+
+  it('路段人行横道拖到离路段端点不到 30 m 被拒绝，路网不变', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-200, 0), v(200, 0), { cs: 'arterial-3board-6' });
+    const plan = planAddMidCrossing(net, net.segmentIds()[0]!, 200, 'zebra');
+    if (!plan.ok) throw new Error(plan.errors.join('；'));
+    net.applyChangeset(plan.changeset, 'forward');
+    const node = net.nodeIds().find((id) => net.getNode(id)!.midCrossing)!;
+    const json = JSON.stringify(net.contentJSON());
+    const r = planMoveNode(net, { nodeId: node, position: v(180, 0) });
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(net.contentJSON())).toBe(json);
   });
 });

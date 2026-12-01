@@ -1,4 +1,8 @@
 import { type Changeset, cloneNode, cloneSegment, isEmptyChangeset } from '../commands/Changeset';
+import { MID_CROSSING_END_GAP } from '../geometry/constants';
+import { junctionCrossings } from '../geometry/crossings';
+import { computeJunctionLayout } from '../geometry/junctionLayout';
+import { junctionShapeProblem } from '../geometry/junctionProblems';
 import { nodeHeightAboveGround } from '../ground';
 import { projectOnPolyline } from '../math/polyline';
 import { add, distance, scale, sub } from '../math/vec';
@@ -10,6 +14,8 @@ import { GROUND_TOLERANCE, MIN_HEIGHT_ABOVE_GROUND, tooDeepMessage } from './rul
 import { type PlanBase, checkPlannedChange, toPlanBase, urbanRunWarnings, extendBase } from './planBase';
 import { laneBalanceProblem, laneReductionWarnings, mainRadiusWarnings, rampSpacingWarnings, speedStepWarnings } from './rampChecks';
 import { speedChangeLength } from './rampConstants';
+import { speedOf } from './segmentSpeed';
+import { openingUturns } from './uturnOpenings';
 import { dualSplitNode, isShiftedTransition, rampFork, rampJunction, rampProblems } from './rampRules';
 import type { RoadNetwork } from './RoadNetwork';
 import type { AuxLane, NodeId, RoadNode, RoadSegment, SegmentId } from './types';
@@ -78,14 +84,20 @@ function armPoints(base: PlanBase, sid: SegmentId, nodeId: NodeId): Vec2[] {
   return base.getSegment(sid)!.start === nodeId ? pts : pts.reverse();
 }
 
+/** 只能沿路拖的节点：拖动路径（折线，节点在其中）和沿路径的路段（拖动时手柄长度随弦长缩放，不沿路径的支路整体平移）。 */
+interface Slide {
+  readonly path: Vec2[];
+  readonly along: readonly SegmentId[];
+}
+
 /**
- * 只能沿路拖的节点的拖动路径（折线，节点在其中）：分合流点、变宽点沿两侧主线；分幅点、分岔节点沿主干并向另一侧沿切向外推；
+ * 分合流点、变宽点沿两侧主线；分幅点、分岔节点沿主干并向另一侧沿切向外推；
  * 掉头开口、路段人行横道沿两侧的路。不是这些节点时返回 null（可以向任意方向拖）。
  */
-export function slidePath(base: PlanBase, nodeId: NodeId): Vec2[] | null {
+function slideOf(base: PlanBase, nodeId: NodeId): Slide | null {
   const node = base.getNode(nodeId);
   if (!node) return null;
-  const through = (a: SegmentId, b: SegmentId): Vec2[] => [...armPoints(base, a, nodeId).reverse(), ...armPoints(base, b, nodeId).slice(1)];
+  const through = (a: SegmentId, b: SegmentId): Slide => ({ path: [...armPoints(base, a, nodeId).reverse(), ...armPoints(base, b, nodeId).slice(1)], along: [a, b] });
   const ramp = rampJunction(base, nodeId);
   if (ramp) return through(ramp.upstream, ramp.downstream);
   const trunk = dualSplitNode(base, nodeId)?.trunk ?? rampFork(base, nodeId)?.trunk;
@@ -94,12 +106,16 @@ export function slidePath(base: PlanBase, nodeId: NodeId): Vec2[] | null {
     const dir = sub(pts[0]!, pts[1]!);
     const len = Math.hypot(dir.x, dir.y);
     const out = add(pts[0]!, scale(dir, SLIDE_EXTENSION / len));
-    return [...pts.reverse(), out];
+    return { path: [...pts.reverse(), out], along: [trunk] };
   }
   if (node.segments.length === 2 && (isShiftedTransition(base, nodeId) || node.uturnOpening || node.midCrossing)) {
     return through(node.segments[0]!, node.segments[1]!);
   }
   return null;
+}
+
+export function slidePath(base: PlanBase, nodeId: NodeId): Vec2[] | null {
+  return slideOf(base, nodeId)?.path ?? null;
 }
 
 /** 把想拖到的位置落到拖动路径上；可以任意方向拖的节点原样返回。 */
@@ -141,10 +157,36 @@ function shortAuxWarnings(view: NetworkView, nodeId: NodeId): string[] {
   const aux = main.auxLanes ?? [];
   if (aux.length === 0) return [];
   const have = view.getCurve(j.auxSide)!.length;
-  const speed = main.speedLimitKmh ?? view.getCrossSection(main.crossSectionId)!.speedLimitKmh;
+  const speed = speedOf(view, main);
   const need = speedChangeLength(j.kind === 'diverge' ? 'decel' : 'accel', speed, aux.length >= 2 ? 2 : 1).total;
   if (have >= need - 1e-6) return [];
   return [`变速车道偏短：现长 ${have.toFixed(0)} m，规范 ${need.toFixed(0)} m，差 ${(need - have).toFixed(0)} m，车辆的变道距离不够`];
+}
+
+/** 掉头开口、路段人行横道拖到新位置后，与新建时同样的放置条件；不满足返回原因。 */
+function placementProblem(view: NetworkView, node: RoadNode): string | null {
+  if (!node.uturnOpening && !node.midCrossing) return null;
+  const layout = computeJunctionLayout(view, node.id);
+  if (node.midCrossing) {
+    if (node.segments.some((sid) => view.getCurve(sid)!.length < MID_CROSSING_END_GAP)) return `离路段端点不到 ${MID_CROSSING_END_GAP} m，不能设路段人行横道`;
+    if (!layout?.crossing) return '这里不能设路段人行横道';
+    if (junctionCrossings(layout).bands.length === 0) return '这条路两侧没有人行道或位置太窄，放不下人行横道';
+    return null;
+  }
+  if (!layout?.opening) return '这里不能设掉头开口';
+  const own = junctionShapeProblem(layout);
+  if (own) return own;
+  const possible = new Set(openingUturns(view, node.id));
+  if (node.uturnOpening!.from.some((sid) => !possible.has(sid))) return '路面太窄，放不下掉头路径';
+  return null;
+}
+
+/** 节点移到 position 后，路段两端点的距离与原来的比值；手柄按它缩放，直路拖动后仍是直的。 */
+function chordRatio(base: PlanBase, s: RoadSegment, node: RoadNode, position: Vec2): number {
+  const otherId = s.start === node.id ? s.end : s.start;
+  const other = base.getNode(otherId)!.position;
+  const before = distance(node.position, other);
+  return before < 1e-9 ? 1 : distance(position, other) / before;
 }
 
 export function planMoveNode(network: RoadNetwork | PlanBase, req: MoveNodeRequest): MoveNodeResult {
@@ -154,18 +196,18 @@ export function planMoveNode(network: RoadNetwork | PlanBase, req: MoveNodeReque
   const node = base.getNode(req.nodeId)! as RoadNode;
   const position = req.position ? slideTarget(base, req.nodeId, req.position) : node.position;
   const elevation = req.elevation ?? node.elevation;
-  const dx = position.x - node.position.x;
-  const dy = position.y - node.position.y;
   const next: RoadNode = { ...cloneNode(node), position: { x: position.x, y: position.y }, elevation };
   const above = nodeHeightAboveGround(base, next);
   if (above < MIN_HEIGHT_ABOVE_GROUND - GROUND_TOLERANCE) return { ok: false, errors: [`${tooDeepMessage('道路')}（离地 ${above.toFixed(1)} m）`], warnings: [] };
+  const along = new Set(slideOf(base, req.nodeId)?.along);
   const modified: { before: RoadSegment; after: RoadSegment }[] = [];
   const ids: SegmentId[] = [];
   for (const sid of [...node.segments].sort((a, b) => a - b)) {
     const s = base.getSegment(sid)! as RoadSegment;
     const after = cloneSegment(s);
-    if (s.start === node.id) after.c1 = { x: s.c1.x + dx, y: s.c1.y + dy };
-    if (s.end === node.id) after.c2 = { x: s.c2.x + dx, y: s.c2.y + dy };
+    const k = along.has(sid) ? chordRatio(base, s, node, position) : 1;
+    if (s.start === node.id) after.c1 = { x: position.x + (s.c1.x - node.position.x) * k, y: position.y + (s.c1.y - node.position.y) * k };
+    if (s.end === node.id) after.c2 = { x: position.x + (s.c2.x - node.position.x) * k, y: position.y + (s.c2.y - node.position.y) * k };
     modified.push({ before: cloneSegment(s), after });
     ids.push(sid);
   }
@@ -188,6 +230,8 @@ export function planMoveNode(network: RoadNetwork | PlanBase, req: MoveNodeReque
   }
   const fix = approachFixes(view, touched);
   if (!isEmptyChangeset(fix.changeset)) return { ok: false, errors: ['进口道展宽或掉头开口在新位置放不下（先去掉再拖动）'], warnings };
+  const placement = placementProblem(view, view.getNode(node.id)! as RoadNode);
+  if (placement) return { ok: false, errors: [placement], warnings };
   // 带变速车道、匝道偏移的路段：渐变段放得下、匝道仍与主线相切等规则；偏短的变速车道只建议
   const after = extendBase(base, changeset);
   const rampErrors = rampProblems(view, ids, [...touched]);

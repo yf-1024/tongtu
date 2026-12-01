@@ -10,7 +10,7 @@ import type { UturnOpeningInfo } from './trafficEditTypes';
 
 export class UturnOpeningEditor extends SegmentNodeEditor {
   protected readonly text: SegmentNodeText = {
-    hintSelected: '在面板里设定能掉头的方向或删除开口',
+    hintSelected: '在面板里设定能掉头的方向或删除开口；按住开口可沿路拖动',
     hintIdle: '点路段放掉头开口，点已有开口选中',
     notInJunction: '路口里不能放掉头开口，请点击路段',
     addAction: '放掉头开口',

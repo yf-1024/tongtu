@@ -92,7 +92,7 @@ function walkChain(view: NetworkView, seam: NodeId, alsoMerge: ReadonlySet<NodeI
 }
 
 /** 横断面、交通属性相同，附加车道条数和宽度相同（渐变另由 joinedAuxLanes 检查）。 */
-function sameTraffic(a: ReadonlyRoadSegment, b: ReadonlyRoadSegment): boolean {
+export function sameTraffic(a: ReadonlyRoadSegment, b: ReadonlyRoadSegment): boolean {
   return (
     a.crossSectionId === b.crossSectionId &&
     a.profile === b.profile &&
