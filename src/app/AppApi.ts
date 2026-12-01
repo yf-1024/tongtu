@@ -1,3 +1,4 @@
+import type { RampLanePatch } from '../core/network/rampLane';
 import type { CrossingMode } from '../core/network/crossingRoad';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
 import type { ApproachWidening, MidCrossingControl, NodeId, SegmentId } from '../core/network/types';
@@ -41,6 +42,8 @@ export interface AppApi {
   reverseRoad(): void;
   /** 点选编辑：把选中的路段限速改成 kmh。 */
   setRoadSpeed(kmh: number): void;
+  /** 改选中的分合流点上的变速车道；null 的项恢复自动。 */
+  changeRampLane(patch: RampLanePatch): void;
   /** 点选编辑：删除选中的路段。 */
   deleteSelectedRoad(): void;
   /** 点选编辑：在最近点选的位置放掉头开口或路段人行横道。 */

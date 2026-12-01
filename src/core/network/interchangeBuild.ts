@@ -43,7 +43,7 @@ export interface RampOpts {
   readonly via?: readonly RampPoint[];
   /** 锁定半径（修路笔的 R）。 */
   readonly radius?: number;
-  /** 最后一笔选这种形状的候选（修路笔里按 Tab）；不给时用默认候选。绕行只用于连接匝道，出口、入口不求障碍。 */
+  /** 最后一笔选这种形状的候选；不给时用默认候选。绕行只用于连接匝道，出口、入口不求障碍。 */
   readonly shape?: TangentShape;
   /** 求线形的最小半径取极限值（修路笔的极限值候选）；缺省取一般值。 */
   readonly limit?: boolean;

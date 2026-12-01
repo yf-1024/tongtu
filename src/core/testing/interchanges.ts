@@ -170,7 +170,7 @@ export interface TurbineParams {
   /** 从南北向出发的左转匝道：中间点 1、2、3 的高度。 */
   readonly fromGround: readonly [number, number, number];
   readonly speed: number;
-  /** 左转匝道最后一笔的线形（修路笔里按 Tab 选的）。 */
+  /** 左转匝道最后一笔的线形。 */
   readonly shape?: TangentShape;
   /** 给定时右转匝道单笔修、选这种候选（如绕行），不放中间点。 */
   readonly rightShape?: TangentShape;

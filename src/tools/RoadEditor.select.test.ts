@@ -4,6 +4,8 @@ import type { Changeset } from '../core/commands/Changeset';
 import { GeometryCache } from '../core/geometry/GeometryCache';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import type { SegmentId } from '../core/network/types';
+import { planRamp } from '../core/network/rampPlan';
+import { apply, exitReq, mainNet } from '../core/network/rampPlanTesting';
 import { addRoad, v } from '../core/testing/scenarios';
 import type { EditorContext } from './EditorContext';
 import { type EditPanelInfo, RoadEditor } from './RoadEditor';
@@ -154,5 +156,70 @@ describe('RoadEditor 面板修改', () => {
     expect(t.errors).toEqual([]);
     expect(t.net.getSegment(t.a1)).toBeUndefined();
     expect(t.info()).toMatchObject({ level: 'road' });
+  });
+});
+
+describe('RoadEditor 变速车道面板', () => {
+  function rampSetup() {
+    const net = mainNet();
+    const r = apply(net, planRamp(net, exitReq(net, 400)));
+    let revision = 0;
+    const infos: (EditPanelInfo | null)[] = [];
+    const errors: string[] = [];
+    const labels: string[] = [];
+    const editor = {
+      network: net,
+      geometry: new GeometryCache(net),
+      get revision() {
+        return revision;
+      },
+      execute(label: string, cs: Changeset) {
+        net.applyChangeset(cs, 'forward');
+        labels.push(label);
+        revision++;
+      },
+      notify(text: string, tone?: string) {
+        if (tone === 'error') errors.push(text);
+      },
+      pickRoad: () => null,
+      showProfile() {},
+      showLabel() {},
+      hideLabel() {},
+      setHint() {},
+      reveal() {},
+    } as unknown as EditorContext;
+    const tool = new RoadEditor(editor, (info) => infos.push(info));
+    tool.activate({ overlay: new Group(), pickGround: (x, y) => ({ x, y }), pickAboveGround: (x, y) => ({ x, y }) });
+    const seg = net.segmentIds()[0]!;
+    (tool as unknown as { sel: unknown }).sel = { level: 'road', seeds: [seg] };
+    (tool as unknown as { selection: unknown }).selection = { kind: 'node', id: r.nodeId };
+    const info = () => {
+      tool.syncPanel();
+      return infos[infos.length - 1] ?? null;
+    };
+    return { net, tool, info, labels, errors };
+  }
+
+  it('选中分流点：面板给出变速车道现状，改形式后一条撤销记录，改过的项记为玩家设定', () => {
+    const t = rampSetup();
+    const before = t.info()?.rampLane;
+    expect(before?.state.kind).toBe('exit');
+    expect(before?.custom).toEqual({});
+    t.tool.changeRampLane({ form: before!.state.form === 'direct' ? 'parallel' : 'direct' });
+    expect(t.errors).toEqual([]);
+    expect(t.labels).toEqual(['改变速车道']);
+    const after = t.info()?.rampLane;
+    expect(after?.state.form).not.toBe(before!.state.form);
+    expect(after?.custom.form).toBe(after!.state.form);
+    t.tool.changeRampLane({ form: null, length: null, through: null, laneChange: null });
+    expect(t.info()?.rampLane?.custom).toEqual({});
+  });
+
+  it('改得放不下：拒绝并提示，路网不变', () => {
+    const t = rampSetup();
+    t.info();
+    t.tool.changeRampLane({ length: 100000 });
+    expect(t.errors.length).toBe(1);
+    expect(t.labels).toEqual([]);
   });
 });

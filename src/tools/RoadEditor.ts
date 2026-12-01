@@ -7,6 +7,8 @@ import { distance } from "../core/math/vec";
 import { projectOntoRay } from "./drawConstraints";
 import { isOneWay, sectionGroup } from "../core/network/changeSection";
 import { planSpeedBatch } from "../core/network/editSelection";
+import { type RampLanePatch, type RampLaneState, customRampLane, planEditRampLane, rampLaneOf } from "../core/network/rampLane";
+import type { RampLaneSetting } from "../core/network/rampTypes";
 import { planAddUturnOpening } from "../core/network/uturnOpenings";
 import { planAddMidCrossing } from "../core/network/midCrossings";
 import { planRemoveRoads } from "../core/network/operations";
@@ -81,6 +83,8 @@ export interface EditPanelInfo {
   readonly oneWay: boolean;
   /** 最近一次点选的位置（相对画布，CSS 像素）：快捷按钮显示在它旁边；只选了一项并有点击位置时才有。 */
   readonly anchor: { readonly x: number; readonly y: number } | null;
+  /** 选中的节点是分合流点且有变速车道时：现状和玩家改过的项（改过的项在面板上深色，可恢复自动）。 */
+  readonly rampLane: { readonly state: RampLaneState; readonly custom: RampLaneSetting } | null;
 }
 
 type Selection =
@@ -202,12 +206,45 @@ export class RoadEditor implements XrayDemandSource {
         speedKmh: speeds.size === 1 ? [...speeds][0]! : null,
         oneWay: sections.some((c) => isOneWay(c)),
         anchor,
+        rampLane: this.rampLaneInfo(),
       };
     }
     const key = JSON.stringify(info);
     if (key === this.publishedKey) return;
     this.publishedKey = key;
     this.publish(info);
+  }
+
+  private rampLaneCache: { revision: number; node: NodeId; value: EditPanelInfo["rampLane"] } | null = null;
+
+  /** 选中节点上的变速车道；自动重放有计算量，同一版路网同一节点只算一次。 */
+  private rampLaneInfo(): EditPanelInfo["rampLane"] {
+    const sel = this.selection;
+    if (sel?.kind !== "node") return null;
+    const net = this.editor.network;
+    const c = this.rampLaneCache;
+    if (c && c.revision === this.editor.revision && c.node === sel.id) return c.value;
+    const state = rampLaneOf(net, sel.id);
+    const value = state ? { state, custom: customRampLane(toPlanBase(net), sel.id) } : null;
+    this.rampLaneCache = { revision: this.editor.revision, node: sel.id, value };
+    return value;
+  }
+
+  /** 改选中节点上的变速车道（形式、长度、贯通、车道数增减）；放不下拒绝并说明，一条撤销记录。 */
+  changeRampLane(patch: RampLanePatch): void {
+    const sel = this.selection;
+    if (sel?.kind !== "node" || this.drag) return;
+    const r = planEditRampLane(this.editor.network, sel.id, patch);
+    if (!r.ok) {
+      this.editor.notify(r.errors.join("；"), "error");
+      return;
+    }
+    this.editor.execute("改变速车道", r.changeset);
+    this.ownRevision = this.editor.revision;
+    // 附加车道改动会换路段 id：选中的路和节点保持
+    this.keepSelectionAfterEdit(r.changeset.segments.added.map((seg) => seg.id));
+    if (r.warnings.length > 0) this.editor.notify(r.warnings.join("；"), "warn");
+    this.dirty = true;
   }
 
   /** 把选中的路段换成横断面 id（升级、降级、改单行）；不能改的跳过并说明，合在一起不合法时整批不改。 */

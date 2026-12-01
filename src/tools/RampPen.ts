@@ -75,7 +75,7 @@ const KIND_NAMES: Readonly<Record<RampKind, { ramp: string; point: string }>> = 
  */
 export type RampMode = 'none' | 'site' | 'exit' | 'entry' | 'connect' | 'fork' | 'draft';
 
-/** RoadTool 每帧交给匝道笔的输入（R、G、Tab 等键由 RoadTool 处理，匝道笔只读结果）。 */
+/** RoadTool 每帧交给匝道笔的输入（R、G 等键由 RoadTool 处理，匝道笔只读结果）。 */
 export interface RampPenInputs {
   readonly crossSectionId: string;
   readonly junctionLanes: JunctionLanes;
@@ -84,7 +84,6 @@ export interface RampPenInputs {
   /** 绘制离地高度（米）。 */
   readonly height: number;
   readonly lockedRadius: number | null;
-  readonly candidateIndex: number;
   readonly gradePercent: number | null;
   readonly snap: SnapSettings;
   /** 浮动标签末尾追加的行（R、G 键入框的提示）。 */
@@ -96,8 +95,6 @@ export interface RampPenHost {
   inputs(): RampPenInputs;
   /** 入口、连接匝道修完后调用：RoadTool 放弃已放下的起点。 */
   done(): void;
-  /** 开始画新的一笔（选起点、放下或撤回中间点、换分支、放弃匝道）：Tab 的候选序号从默认候选重新数。 */
-  newStroke(): void;
 }
 
 interface PointerState {
@@ -120,7 +117,7 @@ type DraftPlan =
 
 /** limit：这个候选的圆弧半径取规范极限值（排在候选末尾的极限值候选，M5-P191）。 */
 type Solve =
-  | { readonly ok: true; readonly cand: TangentCandidate; readonly limit: boolean; readonly index: number; readonly count: number } | { readonly ok: false; readonly error: string };
+  | { readonly ok: true; readonly cand: TangentCandidate } | { readonly ok: false; readonly error: string };
 
 type ConnectPlan = ConnectRampResult;
 
@@ -132,7 +129,7 @@ type ConnectPlan = ConnectRampResult;
  *   双击最后一个中间点或按 Enter，沿中间点修一条匝道类路；
  * - 出口画到另一处主线上：连接匝道，一条两端相切的线形，在中间节点分成一条出口和一条入口，一次提交；
  * - 点双车道匝道的断头：分岔，先后画两条单车道分支，第二条画完后一起提交。
- * 线形一律按两端相切求（tangentCandidates），Tab 切候选；预览、校验都交给 core（planRamp、rampPreviewGeometry），
+ * 线形一律按两端相切求（tangentCandidates）；预览、校验都交给 core（planRamp、rampPreviewGeometry），
  * 确认后作为一条可撤销的命令执行。匝道各笔都是 path 笔（线形已求好的贝塞尔分段）。
  */
 export class RampPen {
@@ -301,22 +298,22 @@ export class RampPen {
         }
         return (d) => `点击放下分流点修出口（单幅快速路或匝道上，点左侧是左侧出口；右侧靠近对面匝道口时对齐，按住 Alt 不对齐）· 点双车道匝道的断头修分岔 · ${cancelKeys(d)} 退出`;
       case 'entry':
-        return (d) => `点击放下合流点，修入口 · 靠近对面匝道口时对齐 · Tab 换线形 · R 半径 · ${cancelKeys(d)} 取消`;
+        return (d) => `点击放下合流点，修入口 · 靠近对面匝道口时对齐 · R 半径 · ${cancelKeys(d)} 取消`;
       case 'connect':
         if (this.hoverSite !== null && this.isCollector(this.hoverSite)) return (d) => `点击放下终点，修集散车道 · ${cancelKeys(d)} 撤回`;
-        return (d) => `点击放下合流点，修连接匝道（两端相切）· Tab 切外侧、环形 · R 半径 · ${cancelKeys(d)} 撤回`;
+        return (d) => `点击放下合流点，修连接匝道（两端相切）· R 半径 · ${cancelKeys(d)} 撤回`;
       case 'fork':
         return (d) =>
-          `修匝道分岔 第 ${this.forkFirst ? 2 : 1} 条分支：点空地放中间点；点在已有道路上或双击、Enter 画完这条分支 · Tab 换线形 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
+          `修匝道分岔 第 ${this.forkFirst ? 2 : 1} 条分支：点空地放中间点；点在已有道路上或双击、Enter 画完这条分支 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
       case 'draft':
         return (d) =>
-          `修匝道：点空地放中间点；点主线修入口（光标点在路面上就接主线，用主线高程；上跨、下穿的中间点放在路面外）；不接主线时点已有道路、双击或 Enter 在空地完成 · Tab 换线形 · R 半径 · G 坡度 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
+          `修匝道：点空地放中间点；点主线修入口（光标点在路面上就接主线，用主线高程；上跨、下穿的中间点放在路面外）；不接主线时点已有道路、双击或 Enter 在空地完成 · R 半径 · G 坡度 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
       case 'exit':
         if (this.collectorStart()) {
           return (d) => `修集散车道：在同一条主线右侧下游点击放下终点（从这里汇回主线）；点空地按出口画 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
         }
         return (d) =>
-          `修出口：点空地放中间点、接着画下一笔；点已有道路的端头、路段，双击或 Enter 在空地完成；点另一处主线修连接匝道（光标点在路面上就接主线；上跨、下穿的中间点放在路面外）· Tab 换线形 · R 半径 · G 坡度 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
+          `修出口：点空地放中间点、接着画下一笔；点已有道路的端头、路段，双击或 Enter 在空地完成；点另一处主线修连接匝道（光标点在路面上就接主线；上跨、下穿的中间点放在路面外）· R 半径 · G 坡度 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
     }
   }
 
@@ -358,7 +355,6 @@ export class RampPen {
     this.draftPlan = null;
     this.solve = null;
     this.siteCheck = null;
-    this.host.newStroke();
     this.markDirty();
   }
 
@@ -442,7 +438,6 @@ export class RampPen {
     } else {
       return false;
     }
-    this.host.newStroke();
     this.markDirty();
     return true;
   }
@@ -836,30 +831,11 @@ export class RampPen {
         inputs.lockedRadius !== null
           ? `锁定半径 ${inputs.lockedRadius.toFixed(0)} m 放不下（R 取消锁定）`
           : endDirection
-            ? '两端太近或方向相背，接不上（Tab 换线形）'
+            ? '两端太近或方向相背，接不上'
             : '终点在起点方向的侧后方，圆弧半径太小（换个位置）';
       return { ok: false, error };
     }
-    const ordered = [pick, ...list.filter((c) => c !== pick)];
-    const limits = inputs.lockedRadius === null ? this.limitCandidates(from, end, endDirection, endElevation, r) : [];
-    const all = [...ordered, ...limits];
-    const index = inputs.candidateIndex % all.length;
-    return { ok: true, cand: all[index]!, limit: index >= ordered.length, index, count: all.length };
-  }
-
-  /**
-   * 极限值候选（M5-P191）：圆弧半径锁定为规范极限值，给受限场合用，排在全部候选之后，默认候选和其余顺序不变。
-   * 最多两个：普通候选里按默认规则挑一个，有绕行时再加一个按极限值半径绕行的。
-   * 极限值不小于一般值（CJJ 152 低速档两者相同）或放不下时没有；锁定半径时也没有，锁定值已由玩家给定。
-   */
-  private limitCandidates(from: DrawPoint, end: Vec2, endDirection: Vec2 | undefined, endElevation: number, r: { min: number; limit: number; floor: number }): TangentCandidate[] {
-    const R = Math.max(r.limit, r.floor);
-    if (R >= r.min) return [];
-    const avoid = endDirection && from.direction ? this.bypassAvoid(from, end, endElevation, R) : null;
-    const list = this.candidatesFor(from, end, endDirection, avoid, R);
-    const pick = pickTangentCandidate(list);
-    const bypass = list.find((c) => c.shape === 'bypass');
-    return [...(pick && pick.shape !== 'bypass' ? [pick] : []), ...(bypass ? [bypass] : [])];
+    return { ok: true, cand: pick };
   }
 
   /** 按坡度建造：远端是空地时，高程 = 起点高程 + 坡度 × 线形长度。 */
@@ -883,7 +859,6 @@ export class RampPen {
       this.viaDirections = [];
       this.siteCheck = null;
       this.clearLane();
-      this.host.newStroke();
       this.markDirty();
       return;
     }
@@ -901,7 +876,6 @@ export class RampPen {
     this.viaDirections = [];
     this.siteCheck = null;
     this.clearLane();
-    this.host.newStroke();
     this.markDirty();
   }
 
@@ -925,7 +899,6 @@ export class RampPen {
     this.strokes = strokes;
     this.viaDirections = [...this.viaDirections, solved.cand.endDirection];
     this.lastViaCursor = this.hoverCursor;
-    this.host.newStroke();
     this.markDirty();
   }
 
@@ -1108,7 +1081,6 @@ export class RampPen {
       this.strokes = [];
       this.viaDirections = [];
       this.lastViaCursor = null;
-      this.host.newStroke();
       this.markDirty();
       return;
     }
@@ -1718,9 +1690,7 @@ export class RampPen {
     const c = solved.cand;
     const radius = Number.isFinite(c.radius) ? ` · 半径 ${c.radius.toFixed(0)} m` : '';
     const turn = c.turnAngle > 0 ? ` · 总转角 ${angleText((c.turnAngle * 180) / Math.PI)}` : '';
-    const tab = solved.count > 1 ? ` · 线形 ${solved.index + 1}/${solved.count}（Tab 切换）` : '';
-    const limit = solved.limit ? ' · 极限值' : '';
-    lines.push({ text: `曲线 · ${TANGENT_SHAPE_NAMES[c.shape]}${limit}${radius}${turn}${tab}`, tone: solved.limit ? 'warn' : 'info' });
+    lines.push({ text: `曲线 · ${TANGENT_SHAPE_NAMES[c.shape]}${radius}${turn}`, tone: 'info' });
     if (this.host.inputs().gradePercent !== null) lines.push({ text: `按坡度建造 ${gradeText(this.host.inputs().gradePercent!)}（G 修改）`, tone: 'info' });
   }
 

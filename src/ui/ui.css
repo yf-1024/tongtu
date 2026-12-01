@@ -1847,3 +1847,13 @@ kbd {
     width: 300px;
   }
 }
+
+/* 变速车道设定：玩家改过的项深色，自动取值的项浅色 */
+.tongtu-lane-row:not(.custom) {
+  opacity: 0.6;
+}
+
+.tongtu-lane-row.custom {
+  opacity: 1;
+  font-weight: 600;
+}

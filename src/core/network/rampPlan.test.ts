@@ -280,7 +280,7 @@ describe('拒绝的情况', () => {
     const strokes = [{ type: 'curve' as const, end: { position: v(650, -6.5), elevation: 0 } }, { type: 'curve' as const }];
     const err = errorOf(planRamp(net, exitReq(net, 500, v(850, -150), { strokes })));
     expect(err).toMatch(/^匝道到第一个节点为止离主线不够远，放不下三角区/);
-    expect(err).toMatch(/按 Tab 换线形，或加一个中间点/);
+    expect(err).toMatch(/加一个中间点/);
     expect(err).not.toMatch(/主线太短|下一个节点只有/);
   });
 
