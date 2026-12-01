@@ -54,7 +54,7 @@ describe('拖动节点', () => {
     expect(r.ok).toBe(false);
   });
 
-  it('双幅成对的路段不支持', () => {
+  it('双幅成对的路段可以拖，压到另一幅上拒绝', () => {
     const net = new RoadNetwork();
     const WIDTH = totalWidth(net.getCrossSection('expressway-1way-3')!);
     const a = planAddRoad(net, { start: { kind: 'point', position: v(0, 0) }, end: { kind: 'point', position: v(100, 0) }, crossSectionId: 'expressway-1way-3', startElevation: 0, endElevation: 0 });
@@ -63,9 +63,9 @@ describe('拖动节点', () => {
     const b = planAddRoad(net, { start: { kind: 'point', position: v(100, WIDTH) }, end: { kind: 'point', position: v(0, WIDTH) }, crossSectionId: 'expressway-1way-3', startElevation: 0, endElevation: 0 });
     if (!b.ok) throw new Error(b.errors.join());
     net.applyChangeset(b.changeset, 'forward');
-    const r = planMoveNode(net, { nodeId: a.endNodeId, position: v(100, -10) });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors[0]).toMatch(/双幅/);
+    // 玩家决定怎么拖，游戏只检查：远离另一幅可以，压到另一幅上拒绝
+    expect(planMoveNode(net, { nodeId: a.endNodeId, position: v(100, -10) }).ok).toBe(true);
+    expect(planMoveNode(net, { nodeId: a.endNodeId, position: v(100, WIDTH - 2) }).ok).toBe(false);
   });
 });
 

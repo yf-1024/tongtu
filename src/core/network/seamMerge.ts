@@ -202,9 +202,9 @@ function maxDistance(a: SampledCurve, others: readonly SampledCurve[]): number {
  * 从接缝 seam 出发，沿两侧经过 alsoMerge 里的其他接缝，把整串路段合成一段。
  * 合成路段的方向取与它同向的原路段总长更长的那个方向。
  * 合不成时返回 null：不是接缝、成环、横断面或路段属性不同、有反向的段而横断面左右不对称、
- * 接缝处切线不连续、接缝高程偏离两端之间的直线、曲线偏差超过容差。
+ * 接缝处切线不连续、接缝高程偏离两端之间的直线、曲线偏差超过容差（curveTolerance，缺省 MERGE_TOLERANCE；玩家主动删点时放宽）。
  */
-export function mergeRoad(view: NetworkView, seam: NodeId, alsoMerge: ReadonlySet<NodeId>, id: SegmentId): MergedRoad | null {
+export function mergeRoad(view: NetworkView, seam: NodeId, alsoMerge: ReadonlySet<NodeId>, id: SegmentId, curveTolerance = MERGE_TOLERANCE): MergedRoad | null {
   if (!isSeam(view, seam)) return null;
   const chain = walkChain(view, seam, alsoMerge);
   if (!chain) return null;
@@ -242,8 +242,8 @@ export function mergeRoad(view: NetworkView, seam: NodeId, alsoMerge: ReadonlySe
     if (!bez) return null;
   }
   const curve = buildSampledCurve(bez!);
-  if (maxDistance(curve, curves) > MERGE_TOLERANCE) return null;
-  for (const c of curves) if (maxDistance(c, [curve]) > MERGE_TOLERANCE) return null;
+  if (maxDistance(curve, curves) > curveTolerance) return null;
+  for (const c of curves) if (maxDistance(c, [curve]) > curveTolerance) return null;
 
   const n1 = steps[0]!.from;
   const n2 = steps[steps.length - 1]!.to;

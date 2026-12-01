@@ -57,15 +57,12 @@ export function pairedCarriageway(base: PlanBase, sid: SegmentId): SegmentId | n
   return null;
 }
 
-/** 节点上有不能直接拖动的东西时返回原因：双幅成对的路段、组合路段（整组编辑另做）。 */
+/** 节点上有不能直接拖动的东西时返回原因：组合路段（整组编辑另做）。 */
 export function nodeMoveBlocker(base: PlanBase, nodeId: NodeId): string | null {
   const node = base.getNode(nodeId);
   if (!node) return '节点不存在';
   for (const sid of node.segments) {
     const s = base.getSegment(sid)!;
-    // 成对的另一幅也接在这个节点上（分幅点上的两幅）时一起动，不算
-    const pair = pairedCarriageway(base, sid);
-    if (pair !== null && !node.segments.includes(pair)) return '双幅成对的路段不支持拖动（拆了重修）';
     // 组合路段两端的合幅点按各幅的位置放好，拖动交点会让组合路段与两侧的各条平行路错开
     if (isCombinedSectionId(s.crossSectionId)) return '连着组合路段（主辅路合幅）的节点不能拖动（拆了重修）';
   }
