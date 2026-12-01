@@ -8,14 +8,17 @@ export const NODE_REUSE_DISTANCE = 3;
 export const AT_GRADE_MAX_DZ = 1;
 /** 立体交叉的最小净空（高差）。 */
 export const MIN_CLEARANCE = 5;
+/**
+ * 立体交叉的规范净空（高差）：规范净高 4.5 m 加桥面厚 1 m。
+ * 不小于 MIN_CLEARANCE（大货车 4.0 m 加桥面厚 1 m，车辆刚能通过）、小于它时建议，小于 MIN_CLEARANCE 时拒绝。
+ */
+export const STANDARD_CLEARANCE = 5.5;
 /** 坡度超过此值给警告。 */
 export const GRADE_WARN = 0.06;
 /** 坡度超过此值报错。 */
 export const GRADE_MAX = 0.12;
 /** 同一节点上两条路段的最小夹角。 */
 export const MIN_ANGLE = (15 * Math.PI) / 180;
-/** 新路与已有道路在路口处的交角小于此值时给警告（斜交路口视距差、转弯冲突多）。 */
-export const JUNCTION_ANGLE_WARN = (70 * Math.PI) / 180;
 /** 弯道最小半径 = 半路宽 + 此值（否则内侧路面会翻折）。 */
 export const MIN_RADIUS_MARGIN = 2;
 /**
@@ -45,3 +48,16 @@ export const GUARDRAIL_TOUCH_TOLERANCE = 0.05;
 export const PARALLEL_TOUCH_ANGLE = (10 * Math.PI) / 180;
 /** 快速路禁止平交的提示（CJJ 193-2012 第 9.3.1 条、GB 55011-2021 第 4.0.3 条）。 */
 export const EXPRESSWAY_AT_GRADE_MESSAGE = '快速路和高速公路不能与其他道路平面相交，请修高架或下穿；接入用匝道工具';
+
+const oneDecimal = (x: number): string => x.toFixed(1);
+/** 差值向上取到 0.1，避免显示"还差 0.0 m"。 */
+const shortText = (x: number): string => (Math.ceil(x * 10 - 1e-9) / 10).toFixed(1);
+/** 立体交叉净空不够车辆通过时的拒绝文字：写差值和往哪挪。dz 是两条路路面的高差。 */
+export function clearanceShortText(dz: number): string {
+  const lack = MIN_CLEARANCE - dz;
+  return `路面高差 ${oneDecimal(dz)} m，大货车（高 4 m）加桥面厚 1 m 至少要 ${MIN_CLEARANCE} m，还差 ${shortText(lack)} m：上面的路抬高或下面的路降低，合计 ${shortText(lack)} m`;
+}
+/** 立体交叉净空够车辆通过、但低于规范时的建议文字：写净高和差值。 */
+export function clearanceBelowStandardText(dz: number): string {
+  return `立体交叉净高约 ${oneDecimal(dz - 1)} m，低于规范的 ${oneDecimal(STANDARD_CLEARANCE - 1)} m（差 ${shortText(STANDARD_CLEARANCE - dz)} m），大货车刚能通过`;
+}

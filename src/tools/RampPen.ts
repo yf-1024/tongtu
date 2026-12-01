@@ -195,15 +195,12 @@ export class RampPen {
   private readonly laneMaterial = (color: number, opacity: number) =>
     new MeshBasicMaterial({ color, side: DoubleSide, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 });
   private readonly laneFitMaterial = this.laneMaterial(TONE_COLORS.ok, 0.55);
-  private readonly laneShortMaterial = this.laneMaterial(TONE_COLORS.warn, 0.6);
   private readonly laneBadMaterial = this.laneMaterial(TONE_COLORS.error, 0.7);
-  /** 分合流点处的附加车道范围：放得下的部分、偏短的部分、放不下（标红）的部分。 */
+  /** 分合流点处的附加车道范围：放得下的部分、放不下（标红）的部分。 */
   private readonly laneFit = new PreviewMeshes(this.laneFitMaterial, 6);
-  private readonly laneShort = new PreviewMeshes(this.laneShortMaterial, 6);
   private readonly laneBad = new PreviewMeshes(this.laneBadMaterial, 6);
-  /** 光标附近主线上各处作为分合流点的档位（够长、偏短、放不下），画在路面右缘内侧。 */
+  /** 光标附近主线上各处作为分合流点的档位（放得下、放不下），画在路面右缘内侧。 */
   private readonly rangeFit = new PreviewMeshes(this.laneFitMaterial, 7);
-  private readonly rangeShort = new PreviewMeshes(this.laneShortMaterial, 7);
   private readonly rangeBad = new PreviewMeshes(this.laneBadMaterial, 7);
   private readonly radiusMaterials = {
     general: new MeshBasicMaterial({ color: TONE_COLORS.warn, side: DoubleSide, transparent: true, opacity: 0.75, depthTest: false, depthWrite: false }),
@@ -1207,10 +1204,8 @@ export class RampPen {
 
   private clearLane(): void {
     this.laneFit.clear();
-    this.laneShort.clear();
     this.laneBad.clear();
     this.rangeFit.clear();
-    this.rangeShort.clear();
     this.rangeBad.clear();
   }
 
@@ -1297,12 +1292,10 @@ export class RampPen {
     const by = (strips: readonly RampLaneStrip[], level: RampLaneStrip['level']) => strips.filter((x) => x.level === level).map(stripGeometry);
     const { strips } = this.siteCheck;
     this.laneFit.set(overlay, by(strips, 'ok'));
-    this.laneShort.set(overlay, by(strips, 'short'));
     this.laneBad.set(overlay, by(strips, 'blocked'));
     const inputs = this.host.inputs();
     const ranges = rampSiteRanges(this.editor.network, { kind, segmentId: s.segmentId, s: s.s, crossSectionId: inputs.crossSectionId, junctionLanes: inputs.junctionLanes, side: sideOf(s) }, SITE_RANGE_REACH, SITE_RANGE_STEP);
     this.rangeFit.set(overlay, by(ranges, 'ok'));
-    this.rangeShort.set(overlay, by(ranges, 'short'));
     this.rangeBad.set(overlay, by(ranges, 'blocked'));
   }
 

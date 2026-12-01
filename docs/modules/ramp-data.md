@@ -69,12 +69,12 @@
 - **多段匝道的车道数过渡节点**（`transitionSpot`）：较宽一侧到下一个节点够放渐变段，落在段内就切开，找不到时报错。
 - **设计速度**：`designSpeedKmh` 非预设时写成各段 `speedLimitKmh`，半径、纵坡按它查；与主线限速差超过 30 km/h 时出口从分流节点起切出逐级限速段（`speedStepPlan`）；重画取 `rampDesignSpeed`；拆除、父匝道上跨接缝分合流用 `speedStepGroup`、`planAcrossSpeedSteps`。见[设计速度](../../.agents/notes/implemented/feature/2026-11-18-匝道设计速度.md)、[按主线速度分档](../../.agents/notes/implemented/feature/2026-11-18-匝道规则按主线速度分档.md)。
 - 线形数据（`rampShapeOf`）按整条匝道算；"半径 < 半路宽 + 2 m"逐段判；`radiusSpans` 是半径低于一般值、极限值的区段，见[匝道多笔与圆弧](../../.agents/notes/implemented/feature/2026-11-09-匝道多笔与圆弧.md)。
-- `checkRampSite` 只校验分合流点并给出附加车道范围（`level`：够长、偏短、放不下），`rampSiteRanges` 给光标附近各处的档位；分合流点离延续节点 3～8 m 时，接缝能无损合成就先合掉，否则两侧横断面相同时吸附到接缝上并警告。
-- **变速车道缩短**（`siteStage` 的 `roomOnMain`、`shortLaneFloor`、`shrinkLengths`）：放不下规范长度时缩到放下并警告（`SiteStage.shortened`），缩到下限 `SHORT_LANE_MIN_RATIO` 仍放不下才拒绝，见[匝道规则放宽](../../.agents/notes/implemented/feature/2026-11-18-匝道规则放宽.md)。
+- `checkRampSite` 只校验分合流点并给出附加车道范围（`level`：够长、放不下），`rampSiteRanges` 给光标附近各处的档位；分合流点离延续节点 3～8 m 时，接缝能无损合成就先合掉，否则两侧横断面相同时吸附到接缝上并警告。
+- **变速车道放不下**（`siteStage` 的 `roomOnMain`）：规范长度放不下时拒绝，报错写还差多少、分合流点往哪挪；只有立交模板（`RampRequest.shrinkToFit`）和拆除后重建（`existing` 非空）仍缩短，等 #153 改模板后去掉。
 - **主线车道数增减**（`laneChangeSite`）：入口下游（出口上游）`throughAuxLength` 内是左红线对齐、车道数加一（减一）的变宽点时，附加车道满宽到那里，条件、警告和取值见[主线车道数增减](../../.agents/notes/implemented/feature/2026-11-09-主线车道数增减.md)。
 - **父匝道**：`isRampMain`、`laneLengthsOn`、`effectiveJunctionLanes`、`goreIntervals`、`branchSpacingWarnings`，见[匝道之间的分合流](../../.agents/notes/implemented/feature/2026-11-09-匝道之间的分合流.md)。
 - **双车道父匝道上的双车道出入口**（`effectiveJunctionLanes`、`RAMP_MERGE_AUX_DOUBLE`）和**匝道分岔**（`rampFork.ts` 的 `planRampFork`）见[匝道分岔与匝道之间的双车道出入口](../../.agents/notes/implemented/feature/2026-11-18-匝道分岔与匝道之间的双车道出入口.md)。
-- 分合流节点的规范检查（间距、车道平衡、收车道渐变段、限速差 `speedStepWarnings`、主线半径 `mainRadiusWarnings`）在 `rampChecks.ts`，只警告，阈值在 `rampConstants.ts`；变速车道偏短由 `rampStage.ts` 在规划时报。
+- 分合流节点的规范检查（间距、车道平衡、收车道渐变段、限速差 `speedStepWarnings`、主线半径 `mainRadiusWarnings`）在 `rampChecks.ts`，只警告，阈值在 `rampConstants.ts`；变速车道放不下规范长度由 `rampStage.ts` 在规划时拒绝。
 - **立交占地**（`interchangeFootprint.ts`）：分组（含经地面道路 ≤ 600 m 的）、凸包面积、枢纽与一般立交，见[立交占地显示](../../.agents/notes/implemented/feature/2026-11-19-立交占地显示.md)；立交模板见 [interchange-template](interchange-template.md)。
 - 拆除（`rampRemovalFix`）：分合流节点、分幅点、分岔节点少了臂时，所有带偏移的路段脱钩成断头、清掉偏移（合幅点除外，见[自动合幅](road-planning-combine.md#拆路)）；附加车道失去匝道时，另一端仍接匝道就恢复成变速车道，否则整段去掉、合掉接缝。
 

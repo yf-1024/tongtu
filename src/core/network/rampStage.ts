@@ -112,7 +112,7 @@ export interface SiteStage {
 }
 
 /** 选点阶段的请求：没有远端。 */
-type SiteRequest = Pick<RampRequest, 'kind' | 'segmentId' | 's' | 'side'>;
+type SiteRequest = Pick<RampRequest, 'kind' | 'segmentId' | 's' | 'side' | 'shrinkToFit'>;
 
 /** 分合流点的名字、附加车道的名字和朝哪个方向量（出口在分流点上游，入口在合流点下游）。 */
 function siteNames(exit: boolean): { point: string; lane: string; dir: string; end: string } {
@@ -243,7 +243,7 @@ export function siteStage(base: PlanBase, req: SiteRequest, nearCs: CrossSection
     r0 = exit ? basic.node.u : uN;
     r1 = exit ? uN : basic.node.u;
   } else {
-    // 放不下规范长度时缩短到刚好放下（三档处理的"自动处理"一档），缩到下限仍放不下才拒绝
+    // 放不下规范长度时拒绝；只有 shrinkToFit 或 existing 非空时缩短到刚好放下，缩到下限仍放不下才拒绝
     const room = roomOnMain(base, chain, runs, gores, uN, exit);
     // 规范长度只伸出断头不到一个最小路段长时，终点直接收到断头上，长度不缩（与旧行为相同）
     const edge = exit ? chain.nodes[0]! : chain.nodes[chain.nodes.length - 1]!;
@@ -251,6 +251,12 @@ export function siteStage(base: PlanBase, req: SiteRequest, nearCs: CrossSection
     const overshoot = nominal.span - (exit ? uN - first.u0 : chainEnd - uN);
     const intoDeadEnd = edgeDead && overshoot > U_EPS && overshoot < MIN_SEGMENT_LENGTH && Math.abs(room - (exit ? uN - first.u0 : chainEnd - uN)) < U_EPS;
     if (room < nominal.span - U_EPS && !intoDeadEnd) {
+      // 放不下规范长度：玩家画的不缩短，拒绝并写明还差多少、往哪挪；立交模板（和拆除后恢复已有的变速车道）缩短到放下
+      if (!req.shrinkToFit && existing === null) {
+        const have = Math.max(0, room);
+        const lack = fmt(nominal.span - have, 0);
+        throw new PlanError(`${needText}，${names.point}${names.dir}到障碍只有 ${fmt(have, 0)} m，还差 ${lack} m：把${names.point}往${exit ? '下游' : '上游'}挪至少 ${lack} m`);
+      }
       const floor = shortLaneFloor(nominal);
       if (room < floor - U_EPS) {
         throw new PlanError(`${needText}，缩短到下限 ${fmt(floor, 0)} m 也放不下，${names.point}${names.dir}到障碍只有 ${fmt(Math.max(0, room), 0)} m`);

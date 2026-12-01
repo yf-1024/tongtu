@@ -32,6 +32,8 @@ export interface ConnectRampRequest {
   /** 分流点、合流点各在主线哪一侧，缺省为右侧。 */
   readonly exitSide?: RampSide;
   readonly entrySide?: RampSide;
+  /** 含义同 RampRequest.shrinkToFit。 */
+  readonly shrinkToFit?: boolean;
 }
 
 type OkRamp = Extract<RampPlanResult, { ok: true }>;
@@ -60,6 +62,7 @@ export function planConnectRamp(network: RoadNetwork | PlanBase, req: ConnectRam
     ...(req.junctionLanes ? { junctionLanes: req.junctionLanes } : {}),
     ...(req.designSpeedKmh !== undefined ? { designSpeedKmh: req.designSpeedKmh } : {}),
     ...(req.exitSide ? { side: req.exitSide } : {}),
+    ...(req.shrinkToFit ? { shrinkToFit: true } : {}),
   });
   if (!r1.ok) return { ok: false, errors: r1.errors.map((e) => `出口一侧：${e}`), warnings: r1.warnings };
   // 出口把主线切开后，合流点所在路段的编号和弧长可能变了：在出口之后的路网上按位置重新找
@@ -77,6 +80,7 @@ export function planConnectRamp(network: RoadNetwork | PlanBase, req: ConnectRam
     ...(req.junctionLanes ? { junctionLanes: req.junctionLanes } : {}),
     ...(req.designSpeedKmh !== undefined ? { designSpeedKmh: req.designSpeedKmh } : {}),
     ...(req.entrySide ? { side: req.entrySide } : {}),
+    ...(req.shrinkToFit ? { shrinkToFit: true } : {}),
   });
   if (!r2.ok) return { ok: false, errors: r2.errors.map((e) => `入口一侧：${e}`), warnings: [...r1.warnings, ...r2.warnings] };
   return { ok: true, changeset: combineChangesets(r1.changeset, r2.changeset), warnings: [...new Set([...r1.warnings, ...r2.warnings])], first: r1, second: r2 };

@@ -49,7 +49,7 @@ export const TIERED_FORMS: ReadonlySet<InterchangeForm> = new Set(['parclo', 'cl
 /** 光标离交点多远以内吸附到交点（米）。 */
 export const CROSSING_SNAP_RADIUS = 60;
 
-/** 交角离 90° 超过它（度）不放模板：模板的线形按正交写，交角小于 70° 时路口交角也会报警告（JUNCTION_ANGLE_WARN）。 */
+/** 交角离 90° 超过它（度）不放模板：模板的线形按正交写，交角小于 70° 时路口交角偏小（不提示）。 */
 const MAX_SKEW_DEG = 20;
 
 /** 交叉处的一条道路。 */
@@ -325,7 +325,7 @@ function skewDeg(c: Crossing, d: Vec2): number {
 
 /**
  * 被交路弯曲时，端部路口处被交路与主线的交角也要满足 MAX_SKEW_DEG（与交点处相同）：端部路口的单行路、匝道按主线方向布置，
- * 交角再小时路口交角低于 70°（JUNCTION_ANGLE_WARN），弯得更急时单行路接不到被交路上。能放时 null。
+ * 交角再小时路口交角低于 70°，弯得更急时单行路接不到被交路上。能放时 null。
  * 单点菱形只在交点处与被交路相交，紧凑苜蓿叶的被交路是双幅路（按切线取点），都不检查。
  */
 export function bendProblem(c: Crossing, form: InterchangeForm, tier: InterchangeTier): string | null {

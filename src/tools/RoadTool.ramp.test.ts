@@ -139,21 +139,20 @@ describe('修路笔选匝道：选点阶段的提示和附加车道范围', () =
     expect(stripMeshes(t.overlay).length).toBeGreaterThan(0);
   });
 
-  it('入口离主线尽头不够规范长度：缩短并警告，标签有警告，缩短和放不下的部分颜色不同', () => {
+  it('入口离主线尽头不够规范长度：标签有报错和还差的长度，放不下的部分另一种颜色', () => {
     const t = setup();
     t.click(1000, -150);
     t.move(1000, -5);
     expect(pen(t).mode).toBe('entry');
-    expect(pen(t).lastSiteCheck?.errors).toEqual([]);
-    const warnings = pen(t).lastSiteCheck?.warnings ?? [];
-    expect(warnings.length).toBe(1);
-    expect(t.label()).toContain(warnings[0]);
+    const errors = pen(t).lastSiteCheck?.errors ?? [];
+    expect(errors.length).toBe(1);
+    expect(errors[0]).toContain('还差');
+    expect(t.label()).toContain(errors[0]);
     const strips = stripMeshes(t.overlay);
-    expect(strips.length).toBe(2);
     expect(new Set(strips.map((m) => (m.material as MeshBasicMaterial).color.getHex())).size).toBe(2);
   });
 
-  it('入口缩到下限也放不下：标签有报错，点击不修', () => {
+  it('入口离尽头更近：标签有报错，点击不修', () => {
     const t = setup();
     t.click(1100, -150);
     t.move(1100, -5);

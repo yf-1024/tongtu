@@ -66,7 +66,6 @@
 
 - **生效条件**（`src/core/geometry/nodeType.ts` 的 `openingArmProblem`）：2 条臂、横断面相同、折角 < 10°；两条臂都是双向机动车道、不是快速路或匝道、没有附加车道和端点偏移；离地高度不超过 `PIER_MIN_ELEVATION`。不满足时几何层按延续节点处理，规划操作拒绝产生这种状态。
 - **放置**：离路段端点不少于 `MIN_SEGMENT_LENGTH`；开口两臂各退让 `UTURN_OPENING_HALF`（10 m），放不下时拒绝（"掉头开口离路口或别的开口太近"）；一个方向都放不下掉头路径时拒绝。两段路沿用原路段的交通属性。
-- 离路口掉头段上游端不到 `UTURN_OPENING_ZONE_GAP`（50 m）时拒绝新开口（见[掉头段](uturn-zone.md#几何)）。
 - 开口节点不是接缝（`isSeam` 为假），修路、删路不会把它合掉。
 - 几何、车道连接和标线见 [geometry](geometry.md)"节点类型"。
 

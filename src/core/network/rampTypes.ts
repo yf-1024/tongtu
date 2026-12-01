@@ -56,6 +56,11 @@ export interface RampRequest {
    * 不给或等于 crossSectionId 的预设限速时与以前相同：各段不写限速，按各自横断面的预设。
    */
   readonly designSpeedKmh?: number;
+  /**
+   * 变速车道放不下规范长度时缩短到放下并给建议，缩到下限也放不下才拒绝。只有立交模板（成套尺寸写死、玩家不能逐条调）设为 true；
+   * 缺省 false：玩家画的匝道放不下就拒绝，写明还差多少、往哪挪，不替玩家缩短。
+   */
+  readonly shrinkToFit?: boolean;
   /** 接在主线行车方向的哪一侧；缺省右侧。左侧出入口（M5-P134）给警告、不拒绝。 */
   readonly side?: RampSide;
   /**

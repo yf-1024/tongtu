@@ -209,19 +209,17 @@ describe('自动贯通', () => {
     }
   });
 
-  it('重叠但不能贯通：加速车道伸到下游入口的加速车道上、减速车道伸到上游出口的减速车道上，缩短到不重叠并警告，缩到下限也放不下才拒绝', () => {
+  it('重叠但不能贯通：加速车道伸到下游入口的加速车道上、减速车道伸到上游出口的减速车道上，放不下规范长度就拒绝，写明还差多少、往哪挪', () => {
     const a = mainNet();
     apply(a, planRamp(a, entryReq(a, 500)));
-    const shortRes = planRamp(a, entryReq(a, 300));
-    expect(shortRes.ok && shortRes.warnings.some((w) => /^加速车道只有 \d+ m，短于规范的 250 m/.test(w))).toBe(true);
-    expect(errorOf(planRamp(a, entryReq(a, 400)))).toMatch(/缩短到下限 125 m 也放不下/);
+    expect(errorOf(planRamp(a, entryReq(a, 300)))).toMatch(/还差 \d+ m：把合流点往上游挪至少 \d+ m/);
+    expect(errorOf(planRamp(a, entryReq(a, 400)))).toMatch(/还差 \d+ m：把合流点往上游挪至少 \d+ m/);
     // 上游出口匝道急转离开（三角区短），新出口 D = 470 的渐变段从 390 开始，伸到上游出口的减速车道上
     const b = mainNet();
     const up = apply(b, planRamp(b, exitReq(b, 400, v(470, -160), { control: v(450, -6.5) })));
     expect(computeJunctionLayout(b, up.nodeId)!.gore!.mainClip).toBeLessThan(70 - 8);
-    const shortExit = planRamp(b, exitReq(b, 470));
-    expect(shortExit.ok && shortExit.warnings.some((w) => /^减速车道渐变段只有 \d+ m，短于规范的 80 m/.test(w))).toBe(true);
-    expect(errorOf(planRamp(b, exitReq(b, 440)))).toMatch(/缩短到下限 40 m 也放不下/);
+    expect(errorOf(planRamp(b, exitReq(b, 470)))).toMatch(/还差 \d+ m：把分流点往下游挪至少 \d+ m/);
+    expect(errorOf(planRamp(b, exitReq(b, 440)))).toMatch(/还差 \d+ m：把分流点往下游挪至少 \d+ m/);
   });
 });
 

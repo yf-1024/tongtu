@@ -245,15 +245,17 @@ export interface RampSiteRequest {
   readonly junctionLanes?: JunctionLanes;
   /** 接在主线的哪一侧；缺省右侧。 */
   readonly side?: RampSide;
+  /** 含义同 RampRequest.shrinkToFit。 */
+  readonly shrinkToFit?: boolean;
 }
 
 /** 附加车道（加速、减速车道连渐变段）在主线右侧（左侧出入口在左侧）的一段条带：inner 贴主线路面外缘，outer 是附加车道外缘。 */
-/** 分合流点的结果档位：够长、偏短、放不下（三档处理，提案"规范与灵活度"）。 */
-export type SiteLevel = 'ok' | 'short' | 'blocked';
+/** 分合流点的结果档位：放得下规范长度、放不下（不自动缩短，见 docs/design/road-rules.md）。 */
+export type SiteLevel = 'ok' | 'blocked';
 
 export interface RampLaneStrip {
   /**
-   * ok：够规范长度（绿）；short：偏短但能修，已缩短（琥珀）；blocked：放不下的部分，伸出主线、碰到别的匝道或三角区（红）。
+   * ok：够规范长度（绿）；blocked：放不下的部分，伸出主线、碰到别的匝道或三角区（红）。
    */
   readonly level: SiteLevel;
   readonly inner: readonly Vec3[];
@@ -327,7 +329,7 @@ function siteStrips(base: PlanBase, req: RampSiteRequest, nearCs: CrossSection, 
   const lengths = stage?.lengths ?? laneLengthsOn(base, seg, req.kind, grade, count);
   const r0 = stage ? stage.r0 : exit ? uN - lengths.span : uN;
   const r1 = stage ? stage.r1 : exit ? uN : uN + lengths.span;
-  const length = stage?.shortened?.need ?? lengths.span;
+  const length = lengths.span;
   if (!(r1 > r0)) return { strips: [], length };
   const through = !!stage?.through;
   const basic = !!stage?.basic;
@@ -367,15 +369,12 @@ function siteStrips(base: PlanBase, req: RampSiteRequest, nearCs: CrossSection, 
     const { inner, outer } = ribbonOnChain(base, chain, us, half, (u) => (full ? lane.width * count : width(u)), req.side === 'left');
     return { level, inner, outer };
   };
-  const shortened = stage?.shortened ?? null;
-  const base0 = allBad ? 'blocked' : shortened ? 'short' : 'ok';
-  // 缩短时规范长度里放不下的那一截标红：出口在缩短后的起点上游，入口在缩短后的终点下游
-  const lost: (RampLaneStrip | null)[] = shortened ? (exit ? [strip(uN - shortened.need, r0, 'blocked', true)] : [strip(r1, uN + shortened.need, 'blocked', true)]) : [];
+  const base0 = allBad ? 'blocked' : 'ok';
   const out = allBad
     ? [strip(r0, r1, 'blocked')]
     : exit
-      ? [...lost, strip(r0, fit0, 'blocked'), strip(fit0, r1, base0)]
-      : [strip(r0, fit1, base0), strip(fit1, r1, 'blocked'), ...lost];
+      ? [strip(r0, fit0, 'blocked'), strip(fit0, r1, base0)]
+      : [strip(r0, fit1, base0), strip(fit1, r1, 'blocked')];
   return { strips: out.filter((x): x is RampLaneStrip => x !== null), length };
 }
 
@@ -421,7 +420,7 @@ export function rampSiteRanges(network: RoadNetwork | PlanBase, req: RampSiteReq
     try {
       const st = siteStage(base, { kind: req.kind, segmentId: req.segmentId, s, side: req.side }, nearCs);
       mainDraft(base, st);
-      return st.shortened ? 'short' : 'ok';
+      return 'ok';
     } catch (e) {
       if (!(e instanceof PlanError)) throw e;
       return 'blocked';

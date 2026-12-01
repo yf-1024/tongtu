@@ -28,12 +28,11 @@ describe('浮动标签数值写法', () => {
 
 describe('interchangeReading', () => {
   const ic = (area: number, kind: 'hub' | 'general') => ({ segments: [], pieces: [], outline: [], area, kind });
-  it('按类型对照 GB/T 51328 第 12.4.8 条，超过上限时 warn', () => {
+  it('按类型对照 GB/T 51328 第 12.4.8 条，只显示数字，超过上限也不提示', () => {
     expect(interchangeReading(ic(96_000, 'hub'))).toMatchObject({ text: '立交占地 9.6 hm²（枢纽立交宜 8～12 hm²）', tone: 'info' });
-    expect(interchangeReading(ic(130_000, 'hub')).tone).toBe('warn');
+    expect(interchangeReading(ic(130_000, 'hub')).tone).toBe('info');
     expect(interchangeReading(ic(70_000, 'general'))).toMatchObject({ text: '立交占地 7.0 hm²（一般立交宜 6～8 hm²）', tone: 'info' });
-    expect(interchangeReading(ic(90_000, 'general')).tone).toBe('warn');
-    // 显示成 8.0 的不算超标
+    expect(interchangeReading(ic(90_000, 'general')).tone).toBe('info');
     expect(interchangeReading(ic(80_400, 'general'))).toMatchObject({ text: '立交占地 8.0 hm²（一般立交宜 6～8 hm²）', tone: 'info' });
   });
 });

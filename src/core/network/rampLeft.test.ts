@@ -63,7 +63,7 @@ describe('左侧出入口', () => {
 
   it.each(['exit', 'entry'] as const)('双车道 %s：匝道两条车道对上两条左侧附加车道，validate 通过，三角区在左侧', (kind) => {
     const net = mainNet();
-    const req: RampRequest = { ...leftReq(net, kind, 600, kind === 'exit' ? v(800, 120) : v(400, 120)), crossSectionId: 'ramp-2-12m', junctionLanes: 'double' };
+    const req: RampRequest = { ...leftReq(net, kind, kind === 'exit' ? 600 : 400, kind === 'exit' ? v(800, 120) : v(200, 120)), crossSectionId: 'ramp-2-12m', junctionLanes: 'double' };
     const r = apply(net, planRamp(net, req));
     const aux = net.getSegment(r.auxSegmentIds[kind === 'exit' ? r.auxSegmentIds.length - 1 : 0]!)!.auxLanes!;
     expect(aux.length).toBe(2);

@@ -1,11 +1,11 @@
-import { MIN_SEGMENT_LENGTH } from './rules';
+import { MIN_SEGMENT_LENGTH, STANDARD_CLEARANCE } from './rules';
 
 // 交叉方式（下穿 / 上跨）的纵断面：给定笔线两端高程（基准线）和每个交点的约束区间，求变坡点。
 // 约束区间内路面必须低于（下穿）或高于（上跨）被交路一个净高；区间两侧按坡度 g 升起（下穿）或降下（上跨），
 // 与基准线一起取包络，几个交点靠得近时包络自然连成一段。设计依据见决策记录"隧道建造与地下视图"。
 
-/** 下穿 / 上跨路面与被交路路面的高差（米）：净空 MIN_CLEARANCE 5 m，多留 0.5 m 盖住横坡和取整（游戏取值）。 */
-export const CROSSING_CLEARANCE = 5.5;
+/** 下穿 / 上跨路面与被交路路面的高差（米）：规范净空 STANDARD_CLEARANCE。 */
+export const CROSSING_CLEARANCE = STANDARD_CLEARANCE;
 /** 两个变坡点之间至少隔这么远（米），否则生成的路段短于 MIN_SEGMENT_LENGTH；比它多留一点避免取整误差。 */
 const MIN_POINT_GAP = MIN_SEGMENT_LENGTH + 0.5;
 

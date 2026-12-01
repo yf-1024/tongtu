@@ -119,8 +119,6 @@ export const UTURN_ZONE_NEAR = STOP_LINE_SETBACK + STOP_LINE_WIDTH / 2;
 export const UTURN_ZONE_FAR = UTURN_ZONE_NEAR + UTURN_ZONE_LENGTH;
 /** 路段两端退让之后至少这么长（米）才放掉头段：两端各一段掉头段，中间至少留 5 m，两端的掉头段不重叠。 */
 export const UTURN_ZONE_MIN_SEGMENT = 2 * UTURN_ZONE_FAR + 5;
-/** 玩家放的掉头开口中心离路口掉头段上游端不到这么远（米）时不能放。 */
-export const UTURN_OPENING_ZONE_GAP = 50;
 /** 路段人行横道离路段两端的最小距离（米）：太近会和路口的停止线、掉头段挤在一起。 */
 export const MID_CROSSING_END_GAP = 30;
 /**

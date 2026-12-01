@@ -11,7 +11,6 @@
 - **掉头路径**（`defaultZoneUturn`）：从最左进口机动车道在掉头段上游端的点出发，回到转弯半径最大（最外侧）的驶出机动车道，路径横跨沿途的同向车道。放得下的范围是掉头段里最左进口车道外侧边到驶出方向最外车道的多边形。连接带 `LaneConnection.uturnZone`。
 - **不受灯控**：掉头段里的掉头不属于任何流向（`junctionControlData` 在归组前排除 `uturnZone` 连接），不进相位，不与流向冲突。
 - **路段几何**（`SegmentGeometry.uturnZones`，`SegmentUturnZone`）：掉头段里对向机动车道之间的绿化带、护栏换成路面（`openedStrips`），上游端的端面见[分隔带端面](#分隔带端面)；没有实体分隔带时这一段中心线画黄色虚实线，虚线在进口一侧，虚线相位从停止线端算；没有停止线的臂也画。有实体分隔带时（`openedStrips` 非空），换成路面的分隔带两侧各画一条黄线（`src/core/network/crossSections.ts` 的 `openedMedianRuns` 取这串分隔带的两侧边界）：进口一侧虚线、驶出一侧实线，都画到停止线上游边。掉头开口的同一规则在 `src/core/geometry/bend.ts` 的 `bendMarkings`。
-- **掉头开口**：`planAddUturnOpening` 拒绝离路口掉头段上游端不到 `UTURN_OPENING_ZONE_GAP`（50 m）的新开口，只检查新放。
 
 ## 路口里的掉头路径
 
@@ -48,4 +47,4 @@
 
 ## 测试
 
-`src/core/geometry/stripEnds.test.ts`（端面形状、不能掉头的臂分隔带在端口处半圆）、`laneEditing.test.ts`（掉头段里的掉头）；`src/sim/graph/compileScenarios.test.ts`、`priority.test.ts`、`conflicts.test.ts`（车道图）；`src/sim/engine/routing/uturn.test.ts`、`transitionMerge.test.ts`、`junction/uturnZoneMerge.test.ts`、`uturnZoneQueue.test.ts`（让出横穿区）；掉头开口 50 m 见 `src/core/network/uturnOpenings.test.ts`。
+`src/core/geometry/stripEnds.test.ts`（端面形状、不能掉头的臂分隔带在端口处半圆）、`laneEditing.test.ts`（掉头段里的掉头）；`src/sim/graph/compileScenarios.test.ts`、`priority.test.ts`、`conflicts.test.ts`（车道图）；`src/sim/engine/routing/uturn.test.ts`、`transitionMerge.test.ts`、`junction/uturnZoneMerge.test.ts`、`uturnZoneQueue.test.ts`（让出横穿区）。

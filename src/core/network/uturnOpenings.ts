@@ -3,7 +3,6 @@ import { buildJunctionGeometry } from '../geometry/junction';
 import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { junctionShapeProblem } from '../geometry/junctionProblems';
 import { openingArmProblem } from '../geometry/nodeType';
-import { UTURN_OPENING_ZONE_GAP, UTURN_ZONE_FAR } from '../geometry/constants';
 import { approachFixes } from './approachRules';
 import type { LaneEditResult } from './laneOperations';
 import { checkPlannedChange } from './planBase';
@@ -11,7 +10,7 @@ import type { RoadNetwork } from './RoadNetwork';
 import { MIN_SEGMENT_LENGTH } from './rules';
 import { segmentProfile } from './segmentProfile';
 import { done, fail, removeMidMark, splitSegmentWithNode } from './segmentNodeEdit';
-import type { NodeId, RoadNode, RoadSegment, SegmentId, UturnOpening } from './types';
+import type { NodeId, RoadNode, SegmentId, UturnOpening } from './types';
 import { type NetworkView, OverlayView } from './view';
 
 // 掉头开口（docs/modules/junction-settings.md"掉头开口"）：路段中间的一个节点，带 uturnOpening。
@@ -31,7 +30,7 @@ export function uturnOpeningProblems(view: NetworkView, nodeId: NodeId, opening:
 
 /**
  * 在路段弧长 s 处放一个掉头开口：把路段切成两段（都沿用原路段的交通属性），中间的新节点带 uturnOpening，两个方向都能掉头。
- * 路段不能放开口、离端点太近、开口或两端路口放不下、放不下掉头路径时拒绝。
+ * 路段不能放开口、离端点太近、开口或两端路口放不下、放不下掉头路径时拒绝；离路口掉头段近不提示。
  */
 export function planAddUturnOpening(net: RoadNetwork, segmentId: SegmentId, s: number): LaneEditResult {
   const seg = net.getSegment(segmentId);
@@ -42,7 +41,6 @@ export function planAddUturnOpening(net: RoadNetwork, segmentId: SegmentId, s: n
   const problem = openingArmProblem(seg, cs, segmentProfile(net, seg));
   if (problem) return fail(problem);
   if (s < MIN_SEGMENT_LENGTH || c.length - s < MIN_SEGMENT_LENGTH) return fail('离路段端点太近，放不下掉头开口');
-  if (nearZone(net, seg, s, c.length)) return fail(`离路口掉头段不到 ${UTURN_OPENING_ZONE_GAP} m，不能设掉头开口`);
   const split = splitSegmentWithNode(net, seg, c, s, (first, second) => ({ uturnOpening: { from: [first, second] } }), '掉头开口');
   if (typeof split === 'string') return fail(split);
   const { base, node, a, b, changeset } = split;
@@ -61,19 +59,6 @@ export function planAddUturnOpening(net: RoadNetwork, segmentId: SegmentId, s: n
   if (opening.length === 0) return fail('路面太窄，放不下掉头路径');
   node.uturnOpening = { from: opening };
   return done(changeset, warnings);
-}
-
-/** 弧长 s 处离这条路段两端路口的掉头段上游端不到 UTURN_OPENING_ZONE_GAP：两处掉头挨得太近，掉头车流互相干扰。 */
-function nearZone(net: RoadNetwork, seg: RoadSegment, s: number, length: number): boolean {
-  for (const end of ['start', 'end'] as const) {
-    const layout = computeJunctionLayout(net, end === 'start' ? seg.start : seg.end);
-    const i = layout ? layout.arms.findIndex((a) => a.segmentId === seg.id && a.end === end) : -1;
-    if (i < 0 || !layout!.zones[i]) continue;
-    const far = layout!.cuts[i]!.cutback + UTURN_ZONE_FAR;
-    const d = end === 'start' ? s - far : length - s - far;
-    if (d < UTURN_OPENING_ZONE_GAP) return true;
-  }
-  return false;
 }
 
 /** 开口节点上实际生成了掉头连接的驶入路段，升序。 */
