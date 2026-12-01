@@ -35,9 +35,9 @@ import {
   GROUND_TOLERANCE,
   GUARDRAIL_TOUCH_TOLERANCE,
   PARALLEL_TOUCH_ANGLE,
-  JUNCTION_ANGLE_WARN,
   MIN_ANGLE,
   MIN_CLEARANCE,
+  clearanceShortText,
   MIN_HEIGHT_ABOVE_GROUND,
   MIN_SEGMENT_LENGTH,
   tooDeepMessage,
@@ -408,9 +408,14 @@ export function checkPlannedChange(
     }
     const rise = view.getNode(seg.end)!.elevation - view.getNode(seg.start)!.elevation;
     // 贴地路段按平顺后路面上坡度最大的一处对照规范
-    const slope = terrainMaxGrade(view, seg) ?? rise / c.length;
+    const terrainGrade = terrainMaxGrade(view, seg);
+    const slope = terrainGrade ?? rise / c.length;
     const grade = Math.abs(slope);
-    if (grade > GRADE_MAX) errors.push(`坡度过大（${fmt(grade * 100)}%，最大 ${GRADE_MAX * 100}%）`);
+    if (grade > GRADE_MAX) {
+      // 往哪挪：高差不变时路段要拉长到多少，或两端高差减到多少；贴地路段的坡度是最陡一处，平均坡度的算法不适用
+      const fix = terrainGrade !== null ? '' : `：两端高差 ${fmt(Math.abs(rise))} m，路段至少要 ${Math.ceil(Math.abs(rise) / GRADE_MAX)} m 长，或高差减到 ${fmt(Math.floor(c.length * GRADE_MAX * 10) / 10)} m 以内`;
+      errors.push(`坡度过大（${fmt(grade * 100)}%，最大 ${GRADE_MAX * 100}%，超 ${fmt((grade - GRADE_MAX) * 100)} 个百分点）${fix}`);
+    }
     else if (view.getCrossSection(seg.crossSectionId)?.roadClass === 'ramp') {
       // 匝道按 CJJ 152 表 5.3.3-1 或 JTG/T D21 表 8.3.1 逐段对照（rampCode.ts），由匝道规划给出；这里只留不分等级的粗提示
       if (grade > GRADE_WARN) warnings.push(`坡度较大（${fmt(grade * 100)}%，超过 ${GRADE_WARN * 100}%）`);
@@ -458,14 +463,11 @@ export function checkPlannedChange(
       if (seg.end === nid) dirs.push({ dir: negate(tangentAt(c, 1)), isNew });
     }
     let minAngle = Infinity;
-    // 交角：新路的臂与已有道路的臂之间的最小夹角（measureRoad 用同一个定义）
-    let crossAngle = Infinity;
     for (let i = 0; i < dirs.length; i++) {
       for (let j = i + 1; j < dirs.length; j++) {
         if (!dirs[i]!.isNew && !dirs[j]!.isNew) continue;
         const a = Math.abs(signedAngle(dirs[i]!.dir, dirs[j]!.dir));
         minAngle = Math.min(minAngle, a);
-        if (dirs[i]!.isNew !== dirs[j]!.isNew) crossAngle = Math.min(crossAngle, a);
       }
     }
     if (minAngle < MIN_ANGLE) {
@@ -473,10 +475,6 @@ export function checkPlannedChange(
       if (!passesThrough(nodeType(view, nid)?.kind)) {
         errors.push(`与已有道路夹角太小（${fmt(deg(minAngle))}°，至少 ${fmt(deg(MIN_ANGLE), 0)}°）`);
       }
-    }
-    // 只有成为路口（≥ 3 条臂）才算交汇；两条臂的节点是延续或转弯，不是交叉
-    else if (dirs.length >= 3 && crossAngle < JUNCTION_ANGLE_WARN) {
-      warnings.push(`交角 ${Math.round(deg(crossAngle))}°，偏小（建议 ≥ ${Math.round(deg(JUNCTION_ANGLE_WARN))}°）`);
     }
   }
   if (errors.length) return;
@@ -858,7 +856,7 @@ function junctionConflict(
 
 function conflictMessage(dz: number, what: string): string {
   if (dz < AT_GRADE_MAX_DZ) return `与旁边的${what}靠得太近（路面会重叠）`;
-  return `与旁边的${what}净空不足（路面高差 ${fmt(dz)} m，立体交叉至少 ${MIN_CLEARANCE} m）`;
+  return `与旁边的${what}净空不足：${clearanceShortText(dz)}`;
 }
 
 /**

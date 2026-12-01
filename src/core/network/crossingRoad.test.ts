@@ -190,7 +190,7 @@ describe('逐点定高度（不选交叉方式）', () => {
     const r = planRoad(net, v(0, -900), v(0, -1100), { cs: 'collector-4', z0: -3, z1: -3 });
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.errors.join('')).toMatch(/净空不足（高差 3\.0 m.*还差 2\.0 m/);
+    expect(r.errors.join('')).toMatch(/净空不足：路面高差 3\.0 m.*还差 2\.0 m：上面的路抬高或下面的路降低，合计 2\.0 m/);
   });
 
   it('下穿放不下的提示不再提 G', () => {

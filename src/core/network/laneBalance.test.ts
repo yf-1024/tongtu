@@ -200,11 +200,11 @@ describe('入口处主线增加一条车道', () => {
     const far = lanesChange(ONE_WAY_3, ONE_WAY_4, 'left', 1000, 2500);
     const p = planRamp(far.net, rampReq(far.net, 'entry', -1500));
     expect(p.ok && p.laneChange).toBe(null);
-    // 下游是收掉车道的变宽点：入口不延伸，放不下时缩到下限也放不下才拒绝
+    // 下游是收掉车道的变宽点：入口不延伸，放不下规范长度时拒绝并写明还差多少
     const drop = lanesChange(ONE_WAY_4, ONE_WAY_3);
     const q = planRamp(drop.net, rampReq(drop.net, 'entry', -100));
     expect(q.ok).toBe(false);
-    if (!q.ok) expect(q.errors[0]).toMatch(/缩短到下限 \d+ m 也放不下/);
+    if (!q.ok) expect(q.errors[0]).toMatch(/还差 \d+ m：把合流点往上游挪至少 \d+ m/);
   });
 });
 

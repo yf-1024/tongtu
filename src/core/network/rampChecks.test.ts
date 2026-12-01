@@ -19,10 +19,10 @@ describe('间距警告', () => {
   });
   it('相邻入口：同一组阈值', () => {
     const net = buildNet({ 1: v(0, 0), 2: v(1600, 0) }, [{ id: 1, from: 1, to: 2 }]);
-    // 单车道加速车道全长 250 m，加下游入口的三角区约 44 m 和 8 m 余量：相邻入口近于约 302 m 修不出来，最小值 260 m 的警告用不上
+    // 单车道加速车道全长 250 m，加下游入口的三角区约 44 m 和 8 m 余量：相邻入口近于约 302 m 修不出来（不缩短），最小值 260 m 的警告用不上
     apply(net, planRamp(net, entryReq(net, 1000)));
     const tight = planRamp(net, entryReq(net, 700));
-    expect(tight.ok && tight.warnings.some((w) => /^加速车道只有 \d+ m，短于规范的 250 m/.test(w))).toBe(true);
+    expect(!tight.ok && tight.errors[0]).toMatch(/还差 \d+ m：把合流点往上游挪至少 \d+ m/);
     const r = planRamp(net, entryReq(net, 695));
     expect(r.ok && r.warnings).toContain('与相邻入口间距 305 m，小于一般值 310 m（主线 80 km/h）');
   });

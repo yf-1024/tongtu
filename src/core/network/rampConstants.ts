@@ -87,7 +87,7 @@ export function speedChangeGradeFactor(kind: 'decel' | 'accel', grade: number): 
 
 // ---- 附加车道的形状约束（validateNetwork 检查，匝道规划按它生成）----
 
-/** 附加车道每端渐变段的最短长度（docs/modules/ramp-data.md"合法性规则"）。匝道规划按表 2.3 取 60 m 以上；放不下时自动缩短（SHORT_LANE_MIN_RATIO）可低到这个下限。 */
+/** 附加车道每端渐变段的最短长度（docs/modules/ramp-data.md"合法性规则"）。匝道规划按表 2.3 取 60 m 以上；立交模板和重画匝道放不下时缩短（SHORT_LANE_MIN_RATIO）可低到这个下限。 */
 export const AUX_TAPER_MIN = 30;
 /** 两端渐变之和 ≤ 路段长度 − 此值：保证中间至少有一格满宽。 */
 export const AUX_FULL_MIN = 8;

@@ -227,8 +227,8 @@ describe('父匝道上的交织段和间距警告（CJJ 152-2010 表 5.3.5-4，�
   it('相邻两个分流点：找得到所接主线时按 JTG/T D21 表 10.5.1（主线 80 km/h 190 m）', () => {
     const { net, exit } = longExit();
     apply(net, branch(net, exit.rampSegmentIds, 400, 'exit'));
-    const near = branch(net, rampChain(net, exit.nodeId), 500, 'exit');
-    expect(near.warnings).toContain('匝道上与相邻分流点间距 100 m，小于 190 m（JTG/T D21 表 10.5.1）');
+    const near = branch(net, rampChain(net, exit.nodeId), 550, 'exit');
+    expect(near.warnings).toContain('匝道上与相邻分流点间距 150 m，小于 190 m（JTG/T D21 表 10.5.1）');
     const far = branch(net, rampChain(net, exit.nodeId), 600, 'exit');
     expect(far.warnings.filter((w) => w.includes('相邻'))).toEqual([]);
   });
@@ -337,10 +337,11 @@ describe('父匝道的逐级限速段附近分出、汇入（M5-P183）', () => 
   /** 父匝道从接主线的分流节点起各段的限速（沿直通方向）。 */
   const parentLimits = (net: RoadNetwork, node: number) => rampChain(net, node).map((id) => speedOf(net, net.getSegment(id)!));
 
-  it('主线 80：50 km/h 段终点（约 109 m）前后都能分出、汇入，限速逐段不升，50 km/h 段只会变长；撤销逐字还原', () => {
-    // 汇入从 120 m 起：更靠前时汇入匝道的三角区伸进主线出口鼻端后的路肩过渡段，被拒（见下面 M5-P193 的用例）
+  it('主线 80：50 km/h 段终点（约 109 m）附近能分出、汇入（放不下渐变段的位置拒绝，不缩短），限速逐段不升，50 km/h 段只会变长；撤销逐字还原', () => {
+    // 汇入从 120 m 起：更靠前时汇入匝道的三角区伸进主线出口鼻端后的路肩过渡段，被拒（见下面 M5-P193 的用例）；
+    // 分出从 140 m 起：更靠前时分流渐变段（55 m）放不下，拒绝并写明还差多少
     for (const kind of ['exit', 'entry'] as const) {
-      for (let s = kind === 'exit' ? 100 : 120; s <= 160; s += 20) {
+      for (let s = kind === 'exit' ? 140 : 120; s <= 180; s += 20) {
         const net = mainNet();
         const exit = mainRamp(net, 'exit', 300, v(2000, -400), v(450, 0));
         const [step, rest] = exit.rampSegmentIds.map((id) => net.getCurve(id)!.length);
@@ -366,12 +367,12 @@ describe('父匝道的逐级限速段附近分出、汇入（M5-P183）', () => 
     }
   });
 
-  it('主线 120：80、60 两档的接缝附近分出也能修，限速逐段不升', () => {
+  it('主线 120：80、60 两档的接缝附近分出也能修（接缝上游放不下分流渐变段的位置拒绝），限速逐段不升', () => {
     const net = mainNet(120);
     const exit = mainRamp(net, 'exit', 300, v(2000, -400), v(500, 0));
     expect(parentLimits(net, exit.nodeId).slice(0, 3)).toEqual([80, 60, 40]);
     const seam = net.getCurve(exit.rampSegmentIds[0]!)!.length;
-    for (const s of [seam - 20, seam + 20]) {
+    for (const s of [seam + 20, seam + 60]) {
       const copy = RoadNetwork.fromJSON(net.toJSON());
       const r = branch(copy, exit.rampSegmentIds, s, 'exit');
       if (!r.ok) throw new Error(`${s}：${r.errors.join()}`);

@@ -47,7 +47,7 @@ import { RADIUS_TOLERANCE, rampCurveRadius, urbanCurveLength, urbanCurveRadius, 
 import { rampCodeOf, targetSegments } from '../core/network/rampCode';
 import { toPlanBase } from '../core/network/planBase';
 import type { JunctionLanes } from '../core/network/rampTypes';
-import { GRADE_MAX, GRADE_WARN, MIN_CLEARANCE, MIN_HEIGHT_ABOVE_GROUND, MIN_RADIUS_MARGIN, MIN_SEGMENT_LENGTH } from '../core/network/rules';
+import { GRADE_MAX, GRADE_WARN, MIN_CLEARANCE, MIN_HEIGHT_ABOVE_GROUND, STANDARD_CLEARANCE, MIN_RADIUS_MARGIN, MIN_SEGMENT_LENGTH } from '../core/network/rules';
 import type { CrossSection, NodeId, SegmentId } from '../core/network/types';
 import { OverlayView } from '../core/network/view';
 import { buildProfile, chainFromSegments, profileOffGround } from '../core/network/longitudinalProfile';
@@ -113,8 +113,6 @@ const SLOW_PLAN_MS = 30;
 const SLOW_PLAN_INTERVAL_MS = 150;
 /** 两次点击离得太近时不算放下控制点。 */
 const MIN_PICK_DISTANCE = 1;
-/** 交角小于此值时浮动标签用琥珀色提示（与 planAddRoad 的警告阈值一致）。 */
-const SMALL_JUNCTION_ANGLE = 70;
 /** 修完一笔、终点节点被合掉时，在终点位置找合成后的路段（或一对端头）的半径（米）。 */
 const CONTINUE_SNAP_RADIUS = 0.5;
 /** 键入的锁定半径上限（米）。 */
@@ -1452,7 +1450,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     this.crossingLabels = crossings.map((c) => ({
       position: c.position,
       elevation: Math.max(c.newElevation, c.otherElevation),
-      text: `${name} 本路 ${c.newElevation.toFixed(1)} m · 对方 ${c.otherElevation.toFixed(1)} m · ${clearanceText(c.clearance)}${c.clearance < MIN_CLEARANCE ? '（不足）' : ''}`,
+      text: `${name} 本路 ${c.newElevation.toFixed(1)} m · 对方 ${c.otherElevation.toFixed(1)} m · ${clearanceText(c.clearance)}${c.clearance < MIN_CLEARANCE ? '（不足）' : c.clearance < STANDARD_CLEARANCE ? '（低于规范）' : ''}`,
     }));
     this.flushWorldLabels();
   }
@@ -1840,7 +1838,7 @@ export class RoadTool implements Tool, XrayDemandSource {
       const angles = [m.startJunctionAngle, m.endJunctionAngle].filter((a): a is number => a !== null);
       if (angles.length > 0) {
         const a = Math.min(...angles);
-        lines.push({ text: `交角 ${a.toFixed(0)}°`, tone: a < SMALL_JUNCTION_ANGLE ? 'warn' : undefined });
+        lines.push({ text: `交角 ${a.toFixed(0)}°`, });
       }
       // 交角和转角是两个量：接上路口时也要让玩家看到这一笔转了多少
       if (m.turnAngle !== null) lines.push({ text: `转角 ${turnText(m.turnAngle)}` });

@@ -29,28 +29,17 @@ function xRange(strip: { outer: readonly { x: number }[] }): [number, number] {
 }
 
 describe('选分合流点时的校验', () => {
-  it('入口离主线尽头不够规范长度：缩短到刚好放下并警告；规范长度里放不下的一截标红', () => {
+  it('入口离主线尽头不够规范长度：拒绝并写明还差多少、往哪挪；放不下的一截标红', () => {
     const net = mainNet();
     const { site, result } = check(net, 'entry', 1000);
-    expect(result.errors).toEqual([]);
-    expect(result.warnings).toEqual(['加速车道只有 200 m，短于规范的 250 m（主线 80 km/h，参照公路规范 JTG/T D21 表 10.2.5），汇入更难、容易排队']);
-    expect(result.length).toBeCloseTo(250, 6);
-    const short = result.strips.filter((s) => s.level === 'short');
+    expect(result.errors).toEqual(['合流点下游要有 250 m 主线放加速车道（主线 80 km/h），合流点下游到障碍只有 200 m，还差 50 m：把合流点往上游挪至少 50 m']);
     const bad = result.strips.filter((s) => s.level === 'blocked');
-    expect(short.length).toBe(1);
     expect(bad.length).toBe(1);
-    const [f0, f1] = xRange(short[0]!);
     const [b0, b1] = xRange(bad[0]!);
-    expect(f0).toBeCloseTo(1000, 3);
-    expect(f1).toBeCloseTo(1200, 3);
     expect(b0).toBeCloseTo(1200, 3);
     expect(b1).toBeCloseTo(1250, 3);
-    // 条带在主线右侧（南），贴着主线外缘
-    for (const p of short[0]!.inner) expect(p.y).toBeLessThan(0);
-    // 放远端时规划成功，警告相同
     const plan = planRamp(net, { kind: 'entry', segmentId: site.segmentId, s: site.s, far: { kind: 'point', position: v(800, -160) }, farElevation: 0, crossSectionId: 'ramp-1' });
-    expect(plan.ok).toBe(true);
-    if (plan.ok) expect(plan.warnings).toEqual(expect.arrayContaining(result.warnings));
+    expect(plan.ok).toBe(false);
   });
 
   it('规范长度只伸出断头不到 8 m：照旧收到断头上，不缩短、不警告', () => {
@@ -59,28 +48,21 @@ describe('选分合流点时的校验', () => {
     expect(result.warnings).toEqual([]);
   });
 
-  it('入口缩到下限（规范长度的一半）也放不下：拒绝，写明下限和现有长度', () => {
+  it('入口离尽头更近：拒绝，还差的长度随位置变', () => {
     const { result } = check(mainNet(), 'entry', 1100);
-    expect(result.errors).toEqual(['合流点下游要有 250 m 主线放加速车道（主线 80 km/h），缩短到下限 125 m 也放不下，合流点下游到障碍只有 100 m']);
-    expect(result.strips.some((s) => s.level === 'ok' || s.level === 'short')).toBe(true);
+    expect(result.errors).toEqual(['合流点下游要有 250 m 主线放加速车道（主线 80 km/h），合流点下游到障碍只有 100 m，还差 150 m：把合流点往上游挪至少 150 m']);
+    expect(result.strips.some((s) => s.level === 'ok')).toBe(true);
     expect(result.strips.some((s) => s.level === 'blocked')).toBe(true);
   });
 
-  it('出口离主线起点不够规范长度：缩短渐变段并警告；太近时拒绝，渐变段伸出起点的部分标红', () => {
-    const near = check(mainNet(), 'exit', 50).result;
-    expect(near.errors).toEqual([]);
-    expect(near.warnings[0]).toMatch(/^减速车道渐变段只有 50 m，短于规范的 80 m/);
-    const { result } = check(mainNet(), 'exit', 30);
-    expect(result.errors).toEqual(['分流点上游要有 80 m 主线放减速车道渐变段（主线 80 km/h），缩短到下限 40 m 也放不下，分流点上游到障碍只有 30 m']);
+  it('出口离主线起点不够规范长度：拒绝并写明还差多少、往哪挪，渐变段伸出起点的部分标红', () => {
+    const { result } = check(mainNet(), 'exit', 50);
+    expect(result.errors).toEqual(['分流点上游要有 80 m 主线放减速车道渐变段（主线 80 km/h），分流点上游到障碍只有 50 m，还差 30 m：把分流点往下游挪至少 30 m']);
     const bad = result.strips.filter((s) => s.level === 'blocked');
     expect(bad.length).toBe(1);
     const [b0, b1] = xRange(bad[0]!);
-    expect(b0).toBeCloseTo(-50, 3);
+    expect(b0).toBeCloseTo(-30, 3);
     expect(b1).toBeCloseTo(0, 3);
-    // 渐变段：出口一端宽度为 0，分流点一端满宽
-    const fit = result.strips.find((s) => s.level !== 'blocked')!;
-    const w = (i: number) => Math.abs(fit.outer[i]!.y - fit.inner[i]!.y);
-    expect(w(fit.outer.length - 1)).toBeGreaterThan(w(0));
   });
 
   it('放得下：没有错误，整段一条正常颜色的条带，入口在末端渐变到 0', () => {
@@ -131,28 +113,21 @@ describe('选分合流点时的校验', () => {
     }
   });
 
-  it('下游已有入口挡住加速车道：缩短到入口之前并警告，缩到下限也放不下时拒绝', () => {
+  it('下游已有入口挡住加速车道：拒绝并写明还差多少', () => {
     const net = mainNet();
     const entry = planRamp(net, { kind: 'entry', segmentId: 1, s: 700, far: { kind: 'point', position: v(500, -160) }, farElevation: 0, crossSectionId: 'ramp-1' });
     if (!entry.ok) throw new Error(entry.errors.join('；'));
     net.applyChangeset(entry.changeset, 'forward');
-    // 新入口 500 m 的加速车道本应到 750 m，伸到下游入口（700 m 起）的加速车道上：缩短到下游入口之前
     const { result } = check(net, 'entry', 500);
-    expect(result.errors).toEqual([]);
-    const short = result.strips.find((s) => s.level === 'short')!;
-    expect(xRange(short)[0]).toBeCloseTo(500, 3);
-    expect(xRange(short)[1]).toBeGreaterThan(620);
-    expect(xRange(short)[1]).toBeLessThan(700);
-    // 只剩约 100 m（低于下限 125 m）时拒绝
-    const { result: tight } = check(net, 'entry', 560);
-    expect(tight.errors[0]).toMatch(/缩短到下限 125 m 也放不下/);
+    expect(result.errors.length).toBe(1);
+    expect(result.errors[0]).toMatch(/还差 \d+ m：把合流点往上游挪至少 \d+ m/);
   });
 
-  it('rampSiteRanges：按档位分段标出主线上各处，够长、偏短、放不下都有', () => {
+  it('rampSiteRanges：按档位分段标出主线上各处，够长、放不下都有', () => {
     const net = mainNet();
     const ranges = rampSiteRanges(net, { kind: 'entry', segmentId: 1, s: 1100, crossSectionId: 'ramp-1' }, 300, 20);
     const levels = new Set(ranges.map((r) => r.level));
-    expect(levels).toEqual(new Set(['ok', 'short', 'blocked']));
+    expect(levels).toEqual(new Set(['ok', 'blocked']));
   });
 });
 

@@ -145,7 +145,7 @@ describe('规划：中心线重合按净空放行', () => {
     addRoad(net, v(-300, 0), v(300, 0), { cs: LOWER });
     const r = planRoad(net, v(-250, 0), v(250, 0), { cs: LOWER, z0: 4, z1: 4 });
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors).toEqual(['与已有道路重叠，净空不足（高差 4.0 m，立体交叉至少 5 m）']);
+    if (!r.ok) expect(r.errors).toEqual(['与已有道路重叠，净空不足：路面高差 4.0 m，大货车（高 4 m）加桥面厚 1 m 至少要 5 m，还差 1.0 m：上面的路抬高或下面的路降低，合计 1.0 m']);
     const { net: arc, lower } = arcNetwork();
     const path = alongRoadPath(arc, { segmentId: lower, t: 0.15 }, { segmentId: lower, t: 0.85 })!;
     const r2 = planAlongRoad(arc, {
@@ -157,7 +157,7 @@ describe('规划：中心线重合按净空放行', () => {
       endElevation: 4,
     });
     expect(r2.ok).toBe(false);
-    if (!r2.ok) expect(r2.errors.join('；')).toMatch(/净空不足（高差 4\.0 m/);
+    if (!r2.ok) expect(r2.errors.join('；')).toMatch(/净空不足：路面高差 4\.0 m/);
   });
 
   it('坡道：重叠部分有一处高差不够就拒绝，提示最小高差', () => {
@@ -166,7 +166,7 @@ describe('规划：中心线重合按净空放行', () => {
     // 从离地 3 m 升到 9 m：重叠区间起点高差只有 3 m
     const r = planRoad(net, v(-100, 0), v(100, 0), { cs: LOWER, z0: 3, z1: 9 });
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors).toEqual(['与已有道路重叠，净空不足（高差 3.0 m，立体交叉至少 5 m）']);
+    if (!r.ok) expect(r.errors).toEqual(['与已有道路重叠，净空不足：路面高差 3.0 m，大货车（高 4 m）加桥面厚 1 m 至少要 5 m，还差 2.0 m：上面的路抬高或下面的路降低，合计 2.0 m']);
   });
 
   it('同层重叠照样被拒，提示文字不变', () => {

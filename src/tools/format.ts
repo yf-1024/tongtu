@@ -92,13 +92,12 @@ const INTERCHANGE_NAMES = { hub: '枢纽立交', general: '一般立交' } as co
 
 /** 状态栏的立交占地："立交占地 9.6 hm²（枢纽立交宜 8～12 hm²）"，超过上限时 warn。 */
 export function interchangeReading(ic: Interchange): StatusReading {
-  // 按显示的一位小数判断超标，文字和颜色一致
   const hm2 = Math.round(ic.area / 1e3) / 10;
   const land = INTERCHANGE_LAND[ic.kind];
   const name = INTERCHANGE_NAMES[ic.kind];
   return {
     text: `立交占地 ${hm2.toFixed(1)} hm²（${name}宜 ${land.min}～${land.max} hm²）`,
-    tone: hm2 > land.max ? 'warn' : 'info',
+    tone: 'info',
     title:
       `GB/T 51328-2018 第 12.4.8 条：城市道路立体交叉用地宜按枢纽立交 ${INTERCHANGE_LAND.hub.min}～${INTERCHANGE_LAND.hub.max} hm²、` +
       `一般立交 ${INTERCHANGE_LAND.general.min}～${INTERCHANGE_LAND.general.max} hm² 控制。` +

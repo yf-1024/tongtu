@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { UndoStack } from '../commands/UndoStack';
-import { UTURN_OPENING_HALF, UTURN_OPENING_ZONE_GAP, UTURN_ZONE_FAR } from '../geometry/constants';
+import { UTURN_OPENING_HALF, UTURN_ZONE_FAR } from '../geometry/constants';
 import { GeometryCache } from '../geometry/GeometryCache';
 import { checkGeometryInvariants } from '../geometry/invariants';
 import { buildJunctionGeometry } from '../geometry/junction';
@@ -78,7 +78,7 @@ describe('掉头开口：放置', () => {
     if (!r.ok) expect(r.errors.join('；')).toContain('桥上');
   });
 
-  it('离路口太近被拒绝', () => {
+  it('离路口掉头段近不提示，离路口太近放不下才拒绝', () => {
     const net = new RoadNetwork();
     addRoad(net, v(-100, 0), v(250, 0), { cs: 'arterial-3board-6' });
     addRoad(net, v(0, -100), v(0, 100), { cs: 'arterial-3board-6' });
@@ -92,19 +92,18 @@ describe('掉头开口：放置', () => {
     const atStart = net.getNode(seg.start)!.position.x < 1;
     const L = net.getCurve(east)!.length;
     const at = (d: number) => (atStart ? d : L - d);
-    // 路口这条臂有掉头段：开口离掉头段上游端不到 50 m 时拒绝，先于退让放不下的检查
-    const r = planAddUturnOpening(net, east, at(12));
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.join('；')).toContain('离路口掉头段不到 50 m，不能设掉头开口');
+    // 离路口掉头段上游端不到 50 m 也照放，不提示；放不下的是开口自己或两端路口的退让
     const nid = atStart ? seg.start : seg.end;
     const layout = computeJunctionLayout(net, nid)!;
     const i = layout.arms.findIndex((a) => a.segmentId === east);
     expect(layout.zones[i]).not.toBeNull();
     const far = layout.cuts[i]!.cutback + UTURN_ZONE_FAR;
-    const near = planAddUturnOpening(net, east, at(far + UTURN_OPENING_ZONE_GAP - 1));
-    expect(near.ok).toBe(false);
-    if (!near.ok) expect(near.errors).toContain('离路口掉头段不到 50 m，不能设掉头开口');
-    expect(planAddUturnOpening(net, east, at(far + UTURN_OPENING_ZONE_GAP + 1)).ok).toBe(true);
+    const near = planAddUturnOpening(net, east, at(far + 20));
+    expect(near.ok).toBe(true);
+    if (near.ok) expect(near.warnings).toEqual([]);
+    const tooClose = planAddUturnOpening(net, east, at(12));
+    expect(tooClose.ok).toBe(false);
+    if (!tooClose.ok) expect(tooClose.errors.join('；')).not.toContain('掉头段不到');
   });
 });
 

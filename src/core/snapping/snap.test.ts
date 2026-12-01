@@ -630,8 +630,8 @@ describe('measureRoad', () => {
   });
 });
 
-describe('交角警告', () => {
-  it('交角 < 70° 给警告，≥ 70° 不给；< 15° 仍是错误', () => {
+describe('交角', () => {
+  it('交角偏小不提示；< 15° 仍是错误', () => {
     const net = new RoadNetwork();
     addRoad(net, v(-150, 0), v(150, 0), { cs: 'local-2' });
     const at = (deg: number) =>
@@ -644,7 +644,7 @@ describe('交角警告', () => {
       });
     const r52 = at(52);
     expect(r52.ok).toBe(true);
-    expect(r52.warnings).toContain('交角 52°，偏小（建议 ≥ 70°）');
+    expect(r52.warnings.some((w) => w.startsWith('交角'))).toBe(false);
     expect(at(90).warnings.some((w) => w.startsWith('交角'))).toBe(false);
     expect(at(70).warnings.some((w) => w.startsWith('交角'))).toBe(false);
     const r10 = at(10);
@@ -652,7 +652,7 @@ describe('交角警告', () => {
     if (!r10.ok) expect(r10.errors.some((e) => e.includes('夹角太小'))).toBe(true);
   });
 
-  it('中途斜穿已有道路也给警告；延续断头不给', () => {
+  it('中途斜穿已有道路、延续断头都不提示交角', () => {
     const net = new RoadNetwork();
     addRoad(net, v(-150, 0), v(150, 0), { cs: 'local-2' });
     const cross = planAddRoad(net, {
@@ -663,7 +663,7 @@ describe('交角警告', () => {
       endElevation: 0,
     });
     expect(cross.ok).toBe(true);
-    expect(cross.warnings).toContain('交角 60°，偏小（建议 ≥ 70°）');
+    expect(cross.warnings.some((w) => w.startsWith('交角'))).toBe(false);
     const cont = planAddRoad(net, {
       start: { kind: 'point', position: v(150, 0) },
       end: { kind: 'point', position: polar(100, 40, v(150, 0)) },

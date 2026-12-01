@@ -40,7 +40,7 @@ import { planSeamSpeedSteps } from './seamSpeedSteps';
 import { type MergePart, type NewPiece } from './seamMerge';
 import type { RoadNetwork } from './RoadNetwork';
 import { isCombinedSectionId } from './combinedSection';
-import { AT_GRADE_MAX_DZ, GROUND_TOLERANCE, MIN_CLEARANCE, MIN_HEIGHT_ABOVE_GROUND, MIN_RADIUS_MARGIN, MIN_SEGMENT_LENGTH, NODE_REUSE_DISTANCE, tooDeepMessage } from './rules';
+import { AT_GRADE_MAX_DZ, GROUND_TOLERANCE, MIN_CLEARANCE, STANDARD_CLEARANCE, clearanceBelowStandardText, clearanceShortText, MIN_HEIGHT_ABOVE_GROUND, MIN_RADIUS_MARGIN, MIN_SEGMENT_LENGTH, NODE_REUSE_DISTANCE, tooDeepMessage } from './rules';
 import type { CrossSection, NodeId, RoadNode, RoadSegment, SegmentId } from './types';
 import { type NetworkView, OverlayView, segmentElevationAt } from './view';
 
@@ -616,9 +616,10 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
         continue;
       }
       if (dz < MIN_CLEARANCE) {
-        errors.push(`与已有道路重叠，净空不足（高差 ${fmt(dz)} m，立体交叉至少 ${MIN_CLEARANCE} m）`);
+        errors.push(`与已有道路重叠，净空不足：${clearanceShortText(dz)}`);
         continue;
       }
+      if (dz < STANDARD_CLEARANCE) warnings.push(clearanceBelowStandardText(dz));
     }
     for (const x of res.crossings) {
       const [tn, te] = refineIntersection(bez, tAtLength(curve.table, x.sa), ec.bezier, tAtLength(ec.table, x.sb));
@@ -628,9 +629,12 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
       const se = lengthAtT(ec.table, te);
       const ze = segmentElevationAt(base, seg, se, ec.length);
       const dz = Math.abs(zNew(sn) - ze);
-      if (dz >= MIN_CLEARANCE) continue;
+      if (dz >= MIN_CLEARANCE) {
+        if (dz < STANDARD_CLEARANCE) warnings.push(clearanceBelowStandardText(dz));
+        continue;
+      }
       if (dz >= AT_GRADE_MAX_DZ) {
-        errors.push(`净空不足（高差 ${fmt(dz)} m，立体交叉至少 ${MIN_CLEARANCE} m，还差 ${fmt(MIN_CLEARANCE - dz)} m；平面交叉不超过 ${AT_GRADE_MAX_DZ} m）`);
+        errors.push(`净空不足：${clearanceShortText(dz)}；或降到高差不超过 ${AT_GRADE_MAX_DZ} m 改成平面交叉`);
         continue;
       }
       const target = resolveOnSegment(base, sid, te, se, errors, fixes);
