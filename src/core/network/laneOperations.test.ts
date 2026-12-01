@@ -286,20 +286,28 @@ describe('修路、删路时车道连接的联动', () => {
     return { net, nid, stored: net.getNode(nid)!.laneLinks! };
   }
 
-  it('在路口接一条新路：车道连接恢复默认，结果里报告这个节点', () => {
-    const { net, nid } = editedCross();
+  it('在路口接一条新路：原有臂的连接保留，新路用默认连接', () => {
+    const { net, nid, stored } = editedCross();
     const r = addRoad(net, v(0, 0), v(80, 80));
-    expect(r.laneLinksReset).toEqual([nid]);
-    expect(net.getNode(nid)!.laneLinks).toBeUndefined();
+    expect(r.laneLinksReset).toEqual([]);
+    const now = net.getNode(nid)!.laneLinks!;
+    const newArm = net.getNode(nid)!.segments.find((s) => !net.getNode(nid)!.segments.includes(s) || !stored.some((l) => l.from.segment === s || l.to.segment === s))!;
+    for (const l of stored) expect(now).toContainEqual(l);
+    expect(now.some((l) => l.from.segment === newArm)).toBe(true);
+    expect(now.some((l) => l.to.segment === newArm)).toBe(true);
     expectValid(net);
   });
 
-  it('删掉路口的一条臂：车道连接恢复默认', () => {
-    const { net, nid } = editedCross();
-    const r = planRemoveSegment(net, net.getNode(nid)!.segments[0]!);
-    expect(r.ok && r.laneLinksReset).toEqual([nid]);
+  it('删掉路口的一条臂：去掉连到它的连接，其余保留', () => {
+    const { net, nid, stored } = editedCross();
+    const gone = net.getNode(nid)!.segments[0]!;
+    const r = planRemoveSegment(net, gone);
+    expect(r.ok && r.laneLinksReset).toEqual([]);
+    expect(r.ok && r.warnings).toContain('路口的车道连接已去掉连向被拆路段的部分');
     if (r.ok) net.applyChangeset(r.changeset, 'forward');
-    expect(net.getNode(nid)!.laneLinks).toBeUndefined();
+    const now = net.getNode(nid)!.laneLinks!;
+    for (const l of stored.filter((x) => x.from.segment !== gone && x.to.segment !== gone)) expect(now).toContainEqual(l);
+    expect(now.some((l) => l.from.segment === gone || l.to.segment === gone)).toBe(false);
     expectValid(net);
   });
 
