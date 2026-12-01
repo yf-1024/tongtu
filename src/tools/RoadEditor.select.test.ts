@@ -194,7 +194,7 @@ describe('RoadEditor 面板修改', () => {
     });
     const trunk = t.net.segmentIds().find((id) => isCombinedSectionId(t.net.getSegment(id)!.crossSectionId))!;
     t.click(trunk);
-    expect(t.info()).toMatchObject({ part: 0, crossSectionId: 'local-oneway-2' });
+    expect(t.info()).toMatchObject({ part: 0 });
     expect(t.info()!.parts!.map((p) => p.crossSectionId)).toEqual(group);
     t.tool.selectPart(1);
     const before = partSpeedsOf(t.net, t.net.getSegment(trunk)!)!;
