@@ -56,8 +56,9 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
     if (pick) app.setRoadCrossSection(pick);
   };
 
-  if (toolId !== 'road' && toolId !== 'interchange') return null;
+  if (toolId !== 'road' && toolId !== 'interchange' && toolId !== 'replace') return null;
   const ic = toolId === 'interchange';
+  const replacing = toolId === 'replace';
   // 只显示有预设的分类，预设列表由 core 决定
   const classes = CLASS_ORDER.filter((rc) => sections.some((c) => c.roadClass === rc));
 
@@ -78,7 +79,8 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
           </button>
         ))}
         <div className="tongtu-tabs-end" role="group" aria-label="工具">
-          <IconButton icon={<RoadIcon />} label="修路" title="修路" active={!ic} onClick={() => app.setActiveTool('road')} />
+          <IconButton icon={<RoadIcon />} label="修路" title="修路" active={!ic && !replacing} onClick={() => app.setActiveTool('road')} />
+          <IconButton label="替换" title="选好路型后点地图上已有的路，把它换成这个路型" active={replacing} onClick={() => app.setActiveTool('replace')} />
           <IconButton icon={<InterchangeIcon />} label="立交" title="在两条路的跨线处一次放下整座立交" active={ic} onClick={() => app.setActiveTool('interchange')} />
         </div>
       </div>

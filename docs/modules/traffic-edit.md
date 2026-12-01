@@ -4,7 +4,10 @@
 
 ## 模式
 
-- 交通工具（id `traffic`）在操作栏"拆除"之后，面板布局和页名见 [交通面板](../design/traffic.md#交通面板)（`TRAFFIC_GROUPS`；上次看的页记在 `TrafficSubPanel` 的组件状态里）。每页对应一个 `TrafficMode`，绿波页是 `signal` 模式的绿波子模式。
+- 交通工具（id `traffic`）在操作栏"拆除"之后，面板（`TrafficSubPanel`）只放绿波（`signal` 模式的绿波子模式），退出绿波回到交通统计。
+- 路口、路段的编辑在浏览工具里点选后出现（[ui](../design/ui.md#点选编辑)）：`BrowseTool` 持有第二份嵌入的 `TrafficTool`（`embedded`，App 里叫 `junctionTool`，数据推到 `useUiStore.junctionEdit`），点路口调 `pickJunction`（信号与让行、车道功能两页，`switchJunctionPage` 换页并保持选中）、点掉头开口或人行横道节点调 `pickSmallNode`；面板是 `JunctionEditPanel`（挂在 `EditPanel` 里，统计在它底部的 `JunctionStats`）。`AppActions.trafficEditor()` 按当前工具把信号、车道连接、掉头、横道的操作交给 `trafficTool` 或 `junctionTool`。
+- 选中路段的交通属性经 `app.setRoadTraffic` → `RoadEditor.changeTraffic` → `planTrafficBatch` 批量设到所有选中路段，一条撤销记录。
+- 换路型：建造菜单的"替换"工具（`ReplaceTool`，id `replace`，归道路类别）：点已有的路，调 `RoadEditor.replaceSection` 把整条路换成建造菜单选中的横断面。
 - 模式（`TrafficMode`）决定地图上的点击做什么，归 `TrafficTool` 所有；切到别的工具再回来时从交通统计开始。
 - 子面板只显示工具推来的数据（`TrafficEditInfo`，类型在 `trafficEditTypes.ts`、`signalEditTypes.ts`），操作经 `AppApi` 回到工具，每次修改是一条撤销记录。
 - 右键 / Esc 逐级退回（`TrafficTool.onCancel`）：选中的车 → 绿波子模式 → 选中的驶入车道 → 选中的路口或路段 → 交通统计页 → 浏览工具。
@@ -30,16 +33,15 @@
 - 子面板按进口道列出（"东进口"等，core 的 `approachShortName`），每个进口道有"禁止左转""禁止掉头"开关；默认规则下这个进口道没有这个转向时开关不可用。另有"恢复默认"按钮。
 - 修改都经 core 的 `planSetLaneLinks`、`planSetTurnBan`、`planResetLaneLinks`。
 
-## 禁止变道、限速、车型限行、进口道加车道页
+## 选中路段的交通属性、进口道加车道
 
-`SegmentTrafficEditor`，子面板在 `TrafficEditPanels.tsx`，按车型的选项在 `vehicleRuleOptions.ts`：点一段路选中它。
+选中路段的面板（`EditPanel`）里改：
 
-- **禁止变道**：进口道实线长度 0～100 m，−、+ 按钮每步 10 m（每按一次一条撤销记录），默认 30 m；"整段禁止变道"开关。
-- **限速**：按道路默认（显示默认值）、20、30、40、50、60、70、80、100、120 km/h（`SPEED_OPTIONS`）。下面一行"除小客车外"：同路段限速和低于路段生效限速的档位（`otherSpeedOptions`）；路段限速改到不高于它时 core 在同一个变更集里清掉它。这个模式下每段路中点显示限速标志（`SegmentSignLabels`）。
-- 选中路段的舒适车速低于限速时，标题下显示"急弯限速 / 陡坡限速 x km/h"（`summarizeComfort`）。
-- **车型限行**：禁止小货车、禁止大货车、禁止大客车三个开关（`BANNABLE_TYPES`，小客车不能禁），存成路段的车型掩码 `bannedVehicleTypes`。这个模式下有限行的路段中点显示禁令标志。
-- **进口道加车道**：路段两端各一行（只在能设进口道展宽的一端显示），选"无 / 加左转专用车道 / 加右转专用车道"，展宽段 −、+ 按钮每步 10 m；规则见 [进口道展宽](approach-widening.md)。修改经 `planApproachWidening`，提示（如车道连接恢复默认）显示为状态栏通知。
-- 设成与默认相同的值时存成"没有值"（`planSetSegmentTraffic` 收到 `null`）。
+- **禁止变道**：进口道实线长度 0～100 m，−、+ 每步 10 m，默认 30 m；"整段禁止变道"开关。
+- **限速**：20～120 km/h（`SPEED_OPTIONS`）；"除小客车外"：同路段限速和低于路段生效限速的档位（`otherSpeedOptions`），路段限速改到不高于它时 core 在同一个变更集里清掉它。
+- **车型限行**：禁止小货车、大货车、大客车（`BANNABLE_TYPES`，小客车不能禁），存成车型掩码 `bannedVehicleTypes`；多选时统一设到所有段。
+- 设成与默认相同的值时存成"没有值"（`planTrafficBatch`）。
+- **进口道加车道**（`SegmentTrafficEditor` 的 `widen` 模式，规则见 [进口道展宽](approach-widening.md)）：面板入口待并进路口面板（#154 之后）。
 
 ## 路段掉头页
 

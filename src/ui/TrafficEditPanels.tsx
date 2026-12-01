@@ -1,35 +1,9 @@
 import type { AppApi } from '../app/AppApi';
-import type { JunctionEditInfo, SegmentEditInfo, MidCrossingInfo, TrafficMode, UturnOpeningInfo, WideningEndInfo } from '../tools/trafficEditTypes';
+import type { JunctionEditInfo, SegmentEditInfo, MidCrossingInfo, UturnOpeningInfo, WideningEndInfo } from '../tools/trafficEditTypes';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
 import { BANNABLE_TYPES, SPEED_OPTIONS, otherSpeedOptions, setBan } from './vehicleRuleOptions';
 
 // 交通子面板里车道连接、实线、限速、限行、掉头开口模式的内容（docs/modules/traffic-edit.md）；信号模式在 SignalPanel.tsx。
-
-/** 交通面板的页：交通模式，另加绿波（信号模式里的绿波工具）。 */
-export type TrafficPage = TrafficMode | 'wave';
-
-/** 交通面板的分组和页，页名按规范叫法定（理由见 docs/design/traffic.md"交通面板"）。 */
-export const TRAFFIC_GROUPS: readonly { readonly label: string; readonly pages: readonly { readonly id: TrafficPage; readonly label: string }[] }[] = [
-  {
-    label: '路口设置',
-    pages: [
-      { id: 'signal', label: '信号与让行' },
-      { id: 'wave', label: '绿波' },
-      { id: 'links', label: '车道功能' },
-    ],
-  },
-  {
-    label: '路段设置',
-    pages: [
-      { id: 'solid', label: '禁止变道' },
-      { id: 'speed', label: '限速' },
-      { id: 'ban', label: '车型限行' },
-      { id: 'widen', label: '进口道加车道' },
-      { id: 'uturn', label: '路段掉头' },
-      { id: 'crossing', label: '路段人行横道' },
-    ],
-  },
-];
 
 const SOLID_STEP = 10;
 const SOLID_MAX = 100;

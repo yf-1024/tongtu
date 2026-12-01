@@ -27,7 +27,8 @@ interface Range {
 
 function loadCollapsed(): boolean {
   try {
-    return localStorage.getItem(COLLAPSED_KEY) === "1";
+    // 没存过时默认收起：纵断面是点开才看的细节入口
+    return localStorage.getItem(COLLAPSED_KEY) !== "0";
   } catch {
     return false;
   }

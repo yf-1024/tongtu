@@ -5,15 +5,16 @@ import type { Vec2 } from "../core/math/types";
 import { bezierPoint } from "../core/math/bezier";
 import { distance } from "../core/math/vec";
 import { projectOntoRay } from "./drawConstraints";
-import { isOneWay, sectionGroup } from "../core/network/changeSection";
-import { planSpeedBatch } from "../core/network/editSelection";
+import { isOneWay } from "../core/network/changeSection";
+import { planTrafficBatch } from "../core/network/editSelection";
+import type { SegmentTrafficPatch } from "../core/network/laneOperations";
+import { SOLID_APPROACH_LENGTH } from "../core/geometry/constants";
 import { planAddUturnOpening } from "../core/network/uturnOpenings";
 import { planAddMidCrossing } from "../core/network/midCrossings";
 import { planRemoveRoads } from "../core/network/operations";
 import { projectOnPolyline } from "../core/math/polyline";
 import { planSectionBatch, type SectionBatchOp } from "../core/network/sectionBatch";
 import { segmentOverlayGeometry as segmentGeo } from "../render/roads/overlayGeometry";
-import { PANEL_CROSS_SECTIONS } from "../core/network/crossSections";
 import { buildProfile } from "../core/network/longitudinalProfile";
 import { planMergeSpeedStep, isSpeedStepNode } from "../core/network/mergeSpeedStep";
 import { planMoveNode, slideTarget } from "../core/network/moveNode";
@@ -61,9 +62,9 @@ const HEIGHT_STEP = 1;
 const idleHint = (d: WheelDevice): string =>
   `点车查看路线，点道路选中整条路，再点缩到一段，Shift 点多选 · ${cancelKeys(d)} 取消选中`;
 const selectedHint = (d: WheelDevice): string =>
-  `在右侧面板改横断面、限速、方向 · 拖动圆点重画，拖空心圆新增弯点，拖菱形（切线交点）改半径 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · PageUp/PageDown 节点高度 · ${cancelKeys(d)} 退回一级`;
+  `在右侧面板改限速、限行、禁止变道、方向 · 拖动圆点重画，拖空心圆新增弯点，拖菱形（切线交点）改半径 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · PageUp/PageDown 节点高度 · ${cancelKeys(d)} 退回一级`;
 const multiHint = (d: WheelDevice): string =>
-  `已多选：在右侧面板一起改横断面、限速、方向 · Shift 点增减 · Delete 删除 · ${cancelKeys(d)} 取消选中`;
+  `已多选：在右侧面板一起改限速、限行、禁止变道、方向 · Shift 点增减 · Delete 删除 · ${cancelKeys(d)} 取消选中`;
 
 /** 点选编辑选中的内容：右侧编辑面板据此显示。 */
 export interface EditPanelInfo {
@@ -71,14 +72,19 @@ export interface EditPanelInfo {
   /** 选中项的个数（Shift 多选时大于 1）和覆盖的路段数。 */
   readonly itemCount: number;
   readonly segmentCount: number;
-  /** 选中的路段共同的横断面；不一致时为 null。 */
-  readonly crossSectionId: string | null;
-  /** 可以换成的横断面 id（所有选中路段同一分组，不含当前共同的那种）；分组不一致时为空。 */
-  readonly options: readonly string[];
   /** 选中的路段共同的限速（km/h）；不一致时为 null。 */
   readonly speedKmh: number | null;
   /** 选中的路段里有单向路：能反转方向。 */
   readonly oneWay: boolean;
+  /** 选中的路段共同的"除小客车外"限速；没有设定为 null，各段不一致时为 undefined。 */
+  readonly otherSpeedKmh: number | null | undefined;
+  /** 选中的路段各自的限行车型掩码按位与（所有段都禁的车型）和按位或（有一段禁的车型）。 */
+  readonly bannedAll: number;
+  readonly bannedAny: number;
+  /** 整段禁止变道：全部禁、全部不禁、不一致。 */
+  readonly noLaneChange: "all" | "none" | "mixed";
+  /** 进口道实线长度（米）；各段不一致时为 null。 */
+  readonly solidLength: number | null;
   /** 最近一次点选的位置（相对画布，CSS 像素）：快捷按钮显示在它旁边；只选了一项并有点击位置时才有。 */
   readonly anchor: { readonly x: number; readonly y: number } | null;
 }
@@ -180,7 +186,7 @@ export class RoadEditor implements XrayDemandSource {
     return this.sel ? selectedSegments(this.sel, this.chainOf) : [];
   }
 
-  /** 选中内容、可换的横断面、限速、是否单向，推给编辑面板。 */
+  /** 选中内容和它们共同的交通属性（限速、限行、禁止变道、是否单向），推给编辑面板。 */
   private publishInfo(): void {
     const net = this.editor.network;
     const ids = this.selectedIds();
@@ -188,19 +194,19 @@ export class RoadEditor implements XrayDemandSource {
     if (this.sel && ids.length > 0) {
       const segs = ids.map((id) => net.getSegment(id)!);
       const sections = segs.map((s) => net.getCrossSection(s.crossSectionId)!);
-      const sameSection = sections.every((c) => c.id === sections[0]!.id);
-      const groups = new Set(sections.map((c) => sectionGroup(c)));
-      const group = groups.size === 1 ? [...groups][0]! : null;
       const speeds = new Set(segs.map((s, i) => s.speedLimitKmh ?? sections[i]!.speedLimitKmh));
       const anchor = this.sel.seeds.length === 1 && this.clickAt ? { x: this.clickAt.x, y: this.clickAt.y } : null;
       info = {
         level: this.sel.level,
         itemCount: this.sel.seeds.length,
         segmentCount: ids.length,
-        crossSectionId: sameSection ? sections[0]!.id : null,
-        options: group === null ? [] : PANEL_CROSS_SECTIONS.filter((c) => c.id !== (sameSection ? sections[0]!.id : null) && sectionGroup(c) === group).map((c) => c.id),
         speedKmh: speeds.size === 1 ? [...speeds][0]! : null,
         oneWay: sections.some((c) => isOneWay(c)),
+        otherSpeedKmh: new Set(segs.map((x) => x.otherSpeedLimitKmh ?? null)).size === 1 ? (segs[0]!.otherSpeedLimitKmh ?? null) : undefined,
+        bannedAll: segs.reduce((m, x) => m & (x.bannedVehicleTypes ?? 0), ~0),
+        bannedAny: segs.reduce((m, x) => m | (x.bannedVehicleTypes ?? 0), 0),
+        noLaneChange: segs.every((x) => x.noLaneChange === true) ? "all" : segs.some((x) => x.noLaneChange === true) ? "mixed" : "none",
+        solidLength: new Set(segs.map((x) => x.approachSolidLength ?? SOLID_APPROACH_LENGTH)).size === 1 ? (segs[0]!.approachSolidLength ?? SOLID_APPROACH_LENGTH) : null,
         anchor,
       };
     }
@@ -246,20 +252,34 @@ export class RoadEditor implements XrayDemandSource {
     this.dirty = true;
   }
 
+  /** 点地图上的路 segmentId 时把它所在的整条路换成横断面 id（建造菜单的"替换"工具）；规则同 changeCrossSection。 */
+  replaceSection(segmentId: SegmentId, id: string): void {
+    if (this.drag) return;
+    this.sel = { level: "road", seeds: [segmentId] };
+    this.clickAt = null;
+    this.resetEditState();
+    this.changeCrossSection(id);
+  }
+
   /** 选中的限速（km/h）改成 kmh，一条撤销记录；任何一段不合法整批不改。 */
   changeSpeed(kmh: number): void {
+    this.changeTraffic({ speedLimitKmh: kmh }, "改限速", "已经是这个限速");
+  }
+
+  /** 把 patch 里的交通属性（限速、限行、禁止变道、实线长度）设到选中的路段，一条撤销记录；任何一段不合法整批不改。 */
+  changeTraffic(patch: SegmentTrafficPatch, label: string, sameNote = "没有变化"): void {
     const ids = this.selectedIds();
     if (ids.length === 0 || this.drag) return;
-    const r = planSpeedBatch(this.editor.network, ids, kmh);
+    const r = planTrafficBatch(this.editor.network, ids, patch);
     if (!r.ok) {
       this.editor.notify(r.errors.join("；"), "error");
       return;
     }
     if (r.changed === 0) {
-      this.editor.notify("已经是这个限速", "info");
+      this.editor.notify(sameNote, "info");
       return;
     }
-    this.editor.execute("改限速", r.changeset);
+    this.editor.execute(label, r.changeset);
     this.ownRevision = this.editor.revision;
     this.dirty = true;
   }

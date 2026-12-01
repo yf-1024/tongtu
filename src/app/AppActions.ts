@@ -71,6 +71,7 @@ export abstract class AppActions implements AppApi {
   abstract readonly roadTool: RoadTool;
   abstract readonly roadEditor: RoadEditor;
   abstract readonly trafficTool: TrafficTool;
+  abstract readonly junctionTool: TrafficTool;
   abstract readonly interchangeTool: InterchangeTool;
   abstract readonly traffic: TrafficSim;
   abstract readonly network: RoadNetwork;
@@ -242,8 +243,8 @@ export abstract class AppActions implements AppApi {
     this.roadTool.setCrossSection(id);
   }
 
-  changeRoadSection(id: string): void {
-    this.roadEditor.changeCrossSection(id);
+  setRoadTraffic(patch: SegmentTrafficPatch, label: string): void {
+    this.roadEditor.changeTraffic(patch, label);
   }
 
   reverseRoad(): void {
@@ -413,20 +414,29 @@ export abstract class AppActions implements AppApi {
     this.renderer.cameraController.faceNorth();
   }
 
+  /** 交通工具开着时由它改，否则是浏览工具里选中的路口。 */
+  private trafficEditor(): TrafficTool {
+    return this.tools.activeToolId === 'traffic' ? this.trafficTool : this.junctionTool;
+  }
+
+  setJunctionPage(mode: TrafficMode): void {
+    this.junctionTool.switchJunctionPage(mode);
+  }
+
   setTrafficMode(mode: TrafficMode): void {
     this.trafficTool.setMode(mode);
   }
 
   setTurnBan(segmentId: SegmentId, turn: 'left' | 'uturn', banned: boolean): void {
-    this.trafficTool.setTurnBan(segmentId, turn, banned);
+    this.trafficEditor().setTurnBan(segmentId, turn, banned);
   }
 
   resetLaneLinks(): void {
-    this.trafficTool.resetLaneLinks();
+    this.trafficEditor().resetLaneLinks();
   }
 
   setApproachWidening(end: SegmentEnd, turn: ApproachWidening['turn'] | null, length?: number): void {
-    this.trafficTool.setApproachWidening(end, turn, length);
+    this.trafficEditor().setApproachWidening(end, turn, length);
   }
 
   setSegmentTraffic(patch: SegmentTrafficPatch): void {
@@ -434,23 +444,23 @@ export abstract class AppActions implements AppApi {
   }
 
   setUturnDirection(segmentId: SegmentId, on: boolean): void {
-    this.trafficTool.setUturnDirection(segmentId, on);
+    this.trafficEditor().setUturnDirection(segmentId, on);
   }
 
   removeUturnOpening(): void {
-    this.trafficTool.removeUturnOpening();
+    this.trafficEditor().removeUturnOpening();
   }
 
   setMidCrossingControl(control: MidCrossingControl): void {
-    this.trafficTool.setMidCrossingControl(control);
+    this.trafficEditor().setMidCrossingControl(control);
   }
 
   removeMidCrossing(): void {
-    this.trafficTool.removeMidCrossing();
+    this.trafficEditor().removeMidCrossing();
   }
 
   editSignal(action: SignalEditAction): void {
-    this.trafficTool.editSignal(action);
+    this.trafficEditor().editSignal(action);
   }
 
   editGreenWave(action: GreenWaveAction): void {

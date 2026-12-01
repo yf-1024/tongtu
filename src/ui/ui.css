@@ -1696,7 +1696,8 @@ kbd {
   color: var(--tongtu-muted);
 }
 
-.tongtu-edit-speeds {
+.tongtu-edit-speeds,
+.tongtu-edit-panel .tongtu-toggles {
   flex-wrap: wrap;
 }
 
@@ -1846,4 +1847,18 @@ kbd {
   .tongtu-traffic.tongtu-infoview {
     width: 300px;
   }
+}
+
+/* ---------- 路口编辑面板里的统计（默认收起） ---------- */
+
+.tongtu-junction-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+.tongtu-junction-stats > button {
+  align-self: flex-start;
 }
