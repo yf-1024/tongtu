@@ -3,7 +3,7 @@ import { ActionBar } from './ActionBar';
 import { InfoViewPanel } from './InfoViewPanel';
 import { MenuButton } from './MenuButton';
 import { Compass } from './Compass';
-import { EditPanel, QuickButtons } from './EditPanel';
+import { EditPanel } from './EditPanel';
 import { ProfilePanel } from './ProfilePanel';
 import { RoadAnalysisPanel } from './RoadAnalysisPanel';
 import { RoadSubPanel } from './RoadSubPanel';
@@ -23,7 +23,6 @@ export function UiRoot({ app }: { app: AppApi }) {
       <MenuButton app={app} />
       <VehiclePanel app={app} />
       <RoadAnalysisPanel app={app} />
-      <QuickButtons app={app} />
       <div className="tongtu-screen">
         <div className="tongtu-side">
           <InfoViewPanel app={app} />

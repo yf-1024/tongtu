@@ -74,7 +74,7 @@ describe('RoadEditor 点选', () => {
   it('点一段先选整条路，再点缩到一段，点空地取消', () => {
     const t = setup();
     t.click(t.a1);
-    expect(t.info()).toMatchObject({ level: 'road', segmentCount: 2, crossSectionId: 'local-2' });
+    expect(t.info()).toMatchObject({ level: 'road', segmentCount: 2 });
     t.click(t.a1);
     expect(t.info()).toMatchObject({ level: 'segment', segmentCount: 1 });
     t.click(null);
@@ -112,6 +112,23 @@ describe('RoadEditor 面板修改', () => {
     expect(t.section(t.a2)).toBe('local-oneway-2');
     expect(t.section(t.b)).toBe('local-2');
     expect(t.labels).toEqual(['改横断面']);
+  });
+
+  it('替换：点任一段，把它所在的整条路换成新横断面', () => {
+    const t = setup();
+    t.tool.replaceSection(t.a2, 'local-oneway-2');
+    expect(t.section(t.a1)).toBe('local-oneway-2');
+    expect(t.section(t.a2)).toBe('local-oneway-2');
+    expect(t.section(t.b)).toBe('local-2');
+  });
+
+  it('限行和禁止变道设到所有选中的路段，面板显示全部禁止', () => {
+    const t = setup();
+    t.click(t.a1);
+    t.tool.changeTraffic({ bannedVehicleTypes: 0b100, noLaneChange: true }, '改');
+    expect(t.info()).toMatchObject({ bannedAll: 0b100, noLaneChange: 'all' });
+    expect(t.net.getSegment(t.a2)!.bannedVehicleTypes).toBe(0b100);
+    expect(t.net.getSegment(t.b)!.bannedVehicleTypes).toBeUndefined();
   });
 
   it('只选一段改横断面：另一段不变', () => {
@@ -177,7 +194,7 @@ describe('RoadEditor 面板修改', () => {
     });
     const trunk = t.net.segmentIds().find((id) => isCombinedSectionId(t.net.getSegment(id)!.crossSectionId))!;
     t.click(trunk);
-    expect(t.info()).toMatchObject({ part: 0, crossSectionId: 'local-oneway-2' });
+    expect(t.info()).toMatchObject({ part: 0 });
     expect(t.info()!.parts!.map((p) => p.crossSectionId)).toEqual(group);
     t.tool.selectPart(1);
     const before = partSpeedsOf(t.net, t.net.getSegment(trunk)!)!;

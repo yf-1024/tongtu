@@ -5,15 +5,16 @@ import type { Vec2 } from "../core/math/types";
 import { bezierPoint } from "../core/math/bezier";
 import { distance } from "../core/math/vec";
 import { projectOntoRay } from "./drawConstraints";
-import { isOneWay, sectionGroup } from "../core/network/changeSection";
-import { planSpeedBatch } from "../core/network/editSelection";
+import { isOneWay } from "../core/network/changeSection";
+import { planTrafficBatch } from "../core/network/editSelection";
+import type { SegmentTrafficPatch } from "../core/network/laneOperations";
+import { SOLID_APPROACH_LENGTH } from "../core/geometry/constants";
 import { planAddUturnOpening } from "../core/network/uturnOpenings";
 import { planAddMidCrossing } from "../core/network/midCrossings";
 import { planRemoveRoads } from "../core/network/operations";
 import { projectOnPolyline } from "../core/math/polyline";
 import { planSectionBatch, type SectionBatchOp } from "../core/network/sectionBatch";
 import { segmentOverlayGeometry as segmentGeo } from "../render/roads/overlayGeometry";
-import { PANEL_CROSS_SECTIONS } from "../core/network/crossSections";
 import { buildProfile } from "../core/network/longitudinalProfile";
 import { planMergeSpeedStep, isSpeedStepNode } from "../core/network/mergeSpeedStep";
 import { planSetPartSpeed } from "../core/network/partEdit";
@@ -39,6 +40,7 @@ import {
   junctionOverlayGeometry,
   segmentOverlayGeometry,
 } from "../render/roads/overlayGeometry";
+import { OverlayHighlight } from "./OverlayHighlight";
 import { ChainHandles, HANDLE_PICK_RADIUS, type Handle } from "./ChainHandles";
 import { segmentRevealPoints } from "./revealPoints";
 import type { EditorContext, LabelLine, ProfileUi } from "./EditorContext";
@@ -48,7 +50,7 @@ import { PreviewMeshes } from "./PreviewMeshes";
 import type { ToolContext, ToolPointerEvent } from "./Tool";
 import { type SelectionLevel, clickSelection, type EditSelection, selectedSegments, selectionAfterCancel } from "./roadSelection";
 
-// 点选编辑（不拿工具时，由 BrowseTool 托管）：选中整条路（路链）或其中一段，Shift 多选；选中一条时显示弯点、节点手柄，
+// 点选编辑（不拿工具时，由 EditTool 托管）：选中整条路（路链）或其中一段，Shift 多选；选中一条时显示弯点、节点手柄，
 // 拖弯点重画整条路链，拖节点改形状，匝道的分合流点拖动时沿主线滑动。规则见 docs/modules/road-planning.md"路链重画"。
 // 横断面、限速、方向的批量修改由右侧编辑面板调用（changeSection、changeSpeed、reverse）。
 
@@ -64,9 +66,9 @@ const HEIGHT_STEP = 1;
 const idleHint = (d: WheelDevice): string =>
   `点车查看路线，点道路选中整条路，再点缩到一段，Shift 点多选 · ${cancelKeys(d)} 取消选中`;
 const selectedHint = (d: WheelDevice): string =>
-  `在右侧面板改横断面、限速、方向 · 拖动圆点重画，拖空心圆新增弯点，拖菱形（切线交点）改半径 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · PageUp/PageDown 节点高度 · ${cancelKeys(d)} 退回一级`;
+  `在右侧面板改限速、限行、禁止变道、方向 · 拖动圆点重画，拖空心圆新增弯点，拖菱形（切线交点）改半径 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · PageUp/PageDown 节点高度 · ${cancelKeys(d)} 退回一级`;
 const multiHint = (d: WheelDevice): string =>
-  `已多选：在右侧面板一起改横断面、限速、方向 · Shift 点增减 · Delete 删除 · ${cancelKeys(d)} 取消选中`;
+  `已多选：在右侧面板一起改限速、限行、禁止变道、方向 · Shift 点增减 · Delete 删除 · ${cancelKeys(d)} 取消选中`;
 
 /** 点选编辑选中的内容：右侧编辑面板据此显示。 */
 export interface EditPanelInfo {
@@ -74,17 +76,22 @@ export interface EditPanelInfo {
   /** 选中项的个数（Shift 多选时大于 1）和覆盖的路段数。 */
   readonly itemCount: number;
   readonly segmentCount: number;
-  /** 选中的路段共同的横断面；不一致时为 null。 */
-  readonly crossSectionId: string | null;
-  /** 可以换成的横断面 id（所有选中路段同一分组，不含当前共同的那种）；分组不一致时为空。 */
-  readonly options: readonly string[];
   /** 选中的路段共同的限速（km/h）；不一致时为 null。 */
   readonly speedKmh: number | null;
   /** 选中的路段里有单向路：能反转方向。 */
   readonly oneWay: boolean;
+  /** 选中的路段共同的"除小客车外"限速；没有设定为 null，各段不一致时为 undefined。 */
+  readonly otherSpeedKmh: number | null | undefined;
+  /** 选中的路段各自的限行车型掩码按位与（所有段都禁的车型）和按位或（有一段禁的车型）。 */
+  readonly bannedAll: number;
+  readonly bannedAny: number;
+  /** 整段禁止变道：全部禁、全部不禁、不一致。 */
+  readonly noLaneChange: "all" | "none" | "mixed";
+  /** 进口道实线长度（米）；各段不一致时为 null。 */
+  readonly solidLength: number | null;
   /** 最近一次点选的位置（相对画布，CSS 像素）：快捷按钮显示在它旁边；只选了一项并有点击位置时才有。 */
   readonly anchor: { readonly x: number; readonly y: number } | null;
-  /** 只选了一条组合路段（主辅路合幅）时，各幅从左到右的横断面名和限速；此时 crossSectionId、speedKmh 说的是选中的那一幅，面板不放换横断面（换路型在建造菜单里点已有路段，分幅换横断面调 planChangePartSection）。 */
+  /** 只选了一条组合路段（主辅路合幅）时，各幅从左到右的横断面名和限速；此时 speedKmh 说的是选中的那一幅，面板不放换横断面（换路型在建造菜单里点已有路段，分幅换横断面调 planChangePartSection）。 */
   readonly parts: readonly { readonly name: string; readonly crossSectionId: string; readonly speedKmh: number }[] | null;
   /** parts 里选中的幅序。 */
   readonly part: number;
@@ -114,6 +121,10 @@ type Outcome =
 export class RoadEditor implements XrayDemandSource {
   private ctx: ToolContext | null = null;
   private readonly handles = new ChainHandles();
+  /** 悬停的东西：把手（按种类和位置标记）或路段、路口的半透明高亮。 */
+  private hoverHandleKey: string | null = null;
+  private readonly hoverMark = new OverlayHighlight(0x3d8bf0, 0.3);
+  private hoverCursor: "grab" | "pointer" | null = null;
   private readonly okMaterial = new MeshBasicMaterial({
     color: 0x3ccf6e,
     transparent: true,
@@ -189,7 +200,7 @@ export class RoadEditor implements XrayDemandSource {
     return this.sel ? selectedSegments(this.sel, this.chainOf) : [];
   }
 
-  /** 选中内容、可换的横断面、限速、是否单向，推给编辑面板。 */
+  /** 选中内容和它们共同的交通属性（限速、限行、禁止变道、是否单向），推给编辑面板。 */
   private publishInfo(): void {
     const net = this.editor.network;
     const ids = this.selectedIds();
@@ -197,9 +208,6 @@ export class RoadEditor implements XrayDemandSource {
     if (this.sel && ids.length > 0) {
       const segs = ids.map((id) => net.getSegment(id)!);
       const sections = segs.map((s) => net.getCrossSection(s.crossSectionId)!);
-      const sameSection = sections.every((c) => c.id === sections[0]!.id);
-      const groups = new Set(sections.map((c) => sectionGroup(c)));
-      const group = groups.size === 1 ? [...groups][0]! : null;
       const speeds = new Set(segs.map((s, i) => s.speedLimitKmh ?? sections[i]!.speedLimitKmh));
       const anchor = this.sel.seeds.length === 1 && this.clickAt ? { x: this.clickAt.x, y: this.clickAt.y } : null;
       const combo = this.comboParts();
@@ -209,10 +217,13 @@ export class RoadEditor implements XrayDemandSource {
           level: this.sel.level,
           itemCount: 1,
           segmentCount: ids.length,
-          crossSectionId: cur.crossSectionId,
-          options: [],
           speedKmh: cur.speedKmh,
           oneWay: false,
+          otherSpeedKmh: null,
+          bannedAll: 0,
+          bannedAny: 0,
+          noLaneChange: "none",
+          solidLength: null,
           anchor,
           parts: combo.parts,
           part: this.part,
@@ -222,10 +233,13 @@ export class RoadEditor implements XrayDemandSource {
         level: this.sel.level,
         itemCount: this.sel.seeds.length,
         segmentCount: ids.length,
-        crossSectionId: sameSection ? sections[0]!.id : null,
-        options: group === null ? [] : PANEL_CROSS_SECTIONS.filter((c) => c.id !== (sameSection ? sections[0]!.id : null) && sectionGroup(c) === group).map((c) => c.id),
         speedKmh: speeds.size === 1 ? [...speeds][0]! : null,
         oneWay: sections.some((c) => isOneWay(c)),
+        otherSpeedKmh: new Set(segs.map((x) => x.otherSpeedLimitKmh ?? null)).size === 1 ? (segs[0]!.otherSpeedLimitKmh ?? null) : undefined,
+        bannedAll: segs.reduce((m, x) => m & (x.bannedVehicleTypes ?? 0), ~0),
+        bannedAny: segs.reduce((m, x) => m | (x.bannedVehicleTypes ?? 0), 0),
+        noLaneChange: segs.every((x) => x.noLaneChange === true) ? "all" : segs.some((x) => x.noLaneChange === true) ? "mixed" : "none",
+        solidLength: new Set(segs.map((x) => x.approachSolidLength ?? SOLID_APPROACH_LENGTH)).size === 1 ? (segs[0]!.approachSolidLength ?? SOLID_APPROACH_LENGTH) : null,
         anchor,
         parts: null,
         part: 0,
@@ -293,6 +307,17 @@ export class RoadEditor implements XrayDemandSource {
     this.dirty = true;
   }
 
+  /** 点地图上的路 segmentId 时把它所在的整条路换成横断面 id（建造菜单的"替换"工具）；规则同 changeCrossSection。 */
+  replaceSection(segmentId: SegmentId, id: string): void {
+    if (this.drag) return;
+    this.sel = { level: "road", seeds: [segmentId] };
+    this.clickAt = null;
+    this.resetEditState();
+    this.changeCrossSection(id);
+    // 替换工具不在编辑模式，替换完不留选中，否则回到浏览后路仍显示为选中
+    this.select(null);
+  }
+
   /** 选中的限速（km/h）改成 kmh，一条撤销记录；任何一段不合法整批不改。 */
   changeSpeed(kmh: number): void {
     const combo = this.comboParts();
@@ -308,18 +333,23 @@ export class RoadEditor implements XrayDemandSource {
       this.dirty = true;
       return;
     }
+    this.changeTraffic({ speedLimitKmh: kmh }, "改限速", "已经是这个限速");
+  }
+
+  /** 把 patch 里的交通属性（限速、限行、禁止变道、实线长度）设到选中的路段，一条撤销记录；任何一段不合法整批不改。 */
+  changeTraffic(patch: SegmentTrafficPatch, label: string, sameNote = "没有变化"): void {
     const ids = this.selectedIds();
     if (ids.length === 0 || this.drag) return;
-    const r = planSpeedBatch(this.editor.network, ids, kmh);
+    const r = planTrafficBatch(this.editor.network, ids, patch);
     if (!r.ok) {
       this.editor.notify(r.errors.join("；"), "error");
       return;
     }
     if (r.changed === 0) {
-      this.editor.notify("已经是这个限速", "info");
+      this.editor.notify(sameNote, "info");
       return;
     }
-    this.editor.execute("改限速", r.changeset);
+    this.editor.execute(label, r.changeset);
     this.ownRevision = this.editor.revision;
     this.dirty = true;
   }
@@ -397,7 +427,7 @@ export class RoadEditor implements XrayDemandSource {
     this.dirty = true;
   }
 
-  /** 每帧由 BrowseTool 调用；不在浏览工具下（如修路时）由 App 调用，保持右侧面板与路网同步。 */
+  /** 每帧由 EditTool 调用；不在编辑工具下（如修路时）由 App 调用，保持右侧面板与路网同步。 */
   syncPanel(): void {
     if (this.sel && !this.sel.seeds.every((s) => this.editor.network.getSegment(s))) {
       this.sel = null;
@@ -418,6 +448,9 @@ export class RoadEditor implements XrayDemandSource {
 
   deactivate(): void {
     this.handles.clear();
+    this.hoverMark.clear();
+    this.hoverHandleKey = null;
+    this.hoverCursor = null;
     this.preview.clear();
     this.selectMeshes.clear();
     this.group.removeFromParent();
@@ -637,6 +670,46 @@ export class RoadEditor implements XrayDemandSource {
       this.resetEditState();
     } else if (!e.shiftKey) this.select(null);
     this.updateHint();
+  }
+
+  /** 光标下的东西：把手高亮并返回 'grab'；路段、路口高亮并返回 'pointer'；其余返回 null。拖动中不变。 */
+  hover(e: ToolPointerEvent): "grab" | "pointer" | null {
+    if (this.drag) return "grab";
+    const chain = this.chain();
+    const h = chain ? this.pickHandle(e, chain) : null;
+    const key = h ? handleKey(h) : null;
+    if (key !== this.hoverHandleKey) {
+      this.hoverHandleKey = key;
+      this.dirty = true;
+    }
+    if (h) {
+      this.hoverMark.clear();
+      this.hoverCursor = "grab";
+      return "grab";
+    }
+    const pick = this.editor.pickRoad(e.screenX, e.screenY);
+    const rev = this.editor.revision;
+    this.hoverMark.set(
+      this.group,
+      pick ? `${pick.kind}${pick.id}|${rev}` : null,
+      () => {
+        const g = this.editor.geometry;
+        const ground = this.editor.network.ground;
+        if (pick?.kind === "segment") {
+          const sg = g.getSegment(pick.id);
+          return sg ? segmentGeo(sg, ground) : null;
+        }
+        const jg = pick ? g.getJunction(pick.id) : null;
+        return jg ? junctionOverlayGeometry(jg, ground) : null;
+      },
+    );
+    this.hoverCursor = pick ? "pointer" : null;
+    return this.hoverCursor;
+  }
+
+  /** 最近一次 hover 的光标类型。 */
+  cursor(): "grab" | "pointer" | null {
+    return this.hoverCursor;
   }
 
   /** 点在选中路的手柄上。 */
@@ -1114,6 +1187,10 @@ export class RoadEditor implements XrayDemandSource {
     ]);
   }
 
+  get hasSelection(): boolean {
+    return this.sel !== null;
+  }
+
   /** 逐级退回：拖动 → 半径键入 → 单段回整条路 → 取消选中。没有可退的返回 false。 */
   cancel(): boolean {
     if (this.drag) {
@@ -1177,7 +1254,10 @@ export class RoadEditor implements XrayDemandSource {
       return;
     }
     if (this.drag) this.refreshPreview();
-    this.handles.set(this.group, this.handleList(chain));
+    this.handles.set(
+      this.group,
+      this.handleList(chain).map((h) => (handleKey(h) === this.hoverHandleKey ? { ...h, active: true } : h)),
+    );
   }
 
   /** 选中的路段画成蓝色高亮；选中内容或路网变了才重画。 */
@@ -1243,4 +1323,8 @@ function skipText(b: { readonly skipped: readonly { readonly reason: string }[] 
   // 只有一种原因时不再重复段数
   const parts = counts.size === 1 ? [[...counts.keys()][0]!] : [...counts].map(([reason, n]) => `${n} 段${reason}`);
   return `跳过 ${b.skipped.length} 段：${parts.join("；")}`;
+}
+
+function handleKey(h: Handle & { via?: number; add?: number; node?: number }): string {
+  return `${h.kind}|${h.via ?? ""}|${h.add ?? ""}|${h.node ?? ""}`;
 }

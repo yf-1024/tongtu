@@ -9,10 +9,12 @@ import { SceneRenderer } from '../render/SceneRenderer';
 import { TreeLayer, parseTreesOn } from '../render/trees/TreeLayer';
 import { ApproachSigns } from '../render/signs/ApproachSigns';
 import { BrowseTool } from '../tools/BrowseTool';
+import { EditTool } from '../tools/EditTool';
 import { RoadEditor } from '../tools/RoadEditor';
 import { BulldozeTool } from '../tools/BulldozeTool';
 import type { EditorContext } from '../tools/EditorContext';
 import { RoadTool } from '../tools/RoadTool';
+import { ReplaceTool } from '../tools/ReplaceTool';
 import { TrafficTool } from '../tools/TrafficTool';
 import { InterchangeTool } from '../tools/InterchangeTool';
 import { ToolManager } from '../tools/ToolManager';
@@ -62,6 +64,9 @@ export class App extends AppActions {
   readonly roadTool: RoadTool;
   roadEditor!: RoadEditor;
   readonly trafficTool: TrafficTool;
+  /** 浏览工具里点选路口用的那一份交通编辑（embedded）。 */
+  readonly junctionTool: TrafficTool;
+  readonly editTool: EditTool;
   readonly interchangeTool: InterchangeTool;
   readonly traffic: TrafficSim;
   protected readonly selection: VehicleSelection;
@@ -197,11 +202,18 @@ export class App extends AppActions {
     );
     useUiStore.setState({ road: this.roadTool.getSettings() });
     this.roadEditor = new RoadEditor(editor, (edit) => useUiStore.setState({ edit }));
-    this.roadTool.onBuilt = (sid) => this.roadEditor.select(sid);
-    this.registerTool(new BrowseTool(editor, this.roadEditor), { label: '浏览' });
+    this.roadTool.onBuilt = (sid) => {
+      this.junctionTool.clearJunction();
+      this.roadEditor.select(sid);
+    };
+    this.junctionTool = new TrafficTool(editor, (junctionEdit) => useUiStore.setState({ junctionEdit }), true);
+    this.registerTool(new BrowseTool(editor), { label: '浏览' });
+    this.editTool = new EditTool(editor, this.roadEditor, this.junctionTool, (stage, x, y) => useUiStore.setState({ radial: { stage, x, y } }));
+    this.registerTool(this.editTool, { label: '编辑' });
     this.registerTool(this.roadTool, { label: '道路' });
     this.interchangeTool = new InterchangeTool(editor, (interchange) => useUiStore.setState({ interchange }));
     this.registerTool(this.interchangeTool, { label: '立交', parent: 'road' });
+    this.registerTool(new ReplaceTool(editor, (sid) => this.roadEditor.replaceSection(sid, this.roadTool.getSettings().crossSectionId)), { label: '替换', parent: 'road' });
     this.registerTool(new BulldozeTool(editor), { label: '拆除' });
     this.trafficTool = new TrafficTool(editor, (trafficEdit) => useUiStore.setState({ trafficEdit }));
     this.registerTool(this.trafficTool, { label: '交通' });
@@ -299,8 +311,8 @@ export class App extends AppActions {
     this.analysis.frame(rawDt);
     this.tools.update(dt);
     // 修路等其他工具下，右侧编辑面板仍要跟着路网变化（撤销、重做）
-    if (this.tools.activeToolId !== 'browse') this.roadEditor.syncPanel();
-    this.crosswalkWatch.frame(this.trafficTool.signalNode, rawDt);
+    if (this.tools.activeToolId !== 'edit') this.roadEditor.syncPanel();
+    this.crosswalkWatch.frame((this.trafficTool.signalNode ?? this.junctionTool.signalNode), rawDt);
     this.reveal.frame();
     this.renderer.cameraController.update(dt);
     // 指北针按每帧的朝向判断，不走 10 Hz 的帧数据推送：转动时指针跟手，镜头不动时不推送
@@ -321,7 +333,7 @@ export class App extends AppActions {
     const patch: { -readonly [K in keyof UiState]?: UiState[K] } = {
       cursor: this.tools.cursorGround,
       traffic: this.traffic.info(),
-      signalCursor: this.signalDisplay.cursorOf(this.trafficTool.signalNode),
+      signalCursor: this.signalDisplay.cursorOf((this.trafficTool.signalNode ?? this.junctionTool.signalNode)),
       // 压力场景会自动改出行率
       demandPerMinute: this.traffic.demandPerMinute,
     };

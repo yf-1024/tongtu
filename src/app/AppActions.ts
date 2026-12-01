@@ -7,6 +7,7 @@ import type { SnapSettings } from '../core/snapping/types';
 import type { SceneRenderer } from '../render/SceneRenderer';
 import type { HintText } from '../tools/EditorContext';
 import type { GreenWaveAction } from '../tools/greenWaveInfo';
+import type { EditTool } from '../tools/EditTool';
 import type { RoadEditor } from '../tools/RoadEditor';
 import type { RoadTool } from '../tools/RoadTool';
 import type { SignalEditAction } from '../tools/signalEditTypes';
@@ -72,6 +73,8 @@ export abstract class AppActions implements AppApi {
   abstract readonly roadTool: RoadTool;
   abstract readonly roadEditor: RoadEditor;
   abstract readonly trafficTool: TrafficTool;
+  abstract readonly junctionTool: TrafficTool;
+  abstract readonly editTool: EditTool;
   abstract readonly interchangeTool: InterchangeTool;
   abstract readonly traffic: TrafficSim;
   abstract readonly network: RoadNetwork;
@@ -243,8 +246,8 @@ export abstract class AppActions implements AppApi {
     this.roadTool.setCrossSection(id);
   }
 
-  changeRoadSection(id: string): void {
-    this.roadEditor.changeCrossSection(id);
+  setRoadTraffic(patch: SegmentTrafficPatch, label: string): void {
+    this.roadEditor.changeTraffic(patch, label);
   }
 
   reverseRoad(): void {
@@ -418,28 +421,37 @@ export abstract class AppActions implements AppApi {
     this.renderer.cameraController.faceNorth();
   }
 
+  /** 交通工具开着时由它改，否则是浏览工具里选中的路口。 */
+  private trafficEditor(): TrafficTool {
+    return this.tools.activeToolId === 'traffic' ? this.trafficTool : this.junctionTool;
+  }
+
+  setRadialGroup(group: string | null): void {
+    this.editTool.openGroup(group);
+  }
+
   setTrafficMode(mode: TrafficMode): void {
     this.trafficTool.setMode(mode);
   }
 
   setTurnBan(segmentId: SegmentId, turn: 'left' | 'uturn', banned: boolean): void {
-    this.trafficTool.setTurnBan(segmentId, turn, banned);
+    this.trafficEditor().setTurnBan(segmentId, turn, banned);
   }
 
   resetLaneLinks(): void {
-    this.trafficTool.resetLaneLinks();
+    this.trafficEditor().resetLaneLinks();
   }
 
   setApproachWidening(end: SegmentEnd, turn: ApproachWidening['turn'] | null, change?: WideningChange): void {
-    this.trafficTool.setApproachWidening(end, turn, change);
+    this.trafficEditor().setApproachWidening(end, turn, change);
   }
 
   setJunctionUturn(choice: UturnChoice, length?: number): void {
-    this.trafficTool.setJunctionUturn(choice, length);
+    this.trafficEditor().setJunctionUturn(choice, length);
   }
 
   setJunctionCrosswalk(segmentId: SegmentId, change: CrosswalkChange): void {
-    this.trafficTool.setJunctionCrosswalk(segmentId, change);
+    this.trafficEditor().setJunctionCrosswalk(segmentId, change);
   }
 
   setSegmentTraffic(patch: SegmentTrafficPatch): void {
@@ -447,23 +459,23 @@ export abstract class AppActions implements AppApi {
   }
 
   setUturnDirection(segmentId: SegmentId, on: boolean): void {
-    this.trafficTool.setUturnDirection(segmentId, on);
+    this.trafficEditor().setUturnDirection(segmentId, on);
   }
 
   removeUturnOpening(): void {
-    this.trafficTool.removeUturnOpening();
+    this.trafficEditor().removeUturnOpening();
   }
 
   setMidCrossingControl(control: MidCrossingControl): void {
-    this.trafficTool.setMidCrossingControl(control);
+    this.trafficEditor().setMidCrossingControl(control);
   }
 
   removeMidCrossing(): void {
-    this.trafficTool.removeMidCrossing();
+    this.trafficEditor().removeMidCrossing();
   }
 
   editSignal(action: SignalEditAction): void {
-    this.trafficTool.editSignal(action);
+    this.trafficEditor().editSignal(action);
   }
 
   editGreenWave(action: GreenWaveAction): void {
@@ -485,7 +497,7 @@ export abstract class AppActions implements AppApi {
     this.status.notify(text, tone);
   }
 
-  /** 全局快捷键：B 切到拆除工具，U 地下视图，空格暂停 / 继续。 */
+  /** 全局快捷键：E 进出道路编辑，B 切到拆除工具，U 地下视图，空格暂停 / 继续。 */
   protected onShortcut(e: KeyboardEvent): boolean {
     if (e.code === 'Space') {
       if (!e.repeat) this.togglePause();
@@ -493,6 +505,10 @@ export abstract class AppActions implements AppApi {
     }
     if (e.code === 'KeyU') {
       if (!e.repeat) this.setXrayManual(!useUiStore.getState().xrayManual);
+      return true;
+    }
+    if (e.code === 'KeyE') {
+      this.setActiveTool(this.tools.activeToolId === 'edit' ? 'browse' : 'edit');
       return true;
     }
     if (e.code === 'KeyB') {

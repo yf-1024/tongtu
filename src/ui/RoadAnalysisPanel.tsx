@@ -15,16 +15,37 @@ const flowText = (n: number): string => `${Math.round(n)}`;
 /** 点路段（经过它的车）或路口（各进口的排队、延误和转向流量）时出现在画面左上角，位置同车辆信息面板。 */
 export function RoadAnalysisPanel({ app }: { app: AppApi }) {
   const p = useUiStore((s) => s.roadAnalysis);
-  if (!p) return null;
-  const road = p.kind === 'road';
+  // 选中的路口的统计放在路口编辑面板里（JunctionStats），这里只显示不是路口的节点
+  const inJunctionPanel = useUiStore((s) => s.junctionEdit.signal !== null || s.junctionEdit.junction !== null);
+  if (!p || (p.kind === 'junction' && inJunctionPanel)) return null;
   return (
     <div className="tongtu-panel tongtu-road-analysis">
       <div className="tongtu-vehicle-head">
-        <span>{road ? `路段 #${p.segment} 用车` : `路口 #${p.node} 统计`}</span>
+        <span>{p.kind === 'road' ? `路段 #${p.segment} 用车` : `路口 #${p.node} 统计`}</span>
         <button type="button" className="tongtu-vehicle-close" aria-label="关闭" onClick={() => app.closeRoadAnalysis()}>
           ×
         </button>
       </div>
+      <RoadAnalysisBody p={p} />
+    </div>
+  );
+}
+
+/** 选中路口时放在路口编辑面板里的统计：各进口的排队、延误、流量。 */
+export function JunctionStats() {
+  const p = useUiStore((s) => s.roadAnalysis);
+  if (!p || p.kind !== 'junction') return <div className="tongtu-road-analysis-note">暂无统计</div>;
+  return (
+    <div className="tongtu-road-analysis-inline">
+      <RoadAnalysisBody p={p} />
+    </div>
+  );
+}
+
+function RoadAnalysisBody({ p }: { p: NonNullable<ReturnType<typeof useUiStore.getState>['roadAnalysis']> }) {
+  const road = p.kind === 'road';
+  return (
+    <>
       {road ? (
         p.directions.length === 0 ? (
           <div className="tongtu-road-analysis-note">现在没有车的路线经过这里</div>
@@ -72,6 +93,6 @@ export function RoadAnalysisPanel({ app }: { app: AppApi }) {
           ))}
         </>
       )}
-    </div>
+    </>
   );
 }

@@ -26,7 +26,8 @@ export class LaneLinkEditor {
   private overlay: LaneLinkOverlay | null = null;
   private readonly hoverMark = new OverlayHighlight(0x9cc6ff, 0.3);
   private readonly selectMark = new OverlayHighlight(0x3d8bf0, 0.18);
-  private nodeId: NodeId | null = null;
+  /** 选中的路口。 */
+  nodeId: NodeId | null = null;
   private lane: LaneRef | null = null;
   private pointer: { x: number; y: number } | null = null;
   private hoverDirty = false;
@@ -176,7 +177,7 @@ export class LaneLinkEditor {
   // ---------- 内部 ----------
 
   /** 点到圆点就处理并返回 true。 */
-  private clickDot(e: ToolPointerEvent): boolean {
+  clickDot(e: ToolPointerEvent): boolean {
     const j = this.editor.geometry.getJunction(this.nodeId!);
     if (!j || !this.ctx) return false;
     const ground = this.ctx.pickGround(e.screenX, e.screenY, j.position.z);
@@ -211,7 +212,7 @@ export class LaneLinkEditor {
     return false;
   }
 
-  private select(id: NodeId | null): void {
+  select(id: NodeId | null): void {
     this.nodeId = id;
     this.lane = null;
     this.hoverDirty = true;

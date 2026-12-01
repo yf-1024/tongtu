@@ -212,7 +212,7 @@ export class SignalEditor {
     return true;
   }
 
-  private select(id: NodeId | null): void {
+  select(id: NodeId | null): void {
     this.nodeId = id;
     this.hoverDirty = true;
     if (this.ctx) this.selectMark.set(this.ctx.overlay, id === null ? null : String(id), () => this.junctionMesh(id!), true);

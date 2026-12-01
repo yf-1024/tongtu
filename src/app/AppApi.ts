@@ -36,8 +36,8 @@ export interface AppApi {
   applySnapshot(snapshot: Snapshot): void;
   /** 选道路卡片。选匝道横断面后修路笔按点的位置修出口、入口、连接匝道、分岔。 */
   setRoadCrossSection(id: string): void;
-  /** 点选编辑：把选中的路段换成横断面 id（升级、降级、改单行），一批一条撤销记录。 */
-  changeRoadSection(id: string): void;
+  /** 把交通属性设到点选编辑选中的路段（限速、限行、禁止变道、实线长度）；label 是撤销记录的名字。 */
+  setRoadTraffic(patch: SegmentTrafficPatch, label: string): void;
   /** 点选编辑：反转选中的单向路的方向。 */
   reverseRoad(): void;
   /** 点选编辑：选中的是组合路段时，切换面板正在改的那一幅（从左到右，0 起）。 */
@@ -110,6 +110,8 @@ export interface AppApi {
   faceNorth(): void;
   /** 交通子面板的模式：统计、车道连接、信号、实线、限速、限行、掉头开口。 */
   setTrafficMode(mode: TrafficMode): void;
+  /** 选中路口的面板换页（信号与让行、车道功能），保持选中的路口。 */
+  setRadialGroup(group: string | null): void;
   /** 选中路口的某个进口道禁止或恢复左转 / 掉头。 */
   setTurnBan(segmentId: SegmentId, turn: 'left' | 'uturn', banned: boolean): void;
   /** 选中路口的车道连接恢复默认。 */

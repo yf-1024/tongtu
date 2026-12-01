@@ -338,6 +338,10 @@ export interface UiState {
   readonly roadAnalysis: RoadAnalysisPanel | null;
   /** 交通子面板的模式和选中的路口、路段。 */
   readonly trafficEdit: TrafficEditInfo;
+  /** 编辑模式里选中的路口的交通编辑数据（信号与让行、车道功能页）；没选中路口时 mode 为 stats。 */
+  readonly junctionEdit: TrafficEditInfo;
+  /** 编辑模式的圆盘菜单：阶段（EditTool 的 RadialStage）和点击位置（相对画布）。 */
+  readonly radial: { readonly stage: string | null; readonly x: number; readonly y: number };
   /** 立交工具选的形式和规格档。 */
   readonly interchange: InterchangePanelInfo;
   /** 信号模式选中的信号路口现在走到周期的第几秒（时间条的竖线）；没有时为 null。随帧数据节流推送。 */
@@ -524,6 +528,8 @@ export const useUiStore = create<UiState>()(() => ({
   vehicle: null,
   roadAnalysis: null,
   trafficEdit: EMPTY_TRAFFIC_EDIT,
+  junctionEdit: EMPTY_TRAFFIC_EDIT,
+  radial: { stage: null, x: 0, y: 0 },
   interchange: { form: 'diamond', tier: 'standard' },
   signalCursor: null,
   crosswalkReadings: null,

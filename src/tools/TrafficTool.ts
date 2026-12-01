@@ -65,10 +65,14 @@ export class TrafficTool implements Tool {
   private readonly uturns: UturnOpeningEditor;
   private readonly crossings: MidCrossingEditor;
 
-  /** push：把子面板要显示的数据交给 app。 */
+  /**
+   * push：把子面板要显示的数据交给 app。
+   * embedded 为 true 时是浏览工具里"点选路口"用的那一份：不画出入口环、不改操作提示，选中的路口由浏览工具的点击决定。
+   */
   constructor(
     private readonly editor: EditorContext,
     private readonly push: (info: TrafficEditInfo) => void,
+    private readonly embedded = false,
   ) {
     this.links = new LaneLinkEditor(editor, () => this.changed());
     this.details = new JunctionDetailEditor(editor, () => this.changed());
@@ -81,6 +85,80 @@ export class TrafficTool implements Tool {
   /** 信号模式下选中的路口；其他模式为 null。 */
   get signalNode(): NodeId | null {
     return this.mode === 'signal' ? this.signals.selected : null;
+  }
+
+  /** 信号、车道功能、掉头与人行横道页下选中的路口，掉头、横道页下选中的小节点；没有选中为 null。 */
+  get selectedJunction(): NodeId | null {
+    if (this.mode === 'signal') return this.signals.selected;
+    if (this.mode === 'links') return this.links.nodeId;
+    if (this.mode === 'detail') return this.details.selected;
+    if (this.mode === 'uturn') return this.uturns.selected;
+    if (this.mode === 'crossing') return this.crossings.selected;
+    return null;
+  }
+
+  /** 点到路段上的掉头开口或人行横道节点：切到对应页并选中它。 */
+  pickSmallNode(mode: 'uturn' | 'crossing', e: ToolPointerEvent): void {
+    if (this.mode !== mode) this.setMode(mode);
+    this.current()!.onPointerDown(e);
+  }
+
+  /** 编辑工具转来的松开：结束掉头开口、人行横道的按住拖动。 */
+  releasePointer(): void {
+    this.current()?.onPointerUp?.();
+  }
+
+  /** 编辑工具转来的指针取消：放弃正在拖的东西。 */
+  cancelPointer(): void {
+    this.current()?.onPointerCancel?.();
+  }
+
+  /** 点到路口（至少三条路相交）：页签沿用当前的信号或车道功能页，没有就从信号页开始，由该页的编辑器选中并移镜头。 */
+  pickJunction(e: ToolPointerEvent): void {
+    if (this.mode !== 'signal' && this.mode !== 'links' && this.mode !== 'detail') this.setMode('signal');
+    this.current()!.onPointerDown(e);
+  }
+
+  private selectIn(id: NodeId): void {
+    if (this.mode === 'signal') this.signals.select(id);
+    else if (this.mode === 'links') this.links.select(id);
+    else if (this.mode === 'detail') this.details.select(id);
+  }
+
+  /** 浏览工具把指针移动转来：高亮光标下的路口。 */
+  hoverJunction(e: ToolPointerEvent): void {
+    if (this.mode === 'signal' || this.mode === 'links' || this.mode === 'detail') this.current()!.onPointerMove(e);
+  }
+
+  /** 换页签，保持选中的路口。 */
+  switchJunctionPage(mode: TrafficMode): void {
+    const id = this.selectedJunction;
+    this.setMode(mode);
+    if (id !== null) this.selectIn(id);
+  }
+
+  /** 车道功能页里点中了车道圆点（并处理了）。 */
+  clickLaneDot(e: ToolPointerEvent): boolean {
+    return this.mode === 'links' && this.links.nodeId !== null && this.links.clickDot(e);
+  }
+
+  /** 取消选中的路口，回到没有选中的状态；原来没有选中返回 false。 */
+  clearJunction(): boolean {
+    const had = this.selectedJunction !== null;
+    // 选中的路口被撤销删掉后模式仍是信号或车道功能，叠加层要一起收掉
+    this.setMode('stats');
+    return had;
+  }
+
+  /** 右键 / Esc：先退选中的车道，再退选中的路口；都没有返回 false。 */
+  cancelJunction(): boolean {
+    if (this.selectedJunction === null) {
+      this.setMode('stats');
+      return false;
+    }
+    if (this.current()!.cancel() && this.selectedJunction !== null) return true;
+    this.setMode('stats');
+    return true;
   }
 
   activate(ctx: ToolContext): void {
@@ -127,7 +205,10 @@ export class TrafficTool implements Tool {
   }
 
   editGreenWave(action: GreenWaveAction): void {
-    if (this.mode === 'signal') this.signals.applyWave(action);
+    if (this.mode !== 'signal') return;
+    this.signals.applyWave(action);
+    // 交通工具里信号页只用来放绿波；退出绿波回到交通统计，免得点路口选中了却没有面板
+    if (action.kind === 'exit' && !this.embedded) this.setMode('stats');
   }
 
   setSegmentTraffic(patch: SegmentTrafficPatch): void {
@@ -178,7 +259,10 @@ export class TrafficTool implements Tool {
       this.editor.vehicles.clear();
       return;
     }
-    if (this.current()?.cancel()) return;
+    if (this.current()?.cancel()) {
+      if (this.mode === 'signal' && this.signals.waveInfo() === null) this.setMode('stats');
+      return;
+    }
     if (this.mode !== 'stats') this.setMode('stats');
     else this.editor.exitTool();
   }
@@ -190,6 +274,7 @@ export class TrafficTool implements Tool {
     if (this.editor.revision === this.lastRevision) return;
     this.lastRevision = this.editor.revision;
     this.clearMarkers();
+    if (this.embedded) return;
     const net = this.editor.network;
     for (const id of net.nodeIds()) {
       const node = net.getNode(id)!;
@@ -233,7 +318,7 @@ export class TrafficTool implements Tool {
       this.push({ mode: 'stats', junction: null, detail: null, segment: null, signal: null, greenWave: null, uturn: null, crossing: null });
       return;
     }
-    this.editor.setHint(this.current()?.hint() ?? HINT);
+    if (!this.embedded) this.editor.setHint(this.current()?.hint() ?? HINT);
     this.push({
       mode: this.mode,
       junction: this.mode === 'links' ? this.links.info() : null,

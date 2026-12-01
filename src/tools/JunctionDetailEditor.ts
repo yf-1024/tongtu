@@ -147,7 +147,12 @@ export class JunctionDetailEditor {
     if (r.warnings.length > 0) this.editor.notify(r.warnings.join('；'), 'warn');
   }
 
-  private select(id: NodeId | null): void {
+  /** 选中的路口。 */
+  get selected(): NodeId | null {
+    return this.nodeId;
+  }
+
+  select(id: NodeId | null): void {
     this.nodeId = id;
     this.hoverDirty = true;
     this.redraw();
