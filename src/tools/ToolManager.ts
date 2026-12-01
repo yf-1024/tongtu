@@ -364,8 +364,10 @@ export class ToolManager {
       return;
     }
     if (e.code === 'Escape') {
+      // 先记下是不是浏览：其他工具的 onCancel 会同步切回浏览，不能把这次 Esc 再算成空闲
+      const wasBrowse = this.active?.id === 'browse';
       const handled = this.active?.onCancel?.();
-      if (handled !== true && this.active?.id === 'browse') this.opts.onIdleEscape?.();
+      if (wasBrowse && handled !== true) this.opts.onIdleEscape?.();
       return;
     }
     if (!mod && !e.altKey && this.opts.onShortcut?.(e)) {

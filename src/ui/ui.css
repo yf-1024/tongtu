@@ -89,6 +89,9 @@ kbd {
   align-items: stretch;
   gap: 2px;
   padding: 4px;
+  /* 窗口不够宽时三区换行，不裁掉两端按钮 */
+  flex-wrap: wrap;
+  justify-content: center;
 }
 
 /* 底栏的一区：左 时间和查看，中 建造，右 修改工具 */
@@ -989,15 +992,6 @@ kbd {
   flex-shrink: 0;
 }
 
-.tongtu-traffic.stats {
-  padding-block: 6px;
-  gap: 6px;
-}
-
-.tongtu-traffic.stats > .tongtu-traffic-scroll {
-  gap: 6px;
-}
-
 .tongtu-traffic-toggles {
   display: flex;
   /* 交通组成收起时的说明较长，放不下时"开发者数据"换到下一行 */
@@ -1844,4 +1838,11 @@ kbd {
 
 .tongtu-parallel-pop select {
   max-width: 100%;
+}
+
+/* 中等宽度：信息视图收窄，不盖住右侧 400 px 的交通管理面板 */
+@media (max-width: 900px) {
+  .tongtu-traffic.tongtu-infoview {
+    width: 300px;
+  }
 }
