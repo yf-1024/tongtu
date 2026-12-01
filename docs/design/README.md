@@ -8,6 +8,7 @@
 | 页面 | 内容 |
 |---|---|
 | [traffic](traffic.md) | 交通模拟：车流规则、出行、车型分批 |
+| [road-rules](road-rules.md) | 修路规则：玩家控制什么、检查分三档、一条路的范围、自动结果怎么改 |
 | [roads](roads.md) | 道路建造：绘制、横断面、立交与匝道、编辑辅助 |
 | [road-presets](road-presets.md) | 默认道路：各等级的内置横断面预设和横断面图 |
 | [lanes](lanes.md) | 车道与标线：车道连接、导向箭头、实线虚线、限速、掉头 |
