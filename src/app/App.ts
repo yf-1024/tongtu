@@ -66,6 +66,7 @@ export class App extends AppActions {
   readonly trafficTool: TrafficTool;
   /** 浏览工具里点选路口用的那一份交通编辑（embedded）。 */
   readonly junctionTool: TrafficTool;
+  readonly editTool: EditTool;
   readonly interchangeTool: InterchangeTool;
   readonly traffic: TrafficSim;
   protected readonly selection: VehicleSelection;
@@ -207,7 +208,8 @@ export class App extends AppActions {
     };
     this.junctionTool = new TrafficTool(editor, (junctionEdit) => useUiStore.setState({ junctionEdit }), true);
     this.registerTool(new BrowseTool(editor), { label: '浏览' });
-    this.registerTool(new EditTool(editor, this.roadEditor, this.junctionTool), { label: '编辑' });
+    this.editTool = new EditTool(editor, this.roadEditor, this.junctionTool, (stage, x, y) => useUiStore.setState({ radial: { stage, x, y } }));
+    this.registerTool(this.editTool, { label: '编辑' });
     this.registerTool(this.roadTool, { label: '道路' });
     this.interchangeTool = new InterchangeTool(editor, (interchange) => useUiStore.setState({ interchange }));
     this.registerTool(this.interchangeTool, { label: '立交', parent: 'road' });

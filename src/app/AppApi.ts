@@ -109,7 +109,7 @@ export interface AppApi {
   /** 交通子面板的模式：统计、车道连接、信号、实线、限速、限行、掉头开口。 */
   setTrafficMode(mode: TrafficMode): void;
   /** 选中路口的面板换页（信号与让行、车道功能），保持选中的路口。 */
-  setJunctionPage(mode: TrafficMode): void;
+  setRadialGroup(group: string | null): void;
   /** 选中路口的某个进口道禁止或恢复左转 / 掉头。 */
   setTurnBan(segmentId: SegmentId, turn: 'left' | 'uturn', banned: boolean): void;
   /** 选中路口的车道连接恢复默认。 */

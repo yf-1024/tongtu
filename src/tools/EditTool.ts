@@ -6,8 +6,15 @@ import type { TrafficTool } from './TrafficTool';
 import type { XrayDemand, XrayDemandSource } from './xrayDemand';
 
 /**
+ * 圆盘菜单的阶段：null 没有选中；'menu' 在点击处弹出分组圆盘；'idle' 选中但圆盘已收起（只显示地图上的把手）；
+ * 'small' 选中了掉头开口或路段人行横道（没有圆盘，直接显示它们的小面板）；其余是打开的分组 id，由界面决定显示什么
+ * （值排、底部面板，或收起圆盘后在地图上操作）。
+ */
+export type RadialStage = string | null;
+
+/**
  * 道路编辑模式（底栏"编辑"按钮、快捷键 E）：点路就是编辑它（点选编辑，由 RoadEditor 处理）。
- * 点路口（至少三条路相交）选中它，右侧面板直接编辑它的交通功能；点路段上的掉头开口、人行横道也是这样（junction 是嵌入的交通工具，只管这些选中对象的编辑）。
+ * 点路段、路口（至少三条路相交）选中它并在点击处弹出圆盘菜单（RadialStage）；点路段上的掉头开口、人行横道直接出小面板（junction 是嵌入的交通工具，只管这些选中对象的编辑）。
  * 路、路口同一时刻只选一个。节点、弯点等把手只在这个模式里显示；光标移到能点、能拖的东西上会高亮，能拖的显示拖动光标。
  */
 export class EditTool implements Tool, XrayDemandSource {
@@ -17,7 +24,26 @@ export class EditTool implements Tool, XrayDemandSource {
     private readonly editor: EditorContext,
     private readonly roads: RoadEditor,
     private readonly junction: TrafficTool,
+    /** 阶段或圆盘位置（相对画布的 CSS 像素）变了：推给界面。 */
+    private readonly onStage: (stage: RadialStage, x: number, y: number) => void = () => {},
   ) {}
+
+  private stage: RadialStage = null;
+  private at = { x: 0, y: 0 };
+
+  private setStage(stage: RadialStage, at = this.at): void {
+    this.stage = stage;
+    this.at = at;
+    this.onStage(stage, at.x, at.y);
+  }
+
+  /** 打开圆盘上的一个分组（或 null 回到圆盘）。路口的分组切到对应的页，让地图上只显示这一类的把手。 */
+  openGroup(group: string | null): void {
+    if (this.stage === null || this.stage === 'small') return;
+    const page = group === 'lanes' ? 'links' : group === 'crosswalk' || group === 'uturn' ? 'detail' : group === 'control' || group === 'signal' || group === 'zone' ? 'signal' : null;
+    if (page !== null) this.junction.switchJunctionPage(page);
+    this.setStage(group ?? 'menu');
+  }
 
   activate(ctx: ToolContext): void {
     this.roads.activate(ctx);
@@ -25,6 +51,7 @@ export class EditTool implements Tool, XrayDemandSource {
   }
 
   deactivate(): void {
+    this.setStage(null);
     this.junction.clearJunction();
     this.roads.select(null);
     this.junction.deactivate();
@@ -33,7 +60,10 @@ export class EditTool implements Tool, XrayDemandSource {
 
   onPointerDown(e: ToolPointerEvent): void {
     if (e.button !== 0) return;
-    if (!this.roads.hitsHandle(e)) {
+    if (this.roads.hitsHandle(e)) {
+      // 拖把手时圆盘收起
+      if (this.stage === 'menu') this.setStage('idle');
+    } else {
       if (this.junction.clickLaneDot(e)) return;
       // 点路段是编辑，不再显示路段用车
       const pick = e.shiftKey ? null : this.editor.pickRoad(e.screenX, e.screenY);
@@ -41,19 +71,28 @@ export class EditTool implements Tool, XrayDemandSource {
         this.roads.select(null);
         const j = this.editor.geometry.getJunction(pick.id);
         const node = this.editor.network.getNode(pick.id);
+        const at = { x: e.screenX, y: e.screenY };
         if (j && isIntersection(j)) {
           this.junction.pickJunction(e);
+          this.junction.switchJunctionPage('signal');
+          this.setStage('menu', at);
         } else if (node?.uturnOpening !== undefined) {
           this.junction.pickSmallNode('uturn', e);
+          this.setStage('small', at);
         } else if (node?.midCrossing !== undefined) {
           this.junction.pickSmallNode('crossing', e);
+          this.setStage('small', at);
         } else {
           // 分流点、合流点等不是路口，没有可编辑的内容
           this.junction.clearJunction();
+          this.setStage(null);
         }
         return;
       }
       this.junction.clearJunction();
+      this.roads.onPointerDown(e);
+      this.setStage(pick?.kind === 'segment' ? 'menu' : null, { x: e.screenX, y: e.screenY });
+      return;
     }
     this.roads.onPointerDown(e);
   }
@@ -91,10 +130,27 @@ export class EditTool implements Tool, XrayDemandSource {
     return this.roads.cursor();
   }
 
-  /** 逐级退回：选中的路口（先车道再路口）、路的编辑（拖动、半径、一段回整条路、取消选中），都没有了就退出编辑模式。 */
+  /** 逐级退回：打开的分组回圆盘，选中的路口（先车道再路口）、路的编辑（拖动、半径、一段回整条路、取消选中），都没有了就退出编辑模式。 */
   onCancel(): boolean {
-    if (this.junction.cancelJunction()) return true;
-    if (this.roads.cancel()) return true;
+    if (this.stage !== null && this.stage !== 'menu' && this.stage !== 'idle' && this.stage !== 'small') {
+      this.openGroup(null);
+      return true;
+    }
+    if (this.stage === 'menu') {
+      // 圆盘上再退一步：取消选中
+      this.junction.clearJunction();
+      this.roads.select(null);
+      this.setStage(null);
+      return true;
+    }
+    if (this.junction.cancelJunction()) {
+      this.setStage(null);
+      return true;
+    }
+    if (this.roads.cancel()) {
+      if (!this.roads.hasSelection) this.setStage(null);
+      return true;
+    }
     this.editor.exitTool();
     return true;
   }

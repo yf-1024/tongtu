@@ -7,6 +7,7 @@ import type { SnapSettings } from '../core/snapping/types';
 import type { SceneRenderer } from '../render/SceneRenderer';
 import type { HintText } from '../tools/EditorContext';
 import type { GreenWaveAction } from '../tools/greenWaveInfo';
+import type { EditTool } from '../tools/EditTool';
 import type { RoadEditor } from '../tools/RoadEditor';
 import type { RoadTool } from '../tools/RoadTool';
 import type { SignalEditAction } from '../tools/signalEditTypes';
@@ -73,6 +74,7 @@ export abstract class AppActions implements AppApi {
   abstract readonly roadEditor: RoadEditor;
   abstract readonly trafficTool: TrafficTool;
   abstract readonly junctionTool: TrafficTool;
+  abstract readonly editTool: EditTool;
   abstract readonly interchangeTool: InterchangeTool;
   abstract readonly traffic: TrafficSim;
   abstract readonly network: RoadNetwork;
@@ -420,8 +422,8 @@ export abstract class AppActions implements AppApi {
     return this.tools.activeToolId === 'traffic' ? this.trafficTool : this.junctionTool;
   }
 
-  setJunctionPage(mode: TrafficMode): void {
-    this.junctionTool.switchJunctionPage(mode);
+  setRadialGroup(group: string | null): void {
+    this.editTool.openGroup(group);
   }
 
   setTrafficMode(mode: TrafficMode): void {

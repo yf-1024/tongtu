@@ -1122,6 +1122,10 @@ export class RoadEditor implements XrayDemandSource {
     ]);
   }
 
+  get hasSelection(): boolean {
+    return this.sel !== null;
+  }
+
   /** 逐级退回：拖动 → 半径键入 → 单段回整条路 → 取消选中。没有可退的返回 false。 */
   cancel(): boolean {
     if (this.drag) {

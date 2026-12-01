@@ -84,6 +84,8 @@ const LEVEL_CLASS = { ok: "ok", warn: "warn", bad: "bad" } as const;
 
 export function ProfilePanel({ app }: { app: AppApi }) {
   const profile = useUiStore((s) => s.profile);
+  // 编辑模式里纵断面只在圆盘的"高度"分组里显示
+  const hidden = useUiStore((s) => s.activeToolId === 'edit' && s.radial.stage !== 'height');
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const svgRef = useRef<SVGSVGElement>(null);
   // 拖动开始时冻结竖轴范围，避免图随光标重新缩放
@@ -94,7 +96,7 @@ export function ProfilePanel({ app }: { app: AppApi }) {
     start: number;
     offset: number;
   } | null>(null);
-  if (!profile) return null;
+  if (!profile || hidden) return null;
   const toggle = (v: boolean) => {
     setCollapsed(v);
     saveCollapsed(v);
