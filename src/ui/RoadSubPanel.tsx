@@ -208,7 +208,7 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
               {!rampSelected && !road.parallel && (
                 <div
                   className="tongtu-segmented"
-                  title="这一笔与已有道路相交时怎么处理。平交：生成路口（高差不足 5 m 时拒绝）；下穿、上跨：这一笔里原本平交或净空不足的交点都改成立体交叉，按设计速度对应的规范纵坡自动算纵断面，生成的是普通路段和节点，之后可用调整工具逐个节点修改。设置跨笔保留。按 3 切换。G 输入过坡度时按它的坡度。"
+                  title="这一笔与已有道路相交时怎么处理。平交（默认）：每个交点按两路实际高差决定，同高生成路口，高差够 5 m 立体交叉，介于两者之间拒绝；高度用 PageUp/PageDown 逐点定，可为负（地下）。下穿、上跨是快捷方式：这一笔里原本平交或净空不足的交点都改成立体交叉，按设计速度对应的规范纵坡自动算纵断面，生成的是普通路段和节点，之后可用调整工具逐个节点修改。设置跨笔保留。按 3 切换。G 输入过坡度时按它的坡度。"
                 >
                   <span className="tongtu-segmented-label">交叉</span>
                   {CROSSING_OPTIONS.map(([mode, label]) => (

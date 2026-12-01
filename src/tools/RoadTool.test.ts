@@ -1484,7 +1484,7 @@ describe('修路工具：交叉方式', () => {
     t.tool.adjustHeight(-3);
     t.click(0, -300, true);
     t.move(0, 300, true);
-    expect(t.label().some((l) => l.includes('净空不足') && l.includes('可改用下穿或上跨'))).toBe(true);
+    expect(t.label().some((l) => l.includes('净空不足') && l.includes('PageUp/PageDown'))).toBe(true);
   });
 
   it('下穿：一笔修成，交点标签写"下穿"，修好后路网里没有平面路口', () => {

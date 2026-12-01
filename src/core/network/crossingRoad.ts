@@ -40,7 +40,7 @@ export interface CrossingRoadRequest extends Omit<AlongRoadRequest, 'elevations'
 }
 
 /** 平交模式被拒时在提示后追加的建议；不相关的错误返回原句。 */
-export const CROSSING_HINT = '（可改用下穿或上跨）';
+export const CROSSING_HINT = '（用 PageUp/PageDown 调两端高度做立体交叉，或按 3 用下穿/上跨）';
 export function withCrossingHint(errors: readonly string[]): string[] {
   return errors.map((e) => (e.startsWith('净空不足') || e === EXPRESSWAY_AT_GRADE_MESSAGE || e.includes('与已有道路重叠，净空不足') ? e + CROSSING_HINT : e));
 }
@@ -151,7 +151,7 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
     const c = constraints[profile.constraint]!;
     const where = profile.end === 'start' ? `起点（交点在笔线 ${c.s.toFixed(0)} m 处）` : `终点（交点距终点 ${(L - c.s).toFixed(0)} m）`;
     const way = req.kind === 'under' ? '下穿' : '上跨';
-    const msg = `${way}放不下：到${where}路面还${req.kind === 'under' ? '低' : '高'}于端点 ${profile.deficit.toFixed(1)} m，按 ${(grade * 100).toFixed(1)}% 的坡度这一端至少还要延长 ${Math.ceil(profile.extraLength)} m；也可以改用更陡的坡度（G）或换成平交`;
+    const msg = `${way}放不下：到${where}路面还${req.kind === 'under' ? '低' : '高'}于端点 ${profile.deficit.toFixed(1)} m，按 ${(grade * 100).toFixed(1)}% 的坡度这一端至少还要延长 ${Math.ceil(profile.extraLength)} m；也可以不用这个快捷方式，改用 PageUp/PageDown 逐点定高度修`;
     return { ok: false, errors: [msg], warnings: [], marks: marksOf(zBase) };
   }
 
