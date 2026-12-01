@@ -38,6 +38,7 @@ export function EditPanel({ app }: { app: AppApi }) {
             </div>
           </div>
         )}
+        {!info.parts && (
         <div className="tongtu-edit-section">
           <div className="tongtu-edit-label">横断面{info.crossSectionId === null && '（选中的不一致）'}</div>
           <div className="tongtu-edit-cards">
@@ -58,6 +59,7 @@ export function EditPanel({ app }: { app: AppApi }) {
             {classes.length === 0 && <div className="tongtu-edit-note">选中的路类别不同或不能换横断面（拆了重修）</div>}
           </div>
         </div>
+        )}
         <div className="tongtu-edit-section">
           <div className="tongtu-edit-label">限速（km/h）{info.speedKmh === null && '（选中的不一致）'}</div>
           <div className="tongtu-segmented tongtu-edit-speeds">

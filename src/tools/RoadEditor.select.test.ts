@@ -164,7 +164,7 @@ describe('RoadEditor 面板修改', () => {
     expect(t.info()).toMatchObject({ level: 'road' });
   });
 
-  it('点选组合路段：面板按幅改限速和横断面，一幅一条撤销记录', () => {
+  it('点选组合路段：面板按幅改限速，一幅一条撤销记录', () => {
     const group = ['local-oneway-2', 'collector-4', 'local-oneway-2'];
     const t = setup('local-2', (net) => {
       const roads = layoutParallel(group.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: group[i]!, ...l }));
@@ -185,8 +185,6 @@ describe('RoadEditor 面板修改', () => {
     expect(partSpeedsOf(t.net, t.net.getSegment(trunk)!)).toEqual([before[0], 30, before[2]]);
     expect(t.info()).toMatchObject({ part: 1, speedKmh: 30 });
     expect(t.errors).toEqual([]);
-    t.tool.selectPart(0);
-    t.tool.changeCrossSection('local-oneway-1');
-    expect(t.labels).toEqual(['改这一幅的限速', '改这一幅的横断面']);
+    expect(t.labels).toEqual(['改这一幅的限速']);
   });
 });

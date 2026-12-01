@@ -16,8 +16,8 @@ import { segmentOverlayGeometry as segmentGeo } from "../render/roads/overlayGeo
 import { PANEL_CROSS_SECTIONS } from "../core/network/crossSections";
 import { buildProfile } from "../core/network/longitudinalProfile";
 import { planMergeSpeedStep, isSpeedStepNode } from "../core/network/mergeSpeedStep";
-import { planChangePartSection, planSetPartSpeed } from "../core/network/partEdit";
-import { canCombine, isCombinedSectionId, parseCombinedSectionId } from "../core/network/combinedSection";
+import { planSetPartSpeed } from "../core/network/partEdit";
+import { isCombinedSectionId, parseCombinedSectionId } from "../core/network/combinedSection";
 import { partSpeedsOf } from "../core/network/segmentSpeed";
 import { planMoveNode, slideTarget } from "../core/network/moveNode";
 import { toPlanBase } from "../core/network/planBase";
@@ -84,7 +84,7 @@ export interface EditPanelInfo {
   readonly oneWay: boolean;
   /** 最近一次点选的位置（相对画布，CSS 像素）：快捷按钮显示在它旁边；只选了一项并有点击位置时才有。 */
   readonly anchor: { readonly x: number; readonly y: number } | null;
-  /** 只选了一条组合路段（主辅路合幅）时，各幅从左到右的横断面名和限速；此时 crossSectionId、options、speedKmh 说的是选中的那一幅。 */
+  /** 只选了一条组合路段（主辅路合幅）时，各幅从左到右的横断面名和限速；此时 crossSectionId、speedKmh 说的是选中的那一幅，面板不放换横断面（换路型在建造菜单里点已有路段，分幅换横断面调 planChangePartSection）。 */
   readonly parts: readonly { readonly name: string; readonly crossSectionId: string; readonly speedKmh: number }[] | null;
   /** parts 里选中的幅序。 */
   readonly part: number;
@@ -205,13 +205,12 @@ export class RoadEditor implements XrayDemandSource {
       const combo = this.comboParts();
       if (combo) {
         const cur = combo.parts[Math.min(this.part, combo.parts.length - 1)]!;
-        const curSection = net.getCrossSection(cur.crossSectionId)!;
         info = {
           level: this.sel.level,
           itemCount: 1,
           segmentCount: ids.length,
           crossSectionId: cur.crossSectionId,
-          options: PANEL_CROSS_SECTIONS.filter((c) => c.id !== cur.crossSectionId && canCombine(c) && sectionGroup(c) === "city" && isOneWay(c) === isOneWay(curSection)).map((c) => c.id),
+          options: [],
           speedKmh: cur.speedKmh,
           oneWay: false,
           anchor,
@@ -260,24 +259,6 @@ export class RoadEditor implements XrayDemandSource {
 
   /** 把选中的路段换成横断面 id（升级、降级、改单行）；不能改的跳过并说明，合在一起不合法时整批不改。 */
   changeCrossSection(id: string): void {
-    const combo = this.comboParts();
-    if (combo) {
-      if (this.drag) return;
-      const r = planChangePartSection(this.editor.network, { segmentId: combo.seg, part: this.part, crossSectionId: id });
-      if (!r.ok) {
-        this.editor.notify(r.errors.join("；"), "error");
-        return;
-      }
-      this.vias = [];
-      this.selection = null;
-      this.editor.execute("改这一幅的横断面", r.changeset);
-      this.ownRevision = this.editor.revision;
-      this.keepSelectionAfterEdit(r.segmentIds);
-      const notes = [...r.warnings, resetNotice(r)].filter((x): x is string => x !== null);
-      if (notes.length > 0) this.editor.notify(notes.join("；"), "info");
-      this.dirty = true;
-      return;
-    }
     this.applyBatch({ kind: "section", crossSectionId: id }, "改横断面");
   }
 
