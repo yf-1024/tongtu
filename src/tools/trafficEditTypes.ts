@@ -1,4 +1,5 @@
-import type { ApproachWidening, MidCrossingControl, NodeId, RoadClass, SegmentId } from '../core/network/types';
+import type { ApproachWidening, MidCrossingControl, NodeId, RoadClass, SegmentId, WideningMethod } from '../core/network/types';
+import type { UturnChoice } from '../core/network/junctionDetail';
 import type { SegmentEnd } from '../core/geometry/types';
 import type { GreenWaveInfo } from './greenWaveInfo';
 import type { SignalEditInfo } from './signalEditTypes';
@@ -6,7 +7,7 @@ import type { SignalEditInfo } from './signalEditTypes';
 // 交通工具推给交通子面板的数据（docs/modules/traffic-edit.md）。
 
 /** 交通子面板的模式，决定地图上的点击做什么。 */
-export type TrafficMode = 'stats' | 'links' | 'signal' | 'solid' | 'speed' | 'ban' | 'widen' | 'uturn' | 'crossing';
+export type TrafficMode = 'stats' | 'links' | 'detail' | 'signal' | 'solid' | 'speed' | 'ban' | 'widen' | 'uturn' | 'crossing';
 
 /** 选中路口的一个进口道（有驶入机动车道的臂）。 */
 export interface ApproachInfo {
@@ -25,6 +26,27 @@ export interface JunctionEditInfo {
   readonly approaches: readonly ApproachInfo[];
   /** 车道连接改过（节点有 laneLinks）。 */
   readonly edited: boolean;
+}
+
+/** 路口细项页选中的路口：掉头方式、掉头段长度、每条臂的人行横道。 */
+export interface JunctionDetailInfo {
+  readonly nodeId: NodeId;
+  readonly uturn: UturnChoice;
+  /** 当前掉头段长度（米）和可调范围。 */
+  readonly zoneLength: number;
+  readonly zoneMin: number;
+  readonly zoneMax: number;
+  /** 放不下现在这个长度的掉头段、改在路口里掉头的臂（名称）。 */
+  readonly noZoneArms: readonly string[];
+  /** 画了人行横道，或被玩家删掉了的臂。 */
+  readonly crosswalks: readonly {
+    readonly segmentId: SegmentId;
+    readonly name: string;
+    readonly removed: boolean;
+    /** 往路口里挪的距离（米）。 */
+    readonly shift: number;
+    readonly shiftMax: number;
+  }[];
 }
 
 export interface SegmentEditInfo {
@@ -64,6 +86,19 @@ export interface WideningEndInfo {
   readonly minLength: number;
   readonly maxLength: number;
   readonly exitNote: string | null;
+  /** 渐变段可调范围（米）。 */
+  readonly minTaper: number;
+  readonly maxTaper: number;
+  /** 三种做法各自可不可选（reasons 为空可选）；玩家选定的做法，没选（自动）为 null。 */
+  readonly methods: readonly { readonly method: WideningMethod; readonly name: string; readonly reasons: readonly string[] }[];
+  readonly chosenMethod: WideningMethod | null;
+}
+
+/** 对进口道展宽的一次修改：没写的项保持现状；method 为 null 表示自动。 */
+export interface WideningChange {
+  readonly length?: number;
+  readonly taper?: number;
+  readonly method?: WideningMethod | null;
 }
 
 /** 选中的掉头开口。 */
@@ -90,6 +125,8 @@ export interface TrafficEditInfo {
   readonly mode: TrafficMode;
   /** 车道连接模式下选中的路口。 */
   readonly junction: JunctionEditInfo | null;
+  /** 路口细项模式下选中的路口。 */
+  readonly detail: JunctionDetailInfo | null;
   /** 实线、限速、限行、展宽模式下选中的路段。 */
   readonly segment: SegmentEditInfo | null;
   /** 信号模式下选中的路口。 */
@@ -102,4 +139,4 @@ export interface TrafficEditInfo {
   readonly crossing: MidCrossingInfo | null;
 }
 
-export const EMPTY_TRAFFIC_EDIT: TrafficEditInfo = { mode: 'stats', junction: null, segment: null, signal: null, greenWave: null, uturn: null, crossing: null };
+export const EMPTY_TRAFFIC_EDIT: TrafficEditInfo = { mode: 'stats', junction: null, detail: null, segment: null, signal: null, greenWave: null, uturn: null, crossing: null };

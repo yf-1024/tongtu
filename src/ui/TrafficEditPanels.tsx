@@ -1,5 +1,5 @@
 import type { AppApi } from '../app/AppApi';
-import type { JunctionEditInfo, SegmentEditInfo, MidCrossingInfo, TrafficMode, UturnOpeningInfo, WideningEndInfo } from '../tools/trafficEditTypes';
+import type { JunctionDetailInfo, JunctionEditInfo, SegmentEditInfo, MidCrossingInfo, TrafficMode, UturnOpeningInfo, WideningEndInfo } from '../tools/trafficEditTypes';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
 import { BANNABLE_TYPES, SPEED_OPTIONS, otherSpeedOptions, setBan } from './vehicleRuleOptions';
 
@@ -17,6 +17,7 @@ export const TRAFFIC_GROUPS: readonly { readonly label: string; readonly pages: 
       { id: 'signal', label: '信号与让行' },
       { id: 'wave', label: '绿波' },
       { id: 'links', label: '车道功能' },
+      { id: 'detail', label: '掉头与人行横道' },
     ],
   },
   {
@@ -218,6 +219,9 @@ export function VehicleBanPanel({ app, segment }: { app: AppApi; segment: Segmen
 }
 
 const WIDENING_STEP = 10;
+const TAPER_STEP = 5;
+const ZONE_STEP = 5;
+const CROSSWALK_SHIFT_STEP = 1;
 
 /** 展宽模式：路段两端各一行，选加左转或右转专用车道、调展宽段长度（docs/modules/approach-widening.md）。 */
 export function WideningPanel({ app, segment }: { app: AppApi; segment: SegmentEditInfo | null }) {
@@ -270,7 +274,7 @@ function WideningRow({ app, w }: { app: AppApi; w: WideningEndInfo }) {
                 type="button"
                 className="tongtu-step"
                 disabled={cur.length - WIDENING_STEP < w.minLength}
-                onClick={blurAfter(() => app.setApproachWidening(w.end, cur.turn, cur.length - WIDENING_STEP))}
+                onClick={blurAfter(() => app.setApproachWidening(w.end, cur.turn, { length: cur.length - WIDENING_STEP }))}
               >
                 −
               </button>
@@ -279,14 +283,57 @@ function WideningRow({ app, w }: { app: AppApi; w: WideningEndInfo }) {
                 type="button"
                 className="tongtu-step"
                 disabled={cur.length + WIDENING_STEP > w.maxLength}
-                onClick={blurAfter(() => app.setApproachWidening(w.end, cur.turn, cur.length + WIDENING_STEP))}
+                onClick={blurAfter(() => app.setApproachWidening(w.end, cur.turn, { length: cur.length + WIDENING_STEP }))}
               >
                 +
               </button>
             </div>
           </div>
+          <div className="tongtu-traffic-row">
+            <span>渐变段长度</span>
+            <div className="tongtu-elev-row">
+              <button
+                type="button"
+                className="tongtu-step"
+                disabled={cur.taper - TAPER_STEP < w.minTaper}
+                onClick={blurAfter(() => app.setApproachWidening(w.end, cur.turn, { taper: cur.taper - TAPER_STEP }))}
+              >
+                −
+              </button>
+              <span className="tongtu-elev tongtu-solid-value">{cur.taper} m</span>
+              <button
+                type="button"
+                className="tongtu-step"
+                disabled={cur.taper + TAPER_STEP > w.maxTaper}
+                onClick={blurAfter(() => app.setApproachWidening(w.end, cur.turn, { taper: cur.taper + TAPER_STEP }))}
+              >
+                +
+              </button>
+            </div>
+          </div>
+          <div className="tongtu-traffic-row">
+            <span>做法</span>
+            <div className="tongtu-segmented">
+              <button type="button" className={w.chosenMethod === null ? 'active' : ''} title="按压缩中央分隔带、中线偏移、缩窄进口车道的次序选第一个放得下的" onClick={blurAfter(() => app.setApproachWidening(w.end, cur.turn, { method: null }))}>
+                自动
+              </button>
+              {w.methods.map((m) => (
+                <button
+                  key={m.method}
+                  type="button"
+                  className={w.chosenMethod === m.method ? 'active' : ''}
+                  disabled={m.reasons.length > 0}
+                  title={m.reasons.length > 0 ? m.reasons.join('；') : undefined}
+                  onClick={blurAfter(() => app.setApproachWidening(w.end, cur.turn, { method: m.method }))}
+                >
+                  {m.name}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="tongtu-traffic-note">
-            做法：{w.method} · 渐变段 {cur.taper} m{w.exitNote ? ` · ${w.exitNote}` : ''}
+            现在用：{w.method}
+            {w.exitNote ? ` · ${w.exitNote}` : ''}
           </div>
         </>
       )}
@@ -354,6 +401,91 @@ export function MidCrossingPanel({ app, crossing }: { app: AppApi; crossing: Mid
           删除横道
         </button>
       </div>
+    </div>
+  );
+}
+
+const UTURN_CHOICES = [
+  { id: 'zone', label: '路段掉头段', hint: '在进口道前一段路上掉头，路口里不掉头（默认）' },
+  { id: 'inside', label: '路口内掉头', hint: '在路口路面里掉头' },
+  { id: 'none', label: '禁止掉头', hint: '这个路口所有进口道都不能掉头' },
+] as const;
+
+/** 路口细项页：选中路口的掉头方式、掉头段长度和每条臂的人行横道。 */
+export function JunctionDetailPanel({ app, detail }: { app: AppApi; detail: JunctionDetailInfo | null }) {
+  if (!detail) return <div className="tongtu-traffic-empty">点击一个路口，设掉头方式、删除或挪动人行横道</div>;
+  return (
+    <div className="tongtu-traffic-edit">
+      <div className="tongtu-traffic-row">
+        <span>掉头方式</span>
+        <div className="tongtu-segmented">
+          {UTURN_CHOICES.map((c) => (
+            <button key={c.id} type="button" className={detail.uturn === c.id ? 'active' : ''} title={c.hint} onClick={blurAfter(() => app.setJunctionUturn(c.id))}>
+              {c.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {detail.uturn === 'zone' && (
+        <>
+          <div className="tongtu-traffic-row">
+            <span>掉头段长度</span>
+            <div className="tongtu-elev-row">
+              <button
+                type="button"
+                className="tongtu-step"
+                disabled={detail.zoneLength - ZONE_STEP < detail.zoneMin}
+                onClick={blurAfter(() => app.setJunctionUturn('zone', detail.zoneLength - ZONE_STEP))}
+              >
+                −
+              </button>
+              <span className="tongtu-elev tongtu-solid-value">{detail.zoneLength} m</span>
+              <button
+                type="button"
+                className="tongtu-step"
+                disabled={detail.zoneLength + ZONE_STEP > detail.zoneMax}
+                onClick={blurAfter(() => app.setJunctionUturn('zone', detail.zoneLength + ZONE_STEP))}
+              >
+                +
+              </button>
+            </div>
+          </div>
+          {detail.noZoneArms.length > 0 && <div className="tongtu-traffic-note">{detail.noZoneArms.join('、')}的路段太短或车道不够，放不下掉头段，改在路口里掉头</div>}
+        </>
+      )}
+      <div className="tongtu-traffic-note">人行横道：删掉后行人绕行；可往路口里挪，最多 {detail.crosswalks[0]?.shiftMax ?? 0} m</div>
+      {detail.crosswalks.length === 0 && <div className="tongtu-traffic-note">这个路口没有人行横道（臂上没有人行道）</div>}
+      {detail.crosswalks.map((c) => (
+        <div key={c.segmentId} className="tongtu-traffic-row">
+          <span>{c.name}</span>
+          <div className="tongtu-elev-row">
+            <button
+              type="button"
+              className="tongtu-step"
+              disabled={c.removed || c.shift - CROSSWALK_SHIFT_STEP < 0}
+              onClick={blurAfter(() => app.setJunctionCrosswalk(c.segmentId, { shift: c.shift - CROSSWALK_SHIFT_STEP }))}
+            >
+              −
+            </button>
+            <span className="tongtu-elev tongtu-solid-value">{c.removed ? '已删除' : c.shift === 0 ? '默认位置' : `内移 ${c.shift} m`}</span>
+            <button
+              type="button"
+              className="tongtu-step"
+              disabled={c.removed || c.shift + CROSSWALK_SHIFT_STEP > c.shiftMax}
+              onClick={blurAfter(() => app.setJunctionCrosswalk(c.segmentId, { shift: c.shift + CROSSWALK_SHIFT_STEP }))}
+            >
+              +
+            </button>
+            <button
+              type="button"
+              className="tongtu-toggle"
+              onClick={blurAfter(() => app.setJunctionCrosswalk(c.segmentId, c.removed ? null : { removed: true }))}
+            >
+              {c.removed ? '恢复' : '删除'}
+            </button>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

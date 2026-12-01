@@ -4,7 +4,7 @@ import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { type ControlEditResult, nodeEdit } from './controlOperations';
 import { isIntersectionNode } from './laneLinks';
 import type { RoadNetwork } from './RoadNetwork';
-import type { CrosswalkEdit, LaneLink, NodeId, RoadNode, SegmentId } from './types';
+import type { CrosswalkEdit, LaneLink, NodeId, SegmentId } from './types';
 import { type NetworkView, OverlayView } from './view';
 
 // 路口细项（docs/modules/junction-settings.md"路口细项"）：掉头方式、掉头段长度、路口人行横道的删除和挪动。
@@ -116,6 +116,6 @@ function bandOf(view: NetworkView, nodeId: NodeId, segment: SegmentId): boolean 
 }
 
 /** 节点上某条臂的人行横道设定；没有设定为 undefined。 */
-export function crosswalkEditOf(node: Pick<RoadNode, 'crosswalkEdits'>, segment: SegmentId): CrosswalkEdit | undefined {
+export function crosswalkEditOf(node: { readonly crosswalkEdits?: readonly CrosswalkEdit[] }, segment: SegmentId): CrosswalkEdit | undefined {
   return node.crosswalkEdits?.find((e) => e.segment === segment);
 }
