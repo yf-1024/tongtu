@@ -82,7 +82,7 @@
 
 ## 模拟配置默认值
 
-出处：`src/sim/engine/config.ts` 的 `DEFAULT_CONFIG`（字段含义见 `SimConfig`）。固定步长 `STEP_SECONDS` = 0.1 s。共 97 项。
+出处：`src/sim/engine/config.ts` 的 `DEFAULT_CONFIG`（字段含义见 `SimConfig`）。固定步长 `STEP_SECONDS` = 0.1 s。共 98 项。
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
@@ -136,6 +136,7 @@
 | `permissiveHoldMargin` | `1` | 许可左转：路口里在等待点前等着的车，放行条件里的时间余量（秒），代替 junctionTimeMargin |
 | `deadlockWait` | `20` | 防死锁兜底：路口里没有车在移动、因冲突累计等待超过此时间（秒）的车先走（排队、等出口腾位的时间不算） |
 | `gridlockWait` | `120` | 等出口太久的车离开（gridlock.ts）：停在停止线前等出口、junctionWait（不含等灯、等行人）超过此时间（秒）的车移除 |
+| `bikeSpacing` | `40` | 路网里自行车总数上限的车道长度（米/辆）：上限 = 非机动车道各列总长 ÷ 此值（biking.ts） |
 | `uturnForceWait` | `15` | 掉头开口处的掉头车在开口前等待超过此时间（秒）后强行插入：上游的直行车不再驶入开口，让掉头车过去（M5.7-P19a） |
 | `gridlockCheckInterval` | `5` | 等出口太久的车离开：每隔多少秒检查一次（模拟秒） |
 | `junctionSlowSpeed` | `4.166666666666667` | 依次交替通行：连接边上有车速低于此值（m/s）的车，视为这个方向在排队或缓慢通过 |

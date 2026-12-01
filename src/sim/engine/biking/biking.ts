@@ -1,5 +1,5 @@
 import { VEHICLE_BIKE, VEHICLE_SPECS } from '../../../core/vehicleTypes';
-import { EDGE_CONNECTION, type LaneGraph } from '../../graph/types';
+import { EDGE_CONNECTION, EDGE_LANE, type LaneGraph } from '../../graph/types';
 import { sampleDistance } from '../placeGrid';
 import type { Random } from '../random';
 import type { EngineState } from '../state';
@@ -25,6 +25,8 @@ const SPEED_MIN = 3.5;
 const SPEED_MAX = 5.5;
 /** 自行车的车头时距基准值（秒）：单列跟驰，饱和流量约 2000 辆/h（CJJ 37 第 4.4.1 条一条自行车道 1400～1800 辆/h 同量级）。 */
 const BIKE_HEADWAY = 1.0;
+/** 因路网里自行车数到达上限而连续等出发超过这个时长（秒）的出行放弃。 */
+const DEPART_WAIT_MAX = 60;
 
 /** 等着出发的自行车出行：起点、终点、路线和个体参数。 */
 interface Departure {
@@ -38,6 +40,8 @@ interface Departure {
   /** 起点车道的列数（0 = 还没数过），和各列上次查到的"弧长在放车点之后的第一辆车"（hasRoom 的起点）；换图后清零。 */
   cols: number;
   hints: Int32Array | null;
+  /** 开始因总量上限等待的模拟时刻；因起点车道放不下而等待时每步重置。 */
+  since: number;
 }
 
 /** 自行车出行的累计统计（Simulation.bikeStats）。 */
@@ -61,6 +65,8 @@ export interface BikeTripStats {
   readonly lost: number;
   /** 在停止线前等出口太久、被兜底移出路网的自行车（junction/gridlock.ts）。 */
   readonly gridlockRemoved: number;
+  /** 等出发超过 DEPART_WAIT_MAX 而放弃的出行。 */
+  readonly gaveUp: number;
   /** 驶入沿横道掉头连接边的累计次数。 */
   readonly rides: number;
   /** 完成的出行从驶入路网到到达的平均时间（秒）；还没有完成的出行时为 null。 */
@@ -83,6 +89,9 @@ export class Biking {
   private editRemoved = 0;
   private lost = 0;
   private gridlockRemoved = 0;
+  private gaveUp = 0;
+  /** 路网里最多容纳的自行车数（自行车能走的车道边（非机动车道、混行车道）总长 ÷ config.bikeSpacing，取值依据见 docs/modules/bikes-demand.md）；达到时新出行在出发点等。 */
+  private readonly capacity: number;
   private rides = 0;
   private tripTimeSum = 0;
   private ridden = 0;
@@ -92,7 +101,13 @@ export class Biking {
     private readonly st: EngineState,
     readonly routes: BikeRoutes,
     readonly rng: Random,
-  ) {}
+  ) {
+    const { g } = st;
+    let columnLength = 0;
+    const bikeBit = 1 << VEHICLE_BIKE;
+    for (let e = 0; e < g.edgeCount; e++) if (g.edgeKind[e] === EDGE_LANE && (g.edgeVehicleTypes[e]! & bikeBit) !== 0) columnLength += g.edgeLength[e]!;
+    this.capacity = columnLength / st.config.bikeSpacing;
+  }
 
   /**
    * 自行车倍数和机动车出行率（每分钟）；出行率变了从 now 起重新抽下一次到达。倍数为 0 时不取随机数。
@@ -117,16 +132,40 @@ export class Biking {
       this.nextTrip += this.rng.exponential(60 / this.ratePerMinute);
     }
     if (this.waiting.length === 0) return;
+    // 在途数每秒重数一次，两次之间按本步放出的车数递减
+    if (t - this.countedAt >= 1) {
+      this.countedAt = t;
+      this.room = this.capacity - this.countRiders();
+    }
+    const giveUpAt = t - DEPART_WAIT_MAX;
     let k = 0;
-    for (const d of this.waiting) if (!this.tryDepart(d)) this.waiting[k++] = d;
+    for (const d of this.waiting) {
+      const full = this.room <= 0;
+      if (this.tryDepart(d)) continue;
+      if (!full) d.since = t;
+      else if (d.since < giveUpAt) {
+        this.gaveUp++;
+        continue;
+      }
+      this.waiting[k++] = d;
+    }
     this.waiting.length = k;
+  }
+
+  /** 还能放进路网的自行车数：每秒重数一次（countedAt 是上次数的时刻），之间放一辆减一。 */
+  private room = 0;
+  private countedAt = -Infinity;
+
+  private countRiders(): number {
+    const { store } = this.st;
+    let n = 0;
+    for (let v = 0; v < store.highWater; v++) if (store.alive[v] === 1 && store.type[v] === VEHICLE_BIKE) n++;
+    return n;
   }
 
   stats(): BikeTripStats {
     const n = this.completed;
-    const store = this.st.store;
-    let riders = 0;
-    for (let v = 0; v < store.highWater; v++) if (store.alive[v] === 1 && store.type[v] === VEHICLE_BIKE) riders++;
+    const riders = this.countRiders();
     return {
       multiplier: this.multiplier,
       riders,
@@ -138,6 +177,7 @@ export class Biking {
       editRemoved: this.editRemoved,
       lost: this.lost,
       gridlockRemoved: this.gridlockRemoved,
+      gaveUp: this.gaveUp,
       rides: this.rides,
       averageTripTime: n > 0 ? this.tripTimeSum / n : null,
       mixedShare: this.ridden > 0 ? this.riddenMixed / this.ridden : null,
@@ -182,7 +222,7 @@ export class Biking {
       return false;
     }
     const route = this.routes.path.slice(0, this.routes.pathLength);
-    this.waiting.push({ lane: this.st.g.edgeFirstColumn[lane]!, s: at, goal, goalS, route, speed, headway, cols: 0, hints: null });
+    this.waiting.push({ lane: this.st.g.edgeFirstColumn[lane]!, s: at, goal, goalS, route, speed, headway, cols: 0, hints: null, since: this.st.time });
     return true;
   }
 
@@ -190,6 +230,7 @@ export class Biking {
   private tryDepart(d: Departure): boolean {
     const { st } = this;
     const { g, store, lists } = st;
+    if (this.room <= 0) return false;
     const len = VEHICLE_SPECS[VEHICLE_BIKE]!.length;
     if (d.cols === 0) {
       let last = d.lane;
@@ -221,6 +262,7 @@ export class Biking {
     store.s[slot] = s;
     lists.insert(store, slot, lane);
     this.departed++;
+    this.room--;
     this.addRidden(lane, -s);
     return true;
   }
@@ -393,6 +435,7 @@ export class Biking {
     this.editRemoved = old.editRemoved;
     this.lost = old.lost;
     this.gridlockRemoved = old.gridlockRemoved;
+    this.gaveUp = old.gaveUp;
     this.rides = old.rides;
     this.tripTimeSum = old.tripTimeSum;
     this.ridden = old.ridden;

@@ -128,6 +128,24 @@ describe('自行车出行', () => {
     expect(s.mixedShare).toBe(0);
   });
 
+  it('路网里的自行车到达上限后新出行在出发点等，等满 60 s 放弃', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(300, 0));
+    const { g } = compileNetwork(net);
+    const sim = new Simulation(g, { demandPerMinute: 0 }, 1);
+    const biking = sim.engine.biking;
+    const e = bikeLane(sim, net.segmentIds()[0]!, 0);
+    // 非机动车道各列总长约 1200 m，上限 30 辆；路上放得下的远不止 30 辆，所以是上限在拦
+    for (let k = 0; k < 100; k++) biking.addTrip(e, 10 + (k % 40) * 5, e, 290, 5, 1);
+    sim.step();
+    expect(sim.bikeStats().riders).toBe(30);
+    expect(sim.bikeStats().waiting).toBe(70);
+    run(sim, 61);
+    const s = sim.bikeStats();
+    expect(s.gaveUp).toBeGreaterThan(0);
+    expect(s.riders + s.completed + s.gaveUp + s.waiting).toBe(100);
+  });
+
   it('打开自行车：生成、完成出行，自行车只在能骑的边上，不计入机动车统计；倍数改回 0 后不再生成', () => {
     const { g } = gridWithGateways(4, 200, 50);
     const sim = new Simulation(g, { demandPerMinute: 30, bikeMultiplier: 2, debugInvariants: true }, 2);

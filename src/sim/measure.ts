@@ -10,7 +10,7 @@ import { waitingZoneStops } from '../core/geometry/waitingZones';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import { SCENARIOS, type ScenarioName, addRoad, buildGrid, buildScenario, v } from '../core/testing/scenarios';
 import { compileLaneGraph } from './graph/compile';
-import { EDGE_CONNECTION, ROAD_CLASS_RANK, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_UTURN } from './graph/types';
+import { EDGE_CONNECTION, EDGE_LANE, ROAD_CLASS_RANK, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_UTURN } from './graph/types';
 import { STEP_SECONDS } from './engine/config';
 import { J_APPROACH, J_COMMIT, J_GO, J_NONE, J_WAIT_CONFLICT, J_WAIT_CONTROL, J_WAIT_EXIT, J_WAIT_PED, J_WAIT_QUEUE, approachPos } from './engine/junction/rules';
 import { FLAG_HOLD, FLAG_ZONE } from './engine/vehicles';
@@ -498,6 +498,73 @@ function walkRow(sim: Simulation): Row {
   };
 }
 
+/**
+ * 自行车驶入路口的次数（--fields bikeFlow，累计）：自行车从车道边驶上连接边的次数，按信号 / 无信号和转向分类，
+ * 合计和每秒平均次数。看自行车通过路口的能力用。
+ */
+class BikeFlow {
+  private readonly last = new Map<number, boolean>();
+  readonly entries = new Map<string, number>();
+  seconds = 0;
+  update(sim: Simulation): void {
+    const { store, g } = sim.engine;
+    this.seconds += STEP_SECONDS;
+    const seen = new Set<number>();
+    for (let v = 0; v < store.highWater; v++) {
+      if (store.alive[v] !== 1 || store.type[v] !== VEHICLE_BIKE) continue;
+      const id = store.id[v]!;
+      const e = store.edge[v]!;
+      const inside = g.edgeKind[e] === EDGE_CONNECTION;
+      seen.add(id);
+      if (inside && this.last.get(id) === false) {
+        const key = `${sim.engine.signals.atSignal(e) ? '信号' : '无信号'}${TURN_NAMES[g.edgeTurn[e]!] ?? '掉头'}`;
+        this.entries.set(key, (this.entries.get(key) ?? 0) + 1);
+      }
+      this.last.set(id, inside);
+    }
+    if (this.last.size > seen.size) for (const id of this.last.keys()) if (!seen.has(id)) this.last.delete(id);
+  }
+  result(): Row {
+    let total = 0;
+    for (const n of this.entries.values()) total += n;
+    return { bikeFlow: { 次数: Object.fromEntries([...this.entries].sort()), 合计: total, 每秒: Math.round((total / Math.max(1, this.seconds)) * 100) / 100 } };
+  }
+}
+
+/**
+ * 自行车堵塞快照（--fields bikeJam，每个输出行取一次当前状态，不累计）：把在骑的自行车按位置分类，各类的"静止数/车数"（静止 = 车速低于 waitSpeed）。
+ * 位置：路段上（排队或行驶）、停止线前（已登记连接边，按转向和路口状态）、路口里（在连接边上）。
+ * 排满的车道边数：静止自行车不少于 10 辆的车道边数；topEdges：静止自行车最多的 8 条车道边（编号、起终节点、长度 m、静止数、车数）。
+ */
+function bikeJam(sim: Simulation): Row {
+  const { store, g, config } = sim.engine;
+  const kinds = new Map<string, { n: number; still: number }>();
+  const perEdge = new Map<number, { n: number; still: number }>();
+  for (let v = 0; v < store.highWater; v++) {
+    if (store.alive[v] !== 1 || store.type[v] !== VEHICLE_BIKE) continue;
+    const e = store.edge[v]!;
+    const inside = g.edgeKind[e] === EDGE_CONNECTION;
+    const conn = inside ? e : store.junctionEdge[v]!;
+    const state = STATE_NAMES[store.junctionState[v]!];
+    const key = inside ? `路口里-${state}` : conn === -1 ? '路段上' : `停止线前${TURN_NAMES[g.edgeTurn[conn]!] ?? '掉头'}-${state}`;
+    const still = store.v[v]! < config.waitSpeed ? 1 : 0;
+    const k = kinds.get(key) ?? { n: 0, still: 0 };
+    k.n++;
+    k.still += still;
+    kinds.set(key, k);
+    const pe = perEdge.get(e) ?? { n: 0, still: 0 };
+    pe.n++;
+    pe.still += still;
+    if (!inside) perEdge.set(e, pe);
+  }
+  let columnLength = 0;
+  for (let e = g.bikeEdgeStart; e < g.edgeCount; e++) if (g.edgeKind[e] === EDGE_LANE) columnLength += g.edgeLength[e]!;
+  let queued = 0;
+  for (const x of perEdge.values()) if (x.still >= 10) queued++;
+  const top = [...perEdge].sort((a, b) => b[1].still - a[1].still).slice(0, 8).map(([e, x]) => ({ edge: e, from: g.edgeFromNode[e], to: g.edgeToNode[e], length: Math.round(g.edgeLength[e]!), still: x.still, n: x.n }));
+  return { bikeJam: { 非机动车道各列总长: Math.round(columnLength), 排满的车道边数: queued, 位置: Object.fromEntries([...kinds].sort((a, b) => b[1].n - a[1].n).map(([k, x]) => [k, `${x.still}/${x.n}`])), topEdges: top } };
+}
+
 /** 自行车出行的统计（docs/modules/bikes.md"自行车出行"）；自行车倍数为 0 时为空。 */
 function bikeRow(sim: Simulation): Row {
   const b = sim.bikeStats();
@@ -512,6 +579,7 @@ function bikeRow(sim: Simulation): Row {
     bikeEditRemoved: b.editRemoved,
     bikeLost: b.lost,
     bikeGridlockRemoved: b.gridlockRemoved,
+    bikeGaveUp: b.gaveUp,
     bikeTripTime: Math.round(b.averageTripTime ?? 0),
     bikeMixedShare: b.mixedShare === null ? 0 : Math.round(b.mixedShare * 100) / 100,
   };
@@ -1090,6 +1158,7 @@ function runSim(
   const standing = opt.fields.includes('standing') ? new Standing() : null;
   const bikeBlock = opt.fields.includes('bikeBlock') ? new BikeBlock() : null;
   const noSignalWait = opt.fields.includes('noSignalWait') ? new NoSignalWait() : null;
+  const flow = opt.fields.includes('bikeFlow') ? new BikeFlow() : null;
   const stalls = opt.fields.includes('bikeStalls') ? new BikeStalls() : null;
   const zones = opt.fields.includes('bikeZone') ? new BikeZone() : null;
   const delays = opt.fields.includes('controlDelay') ? new ControlDelay() : null;
@@ -1100,7 +1169,7 @@ function runSim(
   const brakes = opt.checks ? new HardBrakes() : null;
   // 检查点存的根：模拟、统计收集器和循环里的计数。收集器只放这次用到的，--fields 与存检查点时不同也能续跑
   // （多出的从检查点时刻开始统计，少了的跳过）；读回时原地写进上面这些对象，所以局部变量照常用
-  const collectors = { sites, turns, cycles, redPeople, standing, bikeBlock, noSignalWait, stalls, zones, delays, parked, jumps, body, brakes, routes };
+  const collectors = { sites, turns, cycles, redPeople, standing, bikeBlock, noSignalWait, flow, stalls, zones, delays, parked, jumps, body, brakes, routes };
   const run = {
     sim,
     collectors: Object.fromEntries(Object.entries(collectors).filter(([, x]) => x !== null)),
@@ -1132,6 +1201,7 @@ function runSim(
     turns?.update(sim);
     cycles?.update(sim);
     stalls?.update(sim);
+    flow?.update(sim);
     zones?.update(sim);
     standing?.update(sim);
     bikeBlock?.update(sim);
@@ -1150,6 +1220,8 @@ function runSim(
       if (turns) row.turns = turns.result();
       if (cycles) row.cycles = cycles.result();
       if (stalls) row.bikeStalls = stalls.result();
+      if (flow) Object.assign(row, flow.result());
+      if (opt.fields.includes('bikeJam')) Object.assign(row, bikeJam(sim));
       if (zones) Object.assign(row, zones.result());
       if (standing) Object.assign(row, standing.result());
       if (bikeBlock) Object.assign(row, bikeBlock.result());
