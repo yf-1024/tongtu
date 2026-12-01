@@ -1,7 +1,7 @@
 import { crosswalkRow, pedestrianRuns, runWalkTime } from '../../../core/geometry/pedestrianSignal';
 import { type SignalStage, fixedTimeState, movementLight } from '../../../core/geometry/signalState';
 import type { JunctionMovement, TurnType } from '../../../core/geometry/types';
-import { SIGNAL_YELLOW, cycleLength } from '../../../core/network/signals';
+import { SIGNAL_ALL_RED, SIGNAL_YELLOW, cycleLength, planGap } from '../../../core/network/signals';
 import type { Movement, SignalPhase, SignalPlan } from '../../../core/network/types';
 import { BIKE_RIDE_SPEED, isBikeRide } from '../../graph/bikeRide';
 import { type LaneGraph, SIGN_STOP, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_UTURN } from '../../graph/types';
@@ -50,6 +50,8 @@ export function signalPlanOf(g: LaneGraph, i: number): { plan: SignalPlan; movem
   const plan: SignalPlan = {
     phases,
     offset: g.signalOffset[i]!,
+    ...(g.signalYellow[i] !== SIGNAL_YELLOW ? { yellow: g.signalYellow[i]! } : {}),
+    ...(g.signalAllRed[i] !== SIGNAL_ALL_RED ? { allRed: g.signalAllRed[i]! } : {}),
     controlledRight: Array.from(g.signalRight.subarray(g.signalRightStart[i]!, g.signalRightStart[i + 1]!)),
   };
   return { plan, movements };
@@ -161,7 +163,7 @@ export class SignalController {
           const run = runs.find((r) => (p - r.first + greens.length) % greens.length < r.count);
           if (!run) return 0;
           // 感应控制可能跳过一段里后面的相位，只按这个相位自己算；一直停在这个相位时 restartWalk 重开窗口
-          return runWalkTime(a ? { first: p, count: 1 } : run, greens);
+          return runWalkTime(a ? { first: p, count: 1 } : run, greens, planGap(plan));
         });
       }
     }
@@ -201,7 +203,7 @@ export class SignalController {
       this.stage[i] = stage;
       const green = this.plans[i]!.phases[s.phase]!.green;
       // 阶段开始时刻按状态倒推：elapsed 从本相位绿灯开始算
-      this.stageStart[i] = t - (s.elapsed - (stage === STAGE_GREEN ? 0 : stage === STAGE_YELLOW ? green : green + SIGNAL_YELLOW));
+      this.stageStart[i] = t - (s.elapsed - (stage === STAGE_GREEN ? 0 : stage === STAGE_YELLOW ? green : green + planGap(this.plans[i]!).yellow));
       this.applyLights(i, s);
     }
   }
@@ -313,7 +315,7 @@ export class SignalController {
    */
   walkGreenTime(w: number): number {
     if (this.crosswalkZebra[w] === 1) return Infinity;
-    return this.walkTime[w]![this.phase[this.crosswalkSignal[w]!]!]! - SIGNAL_YELLOW;
+    return this.walkTime[w]![this.phase[this.crosswalkSignal[w]!]!]! - planGap(this.plans[this.crosswalkSignal[w]!]!).yellow;
   }
 
   /** 横道 w 这次行人绿灯开始的模拟时刻（感应控制重开绿灯时从重开时算）。 */

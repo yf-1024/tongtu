@@ -7,6 +7,7 @@ import { junctionSettingsProblems } from './controlRules';
 import { laneLinkProblems } from './laneLinks';
 import { rampProblems } from './rampRules';
 import { midCrossingProblems } from './midCrossings';
+import { junctionDetailProblems } from './junctionDetail';
 import { uturnOpeningProblems } from './uturnOpenings';
 import type { RoadNetwork } from './RoadNetwork';
 import {
@@ -50,6 +51,8 @@ export function validateNetwork(net: RoadNetwork): string[] {
     if (n.uturnOpening) errors.push(...uturnOpeningProblems(net, id, n.uturnOpening));
     // 9. 路段人行横道（只查结构）
     if (n.midCrossing) errors.push(...midCrossingProblems(net, id));
+    // 10. 路口细项：掉头方式、掉头段长度、人行横道设定
+    errors.push(...junctionDetailProblems(net, id));
   }
   for (const sid of segIds) {
     const s = net.getSegment(sid)!;

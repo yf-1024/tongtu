@@ -212,10 +212,10 @@ export function clipSegment(a: Vec2, b: Vec2, width: number, cuts: readonly Half
   return s1 > s0 ? [s0, s1] : null;
 }
 
-/** 宽 cw 的人行横道的横道带形状；cw 为 0（不画）时为 null。 */
-export function shapeOf(f: Frame, cw: number): Shape | null {
+/** 宽 cw 的人行横道的横道带形状；cw 为 0（不画）时为 null。shift 是玩家把横道往路口里挪的距离（米）。 */
+export function shapeOf(f: Frame, cw: number, shift = 0): Shape | null {
   if (cw === 0) return null;
-  const near = CROSSWALK_OFFSET;
+  const near = CROSSWALK_OFFSET + shift;
   const far = near + cw;
   const steps = Math.max(1, Math.ceil((far - near) / OUTLINE_STEP));
   const left: Vec2[] = [];

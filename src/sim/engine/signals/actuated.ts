@@ -1,6 +1,6 @@
 import { movementLight } from '../../../core/geometry/signalState';
 import type { JunctionMovement } from '../../../core/geometry/types';
-import { SIGNAL_ALL_RED, SIGNAL_YELLOW, actuatedMinGreen } from '../../../core/network/signals';
+import { type SignalGap, actuatedMinGreen, planGap } from '../../../core/network/signals';
 import type { SignalPlan } from '../../../core/network/types';
 import { EDGE_CONNECTION, type LaneGraph } from '../../graph/types';
 import type { EdgeLists } from '../edgeLists';
@@ -67,6 +67,7 @@ export class ActuatedJunction {
   private readonly walkOnly: boolean[];
   private readonly maxGreen: number[];
   /** 每个流向是否有请求；流向之后是每条横道（行人呼叫）。 */
+  private readonly gap: SignalGap;
   private readonly request: Uint8Array;
   /** 本路口每条横道有没有行人在等（pedestrians/pedestrians.ts 每步写入），detect 时作为呼叫它放行的相位的请求。 */
   readonly pedestrianWaiting: Uint8Array;
@@ -91,6 +92,7 @@ export class ActuatedJunction {
     /** 自行车沿横道掉头的连接边 → 本路口横道的序号（walkPhases 里的下标），不是本路口的横道为 -1。 */
     private readonly rideWalk: (conn: number) => number = () => -1,
   ) {
+    this.gap = planGap(plan);
     this.stageStart = t;
     this.greenStart = t;
     const n = plan.phases.length;
@@ -163,13 +165,13 @@ export class ActuatedJunction {
   /** 推进到模拟时刻 t，返回相位或阶段是否变了。 */
   update(t: number, s: Sensors): boolean {
     if (this.stage === A_YELLOW) {
-      if (t - this.stageStart < SIGNAL_YELLOW - EPS) return false;
+      if (t - this.stageStart < this.gap.yellow - EPS) return false;
       this.stage = A_ALL_RED;
       this.stageStart = t;
       return true;
     }
     if (this.stage === A_ALL_RED) {
-      if (t - this.stageStart < SIGNAL_ALL_RED - EPS) return false;
+      if (t - this.stageStart < this.gap.allRed - EPS) return false;
       this.detect(s);
       let next = this.nextWanted(this.phase);
       if (next < 0) next = this.nextAny(this.phase);

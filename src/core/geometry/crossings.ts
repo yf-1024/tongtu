@@ -202,13 +202,16 @@ function computeCrossings(layout: JunctionLayout): Computed {
       crossings: new Map(),
     };
   });
+  // 玩家删掉的臂不画；挪过的臂近边往路口里移（RoadNode.crosswalkEdits）
+  const edit = (i: number) => layout.node.crosswalkEdits?.find((e) => e.segment === arms[i]!.segmentId);
+  const shifts = arms.map((_, i) => edit(i)?.shift ?? 0);
   const widths = arms.map((a, i) =>
-    cornerHasSidewalk(arms, i) && cornerHasSidewalk(arms, (i + n - 1) % n) ? crosswalkWidthFor(a.crossSection.roadClass) : 0,
+    !edit(i)?.removed && cornerHasSidewalk(arms, i) && cornerHasSidewalk(arms, (i + n - 1) % n) ? crosswalkWidthFor(a.crossSection.roadClass) : 0,
   );
   // 分界线是从节点出发、经过转角圆弧中点的射线：横道带在分界线反向延长线（节点背后）一侧的部分不截。锐角路口里端口离节点很远、
   // 节点不在两条臂之间时会出现这种情况（例如 wye 里与锐角相对的那条臂）。按初始配置的横道带判断，节点背后的就不用这条分界线
   for (const [i, f] of frames.entries()) {
-    const whole = shapeOf({ ...f, cuts: [] }, widths[i]!);
+    const whole = shapeOf({ ...f, cuts: [] }, widths[i]!, shifts[i]!);
     const pts = whole?.outline ?? [];
     const kept = f.cuts.filter((c) => {
       const cut = pts.filter((p) => dot(sub(p, c.point), c.normal) < -1e-9);
@@ -221,17 +224,17 @@ function computeCrossings(layout: JunctionLayout): Computed {
   for (let i = 0; i < n; i++) {
     if (widths[i] === 0) continue;
     for (;;) {
-      const blocked = shapeOf(frames[i]!, widths[i]!)!.blocked;
+      const blocked = shapeOf(frames[i]!, widths[i]!, shifts[i]!)!.blocked;
       if (blocked === null) break;
       frames[i] = { ...frames[i]!, cuts: frames[i]!.cuts.filter((c) => c.other !== blocked) };
     }
   }
-  const shapes = widths.map((w, i) => shapeOf(frames[i]!, w));
+  const shapes = widths.map((w, i) => shapeOf(frames[i]!, w, shifts[i]!));
   resolveConflicts(
     shapes,
     widths,
     (i) => CLASS_RANK[arms[i]!.crossSection.roadClass] ?? 0,
-    (i) => shapeOf(frames[i]!, widths[i]!),
+    (i) => shapeOf(frames[i]!, widths[i]!, shifts[i]!),
   );
   const bands: CrossingBand[] = [];
   const kept: Frame[] = [];

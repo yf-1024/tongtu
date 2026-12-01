@@ -1,5 +1,5 @@
 import { isMotorUse } from './crossSections';
-import type { CrossSectionElement } from './types';
+import type { CrossSectionElement, WideningMethod } from './types';
 
 // 进口道展宽的做法和端部布置（docs/modules/approach-widening.md）。
 // 规格：CJJ 152-2010 第 4.2.9 条（进口车道宜 3.25 m、困难 3.0 m）、第 4.2.11 条（压缩后的中央分隔带 ≥ 2 m）、
@@ -16,8 +16,7 @@ export const MEDIAN_MIN = 2.0;
 
 const EPS = 1e-9;
 
-/** 三种不占地的做法，按这个顺序取第一种放得下的。 */
-export type WideningMethod = 'median' | 'shift' | 'narrow';
+export type { WideningMethod };
 
 export const WIDENING_METHOD_NAMES: Readonly<Record<WideningMethod, string>> = {
   median: '压缩中央分隔带',
@@ -50,8 +49,10 @@ const fmt = (x: number): string => String(Math.round(x * 100) / 100);
  * newLane 是新车道（宽度为 0 的 forward 机动车道）在 elements 里的序号，紧挨在最左一条 forward 机动车道左侧。
  * 起点一端由调用方把元素镜像（mirroredElements）后调用，结果再倒过来。
  * 三种做法按顺序取第一种放得下的；都放不下时给出每种的原因。
+ * method 指定做法（玩家选的）时只试这一种，放不下给出这一种的原因。
  */
-export function chooseWidening(elements: readonly CrossSectionElement[], newLane: number): WideningChoice {
+export function chooseWidening(elements: readonly CrossSectionElement[], newLane: number, method?: WideningMethod): WideningChoice {
+  const want = (m: WideningMethod) => method === undefined || method === m;
   const widths = elements.map((e) => e.width);
   const isMotor = (i: number, dir: 'forward' | 'backward') => {
     const e = elements[i]!;
@@ -86,7 +87,9 @@ export function chooseWidening(elements: readonly CrossSectionElement[], newLane
     const e = elements[i]!;
     return e.kind === 'median' && e.style !== 'paint';
   });
-  if (lastExit < 0 || solid.length === 0) {
+  if (!want('median')) {
+    // 玩家指定了别的做法
+  } else if (lastExit < 0 || solid.length === 0) {
     reasons.push('没有中央分隔带');
   } else {
     let M = 0;
@@ -111,7 +114,9 @@ export function chooseWidening(elements: readonly CrossSectionElement[], newLane
 
   // 中线偏移：从对向出口道让出宽度，中央分隔带或中心线整体平移
   const m = exits.length;
-  if (m === 0) {
+  if (!want('shift')) {
+    // 玩家指定了别的做法
+  } else if (m === 0) {
     reasons.push('单行道没有对向车道，不能中线偏移');
   } else {
     let X = 0;
@@ -140,6 +145,7 @@ export function chooseWidening(elements: readonly CrossSectionElement[], newLane
   }
 
   // 缩窄进口车道：只在原来的进口车道宽度里多分一条
+  if (!want('narrow')) return { ok: false, reasons };
   const w = W / (n + 1);
   if (w >= APPROACH_LANE_HARD_MIN - EPS) {
     return { ok: true, layout: { method: 'narrow', laneWidth: w, widths: withInbound(w, widths), exitBefore: m, exitAfter: m, droppedExit: -1, medianWidth: null } };

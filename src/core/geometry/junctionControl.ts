@@ -1,4 +1,5 @@
 import { isMotorUse, laneInfos } from '../network/crossSections';
+import type { SignalGap } from '../network/signals';
 import type { NetworkView } from '../network/view';
 import type { ApproachSign, CrossSection, JunctionControl, Movement, RoadClass, SegmentId, SignalPhase, SignalPlan } from '../network/types';
 import type { JunctionLayout } from './junctionLayout';
@@ -204,6 +205,8 @@ export interface TemplateOptions {
   readonly controlledRight?: readonly SegmentId[];
   /** 绿灯要满足行人最短绿灯的横道（timedCrosswalks 的结果）；没有时不考虑行人。 */
   readonly crosswalks?: readonly SignalCrosswalk[];
+  /** 黄灯、全红；没有时取默认值。行人最短绿灯按它算。 */
+  readonly gap?: SignalGap;
 }
 
 /** 模板适用的路口形状：四条臂、两对相对的臂；三条臂、一对相对的臂；任何路口。 */
@@ -243,7 +246,7 @@ export function signalTemplate(kind: SignalTemplateKind, basis: ControlBasis, op
     const movements = g.map(toMovement);
     return { movements, green: autoGreen(movements, basis) };
   });
-  const phases = pedestrianGreens(auto, basis.movements, opts.crosswalks ?? []);
+  const phases = pedestrianGreens(auto, basis.movements, opts.crosswalks ?? [], opts.gap);
   const plan: { phases: SignalPhase[]; offset: number; controlledRight?: SegmentId[] } = { phases, offset: 0 };
   if (opts.controlledRight && opts.controlledRight.length > 0) plan.controlledRight = [...opts.controlledRight];
   return plan;
