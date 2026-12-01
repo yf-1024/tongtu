@@ -157,7 +157,7 @@ describe('规划：中心线重合按净空放行', () => {
       endElevation: 4,
     });
     expect(r2.ok).toBe(false);
-    if (!r2.ok) expect(r2.errors.join('；')).toMatch(/净空不足（高差 4\.0 m/);
+    if (!r2.ok) expect(r2.errors.join('；')).toMatch(/净空不足：交点在这一笔 .* 两路高差 4\.0 m/);
   });
 
   it('坡道：重叠部分有一处高差不够就拒绝，提示最小高差', () => {
