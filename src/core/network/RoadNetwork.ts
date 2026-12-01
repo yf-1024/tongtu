@@ -27,6 +27,7 @@ import {
 import { combineSections, isCombinedSectionId, parseCombinedSectionId } from './combinedSection';
 import { parseControl } from './controlJSON';
 import { cloneControl } from './signals';
+import { SPEED_LIMIT_MAX_KMH, SPEED_LIMIT_MIN_KMH } from './rules';
 import { SpatialGrid } from './SpatialGrid';
 import type { ApproachWidening, AuxLane, CrossSection, CrossSectionElement, CrosswalkEdit, JunctionControl, LaneLink, MidCrossing, MidCrossingControl, NodeId, RoadClass, RoadNode, RoadSegment, SegmentId, StoredPedestrianLevel, UturnMode, UturnOpening } from './types';
 import { type NetworkView, type ReadonlyRoadNode, type ReadonlyRoadSegment, segmentBezier } from './view';
@@ -77,6 +78,7 @@ export interface NetworkContentJSON {
     readonly crossSectionId: string;
     readonly profile?: 'terrain';
     readonly speedLimitKmh?: number;
+    readonly partSpeedsKmh?: readonly number[];
     readonly approachSolidLength?: number;
     readonly noLaneChange?: boolean;
     readonly otherSpeedLimitKmh?: number;
@@ -478,6 +480,15 @@ export class RoadNetwork implements NetworkView {
         seg.profile = 'terrain';
       }
       if (ss['speedLimitKmh'] !== undefined) seg.speedLimitKmh = num(ss['speedLimitKmh'], 'segment.speedLimitKmh', fail);
+      const partSpeeds = ss['partSpeedsKmh'];
+      if (partSpeeds !== undefined) {
+        if (!Array.isArray(partSpeeds)) fail(`路段 ${id} 的 partSpeedsKmh 不是数组`);
+        seg.partSpeedsKmh = (partSpeeds as unknown[]).map((x) => num(x, 'segment.partSpeedsKmh', fail));
+        const parts = parseCombinedSectionId(seg.crossSectionId)?.parts.length;
+        if (parts === undefined) fail(`路段 ${id} 不是组合路段，不能有 partSpeedsKmh`);
+        else if (seg.partSpeedsKmh.length !== parts) fail(`路段 ${id} 的 partSpeedsKmh 长度与幅数不符`);
+        else if (seg.partSpeedsKmh.some((v) => !(v >= SPEED_LIMIT_MIN_KMH && v <= SPEED_LIMIT_MAX_KMH))) fail(`路段 ${id} 的 partSpeedsKmh 超出限速范围`);
+      }
       if (ss['approachSolidLength'] !== undefined) {
         seg.approachSolidLength = num(ss['approachSolidLength'], 'segment.approachSolidLength', fail);
       }

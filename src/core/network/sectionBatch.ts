@@ -51,7 +51,7 @@ function pathForward(base: PlanBase, path: readonly SegmentId[]): boolean[] {
 
 const NOT_ONE_WAY = '不是单向路';
 const OTHER_GROUP = '类别不同（城市道路、单幅快速路和高速公路、匝道之间不能互换，拆了重修）';
-const COMBINED = '主辅路合幅或接在合幅点上（拆了重修）';
+const COMBINED = '主辅路合幅或接在合幅点上（单选其中一幅再换）';
 const SHIFTED = '带变速车道、匝道偏移或接在变宽点上，不能改方向（拆了重修）';
 const PAIRED = '双幅成对，不能反转（拆了重修）';
 const GORE = '接在分合流点、匝道分岔点或分幅点上，反转后与主线方向不符（拆了重修）';

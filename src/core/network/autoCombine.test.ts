@@ -11,7 +11,6 @@ import { APPROACH_MARGIN } from './autoCombine';
 import { isCombinedSectionId } from './combinedSection';
 import { planApproachWidening } from './laneOperations';
 import { laneInfos, totalWidth } from './crossSections';
-import { planChangeCrossSection } from './changeSection';
 import { planMoveNode } from './moveNode';
 import { planAddRoad, planRemoveSegment } from './operations';
 import { layoutParallel, type ParallelRoadSpec, planParallelRoads } from './parallelRoad';
@@ -234,18 +233,38 @@ describe('相邻的交点和曲线', () => {
   });
 });
 
-describe('合幅后的编辑限制', () => {
-  it('连着组合路段的节点不能拖动，组合路段和接在合幅点上的路不能换横断面、不能重画', () => {
+describe('合幅后的整组编辑', () => {
+  function setup() {
     const net = new RoadNetwork();
     buildGroup(net, v(0, 300), v(600, 300), 3);
     road(net, v(300, 0), v(300, 600));
+    return net;
+  }
+  const apply = (net: RoadNetwork, r: { readonly ok: boolean; readonly changeset?: import('../commands/Changeset').Changeset; readonly errors?: readonly string[] }) => {
+    if (!r.ok) throw new Error(errorsOf(r));
+    net.applyChangeset(r.changeset!, 'forward');
+  };
+
+  it('拖路口节点：组合路段整体跟着变，网络仍合法', () => {
+    const net = setup();
     const j = net.nodeIds().find((id) => nodeType(net, id)!.kind === 'junction')!;
-    expect(errorsOf(planMoveNode(net, { nodeId: j, position: v(310, 300) }))).toMatch(/组合路段/);
+    apply(net, planMoveNode(net, { nodeId: j, position: v(310, 304) }));
+    expectClean(net);
+  });
+
+  it('拖合幅点：沿组合路段主干滑动，改变合幅范围', () => {
+    const net = setup();
+    const split = net.nodeIds().filter((id) => nodeType(net, id)!.kind === 'dual-split')[0]!;
+    const p = net.getNode(split)!.position;
+    apply(net, planMoveNode(net, { nodeId: split, position: v(p.x + (p.x < 300 ? -20 : 20), p.y) }));
+    expectClean(net);
+  });
+
+  it('重画组合路段', () => {
+    const net = setup();
     const trunk = segs(net).find((s) => isCombinedSectionId(s.crossSectionId))!;
-    expect(errorsOf(planChangeCrossSection(net, { segmentId: trunk.id, crossSectionId: 'collector-4-32m' }))).toMatch(/合幅/);
-    const part = segs(net).find((s) => s.crossSectionId === 'collector-4' && s.startShift !== undefined)!;
-    expect(errorsOf(planChangeCrossSection(net, { segmentId: part.id, crossSectionId: 'collector-4-32m' }))).toMatch(/合幅/);
-    expect(errorsOf(planRedrawAny(net, { segmentId: trunk.id, vias: [] }))).toMatch(/组合路段/);
+    apply(net, planRedrawAny(net, { segmentId: trunk.id, vias: [] }));
+    expectClean(net);
   });
 });
 

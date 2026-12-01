@@ -13,6 +13,7 @@ import { segmentOverlayGeometry } from '../render/roads/overlayGeometry';
 import { SegmentSignLabels } from '../render/signs/SegmentSignLabels';
 import type { EditorContext } from './EditorContext';
 import { segmentRevealPoints } from './revealPoints';
+import { speedOf } from '../core/network/segmentSpeed';
 import { OverlayHighlight } from './OverlayHighlight';
 import type { ToolContext, ToolPointerEvent } from './Tool';
 import type { SegmentEditInfo, WideningChange, WideningEndInfo } from './trafficEditTypes';
@@ -122,7 +123,7 @@ export class SegmentTrafficEditor {
     const motor = (geom?.lanes ?? []).filter((l) => isMotorUse(l.use));
     const directions = { forward: motor.some((l) => l.direction === 'forward'), backward: motor.some((l) => l.direction === 'backward') };
     const comfort = centerline
-      ? summarizeComfort(centerline, (seg.speedLimitKmh ?? cs.speedLimitKmh) / 3.6, climbGradeLimit(this.editor.network, seg), directions)
+      ? summarizeComfort(centerline, speedOf(this.editor.network, seg) / 3.6, climbGradeLimit(this.editor.network, seg), directions)
       : { curveKmh: null, gradeKmh: null };
     return {
       segmentId: seg.id,
@@ -245,10 +246,9 @@ export class SegmentTrafficEditor {
     }
     const speeds = net.segmentIds().map((id) => {
       const seg = net.getSegment(id)!;
-      const cs = net.getCrossSection(seg.crossSectionId)!;
-      const kmh = seg.speedLimitKmh ?? cs.speedLimitKmh;
+      const kmh = speedOf(net, seg);
       const other = seg.otherSpeedLimitKmh;
-      return { segmentId: id, kmh, custom: seg.speedLimitKmh !== undefined, ...(other !== undefined && other < kmh ? { otherKmh: other } : {}) };
+      return { segmentId: id, kmh, custom: seg.speedLimitKmh !== undefined || seg.partSpeedsKmh !== undefined, ...(other !== undefined && other < kmh ? { otherKmh: other } : {}) };
     });
     this.labels.showSpeedLimits(geometry, speeds);
   }

@@ -8,7 +8,6 @@ import { projectOnPolyline } from '../math/polyline';
 import { add, distance, scale, sub } from '../math/vec';
 import type { Vec2 } from '../math/types';
 import { approachFixes } from './approachRules';
-import { isCombinedSectionId } from './combinedSection';
 import { isSingleCarriageway, totalWidth } from './crossSections';
 import { GROUND_TOLERANCE, MIN_HEIGHT_ABOVE_GROUND, tooDeepMessage } from './rules';
 import { type PlanBase, checkPlannedChange, toPlanBase, urbanRunWarnings, extendBase } from './planBase';
@@ -59,18 +58,6 @@ export function pairedCarriageway(base: PlanBase, sid: SegmentId): SegmentId | n
       const dother = sub(oc.points[oc.points.length - 1]!, oc.points[0]!);
       if (dseg.x * dother.x + dseg.y * dother.y < 0) return other;
     }
-  }
-  return null;
-}
-
-/** 节点上有不能直接拖动的东西时返回原因：组合路段（整组编辑另做）。 */
-export function nodeMoveBlocker(base: PlanBase, nodeId: NodeId): string | null {
-  const node = base.getNode(nodeId);
-  if (!node) return '节点不存在';
-  for (const sid of node.segments) {
-    const s = base.getSegment(sid)!;
-    // 组合路段两端的合幅点按各幅的位置放好，拖动交点会让组合路段与两侧的各条平行路错开
-    if (isCombinedSectionId(s.crossSectionId)) return '连着组合路段（主辅路合幅）的节点不能拖动（拆了重修）';
   }
   return null;
 }
@@ -191,8 +178,6 @@ function chordRatio(base: PlanBase, s: RoadSegment, node: RoadNode, position: Ve
 
 export function planMoveNode(network: RoadNetwork | PlanBase, req: MoveNodeRequest): MoveNodeResult {
   const base = toPlanBase(network);
-  const blocked = nodeMoveBlocker(base, req.nodeId);
-  if (blocked) return { ok: false, errors: [blocked], warnings: [] };
   const node = base.getNode(req.nodeId)! as RoadNode;
   const position = req.position ? slideTarget(base, req.nodeId, req.position) : node.position;
   const elevation = req.elevation ?? node.elevation;
