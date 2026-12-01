@@ -1,4 +1,3 @@
-import { SIGNAL_ALL_RED, SIGNAL_YELLOW } from '../core/network/signals';
 import type { SignalPedestrianRow, SignalPlanInfo } from '../tools/signalEditTypes';
 import { useUiStore } from './store';
 import { TURN_GLYPHS } from './signalWidgets';
@@ -17,7 +16,7 @@ export function SignalTimeline({ plan }: { plan: SignalPlanInfo }) {
   let t = 0;
   for (const p of plan.phases) {
     starts.push(t);
-    t += p.green + SIGNAL_YELLOW + SIGNAL_ALL_RED;
+    t += p.green + plan.yellow + plan.allRed;
   }
   const cursorLeft = cursor === null ? null : pct(Math.min(Math.max(cursor, 0), cycle), cycle);
   const kind = plan.autoPlan ? '自动配时' : '自定义配时';
@@ -36,8 +35,8 @@ export function SignalTimeline({ plan }: { plan: SignalPlanInfo }) {
               <i className="green" style={{ left: pct(starts[i]!, cycle), width: pct(p.green, cycle) }}>
                 {i + 1}
               </i>
-              <i className="yellow" style={{ left: pct(starts[i]! + p.green, cycle), width: pct(SIGNAL_YELLOW, cycle) }} />
-              <i className="allred" style={{ left: pct(starts[i]! + p.green + SIGNAL_YELLOW, cycle), width: pct(SIGNAL_ALL_RED, cycle) }} />
+              <i className="yellow" style={{ left: pct(starts[i]! + p.green, cycle), width: pct(plan.yellow, cycle) }} />
+              <i className="allred" style={{ left: pct(starts[i]! + p.green + plan.yellow, cycle), width: pct(plan.allRed, cycle) }} />
             </span>
           ))}
           {cursorLeft && <b className="tongtu-timeline-cursor" style={{ left: cursorLeft }} />}
@@ -52,7 +51,7 @@ export function SignalTimeline({ plan }: { plan: SignalPlanInfo }) {
             {row.phases.map((i) => (
               <span key={i}>
                 <i className="green" style={{ left: pct(starts[i]!, cycle), width: pct(plan.phases[i]!.green, cycle) }} />
-                <i className="yellow" style={{ left: pct(starts[i]! + plan.phases[i]!.green, cycle), width: pct(SIGNAL_YELLOW, cycle) }} />
+                <i className="yellow" style={{ left: pct(starts[i]! + plan.phases[i]!.green, cycle), width: pct(plan.yellow, cycle) }} />
               </span>
             ))}
             {row.phases.length === 0 && <em>没有绿灯</em>}

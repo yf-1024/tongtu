@@ -5,7 +5,7 @@ import type { JunctionGeometry } from '../geometry/types';
 import type { ControlEditResult } from './controlOperations';
 import { junctionSettingsProblems } from './controlRules';
 import type { RoadNetwork } from './RoadNetwork';
-import { SIGNAL_ALL_RED, SIGNAL_GREEN_MAX, SIGNAL_YELLOW, clonePlan, cycleLength } from './signals';
+import { SIGNAL_GREEN_MAX, type SignalGap, clonePlan, cycleLength, planGap } from './signals';
 import type { Movement, NodeId, RoadNode, SegmentId, SignalPhase, SignalPlan } from './types';
 import type { NetworkView } from './view';
 
@@ -98,15 +98,16 @@ export function greenWaveCorridor(view: NetworkView, nodeIds: readonly NodeId[])
 
 /** 第 k 个相位的绿灯在周期里开始的时刻（相对第一个相位的绿灯开始）。 */
 export function phaseGreenStart(plan: SignalPlan, k: number): number {
+  const gap = planGap(plan);
   let t = 0;
-  for (let p = 0; p < k; p++) t += plan.phases[p]!.green + SIGNAL_YELLOW + SIGNAL_ALL_RED;
+  for (let p = 0; p < k; p++) t += plan.phases[p]!.green + gap.yellow + gap.allRed;
   return t;
 }
 
 /** 按比例拉长绿灯到周期 cycle：取整到 1 s，余数加到最长的相位（相同时取前一个）上。 */
-function stretch(phases: readonly SignalPhase[], cycle: number): SignalPhase[] {
+function stretch(phases: readonly SignalPhase[], cycle: number, gap: SignalGap): SignalPhase[] {
   const total = phases.reduce((s, p) => s + p.green, 0);
-  const target = cycle - phases.length * (SIGNAL_YELLOW + SIGNAL_ALL_RED);
+  const target = cycle - phases.length * (gap.yellow + gap.allRed);
   const greens = phases.map((p) => Math.floor((p.green * target) / total));
   let longest = 0;
   phases.forEach((p, i) => {
@@ -140,7 +141,7 @@ export function planGreenWave(net: RoadNetwork, nodeIds: readonly NodeId[], spee
   for (let i = 0; i < plans.length; i++) {
     const p = plans[i]!;
     if (cycleLength(p) === cycle) continue;
-    p.phases = stretch(p.phases, cycle);
+    p.phases = stretch(p.phases, cycle, planGap(p));
     if (p.phases.some((ph) => ph.green > SIGNAL_GREEN_MAX)) {
       return fail(`第 ${i + 1} 个路口的绿灯拉长到公共周期 ${cycle} s 后超过 ${SIGNAL_GREEN_MAX} s`);
     }

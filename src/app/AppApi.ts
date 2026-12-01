@@ -6,7 +6,8 @@ import type { GeneratedTerrainJSON } from '../core/terrain/terrain';
 import type { SnapSettings } from '../core/snapping/types';
 import type { GreenWaveAction } from '../tools/greenWaveInfo';
 import type { SignalEditAction } from '../tools/signalEditTypes';
-import type { TrafficMode } from '../tools/trafficEditTypes';
+import type { CrosswalkChange, UturnChoice } from '../core/network/junctionDetail';
+import type { TrafficMode, WideningChange } from '../tools/trafficEditTypes';
 import type { InterchangeForm, InterchangeTier } from '../core/network/interchangeTemplate';
 import type { ScrollMode } from '../tools/wheelInput';
 import type { Snapshot } from './snapshot';
@@ -119,8 +120,12 @@ export interface AppApi {
   editGreenWave(action: GreenWaveAction): void;
   /** 选中路段的限速、进口道实线长度、整段禁止变道；null 恢复默认。 */
   setSegmentTraffic(patch: SegmentTrafficPatch): void;
-  /** 展宽模式里设定选中路段 end 一端的进口道展宽：turn 为 null 时取消；length 不给时用默认长度。 */
-  setApproachWidening(end: SegmentEnd, turn: ApproachWidening['turn'] | null, length?: number): void;
+  /** 展宽模式里设定选中路段 end 一端的进口道展宽：turn 为 null 时取消；change 里没写的项沿用现状或默认值。 */
+  setApproachWidening(end: SegmentEnd, turn: ApproachWidening['turn'] | null, change?: WideningChange): void;
+  /** 路口细项页里设选中路口的掉头方式；choice 为 'zone' 时 length 是掉头段长度。 */
+  setJunctionUturn(choice: UturnChoice, length?: number): void;
+  /** 路口细项页里删除、挪动或恢复选中路口一条臂上的人行横道。 */
+  setJunctionCrosswalk(segmentId: SegmentId, change: CrosswalkChange): void;
   /** 选中的掉头开口里允许或取消某个方向（从 segmentId 驶来的车流）掉头。 */
   setUturnDirection(segmentId: SegmentId, on: boolean): void;
   /** 删除选中的掉头开口。 */

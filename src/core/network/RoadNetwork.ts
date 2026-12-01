@@ -29,7 +29,7 @@ import { parseControl } from './controlJSON';
 import { cloneControl } from './signals';
 import { SPEED_LIMIT_MAX_KMH, SPEED_LIMIT_MIN_KMH } from './rules';
 import { SpatialGrid } from './SpatialGrid';
-import type { ApproachWidening, AuxLane, CrossSection, CrossSectionElement, JunctionControl, LaneLink, MidCrossing, MidCrossingControl, NodeId, RoadClass, RoadNode, RoadSegment, SegmentId, StoredPedestrianLevel, UturnOpening } from './types';
+import type { ApproachWidening, AuxLane, CrossSection, CrossSectionElement, CrosswalkEdit, JunctionControl, LaneLink, MidCrossing, MidCrossingControl, NodeId, RoadClass, RoadNode, RoadSegment, SegmentId, StoredPedestrianLevel, UturnMode, UturnOpening } from './types';
 import { type NetworkView, type ReadonlyRoadNode, type ReadonlyRoadSegment, segmentBezier } from './view';
 
 /** 路网变更事件：只携带 id，接收方自己查最新数据。id 都是升序。 */
@@ -65,6 +65,9 @@ export interface NetworkContentJSON {
     readonly uturnOpening?: UturnOpening;
     readonly pedestrianLevel?: StoredPedestrianLevel;
     readonly midCrossing?: MidCrossing;
+    readonly uturnMode?: UturnMode;
+    readonly uturnZoneLength?: number;
+    readonly crosswalkEdits?: readonly CrosswalkEdit[];
   }[];
   readonly segments: readonly {
     readonly id: SegmentId;
@@ -362,6 +365,9 @@ export class RoadNetwork implements NetworkView {
           ...(n.uturnOpening ? { uturnOpening: { from: [...n.uturnOpening.from] } } : {}),
           ...(n.pedestrianLevel ? { pedestrianLevel: n.pedestrianLevel } : {}),
           ...(n.midCrossing ? { midCrossing: { control: n.midCrossing.control } } : {}),
+          ...(n.uturnMode ? { uturnMode: n.uturnMode } : {}),
+          ...(n.uturnZoneLength !== undefined ? { uturnZoneLength: n.uturnZoneLength } : {}),
+          ...(n.crosswalkEdits ? { crosswalkEdits: n.crosswalkEdits.map((e) => ({ ...e })) } : {}),
         };
         return out;
       }),
@@ -419,6 +425,26 @@ export class RoadNetwork implements NetworkView {
       if (level !== undefined) {
         if (level !== 'low' && level !== 'high') fail(`节点 ${id} 的 pedestrianLevel 只能是 low 或 high`);
         node.pedestrianLevel = level as StoredPedestrianLevel;
+      }
+      const mode = nn['uturnMode'];
+      if (mode !== undefined) {
+        if (mode !== 'inside' && mode !== 'none') fail(`节点 ${id} 的 uturnMode 只能是 inside 或 none`);
+        node.uturnMode = mode as UturnMode;
+      }
+      if (nn['uturnZoneLength'] !== undefined) node.uturnZoneLength = num(nn['uturnZoneLength'], 'uturnZoneLength', fail);
+      const edits = nn['crosswalkEdits'];
+      if (edits !== undefined) {
+        if (!Array.isArray(edits)) fail(`节点 ${id} 的 crosswalkEdits 不是数组`);
+        node.crosswalkEdits = (edits as unknown[]).map((e) => {
+          if (!isObject(e)) return fail(`节点 ${id} 的 crosswalkEdits 元素不是对象`);
+          const r = e as Record<string, unknown>;
+          if (r['removed'] !== undefined && r['removed'] !== true) fail(`节点 ${id} 的 crosswalkEdits.removed 只能是 true`);
+          return {
+            segment: num(r['segment'], 'crosswalkEdits.segment', fail),
+            ...(r['removed'] === true ? { removed: true as const } : {}),
+            ...(r['shift'] !== undefined ? { shift: num(r['shift'], 'crosswalkEdits.shift', fail) } : {}),
+          };
+        });
       }
       const mid = nn['midCrossing'];
       if (mid !== undefined) {
@@ -529,7 +555,9 @@ function parseApproach(x: unknown, fail: (m: string) => never): ApproachWidening
   if (!isObject(x)) return fail('进口道展宽不是对象');
   const turn = x['turn'];
   if (turn !== 'left' && turn !== 'right') return fail('进口道展宽的 turn 不是 left 或 right');
-  return { turn, length: num(x['length'], 'approach.length', fail), taper: num(x['taper'], 'approach.taper', fail) };
+  const method = x['method'];
+  if (method !== undefined && method !== 'median' && method !== 'shift' && method !== 'narrow') return fail('进口道展宽的 method 不是 median、shift 或 narrow');
+  return { turn, length: num(x['length'], 'approach.length', fail), taper: num(x['taper'], 'approach.taper', fail), ...(method !== undefined ? { method } : {}) };
 }
 
 function vec(x: unknown, what: string, fail: (m: string) => never): { x: number; y: number } {

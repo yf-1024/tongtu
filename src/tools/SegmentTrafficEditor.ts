@@ -16,7 +16,7 @@ import { segmentRevealPoints } from './revealPoints';
 import { speedOf } from '../core/network/segmentSpeed';
 import { OverlayHighlight } from './OverlayHighlight';
 import type { ToolContext, ToolPointerEvent } from './Tool';
-import type { SegmentEditInfo, WideningEndInfo } from './trafficEditTypes';
+import type { SegmentEditInfo, WideningChange, WideningEndInfo } from './trafficEditTypes';
 
 // 交通工具的"实线""限速""限行""展宽"模式（docs/modules/traffic-edit.md"禁止变道、限速、车型限行、进口道加车道页"）：点一段路选中它，在子面板里改属性。
 
@@ -162,19 +162,27 @@ export class SegmentTrafficEditor {
       method: layout ? WIDENING_METHOD_NAMES[layout.method] : null,
       minLength: picked?.minLength ?? 0,
       maxLength: picked?.maxLength ?? 0,
+      minTaper: picked?.minTaper ?? 0,
+      maxTaper: picked?.maxTaper ?? 0,
+      methods: (picked ?? options[0]!).methods.map((m) => ({ method: m.method, name: WIDENING_METHOD_NAMES[m.method], reasons: m.reasons })),
+      chosenMethod: picked?.method ?? null,
       exitNote: layout && layout.exitAfter < layout.exitBefore ? `对向出口道由 ${layout.exitBefore} 条减为 ${layout.exitAfter} 条` : null,
     };
   }
 
-  /** 设定选中路段 end 一端的进口道展宽：turn 为 null 时取消；length 不给时用选项里的默认长度。 */
-  setWidening(end: SegmentEnd, turn: ApproachWidening['turn'] | null, length?: number): void {
+  /**
+   * 设定选中路段 end 一端的进口道展宽：turn 为 null 时取消；change 里没写的项，同一转向已有设置时沿用，否则用选项里的默认值。
+   * 换转向时做法回到自动。
+   */
+  setWidening(end: SegmentEnd, turn: ApproachWidening['turn'] | null, change: WideningChange = {}): void {
     const seg = this.segmentId === null ? undefined : this.editor.network.getSegment(this.segmentId);
     if (!seg) return;
     let w: ApproachWidening | null = null;
     if (turn !== null) {
       const o = approachOptions(this.editor.network, seg, end)?.find((x) => x.turn === turn);
       if (!o) return;
-      w = { turn, length: length ?? o.length, taper: o.taper };
+      const method = change.method === undefined ? o.method : (change.method ?? undefined);
+      w = { turn, length: change.length ?? o.length, taper: change.taper ?? o.taper, ...(method ? { method } : {}) };
     }
     const r = planApproachWidening(this.editor.network, seg.id, end, w);
     if (!r.ok) {
@@ -182,7 +190,7 @@ export class SegmentTrafficEditor {
       return;
     }
     const before = approachOf(seg, end);
-    const label = w === null ? '取消进口道加车道' : before?.turn === w.turn ? '修改展宽段长度' : `加${TURN_NAMES[w.turn]}专用车道`;
+    const label = w === null ? '取消进口道加车道' : before?.turn === w.turn ? (change.method !== undefined ? '改进口道展宽做法' : change.taper !== undefined ? '修改渐变段长度' : '修改展宽段长度') : `加${TURN_NAMES[w.turn]}专用车道`;
     this.editor.execute(label, r.changeset);
     // 组合路段加长或缩短后换了 id，面板跟着选中新的一段
     this.segmentId = r.segmentId;

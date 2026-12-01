@@ -14,7 +14,7 @@ import { PED_RED_MAX, pedestrianGreenNeed, pedestrianTiming, releaseTable, timed
 import type { JunctionGeometry, JunctionMovement, StraightZoneIssue } from '../core/geometry/types';
 import { waitingZoneStops } from '../core/geometry/waitingZones';
 import { straightZoneIssueIfSet } from '../core/network/controlOperations';
-import { actuatedMinGreen, cycleLength } from '../core/network/signals';
+import { actuatedMinGreen, cycleLength, planGap } from '../core/network/signals';
 import type { PedestrianLevel, SegmentId, SignalPlan } from '../core/network/types';
 import type { NetworkView } from '../core/network/view';
 import { displayedControl } from '../render/signals/displayControl';
@@ -143,9 +143,10 @@ function pedestrianRows(j: JunctionGeometry, plan: SignalPlan, crosswalks: reado
   const greens = plan.phases.map((p) => p.green);
   const mins = plan.actuated ? plan.phases.map(actuatedMinGreen) : greens;
   return timed.map((c, i) => {
-    const timing = pedestrianTiming(table[i]!, greens);
+    const gap = planGap(plan);
+    const timing = pedestrianTiming(table[i]!, greens, gap);
     const need = pedestrianGreenNeed(c.walkLength);
-    const walk = plan.actuated ? pedestrianTiming(table[i]!, mins).shortestWalk : timing.shortestWalk;
+    const walk = plan.actuated ? pedestrianTiming(table[i]!, mins, gap).shortestWalk : timing.shortestWalk;
     let short: string | null = null;
     if (walk === 0) short = '没有放行这条横道的相位';
     else if (walk < need - 1e-9) {
@@ -174,6 +175,8 @@ function planInfo(
     autoPlan,
     actuated: plan.actuated === true,
     offset: plan.offset,
+    yellow: planGap(plan).yellow,
+    allRed: planGap(plan).allRed,
     cycle: cycleLength(plan),
     templates: SIGNAL_TEMPLATE_KINDS.map((kind) => ({ kind, label: SIGNAL_TEMPLATE_LABELS[kind], problem: templateProblem(kind, j, plan) })),
     timeline: timelineRows(j, plan),

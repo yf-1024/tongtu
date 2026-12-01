@@ -1,4 +1,4 @@
-import { SIGNAL_ALL_RED, SIGNAL_YELLOW } from '../network/signals';
+import { DEFAULT_GAP, type SignalGap } from '../network/signals';
 import type { Movement, SegmentId, SignalPhase, SignalPlan } from '../network/types';
 import { pedestrianSetting } from './constants';
 import type { Crosswalk } from './crosswalkFlow';
@@ -104,8 +104,8 @@ export function pedestrianRuns(released: readonly boolean[]): PedestrianRun[] | 
 const phaseIndex = (run: PedestrianRun, k: number, n: number) => (run.first + k) % n;
 
 /** 一段连续放行的行人绿灯（含绿闪，秒）：各相位绿灯 + 相位之间的黄灯和全红 + 最后一个相位的黄灯（绿闪）。 */
-export function runWalkTime(run: PedestrianRun, greens: readonly number[]): number {
-  let t = (run.count - 1) * (SIGNAL_YELLOW + SIGNAL_ALL_RED) + SIGNAL_YELLOW;
+export function runWalkTime(run: PedestrianRun, greens: readonly number[], gap: SignalGap = DEFAULT_GAP): number {
+  let t = (run.count - 1) * (gap.yellow + gap.allRed) + gap.yellow;
   for (let k = 0; k < run.count; k++) t += greens[phaseIndex(run, k, greens.length)]!;
   return t;
 }
@@ -119,7 +119,7 @@ export function releaseTable(phases: readonly { readonly movements: readonly Mov
  * 把绿灯加长到每段连续放行的行人绿灯（含绿闪）≥ 横道的行人最短绿灯：不足的差额加到这一段里绿灯最长的相位
  * （相同时取靠前的），按整秒向上取。每次只加长，满足了的段不会再变成不满足，所以循环会结束。
  */
-export function raiseForPedestrians(greens: readonly number[], released: readonly (readonly boolean[])[], crosswalks: readonly SignalCrosswalk[]): number[] {
+export function raiseForPedestrians(greens: readonly number[], released: readonly (readonly boolean[])[], crosswalks: readonly SignalCrosswalk[], gap: SignalGap = DEFAULT_GAP): number[] {
   const out = [...greens];
   const n = out.length;
   const runsOf = released.map(pedestrianRuns);
@@ -130,7 +130,7 @@ export function raiseForPedestrians(greens: readonly number[], released: readonl
       if (runs === 'always') return;
       const need = pedestrianGreenNeed(c.walkLength);
       for (const run of runs) {
-        const short = need - runWalkTime(run, out);
+        const short = need - runWalkTime(run, out, gap);
         if (short <= 1e-9) continue;
         let best = run.first;
         for (let k = 1; k < run.count; k++) {
@@ -165,19 +165,19 @@ export interface PedestrianTiming {
 }
 
 /** 按每个相位的绿灯时长 greens 算一条横道的行人灯时段。 */
-export function pedestrianTiming(released: readonly boolean[], greens: readonly number[]): PedestrianTiming {
+export function pedestrianTiming(released: readonly boolean[], greens: readonly number[], gap: SignalGap = DEFAULT_GAP): PedestrianTiming {
   const starts: number[] = [];
   let cycle = 0;
   for (const g of greens) {
     starts.push(cycle);
-    cycle += g + SIGNAL_YELLOW + SIGNAL_ALL_RED;
+    cycle += g + gap.yellow + gap.allRed;
   }
   const runs = pedestrianRuns(released);
   if (runs === 'always') return { windows: [{ start: 0, green: cycle, flash: 0 }], shortestWalk: Infinity, longestRed: 0 };
   if (runs.length === 0) return { windows: [], shortestWalk: 0, longestRed: cycle };
   const windows = runs.map((r) => {
-    const walk = runWalkTime(r, greens);
-    return { start: starts[r.first]!, green: walk - SIGNAL_YELLOW, flash: SIGNAL_YELLOW };
+    const walk = runWalkTime(r, greens, gap);
+    return { start: starts[r.first]!, green: walk - gap.yellow, flash: gap.yellow };
   });
   let longestRed = 0;
   windows.forEach((w, k) => {
@@ -186,16 +186,17 @@ export function pedestrianTiming(released: readonly boolean[], greens: readonly 
     // 只有一段时 next 就是 w 自己，红灯 = 周期 − 这一段
     longestRed = Math.max(longestRed, (((next.start - end) % cycle) + cycle) % cycle);
   });
-  return { windows, shortestWalk: Math.min(...runs.map((r) => runWalkTime(r, greens))), longestRed };
+  return { windows, shortestWalk: Math.min(...runs.map((r) => runWalkTime(r, greens, gap))), longestRed };
 }
 
 /** 定时控制：每个相位的绿灯按 raiseForPedestrians 加长。 */
-export function pedestrianGreens(phases: readonly SignalPhase[], movements: readonly TurnOf[], crosswalks: readonly SignalCrosswalk[]): SignalPhase[] {
+export function pedestrianGreens(phases: readonly SignalPhase[], movements: readonly TurnOf[], crosswalks: readonly SignalCrosswalk[], gap: SignalGap = DEFAULT_GAP): SignalPhase[] {
   if (crosswalks.length === 0) return [...phases];
   const greens = raiseForPedestrians(
     phases.map((p) => p.green),
     releaseTable(phases, movements, crosswalks),
     crosswalks,
+    gap,
   );
   return phases.map((p, i) => ({ ...p, green: greens[i]! }));
 }
@@ -204,12 +205,13 @@ export function pedestrianGreens(phases: readonly SignalPhase[], movements: read
  * 感应控制：相位可能按最短绿灯结束，所以最短绿灯也按 raiseForPedestrians 加长，最长绿灯不小于最短绿灯。
  * phases 的 minGreen 都有值。
  */
-export function pedestrianMinGreens(phases: readonly SignalPhase[], movements: readonly TurnOf[], crosswalks: readonly SignalCrosswalk[]): SignalPhase[] {
+export function pedestrianMinGreens(phases: readonly SignalPhase[], movements: readonly TurnOf[], crosswalks: readonly SignalCrosswalk[], gap: SignalGap = DEFAULT_GAP): SignalPhase[] {
   if (crosswalks.length === 0) return [...phases];
   const mins = raiseForPedestrians(
     phases.map((p) => p.minGreen!),
     releaseTable(phases, movements, crosswalks),
     crosswalks,
+    gap,
   );
   return phases.map((p, i) => ({ ...p, green: Math.max(p.green, mins[i]!), minGreen: mins[i]! }));
 }

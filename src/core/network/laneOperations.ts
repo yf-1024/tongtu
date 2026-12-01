@@ -9,7 +9,7 @@ import { isMotorUse } from './crossSections';
 import { armMotorLanes, isIntersectionNode, laneLinkKey, laneLinkProblems, laneLinksResetBy } from './laneLinks';
 import type { RoadNetwork } from './RoadNetwork';
 import { segmentProfile } from './segmentProfile';
-import { approachProblems, approachRoom } from './approachRules';
+import { approachProblems, approachRoom, taperRange } from './approachRules';
 import { APPROACH_MARGIN, fitTrunk, growTrunk } from './autoCombine';
 import { isCombinedSectionId } from './combinedSection';
 import { type PlanBase, extendBase, toPlanBase } from './planBase';
@@ -254,19 +254,21 @@ function approachChange(base: PlanBase, segmentId: SegmentId, end: SegmentEnd, w
   const before = cloneSegment(seg as RoadSegment);
   const after = cloneSegment(before);
   const key = end === 'start' ? 'startApproach' : 'endApproach';
-  if (w) after[key] = { turn: w.turn, length: w.length, taper: w.taper };
+  if (w) after[key] = { turn: w.turn, length: w.length, taper: w.taper, ...(w.method ? { method: w.method } : {}) };
   else delete after[key];
   if (sameSegment(before, after)) return done(emptyChangeset());
   if (w) {
     const problems = approachProblems(net, after, end, w);
+    const [minTaper] = taperRange(net.getCrossSection(seg.crossSectionId)!.roadClass);
+    if (w.taper < minTaper) problems.push(`渐变段不能短于 ${minTaper} m`);
     if (problems.length) return fail(...problems);
   }
   let cs: Changeset = { nodes: { added: [], removed: [], modified: [] }, segments: { added: [], removed: [], modified: [{ before, after }] } };
   const view = new OverlayView(net, cs);
   const nodeId = end === 'start' ? seg.start : seg.end;
   const links = net.getNode(nodeId)!.laneLinks;
-  // 只改长度时车道不变，车道连接不用动
-  const sameLanes = before[key]?.turn === after[key]?.turn;
+  // 只改长度、渐变段时车道不变，车道连接不用动；换转向或换做法车道位置变了
+  const sameLanes = before[key]?.turn === after[key]?.turn && before[key]?.method === after[key]?.method;
   const warnings: string[] = [];
   if (links && !sameLanes) {
     cs = combineChangesets(cs, nodeLinksChange(view, nodeId, armLinksAfterWidening(view, nodeId, segmentId, links)));

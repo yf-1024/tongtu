@@ -5,6 +5,8 @@ import type { ApproachWidening, MidCrossingControl, NodeId, SegmentId } from '..
 import type { SegmentEnd } from '../core/geometry/types';
 import type { EditorContext } from './EditorContext';
 import type { GreenWaveAction } from './greenWaveInfo';
+import type { CrosswalkChange, UturnChoice } from '../core/network/junctionDetail';
+import { JunctionDetailEditor } from './JunctionDetailEditor';
 import { LaneLinkEditor } from './LaneLinkEditor';
 import { type SegmentMode, SegmentTrafficEditor, isSegmentMode } from './SegmentTrafficEditor';
 import { SignalEditor } from './SignalEditor';
@@ -12,7 +14,7 @@ import { MidCrossingEditor } from './MidCrossingEditor';
 import { UturnOpeningEditor } from './UturnOpeningEditor';
 import type { SignalEditAction } from './signalEditTypes';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
-import type { TrafficEditInfo, TrafficMode } from './trafficEditTypes';
+import type { TrafficEditInfo, TrafficMode, WideningChange } from './trafficEditTypes';
 
 // 交通工具（docs/modules/traffic-edit.md"模式""交通统计页"）：地图上标出出入口；交通面板的页（模式）决定点击做什么——
 // 交通统计页点车查看路线，路口设置、路段设置各页编辑路口和路段。
@@ -57,6 +59,7 @@ export class TrafficTool implements Tool {
 
   private mode: TrafficMode = 'stats';
   private readonly links: LaneLinkEditor;
+  private readonly details: JunctionDetailEditor;
   private readonly segments: SegmentTrafficEditor;
   private readonly signals: SignalEditor;
   private readonly uturns: UturnOpeningEditor;
@@ -68,6 +71,7 @@ export class TrafficTool implements Tool {
     private readonly push: (info: TrafficEditInfo) => void,
   ) {
     this.links = new LaneLinkEditor(editor, () => this.changed());
+    this.details = new JunctionDetailEditor(editor, () => this.changed());
     this.segments = new SegmentTrafficEditor(editor, () => this.changed());
     this.signals = new SignalEditor(editor, () => this.changed());
     this.uturns = new UturnOpeningEditor(editor, () => this.changed());
@@ -110,6 +114,14 @@ export class TrafficTool implements Tool {
     if (this.mode === 'links') this.links.resetLinks();
   }
 
+  setJunctionUturn(choice: UturnChoice, length?: number): void {
+    if (this.mode === 'detail') this.details.setUturn(choice, length);
+  }
+
+  setJunctionCrosswalk(segmentId: SegmentId, change: CrosswalkChange): void {
+    if (this.mode === 'detail') this.details.setCrosswalk(segmentId, change);
+  }
+
   editSignal(action: SignalEditAction): void {
     if (this.mode === 'signal') this.signals.apply(action);
   }
@@ -122,8 +134,8 @@ export class TrafficTool implements Tool {
     if (isSegmentMode(this.mode)) this.segments.apply(patch);
   }
 
-  setApproachWidening(end: SegmentEnd, turn: ApproachWidening['turn'] | null, length?: number): void {
-    if (this.mode === 'widen') this.segments.setWidening(end, turn, length);
+  setApproachWidening(end: SegmentEnd, turn: ApproachWidening['turn'] | null, change?: WideningChange): void {
+    if (this.mode === 'widen') this.segments.setWidening(end, turn, change);
   }
 
   setUturnDirection(segmentId: SegmentId, on: boolean): void {
@@ -202,6 +214,8 @@ export class TrafficTool implements Tool {
         return null;
       case 'links':
         return this.links;
+      case 'detail':
+        return this.details;
       case 'signal':
         return this.signals;
       case 'uturn':
@@ -216,13 +230,14 @@ export class TrafficTool implements Tool {
   /** 模式、选中状态或路网变了：更新操作提示和子面板。 */
   private changed(): void {
     if (!this.ctx) {
-      this.push({ mode: 'stats', junction: null, segment: null, signal: null, greenWave: null, uturn: null, crossing: null });
+      this.push({ mode: 'stats', junction: null, detail: null, segment: null, signal: null, greenWave: null, uturn: null, crossing: null });
       return;
     }
     this.editor.setHint(this.current()?.hint() ?? HINT);
     this.push({
       mode: this.mode,
       junction: this.mode === 'links' ? this.links.info() : null,
+      detail: this.mode === 'detail' ? this.details.info() : null,
       segment: isSegmentMode(this.mode) ? this.segments.info() : null,
       signal: this.mode === 'signal' ? this.signals.info() : null,
       greenWave: this.mode === 'signal' ? this.signals.waveInfo() : null,

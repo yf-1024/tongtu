@@ -11,7 +11,8 @@ import {
   TAPER_MAX_ANGLE,
   TAPER_RATIO,
   UTURN_OPENING_HALF,
-  UTURN_ZONE_MIN_SEGMENT,
+  UTURN_ZONE_LENGTH,
+  uturnZoneMinSegment,
   crosswalkWidthFor,
 } from './constants';
 import { type CornerCurb, cornerCurbs, crosswalkPort, crosswalkSetbacks, edgeIntersection, edgeLineMemo, outerOffset, widenCorners } from './corners';
@@ -167,6 +168,8 @@ export function computeJunctionLayout(view: NetworkView, nodeId: NodeId, cores?:
  * 另一端只算到退让和渐变段为止（coreLayout），退让和渐变段都不依赖掉头段，不会循环。
  */
 function withZones(view: NetworkView, layout: JunctionLayout, cores: CoreLayouts | undefined): JunctionLayout {
+  const length = layout.node.uturnZoneLength ?? UTURN_ZONE_LENGTH;
+  const minSegment = uturnZoneMinSegment(length);
   const zoneRoom = layout.arms.map((a, i) => {
     const cut = layout.cuts[i]!.cutback;
     const L = a.curve.length;
@@ -174,10 +177,12 @@ function withZones(view: NetworkView, layout: JunctionLayout, cores: CoreLayouts
     // 另一端是变宽点时渐变段可以超过 45%，要算
     const bound = L * CUTBACK_MAX_FRACTION;
     const quick =
-      L - cut - bound >= UTURN_ZONE_MIN_SEGMENT && nodeType(view, farNodeOf(a))?.kind !== 'transition' && !a.profile.approaches[a.end === 'start' ? 'end' : 'start'];
-    return uturnZoneShape(a, cut, quick ? bound : farReserve(view, layout, a, cores));
+      L - cut - bound >= minSegment && nodeType(view, farNodeOf(a))?.kind !== 'transition' && !a.profile.approaches[a.end === 'start' ? 'end' : 'start'];
+    return uturnZoneShape(a, cut, quick ? bound : farReserve(view, layout, a, cores), length);
   });
-  const zones = zoneRoom.map((z, i) => (z && armAllowsUturn(layout.arms[i]!, layout.node.laneLinks) ? z : null));
+  // 掉头方式为路口内掉头或禁止掉头时都没有掉头段；zoneRoom 照常算，车道连接编辑用它检查放不放得下
+  const useZone = layout.node.uturnMode === undefined;
+  const zones = zoneRoom.map((z, i) => (useZone && z && armAllowsUturn(layout.arms[i]!, layout.node.laneLinks) ? z : null));
   return { ...layout, zoneRoom, zones };
 }
 

@@ -6,7 +6,7 @@ import { clonePlan } from './signals';
 import type { JunctionControl, NodeId, RoadNode, SegmentId } from './types';
 import type { NetworkView, ReadonlyRoadNode, ReadonlyRoadSegment } from './view';
 
-// 节点上的玩家设定（车道连接 laneLinks、控制方式 control、掉头开口 uturnOpening）随路网修改的联动
+// 节点上的玩家设定（车道连接 laneLinks、控制方式 control、掉头开口 uturnOpening、人行横道设定 crosswalkEdits）随路网修改的联动
 // （docs/modules/junction-settings.md"路网修改时的联动"）。三者的去留规则相同：臂变了恢复默认，切分、接缝合并时改指新路段。
 // 行人档位 pedestrianLevel 不引用路段，跟着节点走，节点少于 3 条臂时清掉。
 
@@ -73,7 +73,22 @@ export function carryJunctionSettings(
   else delete after.midCrossing;
   if (before.pedestrianLevel && after.segments.length >= 3) after.pedestrianLevel = before.pedestrianLevel;
   else delete after.pedestrianLevel;
+  // 掉头方式、掉头段长度不引用路段，跟着节点走；人行横道设定引用路段，和车道连接一样臂变了就恢复默认
+  delete after.uturnMode;
+  delete after.uturnZoneLength;
+  if (after.segments.length >= 3) {
+    if (before.uturnMode) after.uturnMode = before.uturnMode;
+    if (before.uturnZoneLength !== undefined) after.uturnZoneLength = before.uturnZoneLength;
+  }
+  delete after.crosswalkEdits;
   if (!keep) return change;
+  if (before.crosswalkEdits && after.segments.length >= 3) {
+    const edits = before.crosswalkEdits
+      .map((e) => ({ ...e, segment: to(e.segment) }))
+      .filter((e) => now.has(e.segment))
+      .sort((a, b) => a.segment - b.segment);
+    if (edits.length > 0) after.crosswalkEdits = edits;
+  }
   if (before.uturnOpening) {
     // 掉头开口是两条臂的节点：还剩两条臂，且允许掉头的方向还在
     const from = before.uturnOpening.from.map(to).filter((s) => now.has(s)).sort((a, b) => a - b);

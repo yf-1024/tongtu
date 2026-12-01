@@ -1,5 +1,5 @@
 import type { EffectiveControl, JunctionGeometry } from '../../core/geometry/types';
-import { SIGNAL_ALL_RED, SIGNAL_YELLOW } from '../../core/network/signals';
+import { planGap } from '../../core/network/signals';
 import type { NodeId, SignalPlan } from '../../core/network/types';
 import type { SignalState } from '../../core/geometry/signalState';
 
@@ -28,7 +28,8 @@ export function displayedControl(j: Pick<JunctionGeometry, 'control'>, autoSigna
 
 /** 状态在周期里的位置（秒，从第一个相位的绿灯开始算）：时间条上的竖线。 */
 export function cyclePosition(plan: SignalPlan, state: SignalState): number {
+  const gap = planGap(plan);
   let t = 0;
-  for (let i = 0; i < state.phase && i < plan.phases.length; i++) t += plan.phases[i]!.green + SIGNAL_YELLOW + SIGNAL_ALL_RED;
+  for (let i = 0; i < state.phase && i < plan.phases.length; i++) t += plan.phases[i]!.green + gap.yellow + gap.allRed;
   return t + state.elapsed;
 }

@@ -25,7 +25,7 @@ export type ControlEditResult =
 const fail = (...errors: string[]): ControlEditResult => ({ ok: false, errors, warnings: [] });
 
 /** 只改一个节点的变更集；edit 就地修改节点的副本。 */
-function nodeEdit(net: NetworkView, nodeId: NodeId, edit: (after: RoadNode) => void): ControlEditResult {
+export function nodeEdit(net: NetworkView, nodeId: NodeId, edit: (after: RoadNode) => void): ControlEditResult {
   const before = cloneNode(net.getNode(nodeId)! as RoadNode);
   const after = cloneNode(before);
   edit(after);

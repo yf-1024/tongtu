@@ -1,5 +1,5 @@
 import { cloneControl, sameControl } from '../network/signals';
-import type { ApproachWidening, AuxLane, LaneLink, RoadNode, RoadSegment, SegmentId, UturnOpening } from '../network/types';
+import type { ApproachWidening, AuxLane, CrosswalkEdit, LaneLink, RoadNode, RoadSegment, SegmentId, UturnOpening } from '../network/types';
 
 // 变更集：对权威数据的一次修改的完整记录（architecture.md 第 6 节）。
 // 记录完整对象快照，所以撤销 / 重做不需要任何额外信息，也不依赖当时的路网状态。
@@ -260,6 +260,9 @@ export function cloneNode(n: RoadNode): RoadNode {
   if (n.uturnOpening) out.uturnOpening = { from: [...n.uturnOpening.from] };
   if (n.pedestrianLevel) out.pedestrianLevel = n.pedestrianLevel;
   if (n.midCrossing) out.midCrossing = { control: n.midCrossing.control };
+  if (n.uturnMode) out.uturnMode = n.uturnMode;
+  if (n.uturnZoneLength !== undefined) out.uturnZoneLength = n.uturnZoneLength;
+  if (n.crosswalkEdits) out.crosswalkEdits = n.crosswalkEdits.map((e) => ({ ...e }));
   return out;
 }
 
@@ -323,8 +326,16 @@ export function sameNode(a: RoadNode, b: RoadNode): boolean {
     sameControl(a.control, b.control) &&
     sameUturnOpening(a.uturnOpening, b.uturnOpening) &&
     a.pedestrianLevel === b.pedestrianLevel &&
-    a.midCrossing?.control === b.midCrossing?.control
+    a.midCrossing?.control === b.midCrossing?.control &&
+    a.uturnMode === b.uturnMode &&
+    a.uturnZoneLength === b.uturnZoneLength &&
+    sameCrosswalkEdits(a.crosswalkEdits, b.crosswalkEdits)
   );
+}
+
+function sameCrosswalkEdits(a: readonly CrosswalkEdit[] | undefined, b: readonly CrosswalkEdit[] | undefined): boolean {
+  if (!a || !b) return a === b;
+  return a.length === b.length && a.every((e, i) => e.segment === b[i]!.segment && e.removed === b[i]!.removed && e.shift === b[i]!.shift);
 }
 
 export function sameUturnOpening(a: UturnOpening | undefined, b: UturnOpening | undefined): boolean {
@@ -378,5 +389,5 @@ export function samePartSpeeds(a: readonly number[] | undefined, b: readonly num
 
 export function sameApproach(a: ApproachWidening | undefined, b: ApproachWidening | undefined): boolean {
   if (!a || !b) return a === b;
-  return a.turn === b.turn && a.length === b.length && a.taper === b.taper;
+  return a.turn === b.turn && a.length === b.length && a.taper === b.taper && a.method === b.method;
 }
