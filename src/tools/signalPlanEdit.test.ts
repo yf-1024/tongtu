@@ -294,3 +294,33 @@ describe('配时编辑器里的行人', () => {
     for (const p of plan.phases) expect(p.minGreen! + 3).toBeGreaterThanOrEqual(40);
   });
 });
+
+describe('黄灯和全红时长', () => {
+  it('默认 3 s、2 s；改后周期、灯态随之变化，改回默认不写键', () => {
+    const { net, j } = setup('cross');
+    const base = planOf(j());
+    expect(base.yellow).toBeUndefined();
+    const longer = ok(editPlan(j() as never, base, { kind: 'yellow', delta: 2 }));
+    expect(longer.yellow).toBe(5);
+    expect(cycleLength(longer)).toBe(cycleLength(base) + 2 * base.phases.length);
+    const back = ok(editPlan(j() as never, longer, { kind: 'yellow', delta: -2 }));
+    expect('yellow' in back).toBe(false);
+    apply(net, net.nodeIds().find((id) => net.getNode(id)!.segments.length >= 3)!, longer);
+  });
+
+  it('超出范围被拒绝；全红可以为 0', () => {
+    const { j } = setup('cross');
+    const base = planOf(j());
+    expect(typeof editPlan(j() as never, base, { kind: 'yellow', delta: -1 })).toBe('string');
+    const zero = ok(editPlan(j() as never, ok(editPlan(j() as never, base, { kind: 'allRed', delta: -1 })), { kind: 'allRed', delta: -1 }));
+    expect(zero.allRed).toBe(0);
+    expect(typeof editPlan(j() as never, zero, { kind: 'allRed', delta: -1 })).toBe('string');
+  });
+
+  it('存档里超出范围的黄灯被 validateNetwork 拒绝', () => {
+    const { net, j, node } = setup('cross');
+    const bad: SignalPlan = { ...planOf(j()), yellow: 9 };
+    const r = planSetJunctionControl(net, node, { kind: 'signal', plan: bad });
+    expect(r.ok).toBe(false);
+  });
+});

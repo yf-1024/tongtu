@@ -190,7 +190,7 @@ export interface SignalPhase {
 }
 
 export interface SignalPlan {
-  /** 按放行顺序，至少 2 个。每个相位绿灯之后是黄灯、全红（SIGNAL_YELLOW、SIGNAL_ALL_RED）。 */
+  /** 按放行顺序，至少 2 个。每个相位绿灯之后是黄灯、全红（yellow、allRed）。 */
   readonly phases: readonly SignalPhase[];
   /** 相位差（秒），0 ≤ offset < 周期：模拟时间 t 满足 (t − offset) mod 周期 = 0 时第一个相位的绿灯开始。 */
   readonly offset: number;
@@ -198,6 +198,10 @@ export interface SignalPlan {
   readonly actuated?: boolean;
   /** 行人专用相位（没有流向的相位）只在有行人按钮呼叫时放行；没有时每个周期都放行。只有路段人行横道的按钮信号用。 */
   readonly walkOnCall?: boolean;
+  /** 每个相位绿灯之后的黄灯秒数（SIGNAL_YELLOW_MIN～SIGNAL_YELLOW_MAX）；没有值取 SIGNAL_YELLOW。 */
+  readonly yellow?: number;
+  /** 黄灯之后的全红秒数（SIGNAL_ALL_RED_MIN～SIGNAL_ALL_RED_MAX）；没有值取 SIGNAL_ALL_RED。 */
+  readonly allRed?: number;
   /** 右转受灯控的进口道（驶入路段）；不在这里的进口道，右转不受灯控、让行通过。 */
   readonly controlledRight?: readonly SegmentId[];
   /** 设了左转待转区的进口道。 */

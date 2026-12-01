@@ -2,7 +2,18 @@ import { signalTemplate, templateApplies, type SignalTemplateKind } from '../cor
 import { type SignalCrosswalk, pedestrianGreenNeed, pedestrianMinGreens } from '../core/geometry/pedestrianSignal';
 import { straightWaitingZoneProblem, waitingZoneProblem } from '../core/geometry/signalPlanCheck';
 import type { JunctionGeometry, JunctionMovement } from '../core/geometry/types';
-import { SIGNAL_GREEN_MAX, SIGNAL_GREEN_MIN, SIGNAL_YELLOW, cycleLength } from '../core/network/signals';
+import {
+  SIGNAL_ALL_RED,
+  SIGNAL_ALL_RED_MAX,
+  SIGNAL_ALL_RED_MIN,
+  SIGNAL_GREEN_MAX,
+  SIGNAL_GREEN_MIN,
+  SIGNAL_YELLOW,
+  SIGNAL_YELLOW_MAX,
+  SIGNAL_YELLOW_MIN,
+  cycleLength,
+  planGap,
+} from '../core/network/signals';
 import type { Movement, SegmentId, SignalPlan } from '../core/network/types';
 import type { SignalPlanAction } from './signalEditTypes';
 
@@ -26,6 +37,8 @@ type MutablePlan = {
   phases: MutablePhase[];
   offset: number;
   actuated?: boolean;
+  yellow?: number;
+  allRed?: number;
   controlledRight?: SegmentId[];
   waitingZones?: SegmentId[];
   straightWaitingZones?: SegmentId[];
@@ -37,6 +50,8 @@ function copy(plan: SignalPlan): MutablePlan {
     offset: plan.offset,
   };
   if (plan.actuated !== undefined) out.actuated = plan.actuated;
+  if (plan.yellow !== undefined) out.yellow = plan.yellow;
+  if (plan.allRed !== undefined) out.allRed = plan.allRed;
   if (plan.controlledRight) out.controlledRight = [...plan.controlledRight];
   if (plan.waitingZones) out.waitingZones = [...plan.waitingZones];
   if (plan.straightWaitingZones) out.straightWaitingZones = [...plan.straightWaitingZones];
@@ -52,6 +67,9 @@ function tidy(plan: MutablePlan): SignalPlan {
   if (plan.waitingZones?.length === 0) delete plan.waitingZones;
   if (plan.straightWaitingZones?.length === 0) delete plan.straightWaitingZones;
   if (!plan.actuated) delete plan.actuated;
+  // 与默认值相同时不写键：同一状态只有一种存法
+  if (plan.yellow === SIGNAL_YELLOW) delete plan.yellow;
+  if (plan.allRed === SIGNAL_ALL_RED) delete plan.allRed;
   for (const p of plan.phases) if (p.minGreen === undefined) delete p.minGreen;
   const cycle = cycleLength(plan);
   plan.offset = cycle > 0 ? ((plan.offset % cycle) + cycle) % cycle : 0;
@@ -101,6 +119,8 @@ export function editPlan(j: PlanJunction, current: SignalPlan, action: SignalPla
       if (problem) return problem;
       const t = copy(signalTemplate(action.template, j, { controlledRight: current.controlledRight, crosswalks: j.crosswalks })!);
       t.offset = current.offset;
+      if (current.yellow !== undefined) t.yellow = current.yellow;
+      if (current.allRed !== undefined) t.allRed = current.allRed;
       if (current.actuated) {
         t.actuated = true;
         for (const p of t.phases) p.minGreen = Math.min(DEFAULT_MIN_GREEN, p.green);
@@ -150,7 +170,7 @@ export function editPlan(j: PlanJunction, current: SignalPlan, action: SignalPla
       const crosswalks = j.crosswalks ?? [];
       if (crosswalks.length === 0) return '这个路口没有要过街的行人';
       // 单独一个相位放行：绿灯 + 绿闪（黄灯）≥ 最长横道的行人最短绿灯；按"加减绿灯"的步长取整
-      const need = Math.max(...crosswalks.map((c) => pedestrianGreenNeed(c.walkLength))) - SIGNAL_YELLOW;
+      const need = Math.max(...crosswalks.map((c) => pedestrianGreenNeed(c.walkLength))) - planGap(current).yellow;
       const p: MutablePhase = { movements: [], green: clampGreen(Math.ceil(need / WALK_PHASE_STEP) * WALK_PHASE_STEP) };
       // 感应控制下这个相位没有车辆来延长，按最短绿灯结束，所以最短绿灯取满
       if (plan.actuated) p.minGreen = p.green;
@@ -195,6 +215,18 @@ export function editPlan(j: PlanJunction, current: SignalPlan, action: SignalPla
       plan.offset += action.delta;
       return tidy(plan);
     }
+    case 'yellow': {
+      const v = planGap(plan).yellow + action.delta;
+      if (v < SIGNAL_YELLOW_MIN || v > SIGNAL_YELLOW_MAX) return `黄灯要在 ${SIGNAL_YELLOW_MIN}–${SIGNAL_YELLOW_MAX} s 之间`;
+      plan.yellow = v;
+      return tidy(plan);
+    }
+    case 'allRed': {
+      const v = planGap(plan).allRed + action.delta;
+      if (v < SIGNAL_ALL_RED_MIN || v > SIGNAL_ALL_RED_MAX) return `全红要在 ${SIGNAL_ALL_RED_MIN}–${SIGNAL_ALL_RED_MAX} s 之间`;
+      plan.allRed = v;
+      return tidy(plan);
+    }
   }
 }
 
@@ -226,5 +258,9 @@ export function planActionLabel(action: SignalPlanAction): string {
       return action.on ? '改为感应控制' : '改为定时控制';
     case 'offset':
       return '改相位差';
+    case 'yellow':
+      return '改黄灯时长';
+    case 'allRed':
+      return '改全红时长';
   }
 }

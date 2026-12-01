@@ -6,6 +6,12 @@ import type { JunctionControl, Movement, SignalPhase, SignalPlan } from './types
 export const SIGNAL_YELLOW = 3;
 /** 黄灯之后的全红时长（秒）。 */
 export const SIGNAL_ALL_RED = 2;
+/** 玩家可设的黄灯范围（秒）：GB 14886-2016 第 4.6 条黄灯 3 s，路口大、车速高时加长。 */
+export const SIGNAL_YELLOW_MIN = 3;
+export const SIGNAL_YELLOW_MAX = 6;
+/** 玩家可设的全红范围（秒）。 */
+export const SIGNAL_ALL_RED_MIN = 0;
+export const SIGNAL_ALL_RED_MAX = 6;
 export const SIGNAL_GREEN_MIN = 5;
 export const SIGNAL_GREEN_MAX = 120;
 
@@ -14,10 +20,24 @@ export function actuatedMinGreen(p: SignalPhase): number {
   return Math.min(p.green, p.minGreen ?? SIGNAL_GREEN_MIN);
 }
 
+/** 一个相位绿灯之后的黄灯和全红（秒）。 */
+export interface SignalGap {
+  readonly yellow: number;
+  readonly allRed: number;
+}
+
+export const DEFAULT_GAP: SignalGap = { yellow: SIGNAL_YELLOW, allRed: SIGNAL_ALL_RED };
+
+/** 方案的黄灯、全红：没有设定时取默认值。 */
+export function planGap(plan: { readonly yellow?: number; readonly allRed?: number }): SignalGap {
+  return { yellow: plan.yellow ?? SIGNAL_YELLOW, allRed: plan.allRed ?? SIGNAL_ALL_RED };
+}
+
 /** 周期：所有相位的绿灯、黄灯、全红之和。 */
 export function cycleLength(plan: SignalPlan): number {
+  const gap = planGap(plan);
   let c = 0;
-  for (const p of plan.phases) c += p.green + SIGNAL_YELLOW + SIGNAL_ALL_RED;
+  for (const p of plan.phases) c += p.green + gap.yellow + gap.allRed;
   return c;
 }
 
@@ -44,8 +64,12 @@ export function clonePlan(plan: SignalPlan): SignalPlan {
     controlledRight?: number[];
     waitingZones?: number[];
     straightWaitingZones?: number[];
+    yellow?: number;
+    allRed?: number;
   } = { phases: plan.phases.map(clonePhase), offset: plan.offset };
   if (plan.actuated !== undefined) out.actuated = plan.actuated;
+  if (plan.yellow !== undefined) out.yellow = plan.yellow;
+  if (plan.allRed !== undefined) out.allRed = plan.allRed;
   if (plan.controlledRight !== undefined) out.controlledRight = [...plan.controlledRight];
   if (plan.waitingZones !== undefined) out.waitingZones = [...plan.waitingZones];
   if (plan.straightWaitingZones !== undefined) out.straightWaitingZones = [...plan.straightWaitingZones];

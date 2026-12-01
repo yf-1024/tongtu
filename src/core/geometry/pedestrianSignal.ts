@@ -1,4 +1,4 @@
-import { SIGNAL_ALL_RED, SIGNAL_YELLOW } from '../network/signals';
+import { DEFAULT_GAP, type SignalGap } from '../network/signals';
 import type { Movement, SegmentId, SignalPhase, SignalPlan } from '../network/types';
 import { pedestrianSetting } from './constants';
 import type { Crosswalk } from './crosswalkFlow';
@@ -104,8 +104,8 @@ export function pedestrianRuns(released: readonly boolean[]): PedestrianRun[] | 
 const phaseIndex = (run: PedestrianRun, k: number, n: number) => (run.first + k) % n;
 
 /** 一段连续放行的行人绿灯（含绿闪，秒）：各相位绿灯 + 相位之间的黄灯和全红 + 最后一个相位的黄灯（绿闪）。 */
-export function runWalkTime(run: PedestrianRun, greens: readonly number[]): number {
-  let t = (run.count - 1) * (SIGNAL_YELLOW + SIGNAL_ALL_RED) + SIGNAL_YELLOW;
+export function runWalkTime(run: PedestrianRun, greens: readonly number[], gap: SignalGap = DEFAULT_GAP): number {
+  let t = (run.count - 1) * (gap.yellow + gap.allRed) + gap.yellow;
   for (let k = 0; k < run.count; k++) t += greens[phaseIndex(run, k, greens.length)]!;
   return t;
 }
@@ -165,19 +165,19 @@ export interface PedestrianTiming {
 }
 
 /** 按每个相位的绿灯时长 greens 算一条横道的行人灯时段。 */
-export function pedestrianTiming(released: readonly boolean[], greens: readonly number[]): PedestrianTiming {
+export function pedestrianTiming(released: readonly boolean[], greens: readonly number[], gap: SignalGap = DEFAULT_GAP): PedestrianTiming {
   const starts: number[] = [];
   let cycle = 0;
   for (const g of greens) {
     starts.push(cycle);
-    cycle += g + SIGNAL_YELLOW + SIGNAL_ALL_RED;
+    cycle += g + gap.yellow + gap.allRed;
   }
   const runs = pedestrianRuns(released);
   if (runs === 'always') return { windows: [{ start: 0, green: cycle, flash: 0 }], shortestWalk: Infinity, longestRed: 0 };
   if (runs.length === 0) return { windows: [], shortestWalk: 0, longestRed: cycle };
   const windows = runs.map((r) => {
-    const walk = runWalkTime(r, greens);
-    return { start: starts[r.first]!, green: walk - SIGNAL_YELLOW, flash: SIGNAL_YELLOW };
+    const walk = runWalkTime(r, greens, gap);
+    return { start: starts[r.first]!, green: walk - gap.yellow, flash: gap.yellow };
   });
   let longestRed = 0;
   windows.forEach((w, k) => {

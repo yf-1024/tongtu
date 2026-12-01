@@ -1,6 +1,7 @@
 import { WAITING_ZONE_END_MARGIN } from '../../core/geometry/constants';
 import { movementLight } from '../../core/geometry/signalState';
 import type { JunctionGeometry, JunctionMovement, TurnType } from '../../core/geometry/types';
+import { planGap } from '../../core/network/signals';
 import type { SegmentId } from '../../core/network/types';
 import { SIGN_NONE, SIGN_STOP, SIGN_YIELD, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_UTURN } from './types';
 
@@ -16,6 +17,9 @@ export interface SignalPart {
   readonly offset: number;
   readonly phaseGreen: readonly number[];
   readonly phaseMinGreen: readonly number[];
+  /** 黄灯、全红（秒）。 */
+  readonly yellow: number;
+  readonly allRed: number;
   /** 每个相位亮绿灯的流向（本路口 movements 里的序号）；方案里已不存在的流向跳过。 */
   readonly phaseMovements: readonly (readonly number[])[];
   readonly movementFrom: readonly SegmentId[];
@@ -138,6 +142,8 @@ export function buildControlPart(junction: JunctionGeometry, connEdge: Int32Arra
       actuated: plan.actuated === true,
       walkOnCall: plan.walkOnCall === true,
       offset: plan.offset,
+      yellow: planGap(plan).yellow,
+      allRed: planGap(plan).allRed,
       phaseGreen: plan.phases.map((p) => p.green),
       phaseMinGreen: plan.phases.map((p) => p.minGreen ?? 0),
       phaseMovements,
