@@ -61,7 +61,17 @@ interface BypassEnds {
 }
 
 /** 规范长度放不下时依次试的变速车道长度（米）。 */
-const FALLBACK_LENGTHS = [200, 160, 130, 100, 80, 60];
+const FALLBACK_LENGTHS = [800, 600, 400, 300, 250, 200, 160, 130, 100, 80, 60, 40];
+
+/** 出口、入口请求里相同的几项：横断面、设计速度、所在侧、变速车道设定。 */
+function rampTail(o: RampOpts, site: RampSite & { readonly lane?: RampLaneSetting }, cs: string) {
+  return {
+    crossSectionId: cs,
+    ...(o.speed !== undefined ? { designSpeedKmh: o.speed } : {}),
+    side: site.rightSide ? ('right' as const) : ('left' as const),
+    ...(site.lane ? { lane: site.lane } : {}),
+  };
+}
 
 export class InterchangeBuilder {
   /** 路网 + 已规划各步的变更集。 */
@@ -194,6 +204,8 @@ export class InterchangeBuilder {
         ...(o.speed !== undefined ? { designSpeedKmh: o.speed } : {}),
         exitSide: exit.rightSide ? 'right' : 'left',
         entrySide: entry.rightSide ? 'right' : 'left',
+        ...(exit.lane ? { exitLane: exit.lane } : {}),
+        ...(entry.lane ? { entryLane: entry.lane } : {}),
       }),
     );
   }
@@ -230,10 +242,7 @@ export class InterchangeBuilder {
         far: end.target,
         farElevation: end.elevation,
         strokes,
-        crossSectionId: cs,
-        ...(o.speed !== undefined ? { designSpeedKmh: o.speed } : {}),
-        side: site.rightSide ? 'right' : 'left',
-        ...(site.lane ? { lane: site.lane } : {}),
+        ...rampTail(o, site, cs),
       }),
     );
   }
@@ -277,10 +286,7 @@ export class InterchangeBuilder {
         far: start.target,
         farElevation: start.elevation,
         strokes,
-        crossSectionId: cs,
-        ...(o.speed !== undefined ? { designSpeedKmh: o.speed } : {}),
-        side: site.rightSide ? 'right' : 'left',
-        ...(site.lane ? { lane: site.lane } : {}),
+        ...rampTail(o, site, cs),
       }),
     );
   }
