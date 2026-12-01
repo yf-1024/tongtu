@@ -338,7 +338,7 @@ export interface UiState {
   readonly roadAnalysis: RoadAnalysisPanel | null;
   /** 交通子面板的模式和选中的路口、路段。 */
   readonly trafficEdit: TrafficEditInfo;
-  /** 浏览工具里选中的路口的交通编辑数据（信号与让行、车道功能页）；没选中路口时 mode 为 stats。 */
+  /** 编辑模式里选中的路口的交通编辑数据（信号与让行、车道功能页）；没选中路口时 mode 为 stats。 */
   readonly junctionEdit: TrafficEditInfo;
   /** 立交工具选的形式和规格档。 */
   readonly interchange: InterchangePanelInfo;

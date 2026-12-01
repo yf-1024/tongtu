@@ -38,6 +38,8 @@ export interface Tool {
   onCancel?(): boolean | void;
   /** 返回 true 表示已处理，ToolManager 不再把这个按键交给其他处理者。 */
   onKeyDown?(e: KeyboardEvent): boolean;
+  /** 指针当前位置下的光标：'pointer' 能点，'grab' 能拖，null 为默认。ToolManager 每帧读取并设到画布上。 */
+  cursor?(): 'pointer' | 'grab' | null;
   /** 每帧调用一次。 */
   update?(dtSeconds: number): void;
 }

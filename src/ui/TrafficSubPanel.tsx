@@ -17,7 +17,7 @@ export function TrafficSubPanel({ app }: { app: AppApi }) {
         <SignalPanel app={app} signal={null} wave={wave} />
       ) : (
         <div className="tongtu-traffic-scroll">
-          <div className="tongtu-traffic-idle">选路口改信号、让行、车道功能，选路段改限速、车型限行等，都在不拿工具时直接点地图上的路口和路段；这里放不针对单个对象的功能。</div>
+          <div className="tongtu-traffic-idle">选路口改信号、让行、车道功能，选路段改限速、车型限行等，都在底栏"编辑"进入后点地图上的路口和路段；这里放不针对单个对象的功能。</div>
           <button
             type="button"
             className="tongtu-btn"

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { AppApi } from '../app/AppApi';
-import { BulldozeIcon, CarIcon, InfoIcon, PauseIcon, RedoIcon, RoadIcon, UndoIcon } from './icons';
+import { BulldozeIcon, EditIcon, CarIcon, InfoIcon, PauseIcon, RedoIcon, RoadIcon, UndoIcon } from './icons';
 import { type SaveStatus, type SimSpeedUi, useUiStore } from './store';
 
 const SAVE_TEXT: Readonly<Record<SaveStatus, string>> = {
@@ -19,6 +19,7 @@ const BUILD_TOOLS: readonly { id: string; label: string; icon: ReactNode; title:
 
 /** 修改工具：右边一区。 */
 const MODIFY_TOOLS: readonly { id: string; label: string; icon: ReactNode; title: string }[] = [
+  { id: 'edit', label: '编辑', icon: <EditIcon />, title: '道路编辑：点路、路口选中后修改（E）' },
   { id: 'traffic', label: '交通管理', icon: <CarIcon />, title: '交通管理：改信号、车道功能、限速、车型限行' },
   { id: 'bulldoze', label: '拆除', icon: <BulldozeIcon />, title: '拆除（B）' },
 ];

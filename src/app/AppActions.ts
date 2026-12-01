@@ -482,7 +482,7 @@ export abstract class AppActions implements AppApi {
     this.status.notify(text, tone);
   }
 
-  /** 全局快捷键：B 切到拆除工具，U 地下视图，空格暂停 / 继续。 */
+  /** 全局快捷键：E 进出道路编辑，B 切到拆除工具，U 地下视图，空格暂停 / 继续。 */
   protected onShortcut(e: KeyboardEvent): boolean {
     if (e.code === 'Space') {
       if (!e.repeat) this.togglePause();
@@ -490,6 +490,10 @@ export abstract class AppActions implements AppApi {
     }
     if (e.code === 'KeyU') {
       if (!e.repeat) this.setXrayManual(!useUiStore.getState().xrayManual);
+      return true;
+    }
+    if (e.code === 'KeyE') {
+      this.setActiveTool(this.tools.activeToolId === 'edit' ? 'browse' : 'edit');
       return true;
     }
     if (e.code === 'KeyB') {

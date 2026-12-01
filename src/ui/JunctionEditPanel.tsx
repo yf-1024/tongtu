@@ -16,7 +16,7 @@ const PAGES: readonly { readonly id: TrafficMode; readonly label: string }[] = [
 ];
 
 /**
- * 选中路口（浏览工具下点路口）时的右侧面板：这个路口的交通编辑，统计只是最下面一小块（默认收起）。
+ * 选中路口（道路编辑模式下点路口）时的右侧面板：这个路口的交通编辑，统计只是最下面一小块（默认收起）。
  * 沿用交通面板的样式类，信号页的配时编辑器靠它们分区滚动。
  */
 export function JunctionEditPanel({

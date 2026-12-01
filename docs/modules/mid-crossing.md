@@ -27,7 +27,7 @@
 
 ## 工具
 
-交通工具"路段设置"组的"路段人行横道"页（`MidCrossingEditor`，继承 `SegmentNodeEditor`，子面板 `MidCrossingPanel`，见 [traffic-edit](traffic-edit.md#路段人行横道页)）：
+道路编辑模式里点路段上的人行横道节点（`MidCrossingEditor`，继承 `SegmentNodeEditor`，子面板 `MidCrossingPanel`，见 [traffic-edit](traffic-edit.md#路段人行横道页)）：
 
 - 光标在路段上时按放下后的横道范围显示预览，光标旁写"点击放人行横道"；放不下时写原因；路段长于 `MID_CROSSING_SPACING_MAX`（300 m）时再提示"超过 300 m 没有过街设施"。
 - 左键点路段放一条斑马线并选中它（一条撤销记录）；点已有横道选中。子面板"斑马线 / 行人按钮信号"改控制方式，"删除横道"去掉它。

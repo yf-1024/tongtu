@@ -37,6 +37,7 @@ import {
   junctionOverlayGeometry,
   segmentOverlayGeometry,
 } from "../render/roads/overlayGeometry";
+import { OverlayHighlight } from "./OverlayHighlight";
 import { ChainHandles, HANDLE_PICK_RADIUS, type Handle } from "./ChainHandles";
 import { segmentRevealPoints } from "./revealPoints";
 import type { EditorContext, LabelLine, ProfileUi } from "./EditorContext";
@@ -46,7 +47,7 @@ import { PreviewMeshes } from "./PreviewMeshes";
 import type { ToolContext, ToolPointerEvent } from "./Tool";
 import { type SelectionLevel, clickSelection, type EditSelection, selectedSegments, selectionAfterCancel } from "./roadSelection";
 
-// 点选编辑（不拿工具时，由 BrowseTool 托管）：选中整条路（路链）或其中一段，Shift 多选；选中一条时显示弯点、节点手柄，
+// 点选编辑（不拿工具时，由 EditTool 托管）：选中整条路（路链）或其中一段，Shift 多选；选中一条时显示弯点、节点手柄，
 // 拖弯点重画整条路链，拖节点改形状，匝道的分合流点拖动时沿主线滑动。规则见 docs/modules/road-planning.md"路链重画"。
 // 横断面、限速、方向的批量修改由右侧编辑面板调用（changeSection、changeSpeed、reverse）。
 
@@ -113,6 +114,10 @@ type Outcome =
 export class RoadEditor implements XrayDemandSource {
   private ctx: ToolContext | null = null;
   private readonly handles = new ChainHandles();
+  /** 悬停的东西：把手（按种类和位置标记）或路段、路口的半透明高亮。 */
+  private hoverHandleKey: string | null = null;
+  private readonly hoverMark = new OverlayHighlight(0x3d8bf0, 0.3);
+  private hoverCursor: "grab" | "pointer" | null = null;
   private readonly okMaterial = new MeshBasicMaterial({
     color: 0x3ccf6e,
     transparent: true,
@@ -259,6 +264,8 @@ export class RoadEditor implements XrayDemandSource {
     this.clickAt = null;
     this.resetEditState();
     this.changeCrossSection(id);
+    // 替换工具不在编辑模式，替换完不留选中，否则回到浏览后路仍显示为选中
+    this.select(null);
   }
 
   /** 选中的限速（km/h）改成 kmh，一条撤销记录；任何一段不合法整批不改。 */
@@ -355,7 +362,7 @@ export class RoadEditor implements XrayDemandSource {
     this.dirty = true;
   }
 
-  /** 每帧由 BrowseTool 调用；不在浏览工具下（如修路时）由 App 调用，保持右侧面板与路网同步。 */
+  /** 每帧由 EditTool 调用；不在编辑工具下（如修路时）由 App 调用，保持右侧面板与路网同步。 */
   syncPanel(): void {
     if (this.sel && !this.sel.seeds.every((s) => this.editor.network.getSegment(s))) {
       this.sel = null;
@@ -376,6 +383,9 @@ export class RoadEditor implements XrayDemandSource {
 
   deactivate(): void {
     this.handles.clear();
+    this.hoverMark.clear();
+    this.hoverHandleKey = null;
+    this.hoverCursor = null;
     this.preview.clear();
     this.selectMeshes.clear();
     this.group.removeFromParent();
@@ -595,6 +605,46 @@ export class RoadEditor implements XrayDemandSource {
       this.resetEditState();
     } else if (!e.shiftKey) this.select(null);
     this.updateHint();
+  }
+
+  /** 光标下的东西：把手高亮并返回 'grab'；路段、路口高亮并返回 'pointer'；其余返回 null。拖动中不变。 */
+  hover(e: ToolPointerEvent): "grab" | "pointer" | null {
+    if (this.drag) return "grab";
+    const chain = this.chain();
+    const h = chain ? this.pickHandle(e, chain) : null;
+    const key = h ? handleKey(h) : null;
+    if (key !== this.hoverHandleKey) {
+      this.hoverHandleKey = key;
+      this.dirty = true;
+    }
+    if (h) {
+      this.hoverMark.clear();
+      this.hoverCursor = "grab";
+      return "grab";
+    }
+    const pick = this.editor.pickRoad(e.screenX, e.screenY);
+    const rev = this.editor.revision;
+    this.hoverMark.set(
+      this.group,
+      pick ? `${pick.kind}${pick.id}|${rev}` : null,
+      () => {
+        const g = this.editor.geometry;
+        const ground = this.editor.network.ground;
+        if (pick?.kind === "segment") {
+          const sg = g.getSegment(pick.id);
+          return sg ? segmentGeo(sg, ground) : null;
+        }
+        const jg = pick ? g.getJunction(pick.id) : null;
+        return jg ? junctionOverlayGeometry(jg, ground) : null;
+      },
+    );
+    this.hoverCursor = pick ? "pointer" : null;
+    return this.hoverCursor;
+  }
+
+  /** 最近一次 hover 的光标类型。 */
+  cursor(): "grab" | "pointer" | null {
+    return this.hoverCursor;
   }
 
   /** 点在选中路的手柄上。 */
@@ -1135,7 +1185,10 @@ export class RoadEditor implements XrayDemandSource {
       return;
     }
     if (this.drag) this.refreshPreview();
-    this.handles.set(this.group, this.handleList(chain));
+    this.handles.set(
+      this.group,
+      this.handleList(chain).map((h) => (handleKey(h) === this.hoverHandleKey ? { ...h, active: true } : h)),
+    );
   }
 
   /** 选中的路段画成蓝色高亮；选中内容或路网变了才重画。 */
@@ -1201,4 +1254,8 @@ function skipText(b: { readonly skipped: readonly { readonly reason: string }[] 
   // 只有一种原因时不再重复段数
   const parts = counts.size === 1 ? [[...counts.keys()][0]!] : [...counts].map(([reason, n]) => `${n} 段${reason}`);
   return `跳过 ${b.skipped.length} 段：${parts.join("；")}`;
+}
+
+function handleKey(h: Handle & { via?: number; add?: number; node?: number }): string {
+  return `${h.kind}|${h.via ?? ""}|${h.add ?? ""}|${h.node ?? ""}`;
 }

@@ -98,9 +98,14 @@ export class TrafficTool implements Tool {
     this.current()!.onPointerDown(e);
   }
 
-  /** 浏览工具转来的松开、取消：结束掉头开口、人行横道的按住拖动。 */
+  /** 编辑工具转来的松开：结束掉头开口、人行横道的按住拖动。 */
   releasePointer(): void {
     this.current()?.onPointerUp?.();
+  }
+
+  /** 编辑工具转来的指针取消：放弃正在拖的东西。 */
+  cancelPointer(): void {
+    this.current()?.onPointerCancel?.();
   }
 
   /** 点到路口（至少三条路相交）：页签沿用当前的信号或车道功能页，没有就从信号页开始，由该页的编辑器选中并移镜头。 */
@@ -133,14 +138,18 @@ export class TrafficTool implements Tool {
 
   /** 取消选中的路口，回到没有选中的状态；原来没有选中返回 false。 */
   clearJunction(): boolean {
-    if (this.selectedJunction === null) return false;
+    const had = this.selectedJunction !== null;
+    // 选中的路口被撤销删掉后模式仍是信号或车道功能，叠加层要一起收掉
     this.setMode('stats');
-    return true;
+    return had;
   }
 
   /** 右键 / Esc：先退选中的车道，再退选中的路口；都没有返回 false。 */
   cancelJunction(): boolean {
-    if (this.selectedJunction === null) return false;
+    if (this.selectedJunction === null) {
+      this.setMode('stats');
+      return false;
+    }
     if (this.current()!.cancel() && this.selectedJunction !== null) return true;
     this.setMode('stats');
     return true;

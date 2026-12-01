@@ -35,7 +35,6 @@ export interface AppApi {
   applySnapshot(snapshot: Snapshot): void;
   /** 选道路卡片。选匝道横断面后修路笔按点的位置修出口、入口、连接匝道、分岔。 */
   setRoadCrossSection(id: string): void;
-  /** 点选编辑：把选中的路段换成横断面 id（升级、降级、改单行），一批一条撤销记录。 */
   /** 把交通属性设到点选编辑选中的路段（限速、限行、禁止变道、实线长度）；label 是撤销记录的名字。 */
   setRoadTraffic(patch: SegmentTrafficPatch, label: string): void;
   /** 点选编辑：反转选中的单向路的方向。 */

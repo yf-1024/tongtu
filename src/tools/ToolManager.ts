@@ -117,6 +117,7 @@ export class ToolManager {
 
   update(dt: number): void {
     this.active?.update?.(dt);
+    this.opts.surface.style.cursor = this.active?.cursor?.() ?? '';
   }
 
   /**

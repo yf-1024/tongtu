@@ -9,6 +9,7 @@ import { SceneRenderer } from '../render/SceneRenderer';
 import { TreeLayer, parseTreesOn } from '../render/trees/TreeLayer';
 import { ApproachSigns } from '../render/signs/ApproachSigns';
 import { BrowseTool } from '../tools/BrowseTool';
+import { EditTool } from '../tools/EditTool';
 import { RoadEditor } from '../tools/RoadEditor';
 import { BulldozeTool } from '../tools/BulldozeTool';
 import type { EditorContext } from '../tools/EditorContext';
@@ -205,7 +206,8 @@ export class App extends AppActions {
       this.roadEditor.select(sid);
     };
     this.junctionTool = new TrafficTool(editor, (junctionEdit) => useUiStore.setState({ junctionEdit }), true);
-    this.registerTool(new BrowseTool(editor, this.roadEditor, this.junctionTool), { label: '浏览' });
+    this.registerTool(new BrowseTool(editor), { label: '浏览' });
+    this.registerTool(new EditTool(editor, this.roadEditor, this.junctionTool), { label: '编辑' });
     this.registerTool(this.roadTool, { label: '道路' });
     this.interchangeTool = new InterchangeTool(editor, (interchange) => useUiStore.setState({ interchange }));
     this.registerTool(this.interchangeTool, { label: '立交', parent: 'road' });
@@ -307,7 +309,7 @@ export class App extends AppActions {
     this.analysis.frame(rawDt);
     this.tools.update(dt);
     // 修路等其他工具下，右侧编辑面板仍要跟着路网变化（撤销、重做）
-    if (this.tools.activeToolId !== 'browse') this.roadEditor.syncPanel();
+    if (this.tools.activeToolId !== 'edit') this.roadEditor.syncPanel();
     this.crosswalkWatch.frame((this.trafficTool.signalNode ?? this.junctionTool.signalNode), rawDt);
     this.reveal.frame();
     this.renderer.cameraController.update(dt);

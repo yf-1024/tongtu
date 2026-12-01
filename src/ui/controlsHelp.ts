@@ -52,4 +52,4 @@ export function shortcutRows(device: WheelDevice): readonly HelpRow[] {
 }
 
 /** 浏览工具的状态栏提示：只写这个工具独有的操作，相机和其他快捷键在菜单“快捷键说明”里。 */
-export const BROWSE_HINT = '左键点车查看路线、点路编辑 · 快捷键见菜单';
+export const BROWSE_HINT = '左键点车查看路线 · E 进入道路编辑 · 快捷键见菜单';

@@ -14,15 +14,15 @@ const blurAfter = (fn: () => void) => (e: { currentTarget: HTMLElement }) => {
 };
 
 /**
- * 点选编辑的右侧面板：不拿工具或修路时选中了路就显示这条路的交通属性（限速、限行、禁止变道、方向、删除），多选时一起改；
+ * 点选编辑的右侧面板：编辑模式或修路时选中了路就显示这条路的交通属性（限速、限行、禁止变道、方向、删除），多选时一起改；
  * 选中路口时显示路口的交通编辑（JunctionEditPanel）。换路型在建造菜单里用"替换"。
  */
 export function EditPanel({ app }: { app: AppApi }) {
   const toolId = useUiStore((s) => s.activeToolId);
   const info = useUiStore((s) => s.edit);
   const junction = useUiStore((s) => s.junctionEdit);
-  if (toolId === 'browse' && (junction.signal !== null || junction.junction !== null || junction.uturn !== null || junction.crossing !== null)) return <JunctionEditPanel app={app} edit={junction} />;
-  if (!info || (toolId !== 'browse' && toolId !== 'road')) return null;
+  if (toolId === 'edit' && (junction.signal !== null || junction.junction !== null || junction.uturn !== null || junction.crossing !== null)) return <JunctionEditPanel app={app} edit={junction} />;
+  if (!info || (toolId !== 'edit' && toolId !== 'road')) return null;
   const title =
     info.itemCount > 1
       ? `已选 ${info.itemCount} 处，共 ${info.segmentCount} 段`
@@ -131,11 +131,11 @@ export function EditPanel({ app }: { app: AppApi }) {
   );
 }
 
-/** 点击处旁边的一排快捷按钮：反转方向、加掉头开口、加人行横道、删除；只在不拿工具、选中一项时显示。 */
+/** 点击处旁边的一排快捷按钮：反转方向、加掉头开口、加人行横道、删除；只在编辑模式、选中一项时显示。 */
 export function QuickButtons({ app }: { app: AppApi }) {
   const toolId = useUiStore((s) => s.activeToolId);
   const info = useUiStore((s) => s.edit);
-  if (!info?.anchor || toolId !== 'browse') return null;
+  if (!info?.anchor || toolId !== 'edit') return null;
   return (
     <div className="tongtu-quick" style={{ left: info.anchor.x + 14, top: info.anchor.y + 14 }}>
       {info.oneWay && (

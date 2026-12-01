@@ -45,6 +45,14 @@ export function BulldozeIcon() {
   );
 }
 
+export function EditIcon() {
+  return (
+    <Svg>
+      <path d="M4 20l1-4L16 5l3 3L8 19l-4 1zM14 7l3 3" />
+    </Svg>
+  );
+}
+
 export function UndoIcon() {
   return (
     <Svg>

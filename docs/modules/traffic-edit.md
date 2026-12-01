@@ -1,16 +1,16 @@
-# tools：交通工具（交通统计、路口设置、路段设置）
+# tools：交通工具（绿波，及点选编辑嵌入的路口、路段交通编辑）
 
 位置：`src/tools/TrafficTool.ts` 和它的各个编辑器，子面板在 `src/ui/`，覆盖层在 `src/render/`。[tools 主页](tools.md)的子页。绿波见 [green-wave](green-wave.md)；标志、信号灯、路口着色的画法见 [junction-signs](junction-signs.md)。
 
 ## 模式
 
 - 交通工具（id `traffic`）在操作栏"拆除"之后，面板（`TrafficSubPanel`）只放绿波（`signal` 模式的绿波子模式），退出绿波回到交通统计。
-- 路口、路段的编辑在浏览工具里点选后出现（[ui](../design/ui.md#点选编辑)）：`BrowseTool` 持有第二份嵌入的 `TrafficTool`（`embedded`，App 里叫 `junctionTool`，数据推到 `useUiStore.junctionEdit`），点路口调 `pickJunction`（信号与让行、车道功能两页，`switchJunctionPage` 换页并保持选中）、点掉头开口或人行横道节点调 `pickSmallNode`；面板是 `JunctionEditPanel`（挂在 `EditPanel` 里，统计在它底部的 `JunctionStats`）。`AppActions.trafficEditor()` 按当前工具把信号、车道连接、掉头、横道的操作交给 `trafficTool` 或 `junctionTool`。
+- 路口、路段的编辑在道路编辑模式里点选后出现（[ui](../design/ui.md#点选编辑)）：`EditTool` 持有第二份嵌入的 `TrafficTool`（`embedded`，App 里叫 `junctionTool`，数据推到 `useUiStore.junctionEdit`），点路口调 `pickJunction`（信号与让行、车道功能两页，`switchJunctionPage` 换页并保持选中）、点掉头开口或人行横道节点调 `pickSmallNode`；面板是 `JunctionEditPanel`（挂在 `EditPanel` 里）。`AppActions.trafficEditor()` 按当前工具把信号、车道连接、掉头、横道的操作交给 `trafficTool` 或 `junctionTool`。
 - 选中路段的交通属性经 `app.setRoadTraffic` → `RoadEditor.changeTraffic` → `planTrafficBatch` 批量设到所有选中路段，一条撤销记录。
 - 换路型：建造菜单的"替换"工具（`ReplaceTool`，id `replace`，归道路类别）：点已有的路，调 `RoadEditor.replaceSection` 把整条路换成建造菜单选中的横断面。
-- 模式（`TrafficMode`）决定地图上的点击做什么，归 `TrafficTool` 所有；切到别的工具再回来时从交通统计开始。
+- 模式（`TrafficMode`）决定地图上的点击做什么，归 `TrafficTool` 所有。
 - 子面板只显示工具推来的数据（`TrafficEditInfo`，类型在 `trafficEditTypes.ts`、`signalEditTypes.ts`），操作经 `AppApi` 回到工具，每次修改是一条撤销记录。
-- 右键 / Esc 逐级退回（`TrafficTool.onCancel`）：选中的车 → 绿波子模式 → 选中的驶入车道 → 选中的路口或路段 → 交通统计页 → 浏览工具。
+- 右键 / Esc 逐级退回（`TrafficTool.onCancel`）：选中的车 → 绿波子模式 → 选中的驶入车道 → 选中的路口或路段 → 交通统计页 → 浏览工具（嵌入的那份由 `EditTool.onCancel` 驱动，退完后退出编辑模式）。
 - 车道功能、信号与让行、禁止变道、限速页选中路口或路段后调 `EditorContext.reveal`（点由 `revealPoints.ts` 给出：路口的车行道多边形，或路段上点击处前后 15 m 的中心线），被底部面板或右侧交通面板挡住时平移镜头（`ViewReveal`），只在选中的那一刻判断一次。
 - 点到的节点不是路口时，状态栏按种类说明（`notJunctionText`：分合流点、分幅点、变宽点不是路口；至少 3 条路相交才是路口）。
 
