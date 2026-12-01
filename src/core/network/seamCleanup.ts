@@ -34,7 +34,7 @@ export function mergeSeams(view: NetworkView, seams: readonly NodeId[], firstId:
 }
 
 /** 同 mergeSeams，另外给出每一段合成路段替换了哪些原有路段。 */
-export function mergeSeamsDetailed(view: NetworkView, seams: readonly NodeId[], firstId: SegmentId): SeamMergeResult {
+export function mergeSeamsDetailed(view: NetworkView, seams: readonly NodeId[], firstId: SegmentId, curveTolerance?: number): SeamMergeResult {
   let acc = emptyChangeset();
   let nextId = firstId;
   const groups: MergeGroup[] = [];
@@ -43,7 +43,7 @@ export function mergeSeamsDetailed(view: NetworkView, seams: readonly NodeId[], 
   for (const seam of [...wanted].sort((a, b) => a - b)) {
     if (done.has(seam)) continue;
     const base = new OverlayView(view, acc);
-    const m = mergeRoad(base, seam, wanted, nextId);
+    const m = mergeRoad(base, seam, wanted, nextId, curveTolerance);
     if (!m) continue;
     for (const s of m.seams) done.add(s);
     const { step, next } = mergeStep(base, m, nextId);

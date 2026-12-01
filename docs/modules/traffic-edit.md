@@ -48,7 +48,8 @@
 - 地图上每个掉头开口的范围画成橙色半透明块。光标在路段上时按放下后的开口范围显示预览，光标旁写"点击放掉头开口"；放不下时不画预览，光标旁写原因。
 - 左键点路段在那里放一个开口并选中它（一条撤销记录）；点已有开口选中；点路口时状态栏说明路口里不能放。
 - 子面板每个方向一个"允许掉头"开关，按车辆行驶方向写（"东往西方向"）；只剩一个方向时这个开关不可用。"删除开口"去掉选中的开口。
-- 修改经 core 的 `planAddUturnOpening`、`planSetUturnOpening`、`planRemoveUturnOpening`。
+- 选中后按住开口拖动沿路移动（`SegmentNodeEditor` 的 `onPointerUp` 调 `planMoveNode`，松手才提交；放不下时拒绝，不清掉设定）。
+- 修改经 core 的 `planAddUturnOpening`、`planSetUturnOpening`、`planRemoveUturnOpening`，移动经 `planMoveNode`。
 
 ## 路口细项页
 

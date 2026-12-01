@@ -7,7 +7,7 @@
 ## 数据
 
 - `RoadNode.midCrossing = { control: 'zebra' | 'button' }`：斑马线或行人按钮信号。做成路段中间的 2 条臂节点，做法同[掉头开口](junction-settings.md#掉头开口)：放置 = 在点击处切分路段，两段沿用交通属性；节点不是接缝，修路不会合掉它。
-- 规划操作在 `src/core/network/midCrossings.ts`：`planAddMidCrossing(net, segmentId, s, control)`、`planSetMidCrossingControl`、`planRemoveMidCrossing`（两侧能无损合成一段时合回去）。切开路段放节点和去掉节点合回路段与掉头开口共用 `segmentNodeEdit.ts`。
+- 规划操作在 `src/core/network/midCrossings.ts`：`planAddMidCrossing(net, segmentId, s, control)`、`planSetMidCrossingControl`、`planRemoveMidCrossing`（两侧能无损合成一段时合回去）。切开路段放节点和去掉节点合回路段与掉头开口共用 `segmentNodeEdit.ts`。选中后可沿路拖动：`planMoveNode`（`moveNode.ts` 的 `placementProblem`）按与放置相同的条件检查（离端点 ≥ `MID_CROSSING_END_GAP`、横道带画得出），不满足拒绝。
 - 拒绝条件：快速路和匝道、单向路、桥上、环形路段、有附加车道或端点偏移的路段（`nodeType.ts` 的 `midCrossingArmProblem`）；离路段端点不到 `MID_CROSSING_END_GAP`（30 m）；两端路口放不下。
 - 接上新路成为路口、横断面改得放不下时清掉 `midCrossing`。存档读写、变更集克隆和比较、校验与 `uturnOpening` 同处理。
 

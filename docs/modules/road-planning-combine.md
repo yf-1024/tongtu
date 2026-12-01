@@ -43,7 +43,7 @@
 
 ## 限制
 
-- 连着组合路段的节点不能拖动（`moveNode.ts` 的 `nodeMoveBlocker`）；组合路段和接在合幅点上的路不能换横断面（`changeSection.ts` 的 `planChangeCrossSection`）；组合路段不能重画（`redrawChain.ts` 的 `chainRedrawBlocker`）。
+- 连着组合路段的节点不能拖动（`moveNode.ts` 的 `nodeMoveBlocker`，#152 整组编辑时放开）；组合路段和接在合幅点上的路不能换横断面（`changeSection.ts` 的 `planChangeCrossSection`）；组合路段不能重画（`redrawChain.ts` 的 `chainRedrawBlocker`）。
 
 ## 测试入口
 

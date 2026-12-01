@@ -62,7 +62,7 @@ export function planAddUturnOpening(net: RoadNetwork, segmentId: SegmentId, s: n
 }
 
 /** 开口节点上实际生成了掉头连接的驶入路段，升序。 */
-function openingUturns(view: NetworkView, nodeId: NodeId): SegmentId[] {
+export function openingUturns(view: NetworkView, nodeId: NodeId): SegmentId[] {
   const j = buildJunctionGeometry(view, nodeId);
   if (!j) return [];
   return [...new Set(j.connections.filter((c) => c.turn === 'uturn').map((c) => c.from.segment))].sort((x, y) => x - y);
