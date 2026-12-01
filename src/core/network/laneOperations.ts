@@ -312,6 +312,8 @@ export function planSetSegmentTraffic(net: RoadNetwork, segmentId: SegmentId, pa
   const after = cloneSegment(before);
   if (patch.speedLimitKmh === null) delete after.speedLimitKmh;
   else if (patch.speedLimitKmh !== undefined) after.speedLimitKmh = patch.speedLimitKmh;
+  // 整段限速覆盖各幅限速：两者并存时以哪个为准会让面板显示和实际不一致
+  if (patch.speedLimitKmh !== undefined) delete after.partSpeedsKmh;
   if (patch.approachSolidLength === null) delete after.approachSolidLength;
   else if (patch.approachSolidLength !== undefined) after.approachSolidLength = patch.approachSolidLength;
   // false 与没有值含义相同，只存 true，同一状态只有一种存法

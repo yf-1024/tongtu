@@ -16,6 +16,9 @@ import { segmentOverlayGeometry as segmentGeo } from "../render/roads/overlayGeo
 import { PANEL_CROSS_SECTIONS } from "../core/network/crossSections";
 import { buildProfile } from "../core/network/longitudinalProfile";
 import { planMergeSpeedStep, isSpeedStepNode } from "../core/network/mergeSpeedStep";
+import { planChangePartSection, planSetPartSpeed } from "../core/network/partEdit";
+import { canCombine, isCombinedSectionId, parseCombinedSectionId } from "../core/network/combinedSection";
+import { partSpeedsOf } from "../core/network/segmentSpeed";
 import { planMoveNode, slideTarget } from "../core/network/moveNode";
 import { toPlanBase } from "../core/network/planBase";
 import { chainRedrawBlocker, chainVertex, type ChainVertex } from "../core/network/redrawChain";
@@ -81,6 +84,10 @@ export interface EditPanelInfo {
   readonly oneWay: boolean;
   /** 最近一次点选的位置（相对画布，CSS 像素）：快捷按钮显示在它旁边；只选了一项并有点击位置时才有。 */
   readonly anchor: { readonly x: number; readonly y: number } | null;
+  /** 只选了一条组合路段（主辅路合幅）时，各幅从左到右的横断面名和限速；此时 crossSectionId、options、speedKmh 说的是选中的那一幅。 */
+  readonly parts: readonly { readonly name: string; readonly crossSectionId: string; readonly speedKmh: number }[] | null;
+  /** parts 里选中的幅序。 */
+  readonly part: number;
 }
 
 type Selection =
@@ -161,6 +168,8 @@ export class RoadEditor implements XrayDemandSource {
   });
   private readonly selectMeshes = new PreviewMeshes(this.selectMaterial);
   private selectKey = "";
+  /** 选中的是组合路段时，面板正在改的那一幅。 */
+  private part = 0;
 
   constructor(
     private readonly editor: EditorContext,
@@ -193,7 +202,24 @@ export class RoadEditor implements XrayDemandSource {
       const group = groups.size === 1 ? [...groups][0]! : null;
       const speeds = new Set(segs.map((s, i) => s.speedLimitKmh ?? sections[i]!.speedLimitKmh));
       const anchor = this.sel.seeds.length === 1 && this.clickAt ? { x: this.clickAt.x, y: this.clickAt.y } : null;
-      info = {
+      const combo = this.comboParts();
+      if (combo) {
+        const cur = combo.parts[Math.min(this.part, combo.parts.length - 1)]!;
+        const curSection = net.getCrossSection(cur.crossSectionId)!;
+        info = {
+          level: this.sel.level,
+          itemCount: 1,
+          segmentCount: ids.length,
+          crossSectionId: cur.crossSectionId,
+          options: PANEL_CROSS_SECTIONS.filter((c) => c.id !== cur.crossSectionId && canCombine(c) && sectionGroup(c) === "city" && isOneWay(c) === isOneWay(curSection)).map((c) => c.id),
+          speedKmh: cur.speedKmh,
+          oneWay: false,
+          anchor,
+          parts: combo.parts,
+          part: Math.min(this.part, combo.parts.length - 1),
+        };
+      }
+      else info = {
         level: this.sel.level,
         itemCount: this.sel.seeds.length,
         segmentCount: ids.length,
@@ -202,6 +228,8 @@ export class RoadEditor implements XrayDemandSource {
         speedKmh: speeds.size === 1 ? [...speeds][0]! : null,
         oneWay: sections.some((c) => isOneWay(c)),
         anchor,
+        parts: null,
+        part: 0,
       };
     }
     const key = JSON.stringify(info);
@@ -210,8 +238,46 @@ export class RoadEditor implements XrayDemandSource {
     this.publish(info);
   }
 
+  /** 只选了一条组合路段时，它各幅的横断面和限速；其他情况为 null。 */
+  private comboParts(): { readonly seg: SegmentId; readonly parts: { name: string; crossSectionId: string; speedKmh: number }[] } | null {
+    const seed = this.seed;
+    const net = this.editor.network;
+    const seg = seed === null ? undefined : net.getSegment(seed);
+    if (!seg || !isCombinedSectionId(seg.crossSectionId)) return null;
+    const speeds = partSpeedsOf(net, seg)!;
+    const parts = parseCombinedSectionId(seg.crossSectionId)!.parts.map((p, i) => ({
+      name: net.getCrossSection(p.crossSectionId)!.name,
+      crossSectionId: p.crossSectionId,
+      speedKmh: speeds[i]!,
+    }));
+    return { seg: seg.id, parts };
+  }
+
+  /** 组合路段：切换面板正在改的那一幅。 */
+  selectPart(index: number): void {
+    this.part = index;
+  }
+
   /** 把选中的路段换成横断面 id（升级、降级、改单行）；不能改的跳过并说明，合在一起不合法时整批不改。 */
   changeCrossSection(id: string): void {
+    const combo = this.comboParts();
+    if (combo) {
+      if (this.drag) return;
+      const r = planChangePartSection(this.editor.network, { segmentId: combo.seg, part: this.part, crossSectionId: id });
+      if (!r.ok) {
+        this.editor.notify(r.errors.join("；"), "error");
+        return;
+      }
+      this.vias = [];
+      this.selection = null;
+      this.editor.execute("改这一幅的横断面", r.changeset);
+      this.ownRevision = this.editor.revision;
+      this.keepSelectionAfterEdit(r.segmentIds);
+      const notes = [...r.warnings, resetNotice(r)].filter((x): x is string => x !== null);
+      if (notes.length > 0) this.editor.notify(notes.join("；"), "info");
+      this.dirty = true;
+      return;
+    }
     this.applyBatch({ kind: "section", crossSectionId: id }, "改横断面");
   }
 
@@ -248,6 +314,23 @@ export class RoadEditor implements XrayDemandSource {
 
   /** 选中的限速（km/h）改成 kmh，一条撤销记录；任何一段不合法整批不改。 */
   changeSpeed(kmh: number): void {
+    const combo = this.comboParts();
+    if (combo) {
+      if (this.drag) return;
+      const r = planSetPartSpeed(this.editor.network, { segmentId: combo.seg, part: this.part, kmh });
+      if (!r.ok) {
+        this.editor.notify(r.errors.join("；"), "error");
+        return;
+      }
+      if (r.changeset.segments.modified.length === 0) {
+        this.editor.notify("已经是这个限速", "info");
+        return;
+      }
+      this.editor.execute("改这一幅的限速", r.changeset);
+      this.ownRevision = this.editor.revision;
+      this.dirty = true;
+      return;
+    }
     const ids = this.selectedIds();
     if (ids.length === 0 || this.drag) return;
     const r = planSpeedBatch(this.editor.network, ids, kmh);
@@ -316,6 +399,7 @@ export class RoadEditor implements XrayDemandSource {
   select(segmentId: SegmentId | null, level: SelectionLevel = "road"): void {
     this.sel = segmentId === null ? null : { level, seeds: [segmentId] };
     this.clickAt = null;
+    this.part = 0;
     this.resetEditState();
   }
 

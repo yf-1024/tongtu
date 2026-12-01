@@ -250,6 +250,10 @@ export abstract class AppActions implements AppApi {
     this.roadEditor.reverse();
   }
 
+  selectRoadPart(index: number): void {
+    this.roadEditor.selectPart(index);
+  }
+
   setRoadSpeed(kmh: number): void {
     this.roadEditor.changeSpeed(kmh);
   }

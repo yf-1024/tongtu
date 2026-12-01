@@ -206,7 +206,7 @@ export function planChangeCrossSection(network: RoadNetwork | PlanBase, req: { r
   const chain = findRoadChain(base, req.segmentId)!;
   // 组合横断面由各幅拼成，合幅点按各幅宽度放偏移：组合路段和接在合幅点上的各幅都不能单独换
   if (isCombinedSectionId(from.id) || chain.nodes.some((nid) => dualSplitNode(base, nid))) {
-    return fail(['主辅路合幅的路段和接在合幅点上的路不能换横断面（拆了重修）']);
+    return fail(['主辅路合幅的路段和接在合幅点上的路不能整条换横断面（单选组合路段，再选其中一幅换）']);
   }
   const oneWay = isOneWay(to);
   const segments = new Map<SegmentId, RoadSegment>();

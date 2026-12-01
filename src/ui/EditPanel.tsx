@@ -26,6 +26,18 @@ export function EditPanel({ app }: { app: AppApi }) {
     <div className="tongtu-panel tongtu-edit-panel">
       <div className="tongtu-edit-title">{title}</div>
       <div className="tongtu-edit-body">
+        {info.parts && (
+          <div className="tongtu-edit-section">
+            <div className="tongtu-edit-label">主辅路合幅：选一幅（从左到右）</div>
+            <div className="tongtu-segmented">
+              {info.parts.map((p, i) => (
+                <button key={i} type="button" className={i === info.part ? 'active' : ''} onClick={() => app.selectRoadPart(i)}>
+                  {p.name} · {p.speedKmh}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="tongtu-edit-section">
           <div className="tongtu-edit-label">横断面{info.crossSectionId === null && '（选中的不一致）'}</div>
           <div className="tongtu-edit-cards">
