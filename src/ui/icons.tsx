@@ -98,3 +98,131 @@ export function XrayIcon() {
     </Svg>
   );
 }
+
+/** 信息视图：柱状图。 */
+export function InfoIcon() {
+  return (
+    <Svg>
+      <path d="M4 20h16M7 20v-7M12 20V6M17 20v-10" />
+    </Svg>
+  );
+}
+
+export function StraightIcon() {
+  return (
+    <Svg>
+      <path d="M5 19 19 5" />
+      <circle cx="5" cy="19" r="1.4" />
+      <circle cx="19" cy="5" r="1.4" />
+    </Svg>
+  );
+}
+
+export function CurveIcon() {
+  return (
+    <Svg>
+      <path d="M5 19C5 9 11 6 19 5" />
+      <circle cx="5" cy="19" r="1.4" />
+      <circle cx="19" cy="5" r="1.4" />
+    </Svg>
+  );
+}
+
+/** 平行：两条并排的线。 */
+export function ParallelIcon() {
+  return (
+    <Svg>
+      <path d="M8 4 4 20M13 4l-4 16M18 4l-4 16" />
+    </Svg>
+  );
+}
+
+export function GroundIcon() {
+  return (
+    <Svg>
+      <path d="M3 14h18M3 18h18" />
+      <path d="M7 14V9h10v5" />
+    </Svg>
+  );
+}
+
+export function ElevatedIcon() {
+  return (
+    <Svg>
+      <path d="M3 10h18M6 10v10M18 10v10M3 20h18" />
+    </Svg>
+  );
+}
+
+export function TunnelIcon() {
+  return (
+    <Svg>
+      <path d="M3 7h18M7 7v6a5 5 0 0 0 10 0V7M3 20h18" />
+    </Svg>
+  );
+}
+
+export function GridIcon() {
+  return (
+    <Svg>
+      <path d="M4 4h16v16H4ZM4 12h16M12 4v16" />
+    </Svg>
+  );
+}
+
+export function AlignIcon() {
+  return (
+    <Svg>
+      <path d="M4 20 20 4M4 12h8M12 20v-8" strokeDasharray="0" />
+    </Svg>
+  );
+}
+
+export function AngleIcon() {
+  return (
+    <Svg>
+      <path d="M4 20h16M4 20 16 8M10 20a6 6 0 0 0-2-4.5" />
+    </Svg>
+  );
+}
+
+/** 交叉方式：平交、下穿、上跨。 */
+export function CrossLevelIcon() {
+  return (
+    <Svg>
+      <path d="M4 12h16M12 4v16" />
+    </Svg>
+  );
+}
+
+export function CrossUnderIcon() {
+  return (
+    <Svg>
+      <path d="M12 4v16M3 10h18M3 14h4a5 5 0 0 0 10 0h4" />
+    </Svg>
+  );
+}
+
+export function CrossOverIcon() {
+  return (
+    <Svg>
+      <path d="M12 4v16M3 14h4V9h10v5h4" />
+    </Svg>
+  );
+}
+
+export function TerrainIcon() {
+  return (
+    <Svg>
+      <path d="M3 17c4-8 7-8 9-3s5 3 9-5" />
+    </Svg>
+  );
+}
+
+export function InterchangeIcon() {
+  return (
+    <Svg>
+      <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
+    </Svg>
+  );
+}

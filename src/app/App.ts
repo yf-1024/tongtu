@@ -101,6 +101,7 @@ export class App extends AppActions {
       onUndo: () => this.undo(),
       onRedo: () => this.redo(),
       onShortcut: (e) => this.onShortcut(e),
+      onIdleEscape: () => this.onIdleEscape(),
       getScrollMode: () => useUiStore.getState().scrollMode,
       onWheelDeviceDetected: (device) => useUiStore.setState({ detectedWheel: device }),
     });
