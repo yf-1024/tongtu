@@ -7,7 +7,7 @@ import { add, cross, distance, scale, sub } from '../math/vec';
 import { rampCurveRadius, urbanCurveRadius } from './alignment';
 import { rampCodeOf } from './rampCode';
 import { isCombinedSectionId } from './combinedSection';
-import { clearJunctionSettings } from './controlLinkage';
+import { carryJunctionSettings } from './controlLinkage';
 import { totalWidth } from './crossSections';
 import { type PlanBase, checkPlannedChange, extendBase, toPlanBase, urbanRunWarnings } from './planBase';
 import { rampDesignSpeed } from './rampChain';
@@ -244,12 +244,13 @@ export function planRedrawChain(network: RoadNetwork | PlanBase, req: RedrawRequ
     if (existing) segModified.push({ before: cloneSegment(existing), after: nextWithId });
     else segAdded.push(nextWithId);
   }
-  // 端点节点：路段 id 变了的（只有原来一段、重画成多段时末端）改指新 id，路口设定恢复默认
+  // 端点节点：路段 id 变了的（只有原来一段、重画成多段时末端）改指新 id，路口设定跟着改指
   const endFix = (nid: NodeId, from: SegmentId, to: SegmentId) => {
     if (from === to) return;
     const n = base.getNode(nid)! as RoadNode;
     const after: RoadNode = { ...cloneNode(n), segments: n.segments.map((s) => (s === from ? to : s)) };
-    clearJunctionSettings(after);
+    const created = new Map(segAdded.map((x) => [x.id, x]));
+    carryJunctionSettings(n, after, new Map([[from, to]]), { base, after: (x) => created.get(x) ?? segModified.find((m) => m.after.id === x)?.after ?? base.getSegment(x) });
     nodesModified.push({ before: cloneNode(n), after });
   };
   endFix(chain.nodes[N]!, chain.segments[N - 1]!, ids[M - 1]!);
