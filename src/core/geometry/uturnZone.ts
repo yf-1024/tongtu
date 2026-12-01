@@ -3,7 +3,7 @@ import type { Vec2 } from '../math/types';
 import { isExpresswayOrHighway, isMotorUse } from '../network/crossSections';
 import { endLanes } from '../network/segmentProfile';
 import type { LaneLink, UturnMode } from '../network/types';
-import { UTURN_ZONE_LENGTH, UTURN_ZONE_NEAR, uturnSetting, uturnZoneMinSegment } from './constants';
+import { UTURN_ZONE_LENGTH, UTURN_ZONE_NEAR, uturnSetting, uturnZoneFar, uturnZoneMinSegment } from './constants';
 import { endFrame, lateralPoint } from './frames';
 import type { ArmContext } from './junctionArms';
 import { type ArmLanes, type LaneEnd, armLanes } from './laneConnections';
@@ -48,7 +48,7 @@ export function uturnZoneShape(arm: ArmContext, cutback: number, farUsed: number
   const left = inForward ? Math.min(...backward.map((l) => l.left)) : inner.left;
   const right = inForward ? inner.right : Math.max(...forward.map((l) => l.right));
   const near = cutback + UTURN_ZONE_NEAR;
-  const far = near + length;
+  const far = cutback + uturnZoneFar(length);
   const n = Math.max(1, Math.ceil((far - near) / ZONE_SPACING));
   const frames = Array.from({ length: n + 1 }, (_, k) => endFrame(arm.curve, arm.end, near + ((far - near) * k) / n));
   const ls = frames.map((f) => lateralPoint(f, left, null));
