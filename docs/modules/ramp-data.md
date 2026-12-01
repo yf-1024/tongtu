@@ -61,7 +61,7 @@
 
 代码在 `src/core/network/`：`rampPlan.ts`（规划）、`rampFork.ts`（匝道分岔）、`rampStage.ts`（选址阶段）、`rampChain.ts`（主线链）、`rampChecks.ts`（不合规检查）、`rampRemoval.ts`（拆除修补）、`rampSite.ts`（工具选址）、`rampTypes.ts`、`rampDraft.ts`。
 
-- `planRamp` 修出口（直接式：减速车道在分流点上游，`startTaper` 是渐变段）或入口（平行式：加速车道在合流点下游，`endTaper` 是渐变段），变速车道长度按主线限速和纵坡查 `rampConstants.ts` 的表。入口到下游出口的主线距离短于 `throughAuxLength` 时两段变速车道自动贯通成辅助车道（与修的先后无关）。
+- `planRamp` 修出口（默认直接式：减速车道在分流点上游，`startTaper` 是渐变段）或入口（默认平行式：加速车道在合流点下游，`endTaper` 是渐变段），变速车道长度按主线限速和纵坡查 `rampConstants.ts` 的表，形式和长度玩家可改（见下）。入口到下游出口的主线距离短于 `throughAuxLength` 时两段变速车道自动贯通成辅助车道（与修的先后无关）。
 - **匝道的笔**（`rampPath.ts`）：`RampRequest.strokes` 按绘制顺序给一串笔，除最后一笔外都带中间点。曲线笔控制点在上一笔末端切线上；圆弧笔与上一笔相切过终点，每段不超过 45°；path 笔直接给贝塞尔分段。每段一条路段，高程按弧长插值；近主线一段带偏移。工具用 `rampDrawStart`、`rampPathEnd`。
 - **集散车道**（`planCollectorLane`）：主线偏移线两端各接一段 S 形贝塞尔，经 `planConnectRamp` 修；间距见 `collectorGap`。
 - **连接匝道**（`planConnectRamp`）：在中间切开（`splitMiddle`），先修出口再重找合流点修入口；两端各自的侧由 `exitSide`、`entrySide` 给出（缺省右侧）。path 笔端点偏差超 0.5 m 报错。
@@ -70,7 +70,7 @@
 - **设计速度**：`designSpeedKmh` 非预设时写成各段 `speedLimitKmh`，半径、纵坡按它查；与主线限速差超过 30 km/h 时出口从分流节点起切出逐级限速段（`speedStepPlan`）；重画取 `rampDesignSpeed`；拆除、父匝道上跨接缝分合流用 `speedStepGroup`、`planAcrossSpeedSteps`。见[设计速度](../../.agents/notes/implemented/feature/2026-11-18-匝道设计速度.md)、[按主线速度分档](../../.agents/notes/implemented/feature/2026-11-18-匝道规则按主线速度分档.md)。
 - 线形数据（`rampShapeOf`）按整条匝道算；"半径 < 半路宽 + 2 m"逐段判；`radiusSpans` 是半径低于一般值、极限值的区段，见[匝道多笔与圆弧](../../.agents/notes/implemented/feature/2026-11-09-匝道多笔与圆弧.md)。
 - `checkRampSite` 只校验分合流点并给出附加车道范围（`level`：够长、放不下），`rampSiteRanges` 给光标附近各处的档位；分合流点离延续节点 3～8 m 时，接缝能无损合成就先合掉，否则两侧横断面相同时吸附到接缝上并警告。
-- **变速车道放不下**（`siteStage` 的 `roomOnMain`）：规范长度放不下时拒绝，报错写还差多少、分合流点往哪挪；只有立交模板（`RampRequest.shrinkToFit`）和拆除后重建（`existing` 非空）仍缩短，等 #153 改模板后去掉。
+- **变速车道的设定和修改**（形式、长度、贯通、车道数增减，不自动缩短）见 [ramp-lane](ramp-lane.md)。
 - **主线车道数增减**（`laneChangeSite`）：入口下游（出口上游）`throughAuxLength` 内是左红线对齐、车道数加一（减一）的变宽点时，附加车道满宽到那里，条件、警告和取值见[主线车道数增减](../../.agents/notes/implemented/feature/2026-11-09-主线车道数增减.md)。
 - **父匝道**：`isRampMain`、`laneLengthsOn`、`effectiveJunctionLanes`、`goreIntervals`、`branchSpacingWarnings`，见[匝道之间的分合流](../../.agents/notes/implemented/feature/2026-11-09-匝道之间的分合流.md)。
 - **双车道父匝道上的双车道出入口**（`effectiveJunctionLanes`、`RAMP_MERGE_AUX_DOUBLE`）和**匝道分岔**（`rampFork.ts` 的 `planRampFork`）见[匝道分岔与匝道之间的双车道出入口](../../.agents/notes/implemented/feature/2026-11-18-匝道分岔与匝道之间的双车道出入口.md)。

@@ -75,6 +75,7 @@
 
 - [路口设定与路段交通属性](junction-settings.md)：车道连接、禁转、限速、实线、控制方式、绿波。
 - [附加车道、端点偏移与匝道](ramp-data.md)：附加车道、有效横断面、匝道、平行修路。
+- [变速车道的玩家设定](ramp-lane.md)：形式、长度、贯通、车道数增减的设定和修改。
 - [立交模板](interchange-template.md)：整座立交一次规划。
 - [进口道展宽](approach-widening.md)：不改红线宽度加一条左转或右转专用车道。
 - [下穿 / 上跨](crossing-road.md)：自动算纵断面。

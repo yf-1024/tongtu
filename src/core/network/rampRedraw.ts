@@ -11,8 +11,9 @@ import { splitMiddle } from './rampPath';
 import { rampDesignSpeed } from './rampChain';
 import { planRamp } from './rampPlan';
 import { dualSplitNode, rampFork, rampJunction } from './rampRules';
+import { customRampLane } from './rampLane';
 import { findRampSite, rampDrawStart } from './rampSite';
-import type { JunctionLanes, RampKind, RampPlanResult, RampSide } from './rampTypes';
+import type { JunctionLanes, RampKind, RampLaneSetting, RampPlanResult, RampSide } from './rampTypes';
 import { type RedrawResult, planRedrawChain, solvePath } from './redrawChain';
 import { type RoadChain, findRoadChain } from './roadChain';
 import type { RoadNetwork } from './RoadNetwork';
@@ -150,6 +151,8 @@ function planRedrawRamp(base: PlanBase, info: RampChainInfo, req: AnyRedrawReque
     const site = findRampSite(stripped, gorePoints.get(e.node)!, 20);
     return site && { ...site, rightSide: !e.left };
   };
+  /** 玩家改过的变速车道设定（形式、长度、贯通、车道数增减）：重修时沿用，拆除之前在原路网上读。 */
+  const laneOf = (e: GoreEnd): RampLaneSetting => customRampLane(base, e.node);
   const sideOf = (e: GoreEnd): RampSide => (e.left ? 'left' : 'right');
 
   if (goreEnds.length === 1) {
@@ -166,7 +169,7 @@ function planRedrawRamp(base: PlanBase, info: RampChainInfo, req: AnyRedrawReque
     const arrival = farNow && farAway ? neg(farAway) : undefined;
     const solved = solvePath({ start: start.position, startDirection: start.direction, vias, end, ...(arrival ? { endDirection: arrival } : {}), ...solveCommon });
     if (!solved.ok) return fail([solved.error]);
-    const plan = planRamp(stripped, { shrinkToFit: true,
+    const plan = planRamp(stripped, {
       kind: e.kind,
       segmentId: site.segmentId,
       s: interiorS(stripped, site),
@@ -177,6 +180,7 @@ function planRedrawRamp(base: PlanBase, info: RampChainInfo, req: AnyRedrawReque
       junctionLanes: e.junctionLanes,
       designSpeedKmh,
       side: sideOf(e),
+      lane: laneOf(e),
     });
     return finishRamp(removal!, [plan], solved.pieces, solved.count, solved.index, solved.radius, goreAtStart, goreAtStart === (e.kind === 'exit'));
   }
@@ -197,12 +201,12 @@ function planRedrawRamp(base: PlanBase, info: RampChainInfo, req: AnyRedrawReque
   const { first, second, ratio } = splitMiddle(solved.pieces);
   const mid = first[first.length - 1]!.p3;
   const z = from.elevation + (to.elevation - from.elevation) * ratio;
-  const r1 = planRamp(stripped, { shrinkToFit: true, kind: 'exit', segmentId: exitSite.segmentId, s: interiorS(stripped, exitSite), far: { kind: 'point', position: mid }, farElevation: z, strokes: [{ type: 'path', beziers: first }], crossSectionId: csId, junctionLanes: exitEnd.junctionLanes, side: sideOf(exitEnd), designSpeedKmh });
+  const r1 = planRamp(stripped, { kind: 'exit', segmentId: exitSite.segmentId, s: interiorS(stripped, exitSite), far: { kind: 'point', position: mid }, farElevation: z, strokes: [{ type: 'path', beziers: first }], crossSectionId: csId, junctionLanes: exitEnd.junctionLanes, side: sideOf(exitEnd), designSpeedKmh, lane: laneOf(exitEnd) });
   if (!r1.ok) return fail(r1.errors.map((m) => `出口一侧：${m}`), r1.warnings);
   const base2 = extendBase(stripped, r1.changeset);
   const again = findRampSite(base2, entrySite.position, 0.5);
   if (!again) return fail(['出口修出后找不到合流点所在的主线']);
-  const r2 = planRamp(base2, { shrinkToFit: true, kind: 'entry', segmentId: again.segmentId, s: interiorS(base2, again), far: { kind: 'node', nodeId: r1.farNodeId }, farElevation: z, strokes: [{ type: 'path', beziers: second.map(reverseBezier).reverse() }], crossSectionId: csId, junctionLanes: entryEnd.junctionLanes, side: sideOf(entryEnd), designSpeedKmh });
+  const r2 = planRamp(base2, { kind: 'entry', segmentId: again.segmentId, s: interiorS(base2, again), far: { kind: 'node', nodeId: r1.farNodeId }, farElevation: z, strokes: [{ type: 'path', beziers: second.map(reverseBezier).reverse() }], crossSectionId: csId, junctionLanes: entryEnd.junctionLanes, side: sideOf(entryEnd), designSpeedKmh, lane: laneOf(entryEnd) });
   if (!r2.ok) return fail(r2.errors.map((m) => `入口一侧：${m}`), [...r1.warnings, ...r2.warnings]);
   warnings.push(...r1.warnings, ...r2.warnings);
   const pieces = solved.pieces;

@@ -99,7 +99,7 @@ export class InterchangeBuilder {
   private siteAt(label: string, p: Vec2, kind: RampKind, cs: string): RampSite {
     const site = findRampSite(this.base, p, 2);
     if (!site) throw new BuildStepError(label, ['附近没有能接出入口的主线']);
-    const check = checkRampSite(this.base, { kind, segmentId: site.segmentId, s: site.s, crossSectionId: cs, shrinkToFit: true, ...(site.rightSide ? {} : { side: 'left' as const }) });
+    const check = checkRampSite(this.base, { kind, segmentId: site.segmentId, s: site.s, crossSectionId: cs, ...(site.rightSide ? {} : { side: 'left' as const }) });
     if (check.errors.length > 0) throw new BuildStepError(label, check.errors);
     return check.at ? { ...site, position: check.at.position, tangent: check.at.tangent, elevation: check.at.elevation } : site;
   }
@@ -182,7 +182,6 @@ export class InterchangeBuilder {
         ...(o.speed !== undefined ? { designSpeedKmh: o.speed } : {}),
         exitSide: exit.rightSide ? 'right' : 'left',
         entrySide: entry.rightSide ? 'right' : 'left',
-        shrinkToFit: true,
       }),
     );
   }
@@ -222,7 +221,6 @@ export class InterchangeBuilder {
         crossSectionId: cs,
         ...(o.speed !== undefined ? { designSpeedKmh: o.speed } : {}),
         side: site.rightSide ? 'right' : 'left',
-        shrinkToFit: true,
       }),
     );
   }
@@ -269,7 +267,6 @@ export class InterchangeBuilder {
         crossSectionId: cs,
         ...(o.speed !== undefined ? { designSpeedKmh: o.speed } : {}),
         side: site.rightSide ? 'right' : 'left',
-        shrinkToFit: true,
       }),
     );
   }

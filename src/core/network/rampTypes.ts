@@ -27,6 +27,22 @@ export const U_EPS = 1e-6;
 
 export type RampKind = 'exit' | 'entry';
 
+/** 变速车道形式：直接式（整条是渐变段）、平行式（满宽段加渐变段）。 */
+export type LaneForm = 'direct' | 'parallel';
+
+/**
+ * 变速车道的玩家设定，每项缺省时自动取默认值：形式（出口单车道直接式，其余平行式）、长度（按主线限速和纵坡查表）、
+ * 贯通（入口到下游出口默认贯通；false 断开，true 在两点距离超过自动贯通距离时仍贯通）、
+ * 车道数增减（false 取消，变回普通变速车道）。放不下拒绝，短于规范长度给建议，不自动缩短。
+ */
+export interface RampLaneSetting {
+  readonly form?: LaneForm;
+  /** 变速车道全长（米，沿主线从分合流点量到渐变端）。 */
+  readonly length?: number;
+  readonly through?: boolean;
+  readonly laneChange?: boolean;
+}
+
 export interface RampRequest {
   /** 出口（分流）或入口（合流）。 */
   readonly kind: RampKind;
@@ -56,11 +72,8 @@ export interface RampRequest {
    * 不给或等于 crossSectionId 的预设限速时与以前相同：各段不写限速，按各自横断面的预设。
    */
   readonly designSpeedKmh?: number;
-  /**
-   * 变速车道放不下规范长度时缩短到放下并给建议，缩到下限也放不下才拒绝。只有立交模板（成套尺寸写死、玩家不能逐条调）设为 true；
-   * 缺省 false：玩家画的匝道放不下就拒绝，写明还差多少、往哪挪，不替玩家缩短。
-   */
-  readonly shrinkToFit?: boolean;
+  /** 变速车道的玩家设定；缺省的项按规范自动取值（RampLaneSetting）。 */
+  readonly lane?: RampLaneSetting;
   /** 接在主线行车方向的哪一侧；缺省右侧。左侧出入口（M5-P134）给警告、不拒绝。 */
   readonly side?: RampSide;
   /**
