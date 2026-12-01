@@ -161,6 +161,13 @@ export interface SimConfig {
    * 稍快且连续不断时，支路车找不到空档又等不到交替。
    */
   readonly junctionSignMaxWait: number;
+  /**
+   * 无信号路口里机动车为冲突在停止线前累计等待超过此时间（秒）后，不再避让还没承诺的自行车，只避让已承诺的（M5-124）：
+   * 自行车流连续时先到先走下机动车找不到空档；与斑马线车人轮流放行的 VEHICLE_WAIT_LIMIT（30 s）同一量级。
+   */
+  readonly junctionBikeWait: number;
+  /** 同一进口车道上有车等满 junctionBikeWait 后，这条车道的车在此时间内（秒）也要求自行车让行，让排队的车一起通过。 */
+  readonly junctionBikeHold: number;
   /** 交叉冲突点在每条路径上的占用范围前后各加 (车宽/2)(1 + |cos θ|) / sin θ（junction/bodyWidth.ts）：车宽（米）和 sin θ 的下限。 */
   readonly junctionBodyWidth: number;
   readonly junctionMinSin: number;
@@ -331,6 +338,8 @@ export const DEFAULT_CONFIG: SimConfig = {
   junctionSignMarginMin: 1,
   junctionSignTurnWait: 30,
   junctionSignMaxWait: 90,
+  junctionBikeWait: 30,
+  junctionBikeHold: 10,
   junctionBodyWidth: 1.8,
   junctionMinSin: 0.3,
   mobilPoliteness: 0.2,

@@ -65,6 +65,8 @@ export class JunctionControl extends JunctionStats {
   readonly openingThrough: Uint8Array;
   /** 开口处的掉头连接最近一次因等待太久要求强插的模拟时刻；开口直行连接在其后一小段时间内不放新车驶入。 */
   private readonly forceAt: Float64Array;
+  /** 每条进口车道上最近一次有机动车为冲突等满 junctionBikeWait 的模拟时刻（rules.ts 的 carYieldsBikes）；没有为 -Infinity。 */
+  readonly bikeYieldAt: Float64Array;
   /** 每个冲突生效的优先方（0 = A，1 = B）：启用的信号路口里按转向，其余同车道图的 conflictWinner（signalRules.ts）。 */
   readonly winner: Uint8Array;
   /** 每个冲突是否在启用的信号路口里：不按先到先走。 */
@@ -125,6 +127,7 @@ export class JunctionControl extends JunctionStats {
     for (const node of uturnAtLine) if (arms.get(node)!.size === 2) openings.add(node);
     this.openingThrough = new Uint8Array(g.edgeCount);
     this.forceAt = new Float64Array(g.edgeCount).fill(-Infinity);
+    this.bikeYieldAt = new Float64Array(g.edgeCount).fill(-Infinity);
     for (let e = 0; e < g.edgeCount; e++) {
       if (g.edgeKind[e] === EDGE_CONNECTION && g.edgeTurn[e] === TURN_STRAIGHT && openings.has(g.edgeFromNode[e]!)) this.openingThrough[e] = 1;
     }
