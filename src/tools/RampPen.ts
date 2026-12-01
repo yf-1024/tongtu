@@ -313,13 +313,13 @@ export class RampPen {
           `修匝道分岔 第 ${this.forkFirst ? 2 : 1} 条分支：点空地放中间点；点在已有道路上或双击、Enter 画完这条分支 · Tab 换线形 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
       case 'draft':
         return (d) =>
-          `修匝道：点空地放中间点；点主线修入口（与主线高差够净空时放跨线中间点）；不接主线时点已有道路、双击或 Enter 在空地完成 · Tab 换线形 · R 半径 · G 坡度 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
+          `修匝道：点空地放中间点；点主线修入口（光标点在路面上就接主线，用主线高程；上跨、下穿的中间点放在路面外）；不接主线时点已有道路、双击或 Enter 在空地完成 · Tab 换线形 · R 半径 · G 坡度 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
       case 'exit':
         if (this.collectorStart()) {
           return (d) => `修集散车道：在同一条主线右侧下游点击放下终点（从这里汇回主线）；点空地按出口画 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
         }
         return (d) =>
-          `修出口：点空地放中间点、接着画下一笔；点已有道路的端头、路段，双击或 Enter 在空地完成；点另一处主线修连接匝道（高差够净空时放跨线中间点）· Tab 换线形 · R 半径 · G 坡度 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
+          `修出口：点空地放中间点、接着画下一笔；点已有道路的端头、路段，双击或 Enter 在空地完成；点另一处主线修连接匝道（光标点在路面上就接主线；上跨、下穿的中间点放在路面外）· Tab 换线形 · R 半径 · G 坡度 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
     }
   }
 
@@ -560,10 +560,11 @@ export class RampPen {
       return;
     }
     if (this.site) {
-      const b = this.pickSite(p.x, p.y);
+      const picked = this.pickSite(p.x, p.y);
+      const b = picked?.site ?? null;
       // 同一路段同侧的两点是集散车道（M5-P152）：选集散车道横断面、两点都在右侧时修集散车道，否则按出口画
       const collector = b !== null && this.isCollector(b);
-      if (b && (b.segmentId !== this.site.segmentId || collector) && !this.passesOver(b, p)) {
+      if (b && (b.segmentId !== this.site.segmentId || collector) && (picked!.direct || !this.passesOver(b, p))) {
         const aligned = b.rightSide && !p.alt && !collector ? alignRampSiteToOpposite(net, b, this.snapRadius()) : null;
         this.hoverSite = aligned?.site ?? b;
         this.hoverAligned = aligned !== null;
@@ -583,10 +584,11 @@ export class RampPen {
       this.mode = 'site';
       return;
     }
-    const site = this.pickSite(p.x, p.y);
+    const picked = this.pickSite(p.x, p.y);
+    const site = picked?.site ?? null;
     if (this.start) {
       // 起点已经放下：主线上的点是入口的终点（左侧是左侧入口），别处放中间点或修不接主线的匝道类路
-      if (site && !this.passesOver(site, p)) {
+      if (site && (picked!.direct || !this.passesOver(site, p))) {
         const aligned = site.rightSide && !p.alt ? alignRampSiteToOpposite(net, site, this.snapRadius()) : null;
         this.hoverSite = aligned?.site ?? site;
         this.hoverAligned = aligned !== null;
@@ -605,8 +607,8 @@ export class RampPen {
   }
 
   /**
-   * 光标下的主线与笔（绘制离地高度处）的高差不小于 MIN_CLEARANCE 时，这一点是跨线或下穿的中间点，不是分合流点；
-   * 记下高差给标签用。高差不够才接主线。
+   * 光标没有直接落在主线的画面上、而是按绘制高度吸到主线的平面位置时：与主线（笔处的离地高度）高差不小于 MIN_CLEARANCE，
+   * 这一点是跨线或下穿的中间点，不是分合流点；记下高差给标签用。光标直接落在主线上（`direct`）一律接主线，不走这里。
    */
   private passesOver(site: RampSite, p: PointerState): boolean {
     const height = this.host.inputs().height;
@@ -652,8 +654,11 @@ export class RampPen {
     this.hoverFar = node ? { ...far, position: node.position, notes: [], align: undefined } : far;
   }
 
-  /** 光标下的主线位置。主线可能是高架：先用画面拾取到的路段的高程求光标处的点，拾取不到再按绘制高度求。 */
-  private pickSite(x: number, y: number): RampSite | null {
+  /**
+   * 光标下的主线位置。主线可能是高架：先用画面拾取到的路段的高程求光标处的点（`direct`：光标就在这条路上，接它，用它的高程），
+   * 拾取不到再按绘制高度求（`direct` 为 false）。
+   */
+  private pickSite(x: number, y: number): { readonly site: RampSite; readonly direct: boolean } | null {
     const ctx = this.ctx!;
     const net = this.editor.network;
     const r = this.snapRadius();
@@ -666,12 +671,14 @@ export class RampPen {
         const first = p0 ? findRampSite(net, p0, r) : null;
         if (first) {
           const p1 = ctx.pickGround(x, y, first.elevation);
-          return (p1 && findRampSite(net, p1, r)) ?? first;
+          const site = (p1 && findRampSite(net, p1, r)) ?? first;
+          if (site.segmentId === pick.id) return { site, direct: true };
         }
       }
     }
     const c = ctx.pickAboveGround(x, y, this.host.inputs().height);
-    return c ? findRampSite(net, c, r) : null;
+    const site = c ? findRampSite(net, c, r) : null;
+    return site ? { site, direct: false } : null;
   }
 
   /** 光标下画面拾取到的路段端点里能修分岔的断头。 */
@@ -1693,7 +1700,7 @@ export class RampPen {
     const cs = this.editor.network.getCrossSection(this.editor.network.getSegment(o.site.segmentId)?.crossSectionId ?? '');
     const where = o.dz > 0 ? '上方' : '下方';
     lines.push({ text: `中间点：在「${cs?.name ?? '主线'}」${where} ${Math.abs(o.dz).toFixed(1)} m（不小于净空 ${MIN_CLEARANCE} m）`, tone: 'info' });
-    lines.push({ text: `要接这条主线，把绘制高度调到与它高差小于 ${MIN_CLEARANCE} m`, tone: 'info' });
+    lines.push({ text: `要接这条主线，把光标直接点在它的路面上`, tone: 'info' });
   }
 
   /** 分合流点的校验、附加车道长度和主线车道数增减。 */
