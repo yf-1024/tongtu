@@ -65,6 +65,11 @@ export function createEditorContext(p: EditorParts): EditorContext {
         }
         return p.analysis.select(pickRoad(p.renderer, p.roads, x, y));
       },
+      pickVehicleAt: (x, y) => {
+        if (!p.selection.pickAt(x, y)) return false;
+        p.analysis.clear();
+        return true;
+      },
       get hasSelection() {
         return p.selection.hasSelection || p.analysis.hasSelection;
       },

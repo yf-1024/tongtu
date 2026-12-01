@@ -23,7 +23,7 @@ function setup() {
     notify() {},
     execute() {},
     exitTool() {},
-    vehicles: { pickAt: () => false, hasSelection: false, clear() {} },
+    vehicles: { pickAt: () => false, pickVehicleAt: () => false, hasSelection: false, clear() {} },
   } as unknown as EditorContext;
   const tool = new BulldozeTool(editor);
   const overlay = new Group();

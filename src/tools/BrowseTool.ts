@@ -26,9 +26,18 @@ export class BrowseTool implements Tool, XrayDemandSource {
   onPointerDown(e: ToolPointerEvent): void {
     if (e.button !== 0) return;
     // 手柄在车上方时优先拖手柄
-    if (!this.roads.hitsHandle(e) && this.editor.vehicles.pickAt(e.screenX, e.screenY)) {
-      this.roads.select(null);
-      return;
+    if (!this.roads.hitsHandle(e)) {
+      if (this.editor.vehicles.pickVehicleAt(e.screenX, e.screenY)) {
+        this.roads.select(null);
+        return;
+      }
+      // 点路口仍看路口统计；点路段是编辑，不再显示路段用车
+      if (!e.shiftKey && this.editor.pickRoad(e.screenX, e.screenY)?.kind === 'junction') {
+        this.roads.select(null);
+        this.editor.vehicles.pickAt(e.screenX, e.screenY);
+        return;
+      }
+      this.editor.vehicles.clear();
     }
     this.roads.onPointerDown(e);
   }
