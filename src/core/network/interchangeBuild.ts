@@ -17,7 +17,7 @@ import { rampCodeOf, targetSegments } from './rampCode';
 import type { RampPoint, RampStroke } from './rampPath';
 import { planRamp } from './rampPlan';
 import { type RampSite, checkRampSite, findRampSite, rampDrawStart } from './rampSite';
-import type { RampKind } from './rampTypes';
+import type { RampKind, RampLaneSetting } from './rampTypes';
 import { MIN_SEGMENT_LENGTH } from './rules';
 import type { JunctionControl, NodeId, SegmentId } from './types';
 
@@ -60,6 +60,9 @@ interface BypassEnds {
   readonly attached: readonly SegmentId[];
 }
 
+/** 规范长度放不下时依次试的变速车道长度（米）。 */
+const FALLBACK_LENGTHS = [200, 160, 130, 100, 80, 60];
+
 export class InterchangeBuilder {
   /** 路网 + 已规划各步的变更集。 */
   base: PlanBase;
@@ -96,12 +99,21 @@ export class InterchangeBuilder {
   }
 
   /** 修路笔放点时的分合流点：点在主线哪一侧就是哪一侧的出入口；吸到接缝等处时按 checkRampSite 给出的实际位置。 */
-  private siteAt(label: string, p: Vec2, kind: RampKind, cs: string): RampSite {
+  private siteAt(label: string, p: Vec2, kind: RampKind, cs: string): RampSite & { readonly lane?: RampLaneSetting } {
     const site = findRampSite(this.base, p, 2);
     if (!site) throw new BuildStepError(label, ['附近没有能接出入口的主线']);
-    const check = checkRampSite(this.base, { kind, segmentId: site.segmentId, s: site.s, crossSectionId: cs, ...(site.rightSide ? {} : { side: 'left' as const }) });
-    if (check.errors.length > 0) throw new BuildStepError(label, check.errors);
-    return check.at ? { ...site, position: check.at.position, tangent: check.at.tangent, elevation: check.at.elevation } : site;
+    const req = { kind, segmentId: site.segmentId, s: site.s, crossSectionId: cs, ...(site.rightSide ? {} : { side: 'left' as const }) };
+    let check = checkRampSite(this.base, req);
+    // 模板的位置是固定的：规范长度放不下时，取放得下的最长一档（短于规范只是建议），一档都放不下才报错
+    let lane: RampLaneSetting | undefined;
+    if (check.errors.length > 0) {
+      const fit = FALLBACK_LENGTHS.map((length) => ({ length, check: checkRampSite(this.base, { ...req, lane: { length } }) })).find((x) => x.check.errors.length === 0);
+      if (!fit) throw new BuildStepError(label, check.errors);
+      check = fit.check;
+      lane = { length: fit.length };
+    }
+    const at = check.at ? { ...site, position: check.at.position, tangent: check.at.tangent, elevation: check.at.elevation } : site;
+    return lane ? { ...at, lane } : at;
   }
 
   /** 修路笔点在道路上的远端：0.5 m 内的节点或路段，路端（只连一条路段的节点）带进入这条路的方向。 */
@@ -221,6 +233,7 @@ export class InterchangeBuilder {
         crossSectionId: cs,
         ...(o.speed !== undefined ? { designSpeedKmh: o.speed } : {}),
         side: site.rightSide ? 'right' : 'left',
+        ...(site.lane ? { lane: site.lane } : {}),
       }),
     );
   }
@@ -267,6 +280,7 @@ export class InterchangeBuilder {
         crossSectionId: cs,
         ...(o.speed !== undefined ? { designSpeedKmh: o.speed } : {}),
         side: site.rightSide ? 'right' : 'left',
+        ...(site.lane ? { lane: site.lane } : {}),
       }),
     );
   }
