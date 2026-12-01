@@ -9,7 +9,7 @@ import { MIN_SEGMENT_LENGTH, NODE_REUSE_DISTANCE } from './rules';
 import { type MergedRoad, mergeRoad } from './seamMerge';
 import type { CrossSection, NodeId, SegmentId } from './types';
 import { type NetworkView, type ReadonlyRoadSegment } from './view';
-import { type JunctionLanes, LEFT_RAMP_WARNING, type LaneChange, type RampKind, type RampRequest, type RampShape, SINGLE_LANE_RAMP, U_EPS, fmt } from './rampTypes';
+import { type JunctionLanes, LEFT_RAMP_WARNING, type LaneChange, type LaneForm, type RampKind, type RampRequest, type RampShape, SINGLE_LANE_RAMP, U_EPS, fmt } from './rampTypes';
 import { Draft, PlanError } from './rampDraft';
 import { type AuxRun, type ChainNode, type ChainPiece, type MainChain, auxRuns, curveLength, goreIntervals, isRampClass, isRampMain, walkChain } from './rampChain';
 import { speedOf } from './segmentSpeed';
@@ -37,16 +37,23 @@ export function nearRampSection(base: NetworkView, cs: CrossSection, junctionLan
 }
 
 /** 变速车道长度（含主线纵坡修正，摘要表 2.3、2.4）：出口的渐变段 L2；入口的全长 L 和渐变段 L2。 */
-export function rampLaneLengths(kind: RampKind, speedKmh: number, grade: number, lanes: 1 | 2 = 1): { total: number; taper: number; span: number } {
+export function rampLaneLengths(kind: RampKind, speedKmh: number, grade: number, lanes: 1 | 2 = 1, form: LaneForm = defaultLaneForm(kind, lanes)): { total: number; taper: number; span: number } {
   const k = kind === 'exit' ? 'decel' : 'accel';
   const t = speedChangeLength(k, speedKmh, lanes);
   const f = speedChangeGradeFactor(k, grade);
-  // 单车道出口是直接式：渐变段占满整条附加车道；双车道出口在渐变段之后还有满宽的辅助车道 L3
   if (kind === 'exit') {
-    const span = (t.taper + (t.aux ?? 0)) * f;
+    // 直接式：渐变段占满整条附加车道；平行式：渐变段之后有满宽的减速车道（双车道取辅助车道 L3，单车道取表中的变速段）
+    const span = form === 'direct' ? t.taper * f : (t.taper + (t.aux ?? t.change)) * f;
     return { total: span, taper: t.taper * f, span };
   }
-  return { total: t.total * f, taper: t.taper * f, span: t.total * f };
+  // 入口：平行式满宽段加渐变段；直接式整条是渐变段，长度同全长
+  const span = t.total * f;
+  return { total: span, taper: form === 'direct' ? span : t.taper * f, span };
+}
+
+/** 自动取的变速车道形式：单车道出口直接式，其余平行式（JTG/T D21-2014 表 10.2.5，CJJ 37 第 7.3.6 条）。 */
+export function defaultLaneForm(kind: RampKind, lanes: 1 | 2): LaneForm {
+  return kind === 'exit' && lanes === 1 ? 'direct' : 'parallel';
 }
 
 /**
@@ -54,9 +61,9 @@ export function rampLaneLengths(kind: RampKind, speedKmh: number, grade: number,
  * 分流整条是渐变段（双车道出口车道平衡，也是这样）；合流满宽 RAMP_MERGE_AUX（双车道入口 RAMP_MERGE_AUX_DOUBLE）再渐变。
  * 其余按 rampLaneLengths。
  */
-export function laneLengthsOn(view: NetworkView, seg: ReadonlyRoadSegment, kind: RampKind, grade: number, lanes: 1 | 2 = 1): { total: number; taper: number; span: number } {
+export function laneLengthsOn(view: NetworkView, seg: ReadonlyRoadSegment, kind: RampKind, grade: number, lanes: 1 | 2 = 1, form?: LaneForm): { total: number; taper: number; span: number } {
   const speed = speedOf(view, seg);
-  if (!isRampClass(view, seg)) return rampLaneLengths(kind, speed, grade, lanes);
+  if (!isRampClass(view, seg)) return rampLaneLengths(kind, speed, grade, lanes, form);
   if (kind === 'exit') {
     const t = rampBranchTaper('diverge', speed);
     return { total: t, taper: t, span: t };
@@ -105,14 +112,16 @@ export interface SiteStage {
   readonly seams: Set<NodeId>;
   readonly first: ChainPiece;
   readonly last: ChainPiece;
-  /** 变速车道放不下规范长度、已缩短时：规范长度和实际长度（lengths 是缩短后的）。 */
+  /** 变速车道形式：直接式时附加车道的渐变段占满整条。 */
+  readonly form: LaneForm;
+  /** 变速车道短于规范长度（玩家设定或拆除后恢复时放不下）：规范长度和实际长度（lengths 是实际的）。 */
   readonly shortened: { readonly need: number; readonly actual: number } | null;
   /** 选点阶段自动处理后给玩家的警告（变速车道缩短、分合流点吸附到接缝）。 */
   readonly warnings: string[];
 }
 
 /** 选点阶段的请求：没有远端。 */
-type SiteRequest = Pick<RampRequest, 'kind' | 'segmentId' | 's' | 'side' | 'shrinkToFit'>;
+type SiteRequest = Pick<RampRequest, 'kind' | 'segmentId' | 's' | 'side' | 'lane'>;
 
 /** 分合流点的名字、附加车道的名字和朝哪个方向量（出口在分流点上游，入口在合流点下游）。 */
 function siteNames(exit: boolean): { point: string; lane: string; dir: string; end: string } {
@@ -208,12 +217,16 @@ export function siteStage(base: PlanBase, req: SiteRequest, nearCs: CrossSection
   const zOf = (id: NodeId) => base.getNode(id)!.elevation;
   const grade = (zOf(sitePiece.seg.end) - zOf(sitePiece.seg.start)) / sitePiece.length;
   const speed = speedOf(base, sitePiece.seg);
-  const nominal = laneLengthsOn(base, sitePiece.seg, req.kind, grade, count);
-  let lengths = nominal;
+  const setting = req.lane ?? {};
+  const form: LaneForm = setting.form ?? defaultLaneForm(req.kind, count);
+  /** 这种形式按规范查表的长度（自动取值，也是"短于规范"的比较基准）。 */
+  const nominal = laneLengthsOn(base, sitePiece.seg, req.kind, grade, count, form);
+  const wanted = setting.length === undefined ? nominal : lengthsForSetting(nominal, form, setting.length, names.lane);
+  let lengths = wanted;
   let shortened: SiteStage['shortened'] = null;
-  const flat = laneLengthsOn(base, sitePiece.seg, req.kind, 0, count);
+  const flat = laneLengthsOn(base, sitePiece.seg, req.kind, 0, count, form);
   const need = nominal.span;
-  const needText = laneNeedText(exit, need, speed, grade, Math.abs(flat.total - lengths.total) > 1e-9, onRamp);
+  const needText = laneNeedText(exit, need, speed, grade, Math.abs(flat.total - nominal.total) > 1e-9, onRamp);
   /** 从分合流点沿附加车道的方向量到 u 的距离。 */
   const away = (u: number) => (exit ? uN - u : u - uN);
 
@@ -223,7 +236,7 @@ export function siteStage(base: PlanBase, req: SiteRequest, nearCs: CrossSection
   for (const g of gores) {
     if (g.node !== existing && uN > g.u0 - U_EPS && uN < g.u1 + U_EPS) throw new PlanError(`${names.point}落在已有匝道的三角区内`);
   }
-  const partner = throughPartner(chain, runs, uN, exit, width, count, speed, mainSeg.crossSectionId, left);
+  const partner = setting.through === false ? null : throughPartner(chain, runs, uN, exit, width, count, speed, mainSeg.crossSectionId, left, setting.through === true);
   for (const r of runs) {
     if (r === partner || uN <= r.u0 + U_EPS || uN >= r.u1 - U_EPS) continue;
     const inTaper = (r.startTaper > 0 && uN < r.u0 + r.startTaper) || (r.endTaper > 0 && uN > r.u1 - r.endTaper);
@@ -235,7 +248,7 @@ export function siteStage(base: PlanBase, req: SiteRequest, nearCs: CrossSection
   let r1: number;
   const through = partner;
   // 主线车道数增减只做右侧（变宽点按左红线对齐，收掉、新增的是最右侧车道）
-  const basic = through || left ? null : laneChangeSite(base, chain, runs, uN, exit, count, speed, grade);
+  const basic = through || left || setting.laneChange === false ? null : laneChangeSite(base, chain, runs, uN, exit, count, speed, grade);
   if (through) {
     r0 = exit ? through.u0 : uN;
     r1 = exit ? uN : through.u1;
@@ -243,19 +256,20 @@ export function siteStage(base: PlanBase, req: SiteRequest, nearCs: CrossSection
     r0 = exit ? basic.node.u : uN;
     r1 = exit ? uN : basic.node.u;
   } else {
-    // 放不下规范长度时拒绝；只有 shrinkToFit 或 existing 非空时缩短到刚好放下，缩到下限仍放不下才拒绝
+    // 放不下时拒绝；只有拆除后恢复已有的变速车道（existing 非空）缩短到刚好放下，缩到下限仍放不下才拒绝
     const room = roomOnMain(base, chain, runs, gores, uN, exit);
     // 规范长度只伸出断头不到一个最小路段长时，终点直接收到断头上，长度不缩（与旧行为相同）
     const edge = exit ? chain.nodes[0]! : chain.nodes[chain.nodes.length - 1]!;
     const edgeDead = edge.kind === 'end' && base.getNode(edge.id)!.segments.length === 1;
-    const overshoot = nominal.span - (exit ? uN - first.u0 : chainEnd - uN);
+    const overshoot = lengths.span - (exit ? uN - first.u0 : chainEnd - uN);
     const intoDeadEnd = edgeDead && overshoot > U_EPS && overshoot < MIN_SEGMENT_LENGTH && Math.abs(room - (exit ? uN - first.u0 : chainEnd - uN)) < U_EPS;
-    if (room < nominal.span - U_EPS && !intoDeadEnd) {
-      // 放不下规范长度：玩家画的不缩短，拒绝并写明还差多少、往哪挪；立交模板（和拆除后恢复已有的变速车道）缩短到放下
-      if (!req.shrinkToFit && existing === null) {
+    if (room < lengths.span - U_EPS && !intoDeadEnd) {
+      // 放不下：拒绝并写明还差多少、往哪挪、也可以改短变速车道；拆除后恢复已有的变速车道时缩短到放下
+      if (existing === null || setting.length !== undefined) {
         const have = Math.max(0, room);
-        const lack = fmt(nominal.span - have, 0);
-        throw new PlanError(`${needText}，${names.point}${names.dir}到障碍只有 ${fmt(have, 0)} m，还差 ${lack} m：把${names.point}往${exit ? '下游' : '上游'}挪至少 ${lack} m`);
+        const lack = fmt(lengths.span - have, 0);
+        const own = setting.length === undefined ? '' : `（已设长度 ${fmt(lengths.span, 0)} m）`;
+        throw new PlanError(`${needText}${own}，${names.point}${names.dir}到障碍只有 ${fmt(have, 0)} m，还差 ${lack} m：把${names.point}往${exit ? '下游' : '上游'}挪至少 ${lack} m，或把变速车道改短`);
       }
       const floor = shortLaneFloor(nominal);
       if (room < floor - U_EPS) {
@@ -285,19 +299,19 @@ export function siteStage(base: PlanBase, req: SiteRequest, nearCs: CrossSection
       else r1 = best.u;
     }
   }
-  // 终点吸附到 8 m 内的节点后实际长度可能比缩短后的更短：按实际长度重算渐变段，短于最小值时拒绝
-  if (shortened) {
+  // 终点吸附到 8 m 内的节点后实际长度可能比设定的（或拆除后恢复时缩短的）更短：按实际长度重算渐变段，短于绝对最小值时拒绝
+  if (!through && !basic && (shortened || setting.length !== undefined)) {
     const actual = r1 - r0;
-    const least = shortLaneLeast(nominal);
+    const least = laneLeast(form);
     if (actual < Math.min(least, nominal.span) - U_EPS) {
       throw new PlanError(`${needText}，${names.lane}离主线节点太近，吸附后只有 ${fmt(actual, 0)} m，至少 ${fmt(least, 0)} m`);
     }
-    if (Math.abs(actual - shortened.actual) > U_EPS) {
-      lengths = shrinkLengths(nominal, actual);
-      shortened = { need: nominal.span, actual };
+    if (Math.abs(actual - lengths.span) > U_EPS) lengths = shortened ? shrinkLengths(nominal, actual) : lengthsForSetting(nominal, form, actual, names.lane);
+    if (lengths.span < nominal.span - U_EPS) {
+      shortened = { need: nominal.span, actual: lengths.span };
+      warnings.push(`${names.lane}只有 ${fmt(lengths.span, 0)} m，短于规范的 ${fmt(nominal.span, 0)} m（${laneSource(onRamp, speed)}），${exit ? '驶出' : '汇入'}更难、容易排队`);
     }
   }
-  if (shortened) warnings.push(`${names.lane}只有 ${fmt(shortened.actual, 0)} m，短于规范的 ${fmt(nominal.span, 0)} m（${laneSource(onRamp, speed)}），${exit ? '驶出' : '汇入'}更难、容易排队`);
   // 放不下：范围伸出主线两端（伸出不到一个最小路段长、那一端是断头时上面已经收到断头上）
   if (r0 < first.u0 - U_EPS) throw new PlanError(`${needText}，到${names.end}只有 ${fmt(uN - first.u0, 0)} m`);
   if (r1 > chainEnd + U_EPS) throw new PlanError(`${needText}，到${names.end}只有 ${fmt(chainEnd - uN, 0)} m`);
@@ -312,7 +326,7 @@ export function siteStage(base: PlanBase, req: SiteRequest, nearCs: CrossSection
     if (!through) {
       // 主线车道数增减时只有双车道的外侧一条在变宽点一端渐变
       const nearTaper = exit ? n.u < r0 + lengths.taper - U_EPS : n.u > r1 - lengths.taper + U_EPS;
-      const inTaper = basic ? count === 2 && nearTaper : (exit && count === 1) || nearTaper;
+      const inTaper = basic ? count === 2 && nearTaper : (exit && form === 'direct') || nearTaper;
       if (inTaper) seams.add(n.id);
     }
   }
@@ -334,7 +348,7 @@ export function siteStage(base: PlanBase, req: SiteRequest, nearCs: CrossSection
     }
   }
   if (left) warnings.push(LEFT_RAMP_WARNING);
-  return { exit, left, width, count, chain, uN, nodeAt, lengths, runs, gores, r0, r1, through, basic, farCutNode, seams, first, last, shortened, warnings };
+  return { exit, left, width, count, chain, uN, nodeAt, lengths, runs, gores, r0, r1, through, basic, farCutNode, seams, first, last, form, shortened, warnings };
 }
 
 /** 变速车道规范来源的说明，写进警告。 */
@@ -383,7 +397,23 @@ function shortLaneLeast(l: { total: number; taper: number }): number {
   return AUX_TAPER_MIN + (l.total - l.taper > 0 ? AUX_FULL_MIN : 0);
 }
 
-/** 缩短到 span：渐变段按比例缩但不短于 AUX_TAPER_MIN，也给满宽段留出 AUX_FULL_MIN。 */
+/**
+ * 玩家设定长度 span 时的各段长度：直接式整条是渐变段；平行式渐变段取规范值，放不下满宽段（AUX_FULL_MIN）时缩小，
+ * 不短于 AUX_TAPER_MIN。短于绝对最小值（laneLeast）时拒绝。
+ */
+function lengthsForSetting(nominal: { total: number; taper: number; span: number }, form: LaneForm, span: number, lane: string): { total: number; taper: number; span: number } {
+  const least = laneLeast(form);
+  if (span < least - U_EPS) throw new PlanError(`${lane}长度 ${fmt(span, 0)} m 太短，${form === 'direct' ? '直接式' : '平行式'}至少 ${fmt(least, 0)} m`);
+  if (form === 'direct') return { total: span, taper: span, span };
+  return { total: span, taper: Math.min(Math.max(nominal.taper, AUX_TAPER_MIN), span - AUX_FULL_MIN), span };
+}
+
+/** 变速车道的绝对最短长度：直接式只有渐变段，平行式再加满宽段。 */
+function laneLeast(form: LaneForm): number {
+  return AUX_TAPER_MIN + (form === 'parallel' ? AUX_FULL_MIN : 0);
+}
+
+/** 拆除后恢复时缩短到 span：渐变段按比例缩但不短于 AUX_TAPER_MIN，也给满宽段留出 AUX_FULL_MIN。 */
 export function shrinkLengths(l: { total: number; taper: number; span: number }, span: number): { total: number; taper: number; span: number } {
   const full = l.total - l.taper > 0 ? AUX_FULL_MIN : 0;
   const taper = Math.min(Math.max(l.taper * (span / l.span), AUX_TAPER_MIN), span - full);
@@ -455,11 +485,13 @@ function throughPartner(
   speedKmh: number,
   csId: string,
   left: boolean,
+  /** 玩家要求贯通：两点距离超过自动贯通距离时仍贯通。 */
+  force = false,
 ): AuxRun | null {
   const ramps = chain.nodes.filter((n) => n.kind === 'merge' || n.kind === 'diverge');
   const near = exit ? ramps.filter((n) => n.u < uN - U_EPS).pop() : ramps.find((n) => n.u > uN + U_EPS);
   if (!near || near.kind !== (exit ? 'merge' : 'diverge')) return null;
-  if (Math.abs(uN - near.u) >= throughAuxLength(speedKmh)) return null;
+  if (!force && Math.abs(uN - near.u) >= throughAuxLength(speedKmh)) return null;
   const run = runs.find((r) => (exit ? r.startKind === 'ramp' && Math.abs(r.u0 - near.u) < U_EPS : r.endKind === 'ramp' && Math.abs(r.u1 - near.u) < U_EPS));
   if (!run || run.width !== width || run.count !== count || run.left !== left || (exit ? run.endKind : run.startKind) !== 'taper') return null;
   const lo = Math.min(uN, near.u);
@@ -554,7 +586,7 @@ export function mainDraft(base: PlanBase, st: SiteStage): { draft: Draft; nodeId
       setAuxLanes(seg, count === 2 ? [lane, outer] : [lane]);
       continue;
     }
-    if (!through && exit && Math.abs(sp.u0 - r0) < U_EPS) lane.startTaper = count === 1 ? len : Math.min(lengths.taper, len);
+    if (!through && exit && Math.abs(sp.u0 - r0) < U_EPS) lane.startTaper = st.form === 'direct' ? len : Math.min(lengths.taper, len);
     if (!through && !exit && Math.abs(sp.u1 - r1) < U_EPS) lane.endTaper = Math.min(lengths.taper, len);
     if (lane.startTaper !== undefined && lane.endTaper !== undefined && lane.startTaper + lane.endTaper > len) {
       throw new PlanError('附加车道太短，放不下两端的渐变段');

@@ -10,6 +10,7 @@ import { planRamp } from './rampPlan';
 import { buildNet } from './rampTesting';
 import { rampChainOf, planRedrawAny } from './rampRedraw';
 import { rampJunction } from './rampRules';
+import { planEditRampLane, rampLaneOf } from './rampLane';
 import type { RoadNetwork } from './RoadNetwork';
 import { validateNetwork } from './validate';
 
@@ -24,6 +25,26 @@ function planRampOk(net: RoadNetwork | PlanBase, req: Parameters<typeof planRamp
 function mainNet(): RoadNetwork {
   return buildNet({ 1: v(0, 0), 2: v(1600, 0) }, [{ id: 1, from: 1, to: 2 }]);
 }
+
+describe('匝道重画保留变速车道设定', () => {
+  it('改过长度和形式的出口，滑动分流点后保留；没改过的项重新取值', () => {
+    const net = mainNet();
+    const plan = planRampOk(net, { kind: 'exit', segmentId: 1, s: 500, far: { kind: 'point', position: v(760, -90) }, farElevation: 0, crossSectionId: 'ramp-1' });
+    net.applyChangeset(plan.changeset, 'forward');
+    const e = planEditRampLane(net, plan.nodeId, { form: 'parallel', length: 150 });
+    if (!e.ok) throw new Error(e.errors.join('；'));
+    net.applyChangeset(e.changeset, 'forward');
+    const info = rampChainOf(net, plan.rampSegmentIds[0]!)!;
+    if ('error' in info) throw new Error(info.error);
+    const gore = info.ends[0] ?? info.ends[1]!;
+    const r = planRedrawAny(net, { segmentId: plan.rampSegmentIds[0]!, vias: [], sites: { [gore.node]: v(560, 0) } });
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    const node = net.nodeIds().find((id) => rampJunction(net, id))!;
+    expect(rampLaneOf(net, node)).toMatchObject({ form: 'parallel', length: 150 });
+    expect(validateNetwork(net)).toEqual([]);
+  });
+});
 
 describe('匝道重画', () => {
   it('出口：分合流点沿主线滑动，远端不动，结果合法，撤销回到原样', () => {

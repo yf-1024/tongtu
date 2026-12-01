@@ -4,7 +4,6 @@ import type { Changeset } from '../core/commands/Changeset';
 import { splitMiddle } from './RampPen';
 import { computeJunctionLayout } from '../core/geometry/junctionLayout';
 import type { Vec2 } from '../core/math/types';
-import { rampCurveRadius } from '../core/network/alignment';
 import { buildNet } from '../core/network/rampTesting';
 import { LEFT_RAMP_WARNING } from '../core/network/rampTypes';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
@@ -403,105 +402,22 @@ describe('修路笔选匝道：连接匝道', () => {
     expect(t.net.segmentCount).toBe(2);
   });
 
-  it('Tab 换线形：候选序号变化', () => {
+  it('匝道笔不响应 Tab：线形只取默认候选', () => {
     const t = setup(twoMains());
     t.click(300, -5);
     t.move(300, -495);
-    const indexOf = () => {
+    const shape = () => {
       const sv = pen(t).lastSolve;
-      return sv?.ok ? sv.index : -1;
+      return sv?.ok ? sv.cand.shape : null;
     };
-    const first = indexOf();
+    const first = shape();
+    expect(first).not.toBeNull();
     t.key('Tab');
-    expect(indexOf()).not.toBe(first);
-  });
-
-  it('连接匝道的候选最后一个是绕行（M5-P187），默认候选不变；修完后下一条从默认候选开始', () => {
-    const t = setup(twoMains());
-    t.click(300, -5);
-    t.move(300, -495);
-    const solve = () => {
-      const sv = pen(t).lastSolve;
-      if (!sv?.ok) throw new Error('求不出线形');
-      return sv;
-    };
-    expect(solve().index).toBe(0);
-    expect(solve().cand.shape).not.toBe('bypass');
-    // 极限值候选（M5-P191）排在绕行之后：一般值候选的最后一个是绕行
-    const list: { shape: string; limit: boolean }[] = [];
-    for (let i = 0; i < solve().count; i++) {
-      list.push({ shape: solve().cand.shape, limit: solve().limit });
-      t.key('Tab');
-    }
-    const firstLimit = list.findIndex((c) => c.limit);
-    expect(firstLimit).toBeGreaterThan(0);
-    expect(list.slice(firstLimit).every((c) => c.limit)).toBe(true);
-    expect(list[firstLimit - 1]!.shape).toBe('bypass');
-    expect(list[list.length - 1]).toEqual({ shape: 'bypass', limit: true });
-    for (let i = 0; i < firstLimit - 1; i++) t.key('Tab');
-    expect(solve().cand.shape).toBe('bypass');
+    expect(shape()).toBe(first);
+    expect(t.label().join('；')).not.toContain('Tab');
     expect(pen(t).lastConnectPlan?.ok).toBe(true);
     t.click(300, -495);
     expect(t.executed.map((e) => e.label)).toEqual(['修连接匝道']);
-    t.click(900, -5);
-    t.move(900, -495);
-    expect(solve().index).toBe(0);
-  });
-
-  it('极限值候选（M5-P191）：半径取规范极限值，状态栏标"极限值"，低于一般值只提示不禁止', () => {
-    const t = setup(twoMains());
-    t.click(300, -5);
-    t.move(300, -495);
-    const solve = () => {
-      const sv = pen(t).lastSolve;
-      if (!sv?.ok) throw new Error('求不出线形');
-      return sv;
-    };
-    expect(solve().limit).toBe(false);
-    const curveLine = () => t.label().find((x) => x.startsWith('曲线 · '))!;
-    expect(curveLine()).not.toContain('极限值');
-    while (!solve().limit) t.key('Tab');
-    // 两条城市快速路之间的连接匝道按 CJJ 152 取 40 km/h 一档
-    const spec = rampCurveRadius(40, 'city');
-    expect(solve().cand.radius).toBeCloseTo(spec.limit, 6);
-    expect(spec.limit).toBeLessThan(spec.general);
-    expect(curveLine()).toContain('极限值');
-    expect(pen(t).lastRadiusSpans.some((x) => x.level === 'general')).toBe(true);
-    expect(pen(t).lastRadiusSpans.some((x) => x.level === 'limit')).toBe(false);
-    expect(pen(t).lastConnectPlan?.ok).toBe(true);
-    t.click(300, -495);
-    expect(t.executed.map((e) => e.label)).toEqual(['修连接匝道']);
-  });
-
-  it('每条匝道、每一笔从默认候选开始：放弃后重选起点、放下中间点、撤回中间点都回到默认候选（M5-P175）', () => {
-    const t = setup(twoMains());
-    const indexOf = () => {
-      const sv = pen(t).lastSolve;
-      return sv?.ok ? sv.index : -1;
-    };
-    t.click(300, -5);
-    t.move(300, -495);
-    const first = indexOf();
-    t.key('Tab');
-    expect(indexOf()).not.toBe(first);
-    t.tool.onCancel();
-    t.tool.update();
-    t.click(300, -5);
-    t.move(300, -495);
-    expect(indexOf()).toBe(first);
-    // 放中间点前按过 Tab：中间点之后的一笔仍从默认候选开始，与没按过的一样
-    const viaThenMain = (tabs: number) => {
-      const u = setup(twoMains());
-      u.click(300, -5);
-      u.move(600, -150);
-      for (let i = 0; i < tabs; i++) u.key('Tab');
-      u.click(600, -150);
-      expect(pen(u).viaCount).toBe(1);
-      u.move(300, -495);
-      const sv = pen(u).lastSolve;
-      return sv?.ok ? sv.index : -1;
-    };
-    expect(viaThenMain(3)).toBe(viaThenMain(0));
   });
 });
 

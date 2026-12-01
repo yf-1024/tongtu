@@ -13,10 +13,10 @@ import { nearestOnCurve } from './seamMerge';
 import { segmentProfile } from './segmentProfile';
 import type { CrossSection, NodeId, SegmentId } from './types';
 import { OverlayView, segmentElevationAt } from './view';
-import { type JunctionLanes, type LaneChange, type RampKind, type RampSide, U_EPS } from './rampTypes';
+import { type JunctionLanes, type LaneChange, type RampKind, type RampLaneSetting, type RampSide, U_EPS } from './rampTypes';
 import { PlanError } from './rampDraft';
 import { type ChainPiece, type MainChain, auxRuns, chainPoint, goreIntervals, isRampMain, walkChain } from './rampChain';
-import { type SiteStage, effectiveJunctionLanes, laneLengthsOn, mainDraft, nearRampSection, siteStage } from './rampStage';
+import { type SiteStage, defaultLaneForm, effectiveJunctionLanes, laneLengthsOn, mainDraft, nearRampSection, siteStage } from './rampStage';
 
 // 匝道工具用的选址和预览：找分合流点、与对向匝道对齐、选点校验、预览几何。
 
@@ -245,8 +245,8 @@ export interface RampSiteRequest {
   readonly junctionLanes?: JunctionLanes;
   /** 接在主线的哪一侧；缺省右侧。 */
   readonly side?: RampSide;
-  /** 含义同 RampRequest.shrinkToFit。 */
-  readonly shrinkToFit?: boolean;
+  /** 含义同 RampRequest.lane。 */
+  readonly lane?: RampLaneSetting;
 }
 
 /** 附加车道（加速、减速车道连渐变段）在主线右侧（左侧出入口在左侧）的一段条带：inner 贴主线路面外缘，outer 是附加车道外缘。 */
@@ -326,7 +326,8 @@ function siteStrips(base: PlanBase, req: RampSiteRequest, nearCs: CrossSection, 
   const uN = stage?.uN ?? req.s;
   const c = base.getCurve(seg.id)!;
   const grade = (base.getNode(seg.end)!.elevation - base.getNode(seg.start)!.elevation) / c.length;
-  const lengths = stage?.lengths ?? laneLengthsOn(base, seg, req.kind, grade, count);
+  const form = stage?.form ?? req.lane?.form ?? defaultLaneForm(req.kind, count);
+  const lengths = stage?.lengths ?? laneLengthsOn(base, seg, req.kind, grade, count, form);
   const r0 = stage ? stage.r0 : exit ? uN - lengths.span : uN;
   const r1 = stage ? stage.r1 : exit ? uN : uN + lengths.span;
   const length = lengths.span;
@@ -342,7 +343,7 @@ function siteStrips(base: PlanBase, req: RampSiteRequest, nearCs: CrossSection, 
       const fromNode = exit ? u - r0 : r1 - u;
       return lane.width * (1 + Math.min(1, Math.max(0, fromNode) / Math.max(1e-9, lengths.taper)));
     }
-    if (exit) return count === 1 ? (full * (u - r0)) / (r1 - r0) : (full * Math.min(1, (u - r0) / Math.max(1e-9, lengths.taper)));
+    if (exit) return form === 'direct' ? (full * (u - r0)) / (r1 - r0) : (full * Math.min(1, (u - r0) / Math.max(1e-9, lengths.taper)));
     const t0 = r1 - lengths.taper;
     return u <= t0 ? full : (full * Math.max(0, r1 - u)) / Math.max(1e-9, lengths.taper);
   };
@@ -364,7 +365,7 @@ function siteStrips(base: PlanBase, req: RampSiteRequest, nearCs: CrossSection, 
     for (let i = 0; i <= n; i++) us.push(a + ((b - a) * i) / n);
     // 入口渐变段起点是折点，加进采样
     const t0 = exit ? r0 + lengths.taper : r1 - lengths.taper;
-    if (!through && (!exit || count === 2) && t0 > a && t0 < b) us.push(t0);
+    if (!through && (!exit || form !== 'direct') && t0 > a && t0 < b) us.push(t0);
     us.sort((x, y) => x - y);
     const { inner, outer } = ribbonOnChain(base, chain, us, half, (u) => (full ? lane.width * count : width(u)), req.side === 'left');
     return { level, inner, outer };
@@ -418,7 +419,7 @@ export function rampSiteRanges(network: RoadNetwork | PlanBase, req: RampSiteReq
   const chain = walkChain(base, req.segmentId);
   const levelAt = (s: number): SiteLevel => {
     try {
-      const st = siteStage(base, { kind: req.kind, segmentId: req.segmentId, s, side: req.side }, nearCs);
+      const st = siteStage(base, { kind: req.kind, segmentId: req.segmentId, s, side: req.side, ...(req.lane ? { lane: req.lane } : {}) }, nearCs);
       mainDraft(base, st);
       return 'ok';
     } catch (e) {

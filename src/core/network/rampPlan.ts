@@ -210,7 +210,7 @@ function planWithGoreSeams(
     return planOnce(base, req, nearCs, transition, steps, warnings);
   } catch (e) {
     if (e instanceof PlanError && e.message === GORE_RAMP_TOO_CLOSE) {
-      throw new PlanError(`${GORE_RAMP_TOO_CLOSE}（匝道在${req.kind === 'exit' ? '分流点下游' : '合流点上游'}贴着主线走了一段；按 Tab 换线形，或加一个中间点让匝道早点离开主线）`);
+      throw new PlanError(`${GORE_RAMP_TOO_CLOSE}（匝道在${req.kind === 'exit' ? '分流点下游' : '合流点上游'}贴着主线走了一段；加一个中间点让匝道早点离开主线）`);
     }
     if (!(e instanceof PlanError) || e.message !== GORE_MAIN_TOO_SHORT) throw e;
     const chain = walkChain(base, req.segmentId);
@@ -233,7 +233,7 @@ function planWithGoreSeams(
     // 匝道贴着主线一直走到接缝时也走到这里（先用完的是主线臂），两种改法都写上
     if (near.length) {
       throw new PlanError(
-        `${GORE_MAIN_TOO_SHORT}（三角区跨过了主线上的接缝：匝道在${exit ? '分流点下游' : '合流点上游'}贴着主线走时，按 Tab 换线形或加一个中间点让匝道早点离开主线；否则把${exit ? '分流点往上游' : '合流点往下游'}挪一点）`,
+        `${GORE_MAIN_TOO_SHORT}（三角区跨过了主线上的接缝：匝道在${exit ? '分流点下游' : '合流点上游'}贴着主线走时，加一个中间点让匝道早点离开主线；否则把${exit ? '分流点往上游' : '合流点往下游'}挪一点）`,
       );
     }
     // 三角区在分流点下游、合流点上游的主线臂上：写明那一侧到主线下一个节点有多长

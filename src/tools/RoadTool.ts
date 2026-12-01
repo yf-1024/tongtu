@@ -334,16 +334,11 @@ export class RoadTool implements Tool, XrayDemandSource {
         designSpeedKmh: this.settings.rampSpeedKmh,
         height: this.settings.height,
         lockedRadius: this.lockedRadius,
-        candidateIndex: this.candidateIndex,
         gradePercent: this.gradePercent,
         snap: this.getSnapSettings(),
         extraLines: this.entryLines(),
       }),
       done: () => this.reset(),
-      // 普通路、平行路的曲线模式共用这个序号；setParallel 等处也会调 ramp.reset，不能动它们的选择
-      newStroke: () => {
-        if (this.rampPenOn()) this.candidateIndex = 0;
-      },
     });
   }
 
@@ -777,7 +772,7 @@ export class RoadTool implements Tool, XrayDemandSource {
         this.setJunctionLanes(this.settings.junctionLanes === 'double' ? 'single' : 'double');
         return true;
       case 'Tab':
-        if (!this.rampPenOn() && this.settings.mode !== 'curve') return false;
+        if (this.rampPenOn() || this.settings.mode !== 'curve') return false;
         // 自由子模式只有一个解；在这里累加会让退回自动时直接跳到别的候选
         if (this.freeOn() && !this.freeFallback) return true;
         this.candidateIndex++;
