@@ -41,10 +41,22 @@
 
 修路工具（`RoadTool.runPlan`）在规划结果里有组合路段时，虚影换成规划结果的几何：新路、组合路段、各幅靠外的一截，以及它们两端的路口和合幅点，单条修路和平行修路都是。被替换掉的原有路段在场景里照常显示，虚影叠在上面。
 
+## 整组编辑
+
+组合路段和普通路段一样可以拖节点、重画：拖连着组合路段的节点或沿组合路段拖合幅点（合幅范围随之变化），整组一起动；各幅的端点偏移在合幅点上，随组合路段的端点一起走（`moveNode.ts`、`redrawChain.ts`）。组合路段另一头的路口两侧是分开的路段，由路口的节点拖动处理。
+
+## 分幅编辑
+
+点选一条组合路段，面板列出各幅（从左到右），选一幅后改它的限速或横断面（`RoadEditor.selectPart`、`changeSpeed`、`changeCrossSection`）。整段限速（多选批量改、交通面板）覆盖各幅限速。
+
+- **分幅限速**：`RoadSegment.partSpeedsKmh`，按组合横断面的幅序存各幅限速，没存的幅取 `speedLimitKmh`，再没有取该幅横断面预设（`segmentSpeed.ts` 的 `partSpeedsOf`）。`planSetPartSpeed` 改一幅，全部等于预设时不存。`planSetSegmentTraffic` 改整段限速时清掉它。车道图按车道所在的幅取速度（`SegmentPart.edgeSpeed`，`nodePart` 取连接两端边速度和转弯速度的较小者）；`speedOf` 对组合路段取各幅最小值，给只要一个值的调用方。合幅时 `combineRun` 把各条路的限速带进 `partSpeedsKmh`，拆回时 `uncombineRange` 按幅还原为 `speedLimitKmh`；`sameTraffic` 把它算进接缝合并的比较。
+- **分幅换横断面**（`partEdit.ts` 的 `planChangePartSection`）：同一幅的各段一起换，包括组合路段、合幅点另一边这一幅接的路链（到下一个合幅点或路口），以及那条路链另一头又是合幅点时的另一条组合路段。节点位置不动，各幅端点偏移按新宽度重算，控制点平移。只能在城市道路、同样单双向、`canCombine` 的横断面之间换；变宽到与相邻幅重叠时按 `finishSectionEdit` 的重叠检查拒绝（相邻幅的绝对位置不变），变窄通常可以。
+
 ## 限制
 
-- 连着组合路段的节点不能拖动（`moveNode.ts` 的 `nodeMoveBlocker`，#152 整组编辑时放开）；组合路段和接在合幅点上的路不能换横断面（`changeSection.ts` 的 `planChangeCrossSection`）；组合路段不能重画（`redrawChain.ts` 的 `chainRedrawBlocker`）。
+- 组合路段和接在合幅点上的路不能整条（多选或单选整段）换横断面，单选组合路段后按幅换（`changeSection.ts` 的 `planChangeCrossSection`、`sectionBatch.ts`）。
+- 隔着路口的两条组合路段分别编辑，不会一起改。
 
 ## 测试入口
 
-`src/core/network/autoCombine.test.ts`（含展宽外推、拆路缩短、曲线组）、`src/tools/RoadTool.test.ts`"自动合幅的预览"；场景 `combinedCross`（[场景目录](../generated/catalog.md)）。
+`src/core/network/autoCombine.test.ts`（含展宽外推、拆路缩短、曲线组、整组编辑）、`partEdit.test.ts`、`src/sim/graph/partSpeed.test.ts`、`src/tools/RoadEditor.select.test.ts`（组合路段）、`src/tools/RoadTool.test.ts`"自动合幅的预览"；场景 `combinedCross`（[场景目录](../generated/catalog.md)）。
