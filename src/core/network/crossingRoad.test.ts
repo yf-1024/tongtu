@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GeometryCache } from '../geometry/GeometryCache';
 import { straightBezier } from '../math/bezier';
-import { addRoad, v } from '../testing/scenarios';
+import { addRoad, planRoad, v } from '../testing/scenarios';
 import { CROSSING_CLEARANCE } from './crossingProfile';
 import { planAddRoad } from './operations';
 import { CROSSING_HINT, planCrossingRoad, withCrossingHint } from './crossingRoad';
@@ -154,5 +154,49 @@ describe('planCrossingRoad', () => {
 describe('withCrossingHint', () => {
   it('净空不足、快速路禁止平交加提示，其他不加', () => {
     expect(withCrossingHint(['净空不足（高差 3 m）', EXPRESSWAY_AT_GRADE_MESSAGE, '道路太短'])).toEqual([`净空不足（高差 3 m）${CROSSING_HINT}`, EXPRESSWAY_AT_GRADE_MESSAGE + CROSSING_HINT, '道路太短']);
+  });
+});
+
+describe('逐点定高度（不选交叉方式）', () => {
+  /** 快速路 y=-1000，地面主干路 y=-1160，沿 x=0 自南向北逐笔修：每个交点按该处实际高差决定交叉方式。 */
+  function build() {
+    const net = new RoadNetwork();
+    addRoad(net, v(-400, -1000), v(400, -1000), { cs: 'expressway-6' });
+    addRoad(net, v(-400, -1160), v(400, -1160), { cs: 'arterial-3board-6' });
+    return net;
+  }
+  const pts: [number, number][] = [
+    [-840, 0],
+    [-960, -8],
+    [-1040, -8],
+    [-1160, 0],
+  ];
+
+  it('两侧各放一点、中间压到 -8 m：下穿快速路，回到地面后与地面路平交', () => {
+    const net = build();
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const r = planRoad(net, v(0, pts[i]![0]), v(0, pts[i + 1]![0]), { cs: 'collector-4', z0: pts[i]![1], z1: pts[i + 1]![1] });
+      if (!r.ok) throw new Error(r.errors.join('；'));
+      net.applyChangeset(r.changeset, 'forward');
+    }
+    expect(validateNetwork(net)).toEqual([]);
+    // 快速路没被切开（立体交叉），地面路被切开（平交路口）
+    const crossNodes = net.nodeIds().filter((id) => net.getNode(id)!.segments.length >= 3);
+    expect(crossNodes.map((id) => net.getNode(id)!.position.y)).toEqual([-1160]);
+  });
+
+  it('高差不够净空：点明高差和还差多少米', () => {
+    const net = build();
+    const r = planRoad(net, v(0, -900), v(0, -1100), { cs: 'collector-4', z0: -3, z1: -3 });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.errors.join('')).toMatch(/净空不足（高差 3\.0 m.*还差 2\.0 m/);
+  });
+
+  it('下穿放不下的提示不再提 G', () => {
+    const net = crossRoadNet();
+    const r = planCrossingRoad(net, stroke(0, -60, 300, 'under'));
+    if (!r || r.ok) throw new Error('应被拒');
+    expect(r.errors.join('')).not.toContain('G');
   });
 });

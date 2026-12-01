@@ -630,7 +630,7 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
       const dz = Math.abs(zNew(sn) - ze);
       if (dz >= MIN_CLEARANCE) continue;
       if (dz >= AT_GRADE_MAX_DZ) {
-        errors.push(`净空不足（高差 ${fmt(dz)} m，立体交叉至少 ${MIN_CLEARANCE} m，平面交叉不超过 ${AT_GRADE_MAX_DZ} m）`);
+        errors.push(`净空不足（高差 ${fmt(dz)} m，立体交叉至少 ${MIN_CLEARANCE} m，还差 ${fmt(MIN_CLEARANCE - dz)} m；平面交叉不超过 ${AT_GRADE_MAX_DZ} m）`);
         continue;
       }
       const target = resolveOnSegment(base, sid, te, se, errors, fixes);
