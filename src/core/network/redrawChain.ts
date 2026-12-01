@@ -6,7 +6,6 @@ import type { Vec2 } from '../math/types';
 import { add, cross, distance, scale, sub } from '../math/vec';
 import { rampCurveRadius, urbanCurveRadius } from './alignment';
 import { rampCodeOf } from './rampCode';
-import { isCombinedSectionId } from './combinedSection';
 import { carryJunctionSettings } from './controlLinkage';
 import { totalWidth } from './crossSections';
 import { type PlanBase, checkPlannedChange, extendBase, toPlanBase, urbanRunWarnings } from './planBase';
@@ -60,7 +59,6 @@ export function chainRedrawBlocker(
 ): string | null {
   for (const sid of chain.segments) {
     const s = view.getSegment(sid)!;
-    if (isCombinedSectionId(s.crossSectionId)) return '组合路段（主辅路合幅）不能重画（拆了相交的路会自动拆回各条平行路）';
     if ((s.auxLanes as unknown[] | undefined)?.length || s.startShift !== undefined || s.endShift !== undefined) return '带变速车道或匝道偏移的路段不能按普通路重画（先拆了重修，或在匝道上重画整条匝道）';
   }
   return null;

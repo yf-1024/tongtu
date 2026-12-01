@@ -17,6 +17,9 @@ import { planSectionBatch, type SectionBatchOp } from "../core/network/sectionBa
 import { segmentOverlayGeometry as segmentGeo } from "../render/roads/overlayGeometry";
 import { buildProfile } from "../core/network/longitudinalProfile";
 import { planMergeSpeedStep, isSpeedStepNode } from "../core/network/mergeSpeedStep";
+import { planSetPartSpeed } from "../core/network/partEdit";
+import { isCombinedSectionId, parseCombinedSectionId } from "../core/network/combinedSection";
+import { partSpeedsOf } from "../core/network/segmentSpeed";
 import { planMoveNode, slideTarget } from "../core/network/moveNode";
 import { toPlanBase } from "../core/network/planBase";
 import { chainRedrawBlocker, chainVertex, type ChainVertex } from "../core/network/redrawChain";
@@ -88,6 +91,10 @@ export interface EditPanelInfo {
   readonly solidLength: number | null;
   /** 最近一次点选的位置（相对画布，CSS 像素）：快捷按钮显示在它旁边；只选了一项并有点击位置时才有。 */
   readonly anchor: { readonly x: number; readonly y: number } | null;
+  /** 只选了一条组合路段（主辅路合幅）时，各幅从左到右的横断面名和限速；此时 speedKmh 说的是选中的那一幅，面板不放换横断面（换路型在建造菜单里点已有路段，分幅换横断面调 planChangePartSection）。 */
+  readonly parts: readonly { readonly name: string; readonly crossSectionId: string; readonly speedKmh: number }[] | null;
+  /** parts 里选中的幅序。 */
+  readonly part: number;
 }
 
 type Selection =
@@ -172,6 +179,8 @@ export class RoadEditor implements XrayDemandSource {
   });
   private readonly selectMeshes = new PreviewMeshes(this.selectMaterial);
   private selectKey = "";
+  /** 选中的是组合路段时，面板正在改的那一幅。 */
+  private part = 0;
 
   constructor(
     private readonly editor: EditorContext,
@@ -201,7 +210,26 @@ export class RoadEditor implements XrayDemandSource {
       const sections = segs.map((s) => net.getCrossSection(s.crossSectionId)!);
       const speeds = new Set(segs.map((s, i) => s.speedLimitKmh ?? sections[i]!.speedLimitKmh));
       const anchor = this.sel.seeds.length === 1 && this.clickAt ? { x: this.clickAt.x, y: this.clickAt.y } : null;
-      info = {
+      const combo = this.comboParts();
+      if (combo) {
+        const cur = combo.parts[this.part]!;
+        info = {
+          level: this.sel.level,
+          itemCount: 1,
+          segmentCount: ids.length,
+          speedKmh: cur.speedKmh,
+          oneWay: false,
+          otherSpeedKmh: null,
+          bannedAll: 0,
+          bannedAny: 0,
+          noLaneChange: "none",
+          solidLength: null,
+          anchor,
+          parts: combo.parts,
+          part: this.part,
+        };
+      }
+      else info = {
         level: this.sel.level,
         itemCount: this.sel.seeds.length,
         segmentCount: ids.length,
@@ -213,12 +241,34 @@ export class RoadEditor implements XrayDemandSource {
         noLaneChange: segs.every((x) => x.noLaneChange === true) ? "all" : segs.some((x) => x.noLaneChange === true) ? "mixed" : "none",
         solidLength: new Set(segs.map((x) => x.approachSolidLength ?? SOLID_APPROACH_LENGTH)).size === 1 ? (segs[0]!.approachSolidLength ?? SOLID_APPROACH_LENGTH) : null,
         anchor,
+        parts: null,
+        part: 0,
       };
     }
     const key = JSON.stringify(info);
     if (key === this.publishedKey) return;
     this.publishedKey = key;
     this.publish(info);
+  }
+
+  /** 只选了一条组合路段时，它各幅的横断面和限速；其他情况为 null。 */
+  private comboParts(): { readonly seg: SegmentId; readonly parts: { name: string; crossSectionId: string; speedKmh: number }[] } | null {
+    const seed = this.seed;
+    const net = this.editor.network;
+    const seg = seed === null ? undefined : net.getSegment(seed);
+    if (!seg || !isCombinedSectionId(seg.crossSectionId)) return null;
+    const speeds = partSpeedsOf(net, seg)!;
+    const parts = parseCombinedSectionId(seg.crossSectionId)!.parts.map((p, i) => ({
+      name: net.getCrossSection(p.crossSectionId)!.name,
+      crossSectionId: p.crossSectionId,
+      speedKmh: speeds[i]!,
+    }));
+    return { seg: seg.id, parts };
+  }
+
+  /** 组合路段：切换面板正在改的那一幅。 */
+  selectPart(index: number): void {
+    this.part = index;
   }
 
   /** 把选中的路段换成横断面 id（升级、降级、改单行）；不能改的跳过并说明，合在一起不合法时整批不改。 */
@@ -270,6 +320,19 @@ export class RoadEditor implements XrayDemandSource {
 
   /** 选中的限速（km/h）改成 kmh，一条撤销记录；任何一段不合法整批不改。 */
   changeSpeed(kmh: number): void {
+    const combo = this.comboParts();
+    if (combo) {
+      if (this.drag) return;
+      const r = planSetPartSpeed(this.editor.network, { segmentId: combo.seg, part: this.part, kmh });
+      if (!r.ok) {
+        this.editor.notify(r.errors.join("；"), "error");
+        return;
+      }
+      this.editor.execute("改这一幅的限速", r.changeset);
+      this.ownRevision = this.editor.revision;
+      this.dirty = true;
+      return;
+    }
     this.changeTraffic({ speedLimitKmh: kmh }, "改限速", "已经是这个限速");
   }
 
@@ -343,11 +406,13 @@ export class RoadEditor implements XrayDemandSource {
   select(segmentId: SegmentId | null, level: SelectionLevel = "road"): void {
     this.sel = segmentId === null ? null : { level, seeds: [segmentId] };
     this.clickAt = null;
+    this.part = 0;
     this.resetEditState();
   }
 
   /** 选中的路变了：弯点、半径、拖动、预览都作废。 */
   private resetEditState(): void {
+    this.part = 0;
     this.revealedSeed = null;
     this.profilePreview = null;
     this.vias = [];

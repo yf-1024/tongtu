@@ -4,6 +4,11 @@ import type { Changeset } from '../core/commands/Changeset';
 import { GeometryCache } from '../core/geometry/GeometryCache';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import type { SegmentId } from '../core/network/types';
+import { straightBezier } from '../core/math/bezier';
+import { isCombinedSectionId } from '../core/network/combinedSection';
+import { planAddRoad } from '../core/network/operations';
+import { layoutParallel, planParallelRoads } from '../core/network/parallelRoad';
+import { partSpeedsOf } from '../core/network/segmentSpeed';
 import { addRoad, v } from '../core/testing/scenarios';
 import type { EditorContext } from './EditorContext';
 import { type EditPanelInfo, RoadEditor } from './RoadEditor';
@@ -12,11 +17,14 @@ import type { ToolPointerEvent } from './Tool';
 // 点选编辑：点选两级、Shift 多选、面板改横断面 / 限速 / 方向、删除、右键逐级退回。
 
 /** 路 A：(0,0)→(200,0)→(400,0) 两段（中间是变宽点以外的普通接缝）；路 B：(0,100)→(200,100) 一段，两条路不相连。 */
-function setup(sectionB = 'local-2') {
+function setup(sectionB = 'local-2', build?: (net: RoadNetwork) => void) {
   const net = new RoadNetwork();
-  addRoad(net, v(0, 0), v(200, 0), { cs: 'local-2' });
-  addRoad(net, v(200, 0), v(400, 0), { cs: 'local-2', mergeSeams: false });
-  addRoad(net, v(0, 100), v(200, 100), { cs: sectionB });
+  if (build) build(net);
+  else {
+    addRoad(net, v(0, 0), v(200, 0), { cs: 'local-2' });
+    addRoad(net, v(200, 0), v(400, 0), { cs: 'local-2', mergeSeams: false });
+    addRoad(net, v(0, 100), v(200, 100), { cs: sectionB });
+  }
   const ids = net.segmentIds();
   const a1 = ids[0]!;
   const a2 = ids[1]!;
@@ -171,5 +179,29 @@ describe('RoadEditor 面板修改', () => {
     expect(t.errors).toEqual([]);
     expect(t.net.getSegment(t.a1)).toBeUndefined();
     expect(t.info()).toMatchObject({ level: 'road' });
+  });
+
+  it('点选组合路段：面板按幅改限速，一幅一条撤销记录', () => {
+    const group = ['local-oneway-2', 'collector-4', 'local-oneway-2'];
+    const t = setup('local-2', (net) => {
+      const roads = layoutParallel(group.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: group[i]!, ...l }));
+      const plan = planParallelRoads(net, { pieces: [straightBezier(v(0, 300), v(600, 300))], roads, startElevation: 0, endElevation: 0 });
+      if (!plan.ok) throw new Error(plan.errors.join('；'));
+      net.applyChangeset(plan.changeset, 'forward');
+      const r = planAddRoad(net, { start: { kind: 'point', position: v(300, 0) }, end: { kind: 'point', position: v(300, 600) }, crossSectionId: 'collector-4', startElevation: 0, endElevation: 0 });
+      if (!r.ok) throw new Error(r.errors.join('；'));
+      net.applyChangeset(r.changeset, 'forward');
+    });
+    const trunk = t.net.segmentIds().find((id) => isCombinedSectionId(t.net.getSegment(id)!.crossSectionId))!;
+    t.click(trunk);
+    expect(t.info()).toMatchObject({ part: 0, crossSectionId: 'local-oneway-2' });
+    expect(t.info()!.parts!.map((p) => p.crossSectionId)).toEqual(group);
+    t.tool.selectPart(1);
+    const before = partSpeedsOf(t.net, t.net.getSegment(trunk)!)!;
+    t.tool.changeSpeed(30);
+    expect(partSpeedsOf(t.net, t.net.getSegment(trunk)!)).toEqual([before[0], 30, before[2]]);
+    expect(t.info()).toMatchObject({ part: 1, speedKmh: 30 });
+    expect(t.errors).toEqual([]);
+    expect(t.labels).toEqual(['改这一幅的限速']);
   });
 });

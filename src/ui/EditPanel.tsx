@@ -171,6 +171,16 @@ function segmentValues(
   if (stage === 'speed') {
     return (
       <>
+        {info.parts && (
+          <div className="tongtu-radial-row">
+            <span>幅</span>
+            {info.parts.map((p, i) => (
+              <button key={i} type="button" className={i === info.part ? 'active' : ''} onClick={blurAfter(() => app.selectRoadPart(i))}>
+                {p.name}
+              </button>
+            ))}
+          </div>
+        )}
         {SPEED_OPTIONS.filter((v): v is number => v !== null).map((v) => (
           <button key={v} type="button" className={v === info.speedKmh ? 'active' : ''} onClick={blurAfter(() => { app.setRoadSpeed(v); done(); })}>
             {v}
