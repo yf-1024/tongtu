@@ -58,7 +58,7 @@ const SLOW_PLAN_INTERVAL_MS = 100;
 const HEIGHT_STEP = 1;
 
 const idleHint = (d: WheelDevice): string =>
-  `点道路选中整条路，再点缩到一段，Shift 点多选 · ${cancelKeys(d)} 取消选中`;
+  `点车查看路线，点道路选中整条路，再点缩到一段，Shift 点多选 · ${cancelKeys(d)} 取消选中`;
 const selectedHint = (d: WheelDevice): string =>
   `在右侧面板改横断面、限速、方向 · 拖动圆点重画，拖空心圆新增弯点，拖菱形（切线交点）改半径 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · PageUp/PageDown 节点高度 · ${cancelKeys(d)} 退回一级`;
 const multiHint = (d: WheelDevice): string =>
@@ -292,8 +292,12 @@ export class RoadEditor implements XrayDemandSource {
     }
     this.editor.execute(kind === "uturn" ? "放掉头开口" : "放路段人行横道", r.changeset);
     this.ownRevision = this.editor.revision;
-    // 路段被切成两段，选中状态按原路重新取整条路
-    this.keepSelectionAfterEdit([at.seg]);
+    // 被点的路段换成了两个新路段：选中落到新路段所在的整条路；点击位置作废，快捷按钮等下一次点选再出
+    const added = r.changeset.segments.added.map((seg) => seg.id).find((id) => net.getSegment(id));
+    this.sel = added === undefined ? null : { level: "road", seeds: [added] };
+    this.clickAt = null;
+    this.resetEditState();
+    this.ownRevision = this.editor.revision;
     this.dirty = true;
   }
 
@@ -310,7 +314,7 @@ export class RoadEditor implements XrayDemandSource {
   /** 设置选中（RoadTool 修完一条路后传新路）：选中整条路，null 取消选中。 */
   select(segmentId: SegmentId | null, level: SelectionLevel = "road"): void {
     this.sel = segmentId === null ? null : { level, seeds: [segmentId] };
-    if (segmentId === null) this.clickAt = null;
+    this.clickAt = null;
     this.resetEditState();
   }
 
@@ -1065,7 +1069,6 @@ export class RoadEditor implements XrayDemandSource {
         this.drag = null;
         this.preview.clear();
       }
-      this.syncPanel();
       this.updateHint();
       this.dirty = true;
     }

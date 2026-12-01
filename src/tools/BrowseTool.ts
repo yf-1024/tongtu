@@ -27,7 +27,7 @@ export class BrowseTool implements Tool, XrayDemandSource {
     if (e.button !== 0) return;
     // 手柄在车上方时优先拖手柄
     if (!this.roads.hitsHandle(e)) {
-      if (this.editor.vehicles.pickVehicleAt(e.screenX, e.screenY)) {
+      if (!e.shiftKey && this.editor.vehicles.pickVehicleAt(e.screenX, e.screenY)) {
         this.roads.select(null);
         return;
       }

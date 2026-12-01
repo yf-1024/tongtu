@@ -146,4 +146,13 @@ describe('RoadEditor 面板修改', () => {
     expect(t.net.getSegment(t.b)).toBeUndefined();
     expect(t.info()).toBeNull();
   });
+
+  it('放人行横道后被点的路段换了 id，选中落到新路段所在的整条路', () => {
+    const t = setup();
+    t.click(t.a1);
+    t.tool.addAtClick('crossing');
+    expect(t.errors).toEqual([]);
+    expect(t.net.getSegment(t.a1)).toBeUndefined();
+    expect(t.info()).toMatchObject({ level: 'road' });
+  });
 });
