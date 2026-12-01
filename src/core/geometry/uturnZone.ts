@@ -2,8 +2,8 @@ import type { CurveFrame } from '../math/curve';
 import type { Vec2 } from '../math/types';
 import { isExpresswayOrHighway, isMotorUse } from '../network/crossSections';
 import { endLanes } from '../network/segmentProfile';
-import type { LaneLink } from '../network/types';
-import { UTURN_ZONE_FAR, UTURN_ZONE_MIN_SEGMENT, UTURN_ZONE_NEAR, uturnSetting } from './constants';
+import type { LaneLink, UturnMode } from '../network/types';
+import { UTURN_ZONE_LENGTH, UTURN_ZONE_NEAR, uturnSetting, uturnZoneMinSegment } from './constants';
 import { endFrame, lateralPoint } from './frames';
 import type { ArmContext } from './junctionArms';
 import { type ArmLanes, type LaneEnd, armLanes } from './laneConnections';
@@ -18,6 +18,8 @@ const ZONE_SPACING = 2;
 
 /** 一条臂上放得下的掉头段。 */
 export interface UturnZoneShape {
+  /** 掉头段长度（米）：节点的 uturnZoneLength，没有时取 UTURN_ZONE_LENGTH。 */
+  readonly length: number;
   /** 掉头段上游端（离端口 UTURN_ZONE_FAR）处的路段坐标帧，掉头路径的起点、终点在它的横线上。 */
   readonly frame: CurveFrame;
   /** 掉头段范围（逆时针）：最左进口机动车道、中间分隔带和全部驶出机动车道，掉头路径必须落在里面。 */
@@ -28,13 +30,13 @@ export interface UturnZoneShape {
 
 /**
  * 臂 arm（这一端退让 cutback、另一端占用 farUsed：退让，变宽点再加渐变段，有进口道展宽再加展宽段和渐变段）的掉头段范围；放不下时为 null：
- * 路段扣掉两端之后短于 UTURN_ZONE_MIN_SEGMENT、有附加车道或端点偏移、两个方向缺一边的机动车道、默认掉头（defaultZoneUturn）放不下。
+ * 路段扣掉两端之后短于 uturnZoneMinSegment(length)、有附加车道或端点偏移、两个方向缺一边的机动车道、默认掉头（defaultZoneUturn）放不下。
  * 车道位置取这一端的端部布置（endLanes）：进口道展宽段不短于 30 m，掉头段整个落在满宽的展宽段里，最左进口车道是新车道。
  */
-export function uturnZoneShape(arm: ArmContext, cutback: number, farUsed: number): UturnZoneShape | null {
+export function uturnZoneShape(arm: ArmContext, cutback: number, farUsed: number, length: number = UTURN_ZONE_LENGTH): UturnZoneShape | null {
   const p = arm.profile;
   if (arm.shift !== undefined || p.firstAuxLane < p.lanes.length) return null;
-  if (arm.curve.length - cutback - farUsed < UTURN_ZONE_MIN_SEGMENT) return null;
+  if (arm.curve.length - cutback - farUsed < uturnZoneMinSegment(length)) return null;
   const motor = endLanes(p, arm.segment, arm.end).filter((l) => isMotorUse(l.use));
   const forward = motor.filter((l) => l.direction === 'forward');
   const backward = motor.filter((l) => l.direction === 'backward');
@@ -46,7 +48,7 @@ export function uturnZoneShape(arm: ArmContext, cutback: number, farUsed: number
   const left = inForward ? Math.min(...backward.map((l) => l.left)) : inner.left;
   const right = inForward ? inner.right : Math.max(...forward.map((l) => l.right));
   const near = cutback + UTURN_ZONE_NEAR;
-  const far = cutback + UTURN_ZONE_FAR;
+  const far = near + length;
   const n = Math.max(1, Math.ceil((far - near) / ZONE_SPACING));
   const frames = Array.from({ length: n + 1 }, (_, k) => endFrame(arm.curve, arm.end, near + ((far - near) * k) / n));
   const ls = frames.map((f) => lateralPoint(f, left, null));
@@ -57,7 +59,7 @@ export function uturnZoneShape(arm: ArmContext, cutback: number, farUsed: number
   const frame = frames[n]!;
   const lanes = armLanes(arm, frame, null);
   if (!defaultZoneUturn(lanes, polygon)) return null;
-  return { frame, polygon, lanes };
+  return { length, frame, polygon, lanes };
 }
 
 /** 掉头段里的默认掉头。 */
@@ -92,9 +94,10 @@ const zoneUturnMemo = new WeakMap<ArmLanes, { polygon: readonly Vec2[]; result: 
 
 /**
  * 臂 arm 在这个路口能不能掉头（与 laneConnections.ts 的默认规则、覆盖值一致）：节点有 laneLinks 时看其中有没有从这条路段掉回这条路段的连接，
- * 否则按默认规则（非快速路、默认开启掉头）。
+ * 否则按默认规则（非快速路、默认开启掉头）；节点设为禁止掉头（mode = 'none'）时都不能。
  */
-export function armAllowsUturn(arm: ArmContext, laneLinks: readonly LaneLink[] | undefined): boolean {
+export function armAllowsUturn(arm: ArmContext, laneLinks: readonly LaneLink[] | undefined, mode?: UturnMode): boolean {
+  if (mode === 'none') return false;
   if (laneLinks) return laneLinks.some((l) => l.from.segment === arm.segmentId && l.to.segment === arm.segmentId);
   return uturnSetting.defaultEnabled && !isExpresswayOrHighway(arm.crossSection.roadClass);
 }

@@ -123,7 +123,7 @@ export function approachProblems(view: NetworkView, seg: ReadonlyRoadSegment, en
   const site = siteProblem(view, seg, end);
   if (site) return [site];
   const out: string[] = [];
-  const fit = approachFits(cs, end);
+  const fit = approachFits(cs, end, w.method);
   if (!fit.ok) out.push(fit.reasons.join('；'));
   if (!turnExits(view, seg, end).has(w.turn)) out.push(`这个路口没有${TURN_NAMES[w.turn]}出口`);
   const [lo] = lengthRange(cs.roadClass);

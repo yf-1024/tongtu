@@ -135,6 +135,8 @@ export interface SegmentEndCap {
   readonly transition?: TransitionCap;
   /** 这一端的进口道有掉头段（JunctionArm.uturnZone）：中心线、中央分隔带在掉头段里按掉头段画。 */
   readonly uturnZone?: true;
+  /** 掉头段长度（米），有 uturnZone 时给出。 */
+  readonly uturnZoneLength?: number;
   /** 这一端是掉头开口：中央分隔带在端口处收口，端面是半圆。 */
   readonly openingEnd?: true;
   /** 这一端是路段人行横道的端口（2 条臂的节点，MidCrossing）：画停止线，中央分隔带在端口处收口。 */

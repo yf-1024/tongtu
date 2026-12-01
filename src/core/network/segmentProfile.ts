@@ -1,5 +1,5 @@
 import type { SegmentEnd } from '../geometry/types';
-import { type WideningLayout, chooseWidening } from './approachLayout';
+import { type WideningLayout, type WideningMethod, chooseWidening } from './approachLayout';
 import { type ElementSpan, type LaneInfo, elementSpans, isMotorUse, laneInfos, mirroredElements, totalWidth } from './crossSections';
 import type { ApproachWidening, AuxLane, CrossSection, CrossSectionElement } from './types';
 import type { NetworkView, ReadonlyRoadSegment } from './view';
@@ -180,9 +180,9 @@ function withNewLanes(cs: CrossSection, ends: readonly SegmentEnd[]): { elements
 }
 
 /** 一端的布置：起点一端镜像成终点一端来算，结果再倒回来。 */
-function layoutAt(elements: readonly CrossSectionElement[], end: SegmentEnd, at: number) {
-  if (end === 'end') return chooseWidening(elements, at);
-  const r = chooseWidening(mirroredElements(elements), elements.length - 1 - at);
+function layoutAt(elements: readonly CrossSectionElement[], end: SegmentEnd, at: number, method?: WideningMethod) {
+  if (end === 'end') return chooseWidening(elements, at, method);
+  const r = chooseWidening(mirroredElements(elements), elements.length - 1 - at, method);
   if (!r.ok) return r;
   const l = r.layout;
   return {
@@ -192,16 +192,16 @@ function layoutAt(elements: readonly CrossSectionElement[], end: SegmentEnd, at:
 }
 
 /** 路段这一端的进口道展宽按横断面放不放得下（不看路口和长度）。 */
-export function approachFits(cs: CrossSection, end: SegmentEnd) {
+export function approachFits(cs: CrossSection, end: SegmentEnd, method?: WideningMethod) {
   const i = insertAt(cs, end);
   if (i < 0) return { ok: false as const, reasons: ['这一端没有驶入路口的机动车道'] };
   const { elements, at } = withNewLanes(cs, [end]);
-  return layoutAt(elements, end, at.get(end)!);
+  return layoutAt(elements, end, at.get(end)!, method);
 }
 
 function approachProfile(cs: CrossSection, seg: ReadonlyRoadSegment): SegmentProfile {
   const set = { start: seg.startApproach, end: seg.endApproach };
-  const ends = (['start', 'end'] as const).filter((e) => set[e] && approachFits(cs, e).ok);
+  const ends = (['start', 'end'] as const).filter((e) => set[e] && approachFits(cs, e, set[e]!.method).ok);
   if (ends.length === 0) return plainProfile(cs);
   const { elements, at } = withNewLanes(cs, ends);
   const spans: ElementSpan[] = [];
@@ -226,7 +226,7 @@ function approachProfile(cs: CrossSection, seg: ReadonlyRoadSegment): SegmentPro
   const approachEnd = (end: SegmentEnd): ApproachEnd | null => {
     const i = at.get(end);
     if (i === undefined) return null;
-    const r = layoutAt(elements, end, i);
+    const r = layoutAt(elements, end, i, set[end]!.method);
     if (!r.ok) return null;
     return { widening: set[end]!, layout: r.layout, newLane: newIndex(end), droppedLane: r.layout.droppedExit < 0 ? -1 : laneOf(r.layout.droppedExit) };
   };

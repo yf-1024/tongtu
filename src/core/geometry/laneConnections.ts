@@ -4,7 +4,7 @@ import type { CurveFrame } from '../math/curve';
 import { addScaled, cross, dot, length, neg, signedAngle, sub, withZ } from '../math/vec';
 import { type LaneInfo, isExpresswayOrHighway, isMotorUse, laneInfos } from '../network/crossSections';
 import { endLanes, endWidths } from '../network/segmentProfile';
-import type { LaneLink } from '../network/types';
+import type { LaneLink, UturnMode } from '../network/types';
 import { TURN_THRESHOLD, uturnSetting } from './constants';
 import { arcHandleRatio, lateralPoint, polyline3, sampleBezier } from './frames';
 import type { ArmContext } from './junctionArms';
@@ -379,6 +379,8 @@ export interface LaneConnectionInput {
   readonly uturns?: { readonly from: readonly number[]; readonly polygon: readonly Vec2[] };
   /** ≥ 3 条臂的路口每条臂生效的掉头段（JunctionLayout.zones），与 arms 对应；有掉头段的臂在掉头段里掉头，路口里不掉头。 */
   readonly zones?: readonly (UturnZoneShape | null)[];
+  /** 节点的掉头方式（RoadNode.uturnMode）：'none' 时不生成默认掉头。 */
+  readonly uturnMode?: UturnMode;
 }
 
 export interface LaneConnectionResult {
@@ -491,7 +493,7 @@ export function buildLaneConnections(input: LaneConnectionInput): LaneConnection
   for (const [i, src] of data.entries()) {
     let motor = alternates ? [...defaults[i]!, ...alternates[i]!] : defaults[i]!;
     const zone = zones[i]!;
-    if (isIntersection && uturnSetting.defaultEnabled) {
+    if (isIntersection && uturnSetting.defaultEnabled && input.uturnMode !== 'none') {
       // 有掉头段时在掉头段里掉头；路段放不下掉头段时在路口里掉头
       const u = zone ? zoneUturn(src, zone) : defaultUturn(src, input.polygon);
       if (u) motor.push(u);
