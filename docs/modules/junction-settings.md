@@ -1,6 +1,6 @@
 # core/network：路口设定与路段交通属性
 
-[network](network.md) 的子页，子页：[路段人行横道](mid-crossing.md)。玩家对路口和路段的设定（车道连接、禁止左转或掉头、控制方式、让行标志、绿波、掉头开口、路段限速和实线）怎样存、怎样校验、路网修改时怎样跟着变。由这些数据推出的连接路径、流向、冲突、自动配时、标线归几何层（[geometry](geometry.md)）。
+[network](network.md) 的子页，子页：[路段人行横道](mid-crossing.md)、[路口细项](junction-detail.md)（掉头方式、掉头段长度、横道删除和挪动）。玩家对路口和路段的设定（车道连接、禁止左转或掉头、控制方式、让行标志、绿波、掉头开口、路段限速和实线）怎样存、怎样校验、路网修改时怎样跟着变。由这些数据推出的连接路径、流向、冲突、自动配时、标线归几何层（[geometry](geometry.md)）。
 
 ## 数据
 
@@ -18,7 +18,7 @@
 
 - 车道连接和控制方式只对路口有效（`laneLinks.ts` 的 `isIntersectionNode`：至少 3 条臂，分合流节点、分幅点、变宽点都不是）。
 - 都是可选字段，没有值时不写键。
-- 常量在 `src/core/network/signals.ts`：黄灯 `SIGNAL_YELLOW` 3 s、全红 `SIGNAL_ALL_RED` 2 s、绿灯 `SIGNAL_GREEN_MIN`～`SIGNAL_GREEN_MAX`（5～120 s）。周期是全部相位的绿灯、黄灯、全红之和（`cycleLength`）。
+- 常量在 `src/core/network/signals.ts`：黄灯 `SIGNAL_YELLOW` 3 s（玩家可设 `SIGNAL_YELLOW_MIN`～`SIGNAL_YELLOW_MAX` = 3～6 s）、全红 `SIGNAL_ALL_RED` 2 s（`SIGNAL_ALL_RED_MIN`～`SIGNAL_ALL_RED_MAX` = 0～6 s）、绿灯 `SIGNAL_GREEN_MIN`～`SIGNAL_GREEN_MAX`（5～120 s）。周期是全部相位的绿灯、黄灯、全红之和（`cycleLength`）。
 
 ## 校验
 
