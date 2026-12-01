@@ -30,6 +30,7 @@
 - **路口**：`kind` 为 `junction` 且至少 3 条臂的节点，只有它才有路口路面、停止线、控制方式和车道连接覆盖；判断一律用 `isIntersection`。别名：平面路口、交叉口。见 [architecture.md §7](architecture.md#7-路网模型)。
 - **掉头开口**：路段中间带 `uturnOpening` 的 2 臂节点，车辆在这里掉头、让对向来车，中央分隔带断开。见 [junction-settings](modules/junction-settings.md#掉头开口)。
 - **掉头段**：允许掉头的进口道在停止线上游 20 m 的一段，车在这里掉头、不进路口、不受信号灯控制。见 [uturn-zone](modules/uturn-zone.md)。
+- **路口细项**：玩家在选中路口后面板的"掉头与人行横道"页对一个路口设的掉头方式、掉头段长度、人行横道删除和挪动，存在节点上，默认值不存。见 [junction-settings](modules/junction-detail.md)。
 - **横穿区**：掉头段里的掉头横穿或汇入的对向车道上，汇入点前 6 m 到后 7 m 的一段；有掉头车在等时，排队车停在它之前、不停进去。见 [uturn-zone](modules/uturn-zone.md#引擎)。
 - **路段人行横道**：路段中间带 `midCrossing` 的 2 臂节点，斑马线或行人按钮信号，由玩家放置。见 [mid-crossing](modules/mid-crossing.md)。
 - **分隔带端面**：高出路面的分隔带条带在掉头段上游端、掉头开口两端、路口和尽头路端口处的收口，半圆。见 [uturn-zone](modules/uturn-zone.md#分隔带端面)。

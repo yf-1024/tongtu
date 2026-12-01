@@ -12,7 +12,8 @@ import type { RoadTool } from '../tools/RoadTool';
 import type { SignalEditAction } from '../tools/signalEditTypes';
 import type { Tool } from '../tools/Tool';
 import type { ToolManager } from '../tools/ToolManager';
-import type { TrafficMode } from '../tools/trafficEditTypes';
+import type { CrosswalkChange, UturnChoice } from '../core/network/junctionDetail';
+import type { TrafficMode, WideningChange } from '../tools/trafficEditTypes';
 import { setMixShare } from '../core/vehicleTypes';
 import type { TrafficTool } from '../tools/TrafficTool';
 import type { InterchangeTool } from '../tools/InterchangeTool';
@@ -435,8 +436,16 @@ export abstract class AppActions implements AppApi {
     this.trafficEditor().resetLaneLinks();
   }
 
-  setApproachWidening(end: SegmentEnd, turn: ApproachWidening['turn'] | null, length?: number): void {
-    this.trafficEditor().setApproachWidening(end, turn, length);
+  setApproachWidening(end: SegmentEnd, turn: ApproachWidening['turn'] | null, change?: WideningChange): void {
+    this.trafficEditor().setApproachWidening(end, turn, change);
+  }
+
+  setJunctionUturn(choice: UturnChoice, length?: number): void {
+    this.trafficEditor().setJunctionUturn(choice, length);
+  }
+
+  setJunctionCrosswalk(segmentId: SegmentId, change: CrosswalkChange): void {
+    this.trafficEditor().setJunctionCrosswalk(segmentId, change);
   }
 
   setSegmentTraffic(patch: SegmentTrafficPatch): void {

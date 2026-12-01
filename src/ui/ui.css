@@ -668,9 +668,14 @@ kbd {
   opacity: 0.7;
 }
 
-.tongtu-segmented button:hover,
+.tongtu-segmented button:hover:not(:disabled),
 .tongtu-toggle:hover {
   background: var(--tongtu-hover);
+}
+
+.tongtu-segmented button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .tongtu-segmented button.active,

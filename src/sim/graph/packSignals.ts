@@ -17,6 +17,8 @@ type SignalFields = Pick<
   | 'signalAuto'
   | 'signalActuated'
   | 'signalOffset'
+  | 'signalYellow'
+  | 'signalAllRed'
   | 'signalPhaseStart'
   | 'phaseGreen'
   | 'phaseMinGreen'
@@ -45,6 +47,8 @@ export function packSignals(n: number, nodes: readonly NodePart[], connectionBas
   const signalAuto: number[] = [];
   const signalActuated: number[] = [];
   const signalOffset: number[] = [];
+  const signalYellow: number[] = [];
+  const signalAllRed: number[] = [];
   const signalPhaseStart: number[] = [0];
   const phaseGreen: number[] = [];
   const phaseMinGreen: number[] = [];
@@ -83,6 +87,8 @@ export function packSignals(n: number, nodes: readonly NodePart[], connectionBas
     signalAuto.push(sp.auto ? 1 : 0);
     signalActuated.push(sp.actuated ? (sp.walkOnCall ? 2 : 1) : 0);
     signalOffset.push(sp.offset);
+    signalYellow.push(sp.yellow);
+    signalAllRed.push(sp.allRed);
     for (let i = 0; i < sp.phaseMovements.length; i++) {
       phaseGreen.push(sp.phaseGreen[i]!);
       phaseMinGreen.push(sp.phaseMinGreen[i]!);
@@ -112,6 +118,8 @@ export function packSignals(n: number, nodes: readonly NodePart[], connectionBas
     signalAuto: Uint8Array.from(signalAuto),
     signalActuated: Uint8Array.from(signalActuated),
     signalOffset: Float64Array.from(signalOffset),
+    signalYellow: Float64Array.from(signalYellow),
+    signalAllRed: Float64Array.from(signalAllRed),
     signalPhaseStart: Uint32Array.from(signalPhaseStart),
     phaseGreen: Float64Array.from(phaseGreen),
     phaseMinGreen: Float64Array.from(phaseMinGreen),

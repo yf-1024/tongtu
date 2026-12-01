@@ -43,6 +43,7 @@ export function junctionLaneRules(
           transition: layout.transition ?? undefined,
           ...(layout.opening && openingPolygon ? { uturns: { from: layout.opening.from, polygon: openingPolygon } } : {}),
           zones: layout.zones,
+          ...(node.uturnMode ? { uturnMode: node.uturnMode } : {}),
         });
   // 待行区从人行横道远边画起：路径走出人行横道的位置跟着连接一起交给控制、待行区和模拟
   const all = withCrosswalkExits(layout, lanes.connections);

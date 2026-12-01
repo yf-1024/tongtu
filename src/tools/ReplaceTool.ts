@@ -36,14 +36,14 @@ export class ReplaceTool implements Tool {
     this.ctx = null;
   }
 
-  onPointerMove(e: ToolPointerEvent): void {
-    this.pointer = { x: e.screenX, y: e.screenY };
+  onPointerMove({ screenX, screenY }: ToolPointerEvent): void {
+    this.pointer = { x: screenX, y: screenY };
     this.hoverDirty = true;
   }
 
-  onPointerDown(e: ToolPointerEvent): void {
-    if (e.button !== 0) return;
-    const pick = this.editor.pickRoad(e.screenX, e.screenY);
+  onPointerDown({ button, screenX, screenY }: ToolPointerEvent): void {
+    if (button !== 0) return;
+    const pick = this.editor.pickRoad(screenX, screenY);
     if (pick?.kind === 'segment') this.replace(pick.id);
     else if (pick?.kind === 'junction') this.editor.notify('请点击路段', 'info');
   }

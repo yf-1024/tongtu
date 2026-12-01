@@ -6,7 +6,7 @@ import { plannedLayout } from './planLayouts';
 import { classify } from '../geometry/laneConnections';
 import type { SegmentEnd } from '../geometry/types';
 import { neg, signedAngle } from '../math/vec';
-import type { WideningLayout } from './approachLayout';
+import type { WideningLayout, WideningMethod } from './approachLayout';
 import { trunkGrowRoom } from './autoCombine';
 import { isMotorUse } from './crossSections';
 import { isIntersectionNode } from './laneLinks';
@@ -23,6 +23,15 @@ export const APPROACH_STEP = 10;
 
 /** 渐变段最短长度（第 4.2.13 条第 2 款）。快速路、高速公路、匝道不会有平面路口，取值只为类型完整。 */
 const TAPER_MIN: Readonly<Record<RoadClass, number>> = { local: 20, collector: 25, arterial: 30, expressway: 30, highway: 30, ramp: 20 };
+
+/** 渐变段长度的调整步长（米）和上限（米）。下限按道路等级（TAPER_MIN）。 */
+export const TAPER_STEP = 5;
+export const TAPER_MAX = 80;
+
+/** 玩家设渐变段长度的范围：下限是规范最小值，上限 TAPER_MAX。 */
+export function taperRange(roadClass: RoadClass): readonly [number, number] {
+  return [TAPER_MIN[roadClass], TAPER_MAX];
+}
 
 /** 展宽段长度范围（第 4.2.13 条第 1 款）。 */
 const LENGTH_RANGE: Readonly<Record<RoadClass, readonly [number, number]>> = {
@@ -123,12 +132,13 @@ export function approachProblems(view: NetworkView, seg: ReadonlyRoadSegment, en
   const site = siteProblem(view, seg, end);
   if (site) return [site];
   const out: string[] = [];
-  const fit = approachFits(cs, end);
+  const fit = approachFits(cs, end, w.method);
   if (!fit.ok) out.push(fit.reasons.join('；'));
   if (!turnExits(view, seg, end).has(w.turn)) out.push(`这个路口没有${TURN_NAMES[w.turn]}出口`);
   const [lo] = lengthRange(cs.roadClass);
   if (!(w.length >= lo)) out.push(`展宽段不能短于 ${lo} m`);
   if (!(w.taper > 0)) out.push('渐变段长度必须大于 0');
+  else if (w.taper > TAPER_MAX) out.push(`渐变段不能长于 ${TAPER_MAX} m`);
   const room = approachRoom(view, seg, end);
   if (w.length + w.taper > room + 1e-6) out.push(`路段太短：可用 ${fmt(room)} m，需要 ${fmt(w.length + w.taper)} m`);
   return out;
@@ -147,6 +157,13 @@ export interface ApproachOption {
   /** 展宽段可调范围：下限是规范下限，上限是路段放得下的长度（按 APPROACH_STEP 取整）。 */
   readonly minLength: number;
   readonly maxLength: number;
+  /** 渐变段可调范围：下限是规范最小值，上限是 TAPER_MAX 和路段放得下的长度中小的一个。 */
+  readonly minTaper: number;
+  readonly maxTaper: number;
+  /** 三种做法各自放不放得下：reasons 为空可选；玩家没选做法（method 没有值）时按优先次序自动选。 */
+  readonly methods: readonly { readonly method: WideningMethod; readonly reasons: readonly string[]; readonly layout: WideningLayout | null }[];
+  /** 当前设定的做法；没选（自动）或没有这个转向的设置时为 undefined。 */
+  readonly method?: WideningMethod;
 }
 
 /** 路段这一端的进口道展宽选项；这一端不能设（不是平面路口、没有驶入车道、有附加车道等）时为 null，界面不显示这一行。 */
@@ -156,13 +173,19 @@ export function approachOptions(view: NetworkView, seg: ReadonlyRoadSegment, end
   const inDir = end === 'end' ? 'forward' : 'backward';
   if (!cs.elements.some((e) => e.kind === 'lane' && isMotorUse(e.use) && e.direction === inDir)) return null;
   const current = approachOf(seg, end);
-  const fit = approachFits(cs, end);
   const exits = turnExits(view, seg, end);
   const [lo] = lengthRange(cs.roadClass);
   // 组合路段另一端是合幅点时可以把合幅点往外推（planApproachWidening），可调上限按推开后的长度给
   const room = approachRoom(view, seg, end) + trunkGrowRoom(view, seg.id, end);
+  const methods = (['median', 'shift', 'narrow'] as const).map((method) => {
+    const f = approachFits(cs, end, method);
+    return { method, reasons: f.ok ? [] : f.reasons, layout: f.ok ? f.layout : null };
+  });
   return (['left', 'right'] as const).map((turn) => {
+    const method = current?.turn === turn ? current.method : undefined;
+    const fit = approachFits(cs, end, method);
     const taper = current?.turn === turn ? current.taper : defaultTaper(cs.roadClass, speedOf(view, seg));
+    const [minTaper, taperCap] = taperRange(cs.roadClass);
     const length = current?.turn === turn ? current.length : defaultLength(cs.roadClass, crossClass(view, seg, end));
     const maxLength = Math.floor((room - taper) / APPROACH_STEP + 1e-9) * APPROACH_STEP;
     const reasons: string[] = [];
@@ -177,6 +200,10 @@ export function approachOptions(view: NetworkView, seg: ReadonlyRoadSegment, end
       taper,
       minLength: lo,
       maxLength: Math.max(lo, maxLength),
+      minTaper,
+      maxTaper: Math.max(taper, Math.min(taperCap, Math.floor((room - lo) / TAPER_STEP + 1e-9) * TAPER_STEP)),
+      methods,
+      ...(method ? { method } : {}),
     };
   });
 }

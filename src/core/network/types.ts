@@ -67,7 +67,29 @@ export interface RoadNode {
    * 没有值时不是路段横道。只对 2 条臂的延续节点有效（几何层 nodeType.ts 的 crossingFrom）。
    */
   midCrossing?: MidCrossing;
+  /**
+   * 路口掉头方式（docs/modules/junction-detail.md）：'inside' = 路口内掉头（不设路段掉头段）、'none' = 禁止掉头；
+   * 没有值 = 路段掉头段（放得下时）。只对路口有效。
+   */
+  uturnMode?: UturnMode;
+  /** 路口掉头段长度（米），UTURN_ZONE_LENGTH_MIN～UTURN_ZONE_LENGTH_MAX；没有值取 UTURN_ZONE_LENGTH。 */
+  uturnZoneLength?: number;
+  /** 路口人行横道的玩家设定：删除、沿臂往路口里挪。没有记录的臂用默认。只对路口有效。 */
+  crosswalkEdits?: CrosswalkEdit[];
 }
+
+export type UturnMode = 'inside' | 'none';
+
+/** 路口一条臂上的人行横道设定：removed 为真时不画；shift 是横道离默认位置往路口里挪的距离（米）。 */
+export interface CrosswalkEdit {
+  /** 横穿的臂（驶入这个路口的路段）。 */
+  readonly segment: SegmentId;
+  readonly removed?: true;
+  readonly shift?: number;
+}
+
+/** 进口道展宽的做法（approachLayout.ts 的 chooseWidening）。 */
+export type WideningMethod = 'median' | 'shift' | 'narrow';
 
 /** 路段人行横道的控制方式：斑马线（车辆让行人），或行人按钮信号（有人按钮才切到行人相位）。 */
 export type MidCrossingControl = 'zebra' | 'button';
@@ -119,6 +141,8 @@ export interface ApproachWidening {
   readonly length: number;
   /** 渐变段长度（米）：展宽段上游，从路段布置过渡到进口道布置的一段。 */
   readonly taper: number;
+  /** 玩家指定的做法；没有值时按顺序取第一种放得下的。 */
+  readonly method?: WideningMethod;
 }
 
 /**
@@ -190,7 +214,7 @@ export interface SignalPhase {
 }
 
 export interface SignalPlan {
-  /** 按放行顺序，至少 2 个。每个相位绿灯之后是黄灯、全红（SIGNAL_YELLOW、SIGNAL_ALL_RED）。 */
+  /** 按放行顺序，至少 2 个。每个相位绿灯之后是黄灯、全红（yellow、allRed）。 */
   readonly phases: readonly SignalPhase[];
   /** 相位差（秒），0 ≤ offset < 周期：模拟时间 t 满足 (t − offset) mod 周期 = 0 时第一个相位的绿灯开始。 */
   readonly offset: number;
@@ -198,6 +222,10 @@ export interface SignalPlan {
   readonly actuated?: boolean;
   /** 行人专用相位（没有流向的相位）只在有行人按钮呼叫时放行；没有时每个周期都放行。只有路段人行横道的按钮信号用。 */
   readonly walkOnCall?: boolean;
+  /** 每个相位绿灯之后的黄灯秒数（SIGNAL_YELLOW_MIN～SIGNAL_YELLOW_MAX）；没有值取 SIGNAL_YELLOW。 */
+  readonly yellow?: number;
+  /** 黄灯之后的全红秒数（SIGNAL_ALL_RED_MIN～SIGNAL_ALL_RED_MAX）；没有值取 SIGNAL_ALL_RED。 */
+  readonly allRed?: number;
   /** 右转受灯控的进口道（驶入路段）；不在这里的进口道，右转不受灯控、让行通过。 */
   readonly controlledRight?: readonly SegmentId[];
   /** 设了左转待转区的进口道。 */

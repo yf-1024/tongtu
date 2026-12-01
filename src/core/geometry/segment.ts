@@ -16,7 +16,7 @@ import {
   SOLID_APPROACH_LENGTH,
   STOP_LINE_SETBACK,
   STOP_LINE_WIDTH,
-  UTURN_ZONE_FAR,
+  UTURN_ZONE_LENGTH,
   UTURN_ZONE_NEAR,
   laneDash,
   CROSSWALK_WARNING_DISTANCES,
@@ -700,12 +700,17 @@ function profileNodeEdges(cs: CrossSection, p: SegmentProfile, edges: readonly (
   return out;
 }
 
-/** 两端掉头段的上游端、下游端（路段弧长）。离端口的距离见 UTURN_ZONE_FAR、UTURN_ZONE_NEAR；路段比两段掉头段还短时（规划不会产生）截到中点。 */
+/** 这一端掉头段上游端离端口的距离。 */
+function zoneFar(cap: SegmentEndCap): number {
+  return UTURN_ZONE_NEAR + (cap.uturnZoneLength ?? UTURN_ZONE_LENGTH);
+}
+
+/** 两端掉头段的上游端、下游端（路段弧长）。离端口的距离是 UTURN_ZONE_NEAR + 掉头段长度、UTURN_ZONE_NEAR；路段比两段掉头段还短时（规划不会产生）截到中点。 */
 function uturnZoneStations(startCap: SegmentEndCap, endCap: SegmentEndCap, s0: number, s1: number): { end: SegmentEnd; far: number; near: number }[] {
   const mid = (s0 + s1) / 2;
   const out: { end: SegmentEnd; far: number; near: number }[] = [];
-  if (startCap.uturnZone) out.push({ end: 'start', far: Math.min(mid, s0 + UTURN_ZONE_FAR), near: Math.min(mid, s0 + UTURN_ZONE_NEAR) });
-  if (endCap.uturnZone) out.push({ end: 'end', far: Math.max(mid, s1 - UTURN_ZONE_FAR), near: Math.max(mid, s1 - UTURN_ZONE_NEAR) });
+  if (startCap.uturnZone) out.push({ end: 'start', far: Math.min(mid, s0 + zoneFar(startCap)), near: Math.min(mid, s0 + UTURN_ZONE_NEAR) });
+  if (endCap.uturnZone) out.push({ end: 'end', far: Math.max(mid, s1 - zoneFar(endCap)), near: Math.max(mid, s1 - UTURN_ZONE_NEAR) });
   return out;
 }
 
@@ -1036,8 +1041,8 @@ function buildMarkings(ctx: MarkCtx, cs: CrossSection, spans: readonly ElementSp
   // 掉头段里的中心线：黄色虚实线，虚线靠进口车道一侧（GB 51038-2015 第 13.2.4 条第 3 款）。
   // end 端的进口是 forward 车道（中心线右侧），start 端是 backward 车道（左侧）
   const zones: { range: Range; dashRight: boolean }[] = [];
-  if (endCap.uturnZone) zones.push({ range: [Math.max(mid, s1 - UTURN_ZONE_FAR), hi(true)], dashRight: true });
-  if (startCap.uturnZone) zones.push({ range: [lo(true), Math.min(mid, s0 + UTURN_ZONE_FAR)], dashRight: false });
+  if (endCap.uturnZone) zones.push({ range: [Math.max(mid, s1 - zoneFar(endCap)), hi(true)], dashRight: true });
+  if (startCap.uturnZone) zones.push({ range: [lo(true), Math.min(mid, s0 + zoneFar(startCap))], dashRight: false });
   const outsideZones = (rs: Range[]): Range[] => subtractRanges(rs, zones.map((z) => z.range));
   const runs = openedMedianRuns(spans.map((sp) => sp.element));
   /** 中央分隔带与车道之间的分界序号 k（元素 k 与 k + 1 之间）。 */

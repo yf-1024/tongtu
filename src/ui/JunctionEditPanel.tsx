@@ -4,15 +4,17 @@ import type { TrafficEditInfo, TrafficMode } from "../tools/trafficEditTypes";
 import { JunctionStats } from "./RoadAnalysisPanel";
 import { SignalPanel } from "./SignalPanel";
 import {
+  JunctionDetailPanel,
   LaneLinksPanel,
   MidCrossingPanel,
   UturnOpeningPanel,
 } from "./TrafficEditPanels";
 
-/** 路口面板的页：信号与让行、车道功能（地图上点路口选中后直接改）。 */
+/** 路口面板的页：信号与让行、车道功能、掉头与人行横道（地图上点路口选中后直接改）。 */
 const PAGES: readonly { readonly id: TrafficMode; readonly label: string }[] = [
   { id: "signal", label: "信号与让行" },
   { id: "links", label: "车道功能" },
+  { id: "detail", label: "掉头与人行横道" },
 ];
 
 /**
@@ -32,6 +34,7 @@ export function JunctionEditPanel({
   const node =
     edit.signal?.nodeId ??
     edit.junction?.nodeId ??
+    edit.detail?.nodeId ??
     edit.uturn?.nodeId ??
     edit.crossing?.nodeId;
   return (
@@ -75,6 +78,10 @@ export function JunctionEditPanel({
         </div>
       ) : page === "signal" ? (
         <SignalPanel app={app} signal={edit.signal} wave={null} />
+      ) : page === "detail" ? (
+        <div className="tongtu-traffic-scroll">
+          <JunctionDetailPanel app={app} detail={edit.detail} />
+        </div>
       ) : (
         <div className="tongtu-traffic-scroll">
           <LaneLinksPanel app={app} junction={edit.junction} />

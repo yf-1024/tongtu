@@ -1,4 +1,4 @@
-import { UTURN_ZONE_FAR, UTURN_ZONE_NEAR } from './constants';
+import { UTURN_ZONE_NEAR } from './constants';
 import { type CornerShape, cornerShape, cornerStarts, hasWalk } from './corners';
 import type { JunctionLayout } from './junctionLayout';
 
@@ -17,7 +17,8 @@ export function junctionCornerShapes(layout: JunctionLayout): CornerShape[] {
   const breaks = arms.map((_, i) => {
     const left = starts[i]!.startA;
     const right = starts[(i + n - 1) % n]!.startB;
-    const zone = layout.zones[i] ? [cuts[i]!.cutback + UTURN_ZONE_NEAR, cuts[i]!.cutback + UTURN_ZONE_FAR] : [];
+    const z = layout.zones[i];
+    const zone = z ? [cuts[i]!.cutback + UTURN_ZONE_NEAR, cuts[i]!.cutback + UTURN_ZONE_NEAR + z.length] : [];
     return [left, right, Math.max(left, right), ...zone];
   });
   const out = arms.map((a, i) => {

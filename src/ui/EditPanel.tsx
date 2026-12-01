@@ -21,7 +21,7 @@ export function EditPanel({ app }: { app: AppApi }) {
   const toolId = useUiStore((s) => s.activeToolId);
   const info = useUiStore((s) => s.edit);
   const junction = useUiStore((s) => s.junctionEdit);
-  if (toolId === 'edit' && (junction.signal !== null || junction.junction !== null || junction.uturn !== null || junction.crossing !== null)) return <JunctionEditPanel app={app} edit={junction} />;
+  if (toolId === 'edit' && (junction.signal !== null || junction.junction !== null || junction.detail !== null || junction.uturn !== null || junction.crossing !== null)) return <JunctionEditPanel app={app} edit={junction} />;
   if (!info || (toolId !== 'edit' && toolId !== 'road')) return null;
   const title =
     info.itemCount > 1

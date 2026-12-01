@@ -226,6 +226,9 @@ export interface LaneGraph {
   readonly signalActuated: Uint8Array;
   /** 相位差（秒）。 */
   readonly signalOffset: Float64Array;
+  /** 每个相位绿灯之后的黄灯、全红（秒）。 */
+  readonly signalYellow: Float64Array;
+  readonly signalAllRed: Float64Array;
   /** 第 i 个信号路口的相位是 signalPhaseStart[i] … signalPhaseStart[i+1]-1（全图的相位表 phase*）。 */
   readonly signalPhaseStart: Uint32Array;
   /** 绿灯（秒）；感应控制时是最长绿灯。 */

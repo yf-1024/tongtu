@@ -188,3 +188,73 @@ describe('planApproachWidening', () => {
     check();
   });
 });
+
+/** 两条 arterial-4board-6 垂直相交的十字路口（中央有分隔带，三种做法都可能放得下）。 */
+function arterialCross(): RoadNetwork {
+  const net = new RoadNetwork();
+  addRoad(net, v(-200, 0), v(200, 0), { cs: 'arterial-4board-6' });
+  addRoad(net, v(0, -200), v(0, 200), { cs: 'arterial-4board-6' });
+  return net;
+}
+
+describe('玩家选做法和渐变段长度', () => {
+  it('三种做法各自给出放不放得下；collector-4 没有中央分隔带不能压缩，进口车道缩到 2.33 m 不能缩窄', () => {
+    const net = buildScenario('cross');
+    const { sid } = crossArm(net);
+    const left = approachOptions(net, net.getSegment(sid)!, 'end')!.find((o) => o.turn === 'left')!;
+    const by = Object.fromEntries(left.methods.map((m) => [m.method, m.reasons]));
+    expect(by['median']!.length).toBeGreaterThan(0);
+    expect(by['shift']).toEqual([]);
+    expect(by['narrow']!.join('；')).toContain('低于 3 m');
+    expect(left.method).toBeUndefined();
+    expect(left.minTaper).toBe(25);
+    expect(left.maxTaper).toBeGreaterThanOrEqual(left.taper);
+  });
+
+  it('选中线偏移：存下做法，车道布置按它算，存档往返不变，改回自动后与默认一致', () => {
+    const net = arterialCross();
+    const { sid } = crossArm(net);
+    const auto = ok(planApproachWidening(net, sid, 'end', { turn: 'left', length: 90, taper: 35 }));
+    const autoNet = RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON())));
+    autoNet.applyChangeset(auto.changeset, 'forward');
+    expect(autoNet.getSegment(sid)!.endApproach).toEqual({ turn: 'left', length: 90, taper: 35 });
+    expect(segmentProfile(autoNet, autoNet.getSegment(sid)!).approaches.end!.layout.method).toBe('median');
+    net.applyChangeset(ok(planApproachWidening(net, sid, 'end', { turn: 'left', length: 90, taper: 35, method: 'shift' })).changeset, 'forward');
+    expect(net.getSegment(sid)!.endApproach).toEqual({ turn: 'left', length: 90, taper: 35, method: 'shift' });
+    expect(segmentProfile(net, net.getSegment(sid)!).approaches.end!.layout.method).toBe('shift');
+    expect(validateNetwork(net)).toEqual([]);
+    const back = RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON())));
+    expect(back.getSegment(sid)!.endApproach).toEqual(net.getSegment(sid)!.endApproach);
+    net.applyChangeset(ok(planApproachWidening(net, sid, 'end', { turn: 'left', length: 90, taper: 35 })).changeset, 'forward');
+    expect(net.getSegment(sid)!.endApproach).toEqual({ turn: 'left', length: 90, taper: 35 });
+  });
+
+  it('选的做法放不下时拒绝', () => {
+    const net = buildScenario('cross');
+    const { sid } = crossArm(net);
+    const r = planApproachWidening(net, sid, 'end', { turn: 'left', length: 50, taper: 25, method: 'median' });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join('；')).toContain('中央分隔带');
+  });
+
+  it('渐变段长度：不短于等级最小值，不长于上限；合法值保存', () => {
+    const net = buildScenario('cross');
+    const { sid } = crossArm(net);
+    const short = planApproachWidening(net, sid, 'end', { turn: 'left', length: 50, taper: 20 });
+    expect(short.ok).toBe(false);
+    if (!short.ok) expect(short.errors.join('；')).toContain('不能短于 25 m');
+    expect(planApproachWidening(net, sid, 'end', { turn: 'left', length: 50, taper: 85 }).ok).toBe(false);
+    net.applyChangeset(ok(planApproachWidening(net, sid, 'end', { turn: 'left', length: 50, taper: 30 })).changeset, 'forward');
+    expect(net.getSegment(sid)!.endApproach!.taper).toBe(30);
+  });
+
+  it('换做法时车道位置变了：这个进口的车道连接恢复默认并提示', () => {
+    const net = arterialCross();
+    const { nid, sid } = crossArm(net);
+    net.applyChangeset(ok(planApproachWidening(net, sid, 'end', { turn: 'left', length: 90, taper: 35 })).changeset, 'forward');
+    net.applyChangeset(ok(planSetTurnBan(net, nid, sid, 'uturn', true)).changeset, 'forward');
+    expect(net.getNode(nid)!.laneLinks).toBeDefined();
+    const r = ok(planApproachWidening(net, sid, 'end', { turn: 'left', length: 90, taper: 35, method: 'shift' }));
+    expect(r.warnings.join('；')).toContain('恢复默认');
+  });
+});

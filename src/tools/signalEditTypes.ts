@@ -95,6 +95,9 @@ export interface SignalPlanInfo {
   readonly autoPlan: boolean;
   readonly actuated: boolean;
   readonly offset: number;
+  /** 每个相位绿灯之后的黄灯、全红（秒）。 */
+  readonly yellow: number;
+  readonly allRed: number;
   readonly cycle: number;
   readonly templates: readonly SignalTemplateInfo[];
   readonly timeline: readonly SignalTimelineRow[];
@@ -153,7 +156,9 @@ export type SignalEditAction =
   | { readonly kind: 'waitingZone'; readonly approach: SegmentId; readonly on: boolean }
   | { readonly kind: 'straightWaitingZone'; readonly approach: SegmentId; readonly on: boolean }
   | { readonly kind: 'actuated'; readonly on: boolean }
-  | { readonly kind: 'offset'; readonly delta: number };
+  | { readonly kind: 'offset'; readonly delta: number }
+  | { readonly kind: 'yellow'; readonly delta: number }
+  | { readonly kind: 'allRed'; readonly delta: number };
 
 /** 只改配时方案的操作。 */
 export type SignalPlanAction = Exclude<SignalEditAction, { kind: 'control' } | { kind: 'sign' }>;

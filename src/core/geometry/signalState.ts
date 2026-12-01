@@ -1,4 +1,4 @@
-import { SIGNAL_ALL_RED, SIGNAL_YELLOW, cycleLength } from '../network/signals';
+import { cycleLength, planGap } from '../network/signals';
 import type { SegmentId, SignalPlan } from '../network/types';
 import type { JunctionMovement } from './types';
 
@@ -18,15 +18,16 @@ export interface SignalState {
 /** 定时控制在模拟时间 t 的状态：(t − offset) mod 周期 = 0 时第一个相位的绿灯开始。 */
 export function fixedTimeState(plan: SignalPlan, t: number): SignalState {
   const cycle = cycleLength(plan);
+  const { yellow, allRed } = planGap(plan);
   // 先加一个周期再取模：负数取模会得到 −0
   let x = (((t - plan.offset) % cycle) + cycle) % cycle;
   const last = plan.phases.length - 1;
   for (let i = 0; i <= last; i++) {
     const p = plan.phases[i]!;
-    const len = p.green + SIGNAL_YELLOW + SIGNAL_ALL_RED;
+    const len = p.green + yellow + allRed;
     // 浮点取模可能让 x 比周期差一点点，落到最后一个相位
     if (x < len || i === last) {
-      const stage: SignalStage = x < p.green ? 'green' : x < p.green + SIGNAL_YELLOW ? 'yellow' : 'allRed';
+      const stage: SignalStage = x < p.green ? 'green' : x < p.green + yellow ? 'yellow' : 'allRed';
       return { phase: i, stage, elapsed: x };
     }
     x -= len;
