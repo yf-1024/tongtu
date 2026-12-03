@@ -70,7 +70,8 @@ export function EditPanel({ app }: { app: AppApi }) {
       // 双向路没有方向可改（双向改单行走建造菜单的"替换"）
       ...(info.oneWay ? [{ id: 'reverse', label: '反转', act: () => app.reverseRoad() }] : []),
       { id: 'height', label: '高度' },
-      { id: 'uturnOpen', label: '掉头开口' },
+      // 单行路放不下掉头开口
+      ...(info.oneWay ? [] : [{ id: 'uturnOpen', label: '掉头开口' }]),
       { id: 'crossing', label: '人行横道' },
       { id: 'delete', label: '删除', act: () => app.deleteSelectedRoad() },
     ];

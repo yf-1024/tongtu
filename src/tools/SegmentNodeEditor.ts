@@ -15,6 +15,9 @@ import { OverlayHighlight } from './OverlayHighlight';
 import { PreviewMeshes } from './PreviewMeshes';
 import type { ToolContext, ToolPointerEvent } from './Tool';
 
+/** 按下后移开不超过这么多像素算点击。 */
+const CLICK_SLOP_PX = 6;
+
 // 路段中间的小节点（路段横道、掉头开口）的编辑流程，两种节点相同，子类只提供：节点上的标志字段、规划函数、文案、子面板数据。
 // 选中状态：点已有的选中，子面板里改设置或删除，按住拖动沿路挪。
 // 放置状态（编辑模式路段圆盘的"掉头开口""人行横道"，setPlacing）：虚影跟着光标沿路走，放不下时变红并写原因；点路段放下、可连续放，
@@ -75,7 +78,8 @@ export abstract class SegmentNodeEditor {
   private hoverDirty = false;
   private lastRevision = -1;
   /** 正在沿路拖的节点和当前落点。 */
-  private drag: { id: NodeId; target: { x: number; y: number } } | null = null;
+  /** moved：按下后移开超过 CLICK_SLOP_PX，算拖动不算点击。 */
+  private drag: { id: NodeId; target: { x: number; y: number }; screen: { x: number; y: number }; moved: boolean } | null = null;
   /** 放置状态。 */
   private placing = false;
 
@@ -134,7 +138,8 @@ export abstract class SegmentNodeEditor {
   onPointerMove(e: ToolPointerEvent): void {
     this.pointer = { x: e.screenX, y: e.screenY, ground: e.ground };
     this.hoverDirty = true;
-    if (this.drag && e.ground) {
+    if (this.drag && !this.drag.moved && Math.hypot(e.screenX - this.drag.screen.x, e.screenY - this.drag.screen.y) > CLICK_SLOP_PX) this.drag.moved = true;
+    if (this.drag?.moved && e.ground) {
       this.drag.target = slideTarget(toPlanBase(this.editor.network), this.drag.id, e.ground);
       const r = planMoveNode(this.editor.network, { nodeId: this.drag.id, position: this.drag.target });
       if (r.ok) this.editor.hideLabel();
@@ -149,11 +154,12 @@ export abstract class SegmentNodeEditor {
     if (!d) return;
     const node = this.editor.network.getNode(d.id);
     if (!node) return;
-    if (Math.hypot(d.target.x - node.position.x, d.target.y - node.position.y) < 0.5) {
+    if (!d.moved) {
       // 放置状态下点一下（没拖开）是删除
       if (this.placing) this.apply(this.text.removeAction, this.planRemove(d.id));
       return;
     }
+    if (Math.hypot(d.target.x - node.position.x, d.target.y - node.position.y) < 0.5) return;
     const r = planMoveNode(this.editor.network, { nodeId: d.id, position: d.target });
     if (!r.ok) {
       this.editor.notify(r.errors.join('；'), 'error');
@@ -175,7 +181,7 @@ export abstract class SegmentNodeEditor {
     if (pick?.kind === 'junction') {
       if (this.isMineAt(pick.id)) {
         if (!this.placing) this.select(pick.id);
-        this.drag = { id: pick.id, target: this.editor.network.getNode(pick.id)!.position };
+        this.drag = { id: pick.id, target: this.editor.network.getNode(pick.id)!.position, screen: { x: e.screenX, y: e.screenY }, moved: false };
       } else this.editor.notify(this.text.notInJunction, 'info');
       return;
     }

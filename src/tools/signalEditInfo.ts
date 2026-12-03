@@ -187,9 +187,9 @@ function planInfo(
 }
 
 /** 无信号路口按标志个数推出的控制方式：都有标志是让行，都没有是无控制，其余是主路优先。 */
-export function modeOfSigns(signs: number, approaches: number): Exclude<ControlMode, 'signal'> {
+export function modeOfSigns(signs: number, inboundArms: number): Exclude<ControlMode, 'signal'> {
   if (signs === 0) return 'none';
-  return signs >= approaches ? 'allYield' : 'priority';
+  return signs >= inboundArms ? 'allYield' : 'priority';
 }
 
 const CLASS_RANK: Readonly<Record<RoadClass, number>> = { local: 0, ramp: 1, collector: 1, arterial: 2, expressway: 3, highway: 4 };
@@ -216,7 +216,8 @@ export function priorityRoadSigns(view: NetworkView, j: Pick<JunctionGeometry, '
     const pairs = j.oppositePairs.filter((p) => best.includes(p[0]) || best.includes(p[1]));
     const score = (p: readonly SegmentId[]) => rank(p[0]!) + rank(p[1]!) + (lanes(p[0]!) + lanes(p[1]!)) / 100;
     const pick = [...pairs].sort((a, b) => score(b) - score(a))[0];
-    if (pick) main = pick;
+    // 没有相对的臂（如三岔同级）时取等级和车道数排前两位的臂，否则全部算主路、一个标志都不设
+    main = pick ?? [...arms].sort((a, b) => rank(b.segmentId) - rank(a.segmentId) || lanes(b.segmentId) - lanes(a.segmentId) || a.segmentId - b.segmentId).slice(0, 2).map((a) => a.segmentId);
   }
   return arms
     .filter((a) => a.inbound.length > 0 && !main.includes(a.segmentId))
@@ -278,7 +279,7 @@ export function signalEditInfo(
   });
   return {
     nodeId: j.nodeId,
-    mode: shown.kind === 'signal' ? 'signal' : modeOfSigns(signs.length, approaches.length),
+    mode: shown.kind === 'signal' ? 'signal' : modeOfSigns(signs.length, armMotorLanes(view, j.nodeId).filter((a) => a.inbound.length > 0).length),
     auto: node?.control === undefined,
     autoKind,
     approaches,

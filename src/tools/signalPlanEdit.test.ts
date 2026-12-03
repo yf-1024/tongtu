@@ -259,6 +259,16 @@ describe('配时编辑器的纯函数', () => {
     expect(priorityRoadSigns(tee.net, tee.j())).toEqual([{ approach: side, sign: 'yield' }]);
   });
 
+  it('主路优先：三岔同级、没有相对的臂时也取两条臂做主路，第三条减速让行', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(0, 150));
+    addRoad(net, v(0, 0), v(130, -75));
+    addRoad(net, v(0, 0), v(-130, -75));
+    const wye = setup(net);
+    expect(wye.j().oppositePairs).toHaveLength(0);
+    expect(priorityRoadSigns(net, wye.j())).toHaveLength(1);
+  });
+
   it('面板高亮的控制方式按标志个数推出：都有是让行、都没有是无控制、部分有是主路优先', () => {
     expect(modeOfSigns(4, 4)).toBe('allYield');
     expect(modeOfSigns(0, 4)).toBe('none');

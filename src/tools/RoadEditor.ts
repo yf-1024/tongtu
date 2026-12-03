@@ -404,6 +404,8 @@ export class RoadEditor implements XrayDemandSource {
 
   /** 别的编辑器改了路网（放、删、挪掉头开口或路段人行横道会拆合路段）：选中的路段不在了，换成变更集里新加的路段（整条路级别）。 */
   followChangeset(changeset: Changeset): void {
+    // 这次修改已在这里跟上，update 不必再当作外部修改重建选择
+    this.ownRevision = this.editor.revision;
     const before = this.sel?.seeds.join(",");
     this.keepSelectionAfterEdit(changeset.segments.added.map((seg) => seg.id));
     if (this.sel?.seeds.join(",") !== before) {

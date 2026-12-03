@@ -147,12 +147,14 @@ export class EditTool implements Tool, XrayDemandSource {
   }
 
   onKeyDown(e: KeyboardEvent): boolean {
+    // 放置状态下路段编辑不响应（选中的路段在放置时不显示）
+    if (this.placing) return false;
     return this.roads.onKeyDown(e);
   }
 
   /** Alt + 滚轮：选中了节点时改它的高度（向上滚升高，每次触发 1 m）；累计滚动量够一格才改，一个事件最多改一步。 */
   onWheel(e: WheelEvent): boolean {
-    if (!e.altKey || !this.roads.hasNodeSelected) {
+    if (this.placing || !e.altKey || !this.roads.hasNodeSelected) {
       this.wheelSum = 0;
       return false;
     }

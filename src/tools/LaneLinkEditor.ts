@@ -124,6 +124,7 @@ export class LaneLinkEditor {
     if (!d) return;
     this.drag = null;
     if (d.target) this.commit(addLaneLink(this.primary(), d.from.ref, d.target.ref), '增加车道连接');
+    else this.editor.notify('没有连上：要拖到出口车道的连接点上松手', 'info');
     this.redraw();
     this.changed();
   }
@@ -148,7 +149,8 @@ export class LaneLinkEditor {
   update(): void {
     const revised = this.pick.update();
     if (revised) {
-      // 撤销、重做、修路之后选中的路口可能已经不在了
+      // 撤销、重做、修路之后选中的路口可能已经不在了；连线换了新对象，悬停要重新算
+      this.hover = null;
       this.refresh();
       this.redraw();
       this.changed();
@@ -159,6 +161,10 @@ export class LaneLinkEditor {
       this.hover = over;
       this.redraw();
       this.changed();
+    } else if (over?.kind === 'link' && this.hover?.kind === 'link' && (over.at.x !== this.hover.at.x || over.at.y !== this.hover.at.y)) {
+      // 还在同一条连线上：只挪"×"，提示不变
+      this.hover = over;
+      this.redraw();
     }
     this.pick.paintHover(revised, over !== null || this.drag !== null);
   }
@@ -272,5 +278,5 @@ export class LaneLinkEditor {
 function hoverKey(h: Hover | null): string {
   if (!h) return '';
   if (h.kind === 'in') return `in${h.dot.ref.segment}:${h.dot.ref.laneIndex}`;
-  return `link${h.link.from.segment}:${h.link.from.laneIndex}>${h.link.to.segment}:${h.link.to.laneIndex}@${h.at.x.toFixed(1)},${h.at.y.toFixed(1)}`;
+  return `link${h.link.from.segment}:${h.link.from.laneIndex}>${h.link.to.segment}:${h.link.to.laneIndex}`;
 }
