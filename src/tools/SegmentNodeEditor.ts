@@ -68,6 +68,8 @@ export abstract class SegmentNodeEditor {
   );
   private readonly hoverMark = new OverlayHighlight(0x9cc6ff, 0.3);
   private readonly badMark = new OverlayHighlight(0xe04848, 0.45);
+  /** 放得下时的虚影：用绿色，与选中路段的蓝色高亮区分开。 */
+  private readonly ghostMark = new OverlayHighlight(0x3ccf6e, 0.5);
   private readonly selectMark = new OverlayHighlight(0x3d8bf0, 0.35);
   private pointer: { x: number; y: number; ground: { x: number; y: number } | null } | null = null;
   private hoverDirty = false;
@@ -115,6 +117,7 @@ export abstract class SegmentNodeEditor {
     this.marks.clear();
     this.hoverMark.clear();
     this.badMark.clear();
+    this.ghostMark.clear();
     this.selectMark.clear();
     this.editor.hideLabel();
     this.nodeId = null;
@@ -245,6 +248,7 @@ export abstract class SegmentNodeEditor {
     const pick = p ? this.editor.pickRoad(p.x, p.y) : null;
     if (pick?.kind === 'junction' && pick.id !== this.nodeId && this.isMineAt(pick.id)) {
       this.badMark.clear();
+      this.ghostMark.clear();
       this.hoverMark.set(this.ctx!.overlay, `j${pick.id}`, () => this.junctionMesh(pick.id));
       if (this.placing && p) this.editor.showLabel(p.x, p.y, [{ text: this.text.hoverExisting, tone: 'ok' }]);
       else this.editor.hideLabel();
@@ -253,6 +257,7 @@ export abstract class SegmentNodeEditor {
     if (pick?.kind !== 'segment' || !p?.ground) {
       this.hoverMark.clear();
       this.badMark.clear();
+      this.ghostMark.clear();
       this.editor.hideLabel();
       return;
     }
@@ -260,14 +265,17 @@ export abstract class SegmentNodeEditor {
     const r = this.planAdd(pick.id, s);
     if (!r.ok) {
       this.hoverMark.clear();
+      this.ghostMark.clear();
       this.badMark.set(this.ctx!.overlay, `s${pick.id}@${s.toFixed(1)}`, () => this.badGhost(pick.id, s), true);
       this.editor.showLabel(p.x, p.y, [{ text: r.errors.join('；'), tone: 'error' }]);
       return;
     }
     this.badMark.clear();
+    this.ghostMark.clear();
     // 预览：放下后的范围（规划结果里新节点的路口几何）
     const preview = this.previewGeometry(r.changeset.nodes.added[0]?.id ?? null, r.changeset);
-    this.hoverMark.set(this.ctx!.overlay, `s${pick.id}@${s.toFixed(1)}`, () => preview, true);
+    this.hoverMark.clear();
+    this.ghostMark.set(this.ctx!.overlay, `s${pick.id}@${s.toFixed(1)}`, () => preview, true);
     this.editor.showLabel(p.x, p.y, [{ text: this.text.hoverOk, tone: 'ok' }, ...this.extraLabel(pick.id)]);
   }
 

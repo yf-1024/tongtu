@@ -1205,7 +1205,7 @@ kbd {
   border-radius: 2px;
 }
 
-/* 颜色与 src/render/LaneLinkOverlay.ts 的圆点和曲线一致 */
+/* 颜色与 src/render/LaneLinkOverlay.ts 的连接点和曲线一致 */
 .tongtu-traffic-legend .dot.in { background: #3d8bf0; }
 .tongtu-traffic-legend .dot.out { background: #2ecc71; }
 .tongtu-traffic-legend .bar.straight { background: #ffffff; }
