@@ -15,10 +15,12 @@ import type { JunctionGeometry, JunctionMovement, StraightZoneIssue } from '../c
 import { waitingZoneStops } from '../core/geometry/waitingZones';
 import { straightZoneIssueIfSet } from '../core/network/controlOperations';
 import { actuatedMinGreen, cycleLength, planGap } from '../core/network/signals';
-import type { PedestrianLevel, SegmentId, SignalPlan } from '../core/network/types';
+import { armMotorLanes } from '../core/network/laneLinks';
+import type { ApproachSign, NodeId, PedestrianLevel, RoadClass, SegmentId, SignalPlan } from '../core/network/types';
 import type { NetworkView } from '../core/network/view';
 import { displayedControl } from '../render/signals/displayControl';
 import type {
+  ControlMode,
   PedestrianInfo,
   SignalApproachInfo,
   SignalEditInfo,
@@ -184,6 +186,55 @@ function planInfo(
   };
 }
 
+/** 无信号路口按标志个数推出的控制方式：都有标志是让行，都没有是无控制，其余是主路优先。 */
+export function modeOfSigns(signs: number, inboundArms: number): Exclude<ControlMode, 'signal'> {
+  if (signs === 0) return 'none';
+  return signs >= inboundArms ? 'allYield' : 'priority';
+}
+
+const CLASS_RANK: Readonly<Record<RoadClass, number>> = { local: 0, ramp: 1, collector: 1, arterial: 2, expressway: 3, highway: 4 };
+
+/**
+ * "主路优先"的让行标志：主路的进口没有标志，其余有驶入车道的进口减速让行。
+ * 主路取道路等级最高的臂；最高等级的臂不是正好两条时，取含最高等级臂、机动车道数之和最多的一对相对臂。
+ */
+export function priorityRoadSigns(view: NetworkView, j: Pick<JunctionGeometry, 'nodeId' | 'oppositePairs'>): ApproachSign[] {
+  const arms = armMotorLanes(view, j.nodeId);
+  const rank = (s: SegmentId): number => {
+    const seg = view.getSegment(s);
+    const cs = seg && view.getCrossSection(seg.crossSectionId);
+    return cs ? CLASS_RANK[cs.roadClass] : 0;
+  };
+  const top = Math.max(...arms.map((a) => rank(a.segmentId)));
+  const best = arms.filter((a) => rank(a.segmentId) === top).map((a) => a.segmentId);
+  let main: readonly SegmentId[] = best;
+  if (best.length !== 2) {
+    const lanes = (s: SegmentId) => {
+      const a = arms.find((x) => x.segmentId === s);
+      return a ? a.inbound.length + a.outbound.length : 0;
+    };
+    const pairs = j.oppositePairs.filter((p) => best.includes(p[0]) || best.includes(p[1]));
+    const score = (p: readonly SegmentId[]) => rank(p[0]!) + rank(p[1]!) + (lanes(p[0]!) + lanes(p[1]!)) / 100;
+    const pick = [...pairs].sort((a, b) => score(b) - score(a))[0];
+    // 没有相对的臂（如三岔同级）时取等级和车道数排前两位的臂，否则全部算主路、一个标志都不设
+    main = pick ?? [...arms].sort((a, b) => rank(b.segmentId) - rank(a.segmentId) || lanes(b.segmentId) - lanes(a.segmentId) || a.segmentId - b.segmentId).slice(0, 2).map((a) => a.segmentId);
+  }
+  return arms
+    .filter((a) => a.inbound.length > 0 && !main.includes(a.segmentId))
+    .map((a) => a.segmentId)
+    .sort((a, b) => a - b)
+    .map((approach) => ({ approach, sign: 'yield' as const }));
+}
+
+/** 每个有驶入车道的进口都减速让行（"让行"）。 */
+export function allYieldSigns(view: NetworkView, nodeId: NodeId): ApproachSign[] {
+  return armMotorLanes(view, nodeId)
+    .filter((a) => a.inbound.length > 0)
+    .map((a) => a.segmentId)
+    .sort((a, b) => a - b)
+    .map((approach) => ({ approach, sign: 'yield' as const }));
+}
+
 /**
  * 选中路口的信号模式数据；不是路口时为 null。autoSignals 为假（?signals=off）时自动装的灯按无信号显示。
  * crosswalks 是这个路口的横道（GeometryCache.getCrosswalks）。
@@ -228,11 +279,12 @@ export function signalEditInfo(
   });
   return {
     nodeId: j.nodeId,
-    choice: node?.control === undefined ? 'auto' : node.control.kind,
+    mode: shown.kind === 'signal' ? 'signal' : modeOfSigns(signs.length, armMotorLanes(view, j.nodeId).filter((a) => a.inbound.length > 0).length),
+    auto: node?.control === undefined,
     autoKind,
     approaches,
     plan: plan && shown.kind === 'signal' ? planInfo(j, plan, shown.autoPlan, labels, crosswalks) : null,
-    signsBlocked: actual.kind === 'signal' && shown.kind === 'unsignalized' ? '自动装的灯已被调试参数 signals=off 关掉；要设让行标志，先把控制方式改成“无信号”' : null,
+    signsBlocked: actual.kind === 'signal' && shown.kind === 'unsignalized' ? '自动装的灯已被调试参数 signals=off 关掉；要设让行标志，先在面板顶上选“让行”“主路优先”或“无控制”' : null,
     signalProblem: plan || autoPlanAvailable ? null : '这个路口没有能放进相位的流向，装不了信号灯',
   };
 }

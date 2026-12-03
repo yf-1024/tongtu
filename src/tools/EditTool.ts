@@ -8,10 +8,13 @@ import type { XrayDemand, XrayDemandSource } from './xrayDemand';
 /** Alt + 滚轮改节点高度：滚动量累计这么多像素算一格。 */
 const WHEEL_STEP_PX = 40;
 
+/** 路段圆盘上进入放置状态的分组：掉头开口、路段人行横道。 */
+const PLACE_GROUPS: Readonly<Record<string, 'uturn' | 'crossing'>> = { uturnOpen: 'uturn', crossing: 'crossing' };
+
 /**
  * 圆盘菜单的阶段：null 没有选中；'menu' 在点击处弹出分组圆盘；'idle' 选中但圆盘已收起（只显示地图上的把手）；
  * 'small' 选中了掉头开口或路段人行横道（没有圆盘，直接显示它们的小面板）；其余是打开的分组 id，由界面决定显示什么
- * （值排、底部面板，或收起圆盘后在地图上操作）。
+ * （值排、底部面板，或收起圆盘后在地图上操作）。路段的 'uturnOpen'、'crossing' 是放置状态（PLACE_GROUPS）。
  */
 export type RadialStage = string | null;
 
@@ -29,7 +32,9 @@ export class EditTool implements Tool, XrayDemandSource {
     private readonly junction: TrafficTool,
     /** 阶段或圆盘位置（相对画布的 CSS 像素）变了：推给界面。 */
     private readonly onStage: (stage: RadialStage, x: number, y: number) => void = () => {},
-  ) {}
+  ) {
+    junction.onNodeEdit = (cs) => roads.followChangeset(cs);
+  }
 
   private stage: RadialStage = null;
   private wheelSum = 0;
@@ -41,14 +46,22 @@ export class EditTool implements Tool, XrayDemandSource {
     this.onStage(stage, at.x, at.y);
   }
 
-  /** 打开圆盘上的一个分组（或 null 回到圆盘）。路口的分组切到对应的页，让地图上只显示这一类的把手。 */
+  /** 打开圆盘上的一个分组（或 null 回到圆盘）。路口的分组切到对应的页，让地图上只显示这一类的把手；路段的掉头开口、人行横道进入放置状态。 */
   openGroup(group: string | null): void {
     if (this.stage === null || this.stage === 'small') return;
+    const place = group === null ? undefined : PLACE_GROUPS[group];
+    if (this.placing) this.junction.clearJunction();
+    if (place) this.junction.startPlacing(place);
     const markKind = group === 'crosswalk' || group === 'uturn' || group === 'zone' ? group : null;
-    const page = group === 'lanes' ? 'links' : markKind ? 'marks' : group === 'control' || group === 'signal' ? 'signal' : null;
+    const page = group === 'lanes' ? 'links' : markKind ? 'marks' : group === 'signal' ? 'signal' : null;
     if (page !== null) this.junction.switchJunctionPage(page);
     if (markKind) this.junction.setMarkKind(markKind);
     this.setStage(group ?? 'menu');
+  }
+
+  /** 在放掉头开口或路段人行横道。 */
+  private get placing(): boolean {
+    return this.stage !== null && PLACE_GROUPS[this.stage] !== undefined;
   }
 
   activate(ctx: ToolContext): void {
@@ -66,11 +79,15 @@ export class EditTool implements Tool, XrayDemandSource {
 
   onPointerDown(e: ToolPointerEvent): void {
     if (e.button !== 0) return;
+    if (this.placing) {
+      this.junction.onPointerDown(e);
+      return;
+    }
     if (this.roads.hitsHandle(e)) {
       // 拖把手时圆盘收起
       if (this.stage === 'menu') this.setStage('idle');
     } else {
-      if (this.junction.clickLaneArrow(e) || this.junction.pressMark(e)) return;
+      if (this.junction.pressLaneLink(e) || this.junction.pressMark(e)) return;
       // 点路段是编辑，不再显示路段用车
       const pick = e.shiftKey ? null : this.editor.pickRoad(e.screenX, e.screenY);
       if (pick?.kind === 'junction') {
@@ -110,7 +127,11 @@ export class EditTool implements Tool, XrayDemandSource {
   }
 
   onPointerMove(e: ToolPointerEvent): void {
-    this.roads.hover(e);
+    if (this.placing) {
+      this.junction.onPointerMove(e);
+      return;
+    }
+    if (!this.junction.draggingLink) this.roads.hover(e);
     this.junction.hoverJunction(e);
     this.roads.onPointerMove(e);
   }
@@ -126,12 +147,14 @@ export class EditTool implements Tool, XrayDemandSource {
   }
 
   onKeyDown(e: KeyboardEvent): boolean {
+    // 放置状态下路段编辑不响应（选中的路段在放置时不显示）
+    if (this.placing) return false;
     return this.roads.onKeyDown(e);
   }
 
   /** Alt + 滚轮：选中了节点时改它的高度（向上滚升高，每次触发 1 m）；累计滚动量够一格才改，一个事件最多改一步。 */
   onWheel(e: WheelEvent): boolean {
-    if (!e.altKey || !this.roads.hasNodeSelected) {
+    if (this.placing || !e.altKey || !this.roads.hasNodeSelected) {
       this.wheelSum = 0;
       return false;
     }
@@ -153,6 +176,7 @@ export class EditTool implements Tool, XrayDemandSource {
   }
 
   cursor(): 'pointer' | 'grab' | null {
+    if (this.placing) return this.junction.placeCursor();
     return this.junction.markCursor() ?? this.roads.cursor();
   }
 

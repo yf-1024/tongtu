@@ -13,10 +13,19 @@ import { GreenWaveEditor } from './GreenWaveEditor';
 import type { GreenWaveAction, GreenWaveInfo } from './greenWaveInfo';
 import { OverlayHighlight } from './OverlayHighlight';
 import { junctionRevealPoints } from './revealPoints';
-import { SIGNAL_TEMPLATE_LABELS, type SignalEditAction, type SignalEditInfo } from './signalEditTypes';
-import { pedestrianInfo, signalEditInfo } from './signalEditInfo';
+import { SIGNAL_TEMPLATE_LABELS, type SignalControlChoice, type SignalEditAction, type SignalEditInfo } from './signalEditTypes';
+import { allYieldSigns, pedestrianInfo, priorityRoadSigns, signalEditInfo } from './signalEditInfo';
 import { editPlan, planActionLabel } from './signalPlanEdit';
 import type { ToolContext, ToolPointerEvent } from './Tool';
+
+/** 改控制方式的撤销记录名。 */
+const CONTROL_LABELS: Readonly<Record<SignalControlChoice, string>> = {
+  auto: '路口控制恢复自动',
+  signal: '改为信号灯',
+  allYield: '改为让行',
+  priority: '改为主路优先',
+  none: '改为无控制',
+};
 
 /** 点到的节点不是路口时的提示。分合流点、分幅点是车流直通的节点，没有冲突车流，单独说明。 */
 export function notJunctionText(kind: JunctionKind | undefined, what: string): string {
@@ -170,20 +179,20 @@ export class SignalEditor {
     }
     if (action.kind === 'control') {
       let control: JunctionControl | null = null;
-      if (action.choice === 'signal') {
+      const c = action.choice;
+      if (c === 'signal') {
         if (!defaultSignalPlan(j) && !(j.control.kind === 'signal' && !j.control.autoPlan)) {
           this.editor.notify('这个路口没有能放进相位的流向，装不了信号灯', 'warn');
           return;
         }
         control = { kind: 'signal' };
-      } else if (action.choice === 'unsignalized') {
-        control = { kind: 'unsignalized', signs: [] };
-      }
-      const label = action.choice === 'auto' ? '路口控制恢复自动' : action.choice === 'signal' ? '改为信号灯' : '改为无信号';
-      if (!this.run(label, () => planSetJunctionControl(net, id, control))) return;
-      if (action.choice === 'auto') this.notifyResult('已恢复自动', true);
-      else if (action.choice === 'signal') this.notifyResult('已改为信号灯', false);
-      else this.editor.notify('已改为无信号', 'info');
+      } else if (c === 'none') control = { kind: 'unsignalized', signs: [] };
+      else if (c === 'allYield') control = { kind: 'unsignalized', signs: allYieldSigns(net, id) };
+      else if (c === 'priority') control = { kind: 'unsignalized', signs: priorityRoadSigns(net, j) };
+      if (!this.run(CONTROL_LABELS[c], () => planSetJunctionControl(net, id, control))) return;
+      if (c === 'auto') this.notifyResult('已恢复自动', true);
+      else if (c === 'signal') this.notifyResult('已改为信号灯', false);
+      else this.editor.notify(`已${CONTROL_LABELS[c]}`, 'info');
       return;
     }
     // ?signals=off 下按无信号显示的自动灯也能编辑配时：面板上看不到相位表，这里不会走到
@@ -242,7 +251,7 @@ export class SignalEditor {
       const move = j.movements.find((x) => x.from === m.from && x.to === m.to);
       for (const k of move?.connections ?? []) curves.push({ points: j.connections[k]!.path.points, turn: j.connections[k]!.turn });
     }
-    this.phaseOverlay.show({ curves, arrows: [] });
+    this.phaseOverlay.show({ curves });
   }
 
   select(id: NodeId | null): void {

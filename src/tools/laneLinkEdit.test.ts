@@ -5,7 +5,7 @@ import type { RoadNetwork } from '../core/network/RoadNetwork';
 import type { NodeId } from '../core/network/types';
 import { buildScenario } from '../core/testing/scenarios';
 import { approachShortName } from '../core/geometry/directions';
-import { junctionLaneDots, junctionLaneTurns, motorConnections, nearestDot, nextTurns, setLaneTurns } from './laneLinkEdit';
+import { addLaneLink, junctionLaneDots, motorConnections, nearestDot, primaryLinks, removeLaneLink } from './laneLinkEdit';
 
 function centerNode(net: RoadNetwork): NodeId {
   return net.nodeIds().find((id) => net.getNode(id)!.segments.length >= 3)!;
@@ -35,47 +35,47 @@ describe('车道连接器的纯函数', () => {
     }
   });
 
-  it('十字路口：每个进口最左车道有左转和掉头候选，转向组合依次切换，改完路网接受', () => {
+  it('加一条右转车道到另一出口车道的连接，路网接受；同一条再加说明已连着', () => {
     const net = buildScenario('cross');
     const geo = new GeometryCache(net);
     const node = centerNode(net);
     const j = geo.getJunction(node)!;
-    const lanes = junctionLaneTurns(net, geo, j);
-    expect(lanes).toHaveLength(8);
-    for (const lane of lanes) {
-      expect(lane.current.length).toBeGreaterThan(0);
-      expect(lane.options.length).toBeGreaterThan(0);
-    }
-    // 掉头只给每个进口最左的一条车道
-    const withUturn = lanes.filter((l) => l.options.some((o) => o.includes('uturn')));
-    expect(withUturn).toHaveLength(4);
-    // 一路切换回到起点，每个组合都能设成连接
-    const lane = lanes[0]!;
-    let cur = lane;
-    const seen = new Set<string>();
-    for (let i = 0; i < lane.options.length; i++) {
-      const next = nextTurns(cur)!;
-      const links = setLaneTurns(net, geo, j, lane, next);
-      const r = planSetLaneLinks(net, node, links);
-      expect(r.ok, next.join()).toBe(true);
-      cur = { ...lane, current: next };
-      seen.add(next.join());
-    }
-    expect(seen.size).toBe(lane.options.length);
+    const links = primaryLinks(net, j);
+    const right = motorConnections(net, j).find((c) => !c.alternate && c.turn === 'right')!;
+    // 同一出口路段上、还没连着的另一条出口车道
+    const dots = junctionLaneDots(net, geo, node);
+    const to = dots.outbound.find(
+      (d) => d.ref.segment === right.to.segment && d.ref.laneIndex !== right.to.laneIndex,
+    )!.ref;
+    const r = addLaneLink(links, right.from, to);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.links).toHaveLength(links.length + 1);
+    expect(planSetLaneLinks(net, node, r.links).ok).toBe(true);
+    expect(addLaneLink(r.links, right.from, to)).toEqual({ ok: false, error: '这两条车道已经连着' });
   });
 
-  it('设成只直行：这条车道只剩直行连接，其他车道不变', () => {
+  it('删连接：有多条连接的车道能删，最后一条不能删', () => {
     const net = buildScenario('cross');
     const geo = new GeometryCache(net);
     const node = centerNode(net);
     const j = geo.getJunction(node)!;
-    const lane = junctionLaneTurns(net, geo, j).find((l) => l.options.some((o) => o.includes('left')))!;
-    const before = motorConnections(net, j).filter((c) => !c.alternate);
-    const links = setLaneTurns(net, geo, j, lane, ['straight']);
-    const mine = links.filter((l) => l.from.segment === lane.ref.segment && l.from.laneIndex === lane.ref.laneIndex);
-    expect(mine).toHaveLength(1);
-    const others = before.filter((c) => !(c.from.segment === lane.ref.segment && c.from.laneIndex === lane.ref.laneIndex));
-    expect(links).toHaveLength(others.length + 1);
+    const links = primaryLinks(net, j);
+    const count = (l: (typeof links)[number]) =>
+      links.filter((x) => x.from.segment === l.from.segment && x.from.laneIndex === l.from.laneIndex).length;
+    const many = links.find((l) => count(l) > 1)!;
+    // 一条一条删，删到这条车道只剩一条连接
+    let cur = links;
+    for (const l of links.filter((x) => x.from.segment === many.from.segment && x.from.laneIndex === many.from.laneIndex).slice(1)) {
+      const r = removeLaneLink(cur, l.from, l.to);
+      expect(r.ok).toBe(true);
+      if (!r.ok) return;
+      cur = r.links;
+      expect(planSetLaneLinks(net, node, cur).ok).toBe(true);
+    }
+    expect(cur).toHaveLength(links.length - count(many) + 1);
+    const last = removeLaneLink(cur, many.from, many.to);
+    expect(last).toEqual({ ok: false, error: '不能删掉这条车道的最后一条连接：车开到停止线会没有去处' });
   });
 
   it('最近的端点', () => {

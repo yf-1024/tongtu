@@ -1,7 +1,9 @@
-import { type BufferGeometry, MeshBasicMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, MeshBasicMaterial, Vector3 } from 'three';
 import type { Changeset } from '../core/commands/Changeset';
 import { buildJunctionGeometry } from '../core/geometry/junction';
-import { projectOnPolyline } from '../core/math/polyline';
+import { pointAtLength, projectOnPolyline } from '../core/math/polyline';
+import { totalWidth } from '../core/network/crossSections';
+import { toThreeComponents } from '../render/coords';
 import type { LaneEditResult } from '../core/network/laneOperations';
 import { planMoveNode, slideTarget } from '../core/network/moveNode';
 import { toPlanBase } from '../core/network/planBase';
@@ -13,8 +15,13 @@ import { OverlayHighlight } from './OverlayHighlight';
 import { PreviewMeshes } from './PreviewMeshes';
 import type { ToolContext, ToolPointerEvent } from './Tool';
 
-// 路段中间的小节点（路段横道、掉头开口）在交通工具里的编辑流程：点路段放一个，点已有的选中，子面板里改设置或删除。
-// 两种节点流程相同，子类只提供：节点上的标志字段、规划函数、文案、子面板数据。
+/** 按下后移开不超过这么多像素算点击。 */
+const CLICK_SLOP_PX = 6;
+
+// 路段中间的小节点（路段横道、掉头开口）的编辑流程，两种节点相同，子类只提供：节点上的标志字段、规划函数、文案、子面板数据。
+// 选中状态：点已有的选中，子面板里改设置或删除，按住拖动沿路挪。
+// 放置状态（编辑模式路段圆盘的"掉头开口""人行横道"，setPlacing）：虚影跟着光标沿路走，放不下时变红并写原因；点路段放下、可连续放，
+// 点已有的删除，按住拖动挪位置，不选中。
 
 export interface SegmentNodeText {
   /** 选中后的操作提示。 */
@@ -30,7 +37,12 @@ export interface SegmentNodeText {
   moveAction: string;
   /** 光标在可放位置时的标签。 */
   hoverOk: string;
+  /** 放置状态下光标在已有节点上时的标签。 */
+  hoverExisting: string;
 }
+
+/** 放不下时的红色虚影：横跨路面的一道，沿路的宽度（米）。 */
+const BAD_GHOST_WIDTH = 4;
 
 export abstract class SegmentNodeEditor {
   protected abstract readonly text: SegmentNodeText;
@@ -58,16 +70,24 @@ export abstract class SegmentNodeEditor {
     4,
   );
   private readonly hoverMark = new OverlayHighlight(0x9cc6ff, 0.3);
+  private readonly badMark = new OverlayHighlight(0xe04848, 0.45);
+  /** 放得下时的虚影：用绿色，与选中路段的蓝色高亮区分开。 */
+  private readonly ghostMark = new OverlayHighlight(0x3ccf6e, 0.5);
   private readonly selectMark = new OverlayHighlight(0x3d8bf0, 0.35);
   private pointer: { x: number; y: number; ground: { x: number; y: number } | null } | null = null;
   private hoverDirty = false;
   private lastRevision = -1;
   /** 正在沿路拖的节点和当前落点。 */
-  private drag: { id: NodeId; target: { x: number; y: number } } | null = null;
+  /** moved：按下后移开超过 CLICK_SLOP_PX，算拖动不算点击。 */
+  private drag: { id: NodeId; target: { x: number; y: number }; screen: { x: number; y: number }; moved: boolean } | null = null;
+  /** 放置状态。 */
+  private placing = false;
 
   constructor(
     protected readonly editor: EditorContext,
     private readonly changed: () => void,
+    /** 改了路网（放、删、挪会拆合路段）：编辑模式据此让选中的路跟上新路段 id。 */
+    private readonly onEdit: (changeset: Changeset) => void = () => {},
   ) {}
 
   get selected(): NodeId | null {
@@ -79,9 +99,29 @@ export abstract class SegmentNodeEditor {
     this.lastRevision = -1;
   }
 
+  /** 进入或退出放置状态。 */
+  setPlacing(on: boolean): void {
+    this.placing = on;
+    this.hoverDirty = true;
+    if (on) this.select(null);
+  }
+
+  /** 放置状态下光标的样式：在已有节点上能拖（抓手），在路段上能点（手指）。 */
+  cursor(): 'pointer' | 'grab' | null {
+    if (!this.placing) return null;
+    if (this.drag) return 'grab';
+    const p = this.pointer;
+    const pick = p ? this.editor.pickRoad(p.x, p.y) : null;
+    if (pick?.kind === 'junction' && this.isMineAt(pick.id)) return 'grab';
+    return pick?.kind === 'segment' ? 'pointer' : null;
+  }
+
   leave(): void {
+    this.placing = false;
     this.marks.clear();
     this.hoverMark.clear();
+    this.badMark.clear();
+    this.ghostMark.clear();
     this.selectMark.clear();
     this.editor.hideLabel();
     this.nodeId = null;
@@ -91,13 +131,15 @@ export abstract class SegmentNodeEditor {
   }
 
   hint(): string {
+    if (this.placing) return `${this.text.hoverOk}，点已有的删除，按住拖动挪位置，右键结束`;
     return this.nodeId !== null ? this.text.hintSelected : this.text.hintIdle;
   }
 
   onPointerMove(e: ToolPointerEvent): void {
     this.pointer = { x: e.screenX, y: e.screenY, ground: e.ground };
     this.hoverDirty = true;
-    if (this.drag && e.ground) {
+    if (this.drag && !this.drag.moved && Math.hypot(e.screenX - this.drag.screen.x, e.screenY - this.drag.screen.y) > CLICK_SLOP_PX) this.drag.moved = true;
+    if (this.drag?.moved && e.ground) {
       this.drag.target = slideTarget(toPlanBase(this.editor.network), this.drag.id, e.ground);
       const r = planMoveNode(this.editor.network, { nodeId: this.drag.id, position: this.drag.target });
       if (r.ok) this.editor.hideLabel();
@@ -111,13 +153,20 @@ export abstract class SegmentNodeEditor {
     this.editor.hideLabel();
     if (!d) return;
     const node = this.editor.network.getNode(d.id);
-    if (!node || Math.hypot(d.target.x - node.position.x, d.target.y - node.position.y) < 0.5) return;
+    if (!node) return;
+    if (!d.moved) {
+      // 放置状态下点一下（没拖开）是删除
+      if (this.placing) this.apply(this.text.removeAction, this.planRemove(d.id));
+      return;
+    }
+    if (Math.hypot(d.target.x - node.position.x, d.target.y - node.position.y) < 0.5) return;
     const r = planMoveNode(this.editor.network, { nodeId: d.id, position: d.target });
     if (!r.ok) {
       this.editor.notify(r.errors.join('；'), 'error');
       return;
     }
     this.editor.execute(this.text.moveAction, r.changeset);
+    this.onEdit(r.changeset);
     if (r.warnings.length > 0) this.editor.notify(r.warnings.join('；'), 'warn');
   }
 
@@ -131,8 +180,8 @@ export abstract class SegmentNodeEditor {
     const pick = this.editor.pickRoad(e.screenX, e.screenY);
     if (pick?.kind === 'junction') {
       if (this.isMineAt(pick.id)) {
-        this.select(pick.id);
-        this.drag = { id: pick.id, target: this.editor.network.getNode(pick.id)!.position };
+        if (!this.placing) this.select(pick.id);
+        this.drag = { id: pick.id, target: this.editor.network.getNode(pick.id)!.position, screen: { x: e.screenX, y: e.screenY }, moved: false };
       } else this.editor.notify(this.text.notInJunction, 'info');
       return;
     }
@@ -144,7 +193,8 @@ export abstract class SegmentNodeEditor {
     }
     const added = r.changeset.nodes.added[0]?.id ?? null;
     this.editor.execute(this.text.addAction, r.changeset);
-    this.select(added);
+    this.onEdit(r.changeset);
+    if (!this.placing) this.select(added);
   }
 
   cancel(): boolean {
@@ -189,6 +239,7 @@ export abstract class SegmentNodeEditor {
       return false;
     }
     this.editor.execute(label, r.changeset);
+    this.onEdit(r.changeset);
     return true;
   }
 
@@ -197,17 +248,22 @@ export abstract class SegmentNodeEditor {
     return node !== undefined && this.isMine(node);
   }
 
-  /** 光标在路段上：显示放置位置是否可行；在已有的节点上：高亮它。 */
+  /** 光标在路段上：显示放置位置是否可行（放不下时画红色虚影并写原因）；在已有的节点上：高亮它。 */
   private showHover(): void {
     const p = this.pointer;
     const pick = p ? this.editor.pickRoad(p.x, p.y) : null;
     if (pick?.kind === 'junction' && pick.id !== this.nodeId && this.isMineAt(pick.id)) {
+      this.badMark.clear();
+      this.ghostMark.clear();
       this.hoverMark.set(this.ctx!.overlay, `j${pick.id}`, () => this.junctionMesh(pick.id));
-      this.editor.hideLabel();
+      if (this.placing && p) this.editor.showLabel(p.x, p.y, [{ text: this.text.hoverExisting, tone: 'ok' }]);
+      else this.editor.hideLabel();
       return;
     }
     if (pick?.kind !== 'segment' || !p?.ground) {
       this.hoverMark.clear();
+      this.badMark.clear();
+      this.ghostMark.clear();
       this.editor.hideLabel();
       return;
     }
@@ -215,13 +271,38 @@ export abstract class SegmentNodeEditor {
     const r = this.planAdd(pick.id, s);
     if (!r.ok) {
       this.hoverMark.clear();
+      this.ghostMark.clear();
+      this.badMark.set(this.ctx!.overlay, `s${pick.id}@${s.toFixed(1)}`, () => this.badGhost(pick.id, s), true);
       this.editor.showLabel(p.x, p.y, [{ text: r.errors.join('；'), tone: 'error' }]);
       return;
     }
+    this.badMark.clear();
+    this.ghostMark.clear();
     // 预览：放下后的范围（规划结果里新节点的路口几何）
     const preview = this.previewGeometry(r.changeset.nodes.added[0]?.id ?? null, r.changeset);
-    this.hoverMark.set(this.ctx!.overlay, `s${pick.id}@${s.toFixed(1)}`, () => preview, true);
+    this.hoverMark.clear();
+    this.ghostMark.set(this.ctx!.overlay, `s${pick.id}@${s.toFixed(1)}`, () => preview, true);
     this.editor.showLabel(p.x, p.y, [{ text: this.text.hoverOk, tone: 'ok' }, ...this.extraLabel(pick.id)]);
+  }
+
+  /** 放不下时的虚影：路段弧长 s 处横跨整个路面、沿路 BAD_GHOST_WIDTH 米的一块。 */
+  private badGhost(segmentId: SegmentId, s: number): BufferGeometry | null {
+    const g = this.editor.geometry.getSegment(segmentId);
+    const seg = this.editor.network.getSegment(segmentId);
+    const cs = seg && this.editor.network.getCrossSection(seg.crossSectionId);
+    if (!g || !cs || g.centerline.points.length < 2) return null;
+    const pts = g.centerline.points;
+    const at = pointAtLength(pts, g.stations, Math.min(Math.max(s, g.stations[0]!), g.stations[g.stations.length - 1]!));
+    const z = Math.max(pts[at.index]!.z, pts[at.index + 1]!.z) + 0.3;
+    const h = totalWidth(cs) / 2;
+    const f = at.tangent;
+    const w = BAD_GHOST_WIDTH / 2;
+    const corner = (a: number, b: number) => toThreeComponents(at.point.x + f.x * a - f.y * b, at.point.y + f.y * a + f.x * b, z, new Vector3()).toArray();
+    const geom = new BufferGeometry();
+    geom.setAttribute('position', new BufferAttribute(new Float32Array([...corner(-w, -h), ...corner(w, -h), ...corner(w, h), ...corner(-w, h)]), 3));
+    geom.setIndex([0, 1, 2, 0, 2, 3]);
+    geom.computeBoundingSphere();
+    return geom;
   }
 
   private previewGeometry(nodeId: NodeId | null, changeset: Changeset): BufferGeometry | null {

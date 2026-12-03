@@ -1205,7 +1205,7 @@ kbd {
   border-radius: 2px;
 }
 
-/* 颜色与 src/render/LaneLinkOverlay.ts 的圆点和曲线一致 */
+/* 颜色与 src/render/LaneLinkOverlay.ts 的连接点和曲线一致 */
 .tongtu-traffic-legend .dot.in { background: #3d8bf0; }
 .tongtu-traffic-legend .dot.out { background: #2ecc71; }
 .tongtu-traffic-legend .bar.straight { background: #ffffff; }
@@ -1952,7 +1952,7 @@ kbd {
   color: var(--tongtu-muted);
 }
 
-/* 信号配时、车道转向等分组的面板：屏幕下方，操作栏上方 */
+/* 车道连接、掉头与人行横道等分组的面板：屏幕下方，操作栏上方 */
 .tongtu-radial-bottom {
   position: fixed;
   left: 50%;

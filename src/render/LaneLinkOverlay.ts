@@ -13,7 +13,8 @@ import type { Vec2, Vec3 } from '../core/math/types';
 import { toThreeComponents } from './coords';
 import { FlatShapes } from './FlatShapes';
 
-// 车道转向的画面（docs/modules/traffic-edit.md"车道转向"）：选中路口每条驶入车道停止线前的转向箭头，和悬停车道的连接曲线，放在工具覆盖层里。
+// 车道连接的画面（docs/modules/junction-detail.md"车道连接"）：选中路口的连线（按转向着色）、进口和出口车道的连接点、拖动中的线，
+// 放在工具覆盖层里。信号编辑器也用它画相位放行的流向。
 
 /** 转向的颜色：直行白、左转橙、右转青、掉头紫。 */
 export const TURN_COLORS: Readonly<Record<TurnType, number>> = {
@@ -23,37 +24,39 @@ export const TURN_COLORS: Readonly<Record<TurnType, number>> = {
   uturn: 0xb36bff,
 };
 
-const CURVE_WIDTH_ACTIVE = 0.55;
+const CURVE_WIDTH = 0.55;
+const CURVE_WIDTH_HOVER = 0.9;
 /** 抬高到人行道（0.15 m）以上，免得转角处被人行道挡住。 */
 const LIFT = 0.25;
+/** 连接点方块的半边长（米）。 */
+export const LINK_DOT_HALF = 0.8;
+const HOVER = 0xffd23f;
 
 export interface LaneLinkCurve {
   readonly points: readonly Vec3[];
   readonly turn: TurnType;
+  /** 'faded'：淡显（光标在别的车道上）；'hover'：光标在这条连线上（黄色加粗）。没有值时正常显示。 */
+  readonly look?: 'faded' | 'hover';
 }
 
-/** 一条驶入车道的转向箭头：停止线处的端点、行驶方向、现在放行的转向。 */
-export interface LaneArrow {
+/** 一个连接点：车道在停止线处（进口）或路口边上（出口）的端点。 */
+export interface LaneLinkDot {
   readonly point: Vec3;
   readonly dir: Vec2;
-  readonly turns: readonly TurnType[];
-  /** 光标在这条车道的箭头上。 */
+  /** 光标在上面（进口），或拖动时吸到它（出口）。 */
   readonly hover: boolean;
 }
 
 export interface LaneLinkScene {
-  /** 悬停车道的连接曲线。 */
   readonly curves: readonly LaneLinkCurve[];
-  readonly arrows: readonly LaneArrow[];
-}
-
-/** 箭头中心离停止线的距离（米）和箭头底板的长宽。 */
-export const ARROW_BACK = 6;
-export const ARROW_PLATE = { length: 7.5, width: 3 };
-
-/** 箭头中心（点击判定用）。 */
-export function arrowCenter(a: Pick<LaneArrow, 'point' | 'dir'>): Vec2 {
-  return { x: a.point.x - a.dir.x * ARROW_BACK, y: a.point.y - a.dir.y * ARROW_BACK };
+  /** 进口车道的连接点：能拖，实心方块。 */
+  readonly inbound?: readonly LaneLinkDot[];
+  /** 出口车道的连接点：拖到这里松手，方框。 */
+  readonly outbound?: readonly LaneLinkDot[];
+  /** 拖动中从进口连接点到光标的线。 */
+  readonly drag?: { readonly from: Vec3; readonly to: Vec2 } | null;
+  /** 光标所在连线上画的"×"（点了删除）。 */
+  readonly cross?: Vec2 | null;
 }
 
 export function overlayMaterial(color: number, opacity: number, vertexColors = false): MeshBasicMaterial {
@@ -75,42 +78,54 @@ export class LaneLinkOverlay {
   private readonly geometries: BufferGeometry[] = [];
   private readonly materials = {
     curve: overlayMaterial(0xffffff, 0.95, true),
-    plate: overlayMaterial(0x1b2733, 0.6),
-    plateHover: overlayMaterial(0x3d8bf0, 0.75),
-    arrow: overlayMaterial(0xffffff, 1),
-    arrowHover: overlayMaterial(0xffd23f, 1),
+    faded: overlayMaterial(0xffffff, 0.25, true),
+    dotIn: overlayMaterial(0x3d8bf0, 1),
+    dotOut: overlayMaterial(0xffffff, 0.95),
+    back: overlayMaterial(0x1b2733, 0.7),
+    hover: overlayMaterial(HOVER, 1),
   };
 
   constructor(private readonly parent: Group) {}
 
   show(s: LaneLinkScene): void {
     this.clear();
-    if (s.curves.length > 0) {
-      const geom = ribbonGeometry(s.curves, CURVE_WIDTH_ACTIVE);
-      this.geometries.push(geom);
-      this.add(geom, this.materials.curve, 7);
+    const looks: [LaneLinkCurve['look'], MeshBasicMaterial, number][] = [
+      ['faded', this.materials.faded, CURVE_WIDTH],
+      [undefined, this.materials.curve, CURVE_WIDTH],
+    ];
+    for (const [look, material, width] of looks) {
+      const curves = s.curves.filter((c) => c.look === look);
+      if (curves.length > 0) this.add(ribbonGeometry(curves, width), material, 7);
     }
-    for (const hover of [false, true]) {
-      const arrows = s.arrows.filter((a) => a.hover === hover);
-      if (arrows.length === 0) continue;
-      const z = Math.max(...arrows.map((a) => a.point.z)) + LIFT;
-      const plate = new FlatShapes(z + 0.01);
-      const glyph = new FlatShapes(z + 0.03);
-      for (const a of arrows) {
-        const c = arrowCenter(a);
-        const f = a.dir;
-        const l = { x: -f.y, y: f.x };
-        const at = (x: number, y: number): Vec2 => ({ x: c.x + l.x * x + f.x * y, y: c.y + l.y * x + f.y * y });
-        const h = ARROW_PLATE.length / 2;
-        const w = ARROW_PLATE.width / 2;
-        plate.polygon([at(-w, -h), at(w, -h), at(w, h), at(-w, h)]);
-        for (const t of a.turns) addGlyph(glyph, t, at);
-      }
-      const gp = plate.build();
-      const gg = glyph.build();
-      this.geometries.push(gp, gg);
-      this.add(gp, hover ? this.materials.plateHover : this.materials.plate, 8);
-      this.add(gg, hover ? this.materials.arrowHover : this.materials.arrow, 9);
+    const hovered = s.curves.filter((c) => c.look === 'hover');
+    if (hovered.length > 0) this.add(coloredRibbonGeometry(hovered.map((c) => ({ points: c.points, color: HOVER })), CURVE_WIDTH_HOVER), this.materials.curve, 8);
+    const dots = [...(s.inbound ?? []), ...(s.outbound ?? [])];
+    if (dots.length === 0 && !s.drag && !s.cross) return;
+    const z = Math.max(...dots.map((d) => d.point.z), s.drag?.from.z ?? -Infinity, ...s.curves.map((c) => c.points[0]?.z ?? -Infinity)) + LIFT;
+    const back = new FlatShapes(z + 0.01);
+    const dotIn = new FlatShapes(z + 0.02);
+    const dotOut = new FlatShapes(z + 0.02);
+    const hover = new FlatShapes(z + 0.03);
+    for (const d of s.inbound ?? []) {
+      back.square(d.point, d.dir, LINK_DOT_HALF + 0.2);
+      (d.hover ? hover : dotIn).square(d.point, d.dir, LINK_DOT_HALF);
+    }
+    for (const d of s.outbound ?? []) {
+      back.square(d.point, d.dir, LINK_DOT_HALF + 0.2);
+      (d.hover ? hover : dotOut).squareFrame(d.point, d.dir, LINK_DOT_HALF, 0.3);
+    }
+    if (s.drag) hover.bar(s.drag.from, s.drag.to, 0.5);
+    if (s.cross) {
+      back.disc(s.cross, 1.1);
+      hover.cross(s.cross, 1.4, 0.3);
+    }
+    for (const [f, m, order] of [
+      [back, this.materials.back, 9],
+      [dotIn, this.materials.dotIn, 10],
+      [dotOut, this.materials.dotOut, 10],
+      [hover, this.materials.hover, 11],
+    ] as const) {
+      if (!f.empty) this.add(f.build(), m, order);
     }
   }
 
@@ -127,37 +142,11 @@ export class LaneLinkOverlay {
   }
 
   private add(geom: BufferGeometry, material: MeshBasicMaterial, order: number): void {
+    this.geometries.push(geom);
     const mesh = new Mesh(geom, material);
     mesh.renderOrder = order;
     this.parent.add(mesh);
     this.meshes.push(mesh);
-  }
-}
-
-const STEM = 0.5;
-const HEAD_LEN = 1.2;
-const HEAD_WIDTH = 1.8;
-
-/** 一个转向的箭头图形；at 把箭头坐标系（x 向左、y 向前，原点在中心）换成游戏坐标。 */
-function addGlyph(g: FlatShapes, turn: TurnType, at: (x: number, y: number) => Vec2): void {
-  const dirOf = (a: Vec2, b: Vec2): Vec2 => {
-    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    return { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
-  };
-  const arrow = (from: Vec2, to: Vec2): void => {
-    g.bar(from, to, STEM);
-    g.head({ x: to.x, y: to.y }, dirOf(from, to), HEAD_LEN, HEAD_WIDTH);
-  };
-  if (turn === 'straight') arrow(at(0, -2.8), at(0, 2.8));
-  else if (turn === 'left' || turn === 'right') {
-    const s = turn === 'left' ? 1 : -1;
-    g.bar(at(0, -2.8), at(0, 0.4), STEM);
-    arrow(at(0, 0.4), at(s * 1.9, 2.3));
-  } else {
-    // 掉头：向前、向左横过去、再折回
-    g.bar(at(0, -2.8), at(0, 2.2), STEM);
-    g.bar(at(0.25, 2.2), at(1.7, 2.2), STEM);
-    arrow(at(1.45, 2.2), at(1.45, -0.6));
   }
 }
 

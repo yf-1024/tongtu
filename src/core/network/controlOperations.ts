@@ -99,7 +99,7 @@ export function planSetApproachSign(
   const arm = armMotorLanes(net, nodeId).find((a) => a.segmentId === approach);
   if (!arm || arm.inbound.length === 0) return fail(`路段 ${approach} 没有驶入这个路口的机动车道`);
   const effective = j.control!;
-  if (effective.kind === 'signal') return fail('信号灯路口不能设让行标志（先把控制方式改成无信号）');
+  if (effective.kind === 'signal') return fail('信号灯路口不能设让行标志（先在面板顶上选让行、主路优先或无控制）');
   const before = sortedSigns(effective.signs);
   const signs = before.filter((s) => s.approach !== approach);
   if (sign !== null) signs.push({ approach, sign });

@@ -18,6 +18,7 @@ export class MidCrossingEditor extends SegmentNodeEditor {
     removeAction: '删除路段人行横道',
     moveAction: '移动路段人行横道',
     hoverOk: '点击放人行横道',
+    hoverExisting: '点击删除，按住拖动挪位置',
   };
 
   protected isMine(node: ReadonlyRoadNode): boolean {

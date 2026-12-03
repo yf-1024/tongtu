@@ -266,10 +266,6 @@ export abstract class AppActions implements AppApi {
     this.roadEditor.deleteSelected();
   }
 
-  addAtClick(kind: 'uturn' | 'crossing'): void {
-    this.roadEditor.addAtClick(kind);
-  }
-
   setRoadParallel(patch: Parameters<RoadTool['setParallel']>[0]): void {
     this.roadTool.setParallel(patch);
   }

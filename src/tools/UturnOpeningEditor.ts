@@ -17,6 +17,7 @@ export class UturnOpeningEditor extends SegmentNodeEditor {
     removeAction: '删除掉头开口',
     moveAction: '移动掉头开口',
     hoverOk: '点击放掉头开口',
+    hoverExisting: '点击删除，按住拖动挪位置',
   };
 
   protected isMine(node: ReadonlyRoadNode): boolean {

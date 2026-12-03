@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import type { AppApi } from '../app/AppApi';
 import type { EditPanelInfo } from '../tools/RoadEditor';
-import type { SignalControlChoice } from '../tools/signalEditTypes';
 import { JunctionEditPanel } from './JunctionEditPanel';
 import { SignalPanel } from './SignalPanel';
 import { SignalTimeline } from './SignalTimeline';
@@ -34,7 +33,8 @@ const blurAfter = (fn: () => void) => (e: { currentTarget: HTMLElement }) => {
 /**
  * 编辑模式选中路段、路口后的圆盘菜单（交互见 docs/design/ui.md"点选编辑"）：以点击处为中心的一圈分组；
  * 直接选值的分组在旁边展开一排值，点一下生效并收起；要在地图上操作的分组收起圆盘，右键回到圆盘；
- * 车道转向等需要面板的分组，面板在屏幕下方；信号配时的时间条单独在屏幕下方，其余配时内容在右侧面板。样式先简单做。
+ * 车道连接等需要面板的分组，面板在屏幕下方；"信号与让行"选信号时时间条单独在屏幕下方，其余内容在右侧面板。
+ * 路段的"掉头开口""人行横道"进入放置状态：圆盘收起，在路上点放下，右键回到圆盘。样式先简单做。
  */
 export function EditPanel({ app }: { app: AppApi }) {
   const toolId = useUiStore((s) => s.activeToolId);
@@ -67,10 +67,12 @@ export function EditPanel({ app }: { app: AppApi }) {
       { id: 'speed', label: '限速' },
       { id: 'ban', label: '限行' },
       { id: 'lane', label: '变道' },
-      { id: 'direction', label: '方向' },
+      // 双向路没有方向可改（双向改单行走建造菜单的"替换"）
+      ...(info.oneWay ? [{ id: 'reverse', label: '反转', act: () => app.reverseRoad() }] : []),
       { id: 'height', label: '高度' },
-      { id: 'uturnOpen', label: '掉头开口', act: () => app.addAtClick('uturn') },
-      { id: 'crossing', label: '人行横道', act: () => app.addAtClick('crossing') },
+      // 单行路放不下掉头开口
+      ...(info.oneWay ? [] : [{ id: 'uturnOpen', label: '掉头开口' }]),
+      { id: 'crossing', label: '人行横道' },
       { id: 'delete', label: '删除', act: () => app.deleteSelectedRoad() },
     ];
     values = segmentValues(app, info, stage, set, done);
@@ -80,42 +82,12 @@ export function EditPanel({ app }: { app: AppApi }) {
     title = `路口${nodeId !== undefined ? ` #${nodeId}` : ''}`;
     sub = delay && delay.node === nodeId && delay.seconds !== null ? `延误 ${Math.round(delay.seconds)} 秒/车` : '延误 —';
     groups = [
-      { id: 'control', label: '控制方式' },
-      { id: 'signal', label: '信号配时' },
-      { id: 'lanes', label: '车道转向' },
+      { id: 'signal', label: '信号与让行' },
+      { id: 'lanes', label: '车道连接' },
       { id: 'zone', label: '待转区' },
       { id: 'crosswalk', label: '人行横道' },
       { id: 'uturn', label: '掉头' },
     ];
-    if (stage === 'control' && signal) {
-      const choices: { id: SignalControlChoice; label: string }[] = [
-        { id: 'auto', label: '自动' },
-        { id: 'signal', label: '信号灯' },
-        { id: 'unsignalized', label: '无信号' },
-      ];
-      values = (
-        <>
-          {choices.map((c) => {
-            const blocked = c.id === 'signal' && signal.choice !== 'signal' ? signal.signalProblem : null;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                className={signal.choice === c.id ? 'active' : ''}
-                disabled={blocked !== null}
-                title={blocked ?? undefined}
-                onClick={blurAfter(() => {
-                  app.editSignal({ kind: 'control', choice: c.id });
-                  done();
-                })}
-              >
-                {c.label}
-              </button>
-            );
-          })}
-        </>
-      );
-    }
   }
 
   const bottom = bottomPanel(app, stage, junction);
@@ -176,7 +148,7 @@ export function EditPanel({ app }: { app: AppApi }) {
   );
 }
 
-/** 路段分组旁的一排值（限速、限行、变道、方向）。 */
+/** 路段分组旁的一排值（限速、限行、变道）。 */
 function segmentValues(
   app: AppApi,
   info: EditPanelInfo,
@@ -252,19 +224,10 @@ function segmentValues(
       </>
     );
   }
-  if (stage === 'direction') {
-    return info.oneWay ? (
-      <button type="button" onClick={blurAfter(() => { app.reverseRoad(); done(); })}>
-        反转方向
-      </button>
-    ) : (
-      <span className="tongtu-radial-note">双向路没有方向可改</span>
-    );
-  }
   return null;
 }
 
-/** 需要面板的分组：屏幕下方的面板（车道转向、掉头与人行横道）。信号配时是下方的时间条加右侧的配时面板，不在这里。 */
+/** 需要面板的分组：屏幕下方的面板（车道连接、掉头与人行横道）。"信号与让行"是下方的时间条加右侧面板，不在这里。 */
 function bottomPanel(app: AppApi, stage: string, junction: ReturnType<typeof useUiStore.getState>['junctionEdit']): ReactNode {
   if (stage === 'lanes') return <LaneLinksPanel app={app} junction={junction.junction} />;
   if (stage === 'crosswalk' || stage === 'uturn' || stage === 'zone') return <JunctionMarkPanel app={app} marks={junction.marks} />;

@@ -16,17 +16,18 @@ import type { ToolContext, ToolPointerEvent } from './Tool';
 import type { JunctionMarkInfo } from './trafficEditTypes';
 
 // 路口的地图标记（docs/modules/junction-detail.md"界面"）：选中路口后，按分组只显示一类标记——人行横道（点开关）、
-// 掉头（点路口中心换掉头方式、拖掉头段的端点改长度）、待转区和待行区（点开关）。每次修改是一条撤销记录。
+// 掉头（点路口中心允许或禁止掉头、拖掉头段末端改长度）、待转区和待行区（点开关）。一个标记只有一种操作：
+// 能点的是圆（开着实心、关着虚线空心），能拖的是方块。每次修改是一条撤销记录。
 
 export type MarkKind = 'crosswalk' | 'uturn' | 'zone';
 
 const ON = 0x2ecc71;
 const OFF = 0x8a97a6;
 const BLOCKED = 0xd9534f;
-const WARN = 0xf0a030;
 const HOVER = 0xffd23f;
-/** 标记圆的半径和点击判定半径（米）。 */
+/** 标记圆的半径、拖动方块的半边长和点击判定半径（米）。 */
 const R = 1.2;
+const HALF = 1.0;
 const PICK = 2.2;
 /** 单车道进口道上待转区、待行区两个圆点沿行驶方向各错开的距离（米）。 */
 const SINGLE_LANE_STAGGER = 1.4;
@@ -39,9 +40,9 @@ interface Mark {
   readonly center: Vec2;
   /** 'drag'：沿 axis 拖；'click'：只能点。 */
   readonly kind: 'drag' | 'click';
-  readonly state: 'on' | 'off' | 'blocked' | 'warn';
+  readonly state: 'on' | 'off' | 'blocked';
   readonly hint: string;
-  /** 拖动方向（单位向量），kind 为 drag 时有。 */
+  /** 拖动方向（单位向量），kind 为 drag 时有；方块的边与它平行。 */
   readonly axis?: Vec2;
   /** 这个标记自带的底色块（人行横道带、掉头段）。 */
   readonly under?: readonly MarkShape[];
@@ -60,7 +61,7 @@ interface Drag {
   value: number;
 }
 
-const stateColor = { on: ON, off: OFF, blocked: BLOCKED, warn: WARN } as const;
+const stateColor = { on: ON, off: OFF, blocked: BLOCKED } as const;
 
 export class JunctionMarkEditor {
   private ctx: ToolContext | null = null;
@@ -116,7 +117,7 @@ export class JunctionMarkEditor {
   hint(): string {
     if (this.hover) return this.hover.hint;
     if (this.nodeId === null) return '点路口选中';
-    return { crosswalk: '点人行横道标记加上或去掉', uturn: '点路口中心换掉头方式，拖掉头段的端点改长度', zone: '点标记打开或关闭待转区、待行区' }[this.kind];
+    return { crosswalk: '点人行横道标记加上或去掉', uturn: '点路口中心允许或禁止掉头，拖掉头段末端的方块改长度', zone: '点标记打开或关闭待转区、待行区' }[this.kind];
   }
 
   /** 光标在标记上：能拖的是 'grab'，只能点的是 'pointer'。 */
@@ -244,9 +245,8 @@ export class JunctionMarkEditor {
       const removed = crosswalkEditOf(node, mark.segment)?.removed === true;
       this.apply(removed ? '恢复人行横道' : '删除人行横道', planSetCrosswalk(this.editor.network, id, mark.segment, removed ? null : { removed: true }));
     } else if (this.kind === 'uturn' && mark.id === 'uturn-mode') {
-      const node = this.editor.network.getNode(id)!;
-      const next: UturnChoice = ({ zone: 'inside', inside: 'none', none: 'zone' } as const)[uturnChoiceOf(node)];
-      this.setUturn(next);
+      // 只开关：允许（掉头段或路口内）↔ 禁止；路口内掉头在面板上选
+      this.setUturn(mark.state === 'off' ? 'zone' : 'none');
     } else if (this.kind === 'zone' && mark.segment !== undefined) {
       if (mark.state === 'blocked') {
         this.editor.notify(mark.hint, 'warn');
@@ -312,9 +312,25 @@ export class JunctionMarkEditor {
     for (const m of this.marks) {
       const hovered = this.hover?.id === m.id || this.drag?.mark.id === m.id;
       const center = this.drag?.moved && this.drag.mark.id === m.id && m.axis ? this.dragCenter(m, this.drag) : m.center;
+      const color = stateColor[m.state];
+      if (m.axis) {
+        // 能拖的：方块
+        const dir = m.axis;
+        shapes.push({ type: 'square', center, dir, half: HALF + 0.25, color: hovered ? HOVER : 0x1b2733, opacity: hovered ? 1 : 0.85 });
+        shapes.push({ type: 'square', center, dir, half: HALF, color, opacity: 1 });
+        continue;
+      }
+      // 能点的：开着实心圆，关着（含点不开的）虚线空心圆；悬停时画出点了之后的效果："+" 打开、"×" 关闭
+      const on = m.state === 'on';
       if (hovered) shapes.push({ type: 'ring', center, radius: R + 0.5, color: HOVER, opacity: 1 });
-      shapes.push({ type: 'disc', center, radius: R + 0.25, color: 0x1b2733, opacity: 0.85 });
-      shapes.push({ type: 'disc', center, radius: R, color: stateColor[m.state], opacity: 1 });
+      if (on) {
+        shapes.push({ type: 'disc', center, radius: R + 0.25, color: 0x1b2733, opacity: 0.85 });
+        shapes.push({ type: 'disc', center, radius: R, color, opacity: 1 });
+      } else {
+        shapes.push({ type: 'disc', center, radius: R, color: 0x1b2733, opacity: 0.45 });
+        shapes.push({ type: 'dashedRing', center, radius: R, color, opacity: 1 });
+      }
+      if (hovered && m.state !== 'blocked') shapes.push({ type: on ? 'cross' : 'plus', center, size: R * 1.2, color: on ? 0x1b2733 : 0xffffff, opacity: 1 });
     }
     this.overlay.show(shapes, j.position.z);
   }
@@ -364,14 +380,13 @@ export class JunctionMarkEditor {
     const choice = uturnChoiceOf(node);
     const length = uturnLengthOf(node);
     const names = ({ zone: '路段掉头段', inside: '路口内掉头', none: '禁止掉头' } as const)[choice];
-    const next = ({ zone: '路口内掉头', inside: '禁止掉头', none: '路段掉头段' } as const)[choice];
     const marks: Mark[] = [
       {
         id: 'uturn-mode',
         center: { x: j.position.x, y: j.position.y },
         kind: 'click',
-        state: choice === 'zone' ? 'on' : choice === 'inside' ? 'warn' : 'blocked',
-        hint: `掉头方式：${names} · 点击改为${next}`,
+        state: choice === 'none' ? 'off' : 'on',
+        hint: `掉头方式：${names} · 点击${choice === 'none' ? '允许掉头（路段掉头段）' : '禁止掉头'}`,
       },
     ];
     if (choice !== 'zone') return marks;
@@ -385,7 +400,7 @@ export class JunctionMarkEditor {
         axis: arm.direction,
         state: 'on',
         segment: arm.segmentId,
-        hint: `掉头段长 ${length} m（${UTURN_ZONE_LENGTH_MIN}–${UTURN_ZONE_LENGTH_MAX} m）· 拖动端点改长度，所有进口一起改`,
+        hint: `掉头段长 ${length} m（${UTURN_ZONE_LENGTH_MIN}–${UTURN_ZONE_LENGTH_MAX} m）· 拖动末端改长度，所有进口一起改`,
         under: [{ type: 'bar', from: at(UTURN_ZONE_NEAR), to: at(uturnZoneFar(length)), width: 3, color: 0xb36bff, opacity: 0.4 }],
       });
     }

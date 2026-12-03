@@ -9,10 +9,7 @@ import { isOneWay } from "../core/network/changeSection";
 import { planTrafficBatch } from "../core/network/editSelection";
 import type { SegmentTrafficPatch } from "../core/network/laneOperations";
 import { SOLID_APPROACH_LENGTH } from "../core/geometry/constants";
-import { planAddUturnOpening } from "../core/network/uturnOpenings";
-import { planAddMidCrossing } from "../core/network/midCrossings";
 import { planRemoveRoads } from "../core/network/operations";
-import { projectOnPolyline } from "../core/math/polyline";
 import { planSectionBatch, type SectionBatchOp } from "../core/network/sectionBatch";
 import { segmentOverlayGeometry as segmentGeo } from "../render/roads/overlayGeometry";
 import { buildProfile } from "../core/network/longitudinalProfile";
@@ -72,7 +69,7 @@ const HEIGHT_HANDLE_SIDE = 8;
 const idleHint = (d: WheelDevice): string =>
   `点车查看路线，点道路选中整条路，再点缩到一段，Shift 点多选 · ${cancelKeys(d)} 取消选中`;
 const selectedHint = (d: WheelDevice): string =>
-  `在右侧面板改限速、限行、禁止变道、方向 · 拖动圆点重画，拖空心圆新增弯点，拖菱形（切线交点）改半径 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · 选中节点后上下拖旁边的箭头、PageUp/PageDown 或 Alt+滚轮改节点高度 · ${cancelKeys(d)} 退回一级`;
+  `在右侧面板改限速、限行、禁止变道 · 拖实心方块重画，拖小方框新增弯点，拖菱形（切线交点）改半径 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · 选中节点后上下拖旁边的箭头、PageUp/PageDown 或 Alt+滚轮改节点高度 · ${cancelKeys(d)} 退回一级`;
 const multiHint = (d: WheelDevice): string =>
   `已多选：在右侧面板一起改限速、限行、禁止变道、方向 · Shift 点增减 · Delete 删除 · ${cancelKeys(d)} 取消选中`;
 
@@ -405,27 +402,16 @@ export class RoadEditor implements XrayDemandSource {
     if (reset) this.editor.notify(reset, "info");
   }
 
-  /** 在最近点选的位置放掉头开口或路段人行横道。 */
-  addAtClick(kind: "uturn" | "crossing"): void {
-    const at = this.clickAt;
-    const net = this.editor.network;
-    if (!at || !at.ground || this.drag || !net.getSegment(at.seg)) return;
-    const c = net.getCurve(at.seg)!;
-    const s = projectOnPolyline(c.points, c.stations, at.ground).s;
-    const r = kind === "uturn" ? planAddUturnOpening(net, at.seg, s) : planAddMidCrossing(net, at.seg, s, "zebra");
-    if (!r.ok) {
-      this.editor.notify(r.errors.join("；"), "error");
-      return;
+  /** 别的编辑器改了路网（放、删、挪掉头开口或路段人行横道会拆合路段）：选中的路段不在了，换成变更集里新加的路段（整条路级别）。 */
+  followChangeset(changeset: Changeset): void {
+    // 这次修改已在这里跟上，update 不必再当作外部修改重建选择
+    this.ownRevision = this.editor.revision;
+    const before = this.sel?.seeds.join(",");
+    this.keepSelectionAfterEdit(changeset.segments.added.map((seg) => seg.id));
+    if (this.sel?.seeds.join(",") !== before) {
+      this.clickAt = null;
+      this.resetEditState();
     }
-    this.editor.execute(kind === "uturn" ? "放掉头开口" : "放路段人行横道", r.changeset);
-    this.ownRevision = this.editor.revision;
-    // 被点的路段换成了两个新路段：选中落到新路段所在的整条路；点击位置作废，快捷按钮等下一次点选再出
-    const added = r.changeset.segments.added.map((seg) => seg.id).find((id) => net.getSegment(id));
-    this.sel = added === undefined ? null : { level: "road", seeds: [added] };
-    this.clickAt = null;
-    this.resetEditState();
-    this.ownRevision = this.editor.revision;
-    this.dirty = true;
   }
 
   /** 修改后路段 id 可能变了：种子还在就保留，不在了用 candidates 里还在的第一个（整条路级别）。 */

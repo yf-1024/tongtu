@@ -1,7 +1,7 @@
 import type { AppApi } from '../app/AppApi';
 import type { ApproachSignKind, NodeId } from '../core/network/types';
 import { CONTROL_COLORS } from '../render/signals/JunctionControlOverlay';
-import { type CrosswalkInfo, type PedestrianInfo, type SignalControlChoice, type SignalEditInfo } from '../tools/signalEditTypes';
+import { type CrosswalkInfo, type PedestrianInfo, type ControlMode, type SignalEditInfo } from '../tools/signalEditTypes';
 import type { GreenWaveInfo } from '../tools/greenWaveInfo';
 import { GreenWavePanel } from './GreenWavePanel';
 import { SignalPlanEditor } from './SignalPlanEditor';
@@ -51,39 +51,36 @@ export function SignalPanel({ app, signal, wave }: { app: AppApi; signal: Signal
       </div>
     );
   }
-  const choices: { id: SignalControlChoice; label: string; title?: string }[] = [
-    { id: 'auto', label: `自动（${signal.autoKind === 'signal' ? '信号灯' : '无信号'}）`, title: '次干路及以上的道路相交时装信号灯并自动配时' },
-    { id: 'signal', label: '信号灯' },
-    { id: 'unsignalized', label: '无信号' },
+  const choices: { id: ControlMode; label: string; title: string }[] = [
+    { id: 'signal', label: '信号', title: '装信号灯，按相位放行' },
+    { id: 'allYield', label: '让行', title: '每个进口都设减速让行标志' },
+    { id: 'priority', label: '主路优先', title: '主路进口不设标志，其余进口减速让行' },
+    { id: 'none', label: '无控制', title: '不设标志，先到先走' },
   ];
   return (
     <div className="tongtu-traffic-edit tongtu-signal">
       <div className="tongtu-traffic-row">
-        <span className="tongtu-signal-control">
-          <span>控制方式</span>
-          <span className="tongtu-segmented">
-            {choices.map((c) => (
-              <GatedButton
-                key={c.id}
-                className={signal.choice === c.id ? 'active' : ''}
-                title={c.title}
-                pressed={signal.choice === c.id}
-                blocked={c.id === 'signal' && signal.choice !== 'signal' ? signal.signalProblem : null}
-                onClick={() => app.editSignal({ kind: 'control', choice: c.id })}
-              >
-                {c.label}
-              </GatedButton>
-            ))}
-          </span>
+        <span className="tongtu-segmented">
+          {choices.map((c) => (
+            <GatedButton
+              key={c.id}
+              className={signal.mode === c.id ? 'active' : ''}
+              title={c.title}
+              pressed={signal.mode === c.id}
+              blocked={c.id === 'signal' && signal.mode !== 'signal' ? signal.signalProblem : null}
+              onClick={() => app.editSignal({ kind: 'control', choice: c.id })}
+            >
+              {c.label}
+            </GatedButton>
+          ))}
         </span>
-        <button
-          type="button"
-          className="tongtu-btn tongtu-btn-small"
-          disabled={signal.choice === 'auto'}
-          onClick={blurAfter(() => app.editSignal({ kind: 'control', choice: 'auto' }))}
-        >
-          恢复自动
-        </button>
+        {signal.auto ? (
+          <span className="tongtu-traffic-note" title="次干路及以上的道路相交时装信号灯并自动配时">自动</span>
+        ) : (
+          <button type="button" className="tongtu-btn tongtu-btn-small" onClick={blurAfter(() => app.editSignal({ kind: 'control', choice: 'auto' }))}>
+            恢复自动
+          </button>
+        )}
       </div>
       {signal.pedestrians ? <PedestrianRow info={signal.pedestrians} nodeId={signal.nodeId} /> : null}
       {signal.plan ? (

@@ -46,8 +46,6 @@ export interface AppApi {
   setRoadSpeed(kmh: number): void;
   /** 点选编辑：删除选中的路段。 */
   deleteSelectedRoad(): void;
-  /** 点选编辑：在最近点选的位置放掉头开口或路段人行横道。 */
-  addAtClick(kind: 'uturn' | 'crossing'): void;
   /** 平行开关：开关、间距、每条平行路的横断面（条数是 parallelSections 的长度，2～4）。 */
   setRoadParallel(patch: { parallel?: boolean; parallelGap?: number; parallelSections?: readonly (string | null)[] }): void;
   /** 出入口车道数：单车道或双车道变速车道（选 2 车道匝道时才有效）。 */
