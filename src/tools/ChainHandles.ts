@@ -21,8 +21,8 @@ export const HANDLE_PICK_RADIUS = 6;
 
 /** 高度把手：竖立在 elevation 之上 HEIGHT_HANDLE_BOTTOM～HEIGHT_HANDLE_TOP 米处；拾取时在中间高度的水平面上量距离。 */
 export const HEIGHT_HANDLE_BOTTOM = 1;
-export const HEIGHT_HANDLE_TOP = 8;
-export const HEIGHT_HANDLE_PICK_RADIUS = 3;
+export const HEIGHT_HANDLE_TOP = 12;
+export const HEIGHT_HANDLE_PICK_RADIUS = 4;
 
 const COLORS = { node: 0xffffff, via: 0xf0a830, add: 0x9ad0ff, vertex: 0x7ad7c8, lane: 0xff7ab8, height: 0xffffff, active: 0x3ccf6e } as const;
 
@@ -69,11 +69,11 @@ export class ChainHandles {
   private addHeight(parent: Group, h: Handle): void {
     const material = this.material(h.active ? 'active' : 'height');
     const length = HEIGHT_HANDLE_TOP - HEIGHT_HANDLE_BOTTOM;
-    const tip = 1.8;
+    const tip = 2.6;
     const parts: [Mesh['geometry'], number, boolean][] = [
-      [new CylinderGeometry(0.35, 0.35, length - 2 * tip, 8), HEIGHT_HANDLE_BOTTOM + length / 2, false],
-      [new ConeGeometry(1.1, tip, 12), HEIGHT_HANDLE_TOP - tip / 2, false],
-      [new ConeGeometry(1.1, tip, 12), HEIGHT_HANDLE_BOTTOM + tip / 2, true],
+      [new CylinderGeometry(0.6, 0.6, length - 2 * tip, 8), HEIGHT_HANDLE_BOTTOM + length / 2, false],
+      [new ConeGeometry(1.6, tip, 12), HEIGHT_HANDLE_TOP - tip / 2, false],
+      [new ConeGeometry(1.6, tip, 12), HEIGHT_HANDLE_BOTTOM + tip / 2, true],
     ];
     for (const [geometry, z, down] of parts) {
       const mesh = new Mesh(geometry, material);

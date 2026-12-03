@@ -30,6 +30,8 @@ const R = 1.2;
 const PICK = 2.2;
 /** 单车道进口道上待转区、待行区两个圆点沿行驶方向各错开的距离（米）。 */
 const SINGLE_LANE_STAGGER = 1.4;
+/** 只能点的标记：按下后光标移开超过这么多像素，松手不算点击。 */
+const CLICK_SLOP_PX = 6;
 
 /** 一个能点、能拖的标记。 */
 interface Mark {
@@ -51,6 +53,8 @@ interface Drag {
   readonly mark: Mark;
   /** 按下时光标在 axis 上的位置。 */
   readonly start: number;
+  /** 按下时的屏幕位置：只能点的标记按下后移开超过 CLICK_SLOP_PX 就不算点击。 */
+  readonly screen: { readonly x: number; readonly y: number };
   moved: boolean;
   /** 现在的掉头段长度。 */
   value: number;
@@ -117,7 +121,7 @@ export class JunctionMarkEditor {
 
   /** 光标在标记上：能拖的是 'grab'，只能点的是 'pointer'。 */
   cursor(): 'pointer' | 'grab' | null {
-    if (this.drag) return 'grab';
+    if (this.drag) return this.drag.mark.kind === 'drag' ? 'grab' : 'pointer';
     return this.hover ? (this.hover.kind === 'drag' ? 'grab' : 'pointer') : null;
   }
 
@@ -128,6 +132,7 @@ export class JunctionMarkEditor {
   onPointerMove(e: ToolPointerEvent): void {
     this.pick.move(e);
     const d = this.drag;
+    if (d && !d.mark.axis && Math.hypot(e.screenX - d.screen.x, e.screenY - d.screen.y) > CLICK_SLOP_PX) d.moved = true;
     if (d && d.mark.axis) {
       const along = this.alongAxis(e, d.mark);
       if (along === null) return;
@@ -150,7 +155,7 @@ export class JunctionMarkEditor {
       const mark = this.markAt(e);
       if (mark) {
         const along = mark.axis ? (this.alongAxis(e, mark) ?? 0) : 0;
-        this.drag = { mark, start: along, moved: false, value: this.dragValue(0) };
+        this.drag = { mark, start: along, screen: { x: e.screenX, y: e.screenY }, moved: false, value: this.dragValue(0) };
         return;
       }
     }
@@ -161,8 +166,10 @@ export class JunctionMarkEditor {
     const d = this.drag;
     this.drag = null;
     if (!d || this.nodeId === null) return;
-    if (d.moved) this.commitDrag(d);
-    else this.click(d.mark);
+    // 只能点的标记被拖开后松手：什么都不做
+    if (d.moved) {
+      if (d.mark.axis) this.commitDrag(d);
+    } else this.click(d.mark);
     this.refresh();
     this.changed();
   }

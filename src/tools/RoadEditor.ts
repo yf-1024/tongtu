@@ -67,7 +67,7 @@ const SLOW_PLAN_INTERVAL_MS = 100;
 /** PageUp / PageDown 一次改的离地高度（米）。 */
 const HEIGHT_STEP = 1;
 /** 高度把手离节点的水平距离（米），在节点手柄的拾取范围外。 */
-const HEIGHT_HANDLE_SIDE = 10;
+const HEIGHT_HANDLE_SIDE = 8;
 
 const idleHint = (d: WheelDevice): string =>
   `点车查看路线，点道路选中整条路，再点缩到一段，Shift 点多选 · ${cancelKeys(d)} 取消选中`;

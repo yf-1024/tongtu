@@ -589,7 +589,7 @@
   z-index: 15;
 }
 
-.tongtu-radial-side {
+.tongtu-panel.tongtu-radial-side {
   position: fixed;
   right: 12px;
   top: 64px;
