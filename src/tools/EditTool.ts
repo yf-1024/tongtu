@@ -40,8 +40,10 @@ export class EditTool implements Tool, XrayDemandSource {
   /** 打开圆盘上的一个分组（或 null 回到圆盘）。路口的分组切到对应的页，让地图上只显示这一类的把手。 */
   openGroup(group: string | null): void {
     if (this.stage === null || this.stage === 'small') return;
-    const page = group === 'lanes' ? 'links' : group === 'crosswalk' || group === 'uturn' ? 'detail' : group === 'control' || group === 'signal' || group === 'zone' ? 'signal' : null;
+    const markKind = group === 'crosswalk' || group === 'uturn' || group === 'zone' ? group : null;
+    const page = group === 'lanes' ? 'links' : markKind ? 'marks' : group === 'control' || group === 'signal' ? 'signal' : null;
     if (page !== null) this.junction.switchJunctionPage(page);
+    if (markKind) this.junction.setMarkKind(markKind);
     this.setStage(group ?? 'menu');
   }
 
@@ -64,7 +66,7 @@ export class EditTool implements Tool, XrayDemandSource {
       // 拖把手时圆盘收起
       if (this.stage === 'menu') this.setStage('idle');
     } else {
-      if (this.junction.clickLaneDot(e)) return;
+      if (this.junction.clickLaneArrow(e) || this.junction.pressMark(e)) return;
       // 点路段是编辑，不再显示路段用车
       const pick = e.shiftKey ? null : this.editor.pickRoad(e.screenX, e.screenY);
       if (pick?.kind === 'junction') {
@@ -127,7 +129,7 @@ export class EditTool implements Tool, XrayDemandSource {
   }
 
   cursor(): 'pointer' | 'grab' | null {
-    return this.roads.cursor();
+    return this.junction.markCursor() ?? this.roads.cursor();
   }
 
   /** 逐级退回：打开的分组回圆盘，选中的路口（先车道再路口）、路的编辑（拖动、半径、一段回整条路、取消选中），都没有了就退出编辑模式。 */

@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { GeometryCache } from '../core/geometry/GeometryCache';
 import { planSetLaneLinks } from '../core/network/laneOperations';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
-import type { LaneLink, NodeId } from '../core/network/types';
+import type { NodeId } from '../core/network/types';
 import { buildScenario } from '../core/testing/scenarios';
 import { approachShortName } from '../core/geometry/directions';
-import { junctionLaneDots, motorConnections, nearestDot, toggleLaneLink } from './laneLinkEdit';
+import { junctionLaneDots, junctionLaneTurns, motorConnections, nearestDot, nextTurns, setLaneTurns } from './laneLinkEdit';
 
 function centerNode(net: RoadNetwork): NodeId {
   return net.nodeIds().find((id) => net.getNode(id)!.segments.length >= 3)!;
@@ -35,32 +35,53 @@ describe('车道连接器的纯函数', () => {
     }
   });
 
-  it('增删一条连接，删不掉最后一条', () => {
+  it('十字路口：每个进口最左车道有左转和掉头候选，转向组合依次切换，改完路网接受', () => {
     const net = buildScenario('cross');
     const geo = new GeometryCache(net);
     const node = centerNode(net);
-    const links: LaneLink[] = motorConnections(net, geo.getJunction(node)!).map((c) => ({ from: c.from, to: c.to }));
-    const from = links[0]!.from;
-    const own = links.filter((l) => l.from.segment === from.segment && l.from.laneIndex === from.laneIndex);
-    // 先删到只剩一条
-    let cur = links;
-    for (const l of own.slice(1)) {
-      const r = toggleLaneLink(cur, l.from, l.to);
-      expect(r.ok && !r.added).toBe(true);
-      if (r.ok) cur = r.links;
+    const j = geo.getJunction(node)!;
+    const lanes = junctionLaneTurns(net, geo, j);
+    expect(lanes).toHaveLength(8);
+    for (const lane of lanes) {
+      expect(lane.current.length).toBeGreaterThan(0);
+      expect(lane.options.length).toBeGreaterThan(0);
     }
-    const last = toggleLaneLink(cur, own[0]!.from, own[0]!.to);
-    expect(last.ok).toBe(false);
-    // 再加回来，路网接受
-    const back = toggleLaneLink(cur, own[1]!.from, own[1]!.to);
-    expect(back.ok && back.added).toBe(true);
-    if (back.ok) expect(planSetLaneLinks(net, node, back.links).ok).toBe(true);
+    // 掉头只给每个进口最左的一条车道
+    const withUturn = lanes.filter((l) => l.options.some((o) => o.includes('uturn')));
+    expect(withUturn).toHaveLength(4);
+    // 一路切换回到起点，每个组合都能设成连接
+    const lane = lanes[0]!;
+    let cur = lane;
+    const seen = new Set<string>();
+    for (let i = 0; i < lane.options.length; i++) {
+      const next = nextTurns(cur)!;
+      const links = setLaneTurns(net, geo, j, lane, next);
+      const r = planSetLaneLinks(net, node, links);
+      expect(r.ok, next.join()).toBe(true);
+      cur = { ...lane, current: next };
+      seen.add(next.join());
+    }
+    expect(seen.size).toBe(lane.options.length);
+  });
+
+  it('设成只直行：这条车道只剩直行连接，其他车道不变', () => {
+    const net = buildScenario('cross');
+    const geo = new GeometryCache(net);
+    const node = centerNode(net);
+    const j = geo.getJunction(node)!;
+    const lane = junctionLaneTurns(net, geo, j).find((l) => l.options.some((o) => o.includes('left')))!;
+    const before = motorConnections(net, j).filter((c) => !c.alternate);
+    const links = setLaneTurns(net, geo, j, lane, ['straight']);
+    const mine = links.filter((l) => l.from.segment === lane.ref.segment && l.from.laneIndex === lane.ref.laneIndex);
+    expect(mine).toHaveLength(1);
+    const others = before.filter((c) => !(c.from.segment === lane.ref.segment && c.from.laneIndex === lane.ref.laneIndex));
+    expect(links).toHaveLength(others.length + 1);
   });
 
   it('最近的端点', () => {
     const dots = [
-      { ref: { segment: 1, laneIndex: 0 }, point: { x: 0, y: 0, z: 0 } },
-      { ref: { segment: 1, laneIndex: 1 }, point: { x: 3.5, y: 0, z: 0 } },
+      { ref: { segment: 1, laneIndex: 0 }, point: { x: 0, y: 0, z: 0 }, dir: { x: 0, y: 1 } },
+      { ref: { segment: 1, laneIndex: 1 }, point: { x: 3.5, y: 0, z: 0 }, dir: { x: 0, y: 1 } },
     ];
     expect(nearestDot(dots, { x: 2, y: 0 }, 2)!.ref.laneIndex).toBe(1);
     expect(nearestDot(dots, { x: 1, y: 0 }, 2)!.ref.laneIndex).toBe(0);

@@ -1,14 +1,13 @@
 import { DoubleSide, Mesh, MeshBasicMaterial, RingGeometry } from 'three';
 import { layFlat, toThreeXY } from '../render/coords';
-import type { SegmentTrafficPatch } from '../core/network/laneOperations';
 import type { ApproachWidening, MidCrossingControl, NodeId, SegmentId } from '../core/network/types';
 import type { SegmentEnd } from '../core/geometry/types';
 import type { EditorContext } from './EditorContext';
 import type { GreenWaveAction } from './greenWaveInfo';
-import type { CrosswalkChange, UturnChoice } from '../core/network/junctionDetail';
-import { JunctionDetailEditor } from './JunctionDetailEditor';
+import type { UturnChoice } from '../core/network/junctionDetail';
+import { JunctionMarkEditor, type MarkKind } from './JunctionMarkEditor';
 import { LaneLinkEditor } from './LaneLinkEditor';
-import { type SegmentMode, SegmentTrafficEditor, isSegmentMode } from './SegmentTrafficEditor';
+import { SegmentTrafficEditor, isSegmentMode } from './SegmentTrafficEditor';
 import { SignalEditor } from './SignalEditor';
 import { MidCrossingEditor } from './MidCrossingEditor';
 import { UturnOpeningEditor } from './UturnOpeningEditor';
@@ -29,7 +28,7 @@ const RING_LIFT = 0.05;
 
 /** 交通工具各页（模式）的子编辑器共有的方法。SegmentTrafficEditor 的 enter 多一个模式参数，由 setMode 单独调用。 */
 interface ModeEditor {
-  enter(ctx: ToolContext, mode?: SegmentMode): void;
+  enter(ctx: ToolContext): void;
   leave(): void;
   hint(): string;
   onPointerMove(e: ToolPointerEvent): void;
@@ -59,7 +58,7 @@ export class TrafficTool implements Tool {
 
   private mode: TrafficMode = 'stats';
   private readonly links: LaneLinkEditor;
-  private readonly details: JunctionDetailEditor;
+  private readonly marks: JunctionMarkEditor;
   private readonly segments: SegmentTrafficEditor;
   private readonly signals: SignalEditor;
   private readonly uturns: UturnOpeningEditor;
@@ -75,7 +74,7 @@ export class TrafficTool implements Tool {
     private readonly embedded = false,
   ) {
     this.links = new LaneLinkEditor(editor, () => this.changed());
-    this.details = new JunctionDetailEditor(editor, () => this.changed());
+    this.marks = new JunctionMarkEditor(editor, () => this.changed(), (id, action) => this.signals.apply(action, id));
     this.segments = new SegmentTrafficEditor(editor, () => this.changed());
     this.signals = new SignalEditor(editor, () => this.changed());
     this.uturns = new UturnOpeningEditor(editor, () => this.changed());
@@ -91,7 +90,7 @@ export class TrafficTool implements Tool {
   get selectedJunction(): NodeId | null {
     if (this.mode === 'signal') return this.signals.selected;
     if (this.mode === 'links') return this.links.nodeId;
-    if (this.mode === 'detail') return this.details.selected;
+    if (this.mode === 'marks') return this.marks.selected;
     if (this.mode === 'uturn') return this.uturns.selected;
     if (this.mode === 'crossing') return this.crossings.selected;
     return null;
@@ -115,19 +114,19 @@ export class TrafficTool implements Tool {
 
   /** 点到路口（至少三条路相交）：页签沿用当前的信号或车道功能页，没有就从信号页开始，由该页的编辑器选中并移镜头。 */
   pickJunction(e: ToolPointerEvent): void {
-    if (this.mode !== 'signal' && this.mode !== 'links' && this.mode !== 'detail') this.setMode('signal');
+    if (this.mode !== 'signal' && this.mode !== 'links' && this.mode !== 'marks') this.setMode('signal');
     this.current()!.onPointerDown(e);
   }
 
   private selectIn(id: NodeId): void {
     if (this.mode === 'signal') this.signals.select(id);
     else if (this.mode === 'links') this.links.select(id);
-    else if (this.mode === 'detail') this.details.select(id);
+    else if (this.mode === 'marks') this.marks.select(id);
   }
 
   /** 浏览工具把指针移动转来：高亮光标下的路口。 */
   hoverJunction(e: ToolPointerEvent): void {
-    if (this.mode === 'signal' || this.mode === 'links' || this.mode === 'detail') this.current()!.onPointerMove(e);
+    if (this.mode === 'signal' || this.mode === 'links' || this.mode === 'marks') this.current()!.onPointerMove(e);
   }
 
   /** 换页签，保持选中的路口。 */
@@ -137,9 +136,25 @@ export class TrafficTool implements Tool {
     if (id !== null) this.selectIn(id);
   }
 
-  /** 车道功能页里点中了车道圆点（并处理了）。 */
-  clickLaneDot(e: ToolPointerEvent): boolean {
-    return this.mode === 'links' && this.links.nodeId !== null && this.links.clickDot(e);
+  /** 车道转向页里点中了车道箭头（并处理了）。 */
+  clickLaneArrow(e: ToolPointerEvent): boolean {
+    return this.mode === 'links' && this.links.nodeId !== null && this.links.clickArrow(e);
+  }
+
+  /** 标记页里按下的是标记（并处理了）。 */
+  pressMark(e: ToolPointerEvent): boolean {
+    if (this.mode !== 'marks' || !this.marks.hasMarkAt(e)) return false;
+    this.marks.onPointerDown(e);
+    return true;
+  }
+
+  /** 标记页里光标在标记上时的光标样式。 */
+  markCursor(): 'pointer' | 'grab' | null {
+    return this.mode === 'marks' ? this.marks.cursor() : null;
+  }
+
+  setMarkKind(kind: MarkKind): void {
+    this.marks.setKind(kind);
   }
 
   /** 取消选中的路口，回到没有选中的状态；原来没有选中返回 false。 */
@@ -180,12 +195,8 @@ export class TrafficTool implements Tool {
     if (!this.ctx || mode === this.mode) return;
     this.leaveMode();
     this.mode = mode;
-    this.current()?.enter(this.ctx, isSegmentMode(mode) ? mode : undefined);
+    this.current()?.enter(this.ctx);
     this.changed();
-  }
-
-  setTurnBan(segmentId: SegmentId, turn: 'left' | 'uturn', banned: boolean): void {
-    if (this.mode === 'links') this.links.setTurnBan(segmentId, turn, banned);
   }
 
   resetLaneLinks(): void {
@@ -193,11 +204,7 @@ export class TrafficTool implements Tool {
   }
 
   setJunctionUturn(choice: UturnChoice, length?: number): void {
-    if (this.mode === 'detail') this.details.setUturn(choice, length);
-  }
-
-  setJunctionCrosswalk(segmentId: SegmentId, change: CrosswalkChange): void {
-    if (this.mode === 'detail') this.details.setCrosswalk(segmentId, change);
+    if (this.mode === 'marks') this.marks.setUturn(choice, length);
   }
 
   editSignal(action: SignalEditAction): void {
@@ -209,10 +216,6 @@ export class TrafficTool implements Tool {
     this.signals.applyWave(action);
     // 交通工具里信号页只用来放绿波；退出绿波回到交通统计，免得点路口选中了却没有面板
     if (action.kind === 'exit' && !this.embedded) this.setMode('stats');
-  }
-
-  setSegmentTraffic(patch: SegmentTrafficPatch): void {
-    if (isSegmentMode(this.mode)) this.segments.apply(patch);
   }
 
   setApproachWidening(end: SegmentEnd, turn: ApproachWidening['turn'] | null, change?: WideningChange): void {
@@ -299,8 +302,8 @@ export class TrafficTool implements Tool {
         return null;
       case 'links':
         return this.links;
-      case 'detail':
-        return this.details;
+      case 'marks':
+        return this.marks;
       case 'signal':
         return this.signals;
       case 'uturn':
@@ -315,14 +318,14 @@ export class TrafficTool implements Tool {
   /** 模式、选中状态或路网变了：更新操作提示和子面板。 */
   private changed(): void {
     if (!this.ctx) {
-      this.push({ mode: 'stats', junction: null, detail: null, segment: null, signal: null, greenWave: null, uturn: null, crossing: null });
+      this.push({ mode: 'stats', junction: null, marks: null, segment: null, signal: null, greenWave: null, uturn: null, crossing: null });
       return;
     }
     if (!this.embedded) this.editor.setHint(this.current()?.hint() ?? HINT);
     this.push({
       mode: this.mode,
       junction: this.mode === 'links' ? this.links.info() : null,
-      detail: this.mode === 'detail' ? this.details.info() : null,
+      marks: this.mode === 'marks' ? this.marks.info() : null,
       segment: isSegmentMode(this.mode) ? this.segments.info() : null,
       signal: this.mode === 'signal' ? this.signals.info() : null,
       greenWave: this.mode === 'signal' ? this.signals.waveInfo() : null,

@@ -5,13 +5,13 @@
 ## 模式
 
 - 交通工具（id `traffic`）在操作栏"拆除"之后，面板（`TrafficSubPanel`）放绿波（`signal` 模式的绿波子模式）和进口道加车道（`widen` 模式），退出回到交通统计。
-- 路口、路段的编辑在道路编辑模式里点选后出现（[ui](../design/ui.md#点选编辑)）：`EditTool` 持有第二份嵌入的 `TrafficTool`（`embedded`，App 里叫 `junctionTool`，数据推到 `useUiStore.junctionEdit`），点路口调 `pickJunction`（信号与让行、车道功能两页，`switchJunctionPage` 换页并保持选中）、点掉头开口或人行横道节点调 `pickSmallNode`；面板是 `JunctionEditPanel`（挂在 `EditPanel` 里）。`AppActions.trafficEditor()` 按当前工具把信号、车道连接、掉头、横道的操作交给 `trafficTool` 或 `junctionTool`。
+- 路口、路段的编辑在道路编辑模式里点选后出现（[ui](../design/ui.md#点选编辑)）：`EditTool` 持有第二份嵌入的 `TrafficTool`（`embedded`，App 里叫 `junctionTool`，数据推到 `useUiStore.junctionEdit`），点路口调 `pickJunction`（信号与让行、车道转向、路口标记三页，`switchJunctionPage` 换页并保持选中）、点掉头开口或人行横道节点调 `pickSmallNode`；面板是 `JunctionEditPanel`（挂在 `EditPanel` 里）。`AppActions.trafficEditor()` 按当前工具把信号、车道连接、掉头、横道的操作交给 `trafficTool` 或 `junctionTool`。
 - 选中路段的交通属性经 `app.setRoadTraffic` → `RoadEditor.changeTraffic` → `planTrafficBatch` 批量设到所有选中路段，一条撤销记录。
 - 换路型：建造菜单的"替换"工具（`ReplaceTool`，id `replace`，归道路类别）：点已有的路，调 `RoadEditor.replaceSection` 把整条路换成建造菜单选中的横断面。
 - 模式（`TrafficMode`）决定地图上的点击做什么，归 `TrafficTool` 所有。
 - 子面板只显示工具推来的数据（`TrafficEditInfo`，类型在 `trafficEditTypes.ts`、`signalEditTypes.ts`），操作经 `AppApi` 回到工具，每次修改是一条撤销记录。
 - 右键 / Esc 逐级退回（`TrafficTool.onCancel`）：选中的车 → 绿波子模式 → 选中的驶入车道 → 选中的路口或路段 → 交通统计页 → 浏览工具（嵌入的那份由 `EditTool.onCancel` 驱动，退完后退出编辑模式）。
-- 车道功能、信号与让行、禁止变道、限速页选中路口或路段后调 `EditorContext.reveal`（点由 `revealPoints.ts` 给出：路口的车行道多边形，或路段上点击处前后 15 m 的中心线），被底部面板或右侧交通面板挡住时平移镜头（`ViewReveal`），只在选中的那一刻判断一次。
+- 车道转向、信号与让行、路口标记页选中路口或路段后调 `EditorContext.reveal`（点由 `revealPoints.ts` 给出：路口的车行道多边形，或路段上点击处前后 15 m 的中心线），被底部面板或右侧交通面板挡住时平移镜头（`ViewReveal`），只在选中的那一刻判断一次。
 - 点到的节点不是路口时，状态栏按种类说明（`notJunctionText`：分合流点、分幅点、变宽点不是路口；至少 3 条路相交才是路口）。
 
 ## 交通统计页
@@ -23,14 +23,14 @@
 - 统计每秒约 10 次刷新。不生成车辆时用琥珀色写出原因（断头端自动成为出入口，至少需要两个）。
 - 开发者数据默认收起，两个折叠按钮切模式后保持展开状态；游戏里不做不变量检查，"不变量违反"显示"—（游戏里不检查）"，`?checkInvariants=1` 时显示实际计数。
 
-## 车道功能页
+## 车道转向
 
-`LaneLinkEditor`，纯函数在 `laneLinkEdit.ts`，画面在 `src/render/LaneLinkOverlay.ts`：
+`LaneLinkEditor`（选路口的逻辑在 `JunctionPick.ts`），纯函数在 `laneLinkEdit.ts`，画面在 `src/render/LaneLinkOverlay.ts`：
 
-- 光标移到路口上时高亮，点击选中。选中后每条驶入车道在停止线处一个蓝色圆点，每条驶出车道起点一个绿色圆点；现有连接画成曲线，直行、左转、右转、掉头分别是白、橙、青、紫（`TURN_COLORS`）。覆盖层抬高 0.25 m。
-- 圆点在路口高程平面上拾取，离光标 1.7 m 以内最近的一个（`nearestDot`）。点蓝点选中这条驶入车道，只高亮它的连接，其余连接淡显；再点绿点增加或删掉一条连接（`toggleLaneLink`），只增删主连接：左转的额外落点照常画出，但不在被增删的连接里；点额外落点的出口车道是把它加成完整的主连接（[路口的车道连接与控制](junction-control.md)"玩家的覆盖值"）。不能删掉一条驶入车道的最后一个连接，状态栏说明原因。再点已选中的蓝点、或点路口以外，取消选中车道。
-- 子面板按进口道列出（"东进口"等，core 的 `approachShortName`），每个进口道有"禁止左转""禁止掉头"开关；默认规则下这个进口道没有这个转向时开关不可用。另有"恢复默认"按钮。
-- 修改都经 core 的 `planSetLaneLinks`、`planSetTurnBan`、`planResetLaneLinks`。
+- 光标移到路口上时高亮，点击选中。选中后每条驶入车道在停止线前 6 m 画一块深色底板，上面是这条车道现在能去的转向箭头（直行、左转、右转、掉头）；光标在箭头上时底板变蓝，并画出这条车道的连接曲线（直行、左转、右转、掉头分别是白、橙、青、紫，`TURN_COLORS`）。
+- 点箭头切换到下一个转向组合（`nextTurns`）：候选转向来自 `junctionLaneTurns`（按路口里这条车道到各出口臂的夹角分左转、直行、右转，只有最左一条车道且路口允许掉头时才有掉头），组合只取相邻的转向，按个数再按位置排序，循环一圈回到起点。新的组合由 `setLaneTurns` 算出整个路口的主连接：保留这条车道已有的同转向连接，其余连到该出口臂上最近的驶出车道，再经 `planSetLaneLinks` 提交。
+- 小面板只有"恢复默认"（`planResetLaneLinks`）；改车道连接让信号配时恢复自动时状态栏说明（`resetNotice`）。
+- 禁止左转、禁止掉头不再单独设开关：把箭头里去掉左转或掉头即可。
 
 ## 选中路段的交通属性、进口道加车道
 

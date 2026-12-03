@@ -147,8 +147,8 @@ export class SignalEditor {
     return { ...info, pedestrians: pedestrianInfo(j, crosswalks, level) };
   }
 
-  apply(action: SignalEditAction): void {
-    const id = this.nodeId;
+  apply(action: SignalEditAction, nodeId: NodeId | null = this.nodeId): void {
+    const id = nodeId;
     if (id === null) return;
     const j = this.editor.geometry.getJunction(id);
     const net = this.editor.network;

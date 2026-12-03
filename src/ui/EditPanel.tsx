@@ -4,7 +4,7 @@ import type { EditPanelInfo } from '../tools/RoadEditor';
 import type { SignalControlChoice } from '../tools/signalEditTypes';
 import { JunctionEditPanel } from './JunctionEditPanel';
 import { SignalPanel } from './SignalPanel';
-import { JunctionDetailPanel, LaneLinksPanel } from './TrafficEditPanels';
+import { JunctionMarkPanel, LaneLinksPanel } from './TrafficEditPanels';
 import { useUiStore } from './store';
 import { BANNABLE_TYPES, SPEED_OPTIONS, otherSpeedOptions, setBan } from './vehicleRuleOptions';
 
@@ -41,7 +41,7 @@ export function EditPanel({ app }: { app: AppApi }) {
   const junction = useUiStore((s) => s.junctionEdit);
   if (toolId !== 'edit' || radial.stage === null) return null;
   const stage = radial.stage;
-  const hasJunction = junction.signal !== null || junction.junction !== null || junction.detail !== null;
+  const hasJunction = junction.signal !== null || junction.junction !== null || junction.marks !== null;
   if (stage === 'small') return <JunctionEditPanel app={app} edit={junction} />;
   const kind = hasJunction ? 'junction' : info ? 'segment' : null;
   if (kind === null) return null;
@@ -250,8 +250,8 @@ function segmentValues(
 
 /** 需要面板的分组：屏幕下方的面板（信号配时、车道转向、掉头与人行横道）。 */
 function bottomPanel(app: AppApi, stage: string, junction: ReturnType<typeof useUiStore.getState>['junctionEdit']): ReactNode {
-  if (stage === 'signal' || stage === 'zone') return <SignalPanel app={app} signal={junction.signal} wave={null} />;
+  if (stage === 'signal') return <SignalPanel app={app} signal={junction.signal} wave={null} />;
   if (stage === 'lanes') return <LaneLinksPanel app={app} junction={junction.junction} />;
-  if (stage === 'crosswalk' || stage === 'uturn') return <JunctionDetailPanel app={app} detail={junction.detail} />;
+  if (stage === 'crosswalk' || stage === 'uturn' || stage === 'zone') return <JunctionMarkPanel app={app} marks={junction.marks} />;
   return null;
 }

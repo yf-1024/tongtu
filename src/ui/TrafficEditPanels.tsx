@@ -1,12 +1,9 @@
 import type { AppApi } from '../app/AppApi';
-import type { JunctionDetailInfo, JunctionEditInfo, SegmentEditInfo, MidCrossingInfo, UturnOpeningInfo, WideningEndInfo } from '../tools/trafficEditTypes';
+import { CROSSWALK_SHIFT_MAX } from '../core/geometry/constants';
+import type { JunctionMarkInfo, JunctionEditInfo, SegmentEditInfo, MidCrossingInfo, UturnOpeningInfo, WideningEndInfo } from '../tools/trafficEditTypes';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
-import { BANNABLE_TYPES, SPEED_OPTIONS, otherSpeedOptions, setBan } from './vehicleRuleOptions';
 
 // 交通子面板里车道连接、实线、限速、限行、掉头开口模式的内容（docs/modules/traffic-edit.md）；信号模式在 SignalPanel.tsx。
-
-const SOLID_STEP = 10;
-const SOLID_MAX = 100;
 
 /** 按钮点完就放掉焦点，否则空格（暂停 / 继续）会再按一次这个按钮。 */
 function blurAfter(fn: () => void) {
@@ -16,47 +13,13 @@ function blurAfter(fn: () => void) {
   };
 }
 
+/** 车道转向页：箭头在地图上点；这里只有恢复默认。 */
 export function LaneLinksPanel({ app, junction }: { app: AppApi; junction: JunctionEditInfo | null }) {
-  if (!junction) return <div className="tongtu-traffic-empty">点击一个路口，查看和编辑车道连接</div>;
+  if (!junction) return <div className="tongtu-traffic-empty">点击一个路口，查看和编辑车道转向</div>;
   return (
     <div className="tongtu-traffic-edit">
-      <div className="tongtu-traffic-legend">
-        <span><i className="dot in" />驶入车道</span>
-        <span><i className="dot out" />驶出车道</span>
-        <span><i className="bar straight" />直行</span>
-        <span><i className="bar left" />左转</span>
-        <span><i className="bar right" />右转</span>
-        <span><i className="bar uturn" />掉头</span>
-      </div>
-      <div className="tongtu-approaches">
-        {junction.approaches.map((a) => (
-          <div key={a.segmentId} className="tongtu-approach">
-            <span className="tongtu-approach-name">{a.name}</span>
-            <div className="tongtu-toggles">
-              <button
-                type="button"
-                className={a.noLeft ? 'tongtu-toggle on' : 'tongtu-toggle'}
-                disabled={!a.canLeft}
-                title={a.canLeft ? undefined : '这个进口本来就不能左转'}
-                onClick={blurAfter(() => app.setTurnBan(a.segmentId, 'left', !a.noLeft))}
-              >
-                禁止左转
-              </button>
-              <button
-                type="button"
-                className={a.noUturn ? 'tongtu-toggle on' : 'tongtu-toggle'}
-                disabled={!a.canUturn}
-                title={a.canUturn ? undefined : '这个进口本来就不能掉头'}
-                onClick={blurAfter(() => app.setTurnBan(a.segmentId, 'uturn', !a.noUturn))}
-              >
-                禁止掉头
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
       <div className="tongtu-traffic-actions">
-        <span className="tongtu-traffic-note">{junction.edited ? '车道连接已修改' : '默认车道连接'}</span>
+        <span className="tongtu-traffic-note">点停止线前的箭头换转向 · {junction.edited ? '车道连接已修改' : '默认车道连接'}</span>
         <button type="button" className="tongtu-btn" disabled={!junction.edited} onClick={blurAfter(() => app.resetLaneLinks())}>
           恢复默认
         </button>
@@ -75,125 +38,8 @@ function SegmentTitle({ segment }: { segment: SegmentEditInfo }) {
   );
 }
 
-export function SolidLinePanel({ app, segment }: { app: AppApi; segment: SegmentEditInfo | null }) {
-  if (!segment) return <div className="tongtu-traffic-empty">点击一段路，设定进口道实线长度和整段禁止变道</div>;
-  const len = segment.approachSolidLength;
-  const setLen = (v: number) => app.setSegmentTraffic({ approachSolidLength: v });
-  return (
-    <div className="tongtu-traffic-edit">
-      <SegmentTitle segment={segment} />
-      <div className="tongtu-traffic-row">
-        <span>进口道实线长度</span>
-        <div className="tongtu-elev-row">
-          <button type="button" className="tongtu-step" disabled={len <= 0} onClick={blurAfter(() => setLen(Math.max(0, len - SOLID_STEP)))}>
-            −
-          </button>
-          <span className="tongtu-elev tongtu-solid-value">
-            {len} m{segment.approachSolidCustom ? '' : '（默认）'}
-          </span>
-          <button
-            type="button"
-            className="tongtu-step"
-            disabled={len >= SOLID_MAX}
-            onClick={blurAfter(() => setLen(Math.min(SOLID_MAX, len + SOLID_STEP)))}
-          >
-            +
-          </button>
-        </div>
-      </div>
-      <div className="tongtu-traffic-row">
-        <span>整段禁止变道</span>
-        <div className="tongtu-segmented">
-          <button
-            type="button"
-            className={segment.noLaneChange ? '' : 'active'}
-            onClick={blurAfter(() => app.setSegmentTraffic({ noLaneChange: false }))}
-          >
-            允许变道
-          </button>
-          <button
-            type="button"
-            className={segment.noLaneChange ? 'active' : ''}
-            onClick={blurAfter(() => app.setSegmentTraffic({ noLaneChange: true }))}
-          >
-            禁止变道
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function SpeedLimitPanel({ app, segment }: { app: AppApi; segment: SegmentEditInfo | null }) {
-  if (!segment) return <div className="tongtu-traffic-empty">点击一段路设定限速；路段中间的标志是现在的限速</div>;
-  return (
-    <div className="tongtu-traffic-edit">
-      <SegmentTitle segment={segment} />
-      <div className="tongtu-speed-options">
-        {SPEED_OPTIONS.map((v) => {
-          const active = v === segment.speedLimitKmh;
-          return (
-            <button
-              key={v ?? 'default'}
-              type="button"
-              className={active ? 'tongtu-speed-option active' : 'tongtu-speed-option'}
-              onClick={blurAfter(() => app.setSegmentTraffic({ speedLimitKmh: v }))}
-            >
-              {v === null ? `按道路默认（${segment.defaultSpeedKmh}）` : v}
-            </button>
-          );
-        })}
-      </div>
-      <div className="tongtu-traffic-row">
-        <span>除小客车外</span>
-      </div>
-      <div className="tongtu-speed-options">
-        {otherSpeedOptions(segment.speedLimitKmh ?? segment.defaultSpeedKmh).map((v) => (
-          <button
-            key={v ?? 'same'}
-            type="button"
-            className={v === segment.otherSpeedLimitKmh ? 'tongtu-speed-option active' : 'tongtu-speed-option'}
-            onClick={blurAfter(() => app.setSegmentTraffic({ otherSpeedLimitKmh: v }))}
-          >
-            {v === null ? '同路段限速' : v}
-          </button>
-        ))}
-      </div>
-      <div className="tongtu-traffic-note">单位 km/h；"除小客车外"对小货车、大货车、大客车生效</div>
-    </div>
-  );
-}
-
-export function VehicleBanPanel({ app, segment }: { app: AppApi; segment: SegmentEditInfo | null }) {
-  if (!segment) return <div className="tongtu-traffic-empty">点击一段路设定禁止驶入的车型；路段中间的标志是现在的限行</div>;
-  const mask = segment.bannedVehicleTypes;
-  return (
-    <div className="tongtu-traffic-edit">
-      <SegmentTitle segment={segment} />
-      <div className="tongtu-toggles">
-        {BANNABLE_TYPES.map((t) => {
-          const on = ((mask >> t.type) & 1) === 1;
-          return (
-            <button
-              key={t.type}
-              type="button"
-              className={on ? 'tongtu-toggle on' : 'tongtu-toggle'}
-              onClick={blurAfter(() => app.setSegmentTraffic({ bannedVehicleTypes: setBan(mask, t.type, !on) }))}
-            >
-              禁止{t.name}
-            </button>
-          );
-        })}
-      </div>
-      <div className="tongtu-traffic-note">被禁的车型绕行；起点在这段路上的这类出行不出发</div>
-    </div>
-  );
-}
-
 const WIDENING_STEP = 10;
 const TAPER_STEP = 5;
-const ZONE_STEP = 5;
-const CROSSWALK_SHIFT_STEP = 1;
 
 /** 展宽模式：路段两端各一行，选加左转或右转专用车道、调展宽段长度（docs/modules/approach-widening.md）。 */
 export function WideningPanel({ app, segment }: { app: AppApi; segment: SegmentEditInfo | null }) {
@@ -383,81 +229,24 @@ const UTURN_CHOICES = [
   { id: 'none', label: '禁止掉头', hint: '这个路口所有进口道都不能掉头' },
 ] as const;
 
-/** 路口细项页：选中路口的掉头方式、掉头段长度和每条臂的人行横道。 */
-export function JunctionDetailPanel({ app, detail }: { app: AppApi; detail: JunctionDetailInfo | null }) {
-  if (!detail) return <div className="tongtu-traffic-empty">点击一个路口，设掉头方式、删除或挪动人行横道</div>;
+/** 路口标记页的底部小面板：地图上点、拖标记；这里只放掉头方式（人行横道、待转区全在地图上）。 */
+export function JunctionMarkPanel({ app, marks }: { app: AppApi; marks: JunctionMarkInfo | null }) {
+  if (!marks) return <div className="tongtu-traffic-empty">点击一个路口，在地图上编辑标记</div>;
+  if (marks.kind === 'crosswalk') return <div className="tongtu-traffic-note">点人行横道的圆点去掉或恢复，沿路拖动挪位置（最多往路口里挪 {CROSSWALK_SHIFT_MAX} m）</div>;
+  if (marks.kind === 'zone') return <div className="tongtu-traffic-note">点进口道上的圆点打开或关闭左转待转区、直行待行区；红点表示这里放不下</div>;
   return (
     <div className="tongtu-traffic-edit">
       <div className="tongtu-traffic-row">
         <span>掉头方式</span>
         <div className="tongtu-segmented">
           {UTURN_CHOICES.map((c) => (
-            <button key={c.id} type="button" className={detail.uturn === c.id ? 'active' : ''} title={c.hint} onClick={blurAfter(() => app.setJunctionUturn(c.id))}>
+            <button key={c.id} type="button" className={marks.uturn === c.id ? 'active' : ''} title={c.hint} onClick={blurAfter(() => app.setJunctionUturn(c.id))}>
               {c.label}
             </button>
           ))}
         </div>
       </div>
-      {detail.uturn === 'zone' && (
-        <>
-          <div className="tongtu-traffic-row">
-            <span>掉头段长度</span>
-            <div className="tongtu-elev-row">
-              <button
-                type="button"
-                className="tongtu-step"
-                disabled={detail.zoneLength - ZONE_STEP < detail.zoneMin}
-                onClick={blurAfter(() => app.setJunctionUturn('zone', detail.zoneLength - ZONE_STEP))}
-              >
-                −
-              </button>
-              <span className="tongtu-elev tongtu-solid-value">{detail.zoneLength} m</span>
-              <button
-                type="button"
-                className="tongtu-step"
-                disabled={detail.zoneLength + ZONE_STEP > detail.zoneMax}
-                onClick={blurAfter(() => app.setJunctionUturn('zone', detail.zoneLength + ZONE_STEP))}
-              >
-                +
-              </button>
-            </div>
-          </div>
-          {detail.noZoneArms.length > 0 && <div className="tongtu-traffic-note">{detail.noZoneArms.join('、')}的路段太短或车道不够，放不下掉头段，改在路口里掉头</div>}
-        </>
-      )}
-      <div className="tongtu-traffic-note">人行横道：删掉后行人绕行；可往路口里挪，最多 {detail.crosswalks[0]?.shiftMax ?? 0} m</div>
-      {detail.crosswalks.length === 0 && <div className="tongtu-traffic-note">这个路口没有人行横道（臂上没有人行道）</div>}
-      {detail.crosswalks.map((c) => (
-        <div key={c.segmentId} className="tongtu-traffic-row">
-          <span>{c.name}</span>
-          <div className="tongtu-elev-row">
-            <button
-              type="button"
-              className="tongtu-step"
-              disabled={c.removed || c.shift - CROSSWALK_SHIFT_STEP < 0}
-              onClick={blurAfter(() => app.setJunctionCrosswalk(c.segmentId, { shift: c.shift - CROSSWALK_SHIFT_STEP }))}
-            >
-              −
-            </button>
-            <span className="tongtu-elev tongtu-solid-value">{c.removed ? '已删除' : c.shift === 0 ? '默认位置' : `内移 ${c.shift} m`}</span>
-            <button
-              type="button"
-              className="tongtu-step"
-              disabled={c.removed || c.shift + CROSSWALK_SHIFT_STEP > c.shiftMax}
-              onClick={blurAfter(() => app.setJunctionCrosswalk(c.segmentId, { shift: c.shift + CROSSWALK_SHIFT_STEP }))}
-            >
-              +
-            </button>
-            <button
-              type="button"
-              className="tongtu-toggle"
-              onClick={blurAfter(() => app.setJunctionCrosswalk(c.segmentId, c.removed ? null : { removed: true }))}
-            >
-              {c.removed ? '恢复' : '删除'}
-            </button>
-          </div>
-        </div>
-      ))}
+      {marks.uturn === 'zone' && <div className="tongtu-traffic-note">掉头段长 {marks.zoneLength} m · 拖地图上的紫色端点改长度</div>}
     </div>
   );
 }
