@@ -105,7 +105,7 @@ docs/
 
 权威数据的类型、语义、不变量、扩展点见 [network 页](modules/network.md)。类型定义 `src/core/network/types.ts` 是契约文件，改动规则见 [worker 技能](../.agents/skills/worker/SKILL.md)第 4 条。
 
-- **快速路不与其他道路平面相交**（规范强制）：新的修改不能在快速路上形成平面路口，只能按分合流接匝道；这条只在规划时检查，旧存档照常读取。
+- **高速公路不与其他道路平面相交**（规范强制）：新的修改不能在高速公路上形成平面路口，只能按分合流接匝道；快速路平面相交给建议（[修路规则](design/road-rules.md)）。这条只在规划时检查，旧存档照常读取。
 - **"是不是平面路口"一律用 `isIntersection`**（`src/core/geometry/types.ts`）判断：只有路口才有路口路面、停止线、控制方式、车道连接覆盖。
 - 路面高程是规划时净空检查、几何不变量和渲染的依据，定义见 [geometry 页](modules/geometry.md)。
 
