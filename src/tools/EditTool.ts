@@ -5,6 +5,9 @@ import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
 import type { TrafficTool } from './TrafficTool';
 import type { XrayDemand, XrayDemandSource } from './xrayDemand';
 
+/** Alt + 滚轮改节点高度：滚动量累计这么多像素算一格。 */
+const WHEEL_STEP_PX = 40;
+
 /**
  * 圆盘菜单的阶段：null 没有选中；'menu' 在点击处弹出分组圆盘；'idle' 选中但圆盘已收起（只显示地图上的把手）；
  * 'small' 选中了掉头开口或路段人行横道（没有圆盘，直接显示它们的小面板）；其余是打开的分组 id，由界面决定显示什么
@@ -29,6 +32,7 @@ export class EditTool implements Tool, XrayDemandSource {
   ) {}
 
   private stage: RadialStage = null;
+  private wheelSum = 0;
   private at = { x: 0, y: 0 };
 
   private setStage(stage: RadialStage, at = this.at): void {
@@ -40,8 +44,10 @@ export class EditTool implements Tool, XrayDemandSource {
   /** 打开圆盘上的一个分组（或 null 回到圆盘）。路口的分组切到对应的页，让地图上只显示这一类的把手。 */
   openGroup(group: string | null): void {
     if (this.stage === null || this.stage === 'small') return;
-    const page = group === 'lanes' ? 'links' : group === 'crosswalk' || group === 'uturn' ? 'detail' : group === 'control' || group === 'signal' || group === 'zone' ? 'signal' : null;
+    const markKind = group === 'crosswalk' || group === 'uturn' || group === 'zone' ? group : null;
+    const page = group === 'lanes' ? 'links' : markKind ? 'marks' : group === 'control' || group === 'signal' ? 'signal' : null;
     if (page !== null) this.junction.switchJunctionPage(page);
+    if (markKind) this.junction.setMarkKind(markKind);
     this.setStage(group ?? 'menu');
   }
 
@@ -64,7 +70,7 @@ export class EditTool implements Tool, XrayDemandSource {
       // 拖把手时圆盘收起
       if (this.stage === 'menu') this.setStage('idle');
     } else {
-      if (this.junction.clickLaneDot(e)) return;
+      if (this.junction.clickLaneArrow(e) || this.junction.pressMark(e)) return;
       // 点路段是编辑，不再显示路段用车
       const pick = e.shiftKey ? null : this.editor.pickRoad(e.screenX, e.screenY);
       if (pick?.kind === 'junction') {
@@ -117,6 +123,20 @@ export class EditTool implements Tool, XrayDemandSource {
     return this.roads.onKeyDown(e);
   }
 
+  /** Alt + 滚轮：选中了节点时改它的高度（向上滚升高，每次触发 1 m）；累计滚动量够一格才改，一个事件最多改一步。 */
+  onWheel(e: WheelEvent): boolean {
+    if (!e.altKey || !this.roads.hasNodeSelected) {
+      this.wheelSum = 0;
+      return false;
+    }
+    this.wheelSum += e.deltaY;
+    if (Math.abs(this.wheelSum) >= WHEEL_STEP_PX) {
+      this.roads.nudgeNodeHeight(this.wheelSum < 0 ? 1 : -1);
+      this.wheelSum = 0;
+    }
+    return true;
+  }
+
   update(): void {
     this.roads.update();
     this.junction.update();
@@ -127,7 +147,7 @@ export class EditTool implements Tool, XrayDemandSource {
   }
 
   cursor(): 'pointer' | 'grab' | null {
-    return this.roads.cursor();
+    return this.junction.markCursor() ?? this.roads.cursor();
   }
 
   /** 逐级退回：打开的分组回圆盘，选中的路口（先车道再路口）、路的编辑（拖动、半径、一段回整条路、取消选中），都没有了就退出编辑模式。 */

@@ -38,7 +38,7 @@ import {
   rampChainOf,
 } from "../core/network/rampRedraw";
 import { rampPreviewGeometry } from "../core/network/rampSite";
-import type { NodeId, SegmentId } from "../core/network/types";
+import type { CrossSection, NodeId, RoadClass, SegmentId } from "../core/network/types";
 import {
   junctionOverlayGeometry,
   segmentOverlayGeometry,
@@ -69,7 +69,7 @@ const HEIGHT_STEP = 1;
 const idleHint = (d: WheelDevice): string =>
   `点车查看路线，点道路选中整条路，再点缩到一段，Shift 点多选 · ${cancelKeys(d)} 取消选中`;
 const selectedHint = (d: WheelDevice): string =>
-  `在右侧面板改限速、限行、禁止变道、方向 · 拖动圆点重画，拖空心圆新增弯点，拖菱形（切线交点）改半径 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · PageUp/PageDown 节点高度 · ${cancelKeys(d)} 退回一级`;
+  `在右侧面板改限速、限行、禁止变道、方向 · 拖动圆点重画，拖空心圆新增弯点，拖菱形（切线交点）改半径 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · PageUp/PageDown 或 Alt+滚轮 节点高度 · ${cancelKeys(d)} 退回一级`;
 const multiHint = (d: WheelDevice): string =>
   `已多选：在右侧面板一起改限速、限行、禁止变道、方向 · Shift 点增减 · Delete 删除 · ${cancelKeys(d)} 取消选中`;
 
@@ -81,6 +81,8 @@ export interface EditPanelInfo {
   readonly segmentCount: number;
   /** 选中的路段共同的限速（km/h）；不一致时为 null。 */
   readonly speedKmh: number | null;
+  /** 选中的路段共同的道路等级；不一致时为 null。 */
+  readonly roadClass: RoadClass | null;
   /** 选中的路段里有单向路：能反转方向。 */
   readonly oneWay: boolean;
   /** 选中的路段共同的"除小客车外"限速；没有设定为 null，各段不一致时为 undefined。 */
@@ -98,6 +100,11 @@ export interface EditPanelInfo {
   readonly parts: readonly { readonly name: string; readonly crossSectionId: string; readonly speedKmh: number }[] | null;
   /** parts 里选中的幅序。 */
   readonly part: number;
+}
+
+function roadClassOf(sections: readonly CrossSection[]): RoadClass | null {
+  const classes = new Set(sections.map((c) => c.roadClass));
+  return classes.size === 1 ? [...classes][0]! : null;
 }
 
 type Selection =
@@ -223,6 +230,7 @@ export class RoadEditor implements XrayDemandSource {
           itemCount: 1,
           segmentCount: ids.length,
           speedKmh: cur.speedKmh,
+          roadClass: roadClassOf(sections),
           oneWay: false,
           otherSpeedKmh: null,
           bannedAll: 0,
@@ -239,6 +247,7 @@ export class RoadEditor implements XrayDemandSource {
         itemCount: this.sel.seeds.length,
         segmentCount: ids.length,
         speedKmh: speeds.size === 1 ? [...speeds][0]! : null,
+        roadClass: roadClassOf(sections),
         oneWay: sections.some((c) => isOneWay(c)),
         otherSpeedKmh: new Set(segs.map((x) => x.otherSpeedLimitKmh ?? null)).size === 1 ? (segs[0]!.otherSpeedLimitKmh ?? null) : undefined,
         bannedAll: segs.reduce((m, x) => m & (x.bannedVehicleTypes ?? 0), ~0),
@@ -1142,32 +1151,32 @@ export class RoadEditor implements XrayDemandSource {
       this.redrawNow(vias, "删除弯点");
       return true;
     }
-    if (
-      (e.code === "PageUp" || e.code === "PageDown") &&
-      this.selection?.kind === "node"
-    ) {
-      const id = this.selection.id;
-      const delta = e.code === "PageUp" ? HEIGHT_STEP : -HEIGHT_STEP;
-      const m = planMoveNode(this.editor.network, {
-        nodeId: id,
-        elevation: this.nodeElevation(id) + delta,
-      });
-      this.commitNow(
-        m.ok
-          ? {
-              ok: true,
-              changeset: m.changeset,
-              warnings: m.warnings,
-              segmentIds: null,
-              radius: null,
-              candidateCount: 1,
-              label: "改节点高度",
-            }
-          : { ok: false, errors: m.errors },
-      );
-      return true;
-    }
+    if ((e.code === "PageUp" || e.code === "PageDown") && this.nudgeNodeHeight(e.code === "PageUp" ? 1 : -1)) return true;
     return false;
+  }
+
+  /** 选中节点时把它的离地高度改 steps 米（HEIGHT_STEP 的整数倍）；没有选中节点返回 false。键盘 PageUp / PageDown 和 Alt + 滚轮共用。 */
+  nudgeNodeHeight(steps: number): boolean {
+    if (this.selection?.kind !== "node") return false;
+    const id = this.selection.id;
+    const m = planMoveNode(this.editor.network, {
+      nodeId: id,
+      elevation: this.nodeElevation(id) + steps * HEIGHT_STEP,
+    });
+    this.commitNow(
+      m.ok
+        ? {
+            ok: true,
+            changeset: m.changeset,
+            warnings: m.warnings,
+            segmentIds: null,
+            radius: null,
+            candidateCount: 1,
+            label: "改节点高度",
+          }
+        : { ok: false, errors: m.errors },
+    );
+    return true;
   }
 
   /** 用给定弯点重画并提交。 */
@@ -1241,6 +1250,10 @@ export class RoadEditor implements XrayDemandSource {
         text: `半径 ${text === "" ? "（空为取消锁定）" : text} m · Enter 确认`,
       },
     ]);
+  }
+
+  get hasNodeSelected(): boolean {
+    return this.selection?.kind === "node";
   }
 
   get hasSelection(): boolean {

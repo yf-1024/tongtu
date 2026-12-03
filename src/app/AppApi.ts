@@ -6,7 +6,7 @@ import type { GeneratedTerrainJSON } from '../core/terrain/terrain';
 import type { SnapSettings } from '../core/snapping/types';
 import type { GreenWaveAction } from '../tools/greenWaveInfo';
 import type { SignalEditAction } from '../tools/signalEditTypes';
-import type { CrosswalkChange, UturnChoice } from '../core/network/junctionDetail';
+import type { UturnChoice } from '../core/network/junctionDetail';
 import type { TrafficMode, WideningChange } from '../tools/trafficEditTypes';
 import type { InterchangeForm, InterchangeTier } from '../core/network/interchangeTemplate';
 import type { ScrollMode } from '../tools/wheelInput';
@@ -113,21 +113,20 @@ export interface AppApi {
   /** 选中路口的面板换页（信号与让行、车道功能），保持选中的路口。 */
   setRadialGroup(group: string | null): void;
   /** 选中路口的某个进口道禁止或恢复左转 / 掉头。 */
-  setTurnBan(segmentId: SegmentId, turn: 'left' | 'uturn', banned: boolean): void;
   /** 选中路口的车道连接恢复默认。 */
   resetLaneLinks(): void;
   /** 信号模式里对选中路口的一次修改（控制方式、让行标志、配时），每次一条撤销记录。 */
   editSignal(action: SignalEditAction): void;
+  /** 时间条上点相位：在地图上亮出它放行的流向，再点取消。 */
+  selectSignalPhase(index: number): void;
   /** 信号模式里的绿波工具：进出、点选的路口、车速、生成，以及改单个路口的相位差。 */
   editGreenWave(action: GreenWaveAction): void;
   /** 选中路段的限速、进口道实线长度、整段禁止变道；null 恢复默认。 */
-  setSegmentTraffic(patch: SegmentTrafficPatch): void;
   /** 展宽模式里设定选中路段 end 一端的进口道展宽：turn 为 null 时取消；change 里没写的项沿用现状或默认值。 */
   setApproachWidening(end: SegmentEnd, turn: ApproachWidening['turn'] | null, change?: WideningChange): void;
   /** 路口细项页里设选中路口的掉头方式；choice 为 'zone' 时 length 是掉头段长度。 */
   setJunctionUturn(choice: UturnChoice, length?: number): void;
   /** 路口细项页里删除、挪动或恢复选中路口一条臂上的人行横道。 */
-  setJunctionCrosswalk(segmentId: SegmentId, change: CrosswalkChange): void;
   /** 选中的掉头开口里允许或取消某个方向（从 segmentId 驶来的车流）掉头。 */
   setUturnDirection(segmentId: SegmentId, on: boolean): void;
   /** 删除选中的掉头开口。 */

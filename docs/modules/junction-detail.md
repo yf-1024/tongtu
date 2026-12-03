@@ -20,12 +20,21 @@
 
 ## 界面
 
-模式 `'detail'`，`JunctionDetailEditor`（`src/tools/JunctionDetailEditor.ts`），子面板 `JunctionDetailPanel`（`TrafficEditPanels.tsx`，页名"掉头与人行横道"）：
+模式 `'marks'`，`JunctionMarkEditor`（`src/tools/JunctionMarkEditor.ts`，共用的选路口逻辑在 `JunctionPick.ts`），底部小面板 `JunctionMarkPanel`（`TrafficEditPanels.tsx`）。圆盘菜单选"人行横道""掉头""待转区"后只显示这一类的标记（`MarkKind`），标记是路口高程平面上的圆点（画面 `src/render/MarkOverlay.ts`）：
 
-- 点一个 ≥ 3 条臂的路口选中，高亮路口范围。
-- 掉头方式三选一（路段掉头段 / 路口内掉头 / 禁止掉头），选"路段掉头段"时显示掉头段长度，± 5 m。
-- 每条臂一行：删除或恢复这条臂的横道，"内移"± 1 m（最多 6 m）；挪动使横道带消失时被拒绝并提示。
-- 每次修改一条撤销记录，经 `planSetUturn`、`planSetCrosswalk`（[路口设定](junction-detail.md)）；`TrafficTool.setJunctionUturn`、`setJunctionCrosswalk`，经 `AppApi` 传给界面。
+- 人行横道：每条有横道的臂一个圆点，点一下删除，已删除的臂在入口处留一个灰点，点一下恢复；沿臂方向拖动改"内移"（最多 6 m，每 0.5 m 取整），松手时提交；挪动使横道带消失时被拒绝并提示。
+- 掉头：路口中心一个圆点，点一下按 路段掉头段 → 路口内掉头 → 禁止掉头 轮换；选"路段掉头段"时每个有掉头段的臂在掉头段远端有一个紫色端点，拖动改长度（10～40 m，每 1 m 取整，松手提交，所有臂一起改）。小面板里也有三个方式按钮。
+- 待转区、待行区：每个进口道两个圆点（左转待转区、直行待行区），点一下开关，走信号编辑器的 `waitingZone`、`straightWaitingZone` 动作；放不下或没有信号灯时圆点是红色，悬停提示原因。
+- 每次修改一条撤销记录，经 `planSetUturn`、`planSetCrosswalk`；`TrafficTool.setJunctionUturn`，经 `AppApi` 传给界面。
+
+## 车道转向
+
+`LaneLinkEditor`（选路口的逻辑在 `JunctionPick.ts`），纯函数在 `laneLinkEdit.ts`，画面在 `src/render/LaneLinkOverlay.ts`：
+
+- 光标移到路口上时高亮，点击选中。选中后每条驶入车道在停止线前 6 m 画一块深色底板，上面是这条车道现在能去的转向箭头（直行、左转、右转、掉头）；光标在箭头上时底板变蓝，并画出这条车道的连接曲线（直行、左转、右转、掉头分别是白、橙、青、紫，`TURN_COLORS`）。
+- 点箭头切换到下一个转向组合（`nextTurns`）：候选转向来自 `junctionLaneTurns`（按到各出口臂的夹角分类，只有最左车道且路口允许掉头时才有掉头），组合只取相邻的转向，循环一圈回到起点。`setLaneTurns` 算出整个路口的主连接：保留已有的同转向连接，其余连到该出口臂上最近的驶出车道，再经 `planSetLaneLinks` 提交。
+- 小面板只有"恢复默认"（`planResetLaneLinks`）；改车道连接让信号配时恢复自动时状态栏说明（`resetNotice`）。
+- 禁止左转、禁止掉头不再单独设开关：把箭头里去掉左转或掉头即可。
 
 ## 测试入口
 

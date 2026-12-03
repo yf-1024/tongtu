@@ -5,6 +5,7 @@ import { planSetApproachSign, planSetJunctionControl } from '../core/network/con
 import type { JunctionControl, NodeId } from '../core/network/types';
 import { junctionOverlayGeometry } from '../render/roads/overlayGeometry';
 import { cycleLength } from '../core/network/signals';
+import { LaneLinkOverlay } from '../render/LaneLinkOverlay';
 import { JunctionControlOverlay } from '../render/signals/JunctionControlOverlay';
 import { displayedControl } from '../render/signals/displayControl';
 import type { EditorContext } from './EditorContext';
@@ -35,6 +36,9 @@ export class SignalEditor {
   private readonly hoverMark = new OverlayHighlight(0xffffff, 0.18);
   private readonly selectMark = new OverlayHighlight(0xffffff, 0.3);
   private nodeId: NodeId | null = null;
+  /** 时间条上选中的相位：地图上亮出这个相位放行的流向；没选为 null。 */
+  private phase: number | null = null;
+  private phaseOverlay: LaneLinkOverlay | null = null;
   private pointer: { x: number; y: number } | null = null;
   private hoverDirty = false;
   private lastRevision = -1;
@@ -67,6 +71,7 @@ export class SignalEditor {
   enter(ctx: ToolContext): void {
     this.ctx = ctx;
     this.colors = new JunctionControlOverlay(ctx.overlay);
+    this.phaseOverlay = new LaneLinkOverlay(ctx.overlay);
     this.wave.enter(ctx);
     this.lastRevision = -1;
   }
@@ -75,6 +80,9 @@ export class SignalEditor {
     this.wave.leave();
     this.colors?.dispose();
     this.colors = null;
+    this.phaseOverlay?.dispose();
+    this.phaseOverlay = null;
+    this.phase = null;
     this.hoverMark.clear();
     this.selectMark.clear();
     this.nodeId = null;
@@ -125,6 +133,7 @@ export class SignalEditor {
       if (this.nodeId !== null && !this.isJunction(this.nodeId)) this.nodeId = null;
       this.colors?.update(this.editor.geometry, this.editor.autoSignals);
       this.wave.revised();
+      this.drawPhase();
       this.selectMark.set(this.ctx.overlay, this.nodeId === null ? null : String(this.nodeId), () => this.junctionMesh(this.nodeId!), true);
       this.changed();
     }
@@ -144,11 +153,11 @@ export class SignalEditor {
     const info = j ? signalEditInfo(this.editor.network, j, this.editor.autoSignals, crosswalks) : null;
     if (!j || !info) return null;
     const level = this.editor.network.getNode(this.nodeId)!.pedestrianLevel ?? 'medium';
-    return { ...info, pedestrians: pedestrianInfo(j, crosswalks, level) };
+    return { ...info, pedestrians: pedestrianInfo(j, crosswalks, level), phase: this.phase };
   }
 
-  apply(action: SignalEditAction): void {
-    const id = this.nodeId;
+  apply(action: SignalEditAction, nodeId: NodeId | null = this.nodeId): void {
+    const id = nodeId;
     if (id === null) return;
     const j = this.editor.geometry.getJunction(id);
     const net = this.editor.network;
@@ -212,7 +221,33 @@ export class SignalEditor {
     return true;
   }
 
+  /** 点时间条上的相位：选中并在地图上亮出它放行的流向，再点一次取消。 */
+  togglePhase(index: number): void {
+    this.phase = this.phase === index ? null : index;
+    this.drawPhase();
+    this.changed();
+  }
+
+  private drawPhase(): void {
+    if (!this.phaseOverlay) return;
+    const j = this.nodeId === null ? undefined : this.editor.geometry.getJunction(this.nodeId);
+    const phase = j?.control?.kind === 'signal' && this.phase !== null ? j.control.plan.phases[this.phase] : undefined;
+    if (!j || !phase) {
+      this.phase = null;
+      this.phaseOverlay.clear();
+      return;
+    }
+    const curves = [];
+    for (const m of phase.movements) {
+      const move = j.movements.find((x) => x.from === m.from && x.to === m.to);
+      for (const k of move?.connections ?? []) curves.push({ points: j.connections[k]!.path.points, turn: j.connections[k]!.turn });
+    }
+    this.phaseOverlay.show({ curves, arrows: [] });
+  }
+
   select(id: NodeId | null): void {
+    this.phase = null;
+    this.drawPhase();
     this.nodeId = id;
     this.hoverDirty = true;
     if (this.ctx) this.selectMark.set(this.ctx.overlay, id === null ? null : String(id), () => this.junctionMesh(id!), true);

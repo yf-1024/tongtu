@@ -13,7 +13,7 @@ import type { RoadTool } from '../tools/RoadTool';
 import type { SignalEditAction } from '../tools/signalEditTypes';
 import type { Tool } from '../tools/Tool';
 import type { ToolManager } from '../tools/ToolManager';
-import type { CrosswalkChange, UturnChoice } from '../core/network/junctionDetail';
+import type { UturnChoice } from '../core/network/junctionDetail';
 import type { TrafficMode, WideningChange } from '../tools/trafficEditTypes';
 import { setMixShare } from '../core/vehicleTypes';
 import type { TrafficTool } from '../tools/TrafficTool';
@@ -434,10 +434,6 @@ export abstract class AppActions implements AppApi {
     this.trafficTool.setMode(mode);
   }
 
-  setTurnBan(segmentId: SegmentId, turn: 'left' | 'uturn', banned: boolean): void {
-    this.trafficEditor().setTurnBan(segmentId, turn, banned);
-  }
-
   resetLaneLinks(): void {
     this.trafficEditor().resetLaneLinks();
   }
@@ -448,14 +444,6 @@ export abstract class AppActions implements AppApi {
 
   setJunctionUturn(choice: UturnChoice, length?: number): void {
     this.trafficEditor().setJunctionUturn(choice, length);
-  }
-
-  setJunctionCrosswalk(segmentId: SegmentId, change: CrosswalkChange): void {
-    this.trafficEditor().setJunctionCrosswalk(segmentId, change);
-  }
-
-  setSegmentTraffic(patch: SegmentTrafficPatch): void {
-    this.trafficTool.setSegmentTraffic(patch);
   }
 
   setUturnDirection(segmentId: SegmentId, on: boolean): void {
@@ -472,6 +460,10 @@ export abstract class AppActions implements AppApi {
 
   removeMidCrossing(): void {
     this.trafficEditor().removeMidCrossing();
+  }
+
+  selectSignalPhase(index: number): void {
+    this.trafficEditor().selectSignalPhase(index);
   }
 
   editSignal(action: SignalEditAction): void {

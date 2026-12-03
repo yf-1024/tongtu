@@ -144,6 +144,19 @@ export function editPlan(j: PlanJunction, current: SignalPlan, action: SignalPla
       if (phase!.minGreen !== undefined) phase!.minGreen = Math.min(phase!.minGreen, phase!.green);
       return tidy(plan);
     }
+    case 'greenShift': {
+      // 时间条上拖相位 phase 和下一个相位之间的分界线：前一个相位的绿灯加 delta，后一个减 delta，周期不变
+      const next = plan.phases[action.phase + 1];
+      if (!next) return '最后一个相位的右边没有分界线';
+      const a = phase!.green + action.delta;
+      const b = next.green - action.delta;
+      if (a < SIGNAL_GREEN_MIN || b < SIGNAL_GREEN_MIN) return `绿灯至少 ${SIGNAL_GREEN_MIN} s`;
+      if (a > SIGNAL_GREEN_MAX || b > SIGNAL_GREEN_MAX) return `绿灯最多 ${SIGNAL_GREEN_MAX} s`;
+      phase!.green = a;
+      next.green = b;
+      for (const p of [phase!, next]) if (p.minGreen !== undefined) p.minGreen = Math.min(p.minGreen, p.green);
+      return tidy(plan);
+    }
     case 'minGreen': {
       if (phase!.minGreen === undefined) return '定时控制没有最短绿灯';
       phase!.minGreen = Math.min(phase!.green, Math.max(SIGNAL_GREEN_MIN, phase!.minGreen + action.delta));
@@ -238,6 +251,7 @@ export function planActionLabel(action: SignalPlanAction): string {
     case 'movement':
       return '改相位的放行流向';
     case 'green':
+    case 'greenShift':
     case 'minGreen':
       return '改绿灯时长';
     case 'movePhase':

@@ -11,6 +11,7 @@ import type { ProfileUi, StatusReading } from '../tools/EditorContext';
 import type { EditPanelInfo } from '../tools/RoadEditor';
 import type { InterchangePanelInfo } from '../tools/InterchangeTool';
 import type { SnapshotEntry } from '../app/snapshotStore';
+import type { JunctionDelay } from '../app/JunctionDelayWatch';
 import type { RoadAnalysisPanel } from '../app/roadAnalysisPanel';
 import type { TrafficLayerBy, TrafficLayerKind } from '../app/trafficLayer';
 
@@ -348,6 +349,8 @@ export interface UiState {
   readonly signalCursor: number | null;
   /** 信号模式选中路口的横道行人统计（模拟实测，约每 0.5 s 查一次）；没有选中、不考虑行人或还没有模拟时为 null。 */
   readonly crosswalkReadings: CrosswalkReadings | null;
+  /** 编辑模式选中路口的平均延误；没有选中为 null。 */
+  readonly junctionDelay: JunctionDelay | null;
   /** 指北针：世界的北在画面里的方向，从屏幕正上方起顺时针的角度（弧度）。朝向变化超过约 0.5° 才更新。 */
   readonly northAngle: number;
   /** 本地存储里的快照列表，新的在前。 */
@@ -533,6 +536,7 @@ export const useUiStore = create<UiState>()(() => ({
   interchange: { form: 'diamond', tier: 'standard' },
   signalCursor: null,
   crosswalkReadings: null,
+  junctionDelay: null,
   northAngle: 0,
   snapshots: [],
 }));

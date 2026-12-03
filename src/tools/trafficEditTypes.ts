@@ -7,46 +7,21 @@ import type { SignalEditInfo } from './signalEditTypes';
 // 交通工具推给交通子面板的数据（docs/modules/traffic-edit.md）。
 
 /** 交通子面板的模式，决定地图上的点击做什么。 */
-export type TrafficMode = 'stats' | 'links' | 'detail' | 'signal' | 'solid' | 'speed' | 'ban' | 'widen' | 'uturn' | 'crossing';
-
-/** 选中路口的一个进口道（有驶入机动车道的臂）。 */
-export interface ApproachInfo {
-  readonly segmentId: SegmentId;
-  /** 按车辆驶来的方向写，如"南进口"。 */
-  readonly name: string;
-  readonly noLeft: boolean;
-  readonly noUturn: boolean;
-  /** 默认规则下这个进口道有没有这个转向；没有时开关不可用。 */
-  readonly canLeft: boolean;
-  readonly canUturn: boolean;
-}
+export type TrafficMode = 'stats' | 'links' | 'marks' | 'signal' | 'widen' | 'uturn' | 'crossing';
 
 export interface JunctionEditInfo {
   readonly nodeId: NodeId;
-  readonly approaches: readonly ApproachInfo[];
   /** 车道连接改过（节点有 laneLinks）。 */
   readonly edited: boolean;
 }
 
-/** 路口细项页选中的路口：掉头方式、掉头段长度、每条臂的人行横道。 */
-export interface JunctionDetailInfo {
+/** 路口地图标记（人行横道、掉头、待转区）选中的路口。 */
+export interface JunctionMarkInfo {
   readonly nodeId: NodeId;
+  readonly kind: 'crosswalk' | 'uturn' | 'zone';
   readonly uturn: UturnChoice;
-  /** 当前掉头段长度（米）和可调范围。 */
+  /** 当前掉头段长度（米）。 */
   readonly zoneLength: number;
-  readonly zoneMin: number;
-  readonly zoneMax: number;
-  /** 放不下现在这个长度的掉头段、改在路口里掉头的臂（名称）。 */
-  readonly noZoneArms: readonly string[];
-  /** 画了人行横道，或被玩家删掉了的臂。 */
-  readonly crosswalks: readonly {
-    readonly segmentId: SegmentId;
-    readonly name: string;
-    readonly removed: boolean;
-    /** 往路口里挪的距离（米）。 */
-    readonly shift: number;
-    readonly shiftMax: number;
-  }[];
 }
 
 export interface SegmentEditInfo {
@@ -54,17 +29,6 @@ export interface SegmentEditInfo {
   readonly roadClass: RoadClass;
   /** 横断面的变体名，如"4 车道"。 */
   readonly crossSectionName: string;
-  /** 实际生效的进口道实线长度（米）。 */
-  readonly approachSolidLength: number;
-  readonly approachSolidCustom: boolean;
-  readonly noLaneChange: boolean;
-  /** 单独设定的限速；按道路默认时为 null。 */
-  readonly speedLimitKmh: number | null;
-  readonly defaultSpeedKmh: number;
-  /** 小客车以外车型的限速；同路段限速时为 null。 */
-  readonly otherSpeedLimitKmh: number | null;
-  /** 限行车型掩码（RoadSegment.bannedVehicleTypes），不限为 0。 */
-  readonly bannedVehicleTypes: number;
   /** 中心线上弯道、陡坡的舒适车速（km/h），车辆在那里会降到这个速度；不低于限速为 null（comfortSpeed.ts）。 */
   readonly curveSpeedKmh: number | null;
   readonly gradeSpeedKmh: number | null;
@@ -126,7 +90,7 @@ export interface TrafficEditInfo {
   /** 车道连接模式下选中的路口。 */
   readonly junction: JunctionEditInfo | null;
   /** 路口细项模式下选中的路口。 */
-  readonly detail: JunctionDetailInfo | null;
+  readonly marks: JunctionMarkInfo | null;
   /** 实线、限速、限行、展宽模式下选中的路段。 */
   readonly segment: SegmentEditInfo | null;
   /** 信号模式下选中的路口。 */
@@ -139,4 +103,4 @@ export interface TrafficEditInfo {
   readonly crossing: MidCrossingInfo | null;
 }
 
-export const EMPTY_TRAFFIC_EDIT: TrafficEditInfo = { mode: 'stats', junction: null, detail: null, segment: null, signal: null, greenWave: null, uturn: null, crossing: null };
+export const EMPTY_TRAFFIC_EDIT: TrafficEditInfo = { mode: 'stats', junction: null, marks: null, segment: null, signal: null, greenWave: null, uturn: null, crossing: null };

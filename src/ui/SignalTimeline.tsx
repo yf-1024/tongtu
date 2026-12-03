@@ -1,3 +1,6 @@
+import { useRef, useState } from 'react';
+import type { AppApi } from '../app/AppApi';
+import { SIGNAL_GREEN_MAX, SIGNAL_GREEN_MIN } from '../core/network/signals';
 import type { SignalPedestrianRow, SignalPlanInfo } from '../tools/signalEditTypes';
 import { useUiStore } from './store';
 import { TURN_GLYPHS } from './signalWidgets';
@@ -8,16 +11,55 @@ import { TURN_GLYPHS } from './signalWidgets';
 
 const pct = (t: number, cycle: number) => `${(t / cycle) * 100}%`;
 
-export function SignalTimeline({ plan }: { plan: SignalPlanInfo }) {
+/** 拖分界线时，分界线两侧相位的绿灯各自最多能变多少秒：[最多往左挪, 最多往右挪]。 */
+function dragRange(plan: SignalPlanInfo, i: number): [number, number] {
+  const a = plan.phases[i]!.green;
+  const b = plan.phases[i + 1]!.green;
+  return [Math.max(SIGNAL_GREEN_MIN - a, b - SIGNAL_GREEN_MAX), Math.min(SIGNAL_GREEN_MAX - a, b - SIGNAL_GREEN_MIN)];
+}
+
+/**
+ * 时间条（地图上的信号时间条）：相位行的每一段是一个相位，点一段在地图上亮出它放行的流向；
+ * 相邻两段之间的分界线可以拖，前一个相位的绿灯加几秒、后一个减几秒，周期不变，松手时提交，一次是一条撤销记录。
+ */
+export function SignalTimeline({ app, plan, selected }: { app: AppApi; plan: SignalPlanInfo; selected: number | null }) {
   const cursor = useUiStore((s) => s.signalCursor);
+  const track = useRef<HTMLDivElement>(null);
+  /** 正在拖的分界线：左边相位的序号和已拖的秒数（整数，已限制在可拖范围内）。 */
+  const [drag, setDrag] = useState<{ index: number; delta: number } | null>(null);
   const cycle = plan.cycle;
   if (cycle <= 0) return null;
+  const greens = plan.phases.map((p, i) => p.green + (drag && i === drag.index ? drag.delta : 0) - (drag && i === drag.index + 1 ? drag.delta : 0));
   const starts: number[] = [];
   let t = 0;
-  for (const p of plan.phases) {
+  for (const g of greens) {
     starts.push(t);
-    t += p.green + plan.yellow + plan.allRed;
+    t += g + plan.yellow + plan.allRed;
   }
+  const startDrag = (index: number) => (e: React.PointerEvent<HTMLElement>) => {
+    const box = track.current;
+    if (!box) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const x0 = e.clientX;
+    const secondsPerPx = cycle / box.getBoundingClientRect().width;
+    const [lo, hi] = dragRange(plan, index);
+    let delta = 0;
+    const move = (ev: PointerEvent) => {
+      delta = Math.min(hi, Math.max(lo, Math.round((ev.clientX - x0) * secondsPerPx)));
+      setDrag({ index, delta });
+    };
+    const end = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      setDrag(null);
+      if (delta !== 0) app.editSignal({ kind: 'greenShift', phase: index, delta });
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  };
   const cursorLeft = cursor === null ? null : pct(Math.min(Math.max(cursor, 0), cycle), cycle);
   const kind = plan.autoPlan ? '自动配时' : '自定义配时';
   const period = plan.actuated ? `最长周期 ${cycle} s（感应控制按来车缩短）` : `周期 ${cycle} s`;
@@ -29,14 +71,27 @@ export function SignalTimeline({ plan }: { plan: SignalPlanInfo }) {
       </div>
       <div className="tongtu-timeline-row">
         <span className="tongtu-timeline-label">相位</span>
-        <div className="tongtu-timeline-track">
-          {plan.phases.map((p, i) => (
+        <div className="tongtu-timeline-track phases" ref={track}>
+          {plan.phases.map((_, i) => (
             <span key={i}>
-              <i className="green" style={{ left: pct(starts[i]!, cycle), width: pct(p.green, cycle) }}>
-                {i + 1}
+              <i
+                className={i === selected ? 'green pick selected' : 'green pick'}
+                style={{ left: pct(starts[i]!, cycle), width: pct(greens[i]!, cycle) }}
+                title={`相位 ${i + 1}：绿灯 ${greens[i]} s · 点击在地图上亮出放行的流向`}
+                onClick={() => app.selectSignalPhase(i)}
+              >
+                {i + 1} · {greens[i]}s
               </i>
-              <i className="yellow" style={{ left: pct(starts[i]! + p.green, cycle), width: pct(plan.yellow, cycle) }} />
-              <i className="allred" style={{ left: pct(starts[i]! + p.green + plan.yellow, cycle), width: pct(plan.allRed, cycle) }} />
+              <i className="yellow" style={{ left: pct(starts[i]! + greens[i]!, cycle), width: pct(plan.yellow, cycle) }} />
+              <i className="allred" style={{ left: pct(starts[i]! + greens[i]! + plan.yellow, cycle), width: pct(plan.allRed, cycle) }} />
+              {i < plan.phases.length - 1 && (
+                <b
+                  className="tongtu-timeline-divider"
+                  style={{ left: pct(starts[i + 1]!, cycle) }}
+                  title="拖动改相位绿灯，周期不变"
+                  onPointerDown={startDrag(i)}
+                />
+              )}
             </span>
           ))}
           {cursorLeft && <b className="tongtu-timeline-cursor" style={{ left: cursorLeft }} />}
@@ -50,8 +105,8 @@ export function SignalTimeline({ plan }: { plan: SignalPlanInfo }) {
           <div className="tongtu-timeline-track movement">
             {row.phases.map((i) => (
               <span key={i}>
-                <i className="green" style={{ left: pct(starts[i]!, cycle), width: pct(plan.phases[i]!.green, cycle) }} />
-                <i className="yellow" style={{ left: pct(starts[i]! + plan.phases[i]!.green, cycle), width: pct(plan.yellow, cycle) }} />
+                <i className="green" style={{ left: pct(starts[i]!, cycle), width: pct(greens[i]!, cycle) }} />
+                <i className="yellow" style={{ left: pct(starts[i]! + greens[i]!, cycle), width: pct(plan.yellow, cycle) }} />
               </span>
             ))}
             {row.phases.length === 0 && <em>没有绿灯</em>}
