@@ -1,3 +1,4 @@
+import type { Vec2 } from '../core/math/types';
 import type { SegmentId } from '../core/network/types';
 import { segmentOverlayGeometry } from '../render/roads/overlayGeometry';
 import type { EditorContext, HintText } from './EditorContext';
@@ -9,7 +10,7 @@ const HINT: HintText = (d) => `点击已有的路，换成建造菜单里选中�
 
 /**
  * 替换道路：在建造菜单选好路型，点地图上已有的路，把那条路（两个路口之间）换成这个路型。
- * 换的规则由 replace 回调决定（RoadEditor.replaceSection，与点选编辑里原来的"换横断面"相同）。
+ * 点在组合路段上时换的是点击处那一幅（幅序由点击位置决定）。换的规则由 replace 回调决定（RoadEditor.replaceSection，与点选编辑里原来的"换横断面"相同）。
  */
 export class ReplaceTool implements Tool {
   readonly id = 'replace';
@@ -21,7 +22,7 @@ export class ReplaceTool implements Tool {
 
   constructor(
     private readonly editor: EditorContext,
-    private readonly replace: (segmentId: SegmentId) => void,
+    private readonly replace: (segmentId: SegmentId, ground: Vec2 | null) => void,
   ) {}
 
   activate(ctx: ToolContext): void {
@@ -44,7 +45,13 @@ export class ReplaceTool implements Tool {
   onPointerDown({ button, screenX, screenY }: ToolPointerEvent): void {
     if (button !== 0) return;
     const pick = this.editor.pickRoad(screenX, screenY);
-    if (pick?.kind === 'segment') this.replace(pick.id);
+    if (pick?.kind === 'segment') {
+      // 事件里的 ground 是射线与地面的交点；高架、下穿的路要在路段高程上取点才能判断点在哪一幅
+      const net = this.editor.network;
+      const seg = net.getSegment(pick.id)!;
+      const z = (net.getNode(seg.start)!.elevation + net.getNode(seg.end)!.elevation) / 2;
+      this.replace(pick.id, this.ctx?.pickGround(screenX, screenY, z) ?? null);
+    }
     else if (pick?.kind === 'junction') this.editor.notify('请点击路段', 'info');
   }
 

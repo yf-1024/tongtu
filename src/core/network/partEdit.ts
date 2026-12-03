@@ -1,5 +1,7 @@
 import { type Changeset, cloneSegment } from '../commands/Changeset';
-import { normalize, rightNormal, sub } from '../math/vec';
+import { projectOnPolyline } from '../math/polyline';
+import type { Vec2 } from '../math/types';
+import { dot, normalize, rightNormal, sub } from '../math/vec';
 import { partEnds } from './autoCombine';
 import { type SectionEditResult, finishSectionEdit, isOneWay, sameLanes, sectionGroup, setSection } from './changeSection';
 import { canCombine, combinedSectionId, isCombinedSectionId, oppositeShift, parseCombinedSectionId, partOffsets } from './combinedSection';
@@ -181,3 +183,22 @@ function failEdit(...errors: string[]): SectionEditResult {
   return { ok: false, errors, warnings: [] };
 }
 
+
+/** 点击位置 point 落在组合路段 segmentId 的哪一幅（从左到右的幅序）：取横向位置最近的一幅的中线；不是组合路段返回 null。 */
+export function partAt(network: RoadNetwork | PlanBase, segmentId: SegmentId, point: Vec2): number | null {
+  const base = toPlanBase(network);
+  const seg = base.getSegment(segmentId);
+  if (!seg || !isCombinedSectionId(seg.crossSectionId)) return null;
+  const parsed = parseCombinedSectionId(seg.crossSectionId)!;
+  const curve = base.getCurve(segmentId)!;
+  const hit = projectOnPolyline(curve.points, curve.stations, point);
+  const a = curve.points[hit.index]!;
+  const b = curve.points[hit.index + 1]!;
+  const lateral = dot(sub(point, hit.point), rightNormal(normalize(sub(b, a))));
+  const offsets = partOffsets((id) => base.getCrossSection(id), parsed.parts, parsed.gaps);
+  let best = 0;
+  offsets.forEach((o, i) => {
+    if (Math.abs(o - lateral) < Math.abs(offsets[best]! - lateral)) best = i;
+  });
+  return best;
+}
