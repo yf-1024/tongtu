@@ -5,7 +5,7 @@ import { checkGeometryInvariants } from '../geometry/invariants';
 import { roadRequest, v } from '../testing/scenarios';
 import { planAddRoad } from './operations';
 import { planRamp } from './rampPlan';
-import { type RampLanePatch, planEditRampLane, rampLaneOf } from './rampLane';
+import { type RampLanePatch, planDragRampLane, planEditRampLane, rampLaneEnd, rampLaneOf } from './rampLane';
 import { findRampSite } from './rampSite';
 import type { RampRequest } from './rampTypes';
 import { RoadNetwork } from './RoadNetwork';
@@ -153,6 +153,54 @@ describe('贯通', () => {
     const exit = apply(net, planRamp(net, exitReq(net, 600)));
     const e = planEditRampLane(net, exit.nodeId, { through: true });
     expect(e.ok).toBe(false);
+  });
+});
+
+describe('拖自由端（#165）', () => {
+  it('出口自由端沿主线拖：长度跟着变，自由端在上游', () => {
+    const net = mainNet();
+    const r = apply(net, planRamp(net, exitReq(net, 500)));
+    const end = rampLaneEnd(net, r.nodeId)!;
+    expect(end.through).toBe(false);
+    const gore = net.getNode(r.nodeId)!.position;
+    expect(end.position.x).toBeLessThan(gore.x);
+    const d = planDragRampLane(net, r.nodeId, { x: end.position.x - 40, y: end.position.y });
+    expect(d.ok).toBe(true);
+    if (d.ok) {
+      expect(d.patch).toEqual({ length: 120 });
+      net.applyChangeset(d.changeset, 'forward');
+    }
+    expect(rampLaneOf(net, r.nodeId)).toMatchObject({ length: 120, through: false });
+    expectValid(net);
+  });
+
+  it('拖得太短：不通过', () => {
+    const net = mainNet();
+    const r = apply(net, planRamp(net, exitReq(net, 500)));
+    const gore = net.getNode(r.nodeId)!.position;
+    expect(planDragRampLane(net, r.nodeId, { x: gore.x - 3, y: gore.y }).ok).toBe(false);
+  });
+
+  it('拖到上游入口的分合流点上贯通；贯通后从另一端往回拖断开', () => {
+    const net = longNet(2000);
+    const entry = apply(net, planRamp(net, entryReq(net, 100)));
+    const exit = apply(net, planRamp(net, exitReq(net, 1250)));
+    expect(rampLaneOf(net, exit.nodeId)!.through).toBe(false);
+    const entryGore = net.getNode(entry.nodeId)!.position;
+    const t = planDragRampLane(net, exit.nodeId, entryGore);
+    expect(t.ok && t.patch).toEqual({ through: true });
+    if (t.ok) net.applyChangeset(t.changeset, 'forward');
+    expect(rampLaneOf(net, exit.nodeId)!.through).toBe(true);
+    // 贯通的出口把手在入口的分合流点上，往回拖：断开，长度取到出口的距离
+    const back = rampLaneEnd(net, exit.nodeId)!;
+    expect(back.through).toBe(true);
+    expect(back.position.x).toBeCloseTo(entryGore.x + 14, 3);
+    const exitGore = net.getNode(exit.nodeId)!.position;
+    const b = planDragRampLane(net, exit.nodeId, { x: exitGore.x - 150, y: exitGore.y });
+    expect(b.ok && b.patch).toEqual({ through: false, length: 150 });
+    if (b.ok) net.applyChangeset(b.changeset, 'forward');
+    expect(rampLaneOf(net, exit.nodeId)).toMatchObject({ through: false, length: 150 });
+    expectValid(net);
   });
 });
 

@@ -11,6 +11,8 @@ import { APPROACH_MARGIN } from './autoCombine';
 import { isCombinedSectionId } from './combinedSection';
 import { planApproachWidening } from './laneOperations';
 import { laneInfos, totalWidth } from './crossSections';
+import { planDragCombinePoint } from './combineDrag';
+import { partAt } from './partEdit';
 import { planMoveNode } from './moveNode';
 import { planAddRoad, planRemoveSegment } from './operations';
 import { layoutParallel, type ParallelRoadSpec, planParallelRoads } from './parallelRoad';
@@ -258,6 +260,33 @@ describe('合幅后的整组编辑', () => {
     const p = net.getNode(split)!.position;
     apply(net, planMoveNode(net, { nodeId: split, position: v(p.x + (p.x < 300 ? -20 : 20), p.y) }));
     expectClean(net);
+  });
+
+  it('编辑模式拖合幅点：沿路滑动；普通节点返回 null', () => {
+    const net = setup();
+    const split = net.nodeIds().filter((id) => nodeType(net, id)!.kind === 'dual-split')[0]!;
+    const p = net.getNode(split)!.position;
+    const r = planDragCombinePoint(net, split, v(p.x + (p.x < 300 ? -20 : 20), p.y));
+    apply(net, r!);
+    expectClean(net);
+    const j = net.nodeIds().find((id) => nodeType(net, id)!.kind === 'junction')!;
+    expect(planDragCombinePoint(net, j, v(300, 300))).toBeNull();
+  });
+
+  it('按点击位置找幅：点在组合路段的哪侧就是哪一幅', () => {
+    const net = setup();
+    const trunk = segs(net).find((s) => isCombinedSectionId(s.crossSectionId))!;
+    const c = net.getCurve(trunk.id)!;
+    const mid = c.points[Math.floor(c.points.length / 2)]!;
+    const a = c.points[Math.floor(c.points.length / 2) - 1]!;
+    const dx = mid.x - a.x;
+    const dy = mid.y - a.y;
+    const n = Math.hypot(dx, dy);
+    const right = { x: dy / n, y: -dx / n };
+    const at = (k: number) => partAt(net, trunk.id, v(mid.x + right.x * k, mid.y + right.y * k));
+    expect(at(0)).toBe(1);
+    expect(at(-13)).toBe(0);
+    expect(at(13)).toBe(2);
   });
 
   it('重画组合路段', () => {
