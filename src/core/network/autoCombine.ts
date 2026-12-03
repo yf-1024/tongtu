@@ -895,6 +895,38 @@ function trunkEndKind(view: NetworkView, trunk: SegmentId, nid: NodeId): 'fuse' 
   return isIntersectionNode(view, nid) ? 'junction' : 'other';
 }
 
+/**
+ * 组合路段 trunk 沿两端的路口一直走下去（路口另一侧同方向的组合路段算延续），能不能走到合幅点。
+ * 走得到的是路口前后局部合幅的一段，拆路后要按路口缩短或拆回；走不到的（两头是断头或地图边）是平行开关修出的整条主辅路，不拆。
+ */
+function reachesFuse(view: NetworkView, trunk: SegmentId): boolean {
+  const seen = new Set<SegmentId>([trunk]);
+  const stack = [trunk];
+  while (stack.length) {
+    const sid = stack.pop()!;
+    const seg = view.getSegment(sid)!;
+    for (const nid of [seg.start, seg.end]) {
+      const kind = trunkEndKind(view, sid, nid);
+      if (kind === 'fuse') return true;
+      if (kind !== 'junction') continue;
+      const mine = outwardTangent(view, sid, nid);
+      for (const other of view.getNode(nid)!.segments) {
+        if (seen.has(other) || !isCombinedSectionId(view.getSegment(other)!.crossSectionId)) continue;
+        if (dot(outwardTangent(view, other, nid), mine) > -PARALLEL_DOT) continue;
+        seen.add(other);
+        stack.push(other);
+      }
+    }
+  }
+  return false;
+}
+
+/** 路段在节点 nid 处离开节点的单位切向。 */
+function outwardTangent(view: NetworkView, sid: SegmentId, nid: NodeId): Vec2 {
+  const c = view.getCurve(sid)!.bezier;
+  return view.getSegment(sid)!.start === nid ? bezierTangent(c, 0) : neg(bezierTangent(c, 1));
+}
+
 /** 合幅点离进口道展宽上游端（渐变段起点）的余量，与离对方红线时"进口道实线 + 10 m"的余量相同。 */
 export const APPROACH_MARGIN = COMBINE_REACH - SOLID_APPROACH_LENGTH;
 /** 组合路段比路口需要的长出这么多以上才缩短：合幅时合幅点为避开接缝可能往外挪过 CUT_SHIFT_MAX，不能把这一段缩回去。 */
@@ -932,7 +964,7 @@ export function junctionReach(view: NetworkView, trunk: SegmentId, end: SegmentE
  * 组合路段 trunk 按两端的路口重新定长度（拆路、改进口道展宽之后调用）：
  * - 两端都不是路口（合幅点或断头，至少一端是合幅点）：整段拆回；
  * - 一端路口、一端合幅点：比路口需要的长出 SHRINK_MIN 以上时，合幅点缩回到需要的位置；
- * - 两端都是路口：中间多出的部分不短于 COMBINE_MIN_RUN 时拆回，两侧各留一个新合幅点。
+ * - 两端都是路口：沿路口走得到合幅点（局部合幅的一段）、中间多出的部分不短于 COMBINE_MIN_RUN 时拆回，两侧各留一个新合幅点；走不到的（整条主辅路）不拆。
  * 没有要改的返回 null。
  */
 export function fitTrunk(base: PlanBase, trunk: SegmentId): Changeset | null {
@@ -943,6 +975,7 @@ export function fitTrunk(base: PlanBase, trunk: SegmentId): Changeset | null {
   const b = trunkEndKind(base, trunk, k.end);
   if (a !== 'junction' && b !== 'junction') return splitBackRun(base, trunk);
   if (a === 'junction' && b === 'junction') {
+    if (!reachesFuse(base, trunk)) return null;
     const ra = junctionReach(base, trunk, 'start');
     const rb = junctionReach(base, trunk, 'end');
     return L - ra - rb >= COMBINE_MIN_RUN ? uncombineRange(base, trunk, ra, L - rb) : null;
