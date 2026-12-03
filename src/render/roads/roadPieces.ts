@@ -7,7 +7,7 @@ import { PIER_COLUMN_RADIUS } from '../../core/geometry/piers';
 import { type MeshData, MeshBuilder } from './MeshBuilder';
 import { addEmbankment } from './embankment';
 import { addTunnel, addTunnelEdges } from './tunnelPieces';
-import { type BarrierRun, addBarrierBody, barrierKindOf, isBarrier, trafficSide } from './barriers';
+import { type BarrierRun, addBarrierBody, barrierLookAt, isBarrier } from './barriers';
 import { COLORS, DECK_THICKNESS, ELEVATED_MIN_HEIGHT, type ElementLook, MARKING_LIFT, SIDEWALK_HEIGHT, elementLook } from './palette';
 
 // 把一个对象（路段或路口）的几何变成网格片段。片段按对象缓存，分块重建时只做拼接。
@@ -129,7 +129,7 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
 
   const startJoined = endSeamless(g, neighbors, 'start');
   const endJoined = endSeamless(g, neighbors, 'end');
-  const barrierKind = barrierKindOf(strips.map((s) => s.element));
+  const elements = strips.map((s) => s.element);
   strips.forEach((strip, index) => {
     const look = elementLook(strip.element);
     const h = look.height;
@@ -201,8 +201,8 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
         endWall = true;
       }
       if (isBarrier(strip.element)) {
-        const side = trafficSide(index, lastIndex);
-        for (const run of barrierRuns(L, R, flatBy, startWall, endWall)) addBarrierBody(run, barrierKind, side, pickAt);
+        const barrier = barrierLookAt(elements, index);
+        for (const run of barrierRuns(L, R, flatBy, startWall, endWall)) addBarrierBody(run, barrier.kind, barrier.side, pickAt);
       }
     }
   });
@@ -655,14 +655,15 @@ function addJunctionEmbankment(j: JunctionGeometry): void {
  */
 function buildBendPiece(j: JunctionGeometry, bend: BendGeometry, piers: readonly Pier[]): RoadPiece {
   const strips = bend.surfaces;
-  const barrierKind = barrierKindOf(strips.map((s) => s.element));
+  const elements = strips.map((s) => s.element);
   strips.forEach((strip, index) => {
     const look = elementLook(strip.element);
     const L = strip.left;
     const R = strip.right;
     for (let k = 0; k + 1 < L.length; k++) stripQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!, look);
     if (isBarrier(strip.element)) {
-      addBarrierBody({ L, R, startOpen: false, endOpen: false }, barrierKind, trafficSide(index, strips.length - 1), pickAt);
+      const barrier = barrierLookAt(elements, index);
+      addBarrierBody({ L, R, startOpen: false, endOpen: false }, barrier.kind, barrier.side, pickAt);
     }
   });
   // 掉头开口：两侧路段的分隔带在端口处截断，端面朝开口里

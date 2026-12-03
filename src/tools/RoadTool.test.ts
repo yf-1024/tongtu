@@ -3,7 +3,7 @@ import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { describe, expect, it, vi } from 'vitest';
 import { type Changeset, invertChangeset } from '../core/commands/Changeset';
 import { bezierPoint, bezierTangent, straightBezier } from '../core/math/bezier';
-import { isCombinedSectionId } from '../core/network/combinedSection';
+import { isCombinedSectionId, parseCombinedSectionId } from '../core/network/combinedSection';
 import { layoutParallel, planParallelRoads } from '../core/network/parallelRoad';
 import { distance, scale, signedAngle } from '../core/math/vec';
 import { nodeType } from '../core/geometry/nodeType';
@@ -679,24 +679,18 @@ describe('修路工具：平行开关', () => {
     expect(Math.max(...zs) - Math.min(...zs)).toBeCloseTo(5, 0);
   });
 
-  it('每条可选不同横断面：快速路两幅加两侧单向辅路共 4 条，辅路方向以笔为界', () => {
+  it('每条可选不同横断面：快速路两幅加两侧单向辅路合成一条组合路段，辅路方向以笔为界', () => {
     const t = setup(new RoadNetwork());
     t.tool.setCrossSection('expressway-1way-3');
     t.tool.setParallel({ parallel: true, parallelGap: 2, parallelSections: ['local-oneway-1', null, null, 'local-oneway-1'] });
     t.click(0, 0);
     t.click(400, 0);
     expect(t.errors).toEqual([]);
-    expect(t.net.segmentCount).toBe(4);
-    const roads = t.net
-      .segmentIds()
-      .map((id) => {
-        const seg = t.net.getSegment(id)!;
-        const a = t.net.getNode(seg.start)!.position;
-        return { y: a.y, east: t.net.getNode(seg.end)!.position.x > a.x };
-      })
-      .sort((a, b) => a.y - b.y);
-    // 从南到北：右侧（南）的两条向东，左侧（北）的两条向西
-    expect(roads.map((r) => r.east)).toEqual([true, true, false, false]);
+    expect(t.net.segmentCount).toBe(1);
+    const parts = parseCombinedSectionId(t.net.getSegment(t.net.segmentIds()[0]!)!.crossSectionId)!.parts;
+    expect(parts.map((p) => p.crossSectionId)).toEqual(['local-oneway-1', 'expressway-1way-3', 'expressway-1way-3', 'local-oneway-1']);
+    // 笔向东：左侧（北）两条向西即与组合路段反向，右侧（南）两条向东
+    expect(parts.map((p) => p.reversed)).toEqual([true, true, false, false]);
   });
 
   it('从一组路端续画（直线）：终点约束在已有路的方向上，每条都接上', () => {
@@ -727,7 +721,7 @@ describe('修路工具：平行开关', () => {
     t.click(600, 0);
     expect(t.errors).toEqual([]);
     expect(t.executed.length).toBe(2);
-    expect(t.net.segmentCount).toBe(6);
+    expect(t.net.segmentCount).toBe(1);
   });
 
   it('能合的整组修成一条组合路段，从它的断头续画续上整组、合成一条', () => {

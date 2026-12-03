@@ -6,7 +6,7 @@ import { BARRIER_BASE_HEIGHT, COLORS, type Rgb } from './palette';
 // 护栏分隔带（median 的 barrier 样式）的护栏本体。条带本身按其他高出路面的元素画成 BARRIER_BASE_HEIGHT 高的底座
 // （端面、圆头收口、掉头段压平都沿用条带的画法），本体立在底座上：
 // 城市道路是金属隔离栏（立柱、上下横栏、竖向栅栏），快速路和匝道是混凝土护栏（底宽顶窄的断面）。
-// 道路等级从横断面元素判断：内置预设里城市道路都有人行道，快速路和匝道都没有（渲染层拿不到路网里的横断面定义）。
+// 画法从横断面元素判断（渲染层拿不到路网里的横断面定义），见 barrierLookAt。
 
 export type BarrierKind = 'concrete' | 'fence';
 
@@ -21,18 +21,33 @@ export interface BarrierRun {
   readonly endOpen: boolean;
 }
 
+function isBarrierAt(e: CrossSectionElement | undefined): boolean {
+  return e !== undefined && isBarrier(e);
+}
+
 export function isBarrier(e: CrossSectionElement): boolean {
   return e.kind === 'median' && e.style === 'barrier';
 }
 
-export function barrierKindOf(elements: readonly CrossSectionElement[]): BarrierKind {
-  return elements.some((e) => e.kind === 'sidewalk') ? 'fence' : 'concrete';
+/** 路缘一侧：条带不在行车一侧而是绿化带、人行道，或路段边缘。 */
+function isRoadsideNeighbor(e: CrossSectionElement | undefined): boolean {
+  return e === undefined || e.kind === 'sidewalk' || (e.kind === 'median' && e.style === 'green');
 }
 
-export function trafficSide(index: number, last: number): TrafficSide {
-  if (index === 0) return 'right';
-  if (index === last) return 'left';
-  return 'both';
+/**
+ * 第 index 个条带（护栏）的画法：贴着绿化带、人行道或路段边缘的是路缘护栏（快速路、匝道，也包括合进组合路段的快速路幅），
+ * 画单面混凝土护栏，行车一侧是另一边；两侧都是路面的是中央护栏：宽 1 m 以上或贴着另一道护栏的、没有人行道的横断面画混凝土，
+ * 其余（城市道路）画金属隔离栏。
+ */
+export function barrierLookAt(elements: readonly CrossSectionElement[], index: number): { kind: BarrierKind; side: TrafficSide } {
+  // 宽 1 m 以上的中央护栏，和紧贴另一道护栏的护栏（两幅快速路贴合），是混凝土护栏；城市道路的金属栏窄（0.5 m）
+  const self = elements[index];
+  const marked = (self?.width ?? 0) >= 1 || isBarrierAt(elements[index - 1]) || isBarrierAt(elements[index + 1]);
+  const leftOff = isRoadsideNeighbor(elements[index - 1]);
+  const rightOff = isRoadsideNeighbor(elements[index + 1]);
+  if (leftOff && !rightOff) return { kind: 'concrete', side: 'right' };
+  if (rightOff && !leftOff) return { kind: 'concrete', side: 'left' };
+  return { kind: marked || !elements.some((e) => e.kind === 'sidewalk') ? 'concrete' : 'fence', side: 'both' };
 }
 
 /** 按每个点选网格（高架部分进投射阴影的结构网格）。 */

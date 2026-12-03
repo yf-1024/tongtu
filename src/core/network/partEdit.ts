@@ -98,8 +98,8 @@ export function planChangePartSection(
   const to = base.getCrossSection(req.crossSectionId);
   if (!to) return failEdit('没有这种道路');
   if (to.id === from.id) return failEdit('已经是这种道路');
-  if (!canCombine(to) || sectionGroup(to) !== 'city' || isOneWay(to) !== isOneWay(from)) {
-    return failEdit('这一幅只能换成同样单双向、两侧是人行道的城市道路');
+  if (!canCombine(to) || sectionGroup(from) !== 'city' || sectionGroup(to) !== 'city' || isOneWay(to) !== isOneWay(from)) {
+    return failEdit('只有城市道路的幅能换，且只能换成同样单双向的城市道路');
   }
   const segments = new Map<SegmentId, RoadSegment>();
   const nodes = new Set<NodeId>();

@@ -10,6 +10,7 @@ import { checkGeometryInvariants } from './invariants';
 import { junctionShapeProblem } from './junctionProblems';
 import { computeJunctionLayout } from './junctionLayout';
 import { nodeType } from './nodeType';
+import { standable } from './piers';
 import { isIntersection } from './types';
 
 // 合幅点：一组 2～4 条平行路在节点上接一条组合路段（分幅点推广到 2～4 幅，合并路口决策记录"数据：组合横断面和合幅点"）。
@@ -118,5 +119,23 @@ describe('合幅点：其他组合', () => {
       [4],
     );
     expectCleanSplit(net, node);
+  });
+});
+
+describe('合幅点：辅路 | 快速路 | 快速路 | 辅路', () => {
+  it('分幅点干净；快速路幅在组合路段里的护栏贴着绿化带，分隔带都能立墩，车道按横向位置直连', () => {
+    const parts = [
+      { crossSectionId: 'local-oneway-2', reversed: true },
+      { crossSectionId: 'expressway-1way-3', reversed: true },
+      { crossSectionId: 'expressway-1way-3', reversed: false },
+      { crossSectionId: 'local-oneway-2', reversed: false },
+    ];
+    const { net, node } = combinedSplitNet(parts, [3, 0, 3]);
+    expectCleanSplit(net, node);
+    const cs = net.getCrossSection(net.getSegment(1)!.crossSectionId)!;
+    const medians = cs.elements.filter((e) => e.kind === 'median' && e.style !== 'paint').map((e) => (e.kind === 'median' ? e.style : ''));
+    expect(medians).toEqual(['green', 'barrier', 'barrier', 'barrier', 'barrier', 'green']);
+    expect(cs.elements.filter(standable)).toHaveLength(6);
+    expect(pairsAt(net, node)).toHaveLength(12);
   });
 });

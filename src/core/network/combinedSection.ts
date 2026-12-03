@@ -1,4 +1,4 @@
-import { mirroredElements, totalWidth } from './crossSections';
+import { isSingleCarriageway, mirroredElements, totalWidth } from './crossSections';
 import type { CrossSection, CrossSectionElement, RoadClass } from './types';
 
 // 组合横断面：一组平行路（主辅路）在路口前后合成一条路段时用的横断面（合并路口决策记录"数据：组合横断面和合幅点"）。
@@ -13,21 +13,44 @@ export interface CombinedPart {
 /** 组合横断面 id 的前缀。 */
 const PREFIX = 'combo:';
 
-/** 能合进组合横断面的等级，从低到高。快速路、高速公路、匝道不平交，不合幅。 */
-const CLASS_RANK: Partial<Record<RoadClass, number>> = { local: 0, collector: 1, arterial: 2 };
+/** 能合进组合横断面的等级，从低到高。高速公路、匝道不合幅。 */
+const CLASS_RANK: Partial<Record<RoadClass, number>> = { local: 0, collector: 1, arterial: 2, expressway: 3 };
 
 export function isCombinedSectionId(id: string): boolean {
   return id.startsWith(PREFIX);
 }
 
+/** 边缘元素：人行道、绿化分隔带合成相邻两幅之间的绿化带；护栏保持护栏。画线分隔带（路肩）不能当边缘。 */
+function isMergeEdge(e: CrossSectionElement | undefined): boolean {
+  return e?.kind === 'sidewalk' || (e?.kind === 'median' && e.style === 'green');
+}
+
+function isBarrierEdge(e: CrossSectionElement | undefined): boolean {
+  return e?.kind === 'median' && e.style === 'barrier';
+}
+
 /**
- * 这条路能不能合进组合横断面：普通道路（支路、次干路、主干路），两侧最外是人行道（相邻两条的人行道合成分隔带），
- * 本身不是组合横断面。
+ * 这条路能不能合进组合横断面：支路、次干路、主干路、快速路，两侧最外是人行道、绿化分隔带或护栏，本身不是组合横断面。
+ * 快速路只收单幅（护栏边缘）和两侧是绿化分隔带的主路横断面；旧的双向快速路（护栏边缘、双向车道）不收。
  */
 export function canCombine(cs: CrossSection): boolean {
+  if (CLASS_RANK[cs.roadClass] === undefined || isCombinedSectionId(cs.id)) return false;
   const first = cs.elements[0];
   const last = cs.elements[cs.elements.length - 1];
-  return CLASS_RANK[cs.roadClass] !== undefined && first?.kind === 'sidewalk' && last?.kind === 'sidewalk' && !isCombinedSectionId(cs.id);
+  const edgeOk = (e: CrossSectionElement | undefined) => isMergeEdge(e) || isBarrierEdge(e);
+  if (!edgeOk(first) || !edgeOk(last)) return false;
+  if (cs.roadClass === 'expressway' && !isSingleCarriageway(cs) && (isBarrierEdge(first) || isBarrierEdge(last))) return false;
+  return true;
+}
+
+/** 一组横断面能不能合在一起：都能合（canCombine），且不全是单幅快速路（没有辅路的双幅快速路各自接匝道，不合）。 */
+export function canCombineAll(sections: readonly CrossSection[]): boolean {
+  return sections.every(canCombine) && !sections.every((cs) => cs.roadClass === 'expressway' && isSingleCarriageway(cs));
+}
+
+/** 路口前后的自动合幅用：快速路不平交，不自动合进去。 */
+export function canAutoCombine(cs: CrossSection): boolean {
+  return canCombine(cs) && cs.roadClass !== 'expressway';
 }
 
 /**
@@ -68,8 +91,9 @@ export function parseCombinedSectionId(id: string): { parts: CombinedPart[]; gap
 
 /**
  * 按组内各路从左到右（面向组合路段 start → end）拼出组合横断面。反向的那条元素镜像；
- * 相邻两条之间，左边那条最右的人行道、右边那条最左的人行道加上红线间距合成一个绿化分隔带。
- * 道路等级取组内最高，限速取组内最低。有一条找不到或不能合（canCombine）时返回 null。
+ * 相邻两条之间，左边那条最右、右边那条最左的边缘元素加上红线间距合成分隔带：人行道和绿化并入绿化带，
+ * 护栏保持原宽度、贴在各自那一幅一侧（快速路一侧），中间是绿化带。
+ * 道路等级取组内最高，限速取组内最低。有一条找不到、不能合或整组不能合（canCombineAll）时返回 null。
  */
 export function combineSections(
   lookup: (id: string) => CrossSection | undefined,
@@ -83,16 +107,15 @@ export function combineSections(
     if (!cs || !canCombine(cs)) return null;
     sections.push(cs);
   }
+  if (!canCombineAll(sections)) return null;
   const elements: CrossSectionElement[] = [];
-  let carry = 0;
+  let carry: CrossSectionElement | undefined;
   sections.forEach((cs, i) => {
     const own = parts[i]!.reversed ? mirroredElements(cs.elements) : [...cs.elements];
     if (i > 0) {
-      // 左边那条最右的人行道已经从 elements 里拿掉，宽度在 carry 里
-      elements.push({ kind: 'median', style: 'green', width: carry + gaps[i - 1]! + own[0]!.width });
-      own.shift();
+      elements.push(...separator(carry!, own.shift()!, gaps[i - 1]!));
     }
-    if (i < sections.length - 1) carry = own.pop()!.width;
+    if (i < sections.length - 1) carry = own.pop()!;
     elements.push(...own);
   });
   const roadClass = sections.reduce((a, cs) => (CLASS_RANK[cs.roadClass]! > CLASS_RANK[a]! ? cs.roadClass : a), sections[0]!.roadClass);
@@ -103,6 +126,16 @@ export function combineSections(
     elements,
     speedLimitKmh: Math.min(...sections.map((cs) => cs.speedLimitKmh)),
   };
+}
+
+/** 相邻两幅之间的分隔带元素：护栏在各自一侧，其余宽度（人行道、绿化边缘、红线间距）合成绿化带。 */
+function separator(left: CrossSectionElement, right: CrossSectionElement, gap: number): CrossSectionElement[] {
+  const out: CrossSectionElement[] = [];
+  if (isBarrierEdge(left)) out.push(left);
+  const green = gap + (isBarrierEdge(left) ? 0 : left.width) + (isBarrierEdge(right) ? 0 : right.width);
+  if (green > 0) out.push({ kind: 'median', style: 'green', width: green });
+  if (isBarrierEdge(right)) out.push(right);
+  return out;
 }
 
 /**

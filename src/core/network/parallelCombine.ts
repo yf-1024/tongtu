@@ -6,7 +6,7 @@ import { projectOnPolyline } from '../math/polyline';
 import type { Vec2 } from '../math/types';
 import { cross, distance, dot, normalize, rightNormal, sub } from '../math/vec';
 import { COMBINE_MAX_GAP, COMBINE_MIN_RUN, COMBINE_REACH } from './autoCombine';
-import { canCombine, combinedSectionId, oppositeShift, partOffsets } from './combinedSection';
+import { canCombineAll, combinedSectionId, oppositeShift, partOffsets } from './combinedSection';
 import { controlResetBy } from './controlLinkage';
 import { totalWidth } from './crossSections';
 import { laneLinksResetBy } from './laneLinks';
@@ -88,12 +88,12 @@ interface Leg {
 }
 
 /**
- * 一组平行路的分段规划。各条都能合幅（canCombine）、相邻间距不超过 COMBINE_MAX_GAP、笔线与已有道路有平交时用它；
+ * 一组平行路的分段规划。各条都能合幅（canCombineAll）、相邻间距不超过 COMBINE_MAX_GAP、笔线与已有道路有平交时用它；
  * 不需要时返回 null，由 planParallelRoads 按原来的办法逐条规划。
  */
 export function planParallelCombined(base: PlanBase, req: ParallelRequest, lines: readonly ParallelLine[]): ParallelPlanResult | null {
   const sections = req.roads.map((r) => base.getCrossSection(r.crossSectionId)!);
-  if (!sections.every(canCombine)) return null;
+  if (!canCombineAll(sections)) return null;
   if (!req.pieces.every((p) => insideMap(p.p0) && insideMap(p.p3))) return null;
   const widths = sections.map(totalWidth);
   const gaps: number[] = [];

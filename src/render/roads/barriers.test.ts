@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../../core/math/types';
 import { fromThree } from '../coords';
 import { Vector3 } from 'three';
-import { type BarrierKind, addBarrierBody } from './barriers';
+import { type BarrierKind, addBarrierBody, barrierLookAt } from './barriers';
 import { MeshBuilder } from './MeshBuilder';
 import { BARRIER_BASE_HEIGHT } from './palette';
 
@@ -19,6 +19,32 @@ function body(kind: BarrierKind, open: boolean): Vec3[] {
 }
 
 const maxZNear = (pts: readonly Vec3[], x: number) => Math.max(...pts.filter((p) => Math.abs(p.x - x) < 1e-3).map((p) => p.z));
+
+describe('护栏画法（barrierLookAt）', () => {
+  const lane = { kind: 'lane', direction: 'forward', use: 'car', width: 3.5 } as const;
+  const paint = { kind: 'median', style: 'paint', width: 0.5 } as const;
+  const green = { kind: 'median', style: 'green', width: 4 } as const;
+  const barrier = { kind: 'median', style: 'barrier', width: 0.5 } as const;
+  const sidewalk = { kind: 'sidewalk', width: 3 } as const;
+
+  it('快速路：边缘护栏单面混凝土；没有人行道的中央护栏混凝土', () => {
+    const els = [barrier, paint, lane, paint, barrier];
+    expect(barrierLookAt(els, 0)).toEqual({ kind: 'concrete', side: 'right' });
+    expect(barrierLookAt(els, 4)).toEqual({ kind: 'concrete', side: 'left' });
+    expect(barrierLookAt([lane, paint, barrier, paint, lane], 2)).toEqual({ kind: 'concrete', side: 'both' });
+  });
+
+  it('城市道路的中央护栏是金属栏；合进组合路段的快速路幅，护栏贴着绿化带时仍是单面混凝土', () => {
+    expect(barrierLookAt([sidewalk, lane, paint, barrier, paint, lane, sidewalk], 3)).toEqual({ kind: 'fence', side: 'both' });
+    const combined = [sidewalk, lane, green, barrier, paint, lane, paint, barrier, green, lane, sidewalk];
+    expect(barrierLookAt(combined, 3)).toEqual({ kind: 'concrete', side: 'right' });
+    expect(barrierLookAt(combined, 7)).toEqual({ kind: 'concrete', side: 'left' });
+    // 快速路主路的中央护栏（宽 1 m）、贴合的两幅护栏，在有人行道的组合断面里仍是混凝土
+    const concrete = { ...barrier, width: 1 } as const;
+    expect(barrierLookAt([sidewalk, lane, paint, concrete, paint, lane, sidewalk], 3)).toEqual({ kind: 'concrete', side: 'both' });
+    expect(barrierLookAt([sidewalk, lane, paint, barrier, barrier, paint, lane, sidewalk], 3)).toEqual({ kind: 'concrete', side: 'both' });
+  });
+});
 
 describe('护栏本体', () => {
   it('混凝土护栏：露在外面的一端降到底座高度，相接的一端保持全高', () => {

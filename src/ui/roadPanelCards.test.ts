@@ -6,13 +6,14 @@ import { cardForTab, roadCardGroups } from './roadPanelCards';
 const sections = PANEL_CROSS_SECTIONS.map(crossSectionInfo);
 
 describe('道路面板分组', () => {
-  it('每个分类一组、不显示组名；快速路只列单幅预设，只留给旧存档的预设不显示', () => {
+  it('每个分类一组、不显示组名；快速路列单幅预设和主路预设，只留给旧存档的预设不显示', () => {
     const groups = roadCardGroups(sections, 'expressway');
     expect(groups.map((g) => g.title)).toEqual([null]);
     expect(groups[0]!.cards.map((c) => [c.crossSectionId, c.info.cells])).toEqual([
       ['expressway-1way-2-12m', 1.5],
       ['expressway-1way-3', 2],
       ['expressway-1way-4-20m', 2.5],
+      ['expressway-main-6', 4],
     ]);
     for (const legacy of ['expressway-6', 'expressway-1way-2', 'expressway-1way-4']) {
       expect(groups.flatMap((g) => g.cards).some((c) => c.crossSectionId === legacy)).toBe(false);
