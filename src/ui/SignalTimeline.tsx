@@ -170,8 +170,10 @@ export function SignalTimeline({ app, plan, selected }: { app: AppApi; plan: Sig
           </div>
         </div>
       ))}
-      {!drag &&
-        plan.pedestrians.map((row) => <PedestrianTrack key={row.name} row={row} cycle={plan.cycle} cursorLeft={cursorLeft} />)}
+      {/* 拖动中行人灯按旧方案画不准，先藏起来；保留占位，时间条高度不变 */}
+      <div style={{ display: 'contents', visibility: drag ? 'hidden' : undefined }}>
+        {plan.pedestrians.map((row) => <PedestrianTrack key={row.name} row={row} cycle={plan.cycle} cursorLeft={cursorLeft} />)}
+      </div>
       <div className="tongtu-timeline-row tongtu-timeline-scale">
         <span className="tongtu-timeline-label" />
         <div className="tongtu-timeline-track scale">
