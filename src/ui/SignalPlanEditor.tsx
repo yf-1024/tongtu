@@ -1,11 +1,10 @@
 import type { AppApi } from '../app/AppApi';
-import { SIGNAL_ALL_RED_MAX, SIGNAL_ALL_RED_MIN, SIGNAL_GREEN_MAX, SIGNAL_GREEN_MIN, SIGNAL_YELLOW_MAX, SIGNAL_YELLOW_MIN } from '../core/network/signals';
+import { SIGNAL_GREEN_MAX, SIGNAL_GREEN_MIN } from '../core/network/signals';
 import type { SignalEditInfo, SignalPhaseRow, SignalPlanInfo } from '../tools/signalEditTypes';
-import { SignalTimeline } from './SignalTimeline';
 import { GatedButton, SecondsStepper, TURN_GLYPHS, blurAfter } from './signalWidgets';
 
-// 信号灯的配时编辑器（docs/modules/traffic-edit.md"信号与让行页"）。从上到下按"先看懂、再修改"排：时间条（配时概览）、模板、
-// 相位表、进口设置、感应控制和相位差；时间条和相位表在矮窗口里也不用滚动就看得到。
+// 信号灯的配时编辑器（docs/modules/traffic-edit.md"信号与让行页"）：模板、相位表、进口设置、感应控制和相位差。
+// 时间条（周期、黄灯、全红在条上拖）不在这里，单独放在屏幕下方（SignalTimeline）。
 
 const GREEN_STEP = 5;
 const OFFSET_STEP = 5;
@@ -20,7 +19,6 @@ export function SignalPlanEditor({ app, signal, plan }: Props) {
   const edit = app.editSignal.bind(app);
   return (
     <>
-      <SignalTimeline app={app} plan={plan} selected={signal.phase} />
       <PedestrianNotes plan={plan} />
       <div className="tongtu-signal-templates">
         <span className="tongtu-traffic-note">模板</span>
@@ -64,14 +62,6 @@ export function SignalPlanEditor({ app, signal, plan }: Props) {
             感应控制
           </GatedButton>
         </span>
-        <div className="tongtu-elev-row">
-          <span>黄灯</span>
-          <SecondsStepper value={plan.yellow} step={1} min={SIGNAL_YELLOW_MIN} max={SIGNAL_YELLOW_MAX} label="黄灯" onChange={(d) => edit({ kind: 'yellow', delta: d })} />
-        </div>
-        <div className="tongtu-elev-row">
-          <span>全红</span>
-          <SecondsStepper value={plan.allRed} step={1} min={SIGNAL_ALL_RED_MIN} max={SIGNAL_ALL_RED_MAX} label="全红" onChange={(d) => edit({ kind: 'allRed', delta: d })} />
-        </div>
         <div className="tongtu-elev-row">
           <span>相位差</span>
           <SecondsStepper

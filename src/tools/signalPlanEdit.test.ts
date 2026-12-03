@@ -106,6 +106,13 @@ describe('配时编辑器的纯函数', () => {
     expect(cycleLength(shifted)).toBe(cycleLength(p));
     expect(typeof editPlan(j(), p, { kind: 'greenShift', phase: 0, delta: -500 })).toBe('string');
     expect(typeof editPlan(j(), p, { kind: 'greenShift', phase: p.phases.length - 1, delta: 1 })).toBe('string');
+    // 拖条尾改周期：各相位绿灯按比例变，周期正好变 delta；绿灯到下限后拒绝
+    const longer = ok(editPlan(j(), p, { kind: 'cycle', delta: 17 }));
+    expect(cycleLength(longer)).toBe(cycleLength(p) + 17);
+    expect(longer.phases.every((x, i) => x.green >= p.phases[i]!.green)).toBe(true);
+    const shortest = ok(editPlan(j(), p, { kind: 'cycle', delta: -10000 }));
+    expect(shortest.phases.every((x) => x.green === 5)).toBe(true);
+    expect(typeof editPlan(j(), shortest, { kind: 'cycle', delta: -1 })).toBe('string');
     const back = ok(editPlan(j(), p, { kind: 'offset', delta: -5 }));
     expect(back.offset).toBe(cycleLength(p) - 5);
 
