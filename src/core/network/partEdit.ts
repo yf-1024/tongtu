@@ -192,8 +192,8 @@ export function partAt(network: RoadNetwork | PlanBase, segmentId: SegmentId, po
   const parsed = parseCombinedSectionId(seg.crossSectionId)!;
   const curve = base.getCurve(segmentId)!;
   const hit = projectOnPolyline(curve.points, curve.stations, point);
-  const a = curve.points[Math.min(hit.index, curve.points.length - 2)]!;
-  const b = curve.points[Math.min(hit.index, curve.points.length - 2) + 1]!;
+  const a = curve.points[hit.index]!;
+  const b = curve.points[hit.index + 1]!;
   const lateral = dot(sub(point, hit.point), rightNormal(normalize(sub(b, a))));
   const offsets = partOffsets((id) => base.getCrossSection(id), parsed.parts, parsed.gaps);
   let best = 0;

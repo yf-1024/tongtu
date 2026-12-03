@@ -45,7 +45,7 @@ export class ChainHandles {
             ? new RingGeometry(radius * 0.5, radius * 1.2, 4, 1, Math.PI / 2)
             : h.kind === 'lane'
               ? new RingGeometry(radius * 0.5, radius * 1.2, 4, 1, Math.PI / 4)
-            : new RingGeometry(radius * 0.6, radius, 24),
+              : new RingGeometry(radius * 0.6, radius, 24),
       );
       const mesh = new Mesh(geometry, this.material(h.active ? 'active' : h.kind));
       mesh.position.copy(toThree({ x: h.position.x, y: h.position.y, z: h.elevation + 0.3 }));

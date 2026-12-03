@@ -42,10 +42,16 @@ export class ReplaceTool implements Tool {
     this.hoverDirty = true;
   }
 
-  onPointerDown({ button, screenX, screenY, ground }: ToolPointerEvent): void {
+  onPointerDown({ button, screenX, screenY }: ToolPointerEvent): void {
     if (button !== 0) return;
     const pick = this.editor.pickRoad(screenX, screenY);
-    if (pick?.kind === 'segment') this.replace(pick.id, ground);
+    if (pick?.kind === 'segment') {
+      // 事件里的 ground 是射线与地面的交点；高架、下穿的路要在路段高程上取点才能判断点在哪一幅
+      const net = this.editor.network;
+      const seg = net.getSegment(pick.id)!;
+      const z = (net.getNode(seg.start)!.elevation + net.getNode(seg.end)!.elevation) / 2;
+      this.replace(pick.id, this.ctx?.pickGround(screenX, screenY, z) ?? null);
+    }
     else if (pick?.kind === 'junction') this.editor.notify('请点击路段', 'info');
   }
 

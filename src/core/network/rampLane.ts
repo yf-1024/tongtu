@@ -250,12 +250,14 @@ export function planDragRampLane(network: RoadNetwork | PlanBase, nodeId: NodeId
   const dist = Math.round(site.exit ? gore - s : s - gore);
   const clamped = Math.max(0, Math.min(total, site.exit ? gore - Math.max(dist, 0) : gore + Math.max(dist, 0)));
   const end = pointAtLength(pts, cum, clamped).point;
-  if (dist < DRAG_LANE_MIN) return { ok: false, errors: [`变速车道最短 ${DRAG_LANE_MIN} m`], end };
   const wantKind = site.exit ? 'merge' : 'diverge';
   const partners = chain.nodes.filter((n) => n.kind === wantKind && (site.exit ? n.u - u0 < gore : n.u - u0 > gore));
   const near = partners.length === 0 ? null : site.exit ? Math.max(...partners.map((n) => n.u - u0)) : Math.min(...partners.map((n) => n.u - u0));
   const reach = near === null ? Infinity : Math.abs(near - gore);
-  const patch: RampLanePatch = dist >= reach - 1 ? { through: true } : site.state.through ? { through: false, length: dist } : { length: dist };
+  const toPartner = dist >= reach - 1;
+  if (toPartner && site.state.through) return { ok: false, errors: ['已经贯通'], end };
+  if (!toPartner && dist < DRAG_LANE_MIN) return { ok: false, errors: [`变速车道最短 ${DRAG_LANE_MIN} m`], end };
+  const patch: RampLanePatch = toPartner ? { through: true } : site.state.through ? { through: false, length: dist } : { length: dist };
   const r = planEditRampLane(base, nodeId, patch);
   return r.ok ? { ok: true, changeset: r.changeset, warnings: r.warnings, end, patch } : { ok: false, errors: r.errors, end };
 }
