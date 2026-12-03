@@ -70,6 +70,8 @@ const EXPECTED_CONNECTIONS: Partial<Record<ScenarioName, number>> = {
   parcloA: 36,
   // 主辅路平交（M5-P159）：两个十字路口，合幅点上的车道直连不算连接边；组合路段上主路不右转、辅路不左转
   combinedCross: 52,
+  // 主辅路一条路（#176）：整条主辅路是一条组合路段，两个十字路口；组合臂上主路不右转、辅路不左转
+  mainSideRoad: 56,
   // 立交模板选址（M5-P192）：只有跨线，没有路口
   interchangeSites: 0,
   // 下穿隧道：地面十字路口同 cross，隧道的延续节点不生成连接边
