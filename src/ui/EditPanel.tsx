@@ -75,8 +75,9 @@ export function EditPanel({ app }: { app: AppApi }) {
     values = segmentValues(app, info, stage, set, done);
   } else {
     const signal = junction.signal;
-    title = `路口${signal ? ` #${signal.nodeId}` : ''}`;
-    sub = delay && delay.node === signal?.nodeId && delay.seconds !== null ? `延误 ${Math.round(delay.seconds)} 秒/车` : '延误 —';
+    const nodeId = (signal ?? junction.junction ?? junction.marks)?.nodeId;
+    title = `路口${nodeId !== undefined ? ` #${nodeId}` : ''}`;
+    sub = delay && delay.node === nodeId && delay.seconds !== null ? `延误 ${Math.round(delay.seconds)} 秒/车` : '延误 —';
     groups = [
       { id: 'control', label: '控制方式' },
       { id: 'signal', label: '信号配时' },

@@ -123,14 +123,16 @@ export class EditTool implements Tool, XrayDemandSource {
     return this.roads.onKeyDown(e);
   }
 
-  /** Alt + 滚轮：选中了节点时改它的高度（向上滚升高，每格 1 m）；累计滚动量够一格才改，触控板不会连改。 */
+  /** Alt + 滚轮：选中了节点时改它的高度（向上滚升高，每次触发 1 m）；累计滚动量够一格才改，一个事件最多改一步。 */
   onWheel(e: WheelEvent): boolean {
-    if (!e.altKey || !this.roads.hasNodeSelected) return false;
+    if (!e.altKey || !this.roads.hasNodeSelected) {
+      this.wheelSum = 0;
+      return false;
+    }
     this.wheelSum += e.deltaY;
-    const steps = Math.trunc(-this.wheelSum / WHEEL_STEP_PX);
-    if (steps !== 0) {
-      this.wheelSum += steps * WHEEL_STEP_PX;
-      this.roads.nudgeNodeHeight(steps);
+    if (Math.abs(this.wheelSum) >= WHEEL_STEP_PX) {
+      this.roads.nudgeNodeHeight(this.wheelSum < 0 ? 1 : -1);
+      this.wheelSum = 0;
     }
     return true;
   }

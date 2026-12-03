@@ -234,7 +234,7 @@ export class JunctionMarkEditor {
       const node = this.editor.network.getNode(id)!;
       const removed = crosswalkEditOf(node, mark.segment)?.removed === true;
       this.apply(removed ? '恢复人行横道' : '删除人行横道', planSetCrosswalk(this.editor.network, id, mark.segment, removed ? null : { removed: true }));
-    } else if (this.kind === 'uturn') {
+    } else if (this.kind === 'uturn' && mark.id === 'uturn-mode') {
       const node = this.editor.network.getNode(id)!;
       const next: UturnChoice = ({ zone: 'inside', inside: 'none', none: 'zone' } as const)[uturnChoiceOf(node)];
       this.setUturn(next);
@@ -252,9 +252,14 @@ export class JunctionMarkEditor {
     const id = this.nodeId!;
     if (this.kind === 'crosswalk' && d.mark.segment !== undefined) {
       const shift = Math.round(d.value * 2) / 2;
+      const node = this.editor.network.getNode(id)!;
+      if (shift === (crosswalkEditOf(node, d.mark.segment)?.shift ?? 0)) return;
       this.apply('挪动人行横道', planSetCrosswalk(this.editor.network, id, d.mark.segment, shift > 0 ? { shift } : null));
     } else if (this.kind === 'uturn') {
-      this.setUturn('zone', Math.round(d.value));
+      const length = Math.round(d.value);
+      const node = this.editor.network.getNode(id)!;
+      if (uturnChoiceOf(node) === 'zone' && length === uturnLengthOf(node)) return;
+      this.setUturn('zone', length);
     }
   }
 
