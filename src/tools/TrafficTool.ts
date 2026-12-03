@@ -2,6 +2,7 @@ import { DoubleSide, Mesh, MeshBasicMaterial, RingGeometry } from 'three';
 import { layFlat, toThreeXY } from '../render/coords';
 import type { ApproachWidening, MidCrossingControl, NodeId, SegmentId } from '../core/network/types';
 import type { SegmentEnd } from '../core/geometry/types';
+import type { Changeset } from '../core/commands/Changeset';
 import type { EditorContext } from './EditorContext';
 import type { GreenWaveAction } from './greenWaveInfo';
 import type { UturnChoice } from '../core/network/junctionDetail';
@@ -77,8 +78,22 @@ export class TrafficTool implements Tool {
     this.marks = new JunctionMarkEditor(editor, () => this.changed(), (id, action) => this.signals.apply(action, id));
     this.segments = new SegmentTrafficEditor(editor, () => this.changed());
     this.signals = new SignalEditor(editor, () => this.changed());
-    this.uturns = new UturnOpeningEditor(editor, () => this.changed());
-    this.crossings = new MidCrossingEditor(editor, () => this.changed());
+    this.uturns = new UturnOpeningEditor(editor, () => this.changed(), (cs) => this.onNodeEdit(cs));
+    this.crossings = new MidCrossingEditor(editor, () => this.changed(), (cs) => this.onNodeEdit(cs));
+  }
+
+  /** 掉头开口、路段人行横道改了路网（会拆合路段）：编辑模式据此让选中的路跟上新路段。 */
+  onNodeEdit: (changeset: Changeset) => void = () => {};
+
+  /** 编辑模式路段圆盘的"掉头开口""人行横道"：进入放置状态。 */
+  startPlacing(mode: 'uturn' | 'crossing'): void {
+    this.setMode(mode);
+    (mode === 'uturn' ? this.uturns : this.crossings).setPlacing(true);
+  }
+
+  /** 放置状态下的光标样式；不在放置状态为 null。 */
+  placeCursor(): 'pointer' | 'grab' | null {
+    return this.mode === 'uturn' ? this.uturns.cursor() : this.mode === 'crossing' ? this.crossings.cursor() : null;
   }
 
   /** 信号模式下选中的路口；其他模式为 null。 */
@@ -136,9 +151,14 @@ export class TrafficTool implements Tool {
     if (id !== null) this.selectIn(id);
   }
 
-  /** 车道转向页里点中了车道箭头（并处理了）。 */
-  clickLaneArrow(e: ToolPointerEvent): boolean {
-    return this.mode === 'links' && this.links.nodeId !== null && this.links.clickArrow(e);
+  /** 车道连接页里按在进口连接点（开始拖）或连线（删除）上。 */
+  pressLaneLink(e: ToolPointerEvent): boolean {
+    return this.mode === 'links' && this.links.press(e);
+  }
+
+  /** 正在从进口连接点拖连线。 */
+  get draggingLink(): boolean {
+    return this.mode === 'links' && this.links.dragging;
   }
 
   /** 标记页里按下的是标记（并处理了）。 */
@@ -148,8 +168,9 @@ export class TrafficTool implements Tool {
     return true;
   }
 
-  /** 标记页里光标在标记上时的光标样式。 */
+  /** 光标在标记、车道连接点或连线上时的光标样式。 */
   markCursor(): 'pointer' | 'grab' | null {
+    if (this.mode === 'links') return this.links.cursor();
     return this.mode === 'marks' ? this.marks.cursor() : null;
   }
 

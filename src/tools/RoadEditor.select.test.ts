@@ -1,3 +1,4 @@
+import { planAddMidCrossing } from '../core/network/midCrossings';
 import { Group } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Changeset } from '../core/commands/Changeset';
@@ -175,8 +176,11 @@ describe('RoadEditor 面板修改', () => {
   it('放人行横道后被点的路段换了 id，选中落到新路段所在的整条路', () => {
     const t = setup();
     t.click(t.a1);
-    t.tool.addAtClick('crossing');
-    expect(t.errors).toEqual([]);
+    const stations = t.net.getCurve(t.a1)!.stations;
+    const r = planAddMidCrossing(t.net, t.a1, stations[stations.length - 1]! / 2, 'zebra');
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    t.net.applyChangeset(r.changeset, 'forward');
+    t.tool.followChangeset(r.changeset);
     expect(t.net.getSegment(t.a1)).toBeUndefined();
     expect(t.info()).toMatchObject({ level: 'road' });
   });

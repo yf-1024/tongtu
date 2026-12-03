@@ -7,7 +7,7 @@ import { junctionRevealPoints } from './revealPoints';
 import { notJunctionText } from './SignalEditor';
 import type { ToolContext, ToolPointerEvent } from './Tool';
 
-// 点选路口：选中、悬停高亮、选中的路口被撤销删掉后清空。车道转向和路口标记两个子编辑器共用。
+// 点选路口：选中、悬停高亮、选中的路口被撤销删掉后清空。车道连接和路口标记两个子编辑器共用。
 
 export class JunctionPick {
   /** 选中的路口。 */
@@ -20,7 +20,7 @@ export class JunctionPick {
   private lastRevision = -1;
 
   /**
-   * action：点到不是路口的节点时提示用，如"编辑车道转向"。
+   * action：点到不是路口的节点时提示用，如"编辑车道连接"。
    * onSelect：选中的路口变了（含取消选中、路口被删）。
    */
   constructor(

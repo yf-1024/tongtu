@@ -12,13 +12,13 @@ function blurAfter(fn: () => void) {
   };
 }
 
-/** 车道转向页：箭头在地图上点；这里只有恢复默认。 */
+/** 车道连接页：连线在地图上拖、点；这里只有恢复默认。 */
 export function LaneLinksPanel({ app, junction }: { app: AppApi; junction: JunctionEditInfo | null }) {
-  if (!junction) return <div className="tongtu-traffic-empty">点击一个路口，查看和编辑车道转向</div>;
+  if (!junction) return <div className="tongtu-traffic-empty">点击一个路口，查看和编辑车道连接</div>;
   return (
     <div className="tongtu-traffic-edit">
       <div className="tongtu-traffic-actions">
-        <span className="tongtu-traffic-note">点停止线前的箭头换转向 · {junction.edited ? '车道连接已修改' : '默认车道连接'}</span>
+        <span className="tongtu-traffic-note">从进口连接点拖到出口连接点连上，点连线删除 · {junction.edited ? '车道连接已修改' : '默认车道连接'}</span>
         <button type="button" className="tongtu-btn" disabled={!junction.edited} onClick={blurAfter(() => app.resetLaneLinks())}>
           恢复默认
         </button>
@@ -245,7 +245,7 @@ export function JunctionMarkPanel({ app, marks }: { app: AppApi; marks: Junction
           ))}
         </div>
       </div>
-      {marks.uturn === 'zone' && <div className="tongtu-traffic-note">掉头段长 {marks.zoneLength} m · 拖地图上的紫色端点改长度</div>}
+      {marks.uturn === 'zone' && <div className="tongtu-traffic-note">掉头段长 {marks.zoneLength} m · 拖地图上掉头段末端的方块改长度</div>}
     </div>
   );
 }

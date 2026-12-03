@@ -59,6 +59,49 @@ export class FlatShapes {
     }
   }
 
+  /** 虚线圆环：dashes 段，每段占一半弧长。 */
+  dashedRing(c: Vec2, r0: number, r1: number, dashes = 8): void {
+    const p = (r: number, a: number) => ({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r });
+    const step = (Math.PI * 2) / dashes;
+    for (let i = 0; i < dashes; i++) {
+      for (let k = 0; k < 3; k++) {
+        const a0 = i * step + (k / 3) * step * 0.5;
+        const a1 = i * step + ((k + 1) / 3) * step * 0.5;
+        this.triangle(p(r0, a0), p(r1, a0), p(r1, a1));
+        this.triangle(p(r0, a0), p(r1, a1), p(r0, a1));
+      }
+    }
+  }
+
+  /** 以 c 为中心、边与 dir 平行、半边长 half 的实心方块。 */
+  square(c: Vec2, dir: Vec2, half: number): void {
+    this.polygon(squareCorners(c, dir, half));
+  }
+
+  /** 方框：外半边长 half、框宽 width。 */
+  squareFrame(c: Vec2, dir: Vec2, half: number, width: number): void {
+    const o = squareCorners(c, dir, half);
+    const i = squareCorners(c, dir, half - width);
+    for (let k = 0; k < 4; k++) {
+      const n = (k + 1) % 4;
+      this.triangle(o[k]!, o[n]!, i[n]!);
+      this.triangle(o[k]!, i[n]!, i[k]!);
+    }
+  }
+
+  /** "+"：两道互相垂直、长 size、宽 width 的线。 */
+  plus(c: Vec2, size: number, width: number): void {
+    this.bar({ x: c.x - size / 2, y: c.y }, { x: c.x + size / 2, y: c.y }, width);
+    this.bar({ x: c.x, y: c.y - size / 2 }, { x: c.x, y: c.y + size / 2 }, width);
+  }
+
+  /** "×"：两道斜线。 */
+  cross(c: Vec2, size: number, width: number): void {
+    const d = size / 2 / Math.SQRT2;
+    this.bar({ x: c.x - d, y: c.y - d }, { x: c.x + d, y: c.y + d }, width);
+    this.bar({ x: c.x - d, y: c.y + d }, { x: c.x + d, y: c.y - d }, width);
+  }
+
   /** 凸多边形（扇形剖分）。 */
   polygon(points: readonly Vec2[]): void {
     for (let i = 1; i + 1 < points.length; i++) this.triangle(points[0]!, points[i]!, points[i + 1]!);
@@ -74,4 +117,16 @@ export class FlatShapes {
     g.computeBoundingSphere();
     return g;
   }
+}
+
+/** 方块的四个角（逆时针）：边与 dir（单位向量）平行。 */
+function squareCorners(c: Vec2, dir: Vec2, half: number): Vec2[] {
+  const f = { x: dir.x * half, y: dir.y * half };
+  const l = { x: -dir.y * half, y: dir.x * half };
+  return [
+    { x: c.x - f.x - l.x, y: c.y - f.y - l.y },
+    { x: c.x + f.x - l.x, y: c.y + f.y - l.y },
+    { x: c.x + f.x + l.x, y: c.y + f.y + l.y },
+    { x: c.x - f.x + l.x, y: c.y - f.y + l.y },
+  ];
 }

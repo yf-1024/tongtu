@@ -4,8 +4,14 @@ import type { ApproachSignKind, NodeId, PedestrianLevel, SegmentId } from '../co
 
 // 交通子面板"信号"模式的数据（docs/modules/traffic-edit.md"信号与让行页"）：工具推给面板的路口信息，面板经 AppApi 发回的操作。
 
-/** 控制方式的三个按钮。 */
-export type SignalControlChoice = 'auto' | 'signal' | 'unsignalized';
+/**
+ * 路口的控制方式（面板顶上一排按钮）。core 只有"信号"和"无信号 + 各进口标志"，后三种按标志区分：
+ * 让行 = 每个进口都有标志；主路优先 = 主路进口没有标志、其余进口有；无控制 = 没有标志。
+ */
+export type ControlMode = 'signal' | 'allYield' | 'priority' | 'none';
+
+/** 面板发回的控制方式：四种之一，或恢复自动。 */
+export type SignalControlChoice = 'auto' | ControlMode;
 
 /** 相位表里一个流向箭头。 */
 export interface SignalMovementCell {
@@ -126,8 +132,10 @@ export interface PedestrianInfo {
 
 export interface SignalEditInfo {
   readonly nodeId: NodeId;
-  /** 当前按下的控制方式按钮。 */
-  readonly choice: SignalControlChoice;
+  /** 当前生效的控制方式。 */
+  readonly mode: ControlMode;
+  /** 没有玩家的设定，按道路等级自动决定。 */
+  readonly auto: boolean;
   /** "自动"现在是什么。 */
   readonly autoKind: 'signal' | 'unsignalized';
   readonly approaches: readonly SignalApproachInfo[];

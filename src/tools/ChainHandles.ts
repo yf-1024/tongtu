@@ -2,8 +2,9 @@ import { CircleGeometry, ConeGeometry, CylinderGeometry, type Group, Mesh, MeshB
 import type { Vec2 } from '../core/math/types';
 import { layFlat, toThree } from '../render/coords';
 
-// 路链的手柄：节点（圆环）、弯点（实心圆点）、可新增弯点的位置（小空心圆）、交点（菱形，圆弧两端切线的交点）、变速车道自由端（粉色方环）、
-// 选中节点的高度把手（节点旁竖立的上下双箭头）。只负责画，拾取在 RoadEditor 里按地面距离判断。
+// 路链的手柄，都能拖，按"能拖的是方形"画：节点（白色方框）、弯点（实心方块）、可新增弯点的位置（小方框）、
+// 交点（菱形，圆弧两端切线的交点）、变速车道自由端（粉色方框）、选中节点的高度把手（节点旁竖立的上下双箭头）。
+// 只负责画，拾取在 RoadEditor 里按地面距离判断。
 
 export type HandleKind = 'node' | 'via' | 'add' | 'vertex' | 'lane' | 'height';
 
@@ -47,15 +48,14 @@ export class ChainHandles {
         this.addHeight(parent, h);
         continue;
       }
-      const radius = h.kind === 'add' ? 2.2 : 3.2;
+      // 四段的圆（环）起角 45° 是正方形，起角 90° 是菱形；radius 是半对角线
+      const radius = h.kind === 'add' ? 2.4 : 3.6;
       const geometry = layFlat(
         h.kind === 'via'
-          ? new CircleGeometry(radius, 20)
+          ? new CircleGeometry(radius * 0.85, 4, Math.PI / 4)
           : h.kind === 'vertex'
-            ? new RingGeometry(radius * 0.5, radius * 1.2, 4, 1, Math.PI / 2)
-            : h.kind === 'lane'
-              ? new RingGeometry(radius * 0.5, radius * 1.2, 4, 1, Math.PI / 4)
-              : new RingGeometry(radius * 0.6, radius, 24),
+            ? new RingGeometry(radius * 0.45, radius * 1.05, 4, 1, Math.PI / 2)
+            : new RingGeometry(radius * 0.55, radius, 4, 1, Math.PI / 4),
       );
       const mesh = new Mesh(geometry, this.material(h.active ? 'active' : h.kind));
       mesh.position.copy(toThree({ x: h.position.x, y: h.position.y, z: h.elevation + 0.3 }));

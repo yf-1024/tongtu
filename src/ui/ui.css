@@ -1952,7 +1952,7 @@ kbd {
   color: var(--tongtu-muted);
 }
 
-/* 信号配时、车道转向等分组的面板：屏幕下方，操作栏上方 */
+/* 车道连接、掉头与人行横道等分组的面板：屏幕下方，操作栏上方 */
 .tongtu-radial-bottom {
   position: fixed;
   left: 50%;

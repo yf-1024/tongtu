@@ -5,10 +5,14 @@ import { overlayMaterial } from './LaneLinkOverlay';
 
 // 路口地图上的标记（人行横道、掉头、待转区的开关和把手，docs/modules/traffic-edit.md"路口地图标记"）：一组平放的色块，放在工具覆盖层里。
 
-/** 一个色块：圆、多边形（凸）或带宽度的线段。 */
+/** 一个色块：圆、圆环、虚线圆环、方块、"+"、"×"、多边形（凸）或带宽度的线段。 */
 export type MarkShape =
   | { readonly type: 'disc'; readonly center: Vec2; readonly radius: number; readonly color: number; readonly opacity: number }
   | { readonly type: 'ring'; readonly center: Vec2; readonly radius: number; readonly color: number; readonly opacity: number }
+  | { readonly type: 'dashedRing'; readonly center: Vec2; readonly radius: number; readonly color: number; readonly opacity: number }
+  | { readonly type: 'square'; readonly center: Vec2; readonly dir: Vec2; readonly half: number; readonly color: number; readonly opacity: number }
+  | { readonly type: 'plus'; readonly center: Vec2; readonly size: number; readonly color: number; readonly opacity: number }
+  | { readonly type: 'cross'; readonly center: Vec2; readonly size: number; readonly color: number; readonly opacity: number }
   | { readonly type: 'polygon'; readonly points: readonly Vec2[]; readonly color: number; readonly opacity: number }
   | { readonly type: 'bar'; readonly from: Vec2; readonly to: Vec2; readonly width: number; readonly color: number; readonly opacity: number };
 
@@ -40,6 +44,10 @@ export class MarkOverlay {
       const f = run.flat;
       if (s.type === 'disc') f.disc(s.center, s.radius);
       else if (s.type === 'ring') f.ring(s.center, s.radius, s.radius + 0.35);
+      else if (s.type === 'dashedRing') f.dashedRing(s.center, s.radius - 0.3, s.radius);
+      else if (s.type === 'square') f.square(s.center, s.dir, s.half);
+      else if (s.type === 'plus') f.plus(s.center, s.size, s.size * 0.22);
+      else if (s.type === 'cross') f.cross(s.center, s.size, s.size * 0.22);
       else if (s.type === 'polygon') f.polygon(s.points);
       else f.bar(s.from, s.to, s.width);
     }

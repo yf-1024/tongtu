@@ -6,7 +6,7 @@ import type { SignalPedestrianRow, SignalPlanInfo } from '../tools/signalEditTyp
 import { useUiStore } from './store';
 import { TURN_GLYPHS } from './signalWidgets';
 
-// 配时时间条（docs/modules/traffic-edit.md"信号与让行页"），编辑模式选"信号配时"后单独放在屏幕下方：第一行说明是自动配时还是自定义配时、周期、黄灯、全红；
+// 配时时间条（docs/modules/traffic-edit.md"信号与让行页"），编辑模式选"信号与让行"并选信号后单独放在屏幕下方：第一行说明是自动配时还是自定义配时、周期、黄灯、全红；
 // 一个周期一条横条，按相位分段画绿、黄、全红；下面每个受灯控的流向一行画自己的绿灯时段，再下面每条横道一行行人灯
 // （绿、绿闪，其余是红）；竖线是现在走到周期的哪里。
 

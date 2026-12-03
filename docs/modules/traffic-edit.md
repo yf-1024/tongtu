@@ -5,13 +5,13 @@
 ## 模式
 
 - 交通工具（id `traffic`）在操作栏"拆除"之后，面板（`TrafficSubPanel`）放绿波（`signal` 模式的绿波子模式）和进口道加车道（`widen` 模式），退出回到交通统计。
-- 路口、路段的编辑在道路编辑模式里点选后出现（[ui](../design/ui.md#点选编辑)）：`EditTool` 持有第二份嵌入的 `TrafficTool`（`embedded`，App 里叫 `junctionTool`，数据推到 `useUiStore.junctionEdit`），点路口调 `pickJunction`（信号与让行、车道转向、路口标记三页，`switchJunctionPage` 换页并保持选中）、点掉头开口或人行横道节点调 `pickSmallNode`；面板是 `JunctionEditPanel`（挂在 `EditPanel` 里）。`AppActions.trafficEditor()` 按当前工具把信号、车道连接、掉头、横道的操作交给 `trafficTool` 或 `junctionTool`。
+- 路口、路段的编辑在道路编辑模式里点选后出现（[ui](../design/ui.md#点选编辑)）：`EditTool` 持有第二份嵌入的 `TrafficTool`（`embedded`，App 里叫 `junctionTool`，数据推到 `useUiStore.junctionEdit`），点路口调 `pickJunction`（信号与让行、车道连接、路口标记三页，`switchJunctionPage` 换页并保持选中）、点掉头开口或人行横道节点调 `pickSmallNode`；面板是 `JunctionEditPanel`（挂在 `EditPanel` 里）。`AppActions.trafficEditor()` 按当前工具把信号、车道连接、掉头、横道的操作交给 `trafficTool` 或 `junctionTool`。
 - 选中路段的交通属性经 `app.setRoadTraffic` → `RoadEditor.changeTraffic` → `planTrafficBatch` 批量设到所有选中路段，一条撤销记录。
 - 换路型：建造菜单的"替换"工具（`ReplaceTool`，id `replace`，归道路类别）：点已有的路，调 `RoadEditor.replaceSection` 把整条路换成建造菜单选中的横断面。
 - 模式（`TrafficMode`）决定地图上的点击做什么，归 `TrafficTool` 所有。
 - 子面板只显示工具推来的数据（`TrafficEditInfo`，类型在 `trafficEditTypes.ts`、`signalEditTypes.ts`），操作经 `AppApi` 回到工具，每次修改是一条撤销记录。
 - 右键 / Esc 逐级退回（`TrafficTool.onCancel`）：选中的车 → 绿波子模式 → 选中的驶入车道 → 选中的路口或路段 → 交通统计页 → 浏览工具（嵌入的那份由 `EditTool.onCancel` 驱动，退完后退出编辑模式）。
-- 车道转向、信号与让行、路口标记页选中路口或路段后调 `EditorContext.reveal`（点由 `revealPoints.ts` 给出：路口的车行道多边形，或路段上点击处前后 15 m 的中心线），被底部面板或右侧交通面板挡住时平移镜头（`ViewReveal`），只在选中的那一刻判断一次。
+- 车道连接、信号与让行、路口标记页选中路口或路段后调 `EditorContext.reveal`（点由 `revealPoints.ts` 给出：路口的车行道多边形，或路段上点击处前后 15 m 的中心线），被底部面板或右侧交通面板挡住时平移镜头（`ViewReveal`），只在选中的那一刻判断一次。
 - 点到的节点不是路口时，状态栏按种类说明（`notJunctionText`：分合流点、分幅点、变宽点不是路口；至少 3 条路相交才是路口）。
 
 ## 交通统计页
@@ -23,9 +23,9 @@
 - 统计每秒约 10 次刷新。不生成车辆时用琥珀色写出原因（断头端自动成为出入口，至少需要两个）。
 - 开发者数据默认收起，两个折叠按钮切模式后保持展开状态；游戏里不做不变量检查，"不变量违反"显示"—（游戏里不检查）"，`?checkInvariants=1` 时显示实际计数。
 
-## 车道转向
+## 车道连接
 
-箭头、切换规则和提交方式见[路口设定](junction-detail.md#车道转向)。
+规则见[路口设定](junction-detail.md#车道连接)。
 
 ## 圆盘中心和节点高度
 
@@ -45,8 +45,8 @@
 
 `UturnOpeningEditor`（继承 `SegmentNodeEditor`），子面板 `UturnOpeningPanel`（`TrafficEditPanels.tsx`）：
 
-- 地图上每个掉头开口的范围画成橙色半透明块。光标在路段上时按放下后的开口范围显示预览，光标旁写"点击放掉头开口"；放不下时不画预览，光标旁写原因。
-- 左键点路段在那里放一个开口并选中它（一条撤销记录）；点已有开口选中；点路口时状态栏说明路口里不能放。
+- 开口画成橙色半透明块。光标在路段上时预览放下后的范围；放不下时画红色虚影（`badGhost`）并写原因。交通工具里点路段放下并选中，点已有开口选中。
+- 编辑模式的放置状态（`startPlacing` → `setPlacing`）：放下不选中，点已有开口删除。放下会切分路段，`onEdit` 交给 `RoadEditor.followChangeset` 保持路的选中。
 - 子面板每个方向一个"允许掉头"开关，按车辆行驶方向写（"东往西方向"）；只剩一个方向时这个开关不可用。"删除开口"去掉选中的开口。
 - 选中后按住开口拖动沿路移动（`SegmentNodeEditor` 的 `onPointerUp` 调 `planMoveNode`，松手才提交；放不下时拒绝，不清掉设定）。
 - 修改经 core 的 `planAddUturnOpening`、`planSetUturnOpening`、`planRemoveUturnOpening`，移动经 `planMoveNode`。
@@ -64,8 +64,8 @@
 `SignalEditor`，配时的修改在 `signalPlanEdit.ts`，面板数据在 `signalEditInfo.ts`，面板在 `SignalPanel.tsx`、`SignalPlanEditor.tsx`、`SignalTimeline.tsx`：
 
 - 进入时地图上按控制方式给路口着色（`JunctionControlOverlay`）；悬停高亮、点击选中路口。
-- **控制方式**：自动（括号里写现在是信号灯还是无信号）、信号灯、无信号；"恢复自动"。生成不出方案的路口"信号灯"不可用。
-- **无信号**：每个进口道一个选择：无、减速让行、停车让行。`?signals=off` 时自动装灯的路口按无信号显示，标志按钮不可用并说明"先把控制方式改成无信号"。
+- **控制方式**（`ControlMode`）：信号、让行、主路优先、无控制、恢复自动；生成不出方案时"信号"不可用。后三种与标志的对应见[路口细项](junction-detail.md#控制方式)。
+- **无信号**：每个进口道选无、减速让行、停车让行。`?signals=off` 时自动装灯的路口标志按钮不可用并说明原因。
 - **配时编辑都从生效的方案出发**（`JunctionGeometry.control.plan`，`editPlan` 算出新方案交给 core 的 `planSetJunctionControl`）：自动配时的路口第一次修改时就以自动方案为基础存成玩家的方案。冲突、流向没有绿灯这些规则只在 core 判断，被拒绝时状态栏显示原因。
 - **面板从上到下**：控制方式；行人过街（有人行横道的路口每条横道一行：长度，步行倍数为 0 时加过街流量，数据来自 `GeometryCache.getCrosswalks`，见[路口设计](../design/junctions.md#行人过街流量)；模拟里有人的横道再加实测的平均等待和已过街人数，见 [pedestrians](pedestrians.md#统计)）；模板（不适用的不可用，`templateProblem`）；相位表；"加一个相位"（空相位，绿灯 `NEW_PHASE_GREEN` 20 s）；"行人专用相位"（没有流向的相位，`addWalkPhase`）；进口设置（每个进口一行："右转受灯控"；左转待转区、直行待行区在地图上点，见[路口设定](junction-detail.md)）；感应控制和相位差。
 - **相位表**：每个相位一行：绿灯 −/+（每步 5 s；感应控制时是最短、最长两组），按进口排的左转、直行、右转箭头（不显示掉头），上移、下移、删除。箭头三种状态：亮绿灯、可以加入、不可用；不可用时悬停或点击说明原因（与谁冲突，或"先打开右转受灯控"）。删除会让某个流向没有绿灯、或只剩 2 个相位时不可用。不可用的按钮用变灰样式加 `aria-disabled`（`GatedButton`），不用 `disabled`。

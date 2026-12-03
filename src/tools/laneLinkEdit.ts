@@ -1,14 +1,11 @@
-import { TURN_THRESHOLD } from '../core/geometry/constants';
 import type { GeometryCache } from '../core/geometry/GeometryCache';
-import type { JunctionGeometry, LaneConnection, TurnType } from '../core/geometry/types';
-import { signedAngle } from '../core/math/vec';
+import type { JunctionGeometry, LaneConnection } from '../core/geometry/types';
 import type { Vec2, Vec3 } from '../core/math/types';
-import { isExpresswayOrHighway } from '../core/network/crossSections';
 import { armMotorLanes, laneRefKey } from '../core/network/laneLinks';
 import type { LaneLink, LaneRef, NodeId } from '../core/network/types';
 import type { NetworkView } from '../core/network/view';
 
-// 车道连接器（docs/modules/traffic-edit.md"车道功能页"）用到的纯函数：车道端点、当前连接、增删一条连接。进口道的名字见 core 的 directions.ts。
+// 车道连接（docs/modules/junction-detail.md"车道连接"）用到的纯函数：车道端点、当前连接、增删一条连接。
 
 /** 车道在路口处的端点：驶入车道是停止线处的终点，驶出车道是起点。 */
 export interface LaneDot {
@@ -73,99 +70,46 @@ export function nearestDot(dots: readonly LaneDot[], p: Vec2, maxDist: number): 
   return best;
 }
 
-// ---------- 车道转向箭头 ----------
+// ---------- 增删一条连接 ----------
 
-/** 转向在箭头里的固定顺序（从左到右）。 */
-export const TURN_ORDER: readonly TurnType[] = ['uturn', 'left', 'straight', 'right'];
-
-/** 一条驶入车道的转向箭头：现在放行的转向，和点击时依次切换到的转向组合。 */
-export interface LaneTurns {
-  readonly ref: LaneRef;
-  /** 停止线处的车道端点。 */
-  readonly point: Vec3;
-  readonly dir: Vec2;
-  /** 现在的转向，按 TURN_ORDER 排。 */
-  readonly current: readonly TurnType[];
-  /** 可切换到的转向组合：这条车道能走的转向里连续的一段，按个数从少到多、从左到右排。 */
-  readonly options: readonly (readonly TurnType[])[];
-}
+export type LinkEditResult = { readonly ok: true; readonly links: LaneLink[] } | { readonly ok: false; readonly error: string };
 
 const sameLane = (a: LaneRef, b: LaneRef) => a.segment === b.segment && a.laneIndex === b.laneIndex;
-const sameTurns = (a: readonly TurnType[], b: readonly TurnType[]) => a.length === b.length && a.every((t, i) => t === b[i]);
 
-/** 路口 j 每条机动车驶入车道的转向箭头。掉头只给面向行驶方向最左的车道，快速路、高速不能掉头；节点禁止掉头时没有掉头。 */
-export function junctionLaneTurns(view: NetworkView, geometry: GeometryCache, j: JunctionGeometry): LaneTurns[] {
-  const dots = junctionLaneDots(view, geometry, j.nodeId);
-  const conns = motorConnections(view, j).filter((c) => !c.alternate);
-  const node = view.getNode(j.nodeId);
-  const out: LaneTurns[] = [];
-  for (const arm of j.arms) {
-    const lanes = dots.inbound.filter((d) => d.ref.segment === arm.segmentId);
-    if (lanes.length === 0) continue;
-    const first = lanes[0]!;
-    const left = { x: -first.dir.y, y: first.dir.x };
-    // 面向行驶方向，最左的在前
-    const sorted = [...lanes].sort((a, b) => (b.point.x - a.point.x) * left.x + (b.point.y - a.point.y) * left.y);
-    const exits = new Set<TurnType>();
-    for (const other of j.arms) {
-      if (!dots.outbound.some((d) => d.ref.segment === other.segmentId)) continue;
-      if (other.segmentId === arm.segmentId) {
-        const road = view.getSegment(arm.segmentId);
-        const cs = road && view.getCrossSection(road.crossSectionId);
-        if (cs && !isExpresswayOrHighway(cs.roadClass) && node?.uturnMode !== 'none') exits.add('uturn');
-        continue;
-      }
-      exits.add(turnOf(first.dir, other.direction));
-    }
-    sorted.forEach((lane, i) => {
-      const candidates = TURN_ORDER.filter((t) => exits.has(t) && (t !== 'uturn' || i === 0));
-      const options: TurnType[][] = [];
-      for (let n = 1; n <= candidates.length; n++) {
-        for (let s = 0; s + n <= candidates.length; s++) options.push(candidates.slice(s, s + n));
-      }
-      const mine = new Set(conns.filter((c) => sameLane(c.from, lane.ref)).map((c) => c.turn));
-      out.push({ ref: lane.ref, point: lane.point, dir: lane.dir, current: TURN_ORDER.filter((t) => mine.has(t)), options });
-    });
+/** 加上 from → to 这条连接；已经连着时说明。 */
+export function addLaneLink(links: readonly LaneLink[], from: LaneRef, to: LaneRef): LinkEditResult {
+  if (links.some((l) => sameLane(l.from, from) && sameLane(l.to, to))) return { ok: false, error: '这两条车道已经连着' };
+  return { ok: true, links: [...links, { from, to }] };
+}
+
+/** 删掉 from → to 这条连接。驶入车道的最后一条连接不能删，否则车开到停止线没有去处。 */
+export function removeLaneLink(links: readonly LaneLink[], from: LaneRef, to: LaneRef): LinkEditResult {
+  const i = links.findIndex((l) => sameLane(l.from, from) && sameLane(l.to, to));
+  if (i < 0) return { ok: false, error: '没有这条连接' };
+  if (links.filter((l) => sameLane(l.from, from)).length <= 1) {
+    return { ok: false, error: '不能删掉这条车道的最后一条连接：车开到停止线会没有去处' };
   }
-  return out;
+  return { ok: true, links: links.filter((_, k) => k !== i) };
 }
 
-function turnOf(inDir: Vec2, outDir: Vec2): TurnType {
-  const a = signedAngle(inDir, outDir);
-  if (a > TURN_THRESHOLD) return 'left';
-  if (a < -TURN_THRESHOLD) return 'right';
-  return 'straight';
+/** 路口现在的主连接（不含额外落点），作为增删的起点。 */
+export function primaryLinks(view: NetworkView, j: JunctionGeometry): LaneLink[] {
+  return motorConnections(view, j)
+    .filter((c) => !c.alternate)
+    .map((c) => ({ from: c.from, to: c.to }));
 }
 
-/** 点一下箭头换到的下一个转向组合；现在的组合不在可选里（比如手动连成了不连续的）就从第一个开始。 */
-export function nextTurns(lane: LaneTurns): readonly TurnType[] | null {
-  if (lane.options.length === 0) return null;
-  const i = lane.options.findIndex((o) => sameTurns(o, lane.current));
-  return lane.options[(i + 1) % lane.options.length]!;
-}
-
-/**
- * 把这条车道的转向改成 turns，返回整个路口的主连接。
- * 已有的这个转向的连接保留；新增的转向接到这个转向对应的出口臂里离停止线端点最近的驶出车道。
- */
-export function setLaneTurns(view: NetworkView, geometry: GeometryCache, j: JunctionGeometry, lane: LaneTurns, turns: readonly TurnType[]): LaneLink[] {
-  const conns = motorConnections(view, j).filter((c) => !c.alternate);
-  const dots = junctionLaneDots(view, geometry, j.nodeId);
-  const links = conns.filter((c) => !sameLane(c.from, lane.ref)).map((c): LaneLink => ({ from: c.from, to: c.to }));
-  for (const t of turns) {
-    const kept = conns.filter((c) => sameLane(c.from, lane.ref) && c.turn === t);
-    if (kept.length > 0) {
-      for (const c of kept) links.push({ from: c.from, to: c.to });
-      continue;
-    }
-    const targets = dots.outbound.filter((d) => {
-      if (t === 'uturn') return d.ref.segment === lane.ref.segment;
-      if (d.ref.segment === lane.ref.segment) return false;
-      const arm = j.arms.find((a) => a.segmentId === d.ref.segment);
-      return arm !== undefined && turnOf(lane.dir, arm.direction) === t;
-    });
-    const near = nearestDot(targets, lane.point, Infinity);
-    if (near) links.push({ from: lane.ref, to: near.ref });
+/** 点 p 到折线 points 的平面距离。 */
+export function distanceToPath(points: readonly Vec2[], p: Vec2): number {
+  let best = Infinity;
+  for (let i = 0; i + 1 < points.length; i++) {
+    const a = points[i]!;
+    const b = points[i + 1]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2)) : 0;
+    best = Math.min(best, Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y));
   }
-  return links;
+  return best;
 }

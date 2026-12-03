@@ -9,7 +9,7 @@ import type { NodeId, SignalPlan } from '../core/network/types';
 import { addRoad, buildScenario, v } from '../core/testing/scenarios';
 import { signalTemplate } from '../core/geometry/junctionControl';
 import { armAt, junctionFrom } from '../core/testing/junctions';
-import { STRAIGHT_ZONE_ISSUES, WAITING_TOO_SMALL, signalEditInfo } from './signalEditInfo';
+import { STRAIGHT_ZONE_ISSUES, WAITING_TOO_SMALL, modeOfSigns, priorityRoadSigns, signalEditInfo } from './signalEditInfo';
 import { editPlan } from './signalPlanEdit';
 
 function setup(name: 'cross' | 'mixedClass' | 'tee' | 'fiveWay' | 'threeBoard' | RoadNetwork) {
@@ -40,7 +40,8 @@ describe('配时编辑器的纯函数', () => {
   it('次干路十字：自动装灯、两相位自动配时，面板数据与方案一致', () => {
     const { net, j } = setup('cross');
     const info = signalEditInfo(net, j(), true, [])!;
-    expect(info.choice).toBe('auto');
+    expect(info.auto).toBe(true);
+    expect(info.mode).toBe('signal');
     expect(info.autoKind).toBe('signal');
     expect(info.plan!.autoPlan).toBe(true);
     expect(info.plan!.phases).toHaveLength(2);
@@ -82,7 +83,8 @@ describe('配时编辑器的纯函数', () => {
     apply(net, node, on);
     const info = signalEditInfo(net, j(), true, [])!;
     expect(info.plan!.autoPlan).toBe(false);
-    expect(info.choice).toBe('signal');
+    expect(info.auto).toBe(false);
+    expect(info.mode).toBe('signal');
     const off = ok(editPlan(j(), planOf(j()), { kind: 'controlledRight', approach: s, on: false }));
     expect(signalPlanProblems(j(), off)).toEqual([]);
     expect(off.controlledRight).toBeUndefined();
@@ -241,9 +243,28 @@ describe('配时编辑器的纯函数', () => {
     expect(r.ok).toBe(true);
     if (r.ok) net.applyChangeset(r.changeset, 'forward');
     const after = signalEditInfo(net, j(), true, [])!;
-    expect(after.choice).toBe('unsignalized');
+    expect(after.auto).toBe(false);
+    expect(after.mode).toBe('priority');
     expect(after.approaches.find((a) => a.segmentId === side.segmentId)!.sign).toBe('yield');
   });
+  it('主路优先：十字两条同级路取一对相对的臂做主路，另一对减速让行；主干路 × 支路丁字只有支路让行', () => {
+    const cross = setup('cross');
+    const cj = cross.j();
+    const signs = priorityRoadSigns(cross.net, cj);
+    expect(signs).toHaveLength(2);
+    expect(signs.every((s) => s.sign === 'yield')).toBe(true);
+    expect(cj.oppositePairs.some((p) => signs.every((s) => p.includes(s.approach)))).toBe(true);
+    const tee = setup('tee');
+    const side = tee.net.getNode(tee.node)!.segments.find((s) => tee.net.getSegment(s)!.crossSectionId === 'local-2')!;
+    expect(priorityRoadSigns(tee.net, tee.j())).toEqual([{ approach: side, sign: 'yield' }]);
+  });
+
+  it('面板高亮的控制方式按标志个数推出：都有是让行、都没有是无控制、部分有是主路优先', () => {
+    expect(modeOfSigns(4, 4)).toBe('allYield');
+    expect(modeOfSigns(0, 4)).toBe('none');
+    expect(modeOfSigns(2, 4)).toBe('priority');
+  });
+
   it('五岔路口：五个进口都列出、按方位命名、能设让行标志；同一进口的两个左转在时间条上分得开', () => {
     const { net, node, j } = setup('fiveWay');
     const info = signalEditInfo(net, j(), true, [])!;
