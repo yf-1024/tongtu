@@ -43,9 +43,9 @@ export function canCombine(cs: CrossSection): boolean {
   return true;
 }
 
-/** 一组横断面能不能合在一起：都能合（canCombine），且不全是快速路（没有辅路的双幅快速路各自接匝道，不合）。 */
+/** 一组横断面能不能合在一起：都能合（canCombine），且不全是单幅快速路（没有辅路的双幅快速路各自接匝道，不合）。 */
 export function canCombineAll(sections: readonly CrossSection[]): boolean {
-  return sections.every(canCombine) && !sections.every((cs) => cs.roadClass === 'expressway');
+  return sections.every(canCombine) && !sections.every((cs) => cs.roadClass === 'expressway' && isSingleCarriageway(cs));
 }
 
 /** 路口前后的自动合幅用：快速路不平交，不自动合进去。 */

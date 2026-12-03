@@ -89,6 +89,8 @@ describe('组合横断面', () => {
     expect(cs.roadClass).toBe('expressway');
     expect(totalWidth(cs)).toBe(24 + 16 + 16 + 24 + 4);
     expect(combineSections(lookup, parts.slice(1, 3), [0])).toBeNull();
+    // 主路（双向，不是单幅）加辅路能合；两条单幅之外的快速路组合不受"双幅"规则限制
+    expect(combineSections(lookup, [parts[0]!, { crossSectionId: 'expressway-main-6', reversed: false }], [2])).not.toBeNull();
     // 主路（绿化边缘）与辅路：人行道和半条分隔带并入同一条绿化带
     const main = combineSections(lookup, [{ crossSectionId: 'local-oneway-2', reversed: true }, { crossSectionId: 'arterial-main-6', reversed: false }], [3])!;
     const mid = main.elements.find((e) => e.kind === 'median' && e.style === 'green');

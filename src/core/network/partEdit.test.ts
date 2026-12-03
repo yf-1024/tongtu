@@ -183,4 +183,11 @@ describe('分幅换横断面', () => {
     const r = planChangePartSection(net, { segmentId: t.id, part: sideIdx, crossSectionId: 'collector-4' });
     expect(r.ok).toBe(false);
   });
+
+  it('主路不能换成快速路横断面（只有城市道路的幅能换）', () => {
+    const net = setup();
+    const t = trunks(net)[0]!;
+    const mainIdx = parseCombinedSectionId(t.crossSectionId)!.parts.findIndex((p) => p.crossSectionId === 'collector-4');
+    expect(planChangePartSection(net, { segmentId: t.id, part: mainIdx, crossSectionId: 'expressway-main-6' }).ok).toBe(false);
+  });
 });

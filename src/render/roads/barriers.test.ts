@@ -39,6 +39,10 @@ describe('护栏画法（barrierLookAt）', () => {
     const combined = [sidewalk, lane, green, barrier, paint, lane, paint, barrier, green, lane, sidewalk];
     expect(barrierLookAt(combined, 3)).toEqual({ kind: 'concrete', side: 'right' });
     expect(barrierLookAt(combined, 7)).toEqual({ kind: 'concrete', side: 'left' });
+    // 快速路主路的中央护栏（宽 1 m）、贴合的两幅护栏，在有人行道的组合断面里仍是混凝土
+    const concrete = { ...barrier, width: 1 } as const;
+    expect(barrierLookAt([sidewalk, lane, paint, concrete, paint, lane, sidewalk], 3)).toEqual({ kind: 'concrete', side: 'both' });
+    expect(barrierLookAt([sidewalk, lane, paint, barrier, barrier, paint, lane, sidewalk], 3)).toEqual({ kind: 'concrete', side: 'both' });
   });
 });
 

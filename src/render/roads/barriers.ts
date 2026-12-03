@@ -21,6 +21,10 @@ export interface BarrierRun {
   readonly endOpen: boolean;
 }
 
+function isBarrierAt(e: CrossSectionElement | undefined): boolean {
+  return e !== undefined && isBarrier(e);
+}
+
 export function isBarrier(e: CrossSectionElement): boolean {
   return e.kind === 'median' && e.style === 'barrier';
 }
@@ -32,14 +36,18 @@ function isRoadsideNeighbor(e: CrossSectionElement | undefined): boolean {
 
 /**
  * 第 index 个条带（护栏）的画法：贴着绿化带、人行道或路段边缘的是路缘护栏（快速路、匝道，也包括合进组合路段的快速路幅），
- * 画单面混凝土护栏，行车一侧是另一边；两侧都是路面的是中央护栏，横断面里有人行道的是城市道路，画金属隔离栏，否则画混凝土。
+ * 画单面混凝土护栏，行车一侧是另一边；两侧都是路面的是中央护栏：宽 1 m 以上或贴着另一道护栏的、没有人行道的横断面画混凝土，
+ * 其余（城市道路）画金属隔离栏。
  */
 export function barrierLookAt(elements: readonly CrossSectionElement[], index: number): { kind: BarrierKind; side: TrafficSide } {
+  // 宽 1 m 以上的中央护栏，和紧贴另一道护栏的护栏（两幅快速路贴合），是混凝土护栏；城市道路的金属栏窄（0.5 m）
+  const self = elements[index];
+  const marked = (self?.width ?? 0) >= 1 || isBarrierAt(elements[index - 1]) || isBarrierAt(elements[index + 1]);
   const leftOff = isRoadsideNeighbor(elements[index - 1]);
   const rightOff = isRoadsideNeighbor(elements[index + 1]);
   if (leftOff && !rightOff) return { kind: 'concrete', side: 'right' };
   if (rightOff && !leftOff) return { kind: 'concrete', side: 'left' };
-  return { kind: elements.some((e) => e.kind === 'sidewalk') ? 'fence' : 'concrete', side: 'both' };
+  return { kind: marked || !elements.some((e) => e.kind === 'sidewalk') ? 'concrete' : 'fence', side: 'both' };
 }
 
 /** 按每个点选网格（高架部分进投射阴影的结构网格）。 */
