@@ -1,4 +1,3 @@
-import { isCombinedSectionId } from './combinedSection';
 import { describe, expect, it } from 'vitest';
 import { GeometryCache } from '../geometry/GeometryCache';
 import { nodeHeightAboveGround } from '../ground';
@@ -8,6 +7,7 @@ import { planRoad, v } from '../testing/scenarios';
 import { layoutParallel, planParallelRoads } from './parallelRoad';
 import { planRamp } from './rampPlan';
 import { findRampSite } from './rampSite';
+import { isCombinedSectionId } from './combinedSection';
 import { RoadNetwork } from './RoadNetwork';
 import { validateNetwork } from './validate';
 

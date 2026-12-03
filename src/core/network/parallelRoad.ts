@@ -109,7 +109,7 @@ export type ParallelPlanResult =
       readonly ok: true;
       readonly changeset: Changeset;
       readonly warnings: string[];
-      /** 与请求的 roads 一一对应。 */
+      /** 与请求的 roads 一一对应；整组修成一条组合路段时各项的起终点节点和路段相同，只有 reversed 按各自的行车方向。 */
       readonly roads: ParallelRoadResult[];
       readonly laneLinksReset: NodeId[];
       readonly controlReset: NodeId[];
@@ -469,8 +469,7 @@ export function findParallelGroup(network: RoadNetwork | PlanBase, nodeId: NodeI
 
 /** 组合路段断头处的整组：各幅（从左到右，面向续画方向）都接在这个断头节点上。 */
 function combinedEndGroup(base: PlanBase, me: DeadEnd): ParallelGroup | null {
-  const parsed = parseCombinedSectionId(me.cs.id);
-  if (!parsed) return null;
+  const parsed = parseCombinedSectionId(me.cs.id)!;
   // 断头是路段终点时续画方向与组合路段方向相同；是起点时相反，各幅从左到右倒过来、行车方向也相反
   const forward = me.arriving;
   const parts = forward ? parsed.parts : [...parsed.parts].reverse();

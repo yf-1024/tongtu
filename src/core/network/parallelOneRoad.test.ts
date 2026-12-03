@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { invertChangeset } from '../commands/Changeset';
-import { straightBezier } from '../math/bezier';
+import { quadraticToCubic, straightBezier } from '../math/bezier';
 import type { Vec2 } from '../math/types';
 import { RoadNetwork } from './RoadNetwork';
 import { isCombinedSectionId, parseCombinedSectionId } from './combinedSection';
@@ -76,6 +76,12 @@ describe('平行开关：整组修成一条组合路段', () => {
     expect(junctions).toHaveLength(1);
     // 其余节点都是断头：没有合幅点（接 1 条组合路段和多条路的节点）
     expect(net.nodeIds().filter((id) => net.getNode(id)!.segments.length === 1)).toHaveLength(4);
+  });
+
+  it('宽的整组遇到小半径弯道：拒绝（半径要不小于整组半宽）', () => {
+    const net = new RoadNetwork();
+    const plan = planParallelRoads(net, { pieces: [quadraticToCubic(v(0, 0), v(100, 0), v(100, 30))], roads: specs(net, ['collector-4', 'collector-4', 'collector-4', 'collector-4'], 8), startElevation: 0, endElevation: 0 });
+    expect(plan.ok).toBe(false);
   });
 
   it('拆掉横路：仍是一条组合路段，不拆回各条路', () => {
