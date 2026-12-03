@@ -99,6 +99,13 @@ describe('配时编辑器的纯函数', () => {
     const p = planOf(j());
     expect(ok(editPlan(j(), p, { kind: 'green', phase: 0, delta: 500 })).phases[0]!.green).toBe(120);
     expect(ok(editPlan(j(), p, { kind: 'green', phase: 0, delta: -500 })).phases[0]!.green).toBe(5);
+    // 拖分界线：前一个相位加、后一个相位减，周期不变；越界或最后一个相位被拒绝
+    const shifted = ok(editPlan(j(), p, { kind: 'greenShift', phase: 0, delta: 3 }));
+    expect(shifted.phases[0]!.green).toBe(p.phases[0]!.green + 3);
+    expect(shifted.phases[1]!.green).toBe(p.phases[1]!.green - 3);
+    expect(cycleLength(shifted)).toBe(cycleLength(p));
+    expect(typeof editPlan(j(), p, { kind: 'greenShift', phase: 0, delta: -500 })).toBe('string');
+    expect(typeof editPlan(j(), p, { kind: 'greenShift', phase: p.phases.length - 1, delta: 1 })).toBe('string');
     const back = ok(editPlan(j(), p, { kind: 'offset', delta: -5 }));
     expect(back.offset).toBe(cycleLength(p) - 5);
 

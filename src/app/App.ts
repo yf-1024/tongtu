@@ -34,6 +34,7 @@ import { type StressStats, generateStress, stressNotice } from './stress';
 import { TrafficSim, readTrafficParams } from './TrafficSim';
 import { pedestrianSetting } from '../core/geometry/constants';
 import { ViewReveal } from './ViewReveal';
+import { JunctionDelayWatch } from './JunctionDelayWatch';
 import { RoadAnalysis } from './RoadAnalysis';
 import { VehicleSelection } from './VehicleSelection';
 import { CrosswalkWatch } from './CrosswalkWatch';
@@ -72,6 +73,7 @@ export class App extends AppActions {
   protected readonly selection: VehicleSelection;
   protected readonly analysis: RoadAnalysis;
   private readonly crosswalkWatch: CrosswalkWatch;
+  private readonly delayWatch: JunctionDelayWatch;
   /** 信号灯的显示和"取信号状态"的实现；?signals=off 的开关也在这里（autoSignals）。 */
   readonly signalDisplay: SignalDisplay;
   private readonly signs: ApproachSigns;
@@ -158,6 +160,7 @@ export class App extends AppActions {
       world: () => ({ network: this.network, geometry: this.geometry }),
       push: (roadAnalysis) => useUiStore.setState({ roadAnalysis }),
     });
+    this.delayWatch = new JunctionDelayWatch(this.traffic, (junctionDelay) => useUiStore.setState({ junctionDelay }));
     this.crosswalkWatch = new CrosswalkWatch(this.traffic, (crosswalkReadings) => useUiStore.setState({ crosswalkReadings }));
     useUiStore.setState({ simSpeed: this.traffic.simSpeed, demandPerMinute: demand, vehicleMixPercent, walkMultiplier: trafficParams.pedestrians ? walkMultiplier : null, bikeMultiplier: trafficParams.bikes ? bikeMultiplier : null, traffic: null, vehicle: null });
     // ?signals=off：自动装的灯不画、信号模式里按无信号显示。模拟那一侧的 autoSignals 也取 trafficParams.autoSignals
@@ -313,6 +316,7 @@ export class App extends AppActions {
     // 修路等其他工具下，右侧编辑面板仍要跟着路网变化（撤销、重做）
     if (this.tools.activeToolId !== 'edit') this.roadEditor.syncPanel();
     this.crosswalkWatch.frame((this.trafficTool.signalNode ?? this.junctionTool.signalNode), rawDt);
+    this.delayWatch.frame(this.tools.activeToolId === 'edit' ? this.junctionTool.selectedJunction : null, rawDt);
     this.reveal.frame();
     this.renderer.cameraController.update(dt);
     // 指北针按每帧的朝向判断，不走 10 Hz 的帧数据推送：转动时指针跟手，镜头不动时不推送

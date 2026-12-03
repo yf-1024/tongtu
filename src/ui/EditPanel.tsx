@@ -4,6 +4,7 @@ import type { EditPanelInfo } from '../tools/RoadEditor';
 import type { SignalControlChoice } from '../tools/signalEditTypes';
 import { JunctionEditPanel } from './JunctionEditPanel';
 import { SignalPanel } from './SignalPanel';
+import { ROAD_CLASS_NAMES } from './roadClassNames';
 import { JunctionMarkPanel, LaneLinksPanel } from './TrafficEditPanels';
 import { useUiStore } from './store';
 import { BANNABLE_TYPES, SPEED_OPTIONS, otherSpeedOptions, setBan } from './vehicleRuleOptions';
@@ -39,6 +40,7 @@ export function EditPanel({ app }: { app: AppApi }) {
   const radial = useUiStore((s) => s.radial);
   const info = useUiStore((s) => s.edit);
   const junction = useUiStore((s) => s.junctionEdit);
+  const delay = useUiStore((s) => s.junctionDelay);
   if (toolId !== 'edit' || radial.stage === null) return null;
   const stage = radial.stage;
   const hasJunction = junction.signal !== null || junction.junction !== null || junction.marks !== null;
@@ -59,7 +61,7 @@ export function EditPanel({ app }: { app: AppApi }) {
   let values: ReactNode = null;
   if (kind === 'segment' && info) {
     title = info.itemCount > 1 ? `已选 ${info.itemCount} 处` : info.level === 'road' ? '整条路' : '一段路';
-    sub = info.speedKmh === null ? '限速不一致' : `限速 ${info.speedKmh}`;
+    sub = info.roadClass === null ? '道路等级不一致' : ROAD_CLASS_NAMES[info.roadClass];
     groups = [
       { id: 'speed', label: '限速' },
       { id: 'ban', label: '限行' },
@@ -74,7 +76,7 @@ export function EditPanel({ app }: { app: AppApi }) {
   } else {
     const signal = junction.signal;
     title = `路口${signal ? ` #${signal.nodeId}` : ''}`;
-    sub = signal ? (signal.choice === 'auto' ? '控制：自动' : signal.choice === 'signal' ? '控制：信号灯' : '控制：无信号') : '';
+    sub = delay && delay.node === signal?.nodeId && delay.seconds !== null ? `延误 ${Math.round(delay.seconds)} 秒/车` : '延误 —';
     groups = [
       { id: 'control', label: '控制方式' },
       { id: 'signal', label: '信号配时' },

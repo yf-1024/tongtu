@@ -138,6 +138,8 @@ export interface SignalEditInfo {
   /** 装不了信号灯的原因；可以装时为 null。 */
   readonly signalProblem: string | null;
   readonly pedestrians: PedestrianInfo | null;
+  /** 时间条上选中的相位序号；没选为 null。 */
+  readonly phase: number | null;
 }
 
 /** 面板发回的操作。phase 是相位在方案里的序号。 */
@@ -147,6 +149,7 @@ export type SignalEditAction =
   | { readonly kind: 'template'; readonly template: SignalTemplateKind }
   | { readonly kind: 'movement'; readonly phase: number; readonly from: SegmentId; readonly to: SegmentId }
   | { readonly kind: 'green'; readonly phase: number; readonly delta: number }
+  | { readonly kind: 'greenShift'; readonly phase: number; readonly delta: number }
   | { readonly kind: 'minGreen'; readonly phase: number; readonly delta: number }
   | { readonly kind: 'movePhase'; readonly phase: number; readonly delta: -1 | 1 }
   | { readonly kind: 'deletePhase'; readonly phase: number }

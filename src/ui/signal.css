@@ -235,11 +235,11 @@
   flex: none;
 }
 
-/* ---------- 进口设置：一行一个进口，三列开关 ---------- */
+/* ---------- 进口设置：一行一个进口，一列开关 ---------- */
 
 .tongtu-approach-table {
   display: grid;
-  grid-template-columns: repeat(4, auto);
+  grid-template-columns: repeat(2, auto);
   justify-content: start;
   gap: 2px 28px;
   align-items: center;
@@ -324,6 +324,46 @@
 
 .tongtu-timeline-track.movement {
   height: 8px;
+}
+
+/* 相位行：高一点，相位段可点，分界线可拖 */
+.tongtu-timeline-track.phases {
+  height: 22px;
+}
+
+.tongtu-timeline-track.phases i {
+  line-height: 22px;
+}
+
+.tongtu-timeline-track i.pick {
+  cursor: pointer;
+}
+
+.tongtu-timeline-track i.pick.selected {
+  outline: 2px solid #ffd23f;
+  outline-offset: -2px;
+}
+
+.tongtu-timeline-divider {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 9px;
+  margin-left: -4px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.tongtu-timeline-divider::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: #fff;
+  opacity: 0.85;
 }
 
 .tongtu-timeline-track i {

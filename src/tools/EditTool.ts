@@ -5,6 +5,9 @@ import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
 import type { TrafficTool } from './TrafficTool';
 import type { XrayDemand, XrayDemandSource } from './xrayDemand';
 
+/** Alt + 滚轮改节点高度：滚动量累计这么多像素算一格。 */
+const WHEEL_STEP_PX = 40;
+
 /**
  * 圆盘菜单的阶段：null 没有选中；'menu' 在点击处弹出分组圆盘；'idle' 选中但圆盘已收起（只显示地图上的把手）；
  * 'small' 选中了掉头开口或路段人行横道（没有圆盘，直接显示它们的小面板）；其余是打开的分组 id，由界面决定显示什么
@@ -29,6 +32,7 @@ export class EditTool implements Tool, XrayDemandSource {
   ) {}
 
   private stage: RadialStage = null;
+  private wheelSum = 0;
   private at = { x: 0, y: 0 };
 
   private setStage(stage: RadialStage, at = this.at): void {
@@ -117,6 +121,18 @@ export class EditTool implements Tool, XrayDemandSource {
 
   onKeyDown(e: KeyboardEvent): boolean {
     return this.roads.onKeyDown(e);
+  }
+
+  /** Alt + 滚轮：选中了节点时改它的高度（向上滚升高，每格 1 m）；累计滚动量够一格才改，触控板不会连改。 */
+  onWheel(e: WheelEvent): boolean {
+    if (!e.altKey || !this.roads.hasNodeSelected) return false;
+    this.wheelSum += e.deltaY;
+    const steps = Math.trunc(-this.wheelSum / WHEEL_STEP_PX);
+    if (steps !== 0) {
+      this.wheelSum += steps * WHEEL_STEP_PX;
+      this.roads.nudgeNodeHeight(steps);
+    }
+    return true;
   }
 
   update(): void {

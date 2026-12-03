@@ -210,6 +210,7 @@ export class ToolManager {
   private onWheel(e: WheelEvent): void {
     // 也拦掉捏合时浏览器自带的页面缩放
     e.preventDefault();
+    if (this.active?.onWheel?.(e)) return;
     const action = wheelAction(e, this.wheelDevice(e));
     const cam = this.opts.camera;
     if (action.kind === 'zoom') {

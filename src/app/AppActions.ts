@@ -462,6 +462,10 @@ export abstract class AppActions implements AppApi {
     this.trafficEditor().removeMidCrossing();
   }
 
+  selectSignalPhase(index: number): void {
+    this.trafficEditor().selectSignalPhase(index);
+  }
+
   editSignal(action: SignalEditAction): void {
     this.trafficEditor().editSignal(action);
   }

@@ -20,7 +20,7 @@ export function SignalPlanEditor({ app, signal, plan }: Props) {
   const edit = app.editSignal.bind(app);
   return (
     <>
-      <SignalTimeline plan={plan} />
+      <SignalTimeline app={app} plan={plan} selected={signal.phase} />
       <PedestrianNotes plan={plan} />
       <div className="tongtu-signal-templates">
         <span className="tongtu-traffic-note">模板</span>
@@ -102,7 +102,7 @@ function PedestrianNotes({ plan }: { plan: SignalPlanInfo }) {
   );
 }
 
-/** 进口设置：一行一个进口，三列开关。 */
+/** 进口设置：一行一个进口，右转受灯控开关（待转区、待行区在地图上点）。 */
 function ApproachTable({ app, signal }: { app: AppApi; signal: SignalEditInfo }) {
   const edit = app.editSignal.bind(app);
   return (
@@ -110,8 +110,6 @@ function ApproachTable({ app, signal }: { app: AppApi; signal: SignalEditInfo })
       <div className="head" role="row">
         <span role="columnheader">进口</span>
         <span role="columnheader">右转受灯控</span>
-        <span role="columnheader">左转待转区</span>
-        <span role="columnheader">直行待行区</span>
       </div>
       {signal.approaches.map((a) => (
         <div key={a.segmentId} role="row">
@@ -124,30 +122,6 @@ function ApproachTable({ app, signal }: { app: AppApi; signal: SignalEditInfo })
               label={`${a.name}右转受灯控`}
               title="打开后右转跟随灯色；关闭时红灯也能右转，让行通过"
               onClick={() => edit({ kind: 'controlledRight', approach: a.segmentId, on: !a.controlledRight })}
-            >
-              <i />
-            </GatedButton>
-          </span>
-          <span role="cell">
-            <GatedButton
-              className={a.waitingZone ? 'tongtu-switch on' : 'tongtu-switch'}
-              blocked={a.waitingProblem}
-              pressed={a.waitingZone}
-              label={`${a.name}左转待转区`}
-              title={a.waitingNote ?? '直行绿灯时左转车先驶入待转区等候'}
-              onClick={() => edit({ kind: 'waitingZone', approach: a.segmentId, on: !a.waitingZone })}
-            >
-              <i />
-            </GatedButton>
-          </span>
-          <span role="cell">
-            <GatedButton
-              className={a.straightZone ? 'tongtu-switch on' : 'tongtu-switch'}
-              blocked={a.straightProblem}
-              pressed={a.straightZone}
-              label={`${a.name}直行待行区`}
-              title={a.straightNote ?? '横向左转绿灯时直行车先驶入待行区等候，路口的信息牌亮"直行进入待行区"'}
-              onClick={() => edit({ kind: 'straightWaitingZone', approach: a.segmentId, on: !a.straightZone })}
             >
               <i />
             </GatedButton>

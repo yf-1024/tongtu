@@ -193,7 +193,7 @@ export function signalEditInfo(
   j: JunctionGeometry,
   autoSignals: boolean,
   crosswalks: readonly Crosswalk[],
-): Omit<SignalEditInfo, 'pedestrians'> | null {
+): Omit<SignalEditInfo, 'pedestrians' | 'phase'> | null {
   const shown = displayedControl(j, autoSignals);
   const actual = j.control;
   if (!shown || !actual) return null;

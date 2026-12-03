@@ -211,6 +211,10 @@ export class TrafficTool implements Tool {
     if (this.mode === 'signal') this.signals.apply(action);
   }
 
+  selectSignalPhase(index: number): void {
+    if (this.mode === 'signal') this.signals.togglePhase(index);
+  }
+
   editGreenWave(action: GreenWaveAction): void {
     if (this.mode !== 'signal') return;
     this.signals.applyWave(action);

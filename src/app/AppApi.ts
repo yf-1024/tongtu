@@ -117,6 +117,8 @@ export interface AppApi {
   resetLaneLinks(): void;
   /** 信号模式里对选中路口的一次修改（控制方式、让行标志、配时），每次一条撤销记录。 */
   editSignal(action: SignalEditAction): void;
+  /** 时间条上点相位：在地图上亮出它放行的流向，再点取消。 */
+  selectSignalPhase(index: number): void;
   /** 信号模式里的绿波工具：进出、点选的路口、车速、生成，以及改单个路口的相位差。 */
   editGreenWave(action: GreenWaveAction): void;
   /** 选中路段的限速、进口道实线长度、整段禁止变道；null 恢复默认。 */
