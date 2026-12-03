@@ -213,7 +213,7 @@ export class App extends AppActions {
     this.registerTool(this.roadTool, { label: '道路' });
     this.interchangeTool = new InterchangeTool(editor, (interchange) => useUiStore.setState({ interchange }));
     this.registerTool(this.interchangeTool, { label: '立交', parent: 'road' });
-    this.registerTool(new ReplaceTool(editor, (sid) => this.roadEditor.replaceSection(sid, this.roadTool.getSettings().crossSectionId)), { label: '替换', parent: 'road' });
+    this.registerTool(new ReplaceTool(editor, (sid, ground) => this.roadEditor.replaceSection(sid, this.roadTool.getSettings().crossSectionId, ground)), { label: '替换', parent: 'road' });
     this.registerTool(new BulldozeTool(editor), { label: '拆除' });
     this.trafficTool = new TrafficTool(editor, (trafficEdit) => useUiStore.setState({ trafficEdit }));
     this.registerTool(this.trafficTool, { label: '交通' });

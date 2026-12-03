@@ -17,10 +17,13 @@ import { planSectionBatch, type SectionBatchOp } from "../core/network/sectionBa
 import { segmentOverlayGeometry as segmentGeo } from "../render/roads/overlayGeometry";
 import { buildProfile } from "../core/network/longitudinalProfile";
 import { planMergeSpeedStep, isSpeedStepNode } from "../core/network/mergeSpeedStep";
-import { planSetPartSpeed } from "../core/network/partEdit";
+import { partAt, planChangePartSection, planSetPartSpeed } from "../core/network/partEdit";
 import { isCombinedSectionId, parseCombinedSectionId } from "../core/network/combinedSection";
 import { partSpeedsOf } from "../core/network/segmentSpeed";
 import { planMoveNode, slideTarget } from "../core/network/moveNode";
+import { planDragCombinePoint } from "../core/network/combineDrag";
+import { planDragRampLane, rampLaneEnd } from "../core/network/rampLane";
+import { rampJunction } from "../core/network/rampRules";
 import { toPlanBase } from "../core/network/planBase";
 import { chainRedrawBlocker, chainVertex, type ChainVertex } from "../core/network/redrawChain";
 import { type NetworkView, OverlayView } from "../core/network/view";
@@ -103,6 +106,8 @@ type Selection =
 type Drag =
   | { kind: "via"; index: number; origin: Vec2 | null; vias: Vec2[] }
   | { kind: "node"; id: NodeId; position: Vec2 }
+  /** 拖变速车道的自由端：id 是分合流点，point 是指针在地面上的位置，position 是自由端按规划结果落在主线上的位置。 */
+  | { kind: "lane"; id: NodeId; point: Vec2; position: Vec2; elevation: number; origin: Vec2 }
   | { kind: "vertex"; position: Vec2 };
 
 /** 一次规划的结果：给预览和提交用。 */
@@ -308,8 +313,22 @@ export class RoadEditor implements XrayDemandSource {
   }
 
   /** 点地图上的路 segmentId 时把它所在的整条路换成横断面 id（建造菜单的"替换"工具）；规则同 changeCrossSection。 */
-  replaceSection(segmentId: SegmentId, id: string): void {
+  replaceSection(segmentId: SegmentId, id: string, ground: Vec2 | null = null): void {
     if (this.drag) return;
+    const part = ground ? partAt(this.editor.network, segmentId, ground) : null;
+    if (part !== null) {
+      // 组合路段：只换点击处的那一幅
+      const r = planChangePartSection(this.editor.network, { segmentId, part, crossSectionId: id });
+      if (!r.ok) {
+        this.editor.notify(r.errors.join("；"), "error");
+        return;
+      }
+      this.editor.execute("替换这一幅的路型", r.changeset);
+      this.ownRevision = this.editor.revision;
+      if (r.warnings.length > 0) this.editor.notify(r.warnings.join("；"), "warn");
+      this.dirty = true;
+      return;
+    }
     this.sel = { level: "road", seeds: [segmentId] };
     this.clickAt = null;
     this.resetEditState();
@@ -554,6 +573,18 @@ export class RoadEditor implements XrayDemandSource {
         node: id,
       });
     }
+    for (const id of [first, last]) {
+      const lane = this.drag?.kind === "lane" && this.drag.id === id ? this.drag : null;
+      const end = rampLaneEnd(this.editor.network, id);
+      if (!end || (this.drag && !lane)) continue;
+      list.push({
+        kind: "lane",
+        position: lane ? lane.position : end.position,
+        elevation: end.elevation,
+        active: !!lane,
+        node: id,
+      });
+    }
     const vias = this.currentVias();
     const mid = (this.nodeElevation(first) + this.nodeElevation(last)) / 2;
     const cv = !this.drag || this.drag.kind === "vertex" ? this.vertexInfo(chain) : null;
@@ -643,7 +674,7 @@ export class RoadEditor implements XrayDemandSource {
       const d = distance(p, h.position);
       if (d > HANDLE_PICK_RADIUS) continue;
       // 同样近时弯点优先于节点，节点优先于"新增"
-      const score = d + (h.kind === "via" || h.kind === "vertex" ? 0 : h.kind === "node" ? 0.5 : 1);
+      const score = d + (h.kind === "via" || h.kind === "vertex" ? 0 : h.kind === "node" || h.kind === "lane" ? 0.5 : 1);
       if (score < bestScore) {
         best = h;
         bestScore = score;
@@ -749,6 +780,9 @@ export class RoadEditor implements XrayDemandSource {
       vias.splice(h.add!, 0, h.position);
       this.selection = { kind: "via", index: h.add! };
       this.drag = { kind: "via", index: h.add!, origin: h.position, vias };
+    } else if (h.kind === "lane") {
+      this.selection = null;
+      this.drag = { kind: "lane", id: h.node!, point: h.position, position: h.position, elevation: h.elevation, origin: h.position };
     } else {
       this.selection = { kind: "node", id: h.node! };
       this.drag = {
@@ -767,10 +801,11 @@ export class RoadEditor implements XrayDemandSource {
     const d = this.drag;
     if (!d || !this.ctx) return;
     const elevation =
-      d.kind === "node" ? this.nodeElevation(d.id) : this.handleElevation();
+      d.kind === "node" ? this.nodeElevation(d.id) : d.kind === "lane" ? d.elevation : this.handleElevation();
     const p = this.ctx.pickGround(e.screenX, e.screenY, elevation);
     if (!p) return;
     if (d.kind === "via") d.vias[d.index] = p;
+    else if (d.kind === "lane") d.point = p;
     else if (d.kind === "vertex") d.position = this.constrainVertex(p);
     else d.position = slideTarget(toPlanBase(this.editor.network), d.id, p);
     this.dirty = true;
@@ -800,7 +835,9 @@ export class RoadEditor implements XrayDemandSource {
         ? (d.origin ?? this.vias[d.index]!)
         : d.kind === "vertex"
           ? this.vertexOrigin
-          : this.nodePosition(d.id);
+          : d.kind === "lane"
+            ? d.origin
+            : this.nodePosition(d.id);
     const target = d.kind === "via" ? d.vias[d.index]! : d.position;
     if (distance(origin, target) <= MIN_DRAG) {
       this.dirty = true;
@@ -888,6 +925,25 @@ export class RoadEditor implements XrayDemandSource {
           }
         : { ok: false, errors: r.errors };
     }
+    if (d.kind === "lane") {
+      const r = planDragRampLane(net, d.id, d.point);
+      if (r.end) d.position = r.end;
+      if (!r.ok) return { ok: false, errors: r.errors };
+      // 改完后选中仍落在分合流点同一侧的主线上
+      const old = rampJunction(net, d.id);
+      const chain = this.chain();
+      const upstream = !old || !chain || chain.segments.includes(old.upstream);
+      const after = rampJunction(new OverlayView(toPlanBase(net), r.changeset), d.id);
+      return {
+        ok: true,
+        changeset: r.changeset,
+        warnings: r.warnings,
+        segmentIds: after ? [upstream ? after.upstream : after.downstream] : null,
+        radius: null,
+        candidateCount: 1,
+        label: r.patch.through === undefined ? "改变速车道长度" : r.patch.through ? "变速车道贯通" : "变速车道断开",
+      };
+    }
     const info = this.rampInfo();
     const gore = info?.ends.some((g) => g?.node === d.id) ?? false;
     if (gore) {
@@ -908,7 +964,7 @@ export class RoadEditor implements XrayDemandSource {
           }
         : { ok: false, errors: r.errors };
     }
-    const m = planMoveNode(net, { nodeId: d.id, position: d.position });
+    const m = planDragCombinePoint(net, d.id, d.position) ?? planMoveNode(net, { nodeId: d.id, position: d.position });
     return m.ok
       ? {
           ok: true,

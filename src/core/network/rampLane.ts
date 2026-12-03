@@ -10,6 +10,8 @@ import { mergeSeams } from './seamCleanup';
 import type { NodeId, RoadSegment, SegmentId } from './types';
 import { type NetworkView, OverlayView } from './view';
 import { computeJunctionLayout } from '../geometry/junctionLayout';
+import { pointAtLength, projectOnPolyline } from '../math/polyline';
+import type { Vec2 } from '../math/types';
 
 // 分合流点上变速车道的读取和修改（#153）：形式、长度、贯通、主线车道数增减都由玩家改，改完就是数据，不另存。
 // 修改只重排这条变速车道（去掉再按设定重新放），匝道本身和三角区不动。
@@ -190,4 +192,58 @@ export function customRampLane(base: PlanBase, nodeId: NodeId): RampLaneSetting 
   if (state.form !== null && state.form !== autoState.form) out.form = state.form;
   if (state.length !== null && (autoState.length === null || Math.abs(state.length - autoState.length) > 1e-3)) out.length = state.length;
   return out;
+}
+
+/** 变速车道自由端把手的位置：出口在上游端、入口在下游端；贯通时是另一端的分合流点。主线车道数增减（自由端是变宽点）没有这个把手。 */
+export function rampLaneEnd(view: NetworkView, nodeId: NodeId): { readonly position: Vec2; readonly elevation: number; readonly through: boolean } | null {
+  const site = laneSite(view, nodeId);
+  if (!site || site.state.laneChange) return null;
+  const free = site.exit ? site.segs[0]!.start : site.segs[site.segs.length - 1]!.end;
+  const n = view.getNode(free);
+  if (!n) return null;
+  return { position: n.position, elevation: n.elevation, through: site.state.through };
+}
+
+/** 拖得离分合流点不到这个距离（米）不算拖动。 */
+const DRAG_LANE_MIN = 10;
+
+export type DragRampLaneResult =
+  | { readonly ok: true; readonly changeset: Changeset; readonly warnings: string[]; readonly end: Vec2; readonly patch: RampLanePatch }
+  | { readonly ok: false; readonly errors: string[]; readonly end: Vec2 | null };
+
+/**
+ * 把变速车道的自由端拖到 point：point 投影到主线链上，到分合流点的距离取整米作为长度；
+ * 到达（或越过）沿拖动方向上最近的另一类分合流点（出口往上游找入口、入口往下游找出口）时改成贯通；
+ * 贯通的车道拖回没到那里则断开，长度取到分合流点的距离。
+ */
+export function planDragRampLane(network: RoadNetwork | PlanBase, nodeId: NodeId, point: Vec2): DragRampLaneResult {
+  const base = toPlanBase(network);
+  const site = laneSite(base, nodeId);
+  if (!site || site.state.laneChange) return { ok: false, errors: ['这里没有可拖的变速车道'], end: null };
+  const chain = walkChain(base, site.junction.auxSide, Infinity);
+  const pts: Vec2[] = [];
+  const cum: number[] = [];
+  const u0 = chain.pieces[0]!.u0;
+  for (const piece of chain.pieces) {
+    const c = base.getCurve(piece.seg.id)!;
+    c.points.forEach((p, i) => {
+      if (pts.length > 0 && i === 0) return;
+      pts.push(p);
+      cum.push(piece.u0 - u0 + c.stations[i]!);
+    });
+  }
+  const gore = chain.nodes.find((n) => n.id === nodeId)!.u - u0;
+  const s = projectOnPolyline(pts, cum, point).s;
+  const total = cum[cum.length - 1]!;
+  const dist = Math.round(site.exit ? gore - s : s - gore);
+  const clamped = Math.max(0, Math.min(total, site.exit ? gore - Math.max(dist, 0) : gore + Math.max(dist, 0)));
+  const end = pointAtLength(pts, cum, clamped).point;
+  if (dist < DRAG_LANE_MIN) return { ok: false, errors: [`变速车道最短 ${DRAG_LANE_MIN} m`], end };
+  const wantKind = site.exit ? 'merge' : 'diverge';
+  const partners = chain.nodes.filter((n) => n.kind === wantKind && (site.exit ? n.u - u0 < gore : n.u - u0 > gore));
+  const near = partners.length === 0 ? null : site.exit ? Math.max(...partners.map((n) => n.u - u0)) : Math.min(...partners.map((n) => n.u - u0));
+  const reach = near === null ? Infinity : Math.abs(near - gore);
+  const patch: RampLanePatch = dist >= reach - 1 ? { through: true } : site.state.through ? { through: false, length: dist } : { length: dist };
+  const r = planEditRampLane(base, nodeId, patch);
+  return r.ok ? { ok: true, changeset: r.changeset, warnings: r.warnings, end, patch } : { ok: false, errors: r.errors, end };
 }
