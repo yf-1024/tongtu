@@ -150,6 +150,8 @@ export type SignalEditAction =
   | { readonly kind: 'movement'; readonly phase: number; readonly from: SegmentId; readonly to: SegmentId }
   | { readonly kind: 'green'; readonly phase: number; readonly delta: number }
   | { readonly kind: 'greenShift'; readonly phase: number; readonly delta: number }
+  /** 改周期：各相位绿灯按比例缩放，绿灯总和变化 delta 秒。 */
+  | { readonly kind: 'cycle'; readonly delta: number }
   | { readonly kind: 'minGreen'; readonly phase: number; readonly delta: number }
   | { readonly kind: 'movePhase'; readonly phase: number; readonly delta: -1 | 1 }
   | { readonly kind: 'deletePhase'; readonly phase: number }

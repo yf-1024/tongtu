@@ -4,6 +4,7 @@ import type { EditPanelInfo } from '../tools/RoadEditor';
 import type { SignalControlChoice } from '../tools/signalEditTypes';
 import { JunctionEditPanel } from './JunctionEditPanel';
 import { SignalPanel } from './SignalPanel';
+import { SignalTimeline } from './SignalTimeline';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
 import { JunctionMarkPanel, LaneLinksPanel } from './TrafficEditPanels';
 import { useUiStore } from './store';
@@ -33,7 +34,7 @@ const blurAfter = (fn: () => void) => (e: { currentTarget: HTMLElement }) => {
 /**
  * 编辑模式选中路段、路口后的圆盘菜单（交互见 docs/design/ui.md"点选编辑"）：以点击处为中心的一圈分组；
  * 直接选值的分组在旁边展开一排值，点一下生效并收起；要在地图上操作的分组收起圆盘，右键回到圆盘；
- * 信号配时、车道转向等需要面板的分组，面板在屏幕下方。样式先简单做。
+ * 车道转向等需要面板的分组，面板在屏幕下方；信号配时的时间条单独在屏幕下方，其余配时内容在右侧面板。样式先简单做。
  */
 export function EditPanel({ app }: { app: AppApi }) {
   const toolId = useUiStore((s) => s.activeToolId);
@@ -159,6 +160,18 @@ export function EditPanel({ app }: { app: AppApi }) {
         </div>
       )}
       {bottom && <div className="tongtu-panel tongtu-subpanel tongtu-traffic tongtu-radial-bottom signal">{bottom}</div>}
+      {stage === 'signal' && junction.signal && (
+        <>
+          <div className="tongtu-panel tongtu-subpanel tongtu-traffic tongtu-radial-side signal">
+            <SignalPanel app={app} signal={junction.signal} wave={null} />
+          </div>
+          {junction.signal.plan && (
+            <div className="tongtu-panel tongtu-timeline-bar">
+              <SignalTimeline app={app} plan={junction.signal.plan} selected={junction.signal.phase} />
+            </div>
+          )}
+        </>
+      )}
     </>
   );
 }
@@ -251,9 +264,8 @@ function segmentValues(
   return null;
 }
 
-/** 需要面板的分组：屏幕下方的面板（信号配时、车道转向、掉头与人行横道）。 */
+/** 需要面板的分组：屏幕下方的面板（车道转向、掉头与人行横道）。信号配时是下方的时间条加右侧的配时面板，不在这里。 */
 function bottomPanel(app: AppApi, stage: string, junction: ReturnType<typeof useUiStore.getState>['junctionEdit']): ReactNode {
-  if (stage === 'signal') return <SignalPanel app={app} signal={junction.signal} wave={null} />;
   if (stage === 'lanes') return <LaneLinksPanel app={app} junction={junction.junction} />;
   if (stage === 'crosswalk' || stage === 'uturn' || stage === 'zone') return <JunctionMarkPanel app={app} marks={junction.marks} />;
   return null;

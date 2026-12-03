@@ -61,6 +61,29 @@ function copy(plan: SignalPlan): MutablePlan {
 const has = (p: { movements: readonly Movement[] }, m: Movement) => p.movements.some((x) => x.from === m.from && x.to === m.to);
 const clampGreen = (g: number) => Math.min(SIGNAL_GREEN_MAX, Math.max(SIGNAL_GREEN_MIN, g));
 
+/**
+ * 时间条上拖条尾改周期：各相位绿灯按比例缩放，使绿灯总和变化 delta 秒（每个相位限制在绿灯上下限内，取整后的零头从绿灯最长的相位补起）。
+ * 时间条拖动时的预览和提交共用。
+ */
+export function scaleGreens(greens: readonly number[], delta: number): number[] {
+  const total = greens.reduce((a, g) => a + g, 0);
+  const target = total + delta;
+  const out = greens.map((g) => clampGreen(Math.round((g * target) / total)));
+  let diff = target - out.reduce((a, g) => a + g, 0);
+  const step = Math.sign(diff);
+  while (diff !== 0) {
+    let best = -1;
+    out.forEach((g, i) => {
+      const room = step > 0 ? g < SIGNAL_GREEN_MAX : g > SIGNAL_GREEN_MIN;
+      if (room && (best < 0 || g > out[best]!)) best = i;
+    });
+    if (best < 0) break;
+    out[best]! += step;
+    diff -= step;
+  }
+  return out;
+}
+
 /** 空列表、没有值的可选字段不写键（与 clonePlan 的约定相同）；相位差落回 [0, 周期)。 */
 function tidy(plan: MutablePlan): SignalPlan {
   if (plan.controlledRight?.length === 0) delete plan.controlledRight;
@@ -155,6 +178,15 @@ export function editPlan(j: PlanJunction, current: SignalPlan, action: SignalPla
       phase!.green = a;
       next.green = b;
       for (const p of [phase!, next]) if (p.minGreen !== undefined) p.minGreen = Math.min(p.minGreen, p.green);
+      return tidy(plan);
+    }
+    case 'cycle': {
+      const greens = scaleGreens(plan.phases.map((p) => p.green), action.delta);
+      if (greens.every((g, i) => g === plan.phases[i]!.green)) return action.delta > 0 ? `各相位绿灯已到 ${SIGNAL_GREEN_MAX} s` : `各相位绿灯已到 ${SIGNAL_GREEN_MIN} s`;
+      plan.phases.forEach((p, i) => {
+        p.green = greens[i]!;
+        if (p.minGreen !== undefined) p.minGreen = Math.min(p.minGreen, p.green);
+      });
       return tidy(plan);
     }
     case 'minGreen': {
@@ -254,6 +286,8 @@ export function planActionLabel(action: SignalPlanAction): string {
     case 'greenShift':
     case 'minGreen':
       return '改绿灯时长';
+    case 'cycle':
+      return '改周期';
     case 'movePhase':
       return '调整相位顺序';
     case 'deletePhase':

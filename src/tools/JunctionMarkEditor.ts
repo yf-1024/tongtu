@@ -1,5 +1,5 @@
 import { approachShortName } from '../core/geometry/directions';
-import { CROSSWALK_SHIFT_MAX, UTURN_ZONE_LENGTH_MAX, UTURN_ZONE_LENGTH_MIN, UTURN_ZONE_NEAR, uturnZoneFar } from '../core/geometry/constants';
+import { UTURN_ZONE_LENGTH_MAX, UTURN_ZONE_LENGTH_MIN, UTURN_ZONE_NEAR, uturnZoneFar } from '../core/geometry/constants';
 import { junctionCrossings } from '../core/geometry/crossings';
 import { computeJunctionLayout } from '../core/geometry/junctionLayout';
 import type { Vec2 } from '../core/math/types';
@@ -15,7 +15,7 @@ import type { SignalEditAction } from './signalEditTypes';
 import type { ToolContext, ToolPointerEvent } from './Tool';
 import type { JunctionMarkInfo } from './trafficEditTypes';
 
-// 路口的地图标记（docs/modules/traffic-edit.md"路口地图标记"）：选中路口后，按分组只显示一类标记——人行横道（点开关、沿臂拖）、
+// 路口的地图标记（docs/modules/junction-detail.md"界面"）：选中路口后，按分组只显示一类标记——人行横道（点开关）、
 // 掉头（点路口中心换掉头方式、拖掉头段的端点改长度）、待转区和待行区（点开关）。每次修改是一条撤销记录。
 
 export type MarkKind = 'crosswalk' | 'uturn' | 'zone';
@@ -28,6 +28,10 @@ const HOVER = 0xffd23f;
 /** 标记圆的半径和点击判定半径（米）。 */
 const R = 1.2;
 const PICK = 2.2;
+/** 单车道进口道上待转区、待行区两个圆点沿行驶方向各错开的距离（米）。 */
+const SINGLE_LANE_STAGGER = 1.4;
+/** 只能点的标记：按下后光标移开超过这么多像素，松手不算点击。 */
+const CLICK_SLOP_PX = 6;
 
 /** 一个能点、能拖的标记。 */
 interface Mark {
@@ -49,8 +53,10 @@ interface Drag {
   readonly mark: Mark;
   /** 按下时光标在 axis 上的位置。 */
   readonly start: number;
+  /** 按下时的屏幕位置：只能点的标记按下后移开超过 CLICK_SLOP_PX 就不算点击。 */
+  readonly screen: { readonly x: number; readonly y: number };
   moved: boolean;
-  /** 现在的值：人行横道是往路口里挪的米数，掉头段是长度。 */
+  /** 现在的掉头段长度。 */
   value: number;
 }
 
@@ -110,12 +116,12 @@ export class JunctionMarkEditor {
   hint(): string {
     if (this.hover) return this.hover.hint;
     if (this.nodeId === null) return '点路口选中';
-    return { crosswalk: '点人行横道标记加上或去掉，拖动沿路挪位置', uturn: '点路口中心换掉头方式，拖掉头段的端点改长度', zone: '点标记打开或关闭待转区、待行区' }[this.kind];
+    return { crosswalk: '点人行横道标记加上或去掉', uturn: '点路口中心换掉头方式，拖掉头段的端点改长度', zone: '点标记打开或关闭待转区、待行区' }[this.kind];
   }
 
   /** 光标在标记上：能拖的是 'grab'，只能点的是 'pointer'。 */
   cursor(): 'pointer' | 'grab' | null {
-    if (this.drag) return 'grab';
+    if (this.drag) return this.drag.mark.kind === 'drag' ? 'grab' : 'pointer';
     return this.hover ? (this.hover.kind === 'drag' ? 'grab' : 'pointer') : null;
   }
 
@@ -126,13 +132,14 @@ export class JunctionMarkEditor {
   onPointerMove(e: ToolPointerEvent): void {
     this.pick.move(e);
     const d = this.drag;
+    if (d && !d.mark.axis && Math.hypot(e.screenX - d.screen.x, e.screenY - d.screen.y) > CLICK_SLOP_PX) d.moved = true;
     if (d && d.mark.axis) {
       const along = this.alongAxis(e, d.mark);
       if (along === null) return;
       const delta = along - d.start;
       if (Math.abs(delta) > 0.4) d.moved = true;
       if (d.moved) {
-        d.value = this.dragValue(d.mark, delta);
+        d.value = this.dragValue(delta);
         this.refresh();
       }
     }
@@ -148,7 +155,7 @@ export class JunctionMarkEditor {
       const mark = this.markAt(e);
       if (mark) {
         const along = mark.axis ? (this.alongAxis(e, mark) ?? 0) : 0;
-        this.drag = { mark, start: along, moved: false, value: this.dragValue(mark, 0) };
+        this.drag = { mark, start: along, screen: { x: e.screenX, y: e.screenY }, moved: false, value: this.dragValue(0) };
         return;
       }
     }
@@ -159,8 +166,10 @@ export class JunctionMarkEditor {
     const d = this.drag;
     this.drag = null;
     if (!d || this.nodeId === null) return;
-    if (d.moved) this.commitDrag(d);
-    else this.click(d.mark);
+    // 只能点的标记被拖开后松手：什么都不做
+    if (d.moved) {
+      if (d.mark.axis) this.commitDrag(d);
+    } else this.click(d.mark);
     this.refresh();
     this.changed();
   }
@@ -249,27 +258,16 @@ export class JunctionMarkEditor {
   }
 
   private commitDrag(d: Drag): void {
-    const id = this.nodeId!;
-    if (this.kind === 'crosswalk' && d.mark.segment !== undefined) {
-      const shift = Math.round(d.value * 2) / 2;
-      const node = this.editor.network.getNode(id)!;
-      if (shift === (crosswalkEditOf(node, d.mark.segment)?.shift ?? 0)) return;
-      this.apply('挪动人行横道', planSetCrosswalk(this.editor.network, id, d.mark.segment, shift > 0 ? { shift } : null));
-    } else if (this.kind === 'uturn') {
-      const length = Math.round(d.value);
-      const node = this.editor.network.getNode(id)!;
-      if (uturnChoiceOf(node) === 'zone' && length === uturnLengthOf(node)) return;
-      this.setUturn('zone', length);
-    }
+    // 只有掉头段端点能拖
+    const length = Math.round(d.value);
+    const node = this.editor.network.getNode(this.nodeId!)!;
+    if (uturnChoiceOf(node) === 'zone' && length === uturnLengthOf(node)) return;
+    this.setUturn('zone', length);
   }
 
-  /** 拖动 delta 米（沿 axis）后的值：人行横道往路口里挪的米数，或掉头段长度。 */
-  private dragValue(mark: Mark, delta: number): number {
+  /** 拖动 delta 米（沿 axis）后的掉头段长度。 */
+  private dragValue(delta: number): number {
     const node = this.editor.network.getNode(this.nodeId!)!;
-    if (this.kind === 'crosswalk') {
-      const base = mark.segment === undefined ? 0 : (crosswalkEditOf(node, mark.segment)?.shift ?? 0);
-      return Math.min(CROSSWALK_SHIFT_MAX, Math.max(0, base + delta));
-    }
     return Math.min(UTURN_ZONE_LENGTH_MAX, Math.max(UTURN_ZONE_LENGTH_MIN, uturnLengthOf(node) + delta));
   }
 
@@ -322,9 +320,7 @@ export class JunctionMarkEditor {
   }
 
   private dragCenter(m: Mark, d: Drag): Vec2 {
-    const node = this.editor.network.getNode(this.nodeId!)!;
-    const base = this.kind === 'crosswalk' ? (m.segment === undefined ? 0 : (crosswalkEditOf(node, m.segment)?.shift ?? 0)) : uturnLengthOf(node);
-    const delta = d.value - base;
+    const delta = d.value - uturnLengthOf(this.editor.network.getNode(this.nodeId!)!);
     return { x: m.center.x + m.axis!.x * delta, y: m.center.y + m.axis!.y * delta };
   }
 
@@ -347,11 +343,10 @@ export class JunctionMarkEditor {
         marks.push({
           id: `cw${arm.segmentId}:${arm.end}`,
           center,
-          kind: 'drag',
-          axis: band.inward,
+          kind: 'click',
           state: 'on',
           segment: arm.segmentId,
-          hint: `${name}人行横道${edit?.shift ? `（已往路口里挪 ${edit.shift} m）` : ''} · 点击去掉，拖动沿路挪位置`,
+          hint: `${name}人行横道 · 点击去掉`,
           under: [{ type: 'polygon', points: band.outline, color: ON, opacity: 0.35 }],
         });
       } else if (edit?.removed) {
@@ -411,13 +406,17 @@ export class JunctionMarkEditor {
       const left = { x: -dir.y, y: dir.x };
       // 面向行驶方向，最左的车道在前
       const sorted = [...lanes].sort((p, q) => (q.point.x - p.point.x) * left.x + (q.point.y - p.point.y) * left.y);
-      const place = (lane: (typeof sorted)[number], side: number): Vec2 => ({ x: lane.point.x + dir.x * 3.5 + left.x * side, y: lane.point.y + dir.y * 3.5 + left.y * side });
+      const place = (lane: (typeof sorted)[number], side: number, along = 0): Vec2 => {
+        const d = 3.5 + along;
+        return { x: lane.point.x + dir.x * d + left.x * side, y: lane.point.y + dir.y * d + left.y * side };
+      };
       const noPlan = info?.plan === null ? '这个路口没有信号灯，没有待转区、待行区' : null;
       const single = sorted.length === 1;
       const state = (on: boolean, problem: string | null): Mark['state'] => (on ? 'on' : problem || noPlan ? 'blocked' : 'off');
-      const leftCenter = place(sorted[0]!, single ? 0.9 : 0);
+      // 单车道时两个圆点斜着错开（左转的靠左、靠前），圆心相距约 3.4 m，比两个圆的直径大一截
+      const leftCenter = single ? place(sorted[0]!, 1, SINGLE_LANE_STAGGER) : place(sorted[0]!, 0);
       const straightLane = sorted[sorted.length > 2 ? 1 : sorted.length - 1]!;
-      const straightCenter = place(straightLane, single ? -0.9 : 0);
+      const straightCenter = single ? place(straightLane, -1, -SINGLE_LANE_STAGGER) : place(straightLane, 0);
       marks.push({
         id: `wait${a.segmentId}`,
         center: leftCenter,

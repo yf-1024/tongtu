@@ -79,6 +79,12 @@ export class EditTool implements Tool, XrayDemandSource {
         const node = this.editor.network.getNode(pick.id);
         const at = { x: e.screenX, y: e.screenY };
         if (j && isIntersection(j)) {
+          // 圆盘开着时再点同一个路口：收起圆盘、取消选中，与点路口外相同
+          if (this.stage === 'menu' && this.junction.selectedJunction === pick.id) {
+            this.junction.clearJunction();
+            this.setStage(null);
+            return;
+          }
           this.junction.pickJunction(e);
           this.junction.switchJunctionPage('signal');
           this.setStage('menu', at);

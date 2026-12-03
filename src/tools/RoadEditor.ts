@@ -18,6 +18,7 @@ import { segmentOverlayGeometry as segmentGeo } from "../render/roads/overlayGeo
 import { buildProfile } from "../core/network/longitudinalProfile";
 import { planMergeSpeedStep, isSpeedStepNode } from "../core/network/mergeSpeedStep";
 import { partAt, planChangePartSection, planSetPartSpeed } from "../core/network/partEdit";
+import { combinedPartAt } from "../core/geometry/partPick";
 import { isCombinedSectionId, parseCombinedSectionId } from "../core/network/combinedSection";
 import { partSpeedsOf } from "../core/network/segmentSpeed";
 import { planMoveNode, slideTarget } from "../core/network/moveNode";
@@ -44,7 +45,7 @@ import {
   segmentOverlayGeometry,
 } from "../render/roads/overlayGeometry";
 import { OverlayHighlight } from "./OverlayHighlight";
-import { ChainHandles, HANDLE_PICK_RADIUS, type Handle } from "./ChainHandles";
+import { ChainHandles, HANDLE_PICK_RADIUS, HEIGHT_HANDLE_BOTTOM, HEIGHT_HANDLE_PICK_RADIUS, HEIGHT_HANDLE_TOP, type Handle } from "./ChainHandles";
 import { segmentRevealPoints } from "./revealPoints";
 import type { EditorContext, LabelLine, ProfileUi } from "./EditorContext";
 import type { WheelDevice } from "./wheelInput";
@@ -65,11 +66,13 @@ const SLOW_PLAN_MS = 16;
 const SLOW_PLAN_INTERVAL_MS = 100;
 /** PageUp / PageDown 一次改的离地高度（米）。 */
 const HEIGHT_STEP = 1;
+/** 高度把手离节点的水平距离（米），在节点手柄的拾取范围外。 */
+const HEIGHT_HANDLE_SIDE = 8;
 
 const idleHint = (d: WheelDevice): string =>
   `点车查看路线，点道路选中整条路，再点缩到一段，Shift 点多选 · ${cancelKeys(d)} 取消选中`;
 const selectedHint = (d: WheelDevice): string =>
-  `在右侧面板改限速、限行、禁止变道、方向 · 拖动圆点重画，拖空心圆新增弯点，拖菱形（切线交点）改半径 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · PageUp/PageDown 或 Alt+滚轮 节点高度 · ${cancelKeys(d)} 退回一级`;
+  `在右侧面板改限速、限行、禁止变道、方向 · 拖动圆点重画，拖空心圆新增弯点，拖菱形（切线交点）改半径 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · 选中节点后上下拖旁边的箭头、PageUp/PageDown 或 Alt+滚轮改节点高度 · ${cancelKeys(d)} 退回一级`;
 const multiHint = (d: WheelDevice): string =>
   `已多选：在右侧面板一起改限速、限行、禁止变道、方向 · Shift 点增减 · Delete 删除 · ${cancelKeys(d)} 取消选中`;
 
@@ -115,7 +118,9 @@ type Drag =
   | { kind: "node"; id: NodeId; position: Vec2 }
   /** 拖变速车道的自由端：id 是分合流点，point 是指针在地面上的位置，position 是自由端按规划结果落在主线上的位置。 */
   | { kind: "lane"; id: NodeId; point: Vec2; position: Vec2; elevation: number; origin: Vec2 }
-  | { kind: "vertex"; position: Vec2 };
+  | { kind: "vertex"; position: Vec2 }
+  /** 拖高度把手：按下时的屏幕 y、节点原高程、每像素多少米，elevation 是取整到 HEIGHT_STEP 后的新高程。 */
+  | { kind: "height"; id: NodeId; y0: number; base: number; metersPerPx: number; elevation: number };
 
 /** 一次规划的结果：给预览和提交用。 */
 type Outcome =
@@ -324,7 +329,10 @@ export class RoadEditor implements XrayDemandSource {
   /** 点地图上的路 segmentId 时把它所在的整条路换成横断面 id（建造菜单的"替换"工具）；规则同 changeCrossSection。 */
   replaceSection(segmentId: SegmentId, id: string, ground: Vec2 | null = null): void {
     if (this.drag) return;
-    const part = ground ? partAt(this.editor.network, segmentId, ground) : null;
+    // 按点击处实际路面的元素判断是哪一幅（渐变段里元素会横移）；点没落在路面条带上时退回按静态幅偏移判断
+    const sg = this.editor.geometry.getSegment(segmentId);
+    const net = this.editor.network;
+    const part = ground ? ((sg ? combinedPartAt(net, sg, segmentId, ground) : null) ?? partAt(net, segmentId, ground)) : null;
     if (part !== null) {
       // 组合路段：只换点击处的那一幅
       const r = planChangePartSection(this.editor.network, { segmentId, part, crossSectionId: id });
@@ -594,6 +602,8 @@ export class RoadEditor implements XrayDemandSource {
         node: id,
       });
     }
+    const height = this.heightHandle(chain);
+    if (height) list.push(height);
     const vias = this.currentVias();
     const mid = (this.nodeElevation(first) + this.nodeElevation(last)) / 2;
     const cv = !this.drag || this.drag.kind === "vertex" ? this.vertexInfo(chain) : null;
@@ -644,6 +654,28 @@ export class RoadEditor implements XrayDemandSource {
     return list;
   }
 
+  /** 选中节点（或正拖它的高度）时，节点旁竖立的高度把手：放在路链在这个节点处的左侧 HEIGHT_HANDLE_SIDE 米，不与节点手柄重叠。 */
+  private heightHandle(chain: RoadChain): (Handle & { node: NodeId }) | null {
+    const d = this.drag;
+    if (d && d.kind !== "height") return null;
+    const id = d?.kind === "height" ? d.id : this.selection?.kind === "node" ? this.selection.id : null;
+    if (id === null) return null;
+    const k = chain.nodes.indexOf(id);
+    if (k < 0) return null;
+    const p = this.nodePosition(id);
+    const toward = this.nodePosition(chain.nodes[k + 1] ?? chain.nodes[k - 1]!);
+    const len = distance(p, toward) || 1;
+    // 朝向相邻节点的方向转 90°（左侧）
+    const side = { x: -(toward.y - p.y) / len, y: (toward.x - p.x) / len };
+    return {
+      kind: "height",
+      position: { x: p.x + side.x * HEIGHT_HANDLE_SIDE, y: p.y + side.y * HEIGHT_HANDLE_SIDE },
+      elevation: d?.kind === "height" ? d.elevation : this.nodeElevation(id),
+      active: d?.kind === "height",
+      node: id,
+    };
+  }
+
   /** 交点手柄的信息：路链没有弯点、不是匝道、没被拦下、形状是直线—单圆弧—直线，且至少一端没锁切向（两端都锁时交点固定）。 */
   private vertexInfo(chain: RoadChain): ChainVertex | null {
     if (this.vias.length > 0 || this.rampInfo()) return null;
@@ -678,12 +710,14 @@ export class RoadEditor implements XrayDemandSource {
       null;
     let bestScore = Infinity;
     for (const h of this.handleList(chain)) {
-      const p = this.ctx?.pickGround(e.screenX, e.screenY, h.elevation);
+      const tall = h.kind === "height";
+      // 高度把手竖着立，在它中间高度的水平面上量
+      const p = this.ctx?.pickGround(e.screenX, e.screenY, h.elevation + (tall ? (HEIGHT_HANDLE_BOTTOM + HEIGHT_HANDLE_TOP) / 2 : 0));
       if (!p) continue;
       const d = distance(p, h.position);
-      if (d > HANDLE_PICK_RADIUS) continue;
+      if (d > (tall ? HEIGHT_HANDLE_PICK_RADIUS : HANDLE_PICK_RADIUS)) continue;
       // 同样近时弯点优先于节点，节点优先于"新增"
-      const score = d + (h.kind === "via" || h.kind === "vertex" ? 0 : h.kind === "node" || h.kind === "lane" ? 0.5 : 1);
+      const score = d + (h.kind === "via" || h.kind === "vertex" || tall ? 0 : h.kind === "node" || h.kind === "lane" ? 0.5 : 1);
       if (score < bestScore) {
         best = h;
         bestScore = score;
@@ -789,6 +823,9 @@ export class RoadEditor implements XrayDemandSource {
       vias.splice(h.add!, 0, h.position);
       this.selection = { kind: "via", index: h.add! };
       this.drag = { kind: "via", index: h.add!, origin: h.position, vias };
+    } else if (h.kind === "height") {
+      const base = this.nodeElevation(h.node!);
+      this.drag = { kind: "height", id: h.node!, y0: this.pointer.y, base, metersPerPx: this.metersPerPx(base), elevation: base };
     } else if (h.kind === "lane") {
       this.selection = null;
       this.drag = { kind: "lane", id: h.node!, point: h.position, position: h.position, elevation: h.elevation, origin: h.position };
@@ -805,10 +842,28 @@ export class RoadEditor implements XrayDemandSource {
     this.dirty = true;
   }
 
+  /** 光标所在处的屏幕比例（米/像素）：在高程 elevation 的水平面上，横向 40 像素对应的地面距离。 */
+  private metersPerPx(elevation: number): number {
+    const a = this.ctx?.pickGround(this.pointer.x, this.pointer.y, elevation);
+    const b = this.ctx?.pickGround(this.pointer.x + 40, this.pointer.y, elevation);
+    // 视线贴着地平线时取不到地面点，按 0.1 米/像素
+    return a && b ? distance(a, b) / 40 : 0.1;
+  }
+
   onPointerMove(e: ToolPointerEvent): void {
     this.pointer = { x: e.screenX, y: e.screenY };
     const d = this.drag;
     if (!d || !this.ctx) return;
+    if (d.kind === "height") {
+      // 屏幕上往上拖升高
+      const steps = Math.round(((d.y0 - e.screenY) * d.metersPerPx) / HEIGHT_STEP);
+      const elevation = d.base + steps * HEIGHT_STEP;
+      if (elevation !== d.elevation) {
+        d.elevation = elevation;
+        this.dirty = true;
+      }
+      return;
+    }
     const elevation =
       d.kind === "node" ? this.nodeElevation(d.id) : d.kind === "lane" ? d.elevation : this.handleElevation();
     const p = this.ctx.pickGround(e.screenX, e.screenY, elevation);
@@ -839,6 +894,11 @@ export class RoadEditor implements XrayDemandSource {
     this.editor.hideLabel();
     this.outcome = null;
     this.preview.clear();
+    if (d.kind === "height") {
+      this.dirty = true;
+      if (o) this.commitNow(o);
+      return;
+    }
     const origin =
       d.kind === "via"
         ? (d.origin ?? this.vias[d.index]!)
@@ -906,6 +966,13 @@ export class RoadEditor implements XrayDemandSource {
       candidate: this.candidate,
     };
     if (!d) return null;
+    if (d.kind === "height") {
+      if (d.elevation === d.base) return null;
+      const m = planMoveNode(net, { nodeId: d.id, elevation: d.elevation });
+      return m.ok
+        ? { ok: true, changeset: m.changeset, warnings: m.warnings, segmentIds: null, radius: null, candidateCount: 1, label: "改节点高度" }
+        : { ok: false, errors: m.errors };
+    }
     if (d.kind === "vertex") {
       const r = planRedrawAny(net, { ...base, vias: [], vertex: d.position });
       return r.ok
@@ -1352,6 +1419,11 @@ export class RoadEditor implements XrayDemandSource {
     this.lastPlanMs = performance.now() - t0;
     const o = this.outcome;
     const lines: LabelLine[] = [];
+    const d = this.drag;
+    if (d?.kind === "height") {
+      const delta = d.elevation - d.base;
+      lines.push({ text: `节点高程 ${d.elevation.toFixed(1)} m（${delta > 0 ? "+" : ""}${delta} m）`, tone: "info" });
+    }
     if (!o) {
       this.preview.clear();
     } else if (o.ok) {

@@ -1,5 +1,4 @@
 import type { AppApi } from '../app/AppApi';
-import { CROSSWALK_SHIFT_MAX } from '../core/geometry/constants';
 import type { JunctionMarkInfo, JunctionEditInfo, SegmentEditInfo, MidCrossingInfo, UturnOpeningInfo, WideningEndInfo } from '../tools/trafficEditTypes';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
 
@@ -232,7 +231,7 @@ const UTURN_CHOICES = [
 /** 路口标记页的底部小面板：地图上点、拖标记；这里只放掉头方式（人行横道、待转区全在地图上）。 */
 export function JunctionMarkPanel({ app, marks }: { app: AppApi; marks: JunctionMarkInfo | null }) {
   if (!marks) return <div className="tongtu-traffic-empty">点击一个路口，在地图上编辑标记</div>;
-  if (marks.kind === 'crosswalk') return <div className="tongtu-traffic-note">点人行横道的圆点去掉或恢复，沿路拖动挪位置（最多往路口里挪 {CROSSWALK_SHIFT_MAX} m）</div>;
+  if (marks.kind === 'crosswalk') return <div className="tongtu-traffic-note">点人行横道的圆点去掉或恢复</div>;
   if (marks.kind === 'zone') return <div className="tongtu-traffic-note">点进口道上的圆点打开或关闭左转待转区、直行待行区；红点表示这里放不下</div>;
   return (
     <div className="tongtu-traffic-edit">
