@@ -111,7 +111,7 @@ describe('planParallelRoads', () => {
   it('四条（两幅加两侧辅路）留间距：一个变更集，撤销一次撤回整组，重做结果相同', () => {
     const net = new RoadNetwork();
     const roads = specs(net, ['local-oneway-1', 'expressway-1way-3', 'expressway-1way-3', 'local-oneway-1'], 4);
-    const plan = planParallelRoads(net, { pieces: [straightBezier(v(0, 0), v(400, 0))], roads, startElevation: 0, endElevation: 0 });
+    const plan = planParallelRoads(net, { pieces: [straightBezier(v(0, 0), v(400, 0))], roads, startElevation: 0, endElevation: 0, separate: true });
     expect(plan.ok).toBe(true);
     apply(net, plan);
     expect(net.segmentCount).toBe(4);
@@ -160,7 +160,7 @@ describe('planParallelRoads', () => {
 describe('findParallelGroup：识别一组路端', () => {
   function build(ids: readonly string[], gap: number) {
     const net = new RoadNetwork();
-    const r = apply(net, planParallelRoads(net, { pieces: [straightBezier(v(0, 0), v(400, 0))], roads: specs(net, ids, gap), startElevation: 0, endElevation: 0 }));
+    const r = apply(net, planParallelRoads(net, { pieces: [straightBezier(v(0, 0), v(400, 0))], roads: specs(net, ids, gap), startElevation: 0, endElevation: 0, separate: true }));
     return { net, r };
   }
 

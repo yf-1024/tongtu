@@ -9,7 +9,7 @@ import { controlResetBy } from './controlLinkage';
 import { isSingleCarriageway, laneInfos, totalWidth } from './crossSections';
 import { laneLinksResetBy } from './laneLinks';
 import { planAddRoad } from './operations';
-import { canCombine, combinedSectionId, isCombinedSectionId, parseCombinedSectionId, partOffsets } from './combinedSection';
+import { canCombineAll, combinedSectionId, isCombinedSectionId, parseCombinedSectionId, partOffsets } from './combinedSection';
 import { COMBINE_MAX_GAP } from './autoCombine';
 import { planParallelCombined } from './parallelCombine';
 import { planParallelRamp, rampDirection } from './parallelRamp';
@@ -88,7 +88,7 @@ export interface ParallelRequest {
   /** 'terrain'：两端在地面上的普通路贴地（RoadSegment.profile），中间节点落在地面上；不给是直线。平地上不写。 */
   readonly profile?: 'terrain';
   /**
-   * true：整组各自修成独立的路（平交处才局部合幅）。不给时整组能合（canCombine、间距 0～COMBINE_MAX_GAP、无匝道）就修成一条组合路段，
+   * true：整组各自修成独立的路（平交处才局部合幅）。不给时整组能合（canCombineAll、间距 0～COMBINE_MAX_GAP、无匝道）就修成一条组合路段，
    * 从组合路段断头续画时续上整组。旧场景和旧测试的搭法传 true。
    */
   readonly separate?: boolean;
@@ -331,7 +331,7 @@ export function planParallelRoads(network: RoadNetwork | PlanBase, req: Parallel
  */
 function wholeRoadSpec(base: PlanBase, req: ParallelRequest): ParallelRoadSpec | null {
   const sections = req.roads.map((r) => base.getCrossSection(r.crossSectionId)!);
-  if (!sections.every(canCombine)) return null;
+  if (!canCombineAll(sections)) return null;
   if (!req.pieces.every((p) => insideMap(p.p0) && insideMap(p.p3))) return null;
   const startNodes = req.roads.flatMap((r) => (r.startNode !== undefined ? [r.startNode] : []));
   if (startNodes.length > 0) {
