@@ -194,7 +194,7 @@ describe('拖自由端（#165）', () => {
     // 贯通的出口把手在入口的分合流点上，往回拖：断开，长度取到出口的距离
     const back = rampLaneEnd(net, exit.nodeId)!;
     expect(back.through).toBe(true);
-    expect(back.position.x).toBeCloseTo(entryGore.x, 3);
+    expect(back.position.x).toBeCloseTo(entryGore.x + 14, 3);
     const exitGore = net.getNode(exit.nodeId)!.position;
     const b = planDragRampLane(net, exit.nodeId, { x: exitGore.x - 150, y: exitGore.y });
     expect(b.ok && b.patch).toEqual({ through: false, length: 150 });

@@ -200,9 +200,21 @@ export function rampLaneEnd(view: NetworkView, nodeId: NodeId): { readonly posit
   if (!site || site.state.laneChange) return null;
   const free = site.exit ? site.segs[0]!.start : site.segs[site.segs.length - 1]!.end;
   const n = view.getNode(free);
-  if (!n) return null;
-  return { position: n.position, elevation: n.elevation, through: site.state.through };
+  const gore = view.getNode(nodeId);
+  if (!n || !gore) return null;
+  if (!site.state.through) return { position: n.position, elevation: n.elevation, through: false };
+  // 贯通时自由端落在另一端的分合流点上，与那里的节点把手重合：向本端移开一点
+  const d = Math.hypot(gore.position.x - n.position.x, gore.position.y - n.position.y);
+  const k = d > 2 * THROUGH_HANDLE_GAP ? THROUGH_HANDLE_GAP / d : 0;
+  return {
+    position: { x: n.position.x + (gore.position.x - n.position.x) * k, y: n.position.y + (gore.position.y - n.position.y) * k },
+    elevation: n.elevation,
+    through: true,
+  };
 }
+
+/** 贯通时把手离另一端分合流点的距离（米），要大于手柄拾取半径的两倍。 */
+const THROUGH_HANDLE_GAP = 14;
 
 /** 拖得离分合流点不到这个距离（米）不算拖动。 */
 const DRAG_LANE_MIN = 10;
