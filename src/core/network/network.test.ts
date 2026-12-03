@@ -75,6 +75,13 @@ describe('横断面预设', () => {
   it('id 与变体名符合命名规则（docs/modules/cross-sections.md"命名规则"）', () => {
     for (const cs of BUILTIN_CROSS_SECTIONS) {
       const n = namingFacts(cs);
+      // 主路（两侧最外是半条分隔带、不带人行道）：id 写 `分类-main-车道数`、变体名写"主路 N 车道"
+      const first = cs.elements[0]!;
+      if (first.kind === 'median' && first.style === 'green') {
+        expect(cs.id).toBe(`${cs.roadClass}-main-${n.motorLanes}`);
+        expect(cs.name).toBe(`主路 ${n.motorLanes} 车道`);
+        continue;
+      }
       const boards = 1 + (n.center ? 1 : 0) + (n.side ? 2 : 0);
       // 单向快速路是双幅快速路的一幅：id 写 1way、变体名写"单幅"（docs/modules/cross-sections.md"命名规则"）
       const single = n.oneway && isExpresswayOrHighway(cs.roadClass);
@@ -97,7 +104,7 @@ describe('横断面预设', () => {
       expect(cs.name, cs.id).toBe(name);
     }
   });
-  it('面板的 18 个预设按道路等级排列，主干路都有中央分隔设施', () => {
+  it('面板的 20 个预设按道路等级排列，主干路都有中央分隔设施', () => {
     expect(PANEL_CROSS_SECTIONS.map((c) => c.id)).toEqual([
       'local-oneway-1',
       'local-2',
@@ -117,6 +124,8 @@ describe('横断面预设', () => {
       'ramp-2-12m',
       'cd-1',
       'cd-2',
+      'arterial-main-6',
+      'expressway-main-6',
     ]);
     for (const cs of PANEL_CROSS_SECTIONS.filter((c) => c.roadClass === 'arterial')) {
       expect(openedMedianRuns(cs.elements), cs.id).toHaveLength(1);
@@ -130,8 +139,9 @@ describe('横断面预设', () => {
         if (e.kind !== 'median' || e.style === 'paint') return;
         const nearMotor = [els[k - 2], els[k + 2]].some((x) => x?.kind === 'lane' && isMotorUse(x.use));
         if (!nearMotor) return;
-        expect(els[k - 1], `${cs.id} ${k}`).toEqual({ kind: 'median', style: 'paint', width: strip });
-        expect(els[k + 1], `${cs.id} ${k}`).toEqual({ kind: 'median', style: 'paint', width: strip });
+        // 主路两侧最外的半条分隔带外侧没有元素
+        if (k > 0) expect(els[k - 1], `${cs.id} ${k}`).toEqual({ kind: 'median', style: 'paint', width: strip });
+        if (k < els.length - 1) expect(els[k + 1], `${cs.id} ${k}`).toEqual({ kind: 'median', style: 'paint', width: strip });
       });
     }
   });

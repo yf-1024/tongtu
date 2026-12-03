@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cloneNode, cloneSegment } from '../commands/Changeset';
 import { UndoStack } from '../commands/UndoStack';
 import { mainAndSideRoads } from '../testing/combined';
-import { canCombine, combineSections, combinedSectionId, parseCombinedSectionId, partOffsets } from './combinedSection';
+import { canAutoCombine, canCombine, combineSections, combinedSectionId, parseCombinedSectionId, partOffsets } from './combinedSection';
 import { totalWidth } from './crossSections';
 import { RoadNetwork } from './RoadNetwork';
 import type { RoadNode, RoadSegment } from './types';
@@ -56,16 +56,43 @@ describe('组合横断面', () => {
     expect(cs.elements.filter((e) => e.kind === 'median').map((e) => e.width)).toEqual([5.5, 5.5]);
   });
 
-  it('快速路、匝道、组合横断面本身不能合；格式不对的 id 读不回', () => {
-    expect(canCombine(lookup('expressway-1way-3')!)).toBe(false);
+  it('匝道、高速公路、旧的双向快速路、组合横断面本身不能合；格式不对的 id 读不回', () => {
     expect(canCombine(lookup('ramp-1-8m')!)).toBe(false);
-    expect(combineSections(lookup, [MAIN_AND_SIDES[1]!, { crossSectionId: 'expressway-1way-3', reversed: false }], [0])).toBeNull();
+    expect(canCombine(lookup('highway-1way-3')!)).toBe(false);
+    expect(canCombine(lookup('expressway-6')!)).toBe(false);
     expect(combineSections(lookup, [MAIN_AND_SIDES[1]!, { crossSectionId: 'no-such', reversed: false }], [0])).toBeNull();
     const id = combinedSectionId(MAIN_AND_SIDES, [1, 1]);
     expect(canCombine(lookup(id)!)).toBe(false);
     for (const bad of ['combo:', 'combo:collector-4', 'combo:collector-4|x|local-2', 'combo:collector-4|-1|local-2', 'combo:collector-4|1|', 'combo:collector-4|3.0|local-2', 'combo:collector-4|03|local-2']) {
       expect(parseCombinedSectionId(bad)).toBeNull();
     }
+  });
+
+  it('单幅快速路（护栏边缘）和主路（绿化边缘）能合；自动合幅（canAutoCombine）仍不收快速路', () => {
+    for (const id of ['expressway-1way-3', 'expressway-main-6', 'arterial-main-6']) expect(canCombine(lookup(id)!), id).toBe(true);
+    expect(canAutoCombine(lookup('expressway-1way-3')!)).toBe(false);
+    expect(canAutoCombine(lookup('arterial-main-6')!)).toBe(true);
+  });
+
+  it('辅路 | 快速路 | 快速路 | 辅路：护栏留在快速路一侧，其余宽度合成绿化带；没有辅路的双幅快速路不合', () => {
+    const parts = [
+      { crossSectionId: 'collector-4', reversed: false },
+      { crossSectionId: 'expressway-1way-3', reversed: true },
+      { crossSectionId: 'expressway-1way-3', reversed: false },
+      { crossSectionId: 'collector-4', reversed: false },
+    ];
+    const cs = combineSections(lookup, parts, [2, 0, 2])!;
+    const brief = cs.elements.filter((e) => e.kind === 'median').map((e) => (e.kind === 'median' ? `${e.style}/${e.width}` : ''));
+    // 辅路人行道 2.5 + 间距 2 的绿化带 4.5，快速路护栏 0.5；两幅护栏贴合（0 间距、不加绿化带）
+    expect(brief.filter((m) => m.startsWith('barrier'))).toEqual(['barrier/0.5', 'barrier/0.5', 'barrier/0.5', 'barrier/0.5']);
+    expect(cs.elements.filter((e) => e.kind === 'median' && e.style === 'green').map((e) => e.width)).toEqual([4.5, 4.5]);
+    expect(cs.roadClass).toBe('expressway');
+    expect(totalWidth(cs)).toBe(24 + 16 + 16 + 24 + 4);
+    expect(combineSections(lookup, parts.slice(1, 3), [0])).toBeNull();
+    // 主路（绿化边缘）与辅路：人行道和半条分隔带并入同一条绿化带
+    const main = combineSections(lookup, [{ crossSectionId: 'local-oneway-2', reversed: true }, { crossSectionId: 'arterial-main-6', reversed: false }], [3])!;
+    const mid = main.elements.find((e) => e.kind === 'median' && e.style === 'green');
+    expect(mid?.width).toBe(3 + 3 + 2.5);
   });
 
   it('路网按 id 生成并注册，同样的组合复用同一个；红线宽度不是整格也能注册', () => {

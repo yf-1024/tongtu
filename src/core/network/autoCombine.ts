@@ -8,7 +8,7 @@ import type { Vec2 } from '../math/types';
 import { add, cross, distance, dot, neg, normalize, rightNormal, scale, sub } from '../math/vec';
 import type { SegmentEnd } from '../geometry/types';
 import { approachOf, endUsed } from './approachRules';
-import { type CombinedPart, canCombine, combinedSectionId, isCombinedSectionId, oppositeShift, parseCombinedSectionId, partOffsets } from './combinedSection';
+import { type CombinedPart, canAutoCombine, combinedSectionId, isCombinedSectionId, oppositeShift, parseCombinedSectionId, partOffsets } from './combinedSection';
 import { carryJunctionSettings } from './controlLinkage';
 import { totalWidth } from './crossSections';
 import { isIntersectionNode } from './laneLinks';
@@ -81,13 +81,13 @@ function normalHit(c: SampledCurve, p: Vec2, n: Vec2, reach: number): { lateral:
 
 /**
  * 路段 sid 上点 p 处所在的一组平行路：沿 p 处的法向找方向平行、高程相同的普通道路，按横向位置排成一串，
- * 相邻红线间距在 [0, COMBINE_MAX_GAP]。2～4 条、都能合进组合横断面（canCombine）、都没有附加车道时返回，否则 null。
+ * 相邻红线间距在 [0, COMBINE_MAX_GAP]。2～4 条、都能合进组合横断面（canAutoCombine）、都没有附加车道时返回，否则 null。
  * ignore 里的路段不算。
  */
 export function groupAt(base: PlanBase, sid: SegmentId, p: Vec2, ignore: ReadonlySet<SegmentId> = new Set()): GroupRun | null {
   const seg = base.getSegment(sid)!;
   const cs = base.getCrossSection(seg.crossSectionId)!;
-  if (!canCombine(cs) || seg.auxLanes?.length) return null;
+  if (!canAutoCombine(cs) || seg.auxLanes?.length) return null;
   const c = base.getCurve(sid)!;
   const pr = projectOnPolyline(c.points, c.stations, p);
   const t = tangentAtS(c, pr.s);
@@ -99,7 +99,7 @@ export function groupAt(base: PlanBase, sid: SegmentId, p: Vec2, ignore: Readonl
     if (qid === sid || ignore.has(qid)) continue;
     const q = base.getSegment(qid)!;
     const qcs = base.getCrossSection(q.crossSectionId)!;
-    if (!canCombine(qcs) || q.auxLanes?.length) continue;
+    if (!canAutoCombine(qcs) || q.auxLanes?.length) continue;
     const qc = base.getCurve(qid)!;
     const hit = normalHit(qc, pr.point, n, GROUP_REACH);
     if (!hit) continue;
@@ -620,7 +620,7 @@ export function combineForRoad(
     if (ignore.has(sid)) continue;
     const seg = base.getSegment(sid)!;
     const combined = isCombinedSectionId(seg.crossSectionId);
-    if (!combined && !canCombine(base.getCrossSection(seg.crossSectionId)!)) continue;
+    if (!combined && !canAutoCombine(base.getCrossSection(seg.crossSectionId)!)) continue;
     const at = crossingWith(base, sid, curve, z, ends);
     if (!at) continue;
     if (!combined) {

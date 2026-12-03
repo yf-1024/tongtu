@@ -234,6 +234,42 @@ export const BUILTIN_CROSS_SECTIONS: readonly CrossSection[] = [
     speedLimitKmh: 50,
     elements: [barrier(0.5), paint(1.75), ...repeat(2, lane('forward', 3.75)), paint(1.75), barrier(0.5)],
   },
+  // 主路：主辅路里的主路横断面，两侧最外是半条两侧分隔带（与辅路的人行道合成整条分隔带），不带人行道和非机动车道。
+  // 单独成路段（分开段）时这半条分隔带就是路缘。红线宽度取整格（决策记录"主辅路是一条路"第 6 节）
+  {
+    id: 'arterial-main-6',
+    roadClass: 'arterial',
+    name: '主路 6 车道',
+    speedLimitKmh: 60,
+    elements: [
+      green(2.5),
+      paint(0.5),
+      ...repeat(3, lane('backward', 3.5)),
+      paint(0.5),
+      green(4),
+      paint(0.5),
+      ...repeat(3, lane('forward', 3.5)),
+      paint(0.5),
+      green(2.5),
+    ],
+  },
+  {
+    id: 'expressway-main-6',
+    roadClass: 'expressway',
+    name: '主路 6 车道',
+    speedLimitKmh: 80,
+    elements: [
+      green(3),
+      paint(0.5),
+      ...repeat(3, lane('backward', 3.75)),
+      paint(0.75),
+      barrier(1),
+      paint(0.75),
+      ...repeat(3, lane('forward', 3.75)),
+      paint(0.5),
+      green(3),
+    ],
+  },
   // 以下只留给旧存档（LEGACY_CROSS_SECTION_IDS）。旧存档里的路段只存 id，元素从这里取：改了元素宽度、旧存档读入会出错
   // （贴合的两幅分开、附加车道与匝道车道不同宽）的预设，原 id 保留原元素，新元素用新 id。
   {

@@ -6,6 +6,7 @@
 
 - 预设在 `src/core/network/crossSections.ts` 的 `BUILTIN_CROSS_SECTIONS`，元素从左到右（面向 start → end）。路肩、路缘带用 `median` / `paint`，绿化带用 `median` / `green`，护栏用 `median` / `barrier`。机动车道旁是绿化带或护栏时两侧各有一条路缘带（"路缘带 + 绿化带 + 路缘带"三个元素）。
 - **中央分隔带**（`openedMedianRuns`）：对向机动车道之间的一串分隔带，含两侧路缘带，至少一条是绿化带或护栏。掉头段、掉头开口里整串换成路面，黄色左侧车行道边缘线画在车道边上；分隔带端面、桥墩只用其中的绿化带、护栏。车行道边缘线按车道行驶方向取色，左侧黄、右侧白（`edgeColor`，GB 5768.3-2025 第 5.4.3 条）。
+- **主路预设**（id 写 `分类-main-车道数`，变体名"主路 N 车道"）：两侧最外是半条两侧分隔带（绿化），不带人行道和非机动车道，宽度整格；与辅路合幅时两侧拼成整条分隔带，单独成路段时就是路缘。
 - 道路等级 `RoadClass`：支路 local、次干路 collector、主干路 arterial、快速路 expressway、高速公路 highway、匝道 ramp。快速路和高速公路在规则上同类（`isExpresswayOrHighway`）：不设掉头、可加附加车道。
 - 总宽度就是红线宽度，是 `CELL_SIZE`（8 m）的整数倍：车道宽度固定，靠人行道、绿化带、路肩凑整。单幅快速路和匝道（`allowsHalfCell`）可以是半格 `HALF_CELL`（4 m）的整数倍，双幅修路时两幅合起来仍是整格。判断用 `isValidWidth`；格数是 `widthCells`。
 - **单幅快速路**（`isSingleCarriageway`）：快速路或高速公路等级、全部车道同向，是双幅路的一个行车方向。能用平行开关修成双幅、能接匝道、不能平面相交的都是它。双向的 `expressway-6` 不是。快速路单幅各预设的右路肩都是 3 m，凑整格、半格的余量放在左侧路缘带上，最左、最右元素都是护栏。高速公路单向幅的左侧路缘带都是 0.75 m，余量放在右侧硬路肩（2.5 / 2.75 / 3.0 m），最右是 0.75 m 的土路肩护栏；"除小客车外"限速由 `defaultOtherSpeedLimit` 给出，`planAddRoad` 修路时写进路段的 `otherSpeedLimitKmh`。
@@ -26,6 +27,7 @@
   - 方向：单行道写 `oneway`，单幅快速路、高速公路单向幅写 `1way`，双向路省略。
   - 板式用国标术语，只按绿化带数：`2board` 两块板（只有中央分隔）、`3board` 三块板（只有机非分隔）、`4board` 四块板（两者都有），一块板省略。中央护栏计入机动车道路面宽度（CJJ 37 第 5.3.2 条第 2 款），不算一块板，在 id 末尾加 `-barrier`。
   - 例：`local-oneway-1`、`collector-3board-4`、`arterial-3board-6-barrier`、`arterial-4board-8`、`expressway-1way-3`。
+- 主路（两侧最外是绿化分隔带）：id 写 `分类-main-车道数`、变体名写"主路 N 车道"，不写板式。
 - 预设改了元素宽度、旧存档按新元素读入会出错时（贴合的两幅分开、附加车道与匝道车道不同宽），原 id 保留原元素（只给旧存档），新元素用 `原 id-总宽m`，例如 `expressway-1way-2-12m`、`ramp-2-12m`、`ramp-1-8m`（总宽不变、车道变窄）。只把绿化带拆出路缘带、车道位置不变的，id 不变。
 
 ## 旧存档
@@ -37,7 +39,7 @@
 
 ## 组合横断面
 
-`combinedSection.ts`。一组平行路在路口前后合成的一条路段的横断面。`combineSections` 按组里各路从左到右拼元素，与组合路段反向的一条镜像，相邻两条之间的两条人行道加上红线间距合成一条绿化分隔带，每条车道的横向位置与原路段相同；等级取最高，限速取最低；只合 `canCombine` 的路（支路、次干路、主干路，两侧最外是人行道）。`partOffsets` 给各条路中线在组合路段上的位置，[合幅点](ramp-data.md#合法性规则)上的偏移按它写（反向的取相反数）。id 是 `combo:` 加各路横断面 id（反向加 `~r`）和间距交替、`|` 连接（`combinedSectionId`）。造合幅点的测试辅助是 `src/core/testing/combined.ts` 的 `combinedSplitNet`、`mainAndSideRoads`。
+`combinedSection.ts`。一组平行路在路口前后合成的一条路段的横断面。`combineSections` 按组里各路从左到右拼元素，与组合路段反向的一条镜像，相邻两条之间的边缘元素加上红线间距合成分隔带（人行道、绿化边缘并入绿化带，护栏保持护栏、贴在快速路一侧，其余宽度是绿化带），每条车道的横向位置与原路段相同；等级取最高，限速取最低；只合 `canCombine` 的路：支路、次干路、主干路、快速路，两侧最外是人行道、绿化分隔带（主路预设 `arterial-main-6`、`expressway-main-6`）或护栏（单幅快速路）；高速公路、匝道、旧的双向快速路不合。`canCombineAll` 另规定整组都是快速路时不合（没有辅路的双幅快速路各自接匝道）。渲染上护栏贴着绿化带或路段边缘的画单面混凝土护栏（`barrierLookAt`），合幅后快速路幅的护栏仍是混凝土。`partOffsets` 给各条路中线在组合路段上的位置，[合幅点](ramp-data.md#合法性规则)上的偏移按它写（反向的取相反数）。id 是 `combo:` 加各路横断面 id（反向加 `~r`）和间距交替、`|` 连接（`combinedSectionId`）。造合幅点的测试辅助是 `src/core/testing/combined.ts` 的 `combinedSplitNet`、`mainAndSideRoads`。
 
 ## 测试入口
 
