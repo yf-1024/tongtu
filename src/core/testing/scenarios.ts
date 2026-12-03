@@ -175,6 +175,7 @@ export type ScenarioName =
   | 'spui'
   | 'parcloA'
   | 'combinedCross'
+  | 'mainSideRoad'
   | 'interchangeSites'
   | 'underpassSite'
   | 'demo'
@@ -341,6 +342,8 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
   // 主辅路平交（M5-P159）：东西向一组（次干路加两侧单行辅路，红线间距 3 m）与南北向同样一组十字相交，交点两侧自动合幅、只有一个路口；
   // x = 450 处一条次干路横穿东西向那一组
   combinedCross: buildCombinedCross,
+  // 主辅路一条路（#176）：东西向主干路加两侧单向辅路，平行开关一笔修成一条组合路段（红线间距 3 m），x = −200、300 处各一条支路横穿，各成一个路口
+  mainSideRoad: buildMainSideRoad,
   // 立交模板的选址（M5-P192）：东西向双幅快速路高 9 m，在 x = −2400、−800 跨过两条地面主干路，在 x = 1600 跨过地面上的南北向双幅快速路；
   // 用立交工具在这三处放模板
   interchangeSites: buildInterchangeSites,
@@ -365,7 +368,7 @@ export const SCENARIO_TERRAIN: Partial<Record<ScenarioName, TerrainJSON>> = {
 /**
  * 有匝道（附加车道、端点偏移、分合流节点）的场景，M5-T9 加入。针对"旧场景、旧存档没有这些新东西"的测试要排除它们。
  */
-export const RAMP_SCENARIOS: ReadonlySet<ScenarioName> = new Set<ScenarioName>(['rampPair', 'leftRamp', 'weave', 'laneBalance', 'dualExpressway', 'rampLoop', 'rampBranch', 'rampDouble', 'rampFork', 'cloverleafCD', 'turbine', 'directionalY', 'spui', 'parcloA', 'combinedCross', 'demo']);
+export const RAMP_SCENARIOS: ReadonlySet<ScenarioName> = new Set<ScenarioName>(['rampPair', 'leftRamp', 'weave', 'laneBalance', 'dualExpressway', 'rampLoop', 'rampBranch', 'rampDouble', 'rampFork', 'cloverleafCD', 'turbine', 'directionalY', 'spui', 'parcloA', 'combinedCross', 'mainSideRoad', 'demo']);
 
 /** corridor 场景的主干路横断面：内置预设里没有 4 车道主干路，场景自己注册一个（红线 32 m）。 */
 export const CORRIDOR_ARTERIAL: CrossSection = {
@@ -406,7 +409,7 @@ function buildCorridor(net: RoadNetwork): void {
 function addParallelGroup(net: RoadNetwork, a: Vec2, b: Vec2, gap: number): void {
   const ids = ['local-oneway-2', 'collector-4', 'local-oneway-2'];
   const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), gap).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
-  const plan = planParallelRoads(net, { pieces: [straightBezier(a, b)], roads, startElevation: 0, endElevation: 0 });
+  const plan = planParallelRoads(net, { pieces: [straightBezier(a, b)], roads, startElevation: 0, endElevation: 0, separate: true });
   if (!plan.ok) throw new Error(`场景平行路规划失败：${plan.errors.join('；')}`);
   net.applyChangeset(plan.changeset, 'forward');
 }
@@ -415,6 +418,15 @@ function buildCombinedCross(net: RoadNetwork): void {
   addParallelGroup(net, v(-400, 0), v(800, 0), 3);
   addParallelGroup(net, v(0, -400), v(0, 400), 3);
   addRoad(net, v(450, -250), v(450, 250));
+}
+function buildMainSideRoad(net: RoadNetwork): void {
+  const ids = ['local-oneway-2', 'arterial-4board-6', 'local-oneway-2'];
+  const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
+  const plan = planParallelRoads(net, { pieces: [straightBezier(v(-500, 0), v(600, 0))], roads, startElevation: 0, endElevation: 0 });
+  if (!plan.ok) throw new Error(`场景主辅路规划失败：${plan.errors.join('；')}`);
+  net.applyChangeset(plan.changeset, 'forward');
+  addRoad(net, v(-200, -250), v(-200, 250));
+  addRoad(net, v(300, -250), v(300, 250));
 }
 function buildUturnOpening(net: RoadNetwork): void {
   if (!net.getCrossSection(CORRIDOR_ARTERIAL.id)) net.registerCrossSection(CORRIDOR_ARTERIAL);

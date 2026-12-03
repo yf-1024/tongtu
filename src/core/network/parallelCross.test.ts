@@ -15,7 +15,7 @@ function specs(net: RoadNetwork, ids: readonly string[], gap: number): ParallelR
 }
 
 function build(net: RoadNetwork, from: Vec2, to: Vec2, ids: readonly string[], gap: number) {
-  const plan = planParallelRoads(net, { pieces: [straightBezier(from, to)], roads: ids.length > 1 ? specs(net, ids, gap) : [], startElevation: 0, endElevation: 0 });
+  const plan = planParallelRoads(net, { pieces: [straightBezier(from, to)], roads: ids.length > 1 ? specs(net, ids, gap) : [], startElevation: 0, endElevation: 0, separate: true });
   if (!plan.ok) throw new Error(plan.errors.join('；'));
   net.applyChangeset(plan.changeset, 'forward');
   return plan;

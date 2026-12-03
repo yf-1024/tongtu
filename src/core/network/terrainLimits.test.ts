@@ -1,3 +1,4 @@
+import { isCombinedSectionId } from './combinedSection';
 import { describe, expect, it } from 'vitest';
 import { GeometryCache } from '../geometry/GeometryCache';
 import { nodeHeightAboveGround } from '../ground';
@@ -17,7 +18,7 @@ function hillsNet(): RoadNetwork {
   return new RoadNetwork(groundFromTerrain(terrain), terrain);
 }
 
-function parallelOn(net: RoadNetwork, pieces: readonly CubicBezier[], ids: readonly string[], profile?: 'terrain') {
+function parallelOn(net: RoadNetwork, pieces: readonly CubicBezier[], ids: readonly string[], profile?: 'terrain', separate = true) {
   const list = ids.map((id) => net.getCrossSection(id)!);
   const roads = layoutParallel(list, 4).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
   const g = net.ground;
@@ -27,6 +28,7 @@ function parallelOn(net: RoadNetwork, pieces: readonly CubicBezier[], ids: reado
     startElevation: g.heightAt(pieces[0]!.p0.x, pieces[0]!.p0.y),
     endElevation: g.heightAt(pieces[pieces.length - 1]!.p3.x, pieces[pieces.length - 1]!.p3.y),
     ...(profile ? { profile } : {}),
+    separate,
   });
 }
 
@@ -47,6 +49,20 @@ describe('平行修路贴地', () => {
       expect(geo.getSegment(id)!.tunnel).toBeUndefined();
       expect(geo.getSegment(id)!.piers).toEqual([]);
     }
+    expect(validateNetwork(net)).toEqual([]);
+  });
+
+  it('整组修成一条组合路段：每段贴地，中间节点在地面上', () => {
+    const net = hillsNet();
+    const pieces = [straightBezier(v(-300, 0), v(0, 0)), straightBezier(v(0, 0), v(300, 0))];
+    const r = parallelOn(net, pieces, ['collector-4', 'collector-4'], 'terrain', false);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    net.applyChangeset(r.changeset, 'forward');
+    const segs = net.segmentIds().map((id) => net.getSegment(id)!);
+    expect(segs).toHaveLength(2);
+    expect(segs.every((s) => s.profile === 'terrain' && isCombinedSectionId(s.crossSectionId))).toBe(true);
+    for (const id of net.nodeIds()) expect(Math.abs(nodeHeightAboveGround(net, net.getNode(id)!))).toBeLessThan(0.5);
     expect(validateNetwork(net)).toEqual([]);
   });
 

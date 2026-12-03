@@ -730,7 +730,23 @@ describe('修路工具：平行开关', () => {
     expect(t.net.segmentCount).toBe(6);
   });
 
-  it('曲线模式：第二笔起相切，三条路都弯、每条按自己的偏移线；R 键可用', () => {
+  it('能合的整组修成一条组合路段，从它的断头续画续上整组、合成一条', () => {
+    const t = parallelSetup(3, 3, 'collector-4');
+    t.click(0, 0);
+    t.click(300, 0);
+    expect(t.errors).toEqual([]);
+    expect(t.net.segmentCount).toBe(1);
+    t.tool.onCancel();
+    t.click(305, 3);
+    expect(t.tool.startPoint?.position.x).toBeCloseTo(304, 6);
+    t.click(600, 0);
+    expect(t.errors).toEqual([]);
+    expect(t.executed.length).toBe(2);
+    expect(t.net.segmentCount).toBe(1);
+    expect(isCombinedSectionId(t.net.getSegment(t.net.segmentIds()[0]!)!.crossSectionId)).toBe(true);
+  });
+
+  it('曲线模式：第二笔起相切，整组是一条弯的组合路段；R 键可用', () => {
     const t = parallelSetup(3, 4, 'collector-4');
     t.tool.setMode('curve');
     t.click(0, 0);
@@ -742,7 +758,8 @@ describe('修路工具：平行开关', () => {
     t.click(400, 120);
     expect(t.errors).toEqual([]);
     expect(t.executed.length).toBe(2);
-    expect(t.net.segmentCount).toBeGreaterThanOrEqual(6);
+    expect(t.net.segmentCount).toBeGreaterThanOrEqual(2);
+    expect(t.net.segmentIds().every((id) => isCombinedSectionId(t.net.getSegment(id)!.crossSectionId))).toBe(true);
   });
 
   it('内侧偏移折叠：小半径弯道拒绝，标签写原因，不修', () => {
@@ -750,8 +767,8 @@ describe('修路工具：平行开关', () => {
     t.tool.setMode('curve');
     t.click(0, 0);
     t.click(100, 0);
-    t.move(100, 30);
-    t.click(100, 30);
+    t.move(110, 90);
+    t.click(110, 90);
     expect(t.executed.length).toBe(1);
     expect(t.errors.length).toBeGreaterThan(0);
   });
@@ -876,7 +893,7 @@ describe('修路工具：自动合幅的预览', () => {
     const net = new RoadNetwork();
     const ids = ['local-oneway-2', 'collector-4', 'local-oneway-2'];
     const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
-    const group = planParallelRoads(net, { pieces: [straightBezier(v(0, 300), v(600, 300))], roads, startElevation: 0, endElevation: 0 });
+    const group = planParallelRoads(net, { pieces: [straightBezier(v(0, 300), v(600, 300))], roads, startElevation: 0, endElevation: 0, separate: true });
     if (!group.ok) throw new Error(group.errors.join('；'));
     net.applyChangeset(group.changeset, 'forward');
     const t = setup(net);
