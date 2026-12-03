@@ -72,7 +72,7 @@ const HEIGHT_HANDLE_SIDE = 10;
 const idleHint = (d: WheelDevice): string =>
   `点车查看路线，点道路选中整条路，再点缩到一段，Shift 点多选 · ${cancelKeys(d)} 取消选中`;
 const selectedHint = (d: WheelDevice): string =>
-  `在右侧面板改限速、限行、禁止变道、方向 · 拖动圆点重画，拖空心圆新增弯点，拖菱形（切线交点）改半径 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · PageUp/PageDown 或 Alt+滚轮 节点高度 · ${cancelKeys(d)} 退回一级`;
+  `在右侧面板改限速、限行、禁止变道、方向 · 拖动圆点重画，拖空心圆新增弯点，拖菱形（切线交点）改半径 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · 选中节点后上下拖旁边的箭头、PageUp/PageDown 或 Alt+滚轮改节点高度 · ${cancelKeys(d)} 退回一级`;
 const multiHint = (d: WheelDevice): string =>
   `已多选：在右侧面板一起改限速、限行、禁止变道、方向 · Shift 点增减 · Delete 删除 · ${cancelKeys(d)} 取消选中`;
 
