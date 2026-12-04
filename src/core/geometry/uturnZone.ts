@@ -5,8 +5,8 @@ import { endLanes } from '../network/segmentProfile';
 import type { LaneLink, UturnMode } from '../network/types';
 import { UTURN_ZONE_LENGTH, UTURN_ZONE_NEAR, uturnSetting, uturnZoneFar, uturnZoneMinSegment } from './constants';
 import { endFrame, lateralPoint } from './frames';
-import type { ArmContext } from './junctionArms';
-import { type ArmLanes, type LaneEnd, armLanes } from './laneConnections';
+import { type ArmContext, armLaneClass } from './junctionArms';
+import { type ArmLanes, type LaneEnd, armLanes, leadingMotorLanes } from './laneConnections';
 import { type UturnRoute, uturnRoute } from './uturn';
 
 // 路口掉头段（docs/design/lanes.md"掉头有三种"、docs/modules/junction-control.md"掉头段"）：≥ 3 条臂的路口上允许掉头的进口道，
@@ -99,5 +99,10 @@ const zoneUturnMemo = new WeakMap<ArmLanes, { polygon: readonly Vec2[]; result: 
 export function armAllowsUturn(arm: ArmContext, laneLinks: readonly LaneLink[] | undefined, mode?: UturnMode): boolean {
   if (mode === 'none') return false;
   if (laneLinks) return laneLinks.some((l) => l.from.segment === arm.segmentId && l.to.segment === arm.segmentId);
-  return uturnSetting.defaultEnabled && !isExpresswayOrHighway(arm.crossSection.roadClass);
+  // 组合路段按默认掉头用的最左侧进出车道所在幅判断（与 laneConnections.ts 的 uturnBanned 一致）
+  const lead = arm.laneClasses ? leadingMotorLanes(arm) : null;
+  const open = arm.laneClasses
+    ? lead !== null && ![lead.from, lead.to].some((l) => isExpresswayOrHighway(armLaneClass(arm, l.laneIndex)))
+    : !isExpresswayOrHighway(arm.crossSection.roadClass);
+  return uturnSetting.defaultEnabled && open;
 }

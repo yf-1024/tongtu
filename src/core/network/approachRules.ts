@@ -8,11 +8,11 @@ import type { SegmentEnd } from '../geometry/types';
 import { neg, signedAngle } from '../math/vec';
 import type { WideningLayout, WideningMethod } from './approachLayout';
 import { trunkGrowRoom } from './autoCombine';
-import { isMotorUse } from './crossSections';
+import { isMotorUse, laneInfos } from './crossSections';
 import { isIntersectionNode } from './laneLinks';
 import { approachFits } from './segmentProfile';
 import type { ApproachWidening, NodeId, RoadClass, RoadNode, RoadSegment } from './types';
-import { speedOf } from './segmentSpeed';
+import { laneRoadClass, laneRoadClassesOf, speedOf } from './segmentSpeed';
 import type { NetworkView, ReadonlyRoadSegment } from './view';
 
 // 进口道展宽（docs/modules/approach-widening.md）的合法性、默认长度和路网修改时的联动。validateNetwork、规划和界面共用。
@@ -114,6 +114,23 @@ function crossClass(view: NetworkView, seg: ReadonlyRoadSegment, end: SegmentEnd
   return best;
 }
 
+/**
+ * 进口道展宽按哪个道路等级取规范：新车道加在左转（最左）或右转（最右）的驶入车道旁，取那条车道所在幅的等级；
+ * 不是组合路段时取横断面的等级。
+ */
+export function approachRoadClass(view: NetworkView, seg: ReadonlyRoadSegment, end: SegmentEnd, turn: ApproachWidening['turn']): RoadClass {
+  const cs = view.getCrossSection(seg.crossSectionId)!;
+  const classes = laneRoadClassesOf(view, seg);
+  if (!classes) return cs.roadClass;
+  const inDir = end === 'end' ? 'forward' : 'backward';
+  const lanes = laneInfos(cs).filter((l) => isMotorUse(l.use) && l.direction === inDir);
+  if (lanes.length === 0) return cs.roadClass;
+  // 元素从左到右排：forward 车道驾驶员的左侧是序号小的，backward 相反
+  const leftFirst = inDir === 'forward';
+  const lane = (turn === 'left') === leftFirst ? lanes[0]! : lanes[lanes.length - 1]!;
+  return laneRoadClass(classes, cs, lane.laneIndex);
+}
+
 const fmt = (x: number): string => String(Math.round(x));
 
 /** 路段的这一端能不能有进口道展宽（不看转向和长度）；不能时给出原因。 */
@@ -135,7 +152,7 @@ export function approachProblems(view: NetworkView, seg: ReadonlyRoadSegment, en
   const fit = approachFits(cs, end, w.method);
   if (!fit.ok) out.push(fit.reasons.join('；'));
   if (!turnExits(view, seg, end).has(w.turn)) out.push(`这个路口没有${TURN_NAMES[w.turn]}出口`);
-  const [lo] = lengthRange(cs.roadClass);
+  const [lo] = lengthRange(approachRoadClass(view, seg, end, w.turn));
   if (!(w.length >= lo)) out.push(`展宽段不能短于 ${lo} m`);
   if (!(w.taper > 0)) out.push('渐变段长度必须大于 0');
   else if (w.taper > TAPER_MAX) out.push(`渐变段不能长于 ${TAPER_MAX} m`);
@@ -174,7 +191,6 @@ export function approachOptions(view: NetworkView, seg: ReadonlyRoadSegment, end
   if (!cs.elements.some((e) => e.kind === 'lane' && isMotorUse(e.use) && e.direction === inDir)) return null;
   const current = approachOf(seg, end);
   const exits = turnExits(view, seg, end);
-  const [lo] = lengthRange(cs.roadClass);
   // 组合路段另一端是合幅点时可以把合幅点往外推（planApproachWidening），可调上限按推开后的长度给
   const room = approachRoom(view, seg, end) + trunkGrowRoom(view, seg.id, end);
   const methods = (['median', 'shift', 'narrow'] as const).map((method) => {
@@ -182,11 +198,13 @@ export function approachOptions(view: NetworkView, seg: ReadonlyRoadSegment, end
     return { method, reasons: f.ok ? [] : f.reasons, layout: f.ok ? f.layout : null };
   });
   return (['left', 'right'] as const).map((turn) => {
+    const cls = approachRoadClass(view, seg, end, turn);
+    const [lo] = lengthRange(cls);
     const method = current?.turn === turn ? current.method : undefined;
     const fit = approachFits(cs, end, method);
-    const taper = current?.turn === turn ? current.taper : defaultTaper(cs.roadClass, speedOf(view, seg));
-    const [minTaper, taperCap] = taperRange(cs.roadClass);
-    const length = current?.turn === turn ? current.length : defaultLength(cs.roadClass, crossClass(view, seg, end));
+    const taper = current?.turn === turn ? current.taper : defaultTaper(cls, speedOf(view, seg));
+    const [minTaper, taperCap] = taperRange(cls);
+    const length = current?.turn === turn ? current.length : defaultLength(cls, crossClass(view, seg, end));
     const maxLength = Math.floor((room - taper) / APPROACH_STEP + 1e-9) * APPROACH_STEP;
     const reasons: string[] = [];
     if (!fit.ok) reasons.push(fit.reasons.join('；'));

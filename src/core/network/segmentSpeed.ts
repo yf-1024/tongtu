@@ -1,6 +1,6 @@
 import { isCombinedSectionId, parseCombinedSectionId } from './combinedSection';
 import { laneInfos } from './crossSections';
-import type { CrossSectionElement, RoadSegment } from './types';
+import type { CrossSection, CrossSectionElement, RoadClass, RoadSegment } from './types';
 import type { NetworkView, ReadonlyRoadSegment } from './view';
 
 /**
@@ -23,6 +23,23 @@ export function partOfLane(view: NetworkView, seg: ReadonlyRoadSegment): number[
     for (let k = laneInfos(view.getCrossSection(p.crossSectionId)!).length; k > 0; k--) out.push(i);
   });
   return out;
+}
+
+/** 组合路段每条基本车道所在幅的道路等级（车道号 → 等级）。不是组合路段时返回 null；附加车道、展宽车道的号超出范围，取不到时用 laneRoadClass 回退。 */
+export function laneRoadClassesOf(view: NetworkView, seg: ReadonlyRoadSegment): RoadClass[] | null {
+  const parsed = parseCombinedSectionId(seg.crossSectionId);
+  if (!parsed) return null;
+  const out: RoadClass[] = [];
+  for (const p of parsed.parts) {
+    const cs = view.getCrossSection(p.crossSectionId)!;
+    for (let k = laneInfos(cs).length; k > 0; k--) out.push(cs.roadClass);
+  }
+  return out;
+}
+
+/** 一条车道的道路等级：组合路段取它所在幅的，别处（含超出基本车道的附加车道）取横断面的。 */
+export function laneRoadClass(classes: readonly RoadClass[] | null, cs: CrossSection, laneIndex: number): RoadClass {
+  return classes?.[laneIndex] ?? cs.roadClass;
 }
 
 /** 路段生效的限速（km/h）：路段单独设的限速，没有时取横断面预设的；组合路段取各幅里最低的。 */

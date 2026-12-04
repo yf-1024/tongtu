@@ -22,7 +22,7 @@
 
 ## 校验
 
-- **车道连接**（`laneLinks.ts` 的 `laneLinkProblems`，`validateNetwork` 和修改操作共用）：只在路口上；from 是驶入节点的机动车道，to 是驶离节点的机动车道，车道存在；没有重复；每条驶入的机动车道至少一条连接；快速路的臂不能掉头。
+- **车道连接**（`laneLinks.ts` 的 `laneLinkProblems`，`validateNetwork` 和修改操作共用）：只在路口上；from 是驶入节点的机动车道，to 是驶离节点的机动车道，车道存在；没有重复；每条驶入的机动车道至少一条连接；快速路的臂不能掉头（组合路段按起终车道所在幅判断）。
 - **掉头开口**（`uturnOpenings.ts` 的 `uturnOpeningProblems`）：`from` 非空、升序不重复、都是这个节点的臂。
 - **路段交通属性**（`validate.ts` 的 `segmentTrafficProblems`）：限速在 `SPEED_LIMIT_MIN_KMH`～`SPEED_LIMIT_MAX_KMH`（10～120 km/h）；实线长度在 0～`APPROACH_SOLID_MAX`（100 m）；除小客车外的限速与限速范围相同；限行掩码是大于 0 的整数，只含 `BANNABLE_VEHICLE_TYPES`（小货车、大货车、大客车，小客车不能禁）。
 - **控制的结构规则**（`controlRules.ts` 的 `junctionSettingsProblems`，`validateNetwork` 和修改操作共用，只看数据）：只在路口上；引用的路段是这个路口的臂，`from`、`approach` 有驶入的机动车道，`to` 有驶出的机动车道；至少 2 个相位；同一相位里没有重复的流向、没有掉头；绿灯、最短绿灯、相位差在范围内；受灯控右转、待转区、让行标志的列表里同一进口道不出现两次。

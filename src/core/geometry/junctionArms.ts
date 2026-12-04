@@ -4,7 +4,8 @@ import { angleOf, dot, neg, normalizeAngle } from '../math/vec';
 import { type ElementSpan, elementSpans, mirroredElements, sameElements, totalWidth } from '../network/crossSections';
 import { type SegmentProfile, endElements, segmentProfileLenient } from '../network/segmentProfile';
 import { auxTaperAt } from '../network/rampRules';
-import type { AuxLane, CrossSection, CrossSectionElement, SegmentId } from '../network/types';
+import { laneRoadClass, laneRoadClassesOf } from '../network/segmentSpeed';
+import type { AuxLane, CrossSection, CrossSectionElement, RoadClass, SegmentId } from '../network/types';
 import type { NetworkView, ReadonlyRoadNode, ReadonlyRoadSegment } from '../network/view';
 import { cornerRadiusForSpeed } from './constants';
 import { endFrame } from './frames';
@@ -18,6 +19,8 @@ export interface ArmContext {
   readonly segment: ReadonlyRoadSegment;
   readonly curve: SampledCurve;
   readonly crossSection: CrossSection;
+  /** 组合路段每条基本车道所在幅的道路等级（车道号 → 等级）；不是组合路段时为 null 或没有。 */
+  readonly laneClasses: readonly RoadClass[] | null;
   /** 有效横断面（含附加车道）。 */
   readonly profile: SegmentProfile;
   /** 这一端的端点偏移（匝道、分幅点的单向臂）；没有偏移时为 undefined。 */
@@ -58,6 +61,11 @@ export function padArm(arm: ArmContext, at: number, medianAt: number): ArmContex
   return { ...arm, endElements: narrowed, spans: spansFrom(narrowed, arm.spans[0]!.left) };
 }
 
+/** 臂上一条车道的道路等级：组合路段取它所在幅的，别处取臂横断面的。 */
+export function armLaneClass(arm: ArmContext, laneIndex: number): RoadClass {
+  return laneRoadClass(arm.laneClasses, arm.crossSection, laneIndex);
+}
+
 /** 收集节点的所有臂并按离开方向的方位角逆时针排序。 */
 export function collectArms(view: NetworkView, node: ReadonlyRoadNode): ArmContext[] {
   const arms: ArmContext[] = [];
@@ -96,6 +104,7 @@ function makeArm(view: NetworkView, seg: ReadonlyRoadSegment, end: SegmentEnd, c
     segment: seg,
     curve,
     crossSection: cs,
+    laneClasses: laneRoadClassesOf(view, seg),
     profile,
     shift: end === 'start' ? seg.startShift : seg.endShift,
     endElements: els,
