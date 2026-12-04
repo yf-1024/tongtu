@@ -188,6 +188,13 @@ export interface RoadSegment {
   otherSpeedLimitKmh?: number;
   /** 限行：位 i 为 1 表示车型 i（core/vehicleTypes.ts 的编号）不得驶入这段路；没有值表示不限。小客车不能禁。 */
   bannedVehicleTypes?: number;
+  /**
+   * 组合路段各幅的限行掩码，按幅序，条数与幅数相同；只在各幅不同时存，此时没有 bannedVehicleTypes。
+   * 各幅相同时存成 bannedVehicleTypes（或不存），同一状态只有一种存法。
+   */
+  partBannedVehicleTypes?: number[];
+  /** 组合路段各幅是否整段禁止变道，按幅序；只在各幅不同时存，此时没有 noLaneChange。 */
+  partNoLaneChange?: boolean[];
   /** 附加车道，从内到外；没有值或空数组表示没有。最多 2 条，同宽。 */
   auxLanes?: AuxLane[];
   /**

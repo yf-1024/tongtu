@@ -40,8 +40,12 @@ export interface AppApi {
   setRoadTraffic(patch: SegmentTrafficPatch, label: string): void;
   /** 点选编辑：反转选中的单向路的方向。 */
   reverseRoad(): void;
-  /** 点选编辑：选中的是组合路段时，切换面板正在改的那一幅（从左到右，0 起）。 */
-  selectRoadPart(index: number): void;
+  /** 点选编辑：幅选择选一幅（EditPanelInfo.parts 里的 part），null 是"整条"。 */
+  selectRoadPart(part: number | null): void;
+  /** 点选编辑：把选中的主辅路分开成各自独立的路。 */
+  splitRoad(): void;
+  /** 点选编辑：把选中的平行路合成一条主辅路。 */
+  joinRoad(): void;
   /** 点选编辑：把选中的路段限速改成 kmh。 */
   setRoadSpeed(kmh: number): void;
   /** 点选编辑：删除选中的路段。 */

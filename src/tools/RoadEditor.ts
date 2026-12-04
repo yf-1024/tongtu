@@ -11,13 +11,15 @@ import type { SegmentTrafficPatch } from "../core/network/laneOperations";
 import { SOLID_APPROACH_LENGTH } from "../core/geometry/constants";
 import { planRemoveRoads } from "../core/network/operations";
 import { planSectionBatch, type SectionBatchOp } from "../core/network/sectionBatch";
-import { segmentOverlayGeometry as segmentGeo } from "../render/roads/overlayGeometry";
+import { segmentOverlayGeometry as segmentGeo, stripsOverlayGeometry } from "../render/roads/overlayGeometry";
 import { buildProfile } from "../core/network/longitudinalProfile";
 import { planMergeSpeedStep, isSpeedStepNode } from "../core/network/mergeSpeedStep";
-import { partAt, planChangePartSection, planSetPartSpeed } from "../core/network/partEdit";
-import { combinedPartAt } from "../core/geometry/partPick";
-import { isCombinedSectionId, parseCombinedSectionId } from "../core/network/combinedSection";
-import { partSpeedsOf } from "../core/network/segmentSpeed";
+import { partAt, planChangePartSection, planJoinRange, planSetPartTraffic, planSplitRange } from "../core/network/partEdit";
+import { type PartLabel, type PartPiece, partLabels, partRange, wholeRoad } from "../core/network/mainSideRange";
+import { groupAt } from "../core/network/autoCombine";
+import { combinedPartAt, partStrips } from "../core/geometry/partPick";
+import { isCombinedSectionId } from "../core/network/combinedSection";
+import { partBansOf, partNoLaneChangeOf, partSpeedsOf } from "../core/network/segmentSpeed";
 import { planMoveNode, slideTarget } from "../core/network/moveNode";
 import { planDragCombinePoint } from "../core/network/combineDrag";
 import { planDragRampLane, rampLaneEnd } from "../core/network/rampLane";
@@ -96,10 +98,16 @@ export interface EditPanelInfo {
   readonly solidLength: number | null;
   /** 最近一次点选的位置（相对画布，CSS 像素）：快捷按钮显示在它旁边；只选了一项并有点击位置时才有。 */
   readonly anchor: { readonly x: number; readonly y: number } | null;
-  /** 只选了一条组合路段（主辅路合幅）时，各幅从左到右的横断面名和限速；此时 speedKmh 说的是选中的那一幅，面板不放换横断面（换路型在建造菜单里点已有路段，分幅换横断面调 planChangePartSection）。 */
-  readonly parts: readonly { readonly name: string; readonly crossSectionId: string; readonly speedKmh: number }[] | null;
-  /** parts 里选中的幅序。 */
-  readonly part: number;
+  /** 只选了一项且其中有组合路段（主辅路）时，圆盘中心幅选择的各幅（按地图上的位置排）；其余为 null。 */
+  readonly parts: readonly PartLabel[] | null;
+  /** 选中的幅（PartLabel.part）；null 是"整条"。选了一幅时限速、限行、变道的值和修改都只对这一幅。 */
+  readonly part: number | null;
+  /** 点击处那一幅：幅选择里预先高亮。 */
+  readonly hintPart: number | null;
+  /** 选中的路里有组合路段：能"分开"。 */
+  readonly canSplit: boolean;
+  /** 选中的路里有能合成组合路段的平行路：能"合成一条"。 */
+  readonly canJoin: boolean;
 }
 
 function roadClassOf(sections: readonly CrossSection[]): RoadClass | null {
@@ -178,6 +186,7 @@ export class RoadEditor implements XrayDemandSource {
 
   /** 上次推给编辑面板的内容（JSON），没变时不重复推送。 */
   private publishedKey = "null";
+  private infoInputKey = "";
   /** 选中状态：null = 没选；seeds 只有一项时才显示手柄、纵断面图。 */
   private sel: EditSelection | null = null;
   /** 最近一次点选的位置和点中的路段：快捷按钮的锚点，加掉头开口、人行横道的位置。 */
@@ -193,8 +202,12 @@ export class RoadEditor implements XrayDemandSource {
   });
   private readonly selectMeshes = new PreviewMeshes(this.selectMaterial);
   private selectKey = "";
-  /** 选中的是组合路段时，面板正在改的那一幅。 */
-  private part = 0;
+  /** 幅选择选中的幅（参考组合路段 partRef 上的幅序）；null 是"整条"。 */
+  private part: number | null = null;
+  /** 点击处那一幅（参考组合路段上的幅序）。 */
+  private hintPart: number | null = null;
+  /** 能不能"合成一条"要找平行路，按路网版本和选中内容缓存。 */
+  private joinCache = { key: "", value: false };
 
   constructor(
     private readonly editor: EditorContext,
@@ -206,59 +219,73 @@ export class RoadEditor implements XrayDemandSource {
     return this.sel && this.sel.seeds.length === 1 ? this.sel.seeds[0]! : null;
   }
 
-  private chainOf = (id: SegmentId): readonly SegmentId[] =>
-    findRoadChain(this.editor.network, id)?.segments ?? [id];
+  /** 整条路：路链，穿过合幅点接上主辅路的其余部分（mainSideRange.ts）。 */
+  private chainOf = (id: SegmentId): readonly SegmentId[] => wholeRoad(this.editor.network, id);
+
+  /** 幅选择所依据的组合路段：只选了一项时，点中的组合路段，否则选中范围里的第一段组合路段；没有为 null。 */
+  private partRef(ids: readonly SegmentId[] = this.selectedIds()): SegmentId | null {
+    if (!this.sel || this.sel.seeds.length !== 1) return null;
+    const net = this.editor.network;
+    const combo = ids.filter((id) => isCombinedSectionId(net.getSegment(id)!.crossSectionId));
+    if (this.clickAt && combo.includes(this.clickAt.seg)) return this.clickAt.seg;
+    return combo[0] ?? null;
+  }
+
+  /** 选了一幅时这一幅在选中范围里的各段；"整条"时为 null。 */
+  private partPieces(ids: readonly SegmentId[] = this.selectedIds()): PartPiece[] | null {
+    const ref = this.part === null ? null : this.partRef(ids);
+    if (ref === null) return null;
+    return partRange(this.editor.network, ref, this.part!).filter((p) => ids.includes(p.segmentId));
+  }
 
   /** 选中的路段，沿各自路链方向排列。 */
   private selectedIds(): SegmentId[] {
     return this.sel ? selectedSegments(this.sel, this.chainOf) : [];
   }
 
-  /** 选中内容和它们共同的交通属性（限速、限行、禁止变道、是否单向），推给编辑面板。 */
+  /** 选中内容和它们共同的交通属性（限速、限行、禁止变道、是否单向），推给编辑面板；选了一幅时是这一幅的。 */
   private publishInfo(): void {
+    // 每帧调用：选中和路网都没变时不重新搜整条路的范围
+    const inputKey = `${this.editor.revision}|${JSON.stringify(this.sel)}|${this.part}|${this.hintPart}|${this.clickAt?.x},${this.clickAt?.y}`;
+    if (inputKey === this.infoInputKey) return;
+    this.infoInputKey = inputKey;
     const net = this.editor.network;
     const ids = this.selectedIds();
     let info: EditPanelInfo | null = null;
     if (this.sel && ids.length > 0) {
       const segs = ids.map((id) => net.getSegment(id)!);
       const sections = segs.map((s) => net.getCrossSection(s.crossSectionId)!);
-      const speeds = new Set(segs.map((s, i) => s.speedLimitKmh ?? sections[i]!.speedLimitKmh));
-      const anchor = this.sel.seeds.length === 1 && this.clickAt ? { x: this.clickAt.x, y: this.clickAt.y } : null;
-      const combo = this.comboParts();
-      if (combo) {
-        const cur = combo.parts[this.part]!;
-        info = {
-          level: this.sel.level,
-          itemCount: 1,
-          segmentCount: ids.length,
-          speedKmh: cur.speedKmh,
-          roadClass: roadClassOf(sections),
-          oneWay: false,
-          otherSpeedKmh: null,
-          bannedAll: 0,
-          bannedAny: 0,
-          noLaneChange: "none",
-          solidLength: null,
-          anchor,
-          parts: combo.parts,
-          part: this.part,
-        };
-      }
-      else info = {
+      const ref = this.partRef(ids);
+      const pieces = this.partPieces(ids);
+      // 每一幅（组合路段的各幅、普通路段本身）的限速、限行、禁止变道
+      const values = (pieces ?? ids.map((id) => ({ segmentId: id, part: -1 }))).flatMap(({ segmentId, part }) => {
+        const seg = net.getSegment(segmentId)!;
+        const speeds = partSpeedsOf(net, seg);
+        if (!speeds) return [{ speed: seg.speedLimitKmh ?? net.getCrossSection(seg.crossSectionId)!.speedLimitKmh, ban: seg.bannedVehicleTypes ?? 0, noChange: seg.noLaneChange === true }];
+        const bans = partBansOf(seg)!;
+        const flags = partNoLaneChangeOf(seg)!;
+        const all = speeds.map((speed, i) => ({ speed, ban: bans[i]!, noChange: flags[i]! }));
+        return part === null || part < 0 ? all : [all[part]!];
+      });
+      const speeds = new Set(values.map((x) => x.speed));
+      info = {
         level: this.sel.level,
         itemCount: this.sel.seeds.length,
-        segmentCount: ids.length,
+        segmentCount: pieces ? pieces.length : ids.length,
         speedKmh: speeds.size === 1 ? [...speeds][0]! : null,
         roadClass: roadClassOf(sections),
-        oneWay: sections.some((c) => isOneWay(c)),
+        oneWay: pieces === null && sections.some((c) => isOneWay(c)),
         otherSpeedKmh: new Set(segs.map((x) => x.otherSpeedLimitKmh ?? null)).size === 1 ? (segs[0]!.otherSpeedLimitKmh ?? null) : undefined,
-        bannedAll: segs.reduce((m, x) => m & (x.bannedVehicleTypes ?? 0), ~0),
-        bannedAny: segs.reduce((m, x) => m | (x.bannedVehicleTypes ?? 0), 0),
-        noLaneChange: segs.every((x) => x.noLaneChange === true) ? "all" : segs.some((x) => x.noLaneChange === true) ? "mixed" : "none",
+        bannedAll: values.reduce((m, x) => m & x.ban, ~0),
+        bannedAny: values.reduce((m, x) => m | x.ban, 0),
+        noLaneChange: values.every((x) => x.noChange) ? "all" : values.some((x) => x.noChange) ? "mixed" : "none",
         solidLength: new Set(segs.map((x) => x.approachSolidLength ?? SOLID_APPROACH_LENGTH)).size === 1 ? (segs[0]!.approachSolidLength ?? SOLID_APPROACH_LENGTH) : null,
-        anchor,
-        parts: null,
-        part: 0,
+        anchor: this.sel.seeds.length === 1 && this.clickAt ? { x: this.clickAt.x, y: this.clickAt.y } : null,
+        parts: ref === null ? null : partLabels(net, ref),
+        part: ref === null ? null : this.part,
+        hintPart: ref === null ? null : this.hintPart,
+        canSplit: ref !== null,
+        canJoin: this.canJoin(ids),
       };
     }
     const key = JSON.stringify(info);
@@ -267,24 +294,49 @@ export class RoadEditor implements XrayDemandSource {
     this.publish(info);
   }
 
-  /** 只选了一条组合路段时，它各幅的横断面和限速；其他情况为 null。 */
-  private comboParts(): { readonly seg: SegmentId; readonly parts: { name: string; crossSectionId: string; speedKmh: number }[] } | null {
-    const seed = this.seed;
-    const net = this.editor.network;
-    const seg = seed === null ? undefined : net.getSegment(seed);
-    if (!seg || !isCombinedSectionId(seg.crossSectionId)) return null;
-    const speeds = partSpeedsOf(net, seg)!;
-    const parts = parseCombinedSectionId(seg.crossSectionId)!.parts.map((p, i) => ({
-      name: net.getCrossSection(p.crossSectionId)!.name,
-      crossSectionId: p.crossSectionId,
-      speedKmh: speeds[i]!,
-    }));
-    return { seg: seg.id, parts };
+  /** 选中的普通路段里有一段能找到平行路组（autoCombine.ts 的 groupAt）。 */
+  private canJoin(ids: readonly SegmentId[]): boolean {
+    const key = `${this.editor.revision}|${ids.join(",")}`;
+    if (this.joinCache.key !== key) {
+      const base = toPlanBase(this.editor.network);
+      const value = ids.some((id) => {
+        if (isCombinedSectionId(base.getSegment(id)!.crossSectionId)) return false;
+        const c = base.getCurve(id)!;
+        return groupAt(base, id, c.points[Math.floor(c.points.length / 2)]!) !== null;
+      });
+      this.joinCache = { key, value };
+    }
+    return this.joinCache.value;
   }
 
-  /** 组合路段：切换面板正在改的那一幅。 */
-  selectPart(index: number): void {
-    this.part = index;
+  /** 幅选择：选一幅（参考组合路段上的幅序），null 是"整条"。 */
+  selectPart(part: number | null): void {
+    this.part = part;
+    this.selectKey = "";
+  }
+
+  /** 把选中范围里的组合路段拆成各自独立的路（圆盘"分开"）。 */
+  split(): void {
+    this.applyRangeEdit(planSplitRange(this.editor.network, this.selectedIds()), "分开主辅路");
+  }
+
+  /** 把选中范围里的平行路合成一条组合路段（圆盘"合成一条"）。 */
+  join(): void {
+    this.applyRangeEdit(planJoinRange(this.editor.network, this.selectedIds()), "合成一条路");
+  }
+
+  private applyRangeEdit(r: ReturnType<typeof planSplitRange>, label: string): void {
+    if (this.drag) return;
+    if (!r.ok) {
+      this.editor.notify(r.errors.join("；"), "error");
+      return;
+    }
+    this.editor.execute(label, r.changeset);
+    this.ownRevision = this.editor.revision;
+    this.keepSelectionAfterEdit(r.segmentIds);
+    this.sel = this.sel ? { level: "road", seeds: this.sel.seeds } : null;
+    // 路链变了，旧的弯点、半径对不上
+    this.resetEditState();
   }
 
   /** 把选中的路段换成横断面 id（升级、降级、改单行）；不能改的跳过并说明，合在一起不合法时整批不改。 */
@@ -353,26 +405,32 @@ export class RoadEditor implements XrayDemandSource {
 
   /** 选中的限速（km/h）改成 kmh，一条撤销记录；任何一段不合法整批不改。 */
   changeSpeed(kmh: number): void {
-    const combo = this.comboParts();
-    if (combo) {
-      if (this.drag) return;
-      const r = planSetPartSpeed(this.editor.network, { segmentId: combo.seg, part: this.part, kmh });
+    this.changeTraffic({ speedLimitKmh: kmh }, "改限速", "已经是这个限速");
+  }
+
+  /**
+   * 把 patch 里的交通属性（限速、限行、禁止变道、实线长度）设到选中的路段，一条撤销记录；任何一段不合法整批不改。
+   * 选了一幅时只改这一幅的限速、限行、禁止变道。
+   */
+  changeTraffic(patch: SegmentTrafficPatch, label: string, sameNote = "没有变化"): void {
+    const ids = this.selectedIds();
+    if (ids.length === 0 || this.drag) return;
+    const pieces = this.partPieces(ids);
+    if (pieces) {
+      const r = planSetPartTraffic(this.editor.network, pieces, {
+        ...(patch.speedLimitKmh != null ? { speedLimitKmh: patch.speedLimitKmh } : {}),
+        ...(patch.bannedVehicleTypes !== undefined ? { bannedVehicleTypes: patch.bannedVehicleTypes ?? 0 } : {}),
+        ...(patch.noLaneChange !== undefined ? { noLaneChange: patch.noLaneChange === true } : {}),
+      });
       if (!r.ok) {
-        this.editor.notify(r.errors.join("；"), "error");
+        this.editor.notify(r.errors[0] === "没有变化" ? sameNote : r.errors.join("；"), r.errors[0] === "没有变化" ? "info" : "error");
         return;
       }
-      this.editor.execute("改这一幅的限速", r.changeset);
+      this.editor.execute(label, r.changeset);
       this.ownRevision = this.editor.revision;
       this.dirty = true;
       return;
     }
-    this.changeTraffic({ speedLimitKmh: kmh }, "改限速", "已经是这个限速");
-  }
-
-  /** 把 patch 里的交通属性（限速、限行、禁止变道、实线长度）设到选中的路段，一条撤销记录；任何一段不合法整批不改。 */
-  changeTraffic(patch: SegmentTrafficPatch, label: string, sameNote = "没有变化"): void {
-    const ids = this.selectedIds();
-    if (ids.length === 0 || this.drag) return;
     const r = planTrafficBatch(this.editor.network, ids, patch);
     if (!r.ok) {
       this.editor.notify(r.errors.join("；"), "error");
@@ -428,13 +486,13 @@ export class RoadEditor implements XrayDemandSource {
   select(segmentId: SegmentId | null, level: SelectionLevel = "road"): void {
     this.sel = segmentId === null ? null : { level, seeds: [segmentId] };
     this.clickAt = null;
-    this.part = 0;
     this.resetEditState();
   }
 
   /** 选中的路变了：弯点、半径、拖动、预览都作废。 */
   private resetEditState(): void {
-    this.part = 0;
+    this.part = null;
+    this.hintPart = null;
     this.revealedSeed = null;
     this.profilePreview = null;
     this.vias = [];
@@ -728,6 +786,7 @@ export class RoadEditor implements XrayDemandSource {
       this.sel = clickSelection(this.sel, pick.id, e.shiftKey, this.chainOf);
       this.clickAt = { seg: pick.id, ground: e.ground, x: e.screenX, y: e.screenY };
       this.resetEditState();
+      this.hintPart = this.partAtClick();
     } else if (!e.shiftKey) this.select(null);
     this.updateHint();
   }
@@ -1345,7 +1404,9 @@ export class RoadEditor implements XrayDemandSource {
     if (revised) {
       this.lastRevision = this.editor.revision;
       if (this.editor.revision !== this.ownRevision) {
-        // 撤销、重做或别处改了路：弯点和半径对不上了
+        // 撤销、重做或别处改了路：弯点、半径和选中的幅对不上了
+        this.part = null;
+        this.hintPart = null;
         this.profilePreview = null;
         this.vias = [];
         this.radius = undefined;
@@ -1382,20 +1443,37 @@ export class RoadEditor implements XrayDemandSource {
     );
   }
 
-  /** 选中的路段画成蓝色高亮；选中内容或路网变了才重画。 */
+  /** 选中的路段画成蓝色高亮，选了一幅时只画这一幅；选中内容或路网变了才重画。 */
   private refreshSelectMeshes(): void {
-    const ids = this.selectedIds();
-    const key = `${this.editor.revision}|${ids.join(",")}`;
+    const key = `${this.editor.revision}|${JSON.stringify(this.sel)}|${this.part}`;
     if (key === this.selectKey) return;
     this.selectKey = key;
+    const ids = this.selectedIds();
     const net = this.editor.network;
+    const pieces = this.partPieces(ids) ?? ids.map((id) => ({ segmentId: id, part: null }));
     this.selectMeshes.set(
       this.group,
-      ids.flatMap((id) => {
-        const g = this.editor.geometry.getSegment(id);
-        return g ? [segmentGeo(g, net.ground)] : [];
+      pieces.flatMap(({ segmentId, part }) => {
+        const g = this.editor.geometry.getSegment(segmentId);
+        if (!g) return [];
+        return [part === null ? segmentGeo(g, net.ground) : stripsOverlayGeometry(g, partStrips(net, g, segmentId, part), net.ground)];
       }),
     );
+  }
+
+  /** 点击处那一幅（参考组合路段上的幅序）：点在组合路段上按路面条带判断，点在合幅点外的路上按它属于哪一幅。 */
+  private partAtClick(): number | null {
+    const ref = this.partRef();
+    const at = this.clickAt;
+    if (ref === null || !at) return null;
+    const net = this.editor.network;
+    if (at.seg === ref) {
+      if (!at.ground) return null;
+      const sg = this.editor.geometry.getSegment(ref);
+      return (sg ? combinedPartAt(net, sg, ref, at.ground) : null) ?? partAt(net, ref, at.ground);
+    }
+    const labels = partLabels(net, ref);
+    return labels.find((l) => partRange(net, ref, l.part).some((p) => p.segmentId === at.seg))?.part ?? null;
   }
 
   private refreshPreview(): void {

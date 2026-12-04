@@ -1,9 +1,10 @@
 import type { Vec2 } from '../math/types';
-import { isCombinedSectionId, parseCombinedSectionId } from '../network/combinedSection';
+import { isCombinedSectionId } from '../network/combinedSection';
+import { partOfElement } from '../network/segmentSpeed';
 import { segmentProfileLenient } from '../network/segmentProfile';
 import type { SegmentId } from '../network/types';
 import type { NetworkView } from '../network/view';
-import type { SegmentGeometry } from './types';
+import type { SegmentGeometry, SurfaceStrip } from './types';
 
 // 点在组合路段的哪一幅：按点落在哪个横断面元素的路面条带上判断。进口道展宽的渐变段里各元素横向位置会变，
 // 按横断面算出的静态幅偏移在那里可能落到相邻一幅。
@@ -29,26 +30,32 @@ export function combinedPartAt(view: NetworkView, sg: SegmentGeometry, segmentId
   if (!seg || !isCombinedSectionId(seg.crossSectionId)) return null;
   const hit = surfaceAt(sg, p);
   if (!hit) return null;
+  const owner = profileParts(view, segmentId);
+  const k = owner[hit.elementIndex]!;
+  // 两幅之间的分隔带按中线分给左右两幅
+  if (k >= 0) return k;
+  return hit.across < 0.5 ? owner[hit.elementIndex - 1]! : owner[hit.elementIndex + 1]!;
+}
+
+/** 组合路段 segmentId 的路面条带里属于第 part 幅的（地图上只高亮这一幅）。 */
+export function partStrips(view: NetworkView, sg: SegmentGeometry, segmentId: SegmentId, part: number): SurfaceStrip[] {
+  const owner = profileParts(view, segmentId);
+  return sg.surfaces.filter((s) => owner[s.elementIndex] === part);
+}
+
+/** 组合路段有效横断面（segmentProfile）每个元素属于第几幅，两幅之间的分隔带为 -1。 */
+function profileParts(view: NetworkView, segmentId: SegmentId): number[] {
+  const seg = view.getSegment(segmentId)!;
   const cs = view.getCrossSection(seg.crossSectionId)!;
-  // 有效横断面里插入的元素（展宽新车道、附加车道）是新对象，按引用对回基本横断面的元素序号
-  const elements = segmentProfileLenient(view, seg).elements;
+  const owner = partOfElement(view, seg.crossSectionId)!;
+  // 有效横断面里插入的元素（展宽新车道、附加车道）是新对象，按引用对回基本横断面的元素序号：
+  // 归后面那个基本元素的幅；后面是两幅之间的分隔带（或没有了）时归前面那个的幅
   let base = 0;
-  for (let i = 0; i < hit.elementIndex; i++) if (elements[i] === cs.elements[base]) base++;
-  const parsed = parseCombinedSectionId(seg.crossSectionId)!;
-  const counts = parsed.parts.map((part, i) => {
-    const n = view.getCrossSection(part.crossSectionId)!.elements.length;
-    // 相邻两幅的人行道合成了分隔带：中间的幅两侧各少一个元素，两头的幅只少靠里的一个
-    return n - (i > 0 ? 1 : 0) - (i < parsed.parts.length - 1 ? 1 : 0);
+  return segmentProfileLenient(view, seg).elements.map((e) => {
+    if (e === cs.elements[base]) return owner[base++]!;
+    const next = base < owner.length ? owner[base]! : -1;
+    return next >= 0 ? next : owner[base - 1]!;
   });
-  let start = 0;
-  for (let k = 0; k < counts.length; k++) {
-    const end = start + counts[k]!;
-    if (base < end) return k;
-    // base === end 是第 k 幅与第 k + 1 幅之间的分隔带
-    if (base === end) return hit.across < 0.5 ? k : k + 1;
-    start = end + 1;
-  }
-  return counts.length - 1;
 }
 
 /** 点 p 在四边形 a（左前）b（右前）c（右后）d（左后）内时，返回它从左边 ad 到右边 bc 的相对位置（0～1）；不在内返回 null。 */

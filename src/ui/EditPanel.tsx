@@ -13,9 +13,9 @@ import { BANNABLE_TYPES, SPEED_OPTIONS, otherSpeedOptions, setBan } from './vehi
 const SOLID_STEP = 10;
 const SOLID_MAX = 100;
 
-/** 圆盘半径（像素）；中心离屏幕边至少这么远，圆盘整个在屏幕内。 */
+/** 圆盘半径（像素）；中心有幅选择时中心变宽，按钮排成横向的椭圆。中心离屏幕边至少半径加 46，圆盘整个在屏幕内。 */
 const RADIUS = 84;
-const MARGIN = RADIUS + 46;
+const RADIUS_PARTS = { x: 156, y: 100 };
 
 interface Group {
   readonly id: string;
@@ -69,12 +69,15 @@ export function EditPanel({ app }: { app: AppApi }) {
       { id: 'lane', label: '变道' },
       // 双向路没有方向可改（双向改单行走建造菜单的"替换"）
       ...(info.oneWay ? [{ id: 'reverse', label: '反转', act: () => app.reverseRoad() }] : []),
-      { id: 'height', label: '高度' },
+      // 只改一幅的高度要主幅单独下穿、上跨，选了一幅时不放
+      ...(info.part === null ? [{ id: 'height', label: '高度' }] : []),
       // 单行路放不下掉头开口
       ...(info.oneWay ? [] : [{ id: 'uturnOpen', label: '掉头开口' }]),
       { id: 'crossing', label: '人行横道' },
       // 主辅路（组合路段）在分隔带上放进出口
       ...(info.parts ? [{ id: 'sideExit', label: '出口' }, { id: 'sideEntry', label: '入口' }] : []),
+      ...(info.canSplit && info.part === null ? [{ id: 'split', label: '分开', act: () => app.splitRoad() }] : []),
+      ...(info.canJoin ? [{ id: 'join', label: '合成一条', act: () => app.joinRoad() }] : []),
       { id: 'delete', label: '删除', act: () => app.deleteSelectedRoad() },
     ];
     values = segmentValues(app, info, stage, set, done);
@@ -94,20 +97,40 @@ export function EditPanel({ app }: { app: AppApi }) {
 
   const bottom = bottomPanel(app, stage, junction);
   const circleOpen = stage === 'menu' || groups.some((g) => g.id === stage && g.act === undefined && values !== null);
-  const cx = Math.min(Math.max(radial.x, MARGIN), Math.max(MARGIN, window.innerWidth - MARGIN));
-  const cy = Math.min(Math.max(radial.y, MARGIN), Math.max(MARGIN, window.innerHeight - MARGIN));
+  const parts = kind === 'segment' && info ? info.parts : null;
+  const rx = parts ? RADIUS_PARTS.x : RADIUS;
+  const ry = parts ? RADIUS_PARTS.y : RADIUS;
+  const cx = Math.min(Math.max(radial.x, rx + 46), Math.max(rx + 46, window.innerWidth - rx - 46));
+  const cy = Math.min(Math.max(radial.y, ry + 46), Math.max(ry + 46, window.innerHeight - ry - 46));
   return (
     <>
       {circleOpen && (
         <div className="tongtu-radial" style={{ left: cx, top: cy }}>
-          <div className="tongtu-radial-center">
+          <div className={parts ? 'tongtu-radial-center parts' : 'tongtu-radial-center'}>
             <b>{title}</b>
             <span>{sub}</span>
+            {parts && info && (
+              <div className="tongtu-radial-parts">
+                <button type="button" className={info.part === null ? 'active' : ''} onClick={blurAfter(() => app.selectRoadPart(null))}>
+                  整条
+                </button>
+                {parts.map((p) => (
+                  <button
+                    key={p.part}
+                    type="button"
+                    className={[p.part === info.part ? 'active' : '', p.part === info.hintPart ? 'hint' : ''].join(' ').trim()}
+                    onClick={blurAfter(() => app.selectRoadPart(p.part))}
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           {groups.map((g, i) => {
             const a = (i / groups.length) * 2 * Math.PI - Math.PI / 2;
-            const x = Math.cos(a) * RADIUS;
-            const y = Math.sin(a) * RADIUS;
+            const x = Math.cos(a) * rx;
+            const y = Math.sin(a) * ry;
             const open = stage === g.id;
             return (
               <button
@@ -127,7 +150,7 @@ export function EditPanel({ app }: { app: AppApi }) {
             );
           })}
           {values && (
-            <div className="tongtu-radial-values" style={Math.cos(((groups.findIndex((g) => g.id === stage) / groups.length) * 2 - 0.5) * Math.PI) < 0 ? { right: RADIUS + 70 } : { left: RADIUS + 70 }}>
+            <div className="tongtu-radial-values" style={Math.cos(((groups.findIndex((g) => g.id === stage) / groups.length) * 2 - 0.5) * Math.PI) < 0 ? { right: rx + 70 } : { left: rx + 70 }}>
               {values}
             </div>
           )}
@@ -161,22 +184,12 @@ function segmentValues(
   if (stage === 'speed') {
     return (
       <>
-        {info.parts && (
-          <div className="tongtu-radial-row">
-            <span>幅</span>
-            {info.parts.map((p, i) => (
-              <button key={i} type="button" className={i === info.part ? 'active' : ''} onClick={blurAfter(() => app.selectRoadPart(i))}>
-                {p.name}
-              </button>
-            ))}
-          </div>
-        )}
         {SPEED_OPTIONS.filter((v): v is number => v !== null).map((v) => (
           <button key={v} type="button" className={v === info.speedKmh ? 'active' : ''} onClick={blurAfter(() => { app.setRoadSpeed(v); done(); })}>
             {v}
           </button>
         ))}
-        {info.speedKmh !== null && (
+        {info.speedKmh !== null && info.part === null && (
           <div className="tongtu-radial-row">
             <span>货车、大客车</span>
             {otherSpeedOptions(info.speedKmh).map((v) => (
@@ -213,16 +226,18 @@ function segmentValues(
         <button type="button" className={info.noLaneChange === 'all' ? 'active' : ''} onClick={set({ noLaneChange: true }, '整段禁止变道')}>
           整段禁止
         </button>
-        <div className="tongtu-radial-row">
-          <span>进口道实线</span>
-          <button type="button" disabled={solid === null || solid <= 0} onClick={set({ approachSolidLength: Math.max(0, (solid ?? 0) - SOLID_STEP) }, '修改进口道实线长度', true)}>
-            −
-          </button>
-          <span>{solid === null ? '不一致' : `${solid} m`}</span>
-          <button type="button" disabled={solid === null || solid >= SOLID_MAX} onClick={set({ approachSolidLength: Math.min(SOLID_MAX, (solid ?? 0) + SOLID_STEP) }, '修改进口道实线长度', true)}>
-            +
-          </button>
-        </div>
+        {info.part === null && (
+          <div className="tongtu-radial-row">
+            <span>进口道实线</span>
+            <button type="button" disabled={solid === null || solid <= 0} onClick={set({ approachSolidLength: Math.max(0, (solid ?? 0) - SOLID_STEP) }, '修改进口道实线长度', true)}>
+              −
+            </button>
+            <span>{solid === null ? '不一致' : `${solid} m`}</span>
+            <button type="button" disabled={solid === null || solid >= SOLID_MAX} onClick={set({ approachSolidLength: Math.min(SOLID_MAX, (solid ?? 0) + SOLID_STEP) }, '修改进口道实线长度', true)}>
+              +
+            </button>
+          </div>
+        )}
       </>
     );
   }

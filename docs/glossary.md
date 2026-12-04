@@ -89,7 +89,8 @@
 - **主幅、主路**：主辅路组合路段里道路等级最高的幅（等级相同取离中线最近的；双幅快速路加辅路时两幅快速路都是主幅），进出口方向和整条路的选中范围按它定；不存，按横断面推出。见 [roads](design/roads.md#主辅路)。
 - **分开段**：主辅路在一段范围里拆成几条路段（某一幅高程不同、接立交匝道、玩家分出一幅），两端是合幅点；每件是一幅或几幅合成的组合路段。见 [roads](design/roads.md#主辅路)。
 - **主辅路进出口**：主辅路组合路段中间带开口设定的 2 臂节点，主路与同侧辅路之间的分隔带断开成平行四边形开口，车辆单向从主路驶出（出口）或驶入主路（入口）。见 [roads](design/roads.md#主辅路)。
-- **分幅限速、分幅换横断面**：组合路段（主辅路合幅）的各幅可单独设限速（`partSpeedsKmh`）和横断面。见 [road-planning-combine](modules/road-planning-combine.md#分幅编辑)。
+- **分幅限速、分幅限行、分幅禁止变道、分幅换横断面**：组合路段（主辅路合幅）的各幅可单独设限速（`partSpeedsKmh`）、限行（`partBannedVehicleTypes`）、整段禁止变道（`partNoLaneChange`）和横断面。见 [road-planning-combine-part](modules/road-planning-combine-part.md)。
+- **幅选择**：编辑模式选中主辅路后圆盘中心的一排按钮"整条 | 各幅"，选一幅后限速、限行、变道只改这一幅。见 [road-planning-combine-part](modules/road-planning-combine-part.md)。
 - **自动合幅**：一组平行路与别的路平交时，规划在交点两侧把这组路换成组合路段，交点是普通路口；拆掉相交的路后拆回。见 [road-planning-combine](modules/road-planning-combine.md)。
 - **匝道**：连接快速路主线与其他道路的单向路段，一端接分流或合流节点，端点相对节点有横向偏移（`startShift`、`endShift`）。别名：ramp、出入口连接线。见 [network](modules/network.md)、[sim/engine](modules/sim-engine.md)。
 - **笔、中间点**：修匝道时从分合流点往远端一段一段画，每一段叫一笔（曲线或圆弧，与上一笔末端相切），笔与笔之间的点叫中间点；笔只在规划请求里（`RampRequest.strokes`），修好后每一笔（圆弧的每 45°）是一条匝道路段。见 [ramp-data](modules/ramp-data.md)、[tools](modules/tools.md)。

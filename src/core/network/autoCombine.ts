@@ -1,5 +1,5 @@
 import { type Changeset, type SegmentSplit, cloneNode, cloneSegment, combineChangesets } from '../commands/Changeset';
-import { partSpeedsOf } from './segmentSpeed';
+import { partBansOf, partNoLaneChangeOf, partSpeedsOf, storePartBans, storePartNoLaneChange } from './segmentSpeed';
 import { SOLID_APPROACH_LENGTH } from '../geometry/constants';
 import { type CubicBezier, bezierPoint, bezierTangent, splitBezierMulti, subBezier, tAtLength } from '../math/bezier';
 import type { SampledCurve } from '../math/curve';
@@ -412,6 +412,17 @@ export function combineRun(base: PlanBase, run: GroupRun, u0: number, u1: number
   // 各幅限速：接长已有组合路段时沿用它的；否则取各条路在合幅范围起点那一段的限速，都等于各自预设时不存
   const partSpeeds = absorbed?.kind === 'absorb' ? base.getSegment(dualSplitNode(base, absorbed.node)!.trunk)!.partSpeedsKmh : speedsOfRun(base, run, chains, cuts, flip);
   if (partSpeeds) trunk.partSpeedsKmh = [...partSpeeds];
+  // 各幅限行、禁止变道：接长已有组合路段时沿用它的，否则取各条路在合幅范围起点那一段的
+  if (absorbed?.kind === 'absorb') {
+    const old = base.getSegment(dualSplitNode(base, absorbed.node)!.trunk)!;
+    storePartBans(trunk, partBansOf(old)!);
+    storePartNoLaneChange(trunk, partNoLaneChangeOf(old)!);
+  } else {
+    const links = run.members.map((_, i) => chains[i]!.links[cuts[i]![0] ? cuts[i]![0]!.k : 0]!.seg);
+    const order = <T,>(xs: T[]): T[] => (flip ? xs.reverse() : xs);
+    storePartBans(trunk, order(links.map((l) => l.bannedVehicleTypes ?? 0)));
+    storePartNoLaneChange(trunk, order(links.map((l) => l.noLaneChange === true)));
+  }
   segmentsOf(endNodes[0]!).push(trunkId);
   segmentsOf(endNodes[1]!).push(trunkId);
   const addedSegs: RoadSegment[] = [trunk];
@@ -810,6 +821,16 @@ export function uncombineRange(base: PlanBase, trunk: SegmentId, s0: number, s1:
       if (set === base.getCrossSection(parsed.parts[i]!.crossSectionId)!.speedLimitKmh) delete seg.speedLimitKmh;
       else seg.speedLimitKmh = set;
     }
+    // 组合路段上设过限行、禁止变道：中间这一截按这一幅的取
+    if (k.bannedVehicleTypes !== undefined || k.partBannedVehicleTypes) {
+      const ban = partBansOf(k)![i]!;
+      if (ban !== 0) seg.bannedVehicleTypes = ban;
+      else delete seg.bannedVehicleTypes;
+    }
+    if (k.noLaneChange !== undefined || k.partNoLaneChange) {
+      if (partNoLaneChangeOf(k)![i]) seg.noLaneChange = true;
+      else delete seg.noLaneChange;
+    }
     return seg;
   };
   for (let i = 0; i < offsets.length; i++) {
@@ -889,7 +910,7 @@ export function splitBackRun(base: PlanBase, trunk: SegmentId): Changeset | null
 }
 
 /** 组合路段一端的节点：以它为主干的合幅点、断头、路口，或别的（不能接缝合并的接缝等）。 */
-function trunkEndKind(view: NetworkView, trunk: SegmentId, nid: NodeId): 'fuse' | 'dead' | 'junction' | 'other' {
+export function trunkEndKind(view: NetworkView, trunk: SegmentId, nid: NodeId): 'fuse' | 'dead' | 'junction' | 'other' {
   if (view.getNode(nid)!.segments.length === 1) return 'dead';
   if (dualSplitNode(view, nid)?.trunk === trunk) return 'fuse';
   return isIntersectionNode(view, nid) ? 'junction' : 'other';

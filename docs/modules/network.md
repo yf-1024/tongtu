@@ -80,6 +80,6 @@
 - [进口道展宽](approach-widening.md)：不改红线宽度加一条左转或右转专用车道。
 - [下穿 / 上跨](crossing-road.md)：自动算纵断面。
 - [修路和拆路的规划规则](road-planning.md)：规划检查、双层道路、接缝合并、续画合成、变宽对齐。
-- [主辅路自动合幅](road-planning-combine.md)：平行路组平交时合幅、拆回。
+- [主辅路自动合幅](road-planning-combine.md)：平行路组平交时合幅、拆回；[分幅编辑](road-planning-combine-part.md)。
 - [地形](terrain.md)：高度图、生成器、`terrain` 存档字段。
 - [横断面预设](cross-sections.md)：分类、宽度规则、id 和变体名的命名规则。

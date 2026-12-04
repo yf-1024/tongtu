@@ -290,6 +290,8 @@ export function cloneSegment(s: RoadSegment): RoadSegment {
   if (s.noLaneChange !== undefined) out.noLaneChange = s.noLaneChange;
   if (s.otherSpeedLimitKmh !== undefined) out.otherSpeedLimitKmh = s.otherSpeedLimitKmh;
   if (s.bannedVehicleTypes !== undefined) out.bannedVehicleTypes = s.bannedVehicleTypes;
+  if (s.partBannedVehicleTypes !== undefined) out.partBannedVehicleTypes = [...s.partBannedVehicleTypes];
+  if (s.partNoLaneChange !== undefined) out.partNoLaneChange = [...s.partNoLaneChange];
   if (s.auxLanes !== undefined) out.auxLanes = s.auxLanes.map(cloneAuxLane);
   if (s.startShift !== undefined) out.startShift = s.startShift;
   if (s.endShift !== undefined) out.endShift = s.endShift;
@@ -359,16 +361,18 @@ export function sameLaneLinks(a: readonly LaneLink[] | undefined, b: readonly La
   return true;
 }
 
-/** 路段的交通属性字段（剖面、限速、分幅限速、进口道实线、禁变道、分车型限速、限行）相同。 */
+/** 路段的交通属性字段（剖面、限速、分幅限速、进口道实线、禁变道、分车型限速、限行，含分幅限行和分幅禁变道）相同。 */
 export function sameTrafficFields(a: RoadSegment | ReadonlyRoadSegment, b: RoadSegment | ReadonlyRoadSegment): boolean {
   return (
     a.profile === b.profile &&
     a.speedLimitKmh === b.speedLimitKmh &&
-    samePartSpeeds(a.partSpeedsKmh, b.partSpeedsKmh) &&
+    samePartList(a.partSpeedsKmh, b.partSpeedsKmh) &&
     a.approachSolidLength === b.approachSolidLength &&
     a.noLaneChange === b.noLaneChange &&
     a.otherSpeedLimitKmh === b.otherSpeedLimitKmh &&
-    a.bannedVehicleTypes === b.bannedVehicleTypes
+    a.bannedVehicleTypes === b.bannedVehicleTypes &&
+    samePartList(a.partBannedVehicleTypes, b.partBannedVehicleTypes) &&
+    samePartList(a.partNoLaneChange, b.partNoLaneChange)
   );
 }
 
@@ -392,7 +396,7 @@ export function sameSegment(a: RoadSegment, b: RoadSegment): boolean {
 }
 
 /** 分幅限速相同（都没有值或逐幅相等）。 */
-export function samePartSpeeds(a: readonly number[] | undefined, b: readonly number[] | undefined): boolean {
+export function samePartList<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): boolean {
   if (!a || !b) return a === b;
   return a.length === b.length && a.every((v, i) => v === b[i]);
 }

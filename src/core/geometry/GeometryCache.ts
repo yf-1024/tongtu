@@ -1,5 +1,6 @@
 import { Emitter, type Unsubscribe } from '../events';
 import type { NetworkChangeEvent, RoadNetwork } from '../network/RoadNetwork';
+import { partElements } from '../network/segmentSpeed';
 import type { NodeId, SegmentId } from '../network/types';
 import type { NetworkView } from '../network/view';
 import type { Bounds } from '../math/curve';
@@ -410,6 +411,7 @@ export function computeSegmentGeometry(
     endCap,
     approachSolidLength: seg.approachSolidLength,
     noLaneChange: seg.noLaneChange,
+    ...(seg.partNoLaneChange ? { noLaneChangeElements: partElements(view, seg.crossSectionId, seg.partNoLaneChange) } : {}),
     speedLimitKmh: seg.speedLimitKmh,
     ground: view.ground,
     chains: segmentChains(view, sid, resolve, junctionOf),
