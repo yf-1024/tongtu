@@ -444,7 +444,7 @@ export function defaultOtherSpeedLimit(cs: CrossSection): number | undefined {
 
 /**
  * 单幅快速路：快速路或高速公路、全部车道同向（双幅的一个行车方向）。双向的 expressway-6 不是。
- * 能修成双幅、能接匝道、不能平面相交的都是它。
+ * 能修成双幅、能接匝道的都是它。
  */
 export function isSingleCarriageway(cs: CrossSection): boolean {
   if (!isExpresswayOrHighway(cs.roadClass)) return false;
