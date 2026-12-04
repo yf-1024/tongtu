@@ -1,11 +1,11 @@
 import type { Vec2 } from '../math/types';
-import { type CombinedPart, combinedSectionId, partOffsets } from '../network/combinedSection';
+import { type CombinedPart, combinedSectionId, mainOnlyParts, partOffsets } from '../network/combinedSection';
 import { straightBezier } from '../math/bezier';
 import { type PlanResult, planAddRoad } from '../network/operations';
-import { layoutSectionId } from '../network/parallelRoad';
+import { layoutParallel } from '../network/parallelRoad';
 import type { PlanBase } from '../network/planBase';
 import { RoadNetwork } from '../network/RoadNetwork';
-import type { RoadNode, RoadSegment } from '../network/types';
+import type { CrossSection, RoadNode, RoadSegment } from '../network/types';
 import { tangentControlPoint } from '../network/view';
 
 // 测试和场景用：一组平行路在合幅点（节点 2）接一条组合路段（合并路口决策记录"数据：组合横断面和合幅点"）；从 a 到 b 修一条直的主辅路。
@@ -89,6 +89,13 @@ export function mainAndSideRoads(gap: number, o: CombinedSplitOptions = {}): Com
     [gap, gap],
     o,
   );
+}
+
+/** 按平行开关的布局把从左到右的几条路拼成组合横断面 id：带人行道的主路换成主路横断面，间距是相邻红线间距。 */
+function layoutSectionId(lookup: (id: string) => CrossSection | undefined, ids: readonly string[], gap: number): string {
+  const layout = layoutParallel(ids.map((id) => lookup(id)!), gap);
+  const parts = mainOnlyParts(lookup, ids.map((id, i) => ({ crossSectionId: id, reversed: layout[i]!.reversed })));
+  return combinedSectionId(parts, ids.slice(1).map(() => gap));
 }
 
 /**

@@ -9,7 +9,7 @@ import { controlResetBy } from './controlLinkage';
 import { isSingleCarriageway, laneInfos, totalWidth } from './crossSections';
 import { laneLinksResetBy } from './laneLinks';
 import { planAddRoad } from './operations';
-import { combinedSectionId, isCombinedSectionId, mainOnlyParts } from './combinedSection';
+import { isCombinedSectionId } from './combinedSection';
 import { planParallelCombined } from './parallelCombine';
 import { planParallelRamp, rampDirection } from './parallelRamp';
 import { OUTSIDE_MAP_MESSAGE, type PlanBase, extendBase, toPlanBase, urbanRunWarnings } from './planBase';
@@ -70,16 +70,6 @@ export function layoutParallel(sections: readonly CrossSection[], gap: number): 
     edge += w + gap;
     return { offset, reversed: isOneWay(cs) && offset < -CENTER_TOL };
   });
-}
-
-/**
- * 按平行开关的布局（layoutParallel）把从左到右的几条路拼成组合横断面 id：带人行道的主路换成主路横断面（mainOnlyParts），
- * 间距是相邻红线间距。场景和测试搭非预设的主辅路用；玩家修主辅路用 MAIN_SIDE_PRESETS。
- */
-export function layoutSectionId(lookup: (id: string) => CrossSection | undefined, ids: readonly string[], gap: number): string {
-  const layout = layoutParallel(ids.map((id) => lookup(id)!), gap);
-  const parts = mainOnlyParts(lookup, ids.map((id, i) => ({ crossSectionId: id, reversed: layout[i]!.reversed })));
-  return combinedSectionId(parts, ids.slice(1).map(() => gap));
 }
 
 export interface ParallelRequest {
