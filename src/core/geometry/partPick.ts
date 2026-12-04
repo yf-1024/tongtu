@@ -48,11 +48,13 @@ function profileParts(view: NetworkView, segmentId: SegmentId): number[] {
   const seg = view.getSegment(segmentId)!;
   const cs = view.getCrossSection(seg.crossSectionId)!;
   const owner = partOfElement(view, seg.crossSectionId)!;
-  // 有效横断面里插入的元素（展宽新车道、附加车道）是新对象，按引用对回基本横断面的元素序号：归在它前面那个基本元素的幅
+  // 有效横断面里插入的元素（展宽新车道、附加车道）是新对象，按引用对回基本横断面的元素序号：
+  // 归后面那个基本元素的幅；后面是两幅之间的分隔带（或没有了）时归前面那个的幅
   let base = 0;
   return segmentProfileLenient(view, seg).elements.map((e) => {
     if (e === cs.elements[base]) return owner[base++]!;
-    return owner[Math.max(0, Math.min(base, owner.length - 1))]!;
+    const next = base < owner.length ? owner[base]! : -1;
+    return next >= 0 ? next : owner[base - 1]!;
   });
 }
 

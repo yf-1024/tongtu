@@ -186,6 +186,7 @@ export class RoadEditor implements XrayDemandSource {
 
   /** 上次推给编辑面板的内容（JSON），没变时不重复推送。 */
   private publishedKey = "null";
+  private infoInputKey = "";
   /** 选中状态：null = 没选；seeds 只有一项时才显示手柄、纵断面图。 */
   private sel: EditSelection | null = null;
   /** 最近一次点选的位置和点中的路段：快捷按钮的锚点，加掉头开口、人行横道的位置。 */
@@ -244,6 +245,10 @@ export class RoadEditor implements XrayDemandSource {
 
   /** 选中内容和它们共同的交通属性（限速、限行、禁止变道、是否单向），推给编辑面板；选了一幅时是这一幅的。 */
   private publishInfo(): void {
+    // 每帧调用：选中和路网都没变时不重新搜整条路的范围
+    const inputKey = `${this.editor.revision}|${JSON.stringify(this.sel)}|${this.part}|${this.hintPart}|${this.clickAt?.x},${this.clickAt?.y}`;
+    if (inputKey === this.infoInputKey) return;
+    this.infoInputKey = inputKey;
     const net = this.editor.network;
     const ids = this.selectedIds();
     let info: EditPanelInfo | null = null;
@@ -330,10 +335,8 @@ export class RoadEditor implements XrayDemandSource {
     this.ownRevision = this.editor.revision;
     this.keepSelectionAfterEdit(r.segmentIds);
     this.sel = this.sel ? { level: "road", seeds: this.sel.seeds } : null;
-    this.part = null;
-    this.hintPart = null;
-    this.selectKey = "";
-    this.dirty = true;
+    // 路链变了，旧的弯点、半径对不上
+    this.resetEditState();
   }
 
   /** 把选中的路段换成横断面 id（升级、降级、改单行）；不能改的跳过并说明，合在一起不合法时整批不改。 */
@@ -1401,7 +1404,9 @@ export class RoadEditor implements XrayDemandSource {
     if (revised) {
       this.lastRevision = this.editor.revision;
       if (this.editor.revision !== this.ownRevision) {
-        // 撤销、重做或别处改了路：弯点和半径对不上了
+        // 撤销、重做或别处改了路：弯点、半径和选中的幅对不上了
+        this.part = null;
+        this.hintPart = null;
         this.profilePreview = null;
         this.vias = [];
         this.radius = undefined;
@@ -1440,10 +1445,10 @@ export class RoadEditor implements XrayDemandSource {
 
   /** 选中的路段画成蓝色高亮，选了一幅时只画这一幅；选中内容或路网变了才重画。 */
   private refreshSelectMeshes(): void {
-    const ids = this.selectedIds();
-    const key = `${this.editor.revision}|${ids.join(",")}|${this.part}`;
+    const key = `${this.editor.revision}|${JSON.stringify(this.sel)}|${this.part}`;
     if (key === this.selectKey) return;
     this.selectKey = key;
+    const ids = this.selectedIds();
     const net = this.editor.network;
     const pieces = this.partPieces(ids) ?? ids.map((id) => ({ segmentId: id, part: null }));
     this.selectMeshes.set(

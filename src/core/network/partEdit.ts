@@ -1,4 +1,4 @@
-import { type Changeset, cloneSegment, combineChangesets } from '../commands/Changeset';
+import { type Changeset, cloneSegment, combineChangesets, sameTrafficFields } from '../commands/Changeset';
 import { projectOnPolyline } from '../math/polyline';
 import type { Vec2 } from '../math/types';
 import { dot, normalize, rightNormal, sub } from '../math/vec';
@@ -79,7 +79,7 @@ export function planSetPartTraffic(network: RoadNetwork | PlanBase, pieces: read
         storePartNoLaneChange(after, flags);
       }
     }
-    if (JSON.stringify(after) !== JSON.stringify(before)) modified.push({ before: cloneSegment(before), after });
+    if (!sameTrafficFields(after, before)) modified.push({ before: cloneSegment(before), after });
   }
   if (modified.length === 0) return fail('没有变化');
   return {
@@ -118,7 +118,7 @@ export function planSplitRange(network: RoadNetwork | PlanBase, ids: readonly Se
       const keep = kind === 'junction' ? junctionReach(base, trunk, end) : 0;
       range.push(end === 'start' ? keep : L - keep);
     }
-    if (range[1]! - range[0]! < COMBINE_MIN_RUN) return fail(`路口之间不到 ${COMBINE_MIN_RUN} m，分不开`);
+    if (range[1]! - range[0]! < COMBINE_MIN_RUN) return fail(`能拆开的部分不到 ${COMBINE_MIN_RUN} m，分不开`);
     const r = uncombineRange(base, trunk, range[0]!, range[1]!);
     if (!r) return fail('这段主辅路分不开');
     cs = cs ? combineChangesets(cs, r) : r;
