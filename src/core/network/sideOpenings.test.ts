@@ -207,4 +207,47 @@ describe('主辅路进出口：变速车道', () => {
       expect(computeJunctionLayout(net, id)!.side!.speedChange).not.toBeNull();
     }
   });
+
+  it('长度太短、放不下、分隔带太窄被拒绝；短于规范长度照建并给建议', () => {
+    const net = buildScenario('sideRoadLanes');
+    const text = (r: LaneEditResult) => (r.ok ? '' : r.errors.join('；'));
+    expect(text(planWith(net, 200, false, 'exit', { length: 10 }))).not.toBe('');
+    expect(text(planWith(net, -600, false, 'exit', { length: 400 }))).not.toBe('');
+    const narrow = buildScenario('mainSideRoad');
+    expect(text(planWith(narrow, 50, false, 'exit', {}))).toContain('分隔带');
+
+    const short = ok(planWith(net, 200, false, 'exit', { length: 60 }));
+    expect(short.warnings.join('；')).toContain('短于规范建议');
+    net.applyChangeset(short.changeset, 'forward');
+    expect(validateNetwork(net)).toEqual([]);
+  });
+
+  it('变速车道开在路段反向的一侧时退回普通开口并提示', () => {
+    const net = buildScenario('sideRoadLanes');
+    const before = net.segmentIds().filter((id) => net.getSegment(id)!.auxLanes).length;
+    const r = ok(planWith(net, 100, true, 'exit', {}));
+    expect(r.warnings.join('；')).toContain('变速车道');
+    net.applyChangeset(r.changeset, 'forward');
+    expect(net.segmentIds().filter((id) => net.getSegment(id)!.auxLanes)).toHaveLength(before);
+  });
+
+  it('去掉带变速车道的出口：车道一起去掉、路段合回去，撤销后原样恢复', () => {
+    const lanes = buildScenario('sideRoadLanes');
+    const clean = lanes.contentJSON();
+    const segments = lanes.segmentIds().length;
+    const undo = new UndoStack(lanes);
+    const node = (() => {
+      const before = new Set(lanes.nodeIds());
+      undo.execute('加出口', ok(planWith(lanes, 200, false, 'exit', {})).changeset);
+      return lanes.nodeIds().find((id) => !before.has(id) && lanes.getNode(id)!.sideOpening)!;
+    })();
+    expect(lanes.segmentIds().filter((id) => lanes.getSegment(id)!.auxLanes)).toHaveLength(3);
+    undo.execute('去掉出口', ok(planRemoveSideOpening(lanes, node)).changeset);
+    expect(lanes.segmentIds()).toHaveLength(segments);
+    expect(lanes.segmentIds().filter((id) => lanes.getSegment(id)!.auxLanes)).toHaveLength(2);
+    expect(validateNetwork(lanes)).toEqual([]);
+    undo.undo();
+    undo.undo();
+    expect(lanes.contentJSON()).toEqual(clean);
+  });
 });

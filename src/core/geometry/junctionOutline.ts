@@ -2,7 +2,8 @@ import type { Vec2 } from '../math/types';
 import type { CurveFrame } from '../math/curve';
 import { convexHull, isSelfIntersecting, signedArea } from '../math/polygon';
 import { neg } from '../math/vec';
-import { type BendShape, armElementCentre, buildBend } from './bend';
+import { type BendShape, armElementCentre, buildBend, travelIndex } from './bend';
+import type { BendSide } from './sideOpening';
 import { CROSSWALK_OFFSET } from './constants';
 import { hasWalk } from './corners';
 import { endFrame, lateralPoint } from './frames';
@@ -169,9 +170,16 @@ function bendShape(layout: JunctionLayout, ports: readonly Port[]): BendShape | 
   const sign = b.end === 'start' ? 1 : -1;
   // 带变速车道时，变速车道一侧的横向位置取臂 b 元素里对应元素的中心（b 没有变速车道时那是补出来的窄车道）
   const sc = sd?.speedChange;
-  const auxY = sc ? armElementCentre(b, sc.element) : 0;
+  const auxY = sc ? armElementCentre(layout.arms[sc.arm]!, sc.arm as 0 | 1, sc.element) : 0;
   const auxIsFrom = !!sd && sc?.arm === sd.upstream;
-  const side = sd ? { fromY: sc && auxIsFrom ? auxY : sign * sd.from.offset, toY: sc && !auxIsFrom ? auxY : sign * sd.to.offset, forward: sd.upstream === 0 } : undefined;
+  const side: BendSide | undefined = sd
+    ? {
+        fromY: sc && auxIsFrom ? auxY : sign * sd.from.offset,
+        toY: sc && !auxIsFrom ? auxY : sign * sd.to.offset,
+        forward: sd.upstream === 0,
+        ...(sc ? { auxAtFrom: auxIsFrom, auxElement: travelIndex(layout.arms[sc.arm]!, sc.arm as 0 | 1, sc.element) } : {}),
+      }
+    : undefined;
   const shape = buildBend([a, b], [ports[0]!.frame, ports[1]!.frame], layout.surfaceZ, opening, gap, side);
   if (!shape) return null;
   if (!validRing(shape.polygon) || shape.sidewalks.some((c) => !validRing(c))) return null;

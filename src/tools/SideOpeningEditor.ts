@@ -6,6 +6,7 @@ import {
   SIDE_OPENING_NAMES,
   type SideOpeningKind,
   planAddSideOpening,
+  sideOpeningLaneByDefault,
   planRemoveSideOpening,
   sideOpeningChoices,
   sideOpeningKind,
@@ -71,7 +72,12 @@ export class SideOpeningEditor extends SegmentNodeEditor {
     const pick = choices.reduce((a, b) =>
       Math.abs(sideOpeningMedianOffset(lookup, cs, b.opening) - lateral) < Math.abs(sideOpeningMedianOffset(lookup, cs, a.opening) - lateral) ? b : a,
     );
-    return planAddSideOpening(net, segmentId, s, pick.opening);
+    if (!sideOpeningLaneByDefault(lookup, cs)) return planAddSideOpening(net, segmentId, s, pick.opening);
+    // 主路是快速路、高速公路的开口默认带变速车道；带不了（放不下、分隔带太窄）时放不带车道的开口并说明原因
+    const withLane = planAddSideOpening(net, segmentId, s, pick.opening, {});
+    if (withLane.ok) return withLane;
+    const plain = planAddSideOpening(net, segmentId, s, pick.opening);
+    return plain.ok ? { ...plain, warnings: [`没有加变速车道：${withLane.errors.join('；')}`, ...plain.warnings] } : plain;
   }
 
   protected hoverWarnings(r: LaneEditResult & { ok: true }): LabelLine[] {

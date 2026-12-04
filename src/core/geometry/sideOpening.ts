@@ -67,6 +67,16 @@ export interface BendSide {
   readonly toY: number;
   /** 车辆从 arms[0] 驶向 arms[1]。 */
   readonly forward: boolean;
+  /** 带变速车道时：变速车道在驶出一侧（出口）还是驶入一侧（入口）；没有变速车道时为 undefined。 */
+  readonly auxAtFrom?: boolean;
+  /** 带变速车道时：变速车道在弯道元素里的序号。 */
+  readonly auxElement?: number;
+}
+
+/** 开口上游端口、下游端口处的元素边界横向位置；带变速车道时两端不同（变速车道在一端满宽、另一端宽度为零）。 */
+export interface SideOpeningEnds {
+  readonly up: readonly number[];
+  readonly down: readonly number[];
 }
 
 /** 开口里一块斜切后剩下的分隔带：elementIndex 是弯道元素序号，polygon 逆时针、点 0、点 1 是端口处与路段条带相接的底边。 */
@@ -96,7 +106,12 @@ export function sideOpeningShape(
   side: BendSide,
   length: number,
   toPoint: (x: number, y: number) => Vec3,
+  ends?: SideOpeningEnds,
 ): SideOpeningShape | null {
+  const up = ends?.up ?? offsets;
+  const down = ends?.down ?? offsets;
+  // 变速车道满宽的一端的元素边界决定哪些分隔带被换成路面、开口多长；另一端分隔带的变速车道一侧边缘沿变速车道的渐变线收到那里
+  const ref = side.auxAtFrom === false ? down : up;
   const lat = Math.abs(side.toY - side.fromY);
   if (!(lat > 1e-6) || !(length > 1e-6)) return null;
   const sgn = side.toY > side.fromY ? 1 : -1;
@@ -104,17 +119,21 @@ export function sideOpeningShape(
   const opened: number[] = [];
   elements.forEach((e, k) => {
     if (e.kind !== 'median' || e.style === 'paint') return;
-    const a = d(offsets[k]!);
-    const b = d(offsets[k + 1]!);
+    const a = d(ref[k]!);
+    const b = d(ref[k + 1]!);
     if (Math.min(a, b) > 1e-6 && Math.max(a, b) < lat - 1e-6) opened.push(k);
   });
   if (opened.length === 0) return null;
   const k = length / lat;
-  const spans = opened.map((e) => {
-    const a = d(offsets[e]!);
-    const b = d(offsets[e + 1]!);
-    return [Math.min(a, b), Math.max(a, b)] as const;
-  });
+  const spansAt = (o: readonly number[]) =>
+    opened.map((e) => {
+      const a = d(o[e]!);
+      const b = d(o[e + 1]!);
+      return [Math.min(a, b), Math.max(a, b)] as const;
+    });
+  const spans = spansAt(ref);
+  const spansUp = spansAt(up);
+  const spansDown = spansAt(down);
   const near = Math.min(...spans.map((s) => s[0]));
   const far = Math.max(...spans.map((s) => s[1]));
   const H = k * Math.min(near, lat - far);
@@ -122,23 +141,20 @@ export function sideOpeningShape(
   const toX = (t: number) => (side.forward ? t : length - t);
   const point = (t: number, dd: number) => toPoint(toX(t), side.fromY + sgn * dd);
   const pieces: SideStripPiece[] = [];
+  // 分隔带两条长边在 (t, d) 平面里是上游端口到下游端口的直线；端面（斜率 k）与它们的交点按这两条直线求，没有变速车道时就是水平线
+  const cross = (e0: number, e1: number, sign: 1 | -1) => {
+    const t = Math.max(0, Math.min(length, (k * e0 - sign * H) / (1 - (k * (e1 - e0)) / length)));
+    return [t, e0 + ((e1 - e0) * t) / length] as [number, number];
+  };
   opened.forEach((e, i) => {
+    const [a0, b0] = spansUp[i]!;
+    const [a1, b1] = spansDown[i]!;
     const [a, b] = spans[i]!;
     const r = Math.min(NOSE_RADIUS, (b - a) / 4);
     // 上游一块：端口 → 斜切端面；下游一块：斜切端面 → 端口。(t, d) 平面里按行驶方向列点，锐角在端面与分隔带边的交点
-    const up: [number, number][] = [
-      [0, a],
-      [0, b],
-      [k * b - H, b],
-      [k * a - H, a],
-    ];
-    const down: [number, number][] = [
-      [length, b],
-      [length, a],
-      [k * a + H, a],
-      [k * b + H, b],
-    ];
-    for (const ring of [up, down]) {
+    const before: [number, number][] = [[0, a0], [0, b0], cross(b0, b1, 1), cross(a0, a1, 1)];
+    const after: [number, number][] = [[length, b1], [length, a1], cross(a0, a1, -1), cross(b0, b1, -1)];
+    for (const ring of [before, after]) {
       const pts = roundAcute(dedupe(ring), r);
       if (pts.length < 3) continue;
       const world = pts.map(([t, dd]) => point(t, dd));
