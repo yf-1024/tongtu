@@ -1,6 +1,7 @@
 import { cloneControl, sameControl } from '../network/signals';
 import type { ApproachWidening, AuxLane, CrosswalkEdit, LaneLink, RoadNode, RoadSegment, SegmentId, UturnOpening } from '../network/types';
 import type { ReadonlyRoadSegment } from '../network/view';
+import type { Vec2 } from '../math/types';
 // 变更集：对权威数据的一次修改的完整记录（architecture.md 第 6 节）。
 // 记录完整对象快照，所以撤销 / 重做不需要任何额外信息，也不依赖当时的路网状态。
 
@@ -295,6 +296,7 @@ export function cloneSegment(s: RoadSegment): RoadSegment {
   if (s.auxLanes !== undefined) out.auxLanes = s.auxLanes.map(cloneAuxLane);
   if (s.startShift !== undefined) out.startShift = s.startShift;
   if (s.endShift !== undefined) out.endShift = s.endShift;
+  if (s.originalCurve !== undefined) out.originalCurve = s.originalCurve.map((p) => ({ x: p.x, y: p.y })) as [Vec2, Vec2];
   if (s.startApproach !== undefined) out.startApproach = { ...s.startApproach };
   if (s.endApproach !== undefined) out.endApproach = { ...s.endApproach };
   return out;

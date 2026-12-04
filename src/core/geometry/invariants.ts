@@ -476,6 +476,8 @@ function checkJunction(net: RoadNetwork, cache: GeometryCache, j: JunctionGeomet
       errors.push(`路口 ${nid} 的连接引用了不存在的车道`);
       continue;
     }
+    // 幅数增减点的出口、入口：新的一幅在节点处宽度为 0，车道路径从第一个有宽度的采样点才开始，两端不要求重合
+    if (c.partLink) continue;
     if (distance(xy(a), xy(pts[0]!)) > TOL || Math.abs(a.z - pts[0]!.z) > TOL) {
       errors.push(`路口 ${nid} 连接起点与进口车道终点不重合`);
     }

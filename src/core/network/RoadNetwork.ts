@@ -25,7 +25,7 @@ import {
   isValidWidth,
   totalWidth,
 } from './crossSections';
-import { combineSections, isCombinedSectionId, parseCombinedSectionId } from './combinedSection';
+import { combineSections, isCombinedSectionId, isOneSideMainSectionId, oneSideMainSection, parseCombinedSectionId, parseOneSideMainSectionId } from './combinedSection';
 import { parseControl } from './controlJSON';
 import { cloneControl } from './signals';
 import { SPEED_LIMIT_MAX_KMH, SPEED_LIMIT_MIN_KMH } from './rules';
@@ -144,14 +144,22 @@ export class RoadNetwork implements NetworkView {
   }
 
   /**
-   * 没注册的组合横断面（combinedSection.ts）按 id 生成并注册：规划在叠加视图上引用新的组合横断面时不必先注册，
-   * 应用变更集时同样查得到。
+   * 没注册的组合横断面和派生主幅横断面（combinedSection.ts）按 id 生成并注册：规划在叠加视图上引用新的横断面时不必先注册，
+   * 应用变更集时同样查得到；存档里只引用 id 时读档后也能重新生成。
    */
   getCrossSection(id: string): CrossSection | undefined {
     const cs = this.crossSections.get(id);
-    if (cs || !isCombinedSectionId(id)) return cs;
-    const parsed = parseCombinedSectionId(id);
-    const built = parsed && combineSections((x) => this.crossSections.get(x), parsed.parts, parsed.gaps);
+    if (cs) return cs;
+    const lookup = (x: string) => this.getCrossSection(x);
+    let built: CrossSection | null | undefined;
+    if (isCombinedSectionId(id)) {
+      const parsed = parseCombinedSectionId(id);
+      built = parsed && combineSections(lookup, parsed.parts, parsed.gaps);
+    } else {
+      const one = parseOneSideMainSectionId(id);
+      const plain = one && lookup(one.plainId);
+      built = one && plain ? oneSideMainSection(lookup, plain, one.side) : undefined;
+    }
     if (!built) return undefined;
     this.crossSections.set(id, built);
     return built;
@@ -345,12 +353,13 @@ export class RoadNetwork implements NetworkView {
    * 撤销后内容与执行前完全相同，但计数器不回退，所以比较状态时用它而不是 toJSON。
    */
   contentJSON(): NetworkContentJSON {
-    // 组合横断面只写被路段引用的（不再引用就等于注销），按 id 排在其他自定义横断面之后：
+    // 组合横断面、派生主幅横断面（加辅路时按 id 生成的）只写被路段引用的（不再引用就等于注销），按 id 排在其他自定义横断面之后：
     // 它们按需生成，注册先后取决于规划过程，不排序时同样的路网会写出不同的 JSON
     const used = new Set([...this.segments.values()].map((s) => s.crossSectionId));
+    const generated = (c: CrossSection) => isCombinedSectionId(c.id) || isOneSideMainSectionId(c.id);
     const all = [...this.crossSections.values()].filter((c) => !BUILTIN_CROSS_SECTION_IDS.has(c.id));
-    const combined = all.filter((c) => isCombinedSectionId(c.id) && used.has(c.id)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    const custom = [...all.filter((c) => !isCombinedSectionId(c.id)), ...combined];
+    const combined = all.filter((c) => generated(c) && used.has(c.id)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const custom = [...all.filter((c) => !generated(c)), ...combined];
     return {
       version: NETWORK_JSON_VERSION,
       ...(this.terrain ? { terrain: { ...this.terrain } } : {}),

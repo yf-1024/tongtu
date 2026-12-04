@@ -262,6 +262,14 @@ export abstract class AppActions implements AppApi {
     this.roadEditor.split();
   }
 
+  addSidePart(side: 'left' | 'right'): void {
+    this.roadEditor.addSidePart(side);
+  }
+
+  removeSidePart(): void {
+    this.roadEditor.removeSidePart();
+  }
+
   joinRoad(): void {
     this.roadEditor.join();
   }

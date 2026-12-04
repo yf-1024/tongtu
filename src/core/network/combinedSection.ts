@@ -1,4 +1,4 @@
-import { BUILTIN_CROSS_SECTIONS, type ElementSpan, isMainSection, isSingleCarriageway, laneInfos, mirroredElements, totalWidth } from './crossSections';
+import { BUILTIN_CROSS_SECTIONS, type ElementSpan, isMainSection, isMotorUse, isSingleCarriageway, laneInfos, mirroredElements, totalWidth } from './crossSections';
 import type { CrossSection, CrossSectionElement, RoadClass } from './types';
 
 // 组合横断面：一组平行路（主辅路）在路口前后合成一条路段时用的横断面（合并路口决策记录"数据：组合横断面和合幅点"）。
@@ -43,6 +43,96 @@ export function mainOnlyParts(lookup: (id: string) => CrossSection | undefined, 
 /** 主辅路预设的辅路：单行 2 车道支路，外侧是非机动车道和人行道，里侧的人行道合幅后并入主辅之间的绿化带。 */
 const SIDE_SECTION_ID = 'local-oneway-2';
 
+/** 加辅路、去辅路用的辅路横断面 id。 */
+export const SIDE_PART_SECTION_ID = SIDE_SECTION_ID;
+
+/** 派生主幅横断面 id 的前缀：给已有的路在一侧加辅路时，主幅用原横断面派生出来的、加辅路那一侧换成主路横断面边缘的横断面。 */
+const ONE_SIDE_PREFIX = 'oneside:';
+
+/** 加辅路的一侧：'l' 左侧、'r' 右侧（面向原路段 start → end）。 */
+export type SidePartSide = 'left' | 'right';
+
+/** 派生主幅横断面的 id：原横断面 id + 加辅路的一侧。同样的输入总是同一个 id，不另注册。 */
+export function oneSideMainSectionId(plainId: string, side: SidePartSide): string {
+  return `${ONE_SIDE_PREFIX}${plainId}:${side === 'left' ? 'l' : 'r'}`;
+}
+
+/** 是不是派生主幅横断面的 id（不读内容、不生成）。 */
+export function isOneSideMainSectionId(id: string): boolean {
+  return parseOneSideMainSectionId(id) !== null;
+}
+
+/** 从派生主幅横断面的 id 读回原横断面 id 和加辅路的一侧；不是这种 id 时返回 null。 */
+export function parseOneSideMainSectionId(id: string): { plainId: string; side: SidePartSide } | null {
+  if (!id.startsWith(ONE_SIDE_PREFIX)) return null;
+  const rest = id.slice(ONE_SIDE_PREFIX.length);
+  const at = rest.lastIndexOf(':');
+  if (at <= 0) return null;
+  const tag = rest.slice(at + 1);
+  if (tag !== 'l' && tag !== 'r') return null;
+  return { plainId: rest.slice(0, at), side: tag === 'l' ? 'left' : 'right' };
+}
+
+/** 一条横断面上最靠外侧的机动车道元素序号；没有机动车道时返回 null。 */
+function outerMotorLane(elements: readonly CrossSectionElement[], side: SidePartSide): number | null {
+  let found: number | null = null;
+  elements.forEach((e, i) => {
+    if (e.kind !== 'lane' || !isMotorUse(e.use)) return;
+    if (found === null || (side === 'right' ? i > found : i < found)) found = i;
+  });
+  return found;
+}
+
+/** 主路横断面边缘的半条两侧分隔带：有对应主路预设时取它的（面向该预设的右侧），没有时用路缘带 + 绿化带。 */
+function mainEdgeElements(lookup: (id: string) => CrossSection | undefined, plain: CrossSection, side: SidePartSide): CrossSectionElement[] {
+  const main = MAIN_SECTION_OF.get(plain.id);
+  const target = main ? lookup(main) : undefined;
+  if (target) {
+    const at = outerMotorLane(target.elements, 'right');
+    if (at !== null) {
+      const edge = target.elements.slice(at + 1);
+      if (edge.length > 0) return side === 'right' ? edge : mirroredElements(edge);
+    }
+  }
+  const edge: CrossSectionElement[] = [
+    { kind: 'median', style: 'paint', width: 0.5 },
+    { kind: 'median', style: 'green', width: 2.5 },
+  ];
+  return side === 'right' ? edge : mirroredElements(edge);
+}
+
+/**
+ * 派生主幅横断面里与原横断面共同的元素：原横断面的一段元素连续对应到主幅的一段元素（下标、个数）。
+ * 加辅路那一侧最外侧机动车道以外的元素（机非分隔带、非机动车道、人行道）不在共同段里。
+ */
+export function oneSideMainCommon(plain: CrossSection, main: CrossSection, side: SidePartSide): { plainStart: number; mainStart: number; count: number } {
+  const at = outerMotorLane(plain.elements, side)!;
+  if (side === 'right') return { plainStart: 0, mainStart: 0, count: at + 1 };
+  const count = plain.elements.length - at;
+  return { plainStart: at, mainStart: main.elements.length - count, count };
+}
+
+/**
+ * 派生主幅横断面：原横断面在加辅路那一侧、最外侧机动车道以外的元素（机非分隔带、非机动车道、人行道）换成主路横断面的半条两侧分隔带，
+ * 另一侧和所有车道不动。主辅之间因此只剩绿化带，另一侧的人行道保留；主路的机动车道位置不变（由变宽点的横向偏移对上）。
+ * 没有机动车道、不是城市道路、或整组不能合进组合横断面时返回 null。
+ */
+export function oneSideMainSection(lookup: (id: string) => CrossSection | undefined, plain: CrossSection, side: SidePartSide): CrossSection | null {
+  if (isCombinedSectionId(plain.id) || CLASS_RANK[plain.roadClass] === undefined) return null;
+  const at = outerMotorLane(plain.elements, side);
+  if (at === null) return null;
+  const edge = mainEdgeElements(lookup, plain, side);
+  const elements: CrossSectionElement[] = side === 'right' ? [...plain.elements.slice(0, at + 1), ...edge] : [...edge, ...plain.elements.slice(at)];
+  const built: CrossSection = {
+    id: oneSideMainSectionId(plain.id, side),
+    name: plain.name,
+    roadClass: plain.roadClass,
+    elements,
+    speedLimitKmh: plain.speedLimitKmh,
+  };
+  return canCombine(built) ? built : null;
+}
+
 /** 修路面板的一张主辅路卡片：组合横断面 id、卡片上的变体名和主路限速（组合横断面的限速取各幅最低，是辅路的）。 */
 export interface MainSidePreset {
   readonly id: string;
@@ -66,6 +156,12 @@ export const MAIN_SIDE_PRESETS: readonly MainSidePreset[] = BUILTIN_CROSS_SECTIO
   name: cs.name.replace('主路', '主辅路'),
   speedLimitKmh: cs.speedLimitKmh,
 }));
+
+/** 横断面的幅数：组合横断面按幅数，普通横断面是 1。判断幅数增减点（加辅路、去辅路）用。 */
+export function combinedPartCount(cs: CrossSection): number {
+  const parsed = parseCombinedSectionId(cs.id);
+  return parsed ? parsed.parts.length : 1;
+}
 
 export function isCombinedSectionId(id: string): boolean {
   return id.startsWith(PREFIX);
