@@ -26,6 +26,8 @@ describe('道路面板分组', () => {
     expect(names('collector')).toEqual(['主辅路 4 车道']);
     expect(names('arterial')).toEqual(['主辅路 6 车道', '主辅路 6 车道 · 中央护栏', '主辅路 8 车道']);
     expect(names('expressway')).toEqual(['主辅路 6 车道']);
+    // 卡片上的限速是主路的
+    expect(roadCardGroups(sections, 'expressway').find((g) => g.title === '主辅路')!.cards[0]!.info.speedLimitKmh).toBe(80);
     for (const rc of ['local', 'highway', 'ramp'] as const) expect(roadCardGroups(sections, rc).some((g) => g.title === '主辅路')).toBe(false);
   });
 

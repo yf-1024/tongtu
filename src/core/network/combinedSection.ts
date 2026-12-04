@@ -43,10 +43,11 @@ export function mainOnlyParts(lookup: (id: string) => CrossSection | undefined, 
 /** 主辅路预设的辅路：单行 2 车道支路，外侧是非机动车道和人行道，里侧的人行道合幅后并入主辅之间的绿化带。 */
 const SIDE_SECTION_ID = 'local-oneway-2';
 
-/** 修路面板的一张主辅路卡片：组合横断面 id 和卡片上的变体名。 */
+/** 修路面板的一张主辅路卡片：组合横断面 id、卡片上的变体名和主路限速（组合横断面的限速取各幅最低，是辅路的）。 */
 export interface MainSidePreset {
   readonly id: string;
   readonly name: string;
+  readonly speedLimitKmh: number;
 }
 
 /**
@@ -63,6 +64,7 @@ export const MAIN_SIDE_PRESETS: readonly MainSidePreset[] = BUILTIN_CROSS_SECTIO
     [0, 0],
   ),
   name: cs.name.replace('主路', '主辅路'),
+  speedLimitKmh: cs.speedLimitKmh,
 }));
 
 export function isCombinedSectionId(id: string): boolean {

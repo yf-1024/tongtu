@@ -33,5 +33,5 @@ export function crossSectionInfo(cs: CrossSection, name = cs.name): CrossSection
 
 /** 修路面板的全部卡片：面板预设加主辅路预设。lookup 要能构建组合横断面（RoadNetwork.getCrossSection）。 */
 export function panelCardInfos(lookup: (id: string) => CrossSection | undefined): CrossSectionInfo[] {
-  return [...PANEL_CROSS_SECTIONS.map((cs) => crossSectionInfo(cs)), ...MAIN_SIDE_PRESETS.map((p) => crossSectionInfo(lookup(p.id)!, p.name))];
+  return [...PANEL_CROSS_SECTIONS.map((cs) => crossSectionInfo(cs)), ...MAIN_SIDE_PRESETS.map((p) => ({ ...crossSectionInfo(lookup(p.id)!, p.name), speedLimitKmh: p.speedLimitKmh }))];
 }
