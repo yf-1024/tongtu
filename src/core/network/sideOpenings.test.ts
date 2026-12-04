@@ -254,6 +254,22 @@ describe('主辅路进出口：变速车道', () => {
     }
   });
 
+  it('sideRoadLanes：变速车道与主线之间整段是粗虚线，没有粗实线；变道窗口从开口一端起（加速）或到开口一端止（减速）', () => {
+    const net = buildScenario('sideRoadLanes');
+    const cache = new GeometryCache(net);
+    for (const id of net.segmentIds().filter((sid) => net.getSegment(sid)!.auxLanes)) {
+      const g = cache.getSegment(id)!;
+      const dividers = g.markings.filter((m) => m.kind === 'ramp-divider');
+      expect(dividers.length).toBeGreaterThan(10);
+      for (const m of dividers) expect(Math.hypot(m.points[m.points.length - 1]!.x - m.points[0]!.x, m.points[m.points.length - 1]!.y - m.points[0]!.y)).toBeLessThan(3.01);
+      const aux = g.aux[0]!;
+      const lane = g.lanes.find((l) => l.laneIndex === aux.laneIndex)!;
+      const end = lane.path.lengths[lane.path.lengths.length - 1]!;
+      if (aux.role === 'accel') expect(aux.changeFrom).toBeLessThan(1e-6);
+      else expect(aux.changeTo).toBeGreaterThan(end - 1e-6);
+    }
+  });
+
   it('长度太短、放不下、分隔带太窄被拒绝；短于规范长度照建并给建议', () => {
     const net = buildScenario('sideRoadLanes');
     const text = (r: LaneEditResult) => (r.ok ? '' : r.errors.join('；'));
