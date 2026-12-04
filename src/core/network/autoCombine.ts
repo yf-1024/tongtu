@@ -8,7 +8,7 @@ import type { Vec2 } from '../math/types';
 import { add, cross, distance, dot, neg, normalize, rightNormal, scale, sub } from '../math/vec';
 import type { SegmentEnd } from '../geometry/types';
 import { approachOf, endUsed } from './approachRules';
-import { type CombinedPart, canAutoCombine, combinedSectionId, isCombinedSectionId, oppositeShift, parseCombinedSectionId, partOffsets } from './combinedSection';
+import { type CombinedPart, canAutoCombine, combinedSectionId, isCombinedSectionId, mainOnlyParts, oppositeShift, parseCombinedSectionId, partOffsets } from './combinedSection';
 import { carryJunctionSettings } from './controlLinkage';
 import { totalWidth } from './crossSections';
 import { isIntersectionNode } from './laneLinks';
@@ -283,7 +283,6 @@ function canonicalFlip(forwardId: string, backwardId: string, tangent: Vec2): bo
  */
 export function combineRun(base: PlanBase, run: GroupRun, u0: number, u1: number): CombineResult {
   const lookup = (id: string) => base.getCrossSection(id);
-  const parts = runParts(run);
   const chains = run.members.map((m) => chainOf(base, m.segmentId, m.reversed));
   const refChain = chains[run.members.findIndex((m) => m.segmentId === run.ref)]!;
   const ends: RunEnd[] = [];
@@ -318,13 +317,18 @@ export function combineRun(base: PlanBase, run: GroupRun, u0: number, u1: number
     return [side === 0 ? k.end !== e.node : k.start !== e.node];
   });
   if (flips.length === 2 && flips[0] !== flips[1]) return { ok: false, error: '交点两侧的组合路段方向不同，合不成一段' };
-  // 接长已有组合路段时沿用它的间距：曲线组上每次量出的间距差几厘米，组合横断面 id 不同就接不成一段
   const absorbed = ends.find((e) => e.kind === 'absorb');
-  let gaps = run.gaps;
-  if (absorbed?.kind === 'absorb') {
-    const old = parseCombinedSectionId(base.getSegment(dualSplitNode(base, absorbed.node)!.trunk)!.crossSectionId)!;
-    if (old.gaps.length === gaps.length) gaps = flips[0] ? [...old.gaps].reverse() : old.gaps;
-  }
+  const old = absorbed?.kind === 'absorb' ? parseCombinedSectionId(base.getSegment(dualSplitNode(base, absorbed.node)!.trunk)!.crossSectionId)! : null;
+  // 主路换成主路横断面；接长已有组合路段时与它的幅一致（它还是完整横断面时不换），否则新旧组合横断面 id 不同接不成一段
+  const asRun = runParts(run);
+  const asMain = mainOnlyParts(lookup, asRun);
+  const oldIds = old ? (flips[0] ? [...old.parts].reverse() : old.parts).map((p) => p.crossSectionId) : null;
+  const parts = oldIds && !asMain.every((p, i) => p.crossSectionId === oldIds[i]) ? asRun : asMain;
+  // 各条路的宽度；中线位置不动，间距补回变窄的部分，车道横向位置与原路段相同
+  const widths = parts.map((p) => totalWidth(lookup(p.crossSectionId)!));
+  let gaps: readonly number[] = run.gaps.map((g, i) => Math.round((g + (run.members[i]!.width - widths[i]!) / 2 + (run.members[i + 1]!.width - widths[i + 1]!) / 2) * 100) / 100);
+  // 接长已有组合路段时沿用它的间距：曲线组上每次量出的间距差几厘米，组合横断面 id 不同就接不成一段
+  if (old && old.gaps.length === gaps.length) gaps = flips[0] ? [...old.gaps].reverse() : old.gaps;
   const offsets = partOffsets(lookup, parts, gaps);
   const flipPart = (p: CombinedPart): CombinedPart => ({ crossSectionId: p.crossSectionId, reversed: !p.reversed });
   const forwardId = combinedSectionId(parts, gaps);
@@ -378,8 +382,8 @@ export function combineRun(base: PlanBase, run: GroupRun, u0: number, u1: number
       if (!found) return { ok: false, error: `${TOO_CLOSE}，组里有一条路在合幅点附近到了路口、接缝或路端` };
       found.at.forEach((c, i) => cuts[i]!.push(c));
     }
-    const left = found.lat[0]! - run.members[0]!.width / 2;
-    const right = found.lat[found.lat.length - 1]! + run.members[run.members.length - 1]!.width / 2;
+    const left = found.lat[0]! - widths[0]! / 2;
+    const right = found.lat[found.lat.length - 1]! + widths[widths.length - 1]! / 2;
     tips.push({ position: add(found.here.point, scale(found.n, (left + right) / 2)), elevation: found.here.elevation, tangent: found.here.tangent });
   }
 

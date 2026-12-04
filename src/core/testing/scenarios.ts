@@ -489,7 +489,7 @@ function addSideOpeningAt(net: RoadNetwork, x: number, north: boolean, kind: Sid
 }
 
 function buildMainSideUnderpass(net: RoadNetwork): void {
-  const ids = ['local-oneway-2', 'arterial-4board-6', 'local-oneway-2'];
+  const ids = ['local-oneway-2', 'collector-4', 'local-oneway-2'];
   const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
   const plan = planParallelRoads(net, { pieces: [straightBezier(v(-600, 0), v(900, 0))], roads, startElevation: 0, endElevation: 0 });
   if (!plan.ok) throw new Error(`场景主辅路规划失败：${plan.errors.join('；')}`);
