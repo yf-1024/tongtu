@@ -71,6 +71,9 @@ describe('主路下穿、上跨', () => {
       // 合幅点上主幅和辅路都接得上，路口上辅路与横路之间有车道连接
       const cache = new GeometryCache(net);
       for (const id of [site.a, site.b, junction]) expect(cache.getJunction(id)!.connections.length).toBeGreaterThan(0);
+      // 桥下掉头：辅路两条臂都有默认掉头，从一侧辅路横穿分隔带回到另一侧辅路
+      const uturns = cache.getJunction(junction)!.connections.filter((c) => c.turn === 'uturn');
+      for (const arm of [site.inSeg, site.outSeg]) expect(uturns.some((c) => c.from.segment === arm && c.to.segment === arm)).toBe(true);
       expect(JSON.stringify(RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON()))).contentJSON())).toBe(JSON.stringify(net.contentJSON()));
 
       const back = planMainAtGrade(net, junction);
