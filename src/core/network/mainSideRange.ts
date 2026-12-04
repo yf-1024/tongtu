@@ -7,7 +7,7 @@ import { findRoadChain } from './roadChain';
 import type { NodeId, RoadClass, SegmentId } from './types';
 import type { NetworkView } from './view';
 
-// 主辅路的整条范围和各幅（docs/modules/road-planning-combine.md"整条选中和按幅编辑"）：
+// 主辅路的整条范围和各幅（docs/modules/road-planning-combine-part.md）：
 // 一条主辅路是组合路段加上合幅点另一侧各幅的路链（分开段、旧存档的平行路组），到路口或断头为止。
 
 /** 道路等级高低：主幅取等级最高的幅。 */

@@ -4,7 +4,7 @@ import { partOfElement } from '../network/segmentSpeed';
 import { segmentProfileLenient } from '../network/segmentProfile';
 import type { SegmentId } from '../network/types';
 import type { NetworkView } from '../network/view';
-import type { SegmentGeometry } from './types';
+import type { SegmentGeometry, SurfaceStrip } from './types';
 
 // 点在组合路段的哪一幅：按点落在哪个横断面元素的路面条带上判断。进口道展宽的渐变段里各元素横向位置会变，
 // 按横断面算出的静态幅偏移在那里可能落到相邻一幅。
@@ -30,16 +30,30 @@ export function combinedPartAt(view: NetworkView, sg: SegmentGeometry, segmentId
   if (!seg || !isCombinedSectionId(seg.crossSectionId)) return null;
   const hit = surfaceAt(sg, p);
   if (!hit) return null;
-  const cs = view.getCrossSection(seg.crossSectionId)!;
-  // 有效横断面里插入的元素（展宽新车道、附加车道）是新对象，按引用对回基本横断面的元素序号
-  const elements = segmentProfileLenient(view, seg).elements;
-  let base = 0;
-  for (let i = 0; i < hit.elementIndex; i++) if (elements[i] === cs.elements[base]) base++;
-  const owner = partOfElement(view, seg.crossSectionId)!;
-  const k = owner[Math.min(base, owner.length - 1)]!;
+  const owner = profileParts(view, segmentId);
+  const k = owner[hit.elementIndex]!;
   // 两幅之间的分隔带按中线分给左右两幅
   if (k >= 0) return k;
-  return hit.across < 0.5 ? owner[base - 1]! : owner[base + 1]!;
+  return hit.across < 0.5 ? owner[hit.elementIndex - 1]! : owner[hit.elementIndex + 1]!;
+}
+
+/** 组合路段 segmentId 的路面条带里属于第 part 幅的（地图上只高亮这一幅）。 */
+export function partStrips(view: NetworkView, sg: SegmentGeometry, segmentId: SegmentId, part: number): SurfaceStrip[] {
+  const owner = profileParts(view, segmentId);
+  return sg.surfaces.filter((s) => owner[s.elementIndex] === part);
+}
+
+/** 组合路段有效横断面（segmentProfile）每个元素属于第几幅，两幅之间的分隔带为 -1。 */
+function profileParts(view: NetworkView, segmentId: SegmentId): number[] {
+  const seg = view.getSegment(segmentId)!;
+  const cs = view.getCrossSection(seg.crossSectionId)!;
+  const owner = partOfElement(view, seg.crossSectionId)!;
+  // 有效横断面里插入的元素（展宽新车道、附加车道）是新对象，按引用对回基本横断面的元素序号：归在它前面那个基本元素的幅
+  let base = 0;
+  return segmentProfileLenient(view, seg).elements.map((e) => {
+    if (e === cs.elements[base]) return owner[base++]!;
+    return owner[Math.max(0, Math.min(base, owner.length - 1))]!;
+  });
 }
 
 /** 点 p 在四边形 a（左前）b（右前）c（右后）d（左后）内时，返回它从左边 ad 到右边 bc 的相对位置（0～1）；不在内返回 null。 */
