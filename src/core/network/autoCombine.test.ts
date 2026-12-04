@@ -8,7 +8,7 @@ import { buildSampledCurve } from '../math/curve';
 import type { Vec2 } from '../math/types';
 import { approachOptions, approachRoom } from './approachRules';
 import { APPROACH_MARGIN } from './autoCombine';
-import { isCombinedSectionId } from './combinedSection';
+import { isCombinedSectionId, parseCombinedSectionId } from './combinedSection';
 import { planApproachWidening } from './laneOperations';
 import { laneInfos, totalWidth } from './crossSections';
 import { planDragCombinePoint } from './combineDrag';
@@ -23,7 +23,7 @@ import { validateNetwork } from './validate';
 // 自动合幅（合并路口决策记录）：一组平行路与别的路平交时合成一个路口。
 
 const v = (x: number, y: number): Vec2 => ({ x, y });
-const GROUP = ['local-oneway-2', 'collector-4', 'local-oneway-2'];
+const GROUP = ['local-oneway-2', 'collector-4-32m', 'local-oneway-2'];
 
 function specs(net: RoadNetwork, ids: readonly string[], gap: number): ParallelRoadSpec[] {
   return layoutParallel(ids.map((id) => net.getCrossSection(id)!), gap).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
@@ -138,14 +138,15 @@ describe('合并后的路口', () => {
       if (!isCombinedSectionId(seg.crossSectionId)) return null;
       const cs = net.getCrossSection(seg.crossSectionId)!;
       const lane = laneInfos(cs)[laneIndex]!;
-      // 组合横断面里各条路之间是绿化分隔带：按车道左边缘之前有几条分隔带数出第几条路
+      // 按车道左边缘落在哪一幅的红线范围内数出第几条路
+      const parsed = parseCombinedSectionId(seg.crossSectionId)!;
       let part = 0;
       let x = -totalWidth(cs) / 2;
-      for (const e of cs.elements) {
-        if (x >= lane.left) break;
-        if (e.kind === 'median') part++;
-        x += e.width;
-      }
+      parsed.parts.forEach((p, i) => {
+        const w = totalWidth(net.getCrossSection(p.crossSectionId)!);
+        if (lane.left >= x) part = i;
+        x += w + (parsed.gaps[i] ?? 0);
+      });
       return part;
     };
     const conns = cache.getJunction(j)!.connections;
@@ -206,7 +207,7 @@ describe('相邻的交点和曲线', () => {
   });
 
   it('T 接：从一侧接到辅路上、穿过辅路接到主路上，都只有一个路口', () => {
-    for (const cs of ['local-oneway-2', 'collector-4']) {
+    for (const cs of ['local-oneway-2', 'collector-4-32m']) {
       const net = new RoadNetwork();
       buildGroup(net, v(0, 300), v(600, 300), 3);
       const sid = segs(net).find((g) => g.crossSectionId === cs && net.getNode(g.start)!.position.y >= 300)!.id;
@@ -285,8 +286,8 @@ describe('合幅后的整组编辑', () => {
     const right = { x: dy / n, y: -dx / n };
     const at = (k: number) => partAt(net, trunk.id, v(mid.x + right.x * k, mid.y + right.y * k));
     expect(at(0)).toBe(1);
-    expect(at(-13)).toBe(0);
-    expect(at(13)).toBe(2);
+    expect(at(-20)).toBe(0);
+    expect(at(20)).toBe(2);
   });
 
   it('重画组合路段', () => {

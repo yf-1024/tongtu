@@ -19,7 +19,7 @@ import { validateNetwork } from './validate';
 
 const v = (x: number, y: number): Vec2 => ({ x, y });
 // 北到南：单向辅路、主路（双向 4 车道）、单向辅路
-const GROUP = ['local-oneway-2', 'collector-4', 'local-oneway-2'];
+const GROUP = ['local-oneway-2', 'collector-4-32m', 'local-oneway-2'];
 
 /** 东西走向的主辅路 x 0～600（y = 300），x = 300 处一条南北路横穿：路口两侧各一段组合路段，外侧是断头。 */
 function setup(group: readonly string[] = GROUP): RoadNetwork {
@@ -68,10 +68,10 @@ describe('分开和合成一条', () => {
     expect(plain.length).toBeGreaterThanOrEqual(3);
     expect(new Set(wholeRoad(net, plain[0]!))).toEqual(new Set(whole));
     // 主路这一幅穿过合幅点接上主路
-    const main = parseCombinedSectionId(t.crossSectionId)!.parts.findIndex((p) => p.crossSectionId === 'collector-4');
+    const main = parseCombinedSectionId(t.crossSectionId)!.parts.findIndex((p) => p.crossSectionId === 'collector-4-32m');
     const plainPieces = partRange(net, t.id, main).filter((p) => p.part === null).map((p) => net.getSegment(p.segmentId)!.crossSectionId);
     expect(plainPieces.length).toBeGreaterThan(0);
-    expect(plainPieces.every((id) => id === 'collector-4')).toBe(true);
+    expect(plainPieces.every((id) => id === 'collector-4-32m')).toBe(true);
 
     const join = apply(net, planJoinRange(net, plain));
     expectClean(net);
@@ -100,7 +100,7 @@ describe('按幅限行、禁止变道', () => {
   it('只改主路这一幅：组合路段存分幅数组，合幅点另一侧的主路存整段字段，辅路不变', () => {
     const net = setup();
     const t = westTrunk(net);
-    const main = parseCombinedSectionId(t.crossSectionId)!.parts.findIndex((p) => p.crossSectionId === 'collector-4');
+    const main = parseCombinedSectionId(t.crossSectionId)!.parts.findIndex((p) => p.crossSectionId === 'collector-4-32m');
     const range = partRange(net, t.id, main);
     apply(net, planSetPartTraffic(net, range, { bannedVehicleTypes: 1 << VEHICLE_TRUCK, noLaneChange: true }));
     expectClean(net);
@@ -179,6 +179,22 @@ describe('主辅路之间只有绿化带', () => {
     expect(onlyMedianBetweenCarLanes(net.getCrossSection(trunk!.crossSectionId)!)).toBe(true);
     net.applyChangeset(invertChangeset(join), 'forward');
     expect(JSON.stringify(net.contentJSON())).toBe(before);
+  });
+
+  it.each([
+    ['collector-4', 'collector-main-4'],
+    ['collector-3board-4', 'collector-main-4'],
+    ['arterial-3board-6-barrier', 'arterial-main-6-barrier'],
+    ['arterial-4board-8', 'arterial-main-8'],
+  ])('平行开关整组合成：%s 的主路换成 %s，主辅之间只有分隔带', (full, main) => {
+    const net = new RoadNetwork();
+    const ids = ['local-oneway-2', full, 'local-oneway-2'];
+    const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 0).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
+    apply(net, planParallelRoads(net, { pieces: [straightBezier(v(0, 0), v(300, 0))], roads, startElevation: 0, endElevation: 0 }));
+    const [trunk] = trunks(net);
+    expect(parseCombinedSectionId(trunk!.crossSectionId)!.parts.map((p) => p.crossSectionId)).toEqual(['local-oneway-2', main, 'local-oneway-2']);
+    expect(onlyMedianBetweenCarLanes(net.getCrossSection(trunk!.crossSectionId)!)).toBe(true);
+    expectClean(net);
   });
 
   it('组里没有单向辅路（两条平行的主干路）：不换横断面', () => {

@@ -22,7 +22,7 @@ import { planAddSideOpening, sideOpeningChoices } from './sideOpenings';
 // 主路单独下穿、上跨：主幅在路口前后单独成路段，两侧辅路合成一条组合路段与横路平交。
 
 const v = (x: number, y: number): Vec2 => ({ x, y });
-const GROUP = ['local-oneway-2', 'collector-4', 'local-oneway-2'];
+const GROUP = ['local-oneway-2', 'collector-4-32m', 'local-oneway-2'];
 
 /** 东西走向的主辅路 x 0～1600（y = 300），x = 800 处一条南北路横穿。 */
 function setup(): { net: RoadNetwork; junction: NodeId } {
@@ -145,7 +145,7 @@ describe('主路下穿、上跨', () => {
     const west = net.getNode(junction)!.segments.find((id) => net.getSegment(id)!.end === junction && isCombinedSectionId(net.getSegment(id)!.crossSectionId))!;
     const cs = net.getCrossSection(net.getSegment(west)!.crossSectionId)!;
     const choice = sideOpeningChoices((id) => net.getCrossSection(id), cs)[0]!;
-    const o = planAddSideOpening(net, west, net.getCurve(west)!.length - 120, choice.opening);
+    const o = planAddSideOpening(net, west, net.getCurve(west)!.length - 160, choice.opening);
     if (!o.ok) throw new Error(o.errors.join('；'));
     net.applyChangeset(o.changeset, 'forward');
     const r = planMainCross(net, junction, 'under');

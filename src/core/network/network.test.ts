@@ -78,8 +78,8 @@ describe('横断面预设', () => {
       // 主路（两侧最外是半条分隔带、不带人行道）：id 写 `分类-main-车道数`、变体名写"主路 N 车道"
       const first = cs.elements[0]!;
       if (first.kind === 'median' && first.style === 'green') {
-        expect(cs.id).toBe(`${cs.roadClass}-main-${n.motorLanes}`);
-        expect(cs.name).toBe(`主路 ${n.motorLanes} 车道`);
+        expect(cs.id).toBe(`${cs.roadClass}-main-${n.motorLanes}${n.barrier ? '-barrier' : ''}`);
+        expect(cs.name).toBe(`主路 ${n.motorLanes} 车道${n.barrier ? ' · 中央护栏' : ''}`);
         continue;
       }
       const boards = 1 + (n.center ? 1 : 0) + (n.side ? 2 : 0);
@@ -104,7 +104,7 @@ describe('横断面预设', () => {
       expect(cs.name, cs.id).toBe(name);
     }
   });
-  it('面板的 20 个预设按道路等级排列，主干路都有中央分隔设施', () => {
+  it('面板的 23 个预设按道路等级排列，主干路都有中央分隔设施', () => {
     expect(PANEL_CROSS_SECTIONS.map((c) => c.id)).toEqual([
       'local-oneway-1',
       'local-2',
@@ -125,6 +125,9 @@ describe('横断面预设', () => {
       'cd-1',
       'cd-2',
       'arterial-main-6',
+      'collector-main-4',
+      'arterial-main-6-barrier',
+      'arterial-main-8',
       'expressway-main-6',
     ]);
     for (const cs of PANEL_CROSS_SECTIONS.filter((c) => c.roadClass === 'arterial')) {

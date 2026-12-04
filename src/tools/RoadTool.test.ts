@@ -885,7 +885,7 @@ describe('修路工具：预览里的弯道（M5-P9）', () => {
 describe('修路工具：自动合幅的预览', () => {
   it('横穿一组平行路：预览换成规划结果，画出组合路段、各幅靠外的一截、合幅点和路口', () => {
     const net = new RoadNetwork();
-    const ids = ['local-oneway-2', 'collector-4', 'local-oneway-2'];
+    const ids = ['local-oneway-2', 'collector-4-32m', 'local-oneway-2'];
     const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
     const group = planParallelRoads(net, { pieces: [straightBezier(v(0, 300), v(600, 300))], roads, startElevation: 0, endElevation: 0, separate: true });
     if (!group.ok) throw new Error(group.errors.join('；'));
