@@ -350,7 +350,7 @@ function wholeRoadSpec(base: PlanBase, req: ParallelRequest): ParallelRoadSpec |
     gaps.push(Math.max(0, Math.round(g * 100) / 100));
   }
   // 间距按玩家画的各路红线量；主路换成主路横断面后红线变窄，间距不变
-  const parts = mainOnlyParts(req.roads.map((r) => ({ crossSectionId: r.crossSectionId, reversed: r.reversed })));
+  const parts = mainOnlyParts((id) => base.getCrossSection(id), req.roads.map((r) => ({ crossSectionId: r.crossSectionId, reversed: r.reversed })));
   return { crossSectionId: combinedSectionId(parts, gaps), offset: 0, reversed: false };
 }
 

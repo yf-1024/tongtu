@@ -1,4 +1,4 @@
-import { isSingleCarriageway, mirroredElements, totalWidth } from './crossSections';
+import { isSingleCarriageway, laneInfos, mirroredElements, totalWidth } from './crossSections';
 import type { CrossSection, CrossSectionElement, RoadClass } from './types';
 
 // 组合横断面：一组平行路（主辅路）在路口前后合成一条路段时用的横断面（合并路口决策记录"数据：组合横断面和合幅点"）。
@@ -22,8 +22,15 @@ const CLASS_RANK: Partial<Record<RoadClass, number>> = { local: 0, collector: 1,
  */
 const MAIN_SECTION_OF: ReadonlyMap<string, string> = new Map([['arterial-4board-6', 'arterial-main-6']]);
 
-/** 各幅里带非机动车道、人行道的主路换成对应主路横断面。 */
-export function mainOnlyParts(parts: readonly CombinedPart[]): CombinedPart[] {
+/**
+ * 组里有单向辅路时，各幅里带非机动车道、人行道的主路换成对应主路横断面；没有辅路的组（如两条平行的双向路）不换。
+ */
+export function mainOnlyParts(lookup: (id: string) => CrossSection | undefined, parts: readonly CombinedPart[]): CombinedPart[] {
+  const hasSide = parts.some((p) => {
+    const lanes = laneInfos(lookup(p.crossSectionId)!);
+    return lanes.length > 0 && lanes.every((l) => l.direction === 'forward');
+  });
+  if (!hasSide) return [...parts];
   return parts.map((p) => ({ ...p, crossSectionId: MAIN_SECTION_OF.get(p.crossSectionId) ?? p.crossSectionId }));
 }
 

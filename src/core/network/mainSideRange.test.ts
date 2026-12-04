@@ -180,4 +180,14 @@ describe('主辅路之间只有绿化带', () => {
     net.applyChangeset(invertChangeset(join), 'forward');
     expect(JSON.stringify(net.contentJSON())).toBe(before);
   });
+
+  it('组里没有单向辅路（两条平行的主干路）：不换横断面', () => {
+    const net = new RoadNetwork();
+    const two = ['arterial-4board-6', 'arterial-4board-6'];
+    const roads = layoutParallel(two.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: two[i]!, ...l }));
+    apply(net, planParallelRoads(net, { pieces: [straightBezier(v(0, 0), v(300, 0))], roads, startElevation: 0, endElevation: 0, separate: true }));
+    apply(net, planJoinRange(net, net.segmentIds()));
+    const [trunk] = trunks(net);
+    expect(parseCombinedSectionId(trunk!.crossSectionId)!.parts.map((p) => p.crossSectionId)).toEqual(two);
+  });
 });
