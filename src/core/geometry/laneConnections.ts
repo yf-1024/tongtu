@@ -236,12 +236,12 @@ interface Pair {
   readonly alternate?: true;
 }
 
-/** 默认规则下从 src 臂驶入、某一组车道（机动 / 非机动）的左转、直行、右转连接。 */
 /** 占用分隔带的变速车道：只由主辅路进出口的 side 连接接上，不参加按位置的默认连接。 */
 function isPartAux(arm: ArmContext, l: LaneInfo): boolean {
   return arm.segment.auxLanes?.[l.laneIndex - arm.profile.firstAuxLane]?.part !== undefined;
 }
 
+/** 默认规则下从 src 臂驶入、某一组车道（机动 / 非机动）的左转、直行、右转连接。 */
 function defaultPairs(data: readonly ArmLanes[], src: ArmLanes, group: Group): Pair[] {
   const sources = src.inbound.filter((l) => groupOf(l.lane) === group && !isPartAux(src.arm, l.lane));
   if (sources.length === 0) return [];

@@ -3,15 +3,14 @@ import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { junctionShapeProblem } from '../geometry/junctionProblems';
 import { SIDE_OPENING_MIN_LENGTH, SIDE_OPENING_SLOPE, sideOpeningLanes } from '../geometry/sideOpening';
 import { parseCombinedSectionId, partOffsets } from './combinedSection';
-import { isExpresswayOrHighway, isMotorUse, laneInfos, totalWidth } from './crossSections';
+import { isExpresswayOrHighway, totalWidth } from './crossSections';
 import type { LaneEditResult } from './laneOperations';
-import { checkPlannedChange } from './planBase';
 import type { RoadNetwork } from './RoadNetwork';
 import { MIN_SEGMENT_LENGTH } from './rules';
 import { type Changeset, cloneNode, cloneSegment, combineChangesets, isEmptyChangeset } from '../commands/Changeset';
 import { AUX_FULL_MIN, AUX_TAPER_MIN } from './rampConstants';
 import { rampLaneLengths } from './rampStage';
-import { extendBase, networkBase } from './planBase';
+import { checkPlannedChange, extendBase, networkBase } from './planBase';
 import { mergeSeams } from './seamCleanup';
 import { done, fail, removeMidMark, splitSegmentAt, splitSegmentWithNode } from './segmentNodeEdit';
 import { partSpeedsOf } from './segmentSpeed';
@@ -294,7 +293,6 @@ export function planRemoveSideOpening(net: RoadNetwork, nodeId: NodeId): LaneEdi
 function planAddSideOpeningWithLane(net: RoadNetwork, seg: ReadonlyRoadSegment, c: SampledCurve, s: number, opening: SideOpening, lane: SideOpeningLane, what: string): LaneEditResult {
   const lookup = (id: string) => net.getCrossSection(id);
   const cs = net.getCrossSection(seg.crossSectionId)!;
-  const parsed = parseCombinedSectionId(cs.id)!;
   const kind = sideOpeningKind(lookup, cs, opening);
   const main = kind === 'exit' ? opening.from : opening.to;
   const other = kind === 'exit' ? opening.to : opening.from;
@@ -305,15 +303,16 @@ function planAddSideOpeningWithLane(net: RoadNetwork, seg: ReadonlyRoadSegment, 
     const plain = planAddSideOpening(net, seg.id, s, opening);
     return plain.ok ? { ...plain, warnings: [`这一侧车辆行驶方向与路段方向相反，变速车道暂只支持与路段同向的一侧，已建没有变速车道的${what}`, ...plain.warnings] } : plain;
   }
+  const decel = kind === 'exit';
   const anchor = partAuxAnchor(lookup, cs, main, left);
   if (!anchor) return fail(`主幅在${left ? '左' : '右'}侧没有可占用的绿化分隔带，放不下${what}的变速车道`);
   const median = cs.elements[anchor.medianAt]!;
-  // 变速车道宽取主幅的车道宽；占用后分隔带不能窄于最小宽度
-  const mainLane = laneInfos(lookup(parsed.parts[main]!.crossSectionId)!).find((l) => isMotorUse(l.use))!;
-  const width = mainLane.width;
+  // 变速车道宽取紧邻它的主幅车道的宽；占用后分隔带不能窄于最小宽度
+  const edgeLane = decel ? lanes.from : lanes.to;
+  const farLane = decel ? lanes.to : lanes.from;
+  const width = edgeLane.width;
   if (median.width - width < MEDIAN_MIN_WIDTH - 1e-9) return fail(`分隔带宽 ${median.width.toFixed(2)} m，占去 ${width} m 的变速车道后不足 ${MEDIAN_MIN_WIDTH} m，放不下${what}`);
   const speed = partSpeedsOf(net, seg)![main]!;
-  const decel = kind === 'exit';
   // 纵坡取开口旁一段标准长度上的平均坡度（行驶方向，上坡为正）
   const probe = Math.min(c.length - s, s, 200);
   const grade = (segmentElevationAt(net, seg, s + (decel ? 0 : probe), c.length) - segmentElevationAt(net, seg, s - (decel ? probe : 0), c.length)) / probe;
@@ -321,8 +320,6 @@ function planAddSideOpeningWithLane(net: RoadNetwork, seg: ReadonlyRoadSegment, 
   const length = lane.length ?? standard.span;
   if (!(length >= AUX_TAPER_MIN + AUX_FULL_MIN) && !(decel && length >= AUX_TAPER_MIN)) return fail(`变速车道长 ${length.toFixed(0)} m，至少 ${AUX_TAPER_MIN + AUX_FULL_MIN} m`);
   // 开口节点两侧的路段各退让开口长度的一半，变速车道从退让处量起（满宽的一端接在退让处）：车道的另一端再往外 length
-  const edgeLane = decel ? lanes.from : lanes.to;
-  const farLane = decel ? lanes.to : lanes.from;
   const auxCentre = edgeLane.offset + (left ? -1 : 1) * (edgeLane.width / 2 + width / 2);
   const lateral = Math.abs(farLane.offset - auxCentre);
   const half = Math.max(SIDE_OPENING_MIN_LENGTH, SIDE_OPENING_SLOPE * lateral) / 2;
