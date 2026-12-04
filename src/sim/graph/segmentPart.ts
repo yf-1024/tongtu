@@ -6,9 +6,9 @@ import { isExpresswayOrHighway, isMotorUse } from '../../core/network/crossSecti
 import { BIKE_TYPES, MOTOR_TYPES } from '../../core/vehicleTypes';
 import type { RoadNetwork } from '../../core/network/RoadNetwork';
 import { segmentProfile } from '../../core/network/segmentProfile';
-import { isCombinedSectionId } from '../../core/network/combinedSection';
+import { isCombinedSectionId, parseCombinedSectionId } from '../../core/network/combinedSection';
 import { partBansOf, partNoLaneChangeOf, partOfLane, partSpeedsOf, speedOf } from '../../core/network/segmentSpeed';
-import type { NodeId, SegmentId } from '../../core/network/types';
+import type { NodeId, RoadClass, SegmentId } from '../../core/network/types';
 import { type PathBlock, PathBlockBuilder, pathLength } from './paths';
 import { columnCount, columnOffset, columnRef, shiftPath } from './bikeColumns';
 import { laneKey } from './stableKey';
@@ -343,11 +343,20 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
   const speedKmh = speedOf(network, seg);
   const laneSpeeds = partSpeedsOf(network, seg);
   const edgeKmh = Array.from(lane, (l) => (laneSpeeds && partOf![l] !== undefined ? laneSpeeds[partOf![l]!]! : speedKmh));
-  const edgeBan = Array.from(lane, (_, i) => banOf(i));
+  // 组合路段里快速路、高速公路幅上的车道不走自行车，其余幅（辅路）按自己的等级走
+  const partClasses = isCombinedSectionId(seg.crossSectionId)
+    ? parseCombinedSectionId(seg.crossSectionId)!.parts.map((p) => network.getCrossSection(p.crossSectionId)!.roadClass)
+    : null;
+  const noBike = (c: RoadClass) => isExpresswayOrHighway(c) || c === 'ramp';
+  const noBikeOf = (i: number): boolean => {
+    const p = partOfEdge(i);
+    return partClasses !== null && p !== undefined && noBike(partClasses[p]!);
+  };
+  const edgeBan = Array.from(lane, (_, i) => banOf(i) | (noBikeOf(i) ? BIKE_TYPES : 0));
   // 各幅都禁的车型（不是组合路段时就是路段的限行）：有一幅能骑自行车，这条路段就有自行车边
   const banned = partBans ? partBans.reduce((m, b) => m & b, ~0) : (seg.bannedVehicleTypes ?? 0);
   // 快速路主路以外均设非机动车道（GB/T 51328 第 10.3.2 条），快速路、高速公路、匝道禁止非机动车（GB 51038 第 6.13 节）
-  const bikeTypes = options.bikes && !isExpresswayOrHighway(cs.roadClass) && cs.roadClass !== 'ramp' ? BIKE_TYPES & ~banned : 0;
+  const bikeTypes = options.bikes && (partClasses ? !partClasses.every(noBike) : !noBike(cs.roadClass)) ? BIKE_TYPES & ~banned : 0;
   const mixed = new Uint8Array(total);
   if (bikeTypes !== 0) {
     for (const forward of [true, false]) {

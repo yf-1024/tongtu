@@ -99,5 +99,7 @@ const zoneUturnMemo = new WeakMap<ArmLanes, { polygon: readonly Vec2[]; result: 
 export function armAllowsUturn(arm: ArmContext, laneLinks: readonly LaneLink[] | undefined, mode?: UturnMode): boolean {
   if (mode === 'none') return false;
   if (laneLinks) return laneLinks.some((l) => l.from.segment === arm.segmentId && l.to.segment === arm.segmentId);
-  return uturnSetting.defaultEnabled && !isExpresswayOrHighway(arm.crossSection.roadClass);
+  // 组合路段只要有一幅不是快速路就可能掉头，具体哪条车道能掉头由默认连接按车道所在幅判断
+  const open = arm.laneClasses ? arm.laneClasses.some((c) => !isExpresswayOrHighway(c)) : !isExpresswayOrHighway(arm.crossSection.roadClass);
+  return uturnSetting.defaultEnabled && open;
 }

@@ -9,7 +9,7 @@ import { isMotorUse } from './crossSections';
 import { armMotorLanes, isIntersectionNode, laneLinkKey, laneLinkProblems, laneLinksResetBy } from './laneLinks';
 import type { RoadNetwork } from './RoadNetwork';
 import { segmentProfile } from './segmentProfile';
-import { approachProblems, approachRoom, taperRange } from './approachRules';
+import { approachProblems, approachRoadClass, approachRoom, taperRange } from './approachRules';
 import { APPROACH_MARGIN, fitTrunk, growTrunk } from './autoCombine';
 import { isCombinedSectionId } from './combinedSection';
 import { type PlanBase, extendBase, toPlanBase } from './planBase';
@@ -259,7 +259,7 @@ function approachChange(base: PlanBase, segmentId: SegmentId, end: SegmentEnd, w
   if (sameSegment(before, after)) return done(emptyChangeset());
   if (w) {
     const problems = approachProblems(net, after, end, w);
-    const [minTaper] = taperRange(net.getCrossSection(seg.crossSectionId)!.roadClass);
+    const [minTaper] = taperRange(approachRoadClass(net, seg, end, w.turn));
     if (w.taper < minTaper) problems.push(`渐变段不能短于 ${minTaper} m`);
     if (problems.length) return fail(...problems);
   }
