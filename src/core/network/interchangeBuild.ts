@@ -303,7 +303,7 @@ export class InterchangeBuilder {
   onewayPair(label: string, from: Vec2, to: Vec2, cs: string, gap: number, z: number): Vec2[] {
     const section = this.base.getCrossSection(cs)!;
     const roads = layoutParallel([section, section], gap).map((l) => ({ crossSectionId: cs, ...l }));
-    this.take(label, planParallelRoads(this.base, { pieces: [straightBezier(from, to)], roads, startElevation: z, endElevation: z, separate: true }));
+    this.take(label, planParallelRoads(this.base, { pieces: [straightBezier(from, to)], roads, startElevation: z, endElevation: z }));
     const d = Math.hypot(to.x - from.x, to.y - from.y);
     // layoutParallel 的偏移向笔线右侧为正：右法向 (dy, −dx)
     return roads.map((l) => ({ x: from.x + (l.offset * (to.y - from.y)) / d + 0, y: from.y - (l.offset * (to.x - from.x)) / d + 0 }));

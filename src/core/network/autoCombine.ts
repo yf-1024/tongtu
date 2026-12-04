@@ -280,8 +280,9 @@ function canonicalFlip(forwardId: string, backwardId: string, tangent: Vec2): bo
  * 把一组平行路在参考路链弧长 [u0, u1] 之间合成一条组合路段。两端各是新的合幅点、组合路段的断头（离路端不到 COMBINE_MIN_RUN）
  * 或已有的同组合幅点（接长原来的组合路段）。各条路在对应位置切开，中间的部分（可以跨过接缝）换成组合路段，靠外的一截在合幅点带偏移接上；
  * 切分记录让车辆留在靠外的一截上。切点要离所在路段两端不少于 MIN_SEGMENT_LENGTH，否则返回错误。
+ * asMainSection：玩家"合成一条"时为 true，主路换成主路横断面。
  */
-export function combineRun(base: PlanBase, run: GroupRun, u0: number, u1: number): CombineResult {
+export function combineRun(base: PlanBase, run: GroupRun, u0: number, u1: number, asMainSection = false): CombineResult {
   const lookup = (id: string) => base.getCrossSection(id);
   const chains = run.members.map((m) => chainOf(base, m.segmentId, m.reversed));
   const refChain = chains[run.members.findIndex((m) => m.segmentId === run.ref)]!;
@@ -319,11 +320,12 @@ export function combineRun(base: PlanBase, run: GroupRun, u0: number, u1: number
   if (flips.length === 2 && flips[0] !== flips[1]) return { ok: false, error: '交点两侧的组合路段方向不同，合不成一段' };
   const absorbed = ends.find((e) => e.kind === 'absorb');
   const old = absorbed?.kind === 'absorb' ? parseCombinedSectionId(base.getSegment(dualSplitNode(base, absorbed.node)!.trunk)!.crossSectionId)! : null;
-  // 主路换成主路横断面；接长已有组合路段时与它的幅一致（它还是完整横断面时不换），否则新旧组合横断面 id 不同接不成一段
+  // asMainSection（合成一条）时主路换成主路横断面；局部合幅不换，否则合幅点两侧这一幅横断面不同，路口生成不了。
+  // 接长已有组合路段时与它的幅一致，否则新旧组合横断面 id 不同接不成一段
   const asRun = runParts(run);
-  const asMain = mainOnlyParts(lookup, asRun);
+  const choices = asMainSection ? [mainOnlyParts(lookup, asRun), asRun] : [asRun, mainOnlyParts(lookup, asRun)];
   const oldIds = old ? (flips[0] ? [...old.parts].reverse() : old.parts).map((p) => p.crossSectionId) : null;
-  const parts = oldIds && !asMain.every((p, i) => p.crossSectionId === oldIds[i]) ? asRun : asMain;
+  const parts = (oldIds && choices.find((c) => c.every((p, i) => p.crossSectionId === oldIds[i]))) || choices[0]!;
   // 各条路的宽度；中线位置不动，间距补回变窄的部分，车道横向位置与原路段相同
   const widths = parts.map((p) => totalWidth(lookup(p.crossSectionId)!));
   let gaps: readonly number[] = run.gaps.map((g, i) => Math.round((g + (run.members[i]!.width - widths[i]!) / 2 + (run.members[i + 1]!.width - widths[i + 1]!) / 2) * 100) / 100);

@@ -1,12 +1,12 @@
 # core/network：主辅路自动合幅
 
-[network](network.md) 的子页（子页：[分幅编辑](road-planning-combine-part.md)、[主路单独下穿、上跨](road-planning-combine-main-cross.md)）。主辅路有两种存法：平行开关把整组能合的笔修成一条组合路段（[组合横断面](cross-sections.md#组合横断面)，下面"整条主辅路"），与横路平交处是普通路口，不拆回；别的路（独立画的、旧存档、`separate: true`）平交时，`planAddRoad`、`planParallelRoads` 在交点两侧把这组路合成一条组合路段，交点是普通路口，拆掉相交的路后拆回。合幅点的数据和合法性见 [ramp-data](ramp-data.md#合法性规则)。代码在 `src/core/network/autoCombine.ts`、`src/core/network/parallelCombine.ts`。
+[network](network.md) 的子页（子页：[分幅编辑](road-planning-combine-part.md)、[主路单独下穿、上跨](road-planning-combine-main-cross.md)）。主辅路有两种存法：修路面板的主辅路预设（`combinedSection.ts` 的 `MAIN_SIDE_PRESETS`，横断面就是组合横断面 id）用单条修路笔修成一条组合路段（[组合横断面](cross-sections.md#组合横断面)，下面"整条主辅路"），与横路平交处是普通路口，不拆回；一组独立的平行路（平行开关修的、独立画的、旧存档）被别的路平交时，`planAddRoad`、`planParallelRoads` 在交点两侧把这组路合成一条组合路段，交点是普通路口，拆掉相交的路后拆回。合幅点的数据和合法性见 [ramp-data](ramp-data.md#合法性规则)。代码在 `src/core/network/autoCombine.ts`、`src/core/network/parallelCombine.ts`。
 
 ## 整条主辅路
 
-`planParallelRoads`（`parallelRoad.ts` 的 `wholeRoadSpec`）：请求不带 `separate: true`、整组各条都通过 `canCombine`、相邻间距 0～`COMBINE_MAX_GAP`、笔线两端在地图内时，整组按**一条路**规划：横断面是各条按行车方向拼成的组合横断面（`combinedSectionId`，与笔同向，左侧单向路反向），逐段走 `planAddRoad` 的普通修路流程，与已有道路平交处是普通路口。没有合幅点，不在路口前后另外拆开。结果里各条路共用这条组合路段的 `segmentIds`、起终点节点。不满足、或传 `separate: true`（旧场景、测试、立交模板）时修成几条独立的路，平交处局部合幅照旧。
+`planAddRoad` 的横断面是组合横断面 id，走普通修路流程，与已有道路平交处是普通路口；没有合幅点，不在路口前后另外拆开。修路工具选主辅路卡片时平行开关不生效（`RoadTool.parallelOn`），交叉方式"下穿""上跨"先按平交规划再交给 `withMainCrossings`（[主路单独下穿、上跨](road-planning-combine-main-cross.md)）。场景和测试搭非预设的主辅路用 `src/core/testing/combined.ts` 的 `planMainSideRoad`（横断面按平行布局拼出）。
 
-- **续画**：`findParallelGroup` 在组合路段的断头上返回整组（各幅都接在这个断头节点上，偏移取 `partOffsets`；断头是路段起点时左右、行车方向倒过来）。`wholeRoadSpec` 见到所有条共用一个组合路段断头时，沿用该路段的横断面；断头是路段起点时规划方向倒过来；接在断头上的那一段与原路段合成一段。从旧的各自独立的路端续画（每条一个断头节点）仍修成几条独立的路。
+- **续画**：单条修路笔从组合路段断头续画，`planAddRoad` 合并接缝，接成一段。`findParallelGroup` 在组合路段断头上返回 null，平行开关不从它续画。
 - **拆路不拆回**：`fitTrunk` 对两端都是路口的组合路段，沿路口另一侧同方向的组合路段走（`reachesFuse`），走得到合幅点才按路口缩短或拆回；走不到（两头是断头）的是整条主辅路，不拆。一端路口一端断头、两端断头本来就不拆。
 
 ## 平行路组
@@ -63,4 +63,4 @@
 
 ## 测试入口
 
-`src/core/network/autoCombine.test.ts`（含展宽外推、拆路缩短、曲线组、整组编辑）、`src/tools/RoadTool.test.ts`"自动合幅的预览"；`parallelOneRoad.test.ts`；场景 `combinedCross`、`mainSideRoad`（[场景目录](../generated/catalog.md)）。
+`src/core/network/autoCombine.test.ts`（含展宽外推、拆路缩短、曲线组、整组编辑）、`src/tools/RoadTool.test.ts`"自动合幅的预览"；`mainSidePreset.test.ts`；场景 `combinedCross`、`mainSideRoad`（[场景目录](../generated/catalog.md)）。

@@ -5,10 +5,9 @@ import type { Changeset } from '../core/commands/Changeset';
 import { GeometryCache } from '../core/geometry/GeometryCache';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import type { SegmentId } from '../core/network/types';
-import { straightBezier } from '../core/math/bezier';
-import { isCombinedSectionId } from '../core/network/combinedSection';
+import { isCombinedSectionId, MAIN_SIDE_PRESETS } from '../core/network/combinedSection';
 import { planAddRoad } from '../core/network/operations';
-import { layoutParallel, planParallelRoads } from '../core/network/parallelRoad';
+import { planMainSideRoad } from '../core/testing/combined';
 import { partBansOf, partSpeedsOf } from '../core/network/segmentSpeed';
 import { VEHICLE_TRUCK } from '../core/vehicleTypes';
 import { addRoad, v } from '../core/testing/scenarios';
@@ -124,6 +123,13 @@ describe('RoadEditor 面板修改', () => {
     expect(t.section(t.b)).toBe('local-2');
   });
 
+  it('替换：主辅路卡片不能用来替换，路不变', () => {
+    const t = setup();
+    t.tool.replaceSection(t.a2, MAIN_SIDE_PRESETS[0]!.id);
+    expect(t.section(t.a2)).toBe('local-2');
+    expect(t.labels).toEqual([]);
+  });
+
   it('限行和禁止变道设到所有选中的路段，面板显示全部禁止', () => {
     const t = setup();
     t.click(t.a1);
@@ -189,8 +195,7 @@ describe('RoadEditor 面板修改', () => {
   it('点选组合路段：默认整条，幅选择按地图位置排；选一幅后限速、限行只改这一幅，一次一条撤销记录', () => {
     const group = ['local-oneway-2', 'collector-4', 'local-oneway-2'];
     const t = setup('local-2', (net) => {
-      const roads = layoutParallel(group.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: group[i]!, ...l }));
-      const plan = planParallelRoads(net, { pieces: [straightBezier(v(0, 300), v(600, 300))], roads, startElevation: 0, endElevation: 0 });
+      const plan = planMainSideRoad(net, v(0, 300), v(600, 300), group, 3);
       if (!plan.ok) throw new Error(plan.errors.join('；'));
       net.applyChangeset(plan.changeset, 'forward');
       const r = planAddRoad(net, { start: { kind: 'point', position: v(300, 0) }, end: { kind: 'point', position: v(300, 600) }, crossSectionId: 'collector-4', startElevation: 0, endElevation: 0 });

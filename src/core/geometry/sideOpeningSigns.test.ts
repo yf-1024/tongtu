@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { straightBezier } from '../math/bezier';
 import { RoadNetwork } from '../network/RoadNetwork';
-import { layoutParallel, planParallelRoads } from '../network/parallelRoad';
+import { combinedSectionId } from '../network/combinedSection';
+import { planAddRoad } from '../network/operations';
 import { planAddSideOpening, sideOpeningChoices } from '../network/sideOpenings';
 import { buildScenario } from '../testing/scenarios';
 import { GeometryCache } from './GeometryCache';
@@ -81,11 +81,11 @@ describe('辅路在行驶方向左侧', () => {
   // 北侧辅路与主路同向（向东）
   const net = new RoadNetwork();
   const ids = ['local-oneway-2', 'expressway-main-6', 'local-oneway-2'];
-  const roads = layoutParallel(
-    ids.map((id) => net.getCrossSection(id)!),
-    8,
-  ).map((l, i) => ({ crossSectionId: ids[i]!, ...l, reversed: false }));
-  const plan = planParallelRoads(net, { pieces: [straightBezier({ x: -900, y: 0 }, { x: 900, y: 0 })], roads, startElevation: 0, endElevation: 0 });
+  const crossSectionId = combinedSectionId(
+    ids.map((id) => ({ crossSectionId: id, reversed: false })),
+    [8, 8],
+  );
+  const plan = planAddRoad(net, { start: { kind: 'point', position: { x: -900, y: 0 } }, end: { kind: 'point', position: { x: 900, y: 0 } }, crossSectionId, startElevation: 0, endElevation: 0 });
   if (!plan.ok) throw new Error(plan.errors.join('；'));
   net.applyChangeset(plan.changeset, 'forward');
   const sid = net.segmentIds()[0]!;

@@ -15,6 +15,7 @@ import { bezierPoint, tAtLength } from '../math/bezier';
 import { planAddRoad, planRemoveSegment } from './operations';
 import { layoutParallel, planParallelRoads } from './parallelRoad';
 import { RoadNetwork } from './RoadNetwork';
+import { planMainSideRoad } from '../testing/combined';
 import type { NodeId } from './types';
 import { validateNetwork } from './validate';
 import { planAddSideOpening, sideOpeningChoices } from './sideOpenings';
@@ -28,7 +29,7 @@ const GROUP = ['local-oneway-2', 'collector-4-32m', 'local-oneway-2'];
 function setup(): { net: RoadNetwork; junction: NodeId } {
   const net = new RoadNetwork();
   const roads = layoutParallel(GROUP.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: GROUP[i]!, ...l }));
-  const plan = planParallelRoads(net, { pieces: [straightBezier(v(0, 300), v(1600, 300))], roads, startElevation: 0, endElevation: 0, separate: true });
+  const plan = planParallelRoads(net, { pieces: [straightBezier(v(0, 300), v(1600, 300))], roads, startElevation: 0, endElevation: 0 });
   if (!plan.ok) throw new Error(plan.errors.join('；'));
   net.applyChangeset(plan.changeset, 'forward');
   const r = planAddRoad(net, { start: { kind: 'point', position: v(800, 0) }, end: { kind: 'point', position: v(800, 600) }, crossSectionId: 'collector-4', startElevation: 0, endElevation: 0 });
@@ -158,8 +159,7 @@ describe('主路下穿、上跨', () => {
     const r = planAddRoad(net, { start: { kind: 'point', position: v(800, 0) }, end: { kind: 'point', position: v(800, 600) }, crossSectionId: 'collector-4', startElevation: 0, endElevation: 0 });
     if (!r.ok) throw new Error(r.errors.join('；'));
     net.applyChangeset(r.changeset, 'forward');
-    const roads = layoutParallel(GROUP.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: GROUP[i]!, ...l }));
-    const plan = planParallelRoads(net, { pieces: [straightBezier(v(0, 300), v(1600, 300))], roads, startElevation: 0, endElevation: 0 });
+    const plan = planMainSideRoad(net, v(0, 300), v(1600, 300), GROUP, 3);
     if (!plan.ok) throw new Error(plan.errors.join('；'));
     const under = withMainCrossings(net, plan, 'under');
     if (!under.ok) throw new Error(under.errors.join('；'));

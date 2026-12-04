@@ -339,7 +339,7 @@ export function buildSpui(net: RoadNetwork, c: SpuiParams = SPUI): InterchangeBu
   dual(net, p(-2000, 0), p(2000, 0), c.high);
   const cs = net.getCrossSection(SPUI_PAIR)!;
   const roads = layoutParallel([cs, cs], c.pairGap).map((l) => ({ crossSectionId: SPUI_PAIR, ...l }));
-  const pair = planParallelRoads(net, { pieces: [straightBezier(p(-c.pairEnd, 0), p(c.pairEnd, 0))], roads, startElevation: 0, endElevation: 0, separate: true });
+  const pair = planParallelRoads(net, { pieces: [straightBezier(p(-c.pairEnd, 0), p(c.pairEnd, 0))], roads, startElevation: 0, endElevation: 0 });
   if (!pair.ok) throw new Error(`修单行路失败：${pair.errors.join('；')}`);
   net.applyChangeset(pair.changeset, 'forward');
   const cross = planAddRoad(net, { start: { kind: 'point', position: p(0, -800) }, end: { kind: 'point', position: p(0, 800) }, control: null, crossSectionId: SPUI_CROSS, startElevation: 0, endElevation: 0 });
@@ -410,7 +410,7 @@ export const PARCLO_A: ParcloParams = { high: 9, terminal: 144, pairLength: 120,
 function terminalPair(net: RoadNetwork, out: ReturnType<typeof collector>, from: Vec2, to: Vec2, gap: number): Vec2[] {
   const cs = net.getCrossSection(SPUI_PAIR)!;
   const roads = layoutParallel([cs, cs], gap).map((l) => ({ crossSectionId: SPUI_PAIR, ...l }));
-  const r = planParallelRoads(net, { pieces: [straightBezier(from, to)], roads, startElevation: 0, endElevation: 0, separate: true });
+  const r = planParallelRoads(net, { pieces: [straightBezier(from, to)], roads, startElevation: 0, endElevation: 0 });
   if (!r.ok) throw new Error(`修单行路失败：${r.errors.join('；')}`);
   out.note('单行路', r.warnings);
   net.applyChangeset(r.changeset, 'forward');

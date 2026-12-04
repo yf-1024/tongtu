@@ -2,7 +2,6 @@ import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { UndoStack } from '../core/commands/UndoStack';
 import type { GeometryCache } from '../core/geometry/GeometryCache';
-import { PANEL_CROSS_SECTIONS } from '../core/network/crossSections';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
 import { RoadRenderer } from '../render/roads/RoadRenderer';
 import { SceneRenderer } from '../render/SceneRenderer';
@@ -23,7 +22,7 @@ import { UiRoot } from '../ui/UiRoot';
 import { BIKE_KEY, DEFAULT_BIKE_MULTIPLIER, DEFAULT_WALK_MULTIPLIER, WALK_KEY, type ToolInfo, type UiState, loadDemandRate, loadVehicleMix, loadMultiplier, mixFromPercents, useUiStore, wheelDeviceForHints } from '../ui/store';
 import { AppActions } from './AppActions';
 import { AutoSave } from './AutoSave';
-import { crossSectionInfo } from './crossSectionInfo';
+import { panelCardInfos } from './crossSectionInfo';
 import { createEditorContext } from './editorContext';
 import { FloatingLabel } from './FloatingLabel';
 import { FrameLoop, UiPushTimer } from './frameLoop';
@@ -197,7 +196,7 @@ export class App extends AppActions {
     this.refreshSnapshots();
 
     const editor = this.editorContext();
-    useUiStore.setState({ crossSections: PANEL_CROSS_SECTIONS.map(crossSectionInfo) });
+    useUiStore.setState({ crossSections: panelCardInfos((id) => this.network.getCrossSection(id)) });
     this.roadTool = new RoadTool(
       editor,
       (s) => useUiStore.setState({ road: s }),

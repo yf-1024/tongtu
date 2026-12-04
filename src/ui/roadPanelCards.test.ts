@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { crossSectionInfo } from '../app/crossSectionInfo';
-import { PANEL_CROSS_SECTIONS } from '../core/network/crossSections';
+import { panelCardInfos } from '../app/crossSectionInfo';
+import { RoadNetwork } from '../core/network/RoadNetwork';
 import { cardForTab, roadCardGroups } from './roadPanelCards';
 
-const sections = PANEL_CROSS_SECTIONS.map(crossSectionInfo);
+const net = new RoadNetwork();
+const sections = panelCardInfos((id) => net.getCrossSection(id));
 
 describe('道路面板分组', () => {
-  it('每个分类一组、不显示组名；快速路列单幅预设和主路预设，只留给旧存档的预设不显示', () => {
+  it('单条路一组、不显示组名，主辅路另成一组；快速路列单幅预设和主路预设，只留给旧存档的预设不显示', () => {
     const groups = roadCardGroups(sections, 'expressway');
-    expect(groups.map((g) => g.title)).toEqual([null]);
+    expect(groups.map((g) => g.title)).toEqual([null, '主辅路']);
     expect(groups[0]!.cards.map((c) => [c.crossSectionId, c.info.cells])).toEqual([
       ['expressway-1way-2-12m', 1.5],
       ['expressway-1way-3', 2],
@@ -18,6 +19,16 @@ describe('道路面板分组', () => {
     for (const legacy of ['expressway-6', 'expressway-1way-2', 'expressway-1way-4']) {
       expect(groups.flatMap((g) => g.cards).some((c) => c.crossSectionId === legacy)).toBe(false);
     }
+  });
+
+  it('主辅路一组：每种主路横断面一张，名称写主辅路，次干路、主干路、快速路标签下才有', () => {
+    const names = (rc: 'collector' | 'arterial' | 'expressway') => roadCardGroups(sections, rc).find((g) => g.title === '主辅路')!.cards.map((c) => c.info.name);
+    expect(names('collector')).toEqual(['主辅路 4 车道']);
+    expect(names('arterial')).toEqual(['主辅路 6 车道', '主辅路 6 车道 · 中央护栏', '主辅路 8 车道']);
+    expect(names('expressway')).toEqual(['主辅路 6 车道']);
+    // 卡片上的限速是主路的
+    expect(roadCardGroups(sections, 'expressway').find((g) => g.title === '主辅路')!.cards[0]!.info.speedLimitKmh).toBe(80);
+    for (const rc of ['local', 'highway', 'ramp'] as const) expect(roadCardGroups(sections, rc).some((g) => g.title === '主辅路')).toBe(false);
   });
 
   it('匝道分匝道、集散车道两组；其他分类一组，不显示组名', () => {

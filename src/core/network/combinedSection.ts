@@ -1,4 +1,4 @@
-import { isSingleCarriageway, laneInfos, mirroredElements, totalWidth } from './crossSections';
+import { BUILTIN_CROSS_SECTIONS, isMainSection, isSingleCarriageway, laneInfos, mirroredElements, totalWidth } from './crossSections';
 import type { CrossSection, CrossSectionElement, RoadClass } from './types';
 
 // 组合横断面：一组平行路（主辅路）在路口前后合成一条路段时用的横断面（合并路口决策记录"数据：组合横断面和合幅点"）。
@@ -39,6 +39,33 @@ export function mainOnlyParts(lookup: (id: string) => CrossSection | undefined, 
   if (!hasSide) return [...parts];
   return parts.map((p) => ({ ...p, crossSectionId: MAIN_SECTION_OF.get(p.crossSectionId) ?? p.crossSectionId }));
 }
+
+/** 主辅路预设的辅路：单行 2 车道支路，外侧是非机动车道和人行道，里侧的人行道合幅后并入主辅之间的绿化带。 */
+const SIDE_SECTION_ID = 'local-oneway-2';
+
+/** 修路面板的一张主辅路卡片：组合横断面 id、卡片上的变体名和主路限速（组合横断面的限速取各幅最低，是辅路的）。 */
+export interface MainSidePreset {
+  readonly id: string;
+  readonly name: string;
+  readonly speedLimitKmh: number;
+}
+
+/**
+ * 主辅路预设：每种主路横断面一张，主路居中、两侧单向辅路红线贴合，左侧辅路与组合路段反向。
+ * 一笔修出一条组合路段，是修主辅路的唯一方式（平行开关只修独立的平行路）。
+ */
+export const MAIN_SIDE_PRESETS: readonly MainSidePreset[] = BUILTIN_CROSS_SECTIONS.filter((cs) => isMainSection(cs.id)).map((cs) => ({
+  id: combinedSectionId(
+    [
+      { crossSectionId: SIDE_SECTION_ID, reversed: true },
+      { crossSectionId: cs.id, reversed: false },
+      { crossSectionId: SIDE_SECTION_ID, reversed: false },
+    ],
+    [0, 0],
+  ),
+  name: cs.name.replace('主路', '主辅路'),
+  speedLimitKmh: cs.speedLimitKmh,
+}));
 
 export function isCombinedSectionId(id: string): boolean {
   return id.startsWith(PREFIX);

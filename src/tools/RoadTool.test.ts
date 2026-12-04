@@ -3,7 +3,8 @@ import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { describe, expect, it, vi } from 'vitest';
 import { type Changeset, invertChangeset } from '../core/commands/Changeset';
 import { bezierPoint, bezierTangent, straightBezier } from '../core/math/bezier';
-import { isCombinedSectionId, parseCombinedSectionId } from '../core/network/combinedSection';
+import { isCombinedSectionId, MAIN_SIDE_PRESETS } from '../core/network/combinedSection';
+import { mainSplitSite } from '../core/network/mainCrossSite';
 import { layoutParallel, planParallelRoads } from '../core/network/parallelRoad';
 import { distance, scale, signedAngle } from '../core/math/vec';
 import { nodeType } from '../core/geometry/nodeType';
@@ -554,6 +555,8 @@ describe('修路工具：从宽度不同的路端续画（变宽点）', () => {
   });
 });
 
+const MAIN_SIDE = MAIN_SIDE_PRESETS.find((p) => p.id.includes('|arterial-main-6|'))!.id;
+
 describe('修路工具：平行开关', () => {
   /** 单幅快速路开平行：n 条、间距 gap，横断面都与主笔相同。 */
   function parallelSetup(n = 2, gap = 0, cs = 'expressway-1way-3') {
@@ -679,18 +682,22 @@ describe('修路工具：平行开关', () => {
     expect(Math.max(...zs) - Math.min(...zs)).toBeCloseTo(5, 0);
   });
 
-  it('每条可选不同横断面：快速路两幅加两侧单向辅路合成一条组合路段，辅路方向以笔为界', () => {
+  it('每条可选不同横断面：修成各自独立的路，方向以笔为界', () => {
     const t = setup(new RoadNetwork());
     t.tool.setCrossSection('expressway-1way-3');
     t.tool.setParallel({ parallel: true, parallelGap: 2, parallelSections: ['local-oneway-1', null, null, 'local-oneway-1'] });
     t.click(0, 0);
     t.click(400, 0);
     expect(t.errors).toEqual([]);
-    expect(t.net.segmentCount).toBe(1);
-    const parts = parseCombinedSectionId(t.net.getSegment(t.net.segmentIds()[0]!)!.crossSectionId)!.parts;
-    expect(parts.map((p) => p.crossSectionId)).toEqual(['local-oneway-1', 'expressway-1way-3', 'expressway-1way-3', 'local-oneway-1']);
-    // 笔向东：左侧（北）两条向西即与组合路段反向，右侧（南）两条向东
-    expect(parts.map((p) => p.reversed)).toEqual([true, true, false, false]);
+    expect(t.net.segmentCount).toBe(4);
+    const segs = t.net.segmentIds().map((id) => t.net.getSegment(id)!);
+    expect(segs.some((x) => isCombinedSectionId(x.crossSectionId))).toBe(false);
+    // 笔向东：北侧两条向西，南侧两条向东
+    for (const x of segs) {
+      const a = t.net.getNode(x.start)!.position;
+      const b = t.net.getNode(x.end)!.position;
+      expect(b.x > a.x).toBe(a.y < 0);
+    }
   });
 
   it('从一组路端续画（直线）：终点约束在已有路的方向上，每条都接上', () => {
@@ -721,27 +728,41 @@ describe('修路工具：平行开关', () => {
     t.click(600, 0);
     expect(t.errors).toEqual([]);
     expect(t.executed.length).toBe(2);
-    expect(t.net.segmentCount).toBe(1);
+    expect(t.net.segmentCount).toBe(6);
+    expect(t.net.nodeIds().filter((id) => t.net.getNode(id)!.segments.length === 2)).toHaveLength(3);
   });
 
-  it('能合的整组修成一条组合路段，从它的断头续画续上整组、合成一条', () => {
-    const t = parallelSetup(3, 3, 'collector-4');
+  it('主辅路卡片：平行开关不生效，一笔修成一条组合路段，从断头续画接成一段', () => {
+    const t = setup(new RoadNetwork());
+    t.tool.setCrossSection(MAIN_SIDE);
+    t.tool.setParallel({ parallel: true, parallelGap: 3, parallelSections: [null, null, null] });
+    expect(t.hint('mouse')).not.toContain('平行');
     t.click(0, 0);
-    t.click(300, 0);
+    t.click(304, 0);
     expect(t.errors).toEqual([]);
     expect(t.net.segmentCount).toBe(1);
-    t.tool.onCancel();
-    t.click(305, 3);
-    expect(t.tool.startPoint?.position.x).toBeCloseTo(304, 6);
     t.click(600, 0);
     expect(t.errors).toEqual([]);
     expect(t.executed.length).toBe(2);
     expect(t.net.segmentCount).toBe(1);
-    expect(isCombinedSectionId(t.net.getSegment(t.net.segmentIds()[0]!)!.crossSectionId)).toBe(true);
+    expect(t.net.getSegment(t.net.segmentIds()[0]!)!.crossSectionId).toBe(MAIN_SIDE);
   });
 
-  it('曲线模式：第二笔起相切，整组是一条弯的组合路段；R 键可用', () => {
-    const t = parallelSetup(3, 4, 'collector-4');
+  it('主辅路卡片选下穿：只有主路下穿，辅路与横路平交', () => {
+    const t = setup(new RoadNetwork());
+    addRoad(t.net, v(300, -300), v(300, 300));
+    t.tool.setCrossSection(MAIN_SIDE);
+    t.tool.setCrossing('under');
+    expect(t.notices.some((n) => n.includes('只作用于主路'))).toBe(true);
+    t.click(0, 0);
+    t.click(600, 0);
+    expect(t.errors).toEqual([]);
+    expect(t.net.nodeIds().filter((id) => mainSplitSite(t.net, id))).toHaveLength(1);
+  });
+
+  it('曲线模式：第二笔起相切，主辅路是一条弯的组合路段；R 键可用', () => {
+    const t = setup(new RoadNetwork());
+    t.tool.setCrossSection(MAIN_SIDE);
     t.tool.setMode('curve');
     t.click(0, 0);
     t.click(200, 0);
@@ -887,7 +908,7 @@ describe('修路工具：自动合幅的预览', () => {
     const net = new RoadNetwork();
     const ids = ['local-oneway-2', 'collector-4-32m', 'local-oneway-2'];
     const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
-    const group = planParallelRoads(net, { pieces: [straightBezier(v(0, 300), v(600, 300))], roads, startElevation: 0, endElevation: 0, separate: true });
+    const group = planParallelRoads(net, { pieces: [straightBezier(v(0, 300), v(600, 300))], roads, startElevation: 0, endElevation: 0 });
     if (!group.ok) throw new Error(group.errors.join('；'));
     net.applyChangeset(group.changeset, 'forward');
     const t = setup(net);

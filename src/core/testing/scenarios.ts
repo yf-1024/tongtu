@@ -6,6 +6,7 @@ import type { CrossSection, NodeId } from '../network/types';
 import type { TransitionAlign } from '../geometry/transition';
 import { type AddRoadRequest, type PlanResult, type SnapTarget, findSnap, planAddRoad } from '../network/operations';
 import { type DualCarriagewayResult, layoutParallel, planDualCarriageway, planParallelRoads } from '../network/parallelRoad';
+import { planMainSideRoad } from './combined';
 import { type JunctionLanes, type RampKind, type RampPlanResult, type RampSide } from '../network/rampTypes';
 import { findRampSite, rampDrawStart } from '../network/rampSite';
 import { planRamp } from '../network/rampPlan';
@@ -423,7 +424,7 @@ function buildCorridor(net: RoadNetwork): void {
 function addParallelGroup(net: RoadNetwork, a: Vec2, b: Vec2, gap: number): void {
   const ids = ['local-oneway-2', 'collector-4-32m', 'local-oneway-2'];
   const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), gap).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
-  const plan = planParallelRoads(net, { pieces: [straightBezier(a, b)], roads, startElevation: 0, endElevation: 0, separate: true });
+  const plan = planParallelRoads(net, { pieces: [straightBezier(a, b)], roads, startElevation: 0, endElevation: 0 });
   if (!plan.ok) throw new Error(`场景平行路规划失败：${plan.errors.join('；')}`);
   net.applyChangeset(plan.changeset, 'forward');
 }
@@ -434,9 +435,7 @@ function buildCombinedCross(net: RoadNetwork): void {
   addRoad(net, v(450, -250), v(450, 250));
 }
 function buildMainSideRoad(net: RoadNetwork): void {
-  const ids = ['local-oneway-2', 'arterial-main-6', 'local-oneway-2'];
-  const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 0).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
-  const plan = planParallelRoads(net, { pieces: [straightBezier(v(-500, 0), v(600, 0))], roads, startElevation: 0, endElevation: 0 });
+  const plan = planMainSideRoad(net, v(-500, 0), v(600, 0), ['local-oneway-2', 'arterial-main-6', 'local-oneway-2'], 0);
   if (!plan.ok) throw new Error(`场景主辅路规划失败：${plan.errors.join('；')}`);
   net.applyChangeset(plan.changeset, 'forward');
   addRoad(net, v(-200, -250), v(-200, 250));
@@ -457,9 +456,7 @@ function buildSideRoadOpening(net: RoadNetwork): void {
 }
 
 function buildSideRoadLanes(net: RoadNetwork): void {
-  const ids = ['local-oneway-2', 'expressway-main-6', 'local-oneway-2'];
-  const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 8).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
-  const plan = planParallelRoads(net, { pieces: [straightBezier(v(-900, 0), v(900, 0))], roads, startElevation: 0, endElevation: 0 });
+  const plan = planMainSideRoad(net, v(-900, 0), v(900, 0), ['local-oneway-2', 'expressway-main-6', 'local-oneway-2'], 8);
   if (!plan.ok) throw new Error(`场景主辅路变速车道规划失败：${plan.errors.join('；')}`);
   net.applyChangeset(plan.changeset, 'forward');
   addRoad(net, v(-700, -250), v(-700, 250), { cs: 'arterial-4board-6' });
@@ -489,9 +486,7 @@ function addSideOpeningAt(net: RoadNetwork, x: number, north: boolean, kind: Sid
 }
 
 function buildMainSideUnderpass(net: RoadNetwork): void {
-  const ids = ['local-oneway-2', 'arterial-4board-6', 'local-oneway-2'];
-  const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
-  const plan = planParallelRoads(net, { pieces: [straightBezier(v(-600, 0), v(900, 0))], roads, startElevation: 0, endElevation: 0 });
+  const plan = planMainSideRoad(net, v(-600, 0), v(900, 0), ['local-oneway-2', 'arterial-4board-6', 'local-oneway-2'], 3);
   if (!plan.ok) throw new Error(`场景主辅路规划失败：${plan.errors.join('；')}`);
   net.applyChangeset(plan.changeset, 'forward');
   addRoad(net, v(150, -250), v(150, 250), { cs: 'collector-4' });
@@ -502,9 +497,7 @@ function buildMainSideUnderpass(net: RoadNetwork): void {
 }
 
 function buildExpresswayAtGrade(net: RoadNetwork): void {
-  const ids = ['local-oneway-2', 'expressway-main-6', 'local-oneway-2'];
-  const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
-  const plan = planParallelRoads(net, { pieces: [straightBezier(v(-500, 0), v(600, 0))], roads, startElevation: 0, endElevation: 0 });
+  const plan = planMainSideRoad(net, v(-500, 0), v(600, 0), ['local-oneway-2', 'expressway-main-6', 'local-oneway-2'], 3);
   if (!plan.ok) throw new Error(`场景快速路平交规划失败：${plan.errors.join('；')}`);
   net.applyChangeset(plan.changeset, 'forward');
   addRoad(net, v(-200, -250), v(-200, 250), { cs: 'arterial-4board-6' });

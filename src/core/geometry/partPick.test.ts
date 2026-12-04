@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { straightBezier } from '../math/bezier';
 import type { Vec2 } from '../math/types';
 import { approachOptions } from '../network/approachRules';
 import { isCombinedSectionId } from '../network/combinedSection';
-import { layoutParallel, planParallelRoads } from '../network/parallelRoad';
 import { planApproachWidening } from '../network/laneOperations';
 import { planAddRoad } from '../network/operations';
 import { partAt } from '../network/partEdit';
@@ -11,6 +9,7 @@ import { RoadNetwork } from '../network/RoadNetwork';
 import { nodeType } from './nodeType';
 import { GeometryCache } from './GeometryCache';
 import { combinedPartAt } from './partPick';
+import { planMainSideRoad } from '../testing/combined';
 
 // 替换路型点在组合路段上时按点击处的幅换：进口道展宽的渐变段里元素横移，按路面条带判断才不会落到相邻一幅。
 
@@ -19,9 +18,7 @@ const GROUP = ['local-oneway-2', 'collector-4', 'local-oneway-2'];
 
 function setup() {
   const net = new RoadNetwork();
-  const sections = GROUP.map((id) => net.getCrossSection(id)!);
-  const roads = layoutParallel(sections, 3).map((l, i) => ({ crossSectionId: GROUP[i]!, ...l }));
-  const p = planParallelRoads(net, { pieces: [straightBezier(v(0, 300), v(600, 300))], roads, startElevation: 0, endElevation: 0 });
+  const p = planMainSideRoad(net, v(0, 300), v(600, 300), GROUP, 3);
   if (!p.ok) throw new Error(p.errors.join('；'));
   net.applyChangeset(p.changeset, 'forward');
   const r = planAddRoad(net, { start: { kind: 'point', position: v(300, 0) }, end: { kind: 'point', position: v(300, 600) }, crossSectionId: 'collector-4', startElevation: 0, endElevation: 0 });

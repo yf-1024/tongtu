@@ -30,7 +30,7 @@ function specs(net: RoadNetwork, ids: readonly string[], gap: number): ParallelR
 }
 
 function buildGroup(net: RoadNetwork, from: Vec2, to: Vec2, gap: number, ids: readonly string[] = GROUP) {
-  const plan = planParallelRoads(net, { pieces: [straightBezier(from, to)], roads: specs(net, ids, gap), startElevation: 0, endElevation: 0, separate: true });
+  const plan = planParallelRoads(net, { pieces: [straightBezier(from, to)], roads: specs(net, ids, gap), startElevation: 0, endElevation: 0 });
   if (!plan.ok) throw new Error(plan.errors.join('；'));
   net.applyChangeset(plan.changeset, 'forward');
   return plan;
@@ -219,7 +219,7 @@ describe('相邻的交点和曲线', () => {
 
   it('曲线：一条路横穿曲线平行路组（各条路由几段组成）、曲线平行路组横穿一条路', () => {
     const a = new RoadNetwork();
-    const plan = planParallelRoads(a, { pieces: [quadraticToCubic(v(0, 0), v(300, 300), v(600, 300))], roads: specs(a, GROUP, 3), startElevation: 0, endElevation: 0, separate: true });
+    const plan = planParallelRoads(a, { pieces: [quadraticToCubic(v(0, 0), v(300, 300), v(600, 300))], roads: specs(a, GROUP, 3), startElevation: 0, endElevation: 0 });
     if (!plan.ok) throw new Error(plan.errors.join('；'));
     a.applyChangeset(plan.changeset, 'forward');
     road(a, v(330, 0), v(330, 600));
@@ -228,7 +228,7 @@ describe('相邻的交点和曲线', () => {
 
     const b = new RoadNetwork();
     road(b, v(0, 300), v(800, 300));
-    const p2 = planParallelRoads(b, { pieces: [quadraticToCubic(v(200, 0), v(300, 300), v(600, 600))], roads: specs(b, GROUP, 3), startElevation: 0, endElevation: 0, separate: true });
+    const p2 = planParallelRoads(b, { pieces: [quadraticToCubic(v(200, 0), v(300, 300), v(600, 600))], roads: specs(b, GROUP, 3), startElevation: 0, endElevation: 0 });
     if (!p2.ok) throw new Error(p2.errors.join('；'));
     b.applyChangeset(p2.changeset, 'forward');
     expectClean(b);
@@ -472,7 +472,7 @@ describe('曲线平行路组', () => {
   it('弯曲大（半径约 150 m）：组合路段与直线组一样只包住路口，不被再推出 50 m；再修一条横穿路接长已有组合路段', () => {
     const net = new RoadNetwork();
     const bez = quadraticToCubic(v(0, 300), v(300, 450), v(600, 300));
-    const plan = planParallelRoads(net, { pieces: [bez], roads: specs(net, GROUP, 3), startElevation: 0, endElevation: 0, separate: true });
+    const plan = planParallelRoads(net, { pieces: [bez], roads: specs(net, GROUP, 3), startElevation: 0, endElevation: 0 });
     if (!plan.ok) throw new Error(plan.errors.join('；'));
     net.applyChangeset(plan.changeset, 'forward');
     road(net, ...across(bez, 0.5));

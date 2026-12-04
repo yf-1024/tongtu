@@ -26,7 +26,7 @@ import { buildSampledCurve } from '../core/math/curve';
 import type { Vec2 } from '../core/math/types';
 import { add, distance, normalize, scale, signedAngle, sub } from '../core/math/vec';
 import { TANGENT_SHAPE_NAMES, type TangentCandidate, pickTangentCandidate, tangentCandidates, vertexArc } from '../core/math/tangentPath';
-import { isCombinedSectionId } from '../core/network/combinedSection';
+import { isCombinedSectionId, parseCombinedSectionId, partOffsets } from '../core/network/combinedSection';
 import { BUILTIN_CROSS_SECTIONS, isCollectorSection, totalWidth } from '../core/network/crossSections';
 import {
   type ParallelGroup,
@@ -343,8 +343,32 @@ export class RoadTool implements Tool, XrayDemandSource {
     });
   }
 
+  /** 选了主辅路卡片时平行开关不生效：主辅路用单条笔一笔修成。 */
   private parallelOn(): boolean {
-    return this.settings.parallel;
+    return this.settings.parallel && !this.isMainSide();
+  }
+
+  /** 选了主辅路卡片（组合横断面）。 */
+  private isMainSide(): boolean {
+    return isCombinedSectionId(this.settings.crossSectionId);
+  }
+
+  /** 线形规范按哪个限速查：主辅路按主路（组合横断面的限速取各幅最低，是辅路的）。 */
+  private penSpeed(cs: CrossSection): number {
+    const parsed = parseCombinedSectionId(cs.id);
+    if (!parsed) return cs.speedLimitKmh;
+    const net = this.editor.network;
+    return Math.max(...parsed.parts.map((p) => net.getCrossSection(p.crossSectionId)!.speedLimitKmh));
+  }
+
+  /** 笔下的各条路和中线偏移（向右为正）：平行时是整组，主辅路是各幅，否则只有本路。 */
+  private penRoads(): { crossSectionId: string; offset: number }[] {
+    if (this.parallelOn()) return this.parallelRoads();
+    const parsed = parseCombinedSectionId(this.settings.crossSectionId);
+    if (!parsed) return [{ crossSectionId: this.settings.crossSectionId, offset: 0 }];
+    const net = this.editor.network;
+    const offsets = partOffsets((id) => net.getCrossSection(id), parsed.parts, parsed.gaps);
+    return parsed.parts.map((p, i) => ({ crossSectionId: p.crossSectionId, offset: offsets[i]! }));
   }
 
   /** 匝道笔接管点击：选了匝道类横断面且没开平行。开平行时匝道类路按平行路修，端点落在主线侧的那条修成出入口（planParallelRoads）。 */
@@ -381,7 +405,10 @@ export class RoadTool implements Tool, XrayDemandSource {
     // 选的匝道设计速度等于新横断面的预设时记为按预设，同一速度不因先选哪张卡片而不同（分岔分支按预设走）
     const rampSpeedKmh = this.settings.rampSpeedKmh === cs.speedLimitKmh ? null : this.settings.rampSpeedKmh;
     const wasRamp = this.isRamp();
+    const wasParallel = this.parallelOn();
     this.updateSettings({ crossSectionId: id, rampSpeedKmh });
+    // 主辅路卡片和普通卡片之间切换时平行是否生效会变，起点按旧方式放下的（整组路端、沿线）放弃
+    if (wasParallel !== this.parallelOn() && this.start) this.reset();
     this.candidateIndex = 0;
     this.control = null;
     // 升级工具也用这张卡片选目标：修路笔不是当前工具时不动提示
@@ -397,6 +424,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     this.updateSettings({ crossing });
     if (this.isRamp() && !this.parallelOn()) this.editor.notify(`交叉方式「${CROSSING_MODE_NAMES[crossing]}」只对单幅的普通道路生效`, 'info');
     else if (this.parallelOn() && crossing !== 'level') this.editor.notify(`修平行路时「${CROSSING_MODE_NAMES[crossing]}」只作用于主路，辅路与横路平交`, 'info');
+    else if (this.isMainSide() && crossing !== 'level') this.editor.notify(`修主辅路时「${CROSSING_MODE_NAMES[crossing]}」只作用于主路，辅路与横路平交`, 'info');
   }
 
   /** 纵断面方式：贴地或直线。匝道、平行修路、下穿上跨不用，设置照存。 */
@@ -507,7 +535,7 @@ export class RoadTool implements Tool, XrayDemandSource {
   private radiusPresets(): { name: string; value: number }[] {
     const cs = this.editor.network.getCrossSection(this.settings.crossSectionId);
     if (!cs) return [];
-    const l = cs.roadClass === 'ramp' ? rampCurveRadius(this.designSpeed(cs), this.rampCode(this.actualStart, this.hover)) : urbanCurveRadius(cs.speedLimitKmh);
+    const l = cs.roadClass === 'ramp' ? rampCurveRadius(this.designSpeed(cs), this.rampCode(this.actualStart, this.hover)) : urbanCurveRadius(this.penSpeed(cs));
     return [
       { name: '极限值', value: l.limit },
       { name: '一般值', value: l.general },
@@ -1117,13 +1145,15 @@ export class RoadTool implements Tool, XrayDemandSource {
     const endDir = nodeDir ?? this.dragEnd?.dir ?? null;
     if (!startDir && !endDir) return null;
     const cs = net.getCrossSection(this.settings.crossSectionId)!;
-    const limit = cs.roadClass === 'ramp' ? rampCurveRadius(this.designSpeed(cs), this.rampCode(s, h)) : urbanCurveRadius(cs.speedLimitKmh);
+    const limit = cs.roadClass === 'ramp' ? rampCurveRadius(this.designSpeed(cs), this.rampCode(s, h)) : urbanCurveRadius(this.penSpeed(cs));
+    // 主辅路不知道向哪边转，两侧都按最内的一幅要求
+    const minRadius = this.isMainSide() ? Math.max(...[true, false].map((left) => this.innerLimit(left)).map((l) => l.limit.general + l.offset)) : limit.general;
     const list = tangentCandidates({
       start: startNode ? (s.align ? alignedEndPoint(net, startNode.id, cs.id, s.align, 'start') ?? startNode.position : startNode.position) : s.position,
       ...(startDir ? { startDirection: startDir } : {}),
       end: nodeDir && endNode ? (h.align ? alignedEndPoint(net, endNode.id, cs.id, h.align, 'end') ?? endNode.position : endNode.position) : h.position,
       ...(endDir ? { endDirection: endDir } : {}),
-      minRadius: limit.general,
+      minRadius,
       floorRadius: totalWidth(cs) / 2 + MIN_RADIUS_MARGIN,
       ...(this.lockedRadius !== null ? { radius: this.lockedRadius } : {}),
       minPieceLength: MIN_SEGMENT_LENGTH,
@@ -1184,13 +1214,13 @@ export class RoadTool implements Tool, XrayDemandSource {
   }
 
   /**
-   * 转向内侧最苛刻的那条路：平行修路时每条路的半径是笔线半径减去它在转向内侧的偏移（外侧为负），
-   * 要求的中心线半径 = 该路一般值 + 内侧偏移，取最大的那条。非平行时只有本路，偏移为 0。
+   * 转向内侧最苛刻的那条路：平行修路、主辅路时每条路（幅）的半径是笔线半径减去它在转向内侧的偏移（外侧为负），
+   * 要求的中心线半径 = 该路一般值 + 内侧偏移，取最大的那条。其余只有本路，偏移为 0。
    * left：笔线向左转。offset 向右为正（ParallelRoadSpec.offset）。
    */
   private innerLimit(left: boolean): { offset: number; limit: ReturnType<typeof urbanCurveRadius> } {
     const net = this.editor.network;
-    const roads: { crossSectionId: string; offset: number }[] = this.parallelOn() ? this.parallelRoads() : [{ crossSectionId: this.settings.crossSectionId, offset: 0 }];
+    const roads = this.penRoads();
     let best: { offset: number; limit: ReturnType<typeof urbanCurveRadius> } | null = null;
     for (const r of roads) {
       const limit = urbanCurveRadius(net.getCrossSection(r.crossSectionId)!.speedLimitKmh);
@@ -1210,6 +1240,14 @@ export class RoadTool implements Tool, XrayDemandSource {
     if (this.curve && !this.curve.ok) return { ok: false, errors: [this.curve.error], warnings: [] };
     const path = this.alongPath ?? this.curvePieces();
     const mode = this.settings.crossing;
+    if (this.isMainSide()) {
+      // 交叉方式只作用于主路：整条按平交修，新成的主辅路路口做主路下穿或上跨
+      const plan = path ? this.planAlong(s, h, path) : planAddRoad(this.editor.network, this.request(s, h));
+      if (!plan.ok || mode === 'level') return plan;
+      const crossed = withMainCrossings(this.editor.network, plan, mode);
+      if (crossed.ok && crossed.changeset === plan.changeset) this.crossingNone = true;
+      return crossed;
+    }
     if (mode !== 'level' && !this.alongPath && !s.align && !h.align && !this.isRamp()) {
       const crossed = planCrossingRoad(this.editor.network, {
         start: s.target,
@@ -1498,7 +1536,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     return { group, dash, halo, lines: [haloLine, line], curved: new LineGeometry(), curvedPoints: 0 };
   }
 
-  /** 地下视图自动打开：离地高度为负、这一笔预览有隧道部分，或交叉方式是下穿（只对单幅普通道路生效）。 */
+  /** 地下视图自动打开：离地高度为负、这一笔预览有隧道部分，或交叉方式是下穿（对单幅普通道路和主辅路的主路生效）。 */
   xrayDemand(): XrayDemand | null {
     const underpass = this.settings.crossing === 'under' && !this.isRamp() && !this.parallelOn();
     return this.settings.height < 0 || this.previewUnderground || underpass ? { circle: true, segments: [] } : null;
@@ -1844,7 +1882,7 @@ export class RoadTool implements Tool, XrayDemandSource {
       if (m.turnAngle !== null) lines.push({ text: `转角 ${turnText(m.turnAngle)}` });
       if (isCurve) {
         if (cs && cs.roadClass !== 'ramp') {
-          const speed = cs.speedLimitKmh;
+          const speed = this.penSpeed(cs);
           const radius = solved && Number.isFinite(solved.cand.radius) ? solved.cand.radius : m.minRadius!;
           lines.push(limitLine(solved ? '半径' : '最小半径', radius, 'm', urbanCurveRadius(speed), RADIUS_TOLERANCE));
           lines.push(limitLine('平曲线长度', m.length, 'm', urbanCurveLength(speed)));
@@ -1852,7 +1890,7 @@ export class RoadTool implements Tool, XrayDemandSource {
           lines.push({ text: `最小半径 ${radiusText(m.minRadius!)}` });
         }
       }
-      const gradeWarn = cs && cs.roadClass !== 'ramp' ? urbanMaxGrade(cs.speedLimitKmh).general : GRADE_WARN * 100;
+      const gradeWarn = cs && cs.roadClass !== 'ramp' ? urbanMaxGrade(this.penSpeed(cs)).general : GRADE_WARN * 100;
       const gradeTone = Math.abs(m.grade) / 100 > GRADE_MAX ? 'error' : Math.abs(m.grade) > gradeWarn ? 'warn' : undefined;
       lines.push({ text: `坡度 ${gradeText(m.grade)}`, tone: gradeTone });
       if (m.clearance !== null) lines.push({ text: `净空 ${clearanceText(m.clearance)}` });
