@@ -8,8 +8,8 @@
 
 - 合入最新 main（dce8ca0）。
 - `src/core/network/sidePart.ts`：加辅路三截、左侧/右侧、去辅路、记下原曲线。
-- `src/core/network/sidePart.test.ts`：10 个测试，**8 个过、2 个不过**（`去掉这一幅：回到原来的三截合成一段`、`左侧加辅路再去掉`），
-  还有 4 个加辅路的测试也挂在同一个原因上（见下）。
+- `src/core/network/sidePart.test.ts`：10 个测试，**只有 4 个过**；所有要真加一次辅路的测试都挂在下面这一个原因上
+  （`planAddSidePart` 报"加辅路这里接不成变宽点"）。
 - 变宽点上收掉的车道左右（`transition.ts` 的 `toward`）改成按路段坐标系。
 - 派生主幅横断面只在被引用时进存档（`RoadNetwork.contentJSON`）。
 - `RoadSegment.originalCurve` 记原曲线控制点，去辅路照着放回去。
