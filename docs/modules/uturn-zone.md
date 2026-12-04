@@ -39,7 +39,7 @@
 
 分隔带条带的收口（`src/core/geometry/stripEnds.ts`，结果是 `SegmentGeometry.stripEnds`、`StripEnd`）：
 
-- 所有高出路面的分隔带（`style` 不是 `paint`）端头都是半圆，半径 = 宽 / 2（CJJ 193-2012 第 5.5.4 条）。不做 JTG D20-2017 第 6.3.3 条第 4 款的弹头形。轮廓按圆弧参数角每 10° 取一点。
+- 高出路面的分隔带（`style` 不是 `paint`）端头是半圆，半径 = 宽 / 2（CJJ 193-2012 第 5.5.4 条）。宽于 `WIDE_STRIP`（6 m，只有组合路段的幅间分隔带）时是平端面加两角圆弧，半径 `WIDE_CORNER`（1 m，CJJ 152-2010 表 4.7.6-1 导流岛端部 0.5～1.0 m）。不做 JTG D20-2017 第 6.3.3 条第 4 款的弹头形。轮廓按圆弧参数角每 10° 取一点。
 - 掉头段上游端、掉头开口两端：中央分隔带。
 - 路口端口、尽头路端口、不画成弯道的 2 条臂路口端口（`SegmentEndCap.stripsContinue` 为空）处：机非分隔带；没有掉头段的中央分隔带，包括不能掉头的进口道（禁止掉头、快速路）。中央分隔带不伸进路口，人行横道连续（GB 51038-2015 第 12.9.5 条图 86(a)），偏离 CJJ 152-2010 第 4.5.4 条第 2 款；也不设实体行人过街安全岛，长横道在分隔带位置画线方框。路段人行横道的端口同样给机非分隔带收口。
 - 画成弯道的 2 条臂路口、延续节点、分合流节点、变宽点里分隔带接着画下去，不收口；变宽点渐变段里收窄到 0 的分隔带是楔形，不做端头。
@@ -48,4 +48,4 @@
 
 ## 测试
 
-`src/core/geometry/stripEnds.test.ts`（端面形状、不能掉头的臂分隔带在端口处半圆）、`laneEditing.test.ts`（掉头段里的掉头）；`src/sim/graph/compileScenarios.test.ts`、`priority.test.ts`、`conflicts.test.ts`（车道图）；`src/sim/engine/routing/uturn.test.ts`、`transitionMerge.test.ts`、`junction/uturnZoneMerge.test.ts`、`uturnZoneQueue.test.ts`（让出横穿区）。
+`src/core/geometry/stripEnds.test.ts`（端面形状、不能掉头的臂分隔带在端口处半圆、宽分隔带小圆角）、`laneEditing.test.ts`（掉头段里的掉头）；`src/sim/graph/compileScenarios.test.ts`、`priority.test.ts`、`conflicts.test.ts`（车道图）；`src/sim/engine/routing/uturn.test.ts`、`transitionMerge.test.ts`、`junction/uturnZoneMerge.test.ts`、`uturnZoneQueue.test.ts`（让出横穿区）。
