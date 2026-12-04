@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest';
+import { invertChangeset } from '../commands/Changeset';
+import { GeometryCache } from '../geometry/GeometryCache';
+import { checkGeometryInvariants } from '../geometry/invariants';
+import { straightBezier } from '../math/bezier';
+import type { Vec2 } from '../math/types';
+import { isCombinedSectionId, parseCombinedSectionId } from './combinedSection';
+import { partLabels, wholeRoad } from './mainSideRange';
+import { planJoinRange } from './partEdit';
+import { mainCrossSite, planMainAtGrade, planMainCross, withMainCrossings } from './mainCross';
+import { mainSplitSite } from './mainCrossSite';
+import { planAddRoad } from './operations';
+import { layoutParallel, planParallelRoads } from './parallelRoad';
+import { RoadNetwork } from './RoadNetwork';
+import type { NodeId } from './types';
+import { validateNetwork } from './validate';
+import { planAddSideOpening, sideOpeningChoices } from './sideOpenings';
+
+// 主路单独下穿、上跨：主幅在路口前后单独成路段，两侧辅路合成一条组合路段与横路平交。
+
+const v = (x: number, y: number): Vec2 => ({ x, y });
+const GROUP = ['local-oneway-2', 'collector-4', 'local-oneway-2'];
+
+/** 东西走向的主辅路 x 0～1600（y = 300），x = 800 处一条南北路横穿。 */
+function setup(): { net: RoadNetwork; junction: NodeId } {
+  const net = new RoadNetwork();
+  const roads = layoutParallel(GROUP.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: GROUP[i]!, ...l }));
+  const plan = planParallelRoads(net, { pieces: [straightBezier(v(0, 300), v(1600, 300))], roads, startElevation: 0, endElevation: 0, separate: true });
+  if (!plan.ok) throw new Error(plan.errors.join('；'));
+  net.applyChangeset(plan.changeset, 'forward');
+  const r = planAddRoad(net, { start: { kind: 'point', position: v(800, 0) }, end: { kind: 'point', position: v(800, 600) }, crossSectionId: 'collector-4', startElevation: 0, endElevation: 0 });
+  if (!r.ok) throw new Error(r.errors.join('；'));
+  net.applyChangeset(r.changeset, 'forward');
+  // 整条主辅路合成一条（路口旁自动合成的只有几十米）
+  for (const x of [400, 1200]) {
+    const trunk = net.segmentIds().find((id) => isCombinedSectionId(net.getSegment(id)!.crossSectionId) && Math.abs((net.getCurve(id)!.bezier.p0.x + net.getCurve(id)!.bezier.p3.x) / 2 - 800) < 60 && (net.getCurve(id)!.bezier.p0.x + net.getCurve(id)!.bezier.p3.x < 1600) === x < 800)!;
+    const plain = wholeRoad(net, trunk).filter((id) => !isCombinedSectionId(net.getSegment(id)!.crossSectionId));
+    const j = planJoinRange(net, plain);
+    if (!j.ok) throw new Error(j.errors.join('；'));
+    net.applyChangeset(j.changeset, 'forward');
+  }
+  const junction = net.nodeIds().find((id) => mainCrossSite(net, id))!;
+  return { net, junction };
+}
+
+function expectClean(net: RoadNetwork): void {
+  expect(validateNetwork(net)).toEqual([]);
+  expect(checkGeometryInvariants(net, new GeometryCache(net))).toEqual([]);
+}
+
+describe('主路下穿、上跨', () => {
+  for (const kind of ['under', 'over'] as const) {
+    it(`${kind === 'under' ? '下穿' : '上跨'}：主幅单独成路段，辅路组合路段仍与横路成路口；回到地面复原；撤销往返`, () => {
+      const { net, junction } = setup();
+      expect(junction).toBeDefined();
+      const before = JSON.stringify(net.contentJSON());
+      const r = planMainCross(net, junction, kind);
+      if (!r.ok) throw new Error(r.error);
+      net.applyChangeset(r.changeset, 'forward');
+      expectClean(net);
+      const site = mainSplitSite(net, junction)!;
+      expect(site).not.toBeNull();
+      const side = parseCombinedSectionId(net.getSegment(site.inSeg)!.crossSectionId)!;
+      expect(side.parts.map((p) => p.crossSectionId)).toEqual(['local-oneway-2', 'local-oneway-2']);
+      expect(partLabels(net, site.inSeg).map((l) => l.name)).toEqual(['北辅路', '南辅路']);
+      const z = site.mainNodes.map((id) => net.getNode(id)!.elevation);
+      expect(kind === 'under' ? Math.min(...z) < -5 : Math.max(...z) > 5).toBe(true);
+      expect(net.getNode(junction)!.elevation).toBe(0);
+      // 原来按主干路装的信号灯留下（辅路按等级默认不装灯）
+      expect(net.getNode(junction)!.control).toEqual({ kind: 'signal' });
+      // 合幅点上主幅和辅路都接得上，路口上辅路与横路之间有车道连接
+      const cache = new GeometryCache(net);
+      for (const id of [site.a, site.b, junction]) expect(cache.getJunction(id)!.connections.length).toBeGreaterThan(0);
+      // 桥下掉头：辅路两条臂都有默认掉头，从一侧辅路横穿分隔带回到另一侧辅路
+      const uturns = cache.getJunction(junction)!.connections.filter((c) => c.turn === 'uturn');
+      for (const arm of [site.inSeg, site.outSeg]) expect(uturns.some((c) => c.from.segment === arm && c.to.segment === arm)).toBe(true);
+      expect(JSON.stringify(RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON()))).contentJSON())).toBe(JSON.stringify(net.contentJSON()));
+
+      const back = planMainAtGrade(net, junction);
+      if (!back.ok) throw new Error(back.error);
+      net.applyChangeset(back.changeset, 'forward');
+      expectClean(net);
+      expect(mainCrossSite(net, junction)).not.toBeNull();
+      expect(net.segmentIds().map((id) => net.getSegment(id)!).filter((s) => isCombinedSectionId(s.crossSectionId)).length).toBe(2);
+
+      net.applyChangeset(invertChangeset(back.changeset), 'forward');
+      net.applyChangeset(invertChangeset(r.changeset), 'forward');
+      expect(JSON.stringify(net.contentJSON())).toBe(before);
+    });
+  }
+
+  it('分开段里有进出口时拒绝，写明节点', () => {
+    const { net, junction } = setup();
+    const west = net.getNode(junction)!.segments.find((id) => net.getSegment(id)!.end === junction && isCombinedSectionId(net.getSegment(id)!.crossSectionId))!;
+    const cs = net.getCrossSection(net.getSegment(west)!.crossSectionId)!;
+    const choice = sideOpeningChoices((id) => net.getCrossSection(id), cs)[0]!;
+    const o = planAddSideOpening(net, west, net.getCurve(west)!.length - 120, choice.opening);
+    if (!o.ok) throw new Error(o.errors.join('；'));
+    net.applyChangeset(o.changeset, 'forward');
+    const r = planMainCross(net, junction, 'under');
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/进出口（节点 \d+）/);
+  });
+
+  it('修平行路选下穿：整组平交，只有主幅下穿', () => {
+    const net = new RoadNetwork();
+    const r = planAddRoad(net, { start: { kind: 'point', position: v(800, 0) }, end: { kind: 'point', position: v(800, 600) }, crossSectionId: 'collector-4', startElevation: 0, endElevation: 0 });
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    const roads = layoutParallel(GROUP.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: GROUP[i]!, ...l }));
+    const plan = planParallelRoads(net, { pieces: [straightBezier(v(0, 300), v(1600, 300))], roads, startElevation: 0, endElevation: 0 });
+    if (!plan.ok) throw new Error(plan.errors.join('；'));
+    const under = withMainCrossings(net, plan, 'under');
+    if (!under.ok) throw new Error(under.errors.join('；'));
+    net.applyChangeset(under.changeset, 'forward');
+    expectClean(net);
+    expect(net.nodeIds().filter((id) => mainSplitSite(net, id))).toHaveLength(1);
+  });
+});

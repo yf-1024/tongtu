@@ -1,4 +1,6 @@
 import { isIntersection } from '../core/geometry/types';
+import { mainCrossSite, planMainAtGrade, planMainCross } from '../core/network/mainCross';
+import { mainSplitSite } from '../core/network/mainCrossSite';
 import type { EditorContext } from './EditorContext';
 import type { RoadEditor } from './RoadEditor';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
@@ -18,6 +20,9 @@ const PLACE_GROUPS: Readonly<Record<string, 'uturn' | 'crossing' | 'exit' | 'ent
  */
 export type RadialStage = string | null;
 
+/** 选中路口上主路单独下穿、上跨能做什么：'cross' 能下穿或上跨，'atGrade' 已经分开、能回到地面，null 都不能。 */
+export type MainCrossChoice = 'cross' | 'atGrade' | null;
+
 /**
  * 道路编辑模式（底栏"编辑"按钮、快捷键 E）：点路就是编辑它（点选编辑，由 RoadEditor 处理）。
  * 点路段、路口（至少三条路相交）选中它并在点击处弹出圆盘菜单（RadialStage）；点路段上的掉头开口、人行横道直接出小面板（junction 是嵌入的交通工具，只管这些选中对象的编辑）。
@@ -31,7 +36,7 @@ export class EditTool implements Tool, XrayDemandSource {
     private readonly roads: RoadEditor,
     private readonly junction: TrafficTool,
     /** 阶段或圆盘位置（相对画布的 CSS 像素）变了：推给界面。 */
-    private readonly onStage: (stage: RadialStage, x: number, y: number) => void = () => {},
+    private readonly onStage: (stage: RadialStage, x: number, y: number, mainCross: MainCrossChoice) => void = () => {},
   ) {
     junction.onNodeEdit = (cs) => roads.followChangeset(cs);
   }
@@ -43,7 +48,30 @@ export class EditTool implements Tool, XrayDemandSource {
   private setStage(stage: RadialStage, at = this.at): void {
     this.stage = stage;
     this.at = at;
-    this.onStage(stage, at.x, at.y);
+    this.onStage(stage, at.x, at.y, this.mainCrossChoice());
+  }
+
+  private mainCrossChoice(): MainCrossChoice {
+    const nid = this.junction.selectedJunction;
+    if (this.stage === null || nid === null) return null;
+    const net = this.editor.network;
+    return mainSplitSite(net, nid) ? 'atGrade' : mainCrossSite(net, nid) ? 'cross' : null;
+  }
+
+  /** 选中路口的主路单独下穿、上跨，或回到地面（路口圆盘"主路下穿""主路上跨""主路回到地面"）。 */
+  mainCross(kind: 'under' | 'over' | 'atGrade'): void {
+    const nid = this.junction.selectedJunction;
+    if (nid === null) return;
+    const net = this.editor.network;
+    const r = kind === 'atGrade' ? planMainAtGrade(net, nid) : planMainCross(net, nid, kind);
+    if (!r.ok) {
+      this.editor.notify(r.error, 'error');
+      return;
+    }
+    this.editor.execute(kind === 'under' ? '主路下穿' : kind === 'over' ? '主路上跨' : '主路回到地面', r.changeset);
+    for (const w of r.warnings) this.editor.notify(w, 'warn');
+    this.roads.followChangeset(r.changeset);
+    this.setStage('idle');
   }
 
   /** 打开圆盘上的一个分组（或 null 回到圆盘）。路口的分组切到对应的页，让地图上只显示这一类的把手；路段的掉头开口、人行横道进入放置状态。 */

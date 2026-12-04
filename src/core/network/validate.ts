@@ -6,6 +6,7 @@ import { approachProblems } from './approachRules';
 import { junctionSettingsProblems } from './controlRules';
 import { laneLinkProblems } from './laneLinks';
 import { rampProblems } from './rampRules';
+import { elementSpans, totalWidth } from './crossSections';
 import { midCrossingProblems } from './midCrossings';
 import { junctionDetailProblems } from './junctionDetail';
 import { sideOpeningProblems } from './sideOpenings';
@@ -102,7 +103,9 @@ export function validateNetwork(net: RoadNetwork): string[] {
           Math.abs(segmentElevationAt(net, s, ov.sa0, ca.length) - segmentElevationAt(net, o, ov.sb0, cb.length)),
           Math.abs(segmentElevationAt(net, s, ov.sa1, ca.length) - segmentElevationAt(net, o, ov.sb1, cb.length)),
         );
-        if (dz < MIN_CLEARANCE) errors.push(`路段 ${sid} 与 ${oid} 共线重叠（高差 ${dz.toFixed(2)} m）`);
+        if (dz < MIN_CLEARANCE && !medianHolds(net, s.crossSectionId, o.crossSectionId) && !medianHolds(net, o.crossSectionId, s.crossSectionId)) {
+          errors.push(`路段 ${sid} 与 ${oid} 共线重叠（高差 ${dz.toFixed(2)} m）`);
+        }
       }
       for (const x of res.crossings) {
         if (shared.some((p) => distance(p, x.point) < 0.5)) continue;
@@ -118,6 +121,12 @@ export function validateNetwork(net: RoadNetwork): string[] {
     }
   }
   return errors;
+}
+
+/** 横断面 outer 的中间分隔带能否容下中心线重合的 inner 整个路面（主路单独下穿、上跨时主幅在辅路组合路段的分隔带位置上）。 */
+function medianHolds(net: RoadNetwork, outer: string, inner: string): boolean {
+  const half = totalWidth(net.getCrossSection(inner)!) / 2;
+  return elementSpans(net.getCrossSection(outer)!).some((sp) => sp.element.kind === 'median' && sp.left <= -half + 1e-6 && sp.right >= half - 1e-6);
 }
 
 /** 路段交通属性（单独限速、进口道实线长度）超出范围的说明，空数组表示合法。 */

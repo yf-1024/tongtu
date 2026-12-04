@@ -1,0 +1,115 @@
+import { isCombinedSectionId, parseCombinedSectionId, partOffsets } from './combinedSection';
+import { totalWidth } from './crossSections';
+import { dualSplitNode } from './rampRules';
+import type { NodeId, SegmentId } from './types';
+import type { NetworkView } from './view';
+
+// 主路单独下穿、上跨后的路口（docs/modules/road-planning-combine-main-cross.md）：几何层（敞开段不画分隔带）和规划层共用的识别。
+
+/** 已经分开的路口：两侧辅路合成的组合路段穿过路口，两端合幅点上另一件（主幅）从路口下面或上面过去。 */
+export interface MainSplitSite {
+  readonly node: NodeId;
+  /** 终点、起点在路口上的两段辅路组合路段。 */
+  readonly inSeg: SegmentId;
+  readonly outSeg: SegmentId;
+  /** 两端合幅点：inSeg 的起点、outSeg 的终点。 */
+  readonly a: NodeId;
+  readonly b: NodeId;
+  /** 两端合幅点上的组合路段（终点在 a、起点在 b）。 */
+  readonly trunkIn: SegmentId;
+  readonly trunkOut: SegmentId;
+  /** 主幅从 a 到 b 的各段，按 a → b 的顺序。 */
+  readonly mainChain: readonly SegmentId[];
+  /** 主幅从 a 到 b 的中间节点。 */
+  readonly mainNodes: readonly NodeId[];
+}
+
+/** 节点上一条组合路段驶入、一条同横断面的驶出（主辅路穿过这个点）。 */
+export function throughPair(view: NetworkView, nid: NodeId): { inSeg: SegmentId; outSeg: SegmentId } | null {
+  const node = view.getNode(nid);
+  if (!node) return null;
+  for (const a of node.segments) {
+    const sa = view.getSegment(a)!;
+    if (sa.end !== nid || sa.start === nid || !isCombinedSectionId(sa.crossSectionId)) continue;
+    const b = node.segments.find((x) => x !== a && view.getSegment(x)!.start === nid && view.getSegment(x)!.end !== nid && view.getSegment(x)!.crossSectionId === sa.crossSectionId);
+    if (b !== undefined) return { inSeg: a, outSeg: b };
+  }
+  return null;
+}
+
+/** 合幅点 nid 上落在组合路段 pair 中间分隔带里的那一件（以 trunk 为主干）；没有时返回 null。 */
+export function innerPart(view: NetworkView, nid: NodeId, pair: SegmentId): { trunk: SegmentId; part: SegmentId } | null {
+  const split = dualSplitNode(view, nid);
+  if (!split || !split.parts.includes(pair) || !isCombinedSectionId(view.getSegment(split.trunk)!.crossSectionId)) return null;
+  const inner = split.parts.filter((p) => p !== pair && gapContains(view, nid, split.trunk, pair, p));
+  return inner.length === 1 ? { trunk: split.trunk, part: inner[0]! } : null;
+}
+
+/** 合幅点 nid 上，件 part 的路面是否整个落在件 pair 的一条分隔带里（主干 trunk 坐标系里比较）。 */
+export function gapContains(view: NetworkView, nid: NodeId, trunk: SegmentId, pair: SegmentId, part: SegmentId): boolean {
+  const k = view.getSegment(trunk)!;
+  const trunkEnd = k.end === nid ? 'end' : 'start';
+  const range = (sid: SegmentId): { lo: number; hi: number; seg: ReturnType<NetworkView['getSegment']> & object } => {
+    const seg = view.getSegment(sid)!;
+    const end = seg.start === nid ? 'start' : 'end';
+    const shift = (end === 'start' ? seg.startShift : seg.endShift) ?? 0;
+    const sign = (trunkEnd === 'end') === (end === 'start') ? 1 : -1;
+    const w = totalWidth(view.getCrossSection(seg.crossSectionId)!);
+    const a = sign * (shift - w / 2);
+    const b = sign * (shift + w / 2);
+    return { lo: Math.min(a, b), hi: Math.max(a, b), seg };
+  };
+  const p = range(part);
+  const q = view.getSegment(pair)!;
+  const parsed = parseCombinedSectionId(q.crossSectionId);
+  if (!parsed) return false;
+  const qEnd = q.start === nid ? 'start' : 'end';
+  const qShift = (qEnd === 'start' ? q.startShift : q.endShift) ?? 0;
+  const qSign = (trunkEnd === 'end') === (qEnd === 'start') ? 1 : -1;
+  const offsets = partOffsets((id) => view.getCrossSection(id), parsed.parts, parsed.gaps);
+  const widths = parsed.parts.map((x) => totalWidth(view.getCrossSection(x.crossSectionId)!));
+  for (let i = 0; i + 1 < offsets.length; i++) {
+    // 第 i、i+1 两幅之间的间距（本路段坐标）
+    const x0 = qSign * (qShift + offsets[i]! + widths[i]! / 2);
+    const x1 = qSign * (qShift + offsets[i + 1]! - widths[i + 1]! / 2);
+    if (Math.min(x0, x1) <= p.lo + 1e-6 && Math.max(x0, x1) >= p.hi - 1e-6) return true;
+  }
+  return false;
+}
+
+/** 从合幅点 a 沿件 first 经过 2 条臂的节点走到另一个合幅点，返回经过的路段、中间节点和终点。 */
+export function walkPart(view: NetworkView, a: NodeId, first: SegmentId): { segs: SegmentId[]; nodes: NodeId[]; far: NodeId } {
+  const segs = [first];
+  const nodes: NodeId[] = [];
+  let cur = view.getSegment(first)!;
+  let at = cur.start === a ? cur.end : cur.start;
+  for (;;) {
+    const node = view.getNode(at)!;
+    if (node.segments.length !== 2) return { segs, nodes, far: at };
+    const next = node.segments.find((x) => x !== cur.id);
+    if (next === undefined || segs.includes(next)) return { segs, nodes, far: at };
+    nodes.push(at);
+    segs.push(next);
+    cur = view.getSegment(next)!;
+    at = cur.start === at ? cur.end : cur.start;
+  }
+}
+
+/** 路口 nid 已经是主路单独下穿或上跨（两侧辅路合成的组合路段穿过路口，两端合幅点上主幅连成一条）时返回它。 */
+export function mainSplitSite(view: NetworkView, nid: NodeId): MainSplitSite | null {
+  if ((view.getNode(nid)?.segments.length ?? 0) < 3) return null;
+  const pair = throughPair(view, nid);
+  if (!pair) return null;
+  const sIn = view.getSegment(pair.inSeg)!;
+  const sOut = view.getSegment(pair.outSeg)!;
+  const ia = innerPart(view, sIn.start, pair.inSeg);
+  const ib = innerPart(view, sOut.end, pair.outSeg);
+  if (!ia || !ib) return null;
+  const tIn = view.getSegment(ia.trunk)!;
+  const tOut = view.getSegment(ib.trunk)!;
+  if (tIn.end !== sIn.start || tOut.start !== sOut.end || tIn.crossSectionId !== tOut.crossSectionId) return null;
+  const walk = walkPart(view, sIn.start, ia.part);
+  if (walk.far !== sOut.end || walk.segs[walk.segs.length - 1] !== ib.part) return null;
+  return { node: nid, inSeg: pair.inSeg, outSeg: pair.outSeg, a: sIn.start, b: sOut.end, trunkIn: ia.trunk, trunkOut: ib.trunk, mainChain: walk.segs, mainNodes: walk.nodes };
+}
+

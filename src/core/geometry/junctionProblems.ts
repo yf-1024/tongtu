@@ -4,21 +4,39 @@ import { CUTBACK_FREE_END_MARGIN, UTURN_OPENING_HALF } from './constants';
 import type { ArmContext } from './junctionArms';
 import type { JunctionLayout, TransitionLayout } from './junctionLayout';
 import { junctionOutlines, makePort } from './junctionOutline';
-import { type SplitRoles, partExtent } from './laneConnections';
+import { type SplitRoles, partExtent, partSign } from './laneConnections';
 import type { JunctionKind } from './types';
 
 const fmt = (x: number) => x.toFixed(1);
 
 /**
- * 分幅点的形状问题：各幅的方向与主干相差超过匝道相切的容差时端口之间会有楔形缝隙；
- * 相邻两幅的路面在端口处交叠时路面重叠。
+ * 分幅点的形状问题：各件的方向与主干相差超过匝道相切的容差时端口之间会有楔形缝隙；
+ * 两件的路面在端口处交叠时路面重叠。一件整个落在另一件的一条分隔带里（两侧辅路合成、中间是主路）不算交叠。
  */
 export function splitProblem(arms: readonly ArmContext[], s: SplitRoles, bend: number): string | null {
   if (bend > RAMP_TANGENT_TOLERANCE) return '分幅点处各幅与主干方向不一致（必须相切）';
   const trunk = arms[s.trunk]!;
   const ext = s.parts.map((i) => partExtent(trunk, arms[i]!));
-  for (let k = 0; k + 1 < ext.length; k++) if (ext[k]![1] > ext[k + 1]![0] + 1e-6) return '分幅点处相邻两幅路面重叠（偏移太小）';
+  for (let a = 0; a < ext.length; a++) {
+    for (let b = a + 1; b < ext.length; b++) {
+      const [p, q] = [ext[a]!, ext[b]!];
+      if (!(p[1] > q[0] + 1e-6 && q[1] > p[0] + 1e-6)) continue;
+      if (inMedian(trunk, arms[s.parts[a]!]!, q) || inMedian(trunk, arms[s.parts[b]!]!, p)) continue;
+      return '分幅点处相邻两幅路面重叠（偏移太小）';
+    }
+  }
   return null;
+}
+
+/** 主干坐标系里的范围 r 是否整个落在 part 的一条分隔带里。 */
+function inMedian(trunk: ArmContext, part: ArmContext, r: readonly [number, number]): boolean {
+  const sign = partSign(trunk, part);
+  return part.spans.some((sp) => {
+    if (sp.element.kind !== 'median') return false;
+    const x0 = sign * (part.shift! + sp.left);
+    const x1 = sign * (part.shift! + sp.right);
+    return Math.min(x0, x1) <= r[0] + 1e-6 && Math.max(x0, x1) >= r[1] - 1e-6;
+  });
 }
 
 const FAR_NAMES: Record<JunctionKind, string> = {
