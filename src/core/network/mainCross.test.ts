@@ -66,6 +66,8 @@ describe('主路下穿、上跨', () => {
       const z = site.mainNodes.map((id) => net.getNode(id)!.elevation);
       expect(kind === 'under' ? Math.min(...z) < -5 : Math.max(...z) > 5).toBe(true);
       expect(net.getNode(junction)!.elevation).toBe(0);
+      // 原来按主干路装的信号灯留下（辅路按等级默认不装灯）
+      expect(net.getNode(junction)!.control).toEqual({ kind: 'signal' });
       // 合幅点上主幅和辅路都接得上，路口上辅路与横路之间有车道连接
       const cache = new GeometryCache(net);
       for (const id of [site.a, site.b, junction]) expect(cache.getJunction(id)!.connections.length).toBeGreaterThan(0);

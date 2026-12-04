@@ -2,6 +2,8 @@ import { type Changeset, cloneNode, cloneSegment, combineChangesets } from '../c
 import { bezierPoint, bezierTangent, subBezier, tAtLength } from '../math/bezier';
 import type { Vec2 } from '../math/types';
 import { add, distance, rightNormal, scale } from '../math/vec';
+import { defaultControlKindBy } from '../geometry/junctionControl';
+import { findOppositePairs } from '../geometry/movements';
 import { TUNNEL_WALL_THICKNESS } from '../geometry/tunnel';
 import { hermite } from './autoCombine';
 import { type CombinedPart, combinedSectionId, isCombinedSectionId, oppositeShift, parseCombinedSectionId, partOffsets } from './combinedSection';
@@ -294,6 +296,8 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
   rename(s1.start, new Map([[s1.id, far1.id]]), true);
   if (s2.end !== s1.start) rename(s2.end, new Map([[s2.id, far2.id]]), true);
   rename(nid, new Map([[s1.id, near1.id], [s2.id, near2.id]]), false);
+  // 原来是信号路口时仍装信号灯（自动配时）：辅路等级低，按等级默认会变成无信号路口
+  if (signalBefore(base, nid)) modifiedNodes[modifiedNodes.length - 1]!.after.control = { kind: 'signal' };
 
   const cs: Changeset = {
     nodes: { added: addedNodes, removed: [], modified: modifiedNodes },
@@ -304,6 +308,15 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
     ],
   };
   return finish(base, cs, [...mainIds, near1.id, near2.id, far1.id, far2.id], [A.id, B.id], s1.endApproach || s2.startApproach ? ['路口这两条臂的进口道展宽取消了（车道变了）'] : []);
+}
+
+/** 路口 nid 现在生效的是不是信号灯（玩家设的，或按道路等级默认的）。 */
+function signalBefore(base: PlanBase, nid: NodeId): boolean {
+  const control = base.getNode(nid)!.control;
+  if (control) return control.kind === 'signal';
+  const l = base.layout(nid)!;
+  const classOf = new Map(l.arms.map((a) => [a.segmentId, a.crossSection.roadClass]));
+  return defaultControlKindBy({ arms: l.arms, oppositePairs: findOppositePairs(l.arms) }, (sid) => classOf.get(sid)) === 'signal';
 }
 
 /** 校验变更集：修路的检查（隧道、坡度、重叠、净空、路口形状）加合幅点的规则。 */

@@ -85,12 +85,10 @@ function checkConflicts(g: LaneGraph): UturnCounts {
     const all = conflictsBetween(g, a, b);
     if (hits.length > 0) {
       for (const c of all) expect(g.conflictKind[c]).toBe(CONFLICT_CROSSING);
-      // 掉头、或含自行车连接的对与另一条路径进出各交一次时，两个交点各一个冲突
-      const twice = g.edgeTurn[a] === TURN_UTURN || g.edgeTurn[b] === TURN_UTURN || b >= g.bikeEdgeStart;
+      // 掉头与另一条路径进出各交一次时，两个交点各一个冲突；没有掉头的对每个交点都记
       const onA = [...new Set(hits.map((h) => Math.round(h.sa)))];
-      // 含自行车连接、没有掉头的对每个交点都记
-      const bikeOnly = b >= g.bikeEdgeStart && g.edgeTurn[a] !== TURN_UTURN && g.edgeTurn[b] !== TURN_UTURN;
-      const expected = bikeOnly ? spacedCount(hits.map((h) => h.sa)) : twice && onA.length >= 2 ? 2 : 1;
+      const noUturn = g.edgeTurn[a] !== TURN_UTURN && g.edgeTurn[b] !== TURN_UTURN;
+      const expected = noUturn ? spacedCount(hits.map((h) => h.sa)) : onA.length >= 2 ? 2 : 1;
       expect(all).toHaveLength(expected);
       if (expected >= 2) {
         counts.uturnTwice++;
