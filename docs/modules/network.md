@@ -40,7 +40,7 @@
 - **有效横断面**：路段的车道、条带、宽度一律用 `segmentProfile`（基本横断面加附加车道），不直接用 `laneInfos(cs)`。附加车道排在基本车道之后，基本车道的编号和 `laneLinks` 不受附加车道增删影响。规则见 `rampRules.ts`。
 - **路口数据**：`laneLinks`、`control` 存在节点上，只对平面路口有效；判断是不是路口用 `isIntersection`（`src/core/geometry/types.ts`）。`control` 没有值时按道路等级自动决定；信号相位的合法性在 `controlRules.ts`、`src/core/geometry/signalPlanCheck.ts`。
 - **接缝**：只连两段路的节点。拆路、续画、变宽点渐变段跨接缝时合成一段（`seamMerge.ts`、`seamCleanup.ts`、`seamFixes.ts`），路段 id 会变，由 `splits`、`merges` 记录去向。
-- **不变量**（`validateNetwork` 检查）：节点与路段引用双向一致；没有孤立节点；路段不首尾同点、长度不小于 `MIN_SEGMENT_LENGTH`；节点离地不低于 −20 m；相交的路段共享节点，否则高差不小于 `MIN_CLEARANCE`；横断面已注册；车道连接、控制、附加车道和偏移合法；交通属性在范围内。快速路不与其他道路平面相交只在规划时检查（`planBase.ts` 的 `expresswayAtGradeProblem`），存档里的数据不查。
+- **不变量**（`validateNetwork` 检查）：节点与路段引用双向一致；没有孤立节点；路段不首尾同点、长度不小于 `MIN_SEGMENT_LENGTH`；节点离地不低于 −20 m；相交的路段共享节点，否则高差不小于 `MIN_CLEARANCE`；横断面已注册；车道连接、控制、附加车道和偏移合法；交通属性在范围内。高速公路不与其他道路平面相交只在规划时检查（`planBase.ts` 的 `expresswayAtGradeProblem`），存档里的数据不查。
 - **隧道**（`tunnelRules.ts`）：隧道里不能有平面路口、路段人行横道、掉头开口；洞口见[隧道洞口规范](tunnel-portal.md)。
 - **规划与应用的关系**：规划用 `PlanBase`（路网加若干未应用变更集，`extendBase` 叠加），平行修路后一条在"路网 + 前一条"上规划。
 - **线形与规范的对照**：半径、平曲线长度、纵坡不合规范只进 `warnings` 不拦。阈值只在 `alignment.ts`，规划与标签共用；城市道路用 CJJ 37，匝道由 `rampCode.ts` 选 CJJ 152、JTG/T D21。平曲线长度按首尾相接的一串弯道路段累计（`urbanRunWarnings`；平行路由 `planParallelRoads` 整条给）。`RampPlanResult.shape` 是匝道的线形数据和实际出入口车道数。

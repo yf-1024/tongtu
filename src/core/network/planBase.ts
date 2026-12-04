@@ -51,7 +51,7 @@ import { speedOf } from './segmentSpeed';
 import { type NetworkView, OverlayView, type ReadonlyRoadSegment } from './view';
 
 // 规划基座：规划函数读取的"路网 + 若干尚未应用的变更集"，以及规划结果的校验（长度、坡度、夹角、
-// 快速路禁止平交、路口形状、路面重叠）。修双幅路时第二幅在"路网 + 第一幅的变更集"上规划，
+// 高速公路禁止平交、快速路平交建议、路口形状、路面重叠）。修双幅路时第二幅在"路网 + 第一幅的变更集"上规划，
 // 匝道操作也在这里校验自己的变更集。
 
 /** 规划时读取的路网状态。RoadNetwork 用 networkBase 包装，再叠加变更集用 extendBase。 */
@@ -355,7 +355,7 @@ export const OUTSIDE_MAP_MESSAGE = `道路不能超出地图边界（地图范�
 /**
  * 校验一个规划好的变更集，问题写进 errors、warnings。newSegmentIds 是这次新修的路段
  * （夹角检查只看与新路段有关的夹角，交角警告比较新旧两类臂）。
- * 检查：新节点不低于离地下限、隧道（tunnelRules.ts）、节点和新路段不出地图、新路段长度和坡度、快速路禁止平交、夹角、路口放得下和形状、路面与路口的同层重叠和净空。
+ * 检查：新节点不低于离地下限、隧道（tunnelRules.ts）、节点和新路段不出地图、新路段长度和坡度、高速公路禁止平交和快速路平交建议、夹角、路口放得下和形状、路面与路口的同层重叠和净空。
  * 发现错误就停止（后面的检查依赖前面的结果合法）。
  */
 export function checkPlannedChange(
