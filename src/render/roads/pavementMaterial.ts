@@ -68,7 +68,8 @@ const SURFACE_FRAGMENT_APPLY = /* glsl */ `
   float fadeFine = pavementFade(pavementWorld / 0.9);
   float fadeGrain = pavementFade(pavementWorld / 0.45);
   float fadeSpeckle = pavementFade(pavementWorld / 0.12);
-  vec2 tileCoord = pavementWorld / 0.6;
+  // 人行道砖 0.6 m 长、0.3 m 宽（沿路 × 横向），砖长方向错缝
+  vec2 tileCoord = vec2(pavementWorld.x / 0.3, pavementWorld.y / 0.6);
   vec2 tileFootprint = fwidth(tileCoord);
   float fadeTile = 1.0 - smoothstep(0.08, 0.3, max(tileFootprint.x, tileFootprint.y));
   float fadeTileTone = pavementFade(tileCoord);
@@ -111,11 +112,13 @@ const SURFACE_FRAGMENT_APPLY = /* glsl */ `
       }
     }
     if (pavementKind == 4) {
-      // 人行道：0.6 m 的铺装砖。砖缝按像素宽度画、砖小到几个像素时淡出；每块砖的深浅差另按足迹淡出
-      vec2 d = abs(fract(tileCoord - 0.5) - 0.5) / max(tileFootprint, vec2(1e-6));
+      // 人行道：铺装砖。砖缝按像素宽度画、砖小到几个像素时淡出；每块砖的深浅差另按足迹淡出。
+      // 错缝：每两行砖横向错开半块，和真实的错缝铺装（通铺）一样
+      vec2 brick = tileCoord + vec2(mod(floor(tileCoord.y), 2.0) * 0.5, 0.0);
+      vec2 d = abs(fract(brick - 0.5) - 0.5) / max(tileFootprint, vec2(1e-6));
       float joint = 1.0 - clamp(min(d.x, d.y) - 0.1, 0.0, 1.0);
       tone -= joint * fadeTile * 0.22;
-      tone += (pavementHash(floor(tileCoord)) - 0.5) * 0.1 * fadeTileTone;
+      tone += (pavementHash(floor(brick)) - 0.5) * 0.1 * fadeTileTone;
       tone += (pavementNoise(pavementWorld / 0.45) - 0.5) * 0.06 * fadeGrain;
     }
     diffuseColor.rgb *= tone;
