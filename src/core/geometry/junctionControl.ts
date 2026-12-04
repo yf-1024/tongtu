@@ -52,7 +52,7 @@ export function isOppositePair(pairs: readonly OppositePair[], a: SegmentId, b: 
 }
 
 /**
- * 按道路等级的默认控制方式：次干路、主干路、快速路、匝道的臂 ≥ 3 条，
+ * 按道路等级的默认控制方式：臂 ≥ 3 条且有快速路臂的路口装信号灯；否则次干路、主干路、匝道的臂 ≥ 3 条，
  * 或者正好 2 条且不是相对的臂（两条不同的路相交，不是一条路穿过）时装信号灯。
  * classOf 给出每条臂所在路段的道路等级。
  */
@@ -60,8 +60,11 @@ export function defaultControlKindBy(
   basis: Pick<ControlBasis, 'arms' | 'oppositePairs'>,
   classOf: (s: SegmentId) => RoadClass | undefined,
 ): 'signal' | 'unsignalized' {
-  // 全是快速路和匝道的节点是快速路主线与匝道的分合流点，不是平面路口，不装灯
-  if (basis.arms.every((a) => FREEWAY_CLASSES.has(classOf(a.segmentId)!))) return 'unsignalized';
+  const classes = basis.arms.map((a) => classOf(a.segmentId));
+  // 全是快速路、高速公路和匝道、且有匝道或高速公路的节点是主线与匝道的连接点，不是平面路口，不装灯
+  if (classes.every((c) => FREEWAY_CLASSES.has(c)) && classes.some((c) => c === 'ramp' || c === 'highway')) return 'unsignalized';
+  // 快速路平交：主路车要停车等灯，3 条臂及以上都装灯（不走下面"主干路直行、支路让行"的优先规则）
+  if (basis.arms.length >= 3 && classes.includes('expressway')) return 'signal';
   const major = basis.arms.filter((a) => {
     const c = classOf(a.segmentId);
     return c !== undefined && MAJOR_CLASSES.has(c);

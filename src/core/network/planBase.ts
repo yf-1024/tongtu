@@ -29,6 +29,7 @@ import { approachFixes } from './approachRules';
 import { plannedLayout } from './planLayouts';
 import type { RoadNetwork } from './RoadNetwork';
 import {
+  EXPRESSWAY_AT_GRADE_ADVICE,
   EXPRESSWAY_AT_GRADE_MESSAGE,
   GRADE_MAX,
   GRADE_WARN,
@@ -252,12 +253,14 @@ export function toPlanBase(x: RoadNetwork | PlanBase): PlanBase {
 const fmt = (x: number, digits = 1) => x.toFixed(digits);
 const deg = (rad: number) => (rad * 180) / Math.PI;
 
-/**
- * 不允许平面相交的道路：单幅快速路，包括只留给旧存档的旧宽度单幅预设。
- * 只留给旧存档的双向快速路预设 expressway-6 除外，旧存档和用它的旧场景照常修改。
- */
+/** 不允许平面相交的道路：高速公路（全部控制出入）。快速路平交只给建议（advisesAgainstAtGrade）。 */
 export function forbidsAtGrade(cs: CrossSection): boolean {
-  return isSingleCarriageway(cs);
+  return cs.roadClass === 'highway';
+}
+
+/** 平交时给建议的道路：快速路等级的横断面，包括单幅、双向的 expressway-6 和含快速路幅的组合横断面。 */
+export function advisesAgainstAtGrade(cs: CrossSection): boolean {
+  return cs.roadClass === 'expressway';
 }
 
 /** 节点的臂数（首尾都在这个节点上的路段算两条）。 */
@@ -322,20 +325,28 @@ export function urbanRunWarnings(view: NetworkView, segmentIds: readonly Segment
 }
 
 /**
- * 快速路禁止平交：这次修改让节点的臂数增加到 ≥ 3、其中有快速路、并且不是分合流节点或分幅点时报错。
- * 只看臂数增加的节点，所以旧存档里已有的平交、只是换了路段编号的节点（切分）不报错。
+ * 快速路平交的检查：这次修改让节点的臂数增加到 ≥ 3、其中有高速公路或快速路、并且不是分合流节点或分幅点时，
+ * 有高速公路返回错误（拒绝），只有快速路返回建议。
+ * 只看臂数增加的节点，所以旧存档里已有的平交、只是换了路段编号的节点（切分）不报。
  */
-export function expresswayAtGradeProblem(base: PlanBase, view: NetworkView, nodes: Iterable<NodeId>): string | null {
+export function expresswayAtGradeProblem(
+  base: PlanBase,
+  view: NetworkView,
+  nodes: Iterable<NodeId>,
+): { error: string | null; advice: string | null } {
+  let advice: string | null = null;
   for (const nid of [...nodes].sort((a, b) => a - b)) {
     const after = armCount(view, nid);
     if (after < 3 || after <= armCount(base, nid)) continue;
     const node = view.getNode(nid)!;
-    const hasExpressway = node.segments.some((sid) => forbidsAtGrade(view.getCrossSection(view.getSegment(sid)!.crossSectionId)!));
-    if (!hasExpressway) continue;
+    const sections = node.segments.map((sid) => view.getCrossSection(view.getSegment(sid)!.crossSectionId)!);
+    const hasHighway = sections.some(forbidsAtGrade);
+    if (!hasHighway && !sections.some(advisesAgainstAtGrade)) continue;
     if (passesThrough(nodeType(view, nid)?.kind)) continue;
-    return EXPRESSWAY_AT_GRADE_MESSAGE;
+    if (hasHighway) return { error: EXPRESSWAY_AT_GRADE_MESSAGE, advice: null };
+    advice = EXPRESSWAY_AT_GRADE_ADVICE;
   }
-  return null;
+  return { error: null, advice };
 }
 
 /** 路超出地图范围时的提示。 */
@@ -441,10 +452,11 @@ export function checkPlannedChange(
   // 两端节点上的竖曲线：半径、长度低于规范时提示（只警告，不拒绝）
   for (const nid of touched) warnings.push(...verticalCurveWarnings(view, nid), ...approachGradeWarnings(view, nid));
   const atGrade = expresswayAtGradeProblem(base, view, touched);
-  if (atGrade) {
-    errors.push(atGrade);
+  if (atGrade.error) {
+    errors.push(atGrade.error);
     return;
   }
+  if (atGrade.advice) warnings.push(atGrade.advice);
   // 边缘对齐的变宽点上不能再接路：带偏移的一端只在变宽点（2 条臂）上合法
   for (const nid of touched) {
     if (isShiftedTransition(base, nid) && armCount(view, nid) > armCount(base, nid)) {

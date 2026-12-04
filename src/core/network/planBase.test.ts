@@ -7,7 +7,7 @@ import { planDualCarriageway } from './parallelRoad';
 import { planAddRoad } from './operations';
 import { extendBase, networkBase, urbanRunWarnings } from './planBase';
 import { RoadNetwork } from './RoadNetwork';
-import { EXPRESSWAY_AT_GRADE_MESSAGE } from './rules';
+import { EXPRESSWAY_AT_GRADE_ADVICE, EXPRESSWAY_AT_GRADE_MESSAGE } from './rules';
 import type { RoadSegment } from './types';
 import { validateNetwork } from './validate';
 
@@ -22,6 +22,7 @@ function expectAtGrade(r: ReturnType<typeof planRoad>) {
 }
 
 const EXPRESS = { cs: 'expressway-1way-3' };
+const HIGHWAY = { cs: 'highway-1way-3' };
 
 describe('规划基座', () => {
   it('在"路网 + 未应用的变更集"上继续规划：id 接着分配，能查到新增路段，与逐次应用的结果逐字相同', () => {
@@ -89,44 +90,64 @@ describe('规划基座', () => {
   });
 });
 
-describe('快速路禁止平交', () => {
-  it('普通道路穿过快速路：拒绝', () => {
+describe('高速公路禁止平交、快速路平交给建议', () => {
+  it('普通道路穿过高速公路：拒绝', () => {
     const net = new RoadNetwork();
-    addRoad(net, v(0, 0), v(300, 0), EXPRESS);
+    addRoad(net, v(0, 0), v(300, 0), HIGHWAY);
     expectAtGrade(planRoad(net, v(150, -100), v(150, 100)));
   });
 
-  it('普通道路端点吸到快速路路段中间（丁字）：拒绝', () => {
+  it('普通道路端点吸到高速公路路段中间（丁字）：拒绝', () => {
     const net = new RoadNetwork();
-    addRoad(net, v(0, 0), v(300, 0), EXPRESS);
+    addRoad(net, v(0, 0), v(300, 0), HIGHWAY);
     expectAtGrade(planRoad(net, v(150, 0), v(150, 100)));
   });
 
-  it('端点吸到快速路节点使它成为路口：拒绝；快速路尽头与其他道路组成 2 条臂的等级过渡：允许', () => {
+  it('端点吸到高速公路节点使它成为路口：拒绝；高速公路尽头与其他道路组成 2 条臂的等级过渡：允许', () => {
     const net = new RoadNetwork();
-    addRoad(net, v(0, 0), v(200, 0), EXPRESS);
-    addRoad(net, v(200, 0), v(400, 0), EXPRESS); // 快速路之间的延续
-    // 延续节点 (200, 0) 再接一条：3 条臂
+    addRoad(net, v(0, 0), v(200, 0), HIGHWAY);
+    addRoad(net, v(200, 0), v(400, 0), HIGHWAY);
     expectAtGrade(planRoad(net, v(200, 0), v(200, 150)));
-    // 快速路之间也不能形成 3 条臂的平交
-    expectAtGrade(planRoad(net, v(200, 0), v(300, 150), EXPRESS));
-    // 尽头 (400, 0) 接普通道路：2 条臂
+    expectAtGrade(planRoad(net, v(200, 0), v(300, 150), HIGHWAY));
     addRoad(net, v(400, 0), v(600, 0), { cs: 'arterial-4board-6' });
-    // 普通道路的尽头接快速路：2 条臂
     addRoad(net, v(-200, 0), v(0, 0), { cs: 'collector-4' });
     expectValid(net);
   });
 
-  it('新修的快速路与已有道路同层相交、端点吸到普通道路中间：拒绝；高架跨过：允许', () => {
+  it('新修的高速公路与已有道路同层相交：拒绝；高架跨过：允许', () => {
     const net = new RoadNetwork();
     addRoad(net, v(150, -150), v(150, 150), { cs: 'collector-4' });
-    expectAtGrade(planRoad(net, v(0, 0), v(300, 0), EXPRESS));
-    expectAtGrade(planRoad(net, v(0, 0), v(150, 0), EXPRESS));
-    addRoad(net, v(0, 0), v(300, 0), { ...EXPRESS, z0: 8 });
+    expectAtGrade(planRoad(net, v(0, 0), v(300, 0), HIGHWAY));
+    expectAtGrade(planRoad(net, v(0, 0), v(150, 0), HIGHWAY));
+    addRoad(net, v(0, 0), v(300, 0), { ...HIGHWAY, z0: 8 });
     expectValid(net);
   });
 
-  it('旧存档已有的平交不报错：切分它的臂（臂数不变）可以，再加一条臂不行', () => {
+  it('普通道路穿过单幅快速路：允许，给建议，路口自动装灯', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(300, 0), EXPRESS);
+    const r = planAddRoad(net, roadRequest(net, v(150, -100), v(150, 100)));
+    expect(r.ok).toBe(true);
+    expect(r.warnings).toContain(EXPRESSWAY_AT_GRADE_ADVICE);
+  });
+
+  it('快速路尽头接普通道路（2 条臂）不给建议', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(200, 0), EXPRESS);
+    const r = planRoad(net, v(200, 0), v(400, 0), { cs: 'arterial-4board-6' });
+    expect(r.ok).toBe(true);
+    expect(r.warnings).not.toContain(EXPRESSWAY_AT_GRADE_ADVICE);
+  });
+
+  it('新修的单幅快速路与已有道路同层相交：允许，给建议', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(150, -150), v(150, 150), { cs: 'collector-4' });
+    const r = planRoad(net, v(0, 0), v(300, 0), EXPRESS);
+    expect(r.ok).toBe(true);
+    expect(r.warnings).toContain(EXPRESSWAY_AT_GRADE_ADVICE);
+  });
+
+  it('旧存档已有的平交不给建议：切分它的臂（臂数不变）；再加一条臂给建议', () => {
     // 先用普通道路修出十字路口，再把东西向路段改成单幅快速路，模拟旧存档里已有的平交
     const build = new RoadNetwork();
     addRoad(build, v(-200, 0), v(200, 0), { cs: 'local-2' });
@@ -139,24 +160,20 @@ describe('快速路禁止平交', () => {
     }
     const net = RoadNetwork.fromJSON(json);
     expect(validateNetwork(net)).toEqual([]);
-    // 南北向的支路被一条新路切开：路口节点换了路段编号，臂数不变
-    expect(planRoad(net, v(-100, -120), v(100, -120), { cs: 'local-2' }).ok).toBe(true);
-    // 路口再接一条斜向的路：拒绝
-    expectAtGrade(planRoad(net, v(0, 0), v(-150, 150), { cs: 'local-2' }));
-  });
-
-  it('只留给旧存档的双向快速路预设 expressway-6 不受限制（旧场景、示例城市照旧）', () => {
-    const net = new RoadNetwork();
-    addRoad(net, v(0, 0), v(300, 0), { cs: 'expressway-6' });
-    expect(planRoad(net, v(150, 0), v(150, 100), { cs: 'ramp-1' }).ok).toBe(true);
+    const split = planRoad(net, v(-100, -120), v(100, -120), { cs: 'local-2' });
+    expect(split.ok).toBe(true);
+    expect(split.warnings).not.toContain(EXPRESSWAY_AT_GRADE_ADVICE);
+    const more = planRoad(net, v(0, 0), v(-150, 150), { cs: 'local-2' });
+    expect(more.ok).toBe(true);
+    expect(more.warnings).toContain(EXPRESSWAY_AT_GRADE_ADVICE);
   });
 
   it('提示信息', () => {
     const net = new RoadNetwork();
-    addRoad(net, v(0, 0), v(300, 0), EXPRESS);
+    addRoad(net, v(0, 0), v(300, 0), HIGHWAY);
     const r = planAddRoad(net, roadRequest(net, v(150, -100), v(150, 100)));
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors).toEqual(['快速路和高速公路不能与其他道路平面相交，请修高架或下穿；接入用匝道工具']);
+    if (!r.ok) expect(r.errors).toEqual(['高速公路不能与其他道路平面相交，请修高架或下穿；接入用匝道工具']);
   });
 });
 
