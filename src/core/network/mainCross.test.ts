@@ -44,7 +44,7 @@ function setup(): { net: RoadNetwork; junction: NodeId } {
 }
 
 function expectClean(net: RoadNetwork): void {
-  const errs = validateNetwork(net); if (errs.length) process.stderr.write(errs.join("\n") + "\n"); expect(errs).toEqual([]);
+  expect(validateNetwork(net)).toEqual([]);
   expect(checkGeometryInvariants(net, new GeometryCache(net))).toEqual([]);
 }
 

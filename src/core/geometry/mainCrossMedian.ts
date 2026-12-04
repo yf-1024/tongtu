@@ -47,7 +47,7 @@ export function mainCrossHiddenStrips(view: NetworkView, sid: SegmentId, geo: Se
   for (const { k } of strips) {
     let from = -1;
     for (let i = 0; i <= hidden.length; i++) {
-      // 四边形 i 到 i + 1 两端都同层才不画；条带被裁剪时序号按 stations 计
+      // 四边形 i 到 i + 1 任一端同层就不画；条带被裁剪时序号按 stations 计
       const on = i + 1 < hidden.length && (hidden[i]! || hidden[i + 1]!);
       if (on && from < 0) from = i;
       if (!on && from >= 0) {
@@ -67,7 +67,8 @@ export function mainCrossNeighbors(view: NetworkView, sid: SegmentId): SegmentId
   for (const start of [seg.start, seg.end]) {
     let at: NodeId = start;
     let cur = sid;
-    for (let step = 0; step < 20; step++) {
+    // 环形的路回到出发的节点时停
+    for (const seen = new Set<NodeId>(); !seen.has(at); seen.add(at)) {
       const node = view.getNode(at)!;
       if (node.segments.length !== 2) break;
       const next = node.segments.find((x) => x !== cur);
