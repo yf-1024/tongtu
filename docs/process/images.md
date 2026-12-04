@@ -12,7 +12,7 @@
 
 ## 把 SVG 渲染成 PNG
 
-用 Chrome 无头模式（`magick` 渲染不了中文）。`--window-size` 设成 SVG 的宽高，`--force-device-scale-factor=2` 出两倍图：
+用 Chrome 无头模式（`magick` 渲染不了中文）。这条路径不依赖浏览器面板：没有面板的会话（DSH、CI）照样出图。`--window-size` 设成 SVG 的宽高，`--force-device-scale-factor=2` 出两倍图：
 
 ```bash
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu --hide-scrollbars \
