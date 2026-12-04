@@ -15,6 +15,7 @@ import { laneBalanceProblem, laneReductionWarnings, mainRadiusWarnings, rampSpac
 import { speedChangeLength } from './rampConstants';
 import { speedOf } from './segmentSpeed';
 import { openingUturns } from './uturnOpenings';
+import { sideOpeningPlacementProblem, sideOpeningSpacingWarnings } from './sideOpenings';
 import { dualSplitNode, isShiftedTransition, rampFork, rampJunction, rampProblems } from './rampRules';
 import type { RoadNetwork } from './RoadNetwork';
 import type { AuxLane, NodeId, RoadNode, RoadSegment, SegmentId } from './types';
@@ -79,7 +80,7 @@ interface Slide {
 
 /**
  * 分合流点、变宽点沿两侧主线；分幅点、分岔节点沿主干并向另一侧沿切向外推；
- * 掉头开口、路段人行横道沿两侧的路。不是这些节点时返回 null（可以向任意方向拖）。
+ * 掉头开口、路段人行横道、主辅路进出口沿两侧的路。不是这些节点时返回 null（可以向任意方向拖）。
  */
 function slideOf(base: PlanBase, nodeId: NodeId): Slide | null {
   const node = base.getNode(nodeId);
@@ -95,7 +96,7 @@ function slideOf(base: PlanBase, nodeId: NodeId): Slide | null {
     const out = add(pts[0]!, scale(dir, SLIDE_EXTENSION / len));
     return { path: [...pts.reverse(), out], along: [trunk] };
   }
-  if (node.segments.length === 2 && (isShiftedTransition(base, nodeId) || node.uturnOpening || node.midCrossing)) {
+  if (node.segments.length === 2 && (isShiftedTransition(base, nodeId) || node.uturnOpening || node.midCrossing || node.sideOpening)) {
     return through(node.segments[0]!, node.segments[1]!);
   }
   return null;
@@ -150,8 +151,9 @@ function shortAuxWarnings(view: NetworkView, nodeId: NodeId): string[] {
   return [`变速车道偏短：现长 ${have.toFixed(0)} m，规范 ${need.toFixed(0)} m，差 ${(need - have).toFixed(0)} m，车辆的变道距离不够`];
 }
 
-/** 掉头开口、路段人行横道拖到新位置后，与新建时同样的放置条件；不满足返回原因。 */
+/** 掉头开口、路段人行横道、主辅路进出口拖到新位置后，与新建时同样的放置条件；不满足返回原因。 */
 function placementProblem(view: NetworkView, node: RoadNode): string | null {
+  if (node.sideOpening) return sideOpeningPlacementProblem(view, node.id);
   if (!node.uturnOpening && !node.midCrossing) return null;
   const layout = computeJunctionLayout(view, node.id);
   if (node.midCrossing) {
@@ -226,6 +228,7 @@ export function planMoveNode(network: RoadNetwork | PlanBase, req: MoveNodeReque
     if (balance) warnings.push(balance);
     warnings.push(...shortAuxWarnings(view, nid), ...rampSpacingWarnings(view, nid), ...laneReductionWarnings(view, nid), ...speedStepWarnings(view, nid), ...mainRadiusWarnings(view, nid));
   }
+  if (node.sideOpening) warnings.push(...sideOpeningSpacingWarnings(view, node.id));
   warnings.push(...urbanRunWarnings(after, ids));
   return { ok: true, changeset, warnings: [...new Set(warnings)], segmentIds: ids };
 }

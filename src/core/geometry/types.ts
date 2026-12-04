@@ -355,6 +355,8 @@ export interface BendGeometry {
   readonly surfaces: readonly SurfaceStrip[];
   /** 掉头开口里换成路面的分隔带：surfaces 里的序号和原来的元素（渲染在开口两端画它的端面）。 */
   readonly openedMedians?: readonly { readonly strip: number; readonly element: CrossSectionElement }[];
+  /** 主辅路进出口里斜切后剩下的分隔带块（polygon 逆时针，第 0 条边与路段条带相接）。 */
+  readonly sidePieces?: readonly { readonly element: CrossSectionElement; readonly polygon: readonly Vec3[] }[];
 }
 
 /**

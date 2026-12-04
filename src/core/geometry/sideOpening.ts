@@ -1,0 +1,210 @@
+import { signedArea } from '../math/polygon';
+import type { Vec2, Vec3 } from '../math/types';
+import { parseCombinedSectionId, partOffsets } from '../network/combinedSection';
+import { type LaneInfo, isMotorUse, laneInfos, totalWidth } from '../network/crossSections';
+import type { CrossSection, CrossSectionElement, SideOpening } from '../network/types';
+
+// 主辅路进出口（docs/modules/junction-settings.md"主辅路进出口"）：组合路段中间的 2 条臂节点，车辆从一幅横移到相邻一幅。
+// 开口长度按连接边定：横移距离 × SIDE_OPENING_SLOPE。两幅之间高出路面的分隔带在开口里换成路面，开口是顺着连接边方向的
+// 平行四边形，分隔带两端的端面按同一斜率斜切，锐角倒小圆角（决策记录"分隔带端头一律半圆"的例外）。
+
+/** 连接边横移 1 m 需要的纵向长度（米）：横移斜率 1/6（GB 51038-2015 条文说明，主辅道分合流处渐变率 1/6～1/14 取最陡）。 */
+export const SIDE_OPENING_SLOPE = 6;
+
+/** 开口最短长度（米）：CJJ 37-2012（2016 年版）第 6.2.8 条分隔带开口长度的下限。 */
+export const SIDE_OPENING_MIN_LENGTH = 20;
+
+/** 斜切端头锐角处圆角的半径上限（米）；分隔带窄时取宽度的 1/4。 */
+const NOSE_RADIUS = 0.25;
+
+/** 圆角每段最大圆心角（弧度）。 */
+const NOSE_ARC_STEP = (10 * Math.PI) / 180;
+
+/** 开口两侧的车道：驶出幅最靠这条分隔带的机动车道、驶入幅最靠这条分隔带的同向机动车道；横向位置在臂路段自身坐标系里。 */
+export interface SideOpeningLanes {
+  readonly from: LaneInfo;
+  readonly to: LaneInfo;
+  /** 开口长度（米）。 */
+  readonly length: number;
+}
+
+/**
+ * 组合横断面 cs 上从第 from 幅驶向第 to 幅的车道和开口长度；两幅不相邻、某一幅没有机动车道、驶入幅没有同向车道时为 null。
+ * 车道属于哪一幅按车道中线落在哪一幅的红线范围里判断。
+ */
+export function sideOpeningLanes(lookup: (id: string) => CrossSection | undefined, cs: CrossSection, opening: SideOpening): SideOpeningLanes | null {
+  const parsed = parseCombinedSectionId(cs.id);
+  if (!parsed) return null;
+  const n = parsed.parts.length;
+  const { from, to } = opening;
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from >= n || to >= n || Math.abs(from - to) !== 1) return null;
+  const sections = parsed.parts.map((p) => lookup(p.crossSectionId));
+  if (sections.some((s) => !s)) return null;
+  const centers = partOffsets(lookup, parsed.parts, parsed.gaps);
+  const within = (part: number) => {
+    const half = totalWidth(sections[part]!) / 2;
+    const c = centers[part]!;
+    return laneInfos(cs).filter((l) => isMotorUse(l.use) && l.offset > c - half && l.offset < c + half);
+  };
+  // 分隔带在驶出幅的右侧（to > from）时，驶出幅取最右一条、驶入幅取最左一条同向车道；反之相反
+  const right = to > from;
+  const pick = (lanes: LaneInfo[], max: boolean) => (lanes.length === 0 ? null : lanes.reduce((a, b) => ((max ? b.offset > a.offset : b.offset < a.offset) ? b : a)));
+  const out = pick(within(from), right);
+  if (!out) return null;
+  const into = pick(
+    within(to).filter((l) => l.direction === out.direction),
+    !right,
+  );
+  if (!into) return null;
+  const length = Math.max(SIDE_OPENING_MIN_LENGTH, SIDE_OPENING_SLOPE * Math.abs(into.offset - out.offset));
+  return { from: out, to: into, length };
+}
+
+/** 开口在弯道条带坐标系里的描述（bend.ts）：横向向右为正，纵向从 arms[0] 的端口量起。 */
+export interface BendSide {
+  /** 驶出车道、驶入车道中线的横向位置。 */
+  readonly fromY: number;
+  readonly toY: number;
+  /** 车辆从 arms[0] 驶向 arms[1]。 */
+  readonly forward: boolean;
+}
+
+/** 开口里一块斜切后剩下的分隔带：elementIndex 是弯道元素序号，polygon 逆时针、点 0、点 1 是端口处与路段条带相接的底边。 */
+export interface SideStripPiece {
+  readonly strip: number;
+  readonly element: CrossSectionElement;
+  readonly polygon: readonly Vec3[];
+}
+
+/** 一处开口在弯道里的形状：哪些元素换成路面、留下的斜切块、各横向位置的开口纵向范围。 */
+export interface SideOpeningShape {
+  /** 换成路面的元素序号（高出路面的分隔带）。 */
+  readonly opened: readonly number[];
+  readonly pieces: readonly SideStripPiece[];
+  /** 横向位置 y 处开口的纵向范围 [x0, x1]（从 arms[0] 的端口量起，已截到 [0, 长度]）。 */
+  readonly rangeAt: (y: number) => readonly [number, number];
+}
+
+/**
+ * 弯道里的开口形状。offsets 是元素边界的横向位置，length 是两个端口之间的距离，toPoint(x, y) 给出路面点。
+ * 驶出车道中线到驶入车道中线的连线是连接边的走向；开口是这条连线前后各 H 的带，H 取到端口为止：
+ * 最靠驶出车道的分隔带边缘在上游端口处开始斜切，最靠驶入车道的分隔带边缘在下游端口处斜切完。
+ */
+export function sideOpeningShape(
+  elements: readonly CrossSectionElement[],
+  offsets: readonly number[],
+  side: BendSide,
+  length: number,
+  toPoint: (x: number, y: number) => Vec3,
+): SideOpeningShape | null {
+  const lat = Math.abs(side.toY - side.fromY);
+  if (!(lat > 1e-6) || !(length > 1e-6)) return null;
+  const sgn = side.toY > side.fromY ? 1 : -1;
+  const d = (y: number) => (y - side.fromY) * sgn;
+  const opened: number[] = [];
+  elements.forEach((e, k) => {
+    if (e.kind !== 'median' || e.style === 'paint') return;
+    const a = d(offsets[k]!);
+    const b = d(offsets[k + 1]!);
+    if (Math.min(a, b) > 1e-6 && Math.max(a, b) < lat - 1e-6) opened.push(k);
+  });
+  if (opened.length === 0) return null;
+  const k = length / lat;
+  const spans = opened.map((e) => {
+    const a = d(offsets[e]!);
+    const b = d(offsets[e + 1]!);
+    return [Math.min(a, b), Math.max(a, b)] as const;
+  });
+  const near = Math.min(...spans.map((s) => s[0]));
+  const far = Math.max(...spans.map((s) => s[1]));
+  const H = k * Math.min(near, lat - far);
+  // 沿车辆行驶方向的纵向位置 t 换成从 arms[0] 量起的 x
+  const toX = (t: number) => (side.forward ? t : length - t);
+  const point = (t: number, dd: number) => toPoint(toX(t), side.fromY + sgn * dd);
+  const pieces: SideStripPiece[] = [];
+  opened.forEach((e, i) => {
+    const [a, b] = spans[i]!;
+    const r = Math.min(NOSE_RADIUS, (b - a) / 4);
+    // 上游一块：端口 → 斜切端面；下游一块：斜切端面 → 端口。(t, d) 平面里按行驶方向列点，锐角在端面与分隔带边的交点
+    const up: [number, number][] = [
+      [0, a],
+      [0, b],
+      [k * b - H, b],
+      [k * a - H, a],
+    ];
+    const down: [number, number][] = [
+      [length, b],
+      [length, a],
+      [k * a + H, a],
+      [k * b + H, b],
+    ];
+    for (const ring of [up, down]) {
+      const pts = roundAcute(dedupe(ring), r);
+      if (pts.length < 3) continue;
+      const world = pts.map(([t, dd]) => point(t, dd));
+      const flat = world.map((p): Vec2 => ({ x: p.x, y: p.y }));
+      const polygon = signedArea(flat) >= 0 ? world : [world[1]!, world[0]!, ...world.slice(2).reverse()];
+      pieces.push({ strip: e, element: elements[e]!, polygon });
+    }
+  });
+  const rangeAt = (y: number): readonly [number, number] => {
+    const c = k * d(y);
+    const t0 = Math.max(0, c - H);
+    const t1 = Math.min(length, c + H);
+    const x0 = toX(t0);
+    const x1 = toX(t1);
+    return [Math.min(x0, x1), Math.max(x0, x1)];
+  };
+  return { opened, pieces, rangeAt };
+}
+
+/** 去掉与前一点重合的点（端面正好落在端口上时四边形退化成三角形）；点 0 保留。 */
+function dedupe(ring: [number, number][]): [number, number][] {
+  const same = (p: [number, number], q: [number, number]) => Math.hypot(p[0] - q[0], p[1] - q[1]) <= 1e-6;
+  const out: [number, number][] = [];
+  for (const p of ring) if (out.length === 0 || !same(p, out[out.length - 1]!)) out.push(p);
+  while (out.length > 1 && same(out[out.length - 1]!, out[0]!)) out.pop();
+  return out;
+}
+
+/** 把多边形里小于 45° 的尖角（斜切端面与分隔带边的交点）换成半径 r 的圆弧（与两条边相切）；r 为 0 时原样返回。 */
+function roundAcute(ring: [number, number][], r: number): [number, number][] {
+  if (!(r > 0)) return ring;
+  const n = ring.length;
+  const out: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const p = ring[i]!;
+    const prev = ring[(i + n - 1) % n]!;
+    const next = ring[(i + 1) % n]!;
+    const u = unit([prev[0] - p[0], prev[1] - p[1]]);
+    const w = unit([next[0] - p[0], next[1] - p[1]]);
+    const cos = u[0] * w[0] + u[1] * w[1];
+    const theta = Math.acos(Math.max(-1, Math.min(1, cos)));
+    const back = r / Math.tan(theta / 2);
+    const lu = Math.hypot(prev[0] - p[0], prev[1] - p[1]);
+    const lw = Math.hypot(next[0] - p[0], next[1] - p[1]);
+    if (theta >= Math.PI / 4 || back >= Math.min(lu, lw)) {
+      out.push(p);
+      continue;
+    }
+    const bis = unit([u[0] + w[0], u[1] + w[1]]);
+    const dist = r / Math.sin(theta / 2);
+    const c: [number, number] = [p[0] + bis[0] * dist, p[1] + bis[1] * dist];
+    const a0 = Math.atan2(p[1] + u[1] * back - c[1], p[0] + u[0] * back - c[0]);
+    const a1 = Math.atan2(p[1] + w[1] * back - c[1], p[0] + w[0] * back - c[0]);
+    let sweep = a1 - a0;
+    while (sweep > Math.PI) sweep -= 2 * Math.PI;
+    while (sweep < -Math.PI) sweep += 2 * Math.PI;
+    const m = Math.max(1, Math.ceil(Math.abs(sweep) / NOSE_ARC_STEP));
+    for (let j = 0; j <= m; j++) {
+      const a = a0 + (sweep * j) / m;
+      out.push([c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]);
+    }
+  }
+  return out;
+}
+
+function unit(v: [number, number]): [number, number] {
+  const l = Math.hypot(v[0], v[1]);
+  return [v[0] / l, v[1] / l];
+}

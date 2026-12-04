@@ -258,6 +258,7 @@ export function cloneNode(n: RoadNode): RoadNode {
   if (n.laneLinks) out.laneLinks = cloneLaneLinks(n.laneLinks);
   if (n.control) out.control = cloneControl(n.control);
   if (n.uturnOpening) out.uturnOpening = { from: [...n.uturnOpening.from] };
+  if (n.sideOpening) out.sideOpening = { from: n.sideOpening.from, to: n.sideOpening.to };
   if (n.pedestrianLevel) out.pedestrianLevel = n.pedestrianLevel;
   if (n.midCrossing) out.midCrossing = { control: n.midCrossing.control };
   if (n.uturnMode) out.uturnMode = n.uturnMode;
@@ -325,6 +326,8 @@ export function sameNode(a: RoadNode, b: RoadNode): boolean {
     sameLaneLinks(a.laneLinks, b.laneLinks) &&
     sameControl(a.control, b.control) &&
     sameUturnOpening(a.uturnOpening, b.uturnOpening) &&
+    a.sideOpening?.from === b.sideOpening?.from &&
+    a.sideOpening?.to === b.sideOpening?.to &&
     a.pedestrianLevel === b.pedestrianLevel &&
     a.midCrossing?.control === b.midCrossing?.control &&
     a.uturnMode === b.uturnMode &&

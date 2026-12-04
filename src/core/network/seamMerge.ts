@@ -50,7 +50,7 @@ export interface MergedRoad {
 /** 节点是不是接缝：恰好连着两条不同的路段，且两条都不是首尾同点的环。掉头开口、路段横道不是接缝（玩家放的，不能合掉）。 */
 export function isSeam(view: NetworkView, nodeId: NodeId): boolean {
   const n = view.getNode(nodeId);
-  if (!n || n.uturnOpening || n.midCrossing || n.segments.length !== 2 || n.segments[0] === n.segments[1]) return false;
+  if (!n || n.uturnOpening || n.midCrossing || n.sideOpening || n.segments.length !== 2 || n.segments[0] === n.segments[1]) return false;
   return n.segments.every((sid) => {
     const s = view.getSegment(sid);
     return !!s && s.start !== s.end;

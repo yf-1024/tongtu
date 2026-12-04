@@ -163,7 +163,11 @@ function bendShape(layout: JunctionLayout, ports: readonly Port[]): BendShape | 
   // 路段横道：和不能掉头的开口一样，所有实体分隔带在节点范围内换成路面；横道带里不画纵向分界线
   const opening = o ? { forward: o.from.includes(0), backward: o.from.includes(1) } : layout.crossing ? { forward: false, backward: false, allMedians: true } : undefined;
   const gap = layout.crossing ? { from: CROSSWALK_OFFSET, to: CROSSWALK_OFFSET + layout.crossing.width } : undefined;
-  const shape = buildBend([a, b], [ports[0]!.frame, ports[1]!.frame], layout.surfaceZ, opening, gap);
+  const sd = layout.side;
+  // 主辅路进出口：车道横向位置从路段坐标系换到弯道坐标系（arms[0] → arms[1]，向右为正）
+  const sign = b.end === 'start' ? 1 : -1;
+  const side = sd ? { fromY: sign * sd.from.offset, toY: sign * sd.to.offset, forward: sd.upstream === 0 } : undefined;
+  const shape = buildBend([a, b], [ports[0]!.frame, ports[1]!.frame], layout.surfaceZ, opening, gap, side);
   if (!shape) return null;
   if (!validRing(shape.polygon) || shape.sidewalks.some((c) => !validRing(c))) return null;
   return shape;

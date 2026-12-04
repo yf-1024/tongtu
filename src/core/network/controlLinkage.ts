@@ -71,6 +71,9 @@ export function carryJunctionSettings(
   // 路段横道不引用路段：仍是 2 条臂就保留，臂数变了（接上新路、删掉一侧）清掉
   if (before.midCrossing && after.segments.length === 2) after.midCrossing = { control: before.midCrossing.control };
   else delete after.midCrossing;
+  // 进出口按幅序记，不引用路段：仍是 2 条臂就保留
+  if (before.sideOpening && after.segments.length === 2) after.sideOpening = { from: before.sideOpening.from, to: before.sideOpening.to };
+  else delete after.sideOpening;
   if (before.pedestrianLevel && after.segments.length >= 3) after.pedestrianLevel = before.pedestrianLevel;
   else delete after.pedestrianLevel;
   // 掉头方式、掉头段长度不引用路段，跟着节点走；人行横道设定引用路段，和车道连接一样臂变了就恢复默认

@@ -72,6 +72,8 @@ const EXPECTED_CONNECTIONS: Partial<Record<ScenarioName, number>> = {
   combinedCross: 52,
   // 主辅路一条路（#176）：整条主辅路是一条组合路段，两个十字路口；组合臂上主路不右转、辅路不左转
   mainSideRoad: 56,
+  // 4 个进出口：每个 10 条直通加 1 条横移
+  sideRoadOpening: 100,
   // 立交模板选址（M5-P192）：只有跨线，没有路口
   interchangeSites: 0,
   // 下穿隧道：地面十字路口同 cross，隧道的延续节点不生成连接边

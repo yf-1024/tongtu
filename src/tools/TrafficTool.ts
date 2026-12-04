@@ -12,6 +12,7 @@ import { SegmentTrafficEditor, isSegmentMode } from './SegmentTrafficEditor';
 import { SignalEditor } from './SignalEditor';
 import { MidCrossingEditor } from './MidCrossingEditor';
 import { UturnOpeningEditor } from './UturnOpeningEditor';
+import { SideOpeningEditor } from './SideOpeningEditor';
 import type { SignalEditAction } from './signalEditTypes';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
 import type { TrafficEditInfo, TrafficMode, WideningChange } from './trafficEditTypes';
@@ -64,6 +65,7 @@ export class TrafficTool implements Tool {
   private readonly signals: SignalEditor;
   private readonly uturns: UturnOpeningEditor;
   private readonly crossings: MidCrossingEditor;
+  private readonly sides: SideOpeningEditor;
 
   /**
    * push：把子面板要显示的数据交给 app。
@@ -80,19 +82,27 @@ export class TrafficTool implements Tool {
     this.signals = new SignalEditor(editor, () => this.changed());
     this.uturns = new UturnOpeningEditor(editor, () => this.changed(), (cs) => this.onNodeEdit(cs));
     this.crossings = new MidCrossingEditor(editor, () => this.changed(), (cs) => this.onNodeEdit(cs));
+    this.sides = new SideOpeningEditor(editor, () => this.changed(), (cs) => this.onNodeEdit(cs));
   }
 
   /** 掉头开口、路段人行横道改了路网（会拆合路段）：编辑模式据此让选中的路跟上新路段。 */
   onNodeEdit: (changeset: Changeset) => void = () => {};
 
-  /** 编辑模式路段圆盘的"掉头开口""人行横道"：进入放置状态。 */
-  startPlacing(mode: 'uturn' | 'crossing'): void {
-    this.setMode(mode);
-    (mode === 'uturn' ? this.uturns : this.crossings).setPlacing(true);
+  /** 编辑模式路段圆盘的"掉头开口""人行横道""出口""入口"：进入放置状态。 */
+  startPlacing(place: 'uturn' | 'crossing' | 'exit' | 'entry'): void {
+    if (place === 'exit' || place === 'entry') {
+      this.setMode('side');
+      this.sides.setKind(place);
+      this.sides.setPlacing(true);
+      return;
+    }
+    this.setMode(place);
+    (place === 'uturn' ? this.uturns : this.crossings).setPlacing(true);
   }
 
   /** 放置状态下的光标样式；不在放置状态为 null。 */
   placeCursor(): 'pointer' | 'grab' | null {
+    if (this.mode === 'side') return this.sides.cursor();
     return this.mode === 'uturn' ? this.uturns.cursor() : this.mode === 'crossing' ? this.crossings.cursor() : null;
   }
 
@@ -108,11 +118,12 @@ export class TrafficTool implements Tool {
     if (this.mode === 'marks') return this.marks.selected;
     if (this.mode === 'uturn') return this.uturns.selected;
     if (this.mode === 'crossing') return this.crossings.selected;
+    if (this.mode === 'side') return this.sides.selected;
     return null;
   }
 
-  /** 点到路段上的掉头开口或人行横道节点：切到对应页并选中它。 */
-  pickSmallNode(mode: 'uturn' | 'crossing', e: ToolPointerEvent): void {
+  /** 点到路段上的掉头开口、人行横道或进出口节点：切到对应页并选中它。 */
+  pickSmallNode(mode: 'uturn' | 'crossing' | 'side', e: ToolPointerEvent): void {
     if (this.mode !== mode) this.setMode(mode);
     this.current()!.onPointerDown(e);
   }
@@ -263,6 +274,10 @@ export class TrafficTool implements Tool {
     if (this.mode === 'crossing') this.crossings.remove();
   }
 
+  removeSideOpening(): void {
+    if (this.mode === 'side') this.sides.remove();
+  }
+
   onPointerMove(e: ToolPointerEvent): void {
     this.current()?.onPointerMove(e);
   }
@@ -335,6 +350,8 @@ export class TrafficTool implements Tool {
         return this.uturns;
       case 'crossing':
         return this.crossings;
+      case 'side':
+        return this.sides;
       default:
         return this.segments;
     }
@@ -343,7 +360,7 @@ export class TrafficTool implements Tool {
   /** 模式、选中状态或路网变了：更新操作提示和子面板。 */
   private changed(): void {
     if (!this.ctx) {
-      this.push({ mode: 'stats', junction: null, marks: null, segment: null, signal: null, greenWave: null, uturn: null, crossing: null });
+      this.push({ mode: 'stats', junction: null, marks: null, segment: null, signal: null, greenWave: null, uturn: null, crossing: null, side: null });
       return;
     }
     if (!this.embedded) this.editor.setHint(this.current()?.hint() ?? HINT);
@@ -356,6 +373,7 @@ export class TrafficTool implements Tool {
       greenWave: this.mode === 'signal' ? this.signals.waveInfo() : null,
       uturn: this.mode === 'uturn' ? this.uturns.info() : null,
       crossing: this.mode === 'crossing' ? this.crossings.info() : null,
+      side: this.mode === 'side' ? this.sides.info() : null,
     });
   }
 

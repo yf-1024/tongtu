@@ -69,10 +69,14 @@
 - 开口节点不是接缝（`isSeam` 为假），修路、删路不会把它合掉。
 - 几何、车道连接和标线见 [geometry](geometry.md)"节点类型"。
 
+## 主辅路进出口
+
+组合路段中间车辆在主路和辅路之间横移的节点（`RoadNode.sideOpening`），见[主辅路进出口](side-opening.md)。
+
 ## 路段人行横道
 
 路段中间的人行横道节点（`RoadNode.midCrossing`），数据、几何、控制和模拟见[路段人行横道](mid-crossing.md)。
 
 ## 测试入口
 
-`laneOperations.test.ts`、`controlOperations.test.ts`、`uturnOpenings.test.ts`、`controlLinkage.test.ts`、`controlRules.test.ts`、`greenWave.test.ts`；绿波用 `corridor` 场景（`src/core/testing/scenarios.ts`）。
+`laneOperations.test.ts`、`controlOperations.test.ts`、`uturnOpenings.test.ts`、`sideOpenings.test.ts`（主辅路进出口，场景 `sideRoadOpening`）、`controlLinkage.test.ts`、`controlRules.test.ts`、`greenWave.test.ts`；绿波用 `corridor` 场景（`src/core/testing/scenarios.ts`）。

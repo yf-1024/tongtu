@@ -62,6 +62,7 @@ export function taperProblem(t: TransitionLayout, arms: readonly ArmContext[]): 
 export function junctionShapeProblem(layout: JunctionLayout): string | null {
   if (layout.crossing && layout.cuts.some((c) => c.capped)) return `路段人行横道离路口或别的横道太近（横道两侧各要 ${layout.cuts[0]!.required.toFixed(1)} m）`;
   if (layout.opening && layout.cuts.some((c) => c.capped)) return `掉头开口离路口或别的开口太近（开口两侧各要 ${UTURN_OPENING_HALF} m）`;
+  if (layout.side && layout.cuts.some((c) => c.capped)) return `离路口或别的开口太近，放不下进出口（开口长 ${Math.ceil(layout.side.length)} m）`;
   if (layout.cuts.some((c) => c.capped)) return '路口离得太近或夹角太小，路口放不下（路面会重叠）';
   if (layout.problem) return layout.problem;
   if (layout.kind !== 'junction') return null;

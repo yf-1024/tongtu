@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, MeshBasicMaterial, Vector3 } from 'three';
 import type { Changeset } from '../core/commands/Changeset';
 import { buildJunctionGeometry } from '../core/geometry/junction';
+import type { JunctionGeometry } from '../core/geometry/types';
 import { pointAtLength, projectOnPolyline } from '../core/math/polyline';
 import { totalWidth } from '../core/network/crossSections';
 import { toThreeComponents } from '../render/coords';
@@ -18,7 +19,7 @@ import type { ToolContext, ToolPointerEvent } from './Tool';
 /** 按下后移开不超过这么多像素算点击。 */
 const CLICK_SLOP_PX = 6;
 
-// 路段中间的小节点（路段横道、掉头开口）的编辑流程，两种节点相同，子类只提供：节点上的标志字段、规划函数、文案、子面板数据。
+// 路段中间的小节点（路段横道、掉头开口、主辅路进出口）的编辑流程，几种节点相同，子类只提供：节点上的标志字段、规划函数、文案、子面板数据。
 // 选中状态：点已有的选中，子面板里改设置或删除，按住拖动沿路挪。
 // 放置状态（编辑模式路段圆盘的"掉头开口""人行横道"，setPlacing）：虚影跟着光标沿路走，放不下时变红并写原因；点路段放下、可连续放，
 // 点已有的删除，按住拖动挪位置，不选中。
@@ -48,11 +49,20 @@ export abstract class SegmentNodeEditor {
   protected abstract readonly text: SegmentNodeText;
   /** 节点是不是这种小节点（节点上的标志字段有没有）。 */
   protected abstract isMine(node: ReadonlyRoadNode): boolean;
-  protected abstract planAdd(segmentId: SegmentId, s: number): LaneEditResult;
+  /** at 是光标在地面上的位置（进出口按它选分隔带）。 */
+  protected abstract planAdd(segmentId: SegmentId, s: number, at: { x: number; y: number }): LaneEditResult;
   protected abstract planRemove(nodeId: NodeId): LaneEditResult;
   /** 放置标签里附带的提示行。 */
   protected extraLabel(_segmentId: SegmentId): LabelLine[] {
     return [];
+  }
+  /** 放得下时标签里列出的规划建议（照建）。 */
+  protected hoverWarnings(_r: LaneEditResult & { ok: true }): LabelLine[] {
+    return [];
+  }
+  /** 放得下时的虚影：放下后新节点的路口范围。 */
+  protected ghostGeometry(j: JunctionGeometry): BufferGeometry | null {
+    return junctionOverlayGeometry(j, this.editor.network.ground);
   }
 
   protected ctx: ToolContext | null = null;
@@ -186,7 +196,7 @@ export abstract class SegmentNodeEditor {
       return;
     }
     if (pick?.kind !== 'segment' || !e.ground) return;
-    const r = this.planAdd(pick.id, this.arcLength(pick.id, e.ground));
+    const r = this.planAdd(pick.id, this.arcLength(pick.id, e.ground), e.ground);
     if (!r.ok) {
       this.editor.notify(r.errors.join('；'), 'error');
       return;
@@ -268,7 +278,7 @@ export abstract class SegmentNodeEditor {
       return;
     }
     const s = this.arcLength(pick.id, p.ground);
-    const r = this.planAdd(pick.id, s);
+    const r = this.planAdd(pick.id, s, p.ground);
     if (!r.ok) {
       this.hoverMark.clear();
       this.ghostMark.clear();
@@ -282,7 +292,7 @@ export abstract class SegmentNodeEditor {
     const preview = this.previewGeometry(r.changeset.nodes.added[0]?.id ?? null, r.changeset);
     this.hoverMark.clear();
     this.ghostMark.set(this.ctx!.overlay, `s${pick.id}@${s.toFixed(1)}`, () => preview, true);
-    this.editor.showLabel(p.x, p.y, [{ text: this.text.hoverOk, tone: 'ok' }, ...this.extraLabel(pick.id)]);
+    this.editor.showLabel(p.x, p.y, [{ text: this.text.hoverOk, tone: 'ok' }, ...this.hoverWarnings(r), ...this.extraLabel(pick.id)]);
   }
 
   /** 放不下时的虚影：路段弧长 s 处横跨整个路面、沿路 BAD_GHOST_WIDTH 米的一块。 */
@@ -308,7 +318,7 @@ export abstract class SegmentNodeEditor {
   private previewGeometry(nodeId: NodeId | null, changeset: Changeset): BufferGeometry | null {
     if (nodeId === null) return null;
     const j = buildJunctionGeometry(new OverlayView(this.editor.network, changeset), nodeId);
-    return j ? junctionOverlayGeometry(j, this.editor.network.ground) : null;
+    return j ? this.ghostGeometry(j) : null;
   }
 
   private arcLength(segmentId: SegmentId, p: { x: number; y: number }): number {

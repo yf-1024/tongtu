@@ -44,7 +44,7 @@ export function curveSurfaceElevation(nodeElevation: number, c: VerticalCurve | 
  */
 export function nodeVerticalCurve(view: NetworkView, nodeId: NodeId, knownKind?: JunctionKind): VerticalCurve | null {
   const node = view.getNode(nodeId);
-  if (!node || node.segments.length !== 2 || node.segments[0] === node.segments[1] || node.uturnOpening || node.midCrossing) return null;
+  if (!node || node.segments.length !== 2 || node.segments[0] === node.segments[1] || node.uturnOpening || node.midCrossing || node.sideOpening) return null;
   const sa = view.getSegment(node.segments[0]!);
   const sb = view.getSegment(node.segments[1]!);
   if (!sa || !sb || sa.start === sa.end || sb.start === sb.end) return null;

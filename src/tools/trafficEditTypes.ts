@@ -7,7 +7,7 @@ import type { SignalEditInfo } from './signalEditTypes';
 // 交通工具推给交通子面板的数据（docs/modules/traffic-edit.md）。
 
 /** 交通子面板的模式，决定地图上的点击做什么。 */
-export type TrafficMode = 'stats' | 'links' | 'marks' | 'signal' | 'widen' | 'uturn' | 'crossing';
+export type TrafficMode = 'stats' | 'links' | 'marks' | 'signal' | 'widen' | 'uturn' | 'crossing' | 'side';
 
 export interface JunctionEditInfo {
   readonly nodeId: NodeId;
@@ -85,6 +85,12 @@ export interface MidCrossingInfo {
   readonly control: MidCrossingControl;
 }
 
+/** 选中的主辅路进出口；name 是"出口"或"入口"。 */
+export interface SideOpeningInfo {
+  readonly nodeId: NodeId;
+  readonly name: string;
+}
+
 export interface TrafficEditInfo {
   readonly mode: TrafficMode;
   /** 车道连接模式下选中的路口。 */
@@ -101,6 +107,8 @@ export interface TrafficEditInfo {
   readonly uturn: UturnOpeningInfo | null;
   /** 路段横道模式下选中的横道。 */
   readonly crossing: MidCrossingInfo | null;
+  /** 主辅路进出口模式下选中的进出口。 */
+  readonly side: SideOpeningInfo | null;
 }
 
-export const EMPTY_TRAFFIC_EDIT: TrafficEditInfo = { mode: 'stats', junction: null, marks: null, segment: null, signal: null, greenWave: null, uturn: null, crossing: null };
+export const EMPTY_TRAFFIC_EDIT: TrafficEditInfo = { mode: 'stats', junction: null, marks: null, segment: null, signal: null, greenWave: null, uturn: null, crossing: null, side: null };
