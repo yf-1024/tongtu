@@ -25,7 +25,7 @@ import {
   isValidWidth,
   totalWidth,
 } from './crossSections';
-import { combineSections, isCombinedSectionId, parseCombinedSectionId } from './combinedSection';
+import { combineSections, isCombinedSectionId, oneSideMainSection, parseCombinedSectionId, parseOneSideMainSectionId } from './combinedSection';
 import { parseControl } from './controlJSON';
 import { cloneControl } from './signals';
 import { SPEED_LIMIT_MAX_KMH, SPEED_LIMIT_MIN_KMH } from './rules';
@@ -144,14 +144,22 @@ export class RoadNetwork implements NetworkView {
   }
 
   /**
-   * 没注册的组合横断面（combinedSection.ts）按 id 生成并注册：规划在叠加视图上引用新的组合横断面时不必先注册，
-   * 应用变更集时同样查得到。
+   * 没注册的组合横断面和派生主幅横断面（combinedSection.ts）按 id 生成并注册：规划在叠加视图上引用新的横断面时不必先注册，
+   * 应用变更集时同样查得到；存档里只引用 id 时读档后也能重新生成。
    */
   getCrossSection(id: string): CrossSection | undefined {
     const cs = this.crossSections.get(id);
-    if (cs || !isCombinedSectionId(id)) return cs;
-    const parsed = parseCombinedSectionId(id);
-    const built = parsed && combineSections((x) => this.crossSections.get(x), parsed.parts, parsed.gaps);
+    if (cs) return cs;
+    const lookup = (x: string) => this.getCrossSection(x);
+    let built: CrossSection | null | undefined;
+    if (isCombinedSectionId(id)) {
+      const parsed = parseCombinedSectionId(id);
+      built = parsed && combineSections(lookup, parsed.parts, parsed.gaps);
+    } else {
+      const one = parseOneSideMainSectionId(id);
+      const plain = one && lookup(one.plainId);
+      built = one && plain ? oneSideMainSection(lookup, plain, one.side) : undefined;
+    }
     if (!built) return undefined;
     this.crossSections.set(id, built);
     return built;

@@ -15,6 +15,8 @@ import { segmentOverlayGeometry as segmentGeo, stripsOverlayGeometry } from "../
 import { buildProfile } from "../core/network/longitudinalProfile";
 import { planMergeSpeedStep, isSpeedStepNode } from "../core/network/mergeSpeedStep";
 import { partAt, planChangePartSection, planJoinRange, planSetPartTraffic, planSplitRange } from "../core/network/partEdit";
+import { planAddSidePart, planRemoveSidePart, type SidePartEditResult } from "../core/network/sidePart";
+import type { SidePartSide } from "../core/network/combinedSection";
 import { type PartLabel, type PartPiece, partLabels, partRange, wholeRoad } from "../core/network/mainSideRange";
 import { groupAt } from "../core/network/autoCombine";
 import { combinedPartAt, partStrips } from "../core/geometry/partPick";
@@ -323,6 +325,44 @@ export class RoadEditor implements XrayDemandSource {
   /** 把选中范围里的平行路合成一条组合路段（圆盘"合成一条"）。 */
   join(): void {
     this.applyRangeEdit(planJoinRange(this.editor.network, this.selectedIds()), "合成一条路");
+  }
+
+  /** 给选中的这一段在一侧加辅路（圆盘"加辅路"）：路段中间起、止，两头留原来的横断面。 */
+  addSidePart(side: SidePartSide): void {
+    if (this.drag) return;
+    if (!this.sel || this.sel.seeds.length !== 1) {
+      this.editor.notify("先只选中一段路，再加辅路", "info");
+      return;
+    }
+    const r = planAddSidePart(this.editor.network, { segmentId: this.sel.seeds[0]!, side });
+    this.applySidePartEdit(r, side === "left" ? "加辅路（左侧）" : "加辅路（右侧）");
+  }
+
+  /** 去掉选中的这一幅（用"加辅路"加的辅路）。 */
+  removeSidePart(): void {
+    if (this.drag) return;
+    const ref = this.partRef(this.selectedIds());
+    if (ref === null || this.part === null) {
+      this.editor.notify("先在圆盘里选一幅辅路", "info");
+      return;
+    }
+    const r = planRemoveSidePart(this.editor.network, ref, this.part);
+    this.applySidePartEdit(r, "去掉这一幅辅路");
+  }
+
+  private applySidePartEdit(r: SidePartEditResult, label: string): void {
+    if (!r.ok) {
+      this.editor.notify(r.errors.join("；"), "error");
+      return;
+    }
+    this.editor.execute(label, r.changeset);
+    this.ownRevision = this.editor.revision;
+    if (r.warnings.length > 0) this.editor.notify(r.warnings.join("；"), "warn");
+    // 加辅路后选中间那一截（带幅选择的组合路段）
+    const preferred = r.segmentIds.length === 3 ? [r.segmentIds[1]!, ...r.segmentIds] : r.segmentIds;
+    this.keepSelectionAfterEdit(preferred);
+    this.resetEditState();
+    this.dirty = true;
   }
 
   private applyRangeEdit(r: ReturnType<typeof planSplitRange>, label: string): void {

@@ -78,6 +78,9 @@ export function EditPanel({ app }: { app: AppApi }) {
       ...(info.parts ? [{ id: 'sideExit', label: '出口' }, { id: 'sideEntry', label: '入口' }] : []),
       ...(info.canSplit && info.part === null ? [{ id: 'split', label: '分开', act: () => app.splitRoad() }] : []),
       ...(info.canJoin ? [{ id: 'join', label: '合成一条', act: () => app.joinRoad() }] : []),
+      // 不是主辅路的一段：在这一段中间一侧加一条辅路；选了一幅辅路：去掉这一幅
+      ...(!info.parts && info.part === null ? [{ id: 'sidePart', label: '加辅路' }] : []),
+      ...(info.part !== null ? [{ id: 'removePart', label: '去掉这一幅', act: () => app.removeSidePart() }] : []),
       { id: 'delete', label: '删除', act: () => app.deleteSelectedRoad() },
     ];
     values = segmentValues(app, info, stage, set, done);
@@ -221,6 +224,18 @@ function segmentValues(
             </button>
           );
         })}
+      </>
+    );
+  }
+  if (stage === 'sidePart') {
+    return (
+      <>
+        <button type="button" onClick={blurAfter(() => { app.addSidePart('left'); done(); })}>
+          左侧
+        </button>
+        <button type="button" onClick={blurAfter(() => { app.addSidePart('right'); done(); })}>
+          右侧
+        </button>
       </>
     );
   }

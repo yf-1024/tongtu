@@ -4,6 +4,7 @@ import { cross, dot } from '../math/vec';
 import { CONTINUATION_MAX_DEVIATION } from '../geometry/constants';
 import { nodeType } from '../geometry/nodeType';
 import { TRANSITION_SHIFT_TOLERANCE } from '../geometry/transition';
+import { combinedPartCount } from './combinedSection';
 import type { SegmentEnd } from '../geometry/types';
 import { type LaneInfo, isExpresswayOrHighway, isMotorUse, laneInfos, sameElements, totalWidth } from './crossSections';
 import { AUX_FULL_MIN, AUX_TAPER_MIN, RAMP_SHIFT_TOLERANCE, RAMP_TANGENT_TOLERANCE } from './rampConstants';
@@ -199,6 +200,10 @@ function transitionShiftProblem(view: NetworkView, nodeId: NodeId, seg: Readonly
   const cs = view.getCrossSection(seg.crossSectionId);
   const ocs = other && view.getCrossSection(other.crossSectionId);
   if (!other || !cs || !ocs || other.id === seg.id) return null;
+  // 幅数增减点（加辅路、去辅路）的偏移由新的一幅的宽度定，不是三种边缘对齐之一
+  if (combinedPartCount(cs) !== combinedPartCount(ocs)) {
+    return node.laneLinks || node.control ? '变宽点不是路口，不能设定车道连接或控制方式' : null;
+  }
   const half = (totalWidth(ocs) - totalWidth(cs)) / 2;
   const shift = shiftAt(seg, end)!;
   if (!(half > TRANSITION_SHIFT_TOLERANCE) && shift !== 0) return `变宽点：带偏移的路段 ${seg.id} 必须比另一条窄`;

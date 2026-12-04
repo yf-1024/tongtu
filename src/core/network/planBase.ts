@@ -27,6 +27,7 @@ import { isFreewayLink } from '../geometry/junctionControl';
 import { isMotorUse, isSingleCarriageway, laneInfos, totalWidth } from './crossSections';
 import { urbanLineWarnings } from './alignment';
 import { approachFixes } from './approachRules';
+import { combinedPartCount } from './combinedSection';
 import { plannedLayout } from './planLayouts';
 import type { RoadNetwork } from './RoadNetwork';
 import {
@@ -459,10 +460,15 @@ export function checkPlannedChange(
     return;
   }
   if (atGrade.advice) warnings.push(atGrade.advice);
-  // 边缘对齐的变宽点上不能再接路：带偏移的一端只在变宽点（2 条臂）上合法
+  // 带偏移的变宽点（边缘对齐、幅数增减）上不能再接路：带偏移的一端只在变宽点（2 条臂）上合法
   for (const nid of touched) {
     if (isShiftedTransition(base, nid) && armCount(view, nid) > armCount(base, nid)) {
-      errors.push('边缘对齐的变宽点上不能再接路（先改成中心对齐，或把接点挪开）');
+      const arms = base.getNode(nid)!.segments.map((sid) => combinedPartCount(base.getCrossSection(base.getSegment(sid)!.crossSectionId)!));
+      errors.push(
+        arms[0] === arms[1]
+          ? '边缘对齐的变宽点上不能再接路（先改成中心对齐，或把接点挪开）'
+          : '幅数增减点上不能再接路（先去掉这一幅，或把接点挪开）',
+      );
       return;
     }
   }
