@@ -9,7 +9,7 @@ import { controlResetBy } from './controlLinkage';
 import { isSingleCarriageway, laneInfos, totalWidth } from './crossSections';
 import { laneLinksResetBy } from './laneLinks';
 import { planAddRoad } from './operations';
-import { canCombineAll, combinedSectionId, isCombinedSectionId, parseCombinedSectionId, partOffsets } from './combinedSection';
+import { canCombineAll, combinedSectionId, isCombinedSectionId, mainOnlyParts, parseCombinedSectionId, partOffsets } from './combinedSection';
 import { COMBINE_MAX_GAP } from './autoCombine';
 import { planParallelCombined } from './parallelCombine';
 import { planParallelRamp, rampDirection } from './parallelRamp';
@@ -349,7 +349,8 @@ function wholeRoadSpec(base: PlanBase, req: ParallelRequest): ParallelRoadSpec |
     if (g < -0.05 || g > COMBINE_MAX_GAP) return null;
     gaps.push(Math.max(0, Math.round(g * 100) / 100));
   }
-  const parts = req.roads.map((r) => ({ crossSectionId: r.crossSectionId, reversed: r.reversed }));
+  // 间距按玩家画的各路红线量；主路换成主路横断面后红线变窄，间距不变
+  const parts = mainOnlyParts(req.roads.map((r) => ({ crossSectionId: r.crossSectionId, reversed: r.reversed })));
   return { crossSectionId: combinedSectionId(parts, gaps), offset: 0, reversed: false };
 }
 
