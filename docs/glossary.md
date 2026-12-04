@@ -40,6 +40,7 @@
 - **退让**：路段表面在离节点多远处结束（cutback）。见 [geometry](modules/geometry.md)。
 - **对外出入口**：落在地图边界（±4 km）上的断头节点，车流进出地图的地方，起终点权重比内部断头高（[交通模拟](design/traffic.md)）。别名：边界出入口。见 [demand](modules/demand.md)。
 - **出口预告标志**：快速路分流节点上游、以减速车道渐变段起点为基准 2000、1000、500、0 m 的绿底指路牌。见 [junction-signs](modules/junction-signs.md#出入口标志)。
+- **地点方向标志**：主辅路出口分岔起始点、主辅分隔带里写"辅路"加斜向下箭头的蓝底指路牌（GB 51038-2015 第 8.6 节），主幅不是快速路时立。见 [junction-signs](modules/junction-signs.md#主辅路进出口标志)。
 - **合流导向箭头**：加速车道里的向左合流导向箭头，形状同路口的左转箭头。见 [ramp-geometry](modules/ramp-geometry.md#出入口导向箭头)。
 - **进口道展宽**：路段一端的进口道不改红线宽度多出一条左转或右转专用车道（`ApproachWidening`），做法按压缩中央分隔带、中线偏移、缩窄进口车道的顺序取第一种放得下的。见 [approach-widening](modules/approach-widening.md)。
 - **展宽段、渐变段（进口道）**：展宽段是从路口端口往上游、进口道满宽的一段；渐变段在它上游，从路段布置过渡到进口道布置。见 [approach-widening](modules/approach-widening.md#长度)。

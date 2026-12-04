@@ -20,6 +20,7 @@ import { FREE_END, buildSegmentGeometry } from './segment';
 import { auxBasicLink, auxChainSegments, auxLaneRoles } from './segmentAux';
 import { type RampSign, rampSigns } from './rampSigns';
 import { type BorderSign, borderSigns } from './borderSigns';
+import { type SideOpeningSign, sideOpeningSigns } from './sideOpeningSigns';
 import { endLanes, segmentProfile } from '../network/segmentProfile';
 import { laneInfos } from '../network/crossSections';
 import { segmentVerticalCurves } from '../network/verticalCurve';
@@ -140,6 +141,11 @@ export class GeometryCache {
   /** 出入口的预告、注意合流标志位置（rampSigns.ts），每次现算。 */
   rampSigns(): RampSign[] {
     return rampSigns(this.network, this.network.nodeIds());
+  }
+
+  /** 主辅路进出口的预告、指路、注意合流标志位置（sideOpeningSigns.ts），每次现算。 */
+  sideOpeningSigns(): SideOpeningSign[] {
+    return sideOpeningSigns(this.network, this.network.nodeIds(), (id) => this.layouts.get(id));
   }
 
   segmentIds(): SegmentId[] {

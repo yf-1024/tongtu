@@ -365,6 +365,31 @@ export function borderSignTexture(text: string, green: boolean): CanvasTexture {
   return toTexture(canvas);
 }
 
+/**
+ * 文字加斜箭头的指路牌（宽高比 2:1）：主辅路的地点方向标志"辅路"（蓝底，箭头斜向下，GB 51038-2015 第 8.6.3 条路侧低柱）、
+ * 出口标志"出口"（绿底，箭头斜向上，第 9.9 节）。toLeft 时箭头指向左侧、画在牌面左边，文字在右边。
+ */
+export function guideArrowTexture(text: string, green: boolean, up: boolean, toLeft: boolean): CanvasTexture {
+  const { canvas, g } = guideBoard(green ? '#0f7a3c' : '#1f4fa8');
+  g.font = `bold 52px ${FONT}`;
+  g.fillText(text, toLeft ? SIZE * 1.2 : SIZE * 0.8, SIZE / 2 + 2);
+  const cx = toLeft ? SIZE * 0.38 : SIZE * 1.62;
+  const cy = SIZE / 2;
+  const dx = (toLeft ? -1 : 1) * Math.SQRT1_2;
+  const dy = (up ? -1 : 1) * Math.SQRT1_2;
+  const half = SIZE * 0.24;
+  const head = 30;
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 12;
+  g.lineCap = 'butt';
+  g.beginPath();
+  g.moveTo(cx - dx * half, cy - dy * half);
+  g.lineTo(cx + dx * (half - head * 0.8), cy + dy * (half - head * 0.8));
+  g.stroke();
+  arrowHead(g, cx + dx * half, cy + dy * half, dx, dy, head, 0.6, '#ffffff');
+  return toTexture(canvas);
+}
+
 /** 注意合流（黄底黑边三角警告牌，GB 5768.2）：竖直的主线，一条斜线从左下并入；左侧入口水平镜像，从右下并入。 */
 export function mergeWarningTexture(left = false): CanvasTexture {
   const { canvas, g } = makeCanvas();

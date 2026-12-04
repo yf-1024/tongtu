@@ -12,8 +12,9 @@
 - **删除**（`planRemoveSideOpening`）：去掉节点，两段能合回就合回。沿路拖动走 `planMoveNode`（同掉头开口），拖到进口道上拒绝、间距不足给建议。换横断面后不再满足生效条件时开口被取消并给警告（`changeSection.ts`）。
 - **界面**：编辑模式路段圆盘"出口""入口"两项（主辅路才有），进入放置状态（`src/tools/SideOpeningEditor.ts`），用哪条分隔带按鼠标离哪条近定，虚影带箭头标方向；点已有的进出口出小面板（`SideOpeningPanel`），能删除。
 - **几何**：2 条臂的 `junction`（`JunctionLayout.side`，[geometry](geometry.md)"节点类型"）。两端口之间按直线的元素条带画，驶出车道和驶入车道之间高出路面的分隔带换成路面，开口是顺着连接边的平行四边形（`geometry/sideOpening.ts` 的 `sideOpeningShape`）：分隔带两端按 1/6 斜切，小于 45° 的尖角倒半径不超过 0.25 m（分隔带宽的 1/4）的圆角，剩下的块记在 `BendGeometry.sidePieces`（`roadPieces.ts` 画成高出路面的块），是[分隔带端头一律半圆](../../.agents/notes/implemented/feature/2026-11-24-分隔带端头一律半圆.md)的例外；开口里驶出一侧画白色虚线车行道边缘线，驶入一侧画减速让行线（GB 51038-2015 第 12.11.5 条）。
+- **标志**：出口预告、出口标志、"辅路"地点方向标志、注意合流，立在主辅分隔带里，见 [junction-signs](junction-signs.md#主辅路进出口标志)。
 - **车道图**：直通车道直连，另加一条连接边（`laneConnections.ts` 的 `side`）：向右横移算右转、向左算左转，按转向让直行车。主路和辅路同属一个有向路段，车辆按再下一个转向提前选直行还是横移（[routing](routing.md)"车道适配与短进口道"的 `openingDs`）。
 
 ## 测试入口
 
-`src/core/network/sideOpenings.test.ts`（放置、拒绝、建议、删除撤销、拖动、存档、开口形状）、`src/sim/engine/junction/sideOpening.test.ts`（连接边让行、模拟里出口和入口都有车走）；场景 `sideRoadOpening`、`sideRoadLanes`（变速车道）。
+`src/core/network/sideOpenings.test.ts`（放置、拒绝、建议、删除撤销、拖动、存档、开口形状）、`src/sim/engine/junction/sideOpening.test.ts`（连接边让行、模拟里出口和入口都有车走）；场景 `sideRoadOpening`、`sideRoadLanes`（变速车道）；标志 `src/core/geometry/sideOpeningSigns.test.ts`。
