@@ -266,11 +266,12 @@ function defaultPairs(data: readonly ArmLanes[], src: ArmLanes, group: Group): P
   const has = (t: TurnType) => exits.some((e) => e.turn === t);
   const a = group === 'motor' ? src.arm.profile.approaches[src.arm.end] : null;
   let roles: Set<TurnType>[];
-  if (a && has(a.widening.turn) && sources.length >= 2) {
-    // 进口道展宽：加左转时最左一条（新车道）只走左转，加右转时最右一条只走右转；其余车道按默认规则分配、去掉这个转向
+  const k = a ? a.newLanes.length : 0;
+  if (a && has(a.widening.turn) && sources.length >= k + 1) {
+    // 进口道展宽：加左转时最左几条（新车道）只走左转，加右转时最右一条只走右转；其余车道按默认规则分配、去掉这个转向
     const t = a.widening.turn;
-    const rest = assignTurns(sources.length - 1, t !== 'left' && has('left'), has('straight'), t !== 'right' && has('right'));
-    roles = t === 'left' ? [new Set<TurnType>(['left']), ...rest] : [...rest, new Set<TurnType>(['right'])];
+    const rest = assignTurns(sources.length - k, t !== 'left' && has('left'), has('straight'), t !== 'right' && has('right'));
+    roles = t === 'left' ? [...Array.from({ length: k }, () => new Set<TurnType>(['left'])), ...rest] : [...rest, new Set<TurnType>(['right'])];
   } else {
     roles = assignTurns(sources.length, has('left'), has('straight'), has('right'));
   }

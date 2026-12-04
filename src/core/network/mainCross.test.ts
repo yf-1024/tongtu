@@ -9,6 +9,9 @@ import { partLabels, wholeRoad } from './mainSideRange';
 import { planJoinRange } from './partEdit';
 import { mainCrossSite, planMainAtGrade, planMainCross, withMainCrossings } from './mainCross';
 import { mainSplitSite } from './mainCrossSite';
+import { armMotorLanes } from './laneLinks';
+import { segmentElevationAt } from './view';
+import { bezierPoint, tAtLength } from '../math/bezier';
 import { planAddRoad } from './operations';
 import { layoutParallel, planParallelRoads } from './parallelRoad';
 import { RoadNetwork } from './RoadNetwork';
@@ -75,6 +78,34 @@ describe('主路下穿、上跨', () => {
       const uturns = cache.getJunction(junction)!.connections.filter((c) => c.turn === 'uturn');
       for (const arm of [site.inSeg, site.outSeg]) expect(uturns.some((c) => c.from.segment === arm && c.to.segment === arm)).toBe(true);
       expect(JSON.stringify(RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON()))).contentJSON())).toBe(JSON.stringify(net.contentJSON()));
+
+      // 路口一端的辅路自动展宽：左转两条新车道、两条出口道展宽（4 进 4 出）
+      const reach: number[] = [];
+      for (const [sid, end] of [[site.inSeg, 'end'], [site.outSeg, 'start']] as const) {
+        const seg = net.getSegment(sid)!;
+        const w = end === 'end' ? seg.endApproach! : seg.startApproach!;
+        expect(w).toMatchObject({ turn: 'left', method: 'median', lanes: 2, exitLanes: 2 });
+        expect(w.length).toBeGreaterThanOrEqual(30);
+        const arm = armMotorLanes(net, junction).find((a) => a.segmentId === sid)!;
+        expect(arm.inbound).toHaveLength(4);
+        expect(arm.outbound).toHaveLength(4);
+        reach.push(w.length + w.taper);
+      }
+      // 展宽段加渐变段范围内主路在暗埋段（隧道顶在地面以下）或桥上
+      const jx = net.getNode(junction)!.position.x;
+      for (const id of site.mainChain) {
+        const c = net.getCurve(id)!;
+        for (let s = 0; s <= c.length; s += 2) {
+          const p = bezierPoint(c.bezier, tAtLength(c.table, s));
+          if (Math.abs(p.x - jx) > Math.max(...reach) + 15) continue;
+          const z = segmentElevationAt(net, net.getSegment(id)!, s, c.length);
+          expect(kind === 'under' ? z < -5 : z > 4.5).toBe(true);
+        }
+      }
+      // 两条左转车道画白色导向线，桥下掉头画黄色导向线
+      const guides = cache.getJunction(junction)!.markings.filter((m) => m.kind === 'guide-line');
+      expect(guides.some((m) => m.color === 'white')).toBe(true);
+      expect(guides.some((m) => m.color === 'yellow')).toBe(true);
 
       const back = planMainAtGrade(net, junction);
       if (!back.ok) throw new Error(back.error);

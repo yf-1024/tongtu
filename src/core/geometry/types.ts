@@ -461,6 +461,8 @@ export type MarkingKind =
   | 'stop-sign-line'
   /** 左转待转区两侧的虚线边界。 */
   | 'waiting-zone'
+  /** 路口导向线（GB 5768.3-2025 第 5.6 条）：两条及以上左转车道的白色虚线、跨过宽分隔带的掉头的黄色虚线，画在路径左侧。 */
+  | 'guide-line'
   /** 左转待转区末端的停止线。 */
   | 'waiting-zone-stop'
   /** 出入口纵向标线：附加车道与主线车道之间的粗虚线（3 m/3 m）和接三角区的粗实线，宽 45 cm（GB 5768.3-2025 第 6.12 条）。 */
@@ -619,8 +621,9 @@ export interface TransitionLaneGeometry {
   /** 这条车道在路段哪一端收掉或长出来：变宽点所在的一端，或进口道展宽所在的一端。 */
   readonly end: SegmentEnd;
   /** approach：进口道展宽的新车道（docs/modules/approach-widening.md），从 changeFrom 起可从 toward 一侧换入，车不再换出。 */
-  readonly kind: 'drop' | 'add' | 'approach';
-  /** 并入（drop）或从哪一侧换入（add、approach）的相邻车道在行驶方向的哪一侧。 */
+  /** exit：出口道展宽的车道，离开路口后在渐变段里收掉，与 drop 相同，几条之间可以向 toward 一侧换。 */
+  readonly kind: 'drop' | 'add' | 'approach' | 'exit';
+  /** 并入（drop、exit）或从哪一侧换入（add、approach）的相邻车道在行驶方向的哪一侧。 */
   readonly toward: 'left' | 'right';
   /** 从这里起允许变道（换入或离开）：新增的车道在渐变段宽度到一半之前不许换入；收掉的车道为 0。 */
   readonly changeFrom: number;

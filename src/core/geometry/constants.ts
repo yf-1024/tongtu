@@ -158,6 +158,9 @@ export const YIELD_TRIANGLE_SIDE_WIDTH = 0.15;
 export const YIELD_TRIANGLE_GAP = 2;
 
 /** 左转待转区边界：虚线段长、间隔。 */
+/** 路口导向线：虚线 2 m / 2 m（GB 5768.3-2025 第 5.6 条），宽 MARKING_WIDTH。 */
+export const GUIDE_LINE_DASH = 2;
+export const GUIDE_LINE_DASH_GAP = 2;
 export const WAITING_ZONE_DASH = 0.5;
 export const WAITING_ZONE_DASH_GAP = 0.5;
 /** 待转区前端停止线的宽度：GB 51038-2015 第 12.6.2 条取 20 cm 或 30 cm。 */

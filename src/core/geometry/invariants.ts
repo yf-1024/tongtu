@@ -338,7 +338,10 @@ function endMotorLanes(net: RoadNetwork, cache: GeometryCache, sid: SegmentId, e
   const seg = net.getSegment(sid)!;
   const p = segmentProfile(net, seg);
   const aux = seg.auxLanes ?? [];
-  const gone = new Set((cache.getSegment(sid)?.transitionLanes ?? []).filter((t) => t.end === end).map((t) => t.laneIndex));
+  // 变宽点收掉、新增的车道在 t.end 一端没有；进口道展宽的新车道和出口道展宽车道只在 t.end 一端有
+  const gone = new Set(
+    (cache.getSegment(sid)?.transitionLanes ?? []).filter((t) => (t.kind === 'approach' || t.kind === 'exit' ? t.end !== end : t.end === end)).map((t) => t.laneIndex),
+  );
   return p.lanes.filter((l) => {
     if (!isMotorUse(l.use) || gone.has(l.laneIndex)) return false;
     if (l.laneIndex < p.firstAuxLane) return true;

@@ -159,6 +159,13 @@ export interface ApproachWidening {
   readonly taper: number;
   /** 玩家指定的做法；没有值时按顺序取第一种放得下的。 */
   readonly method?: WideningMethod;
+  /** 新车道条数（只用于左转，多于 1 条时只能压缩中央分隔带）；没有值为 1。 */
+  readonly lanes?: number;
+  /**
+   * 出口道展宽：这一端驶离路口方向在靠中央分隔带一侧多出的车道条数，与新车道共用展宽段、渐变段长度，
+   * 离开路口后在渐变段里并入右侧车道；只能压缩中央分隔带。没有值为 0。
+   */
+  readonly exitLanes?: number;
 }
 
 /**

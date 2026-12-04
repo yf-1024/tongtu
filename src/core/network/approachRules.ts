@@ -16,7 +16,7 @@ import { laneRoadClass, laneRoadClassesOf, speedOf } from './segmentSpeed';
 import type { NetworkView, ReadonlyRoadSegment } from './view';
 
 // 进口道展宽（docs/modules/approach-widening.md）的合法性、默认长度和路网修改时的联动。validateNetwork、规划和界面共用。
-// 长度规格：CJJ 152-2010 第 4.2.13 条。
+// 长度规格：CJJ 152-2010 第 4.2.13 条。出口道展宽与进口道共用长度，GB 50647-2011 第 4.2.3 条的出口道下限不超过进口道下限，不另查。
 
 /** 展宽段长度的调整步长（米）。 */
 export const APPROACH_STEP = 10;
@@ -43,7 +43,7 @@ const LENGTH_RANGE: Readonly<Record<RoadClass, readonly [number, number]>> = {
   ramp: [30, 40],
 };
 
-const RANK: Readonly<Record<RoadClass, number>> = { local: 0, ramp: 0, collector: 1, arterial: 2, expressway: 2, highway: 2 };
+export const RANK: Readonly<Record<RoadClass, number>> = { local: 0, ramp: 0, collector: 1, arterial: 2, expressway: 2, highway: 2 };
 
 export const TURN_NAMES: Readonly<Record<ApproachWidening['turn'], string>> = { left: '左转', right: '右转' };
 
@@ -135,7 +135,7 @@ const fmt = (x: number): string => String(Math.round(x));
 
 /** 路段的这一端能不能有进口道展宽（不看转向和长度）；不能时给出原因。 */
 function siteProblem(view: NetworkView, seg: ReadonlyRoadSegment, end: SegmentEnd): string | null {
-  if (seg.auxLanes?.length || seg.startShift !== undefined || seg.endShift !== undefined) return '有附加车道或端点偏移的路段不能设进口道展宽';
+  if (seg.auxLanes?.length || seg.startShift || seg.endShift) return '有附加车道或端点偏移的路段不能设进口道展宽';
   if (!isIntersectionNode(view, endNode(seg, end))) return '这一端不是平面路口';
   return null;
 }
@@ -149,8 +149,9 @@ export function approachProblems(view: NetworkView, seg: ReadonlyRoadSegment, en
   const site = siteProblem(view, seg, end);
   if (site) return [site];
   const out: string[] = [];
-  const fit = approachFits(cs, end, w.method);
+  const fit = approachFits(cs, end, w.method, w);
   if (!fit.ok) out.push(fit.reasons.join('；'));
+  if ((w.lanes ?? 1) > 1 && w.turn !== 'left') out.push('多条新车道只用于左转');
   if (!turnExits(view, seg, end).has(w.turn)) out.push(`这个路口没有${TURN_NAMES[w.turn]}出口`);
   const [lo] = lengthRange(approachRoadClass(view, seg, end, w.turn));
   if (!(w.length >= lo)) out.push(`展宽段不能短于 ${lo} m`);
@@ -181,6 +182,9 @@ export interface ApproachOption {
   readonly methods: readonly { readonly method: WideningMethod; readonly reasons: readonly string[]; readonly layout: WideningLayout | null }[];
   /** 当前设定的做法；没选（自动）或没有这个转向的设置时为 undefined。 */
   readonly method?: WideningMethod;
+  /** 新车道和出口道展宽车道条数：已有同一转向的设置时沿用它，否则 1 和 0。 */
+  readonly lanes: number;
+  readonly exitLanes: number;
 }
 
 /** 路段这一端的进口道展宽选项；这一端不能设（不是平面路口、没有驶入车道、有附加车道等）时为 null，界面不显示这一行。 */
@@ -193,18 +197,20 @@ export function approachOptions(view: NetworkView, seg: ReadonlyRoadSegment, end
   const exits = turnExits(view, seg, end);
   // 组合路段另一端是合幅点时可以把合幅点往外推（planApproachWidening），可调上限按推开后的长度给
   const room = approachRoom(view, seg, end) + trunkGrowRoom(view, seg.id, end);
-  const methods = (['median', 'shift', 'narrow'] as const).map((method) => {
-    const f = approachFits(cs, end, method);
-    return { method, reasons: f.ok ? [] : f.reasons, layout: f.ok ? f.layout : null };
-  });
   return (['left', 'right'] as const).map((turn) => {
+    const same = current?.turn === turn ? current : undefined;
+    const counts = { lanes: same?.lanes ?? 1, exitLanes: same?.exitLanes ?? 0 };
+    const methods = (['median', 'shift', 'narrow'] as const).map((method) => {
+      const f = approachFits(cs, end, method, counts);
+      return { method, reasons: f.ok ? [] : f.reasons, layout: f.ok ? f.layout : null };
+    });
     const cls = approachRoadClass(view, seg, end, turn);
     const [lo] = lengthRange(cls);
-    const method = current?.turn === turn ? current.method : undefined;
-    const fit = approachFits(cs, end, method);
-    const taper = current?.turn === turn ? current.taper : defaultTaper(cls, speedOf(view, seg));
+    const method = same?.method;
+    const fit = approachFits(cs, end, method, counts);
+    const taper = same ? same.taper : defaultTaper(cls, speedOf(view, seg));
     const [minTaper, taperCap] = taperRange(cls);
-    const length = current?.turn === turn ? current.length : defaultLength(cls, crossClass(view, seg, end));
+    const length = same ? same.length : defaultLength(cls, crossClass(view, seg, end));
     const maxLength = Math.floor((room - taper) / APPROACH_STEP + 1e-9) * APPROACH_STEP;
     const reasons: string[] = [];
     if (!fit.ok) reasons.push(fit.reasons.join('；'));
@@ -222,6 +228,7 @@ export function approachOptions(view: NetworkView, seg: ReadonlyRoadSegment, end
       maxTaper: Math.max(taper, Math.min(taperCap, Math.floor((room - lo) / TAPER_STEP + 1e-9) * TAPER_STEP)),
       methods,
       ...(method ? { method } : {}),
+      ...counts,
     };
   });
 }

@@ -237,12 +237,13 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
     if (laneEnd && laneEnd[up]! > lenUp) laneEnd[up] = Infinity;
   }
   // 洞口前后的禁止变道范围：必须在上面拆分掉头段 solidStart 之后算。
-  // 加速车道和变宽点收掉的车道只靠自己的变道窗口并入主线，范围盖住窗口会让车停在车道尽头并不进去，所以不记
+  // 加速车道、变宽点收掉的车道和出口道展宽车道只靠自己的变道窗口并入主线，范围盖住窗口会让车停在车道尽头并不进去，所以不记
   if (portal) {
     const zoneEdgeOf = new Map(zonePaths.map((z, j) => [z.up, n + j]));
     const span = geom.length - geom.startCutback - geom.endCutback;
     for (let i = 0; i < n; i++) {
-      if (auxOf.has(lane[i]!) || trOf.get(lane[i]!)?.kind === 'drop') continue;
+      const kind = trOf.get(lane[i]!)?.kind;
+      if (auxOf.has(lane[i]!) || kind === 'drop' || kind === 'exit') continue;
       const z = zoneEdgeOf.get(i);
       // 有掉头段的车道在上游端切成两段，按整条车道算范围再分到两段上
       const lenUp = pathLength(paths, i);
@@ -305,16 +306,16 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
   };
   const canChange = (from: number, to: number): boolean => {
     const trTo = trOf.get(lane[to]!);
-    if (trTo?.kind === 'drop') return false;
     const trFrom = trOf.get(lane[from]!);
-    // 进口道展宽的新车道：只能换入，不能换出
-    if (trFrom?.kind === 'approach') return false;
+    const rightInSegment = elementOf[to]! > elementOf[from]!;
+    const travelRight = rightInSegment === (direction[from] === DIR_FORWARD);
+    // 出口道展宽的车道收掉时向 toward 一侧并入；几条一起收掉时外侧的可以并进内侧的
+    if (trTo?.kind === 'drop') return false;
+    if (trTo?.kind === 'exit' && trFrom?.kind !== 'exit') return false;
+    // 进口道展宽的新车道：只能换入，不能换出；几条新车道之间可以向左换（往更左的新车道）
+    if (trFrom?.kind === 'approach') return trTo?.kind === 'approach' && !travelRight;
     if (trTo?.kind === 'approach') return true;
-    if (trFrom?.kind === 'drop') {
-      const rightInSegment = elementOf[to]! > elementOf[from]!;
-      const travelRight = rightInSegment === (direction[from] === DIR_FORWARD);
-      return trFrom.toward === (travelRight ? 'right' : 'left');
-    }
+    if (trFrom?.kind === 'drop' || trFrom?.kind === 'exit') return trFrom.toward === (travelRight ? 'right' : 'left');
     const outer = lane[from]! > lane[to]! ? from : to;
     const aux = auxOf.get(lane[outer]!);
     if (!aux) return !noChangeOf(from);

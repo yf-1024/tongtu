@@ -3,7 +3,7 @@ import { nodeType } from '../geometry/nodeType';
 import { isIntersection } from '../geometry/types';
 import { isExpresswayOrHighway, isMotorUse, laneInfos } from './crossSections';
 import { laneRoadClass, laneRoadClassesOf } from './segmentSpeed';
-import { endLanes, segmentProfile, segmentProfileLenient } from './segmentProfile';
+import { addedLaneCount, endLanes, segmentProfile, segmentProfileLenient } from './segmentProfile';
 import type { LaneLink, LaneRef, NodeId, RoadClass, SegmentId } from './types';
 import type { NetworkView, ReadonlyRoadNode, ReadonlyRoadSegment } from './view';
 import type { Changeset } from '../commands/Changeset';
@@ -111,26 +111,28 @@ export function laneLinkProblems(view: NetworkView, nodeId: NodeId, links: reado
 }
 
 /**
- * 路段 seg 在节点 nodeId 那一端的进口道展宽新车道的编号；没有展宽时为 undefined。
- * 编号排在基本车道之后（docs/modules/approach-widening.md"有效横断面和车道编号"），终点一端的编号随起点一端有无展宽而变。
+ * 路段 seg 在节点 nodeId 那一端的进口道展宽加出来的车道（新车道、出口道展宽）的编号；没有展宽时为空。
+ * 编号排在基本车道之后（docs/modules/approach-widening.md"有效横断面和车道编号"），终点一端的编号随起点一端加出来的条数而变。
  */
-export function approachLaneAt(view: NetworkView, seg: ReadonlyRoadSegment, nodeId: NodeId): number | undefined {
+export function approachLaneAt(view: NetworkView, seg: ReadonlyRoadSegment, nodeId: NodeId): number[] {
   const base = laneInfos(view.getCrossSection(seg.crossSectionId)!).length;
-  if (seg.start === nodeId && seg.startApproach) return base;
-  if (seg.end === nodeId && seg.endApproach) return base + (seg.startApproach ? 1 : 0);
-  return undefined;
+  const count = (w: ReadonlyRoadSegment['startApproach']) => (w ? (w.lanes ?? 1) + (w.exitLanes ?? 0) : 0);
+  const range = (from: number, n: number) => Array.from({ length: n }, (_, i) => from + i);
+  if (seg.start === nodeId && seg.startApproach) return range(base, count(seg.startApproach));
+  if (seg.end === nodeId && seg.endApproach) return range(base + count(seg.startApproach), count(seg.endApproach));
+  return [];
 }
 
-/** 合并时与合成方向相反的路段按"车道数 − 1 − 车道号"对应车道用的车道数：不含进口道展宽的新车道（新车道按 approachLaneAt 对应）。 */
+/** 合并时与合成方向相反的路段按"车道数 − 1 − 车道号"对应车道用的车道数：不含进口道展宽加出来的车道（按 approachLaneAt 对应）。 */
 export function mirrorLaneCount(view: NetworkView, seg: ReadonlyRoadSegment): number {
   const p = segmentProfile(view, seg);
-  return p.lanes.length - (p.approaches.start ? 1 : 0) - (p.approaches.end ? 1 : 0);
+  return p.lanes.length - addedLaneCount(p);
 }
 
-/** 节点上的路段在修改前、后的进口道展宽新车道编号（approachLaneAt），按路段 id 查。 */
+/** 节点上的路段在修改前、后的进口道展宽加出来的车道编号（approachLaneAt），按路段 id 查，按序一一对应。 */
 export interface ApproachLaneLookup {
-  readonly before: (segment: SegmentId) => number | undefined;
-  readonly after: (segment: SegmentId) => number | undefined;
+  readonly before: (segment: SegmentId) => readonly number[];
+  readonly after: (segment: SegmentId) => readonly number[];
 }
 
 /**
@@ -158,8 +160,9 @@ export function carryLaneLinks(
   let lost = false;
   const ref = (r: LaneRef): LaneRef => {
     const segment = renamed.get(r.segment) ?? r.segment;
-    if (r.laneIndex === approach.before(r.segment)) {
-      const lane = approach.after(segment);
+    const k = approach.before(r.segment).indexOf(r.laneIndex);
+    if (k >= 0) {
+      const lane = approach.after(segment)[k];
       if (lane === undefined) lost = true;
       return { segment, laneIndex: lane ?? -1 };
     }
