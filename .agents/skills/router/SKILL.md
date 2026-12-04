@@ -58,7 +58,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
    相关：<涉及的 `docs/modules/` 页；已有工作的位置（`git log --grep '#51'`、某份决策记录）；没有写"无">。
    代码入口：<入口函数（文件:行号）、要改或读的文件、相关旧提交、改完要跑的测试文件；10 行以内>。
    PR 标题 `#<号> <短标题>`，正文写 `Closes #<号>`。
-   配图：issue 和 PR 里能配图就配图——示意图手写 SVG 渲染成 PNG，推到 `pr-assets` 的 `<号>/` 目录（根 `AGENTS.md`"配图"、`docs/process/images.md`）；确实不需要时写一句为什么。
+   配图：车道、标线、相位、路线、几何、界面这类空间问题，issue 和 PR 里默认画图（示意图手写 SVG 渲染成 PNG，推到 `pr-assets` 的 `<号>/`，见根 `AGENTS.md`"配图"）；耗时、次数这类数值对比用表格。
    router 会话 id：<用 get_session("self") 查>。
    ```
 
