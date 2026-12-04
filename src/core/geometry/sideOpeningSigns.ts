@@ -1,5 +1,5 @@
-import { parseCombinedSectionId } from '../network/combinedSection';
-import { elementSpans, isExpresswayOrHighway } from '../network/crossSections';
+import { type CombinedPart, parseCombinedSectionId, partOffsets } from '../network/combinedSection';
+import { elementSpans, isExpresswayOrHighway, totalWidth } from '../network/crossSections';
 import { mainPart, sideOpeningKind } from '../network/sideOpenings';
 import { partSpeedsOf } from '../network/segmentSpeed';
 import type { CrossSection, NodeId, SegmentId } from '../network/types';
@@ -14,7 +14,7 @@ import type { SegmentEnd } from './types';
 // - 出口，主幅是快速路、高速公路：出口预告离减速车道渐变段起点（没有变速车道时离开口上游端）2000、1000、500、0 m（GB 51038-2015 第 9.7.2 条），
 //   开口下游端的分隔带端部立出口标志（第 9.9.2 条）；
 // - 出口，主幅是其他等级：分岔起始点立地点方向标志"辅路"（第 8.6.1、8.6.2 条）；
-// - 入口：开口上游端再往上游 mergeSignDistance 处立注意合流（第 7.16.2 条），够不着时退到上游一臂上能立的最远处，辅路在左侧时连续两块、间距 100 m（第 7.16.4 条）。
+// - 入口：开口上游端再往上游 mergeSignDistance 处立注意合流（第 7.16.2 条），够不着时退到上游同一横断面路段上能立的最远处，辅路在左侧时连续两块、间距 100 m（第 7.16.4 条）。
 // 这里只算路段、弧长、行驶方向和立柱的横向位置；立柱的三维位置由渲染层按路段几何求。
 
 /** 开口端到分隔带上立柱的纵向余量（米）：开口端的分隔带端面不立柱。 */
@@ -87,7 +87,9 @@ function signsAt(view: NetworkView, nodeId: NodeId, layout: JunctionLayout, layo
   const sideOnLeft = direction === 'forward' ? sideLane.offset < mainLane.offset : sideLane.offset > mainLane.offset;
   const parsed = parseCombinedSectionId(cs.id)!;
   const expressway = isExpresswayOrHighway(lookup(parsed.parts[main]!.crossSectionId)!.roadClass);
-  const offset = postOffset(cs, mainLane.offset, sideLane.offset);
+  const offset = postOffset(lookup, cs, parsed, main, exit ? opening.to : opening.from);
+  // 主幅和辅幅之间没有绿化分隔带（两侧护栏、间距 0）时没有地方立柱
+  if (offset === null) return [];
   const base = { offset, sideOnLeft, expressway };
 
   const upCut = layout.cuts[side.upstream]!.cutback;
@@ -101,14 +103,21 @@ function signsAt(view: NetworkView, nodeId: NodeId, layout: JunctionLayout, layo
 
   if (!exit) {
     const speed = partSpeedsOf(view, view.getSegment(up.segmentId)!)![main]!;
-    // 前置距离够不着（上游路段先到了路口等）时退到上游一臂上能立的最远处（第 7.16.2 条允许不满足前置距离）
-    const first = path[0]!;
-    const reach = first.toward === 'end' ? first.length - first.from : first.to;
+    // 前置距离够不着（上游路段先到了路口等）时退到上游同一横断面路段上能立的最远处（第 7.16.2 条允许不满足前置距离）
     const want = upCut + mergeSignDistance(speed);
-    const d = at(want) ? want : Math.min(want, reach);
+    const d = at(want) ? want : farthestBefore(path, want);
     if (d < upCut + SIDE_SIGN_GAP) return out;
-    push('merge', 0, d);
-    if (sideOnLeft) push('merge', 0, d + LEFT_MERGE_SPACING);
+    if (!sideOnLeft) {
+      push('merge', 0, d);
+      return out;
+    }
+    // 左侧连续两块：第二块够不着时两块一起往开口方向挪
+    const far = at(d + LEFT_MERGE_SPACING) ? d + LEFT_MERGE_SPACING : farthestBefore(path, d + LEFT_MERGE_SPACING);
+    const near = far - LEFT_MERGE_SPACING;
+    if (near >= upCut + SIDE_SIGN_GAP && at(near)) {
+      push('merge', 0, near);
+      push('merge', 0, far);
+    } else push('merge', 0, d);
     return out;
   }
 
@@ -123,24 +132,41 @@ function signsAt(view: NetworkView, nodeId: NodeId, layout: JunctionLayout, layo
   // 出口标志：开口下游一臂上、离开口端 SIDE_SIGN_GAP 处的分隔带端部
   const downLen = view.getCurve(down.segmentId)!.length;
   const s = layout.cuts[1 - side.upstream]!.cutback + SIDE_SIGN_GAP;
-  if (s <= downLen) out.push({ kind: 'exit', distance: 0, segmentId: down.segmentId, station: down.end === 'start' ? s : downLen - s, direction, ...base });
+  const farCut = cutAt(view, layoutOf, down.segmentId, down.end === 'start' ? 'end' : 'start');
+  if (s <= downLen - farCut) out.push({ kind: 'exit', distance: 0, segmentId: down.segmentId, station: down.end === 'start' ? s : downLen - s, direction, ...base });
   return out;
 }
 
 /**
- * 立柱的横向位置：主幅车道与辅幅车道之间的绿化分隔带里，离辅路一侧边缘 SIDE_SIGN_INSET；
+ * 立柱的横向位置：主幅与辅幅交界处的绿化分隔带里，离辅路一侧边缘 SIDE_SIGN_INSET；
  * 变速车道从主路一侧占用分隔带、剩余宽度不小于 1.5 m，所以立柱不会压在变速车道上。
+ * 两幅之间没有绿化分隔带时为 null。
  */
-function postOffset(cs: CrossSection, mainOffset: number, sideOffset: number): number {
-  const lo = Math.min(mainOffset, sideOffset);
-  const hi = Math.max(mainOffset, sideOffset);
-  // 主幅里可能还有机非分隔带：取离辅幅车道最近的一条
-  const gap = (s: { left: number; right: number }) => Math.min(Math.abs(s.left - sideOffset), Math.abs(s.right - sideOffset));
-  const median = elementSpans(cs)
-    .filter((s) => s.element.kind === 'median' && s.element.style === 'green' && s.left > lo && s.right < hi)
-    .reduce((a, b) => (gap(b) < gap(a) ? b : a));
+function postOffset(
+  lookup: (id: string) => CrossSection | undefined,
+  cs: CrossSection,
+  parsed: { parts: CombinedPart[]; gaps: number[] },
+  main: number,
+  sidePart: number,
+): number | null {
+  // 两幅交界处：靠左一幅的右边缘再加半个间距。分隔带由两幅的边缘元素和间距合成，一定盖住这个位置
+  const k = Math.min(main, sidePart);
+  const centers = partOffsets(lookup, parsed.parts, parsed.gaps);
+  const boundary = centers[k]! + totalWidth(lookup(parsed.parts[k]!.crossSectionId)!) / 2 + parsed.gaps[k]! / 2;
+  const median = elementSpans(cs).find(
+    (s) => s.element.kind === 'median' && s.element.style === 'green' && s.left <= boundary + 1e-6 && s.right >= boundary - 1e-6,
+  );
+  if (!median) return null;
   const inset = Math.min(SIDE_SIGN_INSET, (median.right - median.left) / 2);
-  return sideOffset > mainOffset ? median.right - inset : median.left + inset;
+  return sidePart > main ? median.right - inset : median.left + inset;
+}
+
+/** 路段一端节点的退让距离（节点没有布局或这条路段不是它的臂时为 0）。 */
+function cutAt(view: NetworkView, layoutOf: (id: NodeId) => JunctionLayout | undefined, sid: SegmentId, end: SegmentEnd): number {
+  const seg = view.getSegment(sid)!;
+  const layout = layoutOf(end === 'start' ? seg.start : seg.end);
+  const i = layout?.arms.findIndex((a) => a.segmentId === sid && a.end === end) ?? -1;
+  return i < 0 ? 0 : layout!.cuts[i]!.cutback;
 }
 
 /**
@@ -148,12 +174,6 @@ function postOffset(cs: CrossSection, mainOffset: number, sideOffset: number): n
  * 每条路段记下两端节点退让之外能立柱的弧长范围。
  */
 function upstreamPath(view: NetworkView, first: SegmentId, firstEnd: SegmentEnd, cs: CrossSection, layoutOf: (id: NodeId) => JunctionLayout | undefined): PathPart[] {
-  const cutAt = (sid: SegmentId, end: SegmentEnd) => {
-    const seg = view.getSegment(sid)!;
-    const layout = layoutOf(end === 'start' ? seg.start : seg.end);
-    const i = layout?.arms.findIndex((a) => a.segmentId === sid && a.end === end) ?? -1;
-    return i < 0 ? 0 : layout!.cuts[i]!.cutback;
-  };
   const parts: PathPart[] = [];
   const seen = new Set<SegmentId>();
   let cur = first;
@@ -163,7 +183,7 @@ function upstreamPath(view: NetworkView, first: SegmentId, firstEnd: SegmentEnd,
     if (seen.has(cur) || seg.crossSectionId !== cs.id) break;
     seen.add(cur);
     const length = view.getCurve(cur)!.length;
-    parts.push({ segmentId: cur, toward, length, from: cutAt(cur, 'start'), to: length - cutAt(cur, 'end') });
+    parts.push({ segmentId: cur, toward, length, from: cutAt(view, layoutOf, cur, 'start'), to: length - cutAt(view, layoutOf, cur, 'end') });
     const away: SegmentEnd = toward === 'end' ? 'start' : 'end';
     const next = nextAcrossNode(view, cur, away);
     // 方向一致：下一条路段朝开口的一端与这一条相同
@@ -186,4 +206,19 @@ function pointOnPath(parts: readonly PathPart[], d: number): Pick<SideOpeningSig
     before += p.length;
   }
   return null;
+}
+
+/** 不超过 want 的、沿 parts 往上游能立柱的最远距离；一处都没有时为 0。 */
+function farthestBefore(parts: readonly PathPart[], want: number): number {
+  let best = 0;
+  let before = 0;
+  for (const p of parts) {
+    // 这条路段能立柱的范围换算成离开口的距离
+    const near = before + (p.toward === 'end' ? p.length - p.to : p.from);
+    const far = before + (p.toward === 'end' ? p.length - p.from : p.to);
+    if (near > want) break;
+    if (far >= near) best = Math.min(far, want);
+    before += p.length;
+  }
+  return best;
 }

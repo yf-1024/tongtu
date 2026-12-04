@@ -380,7 +380,8 @@ function sideOpeningSignFace(sign: SideOpeningSign): ApproachFace {
     case 'sideRoad':
       return left ? 'sideRoadLeft' : 'sideRoad';
     case 'merge':
-      // 默认牌面画的是从左下并入，辅幅在右侧（从右侧并入）用镜像牌面
+      // 匝道的注意合流立在匝道上、面对汇入车，默认牌面（从左下并入）对应右侧匝道；这里立在主路上、面对主路车，
+      // 汇入车从辅幅一侧来，辅幅在右侧时用从右下并入的镜像牌面
       return left ? 'merge' : 'mergeLeft';
   }
 }
