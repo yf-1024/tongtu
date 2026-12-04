@@ -10,9 +10,11 @@
 | 示意图（车道、标线、相位、路线、几何） | 手写 SVG，渲染成 PNG 上传；不用 Mermaid |
 | 逻辑流程图（状态、先后、互相等待） | Mermaid，写在正文里 |
 
+改前改后的**数值对比**（耗时、检查次数、分档阈值、参数）用表格，不画示意图。
+
 ## 把 SVG 渲染成 PNG
 
-用 Chrome 无头模式（`magick` 渲染不了中文）。`--window-size` 设成 SVG 的宽高，`--force-device-scale-factor=2` 出两倍图：
+用 Chrome 无头模式（`magick` 渲染不了中文）。这条路径不依赖浏览器面板：没有面板的会话（DSH、CI）照样出图。`--window-size` 设成 SVG 的宽高，`--force-device-scale-factor=2` 出两倍图：
 
 ```bash
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu --hide-scrollbars \

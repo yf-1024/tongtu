@@ -1,4 +1,4 @@
-import { BufferGeometry, Color, DoubleSide, FrontSide, Group, Mesh, MeshLambertMaterial, NotEqualStencilFunc, Object3D, PlaneGeometry, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, FrontSide, Group, Mesh, MeshLambertMaterial, NotEqualStencilFunc, Object3D, PlaneGeometry, Vector3 } from 'three';
 import { FLAT_GROUND, type Ground as GroundHeight } from '../core/ground';
 import { MAP_SIZE } from '../core/mapBounds';
 import { CELL_SIZE } from '../core/units';
@@ -22,6 +22,13 @@ const GRID_COLOR = 0x4f7038;
 const GROUND_RENDER_OFFSET = -0.05;
 /** 起伏地面分块的精度：到相机的距离（米）不超过 LOD_DISTANCES[k] 的块，网格格子含 2^k 个高度图格子（16 m × 2^k）。 */
 const LOD_DISTANCES = [600, 1200, 2400, 4800, Infinity];
+/**
+ * 调色开启时平地的细分（每边格数）：草地明暗按顶点给，格距 8 km / 128 = 62.5 m，
+ * 比明暗的波长短得多，插值看不出直线；2 个三角形的话顶点色没法表达低频变化。
+ */
+const FLAT_GRASS_SEGMENTS = 128;
+/** 草地明暗的两个波长（米）：一粗一细叠在一起，才不像规则条纹。 */
+const GRASS_TINT_PERIODS = [1700, 530] as const;
 
 interface Chunk {
   readonly mesh: Mesh;
@@ -43,12 +50,17 @@ export class Ground {
   private heights: Float32Array | null = null;
   private readonly cameraPosition = new Vector3(0, 1000, 0);
   private readonly material: MeshLambertMaterial;
+  /** 调色开启：关闭时草地、网格线和天空都保持旧画面。 */
+  private readonly graded: boolean;
   private readonly uniforms = {
     uCameraDistance: { value: 400 },
+    /** 相机位置（Three.js 坐标）：网格线和草地明暗按到它的水平距离淡出。 */
+    uCameraPos: { value: new Vector3() },
     uGridColor: { value: new Color(GRID_COLOR) },
   };
 
   constructor(ground: GroundHeight = FLAT_GROUND, graded = false, xray: XrayView = new XrayView()) {
+    this.graded = graded;
     // 隧道敞开段挖开的地方不画草地：道路网格的挖开层先往模板缓冲写了 GROUND_CUTOUT_STENCIL（RoadRenderer）。
     // stencilWrite 在 three 里同时打开模板测试；写掩码为 0，草地自己不改模板
     const material = new MeshLambertMaterial({
@@ -59,19 +71,16 @@ export class Ground {
       stencilFunc: NotEqualStencilFunc,
     });
     material.onBeforeCompile = (shader) => {
-      shader.uniforms.uCameraDistance = this.uniforms.uCameraDistance;
       Object.assign(shader.uniforms, this.uniforms);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vGridPos;')
-        .replace(
-          '#include <begin_vertex>',
-          '#include <begin_vertex>\nvGridPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
-        );
+        .replace('#include <common>', `#include <common>\n${graded ? GRADED_VERTEX_DECL : VERTEX_DECL}`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>\n${graded ? GRADED_VERTEX_APPLY : VERTEX_APPLY}`);
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\n${GRID_FRAGMENT_DECL}`)
-        .replace('#include <color_fragment>', `#include <color_fragment>\n${GRID_FRAGMENT_APPLY}`);
+        .replace('#include <common>', `#include <common>\n${graded ? GRADED_FRAGMENT_DECL : GRID_FRAGMENT_DECL}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>\n${graded ? GRADED_FRAGMENT_APPLY : GRID_FRAGMENT_APPLY}`);
     };
-    material.customProgramCacheKey = () => 'tongtu-ground-grid';
+    // 两套着色器代码共用一种材质，缓存键要分开，否则先编译的会被另一套复用
+    material.customProgramCacheKey = () => (graded ? 'tongtu-ground-grid-graded' : 'tongtu-ground-grid');
     // 草地本身永远在地面上：透视范围里整块丢掉（含裙边）
     patchXray(material, xray, true);
     this.material = material;
@@ -90,6 +99,7 @@ export class Ground {
   /** 网格线的整体淡出取决于镜头距离；起伏地面按相机位置（Three.js 坐标）给每块选精度。 */
   syncToCamera(position: Vector3, distance: number): void {
     this.uniforms.uCameraDistance.value = distance;
+    this.uniforms.uCameraPos.value.copy(position);
     this.cameraPosition.copy(position);
     this.updateLod();
   }
@@ -114,9 +124,12 @@ export class Ground {
     this.material.side = ground.flat ? FrontSide : DoubleSide;
     if (ground.flat) {
       this.heights = null;
-      // 平地：一块覆盖地图的平面，高度取地面高度（抬高的平地也可能 flat）
-      const geometry = layFlat(new PlaneGeometry(MAP_SIZE, MAP_SIZE, 1, 1));
+      // 平地：一块覆盖地图的平面，高度取地面高度（抬高的平地也可能 flat）。
+      // 调色关闭时和旧版一样是一整块（两个三角形），开启时细分，草地明暗按顶点给。
+      const segments = this.graded ? FLAT_GRASS_SEGMENTS : 1;
+      const geometry = layFlat(new PlaneGeometry(MAP_SIZE, MAP_SIZE, segments, segments));
       geometry.translate(0, elevationToThreeY(ground.heightAt(0, 0)), 0);
+      paintGrassTint(geometry, this.graded);
       const mesh = new Mesh(geometry, this.material);
       mesh.receiveShadow = true;
       this.root.add(mesh);
@@ -145,7 +158,7 @@ export class Ground {
 
   private chunkGeometry(c: Chunk, lod: number): BufferGeometry {
     const [ci, cj] = c.mesh.userData.chunk as [number, number];
-    return terrainGeometry(this.heights!, {
+    const geometry = terrainGeometry(this.heights!, {
       i0: ci * CHUNK_CELLS,
       j0: cj * CHUNK_CELLS,
       cells: CHUNK_CELLS,
@@ -153,6 +166,8 @@ export class Ground {
       skirt: true,
       normals: true,
     });
+    paintGrassTint(geometry, this.graded);
+    return geometry;
   }
 
   private clear(): void {
@@ -165,9 +180,26 @@ export class Ground {
   }
 }
 
+const VERTEX_DECL = /* glsl */ `
+varying vec3 vGridPos;
+`;
+const GRADED_VERTEX_DECL = /* glsl */ `
+varying vec3 vGridPos;
+attribute vec3 aGrassTint;
+varying vec3 vGrassTint;
+`;
+const VERTEX_APPLY = /* glsl */ `
+vGridPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+`;
+const GRADED_VERTEX_APPLY = /* glsl */ `
+vGridPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+vGrassTint = aGrassTint;
+`;
+
 const GRID_FRAGMENT_DECL = /* glsl */ `
 varying vec3 vGridPos;
 uniform float uCameraDistance;
+uniform vec3 uCameraPos;
 uniform vec3 uGridColor;
 
 // 按像素宽度画线；线距在屏幕上小于几个像素时自动淡出，避免远处摩尔纹
@@ -181,6 +213,7 @@ float tongtuGridLine(vec2 p, float spacing, float widthPx) {
 }
 `;
 
+/** 调色关闭时的画面与旧版一致：线只按镜头距离淡出，草地是单色。 */
 const GRID_FRAGMENT_APPLY = /* glsl */ `
 {
   float fineFade = 1.0 - smoothstep(250.0, 700.0, uCameraDistance);
@@ -191,3 +224,77 @@ const GRID_FRAGMENT_APPLY = /* glsl */ `
   diffuseColor.rgb = mix(diffuseColor.rgb, uGridColor, max(fine, coarse));
 }
 `;
+
+/**
+ * 调色开启：网格线按到相机的距离淡出（不再一直画到地平线），草地叠一层低频明暗。
+ * 两者都用世界坐标里的同一段距离，镜头缩放和平移时过渡连续。
+ */
+const GRADED_FRAGMENT_DECL = /* glsl */ `
+${GRID_FRAGMENT_DECL}
+varying vec3 vGrassTint;
+`;
+
+const GRADED_FRAGMENT_APPLY = /* glsl */ `
+{
+  float far = distance(vGridPos.xz, uCameraPos.xz);
+  float fineFade = 1.0 - smoothstep(250.0, 700.0, uCameraDistance);
+  // 粗线（10 格）最远留一点参照，但到地图边缘前就淡没：地平线附近不再糊成一片
+  float coarseFade = (1.0 - 0.6 * smoothstep(1500.0, 3000.0, uCameraDistance)) * (1.0 - smoothstep(3000.0, 6000.0, far));
+  float fine = tongtuGridLine(vGridPos.xz, ${CELL_SIZE.toFixed(1)}, 1.0) * 0.22 * fineFade;
+  float coarse = tongtuGridLine(vGridPos.xz, ${(CELL_SIZE * 10).toFixed(1)}, 2.0) * 0.4 * coarseFade;
+  diffuseColor.rgb = mix(diffuseColor.rgb, uGridColor, max(fine, coarse));
+
+  // 草地明暗：近处铺开，很远时收回成单色，避免地平线附近细小的明暗闪动
+  float tintFade = 1.0 - smoothstep(4000.0, 7000.0, far);
+  diffuseColor.rgb *= mix(vec3(1.0), vGrassTint, tintFade);
+}
+`;
+
+/** 二维值噪声的格点值（0~1）：同一张地图每次加载的草地明暗相同，不用随机数。 */
+function latticeValue(ix: number, iy: number): number {
+  let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** 平滑插值的值噪声（0~1），格距 1。 */
+function valueNoise(x: number, y: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const fx = x - ix;
+  const fy = y - iy;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sy = fy * fy * (3 - 2 * fy);
+  const a = latticeValue(ix, iy);
+  const b = latticeValue(ix + 1, iy);
+  const c = latticeValue(ix, iy + 1);
+  const d = latticeValue(ix + 1, iy + 1);
+  return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
+}
+
+/**
+ * 草地明暗系数（线性 RGB，乘在草地色上）：粗、细两个波长的值噪声叠加，
+ * 暗处偏冷、亮处偏黄，幅度约 ±10%。只改草地的反照率，不动光照。
+ */
+function grassTint(x: number, y: number): readonly [number, number, number] {
+  const coarse = valueNoise(x / GRASS_TINT_PERIODS[0], y / GRASS_TINT_PERIODS[0]);
+  const fine = valueNoise(x / GRASS_TINT_PERIODS[1] + 31.7, y / GRASS_TINT_PERIODS[1] + 17.3);
+  // 值噪声集中在 0.5 附近，拉开一点才有看得出的明暗块
+  const t = Math.min(1, Math.max(0, (0.65 * coarse + 0.35 * fine - 0.3) / 0.4));
+  const k = t * t * (3 - 2 * t);
+  return [0.86 + 0.26 * k, 0.92 + 0.14 * k, 1.05 - 0.13 * k];
+}
+
+/** 给草地几何按顶点写 `aGrassTint`（着色器里的属性名）；调色关闭时不写，画面和旧版一致。 */
+function paintGrassTint(geometry: BufferGeometry, graded: boolean): void {
+  if (!graded) return;
+  const position = geometry.getAttribute('position');
+  const tint = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i++) {
+    const [r, g, b] = grassTint(position.getX(i), position.getZ(i));
+    tint[i * 3] = r;
+    tint[i * 3 + 1] = g;
+    tint[i * 3 + 2] = b;
+  }
+  geometry.setAttribute('aGrassTint', new BufferAttribute(tint, 3));
+}
