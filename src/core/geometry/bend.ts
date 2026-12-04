@@ -160,6 +160,13 @@ export function buildBend(
   return assemble(arms, frames, z, stations, elements, roadElements, opening, mid, gap, side);
 }
 
+/** 臂 B 的第 e 个元素（臂自己的元素顺序）中心在行驶方向坐标系里的横向偏移，向右为正。 */
+export function armElementCentre(B: ArmContext, e: number): number {
+  const offsets = boundaryOffsets(B);
+  const k = B.end === 'start' ? e : B.spans.length - 1 - e;
+  return (offsets[k]! + offsets[k + 1]!) / 2;
+}
+
 /** 臂 B 的元素边界在行驶方向（arms[0] → arms[1]）坐标系里的横向偏移，向右为正。 */
 function boundaryOffsets(B: ArmContext): number[] {
   const sameB = B.end === 'start';

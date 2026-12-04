@@ -1,16 +1,23 @@
+import type { SampledCurve } from '../math/curve';
 import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { junctionShapeProblem } from '../geometry/junctionProblems';
-import { sideOpeningLanes } from '../geometry/sideOpening';
+import { SIDE_OPENING_MIN_LENGTH, SIDE_OPENING_SLOPE, sideOpeningLanes } from '../geometry/sideOpening';
 import { parseCombinedSectionId, partOffsets } from './combinedSection';
-import { isExpresswayOrHighway, totalWidth } from './crossSections';
+import { isExpresswayOrHighway, isMotorUse, laneInfos, totalWidth } from './crossSections';
 import type { LaneEditResult } from './laneOperations';
 import { checkPlannedChange } from './planBase';
 import type { RoadNetwork } from './RoadNetwork';
 import { MIN_SEGMENT_LENGTH } from './rules';
-import { done, fail, removeMidMark, splitSegmentWithNode } from './segmentNodeEdit';
+import { type Changeset, cloneNode, cloneSegment, combineChangesets, isEmptyChangeset } from '../commands/Changeset';
+import { AUX_FULL_MIN, AUX_TAPER_MIN } from './rampConstants';
+import { rampLaneLengths } from './rampStage';
+import { extendBase, networkBase } from './planBase';
+import { mergeSeams } from './seamCleanup';
+import { done, fail, removeMidMark, splitSegmentAt, splitSegmentWithNode } from './segmentNodeEdit';
 import { partSpeedsOf } from './segmentSpeed';
-import type { CrossSection, NodeId, RoadClass, SegmentId, SideOpening } from './types';
-import { type NetworkView, OverlayView, type ReadonlyRoadNode, type ReadonlyRoadSegment } from './view';
+import { partAuxAnchor, MEDIAN_MIN_WIDTH } from './segmentProfile';
+import type { AuxLane, CrossSection, NodeId, RoadClass, RoadNode, RoadSegment, SegmentId, SideOpening } from './types';
+import { type NetworkView, OverlayView, type ReadonlyRoadNode, type ReadonlyRoadSegment, segmentElevationAt } from './view';
 
 // 主辅路进出口（docs/modules/junction-settings.md"主辅路进出口"）：组合路段中间的一个 2 条臂节点，带 sideOpening。
 // 放进出口把路段切成两段，去掉时两段能合成一段就合回去。几何和车道连接见 geometry/nodeType.ts 的 sideOpeningFrom。
@@ -97,6 +104,21 @@ export function sideOpeningProblems(view: NetworkView, nodeId: NodeId, opening: 
   const { from, to } = opening;
   if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || Math.abs(from - to) !== 1) out.push(`节点 ${nodeId} 的主辅路进出口 from、to 不是相邻的两幅`);
   return out;
+}
+
+/** 变速车道的设置：length 是整条变速车道的长度（米），不给按规范标准长度。 */
+export interface SideOpeningLane {
+  readonly length?: number;
+}
+
+/**
+ * 变速车道的默认：主幅是快速路、高速公路时带变速车道，其余等级的主辅路开口默认不带（玩家可以加）。
+ * 带不带都按主幅的等级定，辅路一幅不影响。
+ */
+export function sideOpeningLaneByDefault(lookup: (id: string) => CrossSection | undefined, cs: CrossSection): boolean {
+  const main = mainPart(lookup, cs);
+  if (main === null) return false;
+  return isExpresswayOrHighway(lookup(parseCombinedSectionId(cs.id)!.parts[main]!.crossSectionId)!.roadClass);
 }
 
 /** 路段能不能设进出口：要是组合路段（主辅路），没有附加车道。 */
@@ -217,7 +239,7 @@ function walkToOpening(
  * 在路段弧长 s 处放一个进出口：把路段切成两段（都沿用原路段的交通属性），中间的新节点带 sideOpening。
  * 不是主辅路、两幅之间不能开、桥上、隧道里、与路口进口道重叠、离路口或别的开口太近时拒绝；同侧间距不足只建议。
  */
-export function planAddSideOpening(net: RoadNetwork, segmentId: SegmentId, s: number, opening: SideOpening): LaneEditResult {
+export function planAddSideOpening(net: RoadNetwork, segmentId: SegmentId, s: number, opening: SideOpening, lane?: SideOpeningLane): LaneEditResult {
   const seg = net.getSegment(segmentId);
   const cs = seg && net.getCrossSection(seg.crossSectionId);
   const c = net.getCurve(segmentId);
@@ -229,6 +251,7 @@ export function planAddSideOpening(net: RoadNetwork, segmentId: SegmentId, s: nu
   if (seg.start === seg.end) return fail(`首尾相接的环形路段上不能设${what}`);
   if (!sideOpeningLanes(lookup, cs, opening)) return fail(`这两幅之间不能设${what}`);
   if (s < MIN_SEGMENT_LENGTH || c.length - s < MIN_SEGMENT_LENGTH) return fail(`离路段端点太近，放不下${what}`);
+  if (lane) return planAddSideOpeningWithLane(net, seg, c, s, opening, lane, what);
   const split = splitSegmentWithNode(net, seg, c, s, () => ({ sideOpening: { from: opening.from, to: opening.to } }), what);
   if (typeof split === 'string') return fail(split);
   const { base, node, a, b, changeset } = split;
@@ -245,5 +268,91 @@ export function planAddSideOpening(net: RoadNetwork, segmentId: SegmentId, s: nu
 /** 去掉进出口；两侧路段能无损合成一段时合回去，合不成时留下普通接缝。 */
 export function planRemoveSideOpening(net: RoadNetwork, nodeId: NodeId): LaneEditResult {
   if (!net.getNode(nodeId)?.sideOpening) return fail('这里没有出口、入口');
-  return removeMidMark(net, nodeId, 'sideOpening');
+  const laneSeg = laneSegmentAt(net, nodeId);
+  if (!laneSeg) return removeMidMark(net, nodeId, 'sideOpening');
+  // 变速车道跟着开口一起去掉，开口两侧、车道另一端的接缝能合成一段的都合回去
+  const farId = laneSeg.start === nodeId ? laneSeg.end : laneSeg.start;
+  const before = cloneNode(net.getNode(nodeId)! as RoadNode);
+  const after = cloneNode(before);
+  delete after.sideOpening;
+  const bare: RoadSegment = cloneSegment(laneSeg as RoadSegment);
+  delete bare.auxLanes;
+  const removal: Changeset = {
+    nodes: { added: [], removed: [], modified: [{ before, after }] },
+    segments: { added: [], removed: [], modified: [{ before: cloneSegment(laneSeg as RoadSegment), after: bare }] },
+  };
+  const view = new OverlayView(net, removal);
+  const merge = mergeSeams(view, [nodeId, farId], extendBase(networkBase(net), removal).peekNextSegmentId());
+  return done(isEmptyChangeset(merge) ? removal : combineChangesets(removal, merge));
+}
+
+/**
+ * 带变速车道的进出口：出口的变速车道在开口上游、入口的在下游，满宽的一端接开口节点；
+ * 路段在车道的另一端多切一刀（普通接缝节点），车道只铺在开口旁的一段路段上。
+ * 长度默认按主幅限速和纵坡查规范标准；玩家给的更短时照建并给建议，不够车道最小长度、放不进路段时拒绝，从不自动缩短。
+ */
+function planAddSideOpeningWithLane(net: RoadNetwork, seg: ReadonlyRoadSegment, c: SampledCurve, s: number, opening: SideOpening, lane: SideOpeningLane, what: string): LaneEditResult {
+  const lookup = (id: string) => net.getCrossSection(id);
+  const cs = net.getCrossSection(seg.crossSectionId)!;
+  const parsed = parseCombinedSectionId(cs.id)!;
+  const kind = sideOpeningKind(lookup, cs, opening);
+  const main = kind === 'exit' ? opening.from : opening.to;
+  const other = kind === 'exit' ? opening.to : opening.from;
+  const left = other < main;
+  const lanes = sideOpeningLanes(lookup, cs, opening)!;
+  if (lanes.from.direction !== 'forward') {
+    // 附加车道只支持与路段同向，反向一侧照建没有变速车道的开口，给建议
+    const plain = planAddSideOpening(net, seg.id, s, opening);
+    return plain.ok ? { ...plain, warnings: [`这一侧车辆行驶方向与路段方向相反，变速车道暂只支持与路段同向的一侧，已建没有变速车道的${what}`, ...plain.warnings] } : plain;
+  }
+  const anchor = partAuxAnchor(lookup, cs, main, left);
+  if (!anchor) return fail(`主幅在${left ? '左' : '右'}侧没有可占用的绿化分隔带，放不下${what}的变速车道`);
+  const median = cs.elements[anchor.medianAt]!;
+  // 变速车道宽取主幅的车道宽；占用后分隔带不能窄于最小宽度
+  const mainLane = laneInfos(lookup(parsed.parts[main]!.crossSectionId)!).find((l) => isMotorUse(l.use))!;
+  const width = mainLane.width;
+  if (median.width - width < MEDIAN_MIN_WIDTH - 1e-9) return fail(`分隔带宽 ${median.width.toFixed(2)} m，占去 ${width} m 的变速车道后不足 ${MEDIAN_MIN_WIDTH} m，放不下${what}`);
+  const speed = partSpeedsOf(net, seg)![main]!;
+  const decel = kind === 'exit';
+  // 纵坡取开口旁一段标准长度上的平均坡度（行驶方向，上坡为正）
+  const probe = Math.min(c.length - s, s, 200);
+  const grade = (segmentElevationAt(net, seg, s + (decel ? 0 : probe), c.length) - segmentElevationAt(net, seg, s - (decel ? probe : 0), c.length)) / probe;
+  const standard = rampLaneLengths(decel ? 'exit' : 'entry', speed, grade);
+  const length = lane.length ?? standard.span;
+  if (!(length >= AUX_TAPER_MIN + AUX_FULL_MIN) && !(decel && length >= AUX_TAPER_MIN)) return fail(`变速车道长 ${length.toFixed(0)} m，至少 ${AUX_TAPER_MIN + AUX_FULL_MIN} m`);
+  // 开口节点两侧的路段各退让开口长度的一半，变速车道从退让处量起（满宽的一端接在退让处）：车道的另一端再往外 length
+  const edgeLane = decel ? lanes.from : lanes.to;
+  const farLane = decel ? lanes.to : lanes.from;
+  const auxCentre = edgeLane.offset + (left ? -1 : 1) * (edgeLane.width / 2 + width / 2);
+  const lateral = Math.abs(farLane.offset - auxCentre);
+  const half = Math.max(SIDE_OPENING_MIN_LENGTH, SIDE_OPENING_SLOPE * lateral) / 2;
+  const cutAt = decel ? s - half - length : s + half + length;
+  if (cutAt < MIN_SEGMENT_LENGTH || c.length - cutAt < MIN_SEGMENT_LENGTH) {
+    return fail(`路段放不下 ${length.toFixed(0)} m 的变速车道（标准 ${standard.span.toFixed(0)} m）：${decel ? '离路段起点' : '离路段终点'}至少要 ${(length + MIN_SEGMENT_LENGTH).toFixed(0)} m`);
+  }
+  const mark = { sideOpening: { from: opening.from, to: opening.to } };
+  const split = splitSegmentAt(net, seg, c, decel ? [{ s: cutAt }, { s, mark }] : [{ s, mark }, { s: cutAt }], what);
+  if (typeof split === 'string') return fail(split);
+  const { base, nodes, pieces, changeset } = split;
+  const opened = nodes.find((n) => n.sideOpening)!;
+  // 出口：车道在开口上游那一段、起点渐变、终点满宽；入口：在下游那一段、起点满宽、终点渐变
+  const piece = pieces[1]!;
+  const taper = decel ? length : Math.min(standard.taper, length - AUX_FULL_MIN);
+  const auxLane: AuxLane = { width, ...(decel ? { startTaper: taper } : { endTaper: taper }), ...(left ? { left: true as const } : {}), part: main };
+  piece.auxLanes = [auxLane];
+  const view = new OverlayView(net, changeset);
+  const own = sideOpeningPlacementProblem(view, opened.id);
+  if (own) return fail(own);
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  checkPlannedChange(base, changeset, pieces.map((p) => p.id), errors, warnings);
+  if (errors.length) return { ok: false, errors, warnings };
+  const advice = length < standard.span - 0.5 ? [`变速车道长 ${length.toFixed(0)} m，短于规范建议的 ${standard.span.toFixed(0)} m（主幅 ${speed} km/h${Math.abs(grade) > 0.02 ? `、纵坡 ${(grade * 100).toFixed(1)}%` : ''}）`] : [];
+  return done(changeset, [...advice, ...sideOpeningSpacingWarnings(view, opened.id), ...warnings]);
+}
+
+/** 带变速车道的路段（节点 nodeId 一侧满宽接在这个开口上）；没有时为 undefined。 */
+function laneSegmentAt(view: NetworkView, nodeId: NodeId): ReadonlyRoadSegment | undefined {
+  const node = view.getNode(nodeId)!;
+  return node.segments.map((id) => view.getSegment(id)!).find((x) => x.auxLanes?.[0]?.part !== undefined);
 }

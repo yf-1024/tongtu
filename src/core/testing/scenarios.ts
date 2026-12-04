@@ -17,7 +17,7 @@ import type { Changeset } from '../commands/Changeset';
 import { planApproachWidening, planSetTurnBan } from '../network/laneOperations';
 import { planAddMidCrossing } from '../network/midCrossings';
 import { planAddUturnOpening } from '../network/uturnOpenings';
-import { type SideOpeningKind, planAddSideOpening, sideOpeningChoices, sideOpeningMedianOffset } from '../network/sideOpenings';
+import { type SideOpeningKind, type SideOpeningLane, planAddSideOpening, sideOpeningChoices, sideOpeningMedianOffset } from '../network/sideOpenings';
 import { buildCloverleafCD, buildDirectionalY, buildParcloA, buildSpui, buildTurbine } from './interchanges';
 
 // 测试场景构建工具（只给测试和压力场景用）。
@@ -178,6 +178,7 @@ export type ScenarioName =
   | 'combinedCross'
   | 'mainSideRoad'
   | 'sideRoadOpening'
+  | 'sideRoadLanes'
   | 'expresswayAtGrade'
   | 'interchangeSites'
   | 'underpassSite'
@@ -348,6 +349,8 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
   // 主辅路一条路（#176）：东西向主干路加两侧单向辅路，平行开关一笔修成一条组合路段（红线间距 3 m），x = −200、300 处各一条支路横穿，各成一个路口
   mainSideRoad: buildMainSideRoad,
   sideRoadOpening: buildSideRoadOpening,
+  // 主辅路进出口的变速车道（#137）：快速路主路加两侧单向辅路，分隔带 8 m；南侧（车辆向东）x = −450 一个带加速车道的入口、x = 450 一个带减速车道的出口，北侧（车辆向西）一个出口
+  sideRoadLanes: buildSideRoadLanes,
   // 快速路平交（#177）：东西向快速路主路加两侧单向辅路，修成一条组合路段（红线间距 3 m）；x = −200 处一条次干路、x = 300 处一条支路平面横穿，各成一个信号路口
   expresswayAtGrade: buildExpresswayAtGrade,
   // 立交模板的选址（M5-P192）：东西向双幅快速路高 9 m，在 x = −2400、−800 跨过两条地面主干路，在 x = 1600 跨过地面上的南北向双幅快速路；
@@ -374,7 +377,7 @@ export const SCENARIO_TERRAIN: Partial<Record<ScenarioName, TerrainJSON>> = {
 /**
  * 有匝道（附加车道、端点偏移、分合流节点）的场景，M5-T9 加入。针对"旧场景、旧存档没有这些新东西"的测试要排除它们。
  */
-export const RAMP_SCENARIOS: ReadonlySet<ScenarioName> = new Set<ScenarioName>(['rampPair', 'leftRamp', 'weave', 'laneBalance', 'dualExpressway', 'rampLoop', 'rampBranch', 'rampDouble', 'rampFork', 'cloverleafCD', 'turbine', 'directionalY', 'spui', 'parcloA', 'combinedCross', 'mainSideRoad', 'sideRoadOpening', 'expresswayAtGrade', 'demo']);
+export const RAMP_SCENARIOS: ReadonlySet<ScenarioName> = new Set<ScenarioName>(['rampPair', 'leftRamp', 'weave', 'laneBalance', 'dualExpressway', 'rampLoop', 'rampBranch', 'rampDouble', 'rampFork', 'cloverleafCD', 'turbine', 'directionalY', 'spui', 'parcloA', 'combinedCross', 'mainSideRoad', 'sideRoadOpening', 'sideRoadLanes', 'expresswayAtGrade', 'demo']);
 
 /** corridor 场景的主干路横断面：内置预设里没有 4 车道主干路，场景自己注册一个（红线 32 m）。 */
 export const CORRIDOR_ARTERIAL: CrossSection = {
@@ -448,8 +451,21 @@ function buildSideRoadOpening(net: RoadNetwork): void {
   addSideOpeningAt(net, 470, false, 'entry');
 }
 
-/** 在东西向主辅路 x 处、北侧或南侧分隔带上放进出口。 */
-function addSideOpeningAt(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKind): void {
+function buildSideRoadLanes(net: RoadNetwork): void {
+  const ids = ['local-oneway-2', 'expressway-main-6', 'local-oneway-2'];
+  const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 8).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
+  const plan = planParallelRoads(net, { pieces: [straightBezier(v(-900, 0), v(900, 0))], roads, startElevation: 0, endElevation: 0 });
+  if (!plan.ok) throw new Error(`场景主辅路变速车道规划失败：${plan.errors.join('；')}`);
+  net.applyChangeset(plan.changeset, 'forward');
+  addRoad(net, v(-700, -250), v(-700, 250), { cs: 'arterial-4board-6' });
+  addRoad(net, v(700, -250), v(700, 250), { cs: 'local-2' });
+  addSideOpeningAt(net, -450, false, 'entry', {});
+  addSideOpeningAt(net, 450, false, 'exit', {});
+  addSideOpeningAt(net, -100, true, 'exit', {});
+}
+
+/** 在东西向主辅路 x 处、北侧或南侧分隔带上放进出口；lane 给了就带变速车道。 */
+function addSideOpeningAt(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKind, lane?: SideOpeningLane): void {
   const lookup = (id: string) => net.getCrossSection(id);
   for (const sid of net.segmentIds()) {
     const seg = net.getSegment(sid)!;
@@ -461,7 +477,7 @@ function addSideOpeningAt(net: RoadNetwork, x: number, north: boolean, kind: Sid
     // 向东的路段左侧（横向位置为负）是北
     const choice = sideOpeningChoices(lookup, cs).find((c) => c.kind === kind && sideOpeningMedianOffset(lookup, cs, c.opening) < 0 === (north === east));
     if (!choice) continue;
-    apply(net, planAddSideOpening(net, sid, Math.abs(x - a.x), choice.opening));
+    apply(net, planAddSideOpening(net, sid, Math.abs(x - a.x), choice.opening, lane));
     return;
   }
   throw new Error(`场景搭建失败：x = ${x} 放不下${kind}`);

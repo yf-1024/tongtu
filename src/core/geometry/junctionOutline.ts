@@ -2,7 +2,7 @@ import type { Vec2 } from '../math/types';
 import type { CurveFrame } from '../math/curve';
 import { convexHull, isSelfIntersecting, signedArea } from '../math/polygon';
 import { neg } from '../math/vec';
-import { type BendShape, buildBend } from './bend';
+import { type BendShape, armElementCentre, buildBend } from './bend';
 import { CROSSWALK_OFFSET } from './constants';
 import { hasWalk } from './corners';
 import { endFrame, lateralPoint } from './frames';
@@ -157,8 +157,9 @@ function bendShape(layout: JunctionLayout, ports: readonly Port[]): BendShape | 
   if (layout.kind !== 'junction' || layout.arms.length !== 2) return null;
   const [a, b] = layout.arms as [ArmContext, ArmContext];
   if (a.segmentId === b.segmentId || a.shift !== undefined || b.shift !== undefined) return null;
+  // 主辅路进出口的变速车道在 junctionLayout 里已给另一臂补了对齐的窄车道元素，两臂元素个数相同
   const hasAux = (x: ArmContext) => x.profile.firstAuxLane < x.profile.lanes.length;
-  if (hasAux(a) || hasAux(b) || throughBend(a, b) === null) return null;
+  if (!layout.side?.speedChange && (hasAux(a) || hasAux(b) || throughBend(a, b) === null)) return null;
   const o = layout.opening;
   // 路段横道：和不能掉头的开口一样，所有实体分隔带在节点范围内换成路面；横道带里不画纵向分界线
   const opening = o ? { forward: o.from.includes(0), backward: o.from.includes(1) } : layout.crossing ? { forward: false, backward: false, allMedians: true } : undefined;
@@ -166,7 +167,11 @@ function bendShape(layout: JunctionLayout, ports: readonly Port[]): BendShape | 
   const sd = layout.side;
   // 主辅路进出口：车道横向位置从路段坐标系换到弯道坐标系（arms[0] → arms[1]，向右为正）
   const sign = b.end === 'start' ? 1 : -1;
-  const side = sd ? { fromY: sign * sd.from.offset, toY: sign * sd.to.offset, forward: sd.upstream === 0 } : undefined;
+  // 带变速车道时，变速车道一侧的横向位置取臂 b 元素里对应元素的中心（b 没有变速车道时那是补出来的窄车道）
+  const sc = sd?.speedChange;
+  const auxY = sc ? armElementCentre(b, sc.element) : 0;
+  const auxIsFrom = !!sd && sc?.arm === sd.upstream;
+  const side = sd ? { fromY: sc && auxIsFrom ? auxY : sign * sd.from.offset, toY: sc && !auxIsFrom ? auxY : sign * sd.to.offset, forward: sd.upstream === 0 } : undefined;
   const shape = buildBend([a, b], [ports[0]!.frame, ports[1]!.frame], layout.surfaceZ, opening, gap, side);
   if (!shape) return null;
   if (!validRing(shape.polygon) || shape.sidewalks.some((c) => !validRing(c))) return null;

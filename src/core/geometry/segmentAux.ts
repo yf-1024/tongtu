@@ -39,6 +39,8 @@ export interface AuxShape {
   readonly insertAt: number;
   /** 附加车道在左侧（左侧出入口）。 */
   readonly left: boolean;
+  /** 附加车道占用分隔带时，被占用的分隔带在 spans 里的序号（SegmentProfile.medianAt）；向外加宽的附加车道没有值。 */
+  readonly medianAt?: number;
   /** 满宽时的元素位置（segmentProfile 的 spans）。 */
   readonly spans: readonly ElementSpan[];
   /** 基本横断面的元素位置（elementSpans(base)）。 */
@@ -62,6 +64,7 @@ export function auxLaneOfElement(shape: AuxShape, e: number): number {
 export function auxSpanEdge(shape: AuxShape, e: number, side: 'left' | 'right', s: number): number {
   const { lanes, insertAt, length } = shape;
   const n = lanes.length;
+  const med = shape.medianAt;
   if (shape.left) {
     if (e >= insertAt + n) {
       const b = shape.baseSpans[e - n]!;
@@ -78,6 +81,8 @@ export function auxSpanEdge(shape: AuxShape, e: number, side: 'left' | 'right', 
     let total = 0;
     for (const a of lanes) total += auxWidthAt(a, s, length);
     const b = shape.baseSpans[e]!;
+    // 占用分隔带：分隔带以外一侧的边不动，分隔带以外的元素（在分隔带更外侧）不动
+    if (med !== undefined && (e < med || (e === med && side === 'left'))) return side === 'left' ? b.left : b.right;
     return (side === 'left' ? b.left : b.right) - total;
   }
   if (e < insertAt) {
@@ -95,6 +100,7 @@ export function auxSpanEdge(shape: AuxShape, e: number, side: 'left' | 'right', 
   let total = 0;
   for (const a of lanes) total += auxWidthAt(a, s, length);
   const b = shape.baseSpans[e - n]!;
+  if (med !== undefined && (e > med || (e === med && side === 'right'))) return side === 'left' ? b.left : b.right;
   return (side === 'left' ? b.left : b.right) + total;
 }
 
@@ -235,6 +241,8 @@ function chainNext(view: NetworkView, seg: ReadonlyRoadSegment, k: number, end: 
   if (j) return j.auxSide === seg.id ? 'ramp' : 'open';
   const node = view.getNode(nid);
   if (!node || node.segments.length !== 2) return 'open';
+  // 主辅路进出口：占用分隔带的变速车道满宽接在开口节点上，由开口接到另一幅，和接匝道一样是车流的来去处
+  if (a.part !== undefined) return node.sideOpening ? 'ramp' : 'open';
   // 满宽到变宽点：几何层只在附加车道接得上较宽一条的基本车道时才判成变宽点（transition.ts 的 transitionRoles）
   if (nodeType(view, nid)?.kind === 'transition') return 'basic';
   const oid = node.segments[0] === seg.id ? node.segments[1]! : node.segments[0]!;

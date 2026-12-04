@@ -11,7 +11,7 @@ import { addRoad, buildScenario, v } from '../testing/scenarios';
 import type { LaneEditResult } from './laneOperations';
 import { planMoveNode } from './moveNode';
 import { RoadNetwork } from './RoadNetwork';
-import { type SideOpeningKind, planAddSideOpening, planRemoveSideOpening, sideOpeningChoices, sideOpeningMedianOffset } from './sideOpenings';
+import { type SideOpeningKind, type SideOpeningLane, planAddSideOpening, planRemoveSideOpening, sideOpeningChoices, sideOpeningMedianOffset } from './sideOpenings';
 import type { CrossSectionElement, NodeId, SegmentId } from './types';
 import { validateNetwork } from './validate';
 
@@ -44,9 +44,17 @@ function plan(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKind
   return planAddSideOpening(net, seg, s, choice.opening);
 }
 
-function place(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKind): NodeId {
+function planWith(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKind, lane?: SideOpeningLane): LaneEditResult {
+  const { seg, s, east } = at(net, x);
+  const lookup = (id: string) => net.getCrossSection(id);
+  const cs = net.getCrossSection(net.getSegment(seg)!.crossSectionId)!;
+  const choice = sideOpeningChoices(lookup, cs).find((c) => c.kind === kind && sideOpeningMedianOffset(lookup, cs, c.opening) < 0 === (north === east))!;
+  return planAddSideOpening(net, seg, s, choice.opening, lane);
+}
+
+function place(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKind, lane?: SideOpeningLane): NodeId {
   const before = new Set(net.nodeIds());
-  net.applyChangeset(ok(plan(net, x, north, kind)).changeset, 'forward');
+  net.applyChangeset(ok(planWith(net, x, north, kind, lane)).changeset, 'forward');
   return net.nodeIds().find((id) => !before.has(id))!;
 }
 
@@ -178,5 +186,25 @@ describe('主辅路进出口：几何', () => {
     const tip = Math.max(...up.polygon.map((q) => q.x));
     expect(tip).toBeLessThan(18);
     expect(tip).toBeGreaterThan(15);
+  });
+});
+
+describe('主辅路进出口：变速车道', () => {
+  it('sideRoadLanes：入口、出口的变速车道只在开口旁一段，校验和几何不变量通过', () => {
+    const net = buildScenario('sideRoadLanes');
+    expect(validateNetwork(net)).toEqual([]);
+    const withLane = net.segmentIds().filter((id) => net.getSegment(id)!.auxLanes);
+    expect(withLane).toHaveLength(2);
+    for (const id of withLane) {
+      const aux = net.getSegment(id)!.auxLanes![0]!;
+      expect(aux.part).toBe(1);
+      const length = net.getCurve(id)!.length;
+      expect(Math.max(aux.startTaper ?? 0, aux.endTaper ?? 0)).toBeLessThanOrEqual(length + 1e-6);
+    }
+    const cache = new GeometryCache(net);
+    expect(checkGeometryInvariants(net, cache)).toEqual([]);
+    for (const id of net.nodeIds().filter((n) => net.getNode(n)!.sideOpening && net.getNode(n)!.segments.some((s) => net.getSegment(s)!.auxLanes))) {
+      expect(computeJunctionLayout(net, id)!.side!.speedChange).not.toBeNull();
+    }
   });
 });

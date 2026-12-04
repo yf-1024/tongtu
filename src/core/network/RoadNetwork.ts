@@ -571,7 +571,8 @@ function parseLaneLink(x: unknown, fail: (m: string) => never): LaneLink {
 /** 只查结构；宽度、渐变长度的取值范围由 validateNetwork（rampRules.ts）检查。 */
 function parseAuxLane(x: unknown, fail: (m: string) => never): AuxLane {
   if (!isObject(x)) return fail('附加车道不是对象');
-  const out: { width: number; startTaper?: number; endTaper?: number; left?: true } = { width: num(x['width'], 'auxLane.width', fail) };
+  const out: { width: number; startTaper?: number; endTaper?: number; left?: true; part?: number } = { width: num(x['width'], 'auxLane.width', fail) };
+  if (x['part'] !== undefined) out.part = num(x['part'], 'auxLane.part', fail);
   if (x['startTaper'] !== undefined) out.startTaper = num(x['startTaper'], 'auxLane.startTaper', fail);
   if (x['endTaper'] !== undefined) out.endTaper = num(x['endTaper'], 'auxLane.endTaper', fail);
   if (x['left'] !== undefined) {
