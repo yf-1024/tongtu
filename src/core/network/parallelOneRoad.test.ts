@@ -9,7 +9,7 @@ import { findParallelGroup, groupRoads, layoutParallel, type ParallelRoadSpec, p
 import { validateNetwork } from './validate';
 
 const v = (x: number, y: number): Vec2 => ({ x, y });
-const GROUP = ['local-oneway-2', 'collector-4', 'local-oneway-2'];
+const GROUP = ['local-oneway-2', 'collector-4-32m', 'local-oneway-2'];
 
 function specs(net: RoadNetwork, ids: readonly string[], gap: number): ParallelRoadSpec[] {
   return layoutParallel(ids.map((id) => net.getCrossSection(id)!), gap).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));

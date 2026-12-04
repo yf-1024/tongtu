@@ -18,7 +18,7 @@ import { validateNetwork } from './validate';
 
 const v = (x: number, y: number): Vec2 => ({ x, y });
 // 西到东：单向辅路、主路（双向 4 车道）、单向辅路
-const GROUP = ['local-oneway-2', 'collector-4', 'local-oneway-2'];
+const GROUP = ['local-oneway-2', 'collector-4-32m', 'local-oneway-2'];
 
 function setup(): RoadNetwork {
   const net = new RoadNetwork();
@@ -108,7 +108,7 @@ describe('分幅限速', () => {
   it('换一幅的横断面：这一幅回到新断面的预设限速，别的幅保留', () => {
     const net = setup();
     const t = trunks(net)[0]!;
-    const idx = parseCombinedSectionId(t.crossSectionId)!.parts.findIndex((p) => p.crossSectionId === 'collector-4');
+    const idx = parseCombinedSectionId(t.crossSectionId)!.parts.findIndex((p) => p.crossSectionId === 'collector-4-32m');
     const other = idx === 0 ? 1 : 0;
     for (const part of [idx, other]) {
       const r = planSetPartSpeed(net, { segmentId: t.id, part, kmh: 25 });
@@ -140,7 +140,7 @@ describe('分幅限速', () => {
     }
     expectClean(net);
     expect(trunks(net)).toHaveLength(0);
-    const mains = net.segmentIds().map((id) => net.getSegment(id)!).filter((s) => s.crossSectionId === 'collector-4' && Math.abs(net.getNode(s.start)!.position.y - net.getNode(s.end)!.position.y) < 1);
+    const mains = net.segmentIds().map((id) => net.getSegment(id)!).filter((s) => s.crossSectionId === 'collector-4-32m' && Math.abs(net.getNode(s.start)!.position.y - net.getNode(s.end)!.position.y) < 1);
     expect(mains.length).toBeGreaterThan(0);
     expect(mains.some((s) => s.speedLimitKmh === 30)).toBe(true);
   });
@@ -151,7 +151,7 @@ describe('分幅换横断面', () => {
     const net = setup();
     const t = trunks(net)[0]!;
     const parsed = parseCombinedSectionId(t.crossSectionId)!;
-    const mainIdx = parsed.parts.findIndex((p) => p.crossSectionId === 'collector-4');
+    const mainIdx = parsed.parts.findIndex((p) => p.crossSectionId === 'collector-4-32m');
     const before = JSON.stringify(net.contentJSON());
     const r = planChangePartSection(net, { segmentId: t.id, part: mainIdx, crossSectionId: 'local-2' });
     if (!r.ok) throw new Error(r.errors.join('；'));
@@ -159,7 +159,7 @@ describe('分幅换横断面', () => {
     expectClean(net);
     // 改的是路口一侧的组合路段，另一侧不动
     expect(parseCombinedSectionId(net.getSegment(t.id)!.crossSectionId)!.parts[mainIdx]!.crossSectionId).toBe('local-2');
-    expect(trunks(net).filter((s) => parseCombinedSectionId(s.crossSectionId)!.parts[mainIdx]!.crossSectionId === 'collector-4')).toHaveLength(1);
+    expect(trunks(net).filter((s) => parseCombinedSectionId(s.crossSectionId)!.parts[mainIdx]!.crossSectionId === 'collector-4-32m')).toHaveLength(1);
     // 合幅点上还是 dual-split，外侧路段换了横断面
     expect(net.nodeIds().filter((id) => nodeType(net, id)!.kind === 'dual-split')).toHaveLength(2);
     expect(net.segmentIds().filter((id) => net.getSegment(id)!.crossSectionId === 'local-2').length).toBeGreaterThan(0);
@@ -170,7 +170,7 @@ describe('分幅换横断面', () => {
   it('变宽会压到相邻的平行路：拒绝', () => {
     const net = setup();
     const t = trunks(net)[0]!;
-    const mainIdx = parseCombinedSectionId(t.crossSectionId)!.parts.findIndex((p) => p.crossSectionId === 'collector-4');
+    const mainIdx = parseCombinedSectionId(t.crossSectionId)!.parts.findIndex((p) => p.crossSectionId === 'collector-4-32m');
     const r = planChangePartSection(net, { segmentId: t.id, part: mainIdx, crossSectionId: 'collector-4-32m' });
     expect(r.ok).toBe(false);
   });
@@ -187,7 +187,7 @@ describe('分幅换横断面', () => {
   it('主路不能换成快速路横断面（只有城市道路的幅能换）', () => {
     const net = setup();
     const t = trunks(net)[0]!;
-    const mainIdx = parseCombinedSectionId(t.crossSectionId)!.parts.findIndex((p) => p.crossSectionId === 'collector-4');
+    const mainIdx = parseCombinedSectionId(t.crossSectionId)!.parts.findIndex((p) => p.crossSectionId === 'collector-4-32m');
     expect(planChangePartSection(net, { segmentId: t.id, part: mainIdx, crossSectionId: 'expressway-main-6' }).ok).toBe(false);
   });
 });

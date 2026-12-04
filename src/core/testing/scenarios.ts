@@ -421,7 +421,7 @@ function buildCorridor(net: RoadNetwork): void {
 
 /** 一笔修一组平行路（平行开关）：次干路居中，两侧各一条单行辅路，方向按 layoutParallel 的默认排布。 */
 function addParallelGroup(net: RoadNetwork, a: Vec2, b: Vec2, gap: number): void {
-  const ids = ['local-oneway-2', 'collector-4', 'local-oneway-2'];
+  const ids = ['local-oneway-2', 'collector-4-32m', 'local-oneway-2'];
   const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), gap).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
   const plan = planParallelRoads(net, { pieces: [straightBezier(a, b)], roads, startElevation: 0, endElevation: 0, separate: true });
   if (!plan.ok) throw new Error(`场景平行路规划失败：${plan.errors.join('；')}`);

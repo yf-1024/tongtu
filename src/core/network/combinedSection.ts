@@ -18,9 +18,15 @@ const CLASS_RANK: Partial<Record<RoadClass, number>> = { local: 0, collector: 1,
 
 /**
  * 合成主辅路时主路换成的主路横断面：两者车道位置相同，只是外侧的人行道、非机动车道、机非分隔带换成绿化带，
- * 主辅之间只剩绿化带。没有对应主路预设的横断面不在表里，保持原样。
+ * 主辅之间只剩绿化带。其余横断面不在表里，保持原样。
  */
-const MAIN_SECTION_OF: ReadonlyMap<string, string> = new Map([['arterial-4board-6', 'arterial-main-6']]);
+const MAIN_SECTION_OF: ReadonlyMap<string, string> = new Map([
+  ['collector-4', 'collector-main-4'],
+  ['collector-3board-4', 'collector-main-4'],
+  ['arterial-3board-6-barrier', 'arterial-main-6-barrier'],
+  ['arterial-4board-6', 'arterial-main-6'],
+  ['arterial-4board-8', 'arterial-main-8'],
+]);
 
 /**
  * 组里有单向辅路时，各幅里带非机动车道、人行道的主路换成对应主路横断面；没有辅路的组（如两条平行的双向路）不换。
