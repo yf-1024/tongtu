@@ -95,7 +95,7 @@ export class Draft {
     const keepStart = seg.startShift !== undefined;
     const keepEnd = seg.endShift !== undefined;
     const plain = keepStart || keepEnd ? { ...seg, ...(keepStart ? { startShift: undefined } : {}), ...(keepEnd ? { endShift: undefined } : {}) } : seg;
-    const src = fullAux && plain.auxLanes ? { ...plain, auxLanes: plain.auxLanes.map((a) => (a.left ? { width: a.width, left: true as const } : { width: a.width })) } : plain;
+    const src = fullAux && plain.auxLanes ? { ...plain, auxLanes: plain.auxLanes.map((a) => ({ width: a.width, ...(a.left ? { left: true as const } : {}), ...(a.part !== undefined ? { part: a.part } : {}) })) } : plain;
     const aux = splitAuxLanes(src, c.length, at);
     if (!aux.ok) throw new PlanError(aux.error);
     const parts = splitBezierMulti(

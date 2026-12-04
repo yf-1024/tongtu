@@ -103,7 +103,7 @@ export function sameTraffic(a: ReadonlyRoadSegment, b: ReadonlyRoadSegment): boo
 function sameAuxWidths(a: readonly AuxLane[] | undefined, b: readonly AuxLane[] | undefined): boolean {
   const x = a ?? [];
   const y = b ?? [];
-  return x.length === y.length && x.every((l, k) => l.width === y[k]!.width && l.left === y[k]!.left);
+  return x.length === y.length && x.every((l, k) => l.width === y[k]!.width && l.left === y[k]!.left && l.part === y[k]!.part);
 }
 
 /**
@@ -119,9 +119,10 @@ function joinedAuxLanes(segs: readonly ReadonlyRoadSegment[]): AuxLane[] | undef
     for (const a of segs[i + 1]!.auxLanes ?? []) if (a.startTaper !== undefined) return null;
   }
   return first.auxLanes.map((a, k) => {
-    const out: { width: number; startTaper?: number; endTaper?: number; left?: true } = { width: a.width };
+    const out: { width: number; startTaper?: number; endTaper?: number; left?: true; part?: number } = { width: a.width };
     if (a.startTaper !== undefined) out.startTaper = a.startTaper;
     if (a.left) out.left = true;
+    if (a.part !== undefined) out.part = a.part;
     const e = last.auxLanes![k]!.endTaper;
     if (e !== undefined) out.endTaper = e;
     return out;

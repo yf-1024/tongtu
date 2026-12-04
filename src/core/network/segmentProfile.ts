@@ -1,4 +1,5 @@
 import type { SegmentEnd } from '../geometry/types';
+import { parseCombinedSectionId, partOffsets } from './combinedSection';
 import { type WideningLayout, type WideningMethod, chooseWidening } from './approachLayout';
 import { type ElementSpan, type LaneInfo, elementSpans, isMotorUse, laneInfos, mirroredElements, totalWidth } from './crossSections';
 import type { ApproachWidening, AuxLane, CrossSection, CrossSectionElement } from './types';
@@ -21,6 +22,11 @@ export interface SegmentProfile {
   readonly spans: readonly ElementSpan[];
   /** 按 laneIndex 排列：先是基本车道（编号与 laneInfos(base) 相同），再是附加车道。 */
   readonly lanes: readonly LaneInfo[];
+  /**
+   * 附加车道占用分隔带（AuxLane.part）时：被占用的分隔带在 elements 里的序号。满宽时它的宽度已减去附加车道总宽；
+   * 附加车道一侧的路肩、护栏等元素随附加车道外移，分隔带另一侧的元素不动。没有值是向外加宽的附加车道。
+   */
+  readonly medianAt?: number;
   /** 第一条附加车道的 laneIndex（= 基本车道数）；没有附加车道时等于 lanes.length。 */
   readonly firstAuxLane: number;
   /** 两端生效的进口道展宽；没有设置或按横断面放不下（validateNetwork 报错的数据）时为 null。 */
@@ -74,6 +80,54 @@ function firstMotorLane(cs: CrossSection): number {
   return cs.elements.findIndex((e) => e.kind === 'lane' && isMotorUse(e.use));
 }
 
+/** 分隔带被占用后至少要剩的宽度（米）：CJJ 193-2012 表 5.3.4 的最小分隔带宽度。 */
+export const MEDIAN_MIN_WIDTH = 1.5;
+
+/** 占用分隔带的变速车道在基本横断面里的位置：插入点（右侧为最后一条机动车道之后、左侧为第一条之前）和被占用的分隔带序号。 */
+export interface PartAuxAnchor {
+  readonly insertAt: number;
+  readonly medianAt: number;
+  /** 占用分隔带的变速车道：贴着的最外侧机动车道是否与路段同向（变速车道与它同向）。 */
+  readonly forward?: boolean;
+}
+
+/**
+ * 组合横断面 cs 第 part 幅 left 一侧的变速车道位置；幅序越界、这一幅没有机动车道、这一侧没有绿化分隔带时为 null。
+ * 车道属于哪一幅按车道中线落在哪一幅的红线范围里判断。
+ */
+export function partAuxAnchor(lookup: (id: string) => CrossSection | undefined, cs: CrossSection, part: number, left: boolean): PartAuxAnchor | null {
+  const parsed = parseCombinedSectionId(cs.id);
+  if (!parsed || part < 0 || part >= parsed.parts.length) return null;
+  const sections = parsed.parts.map((p) => lookup(p.crossSectionId));
+  if (sections.some((s) => !s)) return null;
+  const centers = partOffsets(lookup, parsed.parts, parsed.gaps);
+  const half = totalWidth(sections[part]!) / 2;
+  const spans = elementSpans(cs);
+  let first = -1;
+  let last = -1;
+  let firstForward = true;
+  let lastForward = true;
+  for (const sp of spans) {
+    const e = sp.element;
+    const mid = (sp.left + sp.right) / 2;
+    if (e.kind !== 'lane' || !isMotorUse(e.use) || mid <= centers[part]! - half || mid >= centers[part]! + half) continue;
+    if (first < 0) {
+      first = sp.elementIndex;
+      firstForward = e.direction === 'forward';
+    }
+    last = sp.elementIndex;
+    lastForward = e.direction === 'forward';
+  }
+  if (first < 0) return null;
+  const isGreen = (e: CrossSectionElement) => e.kind === 'median' && e.style === 'green';
+  if (left) {
+    for (let i = first - 1; i >= 0 && cs.elements[i]!.kind !== 'lane'; i--) if (isGreen(cs.elements[i]!)) return { insertAt: first, medianAt: i, forward: firstForward };
+    return null;
+  }
+  for (let i = last + 1; i < cs.elements.length && cs.elements[i]!.kind !== 'lane'; i++) if (isGreen(cs.elements[i]!)) return { insertAt: last + 1, medianAt: i, forward: lastForward };
+  return null;
+}
+
 /** 路段的附加车道在左侧（一条路段的附加车道都在同一侧，按第一条认定）。 */
 export function auxOnLeft(seg: { readonly auxLanes?: readonly AuxLane[] }): boolean {
   return seg.auxLanes?.[0]?.left === true;
@@ -85,8 +139,18 @@ export function auxOnLeft(seg: { readonly auxLanes?: readonly AuxLane[] }): bool
  */
 export function segmentProfileLenient(view: NetworkView, seg: ReadonlyRoadSegment): SegmentProfile {
   const cs = view.getCrossSection(seg.crossSectionId);
-  if (cs && seg.auxLanes && seg.auxLanes.length > 0 && lastMotorLane(cs) < 0) return plainProfile(cs);
+  if (cs && seg.auxLanes && seg.auxLanes.length > 0 && auxAnchor(view, cs, seg) === null) return plainProfile(cs);
   return segmentProfile(view, seg);
+}
+
+/** 路段的附加车道在基本横断面里的位置；没有机动车道、或占用分隔带的变速车道找不到位置时为 null。 */
+function auxAnchor(view: NetworkView, cs: CrossSection, seg: ReadonlyRoadSegment): PartAuxAnchor | null {
+  const first = seg.auxLanes![0]!;
+  const onLeft = first.left === true;
+  if (first.part !== undefined) return partAuxAnchor((id) => view.getCrossSection(id), cs, first.part, onLeft);
+  const motor = onLeft ? firstMotorLane(cs) : lastMotorLane(cs);
+  if (motor < 0) return null;
+  return { insertAt: onLeft ? motor : motor + 1, medianAt: onLeft ? -1 : Number.POSITIVE_INFINITY };
 }
 
 export function segmentProfile(view: NetworkView, seg: ReadonlyRoadSegment): SegmentProfile {
@@ -98,9 +162,10 @@ export function segmentProfile(view: NetworkView, seg: ReadonlyRoadSegment): Seg
   const baseSpans = elementSpans(cs);
   const baseLanes = laneInfos(cs);
   const onLeft = auxOnLeft(seg);
-  const motor = onLeft ? firstMotorLane(cs) : lastMotorLane(cs);
-  if (motor < 0) throw new Error(`路段 ${seg.id} 没有机动车道，不能加附加车道`);
-  const insertAt = onLeft ? motor : motor + 1;
+  const anchor = auxAnchor(view, cs, seg);
+  if (!anchor) throw new Error(`路段 ${seg.id} 没有机动车道（或这一幅这一侧没有分隔带），不能加附加车道`);
+  const { insertAt, medianAt } = anchor;
+  const inMedian = aux[0]!.part !== undefined;
   let auxTotal = 0;
   for (const a of aux) auxTotal += a.width;
   // 附加车道 k（从内到外）在 elements 里的序号：右侧从左往右排，左侧从右往左排
@@ -108,13 +173,25 @@ export function segmentProfile(view: NetworkView, seg: ReadonlyRoadSegment): Seg
 
   const elements: CrossSectionElement[] = [];
   const spans: ElementSpan[] = [];
-  const leftShift = onLeft ? -auxTotal : 0;
+  // 占用分隔带时：被占用的分隔带靠附加车道的一边收窄，它与附加车道之间的元素外移，分隔带另一侧的元素不动
+  const narrowed = (b: ElementSpan, elementIndex: number, left: number, right: number): ElementSpan => ({
+    elementIndex,
+    element: inMedian && elementIndex === medianAt + (onLeft ? 0 : aux.length) ? { ...b.element, width: b.element.width - auxTotal } : b.element,
+    left,
+    right,
+  });
   for (let i = 0; i < insertAt; i++) {
     const b = baseSpans[i]!;
-    spans.push(onLeft ? { elementIndex: i, element: b.element, left: b.left + leftShift, right: b.right + leftShift } : b);
-    elements.push(b.element);
+    if (onLeft) {
+      const sp = narrowed(b, i, i > medianAt ? b.left - auxTotal : b.left, i >= medianAt ? b.right - auxTotal : b.right);
+      spans.push(sp);
+      elements.push(sp.element);
+    } else {
+      spans.push(b);
+      elements.push(b.element);
+    }
   }
-  let x = onLeft ? baseSpans[motor]!.left - auxTotal : baseSpans[motor]!.right;
+  let x = onLeft ? baseSpans[insertAt]!.left - auxTotal : baseSpans[insertAt - 1]!.right;
   for (let j = 0; j < aux.length; j++) {
     const a = aux[onLeft ? aux.length - 1 - j : j]!;
     const element = auxElement(a);
@@ -122,11 +199,16 @@ export function segmentProfile(view: NetworkView, seg: ReadonlyRoadSegment): Seg
     elements.push(element);
     x += a.width;
   }
-  const rightShift = onLeft ? 0 : auxTotal;
   for (let i = insertAt; i < cs.elements.length; i++) {
     const b = baseSpans[i]!;
-    spans.push({ elementIndex: elements.length, element: b.element, left: b.left + rightShift, right: b.right + rightShift });
-    elements.push(b.element);
+    if (onLeft) {
+      spans.push({ elementIndex: elements.length, element: b.element, left: b.left, right: b.right });
+      elements.push(b.element);
+    } else {
+      const sp = narrowed(b, elements.length, i <= medianAt ? b.left + auxTotal : b.left, i < medianAt ? b.right + auxTotal : b.right);
+      spans.push(sp);
+      elements.push(sp.element);
+    }
   }
 
   // 基本车道：elementIndex 换成在 elements 里的序号，横向位置随所在元素
@@ -148,7 +230,15 @@ export function segmentProfile(view: NetworkView, seg: ReadonlyRoadSegment): Seg
       right: sp.right,
     });
   });
-  return { base: cs, elements, spans, lanes, firstAuxLane: baseLanes.length, approaches: NO_APPROACH };
+  return {
+    base: cs,
+    elements,
+    spans,
+    lanes,
+    firstAuxLane: baseLanes.length,
+    approaches: NO_APPROACH,
+    ...(inMedian ? { medianAt: medianAt + (onLeft ? 0 : aux.length) } : {}),
+  };
 }
 
 const isMotorLane = (e: CrossSectionElement, dir: 'forward' | 'backward') => e.kind === 'lane' && isMotorUse(e.use) && e.direction === dir;
@@ -297,6 +387,7 @@ export function sideExtentsAt(
   length: number,
 ): { left: number; right: number } {
   const half = totalWidth(p.base) / 2;
+  if (p.medianAt !== undefined) return { left: half, right: half };
   let extra = 0;
   for (const a of seg.auxLanes ?? []) extra += auxWidthAt(a, s, length);
   return auxOnLeft(seg) ? { left: half + extra, right: half } : { left: half, right: half + extra };
@@ -319,5 +410,10 @@ export function endElements(p: SegmentProfile, seg: ReadonlyRoadSegment, end: Se
     const taper = end === 'start' ? a.startTaper : a.endTaper;
     if (taper !== undefined && taper > 0) tapered.add(p.lanes[p.firstAuxLane + k]!.elementIndex);
   });
+  if (p.medianAt !== undefined && tapered.size > 0) {
+    // 占用分隔带的变速车道在这一端渐变到 0：分隔带恢复基本横断面的宽度，与没有变速车道的相邻路段逐位相同
+    const baseAt = auxOnLeft(seg) ? p.medianAt : p.medianAt - aux.length;
+    return p.elements.flatMap((e, i) => (tapered.has(i) ? [] : [i === p.medianAt ? p.base.elements[baseAt]! : e]));
+  }
   return p.elements.filter((_, i) => !tapered.has(i));
 }

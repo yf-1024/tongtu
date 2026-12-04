@@ -301,10 +301,11 @@ export function cloneSegment(s: RoadSegment): RoadSegment {
 }
 
 export function cloneAuxLane(a: AuxLane): AuxLane {
-  const out: { width: number; startTaper?: number; endTaper?: number; left?: true } = { width: a.width };
+  const out: { width: number; startTaper?: number; endTaper?: number; left?: true; part?: number } = { width: a.width };
   if (a.startTaper !== undefined) out.startTaper = a.startTaper;
   if (a.endTaper !== undefined) out.endTaper = a.endTaper;
   if (a.left) out.left = true;
+  if (a.part !== undefined) out.part = a.part;
   return out;
 }
 
@@ -315,7 +316,7 @@ export function sameAuxLanes(a: readonly AuxLane[] | undefined, b: readonly AuxL
   for (let i = 0; i < a.length; i++) {
     const x = a[i]!;
     const y = b[i]!;
-    if (x.width !== y.width || x.startTaper !== y.startTaper || x.endTaper !== y.endTaper || x.left !== y.left) return false;
+    if (x.width !== y.width || x.startTaper !== y.startTaper || x.endTaper !== y.endTaper || x.left !== y.left || x.part !== y.part) return false;
   }
   return true;
 }

@@ -7,7 +7,7 @@ import { TRANSITION_SHIFT_TOLERANCE } from '../geometry/transition';
 import type { SegmentEnd } from '../geometry/types';
 import { type LaneInfo, isExpresswayOrHighway, isMotorUse, laneInfos, sameElements, totalWidth } from './crossSections';
 import { AUX_FULL_MIN, AUX_TAPER_MIN, RAMP_SHIFT_TOLERANCE, RAMP_TANGENT_TOLERANCE } from './rampConstants';
-import { segmentProfile } from './segmentProfile';
+import { MEDIAN_MIN_WIDTH, partAuxAnchor, segmentProfile } from './segmentProfile';
 import type { AuxLane, NodeId, SegmentId } from './types';
 import type { NetworkView, ReadonlyRoadSegment } from './view';
 
@@ -442,6 +442,10 @@ function auxEndProblem(view: NetworkView, seg: ReadonlyRoadSegment, end: Segment
   const aux = seg.auxLanes ?? [];
   const tapered = aux.map((a) => auxTaperAt(a, end) > 0);
   const name = END_NAME[end];
+  if (aux[0]!.part !== undefined && !tapered[0]) {
+    // 占用分隔带的变速车道满宽的一端必须接主辅路进出口，不能贯通到别的路段
+    return node.sideOpening && nodeType(view, nid)?.kind === 'junction' ? null : `变速车道在${name}满宽，这一端（节点 ${nid}）必须是主辅路进出口`;
+  }
   if (tapered.every((t) => t)) {
     if (node.segments.length === 1) return null;
     if (nodeType(view, nid)?.kind === 'continuation') return null;
@@ -473,6 +477,23 @@ function auxEndProblem(view: NetworkView, seg: ReadonlyRoadSegment, end: Segment
   return null;
 }
 
+/** 占用分隔带的变速车道（AuxLane.part）自己的约束：只有 1 条、在组合横断面里找得到位置、这一幅同向、剩下的分隔带不窄于 MEDIAN_MIN_WIDTH。 */
+function partAuxProblems(view: NetworkView, seg: ReadonlyRoadSegment): string[] {
+  const at = `路段 ${seg.id}`;
+  const aux = seg.auxLanes!;
+  const cs = view.getCrossSection(seg.crossSectionId);
+  if (!cs) return [];
+  if (aux.length !== 1) return [`${at}：占用分隔带的变速车道只能有 1 条`];
+  const a = aux[0]!;
+  if (a.part === undefined) return [`${at}：占用分隔带的变速车道和普通附加车道不能混用`];
+  const anchor = partAuxAnchor((id) => view.getCrossSection(id), cs, a.part, a.left === true);
+  if (!anchor) return [`${at}：第 ${a.part + 1} 幅在${a.left ? '左' : '右'}侧没有可占用的绿化分隔带`];
+  if (anchor.forward === false) return [`${at}：变速车道只能加在与路段同向的一幅上`];
+  const median = cs.elements[anchor.medianAt]!;
+  if (!(median.width - a.width >= MEDIAN_MIN_WIDTH - 1e-9)) return [`${at}：变速车道占用后分隔带只剩 ${(median.width - a.width).toFixed(2)} m，至少 ${MEDIAN_MIN_WIDTH} m`];
+  return [];
+}
+
 /** 一条路段的附加车道违反的约束（端点偏移的约束在 rampNodeProblems 里按节点检查）。 */
 export function segmentRampProblems(view: NetworkView, sid: SegmentId): string[] {
   const seg = view.getSegment(sid);
@@ -481,15 +502,17 @@ export function segmentRampProblems(view: NetworkView, sid: SegmentId): string[]
   const aux = seg.auxLanes;
   if (aux.length === 0) return [`${at}：auxLanes 是空数组（没有附加车道时不写这个键）`];
   const errors: string[] = [];
+  if (aux[0]!.part !== undefined) errors.push(...partAuxProblems(view, seg));
   if (aux.length > 2) errors.push(`${at}：附加车道 ${aux.length} 条，最多 2 条`);
   if (aux.some((a) => a.width !== aux[0]!.width)) errors.push(`${at}：附加车道宽度必须相同`);
   if (aux.some((a) => a.left !== aux[0]!.left)) errors.push(`${at}：附加车道必须都在同一侧`);
   if (!onlyTransitionShifts(view, seg)) errors.push(`${at}：匝道（带端点偏移的路段）不能加附加车道`);
   const cs = view.getCrossSection(seg.crossSectionId);
   if (!cs) return errors;
-  if (!isExpresswayOrHighway(cs.roadClass) && cs.roadClass !== 'ramp') errors.push(`${at}：附加车道只能加在快速路、高速公路或匝道上`);
+  const partAux = aux[0]!.part !== undefined;
+  if (!partAux && !isExpresswayOrHighway(cs.roadClass) && cs.roadClass !== 'ramp') errors.push(`${at}：附加车道只能加在快速路、高速公路或匝道上`);
   const motor = laneInfos(cs).filter((l) => isMotorUse(l.use));
-  if (motor.length === 0 || motor.some((l) => l.direction !== 'forward')) {
+  if (!partAux && (motor.length === 0 || motor.some((l) => l.direction !== 'forward'))) {
     errors.push(`${at}：附加车道只能加在全部机动车道同向（与路段方向相同）的单向路段上`);
   }
   if (!hasEnds(view, seg)) return errors;

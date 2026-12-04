@@ -4,10 +4,10 @@ import { nodeOnTerrain } from '../network/terrainSegment';
 import type { CrossSection, NodeId } from '../network/types';
 import type { NetworkView, ReadonlyRoadNode, ReadonlyRoadSegment } from '../network/view';
 import { CONTINUATION_MAX_DEVIATION, PIER_MIN_ELEVATION } from './constants';
-import { type SideOpeningLanes, sideOpeningLanes } from './sideOpening';
+import { SIDE_OPENING_MIN_LENGTH, SIDE_OPENING_SLOPE, type SideOpeningLanes, sideOpeningLanes } from './sideOpening';
 import { inTunnel } from './tunnel';
 import { endFrame } from './frames';
-import { type ArmContext, bendBetween, collectArms, throughBend } from './junctionArms';
+import { type ArmContext, bendBetween, collectArms, fullPartAux, throughBend } from './junctionArms';
 import { type ForkRoles, type RampRoles, type SplitRoles, partSign } from './laneConnections';
 import { type TransitionRoles, transitionRoles } from './transition';
 import type { JunctionKind } from './types';
@@ -38,6 +38,12 @@ export function classify(arms: readonly ArmContext[]): Classified {
     const bend = throughBend(arms[0]!, arms[1]!);
     if (bend !== null && bend < CONTINUATION_MAX_DEVIATION) return plain('continuation', bend);
     if (bend === null) {
+      // 主辅路进出口：一臂带满宽的变速车道（占用分隔带），按基本横断面比较
+      const k = arms.findIndex((a) => fullPartAux(a) !== null);
+      if (k >= 0 && fullPartAux(arms[1 - k]!) === null && arms[1 - k]!.segment.auxLanes === undefined) {
+        const b = throughBend(arms[k]!, arms[1 - k]!, arms[k]!.crossSection.elements);
+        if (b !== null && b < CONTINUATION_MAX_DEVIATION) return plain('continuation', b);
+      }
       const b = bendBetween(arms[0]!, arms[1]!);
       const transition = b < CONTINUATION_MAX_DEVIATION ? transitionRoles(arms) : null;
       if (transition) return { kind: 'transition', bend: b, ramp: null, split: null, fork: null, transition };
@@ -252,6 +258,11 @@ export function openingFrom(view: NetworkView, node: ReadonlyRoadNode, arms: rea
 export interface SideOpeningLayout extends SideOpeningLanes {
   /** 上游一臂（车辆从这条臂驶入开口）在 arms 里的序号。 */
   readonly upstream: number;
+  /**
+   * 带变速车道时：变速车道在 arms 里的序号（出口在上游一臂，入口在下游一臂），变速车道在这一臂 endElements 里的序号，被占用的分隔带的序号。
+   * 另一臂在 junctionLayout 里补了一条窄车道对齐元素（junctionArms.ts 的 padArm）。没有变速车道时为 null。
+   */
+  readonly speedChange: { readonly arm: number; readonly element: number; readonly median: number } | null;
 }
 
 /**
@@ -264,13 +275,28 @@ export function sideOpeningFrom(view: NetworkView, node: ReadonlyRoadNode, arms:
   if (!o || type.kind !== 'continuation' || arms.length !== 2 || arms[0]!.segmentId === arms[1]!.segmentId) return null;
   const [a, b] = arms as [ArmContext, ArmContext];
   if (a.end === b.end || a.crossSection.id !== b.crossSection.id) return null;
-  if (arms.some((x) => x.shift !== undefined || x.profile.firstAuxLane < x.profile.lanes.length)) return null;
+  const auxArms = arms.flatMap((x, i) => (x.profile.firstAuxLane < x.profile.lanes.length ? [i] : []));
+  if (arms.some((x) => x.shift !== undefined) || auxArms.length > 1) return null;
   if (!nodeOnTerrain(view, node) && !onSurfaceLevel(node.elevation - view.ground.heightAt(node.position.x, node.position.y))) return null;
-  const lanes = sideOpeningLanes((id) => view.getCrossSection(id), a.crossSection, o);
-  if (!lanes) return null;
+  const base = sideOpeningLanes((id) => view.getCrossSection(id), a.crossSection, o);
+  if (!base) return null;
   // 沿路段方向（forward）行驶时从路段终点在节点上的一臂驶入
-  const upstream = arms.findIndex((x) => x.end === (lanes.from.direction === 'forward' ? 'end' : 'start'));
-  return { ...lanes, upstream };
+  const upstream = arms.findIndex((x) => x.end === (base.from.direction === 'forward' ? 'end' : 'start'));
+  if (auxArms.length === 0) return { ...base, upstream, speedChange: null };
+  // 变速车道：出口的减速车道在上游一臂、入口的加速车道在下游一臂，满宽接在这个节点上，贴在主幅朝向另一幅的一侧
+  const ai = auxArms[0]!;
+  const arm = arms[ai]!;
+  const aux = fullPartAux(arm);
+  if (!aux) return null;
+  const exit = ai === upstream;
+  const main = exit ? o.from : o.to;
+  const other = exit ? o.to : o.from;
+  if (aux.part !== main || (aux.left === true) !== (other < main) || arm.segment.auxLanes!.length !== 1) return null;
+  const lane = arm.profile.lanes[arm.profile.firstAuxLane]!;
+  const from = exit ? lane : base.from;
+  const to = exit ? base.to : lane;
+  const length = Math.max(SIDE_OPENING_MIN_LENGTH, SIDE_OPENING_SLOPE * Math.abs(to.offset - from.offset));
+  return { from, to, length, upstream, speedChange: { arm: ai, element: lane.elementIndex, median: arm.profile.medianAt! } };
 }
 
 /**

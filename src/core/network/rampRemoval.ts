@@ -198,8 +198,9 @@ function restoreSpeedChangeLane(
   return { ok: true, changeset: patch, seams: [] };
 }
 
-function cloneLane(a: AuxLane): { width: number; startTaper?: number; endTaper?: number; left?: true } {
-  const o: { width: number; startTaper?: number; endTaper?: number; left?: true } = { width: a.width };
+function cloneLane(a: AuxLane): { width: number; startTaper?: number; endTaper?: number; left?: true; part?: number } {
+  const o: { width: number; startTaper?: number; endTaper?: number; left?: true; part?: number } = { width: a.width };
+  if (a.part !== undefined) o.part = a.part;
   if (a.startTaper !== undefined) o.startTaper = a.startTaper;
   if (a.endTaper !== undefined) o.endTaper = a.endTaper;
   if (a.left) o.left = true;
