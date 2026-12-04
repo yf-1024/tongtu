@@ -136,6 +136,19 @@ function sameBikeLane(g: LaneGraph, a: number, b: number): boolean {
   return same(g.edgeInLane[a]!, g.edgeInLane[b]!) || same(g.edgeOutLane[a]!, g.edgeOutLane[b]!);
 }
 
+/** 同一条进口非机动车道不同列、同一转向驶向不同出口列：并排骑，靠近到 BIKE_MERGE_CONFLICT_DISTANCE 才算冲突（conflicts.ts 的 sideBySide）。 */
+function sideBySideBike(g: LaneGraph, a: number, b: number): boolean {
+  if (Math.max(a, b) < g.bikeEdgeStart) return false;
+  const la = g.edgeInLane[a]!;
+  const lb = g.edgeInLane[b]!;
+  return (
+    la !== lb &&
+    g.edgeFirstColumn[la] === g.edgeFirstColumn[lb] &&
+    g.edgeOutLane[a] !== g.edgeOutLane[b] &&
+    conflictTurn(g, a) === conflictTurn(g, b)
+  );
+}
+
 function edgePoints(g: LaneGraph, e: number): Vec2[] {
   const out: Vec2[] = [];
   for (let k = g.pointStart[e]!; k < g.pointStart[e + 1]!; k++) out.push({ x: g.points[k * 3]!, y: g.points[k * 3 + 1]! });
@@ -275,11 +288,13 @@ describe('冲突', () => {
         const pa = pointAt(g, a, sa);
         const pb = pointAt(g, b, sb);
         if (g.conflictKind[c] === CONFLICT_CROSSING && Math.hypot(pa.x - pb.x, pa.y - pb.y) > 1e-6) {
-          // 与别的路径靠近而不相交：冲突点是各自第一次离对方路径不到 NEAR_PASS_DISTANCE 的位置；起点就已靠近时在起点
+          // 与别的路径靠近而不相交：冲突点是各自第一次离对方路径不到阈值的位置；起点就已靠近时在起点。
+          // 并排的自行车按 BIKE_MERGE_CONFLICT_DISTANCE 记，其余按 NEAR_PASS_DISTANCE。
+          const near = sideBySideBike(g, a, b) ? BIKE_MERGE_CONFLICT_DISTANCE : NEAR_PASS_DISTANCE;
           const nearAt = (p: Vec2, s: number, other: number) => {
             const d = distToPolyline(p, edgePoints(g, other));
-            if (s === 0) expect(d).toBeLessThanOrEqual(NEAR_PASS_DISTANCE + 0.05);
-            else expect(d).toBeCloseTo(NEAR_PASS_DISTANCE, 1);
+            if (s === 0) expect(d).toBeLessThanOrEqual(near + 0.05);
+            else expect(d).toBeCloseTo(near, 1);
           };
           nearAt(pa, sa, b);
           nearAt(pb, sb, a);
