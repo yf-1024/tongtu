@@ -1,19 +1,20 @@
-import { type Changeset, cloneSegment } from '../commands/Changeset';
+import { type Changeset, cloneSegment, combineChangesets } from '../commands/Changeset';
 import { projectOnPolyline } from '../math/polyline';
 import type { Vec2 } from '../math/types';
 import { dot, normalize, rightNormal, sub } from '../math/vec';
-import { partEnds } from './autoCombine';
+import { COMBINE_MIN_RUN, combineRun, groupAt, junctionReach, partEnds, trunkEndKind, uncombineRange } from './autoCombine';
 import { type SectionEditResult, finishSectionEdit, isOneWay, sameLanes, sectionGroup, setSection } from './changeSection';
 import { canCombine, combinedSectionId, isCombinedSectionId, oppositeShift, parseCombinedSectionId, partOffsets } from './combinedSection';
-import { type PlanBase, toPlanBase } from './planBase';
+import { type PlanBase, extendBase, toPlanBase } from './planBase';
 import { dualSplitNode } from './rampRules';
 import type { RoadNetwork } from './RoadNetwork';
 import { findRoadChain } from './roadChain';
-import { partSpeedsOf } from './segmentSpeed';
+import { type PartPiece, partRange } from './mainSideRange';
+import { partBansOf, partNoLaneChangeOf, partSpeedsOf, storePartBans, storePartNoLaneChange } from './segmentSpeed';
 import { segmentTrafficProblems } from './validate';
 import type { NodeId, RoadSegment, SegmentId } from './types';
 
-// 组合路段分幅编辑：改其中一幅的限速、横断面（docs/modules/road-planning-combine.md"分幅编辑"）。
+// 组合路段分幅编辑：改其中一幅的限速、限行、禁止变道、横断面，把一段分开或合成一条（docs/modules/road-planning-combine.md"分幅编辑"）。
 // 幅序是组合横断面从左到右（面向组合路段 start → end）。
 
 export type PartEditResult =
@@ -22,38 +23,128 @@ export type PartEditResult =
 
 const fail = (...errors: string[]): { readonly ok: false; readonly errors: string[] } => ({ ok: false, errors });
 
+/** 一幅上要改的交通属性：限速（km/h）、限行车型掩码、整段禁止变道。 */
+export interface PartTrafficPatch {
+  readonly speedLimitKmh?: number;
+  readonly bannedVehicleTypes?: number;
+  readonly noLaneChange?: boolean;
+}
+
 /**
- * 把组合路段 segmentId 所在路链（同一组合横断面）上第 part 幅的限速改成 kmh。
- * 各幅的限速存进 partSpeedsKmh；所有幅都等于各自横断面预设时不存（同一状态只有一种存法）。
+ * 把 patch 设到同一幅的各段 pieces（mainSideRange.ts 的 partRange）：组合路段上只改这一幅，
+ * 各幅的值都相同时存成整段字段（限速等于各幅预设时不存），不同时存分幅数组；普通路段直接设整段字段，限速等于预设时不存。
  */
-export function planSetPartSpeed(network: RoadNetwork | PlanBase, req: { readonly segmentId: SegmentId; readonly part: number; readonly kmh: number }): PartEditResult {
+export function planSetPartTraffic(network: RoadNetwork | PlanBase, pieces: readonly PartPiece[], patch: PartTrafficPatch): PartEditResult {
   const base = toPlanBase(network);
-  const seed = base.getSegment(req.segmentId);
-  if (!seed || !isCombinedSectionId(seed.crossSectionId)) return fail('不是组合路段');
-  const parsed = parseCombinedSectionId(seed.crossSectionId)!;
-  if (req.part < 0 || req.part >= parsed.parts.length) return fail('没有这一幅');
-  const problems = segmentTrafficProblems({ speedLimitKmh: req.kmh });
+  const problems = segmentTrafficProblems({
+    ...(patch.speedLimitKmh !== undefined ? { speedLimitKmh: patch.speedLimitKmh } : {}),
+    ...(patch.bannedVehicleTypes ? { bannedVehicleTypes: patch.bannedVehicleTypes } : {}),
+  });
   if (problems.length > 0) return fail(...problems);
-  const presets = parsed.parts.map((p) => base.getCrossSection(p.crossSectionId)!.speedLimitKmh);
-  const chain = findRoadChain(base, req.segmentId)!;
   const modified: { before: RoadSegment; after: RoadSegment }[] = [];
-  for (const sid of chain.segments) {
-    const before = base.getSegment(sid)! as RoadSegment;
-    const speeds = partSpeedsOf(base, before)!;
-    if (speeds[req.part] === req.kmh) continue;
-    speeds[req.part] = req.kmh;
+  for (const { segmentId, part } of pieces) {
+    const before = base.getSegment(segmentId)! as RoadSegment;
     const after = cloneSegment(before);
-    delete after.speedLimitKmh;
-    if (speeds.every((v, i) => v === presets[i])) delete after.partSpeedsKmh;
-    else after.partSpeedsKmh = speeds;
-    modified.push({ before: cloneSegment(before), after });
+    if (part === null) {
+      const preset = base.getCrossSection(before.crossSectionId)!.speedLimitKmh;
+      if (patch.speedLimitKmh !== undefined) {
+        if (patch.speedLimitKmh === preset) delete after.speedLimitKmh;
+        else after.speedLimitKmh = patch.speedLimitKmh;
+      }
+      if (patch.bannedVehicleTypes !== undefined) {
+        if (patch.bannedVehicleTypes === 0) delete after.bannedVehicleTypes;
+        else after.bannedVehicleTypes = patch.bannedVehicleTypes;
+      }
+      if (patch.noLaneChange !== undefined) {
+        if (patch.noLaneChange) after.noLaneChange = true;
+        else delete after.noLaneChange;
+      }
+    } else {
+      if (patch.speedLimitKmh !== undefined) {
+        const presets = parseCombinedSectionId(before.crossSectionId)!.parts.map((p) => base.getCrossSection(p.crossSectionId)!.speedLimitKmh);
+        const speeds = partSpeedsOf(base, before)!;
+        speeds[part] = patch.speedLimitKmh;
+        delete after.speedLimitKmh;
+        delete after.partSpeedsKmh;
+        if (!speeds.every((v, i) => v === presets[i])) after.partSpeedsKmh = speeds;
+      }
+      if (patch.bannedVehicleTypes !== undefined) {
+        const bans = partBansOf(before)!;
+        bans[part] = patch.bannedVehicleTypes;
+        storePartBans(after, bans);
+      }
+      if (patch.noLaneChange !== undefined) {
+        const flags = partNoLaneChangeOf(before)!;
+        flags[part] = patch.noLaneChange;
+        storePartNoLaneChange(after, flags);
+      }
+    }
+    if (JSON.stringify(after) !== JSON.stringify(before)) modified.push({ before: cloneSegment(before), after });
   }
-  if (modified.length === 0) return fail('已经是这个限速');
+  if (modified.length === 0) return fail('没有变化');
   return {
     ok: true,
     changeset: { nodes: { added: [], removed: [], modified: [] }, segments: { added: [], removed: [], modified } },
     segmentIds: modified.map((m) => m.after.id),
   };
+}
+
+/** 把组合路段 segmentId 第 part 幅的限速改成 kmh：同一幅在整条路上的各段一起改（partRange）。 */
+export function planSetPartSpeed(network: RoadNetwork | PlanBase, req: { readonly segmentId: SegmentId; readonly part: number; readonly kmh: number }): PartEditResult {
+  const base = toPlanBase(network);
+  const seed = base.getSegment(req.segmentId);
+  if (!seed || !isCombinedSectionId(seed.crossSectionId)) return fail('不是组合路段');
+  if (req.part < 0 || req.part >= parseCombinedSectionId(seed.crossSectionId)!.parts.length) return fail('没有这一幅');
+  const r = planSetPartTraffic(base, partRange(base, req.segmentId, req.part), { speedLimitKmh: req.kmh });
+  return r.ok ? r : r.errors[0] === '没有变化' ? fail('已经是这个限速') : r;
+}
+
+/**
+ * 把选中的路段 ids 里的组合路段拆成各自独立的路（圆盘"分开"）：一端是路口时在路口一侧留下合幅需要的长度（junctionReach），
+ * 一端是合幅点或断头时这一端整个拆开。拆开后不足 COMBINE_MIN_RUN 的、一端是别的节点（接缝）的不能分开。
+ */
+export function planSplitRange(network: RoadNetwork | PlanBase, ids: readonly SegmentId[]): PartEditResult {
+  let base = toPlanBase(network);
+  const trunks = ids.filter((id) => isCombinedSectionId(base.getSegment(id)!.crossSectionId));
+  if (trunks.length === 0) return fail('选中的路没有合在一起的部分');
+  let cs: Changeset | null = null;
+  for (const trunk of trunks) {
+    const k = base.getSegment(trunk)!;
+    const L = base.getCurve(trunk)!.length;
+    const range: number[] = [];
+    for (const end of ['start', 'end'] as const) {
+      const kind = trunkEndKind(base, trunk, end === 'start' ? k.start : k.end);
+      if (kind === 'other') return fail('这段主辅路中间有接缝，不能分开');
+      const keep = kind === 'junction' ? junctionReach(base, trunk, end) : 0;
+      range.push(end === 'start' ? keep : L - keep);
+    }
+    if (range[1]! - range[0]! < COMBINE_MIN_RUN) return fail(`路口之间不到 ${COMBINE_MIN_RUN} m，分不开`);
+    const r = uncombineRange(base, trunk, range[0]!, range[1]!);
+    if (!r) return fail('这段主辅路分不开');
+    cs = cs ? combineChangesets(cs, r) : r;
+    base = extendBase(base, r);
+  }
+  return { ok: true, changeset: cs!, segmentIds: cs!.segments.added.map((s) => s.id) };
+}
+
+/**
+ * 把选中的路段 ids 里的平行路组合成一条组合路段（圆盘"合成一条"）：取第一段能找到平行路组（groupAt）的普通路段，
+ * 在两端的合幅点或断头之间合成，两端是合幅点时和那一侧的组合路段接成一段。
+ */
+export function planJoinRange(network: RoadNetwork | PlanBase, ids: readonly SegmentId[]): PartEditResult {
+  const base = toPlanBase(network);
+  let error = '选中的路里没有能合在一起的平行路';
+  for (const id of ids) {
+    const seg = base.getSegment(id)!;
+    if (isCombinedSectionId(seg.crossSectionId)) continue;
+    const c = base.getCurve(id)!;
+    const run = groupAt(base, id, c.points[Math.floor(c.points.length / 2)]!);
+    if (!run) continue;
+    const r = combineRun(base, run, -Number.MAX_VALUE, Number.MAX_VALUE);
+    if (r.ok) return { ok: true, changeset: r.changeset, segmentIds: [r.trunk] };
+    error = r.error;
+  }
+  return fail(error);
 }
 
 /** 把端点偏移改成 shift：端点沿切向的右法向移动，控制点跟着平移，切向不变。 */

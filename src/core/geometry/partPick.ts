@@ -1,5 +1,6 @@
 import type { Vec2 } from '../math/types';
-import { isCombinedSectionId, parseCombinedSectionId } from '../network/combinedSection';
+import { isCombinedSectionId } from '../network/combinedSection';
+import { partOfElement } from '../network/segmentSpeed';
 import { segmentProfileLenient } from '../network/segmentProfile';
 import type { SegmentId } from '../network/types';
 import type { NetworkView } from '../network/view';
@@ -34,21 +35,11 @@ export function combinedPartAt(view: NetworkView, sg: SegmentGeometry, segmentId
   const elements = segmentProfileLenient(view, seg).elements;
   let base = 0;
   for (let i = 0; i < hit.elementIndex; i++) if (elements[i] === cs.elements[base]) base++;
-  const parsed = parseCombinedSectionId(seg.crossSectionId)!;
-  const counts = parsed.parts.map((part, i) => {
-    const n = view.getCrossSection(part.crossSectionId)!.elements.length;
-    // 相邻两幅的人行道合成了分隔带：中间的幅两侧各少一个元素，两头的幅只少靠里的一个
-    return n - (i > 0 ? 1 : 0) - (i < parsed.parts.length - 1 ? 1 : 0);
-  });
-  let start = 0;
-  for (let k = 0; k < counts.length; k++) {
-    const end = start + counts[k]!;
-    if (base < end) return k;
-    // base === end 是第 k 幅与第 k + 1 幅之间的分隔带
-    if (base === end) return hit.across < 0.5 ? k : k + 1;
-    start = end + 1;
-  }
-  return counts.length - 1;
+  const owner = partOfElement(view, seg.crossSectionId)!;
+  const k = owner[Math.min(base, owner.length - 1)]!;
+  // 两幅之间的分隔带按中线分给左右两幅
+  if (k >= 0) return k;
+  return hit.across < 0.5 ? owner[base - 1]! : owner[base + 1]!;
 }
 
 /** 点 p 在四边形 a（左前）b（右前）c（右后）d（左后）内时，返回它从左边 ad 到右边 bc 的相对位置（0～1）；不在内返回 null。 */
