@@ -14,7 +14,7 @@ import { checkBlockInvariants, checkBlocksClearOfRoads } from './invariants';
 // 随机修路、删路、撤销、重做：每一步的增量结果都必须与全量重算逐字段相同，
 // 事件描述的变化必须恰好把上一步的结果变成这一步的结果，所有街坊满足不变量。
 
-// 快速路、高速公路不平交，修路常因此被拒，不当地面道路选
+// 快速路平交有建议、高速公路平交被拒，都不当地面道路选
 const GROUND_SECTIONS = BUILTIN_CROSS_SECTIONS.filter((c) => c.roadClass !== 'expressway' && c.roadClass !== 'highway' && c.roadClass !== 'ramp');
 const NARROW_SECTIONS = GROUND_SECTIONS.filter((c) => c.roadClass === 'local' || c.roadClass === 'collector');
 const LATTICE_SPACING = 128;

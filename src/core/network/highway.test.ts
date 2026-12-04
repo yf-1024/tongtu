@@ -11,7 +11,7 @@ import { RoadNetwork } from './RoadNetwork';
 import { EXPRESSWAY_AT_GRADE_MESSAGE } from './rules';
 import { validateNetwork } from './validate';
 
-// 高速公路单向幅（M5-P161）：修法、匝道、不平面相交与单幅快速路相同；修路时写进"除小客车外"100 km/h。
+// 高速公路单向幅（M5-P161）：修法、匝道与单幅快速路相同；平交比快速路严（拒绝）；修路时写进"除小客车外"100 km/h。
 
 function expectValid(net: RoadNetwork) {
   expect(validateNetwork(net).join('\n')).toBe('');

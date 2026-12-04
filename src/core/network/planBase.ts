@@ -23,6 +23,7 @@ import { approachGradeWarnings, terrainSegmentErrors } from './terrainRules';
 import { curvesOffsetAt, hasVerticalCurve, segmentVerticalCurves, verticalCurveWarnings } from './verticalCurve';
 import { urbanGradeWarnings } from './alignment';
 import type { JunctionKind } from '../geometry/types';
+import { isFreewayLink } from '../geometry/junctionControl';
 import { isMotorUse, isSingleCarriageway, laneInfos, totalWidth } from './crossSections';
 import { urbanLineWarnings } from './alignment';
 import { approachFixes } from './approachRules';
@@ -343,6 +344,7 @@ export function expresswayAtGradeProblem(
     const hasHighway = sections.some(forbidsAtGrade);
     if (!hasHighway && !sections.some(advisesAgainstAtGrade)) continue;
     if (passesThrough(nodeType(view, nid)?.kind)) continue;
+    if (!hasHighway && isFreewayLink(sections.map((cs) => cs.roadClass))) continue;
     if (hasHighway) return { error: EXPRESSWAY_AT_GRADE_MESSAGE, advice: null };
     advice = EXPRESSWAY_AT_GRADE_ADVICE;
   }

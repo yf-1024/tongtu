@@ -51,5 +51,20 @@ describe('快速路平交', () => {
     expect(of([1, 2, 3], [[1, 2]])).toBe('signal');
     expect(of([1, 2, 5], [[1, 2]])).toBe('unsignalized');
     expect(of([6, 3, 3], [[3, 3]])).toBe('unsignalized');
+    expect(of([1, 2, 6], [[1, 2]])).toBe('unsignalized');
+    expect(of([1, 2], [[1, 2]])).toBe('unsignalized');
+    expect(of([1, 2], [])).toBe('unsignalized');
+    expect(of([1, 1, 2], [])).toBe('signal');
+  });
+
+  it('只留给旧存档的 expressway-6 接匝道不给平交建议；普通道路与它平交给建议', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(300, 0), { cs: 'expressway-6' });
+    const ramp = planRoad(net, v(150, 0), v(150, 100), { cs: 'ramp-1' });
+    expect(ramp.ok).toBe(true);
+    expect(ramp.warnings).not.toContain(EXPRESSWAY_AT_GRADE_ADVICE);
+    const cross = planRoad(net, v(150, -100), v(150, 100));
+    expect(cross.ok).toBe(true);
+    expect(cross.warnings).toContain(EXPRESSWAY_AT_GRADE_ADVICE);
   });
 });
