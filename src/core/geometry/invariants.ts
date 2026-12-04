@@ -14,6 +14,7 @@ import { nearlyParallel } from '../math/vec';
 import { laneRoadClass, laneRoadClassesOf } from '../network/segmentSpeed';
 import { type LaneInfo, isExpresswayOrHighway, isMotorUse } from '../network/crossSections';
 import type { RoadNetwork } from '../network/RoadNetwork';
+import { innerPart } from '../network/mainCrossSite';
 import { segmentProfile } from '../network/segmentProfile';
 import type { CrossSectionElement, NodeId, SegmentId } from '../network/types';
 import type { GeometryCache } from './GeometryCache';
@@ -54,7 +55,8 @@ function isBarrier(e: CrossSectionElement): boolean {
   return e.kind === 'median' && e.style === 'barrier';
 }
 
-function segmentBands(g: SegmentGeometry): Band[] {
+/** holdsMain：路段是辅路组合路段（中间分隔带里有单独下穿、上跨的主幅），宽的分隔带处断开。 */
+function segmentBands(g: SegmentGeometry, holdsMain: boolean): Band[] {
   const strips = g.surfaces;
   const bands: Band[] = [];
   let first = 0;
@@ -68,14 +70,28 @@ function segmentBands(g: SegmentGeometry): Band[] {
       rightBarrier: lastIdx === strips.length - 1 && isBarrier(b.element),
     });
   };
-  for (let k = 1; k < strips.length; k++) {
+  let k = 1;
+  for (; k < strips.length; k++) {
+    if (holdsMain && wideMedian(strips[k]!) && k + 1 < strips.length) {
+      // 主幅从这条分隔带的位置穿过，分隔带不参与重叠检查
+      close(k - 1);
+      first = ++k;
+      continue;
+    }
     if (!sameSampling(strips[k - 1]!, strips[k]!)) {
       close(k - 1);
       first = k;
     }
   }
-  if (strips.length) close(strips.length - 1);
+  if (first < strips.length) close(strips.length - 1);
   return bands;
+}
+
+/** 能容下一条路的中间分隔带最窄宽度。 */
+const WIDE_MEDIAN = 3;
+
+function wideMedian(s: SurfaceStrip): boolean {
+  return s.element.kind === 'median' && s.left.length > 0 && distance(xy(s.left[0]!), xy(s.right[0]!)) >= WIDE_MEDIAN;
 }
 
 function sameSampling(a: SurfaceStrip, b: SurfaceStrip): boolean {
@@ -203,7 +219,9 @@ export function checkGeometryInvariants(net: RoadNetwork, cache: GeometryCache, 
       if (s.left.length !== s.right.length) errors.push(`路段 ${sid} 元素 ${s.elementIndex} 左右点数不同`);
     }
     errors.push(...checkSegmentOrder(sid, g));
-    for (const band of segmentBands(g)) {
+    const seg = net.getSegment(sid)!;
+    const holdsMain = innerPart(net, seg.start, sid) !== null || innerPart(net, seg.end, sid) !== null;
+    for (const band of segmentBands(g, holdsMain)) {
       const L = band.left;
       const R = band.right;
       if (isSelfIntersecting([...L, ...[...R].reverse()].map(xy))) errors.push(`路段 ${sid} 的路面轮廓自相交（弯道内侧翻折？）`);

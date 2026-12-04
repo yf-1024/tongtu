@@ -9,6 +9,7 @@ import { EMPTY_TRAFFIC_EDIT, type TrafficEditInfo } from '../tools/trafficEditTy
 import type { ScrollMode, WheelDevice } from '../tools/wheelInput';
 import type { ProfileUi, StatusReading } from '../tools/EditorContext';
 import type { EditPanelInfo } from '../tools/RoadEditor';
+import type { MainCrossChoice } from '../tools/EditTool';
 import type { InterchangePanelInfo } from '../tools/InterchangeTool';
 import type { SnapshotEntry } from '../app/snapshotStore';
 import type { JunctionDelay } from '../app/JunctionDelayWatch';
@@ -342,7 +343,7 @@ export interface UiState {
   /** 编辑模式里选中的路口的交通编辑数据（信号与让行、车道功能页）；没选中路口时 mode 为 stats。 */
   readonly junctionEdit: TrafficEditInfo;
   /** 编辑模式的圆盘菜单：阶段（EditTool 的 RadialStage）和点击位置（相对画布）。 */
-  readonly radial: { readonly stage: string | null; readonly x: number; readonly y: number };
+  readonly radial: { readonly stage: string | null; readonly x: number; readonly y: number; readonly mainCross: MainCrossChoice };
   /** 立交工具选的形式和规格档。 */
   readonly interchange: InterchangePanelInfo;
   /** 信号模式选中的信号路口现在走到周期的第几秒（时间条的竖线）；没有时为 null。随帧数据节流推送。 */
@@ -532,7 +533,7 @@ export const useUiStore = create<UiState>()(() => ({
   roadAnalysis: null,
   trafficEdit: EMPTY_TRAFFIC_EDIT,
   junctionEdit: EMPTY_TRAFFIC_EDIT,
-  radial: { stage: null, x: 0, y: 0 },
+  radial: { stage: null, x: 0, y: 0, mainCross: null },
   interchange: { form: 'diamond', tier: 'standard' },
   signalCursor: null,
   crosswalkReadings: null,

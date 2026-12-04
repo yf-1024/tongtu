@@ -2,6 +2,7 @@ import { frameAt } from '../math/curve';
 import { rightNormal } from '../math/vec';
 import { partEnds } from './autoCombine';
 import { isCombinedSectionId, parseCombinedSectionId, partOffsets } from './combinedSection';
+import { innerPart } from './mainCrossSite';
 import { dualSplitNode } from './rampRules';
 import { findRoadChain } from './roadChain';
 import type { NodeId, RoadClass, SegmentId } from './types';
@@ -113,19 +114,29 @@ export interface PartLabel {
   readonly name: string;
 }
 
-/**
- * 组合路段 trunk 各幅的名字，按地图上的位置排（东西走向的路从北到南，其余从西到东）。
- * 主幅（等级最高、等级相同取离中线最近的，一样近的都是主幅）叫"主路"，其余叫"辅路"；同名的加方位。
- */
-export function partLabels(view: NetworkView, trunk: SegmentId): PartLabel[] {
-  const seg = view.getSegment(trunk)!;
-  const parsed = parseCombinedSectionId(seg.crossSectionId)!;
-  const offsets = offsetsOf(view, trunk);
+/** 组合横断面 id 的各幅是不是主幅：等级最高的幅里离中线最近的（一样近的都是）。 */
+export function mainParts(view: NetworkView, crossSectionId: string): boolean[] {
+  const parsed = parseCombinedSectionId(crossSectionId)!;
+  const offsets = partOffsets((id) => view.getCrossSection(id), parsed.parts, parsed.gaps);
   const ranks = parsed.parts.map((p) => CLASS_ORDER[view.getCrossSection(p.crossSectionId)!.roadClass]);
   const top = Math.max(...ranks);
   const center = (offsets[0]! + offsets[offsets.length - 1]!) / 2;
   const near = Math.min(...offsets.filter((_, i) => ranks[i] === top).map((o) => Math.abs(o - center)));
-  const main = offsets.map((o, i) => ranks[i] === top && Math.abs(Math.abs(o - center) - near) < SAME_LATERAL);
+  return offsets.map((o, i) => ranks[i] === top && Math.abs(Math.abs(o - center) - near) < SAME_LATERAL);
+}
+
+/**
+ * 组合路段 trunk 各幅的名字，按地图上的位置排（东西走向的路从北到南，其余从西到东）。
+ * 主幅（等级最高、等级相同取离中线最近的，一样近的都是主幅）叫"主路"，其余叫"辅路"；同名的加方位。
+ * 主路单独下穿、上跨时两侧辅路合成的组合路段，各幅都叫"辅路"。
+ */
+export function partLabels(view: NetworkView, trunk: SegmentId): PartLabel[] {
+  const offsets = offsetsOf(view, trunk);
+  const center = (offsets[0]! + offsets[offsets.length - 1]!) / 2;
+  const seg = view.getSegment(trunk)!;
+  // 主路单独下穿、上跨时两侧辅路合成的组合路段：主幅从分隔带位置穿过，这里的幅都是辅路
+  const pair = innerPart(view, seg.start, trunk) !== null || innerPart(view, seg.end, trunk) !== null;
+  const main = pair ? offsets.map(() => false) : mainParts(view, seg.crossSectionId);
   // 路段中点处各幅相对中线的方向
   const curve = view.getCurve(trunk)!;
   const { tangent } = frameAt(curve, curve.length / 2);

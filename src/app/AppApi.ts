@@ -112,6 +112,8 @@ export interface AppApi {
   faceNorth(): void;
   /** 交通子面板的模式：统计、车道连接、信号、实线、限速、限行、掉头开口。 */
   setTrafficMode(mode: TrafficMode): void;
+  /** 编辑模式选中的路口：主路单独下穿、上跨，或回到地面。 */
+  mainCross(kind: 'under' | 'over' | 'atGrade'): void;
   /** 选中路口的面板换页（信号与让行、车道功能），保持选中的路口。 */
   setRadialGroup(group: string | null): void;
   /** 选中路口的某个进口道禁止或恢复左转 / 掉头。 */

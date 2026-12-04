@@ -32,8 +32,8 @@ export const NEAR_PASS_DISTANCE = 2.5;
  * 出口车道相同是合流冲突；进口车道不同、路径相交的是交叉冲突（取第一个交点）。
  * 进口车道相同（分流）一般不算冲突；其中有掉头时，掉头路径分开后可能再横穿另一条（先向右摆再左转的掉头），
  * 这个交点算交叉冲突，否则跟在掉头车后面的直行车会开进它的车身。
- * 进口车道不同时，掉头与另一条路径相交两次的，两个交点各记一个交叉冲突（见 otherCrossing）；含自行车连接的对
- * （编号不小于 bikeStart 的连接参与）每个交点各记一个：两条自行车左转贴着路口边缘绕大弯，对向的两条会相交两次，二次过街路线还可能三次。
+ * 进口车道不同时，掉头与另一条路径相交两次的，两个交点各记一个交叉冲突（见 otherCrossing）；其余的对每个交点各记一个：
+ * 两条自行车左转贴着路口边缘绕大弯，对向的两条会相交两次，二次过街路线还可能三次；中间分隔带很宽的路口里对向两个机动车左转相交两次。
  *
  * 两条路径（进口车道、出口车道都不同）不相交却靠近到 NEAR_PASS_DISTANCE 以内时，也算交叉冲突，冲突点取各自路径
  * 第一次靠近到这个距离的位置。是否相交只取决于路径的细微形状，两条路径可能几乎相切而不相交，只看交点会漏掉：
@@ -95,9 +95,10 @@ export function findJunctionConflicts(
       }
       const p = decidePriority(a, b);
       out.push({ kind, a: a.edge, b: b.edge, sa, sb, winner: p.winner, rule: p.rule });
-      if (kind !== CONFLICT_CROSSING || a.inLane === b.inLane || (a.turn !== TURN_UTURN && b.turn !== TURN_UTURN && j < bikeStart)) continue;
+      if (kind !== CONFLICT_CROSSING || a.inLane === b.inLane) continue;
       if (a.turn !== TURN_UTURN && b.turn !== TURN_UTURN) {
-        // 含自行车连接的对：其余交点都记（二次过街路线较长，与对向左转可能相交三次）
+        // 其余交点都记：二次过街路线较长，与对向左转可能相交三次；中间分隔带很宽的路口（主路单独下穿、上跨），
+        // 对向两个左转先各自沿进口方向直行，再转弯横穿对方的直行段，相交两次
         for (let h = firstCrossing(g, idx, a.edge, b.edge, sa + SECOND_CROSSING_GAP); h !== null; h = firstCrossing(g, idx, a.edge, b.edge, h.sa + SECOND_CROSSING_GAP)) {
           out.push({ kind, a: a.edge, b: b.edge, sa: h.sa, sb: h.sb, winner: p.winner, rule: p.rule });
         }
