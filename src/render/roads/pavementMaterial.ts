@@ -137,15 +137,23 @@ uniform vec3 uPavementAsphalt;
 ${NOISE_GLSL}
 `;
 
+// 标线只有 10–45 cm 宽，磨损不能按 1.8 m 的大斑块铺：那样一条标线上只碰到一两块，看不出磨损，远看整条忽明忽暗。
+// 改成两个尺度：漆面整体发旧（颜色不均匀）、磨掉的小坑，都按标线自己的足迹淡出。
 const PAINT_FRAGMENT_APPLY = /* glsl */ `
 {
   vec2 paintWorld = vPavementPos.xz;
-  float fadeGrain = pavementFade(paintWorld / 0.4);
-  float fadeWorn = pavementFade(paintWorld / 1.8);
-  // 漆面被蹭掉的地方向沥青色靠：标线不再是均匀的纯色块
-  float worn = smoothstep(0.5, 0.76, pavementNoise(paintWorld / 1.8)) * fadeWorn;
-  diffuseColor.rgb = mix(diffuseColor.rgb, uPavementAsphalt, worn * 0.45);
-  diffuseColor.rgb *= 1.0 + (pavementNoise(paintWorld / 0.4) - 0.5) * 0.16 * fadeGrain;
+  float fadeWorn = pavementFade(paintWorld / 0.55);
+  float fadeGrain = pavementFade(paintWorld / 0.18);
+  float fadeFleck = pavementFade(paintWorld / 0.06);
+  // 漆面发旧：整条颜色不均匀，压暗一点
+  float aged = pavementNoise(paintWorld / 0.55) * fadeWorn;
+  // 磨掉的地方露出沥青：小坑，边缘柔和不冒出硬点
+  float chipped = smoothstep(0.58, 0.82, pavementNoise(paintWorld / 0.18)) * fadeWorn;
+  // 骨料顶穿漆面：细麻点
+  float fleck = (pavementHash(floor(paintWorld / 0.06)) - 0.5) * fadeFleck;
+  float worn = clamp(aged * 0.22 + chipped * 0.35 + fleck * 0.18, 0.0, 1.0);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uPavementAsphalt, worn * 0.8);
+  diffuseColor.rgb *= 1.0 + (pavementNoise(paintWorld / 0.18) - 0.5) * 0.12 * fadeGrain;
 }
 `;
 

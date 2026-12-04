@@ -269,7 +269,8 @@ function barrierRuns(
 function stripQuad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, look: ElementLook, v0: number, v1: number): void {
   const h = look.height;
   const out = pick(Math.max(above(a), above(b), above(c), above(d)));
-  if (look.detail === PAVEMENT.lane || look.detail === PAVEMENT.bike) {
+  // 横断面元素自己的一条条带总是按左缘 0、右缘 1 给横向坐标：人行道的砖缝也按条带的实际宽度铺
+  if (look.detail !== PAVEMENT.plain) {
     out.stripTop(lift(a, h), lift(b, h), lift(c, h), lift(d, h), look.color, v0, v1, look.detail);
   } else {
     out.quadUp(lift(a, h), lift(b, h), lift(c, h), lift(d, h), look.color, look.detail);
@@ -798,7 +799,10 @@ function raisedPolygon(ring: readonly Vec3[], look: ElementLook, out: MeshBuilde
 }
 
 function fillPolygon(poly: readonly Vec3[], h: number, color: readonly [number, number, number], out: MeshBuilder, detail: number): void {
-  for (const [a, b, c] of triangulate(poly)) out.triUp(lift(a, h), lift(b, h), lift(c, h), color, detail);
+  // 先统一成逆时针：三角形的朝向由 triUp 按法向改，但带路面坐标的三角形改了朝向要和坐标一起交换，
+  // 顺时针的多边形会切出两个顶点次序相反的三角形，路面坐标就乱在同一个多边形里
+  const ccw = signedArea(poly) >= 0 ? poly : [...poly].reverse();
+  for (const [a, b, c] of triangulate(ccw)) out.triUp(lift(a, h), lift(b, h), lift(c, h), color, detail);
 }
 
 /** 依次回调多边形的每条边和它的外法向（水平）。 */
