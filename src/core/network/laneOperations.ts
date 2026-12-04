@@ -280,8 +280,8 @@ function approachChange(base: PlanBase, segmentId: SegmentId, end: SegmentEnd, w
   const sameLanes =
     before[key]?.turn === after[key]?.turn &&
     before[key]?.method === after[key]?.method &&
-    before[key]?.lanes === after[key]?.lanes &&
-    before[key]?.exitLanes === after[key]?.exitLanes;
+    (before[key]?.lanes ?? 1) === (after[key]?.lanes ?? 1) &&
+    (before[key]?.exitLanes ?? 0) === (after[key]?.exitLanes ?? 0);
   const warnings: string[] = [];
   if (links && !sameLanes) {
     cs = combineChangesets(cs, nodeLinksChange(view, nodeId, armLinksAfterWidening(view, nodeId, segmentId, links)));

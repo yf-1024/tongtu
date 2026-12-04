@@ -12,7 +12,7 @@ import { mainSplitSite } from './mainCrossSite';
 import { armMotorLanes } from './laneLinks';
 import { segmentElevationAt } from './view';
 import { bezierPoint, tAtLength } from '../math/bezier';
-import { planAddRoad } from './operations';
+import { planAddRoad, planRemoveSegment } from './operations';
 import { layoutParallel, planParallelRoads } from './parallelRoad';
 import { RoadNetwork } from './RoadNetwork';
 import type { NodeId } from './types';
@@ -119,6 +119,26 @@ describe('主路下穿、上跨', () => {
       expect(JSON.stringify(net.contentJSON())).toBe(before);
     });
   }
+
+  it('丁字路口：没有左转出口的一侧辅路不设进口道展宽并提示', () => {
+    const { net, junction } = setup();
+    // 去掉横路南半段：西进口（东行）左转向北仍有出口，东进口（西行）左转向南没有
+    const south = net.getNode(junction)!.segments.find((id) => {
+      const c = net.getCurve(id)!.bezier;
+      return Math.min(c.p0.y, c.p3.y) < 100;
+    })!;
+    const rm = planRemoveSegment(net, south);
+    if (!rm.ok) throw new Error(rm.errors.join('；'));
+    net.applyChangeset(rm.changeset, 'forward');
+    const r = planMainCross(net, junction, 'under');
+    if (!r.ok) throw new Error(r.error);
+    net.applyChangeset(r.changeset, 'forward');
+    expectClean(net);
+    const arms = net.getNode(junction)!.segments.map((id) => net.getSegment(id)!).filter((s) => isCombinedSectionId(s.crossSectionId));
+    const approaches = arms.map((s) => (s.end === junction ? s.endApproach : s.startApproach));
+    expect(approaches.filter((w) => w !== undefined)).toHaveLength(1);
+    expect(r.warnings.some((w) => w.includes('不设进口道展宽'))).toBe(true);
+  });
 
   it('分开段里有进出口时拒绝，写明节点', () => {
     const { net, junction } = setup();

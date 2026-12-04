@@ -8,7 +8,7 @@ import { TUNNEL_WALL_THICKNESS } from '../geometry/tunnel';
 import { hermite } from './autoCombine';
 import { type CombinedPart, combinedSectionId, isCombinedSectionId, oppositeShift, parseCombinedSectionId, partOffsets } from './combinedSection';
 import { carryJunctionSettings } from './controlLinkage';
-import { defaultLength, defaultTaper, RANK } from './approachRules';
+import { approachProblems, defaultLength, defaultTaper, RANK } from './approachRules';
 import { CROSSING_CLEARANCE, type CrossingKind, crossingProfile } from './crossingProfile';
 import { crossingDesign } from './crossingRoad';
 import { totalWidth } from './crossSections';
@@ -352,6 +352,16 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
     ],
   };
   const notes = approach ? [] : [`路口两侧辅路放不下进口道展宽${widening ? `（主路${way}段不够长）` : ''}`];
+  // 自动设的展宽也要合法（如丁字路口一侧没有左转出口），不合法的那一臂不设
+  if (approach) {
+    const view = new OverlayView(base, cs);
+    for (const [seg, end, key] of [[near1, 'end', 'endApproach'], [near2, 'start', 'startApproach']] as const) {
+      const problems = approachProblems(view, seg, end, approach);
+      if (problems.length === 0) continue;
+      delete seg[key];
+      notes.push(`路口到节点 ${end === 'end' ? s1.start : s2.end} 一侧的辅路不设进口道展宽：${problems[0]}`);
+    }
+  }
   return finish(base, cs, [...mainIds, near1.id, near2.id, far1.id, far2.id], [A.id, B.id], notes);
 }
 

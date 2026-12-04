@@ -158,10 +158,11 @@ function guideLines(
       list.push(k);
       lefts.set(c.from.segment, list);
     }
-    if (c.turn === 'uturn') {
+    // 车道横向位置各自相对所在路段中线，只有掉头回到同一路段时才能相减
+    if (c.turn === 'uturn' && c.from.segment === c.to.segment) {
       const lanes = lanesOf.get(c.from.segment);
       const a = lanes?.[c.from.laneIndex];
-      const b = lanesOf.get(c.to.segment)?.[c.to.laneIndex];
+      const b = lanes?.[c.to.laneIndex];
       if (!lanes || !a || !b) return;
       // 两条车道之间去掉夹在中间的车道，剩下的是分隔带
       const [lo, hi] = a.offset < b.offset ? [a, b] : [b, a];
