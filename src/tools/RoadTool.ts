@@ -41,6 +41,7 @@ import {
 } from '../core/network/parallelRoad';
 import type { Changeset } from '../core/commands/Changeset';
 import { rampPreviewGeometry } from '../core/network/rampSite';
+import { withMainCrossings } from '../core/network/mainCross';
 import { CROSSING_MODE_NAMES, type CrossingMark, type CrossingMode, planCrossingRoad, withCrossingHint } from '../core/network/crossingRoad';
 import { type AddRoadRequest, type PlanResult, alignedEndPoint, computeRoadPreview, findSnap, planAddRoad } from '../core/network/operations';
 import { RADIUS_TOLERANCE, rampCurveRadius, urbanCurveLength, urbanCurveRadius, urbanMaxGrade } from '../core/network/alignment';
@@ -394,7 +395,8 @@ export class RoadTool implements Tool, XrayDemandSource {
   setCrossing(crossing: CrossingMode): void {
     if (crossing === this.settings.crossing) return;
     this.updateSettings({ crossing });
-    if (this.isRamp() || this.parallelOn()) this.editor.notify(`交叉方式「${CROSSING_MODE_NAMES[crossing]}」只对单幅的普通道路生效`, 'info');
+    if (this.isRamp() && !this.parallelOn()) this.editor.notify(`交叉方式「${CROSSING_MODE_NAMES[crossing]}」只对单幅的普通道路生效`, 'info');
+    else if (this.parallelOn() && crossing !== 'level') this.editor.notify(`修平行路时「${CROSSING_MODE_NAMES[crossing]}」只作用于主路，辅路与横路平交`, 'info');
   }
 
   /** 纵断面方式：贴地或直线。匝道、平行修路、下穿上跨不用，设置照存。 */
@@ -1538,7 +1540,7 @@ export class RoadTool implements Tool, XrayDemandSource {
 
   private planParallel(s: PlacedPoint, h: SnapResult): ParallelPlanResult {
     if (this.curve && !this.curve.ok) return { ok: false, errors: [this.curve.error], warnings: [] };
-    return planParallelRoads(this.editor.network, {
+    const plan = planParallelRoads(this.editor.network, {
       pieces: this.penPieces(s, h),
       roads: this.parallelRoads(),
       startElevation: s.elevation,
@@ -1547,6 +1549,9 @@ export class RoadTool implements Tool, XrayDemandSource {
       ...(this.settings.rampSpeedKmh !== null ? { rampSpeedKmh: this.settings.rampSpeedKmh } : {}),
       ...this.profileField(s, h),
     });
+    // 交叉方式只作用于主幅：整组平交，新成的主辅路路口做主路下穿或上跨
+    const crossing = this.settings.crossing;
+    return plan.ok && crossing !== 'level' ? withMainCrossings(this.editor.network, plan, crossing) : plan;
   }
 
   /** 各条路的虚影：先算偏移线，折叠时没有虚影（规划会报原因）。 */

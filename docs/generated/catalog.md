@@ -4,7 +4,7 @@
 
 ## 测试场景（`?scene=<名称>`）
 
-出处：`src/core/testing/scenarios.ts` 的 `SCENARIOS`、`RAMP_SCENARIOS`，分档见 `src/core/testing/tier.ts`。共 42 个。
+出处：`src/core/testing/scenarios.ts` 的 `SCENARIOS`、`RAMP_SCENARIOS`，分档见 `src/core/testing/tier.ts`。共 43 个。
 
 | 名称 | 说明 | 标记 |
 |---|---|---|
@@ -46,6 +46,7 @@
 | `mainSideRoad` | 主辅路一条路（#176）：东西向主干路加两侧单向辅路，平行开关一笔修成一条组合路段（红线间距 3 m），x = −200、300 处各一条支路横穿，各成一个路口 | 匝道 |
 | `sideRoadOpening` |  | 匝道 |
 | `expresswayAtGrade` | 快速路平交（#177）：东西向快速路主路加两侧单向辅路，修成一条组合路段（红线间距 3 m） | 匝道 |
+| `mainSideUnderpass` | 主路下穿辅路平交（#179）：东西向主干路加两侧单向辅路一条组合路段，x = 150 处一条次干路横穿 | 匝道 |
 | `interchangeSites` | 立交模板的选址（M5-P192）：东西向双幅快速路高 9 m，在 x = −2400、−800 跨过两条地面主干路，在 x = 1600 跨过地面上的南北向双幅快速路 |  |
 | `underpassSite` | 下穿式立交的选址（M5.7-T6）：东西向双幅快速路在 x = −700 起以约 2.5% 降到 −7 m、从 x = 0 的地面主干路下面穿过、在 x = 700 升回地面 |  |
 | `demo` | 示例城市（开局默认的路网）：读仓库里的快照文件，不逐条修路 | 匝道、验收档 |

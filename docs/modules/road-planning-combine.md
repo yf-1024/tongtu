@@ -1,6 +1,6 @@
 # core/network：主辅路自动合幅
 
-[network](network.md) 的子页（子页：[分幅编辑](road-planning-combine-part.md)）。主辅路有两种存法：平行开关把整组能合的笔修成一条组合路段（[组合横断面](cross-sections.md#组合横断面)，下面"整条主辅路"），与横路平交处是普通路口，不拆回；别的路（独立画的、旧存档、`separate: true`）平交时，`planAddRoad`、`planParallelRoads` 在交点两侧把这组路合成一条组合路段，交点是普通路口，拆掉相交的路后拆回。合幅点的数据和合法性见 [ramp-data](ramp-data.md#合法性规则)。代码在 `src/core/network/autoCombine.ts`、`src/core/network/parallelCombine.ts`。
+[network](network.md) 的子页（子页：[分幅编辑](road-planning-combine-part.md)、[主路单独下穿、上跨](road-planning-combine-main-cross.md)）。主辅路有两种存法：平行开关把整组能合的笔修成一条组合路段（[组合横断面](cross-sections.md#组合横断面)，下面"整条主辅路"），与横路平交处是普通路口，不拆回；别的路（独立画的、旧存档、`separate: true`）平交时，`planAddRoad`、`planParallelRoads` 在交点两侧把这组路合成一条组合路段，交点是普通路口，拆掉相交的路后拆回。合幅点的数据和合法性见 [ramp-data](ramp-data.md#合法性规则)。代码在 `src/core/network/autoCombine.ts`、`src/core/network/parallelCombine.ts`。
 
 ## 整条主辅路
 

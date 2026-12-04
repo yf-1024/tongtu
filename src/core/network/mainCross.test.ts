@@ -5,9 +5,10 @@ import { checkGeometryInvariants } from '../geometry/invariants';
 import { straightBezier } from '../math/bezier';
 import type { Vec2 } from '../math/types';
 import { isCombinedSectionId, parseCombinedSectionId } from './combinedSection';
-import { wholeRoad } from './mainSideRange';
+import { partLabels, wholeRoad } from './mainSideRange';
 import { planJoinRange } from './partEdit';
-import { mainCrossSite, mainSplitSite, planMainAtGrade, planMainCross } from './mainCross';
+import { mainCrossSite, planMainAtGrade, planMainCross, withMainCrossings } from './mainCross';
+import { mainSplitSite } from './mainCrossSite';
 import { planAddRoad } from './operations';
 import { layoutParallel, planParallelRoads } from './parallelRoad';
 import { RoadNetwork } from './RoadNetwork';
@@ -61,6 +62,7 @@ describe('主路下穿、上跨', () => {
       expect(site).not.toBeNull();
       const side = parseCombinedSectionId(net.getSegment(site.inSeg)!.crossSectionId)!;
       expect(side.parts.map((p) => p.crossSectionId)).toEqual(['local-oneway-2', 'local-oneway-2']);
+      expect(partLabels(net, site.inSeg).map((l) => l.name)).toEqual(['北辅路', '南辅路']);
       const z = site.mainNodes.map((id) => net.getNode(id)!.elevation);
       expect(kind === 'under' ? Math.min(...z) < -5 : Math.max(...z) > 5).toBe(true);
       expect(net.getNode(junction)!.elevation).toBe(0);
@@ -93,5 +95,20 @@ describe('主路下穿、上跨', () => {
     const r = planMainCross(net, junction, 'under');
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/进出口（节点 \d+）/);
+  });
+
+  it('修平行路选下穿：整组平交，只有主幅下穿', () => {
+    const net = new RoadNetwork();
+    const r = planAddRoad(net, { start: { kind: 'point', position: v(800, 0) }, end: { kind: 'point', position: v(800, 600) }, crossSectionId: 'collector-4', startElevation: 0, endElevation: 0 });
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    const roads = layoutParallel(GROUP.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: GROUP[i]!, ...l }));
+    const plan = planParallelRoads(net, { pieces: [straightBezier(v(0, 300), v(1600, 300))], roads, startElevation: 0, endElevation: 0 });
+    if (!plan.ok) throw new Error(plan.errors.join('；'));
+    const under = withMainCrossings(net, plan, 'under');
+    if (!under.ok) throw new Error(under.errors.join('；'));
+    net.applyChangeset(under.changeset, 'forward');
+    expectClean(net);
+    expect(net.nodeIds().filter((id) => mainSplitSite(net, id))).toHaveLength(1);
   });
 });

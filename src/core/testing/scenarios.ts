@@ -1,3 +1,4 @@
+import { mainCrossSite, planMainCross } from '../network/mainCross';
 import type { Vec2 } from '../math/types';
 import { type TerrainJSON, groundFromTerrain } from '../terrain/terrain';
 import { RoadNetwork } from '../network/RoadNetwork';
@@ -179,6 +180,7 @@ export type ScenarioName =
   | 'mainSideRoad'
   | 'sideRoadOpening'
   | 'expresswayAtGrade'
+  | 'mainSideUnderpass'
   | 'interchangeSites'
   | 'underpassSite'
   | 'demo'
@@ -350,6 +352,9 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
   sideRoadOpening: buildSideRoadOpening,
   // 快速路平交（#177）：东西向快速路主路加两侧单向辅路，修成一条组合路段（红线间距 3 m）；x = −200 处一条次干路、x = 300 处一条支路平面横穿，各成一个信号路口
   expresswayAtGrade: buildExpresswayAtGrade,
+  // 主路下穿辅路平交（#179）：东西向主干路加两侧单向辅路一条组合路段，x = 150 处一条次干路横穿；
+  // 主路在路口前后单独下穿，两侧辅路合成一条组合路段与次干路成一个路口
+  mainSideUnderpass: buildMainSideUnderpass,
   // 立交模板的选址（M5-P192）：东西向双幅快速路高 9 m，在 x = −2400、−800 跨过两条地面主干路，在 x = 1600 跨过地面上的南北向双幅快速路；
   // 用立交工具在这三处放模板
   interchangeSites: buildInterchangeSites,
@@ -374,7 +379,7 @@ export const SCENARIO_TERRAIN: Partial<Record<ScenarioName, TerrainJSON>> = {
 /**
  * 有匝道（附加车道、端点偏移、分合流节点）的场景，M5-T9 加入。针对"旧场景、旧存档没有这些新东西"的测试要排除它们。
  */
-export const RAMP_SCENARIOS: ReadonlySet<ScenarioName> = new Set<ScenarioName>(['rampPair', 'leftRamp', 'weave', 'laneBalance', 'dualExpressway', 'rampLoop', 'rampBranch', 'rampDouble', 'rampFork', 'cloverleafCD', 'turbine', 'directionalY', 'spui', 'parcloA', 'combinedCross', 'mainSideRoad', 'sideRoadOpening', 'expresswayAtGrade', 'demo']);
+export const RAMP_SCENARIOS: ReadonlySet<ScenarioName> = new Set<ScenarioName>(['rampPair', 'leftRamp', 'weave', 'laneBalance', 'dualExpressway', 'rampLoop', 'rampBranch', 'rampDouble', 'rampFork', 'cloverleafCD', 'turbine', 'directionalY', 'spui', 'parcloA', 'combinedCross', 'mainSideRoad', 'sideRoadOpening', 'expresswayAtGrade', 'mainSideUnderpass', 'demo']);
 
 /** corridor 场景的主干路横断面：内置预设里没有 4 车道主干路，场景自己注册一个（红线 32 m）。 */
 export const CORRIDOR_ARTERIAL: CrossSection = {
@@ -465,6 +470,19 @@ function addSideOpeningAt(net: RoadNetwork, x: number, north: boolean, kind: Sid
     return;
   }
   throw new Error(`场景搭建失败：x = ${x} 放不下${kind}`);
+}
+
+function buildMainSideUnderpass(net: RoadNetwork): void {
+  const ids = ['local-oneway-2', 'arterial-4board-6', 'local-oneway-2'];
+  const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
+  const plan = planParallelRoads(net, { pieces: [straightBezier(v(-600, 0), v(900, 0))], roads, startElevation: 0, endElevation: 0 });
+  if (!plan.ok) throw new Error(`场景主辅路规划失败：${plan.errors.join('；')}`);
+  net.applyChangeset(plan.changeset, 'forward');
+  addRoad(net, v(150, -250), v(150, 250), { cs: 'collector-4' });
+  const junction = net.nodeIds().find((id) => mainCrossSite(net, id))!;
+  const r = planMainCross(net, junction, 'under');
+  if (!r.ok) throw new Error(`场景主路下穿规划失败：${r.error}`);
+  net.applyChangeset(r.changeset, 'forward');
 }
 
 function buildExpresswayAtGrade(net: RoadNetwork): void {

@@ -2,7 +2,7 @@ import { type Changeset, cloneNode, cloneSegment, combineChangesets } from '../c
 import { bezierPoint, bezierTangent, subBezier, tAtLength } from '../math/bezier';
 import type { Vec2 } from '../math/types';
 import { add, distance, rightNormal, scale } from '../math/vec';
-import { COVER_MIN_DEPTH, TUNNEL_WALL_THICKNESS } from '../geometry/tunnel';
+import { TUNNEL_WALL_THICKNESS } from '../geometry/tunnel';
 import { hermite } from './autoCombine';
 import { type CombinedPart, combinedSectionId, isCombinedSectionId, oppositeShift, parseCombinedSectionId, partOffsets } from './combinedSection';
 import { carryJunctionSettings } from './controlLinkage';
@@ -11,7 +11,8 @@ import { crossingDesign } from './crossingRoad';
 import { totalWidth } from './crossSections';
 import { mainParts } from './mainSideRange';
 import { type PlanBase, checkPlannedChange, extendBase, toPlanBase } from './planBase';
-import { dualSplitNode, rampProblems } from './rampRules';
+import { rampProblems } from './rampRules';
+import { mainSplitSite, throughPair } from './mainCrossSite';
 import type { RoadNetwork } from './RoadNetwork';
 import { MIN_SEGMENT_LENGTH } from './rules';
 import { mergeSeams } from './seamCleanup';
@@ -19,7 +20,7 @@ import { partBansOf, partNoLaneChangeOf, partSpeedsOf, storePartBans, storePartN
 import type { NodeId, RoadNode, RoadSegment, SegmentId } from './types';
 import { type NetworkView, OverlayView, segmentElevationAt, tangentControlPoint } from './view';
 
-// 主路单独下穿、上跨（docs/modules/main-cross.md）：主辅路与横路平交的路口，主幅在路口前后单独拆出一段下穿或上跨，
+// 主路单独下穿、上跨（docs/modules/road-planning-combine-main-cross.md）：主辅路与横路平交的路口，主幅在路口前后单独拆出一段下穿或上跨，
 // 两侧辅路合成一条组合路段（中间分隔带含主路）与横路成一个普通路口。两端是合幅点，件是主幅和两侧辅路合成的组合路段。
 
 /** 主路下穿、上跨能做的路口：一条组合路段穿过路口（驶入、驶出各一段，横断面相同），主幅两侧都有辅路。 */
@@ -33,43 +34,12 @@ export interface MainCrossSite {
   readonly last: number;
 }
 
-/** 已经分开的路口：两侧辅路合成的组合路段穿过路口，两端合幅点上另一件（主幅）从路口下面或上面过去。 */
-export interface MainSplitSite {
-  readonly node: NodeId;
-  /** 终点、起点在路口上的两段辅路组合路段。 */
-  readonly inSeg: SegmentId;
-  readonly outSeg: SegmentId;
-  /** 两端合幅点：inSeg 的起点、outSeg 的终点。 */
-  readonly a: NodeId;
-  readonly b: NodeId;
-  /** 两端合幅点上的组合路段（终点在 a、起点在 b）。 */
-  readonly trunkIn: SegmentId;
-  readonly trunkOut: SegmentId;
-  /** 主幅从 a 到 b 的各段，按 a → b 的顺序。 */
-  readonly mainChain: readonly SegmentId[];
-  /** 主幅从 a 到 b 的中间节点。 */
-  readonly mainNodes: readonly NodeId[];
-}
-
 export type MainCrossResult =
   | { readonly ok: true; readonly changeset: Changeset; readonly warnings: string[] }
   | { readonly ok: false; readonly error: string };
 
 const fail = (error: string): MainCrossResult => ({ ok: false, error });
 const fmt = (x: number) => x.toFixed(0);
-
-/** 节点上一条组合路段驶入、一条同横断面的驶出（主辅路穿过这个点）。 */
-function throughPair(view: NetworkView, nid: NodeId): { inSeg: SegmentId; outSeg: SegmentId } | null {
-  const node = view.getNode(nid);
-  if (!node) return null;
-  for (const a of node.segments) {
-    const sa = view.getSegment(a)!;
-    if (sa.end !== nid || sa.start === nid || !isCombinedSectionId(sa.crossSectionId)) continue;
-    const b = node.segments.find((x) => x !== a && view.getSegment(x)!.start === nid && view.getSegment(x)!.end !== nid && view.getSegment(x)!.crossSectionId === sa.crossSectionId);
-    if (b !== undefined) return { inSeg: a, outSeg: b };
-  }
-  return null;
-}
 
 /** 路口 nid 能做主路下穿、上跨时返回它；不是路口、没有穿过的主辅路、主幅在最外侧时返回 null。 */
 export function mainCrossSite(view: NetworkView, nid: NodeId): MainCrossSite | null {
@@ -81,82 +51,6 @@ export function mainCrossSite(view: NetworkView, nid: NodeId): MainCrossSite | n
   const last = main.lastIndexOf(true);
   if (first <= 0 || last >= main.length - 1 || main.slice(first, last + 1).some((m) => !m)) return null;
   return { node: nid, ...pair, first, last };
-}
-
-/** 合幅点 nid 上落在组合路段 pair 中间分隔带里的那一件（以 trunk 为主干）；没有时返回 null。 */
-function innerPart(view: NetworkView, nid: NodeId, pair: SegmentId): { trunk: SegmentId; part: SegmentId } | null {
-  const split = dualSplitNode(view, nid);
-  if (!split || !split.parts.includes(pair) || !isCombinedSectionId(view.getSegment(split.trunk)!.crossSectionId)) return null;
-  const inner = split.parts.filter((p) => p !== pair && gapContains(view, nid, split.trunk, pair, p));
-  return inner.length === 1 ? { trunk: split.trunk, part: inner[0]! } : null;
-}
-
-/** 合幅点 nid 上，件 part 的路面是否整个落在件 pair 的一条分隔带里（主干 trunk 坐标系里比较）。 */
-export function gapContains(view: NetworkView, nid: NodeId, trunk: SegmentId, pair: SegmentId, part: SegmentId): boolean {
-  const k = view.getSegment(trunk)!;
-  const trunkEnd = k.end === nid ? 'end' : 'start';
-  const range = (sid: SegmentId): { lo: number; hi: number; seg: ReturnType<NetworkView['getSegment']> & object } => {
-    const seg = view.getSegment(sid)!;
-    const end = seg.start === nid ? 'start' : 'end';
-    const shift = (end === 'start' ? seg.startShift : seg.endShift) ?? 0;
-    const sign = (trunkEnd === 'end') === (end === 'start') ? 1 : -1;
-    const w = totalWidth(view.getCrossSection(seg.crossSectionId)!);
-    const a = sign * (shift - w / 2);
-    const b = sign * (shift + w / 2);
-    return { lo: Math.min(a, b), hi: Math.max(a, b), seg };
-  };
-  const p = range(part);
-  const q = view.getSegment(pair)!;
-  const parsed = parseCombinedSectionId(q.crossSectionId);
-  if (!parsed) return false;
-  const qEnd = q.start === nid ? 'start' : 'end';
-  const qShift = (qEnd === 'start' ? q.startShift : q.endShift) ?? 0;
-  const qSign = (trunkEnd === 'end') === (qEnd === 'start') ? 1 : -1;
-  const offsets = partOffsets((id) => view.getCrossSection(id), parsed.parts, parsed.gaps);
-  const widths = parsed.parts.map((x) => totalWidth(view.getCrossSection(x.crossSectionId)!));
-  for (let i = 0; i + 1 < offsets.length; i++) {
-    // 第 i、i+1 两幅之间的间距（本路段坐标）
-    const x0 = qSign * (qShift + offsets[i]! + widths[i]! / 2);
-    const x1 = qSign * (qShift + offsets[i + 1]! - widths[i + 1]! / 2);
-    if (Math.min(x0, x1) <= p.lo + 1e-6 && Math.max(x0, x1) >= p.hi - 1e-6) return true;
-  }
-  return false;
-}
-
-/** 从合幅点 a 沿件 first 经过 2 条臂的节点走到另一个合幅点，返回经过的路段、中间节点和终点。 */
-function walkPart(view: NetworkView, a: NodeId, first: SegmentId): { segs: SegmentId[]; nodes: NodeId[]; far: NodeId } {
-  const segs = [first];
-  const nodes: NodeId[] = [];
-  let cur = view.getSegment(first)!;
-  let at = cur.start === a ? cur.end : cur.start;
-  for (;;) {
-    const node = view.getNode(at)!;
-    if (node.segments.length !== 2) return { segs, nodes, far: at };
-    const next = node.segments.find((x) => x !== cur.id);
-    if (next === undefined || segs.includes(next)) return { segs, nodes, far: at };
-    nodes.push(at);
-    segs.push(next);
-    cur = view.getSegment(next)!;
-    at = cur.start === at ? cur.end : cur.start;
-  }
-}
-
-/** 路口 nid 已经是主路单独下穿或上跨（两侧辅路合成的组合路段穿过路口，两端合幅点上主幅连成一条）时返回它。 */
-export function mainSplitSite(view: NetworkView, nid: NodeId): MainSplitSite | null {
-  if ((view.getNode(nid)?.segments.length ?? 0) < 3) return null;
-  const pair = throughPair(view, nid);
-  if (!pair) return null;
-  const sIn = view.getSegment(pair.inSeg)!;
-  const sOut = view.getSegment(pair.outSeg)!;
-  const ia = innerPart(view, sIn.start, pair.inSeg);
-  const ib = innerPart(view, sOut.end, pair.outSeg);
-  if (!ia || !ib) return null;
-  const tIn = view.getSegment(ia.trunk)!;
-  const tOut = view.getSegment(ib.trunk)!;
-  if (tIn.end !== sIn.start || tOut.start !== sOut.end || tIn.crossSectionId !== tOut.crossSectionId) return null;
-  const walk = walkPart(view, sIn.start, ia.part);
-  if (walk.far !== sOut.end || walk.segs[walk.segs.length - 1] !== ib.part) return null;
-  return { node: nid, inSeg: pair.inSeg, outSeg: pair.outSeg, a: sIn.start, b: sOut.end, trunkIn: ia.trunk, trunkOut: ib.trunk, mainChain: walk.segs, mainNodes: walk.nodes };
 }
 
 /** 主幅和两侧辅路两件的横断面、横向位置（按组合路段方向）和幅序。 */
@@ -503,5 +397,33 @@ export function planMainAtGrade(network: RoadNetwork | PlanBase, nid: NodeId): M
   return finish(base, all, ids, [], []);
 }
 
-/** 主路离开地面处的深度上限：浅于它的敞开段地面挖开，含主路的分隔带不画（几何层用）。 */
-export const MAIN_CROSS_OPEN_DEPTH = COVER_MIN_DEPTH;
+
+/**
+ * 修平行路时的交叉方式（下穿、上跨）只作用于主幅：整组按平交修，这一笔新成的主辅路路口（主幅两侧都有辅路）逐个做主路下穿或上跨。
+ * 某个路口做不了时整笔报错，写明原因。
+ */
+export function withMainCrossings<T extends { readonly changeset: Changeset; readonly warnings: string[] }>(
+  network: RoadNetwork | PlanBase,
+  plan: T,
+  kind: CrossingKind,
+): (T & { readonly ok: true }) | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] } {
+  const base = toPlanBase(network);
+  let cs = plan.changeset;
+  let view = extendBase(base, cs);
+  const touched = new Set<NodeId>();
+  for (const s of cs.segments.added) {
+    if (!view.getSegment(s.id)) continue;
+    touched.add(s.start);
+    touched.add(s.end);
+  }
+  const warnings = [...plan.warnings];
+  for (const nid of [...touched].sort((a, b) => a - b)) {
+    if (!mainCrossSite(view, nid)) continue;
+    const r = planMainCross(view, nid, kind);
+    if (!r.ok) return { ok: false, errors: [r.error], warnings };
+    cs = combineChangesets(cs, r.changeset);
+    warnings.push(...r.warnings);
+    view = extendBase(base, cs);
+  }
+  return { ...plan, ok: true, changeset: cs, warnings };
+}

@@ -430,6 +430,10 @@ export abstract class AppActions implements AppApi {
     return this.tools.activeToolId === 'traffic' ? this.trafficTool : this.junctionTool;
   }
 
+  mainCross(kind: 'under' | 'over' | 'atGrade'): void {
+    this.editTool.mainCross(kind);
+  }
+
   setRadialGroup(group: string | null): void {
     this.editTool.openGroup(group);
   }

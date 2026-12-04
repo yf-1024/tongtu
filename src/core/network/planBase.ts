@@ -794,7 +794,7 @@ function edgeTouch(
 
 /**
  * 小段 b 的路面是否整个落在路段 a 的一条中间分隔带里：主路单独下穿、上跨时，主幅从两侧辅路合成的组合路段中间穿过，
- * 主幅在分隔带的位置上，不算重叠（docs/modules/main-cross.md）。
+ * 主幅在分隔带的位置上，不算重叠（docs/modules/road-planning-combine-main-cross.md）。
  */
 function insideMedian(a0: Vec2, a1: Vec2, b0: Vec2, b1: Vec2, bandA: SegmentBand, extB: { left: number; right: number }): boolean {
   const dir = sub(a1, a0);
