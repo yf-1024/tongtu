@@ -4,6 +4,7 @@ import { nodeOnTerrain } from '../network/terrainSegment';
 import type { CrossSection, NodeId } from '../network/types';
 import type { NetworkView, ReadonlyRoadNode, ReadonlyRoadSegment } from '../network/view';
 import { CONTINUATION_MAX_DEVIATION, PIER_MIN_ELEVATION } from './constants';
+import { type SideOpeningLanes, sideOpeningLanes } from './sideOpening';
 import { inTunnel } from './tunnel';
 import { endFrame } from './frames';
 import { type ArmContext, bendBetween, collectArms, throughBend } from './junctionArms';
@@ -217,7 +218,7 @@ export function nodeType(view: NetworkView, nodeId: NodeId): NodeType | null {
   if (!node) return null;
   const arms = collectArms(view, node);
   const c = classify(arms);
-  if (openingFrom(view, node, arms, c) || crossingFrom(view, node, arms, c)) return { kind: 'junction', bend: 0 };
+  if (openingFrom(view, node, arms, c) || crossingFrom(view, node, arms, c) || sideOpeningFrom(view, node, arms, c)) return { kind: 'junction', bend: 0 };
   return { kind: c.kind, bend: c.bend };
 }
 
@@ -240,6 +241,31 @@ export function openingFrom(view: NetworkView, node: ReadonlyRoadNode, arms: rea
   if (arms.some((a) => openingArmProblem(a.segment, a.crossSection, a.profile) !== null)) return null;
   const from = arms.flatMap((a, i) => (o.from.includes(a.segmentId) ? [i] : []));
   return from.length ? from : null;
+}
+
+/** 生效的主辅路进出口：sideOpeningLanes 的结果，另带驶出车道所在的臂（上游一臂）在 arms 里的序号。 */
+export interface SideOpeningLayout extends SideOpeningLanes {
+  /** 上游一臂（车辆从这条臂驶入开口）在 arms 里的序号。 */
+  readonly upstream: number;
+}
+
+/**
+ * 主辅路进出口生效的条件（docs/modules/junction-settings.md"主辅路进出口"）：节点带 sideOpening、本来是延续节点、
+ * 两条臂是同一个组合横断面且方向一致（一条驶入节点、一条驶离）、没有附加车道和端点偏移、不在桥上或隧道里（onSurfaceLevel）、
+ * 两幅相邻且有同向车道（sideOpeningLanes）。不生效时为 null，节点按延续节点处理。
+ */
+export function sideOpeningFrom(view: NetworkView, node: ReadonlyRoadNode, arms: readonly ArmContext[], type: NodeType): SideOpeningLayout | null {
+  const o = node.sideOpening;
+  if (!o || type.kind !== 'continuation' || arms.length !== 2 || arms[0]!.segmentId === arms[1]!.segmentId) return null;
+  const [a, b] = arms as [ArmContext, ArmContext];
+  if (a.end === b.end || a.crossSection.id !== b.crossSection.id) return null;
+  if (arms.some((x) => x.shift !== undefined || x.profile.firstAuxLane < x.profile.lanes.length)) return null;
+  if (!nodeOnTerrain(view, node) && !onSurfaceLevel(node.elevation - view.ground.heightAt(node.position.x, node.position.y))) return null;
+  const lanes = sideOpeningLanes((id) => view.getCrossSection(id), a.crossSection, o);
+  if (!lanes) return null;
+  // 沿路段方向（forward）行驶时从路段终点在节点上的一臂驶入
+  const upstream = arms.findIndex((x) => x.end === (lanes.from.direction === 'forward' ? 'end' : 'start'));
+  return { ...lanes, upstream };
 }
 
 /**

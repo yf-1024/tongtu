@@ -1,4 +1,4 @@
-import { EDGE_LANE, type LaneGraph } from '../../graph/types';
+import { EDGE_LANE, type LaneGraph, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT } from '../../graph/types';
 import type { RouteGraph } from './routeGraph';
 
 // 车道与路线的配合（docs/modules/routing.md"车道适配与短进口道"）：从哪条车道能进入路线的下一条有向路段、要跨几条车道，以及"短进口道"——
@@ -58,6 +58,11 @@ export class LaneFit {
    */
   readonly chainBase: Int32Array;
   readonly chainCache: Int8Array;
+  /**
+   * 按有向路段：经主辅路进出口驶入（进口车道既有直行、又有横移连接驶入这条有向路段）时为 1。组合路段的主路和辅路同属一个有向路段，
+   * 分隔带两侧不能变道，只看"能不能进入这条有向路段"选不出该走直行还是横移，所以按再下一个转向选车道（同短进口道的两级判断）。
+   */
+  readonly openingDs: Uint8Array;
   /** shortfall 的调用次数（缓存未命中才会调用），性能回归测试用。 */
   shortfallCalls = 0;
   /** chainShortfall 缓存未命中的计算次数，性能回归测试用。 */
@@ -85,6 +90,18 @@ export class LaneFit {
       this.laneWindow[e] = w;
       const d = rg.edgeDs[e]!;
       if (w < this.dsWindow[d]!) this.dsWindow[d] = w;
+    }
+    this.openingDs = new Uint8Array(rg.count);
+    for (let e = 0; e < g.laneEdgeCount; e++) {
+      let straight = -1;
+      let side = -1;
+      for (let k = g.succStart[e]!; k < g.succStart[e + 1]!; k++) {
+        const n = g.succ[k]!;
+        if (g.edgeKind[n] === EDGE_LANE) continue;
+        if (g.edgeTurn[n] === TURN_STRAIGHT) straight = rg.edgeDs[g.edgeOutLane[n]!]!;
+        else if (g.edgeTurn[n] === TURN_LEFT || g.edgeTurn[n] === TURN_RIGHT) side = rg.edgeDs[g.edgeOutLane[n]!]!;
+      }
+      if (straight !== -1 && straight === side) this.openingDs[straight] = 1;
     }
     this.shortfallBase = new Int32Array(mandatory ? rg.succ.length : 0).fill(-1);
     let total = 0;
@@ -159,11 +176,12 @@ export class LaneFit {
    * ds1 是短进口道时，目标车道不是"能进入 ds1 的车道"，而是其中驶入 ds1 后还要跨的车道最少（landing）的那些，
    * 或者驶入后要跨的车道在那条车道的窗口里来得及换完的：只看下一条有向路段时，直行驶入的车多半落在最右车道，
    * 下一个路口要左转就要在二三十米里连跨两条。驶入后要跨几条也按同样的规则算（ds2 也是短进口道时看 ds3），
-   * 两段短进口道相连（丁字路口夹在两个路口中间）时在再上游就选好车道。ds1 不短、ds2 未知或沿相邻车道到不了时与 lanesToTarget 相同。
+   * 两段短进口道相连（丁字路口夹在两个路口中间）时在再上游就选好车道。经主辅路进出口驶入的 ds1（openingDs）同样两级判断，分隔带这一侧
+   * 都接不上 ds2 时为 NO_TARGET。ds1 不短也不经进出口、ds2 未知或沿相邻车道到不了时与 lanesToTarget 相同。
    */
   targetNeed(lane: number, ds1: number, ds2: number, ds3 = -1): number {
     const base = this.lanesToTarget(lane, ds1);
-    if (ds2 < 0 || base === NO_TARGET || !(this.dsWindow[ds1]! < this.shortWindow)) return base;
+    if (ds2 < 0 || base === NO_TARGET || !(this.dsWindow[ds1]! < this.shortWindow || this.openingDs[ds1] === 1)) return base;
     const count = this.rg.count;
     const k1 = lane * count + ds1;
     const k2 = ds2 * (count + 1) + ds3 + 1;
@@ -261,7 +279,8 @@ export class LaneFit {
     let cmin = this.landing(lane, ds1, ds2, ds3);
     for (let l = g.edgeRight[lane]!; l !== -1; l = g.edgeRight[l]!) cmin = Math.min(cmin, this.landing(l, ds1, ds2, ds3));
     for (let l = g.edgeLeft[lane]!; l !== -1; l = g.edgeLeft[l]!) cmin = Math.min(cmin, this.landing(l, ds1, ds2, ds3));
-    if (cmin >= NO_TARGET) return base;
+    // 经进出口驶入时，分隔带这一侧的车道都接不上 ds2：要先横移的车不在这一侧
+    if (cmin >= NO_TARGET) return this.openingDs[ds1] === 1 ? NO_TARGET : base;
     const good = (l: number) => {
       const c = this.landing(l, ds1, ds2, ds3);
       return c === cmin || (c < NO_TARGET && this.landWindow >= this.mandatoryDistance + this.mandatoryPerLane * c);

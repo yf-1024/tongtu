@@ -137,4 +137,6 @@ export interface AppApi {
   setMidCrossingControl(control: MidCrossingControl): void;
   /** 删除选中的路段横道。 */
   removeMidCrossing(): void;
+  /** 删除选中的主辅路进出口。 */
+  removeSideOpening(): void;
 }

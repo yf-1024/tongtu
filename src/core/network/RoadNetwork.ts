@@ -30,7 +30,7 @@ import { parseControl } from './controlJSON';
 import { cloneControl } from './signals';
 import { SPEED_LIMIT_MAX_KMH, SPEED_LIMIT_MIN_KMH } from './rules';
 import { SpatialGrid } from './SpatialGrid';
-import type { ApproachWidening, AuxLane, CrossSection, CrossSectionElement, CrosswalkEdit, JunctionControl, LaneLink, MidCrossing, MidCrossingControl, NodeId, RoadClass, RoadNode, RoadSegment, SegmentId, StoredPedestrianLevel, UturnMode, UturnOpening } from './types';
+import type { ApproachWidening, AuxLane, CrossSection, CrossSectionElement, CrosswalkEdit, JunctionControl, LaneLink, MidCrossing, MidCrossingControl, NodeId, RoadClass, RoadNode, RoadSegment, SegmentId, SideOpening, StoredPedestrianLevel, UturnMode, UturnOpening } from './types';
 import { type NetworkView, type ReadonlyRoadNode, type ReadonlyRoadSegment, segmentBezier } from './view';
 
 /** 路网变更事件：只携带 id，接收方自己查最新数据。id 都是升序。 */
@@ -64,6 +64,7 @@ export interface NetworkContentJSON {
     readonly laneLinks?: readonly LaneLink[];
     readonly control?: JunctionControl;
     readonly uturnOpening?: UturnOpening;
+    readonly sideOpening?: SideOpening;
     readonly pedestrianLevel?: StoredPedestrianLevel;
     readonly midCrossing?: MidCrossing;
     readonly uturnMode?: UturnMode;
@@ -366,6 +367,7 @@ export class RoadNetwork implements NetworkView {
           ...(n.laneLinks ? { laneLinks: cloneLaneLinks(n.laneLinks) } : {}),
           ...(n.control ? { control: cloneControl(n.control) } : {}),
           ...(n.uturnOpening ? { uturnOpening: { from: [...n.uturnOpening.from] } } : {}),
+          ...(n.sideOpening ? { sideOpening: { from: n.sideOpening.from, to: n.sideOpening.to } } : {}),
           ...(n.pedestrianLevel ? { pedestrianLevel: n.pedestrianLevel } : {}),
           ...(n.midCrossing ? { midCrossing: { control: n.midCrossing.control } } : {}),
           ...(n.uturnMode ? { uturnMode: n.uturnMode } : {}),
@@ -423,6 +425,12 @@ export class RoadNetwork implements NetworkView {
         const from = isObject(opening) ? (opening as Record<string, unknown>)['from'] : undefined;
         if (!Array.isArray(from)) fail(`节点 ${id} 的 uturnOpening.from 不是数组`);
         node.uturnOpening = { from: (from as unknown[]).map((x) => num(x, 'uturnOpening.from', fail)) };
+      }
+      const side = nn['sideOpening'];
+      if (side !== undefined) {
+        if (!isObject(side)) fail(`节点 ${id} 的 sideOpening 不是对象`);
+        const so = side as Record<string, unknown>;
+        node.sideOpening = { from: num(so['from'], 'sideOpening.from', fail), to: num(so['to'], 'sideOpening.to', fail) };
       }
       const level = nn['pedestrianLevel'];
       if (level !== undefined) {

@@ -17,6 +17,7 @@ import type { Changeset } from '../commands/Changeset';
 import { planApproachWidening, planSetTurnBan } from '../network/laneOperations';
 import { planAddMidCrossing } from '../network/midCrossings';
 import { planAddUturnOpening } from '../network/uturnOpenings';
+import { type SideOpeningKind, planAddSideOpening, sideOpeningChoices, sideOpeningMedianOffset } from '../network/sideOpenings';
 import { buildCloverleafCD, buildDirectionalY, buildParcloA, buildSpui, buildTurbine } from './interchanges';
 
 // 测试场景构建工具（只给测试和压力场景用）。
@@ -176,6 +177,7 @@ export type ScenarioName =
   | 'parcloA'
   | 'combinedCross'
   | 'mainSideRoad'
+  | 'sideRoadOpening'
   | 'expresswayAtGrade'
   | 'interchangeSites'
   | 'underpassSite'
@@ -345,6 +347,7 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
   combinedCross: buildCombinedCross,
   // 主辅路一条路（#176）：东西向主干路加两侧单向辅路，平行开关一笔修成一条组合路段（红线间距 3 m），x = −200、300 处各一条支路横穿，各成一个路口
   mainSideRoad: buildMainSideRoad,
+  sideRoadOpening: buildSideRoadOpening,
   // 快速路平交（#177）：东西向快速路主路加两侧单向辅路，修成一条组合路段（红线间距 3 m）；x = −200 处一条次干路、x = 300 处一条支路平面横穿，各成一个信号路口
   expresswayAtGrade: buildExpresswayAtGrade,
   // 立交模板的选址（M5-P192）：东西向双幅快速路高 9 m，在 x = −2400、−800 跨过两条地面主干路，在 x = 1600 跨过地面上的南北向双幅快速路；
@@ -371,7 +374,7 @@ export const SCENARIO_TERRAIN: Partial<Record<ScenarioName, TerrainJSON>> = {
 /**
  * 有匝道（附加车道、端点偏移、分合流节点）的场景，M5-T9 加入。针对"旧场景、旧存档没有这些新东西"的测试要排除它们。
  */
-export const RAMP_SCENARIOS: ReadonlySet<ScenarioName> = new Set<ScenarioName>(['rampPair', 'leftRamp', 'weave', 'laneBalance', 'dualExpressway', 'rampLoop', 'rampBranch', 'rampDouble', 'rampFork', 'cloverleafCD', 'turbine', 'directionalY', 'spui', 'parcloA', 'combinedCross', 'mainSideRoad', 'expresswayAtGrade', 'demo']);
+export const RAMP_SCENARIOS: ReadonlySet<ScenarioName> = new Set<ScenarioName>(['rampPair', 'leftRamp', 'weave', 'laneBalance', 'dualExpressway', 'rampLoop', 'rampBranch', 'rampDouble', 'rampFork', 'cloverleafCD', 'turbine', 'directionalY', 'spui', 'parcloA', 'combinedCross', 'mainSideRoad', 'sideRoadOpening', 'expresswayAtGrade', 'demo']);
 
 /** corridor 场景的主干路横断面：内置预设里没有 4 车道主干路，场景自己注册一个（红线 32 m）。 */
 export const CORRIDOR_ARTERIAL: CrossSection = {
@@ -431,6 +434,39 @@ function buildMainSideRoad(net: RoadNetwork): void {
   addRoad(net, v(-200, -250), v(-200, 250));
   addRoad(net, v(300, -250), v(300, 250));
 }
+
+/**
+ * mainSideRoad 的路网上放 4 个进出口。北侧分隔带（车辆向西）：x = −30 的出口供主路车在 x = −200 路口右转，
+ * x = 130 的入口供 x = 300 路口右转进辅路的车回主路（辅路不左转）；两者相距 160 m，有间距建议。
+ * 南侧分隔带（车辆向东）：x = −370 的出口、x = 470 的入口。
+ */
+function buildSideRoadOpening(net: RoadNetwork): void {
+  buildMainSideRoad(net);
+  addSideOpeningAt(net, -30, true, 'exit');
+  addSideOpeningAt(net, 130, true, 'entry');
+  addSideOpeningAt(net, -370, false, 'exit');
+  addSideOpeningAt(net, 470, false, 'entry');
+}
+
+/** 在东西向主辅路 x 处、北侧或南侧分隔带上放进出口。 */
+function addSideOpeningAt(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKind): void {
+  const lookup = (id: string) => net.getCrossSection(id);
+  for (const sid of net.segmentIds()) {
+    const seg = net.getSegment(sid)!;
+    const cs = net.getCrossSection(seg.crossSectionId)!;
+    const a = net.getNode(seg.start)!.position;
+    const b = net.getNode(seg.end)!.position;
+    if (x <= Math.min(a.x, b.x) || x >= Math.max(a.x, b.x)) continue;
+    const east = b.x > a.x;
+    // 向东的路段左侧（横向位置为负）是北
+    const choice = sideOpeningChoices(lookup, cs).find((c) => c.kind === kind && sideOpeningMedianOffset(lookup, cs, c.opening) < 0 === (north === east));
+    if (!choice) continue;
+    apply(net, planAddSideOpening(net, sid, Math.abs(x - a.x), choice.opening));
+    return;
+  }
+  throw new Error(`场景搭建失败：x = ${x} 放不下${kind}`);
+}
+
 function buildExpresswayAtGrade(net: RoadNetwork): void {
   const ids = ['local-oneway-2', 'expressway-main-6', 'local-oneway-2'];
   const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));

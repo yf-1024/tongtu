@@ -95,7 +95,13 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
     control: rules.control,
     straightZoneIssues: rules.straightZoneIssues,
     markings: !withMarkings ? [] : bend ? [...bend.markings, ...(layout.crossing ? crosswalkMarkings(layout) : [])] : junctionMarkings(layout, rules.connections),
-    bend: bend ? { surfaces: bend.surfaces, ...(bend.openedMedians ? { openedMedians: bend.openedMedians } : {}) } : null,
+    bend: bend
+      ? {
+          surfaces: bend.surfaces,
+          ...(bend.openedMedians ? { openedMedians: bend.openedMedians } : {}),
+          ...(bend.sidePieces ? { sidePieces: bend.sidePieces.map((p) => ({ element: p.element, polygon: p.polygon })) } : {}),
+        }
+      : null,
     gore: gore
       ? {
           kind: gore.kind,

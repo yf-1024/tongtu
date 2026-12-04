@@ -1,5 +1,5 @@
 import type { AppApi } from '../app/AppApi';
-import type { JunctionMarkInfo, JunctionEditInfo, SegmentEditInfo, MidCrossingInfo, UturnOpeningInfo, WideningEndInfo } from '../tools/trafficEditTypes';
+import type { JunctionMarkInfo, JunctionEditInfo, SegmentEditInfo, MidCrossingInfo, SideOpeningInfo, UturnOpeningInfo, WideningEndInfo } from '../tools/trafficEditTypes';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
 
 // 交通子面板里车道连接、实线、限速、限行、掉头开口模式的内容（docs/modules/traffic-edit.md）；信号模式在 SignalPanel.tsx。
@@ -216,6 +216,20 @@ export function MidCrossingPanel({ app, crossing }: { app: AppApi; crossing: Mid
         <span className="tongtu-traffic-note">{crossing.control === 'zebra' ? '车辆在横道前让行人' : '没人按按钮时车辆一直绿灯，有人按了才放行行人'}</span>
         <button type="button" className="tongtu-btn" onClick={blurAfter(() => app.removeMidCrossing())}>
           删除横道
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function SideOpeningPanel({ app, side }: { app: AppApi; side: SideOpeningInfo | null }) {
+  if (!side) return <div className="tongtu-traffic-empty">点主辅路的分隔带放出口、入口，点已有的选中</div>;
+  return (
+    <div className="tongtu-traffic-edit">
+      <div className="tongtu-traffic-actions">
+        <span className="tongtu-traffic-note">{side.name === '出口' ? '主路车辆经开口驶入辅路，让辅路直行车' : '辅路车辆经开口驶入主路，让主路直行车'}</span>
+        <button type="button" className="tongtu-btn" onClick={blurAfter(() => app.removeSideOpening())}>
+          删除{side.name}
         </button>
       </div>
     </div>

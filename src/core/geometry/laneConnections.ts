@@ -381,6 +381,8 @@ export interface LaneConnectionInput {
   readonly zones?: readonly (UturnZoneShape | null)[];
   /** 节点的掉头方式（RoadNode.uturnMode）：'none' 时不生成默认掉头。 */
   readonly uturnMode?: UturnMode;
+  /** 主辅路进出口：从 upstream 臂的第 fromLane 条车道接到另一臂的第 toLane 条车道。 */
+  readonly side?: { readonly upstream: number; readonly fromLane: number; readonly toLane: number };
 }
 
 export interface LaneConnectionResult {
@@ -520,6 +522,14 @@ export function buildLaneConnections(input: LaneConnectionInput): LaneConnection
             );
     } else if (isIntersection && src.inbound.some((l) => groupOf(l.lane) === 'motor')) {
       approachBans.push({ segmentId: src.arm.segmentId, noLeft: false, noUturn: false });
+    }
+    if (input.side?.upstream === i) {
+      const sd = input.side;
+      const dst = data[1 - i]!;
+      const s = src.inbound.find((l) => l.lane.laneIndex === sd.fromLane);
+      const d = dst.outbound.find((l) => l.lane.laneIndex === sd.toLane);
+      // 连接边向右横移算右转、向左算左转，按转向让直行车
+      if (s && d) motor.push({ src, s, dst, d, turn: cross(src.inDir, sub(d.point, s.point)) < 0 ? 'right' : 'left' });
     }
     motor.forEach(emit);
     // 覆盖值只含机动车道；非机动车道始终按默认规则连接

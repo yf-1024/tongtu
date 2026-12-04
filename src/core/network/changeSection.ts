@@ -13,6 +13,8 @@ import { findRoadChain } from './roadChain';
 import { segmentProfile } from './segmentProfile';
 import type { CrossSection, NodeId, RoadNode, RoadSegment, SegmentId } from './types';
 import { OverlayView } from './view';
+import { computeJunctionLayout } from '../geometry/junctionLayout';
+import { SIDE_OPENING_NAMES, sideOpeningKind } from './sideOpenings';
 
 // 调整工具里的改横断面（升级、降级、改单行）和反转单向路的方向（docs/modules/road-planning.md"改横断面、反转方向"）。
 // 只修改路段和节点，id 不变；路口的玩家设定臂不变时保留，这条路的车道列表变了的一端恢复默认。
@@ -148,6 +150,16 @@ export function finishSectionEdit(base: PlanBase, edit: SectionEdit): SectionEdi
       delete after.midCrossing;
       warnings.push(`路段人行横道已取消：${problem}`);
     }
+  }
+  // 主辅路进出口：换横断面后两幅不再相邻、没有同向车道等
+  view = new OverlayView(base, build());
+  for (const after of nodeAfter.values()) {
+    if (!after.sideOpening || computeJunctionLayout(view, after.id)?.side) continue;
+    const before = base.getNode(after.id)!;
+    const s = base.getSegment(before.segments[0]!)!;
+    const what = SIDE_OPENING_NAMES[sideOpeningKind((id) => base.getCrossSection(id), base.getCrossSection(s.crossSectionId)!, after.sideOpening)];
+    delete after.sideOpening;
+    warnings.push(`${what}已取消：这里不能再设${what}`);
   }
   // 控制方式：车道连接恢复默认后，配时方案按新的车道整理，让行标志不再合法时恢复默认
   view = new OverlayView(base, build());

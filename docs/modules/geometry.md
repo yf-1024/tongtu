@@ -42,7 +42,7 @@
   - `capped` 只看路面不重叠所需的退让和弧起点；反推的端口超过上限时截断，横道交给逐级让。
 - **曲线采样**：按弧长参数化，间距不超过 2 m，弯道加密。
 - **端点逐位相同**：路口端口与路段端点只能通过 `frames.ts` 的 `endFrame`、`lateralPoint` 计算，两边才严丝合缝。延续节点处路段端点用 `Miter` 斜接。
-- **节点类型 `JunctionKind`**：`dead-end`、`continuation`、`diverge`、`merge`、`transition`、`dual-split`、`junction`，由 `nodeType.ts` 的 `nodeType` 判定。`junction` 里 2 条臂、横断面接得上、折角不小于 10° 的是转弯，画成逐元素沿圆弧接续（`bend.ts`，`JunctionGeometry.bend`）。带 `uturnOpening` 的节点（掉头开口，[junction-settings](junction-settings.md)"掉头开口"）也是 2 条臂的 `junction`：两臂各退让 `UTURN_OPENING_HALF`，两端口之间按直线的元素条带画，对向机动车道之间的分隔带换成路面（`BendGeometry.openedMedians` 记下原来的元素，渲染画端面）；每条机动车道直通，`from` 里的臂各一条掉头连接（`uturnRoute`，放得下的范围是开口内机动车道的多边形）。分界线画法见[车道与标线](../design/lanes.md)。
+- **节点类型 `JunctionKind`**：`dead-end`、`continuation`、`diverge`、`merge`、`transition`、`dual-split`、`junction`，由 `nodeType.ts` 的 `nodeType` 判定。`junction` 里 2 条臂、横断面接得上、折角不小于 10° 的是转弯，画成逐元素沿圆弧接续（`bend.ts`，`JunctionGeometry.bend`）。带 `uturnOpening` 的节点（掉头开口，[junction-settings](junction-settings.md)"掉头开口"）也是 2 条臂的 `junction`：两臂各退让 `UTURN_OPENING_HALF`，两端口之间按直线的元素条带画，对向机动车道之间的分隔带换成路面（`BendGeometry.openedMedians` 记下原来的元素，渲染画端面）；每条机动车道直通，`from` 里的臂各一条掉头连接（`uturnRoute`，放得下的范围是开口内机动车道的多边形）。分界线画法见[车道与标线](../design/lanes.md)。带 `sideOpening` 的节点（主辅路进出口）也是 2 条臂的 `junction`，开口形状和连接边见[主辅路进出口](side-opening.md)。
 - **高程**：路面在两端退让之间线性过渡，路口范围内保持节点高程；延续、变宽节点另有竖曲线（`verticalCurve.ts`）；分合流节点的平坡段取主线坡度（`SegmentEndCap.flat`）。规划时的净空检查、几何不变量和渲染都以这个路面高程为准。桥墩只按离地高度（`Ground`）算。
 - **分合流**（`gore.ts`）：三角区多边形、鼻端、路肩加宽、出入口纵向标线、V 形线；主线与匝道在节点处零长度直连。
 - **变宽点**（`transition.ts`、`segment.ts`）：2 条臂、横断面不同、折角小于 10°；渐变段画在较宽的路段里，较窄一条可按中心或左右红线对齐，长度按 GB 5768.3-2025 第 7.1.2 条；收掉的车道有车道尽头和换道线。

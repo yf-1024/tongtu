@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import { UndoStack } from '../commands/UndoStack';
+import { checkGeometryInvariants } from '../geometry/invariants';
+import { buildJunctionGeometry } from '../geometry/junction';
+import { computeJunctionLayout } from '../geometry/junctionLayout';
+import { GeometryCache } from '../geometry/GeometryCache';
+import { nodeType } from '../geometry/nodeType';
+import { SIDE_OPENING_SLOPE, sideOpeningShape } from '../geometry/sideOpening';
+import { signedArea } from '../math/polygon';
+import { addRoad, buildScenario, v } from '../testing/scenarios';
+import type { LaneEditResult } from './laneOperations';
+import { planMoveNode } from './moveNode';
+import { RoadNetwork } from './RoadNetwork';
+import { type SideOpeningKind, planAddSideOpening, planRemoveSideOpening, sideOpeningChoices, sideOpeningMedianOffset } from './sideOpenings';
+import type { CrossSectionElement, NodeId, SegmentId } from './types';
+import { validateNetwork } from './validate';
+
+// 主辅路进出口（docs/modules/junction-settings.md"主辅路进出口"）的规划和几何。
+
+function ok(r: LaneEditResult): Extract<LaneEditResult, { ok: true }> {
+  if (!r.ok) throw new Error(r.errors.join('；'));
+  return r;
+}
+
+/** mainSideRoad（东西向主辅路，x = −200、300 两个十字路口）上 x 处所在的组合路段和沿路段的弧长。 */
+function at(net: RoadNetwork, x: number): { seg: SegmentId; s: number; east: boolean } {
+  for (const seg of net.segmentIds()) {
+    const sg = net.getSegment(seg)!;
+    if (!net.getCrossSection(sg.crossSectionId)!.id.startsWith('combo:')) continue;
+    const a = net.getNode(sg.start)!.position;
+    const b = net.getNode(sg.end)!.position;
+    if (x > Math.min(a.x, b.x) && x < Math.max(a.x, b.x)) return { seg, s: Math.abs(x - a.x), east: b.x > a.x };
+  }
+  throw new Error(`x = ${x} 不在组合路段上`);
+}
+
+/** 在 x 处北侧或南侧分隔带上放出口或入口的规划。 */
+function plan(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKind): LaneEditResult {
+  const { seg, s, east } = at(net, x);
+  const lookup = (id: string) => net.getCrossSection(id);
+  const cs = net.getCrossSection(net.getSegment(seg)!.crossSectionId)!;
+  // 向东的路段左侧（横向位置为负）是北
+  const choice = sideOpeningChoices(lookup, cs).find((c) => c.kind === kind && sideOpeningMedianOffset(lookup, cs, c.opening) < 0 === (north === east))!;
+  return planAddSideOpening(net, seg, s, choice.opening);
+}
+
+function place(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKind): NodeId {
+  const before = new Set(net.nodeIds());
+  net.applyChangeset(ok(plan(net, x, north, kind)).changeset, 'forward');
+  return net.nodeIds().find((id) => !before.has(id))!;
+}
+
+describe('主辅路进出口：放置', () => {
+  it('切成两段，新节点是带 sideOpening 的路口，开口长度 = 横移距离 × 6', () => {
+    const net = buildScenario('mainSideRoad');
+    const segs = net.segmentIds().length;
+    const node = place(net, 50, true, 'exit');
+    expect(net.segmentIds()).toHaveLength(segs + 1);
+    expect(net.getNode(node)!.position.x).toBeCloseTo(50, 6);
+    expect(nodeType(net, node)?.kind).toBe('junction');
+    const layout = computeJunctionLayout(net, node)!;
+    // 主幅外侧车道到辅路车道横向 20.5 m
+    expect(layout.side!.length).toBeCloseTo(20.5 * SIDE_OPENING_SLOPE, 6);
+    expect(validateNetwork(net)).toEqual([]);
+  });
+
+  it('存档往返不变', () => {
+    const net = buildScenario('sideRoadOpening');
+    const back = RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON())));
+    expect(back.contentJSON()).toEqual(net.contentJSON());
+    expect(back.nodeIds().filter((id) => back.getNode(id)!.sideOpening)).toHaveLength(4);
+  });
+
+  it('不是主辅路、与路口进口道重叠、离别的开口太近被拒绝', () => {
+    const plain = new RoadNetwork();
+    addRoad(plain, v(-200, 0), v(200, 0), { cs: 'arterial-4board-6' });
+    const r = planAddSideOpening(plain, plain.segmentIds()[0]!, 200, { from: 0, to: 1 });
+    expect(r.ok ? '' : r.errors.join('；')).toContain('只有主辅路能设出口、入口');
+
+    const net = buildScenario('mainSideRoad');
+    const near = plan(net, -150, true, 'exit');
+    expect(near.ok ? '' : near.errors.join('；')).toContain('与路口进口道重叠');
+
+    place(net, 50, true, 'exit');
+    expect(plan(net, 100, false, 'entry').ok).toBe(false);
+  });
+
+  it('同一条分隔带上相距不足 300 m 时照建并给建议，另一条分隔带上不算', () => {
+    const net = buildScenario('mainSideRoad');
+    place(net, -30, true, 'exit');
+    const same = ok(plan(net, 130, true, 'entry'));
+    expect(same.warnings.join('；')).toContain('相距 160 m，建议不少于 300 m');
+    const other = ok(plan(net, 130, false, 'exit'));
+    expect(other.warnings.join('；')).not.toContain('建议不少于');
+  });
+});
+
+describe('主辅路进出口：删除、撤销、拖动', () => {
+  it('删除后合回一段，撤销恢复开口', () => {
+    const net = buildScenario('mainSideRoad');
+    const before = net.contentJSON();
+    const node = place(net, 50, true, 'exit');
+    const withOpening = net.contentJSON();
+    const undo = new UndoStack(net);
+    undo.execute('删除出口', ok(planRemoveSideOpening(net, node)).changeset);
+    expect(net.getNode(node)).toBeUndefined();
+    expect(net.segmentIds()).toHaveLength(before.segments.length);
+    undo.undo();
+    expect(net.contentJSON()).toEqual(withOpening);
+  });
+
+  it('沿路拖动：离开路线的位置投影回路上，开口保留', () => {
+    const net = buildScenario('mainSideRoad');
+    const node = place(net, 50, true, 'exit');
+    const opening = net.getNode(node)!.sideOpening;
+    const r = planMoveNode(net, { nodeId: node, position: v(80, 30) });
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    expect(net.getNode(node)!.position.x).toBeCloseTo(80, 5);
+    expect(net.getNode(node)!.position.y).toBeCloseTo(0, 5);
+    expect(net.getNode(node)!.sideOpening).toEqual(opening);
+    expect(validateNetwork(net)).toEqual([]);
+  });
+
+  it('反向续修的路段不与进出口那一段合并：合并会让两条臂首对首，开口失效', () => {
+    const net = buildScenario('sideRoadOpening');
+    const node = net.nodeIds().find((id) => net.getNode(id)!.sideOpening && net.getNode(id)!.position.x > 400)!;
+    const cs = net.getSegment(net.getNode(node)!.segments[0]!)!.crossSectionId;
+    // 从东往西修一段接到东端，比开口下游那段长，合并时会取它的方向
+    addRoad(net, v(900, 0), v(600, 0), { cs });
+    expect(computeJunctionLayout(net, node)!.side).toBeDefined();
+  });
+
+  it('拖到路口进口道上被拒绝', () => {
+    const net = buildScenario('mainSideRoad');
+    const node = place(net, 50, true, 'exit');
+    const r = planMoveNode(net, { nodeId: node, position: v(-150, 0) });
+    expect(r.ok).toBe(false);
+  });
+});
+
+describe('主辅路进出口：几何', () => {
+  it('sideRoadOpening 的几何不变量成立，每处开口都有斜切后剩下的分隔带块', () => {
+    const net = buildScenario('sideRoadOpening');
+    const cache = new GeometryCache(net);
+    expect(checkGeometryInvariants(net, cache)).toEqual([]);
+    for (const id of net.nodeIds().filter((n) => net.getNode(n)!.sideOpening)) {
+      const j = buildJunctionGeometry(net, id)!;
+      expect(j.bend!.sidePieces!.length).toBeGreaterThan(0);
+      expect(j.markings.some((m) => m.kind === 'yield-line')).toBe(true);
+    }
+  });
+
+  // 车道 3.5 m、高出路面的分隔带 3 m、车道 3.5 m；从左车道中线（1.75）横移到右车道中线（8.25），横移 6.5 m，开口长 39 m
+  const lane = { kind: 'lane', width: 3.5 } as CrossSectionElement;
+  const median: CrossSectionElement = { kind: 'median', style: 'green', width: 3 };
+  const shape = sideOpeningShape([lane, median, lane], [0, 3.5, 6.5, 10], { fromY: 1.75, toY: 8.25, forward: true }, 39, (x, y) => ({ x, y, z: 0 }))!;
+
+  it('开口是顺着连接边的平行四边形：各横向位置的开口范围随横移平移', () => {
+    expect(shape.opened).toEqual([1]);
+    // 驶出车道在上游端口开始，驶入车道在下游端口结束，分隔带中线处居中
+    expect(shape.rangeAt(1.75)).toEqual([0, 10.5]);
+    expect(shape.rangeAt(8.25)).toEqual([28.5, 39]);
+    const [a, b] = shape.rangeAt(5);
+    expect(b - a).toBeCloseTo(21, 6);
+    expect((a + b) / 2).toBeCloseTo(19.5, 6);
+  });
+
+  it('分隔带两端按 1/6 斜切，锐角倒成圆角，多边形逆时针', () => {
+    expect(shape.pieces).toHaveLength(2);
+    for (const piece of shape.pieces) {
+      expect(signedArea(piece.polygon.map((p) => ({ x: p.x, y: p.y })))).toBeGreaterThan(0);
+      // 斜切三角形的 3 个点加上圆弧上的点
+      expect(piece.polygon.length).toBeGreaterThan(3);
+    }
+    // 上游一块：端面从 (0, 3.5) 斜到 (18, 6.5)；尖端约 9.5°，半径 0.25 m 的圆角与两边相切处离尖端约 3 m
+    const up = shape.pieces.find((p) => Math.min(...p.polygon.map((q) => q.x)) < 1e-6)!;
+    const tip = Math.max(...up.polygon.map((q) => q.x));
+    expect(tip).toBeLessThan(18);
+    expect(tip).toBeGreaterThan(15);
+  });
+});

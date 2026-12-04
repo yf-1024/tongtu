@@ -8,8 +8,8 @@ import type { XrayDemand, XrayDemandSource } from './xrayDemand';
 /** Alt + 滚轮改节点高度：滚动量累计这么多像素算一格。 */
 const WHEEL_STEP_PX = 40;
 
-/** 路段圆盘上进入放置状态的分组：掉头开口、路段人行横道。 */
-const PLACE_GROUPS: Readonly<Record<string, 'uturn' | 'crossing'>> = { uturnOpen: 'uturn', crossing: 'crossing' };
+/** 路段圆盘上进入放置状态的分组：掉头开口、路段人行横道、主辅路出口和入口。 */
+const PLACE_GROUPS: Readonly<Record<string, 'uturn' | 'crossing' | 'exit' | 'entry'>> = { uturnOpen: 'uturn', crossing: 'crossing', sideExit: 'exit', sideEntry: 'entry' };
 
 /**
  * 圆盘菜单的阶段：null 没有选中；'menu' 在点击处弹出分组圆盘；'idle' 选中但圆盘已收起（只显示地图上的把手）；
@@ -110,6 +110,9 @@ export class EditTool implements Tool, XrayDemandSource {
           this.setStage('small', at);
         } else if (node?.midCrossing !== undefined) {
           this.junction.pickSmallNode('crossing', e);
+          this.setStage('small', at);
+        } else if (node?.sideOpening !== undefined) {
+          this.junction.pickSmallNode('side', e);
           this.setStage('small', at);
         } else {
           // 分流点、合流点等不是路口，没有可编辑的内容

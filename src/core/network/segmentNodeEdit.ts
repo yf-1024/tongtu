@@ -12,7 +12,7 @@ import { mergeSeams } from './seamCleanup';
 import type { NodeId, RoadNode, RoadSegment, SegmentId } from './types';
 import { OverlayView, type ReadonlyRoadSegment, segmentElevationAt } from './view';
 
-// 路段中间的 2 条臂节点（路段人行横道、掉头开口）共用的"切开路段放节点"和"去掉节点合回路段"。校验各自在调用方做。
+// 路段中间的 2 条臂节点（路段人行横道、掉头开口、主辅路进出口）共用的"切开路段放节点"和"去掉节点合回路段"。校验各自在调用方做。
 
 export const fail = (...errors: string[]): LaneEditResult => ({ ok: false, errors, warnings: [] });
 
@@ -20,8 +20,8 @@ export function done(changeset: Changeset, warnings: string[] = []): LaneEditRes
   return { ok: true, changeset, warnings, laneLinksReset: laneLinksResetBy(changeset), controlReset: controlResetBy(changeset) };
 }
 
-/** 中间节点上的标记字段，二选一。 */
-type MidMark = Pick<RoadNode, 'midCrossing' | 'uturnOpening'>;
+/** 中间节点上的标记字段，只有一项。 */
+type MidMark = Pick<RoadNode, 'midCrossing' | 'uturnOpening' | 'sideOpening'>;
 
 export interface SegmentSplit {
   readonly base: ReturnType<typeof networkBase>;

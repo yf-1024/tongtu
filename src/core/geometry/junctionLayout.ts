@@ -24,7 +24,7 @@ import { isTerrainSegment } from '../network/terrainSegment';
 import { nodeSurfaceElevation } from '../network/verticalCurve';
 import { splitProblem, taperProblem } from './junctionProblems';
 import type { ForkRoles, RampRoles, SplitRoles } from './laneConnections';
-import { classify, crossingFrom, nodeType, openingFrom, orderBySide } from './nodeType';
+import { type SideOpeningLayout, classify, crossingFrom, nodeType, openingFrom, orderBySide, sideOpeningFrom } from './nodeType';
 import { type TransitionRoles, endExtension, laneReductionSignDistance } from './transition';
 import type { JunctionKind, Miter, SegmentEnd } from './types';
 import { type UturnZoneShape, armAllowsUturn, uturnZoneShape } from './uturnZone';
@@ -68,6 +68,8 @@ export interface JunctionLayout {
   readonly curbs: readonly (CornerCurb | null)[];
   /** 生效的掉头开口（见 openingFrom），其他节点为 null。 */
   readonly opening: OpeningLayout | null;
+  /** 生效的主辅路进出口（见 sideOpeningFrom）：kind 是 2 条臂的 'junction'，两条臂各退让开口长度的一半；其他节点为 null。 */
+  readonly side: SideOpeningLayout | null;
   /** 生效的路段人行横道（见 crossingFrom）：kind 是 2 条臂的 'junction'，横道带居中，两条臂各退让 CROSSWALK_OFFSET + 横道宽 / 2；其他节点为 null。 */
   readonly crossing: CrossingLayout | null;
   /**
@@ -231,6 +233,7 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
     surfaceZ: node.elevation,
     curbs: [] as readonly (CornerCurb | null)[],
     opening: null,
+    side: null,
     crossing: null,
     zoneRoom: [] as readonly (UturnZoneShape | null)[],
     zones: [] as readonly (UturnZoneShape | null)[],
@@ -244,6 +247,15 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
       return { cutback: Math.min(UTURN_OPENING_HALF, limit), required: UTURN_OPENING_HALF, capped: limit < UTURN_OPENING_HALF };
     });
     return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, opening: { from: opening } };
+  }
+  const side = sideOpeningFrom(view, node, arms, type);
+  if (side) {
+    const half = side.length / 2;
+    const cuts = arms.map((a) => {
+      const limit = cutbackLimit(view, nodeId, a);
+      return { cutback: Math.min(half, limit), required: half, capped: limit < half };
+    });
+    return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, side };
   }
   if (crossingFrom(view, node, arms, type)) {
     const width = crosswalkWidthFor(arms[0]!.crossSection.roadClass);

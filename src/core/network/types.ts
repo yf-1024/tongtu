@@ -57,6 +57,8 @@ export interface RoadNode {
   control?: JunctionControl;
   /** 掉头开口（docs/modules/junction-settings.md"掉头开口"）。只对 2 条臂、横断面相同、接近直线的双向路节点有效。 */
   uturnOpening?: UturnOpening;
+  /** 主辅路进出口（docs/modules/junction-settings.md"主辅路进出口"）。只对组合路段中间的 2 条臂节点有效（几何层 nodeType.ts 的 sideOpeningFrom）。 */
+  sideOpening?: SideOpening;
   /**
    * 路口周边行人多少的档位（docs/design/junctions.md"行人过街流量"）：各条人行横道的默认过街流量乘上档位系数。
    * 没有值是"中"。只对有人行横道的路口有意义，其他节点上不用。
@@ -108,6 +110,15 @@ export type StoredPedestrianLevel = Exclude<PedestrianLevel, 'medium'>;
 export interface UturnOpening {
   /** 允许掉头的驶入路段（这个节点的臂），1～2 个，升序。 */
   readonly from: readonly SegmentId[];
+}
+
+/**
+ * 主辅路进出口：车辆从组合横断面第 from 幅驶向相邻的第 to 幅。幅序是面向臂路段 start → end 从左到右（组合横断面的幅序）。
+ * 出口是主幅驶向辅路，入口反过来；一个节点只开一个方向。
+ */
+export interface SideOpening {
+  readonly from: number;
+  readonly to: number;
 }
 
 /**

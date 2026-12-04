@@ -34,7 +34,7 @@ const blurAfter = (fn: () => void) => (e: { currentTarget: HTMLElement }) => {
  * 编辑模式选中路段、路口后的圆盘菜单（交互见 docs/design/ui.md"点选编辑"）：以点击处为中心的一圈分组；
  * 直接选值的分组在旁边展开一排值，点一下生效并收起；要在地图上操作的分组收起圆盘，右键回到圆盘；
  * 车道连接等需要面板的分组，面板在屏幕下方；"信号与让行"选信号时时间条单独在屏幕下方，其余内容在右侧面板。
- * 路段的"掉头开口""人行横道"进入放置状态：圆盘收起，在路上点放下，右键回到圆盘。样式先简单做。
+ * 路段的"掉头开口""人行横道"和主辅路的"出口""入口"进入放置状态：圆盘收起，在路上点放下，右键回到圆盘。样式先简单做。
  */
 export function EditPanel({ app }: { app: AppApi }) {
   const toolId = useUiStore((s) => s.activeToolId);
@@ -74,6 +74,8 @@ export function EditPanel({ app }: { app: AppApi }) {
       // 单行路放不下掉头开口
       ...(info.oneWay ? [] : [{ id: 'uturnOpen', label: '掉头开口' }]),
       { id: 'crossing', label: '人行横道' },
+      // 主辅路（组合路段）在分隔带上放进出口
+      ...(info.parts ? [{ id: 'sideExit', label: '出口' }, { id: 'sideEntry', label: '入口' }] : []),
       ...(info.canSplit && info.part === null ? [{ id: 'split', label: '分开', act: () => app.splitRoad() }] : []),
       ...(info.canJoin ? [{ id: 'join', label: '合成一条', act: () => app.joinRoad() }] : []),
       { id: 'delete', label: '删除', act: () => app.deleteSelectedRoad() },

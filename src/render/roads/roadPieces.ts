@@ -677,6 +677,11 @@ function buildBendPiece(j: JunctionGeometry, bend: BendGeometry, piers: readonly
     pick(above(L[0]!)).wall(lift(L[0]!, h), lift(R[0]!, h), L[0]!.z, R[0]!.z, COLORS.curb, sub2(L[1]!, L[0]!));
     pick(above(L[n - 1]!)).wall(lift(L[n - 1]!, h), lift(R[n - 1]!, h), L[n - 1]!.z, R[n - 1]!.z, COLORS.curb, sub2(L[n - 2]!, L[n - 1]!));
   }
+  // 主辅路进出口：斜切后剩下的分隔带块，与路段相接的边不画立面
+  for (const piece of bend.sidePieces ?? []) {
+    const ring = piece.polygon;
+    raisedPolygon(ring, elementLook(piece.element), pick(Math.max(...ring.map(above))), true);
+  }
   const t = DECK_THICKNESS;
   const outerL = strips[0]?.left ?? [];
   const outerR = strips[strips.length - 1]?.right ?? [];

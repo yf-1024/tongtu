@@ -13,6 +13,7 @@ import { FLAG_ROUTE_INVALID, type VehicleStore } from './vehicles';
 // 选车道（routing/laneFit.ts）。这里只决定路口里走哪条连接：
 // - 在能进入路线下一条有向路段、本车车型能走（edgeVehicleTypes：半径不够的掉头不让大车走）的后继里，
 //   取出口车道离"再下一个转向的目标车道"最近的（要跨越的车道最少），相同时取边编号最小的。
+//   再下一条有向路段经主辅路进出口驶入时，"目标车道"按再下一个转向两级判断（routing/laneFit.ts 的 openingDs）。
 // - 没有后继能进入下一条有向路段（走错车道），或路线已作废时，沿本车道按"直行（含延续）、右转、左转、掉头"的顺序取第一条，
 //   不看车型：车必须有去处。
 //
@@ -82,11 +83,12 @@ export class Navigator {
   private readonly junctionWindow: Float64Array;
   /**
    * 每辆车两条记录：车辆所在边一条，其他边（向前查找、变道判定的目标车道）一条。
-   * next() 的结果只取决于边、路线上的下两个有向路段和车型，四者相同时直接用记下的结果；与是哪辆车无关，所以槽位复用后也不会出错。
+   * next() 的结果只取决于边、路线上的下三个有向路段和车型，五者相同时直接用记下的结果；与是哪辆车无关，所以槽位复用后也不会出错。
    */
   private memoEdge = new Int32Array(0);
   private memoTarget = new Int32Array(0);
   private memoAfter = new Int32Array(0);
+  private memoThird = new Int32Array(0);
   private memoBest = new Int32Array(0);
   private memoType = new Int32Array(0);
   /** 车道与路线的配合（routing/laneFit.ts），寻路也用同一份。 */
@@ -308,17 +310,19 @@ export class Navigator {
       const target = this.routeDs(slot, cursor + 1);
       if (target === -1) return -1;
       const after = this.routeDs(slot, cursor + 2);
+      const third = after === -1 ? -1 : this.routeDs(slot, cursor + 3);
       const type = this.store.type[slot]!;
       const i = 2 * slot + (e === this.store.edge[slot] ? 0 : 1);
       if (i >= this.memoEdge.length) this.growMemo(i + 1);
       let best: number;
-      if (this.memoEdge[i] === e && this.memoTarget[i] === target && this.memoAfter[i] === after && this.memoType[i] === type) {
+      if (this.memoEdge[i] === e && this.memoTarget[i] === target && this.memoAfter[i] === after && this.memoThird[i] === third && this.memoType[i] === type) {
         best = this.memoBest[i]!;
       } else {
-        best = this.bestToward(e, target, after, 1 << type);
+        best = this.bestToward(e, target, after, third, 1 << type);
         this.memoEdge[i] = e;
         this.memoTarget[i] = target;
         this.memoAfter[i] = after;
+        this.memoThird[i] = third;
         this.memoType[i] = type;
         this.memoBest[i] = best;
       }
@@ -358,6 +362,7 @@ export class Navigator {
     this.memoEdge = grow(this.memoEdge, -1);
     this.memoTarget = grow(this.memoTarget, -1);
     this.memoAfter = grow(this.memoAfter, -1);
+    this.memoThird = grow(this.memoThird, -1);
     this.memoBest = grow(this.memoBest, -1);
     this.memoType = grow(this.memoType, -1);
   }
@@ -387,7 +392,7 @@ export class Navigator {
     return this.fit.targetNeed(lane, ds1, ds2, ds3);
   }
 
-  private bestToward(e: number, target: number, after: number, typeBit: number): number {
+  private bestToward(e: number, target: number, after: number, third: number, typeBit: number): number {
     const g = this.g;
     let best = -1;
     let bestCost = Infinity;
@@ -395,14 +400,15 @@ export class Navigator {
       const n = g.succ[k]!;
       // 进口车道前一段：经掉头段车道边能进入 target 时驶入掉头段（掉头段里的掉头接在前一段上，去向不同）
       if (g.edgeUturnZone[n] === 1) {
-        if (this.bestToward(n, target, after, typeBit) !== -1) return n;
+        if (this.bestToward(n, target, after, third, typeBit) !== -1) return n;
         continue;
       }
       if ((g.edgeVehicleTypes[n]! & typeBit) === 0) continue;
       const to = g.edgeKind[n] === EDGE_LANE ? n : g.edgeOutLane[n]!;
       if (this.rg.edgeDs[to] !== target) continue;
       if (after < 0) return n;
-      const cost = Math.abs(this.lanesToTarget(to, after));
+      // after 经主辅路进出口驶入时，驶入 target 的哪条车道还要看再下一个转向（laneFit.ts 的 openingDs）
+      const cost = Math.abs(third !== -1 && this.fit.openingDs[after] === 1 ? this.targetNeed(to, after, third) : this.lanesToTarget(to, after));
       if (cost === 0) return n;
       if (cost < bestCost) {
         bestCost = cost;
