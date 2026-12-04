@@ -16,7 +16,7 @@
 
 ## 加辅路、去辅路
 
-代码在 `src/core/network/sidePart.ts`（`planAddSidePart`、`planRemoveSidePart`），界面入口在[主辅路进出口](side-opening.md#界面)同一条路段圆盘上，`RoadEditor.addSidePart` / `removeSidePart`。
+代码在 `src/core/network/sidePart.ts`（`planAddSidePart`、`planRemoveSidePart`），界面入口在[主辅路进出口](side-opening.md)同一条路段圆盘上，`RoadEditor.addSidePart` / `removeSidePart`。
 
 - **加辅路**（`planAddSidePart`）：选中一段普通路，选左、右侧。这一段在离两端各 `SIDE_PART_END`（40 m，路段不够时缩短到中间放得下两端渐变段为止，两头各至少 `MIN_SEGMENT_LENGTH`）处切成三截：两头保留原来的横断面（平地段），中间一截换成两幅的组合横断面 `[主幅 | 辅路]`（右侧）或 `[辅路 | 主幅]`（左侧）。主幅是原横断面派生的派生主幅横断面（`combinedSection.ts` 的 `oneSideMainSection`：加辅路那一侧最外的路缘带、机非分隔带、非机动车道、人行道换成主路横断面的半条两侧分隔带；有对应主路预设的取它的边缘元素，没有的用路缘带 0.5 m + 绿化带 2.5 m），辅路是 `local-oneway-2`，左侧反向。中间一截整体横移 `(辅路宽 + 间距) / 2 − (原横断面宽 − 主幅宽) / 2`（左侧取负），使主幅的机动车道与两头平地段逐位对齐：主路不横移，只有新加的这一幅从无到有长出来。两端的节点是幅数增减点（变宽点，见 [ramp-geometry](ramp-geometry.md#变宽点)），新的一幅在它自己行车方向的起点给一条从主幅最外侧同向车道驶入辅路最内侧同向车道的连接（出口），终点给一条反过来的连接（入口）；辅路幅的内部车道在辅路里变道。限速：主幅沿用原路段的限速，辅路用预设的。
 - **三截在同一条曲线上**：三截的控制点都取同一次 `splitBezier` 割出来的结果，切点的两个新节点位置取曲线端点（与 `bezierPoint` 可能差 1e-14）。中间一截的 `RoadSegment.originalCurve` 记下原来那一段的两个控制点。
