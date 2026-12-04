@@ -11,7 +11,7 @@ import { layoutParallel, planParallelRoads } from './parallelRoad';
 import { planJoinRange, planSetPartTraffic, planSplitRange } from './partEdit';
 import { RoadNetwork } from './RoadNetwork';
 import { partBansOf, partNoLaneChangeOf } from './segmentSpeed';
-import type { SegmentId } from './types';
+import type { CrossSection, SegmentId } from './types';
 import { VEHICLE_TRUCK } from '../vehicleTypes';
 import { validateNetwork } from './validate';
 
@@ -22,9 +22,9 @@ const v = (x: number, y: number): Vec2 => ({ x, y });
 const GROUP = ['local-oneway-2', 'collector-4', 'local-oneway-2'];
 
 /** 东西走向的主辅路 x 0～600（y = 300），x = 300 处一条南北路横穿：路口两侧各一段组合路段，外侧是断头。 */
-function setup(): RoadNetwork {
+function setup(group: readonly string[] = GROUP): RoadNetwork {
   const net = new RoadNetwork();
-  const roads = layoutParallel(GROUP.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: GROUP[i]!, ...l }));
+  const roads = layoutParallel(group.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: group[i]!, ...l }));
   const plan = planParallelRoads(net, { pieces: [straightBezier(v(0, 300), v(600, 300))], roads, startElevation: 0, endElevation: 0, separate: true });
   if (!plan.ok) throw new Error(plan.errors.join('；'));
   net.applyChangeset(plan.changeset, 'forward');
@@ -140,5 +140,54 @@ describe('按幅限行、禁止变道', () => {
     expect(load({ partBannedVehicleTypes: [0, 4, 0], bannedVehicleTypes: 4 })).toThrow();
     expect(load({ partNoLaneChange: [true, false] })).toThrow();
     expect(load({ partBannedVehicleTypes: [0, 4, 0] })).not.toThrow();
+  });
+});
+
+// 主辅路之间只能有绿化带（#195）：主路带人行道、非机动车道时合成后换成主路横断面
+const FULL_MAIN = ['local-oneway-2', 'arterial-4board-6', 'local-oneway-2'];
+
+/** 相邻两条机动车道之间的元素只有分隔带、路肩（没有非机动车道、人行道）。 */
+function onlyMedianBetweenCarLanes(cs: CrossSection): boolean {
+  const idx = cs.elements.flatMap((e, i) => (e.kind === 'lane' && e.use === 'car' ? [i] : []));
+  return idx.every((a, k) => k === idx.length - 1 || cs.elements.slice(a + 1, idx[k + 1]).every((e) => e.kind === 'median'));
+}
+
+describe('主辅路之间只有绿化带', () => {
+  it('平行开关整组合成：完整横断面的主路换成 arterial-main-6，辅路外侧仍有人行道和非机动车道', () => {
+    const net = new RoadNetwork();
+    const roads = layoutParallel(FULL_MAIN.map((id) => net.getCrossSection(id)!), 0).map((l, i) => ({ crossSectionId: FULL_MAIN[i]!, ...l }));
+    const plan = planParallelRoads(net, { pieces: [straightBezier(v(0, 0), v(300, 0))], roads, startElevation: 0, endElevation: 0 });
+    apply(net, plan);
+    const [trunk] = trunks(net);
+    expect(parseCombinedSectionId(trunk!.crossSectionId)!.parts.map((p) => p.crossSectionId)).toEqual(['local-oneway-2', 'arterial-main-6', 'local-oneway-2']);
+    const cs = net.getCrossSection(trunk!.crossSectionId)!;
+    expect(onlyMedianBetweenCarLanes(cs)).toBe(true);
+    expect(cs.elements[0]!.kind).toBe('sidewalk');
+    expect(cs.elements[1]).toMatchObject({ kind: 'lane', use: 'bike' });
+    expectClean(net);
+  });
+
+  it('合成一条：主路换成 arterial-main-6，合幅点处几何干净，撤销回到合成前', () => {
+    const net = new RoadNetwork();
+    const roads = layoutParallel(FULL_MAIN.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: FULL_MAIN[i]!, ...l }));
+    apply(net, planParallelRoads(net, { pieces: [straightBezier(v(0, 0), v(300, 0))], roads, startElevation: 0, endElevation: 0, separate: true }));
+    const before = JSON.stringify(net.contentJSON());
+    const join = apply(net, planJoinRange(net, net.segmentIds()));
+    expectClean(net);
+    const [trunk] = trunks(net);
+    expect(parseCombinedSectionId(trunk!.crossSectionId)!.parts.map((p) => p.crossSectionId)).toEqual(['local-oneway-2', 'arterial-main-6', 'local-oneway-2']);
+    expect(onlyMedianBetweenCarLanes(net.getCrossSection(trunk!.crossSectionId)!)).toBe(true);
+    net.applyChangeset(invertChangeset(join), 'forward');
+    expect(JSON.stringify(net.contentJSON())).toBe(before);
+  });
+
+  it('组里没有单向辅路（两条平行的主干路）：不换横断面', () => {
+    const net = new RoadNetwork();
+    const two = ['arterial-4board-6', 'arterial-4board-6'];
+    const roads = layoutParallel(two.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: two[i]!, ...l }));
+    apply(net, planParallelRoads(net, { pieces: [straightBezier(v(0, 0), v(300, 0))], roads, startElevation: 0, endElevation: 0, separate: true }));
+    apply(net, planJoinRange(net, net.segmentIds()));
+    const [trunk] = trunks(net);
+    expect(parseCombinedSectionId(trunk!.crossSectionId)!.parts.map((p) => p.crossSectionId)).toEqual(two);
   });
 });
