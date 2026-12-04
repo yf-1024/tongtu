@@ -137,6 +137,8 @@ export interface SegmentEndCap {
   readonly uturnZone?: true;
   /** 掉头段长度（米），有 uturnZone 时给出。 */
   readonly uturnZoneLength?: number;
+  /** 掉头段里最短一条掉头路径内侧、沿黄色导向线的线（世界坐标，junctionMarkings.ts 的 zoneUturnInner）：宽分隔带在掉头段上游端的端头沿它画。取自路口的车道连接，没有时不给。 */
+  readonly uturnInner?: readonly Vec2[];
   /** 这一端是掉头开口：中央分隔带在端口处收口，端面是半圆。 */
   readonly openingEnd?: true;
   /** 这一端是路段人行横道的端口（2 条臂的节点，MidCrossing）：画停止线，中央分隔带在端口处收口。 */
