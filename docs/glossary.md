@@ -110,6 +110,7 @@
 - **集散车道**：与主线平行、中间隔分隔带、两端按变速车道接主线的单向车道，匝道从它上面分出和汇入；游戏里用集散车道横断面（`cd-1`、`cd-2`）在主线同侧点两点修出。别名：集散道。见 [roads](design/roads.md#立交与匝道)。
 - **折角节点**：只连两条路段、按路口编译（车道之间用连接边）的节点，例如折角不小于 10° 的同一条路的转弯；不是接缝。见 [lane-change](modules/lane-change.md)。
 - **变宽点**：两条路段横断面不同、折角小于 10° 的节点；渐变段画在较宽的路段里，较窄一条可按中心或左右红线对齐。别名：变宽相接、断面过渡。见 [geometry](modules/geometry.md)、`src/core/geometry/transition.ts`。
+- **分段换幅**：组合路段在分段点换其中一幅的横断面，节点判成这一幅的变宽点，其余幅直通（宽度、车道数不变）。别名：分段换断面。见 [分幅编辑](modules/road-planning-combine-part.md)、[变宽点](modules/ramp-geometry.md#变宽点)。
 - **车型**：机动车的类别（小客车、小货车、大货车、大客车），决定车长、车宽、最大加速度、最高车速和模型。尺寸表在 `src/core/vehicleTypes.ts`，行为参数在 `src/sim/engine/vehicleTypes.ts`。见 [sim/engine](modules/sim-engine.md)、[render](modules/render.md)。
 - **车型掩码**：位 i 为车型 i 的整数。车道图每条边的 `edgeVehicleTypes` 表示能走它的车型；路段的 `bannedVehicleTypes` 表示禁止驶入的车型。见 [sim/graph](modules/sim-graph.md)。
 - **限行**：路段禁止某些车型驶入（交通工具的限行模式），被禁的车型绕行。别名：禁行（车型）。见 [traffic-edit](modules/traffic-edit.md)、[vehicles](modules/vehicles.md)。
