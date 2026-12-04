@@ -152,7 +152,8 @@ describe('自行车路口规则：模拟', () => {
 
   it.runIf(FULL)('待行区放不下时左转自行车换到别的列的待行区，至少两列待行区同时有车停着；待行区里相邻的车左右错开、车身不相交、车头间距约 1 m', () => {
     const g = cross(true);
-    const sim = new Simulation(g, { demandPerMinute: 2000, bikeMultiplier: 6, debugInvariants: true }, 5);
+    // 总量上限（bikeSpacing 默认 40 m/辆）会先拦住自行车，待行区填不满；这里只测待行区换列，关掉上限
+    const sim = new Simulation(g, { demandPerMinute: 2000, bikeMultiplier: 6, debugInvariants: true, bikeSpacing: 0.1 }, 5);
     const { store } = sim.engine;
     let columnsWithQueue = 0;
     let maxAtApproach = 0;
