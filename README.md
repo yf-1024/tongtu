@@ -6,6 +6,12 @@
 
 ![主路下穿处的地面路口](https://github.com/yf-1024/tongtu/blob/pr-assets/200/after-junction.png?raw=true)
 
+## 在线试玩
+
+<https://tongtu.yufeng-1024.workers.dev/>
+
+Cloudflare 的免费域名在大陆有时打不开，打不开时用下面的“本地运行”。
+
 ## 玩什么
 
 - **修路**：支路、次干路、主干路、快速路、高速、匝道；直线、曲线、平行偏移、高架、隧道；横断面用预设，换路型自动加过渡段。
