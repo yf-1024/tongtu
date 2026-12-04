@@ -48,6 +48,8 @@ export interface BendShape {
   readonly openedMedians?: readonly OpenedMedian[];
   /** 主辅路进出口：斜切后留在开口两端的分隔带块（换成路面的条带上另画）。 */
   readonly sidePieces?: readonly SideStripPiece[];
+  /** 主辅路进出口：驶出车道、驶入车道靠分隔带一侧的两条边界之间的范围（BendGeometry.sideArea）。 */
+  readonly sideArea?: readonly Vec2[];
 }
 
 export interface OpenedMedian {
@@ -284,6 +286,11 @@ function assemble(
     const kr = motor[motor.length - 1]! + 1;
     motorPolygon = [...boundaries[kr]!.map(xy), ...[...boundaries[kl]!].reverse().map(xy)];
   }
+  let sideArea: Vec2[] | undefined;
+  if (side && sideShape) {
+    const e = sideBoundaries(roadElements, offsets, side);
+    sideArea = [...boundaries[e.from]!.map(xy), ...[...boundaries[e.to]!].reverse().map(xy)];
+  }
   const openedMedians = side ? [] : elements.flatMap((e, k) => (e !== roadElements[k] ? [{ strip: k, element: roadElements[k]! }] : []));
   return {
     elements,
@@ -296,6 +303,7 @@ function assemble(
     ...(motorPolygon ? { motorPolygon } : {}),
     ...(openedMedians.length ? { openedMedians } : {}),
     ...(sideShape ? { sidePieces: sideShape.pieces } : {}),
+    ...(sideArea ? { sideArea } : {}),
   };
 }
 
@@ -431,7 +439,8 @@ function bendMarkings(
       const o = offsets[b]!;
       // 变速车道一侧的边缘线随变速车道渐变，沿整个开口画
       const taper = b === auxBoundary;
-      const [x0, x1] = taper ? [0, length] : side.shape.rangeAt(o);
+      // 纵向范围按分隔带缺口取：车道边界和分隔带之间隔着路缘带时，按车道边界取会比缺口长出一截
+      const [x0, x1] = taper ? [0, length] : side.shape.rangeAt(b === sideEdges.from ? side.shape.nearY : side.shape.farY);
       const ea = elements[b - 1];
       const eb = elements[b];
       if (ea && eb && (isEdgePair(ea, eb) || isEdgePair(eb, ea))) {

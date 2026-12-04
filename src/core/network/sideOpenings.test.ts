@@ -5,11 +5,13 @@ import { buildJunctionGeometry } from '../geometry/junction';
 import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { GeometryCache } from '../geometry/GeometryCache';
 import { nodeType } from '../geometry/nodeType';
-import { SIDE_OPENING_SLOPE, sideOpeningShape } from '../geometry/sideOpening';
+import { SIDE_OPENING_SLOPE, sideOpeningArmAt, sideOpeningShape } from '../geometry/sideOpening';
 import { signedArea } from '../math/polygon';
 import { addRoad, buildScenario, v } from '../testing/scenarios';
 import type { LaneEditResult } from './laneOperations';
+import { straightBezier } from '../math/bezier';
 import { planMoveNode } from './moveNode';
+import { layoutParallel, planParallelRoads } from './parallelRoad';
 import { RoadNetwork } from './RoadNetwork';
 import { type SideOpeningKind, type SideOpeningLane, planAddSideOpening, planRemoveSideOpening, sideOpeningChoices, sideOpeningMedianOffset } from './sideOpenings';
 import type { CrossSectionElement, NodeId, SegmentId } from './types';
@@ -58,6 +60,24 @@ function place(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKin
   return net.nodeIds().find((id) => !before.has(id))!;
 }
 
+/** 和 mainSideRoad 一样的主辅路（不带横路），主幅外侧绿化带只有 1 m（中央分隔带 7 m）：主辅路之间的分隔带 4 m，放不下 3.5 m 的变速车道。 */
+function narrowSideRoad(): RoadNetwork {
+  const net = new RoadNetwork();
+  const base = net.getCrossSection('arterial-main-6')!;
+  const elements = [...base.elements];
+  elements[0] = { kind: 'median', style: 'green', width: 1 };
+  elements[elements.length - 1] = { kind: 'median', style: 'green', width: 1 };
+  // 红线宽度要保持整格：减掉的 3 m 加到中央分隔带
+  elements[6] = { kind: 'median', style: 'green', width: 7 };
+  net.registerCrossSection({ ...base, id: 'test-main-narrow', elements });
+  const ids = ['local-oneway-2', 'test-main-narrow', 'local-oneway-2'];
+  const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 0).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
+  const r = planParallelRoads(net, { pieces: [straightBezier(v(-500, 0), v(600, 0))], roads, startElevation: 0, endElevation: 0 });
+  if (!r.ok) throw new Error(r.errors.join('；'));
+  net.applyChangeset(r.changeset, 'forward');
+  return net;
+}
+
 describe('主辅路进出口：放置', () => {
   it('切成两段，新节点是带 sideOpening 的路口，开口长度 = 横移距离 × 6', () => {
     const net = buildScenario('mainSideRoad');
@@ -67,8 +87,8 @@ describe('主辅路进出口：放置', () => {
     expect(net.getNode(node)!.position.x).toBeCloseTo(50, 6);
     expect(nodeType(net, node)?.kind).toBe('junction');
     const layout = computeJunctionLayout(net, node)!;
-    // 主幅外侧车道到辅路车道横向 20.5 m
-    expect(layout.side!.length).toBeCloseTo(20.5 * SIDE_OPENING_SLOPE, 6);
+    // 主幅外侧车道中线到辅路车道中线横向 9.5 m：半条车道 1.75 + 路缘带 0.5 + 分隔带 5.5 + 半条车道 1.75
+    expect(layout.side!.length).toBeCloseTo(9.5 * SIDE_OPENING_SLOPE, 6);
     expect(validateNetwork(net)).toEqual([]);
   });
 
@@ -159,6 +179,21 @@ describe('主辅路进出口：几何', () => {
     }
   });
 
+  it('点选：开口里的点算开口，开口以外（组合路段中线处的中央分隔带）算较近一端的路段', () => {
+    const net = buildScenario('sideRoadOpening');
+    for (const id of net.nodeIds().filter((n) => net.getNode(n)!.sideOpening)) {
+      const j = buildJunctionGeometry(net, id)!;
+      const link = j.connections.find((c) => c.turn !== 'straight')!.path.points;
+      const mid = link[Math.floor(link.length / 2)]!;
+      expect(sideOpeningArmAt(j, mid)).toBeNull();
+      const p = net.getNode(id)!.position;
+      const arm = sideOpeningArmAt(j, { x: p.x + 1, y: p.y })!;
+      expect(j.arms.map((a) => a.segmentId)).toContain(arm);
+      const east = j.arms.find((a) => a.portCenter.x > p.x)!.segmentId;
+      expect(arm).toBe(east);
+    }
+  });
+
   // 车道 3.5 m、高出路面的分隔带 3 m、车道 3.5 m；从左车道中线（1.75）横移到右车道中线（8.25），横移 6.5 m，开口长 39 m
   const lane = { kind: 'lane', width: 3.5 } as CrossSectionElement;
   const median: CrossSectionElement = { kind: 'median', style: 'green', width: 3 };
@@ -172,6 +207,17 @@ describe('主辅路进出口：几何', () => {
     const [a, b] = shape.rangeAt(5);
     expect(b - a).toBeCloseTo(21, 6);
     expect((a + b) / 2).toBeCloseTo(19.5, 6);
+  });
+
+  it('车道和分隔带之间隔着路缘带时，缺口位置取分隔带边缘：两侧车道边界的标线按它取范围', () => {
+    // 车道 3.5 m、路缘带 0.5 m、分隔带 3 m、车道 3.5 m：横移 7 m，开口长 42 m；分隔带近边离驶出车道中线 2.25 m、远边 5.25 m
+    const paint: CrossSectionElement = { kind: 'median', style: 'paint', width: 0.5 };
+    const s = sideOpeningShape([lane, paint, median, lane], [0, 3.5, 4, 7, 10.5], { fromY: 1.75, toY: 8.75, forward: true }, 42, (x, y) => ({ x, y, z: 0 }))!;
+    expect(s.opened).toEqual([2]);
+    expect(s.nearY).toBe(4);
+    expect(s.farY).toBe(7);
+    expect(s.rangeAt(s.nearY)).toEqual([3, 24]);
+    expect(s.rangeAt(s.farY)).toEqual([21, 42]);
   });
 
   it('分隔带两端按 1/6 斜切，锐角倒成圆角，多边形逆时针', () => {
@@ -208,13 +254,28 @@ describe('主辅路进出口：变速车道', () => {
     }
   });
 
+  it('sideRoadLanes：变速车道与主线之间整段是粗虚线，没有粗实线；变道窗口从开口一端起（加速）或到开口一端止（减速）', () => {
+    const net = buildScenario('sideRoadLanes');
+    const cache = new GeometryCache(net);
+    for (const id of net.segmentIds().filter((sid) => net.getSegment(sid)!.auxLanes)) {
+      const g = cache.getSegment(id)!;
+      const dividers = g.markings.filter((m) => m.kind === 'ramp-divider');
+      expect(dividers.length).toBeGreaterThan(10);
+      for (const m of dividers) expect(Math.hypot(m.points[m.points.length - 1]!.x - m.points[0]!.x, m.points[m.points.length - 1]!.y - m.points[0]!.y)).toBeLessThan(3.01);
+      const aux = g.aux[0]!;
+      const lane = g.lanes.find((l) => l.laneIndex === aux.laneIndex)!;
+      const end = lane.path.lengths[lane.path.lengths.length - 1]!;
+      if (aux.role === 'accel') expect(aux.changeFrom).toBeLessThan(1e-6);
+      else expect(aux.changeTo).toBeGreaterThan(end - 1e-6);
+    }
+  });
+
   it('长度太短、放不下、分隔带太窄被拒绝；短于规范长度照建并给建议', () => {
     const net = buildScenario('sideRoadLanes');
     const text = (r: LaneEditResult) => (r.ok ? '' : r.errors.join('；'));
     expect(text(planWith(net, 200, false, 'exit', { length: 10 }))).not.toBe('');
     expect(text(planWith(net, -600, false, 'exit', { length: 400 }))).not.toBe('');
-    const narrow = buildScenario('mainSideRoad');
-    expect(text(planWith(narrow, 50, false, 'exit', {}))).toContain('分隔带');
+    expect(text(planWith(narrowSideRoad(), 50, false, 'exit', {}))).toContain('分隔带');
 
     const short = ok(planWith(net, 200, false, 'exit', { length: 60 }));
     expect(short.warnings.join('；')).toContain('短于规范建议');

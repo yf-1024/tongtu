@@ -20,6 +20,8 @@ import { XRAY_ABOVE, XrayView, patchXray } from '../xray';
 import type { SceneLayers } from '../SceneRenderer';
 import { type MeshData, concatMeshData } from './MeshBuilder';
 import type { JunctionGeometry } from '../../core/geometry/types';
+import { sideOpeningArmAt } from '../../core/geometry/sideOpening';
+import { fromThreeXY } from '../coords';
 import { type RoadPiece, type SegmentNeighbors, buildJunctionPiece, buildSegmentPiece } from './roadPieces';
 
 /** 分块边长（米），见 docs/modules/render.md。 */
@@ -180,7 +182,14 @@ export class RoadRenderer {
       if (c.meshes.structure) targets.push(c.meshes.structure);
     }
     const hits = this.raycaster.intersectObjects(targets, false).filter((h) => h.face);
-    const objectOf = (h: (typeof hits)[number]): RoadPick => decodeObjectId((h.object as Mesh).geometry.getAttribute('objectId').getX(h.face!.a));
+    const objectOf = (h: (typeof hits)[number]): RoadPick => {
+      const pick = decodeObjectId((h.object as Mesh).geometry.getAttribute('objectId').getX(h.face!.a));
+      if (pick.kind !== 'junction') return pick;
+      // 主辅路进出口的节点范围覆盖整个路面：开口以外的部分点中的是主路、辅路
+      const j = this.cache?.getJunction(pick.id);
+      const seg = j ? sideOpeningArmAt(j, fromThreeXY(h.point)) : null;
+      return seg === null ? pick : { kind: 'segment', id: seg };
+    };
     if (this.xray.active) {
       // 透视范围里被网点丢掉的是地面以上的东西：优先点中下面的隧道（离地低于 XRAY_ABOVE 的路面和结构）
       for (const h of hits) {

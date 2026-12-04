@@ -357,6 +357,8 @@ export interface BendGeometry {
   readonly openedMedians?: readonly { readonly strip: number; readonly element: CrossSectionElement }[];
   /** 主辅路进出口里斜切后剩下的分隔带块（polygon 逆时针，第 0 条边与路段条带相接）。 */
   readonly sidePieces?: readonly { readonly element: CrossSectionElement; readonly polygon: readonly Vec3[] }[];
+  /** 主辅路进出口：驶出车道、驶入车道靠分隔带一侧的两条边界之间的范围；点选时只有点在这里面才算点中开口，其余是主路、辅路。 */
+  readonly sideArea?: readonly Vec2[];
 }
 
 /**

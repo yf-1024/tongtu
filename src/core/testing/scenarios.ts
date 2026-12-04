@@ -348,7 +348,7 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
   // 主辅路平交（M5-P159）：东西向一组（次干路加两侧单行辅路，红线间距 3 m）与南北向同样一组十字相交，交点两侧自动合幅、只有一个路口；
   // x = 450 处一条次干路横穿东西向那一组
   combinedCross: buildCombinedCross,
-  // 主辅路一条路（#176）：东西向主干路加两侧单向辅路，平行开关一笔修成一条组合路段（红线间距 3 m），x = −200、300 处各一条支路横穿，各成一个路口
+  // 主辅路一条路（#176）：东西向主干路加两侧单向辅路，平行开关一笔修成一条组合路段（主路 arterial-main-6，红线间距 0，分隔带 5.5 m），x = −200、300 处各一条支路横穿，各成一个路口
   mainSideRoad: buildMainSideRoad,
   sideRoadOpening: buildSideRoadOpening,
   // 主辅路进出口的变速车道（#137）：快速路主路加两侧单向辅路，分隔带 8 m；南侧（车辆向东）x = −450 一个带加速车道的入口、x = 450 一个带减速车道的出口，北侧（车辆向西）一个出口
@@ -434,8 +434,8 @@ function buildCombinedCross(net: RoadNetwork): void {
   addRoad(net, v(450, -250), v(450, 250));
 }
 function buildMainSideRoad(net: RoadNetwork): void {
-  const ids = ['local-oneway-2', 'arterial-4board-6', 'local-oneway-2'];
-  const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
+  const ids = ['local-oneway-2', 'arterial-main-6', 'local-oneway-2'];
+  const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 0).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
   const plan = planParallelRoads(net, { pieces: [straightBezier(v(-500, 0), v(600, 0))], roads, startElevation: 0, endElevation: 0 });
   if (!plan.ok) throw new Error(`场景主辅路规划失败：${plan.errors.join('；')}`);
   net.applyChangeset(plan.changeset, 'forward');

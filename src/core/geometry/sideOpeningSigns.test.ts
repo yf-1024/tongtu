@@ -63,15 +63,16 @@ describe('干路主路（sideRoadOpening）', () => {
   const cache = new GeometryCache(buildScenario('sideRoadOpening'));
   const signs = cache.sideOpeningSigns();
 
-  it('出口立"辅路"、不立预告和出口标志；入口前置距离不够时退到上游路段能立的最远处', () => {
+  it('出口立"辅路"、不立预告和出口标志；入口的注意合流在开口上游端再往上游 100 m', () => {
     expect(signs.filter((s) => s.kind === 'sideRoad')).toHaveLength(2);
     expect(signs.filter((s) => s.kind === 'exitAdvance' || s.kind === 'exit')).toEqual([]);
     const merges = signs.filter((s) => s.kind === 'merge');
     expect(merges).toHaveLength(2);
     for (const m of merges) {
+      // 开口节点在路段行驶方向的下游一端
       const g = cache.getSegment(m.segmentId)!;
-      const edge = m.direction === 'forward' ? g.startCutback : g.length - g.endCutback;
-      expect(m.station).toBeCloseTo(edge, 6);
+      const fromOpening = m.direction === 'forward' ? g.length - m.station - g.endCutback : m.station - g.startCutback;
+      expect(fromOpening).toBeCloseTo(100, 6);
     }
   });
 });

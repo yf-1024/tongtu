@@ -165,7 +165,22 @@ export function addSegmentFootprint(g: SegmentGeometry, ground: Ground, add: Add
   addStrip(left, right, ground, add);
 }
 
+/** 一条圆覆盖的最大半宽（米）：再加路外净距和边坡也不超过 MAX_RADIUS。 */
+const STRIP_MAX_HALF = 18;
+
 function addStrip(left: readonly Vec3[], right: readonly Vec3[], ground: Ground, add: Add): void {
+  // 半宽加净距超过 MAX_RADIUS 时圆被截短、盖不到外侧（主辅路组合路段宽约 70 m）：横向切成几条分别登记
+  let widest = 0;
+  for (let i = 0; i < left.length; i++) widest = Math.max(widest, Math.hypot(left[i]!.x - right[i]!.x, left[i]!.y - right[i]!.y));
+  const parts = Math.ceil(widest / 2 / STRIP_MAX_HALF);
+  if (parts > 1) {
+    const lerp = (f: number) => left.map((a, i) => {
+      const b = right[i]!;
+      return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f };
+    });
+    for (let k = 0; k < parts; k++) addStrip(lerp(k / parts), lerp((k + 1) / parts), ground, add);
+    return;
+  }
   const mid = (i: number): Vec3 => {
     const a = left[i]!;
     const b = right[i]!;

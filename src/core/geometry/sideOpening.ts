@@ -1,8 +1,9 @@
-import { signedArea } from '../math/polygon';
+import { pointInPolygon, signedArea } from '../math/polygon';
 import type { Vec2, Vec3 } from '../math/types';
 import { parseCombinedSectionId, partOffsets } from '../network/combinedSection';
 import { type LaneInfo, isMotorUse, laneInfos, totalWidth } from '../network/crossSections';
-import type { CrossSection, CrossSectionElement, SideOpening } from '../network/types';
+import type { CrossSection, CrossSectionElement, SegmentId, SideOpening } from '../network/types';
+import type { JunctionGeometry } from './types';
 
 // 主辅路进出口（docs/modules/junction-settings.md"主辅路进出口"）：组合路段中间的 2 条臂节点，车辆从一幅横移到相邻一幅。
 // 开口长度按连接边定：横移距离 × SIDE_OPENING_SLOPE。两幅之间高出路面的分隔带在开口里换成路面，开口是顺着连接边方向的
@@ -93,6 +94,9 @@ export interface SideOpeningShape {
   readonly pieces: readonly SideStripPiece[];
   /** 横向位置 y 处开口的纵向范围 [x0, x1]（从 arms[0] 的端口量起，已截到 [0, 长度]）。 */
   readonly rangeAt: (y: number) => readonly [number, number];
+  /** 换成路面的分隔带最靠驶出车道、最靠驶入车道的边缘的横向位置：路面上看得见的缺口在这两处，两侧车道边界的标线按它们取纵向范围。 */
+  readonly nearY: number;
+  readonly farY: number;
 }
 
 /**
@@ -171,7 +175,17 @@ export function sideOpeningShape(
     const x1 = toX(t1);
     return [Math.min(x0, x1), Math.max(x0, x1)];
   };
-  return { opened, pieces, rangeAt };
+  return { opened, pieces, rangeAt, nearY: side.fromY + sgn * near, farY: side.fromY + sgn * far };
+}
+
+/**
+ * 点选进出口节点范围里的点 p：落在开口（sideArea）外时是主路或辅路，返回端口离 p 较近的那条臂的路段；落在开口里或不是进出口时返回 null。
+ */
+export function sideOpeningArmAt(j: JunctionGeometry, p: Vec2): SegmentId | null {
+  const area = j.bend?.sideArea;
+  if (!area || pointInPolygon(p, area)) return null;
+  const dist = (k: number) => Math.hypot(j.arms[k]!.portCenter.x - p.x, j.arms[k]!.portCenter.y - p.y);
+  return j.arms[dist(0) <= dist(1) ? 0 : 1]!.segmentId;
 }
 
 /** 去掉与前一点重合的点（端面正好落在端口上时四边形退化成三角形）；点 0 保留。 */
