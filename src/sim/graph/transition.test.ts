@@ -3,11 +3,12 @@ import { UndoStack } from '../../core/commands/UndoStack';
 import { GeometryCache } from '../../core/geometry/GeometryCache';
 import { planAddRoad, planRemoveSegment } from '../../core/network/operations';
 import { RoadNetwork } from '../../core/network/RoadNetwork';
-import type { SegmentId } from '../../core/network/types';
+import type { NodeId, SegmentId } from '../../core/network/types';
+import { planMainSideRoad } from '../../core/testing/combined';
 import { addRoad, v } from '../../core/testing/scenarios';
 import { LaneGraphCompiler, compileLaneGraph } from './compile';
 import { predecessors, successors } from './query';
-import { ONEWAY_3, compileNetwork, compileScenario, laneGraphDiff, onewayRightAligned } from './testing';
+import { ONEWAY_3, compileNetwork, compileScenario, connectionsBetween, laneGraphDiff, onewayRightAligned } from './testing';
 import type { LaneGraph } from './types';
 
 // 车道图里的变宽点（docs/modules/sim-graph.md"语义"的"相邻车道"）：收掉的车道有车道尽头、只能单向并入留下的车道；新增的车道有变道窗口起点。
@@ -88,5 +89,66 @@ describe('变宽点的车道边', () => {
     undo.redo();
     check('重做');
     compiler.dispose();
+  });
+});
+
+describe('组合路段的分段换幅', () => {
+  /** 主辅路在 x = 400 处分段：西段主路 collector-main-4（4 车道），东段主路 arterial-main-6（6 车道）。 */
+  function widthStep(): { net: RoadNetwork; node: NodeId; west: SegmentId; east: SegmentId } {
+    const net = new RoadNetwork();
+    const r1 = planMainSideRoad(net, v(0, 0), v(400, 0), ['local-oneway-2', 'collector-4', 'local-oneway-2'], 0);
+    if (!r1.ok) throw new Error(r1.errors.join('；'));
+    net.applyChangeset(r1.changeset, 'forward');
+    const r2 = planMainSideRoad(net, v(400, 0), v(800, 0), ['local-oneway-2', 'arterial-4board-6', 'local-oneway-2'], 0);
+    if (!r2.ok) throw new Error(r2.errors.join('；'));
+    net.applyChangeset(r2.changeset, 'forward');
+    const node = net.nodeIds().find((id) => net.getNode(id)!.segments.length === 2)!;
+    const west = net.getNode(node)!.segments.find((s) => net.getSegment(s)!.start !== node)!;
+    const east = net.getNode(node)!.segments.find((s) => s !== west)!;
+    return { net, node, west, east };
+  }
+
+  it('只变主路这一幅：两侧辅路零长度直连，主路新增的车道没有前驱、收掉的车道没有后继，分段点不生成连接边', () => {
+    const { net, node, west, east } = widthStep();
+    const { cache, g } = compileNetwork(net);
+    expect(cache.getJunction(node)!.kind).toBe('transition');
+    expect(connectionsBetween(g, west, east)).toEqual([]);
+    expect(connectionsBetween(g, east, west)).toEqual([]);
+    // 西辅路（行驶方向从东往西）：车道 1、2 是机动车道，宽段 1、2 接窄段 1、2
+    for (const lane of [1, 2]) expect(successors(g, laneEdge(g, east, lane))).toEqual([laneEdge(g, west, lane)]);
+    // 东辅路（行驶方向从西往东）：窄段 7、8 接宽段 9、10，一对一直连
+    for (const [w, e] of [
+      [7, 9],
+      [8, 10],
+    ] as const) {
+      expect(successors(g, laneEdge(g, west, w))).toEqual([laneEdge(g, east, e)]);
+    }
+    // 主路里不变的车道一对一：窄段 3、4 → 宽段 4、5（backward）；窄段 5、6 → 宽段 6、7（forward）
+    for (const [w, e] of [
+      [3, 4],
+      [4, 5],
+    ] as const) {
+      expect(successors(g, laneEdge(g, east, e))).toEqual([laneEdge(g, west, w)]);
+    }
+    for (const [w, e] of [
+      [5, 6],
+      [6, 7],
+    ] as const) {
+      expect(successors(g, laneEdge(g, west, w))).toEqual([laneEdge(g, east, e)]);
+    }
+    // 宽段主路最外侧的 backward 车道（3）是收掉的：没有后继，车道尽头在渐变段里
+    const dropped = laneEdge(g, east, 3);
+    expect(successors(g, dropped)).toEqual([]);
+    expect(g.edgeLaneEnd[dropped]).toBeLessThan(g.edgeLength[dropped]!);
+    expect(g.edgeLaneEnd[dropped]).toBe(cache.getSegment(east)!.transitionLanes.find((t) => t.laneIndex === 3)!.endStop);
+    // 宽段主路最外侧的 forward 车道（8）是新增的：没有前驱，从渐变段里才开始能换入
+    const added = laneEdge(g, east, 8);
+    expect(predecessors(g, added)).toEqual([]);
+    expect(g.edgeChangeFrom[added]).toBeGreaterThan(0);
+    expect(g.edgeChangeFrom[added]).toBe(cache.getSegment(east)!.transitionLanes.find((t) => t.laneIndex === 8)!.changeFrom);
+    // 新增车道与左侧车道可以互相变道
+    const inner = laneEdge(g, east, 7);
+    expect(g.edgeLeft[added]).toBe(inner);
+    expect(g.edgeRight[inner]).toBe(added);
   });
 });

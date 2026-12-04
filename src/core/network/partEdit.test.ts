@@ -5,6 +5,7 @@ import { checkGeometryInvariants } from '../geometry/invariants';
 import { nodeType } from '../geometry/nodeType';
 import { straightBezier } from '../math/bezier';
 import type { Vec2 } from '../math/types';
+import { planMainSideRoad } from '../testing/combined';
 import { isCombinedSectionId, parseCombinedSectionId } from './combinedSection';
 import { planSetSegmentTraffic } from './laneOperations';
 import { planAddRoad, planRemoveSegment } from './operations';
@@ -189,5 +190,34 @@ describe('分幅换横断面', () => {
     const t = trunks(net)[0]!;
     const mainIdx = parseCombinedSectionId(t.crossSectionId)!.parts.findIndex((p) => p.crossSectionId === 'collector-4-32m');
     expect(planChangePartSection(net, { segmentId: t.id, part: mainIdx, crossSectionId: 'expressway-main-6' }).ok).toBe(false);
+  });
+});
+
+describe('分段换幅', () => {
+  it('分段点一侧换一幅的横断面：只改这一侧，另一侧不动，节点仍是这一幅的变宽点', () => {
+    const net = new RoadNetwork();
+    for (const [a, b, ids] of [
+      [v(0, 0), v(400, 0), ['local-oneway-2', 'collector-4', 'local-oneway-2']],
+      [v(400, 0), v(800, 0), ['local-oneway-2', 'arterial-4board-6', 'local-oneway-2']],
+    ] as const) {
+      const r = planMainSideRoad(net, a, b, ids, 0);
+      if (!r.ok) throw new Error(r.errors.join('；'));
+      net.applyChangeset(r.changeset, 'forward');
+    }
+    const node = net.nodeIds().find((id) => net.getNode(id)!.segments.length === 2)!;
+    const east = net.getNode(node)!.segments.find((s) => net.getSegment(s)!.start === node)!;
+    const west = net.getNode(node)!.segments.find((s) => s !== east)!;
+    const westCs = net.getSegment(west)!.crossSectionId;
+    const before = JSON.stringify(net.contentJSON());
+    // 东段主路从 6 车道换成 8 车道：分段点两侧只有这一幅不同，变宽点在东段
+    const r = planChangePartSection(net, { segmentId: east, part: 1, crossSectionId: 'arterial-4board-8' });
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    expectClean(net);
+    expect(net.getSegment(west)!.crossSectionId).toBe(westCs);
+    expect(parseCombinedSectionId(net.getSegment(east)!.crossSectionId)!.parts[1]!.crossSectionId).toBe('arterial-4board-8');
+    expect(nodeType(net, node)!.kind).toBe('transition');
+    net.applyChangeset(invertChangeset(r.changeset), 'forward');
+    expect(JSON.stringify(net.contentJSON())).toBe(before);
   });
 });

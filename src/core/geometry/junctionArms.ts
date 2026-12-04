@@ -19,6 +19,8 @@ export interface ArmContext {
   readonly segment: ReadonlyRoadSegment;
   readonly curve: SampledCurve;
   readonly crossSection: CrossSection;
+  /** 按横断面 id 查横断面：变宽点要取组合横断面各幅的横断面。 */
+  readonly lookup: (id: string) => CrossSection | undefined;
   /** 组合路段每条基本车道所在幅的道路等级（车道号 → 等级）；不是组合路段时为 null 或没有。 */
   readonly laneClasses: readonly RoadClass[] | null;
   /** 有效横断面（含附加车道）。 */
@@ -99,11 +101,12 @@ function makeArm(view: NetworkView, seg: ReadonlyRoadSegment, end: SegmentEnd, c
   // end 端的"离开方向"与路段方向相反，左右互换
   const isStart = end === 'start';
   return {
-    segmentId: seg.id,
-    end,
     segment: seg,
+    end,
+    segmentId: seg.id,
     curve,
     crossSection: cs,
+    lookup: (id) => view.getCrossSection(id),
     laneClasses: laneRoadClassesOf(view, seg),
     profile,
     shift: end === 'start' ? seg.startShift : seg.endShift,
