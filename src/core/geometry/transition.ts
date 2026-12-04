@@ -158,7 +158,7 @@ function combinedMatch(W: ArmContext, N: ArmContext, sameDirection: boolean): Co
   const lookup = W.lookup;
   const wp = parseCombinedSectionId(W.crossSection.id);
   const np = parseCombinedSectionId(N.crossSection.id);
-  if (!lookup || !wp || !np || wp.parts.length !== np.parts.length) return null;
+  if (!wp || !np || wp.parts.length !== np.parts.length) return null;
   const facing = facingParts(np.parts, np.gaps, sameDirection);
   const wl = combinedElementLayout(lookup, wp.parts, wp.gaps);
   const nl = combinedElementLayout(lookup, facing.parts, facing.gaps);
@@ -177,10 +177,10 @@ function combinedMatch(W: ArmContext, N: ArmContext, sameDirection: boolean): Co
   }
   if (changed.length !== 1) return null;
   const k = changed[0]!;
-  const widePart = lookup(wp.parts[k]!.crossSectionId);
-  const narrowPart = lookup(facing.parts[k]!.crossSectionId);
+  const widePart = lookup(wp.parts[k]!.crossSectionId)!;
+  const narrowPart = lookup(facing.parts[k]!.crossSectionId)!;
   // 变宽的那一幅在较宽一条里不能反而更窄（只有一幅不同时总宽之差就是这一幅之差，同宽时按元素对应判断）
-  if (!widePart || !narrowPart || totalWidth(widePart) < totalWidth(narrowPart) - TRANSITION_SHIFT_TOLERANCE) return null;
+  if (totalWidth(widePart) < totalWidth(narrowPart) - TRANSITION_SHIFT_TOLERANCE) return null;
 
   const wSpans = wl.spans;
   const nSpans = nl.spans;
@@ -272,15 +272,15 @@ export function transitionRoles(arms: readonly ArmContext[]): TransitionRoles | 
   const placedOffset = align === 'center' ? 0 : offset;
 
   const wSpans = elementSpans(W.crossSection);
-  let nPlaced: Placed[];
-  let match: number[];
+  let nPlaced: readonly Placed[];
+  let match: readonly number[];
   let speedKmh: number;
   if (isCombinedSectionId(W.crossSection.id) || isCombinedSectionId(N.crossSection.id)) {
     // 组合横断面之间只有中心对齐、没有附加车道时按幅对应：变的那一幅是变宽点，其余幅直通（combinedMatch）
     if (align !== 'center' || placedOffset !== 0 || W.segment.auxLanes?.length || N.segment.auxLanes?.length) return null;
     const r = combinedMatch(W, N, sameDirection);
     if (!r) return null;
-    nPlaced = [...r.narrow];
+    nPlaced = r.narrow;
     match = r.match;
     speedKmh = r.speedKmh;
   } else {
