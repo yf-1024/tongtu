@@ -20,6 +20,8 @@ import { XRAY_ABOVE, XrayView, patchXray } from '../xray';
 import type { SceneLayers } from '../SceneRenderer';
 import { type MeshData, concatMeshData } from './MeshBuilder';
 import type { JunctionGeometry } from '../../core/geometry/types';
+import { sideOpeningArmAt } from '../../core/geometry/sideOpening';
+import { fromThreeXY } from '../coords';
 import { type RoadPiece, type SegmentNeighbors, buildJunctionPiece, buildSegmentPiece } from './roadPieces';
 
 /** 分块边长（米），见 docs/modules/render.md。 */
@@ -188,7 +190,15 @@ export class RoadRenderer {
         if (h.point.y - this.ground.heightAt(x, -z) < XRAY_ABOVE && this.xray.maskAt(x, -z) > 0.5) return objectOf(h);
       }
     }
-    return hits[0] ? objectOf(hits[0]) : null;
+    if (!hits[0]) return null;
+    const pick = objectOf(hits[0]);
+    if (pick.kind === 'junction') {
+      // 主辅路进出口的节点范围覆盖整个路面：开口以外的部分点中的是主路、辅路
+      const j = this.cache?.getJunction(pick.id);
+      const seg = j ? sideOpeningArmAt(j, fromThreeXY(hits[0].point)) : null;
+      if (seg !== null) return { kind: 'segment', id: seg };
+    }
+    return pick;
   }
 
   dispose(): void {

@@ -5,7 +5,7 @@ import { buildJunctionGeometry } from '../geometry/junction';
 import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { GeometryCache } from '../geometry/GeometryCache';
 import { nodeType } from '../geometry/nodeType';
-import { SIDE_OPENING_SLOPE, sideOpeningShape } from '../geometry/sideOpening';
+import { SIDE_OPENING_SLOPE, sideOpeningArmAt, sideOpeningShape } from '../geometry/sideOpening';
 import { signedArea } from '../math/polygon';
 import { addRoad, buildScenario, v } from '../testing/scenarios';
 import type { LaneEditResult } from './laneOperations';
@@ -176,6 +176,21 @@ describe('主辅路进出口：几何', () => {
       const j = buildJunctionGeometry(net, id)!;
       expect(j.bend!.sidePieces!.length).toBeGreaterThan(0);
       expect(j.markings.some((m) => m.kind === 'yield-line')).toBe(true);
+    }
+  });
+
+  it('点选：开口里的点算开口，开口以外（组合路段中线处的中央分隔带）算较近一端的路段', () => {
+    const net = buildScenario('sideRoadOpening');
+    for (const id of net.nodeIds().filter((n) => net.getNode(n)!.sideOpening)) {
+      const j = buildJunctionGeometry(net, id)!;
+      const link = j.connections.find((c) => c.turn !== 'straight')!.path.points;
+      const mid = link[Math.floor(link.length / 2)]!;
+      expect(sideOpeningArmAt(j, mid)).toBeNull();
+      const p = net.getNode(id)!.position;
+      const arm = sideOpeningArmAt(j, { x: p.x + 1, y: p.y })!;
+      expect(j.arms.map((a) => a.segmentId)).toContain(arm);
+      const east = j.arms.find((a) => a.portCenter.x > p.x)!.segmentId;
+      expect(arm).toBe(east);
     }
   });
 
