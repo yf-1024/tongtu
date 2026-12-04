@@ -168,3 +168,18 @@ describe('主路下穿、上跨', () => {
     expect(net.nodeIds().filter((id) => mainSplitSite(net, id))).toHaveLength(1);
   });
 });
+
+describe('主路下穿放不下的提示', () => {
+  it('新修的主辅路在离自己断头很近处下穿已有主辅路：写明是新修的主辅路、哪一侧、离路口多远、还差多少', () => {
+    const net = new RoadNetwork();
+    const roads = layoutParallel(GROUP.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: GROUP[i]!, ...l }));
+    const old = planParallelRoads(net, { pieces: [straightBezier(v(0, 300), v(1600, 300))], roads, startElevation: 0, endElevation: 0 });
+    if (!old.ok) throw new Error(old.errors.join('；'));
+    net.applyChangeset(old.changeset, 'forward');
+    const plan = planMainSideRoad(net, v(60, 0), v(60, 600), GROUP, 3);
+    if (!plan.ok) throw new Error(plan.errors.join('；'));
+    const r = withMainCrossings(net, plan, 'under');
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors[0]).toMatch(/路口驶入一侧是本次新修的主辅路（到节点 \d+，离路口 60 m），这一段至少还要长 \d+ m/);
+  });
+});
