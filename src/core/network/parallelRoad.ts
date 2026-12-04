@@ -9,8 +9,7 @@ import { controlResetBy } from './controlLinkage';
 import { isSingleCarriageway, laneInfos, totalWidth } from './crossSections';
 import { laneLinksResetBy } from './laneLinks';
 import { planAddRoad } from './operations';
-import { canCombineAll, combinedSectionId, isCombinedSectionId, mainOnlyParts, parseCombinedSectionId, partOffsets } from './combinedSection';
-import { COMBINE_MAX_GAP } from './autoCombine';
+import { combinedSectionId, isCombinedSectionId, mainOnlyParts } from './combinedSection';
 import { planParallelCombined } from './parallelCombine';
 import { planParallelRamp, rampDirection } from './parallelRamp';
 import { OUTSIDE_MAP_MESSAGE, type PlanBase, extendBase, toPlanBase, urbanRunWarnings } from './planBase';
@@ -73,6 +72,16 @@ export function layoutParallel(sections: readonly CrossSection[], gap: number): 
   });
 }
 
+/**
+ * 按平行开关的布局（layoutParallel）把从左到右的几条路拼成组合横断面 id：带人行道的主路换成主路横断面（mainOnlyParts），
+ * 间距是相邻红线间距。场景和测试搭非预设的主辅路用；玩家修主辅路用 MAIN_SIDE_PRESETS。
+ */
+export function layoutSectionId(lookup: (id: string) => CrossSection | undefined, ids: readonly string[], gap: number): string {
+  const layout = layoutParallel(ids.map((id) => lookup(id)!), gap);
+  const parts = mainOnlyParts(lookup, ids.map((id, i) => ({ crossSectionId: id, reversed: layout[i]!.reversed })));
+  return combinedSectionId(parts, ids.slice(1).map(() => gap));
+}
+
 export interface ParallelRequest {
   /** 笔线：首尾相接的三次贝塞尔。 */
   readonly pieces: readonly CubicBezier[];
@@ -87,11 +96,6 @@ export interface ParallelRequest {
   readonly rampSpeedKmh?: number;
   /** 'terrain'：两端在地面上的普通路贴地（RoadSegment.profile），中间节点落在地面上；不给是直线。平地上不写。 */
   readonly profile?: 'terrain';
-  /**
-   * true：整组各自修成独立的路（平交处才局部合幅）。不给时整组能合（canCombineAll、间距 0～COMBINE_MAX_GAP、无匝道）就修成一条组合路段，
-   * 从组合路段断头续画时续上整组。旧场景和旧测试的搭法传 true。
-   */
-  readonly separate?: boolean;
 }
 
 export interface ParallelRoadResult {
@@ -109,7 +113,7 @@ export type ParallelPlanResult =
       readonly ok: true;
       readonly changeset: Changeset;
       readonly warnings: string[];
-      /** 与请求的 roads 一一对应；整组修成一条组合路段时各项的起终点节点和路段相同，只有 reversed 按各自的行车方向。 */
+      /** 与请求的 roads 一一对应；平交处局部合幅时各条共用合幅段的路段。 */
       readonly roads: ParallelRoadResult[];
       readonly laneLinksReset: NodeId[];
       readonly controlReset: NodeId[];
@@ -192,15 +196,11 @@ export function planParallelRoads(network: RoadNetwork | PlanBase, req: Parallel
     return fail();
   }
 
-  // 整组能合：修成一条组合路段，按一条路规划
-  const whole = req.separate ? null : wholeRoadSpec(base, req);
   // 与已有道路平交、各条都能合幅时分段规划：交点前后合成组合路段（合并路口决策记录）
-  if (!whole) {
-    const combined = planParallelCombined(base, req, lines);
-    if (combined) return combined;
-  }
-  const specs: readonly ParallelRoadSpec[] = whole ? [whole] : req.roads;
-  const planLines: readonly ParallelLine[] = whole ? [{ pieces: whole.reversed ? [...req.pieces].reverse().map(reverseBezier) : [...req.pieces], reversed: whole.reversed }] : lines;
+  const combined = planParallelCombined(base, req, lines);
+  if (combined) return combined;
+  const specs = req.roads;
+  const planLines = lines;
 
   let current: PlanBase = base;
   let changeset: Changeset | null = null;
@@ -251,7 +251,7 @@ export function planParallelRoads(network: RoadNetwork | PlanBase, req: Parallel
     if (ramp) {
       warnings.push(...ramp.warnings);
       if (!ramp.ok) {
-        errors.push(...ramp.errors.map((e) => `${whole ? '主辅路' : `第 ${i + 1} 条平行路`}：${e}`));
+        errors.push(...ramp.errors.map((e) => `第 ${i + 1} 条平行路：${e}`));
         return fail();
       }
       changeset = changeset ? combineChangesets(changeset, ramp.changeset) : ramp.changeset;
@@ -281,15 +281,14 @@ export function planParallelRoads(network: RoadNetwork | PlanBase, req: Parallel
         crossSectionId: spec.crossSectionId,
         startElevation: zs[k]!,
         endElevation: zs[k + 1]!,
-        // 一条组合路段续画时，接在断头上的那一段与原路段合成一段
-        mergeSeams: !!whole && startNode !== null && (line.reversed ? last : k === 0),
+        mergeSeams: false,
         lineWarnings: false,
         ...(rampCs && req.rampSpeedKmh !== undefined ? { speedLimitKmh: req.rampSpeedKmh } : {}),
         ...(hug ? { profile: 'terrain' as const } : {}),
       });
       warnings.push(...res.warnings);
       if (!res.ok) {
-        errors.push(...res.errors.map((e) => `${whole ? '主辅路' : `第 ${i + 1} 条平行路`}：${e}`));
+        errors.push(...res.errors.map((e) => `第 ${i + 1} 条平行路：${e}`));
         return fail();
       }
       changeset = changeset ? combineChangesets(changeset, res.changeset) : res.changeset;
@@ -318,40 +317,10 @@ export function planParallelRoads(network: RoadNetwork | PlanBase, req: Parallel
     ok: true,
     changeset: cs,
     warnings: [...new Set(warnings)],
-    // 一条组合路段时各条路共用它，行车方向仍按各自的偏移线
-    roads: whole ? lines.map((l) => ({ ...results[0]!, reversed: l.reversed })) : results,
+    roads: results,
     laneLinksReset: laneLinksResetBy(cs),
     controlReset: controlResetBy(cs),
   };
-}
-
-/**
- * 整组修成一条组合路段时这条路的规格；整组不能合、或起点接的是各自独立的路端（旧的平行路组）时返回 null，按各自独立的路修。
- * 起点接组合路段断头时沿用它的横断面，路段方向与续画方向相反时（断头是路段起点）规划方向倒过来，才能与它合成一段。
- */
-function wholeRoadSpec(base: PlanBase, req: ParallelRequest): ParallelRoadSpec | null {
-  const sections = req.roads.map((r) => base.getCrossSection(r.crossSectionId)!);
-  if (!canCombineAll(sections)) return null;
-  if (!req.pieces.every((p) => insideMap(p.p0) && insideMap(p.p3))) return null;
-  const startNodes = req.roads.flatMap((r) => (r.startNode !== undefined ? [r.startNode] : []));
-  if (startNodes.length > 0) {
-    const nodeId = startNodes[0]!;
-    if (startNodes.length !== req.roads.length || startNodes.some((id) => id !== nodeId)) return null;
-    const node = base.getNode(nodeId)!;
-    const seg = node.segments.length === 1 ? base.getSegment(node.segments[0]!)! : null;
-    if (!seg || !isCombinedSectionId(seg.crossSectionId)) return null;
-    return { crossSectionId: seg.crossSectionId, offset: 0, reversed: seg.start === nodeId, startNode: nodeId };
-  }
-  const widths = sections.map(totalWidth);
-  const gaps: number[] = [];
-  for (let i = 0; i + 1 < req.roads.length; i++) {
-    const g = req.roads[i + 1]!.offset - req.roads[i]!.offset - (widths[i]! + widths[i + 1]!) / 2;
-    if (g < -0.05 || g > COMBINE_MAX_GAP) return null;
-    gaps.push(Math.max(0, Math.round(g * 100) / 100));
-  }
-  // 间距按玩家画的各路红线量；主路换成主路横断面后红线变窄，间距不变
-  const parts = mainOnlyParts((id) => base.getCrossSection(id), req.roads.map((r) => ({ crossSectionId: r.crossSectionId, reversed: r.reversed })));
-  return { crossSectionId: combinedSectionId(parts, gaps), offset: 0, reversed: false };
 }
 
 // ---------- 识别一组平行路的路端 ----------
@@ -411,7 +380,8 @@ export function findParallelGroup(network: RoadNetwork | PlanBase, nodeId: NodeI
   const base = toPlanBase(network);
   const me = deadEnd(base, nodeId);
   if (!me) return null;
-  if (isCombinedSectionId(me.cs.id)) return combinedEndGroup(base, me);
+  // 组合路段（主辅路）的断头用单条修路笔续画
+  if (isCombinedSectionId(me.cs.id)) return null;
   const right = rightNormal(me.outward);
   const box = { minX: me.position.x - GROUP_REACH, minY: me.position.y - GROUP_REACH, maxX: me.position.x + GROUP_REACH, maxY: me.position.y + GROUP_REACH };
   const seen = new Set<NodeId>();
@@ -465,29 +435,6 @@ export function findParallelGroup(network: RoadNetwork | PlanBase, nodeId: NodeI
     elevation: me.elevation,
     direction: me.outward,
     gap,
-  };
-}
-
-/** 组合路段断头处的整组：各幅（从左到右，面向续画方向）都接在这个断头节点上。 */
-function combinedEndGroup(base: PlanBase, me: DeadEnd): ParallelGroup | null {
-  const parsed = parseCombinedSectionId(me.cs.id)!;
-  // 断头是路段终点时续画方向与组合路段方向相同；是起点时相反，各幅从左到右倒过来、行车方向也相反
-  const forward = me.arriving;
-  const parts = forward ? parsed.parts : [...parsed.parts].reverse();
-  const gaps = forward ? parsed.gaps : [...parsed.gaps].reverse();
-  const offsets = partOffsets((id) => base.getCrossSection(id), parsed.parts, parsed.gaps);
-  const outOffsets = forward ? offsets : [...offsets].reverse().map((o) => -o);
-  return {
-    ends: parts.map((p, i) => ({
-      nodeId: me.nodeId,
-      crossSectionId: p.crossSectionId,
-      offset: outOffsets[i]!,
-      reversed: isOneWay(base.getCrossSection(p.crossSectionId)!) && (forward ? p.reversed : !p.reversed),
-    })),
-    position: me.position,
-    elevation: me.elevation,
-    direction: me.outward,
-    gap: Math.min(...gaps),
   };
 }
 

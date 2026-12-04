@@ -1,17 +1,18 @@
-import { isMotorUse, laneInfos, totalWidth, widthCells } from '../core/network/crossSections';
+import { MAIN_SIDE_PRESETS } from '../core/network/combinedSection';
+import { isMotorUse, laneInfos, PANEL_CROSS_SECTIONS, totalWidth, widthCells } from '../core/network/crossSections';
 import type { CrossSection } from '../core/network/types';
 import { COLORS, cssColor, elementLook } from '../render/roads/palette';
 import { ROAD_CLASS_NAMES } from '../ui/roadClassNames';
 import type { CrossSectionInfo } from '../ui/store';
 
-/** 道路子面板卡片要显示的数据；示意条颜色取自道路渲染的调色板。 */
-export function crossSectionInfo(cs: CrossSection): CrossSectionInfo {
+/** 道路子面板卡片要显示的数据；示意条颜色取自道路渲染的调色板。name 给主辅路预设用：组合横断面自己的名称只写条数。 */
+export function crossSectionInfo(cs: CrossSection, name = cs.name): CrossSectionInfo {
   const width = totalWidth(cs);
   const els = cs.elements;
   return {
     id: cs.id,
-    name: cs.name,
-    fullName: `${ROAD_CLASS_NAMES[cs.roadClass]} · ${cs.name}`,
+    name,
+    fullName: `${ROAD_CLASS_NAMES[cs.roadClass]} · ${name}`,
     roadClass: cs.roadClass,
     width,
     // 单幅快速路、匝道可以是半格宽（1.5 格），双幅卡片翻倍后是整格
@@ -28,4 +29,9 @@ export function crossSectionInfo(cs: CrossSection): CrossSectionInfo {
       return { width: e.width, color: cssColor(elementLook(e).color), divider };
     }),
   };
+}
+
+/** 修路面板的全部卡片：面板预设加主辅路预设。lookup 要能构建组合横断面（RoadNetwork.getCrossSection）。 */
+export function panelCardInfos(lookup: (id: string) => CrossSection | undefined): CrossSectionInfo[] {
+  return [...PANEL_CROSS_SECTIONS.map((cs) => crossSectionInfo(cs)), ...MAIN_SIDE_PRESETS.map((p) => crossSectionInfo(lookup(p.id)!, p.name))];
 }

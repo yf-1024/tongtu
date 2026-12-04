@@ -1,10 +1,14 @@
 import type { Vec2 } from '../math/types';
 import { type CombinedPart, combinedSectionId, partOffsets } from '../network/combinedSection';
+import { straightBezier } from '../math/bezier';
+import { type PlanResult, planAddRoad } from '../network/operations';
+import { layoutSectionId } from '../network/parallelRoad';
+import type { PlanBase } from '../network/planBase';
 import { RoadNetwork } from '../network/RoadNetwork';
 import type { RoadNode, RoadSegment } from '../network/types';
 import { tangentControlPoint } from '../network/view';
 
-// 测试用：一组平行路在合幅点（节点 2）接一条组合路段（合并路口决策记录"数据：组合横断面和合幅点"）。只给测试用。
+// 测试和场景用：一组平行路在合幅点（节点 2）接一条组合路段（合并路口决策记录"数据：组合横断面和合幅点"）；从 a 到 b 修一条直的主辅路。
 
 export interface CombinedSplitNet {
   readonly net: RoadNetwork;
@@ -85,4 +89,22 @@ export function mainAndSideRoads(gap: number, o: CombinedSplitOptions = {}): Com
     [gap, gap],
     o,
   );
+}
+
+/**
+ * 从 a 到 b 修一条直的主辅路（一条组合路段）：ids 从左到右，按平行开关的布局排、带人行道的主路换成主路横断面（layoutSectionId），
+ * 相邻红线间距 gap。与修路面板选主辅路卡片画一笔相同；卡片之外的搭配（不同主路、间距）给场景和测试用。
+ */
+export function planMainSideRoad(network: RoadNetwork | PlanBase, a: Vec2, b: Vec2, ids: readonly string[], gap: number): PlanResult {
+  const bez = straightBezier(a, b);
+  return planAddRoad(network, {
+    start: { kind: 'point', position: a },
+    end: { kind: 'point', position: b },
+    cubic: [bez.p1, bez.p2],
+    crossSectionId: layoutSectionId((id) => network.getCrossSection(id), ids, gap),
+    startElevation: 0,
+    endElevation: 0,
+    mergeSeams: false,
+    lineWarnings: false,
+  });
 }

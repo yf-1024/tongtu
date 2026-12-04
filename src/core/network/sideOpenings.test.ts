@@ -9,9 +9,8 @@ import { SIDE_OPENING_SLOPE, sideOpeningArmAt, sideOpeningShape } from '../geome
 import { signedArea } from '../math/polygon';
 import { addRoad, buildScenario, v } from '../testing/scenarios';
 import type { LaneEditResult } from './laneOperations';
-import { straightBezier } from '../math/bezier';
 import { planMoveNode } from './moveNode';
-import { layoutParallel, planParallelRoads } from './parallelRoad';
+import { planMainSideRoad } from '../testing/combined';
 import { RoadNetwork } from './RoadNetwork';
 import { type SideOpeningKind, type SideOpeningLane, planAddSideOpening, planRemoveSideOpening, sideOpeningChoices, sideOpeningMedianOffset } from './sideOpenings';
 import type { CrossSectionElement, NodeId, SegmentId } from './types';
@@ -71,8 +70,7 @@ function narrowSideRoad(): RoadNetwork {
   elements[6] = { kind: 'median', style: 'green', width: 7 };
   net.registerCrossSection({ ...base, id: 'test-main-narrow', elements });
   const ids = ['local-oneway-2', 'test-main-narrow', 'local-oneway-2'];
-  const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 0).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
-  const r = planParallelRoads(net, { pieces: [straightBezier(v(-500, 0), v(600, 0))], roads, startElevation: 0, endElevation: 0 });
+  const r = planMainSideRoad(net, v(-500, 0), v(600, 0), ids, 0);
   if (!r.ok) throw new Error(r.errors.join('；'));
   net.applyChangeset(r.changeset, 'forward');
   return net;

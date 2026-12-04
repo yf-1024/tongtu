@@ -343,8 +343,14 @@ export class RoadTool implements Tool, XrayDemandSource {
     });
   }
 
+  /** 选了主辅路卡片时平行开关不生效：主辅路用单条笔一笔修成。 */
   private parallelOn(): boolean {
-    return this.settings.parallel;
+    return this.settings.parallel && !this.isMainSide();
+  }
+
+  /** 选了主辅路卡片（组合横断面）。 */
+  private isMainSide(): boolean {
+    return isCombinedSectionId(this.settings.crossSectionId);
   }
 
   /** 匝道笔接管点击：选了匝道类横断面且没开平行。开平行时匝道类路按平行路修，端点落在主线侧的那条修成出入口（planParallelRoads）。 */
@@ -397,6 +403,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     this.updateSettings({ crossing });
     if (this.isRamp() && !this.parallelOn()) this.editor.notify(`交叉方式「${CROSSING_MODE_NAMES[crossing]}」只对单幅的普通道路生效`, 'info');
     else if (this.parallelOn() && crossing !== 'level') this.editor.notify(`修平行路时「${CROSSING_MODE_NAMES[crossing]}」只作用于主路，辅路与横路平交`, 'info');
+    else if (this.isMainSide() && crossing !== 'level') this.editor.notify(`修主辅路时「${CROSSING_MODE_NAMES[crossing]}」只作用于主路，辅路与横路平交`, 'info');
   }
 
   /** 纵断面方式：贴地或直线。匝道、平行修路、下穿上跨不用，设置照存。 */
@@ -1210,6 +1217,11 @@ export class RoadTool implements Tool, XrayDemandSource {
     if (this.curve && !this.curve.ok) return { ok: false, errors: [this.curve.error], warnings: [] };
     const path = this.alongPath ?? this.curvePieces();
     const mode = this.settings.crossing;
+    if (this.isMainSide()) {
+      // 交叉方式只作用于主路：整条按平交修，新成的主辅路路口做主路下穿或上跨
+      const plan = path ? this.planAlong(s, h, path) : planAddRoad(this.editor.network, this.request(s, h));
+      return plan.ok && mode !== 'level' ? withMainCrossings(this.editor.network, plan, mode) : plan;
+    }
     if (mode !== 'level' && !this.alongPath && !s.align && !h.align && !this.isRamp()) {
       const crossed = planCrossingRoad(this.editor.network, {
         start: s.target,

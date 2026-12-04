@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { AppApi } from '../app/AppApi';
+import { isCombinedSectionId } from '../core/network/combinedSection';
 import { MIN_HEIGHT_ABOVE_GROUND } from '../core/network/rules';
 import { RAMP_DESIGN_SPEEDS } from '../core/network/rampConstants';
 import type { RoadClass } from '../core/network/types';
@@ -40,6 +41,9 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
   const rampLanes = sections.find((c) => c.id === road.crossSectionId)?.lanes ?? 1;
   const rampSpeed = road.rampSpeedKmh ?? sections.find((c) => c.id === road.crossSectionId)?.speedLimitKmh;
   const roadClass: RoadClass = sections.find((c) => c.id === shownId)?.roadClass ?? 'local';
+  // 主辅路卡片用单条笔一笔修成，平行开关不生效
+  const mainSide = isCombinedSectionId(road.crossSectionId);
+  const parallelOn = road.parallel && !mainSide;
   const [tab, setTab] = useState<RoadClass>(roadClass);
   // 选中的道路预设换了分类（如读档后）时跟过去
   useEffect(() => setTab(roadClass), [roadClass]);
@@ -121,14 +125,14 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                   icon={<StraightIcon />}
                   title="直线（1）"
                   active={road.mode === 'straight'}
-                  disabled={rampSelected && !road.parallel}
+                  disabled={rampSelected && !parallelOn}
                   onClick={() => app.setRoadMode('straight')}
                 />
                 <IconButton
                   icon={<CurveIcon />}
                   title="曲线（2）"
                   active={road.mode === 'curve'}
-                  disabled={rampSelected && !road.parallel}
+                  disabled={rampSelected && !parallelOn}
                   onClick={() => app.setRoadMode('curve')}
                 />
                 <IconButton
@@ -140,8 +144,9 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                 />
                 <IconButton
                   icon={<ParallelIcon />}
-                  title="平行：一笔同时修 2～4 条平行路"
-                  active={road.parallel}
+                  title={mainSide ? '平行：主辅路卡片不能用，主辅路一笔修成' : '平行：一笔同时修 2～4 条独立的平行路'}
+                  active={parallelOn}
+                  disabled={mainSide}
                   onClick={() => app.setRoadParallel({ parallel: !road.parallel })}
                 />
               </div>
@@ -170,7 +175,7 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                         icon={icon}
                         title={title}
                         active={road.crossing === mode}
-                        disabled={rampSelected || road.parallel}
+                        disabled={rampSelected || parallelOn}
                         onClick={() => app.setRoadCrossing(mode)}
                       />
                     ))}
@@ -181,7 +186,7 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                         icon={icon}
                         title={title}
                         active={road.profile === mode}
-                        disabled={rampSelected || road.parallel}
+                        disabled={rampSelected || parallelOn}
                         onClick={() => app.setRoadProfile(mode)}
                       />
                     ))}
@@ -220,7 +225,7 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
           </div>
         </div>
       </div>
-      {!ic && road.parallel && <ParallelOptions app={app} road={road} sections={sections} />}
+      {!ic && parallelOn && <ParallelOptions app={app} road={road} sections={sections} />}
     </div>
   );
 }
@@ -293,7 +298,7 @@ function ParallelOptions({ app, road, sections }: { app: AppApi; road: RoadPanel
       {road.parallelSections.map((id, i) => (
         <select key={i} value={id ?? ''} onChange={(e) => setSection(i, e.target.value)}>
           <option value="">{`第 ${i + 1} 条 · 同主笔`}</option>
-          {sections.map((c) => (
+          {sections.filter((c) => !isCombinedSectionId(c.id)).map((c) => (
             <option key={c.id} value={c.id}>{`第 ${i + 1} 条 · ${c.fullName}`}</option>
           ))}
         </select>

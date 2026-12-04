@@ -378,6 +378,10 @@ export class RoadEditor implements XrayDemandSource {
   /** 点地图上的路 segmentId 时把它所在的整条路换成横断面 id（建造菜单的"替换"工具）；规则同 changeCrossSection。 */
   replaceSection(segmentId: SegmentId, id: string, ground: Vec2 | null = null): void {
     if (this.drag) return;
+    if (isCombinedSectionId(id)) {
+      this.editor.notify("主辅路卡片不能用来替换：请用修路笔修主辅路", "info");
+      return;
+    }
     // 按点击处实际路面的元素判断是哪一幅（渐变段里元素会横移）；点没落在路面条带上时退回按静态幅偏移判断
     const sg = this.editor.geometry.getSegment(segmentId);
     const net = this.editor.network;

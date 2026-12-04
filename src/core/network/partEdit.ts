@@ -140,7 +140,7 @@ export function planJoinRange(network: RoadNetwork | PlanBase, ids: readonly Seg
     const c = base.getCurve(id)!;
     const run = groupAt(base, id, c.points[Math.floor(c.points.length / 2)]!);
     if (!run) continue;
-    const r = combineRun(base, run, -Number.MAX_VALUE, Number.MAX_VALUE);
+    const r = combineRun(base, run, -Number.MAX_VALUE, Number.MAX_VALUE, true);
     if (r.ok) return { ok: true, changeset: r.changeset, segmentIds: [r.trunk] };
     error = r.error;
   }
