@@ -42,6 +42,19 @@
 
 不做：驶出匝道三角地带端部的出口标志、门架式标志（第 9.9.2 条）。
 
+## 主辅路进出口标志
+
+位置由 `src/core/geometry/sideOpeningSigns.ts` 的 `sideOpeningSigns`（`GeometryCache.sideOpeningSigns`）给出路段、弧长和立柱横向位置，立柱三维位置在 `sideOpeningSignPlacements.ts`，由 `ApproachSigns` 一起立，每块单独一根立柱。只看开口数据（`RoadNode.sideOpening`、生效的 `JunctionLayout.side` 和两臂退让、变速车道 `AuxLane.part`），不看开口画法。
+
+- **立在哪**：主路上、主幅与这个开口相邻辅幅之间的绿化分隔带里（GB 51038-2015 第 8.6.2 条），离辅路一侧分隔带边缘 `SIDE_SIGN_INSET`（0.75 m，分隔带窄于 1.5 m 时立在中线）；主幅里还有机非分隔带时取离辅幅车道最近的一条。变速车道从主路一侧占用分隔带、剩余不小于 1.5 m，立柱不压变速车道。开口端外 `SIDE_SIGN_GAP`（2 m）以内不立（分隔带端面）。
+- **出口，主幅是快速路、高速公路**：出口预告（牌面同匝道）以减速车道渐变段起点为基准（减速车道占满上游一臂整条路段，渐变段在远端；没有变速车道时以开口上游端外 2 m 为基准），往上游 2000、1000、500、0 m（第 9.7.2 条）；开口下游端外 2 m 立出口标志"出口"加斜向上箭头（第 9.9.2 条，绿底）。
+- **出口，主幅是其他等级**：分岔起始点（有减速车道时是渐变段起点，没有时是开口上游端外 2 m）立[地点方向标志](../glossary.md)"辅路"加斜向下箭头（第 8.6.1～8.6.3 条，蓝底）。
+- **入口**：开口上游端再往上游 `mergeSignDistance`（主幅限速 ≥ 60 km/h 取 100 m，其余 50 m，第 7.16.2 条）立注意合流，图形从辅幅一侧并入；够不着时退到上游同一横断面路段上能立的最远处（第 7.16.2 条允许不满足前置距离）。辅幅在行驶方向左侧时连续两块、间距 `LEFT_MERGE_SPACING`（100 m，第 7.16.4 条），第二块够不着时两块一起往开口方向挪，挪不下才只立一块。出口标志落在下游路段远端的退让范围里时不立；主幅与辅幅之间没有绿化分隔带时这处开口不立标志。
+- 沿主路往上游走过只连两条路段的节点（含别的进出口），横断面变了、方向反了、走到路口或断头就停，落在节点退让范围里的不立。
+- 辅幅在行驶方向左侧时（只有单向主幅才会有左侧出口）0 m 预告、出口标志、"辅路"的箭头水平镜像。
+
+不做：门架式标志、出口名称、入口标志、辅路上的标志。
+
 ## 对外出入口指路牌
 
 `src/core/geometry/borderSigns.ts` 的 `borderSigns`（`GeometryCache.borderSigns`）：地图边界上的每个断头，有驶向边界的机动车道时，在离边界 `BORDER_SIGN_DISTANCE`（100 m，路段不够长取中点）处立一块，行驶方向右侧路边（`roadsidePoint`），由 `ApproachSigns` 立。牌面 2:1，向上箭头加"往北"等方向（`MAP_SIDE_TEXT`），高速公路、快速路绿底，其余蓝底（GB 5768.2 指路标志的底色）。
@@ -59,4 +72,4 @@
 
 ## 测试入口
 
-`ApproachSigns.test.ts`、`laneReductionSigns.test.ts`、`rampSignPlacements.test.ts`、`signScale.test.ts`、`signalHeads.test.ts`、`infoBoards.test.ts`、`src/render/roads/crossingClearance.test.ts`。
+`ApproachSigns.test.ts`、`laneReductionSigns.test.ts`、`rampSignPlacements.test.ts`、`sideOpeningSignPlacements.test.ts`、`src/core/geometry/sideOpeningSigns.test.ts`、`signScale.test.ts`、`signalHeads.test.ts`、`infoBoards.test.ts`、`src/render/roads/crossingClearance.test.ts`。
