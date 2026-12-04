@@ -78,13 +78,13 @@ describe('进口道展宽的掉头段', () => {
       if (!a) continue;
       widened++;
       // 掉头从新车道（最左一条进口车道）出发
-      expect(uturns[0]!.from.laneIndex).toBe(a.newLane);
+      expect(uturns[0]!.from.laneIndex).toBe(a.newLanes[0]);
       // 掉头段上游端在离端口约 21.2 m 处，落在满宽的展宽段里
       expect(along(uturns[0]!.path.points[0]!)).toBeCloseTo(-UTURN_ZONE_FAR, 1);
       const zoneCenters = g.markings.filter((m) => m.kind === 'center-line' && m.points.every((p) => along(p) > -UTURN_ZONE_FAR - 1e-6));
       expect(zoneCenters.length).toBeGreaterThan(0);
       // 进口一侧的黄线在新车道左边缘以左（不压新车道）
-      const newLeft = Math.min(...g.lanes.find((l) => l.laneIndex === a.newLane)!.path.points.filter((p) => along(p) > -UTURN_ZONE_FAR && along(p) < -2).map(lateral));
+      const newLeft = Math.min(...g.lanes.find((l) => l.laneIndex === a.newLanes[0])!.path.points.filter((p) => along(p) > -UTURN_ZONE_FAR && along(p) < -2).map(lateral));
       for (const m of zoneCenters) for (const p of m.points) expect(lateral(p)).toBeLessThan(newLeft - 1);
       if (a.layout.method === 'median') expect(g.uturnZones[0]!.openedStrips.length).toBeGreaterThan(0);
     }

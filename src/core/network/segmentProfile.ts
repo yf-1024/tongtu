@@ -40,8 +40,13 @@ export interface SegmentProfile {
 export interface ApproachEnd {
   readonly widening: ApproachWidening;
   readonly layout: WideningLayout;
-  /** 新车道的 laneIndex：起点一端是基本车道数，终点一端再加起点一端的条数（0 或 1）。 */
-  readonly newLane: number;
+  /**
+   * 新车道的 laneIndex，从左到右（行驶方向）：编号排在基本车道之后，先起点一端（新车道、出口道展宽），再终点一端。
+   * 一条新车道、没有出口道展宽时，起点一端是基本车道数，终点一端再加起点一端的条数。
+   */
+  readonly newLanes: readonly number[];
+  /** 出口道展宽车道的 laneIndex（路段坐标从左到右的顺序）；没有为空。 */
+  readonly exitLanes: readonly number[];
   /** 中线偏移减掉的出口车道的 laneIndex；没有为 -1。 */
   readonly droppedLane: number;
 }
@@ -246,81 +251,141 @@ const isMotorLane = (e: CrossSectionElement, dir: 'forward' | 'backward') => e.k
 /** 新车道插在 elements 里的位置：起点一端紧挨最后一条 backward 机动车道右侧，终点一端紧挨第一条 forward 机动车道左侧。 */
 function insertAt(cs: CrossSection, end: SegmentEnd): number {
   if (end === 'end') return cs.elements.findIndex((e) => isMotorLane(e, 'forward'));
+  return afterLastBackward(cs.elements);
+}
+
+function afterLastBackward(elements: readonly CrossSectionElement[]): number {
   let last = -1;
-  cs.elements.forEach((e, i) => {
+  elements.forEach((e, i) => {
     if (isMotorLane(e, 'backward')) last = i;
   });
   return last < 0 ? -1 : last + 1;
 }
 
-/** 在 elements 的 at 处插入宽度为 0 的新车道（行驶方向驶向 end 一端的节点）。 */
-function withNewLanes(cs: CrossSection, ends: readonly SegmentEnd[]): { elements: CrossSectionElement[]; at: Map<SegmentEnd, number> } {
+/** 一端的新车道条数和出口道展宽条数。 */
+const newCount = (w: ApproachWidening) => w.lanes ?? 1;
+const exitCount = (w: ApproachWidening) => w.exitLanes ?? 0;
+
+/** 一端插入的车道在 elements 里的序号：新车道（驶向这一端的节点）和出口道展宽（驶离这一端的节点）。 */
+interface Inserted {
+  readonly lanes: number[];
+  readonly exits: number[];
+}
+
+/**
+ * 在 elements 里插入宽度为 0 的新车道和出口道展宽车道。终点一端：新车道在第一条 forward 机动车道左侧，出口道展宽在最后一条
+ * backward 机动车道右侧；起点一端镜像。中央分隔带左侧依次是 backward 车道、起点一端的新车道、终点一端的出口道展宽，
+ * 右侧依次是起点一端的出口道展宽、终点一端的新车道、forward 车道。
+ */
+function withNewLanes(cs: CrossSection, set: { readonly start?: ApproachWidening; readonly end?: ApproachWidening }): { elements: CrossSectionElement[]; at: Map<SegmentEnd, Inserted> } {
+  const lane = (direction: 'forward' | 'backward'): CrossSectionElement => ({ kind: 'lane', direction, use: 'car', width: 0 });
+  const left: { end: SegmentEnd; kind: 'lanes' | 'exits'; n: number; dir: 'forward' | 'backward' }[] = [];
+  const right: typeof left = [];
+  if (set.start) left.push({ end: 'start', kind: 'lanes', n: newCount(set.start), dir: 'backward' });
+  if (set.end && exitCount(set.end) > 0) left.push({ end: 'end', kind: 'exits', n: exitCount(set.end), dir: 'backward' });
+  if (set.start && exitCount(set.start) > 0) right.push({ end: 'start', kind: 'exits', n: exitCount(set.start), dir: 'forward' });
+  if (set.end) right.push({ end: 'end', kind: 'lanes', n: newCount(set.end), dir: 'forward' });
+  const at = new Map<SegmentEnd, Inserted>();
+  const slot = (end: SegmentEnd) => {
+    let x = at.get(end);
+    if (!x) at.set(end, (x = { lanes: [], exits: [] }));
+    return x;
+  };
   const elements = [...cs.elements];
-  const at = new Map<SegmentEnd, number>();
-  // 起点一端的位置不在终点一端之后：先插起点一端，终点一端的位置随之后移
-  let shift = 0;
-  for (const end of ['start', 'end'] as const) {
-    if (!ends.includes(end)) continue;
-    const i = insertAt(cs, end) + shift;
-    elements.splice(i, 0, { kind: 'lane', direction: end === 'end' ? 'forward' : 'backward', use: 'car', width: 0 });
-    at.set(end, i);
-    shift++;
+  const leftAt = afterLastBackward(elements);
+  const rightAt = elements.findIndex((e) => isMotorLane(e, 'forward'));
+  // 先插右侧（序号大的一侧），左侧的序号不受影响
+  let i = rightAt;
+  for (const g of right) {
+    for (let j = 0; j < g.n; j++) elements.splice(i++, 0, lane(g.dir));
   }
+  i = leftAt;
+  for (const g of left) {
+    for (let j = 0; j < g.n; j++) elements.splice(i++, 0, lane(g.dir));
+  }
+  // 按插入后的位置记序号
+  let k = leftAt;
+  for (const g of left) for (let j = 0; j < g.n; j++) slot(g.end)[g.kind].push(k++);
+  const leftTotal = left.reduce((a, g) => a + g.n, 0);
+  k = rightAt + leftTotal;
+  for (const g of right) for (let j = 0; j < g.n; j++) slot(g.end)[g.kind].push(k++);
   return { elements, at };
 }
 
 /** 一端的布置：起点一端镜像成终点一端来算，结果再倒回来。 */
-function layoutAt(elements: readonly CrossSectionElement[], end: SegmentEnd, at: number, method?: WideningMethod) {
-  if (end === 'end') return chooseWidening(elements, at, method);
-  const r = chooseWidening(mirroredElements(elements), elements.length - 1 - at, method);
+function layoutAt(elements: readonly CrossSectionElement[], end: SegmentEnd, ins: Inserted, method?: WideningMethod) {
+  if (end === 'end') return chooseWidening(elements, ins.lanes, method, ins.exits);
+  const flip = (i: number) => elements.length - 1 - i;
+  const r = chooseWidening(mirroredElements(elements), ins.lanes.map(flip).reverse(), method, ins.exits.map(flip).reverse());
   if (!r.ok) return r;
   const l = r.layout;
   return {
     ok: true as const,
-    layout: { ...l, widths: [...l.widths].reverse(), droppedExit: l.droppedExit < 0 ? -1 : elements.length - 1 - l.droppedExit },
+    layout: { ...l, widths: [...l.widths].reverse(), droppedExit: l.droppedExit < 0 ? -1 : flip(l.droppedExit) },
   };
 }
 
-/** 路段这一端的进口道展宽按横断面放不放得下（不看路口和长度）。 */
-export function approachFits(cs: CrossSection, end: SegmentEnd, method?: WideningMethod) {
+/** 路段这一端的进口道展宽按横断面放不放得下（不看路口和长度）。w 只读条数（没有时按 1 条新车道、没有出口道展宽）。 */
+export function approachFits(cs: CrossSection, end: SegmentEnd, method?: WideningMethod, w?: Pick<ApproachWidening, 'lanes' | 'exitLanes'>) {
   const i = insertAt(cs, end);
   if (i < 0) return { ok: false as const, reasons: ['这一端没有驶入路口的机动车道'] };
-  const { elements, at } = withNewLanes(cs, [end]);
+  const one: ApproachWidening = { turn: 'left', length: 0, taper: 0, ...w };
+  const { elements, at } = withNewLanes(cs, { [end]: one });
   return layoutAt(elements, end, at.get(end)!, method);
 }
 
 function approachProfile(cs: CrossSection, seg: ReadonlyRoadSegment): SegmentProfile {
-  const set = { start: seg.startApproach, end: seg.endApproach };
-  const ends = (['start', 'end'] as const).filter((e) => set[e] && approachFits(cs, e, set[e]!.method).ok);
-  if (ends.length === 0) return plainProfile(cs);
-  const { elements, at } = withNewLanes(cs, ends);
+  const all = { start: seg.startApproach, end: seg.endApproach };
+  const set: { start?: ApproachWidening; end?: ApproachWidening } = {};
+  for (const e of ['start', 'end'] as const) if (all[e] && approachFits(cs, e, all[e]!.method, all[e]).ok) set[e] = all[e]!;
+  if (!set.start && !set.end) return plainProfile(cs);
+  const { elements, at } = withNewLanes(cs, set);
   const spans: ElementSpan[] = [];
   let x = -totalWidth(cs) / 2;
   elements.forEach((element, elementIndex) => {
     spans.push({ elementIndex, element, left: x, right: x + element.width });
     x += element.width;
   });
+  // 新加的车道编号排在基本车道之后：起点一端（新车道、出口道展宽），再终点一端
   const baseCount = laneInfos(cs).length;
-  const newIndex = (end: SegmentEnd) => baseCount + (end === 'end' && at.has('start') ? 1 : 0);
+  const indexOf = new Map<number, number>();
+  let next = baseCount;
+  for (const e of ['start', 'end'] as const) {
+    const ins = at.get(e);
+    if (!ins) continue;
+    for (const i of [...ins.lanes, ...ins.exits]) indexOf.set(i, next++);
+  }
   const lanes: LaneInfo[] = [];
   let k = 0;
   for (const sp of spans) {
     const e = sp.element;
     if (e.kind !== 'lane') continue;
-    const end = [...at].find(([, i]) => i === sp.elementIndex)?.[0];
-    const laneIndex = end ? newIndex(end) : k++;
+    const laneIndex = indexOf.get(sp.elementIndex) ?? k++;
     lanes.push({ laneIndex, elementIndex: sp.elementIndex, direction: e.direction, use: e.use, width: e.width, offset: (sp.left + sp.right) / 2, left: sp.left, right: sp.right });
   }
   lanes.sort((a, b) => a.laneIndex - b.laneIndex);
   const laneOf = (elementIndex: number) => lanes.find((l) => l.elementIndex === elementIndex)!.laneIndex;
   const approachEnd = (end: SegmentEnd): ApproachEnd | null => {
-    const i = at.get(end);
-    if (i === undefined) return null;
-    const r = layoutAt(elements, end, i, set[end]!.method);
+    const ins = at.get(end);
+    if (!ins) return null;
+    const r = layoutAt(elements, end, ins, set[end]!.method);
     if (!r.ok) return null;
-    return { widening: set[end]!, layout: r.layout, newLane: newIndex(end), droppedLane: r.layout.droppedExit < 0 ? -1 : laneOf(r.layout.droppedExit) };
+    return {
+      widening: set[end]!,
+      layout: r.layout,
+      newLanes: ins.lanes.map(laneOf),
+      exitLanes: ins.exits.map(laneOf),
+      droppedLane: r.layout.droppedExit < 0 ? -1 : laneOf(r.layout.droppedExit),
+    };
   };
   return { base: cs, elements, spans, lanes, firstAuxLane: lanes.length, approaches: { start: approachEnd('start'), end: approachEnd('end') } };
+}
+
+/** 路段两端加出来的车道条数（新车道和出口道展宽），基本车道数 = lanes.length − 它。 */
+export function addedLaneCount(p: SegmentProfile): number {
+  let n = 0;
+  for (const a of [p.approaches.start, p.approaches.end]) if (a) n += a.newLanes.length + a.exitLanes.length;
+  return n;
 }
 
 const EDGE_EPS = 1e-9;

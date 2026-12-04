@@ -591,7 +591,20 @@ function parseApproach(x: unknown, fail: (m: string) => never): ApproachWidening
   if (turn !== 'left' && turn !== 'right') return fail('进口道展宽的 turn 不是 left 或 right');
   const method = x['method'];
   if (method !== undefined && method !== 'median' && method !== 'shift' && method !== 'narrow') return fail('进口道展宽的 method 不是 median、shift 或 narrow');
-  return { turn, length: num(x['length'], 'approach.length', fail), taper: num(x['taper'], 'approach.taper', fail), ...(method !== undefined ? { method } : {}) };
+  const count = (key: 'lanes' | 'exitLanes', min: number) => {
+    const v = x[key];
+    if (v === undefined) return {};
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > 3) return fail(`进口道展宽的 ${key} 不是 ${min}～3 的整数`);
+    return { [key]: v };
+  };
+  return {
+    turn,
+    length: num(x['length'], 'approach.length', fail),
+    taper: num(x['taper'], 'approach.taper', fail),
+    ...(method !== undefined ? { method } : {}),
+    ...count('lanes', 1),
+    ...count('exitLanes', 1),
+  };
 }
 
 function vec(x: unknown, what: string, fail: (m: string) => never): { x: number; y: number } {

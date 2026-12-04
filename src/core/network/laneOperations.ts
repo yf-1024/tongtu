@@ -6,7 +6,7 @@ import type { LaneConnection, TurnType } from '../geometry/types';
 import { uturnPath } from '../geometry/uturn';
 import { controlResetBy, reconcileControl } from './controlLinkage';
 import { isMotorUse } from './crossSections';
-import { armMotorLanes, isIntersectionNode, laneLinkKey, laneLinkProblems, laneLinksResetBy } from './laneLinks';
+import { approachLaneAt, armMotorLanes, isIntersectionNode, laneLinkKey, laneLinkProblems, laneLinksResetBy } from './laneLinks';
 import type { RoadNetwork } from './RoadNetwork';
 import { segmentProfile } from './segmentProfile';
 import { approachProblems, approachRoadClass, approachRoom, taperRange } from './approachRules';
@@ -254,7 +254,16 @@ function approachChange(base: PlanBase, segmentId: SegmentId, end: SegmentEnd, w
   const before = cloneSegment(seg as RoadSegment);
   const after = cloneSegment(before);
   const key = end === 'start' ? 'startApproach' : 'endApproach';
-  if (w) after[key] = { turn: w.turn, length: w.length, taper: w.taper, ...(w.method ? { method: w.method } : {}) };
+  if (w) {
+    after[key] = {
+      turn: w.turn,
+      length: w.length,
+      taper: w.taper,
+      ...(w.method ? { method: w.method } : {}),
+      ...(w.lanes !== undefined && w.lanes !== 1 ? { lanes: w.lanes } : {}),
+      ...(w.exitLanes ? { exitLanes: w.exitLanes } : {}),
+    };
+  }
   else delete after[key];
   if (sameSegment(before, after)) return done(emptyChangeset());
   if (w) {
@@ -268,17 +277,25 @@ function approachChange(base: PlanBase, segmentId: SegmentId, end: SegmentEnd, w
   const nodeId = end === 'start' ? seg.start : seg.end;
   const links = net.getNode(nodeId)!.laneLinks;
   // 只改长度、渐变段时车道不变，车道连接不用动；换转向或换做法车道位置变了
-  const sameLanes = before[key]?.turn === after[key]?.turn && before[key]?.method === after[key]?.method;
+  const sameLanes =
+    before[key]?.turn === after[key]?.turn &&
+    before[key]?.method === after[key]?.method &&
+    (before[key]?.lanes ?? 1) === (after[key]?.lanes ?? 1) &&
+    (before[key]?.exitLanes ?? 0) === (after[key]?.exitLanes ?? 0);
   const warnings: string[] = [];
   if (links && !sameLanes) {
     cs = combineChangesets(cs, nodeLinksChange(view, nodeId, armLinksAfterWidening(view, nodeId, segmentId, links)));
     warnings.push('这个进口的车道连接已按新的车道恢复默认');
   }
-  const oldLane = segmentProfile(net, seg).approaches.end?.newLane;
-  const newLane = segmentProfile(view, after).approaches.end?.newLane;
+  // 起点一端加出来的条数变了，终点一端加出来的车道编号跟着变
+  const oldLanes = approachLaneAt(net, seg, seg.end);
+  const newLanes = approachLaneAt(view, after, seg.end);
   const farLinks = net.getNode(seg.end)!.laneLinks;
-  if (end === 'start' && farLinks && oldLane !== undefined && newLane !== undefined && oldLane !== newLane) {
-    const ref = (r: LaneLink['from']) => (r.segment === segmentId && r.laneIndex === oldLane ? { segment: segmentId, laneIndex: newLane } : r);
+  if (end === 'start' && farLinks && seg.end !== seg.start && oldLanes.some((l, i) => l !== newLanes[i])) {
+    const ref = (r: LaneLink['from']) => {
+      const k = r.segment === segmentId ? oldLanes.indexOf(r.laneIndex) : -1;
+      return k < 0 ? r : { segment: segmentId, laneIndex: newLanes[k]! };
+    };
     cs = combineChangesets(cs, nodeLinksChange(view, seg.end, farLinks.map((l) => ({ from: ref(l.from), to: ref(l.to) }))));
   }
   return { ...done(cs), warnings };

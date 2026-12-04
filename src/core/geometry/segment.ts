@@ -366,7 +366,7 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
   const fullLength = new Set<number>();
   for (const a of [approachStart, approachEnd]) {
     if (!a) continue;
-    fullLength.add(a.newLane);
+    for (const l of [...a.newLanes, ...a.exitLanes]) fullLength.add(l);
     if (a.droppedLane >= 0) fullLength.add(a.droppedLane);
   }
   const lanes: LaneGeometry[] = (profile ? profile.lanes : laneInfos(cs)).map((l) => {
@@ -498,7 +498,11 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
     const hold = cap.cutback + a.widening.length;
     // 新车道与减速车道同一规则：宽度到一半之前不许换入；中线偏移时渐变段是导流线，到展宽段才能换入。换入的是它右边（行驶方向）的车道
     const entry = a.layout.method === 'shift' ? hold : hold + (1 - DECEL_ENTRY_FROM) * a.widening.taper;
-    transitionLanes.push({ laneIndex: a.newLane, end, kind: 'approach', toward: 'right', changeFrom: along(a.newLane, fromNode(entry)), endStop: null });
+    for (const l of a.newLanes) transitionLanes.push({ laneIndex: l, end, kind: 'approach', toward: 'right', changeFrom: along(l, fromNode(entry)), endStop: null });
+    // 出口道展宽的车道离开路口后在渐变段里收掉，车道尽头与变宽点收掉的车道同一规则
+    for (const l of a.exitLanes) {
+      transitionLanes.push({ laneIndex: l, end, kind: 'exit', toward: 'right', changeFrom: 0, endStop: along(l, fromNode(hold + END_STOP_FRACTION * a.widening.taper)) });
+    }
     if (a.droppedLane >= 0) {
       // 减掉的出口车道离开路口后在渐变段里长出来，与变宽点新增的车道相同
       transitionLanes.push({ laneIndex: a.droppedLane, end, kind: 'add', toward: 'right', changeFrom: along(a.droppedLane, fromNode(hold + DECEL_ENTRY_FROM * a.widening.taper)), endStop: null });
@@ -518,9 +522,9 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
     const far = hold + a.widening.taper;
     const near = (d: number): Range => (end === 'start' ? [s0, Math.min(s1, d)] : [Math.max(s0, L - d), s1]);
     const away = (d: number): Range => (end === 'start' ? [Math.max(s0, d), s1] : [s0, Math.min(s1, L - d)]);
-    const e = profile!.lanes[a.newLane]!.elementIndex;
+    const e = profile!.lanes[a.newLanes[0]!]!.elementIndex;
     const shifted = a.layout.method === 'shift';
-    laneRanges.set(e, near(shifted ? hold : far));
+    for (const l of [...a.newLanes, ...a.exitLanes]) laneRanges.set(profile!.lanes[l]!.elementIndex, near(shifted ? hold : far));
     // 轮廓画在新车道远离中线的一边：终点一端的新车道左边是中线，起点一端的右边是
     if (shifted) {
       diversions.push({ element: e, range: end === 'start' ? [Math.max(s0, hold), Math.min(s1, far)] : [Math.max(s0, L - far), Math.min(s1, L - hold)], outline: end === 'end' ? 'right' : 'left' });

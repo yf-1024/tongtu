@@ -2,13 +2,13 @@ import { combinedSpeeds, comfortSamples } from '../../core/geometry/comfortSpeed
 import { climbGradeLimit } from '../../core/network/climbGrade';
 import type { GeometryCache } from '../../core/geometry/GeometryCache';
 import { type AuxLaneGeometry, type JunctionGeometry, type Polyline3, type TransitionLaneGeometry, isIntersection } from '../../core/geometry/types';
-import { isExpresswayOrHighway, isMotorUse } from '../../core/network/crossSections';
+import { isExpresswayOrHighway, isMainSection, isMotorUse } from '../../core/network/crossSections';
 import { BIKE_TYPES, MOTOR_TYPES } from '../../core/vehicleTypes';
 import type { RoadNetwork } from '../../core/network/RoadNetwork';
 import { segmentProfile } from '../../core/network/segmentProfile';
 import { isCombinedSectionId, parseCombinedSectionId } from '../../core/network/combinedSection';
 import { partBansOf, partNoLaneChangeOf, partOfLane, partSpeedsOf, speedOf } from '../../core/network/segmentSpeed';
-import type { NodeId, RoadClass, SegmentId } from '../../core/network/types';
+import type { CrossSection, NodeId, SegmentId } from '../../core/network/types';
 import { type PathBlock, PathBlockBuilder, pathLength } from './paths';
 import { columnCount, columnOffset, columnRef, shiftPath } from './bikeColumns';
 import { laneKey } from './stableKey';
@@ -237,12 +237,13 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
     if (laneEnd && laneEnd[up]! > lenUp) laneEnd[up] = Infinity;
   }
   // 洞口前后的禁止变道范围：必须在上面拆分掉头段 solidStart 之后算。
-  // 加速车道和变宽点收掉的车道只靠自己的变道窗口并入主线，范围盖住窗口会让车停在车道尽头并不进去，所以不记
+  // 加速车道、变宽点收掉的车道和出口道展宽车道只靠自己的变道窗口并入主线，范围盖住窗口会让车停在车道尽头并不进去，所以不记
   if (portal) {
     const zoneEdgeOf = new Map(zonePaths.map((z, j) => [z.up, n + j]));
     const span = geom.length - geom.startCutback - geom.endCutback;
     for (let i = 0; i < n; i++) {
-      if (auxOf.has(lane[i]!) || trOf.get(lane[i]!)?.kind === 'drop') continue;
+      const kind = trOf.get(lane[i]!)?.kind;
+      if (auxOf.has(lane[i]!) || kind === 'drop' || kind === 'exit') continue;
       const z = zoneEdgeOf.get(i);
       // 有掉头段的车道在上游端切成两段，按整条车道算范围再分到两段上
       const lenUp = pathLength(paths, i);
@@ -305,16 +306,16 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
   };
   const canChange = (from: number, to: number): boolean => {
     const trTo = trOf.get(lane[to]!);
-    if (trTo?.kind === 'drop') return false;
     const trFrom = trOf.get(lane[from]!);
-    // 进口道展宽的新车道：只能换入，不能换出
-    if (trFrom?.kind === 'approach') return false;
+    const rightInSegment = elementOf[to]! > elementOf[from]!;
+    const travelRight = rightInSegment === (direction[from] === DIR_FORWARD);
+    // 出口道展宽的车道收掉时向 toward 一侧并入；几条一起收掉时外侧的可以并进内侧的
+    if (trTo?.kind === 'drop') return false;
+    if (trTo?.kind === 'exit' && trFrom?.kind !== 'exit') return false;
+    // 进口道展宽的新车道：只能换入，不能换出；几条新车道之间可以向左换（往更左的新车道）
+    if (trFrom?.kind === 'approach') return trTo?.kind === 'approach' && !travelRight;
     if (trTo?.kind === 'approach') return true;
-    if (trFrom?.kind === 'drop') {
-      const rightInSegment = elementOf[to]! > elementOf[from]!;
-      const travelRight = rightInSegment === (direction[from] === DIR_FORWARD);
-      return trFrom.toward === (travelRight ? 'right' : 'left');
-    }
+    if (trFrom?.kind === 'drop' || trFrom?.kind === 'exit') return trFrom.toward === (travelRight ? 'right' : 'left');
     const outer = lane[from]! > lane[to]! ? from : to;
     const aux = auxOf.get(lane[outer]!);
     if (!aux) return !noChangeOf(from);
@@ -343,20 +344,20 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
   const speedKmh = speedOf(network, seg);
   const laneSpeeds = partSpeedsOf(network, seg);
   const edgeKmh = Array.from(lane, (l) => (laneSpeeds && partOf![l] !== undefined ? laneSpeeds[partOf![l]!]! : speedKmh));
-  // 组合路段里快速路、高速公路幅上的车道不走自行车，其余幅（辅路）按自己的等级走
-  const partClasses = isCombinedSectionId(seg.crossSectionId)
-    ? parseCombinedSectionId(seg.crossSectionId)!.parts.map((p) => network.getCrossSection(p.crossSectionId)!.roadClass)
+  // 组合路段里快速路、高速公路、主路幅上的车道不走自行车，其余幅（辅路）按自己的等级走
+  const partSections = isCombinedSectionId(seg.crossSectionId)
+    ? parseCombinedSectionId(seg.crossSectionId)!.parts.map((p) => network.getCrossSection(p.crossSectionId)!)
     : null;
-  const noBike = (c: RoadClass) => isExpresswayOrHighway(c) || c === 'ramp';
+  const noBike = (c: CrossSection) => isExpresswayOrHighway(c.roadClass) || c.roadClass === 'ramp' || isMainSection(c.id);
   const noBikeOf = (i: number): boolean => {
     const p = partOfEdge(i);
-    return partClasses !== null && p !== undefined && noBike(partClasses[p]!);
+    return partSections !== null && p !== undefined && noBike(partSections[p]!);
   };
   const edgeBan = Array.from(lane, (_, i) => banOf(i) | (noBikeOf(i) ? BIKE_TYPES : 0));
   // 各幅都禁的车型（不是组合路段时就是路段的限行）：有一幅能骑自行车，这条路段就有自行车边
   const banned = partBans ? partBans.reduce((m, b) => m & b, ~0) : (seg.bannedVehicleTypes ?? 0);
-  // 快速路主路以外均设非机动车道（GB/T 51328 第 10.3.2 条），快速路、高速公路、匝道禁止非机动车（GB 51038 第 6.13 节）
-  const bikeTypes = options.bikes && (partClasses ? !partClasses.every(noBike) : !noBike(cs.roadClass)) ? BIKE_TYPES & ~banned : 0;
+  // 快速路主路以外均设非机动车道（GB/T 51328 第 10.3.2 条），快速路、高速公路、匝道禁止非机动车（GB 51038 第 6.13 节）；主辅路的主路不设非机动车道，自行车走辅路
+  const bikeTypes = options.bikes && (partSections ? !partSections.every(noBike) : !noBike(cs)) ? BIKE_TYPES & ~banned : 0;
   const mixed = new Uint8Array(total);
   if (bikeTypes !== 0) {
     for (const forward of [true, false]) {
@@ -395,7 +396,7 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
     edgeTypes: Uint8Array.from(edgeBan, (b) => MOTOR_TYPES & ~b),
     bikeTypes,
     mixed,
-    bike: buildBikeLanes(sid, seg.start, seg.end, bikeTypes !== 0 ? geom.lanes.filter((l) => l.use === 'bike' && !(partClasses && partOf![l.laneIndex] !== undefined && noBike(partClasses[partOf![l.laneIndex]!]!)) && ((partBans && partOf![l.laneIndex] !== undefined ? partBans[partOf![l.laneIndex]!]! : banned) & BIKE_TYPES) === 0) : [], geom.lanes.length),
+    bike: buildBikeLanes(sid, seg.start, seg.end, bikeTypes !== 0 ? geom.lanes.filter((l) => l.use === 'bike' && !(partSections && partOf![l.laneIndex] !== undefined && noBike(partSections[partOf![l.laneIndex]!]!)) && ((partBans && partOf![l.laneIndex] !== undefined ? partBans[partOf![l.laneIndex]!]! : banned) & BIKE_TYPES) === 0) : [], geom.lanes.length),
     classRank: ROAD_CLASS_RANK[cs.roadClass],
     byLane,
     byLaneZone,

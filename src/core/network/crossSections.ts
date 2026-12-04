@@ -434,6 +434,11 @@ export function isExpresswayOrHighway(roadClass: RoadClass): boolean {
   return roadClass === 'expressway' || roadClass === 'highway';
 }
 
+/** 主路预设（id 为 `分类-main-车道数`）：主辅路的主路，非机动车走辅路。 */
+export function isMainSection(id: string): boolean {
+  return /^[a-z]+-main-\d+$/.test(id);
+}
+
 /** 高速公路"除小客车外"的默认限速（km/h，《道路交通安全法实施条例》第七十八条）：修路时写进路段的 otherSpeedLimitKmh。 */
 export const HIGHWAY_OTHER_SPEED_KMH = 100;
 

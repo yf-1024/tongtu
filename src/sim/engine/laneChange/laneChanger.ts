@@ -85,7 +85,7 @@ export class LaneChanger {
    * 其余车道边跳过这些判定，没有匝道的路网逐位不变，每步也少几次数组读取。
    */
   private readonly special: Uint8Array;
-  /** 进口道展宽新车道：只能从旁边换入、没有车道尽头、不是附加车道。 */
+  /** 进口道展宽新车道：只能从旁边换入（几条新车道之间可以向左换）、没有车道尽头、不是附加车道。 */
   private readonly approachLane: Uint8Array;
   /**
    * 接缝下游的车道尽头（构造时算好）：从车道边 e 沿唯一的零长度直连后继往前，第一条有车道尽头的车道边上那处尽头离 e 起点的
@@ -150,7 +150,12 @@ export class LaneChanger {
     this.special = new Uint8Array(g.laneEdgeCount);
     this.approachLane = new Uint8Array(g.laneEdgeCount);
     for (let e = 0; e < g.laneEdgeCount; e++) {
-      if (g.edgeChangeFrom[e]! > 0 && g.edgeLeft[e] === -1 && g.edgeRight[e] === -1 && g.edgeAux[e] === 0 && g.edgeLaneEnd[e] === Infinity) this.approachLane[e] = 1;
+      if (g.edgeChangeFrom[e]! > 0 && g.edgeRight[e] === -1 && g.edgeAux[e] === 0 && g.edgeLaneEnd[e] === Infinity) {
+        // 几条左转新车道之间可以向左换，左侧一路都是新车道（换入起点在路段中途）才算
+        let x = g.edgeLeft[e]!;
+        while (x !== -1 && g.edgeChangeFrom[x]! > 0) x = g.edgeLeft[x]!;
+        if (x === -1) this.approachLane[e] = 1;
+      }
     }
     this.seamLaneEnd = new Float64Array(g.laneEdgeCount).fill(Infinity);
     this.seamLaneSide = new Int8Array(g.laneEdgeCount);

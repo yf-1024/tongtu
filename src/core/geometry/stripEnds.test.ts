@@ -178,6 +178,29 @@ describe('分隔带端面的形状', () => {
     expect(checkGeometryInvariants(net, cache)).toEqual([]);
   });
 
+  it('宽于 6 m 的分隔带：端头是平端面加半径 1 m 的圆角（CJJ 152-2010 表 4.7.6-1）', () => {
+    uturnSetting.defaultEnabled = false;
+    const net = new RoadNetwork();
+    const id = arterialWithMedian(net, 12);
+    addRoad(net, v(-150, 0), v(150, 0), { cs: id });
+    addRoad(net, v(0, -120), v(0, 120), { cs: 'local-2' });
+    const cache = new GeometryCache(net);
+    let checked = 0;
+    for (const sid of net.segmentIds()) {
+      if (net.getSegment(sid)!.crossSectionId !== id) continue;
+      const g = cache.getSegment(sid)!;
+      const central = g.surfaces.findIndex((s) => s.elementIndex === CENTRAL);
+      for (const e of g.stripEnds.filter((x) => x.strip === central)) {
+        // 离尖端 1 m 已是全宽；0.1 m 处是平端面加两角圆弧：(12 / 2 − 1) + √(1 − 0.9²) 的两倍
+        expect(widthAt(g, e, 1)).toBeCloseTo(12, 1);
+        expect(widthAt(g, e, 0.1)).toBeCloseTo(2 * (5 + Math.sqrt(1 - 0.81)), 1);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+    expect(checkGeometryInvariants(net, cache)).toEqual([]);
+  });
+
   it('尽头路：中央分隔带和机非分隔带在尽头端口处是半圆', () => {
     const net = buildScenario('mixedClass');
     const cache = new GeometryCache(net);

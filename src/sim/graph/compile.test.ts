@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ApproachWidening } from '../../core/network/types';
 import { isMotorUse, laneInfos } from '../../core/network/crossSections';
 import { RoadNetwork } from '../../core/network/RoadNetwork';
 import { RAMP_SCENARIOS, SCENARIOS, type ScenarioName, addRoad, buildScenario, v } from '../../core/testing/scenarios';
@@ -79,7 +80,7 @@ const EXPECTED_CONNECTIONS: Partial<Record<ScenarioName, number>> = {
   // 快速路平交（#177）：快速路主辅路组合路段被两条横路平交，两个十字路口，每个 26 条
   expresswayAtGrade: 52,
   // 主路下穿辅路平交（#179）：辅路组合路段与次干路一个十字路口；主幅从下面穿过，合幅点上的车道直连不算连接边
-  mainSideUnderpass: 20,
+  mainSideUnderpass: 26,
   // 立交模板选址（M5-P192）：只有跨线，没有路口
   interchangeSites: 0,
   // 下穿隧道：地面十字路口同 cross，隧道的延续节点不生成连接边
@@ -100,8 +101,9 @@ describe('边与后继', () => {
     let motor = 0;
     for (const sid of net.segmentIds()) {
       const seg = net.getSegment(sid)!;
-      // 进口道展宽的新车道每端一条
-      const approaches = (seg.startApproach ? 1 : 0) + (seg.endApproach ? 1 : 0);
+      // 进口道展宽每端加新车道和出口道展宽车道
+      const added = (w: ApproachWidening | undefined) => (w ? (w.lanes ?? 1) + (w.exitLanes ?? 0) : 0);
+      const approaches = added(seg.startApproach) + added(seg.endApproach);
       motor += laneInfos(net.getCrossSection(seg.crossSectionId)!).filter((l) => isMotorUse(l.use)).length + (seg.auxLanes?.length ?? 0) + approaches;
     }
     // 再加上掉头段车道边（有掉头段的进口道每条进口车道一条）

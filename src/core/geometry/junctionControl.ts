@@ -28,7 +28,7 @@ export interface ControlBasis {
   readonly movements: readonly JunctionMovement[];
   readonly oppositePairs: readonly OppositePair[];
   /** 臂的左转展宽新增的车道（laneIndex），按路段 id；右转展宽新增的车道增加直行能力，不在里面。 */
-  readonly widenedLanes?: ReadonlyMap<SegmentId, number>;
+  readonly widenedLanes?: ReadonlyMap<SegmentId, readonly number[]>;
 }
 
 export type SignalTemplateKind = 'twoPhase' | 'fourPhase' | 'tee' | 'rotation';
@@ -149,9 +149,9 @@ function classOfArms(layout: JunctionLayout): (s: SegmentId) => RoadClass | unde
 
 /** 进口道的车道数：这条臂有流向的驶入车道数；左转展宽新增的车道不算（加左转候车道不改变自动配时选哪种模板）。 */
 function approachLanes(basis: ControlBasis, s: SegmentId): number {
-  const widened = basis.widenedLanes?.get(s);
+  const widened = basis.widenedLanes?.get(s) ?? [];
   const lanes = new Set<number>();
-  for (const m of basis.movements) if (m.from === s) for (const k of m.fromLanes) if (k !== widened) lanes.add(k);
+  for (const m of basis.movements) if (m.from === s) for (const k of m.fromLanes) if (!widened.includes(k)) lanes.add(k);
   return lanes.size;
 }
 
@@ -344,10 +344,10 @@ export function junctionControlData(layout: JunctionLayout, connections: readonl
   if (layout.kind !== 'junction' || arms.length < 3) return NO_CONTROL;
   const movements = junctionMovements(layout, connections);
   const oppositePairs = findOppositePairs(arms);
-  const widenedLanes = new Map<SegmentId, number>();
+  const widenedLanes = new Map<SegmentId, readonly number[]>();
   for (const a of arms) {
     const w = a.profile.approaches[a.end];
-    if (w?.widening.turn === 'left') widenedLanes.set(a.segmentId, w.newLane);
+    if (w?.widening.turn === 'left') widenedLanes.set(a.segmentId, w.newLanes);
   }
   const basis = { arms, movements, oppositePairs, widenedLanes };
   return {

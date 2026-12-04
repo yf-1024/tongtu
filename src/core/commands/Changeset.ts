@@ -404,5 +404,5 @@ export function samePartList<T>(a: readonly T[] | undefined, b: readonly T[] | u
 
 export function sameApproach(a: ApproachWidening | undefined, b: ApproachWidening | undefined): boolean {
   if (!a || !b) return a === b;
-  return a.turn === b.turn && a.length === b.length && a.taper === b.taper && a.method === b.method;
+  return a.turn === b.turn && a.length === b.length && a.taper === b.taper && a.method === b.method && (a.lanes ?? 1) === (b.lanes ?? 1) && (a.exitLanes ?? 0) === (b.exitLanes ?? 0);
 }

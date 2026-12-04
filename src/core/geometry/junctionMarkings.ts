@@ -3,6 +3,8 @@ import { offsetPolyline } from '../math/polyline';
 import { dot, normalize, rightNormal, sub, withZ } from '../math/vec';
 import { type LaneInfo, isMotorUse } from '../network/crossSections';
 import {
+  GUIDE_LINE_DASH,
+  GUIDE_LINE_DASH_GAP,
   MARKING_WIDTH,
   STOP_LINE_SETBACK,
   STOP_LINE_WIDTH,
@@ -12,14 +14,15 @@ import {
 } from './constants';
 import { dashedMarkings, pointAt } from './controlMarkings';
 import { bandExit, bandOf } from './crossingBands';
-import { crosswalkMarkings, junctionCrossings } from './crossings';
+import { type CrossingBand, crosswalkMarkings, junctionCrossings } from './crossings';
 import { polyline3 } from './frames';
+import { WIDE_STRIP } from './stripEnds';
 import { goreMarkings } from './gore';
 import type { JunctionLayout } from './junctionLayout';
 import { armLaneTable } from './laneConnections';
 import type { LaneConnection, Marking, MarkingColor, Polyline3 } from './types';
 
-// 路口里面的标线（docs/modules/junction-markings.md）：人行横道线（crossings.ts）、左转待转区、直行待行区；分合流节点是三角区的边缘线和 V 形线（gore.ts）。
+// 路口里面的标线（docs/modules/junction-markings.md）：人行横道线（crossings.ts）、左转待转区、直行待行区、导向线；分合流节点是三角区的边缘线和 V 形线（gore.ts）。
 
 const xy = (p: { x: number; y: number }): Vec2 => ({ x: p.x, y: p.y });
 
@@ -100,7 +103,81 @@ function alongEdge(e: EdgeLine, s: number): number {
   return e.pathLength > 0 ? (s * lineLen) / e.pathLength : 0;
 }
 
-/** 路口里面的标线：人行横道线和待行区（两侧边线都画，GB 5768.3-2025 图 10）。不画左转导向线（GB 5768.3-2025 第 5.6 节为"可设置"）。 */
+/** 折线倒过来第一次到达横道带远边处，换算成正向弧长（路径终点在驶出臂端口附近）；到不了时为 null。 */
+function bandEntry(band: CrossingBand, line: Polyline3): number | null {
+  const total = line.lengths[line.lengths.length - 1]!;
+  const back = bandExit(band, polyline3([...line.points].reverse()));
+  return back === null ? null : total - back;
+}
+
+/** 连接 c 驶出臂的横道带（端口离路径终点最近的一条）；没有时为 null。 */
+function exitBandOf(bands: readonly CrossingBand[], c: LaneConnection): CrossingBand | null {
+  const p = c.path.points[c.path.points.length - 1]!;
+  let best: CrossingBand | null = null;
+  let bestD = Infinity;
+  for (const b of bands) {
+    if (b.segmentId !== c.to.segment) continue;
+    const d = Math.hypot(p.x - b.origin.x, p.y - b.origin.y);
+    if (d < bestD) {
+      best = b;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/**
+ * 路口导向线（GB 5768.3-2025 第 5.6 条，画在被引导车道左侧）：一个进口有两条及以上车道左转（第 5.6.3 条）时每条左转路径一条，
+ * 设了待转区的进口不画（待转区边线已引导）；驶入、驶出车道之间隔着宽于 WIDE_STRIP 的分隔带的掉头路径（含掉头段里的掉头）一条，黄色。
+ * 从驶入臂人行横道远边画到驶出臂人行横道远边，没有人行横道时画满路径。
+ */
+function guideLines(
+  connections: readonly LaneConnection[],
+  lanesOf: ReadonlyMap<number, readonly LaneInfo[]>,
+  bands: readonly CrossingBand[],
+): Marking[] {
+  const out: Marking[] = [];
+  const draw = (k: number, color: MarkingColor) => {
+    const c = connections[k]!;
+    const lane = lanesOf.get(c.from.segment)?.[c.from.laneIndex];
+    const z = c.path.points[0]!.z;
+    const line = polyline3(offsetPolyline(c.path.points.map(xy), -(lane?.width ?? 3.5) / 2).map((p): Vec3 => withZ(p, z)));
+    const total = line.lengths[line.lengths.length - 1]!;
+    const inBand = bandOf(bands, c);
+    const outBand = exitBandOf(bands, c);
+    const from = (inBand && bandExit(inBand, line)) ?? 0;
+    const to = (outBand && bandEntry(outBand, line)) ?? total;
+    out.push(...dashedMarkings(line, from, to, GUIDE_LINE_DASH, GUIDE_LINE_DASH_GAP, 'guide-line', MARKING_WIDTH, color));
+  };
+  const lefts = new Map<number, number[]>();
+  connections.forEach((c, k) => {
+    const use = lanesOf.get(c.from.segment)?.[c.from.laneIndex]?.use;
+    if (c.alternate || !use || !isMotorUse(use)) return;
+    if (c.turn === 'left' && c.waitStop === undefined && !c.uturnZone) {
+      const list = lefts.get(c.from.segment) ?? [];
+      list.push(k);
+      lefts.set(c.from.segment, list);
+    }
+    // 车道横向位置各自相对所在路段中线，只有掉头回到同一路段时才能相减
+    if (c.turn === 'uturn' && c.from.segment === c.to.segment) {
+      const lanes = lanesOf.get(c.from.segment);
+      const a = lanes?.[c.from.laneIndex];
+      const b = lanes?.[c.to.laneIndex];
+      if (!lanes || !a || !b) return;
+      // 两条车道之间去掉夹在中间的车道，剩下的是分隔带
+      const [lo, hi] = a.offset < b.offset ? [a, b] : [b, a];
+      const between = lanes.reduce((sum, l) => (l && l.offset > lo.offset && l.offset < hi.offset ? sum + l.width : sum), 0);
+      if (hi.offset - lo.offset - (a.width + b.width) / 2 - between > WIDE_STRIP) draw(k, 'yellow');
+    }
+  });
+  for (const ks of lefts.values()) {
+    if (new Set(ks.map((k) => connections[k]!.from.laneIndex)).size < 2) continue;
+    for (const k of ks) draw(k, 'white');
+  }
+  return out;
+}
+
+/** 路口里面的标线：人行横道线、待行区（两侧边线都画，GB 5768.3-2025 图 10）和导向线。 */
 export function junctionMarkings(layout: JunctionLayout, connections: readonly LaneConnection[]): Marking[] {
   if (layout.gore) return goreMarkings(layout.gore);
   const lanesOf = new Map(layout.arms.map((a) => [a.segmentId, armLaneTable(a)]));
@@ -148,5 +225,6 @@ export function junctionMarkings(layout: JunctionLayout, connections: readonly L
       });
     }
   }
+  out.push(...guideLines(connections, lanesOf, crossings.bands));
   return out;
 }

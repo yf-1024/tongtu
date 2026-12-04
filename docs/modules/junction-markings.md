@@ -2,7 +2,7 @@
 
 [geometry 主页](geometry.md)的子页。本页写普通路口（`kind` 为 `junction`、≥ 3 条臂）里和进口道末端的标线：停止线与让行线、人行横道、待转区和直行待行区、导向箭头。车道连接和配时见[路口的车道连接与控制](junction-control.md)；分合流节点的三角区标线见[匝道与变宽](ramp-geometry.md)。尺寸常数都在 `src/core/geometry/constants.ts`，条文号写在常数的注释里。
 
-路口里的标线由 `src/core/geometry/junctionMarkings.ts` 的 `junctionMarkings` 汇总：横道线（`crossings.ts`）、待转区和直行待行区；不画路口导向线。分合流节点只有三角区标线（`gore.ts`）。
+路口里的标线由 `src/core/geometry/junctionMarkings.ts` 的 `junctionMarkings` 汇总：横道线（`crossings.ts`）、待转区和直行待行区、导向线。分合流节点只有三角区标线（`gore.ts`）。
 
 ## 停止线和让行线
 
@@ -42,7 +42,7 @@
 
 ### 横道线
 
-- 人行横道线（`crosswalkStripes`）：白色平行粗实线，线宽 `CROSSWALK_LINE_WIDTH`（0.45 m）、线间距 `CROSSWALK_LINE_GAP`（0.6 m），每条线平行于行车方向、长度等于人行横道宽；在人行横道最宽处的横向范围里居中排列，每条线再按车行道边界和分界线裁短，裁剩不到 `CROSSING_MIN_LINE_LENGTH`（0.5 m）的不画。判断一条线在某个深度能不能画用 `spanInside`：整条线落在横线与车行道多边形相交的任意一段里就行，不要求这一段连着端口中点（斜接的臂两侧，转角路缘弧往路口里鼓出，鼓包外侧的路面是另一段）。横线与多边形的交点按深度缓存在 `Frame.crossings`，各条线在同一组采样深度上共用。
+- 人行横道线（`crosswalkStripes`）：白色平行粗实线，线宽 `CROSSWALK_LINE_WIDTH`（0.45 m）、线间距 `CROSSWALK_LINE_GAP`（0.6 m），每条线平行于行车方向、长度等于人行横道宽；在人行横道最宽处的横向范围里居中排列，每条线再按车行道边界和分界线裁短，裁剩不到 `CROSSING_MIN_LINE_LENGTH`（0.5 m）的不画。判断一条线在某个深度能不能画用 `spanInside`：整条线落在横线与车行道多边形相交的任意一段里就行，不要求这一段连着端口中点。横线与多边形的交点按深度缓存在 `Frame.crossings`，各条线在同一组采样深度上共用。
 - 横道线横跨整个车行道不断开：中央分隔带在端口处收口，不伸进人行横道（见[分隔带端面](uturn-zone.md#分隔带端面)）。
 - 画线方框（`crossingRefuge.ts` 的 `refugeOf`）：横道长于 16 m 且这条臂有实体中央分隔带、宽度不小于 1.5 m 时，在分隔带位置画白线方框（标线 `crosswalk-refuge`），框内不画条纹。
 
@@ -62,6 +62,13 @@
 - **左转待转区**（`waitingZoneStops`）：设了待转区的进口道，每条左转连接的 `waitStop`（沿路径的弧长）= 前一个相位里亮绿灯的其他进口流向的路径第一次与它相交处之前 `WAITING_ZONE_CLEARANCE`（4 m）。不相交、或从 `crosswalkExit`（没有人行横道时从端口）量到 `waitStop` 不到 `WAITING_ZONE_MIN_LENGTH`（一辆小客车车长加前后余量各 `WAITING_ZONE_END_MARGIN` 0.5 m，共 5.8 m）的连接没有待转区。更长的车型放不放得下由模拟按车长判断（[信号路口](junction-signals.md)"路口里等待"）。同一条车道的左转连接（几条主连接和额外落点 `alternate`）共用一块待转区和一个等待点：`waitStop` 取各自等待点的最小值；不相交或自己的待转区太短的主连接不含，额外落点不相交时用共用的，自己的待转区太短时设了待转区期间去掉这条额外落点（待转区优先），去掉后重判全部待行区。标线只按主连接画，模拟里同一组连接的待转车占用合在一起算（`Holds.zoneSlot`）。
 - **直行待行区**：只给专用直行车道（这条车道的连接都是直行）上的直行连接，`waitStop` 算法与左转待转区相同，前一个相位是横向左转。待行区轮廓（路径从 `crosswalkExit` 到 `waitStop`、两侧各半个车道宽，车道宽按 `WAITING_ZONE_CHECK_WIDTH`）与同一路口别的进口道的待行区相交时整个进口道不生成，两个直行待行区互相交叉时都不生成；同一进口道的待行区不算交叉（`zoneLayout`）。生效的直行待行区（`placeWaitingZones`）：方案设了、满足条件的进口道先按生效算，横向左转驶入它直行出口车道的额外落点去掉，再判放不放得下；放不下的进口道移出、额外落点放回后重判，集合只减不增。放不下的原因记在 `JunctionGeometry.straightZoneIssues`。界面问"如果设上会怎样"时，用改了方案的 `OverlayView` 重算这个路口（`controlOperations.ts` 的 `straightZoneIssueIfSet`），与真正设上时走同一段代码。
 - **标线**：待行区两侧白色或黄色虚线，线段、间隔 `WAITING_ZONE_DASH`、`WAITING_ZONE_DASH_GAP`（0.5 m）；末端一条停止线，宽 `WAITING_ZONE_STOP_WIDTH`（0.3 m）。边线从人行横道远边画起（GB 5768.3-2025 第 5.5.2 条：起始端与人行横道线或停止线间距不大于 50 cm）；驶入臂没有人行横道时从停止线下游边画起。左转待转区最左一条在进口车道是同向最左的机动车道时画黄色、其余白色；直行待行区全白。同一进口道的左转待转区和直行待行区分开画，不共用边线。
+
+## 导向线
+
+`junctionMarkings.ts` 的 `guideLines`（GB 5768.3-2025 第 5.6 条，标线 `guide-line`）：路径左侧半个车道宽处的虚线，线段、间隔 `GUIDE_LINE_DASH`、`GUIDE_LINE_DASH_GAP`（2 m），从驶入臂人行横道远边画到驶出臂人行横道远边。
+
+- **左转**：进口有两条及以上机动车道左转时每条一根，白色；设了待转区的进口不画。
+- **掉头**：驶入、驶出车道之间除去夹着的车道后宽于 `WIDE_STRIP`（6 m）的掉头（含掉头段），黄色。
 
 ## 导向箭头
 

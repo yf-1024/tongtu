@@ -147,7 +147,7 @@ export class SegmentTrafficEditor {
 
   /**
    * 设定选中路段 end 一端的进口道展宽：turn 为 null 时取消；change 里没写的项，同一转向已有设置时沿用，否则用选项里的默认值。
-   * 换转向时做法回到自动。
+   * 换转向时做法回到自动、条数回到 1 条新车道且没有出口道展宽。
    */
   setWidening(end: SegmentEnd, turn: ApproachWidening['turn'] | null, change: WideningChange = {}): void {
     const seg = this.segmentId === null ? undefined : this.editor.network.getSegment(this.segmentId);
@@ -157,7 +157,14 @@ export class SegmentTrafficEditor {
       const o = approachOptions(this.editor.network, seg, end)?.find((x) => x.turn === turn);
       if (!o) return;
       const method = change.method === undefined ? o.method : (change.method ?? undefined);
-      w = { turn, length: change.length ?? o.length, taper: change.taper ?? o.taper, ...(method ? { method } : {}) };
+      w = {
+        turn,
+        length: change.length ?? o.length,
+        taper: change.taper ?? o.taper,
+        ...(method ? { method } : {}),
+        ...(o.lanes !== 1 ? { lanes: o.lanes } : {}),
+        ...(o.exitLanes ? { exitLanes: o.exitLanes } : {}),
+      };
     }
     const r = planApproachWidening(this.editor.network, seg.id, end, w);
     if (!r.ok) {

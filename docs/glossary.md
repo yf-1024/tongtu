@@ -42,7 +42,8 @@
 - **出口预告标志**：快速路分流节点上游、以减速车道渐变段起点为基准 2000、1000、500、0 m 的绿底指路牌。见 [junction-signs](modules/junction-signs.md#出入口标志)。
 - **地点方向标志**：主辅路出口分岔起始点、主辅分隔带里写"辅路"加斜向下箭头的蓝底指路牌（GB 51038-2015 第 8.6 节），主幅不是快速路时立。见 [junction-signs](modules/junction-signs.md#主辅路进出口标志)。
 - **合流导向箭头**：加速车道里的向左合流导向箭头，形状同路口的左转箭头。见 [ramp-geometry](modules/ramp-geometry.md#出入口导向箭头)。
-- **进口道展宽**：路段一端的进口道不改红线宽度多出一条左转或右转专用车道（`ApproachWidening`），做法按压缩中央分隔带、中线偏移、缩窄进口车道的顺序取第一种放得下的。见 [approach-widening](modules/approach-widening.md)。
+- **进口道展宽**：路段一端的进口道不改红线宽度多出左转或右转专用车道（`ApproachWidening`，左转可多条），做法按压缩中央分隔带、中线偏移、缩窄进口车道的顺序取第一种放得下的。见 [approach-widening](modules/approach-widening.md)。
+- **出口道展宽**：进口道展宽的同一端，驶离路口方向在出口道靠中央分隔带一侧多出的车道（`ApproachWidening.exitLanes`），离开路口后在渐变段里并入右侧车道。见 [approach-widening](modules/approach-widening.md)。
 - **展宽段、渐变段（进口道）**：展宽段是从路口端口往上游、进口道满宽的一段；渐变段在它上游，从路段布置过渡到进口道布置。见 [approach-widening](modules/approach-widening.md#长度)。
 - **进口道链**：进口道实线、导向箭头、车道数变少标志、换道线沿延续节点跨到上游路段的范围。见 [geometry](modules/geometry.md)。
 - **桥墩**：高架路段的支撑；理想位置由几何层给出，实际立墩由 `GeometryCache` 的桥墩层按"只立在路外或实体分隔带里"决定。见 [geometry](modules/geometry.md)。
@@ -62,6 +63,7 @@
 - **横道带**：路口一条臂上人行横道占的一条区域，画在端口内侧。见 [junction-markings](modules/junction-markings.md)。
 - **主连接**：路口里按默认规则或玩家的 `laneLinks` 生成的车道连接，每条都是完整的连接；流向、冲突、配时只按主连接算，`laneLinks` 只存主连接。见 [junction-control](modules/junction-control.md)。
 - **左转的额外落点**：一个进口驶向某个出口的左转只有一条主连接时，这条车道除默认落点（最靠左的那条）外还能驶入的同一出口的其他车道，`LaneConnection.alternate` 为真，只由规则产生；车按再下一个转向选。见 [junction-control](modules/junction-control.md)。
+- **路口导向线**：路口里引导车辆行驶轨迹的虚线（GB 5768.3-2025 第 5.6 条），画在被引导车道左侧：两条及以上左转车道的进口画白色，跨过宽于 6 m 分隔带的掉头画黄色。见 [junction-markings](modules/junction-markings.md)。
 - **左转待转区**：信号路口里，左转车在本方向直行绿灯时越过停止线进入、等左转绿灯的区域。见 [junction-markings](modules/junction-markings.md)。
 - **直行待行区**：横向道路左转放行时，本方向直行车越过停止线进入、等直行绿灯的区域；按路口开关。见 [junction-markings](modules/junction-markings.md)。
 - **放车阶段**：斑马线上车等行人满 30 s 后，新到的行人暂停起步、让车成串通过的阶段，至多约 15 s。见 [pedestrians](modules/pedestrians-give-way.md)。

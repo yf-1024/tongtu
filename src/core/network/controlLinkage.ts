@@ -55,7 +55,7 @@ export function carryJunctionSettings(
   const change: ArmChange = { added: [...now].filter((s) => !mapped.has(s)), removed: [...mapped].filter((s) => !now.has(s)) };
   const armsChanged = change.added.length > 0 || change.removed.length > 0;
   const keep = !armsChanged || keepOnArmChange;
-  const laneAt = (seg: ReadonlyRoadSegment | undefined) => (seg ? approachLaneAt(base, seg, before.id) : undefined);
+  const laneAt = (seg: ReadonlyRoadSegment | undefined) => (seg ? approachLaneAt(base, seg, before.id) : []);
   const links = carryLaneLinks(
     before,
     after.segments,

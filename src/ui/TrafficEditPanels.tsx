@@ -150,6 +150,8 @@ function WideningRow({ app, w }: { app: AppApi; w: WideningEndInfo }) {
           </div>
           <div className="tongtu-traffic-note">
             现在用：{w.method}
+            {(cur.lanes ?? 1) > 1 ? ` · 新车道 ${cur.lanes} 条` : ''}
+            {cur.exitLanes ? ` · 出口道展宽 ${cur.exitLanes} 条` : ''}
             {w.exitNote ? ` · ${w.exitNote}` : ''}
           </div>
         </>

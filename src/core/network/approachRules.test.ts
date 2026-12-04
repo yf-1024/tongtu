@@ -46,6 +46,14 @@ describe('可行性表（任务说明"可行性计算规则和结果"）', () =>
     expect(approachFits(net.getCrossSection('local-oneway-2')!, 'start')).toEqual({ ok: false, reasons: ['这一端没有驶入路口的机动车道'] });
   });
 
+  it('多条新车道、出口道展宽只能压缩中央分隔带', () => {
+    const cs = net.getCrossSection('arterial-4board-8')!;
+    const r = approachFits(cs, 'end', 'shift', { lanes: 2 });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.reasons).toEqual(['多条新车道和出口道展宽只能压缩中央分隔带']);
+    expect(approachFits(cs, 'end', 'narrow', { exitLanes: 1 }).ok).toBe(false);
+  });
+
   it('起点一端与终点一端左右镜像', () => {
     const cs = net.getCrossSection('collector-4')!;
     const a = approachFits(cs, 'end');
@@ -85,12 +93,12 @@ describe('planApproachWidening', () => {
     const after = JSON.stringify(net.contentJSON());
     expect(net.getSegment(sid)!.endApproach).toEqual({ turn: 'left', length: 50, taper: 25 });
     const p = segmentProfile(net, net.getSegment(sid)!);
-    expect(p.approaches.end!.newLane).toBe(net.getCrossSection('collector-4')!.elements.filter((e) => e.kind === 'lane').length);
+    expect(p.approaches.end!.newLanes[0]).toBe(net.getCrossSection('collector-4')!.elements.filter((e) => e.kind === 'lane').length);
     expect(validateNetwork(net)).toEqual([]);
     // 驶入路口的车道多了新车道，对向出口道少了减掉的那条
     const arm = armMotorLanes(net, nid).find((a) => a.segmentId === sid)!;
     expect(arm.inbound).toHaveLength(3);
-    expect(arm.inbound[2]).toBe(p.approaches.end!.newLane);
+    expect(arm.inbound[2]).toBe(p.approaches.end!.newLanes[0]);
     expect(arm.outbound).toHaveLength(1);
     expect(RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON()))).getSegment(sid)!.endApproach).toEqual(net.getSegment(sid)!.endApproach);
     stack.undo();
@@ -163,7 +171,7 @@ describe('planApproachWidening', () => {
     const far = seg0.end;
     const other = net.getNode(far)!.segments.find((s) => s !== sid)!;
     net.applyChangeset(ok(planSetTurnBan(net, far, other, 'uturn', true)).changeset, 'forward');
-    const newLane = approachLaneAt(net, net.getSegment(sid)!, far)!;
+    const newLane = approachLaneAt(net, net.getSegment(sid)!, far)[0];
     expect(net.getNode(far)!.laneLinks!.some((l) => l.from.segment === sid && l.from.laneIndex === newLane)).toBe(true);
 
     // 只改长度不动车道连接；换转向时这条臂的连接恢复默认并提示
@@ -175,8 +183,8 @@ describe('planApproachWidening', () => {
     const check = () => {
       expect(validateNetwork(net)).toEqual([]);
       const links = net.getNode(far)!.laneLinks!;
-      const arm = net.getNode(far)!.segments.find((s) => approachLaneAt(net, net.getSegment(s)!, far) !== undefined)!;
-      const lane = approachLaneAt(net, net.getSegment(arm)!, far)!;
+      const arm = net.getNode(far)!.segments.find((s) => approachLaneAt(net, net.getSegment(s)!, far).length > 0)!;
+      const lane = approachLaneAt(net, net.getSegment(arm)!, far)[0];
       expect(links.some((l) => l.from.segment === arm && l.from.laneIndex === lane)).toBe(true);
     };
     const branch = addRoad(net, v(0, 0), v(0, 120), { cs: 'local-2' });

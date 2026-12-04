@@ -237,7 +237,7 @@ describe('左转待转区', () => {
     expect(g.markings.some((m) => m.kind === 'waiting-zone')).toBe(false);
   });
 
-  it('标线：两侧虚线边界和末端停止线，边线从人行横道远边画起；路口里没有导向线', () => {
+  it('标线：两侧虚线边界和末端停止线，边线从人行横道远边画起；一条左转车道时路口里没有导向线', () => {
     const { net, j, a, g } = withZone('arterial-4board-6');
     const layout = computeJunctionLayout(net, j.nodeId)!;
     const marks = g.markings.filter((m) => !CROSSING_KINDS.has(m.kind));

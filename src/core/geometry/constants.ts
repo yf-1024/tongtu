@@ -157,6 +157,9 @@ export const YIELD_TRIANGLE_BASE_WIDTH = 0.4;
 export const YIELD_TRIANGLE_SIDE_WIDTH = 0.15;
 export const YIELD_TRIANGLE_GAP = 2;
 
+/** 路口导向线：虚线 2 m / 2 m（GB 5768.3-2025 第 5.6 条），宽 MARKING_WIDTH。 */
+export const GUIDE_LINE_DASH = 2;
+export const GUIDE_LINE_DASH_GAP = 2;
 /** 左转待转区边界：虚线段长、间隔。 */
 export const WAITING_ZONE_DASH = 0.5;
 export const WAITING_ZONE_DASH_GAP = 0.5;

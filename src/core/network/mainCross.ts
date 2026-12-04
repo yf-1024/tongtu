@@ -8,6 +8,7 @@ import { TUNNEL_WALL_THICKNESS } from '../geometry/tunnel';
 import { hermite } from './autoCombine';
 import { type CombinedPart, combinedSectionId, isCombinedSectionId, oppositeShift, parseCombinedSectionId, partOffsets } from './combinedSection';
 import { carryJunctionSettings } from './controlLinkage';
+import { approachProblems, defaultLength, defaultTaper, RANK } from './approachRules';
 import { CROSSING_CLEARANCE, type CrossingKind, crossingProfile } from './crossingProfile';
 import { crossingDesign } from './crossingRoad';
 import { totalWidth } from './crossSections';
@@ -19,7 +20,8 @@ import type { RoadNetwork } from './RoadNetwork';
 import { MIN_SEGMENT_LENGTH } from './rules';
 import { mergeSeams } from './seamCleanup';
 import { partBansOf, partNoLaneChangeOf, partSpeedsOf, storePartBans, storePartNoLaneChange } from './segmentSpeed';
-import type { NodeId, RoadNode, RoadSegment, SegmentId } from './types';
+import { approachFits } from './segmentProfile';
+import type { ApproachWidening, NodeId, RoadClass, RoadNode, RoadSegment, SegmentId } from './types';
 import { type NetworkView, OverlayView, segmentElevationAt, tangentControlPoint } from './view';
 
 // 主路单独下穿、上跨（docs/modules/road-planning-combine-main-cross.md）：主辅路与横路平交的路口，主幅在路口前后单独拆出一段下穿或上跨，
@@ -118,6 +120,34 @@ function cutAt(base: PlanBase, nid: NodeId, sid: SegmentId, end: 'start' | 'end'
   return i < 0 ? 0 : l.cuts[i]!.cutback;
 }
 
+/** 自动展宽依次试的条数（新车道、出口道展宽），取第一个放得下的。 */
+const AUTO_COUNTS: readonly (readonly [number, number])[] = [[2, 2], [2, 1], [1, 1], [1, 0]];
+
+/**
+ * 主路下穿、上跨后路口两侧辅路组合路段在路口一端的进口道展宽：左转、压缩中间分隔带，条数按 AUTO_COUNTS 取放得下的；
+ * 展宽段、渐变段取默认长度。辅路组合横断面放不下时为 null。
+ */
+function autoWidening(base: PlanBase, sideId: string, nid: NodeId, arms: readonly SegmentId[], speedKmh: number): ApproachWidening | null {
+  const cs = base.getCrossSection(sideId)!;
+  const counts = AUTO_COUNTS.find(([lanes, exitLanes]) => approachFits(cs, 'end', 'median', { lanes, exitLanes }).ok);
+  if (!counts) return null;
+  const [lanes, exitLanes] = counts;
+  let cross: RoadClass = 'local';
+  for (const sid of base.getNode(nid)!.segments) {
+    if (arms.includes(sid)) continue;
+    const c = base.getCrossSection(base.getSegment(sid)!.crossSectionId)!.roadClass;
+    if (RANK[c] > RANK[cross]) cross = c;
+  }
+  return {
+    turn: 'left',
+    length: defaultLength(cs.roadClass, cross),
+    taper: defaultTaper(cs.roadClass, speedKmh),
+    method: 'median',
+    ...(lanes !== 1 ? { lanes } : {}),
+    ...(exitLanes ? { exitLanes } : {}),
+  };
+}
+
 /**
  * 主路下穿或上跨路口 nid（路口圆盘"主路下穿""主路上跨"）：主幅在路口前后单独成路段，按交叉方式的默认坡度和净空
  * （crossingDesign，与修路的下穿、上跨相同）下穿或上跨路口，两端合幅点放在主幅离开地面处（第一个变坡点再往外一个竖曲线切线长）；
@@ -150,8 +180,11 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
   const u0 = cutAt(base, s1.start, s1.id, 'start') + MIN_SEGMENT_LENGTH + 0.5;
   const u1 = L1 + L2 - cutAt(base, s2.end, s2.id, 'end') - MIN_SEGMENT_LENGTH - 0.5;
   const cut = Math.max(cutAt(base, nid, s1.id, 'end'), cutAt(base, nid, s2.id, 'start'));
-  const half = cut + (kind === 'under' ? TUNNEL_WALL_THICKNESS + 0.5 : 0) + 1;
-  const solve = (clearance: number) =>
+  const sideSpeeds = partSpeedsOf(base, s1)!;
+  const widening = autoWidening(base, pieces.side.id, nid, [s1.id, s2.id], Math.min(...pieces.side.parts.map((i) => sideSpeeds[i]!)));
+  // 展宽段和渐变段占用中间分隔带，这一段主路要在暗埋段或桥上，所以约束区间从路口延到渐变段外端
+  const halfWith = (w: ApproachWidening | null) => cut + (w ? w.length + w.taper : 0) + (kind === 'under' ? TUNNEL_WALL_THICKNESS + 0.5 : 0) + 1;
+  const solveWith = (half: number, clearance: number) =>
     crossingProfile({
       kind,
       length: u1 - u0,
@@ -162,8 +195,17 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
       clearance,
       constraints: [{ s: L1 - u0, half, elevation: J.elevation }],
     });
-  const deep = u1 > u0 ? solve(design.clearance) : null;
-  const profile = deep && (deep.ok || design.clearance === CROSSING_CLEARANCE) ? deep : u1 > u0 ? solve(CROSSING_CLEARANCE) : null;
+  const profileWith = (half: number) => {
+    const deep = u1 > u0 ? solveWith(half, design.clearance) : null;
+    return deep && (deep.ok || design.clearance === CROSSING_CLEARANCE) ? deep : u1 > u0 ? solveWith(half, CROSSING_CLEARANCE) : null;
+  };
+  // 带展宽放不下时退回不展宽
+  let approach = widening;
+  let profile = profileWith(halfWith(widening));
+  if (widening && (!profile || !profile.ok)) {
+    approach = null;
+    profile = profileWith(halfWith(null));
+  }
   const sideName = (end: 'start' | 'end') => (end === 'start' ? `驶入一侧（到节点 ${s1.start}）` : `驶出一侧（到节点 ${s2.end}）`);
   if (!profile || !profile.ok) {
     const end = profile && !profile.ok ? profile.end : 'start';
@@ -216,12 +258,14 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
   near1.c2 = sn1.p2;
   carryPartFields(base, s1, pieces.side.parts, near1);
   near1.startShift = 0;
+  if (approach) near1.endApproach = approach;
   const near2: RoadSegment = { ...cloneSegment(s2), id: nextSeg++, end: B.id, crossSectionId: pieces.side.id, endShift: 0 };
   const sn2 = subBezier(c2.bezier, 0, tb);
   near2.c1 = sn2.p1;
   near2.c2 = sn2.p2;
   carryPartFields(base, s2, pieces.side.parts, near2);
   near2.endShift = 0;
+  if (approach) near2.startApproach = approach;
   const far2: RoadSegment = { ...cloneSegment(s2), id: nextSeg++, start: B.id };
   const sb2 = subBezier(c2.bezier, tb, 1);
   far2.c1 = sb2.p1;
@@ -307,7 +351,18 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
       { whole: s2.id, pieces: [near2.id, far2.id], at: [(ub - L1) / L2] },
     ],
   };
-  return finish(base, cs, [...mainIds, near1.id, near2.id, far1.id, far2.id], [A.id, B.id], s1.endApproach || s2.startApproach ? ['路口这两条臂的进口道展宽取消了（车道变了）'] : []);
+  const notes = approach ? [] : [`路口两侧辅路放不下进口道展宽${widening ? `（主路${way}段不够长）` : ''}`];
+  // 自动设的展宽也要合法（如丁字路口一侧没有左转出口），不合法的那一臂不设
+  if (approach) {
+    const view = new OverlayView(base, cs);
+    for (const [seg, end, key] of [[near1, 'end', 'endApproach'], [near2, 'start', 'startApproach']] as const) {
+      const problems = approachProblems(view, seg, end, approach);
+      if (problems.length === 0) continue;
+      delete seg[key];
+      notes.push(`路口到节点 ${end === 'end' ? s1.start : s2.end} 一侧的辅路不设进口道展宽：${problems[0]}`);
+    }
+  }
+  return finish(base, cs, [...mainIds, near1.id, near2.id, far1.id, far2.id], [A.id, B.id], notes);
 }
 
 /** 路口 nid 现在生效的是不是信号灯（玩家设的，或按道路等级默认的）。 */
