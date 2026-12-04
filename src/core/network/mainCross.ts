@@ -154,7 +154,7 @@ function autoWidening(base: PlanBase, sideId: string, nid: NodeId, arms: readonl
  * 两侧辅路合成一条组合路段，与横路仍是这个路口。结果是普通节点和路段。路口两侧的组合路段放不下时报错，写明差多少；
  * 中间有进出口时报错，说明是哪个节点。
  */
-export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind: CrossingKind): MainCrossResult {
+export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind: CrossingKind, isNewNode: (id: NodeId) => boolean = () => false): MainCrossResult {
   const base = toPlanBase(network);
   const site = mainCrossSite(base, nid);
   if (!site) return fail('这个路口没有穿过的主辅路，或主路在最外侧（两侧都要有辅路）');
@@ -206,13 +206,20 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
     approach = null;
     profile = profileWith(halfWith(null));
   }
-  const sideName = (end: 'start' | 'end') => (end === 'start' ? `驶入一侧（到节点 ${s1.start}）` : `驶出一侧（到节点 ${s2.end}）`);
+  // 说明哪一端不够：驶入、驶出一侧，远端节点是本次新修的还是已有的，该端离路口多远
+  const shortMessage = (end: 'start' | 'end', extra: number) => {
+    const farId = end === 'start' ? s1.start : s2.end;
+    const far = base.getNode(farId)!;
+    const side = end === 'start' ? '驶入一侧' : '驶出一侧';
+    const which = isNewNode(farId) ? '本次新修的主辅路' : '已有的主辅路';
+    const distance = fmt(Math.round(end === 'start' ? L1 : L2));
+    const opening = far.sideOpening ? `，那里是进出口（节点 ${farId}），分开段里不能有进出口` : '';
+    return `主路${way}放不下：路口${side}是${which}（到节点 ${farId}，离路口 ${distance} m），这一段至少还要长 ${extra} m${opening}${far.sideOpening ? '' : '；把这一端延长，或把路口挪离这一端'}`;
+  };
   if (!profile || !profile.ok) {
     const end = profile && !profile.ok ? profile.end : 'start';
     const extra = profile && !profile.ok ? Math.ceil(profile.extraLength) : 0;
-    const far = base.getNode(end === 'start' ? s1.start : s2.end)!;
-    const opening = far.sideOpening ? `，那里是进出口（节点 ${far.id}），分开段里不能有进出口` : '';
-    return fail(`主路${way}放不下：${sideName(end)}的主辅路至少还要长 ${extra} m${opening}`);
+    return fail(shortMessage(end, extra));
   }
   const pts = profile.points;
   const reach = Math.max(design.tangent, MIN_SEGMENT_LENGTH + 0.5);
@@ -221,11 +228,7 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
   const ua = Math.max(u0, firstBreak - reach);
   const ub = Math.min(u1, lastBreak + reach);
   for (const [end, gap] of [['start', firstBreak - ua], ['end', ub - lastBreak]] as const) {
-    if (gap < MIN_SEGMENT_LENGTH) {
-      const far = base.getNode(end === 'start' ? s1.start : s2.end)!;
-      const opening = far.sideOpening ? `，那里是进出口（节点 ${far.id}），分开段里不能有进出口` : '';
-      return fail(`主路${way}放不下：${sideName(end)}的主辅路至少还要长 ${fmt(Math.ceil(MIN_SEGMENT_LENGTH - gap))} m${opening}`);
-    }
+    if (gap < MIN_SEGMENT_LENGTH) return fail(shortMessage(end, Math.ceil(MIN_SEGMENT_LENGTH - gap)));
   }
   const zAt = (u: number) => (u <= u0 ? at(u0).elevation : profile.at(u - u0));
 
@@ -487,7 +490,7 @@ export function withMainCrossings<T extends { readonly changeset: Changeset; rea
   const warnings = [...plan.warnings];
   for (const nid of [...touched].sort((a, b) => a - b)) {
     if (!mainCrossSite(view, nid)) continue;
-    const r = planMainCross(view, nid, kind);
+    const r = planMainCross(view, nid, kind, (id) => !base.getNode(id));
     if (!r.ok) return { ok: false, errors: [r.error], warnings };
     cs = combineChangesets(cs, r.changeset);
     warnings.push(...r.warnings);
