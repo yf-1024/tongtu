@@ -8,7 +8,7 @@ import { type MeshData, MeshBuilder } from './MeshBuilder';
 import { addEmbankment } from './embankment';
 import { addTunnel, addTunnelEdges } from './tunnelPieces';
 import { type BarrierRun, addBarrierBody, barrierLookAt, isBarrier } from './barriers';
-import { COLORS, DECK_THICKNESS, ELEVATED_MIN_HEIGHT, type ElementLook, MARKING_LIFT, SIDEWALK_HEIGHT, elementLook } from './palette';
+import { COLORS, DECK_THICKNESS, ELEVATED_MIN_HEIGHT, type ElementLook, MARKING_LIFT, PAVEMENT, SIDEWALK_HEIGHT, elementLook } from './palette';
 
 // 把一个对象（路段或路口）的几何变成网格片段。片段按对象缓存，分块重建时只做拼接。
 
@@ -138,6 +138,9 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
     const L = local.map((i) => strip.left[i]!);
     const R = local.map((i) => strip.right[i]!);
     const n = local.length;
+    // 条带左缘的累计长度：路面材质的纵向坐标（米），从路段这一端算起
+    const along: number[] = [0];
+    for (let k = 1; k < n; k++) along.push(along[k - 1]! + Math.hypot(L[k]!.x - L[k - 1]!.x, L[k]!.y - L[k - 1]!.y));
     let openStart = false;
     let openEnd = false;
     // 分隔带收口（半圆端头）：base 到 tip 之间不按原样画，端头另画
@@ -160,7 +163,7 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
       flatBy.push(zone !== null || end ? 'open' : null);
       // 压平的部分是路肩路面，其余照常
       if (zone !== null || end) flatQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!);
-      else stripQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!, look);
+      else stripQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!, look, along[k]!, along[k + 1]!);
     }
     for (const e of ends) {
       const ring = e.polygon;
@@ -262,11 +265,15 @@ function barrierRuns(
   return runs;
 }
 
-/** 一条条带的一个四边形：顶面，高出路面的元素再加两侧立面。 */
-function stripQuad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, look: ElementLook): void {
+/** 一条条带的一个四边形：顶面，高出路面的元素再加两侧立面。v0、v1 是两端的纵向米数（路面坐标）。 */
+function stripQuad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, look: ElementLook, v0: number, v1: number): void {
   const h = look.height;
   const out = pick(Math.max(above(a), above(b), above(c), above(d)));
-  out.quadUp(lift(a, h), lift(b, h), lift(c, h), lift(d, h), look.color);
+  if (look.detail === PAVEMENT.lane || look.detail === PAVEMENT.bike) {
+    out.stripTop(lift(a, h), lift(b, h), lift(c, h), lift(d, h), look.color, v0, v1, look.detail);
+  } else {
+    out.quadUp(lift(a, h), lift(b, h), lift(c, h), lift(d, h), look.color, look.detail);
+  }
   if (h > 0) {
     out.wall(lift(a, h), lift(d, h), a.z, d.z, COLORS.curb, sub2(a, b));
     out.wall(lift(b, h), lift(c, h), b.z, c.z, COLORS.curb, sub2(b, a));
@@ -274,7 +281,7 @@ function stripQuad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, look: ElementLook): void 
 }
 
 function flatQuad(a: Vec3, b: Vec3, c: Vec3, d: Vec3): void {
-  pick(Math.max(above(a), above(b), above(c), above(d))).quadUp(a, b, c, d, COLORS.asphalt);
+  pick(Math.max(above(a), above(b), above(c), above(d))).quadUp(a, b, c, d, COLORS.asphalt, PAVEMENT.asphalt);
 }
 
 const lerp = (a: Vec3, b: Vec3, t: number): Vec3 =>
@@ -606,7 +613,7 @@ export function buildJunctionPiece(j: JunctionGeometry, ground: Ground, piers: r
   const elevated = h > ELEVATED_MIN_HEIGHT;
   const out = pick(h);
   if (j.polygon.length >= 3) {
-    fillPolygon(j.polygon, 0, COLORS.asphalt, out);
+    fillPolygon(j.polygon, 0, COLORS.asphalt, out, PAVEMENT.asphalt);
     if (elevated) addPolygonDeck(j.polygon);
   }
   // 端口边（转角与路段人行道相接的边）不画立面，原因见 stripEndWall。
@@ -616,7 +623,7 @@ export function buildJunctionPiece(j: JunctionGeometry, ground: Ground, piers: r
   const covered = new Set<SidewalkPort>();
   for (const corner of j.sidewalkCorners) {
     if (corner.length < 3) continue;
-    fillPolygon(corner, SIDEWALK_HEIGHT, COLORS.sidewalk, out);
+    fillPolygon(corner, SIDEWALK_HEIGHT, COLORS.sidewalk, out, PAVEMENT.sidewalk);
     polygonWalls(corner, (a, b, outward) => {
       const port = ports.find((p) => isPortEdge(p, a, b));
       if (port) covered.add(port);
@@ -641,7 +648,7 @@ export function buildJunctionPiece(j: JunctionGeometry, ground: Ground, piers: r
  * 路口与路段相接的端口边由路段自己的边坡接上。
  */
 function addJunctionEmbankment(j: JunctionGeometry): void {
-  const fill = (poly: readonly Vec3[]) => fillPolygon(poly, 0, COLORS.asphalt, cutoutB);
+  const fill = (poly: readonly Vec3[]) => fillPolygon(poly, 0, COLORS.asphalt, cutoutB, PAVEMENT.plain);
   if (j.polygon.length >= 3) fill(j.polygon);
   for (const corner of j.sidewalkCorners) if (corner.length >= 3) fill(corner);
   if (j.bend) {
@@ -668,7 +675,10 @@ function buildBendPiece(j: JunctionGeometry, bend: BendGeometry, piers: readonly
     const look = elementLook(strip.element);
     const L = strip.left;
     const R = strip.right;
-    for (let k = 0; k + 1 < L.length; k++) stripQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!, look);
+    // 同路段：左缘的累计长度是路面材质的纵向坐标
+    const along: number[] = [0];
+    for (let k = 1; k < L.length; k++) along.push(along[k - 1]! + Math.hypot(L[k]!.x - L[k - 1]!.x, L[k]!.y - L[k - 1]!.y));
+    for (let k = 0; k + 1 < L.length; k++) stripQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!, look, along[k]!, along[k + 1]!);
     if (isBarrier(strip.element)) {
       const barrier = barrierLookAt(elements, index);
       addBarrierBody({ L, R, startOpen: false, endOpen: false }, barrier.kind, barrier.side, pickAt);
@@ -730,7 +740,7 @@ function addSlopedPolygon(poly: readonly Vec3[], exposed: (a: Vec3, b: Vec3) => 
   const t = DECK_THICKNESS;
   for (const [a, b, c] of triangulate(poly)) {
     const h = Math.max(above(a), above(b), above(c));
-    pick(h).triUp(a, b, c, COLORS.asphalt);
+    pick(h).triUp(a, b, c, COLORS.asphalt, PAVEMENT.asphalt);
     if (h > ELEVATED_MIN_HEIGHT) structureB.triDown(down(a, t), down(b, t), down(c, t), COLORS.deckBottom);
   }
   polygonWalls(poly, (a, b, outward) => {
@@ -780,15 +790,15 @@ function addPolygonDeck(poly: readonly Vec3[]): void {
 
 /** 高出路面的多边形（逆时针）：顶面和四周立面；skipBase 为真时第 0 条边（与路段相接）不画立面。 */
 function raisedPolygon(ring: readonly Vec3[], look: ElementLook, out: MeshBuilder, skipBase: boolean): void {
-  fillPolygon(ring, look.height, look.color, out);
+  fillPolygon(ring, look.height, look.color, out, look.detail);
   polygonWalls(ring, (a, b, outward) => {
     if (skipBase && a === ring[0] && b === ring[1]) return;
     out.wall(lift(a, look.height), lift(b, look.height), a.z, b.z, COLORS.curb, outward);
   });
 }
 
-function fillPolygon(poly: readonly Vec3[], h: number, color: readonly [number, number, number], out: MeshBuilder): void {
-  for (const [a, b, c] of triangulate(poly)) out.triUp(lift(a, h), lift(b, h), lift(c, h), color);
+function fillPolygon(poly: readonly Vec3[], h: number, color: readonly [number, number, number], out: MeshBuilder, detail: number): void {
+  for (const [a, b, c] of triangulate(poly)) out.triUp(lift(a, h), lift(b, h), lift(c, h), color, detail);
 }
 
 /** 依次回调多边形的每条边和它的外法向（水平）。 */

@@ -73,7 +73,8 @@ export class SceneRenderer {
   readonly xray = new XrayView();
   private readonly undergroundFloor: Mesh;
   private readonly sun: DirectionalLight;
-  private readonly graded: boolean;
+  /** 是否开启调色（?look=off 时为 false）；道路材质是否加程序生成的细节跟着它走。 */
+  readonly graded: boolean;
   private readonly resizeObserver: ResizeObserver;
 
   constructor(private readonly container: HTMLElement) {
