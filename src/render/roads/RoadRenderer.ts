@@ -182,7 +182,14 @@ export class RoadRenderer {
       if (c.meshes.structure) targets.push(c.meshes.structure);
     }
     const hits = this.raycaster.intersectObjects(targets, false).filter((h) => h.face);
-    const objectOf = (h: (typeof hits)[number]): RoadPick => decodeObjectId((h.object as Mesh).geometry.getAttribute('objectId').getX(h.face!.a));
+    const objectOf = (h: (typeof hits)[number]): RoadPick => {
+      const pick = decodeObjectId((h.object as Mesh).geometry.getAttribute('objectId').getX(h.face!.a));
+      if (pick.kind !== 'junction') return pick;
+      // 主辅路进出口的节点范围覆盖整个路面：开口以外的部分点中的是主路、辅路
+      const j = this.cache?.getJunction(pick.id);
+      const seg = j ? sideOpeningArmAt(j, fromThreeXY(h.point)) : null;
+      return seg === null ? pick : { kind: 'segment', id: seg };
+    };
     if (this.xray.active) {
       // 透视范围里被网点丢掉的是地面以上的东西：优先点中下面的隧道（离地低于 XRAY_ABOVE 的路面和结构）
       for (const h of hits) {
@@ -190,15 +197,7 @@ export class RoadRenderer {
         if (h.point.y - this.ground.heightAt(x, -z) < XRAY_ABOVE && this.xray.maskAt(x, -z) > 0.5) return objectOf(h);
       }
     }
-    if (!hits[0]) return null;
-    const pick = objectOf(hits[0]);
-    if (pick.kind === 'junction') {
-      // 主辅路进出口的节点范围覆盖整个路面：开口以外的部分点中的是主路、辅路
-      const j = this.cache?.getJunction(pick.id);
-      const seg = j ? sideOpeningArmAt(j, fromThreeXY(hits[0].point)) : null;
-      if (seg !== null) return { kind: 'segment', id: seg };
-    }
-    return pick;
+    return hits[0] ? objectOf(hits[0]) : null;
   }
 
   dispose(): void {
