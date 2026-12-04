@@ -4,6 +4,7 @@ import type { JunctionArm, JunctionGeometry, LaneConnection, SegmentGeometry } f
 import type { Vec3 } from '../../core/math/types';
 import { MAP_SIDES, MAP_SIDE_TEXT, type MapSide } from '../../core/mapBounds';
 import type { RampSign } from '../../core/geometry/rampSigns';
+import type { SideOpeningSign } from '../../core/geometry/sideOpeningSigns';
 import { BUILTIN_CROSS_SECTIONS, isMotorUse } from '../../core/network/crossSections';
 import type { ApproachSignKind, CrossSectionElement, SegmentId } from '../../core/network/types';
 import { layFlat, toThreeComponents } from '../coords';
@@ -12,9 +13,11 @@ import { approachPostBase } from './approachPost';
 import { laneReductionSignPlacements, roadsidePoint } from './laneReductionSigns';
 import { TURN_BAN_SIGN_SIZE, turnBanSignSize } from './signScale';
 import { rampSignPlacement } from './rampSignPlacements';
+import { sideOpeningSignBase } from './sideOpeningSignPlacements';
 import {
   borderSignTexture,
   exitSignTexture,
+  guideArrowTexture,
   laneReductionTexture,
   mergeWarningTexture,
   noLeftTurnTexture,
@@ -64,6 +67,12 @@ export type ApproachFace =
   /** 注意合流；Left 是左侧入口的镜像版本。 */
   | 'merge'
   | 'mergeLeft'
+  /** 主辅路地点方向标志"辅路"（箭头斜向右下；Left 斜向左下），宽高比 2:1。 */
+  | 'sideRoad'
+  | 'sideRoadLeft'
+  /** 主辅路出口标志"出口"（箭头斜向右上；Left 斜向左上），宽高比 2:1。 */
+  | 'sideExit'
+  | 'sideExitLeft'
   /** 对外出入口的指路牌（"往北"等），宽高比 2:1；green 是高速公路、快速路的绿底版本。 */
   | `border-${MapSide}`
   | `border-${MapSide}-green`;
@@ -84,6 +93,10 @@ const FACE_ASPECT: Partial<Record<ApproachFace, number>> = {
   exit500: 2,
   exit0: 2,
   exit0Left: 2,
+  sideRoad: 2,
+  sideRoadLeft: 2,
+  sideExit: 2,
+  sideExitLeft: 2,
   ...Object.fromEntries(BORDER_FACES.map(([face]) => [face, 2])),
 };
 
@@ -244,6 +257,10 @@ export class ApproachSigns {
     exit0Left: new SpriteMaterial({ map: exitSignTexture(0, true), alphaTest: 0.5 }),
     merge: new SpriteMaterial({ map: mergeWarningTexture(), alphaTest: 0.5 }),
     mergeLeft: new SpriteMaterial({ map: mergeWarningTexture(true), alphaTest: 0.5 }),
+    sideRoad: new SpriteMaterial({ map: guideArrowTexture('辅路', false, false, false), alphaTest: 0.5 }),
+    sideRoadLeft: new SpriteMaterial({ map: guideArrowTexture('辅路', false, false, true), alphaTest: 0.5 }),
+    sideExit: new SpriteMaterial({ map: guideArrowTexture('出口', true, true, false), alphaTest: 0.5 }),
+    sideExitLeft: new SpriteMaterial({ map: guideArrowTexture('出口', true, true, true), alphaTest: 0.5 }),
     ...(Object.fromEntries(
       BORDER_FACES.map(([face, side, green]) => [face, new SpriteMaterial({ map: borderSignTexture(MAP_SIDE_TEXT[side], green), alphaTest: 0.5 })]),
     ) as Record<`border-${MapSide}` | `border-${MapSide}-green`, SpriteMaterial>),
@@ -282,6 +299,10 @@ export class ApproachSigns {
       if (!p) continue;
       const face = rampSignFace(sign);
       this.addPost({ base: p.base, faces: [face] });
+    }
+    for (const sign of geometry.sideOpeningSigns()) {
+      const base = sideOpeningSignBase(sign, geometry.getSegment(sign.segmentId));
+      if (base) this.addPost({ base, faces: [sideOpeningSignFace(sign)] });
     }
     for (const sign of geometry.borderSigns()) {
       const seg = geometry.getSegment(sign.segmentId);
@@ -346,4 +367,20 @@ function rampSignFace(sign: RampSign): ApproachFace {
   if (sign.kind === 'merge') return sign.left ? 'mergeLeft' : 'merge';
   if (sign.distance === 0) return sign.left ? 'exit0Left' : 'exit0';
   return `exit${sign.distance}` as ApproachFace;
+}
+
+/** 主辅路进出口标志的牌面：箭头和合流图形朝辅幅一侧。 */
+function sideOpeningSignFace(sign: SideOpeningSign): ApproachFace {
+  const left = sign.sideOnLeft;
+  switch (sign.kind) {
+    case 'exitAdvance':
+      return sign.distance === 0 ? (left ? 'exit0Left' : 'exit0') : (`exit${sign.distance}` as ApproachFace);
+    case 'exit':
+      return left ? 'sideExitLeft' : 'sideExit';
+    case 'sideRoad':
+      return left ? 'sideRoadLeft' : 'sideRoad';
+    case 'merge':
+      // 默认牌面画的是从左下并入，辅幅在右侧（从右侧并入）用镜像牌面
+      return left ? 'merge' : 'mergeLeft';
+  }
 }
