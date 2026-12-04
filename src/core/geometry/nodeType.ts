@@ -109,11 +109,12 @@ function endLaneUses(arm: ArmContext): { inbound: string[]; outbound: string[] }
 }
 
 /**
- * 分幅点（合幅点）：各臂是不同的路段，恰好一条不带偏移（主干：双向路或组合路段），其余 2～4 幅带偏移；
- * 各幅按在主干上的横向位置（主干坐标系里的端点偏移）从左到右排、位置互不相同，
- * 车道换到主干坐标系后依次拼起来，逐条方向、用途与主干这一端的车道相同；各幅与主干方向偏差 < 10°。
+ * 分幅点（合幅点）：各臂是不同的路段，恰好一条不带偏移（主干：双向路或组合路段），其余 2～4 件带偏移；
+ * 一件是一幅，或几幅合成的组合路段（不相邻的几幅合成时，中间的分隔带里是另一件，如主路单独下穿时的两侧辅路）。
+ * 各件的车道换到主干坐标系后按横向位置从左到右排，逐条方向、用途与主干这一端的车道相同，没有两条车道在同一位置；各件与主干方向偏差 < 10°。
+ * 件按中线在主干上的横向位置从左到右排（中线相同时按路段 id）。
  * 车道中线对不对得上由 validateNetwork（rampRules.ts）检查，路面重叠由 splitProblem 报。
- * 两幅同为驶离或驶入、主干是快速路或匝道时不认（那是匝道分岔节点，见 forkRoles）。
+ * 两件同为驶离或驶入、主干是快速路或匝道时不认（那是匝道分岔节点，见 forkRoles）。
  */
 function splitRoles(arms: readonly ArmContext[]): (SplitRoles & { bend: number }) | null {
   const shifted = arms.flatMap((a, i) => (a.shift !== undefined ? [i] : []));
@@ -125,17 +126,18 @@ function splitRoles(arms: readonly ArmContext[]): (SplitRoles & { bend: number }
   const rc = t.crossSection.roadClass;
   if (shifted.length === 2 && arms[shifted[0]!]!.end === arms[shifted[1]!]!.end && (rc === 'ramp' || isExpresswayOrHighway(rc))) return null;
   const center = (i: number) => partSign(t, arms[i]!) * arms[i]!.shift!;
-  const parts = [...shifted].sort((i, j) => center(i) - center(j));
-  for (let k = 0; k + 1 < parts.length; k++) if (!(center(parts[k + 1]!) - center(parts[k]!) > 1e-6)) return null;
+  const parts = [...shifted].sort((i, j) => center(i) - center(j) || arms[i]!.segmentId - arms[j]!.segmentId);
   const flip = (d: string) => (d === 'forward' ? 'backward' : 'forward');
   const want = endLanes(t.profile, t.segment, t.end).map((l) => `${l.use}/${l.direction}`);
-  const got = parts.flatMap((i) => {
-    const a = arms[i]!;
-    const sign = partSign(t, a);
-    const lanes = endLanes(a.profile, a.segment, a.end).map((l) => `${l.use}/${sign === 1 ? l.direction : flip(l.direction)}`);
-    return sign === 1 ? lanes : lanes.reverse();
-  });
-  if (want.length === 0 || want.length !== got.length || want.some((u, k) => u !== got[k])) return null;
+  const got = parts
+    .flatMap((i) => {
+      const a = arms[i]!;
+      const sign = partSign(t, a);
+      return endLanes(a.profile, a.segment, a.end).map((l) => ({ pos: sign * (a.shift! + l.offset), key: `${l.use}/${sign === 1 ? l.direction : flip(l.direction)}` }));
+    })
+    .sort((a, b) => a.pos - b.pos);
+  for (let k = 0; k + 1 < got.length; k++) if (!(got[k + 1]!.pos - got[k]!.pos > 1e-6)) return null;
+  if (want.length === 0 || want.length !== got.length || want.some((u, k) => u !== got[k]!.key)) return null;
   const bend = Math.max(...parts.map((i) => bendBetween(t, arms[i]!)));
   if (bend >= CONTINUATION_MAX_DEVIATION) return null;
   return { trunk, parts, bend };

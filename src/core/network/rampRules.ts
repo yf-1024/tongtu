@@ -346,28 +346,26 @@ function splitNodeProblems(view: NetworkView, sp: DualSplitNode): string[] {
     }
     parts.push({ sid, end, shift: shiftAt(seg, end)!, sign, lanes: laneInfos(cs) });
   }
-  // 各幅按中线在主干坐标系里的位置从左到右排，主干车道依次分给各幅
-  parts.sort((a, b) => a.sign * a.shift - b.sign * b.shift);
+  // 各件的车道换到主干坐标系后按横向位置从左到右排，依次对应主干的车道（一件可以是中间夹着另一件的组合路段）
   const want = laneInfos(trunkCs);
-  const count = parts.reduce((n, p) => n + p.lanes.length, 0);
-  if (count !== want.length) {
-    errors.push(`${at}：各幅共有 ${count} 条车道，主干（路段 ${trunk.id}）有 ${want.length} 条，必须相同`);
+  const all = parts
+    .flatMap((p) => p.lanes.map((l) => ({ p, l, pos: p.sign * (l.offset + p.shift), dir: p.sign === 1 ? l.direction : l.direction === 'forward' ? 'backward' : 'forward' })))
+    .sort((a, b) => a.pos - b.pos);
+  if (all.length !== want.length) {
+    errors.push(`${at}：各幅共有 ${all.length} 条车道，主干（路段 ${trunk.id}）有 ${want.length} 条，必须相同`);
     return errors;
   }
-  let k = 0;
+  parts.sort((a, b) => a.sign * a.shift - b.sign * b.shift);
   for (const p of parts) {
-    // 本幅的车道换到主干坐标系，从左到右
-    const mine = p.lanes.map((l) => ({ pos: p.sign * (l.offset + p.shift), dir: p.sign === 1 ? l.direction : l.direction === 'forward' ? 'backward' : 'forward', l }));
-    if (p.sign === -1) mine.reverse();
-    const target = want.slice(k, k + mine.length);
-    k += mine.length;
-    if (mine.some((m, i) => m.dir !== target[i]!.direction || m.l.use !== target[i]!.use || Math.abs(m.l.width - target[i]!.width) > 1e-9)) {
+    const mine = all.flatMap((m, i) => (m.p === p ? [{ ...m, target: want[i]! }] : []));
+    if (mine.some((m) => m.dir !== m.target.direction || m.l.use !== m.target.use || Math.abs(m.l.width - m.target.width) > 1e-9)) {
       errors.push(`${at}：幅（路段 ${p.sid}）的车道方向、用途或宽度与主干（路段 ${trunk.id}）对应位置的车道不同`);
       continue;
     }
-    if (mine.some((m, i) => Math.abs(m.pos - target[i]!.offset) > RAMP_SHIFT_TOLERANCE)) {
+    if (mine.some((m) => Math.abs(m.pos - m.target.offset) > RAMP_SHIFT_TOLERANCE)) {
       // 最左一条车道对齐时的偏移
-      const need = p.sign * target[0]!.offset - mine[0]!.l.offset;
+      const first = mine[0]!;
+      const need = p.sign * first.target.offset - first.l.offset;
       errors.push(`${at}：幅（路段 ${p.sid}）的${END_NAME[p.end]}偏移 ${p.shift} m 时车道对不上主干的车道（应为 ${need} m）`);
     }
   }

@@ -68,14 +68,28 @@ function segmentBands(g: SegmentGeometry): Band[] {
       rightBarrier: lastIdx === strips.length - 1 && isBarrier(b.element),
     });
   };
-  for (let k = 1; k < strips.length; k++) {
+  let k = 1;
+  for (; k < strips.length; k++) {
+    if (wideMedian(strips[k]!) && k + 1 < strips.length) {
+      // 宽的中间分隔带不参与重叠检查：主路单独下穿、上跨时主幅从辅路组合路段的分隔带位置穿过
+      close(k - 1);
+      first = ++k;
+      continue;
+    }
     if (!sameSampling(strips[k - 1]!, strips[k]!)) {
       close(k - 1);
       first = k;
     }
   }
-  if (strips.length) close(strips.length - 1);
+  if (first < strips.length) close(strips.length - 1);
   return bands;
+}
+
+/** 能容下一条路的中间分隔带最窄宽度。 */
+const WIDE_MEDIAN = 3;
+
+function wideMedian(s: SurfaceStrip): boolean {
+  return s.element.kind === 'median' && s.left.length > 0 && distance(xy(s.left[0]!), xy(s.right[0]!)) >= WIDE_MEDIAN;
 }
 
 function sameSampling(a: SurfaceStrip, b: SurfaceStrip): boolean {

@@ -83,6 +83,16 @@ export function partExtent(trunk: ArmContext, part: ArmContext): [number, number
   return [Math.min(x0, x1), Math.max(x0, x1)];
 }
 
+/** 分幅点上一件各条车道在主干坐标系里的横向范围 [左, 右]（按这一端的车道，含端点偏移）。 */
+export function partLaneSpans(trunk: ArmContext, part: ArmContext): [number, number][] {
+  const s = partSign(trunk, part);
+  return endLanes(part.profile, part.segment, part.end).map((l) => {
+    const a = s * (part.shift! + l.left);
+    const b = s * (part.shift! + l.right);
+    return [Math.min(a, b), Math.max(a, b)];
+  });
+}
+
 /**
  * 臂在端口处按 laneIndex 查车道的表（稀疏数组）。有进口道展宽时取端部布置（segmentProfile.ts 的 endLanes，含新车道）；
  * 否则是基本横断面的车道，与不考虑进口道展宽时逐位相同。
@@ -449,13 +459,13 @@ export function buildLaneConnections(input: LaneConnectionInput): LaneConnection
   }
 
   if (input.split) {
-    // 主干每个方向的车道按横向位置分给各幅（落在这一幅路面范围内的），逐条直连。
-    // 先连完全部"主干 → 幅"再连"幅 → 主干"：两幅时与推广前的连接顺序相同
+    // 主干每个方向的车道按横向位置分给各件（落在这一件某条车道范围内的），逐条直连。
+    // 先连完全部"主干 → 件"再连"件 → 主干"：两幅时与推广前的连接顺序相同
     const sp = input.split;
     const trunk = data[sp.trunk]!;
     const within = (xs: readonly LaneEnd[], i: number) => {
-      const [lo, hi] = partExtent(trunk.arm, data[i]!.arm);
-      return xs.filter((l) => l.lane.offset >= lo - 1e-6 && l.lane.offset <= hi + 1e-6);
+      const spans = partLaneSpans(trunk.arm, data[i]!.arm);
+      return xs.filter((l) => spans.some(([lo, hi]) => l.lane.offset >= lo - 1e-6 && l.lane.offset <= hi + 1e-6));
     };
     for (const i of sp.parts) straight(trunk, within(trunk.inbound, i), data[i]!, data[i]!.outbound);
     for (const i of sp.parts) straight(data[i]!, data[i]!.inbound, trunk, within(trunk.outbound, i));

@@ -742,6 +742,7 @@ function surfaceConflict(ctx: SurfaceContext, aId: SegmentId, bId: SegmentId): n
     const overlap = clipConvex(quadA, quadB);
     if (overlap.length < 3) return;
     if (edgeTouch(a0, a1, b0, b1, gap, extA, extB, bandA, bandB)) return;
+    if (insideMedian(a0, a1, b0, b1, bandA, extB) || insideMedian(b0, b1, a0, a1, bandB, extA)) return;
     const za0 = za(i);
     const za1 = za(i + 1);
     const zb0 = zb(j);
@@ -790,6 +791,22 @@ function edgeTouch(
   return (barrierA && barrierB) || nearlyParallel(sub(a1, a0), sub(b1, b0), PARALLEL_TOUCH_ANGLE);
 }
 
+
+/**
+ * 小段 b 的路面是否整个落在路段 a 的一条中间分隔带里：主路单独下穿、上跨时，主幅从两侧辅路合成的组合路段中间穿过，
+ * 主幅在分隔带的位置上，不算重叠（docs/modules/main-cross.md）。
+ */
+function insideMedian(a0: Vec2, a1: Vec2, b0: Vec2, b1: Vec2, bandA: SegmentBand, extB: { left: number; right: number }): boolean {
+  const dir = sub(a1, a0);
+  const len = Math.hypot(dir.x, dir.y);
+  if (len === 0) return false;
+  // 右为正的横向位置
+  const lateral = (p: Vec2) => -(dir.x * (p.y - a0.y) - dir.y * (p.x - a0.x)) / len;
+  const same = dir.x * (b1.x - b0.x) + dir.y * (b1.y - b0.y) >= 0;
+  const lo = Math.min(lateral(b0), lateral(b1)) - (same ? extB.left : extB.right);
+  const hi = Math.max(lateral(b0), lateral(b1)) + (same ? extB.right : extB.left);
+  return bandA.profile.spans.some((sp) => sp.element.kind === 'median' && sp.left <= lo + 1e-6 && sp.right >= hi - 1e-6);
+}
 
 /**
  * 路口轮廓与不关联它的路段的路面是否在同一层上重叠。

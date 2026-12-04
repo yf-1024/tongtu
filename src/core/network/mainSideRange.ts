@@ -113,19 +113,25 @@ export interface PartLabel {
   readonly name: string;
 }
 
+/** 组合横断面 id 的各幅是不是主幅：等级最高的幅里离中线最近的（一样近的都是）。 */
+export function mainParts(view: NetworkView, crossSectionId: string): boolean[] {
+  const parsed = parseCombinedSectionId(crossSectionId)!;
+  const offsets = partOffsets((id) => view.getCrossSection(id), parsed.parts, parsed.gaps);
+  const ranks = parsed.parts.map((p) => CLASS_ORDER[view.getCrossSection(p.crossSectionId)!.roadClass]);
+  const top = Math.max(...ranks);
+  const center = (offsets[0]! + offsets[offsets.length - 1]!) / 2;
+  const near = Math.min(...offsets.filter((_, i) => ranks[i] === top).map((o) => Math.abs(o - center)));
+  return offsets.map((o, i) => ranks[i] === top && Math.abs(Math.abs(o - center) - near) < SAME_LATERAL);
+}
+
 /**
  * 组合路段 trunk 各幅的名字，按地图上的位置排（东西走向的路从北到南，其余从西到东）。
  * 主幅（等级最高、等级相同取离中线最近的，一样近的都是主幅）叫"主路"，其余叫"辅路"；同名的加方位。
  */
 export function partLabels(view: NetworkView, trunk: SegmentId): PartLabel[] {
-  const seg = view.getSegment(trunk)!;
-  const parsed = parseCombinedSectionId(seg.crossSectionId)!;
   const offsets = offsetsOf(view, trunk);
-  const ranks = parsed.parts.map((p) => CLASS_ORDER[view.getCrossSection(p.crossSectionId)!.roadClass]);
-  const top = Math.max(...ranks);
   const center = (offsets[0]! + offsets[offsets.length - 1]!) / 2;
-  const near = Math.min(...offsets.filter((_, i) => ranks[i] === top).map((o) => Math.abs(o - center)));
-  const main = offsets.map((o, i) => ranks[i] === top && Math.abs(Math.abs(o - center) - near) < SAME_LATERAL);
+  const main = mainParts(view, view.getSegment(trunk)!.crossSectionId);
   // 路段中点处各幅相对中线的方向
   const curve = view.getCurve(trunk)!;
   const { tangent } = frameAt(curve, curve.length / 2);
