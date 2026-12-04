@@ -11,6 +11,7 @@ import {
 import { distance, dot, normalize, rightNormal, sub } from '../math/vec';
 import { GUARDRAIL_TOUCH_TOLERANCE, PARALLEL_TOUCH_ANGLE } from '../network/rules';
 import { nearlyParallel } from '../math/vec';
+import { laneRoadClass, laneRoadClassesOf } from '../network/segmentSpeed';
 import { type LaneInfo, isExpresswayOrHighway, isMotorUse } from '../network/crossSections';
 import type { RoadNetwork } from '../network/RoadNetwork';
 import { segmentProfile } from '../network/segmentProfile';
@@ -437,8 +438,10 @@ function checkJunction(net: RoadNetwork, cache: GeometryCache, j: JunctionGeomet
     if ((c.from.segment === c.to.segment) !== (c.turn === 'uturn')) errors.push(`路口 ${nid} 的连接转向与臂不符（掉头必须回到同一条臂）`);
     if (c.turn === 'uturn') {
       // 掉头只出现在双向、非快速路的臂上（双向由"从驶入车道到同一条臂的驶出车道"保证）
-      const cs = net.getCrossSection(net.getSegment(c.from.segment)!.crossSectionId)!;
-      if (isExpresswayOrHighway(cs.roadClass)) errors.push(`路口 ${nid}：快速路或高速公路（路段 ${c.from.segment}）上有掉头连接`);
+      const seg = net.getSegment(c.from.segment)!;
+      const cs = net.getCrossSection(seg.crossSectionId)!;
+      const classes = laneRoadClassesOf(net, seg);
+      if ([c.from, c.to].some((r) => isExpresswayOrHighway(laneRoadClass(classes, cs, r.laneIndex)))) errors.push(`路口 ${nid}：快速路或高速公路（路段 ${c.from.segment}）上有掉头连接`);
       const pts = c.path.points.slice(1, -1).map(xy);
       // 掉头段里的掉头在路段上，放不放得下由几何层按掉头段范围检查（uturnZone.ts）
       if (!c.uturnZone && pts.some((p) => !pointInPolygon(p, polygon) && distanceToPolygonBoundary(p, polygon) > TOL)) {

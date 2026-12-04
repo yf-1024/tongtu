@@ -39,7 +39,7 @@
 
 ## 组合横断面
 
-`combinedSection.ts`。一组平行路在路口前后合成的一条路段的横断面。`combineSections` 按组里各路从左到右拼元素，与组合路段反向的一条镜像，相邻两条之间的边缘元素加上红线间距合成分隔带（人行道、绿化边缘并入绿化带，护栏保持护栏、贴在快速路一侧，其余宽度是绿化带），每条车道的横向位置与原路段相同；等级取最高，限速取最低；只合 `canCombine` 的路：支路、次干路、主干路、快速路，两侧最外是人行道、绿化分隔带（主路预设 `arterial-main-6`、`expressway-main-6`）或护栏（单幅快速路）；高速公路、匝道、旧的双向快速路不合。`canCombineAll` 另规定整组都是快速路时不合（没有辅路的双幅快速路各自接匝道）。渲染上护栏贴着绿化带或路段边缘的画单面混凝土护栏（`barrierLookAt`），合幅后快速路幅的护栏仍是混凝土。`partOffsets` 给各条路中线在组合路段上的位置，[合幅点](ramp-data.md#合法性规则)上的偏移按它写（反向的取相反数）。id 是 `combo:` 加各路横断面 id（反向加 `~r`）和间距交替、`|` 连接（`combinedSectionId`）。造合幅点的测试辅助是 `src/core/testing/combined.ts` 的 `combinedSplitNet`、`mainAndSideRoads`。
+`combinedSection.ts`。一组平行路在路口前后合成的一条路段的横断面。`combineSections` 按组里各路从左到右拼元素，与组合路段反向的一条镜像，相邻两条之间的边缘元素加上红线间距合成分隔带（人行道、绿化边缘并入绿化带，护栏保持护栏、贴在快速路一侧，其余宽度是绿化带），每条车道的横向位置与原路段相同；等级取最高的一幅（主幅，用于显示和整条路一个等级的判断），限速取最低；每条车道按所在幅自己的等级判断自行车、掉头、进口道展宽规范（`laneRoadClassesOf`、`approachRoadClass`），路段中人行横道、掉头开口横跨整幅路，含快速路幅时不设；只合 `canCombine` 的路：支路、次干路、主干路、快速路，两侧最外是人行道、绿化分隔带（主路预设 `arterial-main-6`、`expressway-main-6`）或护栏（单幅快速路）；高速公路、匝道、旧的双向快速路不合。`canCombineAll` 另规定整组都是快速路时不合（没有辅路的双幅快速路各自接匝道）。渲染上护栏贴着绿化带或路段边缘的画单面混凝土护栏（`barrierLookAt`），合幅后快速路幅的护栏仍是混凝土。`partOffsets` 给各条路中线在组合路段上的位置，[合幅点](ramp-data.md#合法性规则)上的偏移按它写（反向的取相反数）。id 是 `combo:` 加各路横断面 id（反向加 `~r`）和间距交替、`|` 连接（`combinedSectionId`）。造合幅点的测试辅助是 `src/core/testing/combined.ts` 的 `combinedSplitNet`、`mainAndSideRoads`。
 
 ## 测试入口
 

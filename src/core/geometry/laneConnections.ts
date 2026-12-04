@@ -7,7 +7,7 @@ import { endLanes, endWidths } from '../network/segmentProfile';
 import type { LaneLink, UturnMode } from '../network/types';
 import { TURN_THRESHOLD, uturnSetting } from './constants';
 import { arcHandleRatio, lateralPoint, polyline3, sampleBezier } from './frames';
-import type { ArmContext } from './junctionArms';
+import { type ArmContext, armLaneClass } from './junctionArms';
 import type { TransitionRoles } from './transition';
 import type { ApproachBan, JunctionKind, LaneConnection, Miter, TurnType } from './types';
 import { type UturnRoute, uturnRoute, uturnRouteUnchecked } from './uturn';
@@ -93,6 +93,16 @@ export function armLaneTable(arm: ArmContext): readonly LaneInfo[] {
   const out: LaneInfo[] = [];
   for (const l of endLanes(p, arm.segment, arm.end)) out[l.laneIndex] = l;
   return out;
+}
+
+/** 臂上最左侧的驶入、驶出机动车道（默认掉头的起终车道，顺序同 laneConnections.ts 的 armLanes）。 */
+export function leadingMotorLanes(arm: ArmContext): { from: LaneInfo; to: LaneInfo } | null {
+  const lanes = armLaneTable(arm).filter((l) => isMotorUse(l.use));
+  const fwd = lanes.filter((l) => l.direction === 'forward');
+  const bwd = lanes.filter((l) => l.direction === 'backward');
+  const from = arm.end === 'end' ? fwd[0] : bwd[bwd.length - 1];
+  const to = arm.end === 'end' ? bwd[bwd.length - 1] : fwd[0];
+  return from && to ? { from, to } : null;
 }
 
 /**
@@ -301,23 +311,27 @@ function leftAlternates(data: readonly ArmLanes[], pairs: readonly (readonly Pai
   });
 }
 
+/** 掉头的起终车道有一条在快速路、高速公路幅上就不能掉头（组合路段按车道所在幅判断）。 */
+function uturnBanned(src: ArmLanes, from: LaneEnd, to: LaneEnd): boolean {
+  return [from, to].some((e) => isExpresswayOrHighway(armLaneClass(src.arm, e.lane.laneIndex)));
+}
+
 /**
  * 默认掉头：双向（同时有驶入和驶出的机动车道）、非快速路的臂，从最左侧驶入车道到最左侧驶出车道。
  * 快速路不生成：实施条例第八十二条不得穿越中央分隔带掉头，城市快速路同样处理。放不下时不生成。
  */
 function defaultUturn(src: ArmLanes, polygon: readonly Vec2[]): Pair | null {
-  if (isExpresswayOrHighway(src.arm.crossSection.roadClass)) return null;
   const s = src.inbound.find((l) => groupOf(l.lane) === 'motor');
   const d = src.outbound.find((l) => groupOf(l.lane) === 'motor');
-  if (!s || !d) return null;
+  if (!s || !d || uturnBanned(src, s, d)) return null;
   const route = uturnRoute(s.point, src.inDir, d.point, polygon);
   return route ? { src, s, dst: src, d, turn: 'uturn', uturn: route } : null;
 }
 
 /** 掉头段里的默认掉头（uturnZone.ts 的 defaultZoneUturn）；快速路、放不下时为 null。 */
 function zoneUturn(src: ArmLanes, zone: UturnZoneShape): Pair | null {
-  if (isExpresswayOrHighway(src.arm.crossSection.roadClass)) return null;
   const u = defaultZoneUturn(zone.lanes, zone.polygon);
+  if (u && uturnBanned(src, u.from, u.to)) return null;
   return u ? { src, s: u.from, dst: src, d: u.to, turn: 'uturn', uturn: u.route, zone: true } : null;
 }
 
