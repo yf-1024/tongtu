@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { invertChangeset } from '../commands/Changeset';
 import { quadraticToCubic, straightBezier } from '../math/bezier';
 import type { Vec2 } from '../math/types';
+import { computeJunctionLayout } from '../geometry/junctionLayout';
+import { nodeType } from '../geometry/nodeType';
 import { RoadNetwork } from './RoadNetwork';
 import { isCombinedSectionId, MAIN_SIDE_PRESETS, parseCombinedSectionId } from './combinedSection';
 import { isWholeCells, totalWidth } from './crossSections';
@@ -105,6 +107,47 @@ describe('主辅路预设', () => {
       expect(net.getCurve(net.segmentIds()[0]!)!.length).toBeCloseTo(600, 0);
     });
   }
+});
+
+describe('分段换幅：续画另一种主路等级的预设', () => {
+  const collector = () => MAIN_SIDE_PRESETS.find((p) => p.id.includes('|collector-main-4|'))!.id;
+  const arterial = () => MAIN_SIDE_PRESETS.find((p) => p.id.includes('|arterial-main-6|'))!.id;
+
+  it('次干路主路续主干路主路：分段点是主路的变宽点，规划通过', () => {
+    const net = new RoadNetwork();
+    const first = road(net, v(0, 0), v(300, 0), collector());
+    const second = planAddRoad(net, { start: { kind: 'node', nodeId: first.endNodeId }, end: { kind: 'point', position: v(600, 0) }, crossSectionId: arterial(), startElevation: 0, endElevation: 0 });
+    if (!second.ok) throw new Error(second.errors.join('；'));
+    net.applyChangeset(second.changeset, 'forward');
+    expect(net.segmentCount).toBe(2);
+    expect(validateNetwork(net)).toEqual([]);
+    const node = net.nodeIds().find((id) => net.getNode(id)!.segments.length === 2)!;
+    expect(nodeType(net, node)?.kind).toBe('transition');
+    const layout = computeJunctionLayout(net, node)!;
+    // 主路这一幅多两条车道：宽的一侧（新的主干路主路这一段）上驶入方向多一条、驶出方向多一条
+    expect(layout.transition!.lanes.map((l) => l.kind).sort()).toEqual(['add', 'drop']);
+    expect(layout.transition!.speedKmh).toBe(60);
+  });
+
+  it('反过来（主干路主路续次干路主路）：渐变段画在已有的宽路段里，规划通过', () => {
+    const net = new RoadNetwork();
+    const first = road(net, v(0, 0), v(300, 0), arterial());
+    const second = planAddRoad(net, { start: { kind: 'node', nodeId: first.endNodeId }, end: { kind: 'point', position: v(600, 0) }, crossSectionId: collector(), startElevation: 0, endElevation: 0 });
+    if (!second.ok) throw new Error(second.errors.join('；'));
+    net.applyChangeset(second.changeset, 'forward');
+    expect(validateNetwork(net)).toEqual([]);
+    const node = net.nodeIds().find((id) => net.getNode(id)!.segments.length === 2)!;
+    expect(nodeType(net, node)?.kind).toBe('transition');
+  });
+
+  it('新的一段比渐变段短：拒绝，提示还差多少', () => {
+    const net = new RoadNetwork();
+    const first = road(net, v(0, 0), v(300, 0), collector());
+    const r = planAddRoad(net, { start: { kind: 'node', nodeId: first.endNodeId }, end: { kind: 'point', position: v(380, 0) }, crossSectionId: arterial(), startElevation: 0, endElevation: 0 });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.errors.join('；')).toContain('渐变段至少要 92.9 m');
+  });
 });
 
 describe('平行开关只修独立的平行路', () => {

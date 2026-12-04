@@ -1,6 +1,6 @@
 # core/network：主辅路的整条选中和分幅编辑
 
-[主辅路自动合幅](road-planning-combine.md)的子页：编辑模式选中一条主辅路的范围、圆盘里的幅选择，以及按幅改限速、限行、变道、横断面，分开和合成一条。代码在 `src/core/network/mainSideRange.ts`、`src/core/network/partEdit.ts`、`src/tools/RoadEditor.ts`。
+[主辅路自动合幅](road-planning-combine.md)的子页：编辑模式选中一条主辅路的范围、圆盘里的幅选择，以及按幅改限速、限行、变道、横断面、分段换幅，分开和合成一条。代码在 `src/core/network/mainSideRange.ts`、`src/core/network/partEdit.ts`、`src/tools/RoadEditor.ts`。
 
 - **整条选中**（`mainSideRange.ts` 的 `wholeRoad`，`RoadEditor.chainOf`）：点一条路选中的整条路是它的路链，路链端点是合幅点（`dualSplitNode` 的主干是组合路段）时穿过合幅点，把组合路段和各幅的路链一起选上，到路口或断头为止。删除删整条。
 - **幅选择**：选中范围里有组合路段时，圆盘中心一排"整条 | 各幅"（`partLabels`：主幅叫"主路"、其余叫"辅路"，同名时东西走向的路加北、南，其余加西、东，按地图位置从北到南或从西到东排）。默认"整条"；点击处那一幅预先用虚线框标出（`RoadEditor.partAtClick`：点在组合路段上按路面条带取，点在合幅点外的路上按它属于哪一幅）。选了一幅后地图上只高亮这一幅（`partPick.ts` 的 `partStrips`、`overlayGeometry.ts` 的 `stripsOverlayGeometry`），限速、限行、变道只改这一幅在选中范围里的各段（`partRange`：组合路段路链上的这一幅、合幅点另一侧这一幅的路链，再到下一个组合路段的同一幅；`partEdit.ts` 的 `planSetPartTraffic`），不显示高度、进口道实线和"除小客车外"限速。
@@ -12,7 +12,8 @@
 - **分幅限速**：`RoadSegment.partSpeedsKmh`，按组合横断面的幅序存各幅限速，没存的幅取 `speedLimitKmh`，再没有取该幅横断面预设（`segmentSpeed.ts` 的 `partSpeedsOf`）。`planSetPartSpeed` 改一幅，全部等于预设时不存。`planSetSegmentTraffic` 改整段限速时清掉它。车道图按车道所在的幅取速度（`SegmentPart.edgeSpeed`，`nodePart` 取连接两端边速度和转弯速度的较小者）；`speedOf` 对组合路段取各幅最小值，给只要一个值的调用方。合幅时 `combineRun` 把各条路的限速带进 `partSpeedsKmh`，拆回时 `uncombineRange` 按幅还原为 `speedLimitKmh`；`sameTraffic` 把它算进接缝合并的比较。
 - **分幅限行、分幅禁止变道**：`RoadSegment.partBannedVehicleTypes`、`partNoLaneChange`，只在各幅不同时存（此时没有 `bannedVehicleTypes`、`noLaneChange`），各幅相同时存回整段字段（`segmentSpeed.ts` 的 `storePartBans`、`storePartNoLaneChange`）。车道图按车道所在的幅取限行和能否变道（`segmentPart.ts`，`edgeTypes` 按车道边存），某一幅禁自行车时只去掉这一幅的自行车边；标线按幅画实线（`segment.ts` 的 `noLaneChangeElements`）。合幅、拆回时和分幅限速一样带上。弯道节点（`bend.ts`）只看整段 `noLaneChange`。
 - **分幅换横断面**（`partEdit.ts` 的 `planChangePartSection`）：同一幅的各段一起换，包括组合路段、合幅点另一边这一幅接的路链（到下一个合幅点或路口），以及那条路链另一头又是合幅点时的另一条组合路段。节点位置不动，各幅端点偏移按新宽度重算，控制点平移。只能在城市道路、同样单双向、`canCombine` 的横断面之间换；变宽到与相邻幅重叠时按 `finishSectionEdit` 的重叠检查拒绝（相邻幅的绝对位置不变），变窄通常可以。
+- **分段换幅**：一条主辅路可以在中间换一幅的横断面（例如主路从次干路主路升成主干路主路），换幅处是分段点，分段点两侧分别选中、分别设置。从组合路段的断头续画另一种主路等级的预设就得到这个点；`planChangePartSection` 只改分段点同一侧的路链。节点判成变宽那一幅的变宽点（`transition.ts` 的 `combinedMatch`），其余幅直通：不增删车道、不画换道线和车道数变少标志，元素宽度不变；路面随整条路加宽平移。不止一幅不同、幅数不同时仍按 2 条臂的路口处理。规则见 [变宽点](ramp-geometry.md#变宽点)。
 
 ## 测试入口
 
-`src/core/network/partEdit.test.ts`、`mainSideRange.test.ts`（整条范围、幅名、按幅限行和禁止变道、分开和合成一条）、`src/core/geometry/partPick.test.ts`、`src/sim/graph/partSpeed.test.ts`、`src/tools/RoadEditor.select.test.ts`（组合路段）；场景 `mainSideRoad`。
+`src/core/network/partEdit.test.ts`、`mainSideRange.test.ts`（整条范围、幅名、按幅限行和禁止变道、分开和合成一条）、`mainSidePreset.test.ts`（续画另一种主路等级的分段换幅）、`src/core/geometry/transition.test.ts`（分段换幅的元素对应和渐变段）、`src/sim/graph/transition.test.ts`（分段换幅的车道边）、`src/core/geometry/partPick.test.ts`、`src/sim/graph/partSpeed.test.ts`、`src/tools/RoadEditor.select.test.ts`（组合路段）；场景 `mainSideRoad`。

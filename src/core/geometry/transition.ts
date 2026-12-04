@@ -1,4 +1,5 @@
-import { type ElementSpan, elementSpans, isMotorUse, isSingleCarriageway, laneInfos, totalWidth } from '../network/crossSections';
+import { type ElementSpan, elementSpans, isMotorUse, isSingleCarriageway, laneInfos, sameElements, totalWidth } from '../network/crossSections';
+import { isCombinedSectionId, parseCombinedSectionId, combinedElementLayout, partOffsets, type CombinedPart } from '../network/combinedSection';
 import type { CrossSection, CrossSectionElement, LaneDirection, LaneUse } from '../network/types';
 import type { DashPattern } from './constants';
 import type { ArmContext } from './junctionArms';
@@ -131,6 +132,103 @@ function placeNarrow(spans: readonly ElementSpan[], sameDirection: boolean, offs
   return out;
 }
 
+/** 组合横断面之间的一处变宽点：较宽一条每个元素对应较窄一条的哪个元素，以及变宽那一幅的限速。 */
+interface CombinedMatch {
+  /** 较窄一条的元素位置，面向较宽一条的方向。 */
+  readonly narrow: readonly Placed[];
+  /** 较宽一条每个元素 → `narrow` 的序号，对应不上为 -1。 */
+  readonly match: number[];
+  /** 变宽那一幅的限速（km/h）：渐变段长度、D、M 按这一幅取。 */
+  readonly speedKmh: number;
+}
+
+/** 两幅组合横断面在节点处的幅序是否对得上：反向时幅序、间距反过来，各幅的 reversed 标记也反过来。 */
+function facingParts(parts: readonly CombinedPart[], gaps: readonly number[], sameDirection: boolean) {
+  if (sameDirection) return { parts: [...parts], gaps: [...gaps] };
+  return { parts: parts.map((p) => ({ ...p, reversed: !p.reversed })).reverse(), gaps: [...gaps].reverse() };
+}
+
+/**
+ * 两段组合横断面之间的变宽点（分段换幅）：幅数相同、幅序对应，只有一幅的横断面不同；
+ * 断面相同的幅逐元素直通，变宽的那一幅在它自己的幅内按变宽点的规则对应（两段的幅中线在组合横断面里重合，中心对齐），
+ * 幅间分隔带按种类和顺序对应。其余情况（不只一幅不同、幅数不同、一边的幅反而更窄、横断面结构对不上）返回 null，
+ * 节点仍按 2 条臂的路口处理。
+ */
+function combinedMatch(W: ArmContext, N: ArmContext, sameDirection: boolean): CombinedMatch | null {
+  const lookup = W.lookup;
+  const wp = parseCombinedSectionId(W.crossSection.id);
+  const np = parseCombinedSectionId(N.crossSection.id);
+  if (!wp || !np || wp.parts.length !== np.parts.length) return null;
+  const facing = facingParts(np.parts, np.gaps, sameDirection);
+  const wl = combinedElementLayout(lookup, wp.parts, wp.gaps);
+  const nl = combinedElementLayout(lookup, facing.parts, facing.gaps);
+  const narrowPlaced = placeNarrow(N.spans, sameDirection, 0);
+  if (!wl || !nl) return null;
+  // 拼出来的元素要跟实际横断面一致：旧存档、改过预设时结构对不上，退回 2 条臂路口
+  if (!sameElements(wl.elements, W.crossSection.elements)) return null;
+  if (!sameElements(nl.elements, narrowPlaced.map((p) => p.element))) return null;
+  // 只有一幅不同：其余幅的横断面和朝向都相同；朝向不同不是变宽，按路口处理
+  const changed: number[] = [];
+  for (let i = 0; i < wp.parts.length; i++) {
+    const a = wp.parts[i]!;
+    const b = facing.parts[i]!;
+    if (a.reversed !== b.reversed) return null;
+    if (a.crossSectionId !== b.crossSectionId) changed.push(i);
+  }
+  if (changed.length !== 1) return null;
+  const k = changed[0]!;
+  const widePart = lookup(wp.parts[k]!.crossSectionId)!;
+  const narrowPart = lookup(facing.parts[k]!.crossSectionId)!;
+  // 变宽的那一幅在较宽一条里不能反而更窄（只有一幅不同时总宽之差就是这一幅之差，同宽时按元素对应判断）
+  if (totalWidth(widePart) < totalWidth(narrowPart) - TRANSITION_SHIFT_TOLERANCE) return null;
+
+  const wSpans = wl.spans;
+  const nSpans = nl.spans;
+  const match: number[] = new Array<number>(wSpans.length).fill(-1);
+  const pair = (wi: number, ni: number): boolean => {
+    if (typeKey(wSpans[wi]!.element) !== typeKey(nSpans[ni]!.element)) return false;
+    match[wi] = ni;
+    return true;
+  };
+  // 组合横断面最外两个元素是第一幅、最后一幅的外侧边缘元素
+  if (!pair(0, 0) || !pair(wSpans.length - 1, nSpans.length - 1)) return null;
+  // 幅间分隔带：两幅的边缘元素都并在这里，宽度随幅宽变；按种类和顺序对应
+  for (let b = 0; b < wl.separators.length; b++) {
+    const ws = wl.separators[b]!;
+    const ns = nl.separators[b]!;
+    const wBase = wSpans[ws[0]!]!.left;
+    const nBase = nSpans[ns[0]!]!.left;
+    const wLocal = ws.map((e) => ({ ...wSpans[e]!, left: wSpans[e]!.left - wBase, right: wSpans[e]!.right - wBase }));
+    const nLocal = ns.map((e) => ({ element: nSpans[e]!.element, left: nSpans[e]!.left - nBase, right: nSpans[e]!.right - nBase }));
+    const pairs = matchGap(wLocal, nLocal, ws.map((_, j) => j), ns.map((_, j) => j));
+    if (!pairs) return null;
+    for (const [i, j] of pairs) if (!pair(ws[i]!, ns[j]!)) return null;
+  }
+  // 各幅内部：断面相同的幅逐元素直通；变宽的那一幅按变宽点的元素对应（幅中线重合，中心对齐）
+  const wOffsets = partOffsets(lookup, wp.parts, wp.gaps);
+  const nOffsets = partOffsets(lookup, facing.parts, facing.gaps);
+  for (let i = 0; i < wp.parts.length; i++) {
+    // 幅的边缘元素已经被分隔带或最外侧的两个元素配掉了，这里只配内部元素
+    const wInner = wl.owners.flatMap((owner, e) => (owner === i && e !== 0 && e !== wSpans.length - 1 ? [e] : []));
+    const nInner = nl.owners.flatMap((owner, e) => (owner === i && e !== 0 && e !== nSpans.length - 1 ? [e] : []));
+    if (i !== k) {
+      if (wInner.length !== nInner.length) return null;
+      for (let j = 0; j < wInner.length; j++) if (!pair(wInner[j]!, nInner[j]!)) return null;
+      continue;
+    }
+    const wLocal = wInner.map((e) => ({ ...wSpans[e]!, left: wSpans[e]!.left - wOffsets[i]!, right: wSpans[e]!.right - wOffsets[i]! }));
+    const nLocal = nInner.map((e) => ({ element: nSpans[e]!.element, left: nSpans[e]!.left - nOffsets[i]!, right: nSpans[e]!.right - nOffsets[i]! }));
+    const inner = matchElements(wLocal, nLocal, 'center');
+    if (!inner) return null;
+    for (let e = 0; e < inner.length; e++) {
+      const j = inner[e]!;
+      if (j >= 0 && !pair(wInner[e]!, nInner[j]!)) return null;
+    }
+  }
+  const speedKmh = W.segment.partSpeedsKmh?.[k] ?? W.segment.speedLimitKmh ?? widePart.speedLimitKmh;
+  return { narrow: nSpans.map((s) => ({ element: s.element, left: s.left, right: s.right })), match, speedKmh };
+}
+
 /**
  * 两条臂是不是变宽点，是的话给出角色和渐变段数据；不是（对应不上、偏移不对、附加车道不合要求、朝向不对）时返回 null，
  * 节点按原来的规则当作 2 条臂的路口。调用方已经确认：恰好 2 条臂、不是延续节点、折角 < 10°。
@@ -174,10 +272,25 @@ export function transitionRoles(arms: readonly ArmContext[]): TransitionRoles | 
   const placedOffset = align === 'center' ? 0 : offset;
 
   const wSpans = elementSpans(W.crossSection);
-  // 较窄一条用这一端的有效元素（满宽的附加车道算车道，渐变到 0 的不算）；没有附加车道时就是 elementSpans(横断面)
-  const nPlaced = placeNarrow(N.spans, sameDirection, placedOffset);
-  const match = matchElements(wSpans, nPlaced, align);
-  if (!match) return null;
+  let nPlaced: readonly Placed[];
+  let match: readonly number[];
+  let speedKmh: number;
+  if (isCombinedSectionId(W.crossSection.id) || isCombinedSectionId(N.crossSection.id)) {
+    // 组合横断面之间只有中心对齐、没有附加车道时按幅对应：变的那一幅是变宽点，其余幅直通（combinedMatch）
+    if (align !== 'center' || placedOffset !== 0 || W.segment.auxLanes?.length || N.segment.auxLanes?.length) return null;
+    const r = combinedMatch(W, N, sameDirection);
+    if (!r) return null;
+    nPlaced = r.narrow;
+    match = r.match;
+    speedKmh = r.speedKmh;
+  } else {
+    // 较窄一条用这一端的有效元素（满宽的附加车道算车道，渐变到 0 的不算）；没有附加车道时就是 elementSpans(横断面)
+    nPlaced = placeNarrow(N.spans, sameDirection, placedOffset);
+    const m = matchElements(wSpans, nPlaced, align);
+    if (!m) return null;
+    match = m;
+    speedKmh = W.segment.speedLimitKmh ?? W.crossSection.speedLimitKmh;
+  }
 
   // 节点处的边缘：对应上的元素取较窄一条的位置（逐位相同），对应不上的宽度为 0、贴在左侧已排好的元素右缘上
   const nodeEdges: [number, number][] = [];
@@ -220,7 +333,6 @@ export function transitionRoles(arms: readonly ArmContext[]): TransitionRoles | 
   if (nFull > 0 && (!sameDirection || align !== 'left' || lanes.length > 0)) return null;
 
   // 渐变段长度：W 取每一侧车行道外缘（最外一条车道的外边缘）的横向变化量，两侧取大
-  const speedKmh = W.segment.speedLimitKmh ?? W.crossSection.speedLimitKmh;
   const laneIdx = wSpans.filter((s) => s.element.kind === 'lane').map((s) => s.elementIndex);
   const nodeLanes = laneIdx.filter((e) => nodeEdges[e]![1] > nodeEdges[e]![0]);
   const shiftL = Math.abs(nodeEdges[nodeLanes[0]!]![0] - wSpans[laneIdx[0]!]!.left);

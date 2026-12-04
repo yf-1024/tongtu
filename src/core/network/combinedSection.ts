@@ -1,4 +1,4 @@
-import { BUILTIN_CROSS_SECTIONS, isMainSection, isSingleCarriageway, laneInfos, mirroredElements, totalWidth } from './crossSections';
+import { BUILTIN_CROSS_SECTIONS, type ElementSpan, isMainSection, isSingleCarriageway, laneInfos, mirroredElements, totalWidth } from './crossSections';
 import type { CrossSection, CrossSectionElement, RoadClass } from './types';
 
 // 组合横断面：一组平行路（主辅路）在路口前后合成一条路段时用的横断面（合并路口决策记录"数据：组合横断面和合幅点"）。
@@ -141,16 +141,30 @@ export function parseCombinedSectionId(id: string): { parts: CombinedPart[]; gap
 }
 
 /**
- * 按组内各路从左到右（面向组合路段 start → end）拼出组合横断面。反向的那条元素镜像；
+ * 组合横断面里每个元素属于哪一幅、哪些是相邻两幅之间合出来的分隔带：
+ * 各幅的内部元素连续（`owners` 是幅序），幅间分隔带（`separators`）没有归属。
+ * 变宽点判断两段组合横断面哪几幅不同、哪几幅直通时用它，与拼横断面是同一份规则。
+ */
+export interface CombinedElementLayout {
+  readonly elements: readonly CrossSectionElement[];
+  readonly spans: readonly ElementSpan[];
+  /** 第 i 个元素属于哪一幅（0 起，从左到右）；分隔带元素为 null。 */
+  readonly owners: readonly (number | null)[];
+  /** 第 b 道分隔带（b 幅与 b+1 幅之间）的元素序号。 */
+  readonly separators: readonly (readonly number[])[];
+}
+
+/**
+ * 按组内各路从左到右（面向组合路段 start → end）拼出组合横断面的元素和归属。反向的那条元素镜像；
  * 相邻两条之间，左边那条最右、右边那条最左的边缘元素加上红线间距合成分隔带：人行道和绿化并入绿化带，
  * 护栏保持原宽度、贴在各自那一幅一侧（快速路一侧），中间是绿化带。
- * 道路等级取组内最高，限速取组内最低。有一条找不到、不能合或整组不能合（canCombineAll）时返回 null。
+ * 有一条找不到、不能合或整组不能合（canCombineAll）时返回 null。
  */
-export function combineSections(
+export function combinedElementLayout(
   lookup: (id: string) => CrossSection | undefined,
   parts: readonly CombinedPart[],
   gaps: readonly number[],
-): CrossSection | null {
+): CombinedElementLayout | null {
   if (parts.length < 2 || gaps.length !== parts.length - 1) return null;
   const sections: CrossSection[] = [];
   for (const p of parts) {
@@ -160,21 +174,60 @@ export function combineSections(
   }
   if (!canCombineAll(sections)) return null;
   const elements: CrossSectionElement[] = [];
+  const owners: (number | null)[] = [];
+  const separators: number[][] = [];
   let carry: CrossSectionElement | undefined;
   sections.forEach((cs, i) => {
     const own = parts[i]!.reversed ? mirroredElements(cs.elements) : [...cs.elements];
     if (i > 0) {
-      elements.push(...separator(carry!, own.shift()!, gaps[i - 1]!));
+      const sep = separator(carry!, own.shift()!, gaps[i - 1]!);
+      const at = elements.length;
+      separators.push(sep.map((_, k) => at + k));
+      for (const e of sep) {
+        elements.push(e);
+        owners.push(null);
+      }
     }
     if (i < sections.length - 1) carry = own.pop()!;
-    elements.push(...own);
+    for (const e of own) {
+      elements.push(e);
+      owners.push(i);
+    }
   });
+  return { elements, spans: spansOf(elements), owners, separators };
+}
+
+/** 组合横断面的元素按从左到右排位置（与 `elementSpans` 相同：以中心线为 0，最后一个元素的右边缘取 +总宽/2）。 */
+function spansOf(elements: readonly CrossSectionElement[]): ElementSpan[] {
+  const half = elements.reduce((a, e) => a + e.width, 0) / 2;
+  const out: ElementSpan[] = [];
+  let x = -half;
+  elements.forEach((element, elementIndex) => {
+    const right = elementIndex === elements.length - 1 ? half : x + element.width;
+    out.push({ elementIndex, element, left: x, right });
+    x = right;
+  });
+  return out;
+}
+
+/**
+ * 按组内各路从左到右（面向组合路段 start → end）拼出组合横断面。元素见 `combinedElementLayout`。
+ * 道路等级取组内最高，限速取组内最低。有一条找不到、不能合或整组不能合（canCombineAll）时返回 null。
+ */
+export function combineSections(
+  lookup: (id: string) => CrossSection | undefined,
+  parts: readonly CombinedPart[],
+  gaps: readonly number[],
+): CrossSection | null {
+  const layout = combinedElementLayout(lookup, parts, gaps);
+  if (!layout) return null;
+  const sections = parts.map((p) => lookup(p.crossSectionId)!);
   const roadClass = sections.reduce((a, cs) => (CLASS_RANK[cs.roadClass]! > CLASS_RANK[a]! ? cs.roadClass : a), sections[0]!.roadClass);
   return {
     id: combinedSectionId(parts, gaps),
     name: `组合 ${parts.length} 条`,
     roadClass,
-    elements,
+    elements: layout.elements,
     speedLimitKmh: Math.min(...sections.map((cs) => cs.speedLimitKmh)),
   };
 }
