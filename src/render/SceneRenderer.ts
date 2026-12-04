@@ -19,6 +19,7 @@ import type { Ground as GroundHeight } from '../core/ground';
 import { MAP_HALF_SIZE, MAP_SIZE } from '../core/mapBounds';
 import { MIN_HEIGHT_ABOVE_GROUND } from '../core/network/rules';
 import { Ground } from './Ground';
+import { HORIZON_COLOR, Sky } from './Sky';
 import { elevationToThreeY, layFlat, toThree } from './coords';
 import { CHUNK_CELLS, CHUNK_COUNT, terrainGeometry, terrainHeights } from './terrainMesh';
 import { recordOrbitDistance } from './signs/signScale';
@@ -31,9 +32,8 @@ const UNDERGROUND_FLOOR_MARGIN = 5;
 /** 起伏地面上底面网格的精度：每个格子含这么多个高度图格子。 */
 const FLOOR_STRIDE = 4;
 
+/** 调色关闭时的背景色（?look=off）：画面与旧版一致，天空就是一个颜色。 */
 const SKY_COLOR = 0xbcd9f0;
-/** 调色开启时的天空色：偏暖的浅蓝，经色调映射后与地平线衔接。 */
-const GRADED_SKY_COLOR = 0xa9c8e6;
 
 /** URL 参数 ?look=off 关闭调色（色调映射和光照），画面与旧版一致；默认开启。 */
 export function parseLookOn(search: string): boolean {
@@ -74,6 +74,8 @@ export class SceneRenderer {
   private readonly undergroundFloor: Mesh;
   private readonly sun: DirectionalLight;
   private readonly graded: boolean;
+  /** 调色开启时的天空球；关闭时没有，背景是纯色，和旧版一致。 */
+  private readonly sky: Sky | null;
   private readonly resizeObserver: ResizeObserver;
 
   constructor(private readonly container: HTMLElement) {
@@ -90,12 +92,14 @@ export class SceneRenderer {
     container.appendChild(this.renderer.domElement);
 
     this.graded = parseLookOn(window.location.search);
-    const sky = this.graded ? GRADED_SKY_COLOR : SKY_COLOR;
     if (this.graded) {
       this.renderer.toneMapping = NeutralToneMapping;
       this.renderer.toneMappingExposure = 1.05;
     }
-    this.scene.background = new Color(sky);
+    // 关调色时背景是纯色；开调色时天空球盖满画面，背景色取地平线色兜底
+    this.scene.background = new Color(this.graded ? HORIZON_COLOR : SKY_COLOR);
+    this.sky = this.graded ? new Sky() : null;
+    if (this.sky) this.scene.add(this.sky.root);
 
     this.camera = new PerspectiveCamera(45, 1, 0.5, 30000);
     this.cameraController = new CameraController(this.camera, MAP_HALF_SIZE + CAMERA_OUTSIDE_MAP);
@@ -194,6 +198,7 @@ export class SceneRenderer {
     this.sun.target.updateMatrixWorld();
 
     this.ground.syncToCamera(this.camera.position, distance);
+    this.sky?.syncToCamera(this.camera.position);
     this.undergroundFloor.visible = this.xray.active;
   }
 
@@ -221,6 +226,7 @@ export class SceneRenderer {
   dispose(): void {
     this.resizeObserver.disconnect();
     this.ground.dispose();
+    this.sky?.dispose();
     this.xray.dispose();
     this.undergroundFloor.geometry.dispose();
     (this.undergroundFloor.material as MeshBasicMaterial).dispose();
