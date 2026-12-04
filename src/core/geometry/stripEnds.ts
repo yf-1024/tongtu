@@ -1,13 +1,15 @@
 import { type SampledCurve, frameAt } from '../math/curve';
 import type { Vec2, Vec3 } from '../math/types';
 import { signedArea } from '../math/polygon';
+import { projectOnPolyline } from '../math/polyline';
+import { dot, rightNormal, sub } from '../math/vec';
 import { type ElementSpan, openedMedianRuns } from '../network/crossSections';
 import { lateralPoint } from './frames';
 import type { SegmentEnd, SegmentEndCap, StripEnd, SurfaceStrip } from './types';
 
 // 分隔带条带的收口（docs/modules/uturn-zone.md"分隔带端面"）：高出路面的分隔带端头是半圆（半径 = 宽 / 2）；
-// 宽于 WIDE_STRIP 的（组合路段的幅间分隔带）是平端面加两角圆弧，半径 WIDE_CORNER。
-// 尖端都在原来平端面的位置，端头往分隔带里收：开口长度、掉头路径的范围不变。
+// 宽于 WIDE_STRIP 的（组合路段的幅间分隔带）是平端面加两角圆弧，半径 WIDE_CORNER；在掉头段上游端沿掉头路径的内侧边（黄色导向线）伸进掉头段。
+// 除后一种外尖端都在原来平端面的位置，端头往分隔带里收：开口长度、掉头路径的范围不变。
 // 收口位置：
 // - 掉头段上游端、掉头开口两端、没有掉头段的路口端口处的中央分隔带；
 // - 路口端口、路段人行横道端口处的机非分隔带；
@@ -23,6 +25,8 @@ export interface StripEndPlan {
   readonly base: number;
   /** 宽分隔带：平端面两角的圆弧半径；半圆端头为 null。 */
   readonly corner: number | null;
+  /** 宽分隔带在掉头段上游端：端头轮廓沿这条线（掉头路径的内侧边，世界坐标）伸进掉头段，tip、base 都是上游端，corner 不用。 */
+  readonly outline?: readonly Vec2[];
 }
 
 /** 宽于它（米）的分隔带端头改为平端面加两角圆弧：CJJ 152-2010 第 4.2.11 条压缩后的中央分隔带（≥ 2 m）端部半圆，预设横断面的分隔带都不超过它。 */
@@ -79,8 +83,12 @@ export function stripEndPlans(
     const port = end === 'start' ? s0 : s1;
     const far = zoneFar[end];
     if (far !== null) {
-      // 掉头段上游端：尖端朝掉头段
-      for (const e of central) add(end, e, far);
+      for (const e of central) {
+        // 宽分隔带：掉头路径从它前面绕过，端头沿掉头路径的内侧边伸进掉头段
+        if (cap.uturnInner && width(e, far) > WIDE_STRIP) out.push({ element: e, tip: far, base: far, corner: null, outline: cap.uturnInner });
+        // 掉头段上游端：尖端朝掉头段
+        else add(end, e, far);
+      }
     } else if (cap.openingEnd || endsHere(cap)) {
       for (const e of central) add(end, e, port);
     }
@@ -109,7 +117,7 @@ function noseOffsets(length: number): number[] {
 }
 
 /**
- * 按计划生成收口。stations 已含每个计划的 tip；surfaces 是条带（按 elementIndex 找）；
+ * 按计划生成收口。stations 已含每个计划的 tip（沿 outline 的端头不用 tip）；surfaces 是条带（按 elementIndex 找）；
  * edge(e, side, s) 是元素边缘的横向偏移，zAt(s) 是路面高程。
  */
 export function buildStripEnds(
@@ -129,6 +137,10 @@ export function buildStripEnds(
   for (const p of plans) {
     const strip = surfaces.findIndex((sf) => sf.elementIndex === p.element);
     if (strip < 0) continue;
+    if (p.outline) {
+      out.push(outlineEnd(p.element, p.base, p.outline, strip, curve, stations, edge, zAt, index));
+      continue;
+    }
     const length = Math.abs(p.base - p.tip);
     if (length <= 1e-6) continue;
     const dir = p.base > p.tip ? 1 : -1;
@@ -160,6 +172,41 @@ export function buildStripEnds(
     out.push({ strip, base: baseIndex, tip: index(p.tip), polygon });
   }
   return out;
+}
+
+/**
+ * 沿 outline 伸进掉头段的端头：outline 的点换算到路段坐标（弧长、横向偏移），弧长不越过上游端 base 到分隔带一侧，
+ * 横向偏移限制在分隔带两边之间（掉头进外侧驶出车道时内侧边会跨过内侧驶出车道）。outline 两端都在上游端，首尾相连是底边。
+ */
+function outlineEnd(
+  element: number,
+  base: number,
+  outline: readonly Vec2[],
+  strip: number,
+  curve: SampledCurve,
+  stations: readonly number[],
+  edge: (e: number, side: 'left' | 'right', s: number) => number,
+  zAt: (s: number) => number,
+  index: (s: number) => number,
+): StripEnd {
+  const centre = stations.map((s) => frameAt(curve, s).point);
+  const cum = stations.map((s) => s - stations[0]!);
+  const along = outline.map((q) => stations[0]! + projectOnPolyline(centre, cum, q).s);
+  // 掉头段在上游端的哪一侧：outline 中间的点都在掉头段里
+  const toZone = Math.sign(along.reduce((sum, s) => sum + s - base, 0));
+  let tip = base;
+  const ring = outline.map((q, k): Vec3 => {
+    const s = (along[k]! - base) * toZone < 0 ? base : along[k]!;
+    if ((s - tip) * toZone > 0) tip = s;
+    const f = frameAt(curve, s);
+    const lateral = dot(sub(q, f.point), rightNormal(f.tangent));
+    const p = lateralPoint(f, Math.min(edge(element, 'right', s), Math.max(edge(element, 'left', s), lateral)), null);
+    return { x: p.x, y: p.y, z: zAt(s) };
+  });
+  // 点 0、点 1 是底边：outline 的终点、起点
+  const pts = [ring[ring.length - 1]!, ...ring.slice(0, -1)].filter((q, k, a) => k === 0 || Math.hypot(q.x - a[k - 1]!.x, q.y - a[k - 1]!.y) > 1e-9);
+  const polygon = signedArea(pts) >= 0 ? pts : [pts[1]!, pts[0]!, ...pts.slice(2).reverse()];
+  return { strip, base: index(base), tip: index(tip), polygon };
 }
 
 /** 离尖端 d 处端头的半宽：以尖端为顶点、长 length、宽 w 的半椭圆（length = w / 2 时是半圆）。 */

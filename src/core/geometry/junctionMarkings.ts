@@ -2,6 +2,7 @@ import type { Vec2, Vec3 } from '../math/types';
 import { offsetPolyline } from '../math/polyline';
 import { dot, normalize, rightNormal, sub, withZ } from '../math/vec';
 import { type LaneInfo, isMotorUse } from '../network/crossSections';
+import type { SegmentId } from '../network/types';
 import {
   GUIDE_LINE_DASH,
   GUIDE_LINE_DASH_GAP,
@@ -126,6 +127,43 @@ function exitBandOf(bands: readonly CrossingBand[], c: LaneConnection): Crossing
   return best;
 }
 
+/** 连接路径左侧、离路径半个车道宽的线（被引导车道的左边缘）。 */
+function leftEdgeOf(c: LaneConnection, laneWidth: number): Vec2[] {
+  return offsetPolyline(c.path.points.map(xy), -laneWidth / 2);
+}
+
+/** 宽分隔带伸进掉头段的端头离黄色导向线的距离（米）：留出路缘带（CJJ 37-2012 表 5.3.5，设计速度低于 60 km/h 时 0.25 m），导向线整条露在路面上。 */
+const NOSE_CLEAR = 0.25;
+/** 端头轮廓离导向线的距离从路径两端起在这段长度（米）里从 0 增到 NOSE_CLEAR：两端与分隔带边线接上，不留台阶。 */
+const NOSE_CLEAR_RAMP = 3;
+
+/**
+ * 路段 sid 掉头段里最短一条掉头路径内侧、离黄色导向线 NOSE_CLEAR 的线：宽分隔带在掉头段上游端的端头沿它画（stripEnds.ts）；
+ * 没有掉头段里的掉头时为 null。lanes 是这一端的车道。
+ */
+export function zoneUturnInner(connections: readonly LaneConnection[], lanes: readonly LaneInfo[], sid: SegmentId): Vec2[] | null {
+  let best: LaneConnection | null = null;
+  const length = (c: LaneConnection) => c.path.lengths[c.path.lengths.length - 1]!;
+  for (const c of connections) {
+    if (!c.uturnZone || c.from.segment !== sid || c.to.segment !== sid) continue;
+    if (!best || length(c) < length(best)) best = c;
+  }
+  if (!best) return null;
+  const from = best.from.laneIndex;
+  const half = lanes.find((l) => l.laneIndex === from)!.width / 2;
+  const pts = best.path.points.map(xy);
+  // 偏移量对每个点是线性的：两条偏移线按离两端的距离插值，等于逐点取不同的偏移量
+  const edge = offsetPolyline(pts, -half);
+  const inner = offsetPolyline(pts, -(half + NOSE_CLEAR));
+  const total = length(best);
+  return edge.map((a, k) => {
+    const s = best.path.lengths[k]!;
+    const t = Math.min(1, Math.min(s, total - s) / NOSE_CLEAR_RAMP);
+    const b = inner[k]!;
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+  });
+}
+
 /**
  * 路口导向线（GB 5768.3-2025 第 5.6 条，画在被引导车道左侧）：一个进口有两条及以上车道左转（第 5.6.3 条）时每条左转路径一条，
  * 设了待转区的进口不画（待转区边线已引导）；驶入、驶出车道之间隔着宽于 WIDE_STRIP 的分隔带的掉头路径（含掉头段里的掉头）一条，黄色。
@@ -141,7 +179,7 @@ function guideLines(
     const c = connections[k]!;
     const lane = lanesOf.get(c.from.segment)?.[c.from.laneIndex];
     const z = c.path.points[0]!.z;
-    const line = polyline3(offsetPolyline(c.path.points.map(xy), -(lane?.width ?? 3.5) / 2).map((p): Vec3 => withZ(p, z)));
+    const line = polyline3(leftEdgeOf(c, lane?.width ?? 3.5).map((p): Vec3 => withZ(p, z)));
     const total = line.lengths[line.lengths.length - 1]!;
     const inBand = bandOf(bands, c);
     const outBand = exitBandOf(bands, c);

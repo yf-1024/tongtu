@@ -166,7 +166,8 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
       const ring = e.polygon;
       raisedPolygon(ring, look, pick(Math.max(...ring.map(above))), true);
     }
-    const capped = (i: number) => ends.some((e) => e.tip === i);
+    // 掉头段上游端是端头的尖端，或宽分隔带伸进掉头段的端头底边：端面块已封住这里
+    const capped = (i: number) => ends.some((e) => e.tip === i || e.base === i);
     if (h > 0) {
       for (const z of g.uturnZones) {
         if (!z.openedStrips.includes(index) || capped(z.far)) continue;

@@ -15,6 +15,7 @@ import { mainCrossHiddenStrips, mainCrossNeighbors } from './mainCrossMedian';
 import { sameNodeType } from './nodeType';
 import { rightYieldLanes } from './controlMarkings';
 import { approachLaneTurns } from './laneArrows';
+import { zoneUturnInner } from './junctionMarkings';
 import { type PierLayout, type PierWorld, PierLayer, junctionBounds, sameJunctionObstacles, sameSegmentObstacles, segmentBounds } from './piers';
 import { FREE_END, buildSegmentGeometry } from './segment';
 import { auxBasicLink, auxChainSegments, auxLaneRoles } from './segmentAux';
@@ -396,7 +397,8 @@ export function computeSegmentGeometry(
     const lanes = p?.approaches[end] ? endLanes(p, seg, end) : laneInfos(cs);
     const laneTurns = approachLaneTurns(j, lanes, sid, end);
     const rightYield = rightYieldLanes(j, sid, laneTurns).map((i) => lanes.find((l) => l.laneIndex === i)!.elementIndex);
-    return { ...cap, laneTurns, rightYieldLanes: rightYield };
+    const inner = cap.uturnZone ? zoneUturnInner(j.connections, lanes, sid) : null;
+    return { ...cap, laneTurns, rightYieldLanes: rightYield, ...(inner ? { uturnInner: inner } : {}) };
   };
   const startCap = capAt(la, 'start');
   const endCap = capAt(lb, 'end');

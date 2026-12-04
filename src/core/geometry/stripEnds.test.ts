@@ -110,7 +110,7 @@ describe('分隔带端面的形状', () => {
     let checked = 0;
     for (let L = 64; L <= 96; L += 4) {
       const net = new RoadNetwork();
-      addRoad(net, v(-150, 0), v(L + 150, 0), { cs: arterialWithMedian(net, 8) });
+      addRoad(net, v(-150, 0), v(L + 150, 0), { cs: arterialWithMedian(net, 6) });
       addRoad(net, v(0, -120), v(0, 120), { cs: 'local-2' });
       addRoad(net, v(L, -120), v(L, 120), { cs: 'local-2' });
       const cache = new GeometryCache(net);
@@ -118,8 +118,8 @@ describe('分隔带端面的形状', () => {
         const g = cache.getSegment(sid)!;
         if (g.uturnZones.length !== 2) continue;
         const [a, b] = g.uturnZones.map((z) => g.stations[z.far]!);
-        // 8 m 中央绿化带：半圆各长 4 m，两个尖端相距不到 8 m 时放不下
-        if (Math.abs(b! - a!) >= 8) continue;
+        // 6 m 中央绿化带（宽于它的端头沿掉头路径伸进掉头段）：半圆各长 3 m，两个尖端相距不到 6 m 时放不下
+        if (Math.abs(b! - a!) >= 6) continue;
         const ends = g.stripEnds.filter((e) => g.uturnZones.some((z) => z.far === e.tip));
         expect(ends.length).toBe(2);
         const mid = (a! + b!) / 2;
@@ -198,6 +198,39 @@ describe('分隔带端面的形状', () => {
       }
     }
     expect(checked).toBeGreaterThan(0);
+    expect(checkGeometryInvariants(net, cache)).toEqual([]);
+  });
+
+  it('宽于 6 m 的分隔带在掉头段上游端：半圆伸进掉头段，沿黄色掉头导向线、离它 0.25 m', () => {
+    const net = buildScenario('mainSideUnderpass');
+    const cache = new GeometryCache(net);
+    const guides = net
+      .nodeIds()
+      .flatMap((id) => cache.getJunction(id)?.markings ?? [])
+      .filter((m) => m.kind === 'guide-line' && m.color === 'yellow');
+    let checked = 0;
+    for (const sid of net.segmentIds()) {
+      const g = cache.getSegment(sid)!;
+      for (const z of g.uturnZones) {
+        for (const strip of z.openedStrips) {
+          const e = g.stripEnds.find((x) => x.strip === strip && x.base === z.far)!;
+          // 底边是掉头段上游端的整条分隔带（宽 30 m），中点是掉头半圆的圆心
+          const [a, b] = [e.polygon[0]!, e.polygon[1]!];
+          const c = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+          const r = Math.hypot(a.x - b.x, a.y - b.y) / 2;
+          expect(r).toBeCloseTo(15, 1);
+          const d = e.polygon.map((p) => Math.hypot(p.x - c.x, p.y - c.y));
+          for (const x of d) expect(x).toBeGreaterThan(r - 0.26);
+          for (const x of d) expect(x).toBeLessThan(r + 0.01);
+          expect(Math.min(...d)).toBeCloseTo(r - 0.25, 2);
+          const near = guides.flatMap((m) => m.points).filter((p) => Math.hypot(p.x - c.x, p.y - c.y) < r + 3);
+          expect(near.length).toBeGreaterThan(20);
+          for (const p of near) expect(Math.abs(Math.hypot(p.x - c.x, p.y - c.y) - r)).toBeLessThan(0.05);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBe(2);
     expect(checkGeometryInvariants(net, cache)).toEqual([]);
   });
 
