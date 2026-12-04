@@ -35,6 +35,22 @@ export const COLORS = {
   tunnelCeiling: rgb(0x77736b),
 } as const;
 
+/**
+ * 路面材质细节的类型。材质在着色器里按类型选不同的细节（见 pavementMaterial.ts）：沥青的斑块和颗粒、车道的轮迹、
+ * 人行道的砖缝。0 表示不加细节：路缘石、护栏、桥面侧面、草地这些不是路面的表面都留纯色。
+ */
+export const PAVEMENT = {
+  plain: 0,
+  /** 沥青路面，没有车道坐标（路口路面、掉头段路肩）：按世界坐标画斑块和颗粒。 */
+  asphalt: 1,
+  /** 沥青车行道，带车道坐标：加轮迹和修补块。 */
+  lane: 2,
+  /** 非机动车道（红色沥青）：带车道坐标，画磨损和褪色。 */
+  bike: 3,
+  /** 人行道铺装：画砖缝和砖间色差。 */
+  sidewalk: 4,
+} as const;
+
 /** 标线高出路面的距离（另有 polygonOffset）。 */
 export const MARKING_LIFT = 0.02;
 /** 路面离地高度超过此值的部分算桥面：补侧面和底面，并放进投射阴影的结构网格。 */
@@ -48,18 +64,22 @@ export interface ElementLook {
   readonly color: Rgb;
   /** 顶面高出路面的高度；> 0 时两侧有立面。 */
   readonly height: number;
+  /** 路面材质细节的类型（PAVEMENT）。 */
+  readonly detail: number;
 }
 
 export function elementLook(e: CrossSectionElement): ElementLook {
   switch (e.kind) {
     case 'lane':
-      return { color: e.use === 'bike' ? COLORS.bike : COLORS.asphalt, height: 0 };
+      return e.use === 'bike'
+        ? { color: COLORS.bike, height: 0, detail: PAVEMENT.bike }
+        : { color: COLORS.asphalt, height: 0, detail: PAVEMENT.lane };
     case 'sidewalk':
-      return { color: COLORS.sidewalk, height: SIDEWALK_HEIGHT };
+      return { color: COLORS.sidewalk, height: SIDEWALK_HEIGHT, detail: PAVEMENT.sidewalk };
     case 'median':
-      if (e.style === 'green') return { color: COLORS.green, height: 0.2 };
+      if (e.style === 'green') return { color: COLORS.green, height: 0.2, detail: PAVEMENT.plain };
       // 只是护栏的底座，护栏本体另画（barriers.ts）
-      if (e.style === 'barrier') return { color: COLORS.barrier, height: BARRIER_BASE_HEIGHT };
-      return { color: COLORS.asphalt, height: 0 };
+      if (e.style === 'barrier') return { color: COLORS.barrier, height: BARRIER_BASE_HEIGHT, detail: PAVEMENT.plain };
+      return { color: COLORS.asphalt, height: 0, detail: PAVEMENT.asphalt };
   }
 }

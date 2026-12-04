@@ -97,7 +97,7 @@ export class App extends AppActions {
   constructor(viewport: HTMLElement, uiContainer: HTMLElement) {
     super();
     this.renderer = new SceneRenderer(viewport);
-    this.roads = new RoadRenderer(this.renderer.layers, this.renderer.xray);
+    this.roads = new RoadRenderer(this.renderer.layers, this.renderer.xray, this.renderer.graded);
     this.trees = new TreeLayer(this.renderer.layers.ground, this.renderer.xray, parseTreesOn(location.search));
     this.signs = new ApproachSigns(this.renderer.layers.markings);
     this.tools = new ToolManager({

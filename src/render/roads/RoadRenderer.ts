@@ -22,6 +22,7 @@ import { type MeshData, concatMeshData } from './MeshBuilder';
 import type { JunctionGeometry } from '../../core/geometry/types';
 import { sideOpeningArmAt } from '../../core/geometry/sideOpening';
 import { fromThreeXY } from '../coords';
+import { patchPavementMaterial, patchPaintMaterial } from './pavementMaterial';
 import { type RoadPiece, type SegmentNeighbors, buildJunctionPiece, buildSegmentPiece } from './roadPieces';
 
 /** 分块边长（米），见 docs/modules/render.md。 */
@@ -87,6 +88,8 @@ export class RoadRenderer {
   constructor(
     private readonly layers: SceneLayers,
     private readonly xray: XrayView,
+    /** 开启调色（?look=off 时为 false）：同一次开关，关掉时路面和标线不加程序生成的细节。 */
+    detailed: boolean,
   ) {
     // 地面道路的路面在地面高度上（草地网格下移了 5 cm，见 Ground.ts），再靠 polygonOffset 让路面赢得深度测试；标线再往前拉一档
     const surface = new MeshLambertMaterial({
@@ -112,6 +115,10 @@ export class RoadRenderer {
       stencilFunc: AlwaysStencilFunc,
       stencilZPass: ReplaceStencilOp,
     });
+    if (detailed) {
+      patchPavementMaterial(surface);
+      patchPaintMaterial(markings);
+    }
     patchXray(surface, xray);
     patchXray(markings, xray);
     this.materials = { surface, structure: surface, markings, cutout };
@@ -349,6 +356,8 @@ export class RoadRenderer {
       geom.setAttribute('normal', new BufferAttribute(m.normal, 3));
       geom.setAttribute('color', new BufferAttribute(m.color, 3));
       geom.setAttribute('objectId', new BufferAttribute(m.objectId, 1));
+      // 路面材质按这份坐标画细节；标线材质不用
+      if (l === 'surface' || l === 'structure') geom.setAttribute('aRoad', new BufferAttribute(m.road, 3));
       geom.computeBoundingSphere();
       geom.computeBoundingBox();
       this.setChunkMesh(chunk, l, geom);
