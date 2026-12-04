@@ -9,7 +9,9 @@ import { SIDE_OPENING_SLOPE, sideOpeningShape } from '../geometry/sideOpening';
 import { signedArea } from '../math/polygon';
 import { addRoad, buildScenario, v } from '../testing/scenarios';
 import type { LaneEditResult } from './laneOperations';
+import { straightBezier } from '../math/bezier';
 import { planMoveNode } from './moveNode';
+import { layoutParallel, planParallelRoads } from './parallelRoad';
 import { RoadNetwork } from './RoadNetwork';
 import { type SideOpeningKind, type SideOpeningLane, planAddSideOpening, planRemoveSideOpening, sideOpeningChoices, sideOpeningMedianOffset } from './sideOpenings';
 import type { CrossSectionElement, NodeId, SegmentId } from './types';
@@ -58,6 +60,24 @@ function place(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKin
   return net.nodeIds().find((id) => !before.has(id))!;
 }
 
+/** 和 mainSideRoad 一样的主辅路（不带横路），主幅外侧绿化带只有 1 m（中央分隔带 7 m）：主辅路之间的分隔带 4 m，放不下 3.5 m 的变速车道。 */
+function narrowSideRoad(): RoadNetwork {
+  const net = new RoadNetwork();
+  const base = net.getCrossSection('arterial-main-6')!;
+  const elements = [...base.elements];
+  elements[0] = { kind: 'median', style: 'green', width: 1 };
+  elements[elements.length - 1] = { kind: 'median', style: 'green', width: 1 };
+  // 红线宽度要保持整格：减掉的 3 m 加到中央分隔带
+  elements[6] = { kind: 'median', style: 'green', width: 7 };
+  net.registerCrossSection({ ...base, id: 'test-main-narrow', elements });
+  const ids = ['local-oneway-2', 'test-main-narrow', 'local-oneway-2'];
+  const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 0).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
+  const r = planParallelRoads(net, { pieces: [straightBezier(v(-500, 0), v(600, 0))], roads, startElevation: 0, endElevation: 0 });
+  if (!r.ok) throw new Error(r.errors.join('；'));
+  net.applyChangeset(r.changeset, 'forward');
+  return net;
+}
+
 describe('主辅路进出口：放置', () => {
   it('切成两段，新节点是带 sideOpening 的路口，开口长度 = 横移距离 × 6', () => {
     const net = buildScenario('mainSideRoad');
@@ -67,8 +87,8 @@ describe('主辅路进出口：放置', () => {
     expect(net.getNode(node)!.position.x).toBeCloseTo(50, 6);
     expect(nodeType(net, node)?.kind).toBe('junction');
     const layout = computeJunctionLayout(net, node)!;
-    // 主幅外侧车道到辅路车道横向 20.5 m
-    expect(layout.side!.length).toBeCloseTo(20.5 * SIDE_OPENING_SLOPE, 6);
+    // 主幅外侧车道中线到辅路车道中线横向 9.5 m：半条车道 1.75 + 路缘带 0.5 + 分隔带 5.5 + 半条车道 1.75
+    expect(layout.side!.length).toBeCloseTo(9.5 * SIDE_OPENING_SLOPE, 6);
     expect(validateNetwork(net)).toEqual([]);
   });
 
@@ -174,6 +194,17 @@ describe('主辅路进出口：几何', () => {
     expect((a + b) / 2).toBeCloseTo(19.5, 6);
   });
 
+  it('车道和分隔带之间隔着路缘带时，缺口位置取分隔带边缘：两侧车道边界的标线按它取范围', () => {
+    // 车道 3.5 m、路缘带 0.5 m、分隔带 3 m、车道 3.5 m：横移 7 m，开口长 42 m；分隔带近边离驶出车道中线 2.25 m、远边 5.25 m
+    const paint: CrossSectionElement = { kind: 'median', style: 'paint', width: 0.5 };
+    const s = sideOpeningShape([lane, paint, median, lane], [0, 3.5, 4, 7, 10.5], { fromY: 1.75, toY: 8.75, forward: true }, 42, (x, y) => ({ x, y, z: 0 }))!;
+    expect(s.opened).toEqual([2]);
+    expect(s.nearY).toBe(4);
+    expect(s.farY).toBe(7);
+    expect(s.rangeAt(s.nearY)).toEqual([3, 24]);
+    expect(s.rangeAt(s.farY)).toEqual([21, 42]);
+  });
+
   it('分隔带两端按 1/6 斜切，锐角倒成圆角，多边形逆时针', () => {
     expect(shape.pieces).toHaveLength(2);
     for (const piece of shape.pieces) {
@@ -213,8 +244,7 @@ describe('主辅路进出口：变速车道', () => {
     const text = (r: LaneEditResult) => (r.ok ? '' : r.errors.join('；'));
     expect(text(planWith(net, 200, false, 'exit', { length: 10 }))).not.toBe('');
     expect(text(planWith(net, -600, false, 'exit', { length: 400 }))).not.toBe('');
-    const narrow = buildScenario('mainSideRoad');
-    expect(text(planWith(narrow, 50, false, 'exit', {}))).toContain('分隔带');
+    expect(text(planWith(narrowSideRoad(), 50, false, 'exit', {}))).toContain('分隔带');
 
     const short = ok(planWith(net, 200, false, 'exit', { length: 60 }));
     expect(short.warnings.join('；')).toContain('短于规范建议');

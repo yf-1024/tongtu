@@ -434,8 +434,8 @@ function buildCombinedCross(net: RoadNetwork): void {
   addRoad(net, v(450, -250), v(450, 250));
 }
 function buildMainSideRoad(net: RoadNetwork): void {
-  const ids = ['local-oneway-2', 'arterial-4board-6', 'local-oneway-2'];
-  const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
+  const ids = ['local-oneway-2', 'arterial-main-6', 'local-oneway-2'];
+  const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 0).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
   const plan = planParallelRoads(net, { pieces: [straightBezier(v(-500, 0), v(600, 0))], roads, startElevation: 0, endElevation: 0 });
   if (!plan.ok) throw new Error(`场景主辅路规划失败：${plan.errors.join('；')}`);
   net.applyChangeset(plan.changeset, 'forward');

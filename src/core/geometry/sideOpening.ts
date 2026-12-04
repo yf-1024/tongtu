@@ -93,6 +93,9 @@ export interface SideOpeningShape {
   readonly pieces: readonly SideStripPiece[];
   /** 横向位置 y 处开口的纵向范围 [x0, x1]（从 arms[0] 的端口量起，已截到 [0, 长度]）。 */
   readonly rangeAt: (y: number) => readonly [number, number];
+  /** 换成路面的分隔带最靠驶出车道、最靠驶入车道的边缘的横向位置：路面上看得见的缺口在这两处，两侧车道边界的标线按它们取纵向范围。 */
+  readonly nearY: number;
+  readonly farY: number;
 }
 
 /**
@@ -171,7 +174,7 @@ export function sideOpeningShape(
     const x1 = toX(t1);
     return [Math.min(x0, x1), Math.max(x0, x1)];
   };
-  return { opened, pieces, rangeAt };
+  return { opened, pieces, rangeAt, nearY: side.fromY + sgn * near, farY: side.fromY + sgn * far };
 }
 
 /** 去掉与前一点重合的点（端面正好落在端口上时四边形退化成三角形）；点 0 保留。 */

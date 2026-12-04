@@ -431,7 +431,8 @@ function bendMarkings(
       const o = offsets[b]!;
       // 变速车道一侧的边缘线随变速车道渐变，沿整个开口画
       const taper = b === auxBoundary;
-      const [x0, x1] = taper ? [0, length] : side.shape.rangeAt(o);
+      // 纵向范围按分隔带缺口取：车道边界和分隔带之间隔着路缘带时，按车道边界取会比缺口长出一截
+      const [x0, x1] = taper ? [0, length] : side.shape.rangeAt(b === sideEdges.from ? side.shape.nearY : side.shape.farY);
       const ea = elements[b - 1];
       const eb = elements[b];
       if (ea && eb && (isEdgePair(ea, eb) || isEdgePair(eb, ea))) {
