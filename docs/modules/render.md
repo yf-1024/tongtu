@@ -13,8 +13,8 @@
 | 内容 | 位置 |
 |---|---|
 | 坐标转换（core ↔ Three.js），全项目唯一允许写这个换算的地方 | `src/render/coords.ts` |
-| 场景、灯光、雾、场景分层 `SceneLayers`、相机跟随（`syncToCamera`） | `src/render/SceneRenderer.ts` |
-| 地面网格（草地、网格线）、地图尺寸；起伏地形分块网格（细节见 [terrain](terrain.md)） | `src/render/Ground.ts`、`terrainMesh.ts` |
+| 场景、灯光、天空、场景分层 `SceneLayers`、相机跟随（`syncToCamera`） | `src/render/SceneRenderer.ts`、`Sky.ts` |
+| 地面网格（草地、网格线、低频明暗与远处淡出）、地图尺寸；起伏地形分块网格（细节见 [terrain](terrain.md)） | `src/render/Ground.ts`、`terrainMesh.ts` |
 | 相机：轨道相机、键鼠、框选、射线、避让 | `src/render/CameraController.ts`、`orbitCamera.ts`、`cameraReveal.ts` |
 | 树木 | `src/render/trees/` |
 | 道路网格：按块合并的路面、高架结构、标线；拾取 | `src/render/roads/RoadRenderer.ts` |
@@ -41,7 +41,8 @@
 
 - **坐标**：core 的 (x 东, y 北, z 上) 换到 Three.js 是 `(x, z, -y)`，是不含镜像的真旋转。其他文件通过 `coords.ts` 的函数转换（`toThree`、`toThreeXY`、`fromThree`、`headingToThreeYaw`、`layFlat` 等），不自己写符号。逐车热路径用 `toThreeComponents`。
 - **高度**：地面高度来自 `Ground`（`src/core/ground.ts`）；路面在地面高度上，草地比它低一个固定偏移，不共面。桥面、桥墩按离地高度判断，阈值在 `roads/palette.ts`。
-- **场景分层**：`SceneLayers` 的 `ground`、`segments`、`intersections`、`markings`、`vehicles`、`overlay` 六个组。渲染器自己只管 `ground`；其余组里对象的增删与 geometry 释放由放入者负责。`overlay` 就是工具的 `ToolContext.overlay`。
+- **场景分层**：`SceneLayers` 的 `ground`、`segments`、`intersections`、`markings`、`vehicles`、`overlay` 六个组。渲染器只管 `ground`；其余组的增删与 geometry 释放由放入者负责，`overlay` 就是 `ToolContext.overlay`。
+- **天空**：`Sky.ts` 是跟着相机走的球，顶点色按仰角从地平线色渐变到天顶色，渐变集中在低仰角（可见天空最多到 7.5°）；地平线以下与地平线同色。没有雾：远景层次只来自天空、草地明暗和网格淡出。
 - **道路网格**：
   - 每个路段、路口生成一个 `RoadPiece`（路面、高架结构、标线三份 `MeshData`），按对象缓存；按 `CHUNK_SIZE`（256 m）分块，块内三层各合并成一个网格。
   - 几何变更只标脏；`flush()` 重建脏对象的片段，并重新拼接受影响的块。路段的网格取决于两端节点的类型和相邻路口几何，所以邻接对象一并标脏。
@@ -62,8 +63,6 @@
 ## 限制
 
 - 路网变化后，信号灯、进口道标志、路口着色是整体重建（信号灯按几何对象缓存灯头矩阵，修一段路不重算全部）；道路网格是增量重建。
-- 每种车型一个车身模型和一个贴地阴影（`vehicles/vehicleModel.ts`、`shadowModel.ts`），一个 `InstancedMesh` 对应一种车型；颜色按车型和车辆 id 写入实例。
-- 太阳阴影只覆盖镜头目标点周围一块区域（范围随距离缩放）。太阳高度角约 34°。
 - 面板隐藏或后台时浏览器会降低帧率，渲染层不做帧率保证。
 
 ## 扩展点

@@ -5,6 +5,9 @@ import { type AddRoadRequest, planAddRoad, planRemoveSegment } from '../network/
 import { RoadNetwork } from '../network/RoadNetwork';
 import { validateNetwork } from '../network/validate';
 import type { CrossSection, NodeId, SegmentId } from '../network/types';
+import { elementSpans, laneInfos } from '../network/crossSections';
+import { combinedElementLayout, parseCombinedSectionId } from '../network/combinedSection';
+import { planMainSideRoad } from '../testing/combined';
 import { addRoad, buildScenario, roadRequest, v } from '../testing/scenarios';
 import { GeometryCache } from './GeometryCache';
 import { checkGeometryInvariants } from './invariants';
@@ -440,5 +443,152 @@ describe('旧存档', () => {
     expect(layout.transition!.taper).toBeLessThan(layout.transition!.required);
     const cache = new GeometryCache(re);
     expect(checkGeometryInvariants(re, cache)).toEqual([]);
+  });
+});
+
+describe('组合横断面之间的分段换幅', () => {
+  /** 主辅路在 x = 400 处分段换幅：西段主路 collector-main-4，东段主路 arterial-main-6，两侧辅路相同。 */
+  function widthStep(): { net: RoadNetwork; node: NodeId; west: SegmentId; east: SegmentId } {
+    const net = new RoadNetwork();
+    applyMainSide(net, v(0, 0), v(400, 0), ['local-oneway-2', 'collector-4', 'local-oneway-2']);
+    applyMainSide(net, v(400, 0), v(800, 0), ['local-oneway-2', 'arterial-4board-6', 'local-oneway-2']);
+    const node = net.nodeIds().find((id) => net.getNode(id)!.segments.length === 2)!;
+    return { net, node, west: 1, east: 2 };
+  }
+  function applyMainSide(net: RoadNetwork, a: Vec2, b: Vec2, ids: readonly string[]): void {
+    const r = planMainSideRoad(net, a, b, ids, 0);
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+  }
+  /** 连接表的键：`进口路段.车道>出口路段.车道`。 */
+  function connections(net: RoadNetwork, node: NodeId): string[] {
+    return new GeometryCache(net)
+      .getJunction(node)!
+      .connections.map((c) => `${c.from.segment}.${c.from.laneIndex}>${c.to.segment}.${c.to.laneIndex}`)
+      .sort();
+  }
+  /** 组合横断面第 part 幅各元素在宽路段横断面里的序号。 */
+  function partElementIndices(net: RoadNetwork, segmentId: SegmentId, part: number): number[] {
+    const lookup = (id: string) => net.getCrossSection(id);
+    const parsed = parseCombinedSectionId(net.getSegment(segmentId)!.crossSectionId)!;
+    const layout = combinedElementLayout(lookup, parsed.parts, parsed.gaps)!;
+    return layout.owners.flatMap((owner, e) => (owner === part ? [e] : []));
+  }
+
+  it('主路从 4 车道变宽到 6 车道：判成变宽点，只变主路这一幅，两侧辅路直通', () => {
+    const { net, node, west, east } = widthStep();
+    expect(validateNetwork(net)).toEqual([]);
+    const layout = computeJunctionLayout(net, node)!;
+    expect(layout.kind).toBe('transition');
+    expect(layout.problem).toBeNull();
+    const j = new GeometryCache(net).getJunction(node)!;
+    expect(j.kind).toBe('transition');
+    expect(j.control).toBeNull();
+    expect(j.polygon).toEqual([]);
+    // 较宽的是东段的主干路主路；变宽的是主路这一幅（中间那一幅）
+    const t = layout.transition!;
+    expect(layout.arms[t.wide]!.segmentId).toBe(east);
+    expect(layout.arms[t.narrow]!.segmentId).toBe(west);
+    expect(t.align).toBe('center');
+    // 主路从 24 m 变宽到 32 m，两侧各外移 4 m；渐变段按主干路主路的 60 km/h 取
+    expect(t.speedKmh).toBe(60);
+    expect(t.required).toBeCloseTo(narrowingTaperLength(60, 4), 9);
+    // 新增、收掉的都是主路车道：0–2 西辅路、3–8 主路、9–11 东辅路
+    expect(t.lanes).toEqual([
+      { laneIndex: 3, kind: 'drop', toward: 'left' },
+      { laneIndex: 8, kind: 'add', toward: 'left' },
+    ]);
+    expect(t.reducing).toEqual(['left', 'right']);
+    // 两侧辅路逐条直连（东辅路的车道号因为主路多两条车道而后移），主路里不变的车道一对一
+    expect(connections(net, node)).toEqual(
+      ['2.0>1.0', '2.1>1.1', '2.2>1.2', '2.4>1.3', '2.5>1.4', '1.5>2.6', '1.6>2.7', '1.7>2.9', '1.8>2.10', '1.9>2.11'].sort(),
+    );
+    for (const c of j.connections) expect(dist(c.path.points[0]!, c.path.points[c.path.points.length - 1]!)).toBeLessThan(1e-6);
+    // 其余幅的元素在节点处的宽度与满宽相同、整体平移同样的距离：分段点不是它们的变宽点
+    const spans = elementSpans(net.getCrossSection(net.getSegment(east)!.crossSectionId)!);
+    for (const [part, shift] of [
+      [0, 4],
+      [2, -4],
+    ] as const) {
+      for (const e of partElementIndices(net, east, part)) {
+        const [left, right] = t.nodeEdges[e]!;
+        expect(right - left).toBeCloseTo(spans[e]!.right - spans[e]!.left, 9);
+        expect(left - spans[e]!.left).toBeCloseTo(shift, 9);
+      }
+    }
+    // 主路新增、收掉的车道在节点处宽度为 0
+    const eastLanes = laneInfos(net.getCrossSection(net.getSegment(east)!.crossSectionId)!);
+    for (const l of t.lanes) {
+      const e = eastLanes[l.laneIndex]!.elementIndex;
+      expect(t.nodeEdges[e]![1] - t.nodeEdges[e]![0]).toBeCloseTo(0, 9);
+    }
+  });
+
+  it('几何：渐变段画在较宽的一段里，窄的一段没有；几何不变量成立', () => {
+    const { net, node, west, east } = widthStep();
+    const cache = new GeometryCache(net);
+    expect(checkGeometryInvariants(net, cache)).toEqual([]);
+    const layout = computeJunctionLayout(net, node)!;
+    expect(cache.getSegment(east)!.tapers).toHaveLength(1);
+    expect(cache.getSegment(east)!.tapers[0]!.length).toBeCloseTo(layout.transition!.required, 9);
+    expect(cache.getSegment(west)!.tapers).toEqual([]);
+    // 两侧辅路的条带宽度在渐变段里不变（只是整体平移）
+    const wg = cache.getSegment(east)!;
+    const left = wg.surfaces[0]!;
+    const widths = left.left.map((p, i) => Math.hypot(left.right[i]!.x - p.x, left.right[i]!.y - p.y));
+    expect(Math.max(...widths) - Math.min(...widths)).toBeLessThan(1e-6);
+  });
+
+  it('辅路一幅换横断面：变宽点是这一幅，主路和另一侧辅路直通', () => {
+    const net = new RoadNetwork();
+    applyMainSide(net, v(0, 0), v(400, 0), ['local-oneway-1', 'arterial-4board-6', 'local-oneway-2']);
+    applyMainSide(net, v(400, 0), v(800, 0), ['local-oneway-2', 'arterial-4board-6', 'local-oneway-2']);
+    const node = net.nodeIds().find((id) => net.getNode(id)!.segments.length === 2)!;
+    expect(validateNetwork(net)).toEqual([]);
+    const layout = computeJunctionLayout(net, node)!;
+    expect(layout.kind).toBe('transition');
+    const t = layout.transition!;
+    const east = net.getNode(node)!.segments.find((s) => s !== layout.arms[t.narrow]!.segmentId)!;
+    const spans = elementSpans(net.getCrossSection(net.getSegment(east)!.crossSectionId)!);
+    // 变的是左侧辅路（第一幅）：主路（第二幅）和右侧辅路（第三幅）的元素宽度不变、整体平移
+    for (const part of [1, 2]) {
+      const shifts = partElementIndices(net, east, part).map((e) => t.nodeEdges[e]![0] - spans[e]!.left);
+      for (const e of partElementIndices(net, east, part)) {
+        const [left, right] = t.nodeEdges[e]!;
+        expect(right - left).toBeCloseTo(spans[e]!.right - spans[e]!.left, 9);
+      }
+      expect(Math.max(...shifts) - Math.min(...shifts)).toBeLessThan(1e-6);
+    }
+    expect(new GeometryCache(net).getJunction(node)!.connections.length).toBeGreaterThan(0);
+    expect(checkGeometryInvariants(net, new GeometryCache(net))).toEqual([]);
+  });
+
+  it('同一幅换成同宽的另一幅（主干路主路换快速路主路）：还是变宽点，车道逐条直通、不增不减', () => {
+    const net = new RoadNetwork();
+    applyMainSide(net, v(0, 0), v(400, 0), ['local-oneway-2', 'arterial-4board-6', 'local-oneway-2']);
+    applyMainSide(net, v(400, 0), v(800, 0), ['local-oneway-2', 'expressway-main-6', 'local-oneway-2']);
+    const node = net.nodeIds().find((id) => net.getNode(id)!.segments.length === 2)!;
+    expect(validateNetwork(net)).toEqual([]);
+    const layout = computeJunctionLayout(net, node)!;
+    expect(layout.kind).toBe('transition');
+    expect(layout.transition!.lanes).toEqual([]);
+    expect(new GeometryCache(net).getJunction(node)!.connections).toHaveLength(12);
+    expect(checkGeometryInvariants(net, new GeometryCache(net))).toEqual([]);
+  });
+
+  it('不只一幅不同、幅数不同：仍按 2 条臂的路口处理，路网合法', () => {
+    const net = new RoadNetwork();
+    applyMainSide(net, v(0, 0), v(400, 0), ['local-oneway-1', 'collector-4', 'local-oneway-2']);
+    applyMainSide(net, v(400, 0), v(800, 0), ['local-oneway-2', 'arterial-4board-6', 'local-oneway-2']);
+    const node = net.nodeIds().find((id) => net.getNode(id)!.segments.length === 2)!;
+    expect(computeJunctionLayout(net, node)!.kind).toBe('junction');
+    expect(validateNetwork(net)).toEqual([]);
+    // 幅数不同（3 幅接 2 幅）
+    const other = new RoadNetwork();
+    applyMainSide(other, v(0, 0), v(400, 0), ['local-oneway-2', 'collector-4', 'local-oneway-2']);
+    applyMainSide(other, v(400, 0), v(800, 0), ['local-oneway-2', 'local-oneway-2']);
+    const n2 = other.nodeIds().find((id) => other.getNode(id)!.segments.length === 2)!;
+    expect(computeJunctionLayout(other, n2)!.kind).toBe('junction');
+    expect(validateNetwork(other)).toEqual([]);
   });
 });

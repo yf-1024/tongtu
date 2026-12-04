@@ -79,6 +79,13 @@ export class SignalController {
   /** 每个启用的信号路口：感应控制的状态；定时控制为 null。 */
   private readonly actuated: (ActuatedJunction | null)[] = [];
   /**
+   * 每个启用的信号路口：属于它的横道（车道图的横道编号）。每步判断有没有自行车在横道上等着沿横道掉头时只查这些，
+   * 不扫全图横道：40 × 40 网格有 1600 个感应控制路口、6400 条横道，每个路口扫一遍是每步 1020 万次（#211）。
+   */
+  private readonly crosswalksOf: number[][];
+  /** 累计在 updateActuated 里检查过的横道数（性能回归测试用，signals/actuated.test.ts）：每步只查本路口的横道。 */
+  crosswalkChecks = 0;
+  /**
    * 每条横道（车道图的横道编号）：所在的启用信号路口；不在启用的信号路口、没有放行它的相位、或不模拟行人时为 -1。
    * 只有这些横道上有行人。
    */
@@ -133,6 +140,14 @@ export class SignalController {
     this.walkStart = new Float64Array(g.crosswalkCount);
     const byNode = new Map<number, number>();
     active.forEach((i, k) => byNode.set(g.signalNode[i]!, k));
+    // 横道按节点分组：构造时也按节点取横道，不再每个信号路口扫一遍全图（#211）
+    const crosswalksByNode = new Map<number, number[]>();
+    for (let w = 0; w < g.crosswalkCount; w++) {
+      const node = g.crosswalkNode[w]!;
+      const list = crosswalksByNode.get(node);
+      if (list) list.push(w);
+      else crosswalksByNode.set(node, [w]);
+    }
     for (const i of active) {
       isActive[i] = 1;
       const { plan, movements } = signalPlanOf(g, i);
@@ -141,9 +156,9 @@ export class SignalController {
       const walkPhases: number[][] = [];
       const k = byNode.get(g.signalNode[i]!)!;
       const actuated = g.signalActuated[i]! > 0;
+      const nodeCrosswalks = crosswalksByNode.get(g.signalNode[i]!) ?? [];
       if (pedestrians) {
-        for (let w = 0; w < g.crosswalkCount; w++) {
-          if (g.crosswalkNode[w] !== g.signalNode[i]) continue;
+        for (const w of nodeCrosswalks) {
           const open = crosswalkRow(plan.phases, movements, g.crosswalkSegment[w]!);
           if (!open.includes(true)) continue;
           this.crosswalkSignal[w] = k;
@@ -155,8 +170,8 @@ export class SignalController {
       const a = actuated ? new ActuatedJunction(g, g.signalMovementStart[i]!, plan, movements, 0, pedestrians, walkPhases, g.signalActuated[i] === 2, (e) => this.rideWalkOf(e, k)) : null;
       this.actuated.push(a);
       const greens = plan.phases.map((phase, p) => (a ? a.minGreenOf(p) : phase.green));
-      for (let w = 0; w < g.crosswalkCount; w++) {
-        if (g.crosswalkNode[w] !== g.signalNode[i] || this.crosswalkSignal[w]! < 0) continue;
+      for (const w of nodeCrosswalks) {
+        if (this.crosswalkSignal[w]! < 0) continue;
         const runs = pedestrianRuns(this.walks[w]!);
         this.walkTime[w] = plan.phases.map((_, p) => {
           if (runs === 'always') return Infinity;
@@ -166,6 +181,12 @@ export class SignalController {
           return runWalkTime(a ? { first: p, count: 1 } : run, greens, planGap(plan));
         });
       }
+    }
+    // 每条横道只属于一个启用路口，按 crosswalkSignal 分好组后每步检查的横道总数就是全图横道数
+    this.crosswalksOf = Array.from({ length: this.count }, () => []);
+    for (let w = 0; w < g.crosswalkCount; w++) {
+      const i = this.crosswalkSignal[w]!;
+      if (i >= 0) this.crosswalksOf[i]!.push(w);
     }
     this.crosswalkZebra = new Uint8Array(g.crosswalkCount);
     if (pedestrians) for (let w = 0; w < g.crosswalkCount; w++) if (!byNode.has(g.crosswalkNode[w]!)) this.crosswalkZebra[w] = 1;
@@ -211,10 +232,14 @@ export class SignalController {
   /** 感应控制的路口：状态机推进，阶段变了时重算灯色。第一次调用（phase 为 -1）时也算一次。 */
   private updateActuated(i: number, a: ActuatedJunction, t: number): void {
     const changed = this.sensors !== null && a.update(t, this.sensors);
-    // 等沿横道掉头的自行车和行人一样：起步窗口已过而相位会一直亮绿灯时重开窗口，否则这辆车永远走不了
+    // 等沿横道掉头的自行车和行人一样：起步窗口已过而相位会一直亮绿灯时重开窗口，否则这辆车永远走不了。
+    // 只查本路口的横道：每步检查的横道总数是全图横道数，不是 路口数 × 横道数（#211）
     if (this.sensors !== null) {
-      for (let w = 0; w < this.crosswalkSignal.length; w++) {
-        if (this.crosswalkSignal[w] === i && a.bikeWaiting[this.crosswalkLocal[w]!] === 1) this.restartWalk(w, BIKE_RIDE_SPEED, STEP_SECONDS);
+      const crosswalks = this.crosswalksOf[i]!;
+      for (let k = 0; k < crosswalks.length; k++) {
+        const w = crosswalks[k]!;
+        this.crosswalkChecks++;
+        if (a.bikeWaiting[this.crosswalkLocal[w]!] === 1) this.restartWalk(w, BIKE_RIDE_SPEED, STEP_SECONDS);
       }
     }
     this.elapsed[i] = t - a.greenStart;

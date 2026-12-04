@@ -5,7 +5,7 @@ import { compileNetwork, compileScenario, junctionNode } from '../../graph/testi
 import { ROAD_CLASS_RANK, TURN_STRAIGHT } from '../../graph/types';
 import { SnapshotView } from '../../snapshot';
 import { Simulation } from '../Simulation';
-import { nodeAt } from '../testing';
+import { gridWithGateways, nodeAt } from '../testing';
 import { LIGHT_GREEN, STAGE_GREEN } from './controller';
 import { withControl } from './testing';
 
@@ -122,6 +122,25 @@ describe('感应控制', () => {
     // 继承之后照常推进
     sim.advance(60, 600);
     expect(sim.stats().redLightEntries).toBe(0);
+  });
+});
+
+describe('感应控制的横道检查', () => {
+  it('每步只查本路口的横道：检查的横道数不随 路口数 × 横道数 增长', () => {
+    // #211：曾经对每个感应控制路口扫一遍全图横道，40 × 40 网格每步约 1020 万次。
+    // 上限按"全图横道数"给：每条横道只属于一个路口，每步合计最多检查一遍；改回每个路口扫全图就会超。
+    const { g } = gridWithGateways(6, 100, 100);
+    const sim = new Simulation(g, { demandPerMinute: 0 }, 1);
+    const signals = sim.engine.signals;
+    expect(signals.count).toBeGreaterThan(1);
+    expect(g.crosswalkCount).toBeGreaterThan(0);
+    const steps = 20;
+    const before = signals.crosswalkChecks;
+    for (let k = 0; k < steps; k++) sim.step();
+    const checks = signals.crosswalkChecks - before;
+    // 场景要真的在查，不是没跑到这段
+    expect(checks).toBeGreaterThan(0);
+    expect(checks).toBeLessThanOrEqual(steps * g.crosswalkCount);
   });
 });
 

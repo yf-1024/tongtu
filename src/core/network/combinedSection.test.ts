@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cloneNode, cloneSegment } from '../commands/Changeset';
 import { UndoStack } from '../commands/UndoStack';
 import { mainAndSideRoads } from '../testing/combined';
-import { canAutoCombine, canCombine, combineSections, combinedSectionId, parseCombinedSectionId, partOffsets } from './combinedSection';
+import { canAutoCombine, canCombine, combineSections, combinedElementLayout, combinedSectionId, parseCombinedSectionId, partOffsets } from './combinedSection';
 import { totalWidth } from './crossSections';
 import { RoadNetwork } from './RoadNetwork';
 import type { RoadNode, RoadSegment } from './types';
@@ -49,6 +49,38 @@ describe('组合横断面', () => {
     expect(parseCombinedSectionId(cs.id)).toEqual({ parts: MAIN_AND_SIDES, gaps: [3, 3] });
     // 各条路中线在组合路段上的位置
     expect(partOffsets(lookup, MAIN_AND_SIDES, [3, 3])).toEqual([-23, 0, 23]);
+  });
+
+  it('元素归属：每幅的内部元素连续，幅间分隔带没有归属，位置与 combineSections 逐位相同', () => {
+    const layout = combinedElementLayout(lookup, MAIN_AND_SIDES, [3, 3])!;
+    const cs = combineSections(lookup, MAIN_AND_SIDES, [3, 3])!;
+    expect(layout.elements).toEqual(cs.elements);
+    expect(layout.spans.map((s) => [s.left, s.right])).toEqual([
+      [-31, -28],
+      [-28, -25],
+      [-25, -21.5],
+      [-21.5, -18],
+      [-18, -9.5],
+      [-9.5, -7],
+      [-7, -3.5],
+      [-3.5, 0],
+      [0, 3.5],
+      [3.5, 7],
+      [7, 9.5],
+      [9.5, 18],
+      [18, 21.5],
+      [21.5, 25],
+      [25, 28],
+      [28, 31],
+    ]);
+    // 第 0 幅：人行道、非机动车道、两条机动车道（最右的人行道并进了分隔带）
+    expect(layout.owners).toEqual([0, 0, 0, 0, null, 1, 1, 1, 1, 1, 1, null, 2, 2, 2, 2]);
+    expect(layout.separators.map((idx) => idx.map((e) => layout.owners[e]))).toEqual([
+      [null],
+      [null],
+    ]);
+    expect(layout.separators[0]).toEqual([4]);
+    expect(layout.separators[1]).toEqual([11]);
   });
 
   it('间距 0 时分隔带只有两侧人行道宽', () => {
