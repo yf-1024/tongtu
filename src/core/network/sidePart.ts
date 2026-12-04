@@ -1,6 +1,8 @@
 import { type Changeset, cloneSegment, combineChangesets, isEmptyChangeset } from '../commands/Changeset';
 import { isMotorUse, laneInfos, totalWidth } from './crossSections';
 import { normalize, sub } from '../math/vec';
+import { type CubicBezier, splitBezier, tAtLength } from '../math/bezier';
+import type { Vec2 } from '../math/types';
 import {
   type CombinedPart,
   combinedElementLayout,
@@ -51,6 +53,42 @@ const failPart = (...errors: string[]): SidePartEditResult => ({ ok: false, erro
 /** 加辅路那一侧的辅路幅：单行，右侧与路段同向、左侧反向。 */
 function sidePartOf(side: SidePartSide): CombinedPart {
   return { crossSectionId: SIDE_PART_SECTION_ID, reversed: side === 'left' };
+}
+
+/**
+ * 加辅路时记下原曲线的两个控制点（世界坐标）。去辅路时中间一截要回到这条曲线上：
+ * 中间一截是它按起点切向的右法向平移 `startShift` 得来的，清掉横移就是把两个控制点往回平移同样的量。
+ */
+export function originalCurveOf(bez: CubicBezier): [Vec2, Vec2] {
+  return [
+    { x: bez.p1.x, y: bez.p1.y },
+    { x: bez.p2.x, y: bez.p2.y },
+  ];
+}
+
+/**
+ * 去辅路时中间一截的两个控制点：加辅路时记下的原曲线控制点就是原来那一段的；两条都记了就直接用，横移在端点上由 `segmentBezier` 施加，
+ * 清横移后端点自己回到节点、控制点不用动。
+ */
+function originalCurve(seg: RoadSegment): [Vec2, Vec2] | null {
+  const saved = seg.originalCurve;
+  if (!saved) return null;
+  return [
+    { x: saved[0].x, y: saved[0].y },
+    { x: saved[1].x, y: saved[1].y },
+  ];
+}
+
+/**
+ * 接缝合并出来的那一段改写成记下的原曲线控制点：合并只负责把三截合成一段（节点、车道连接、切分合并记录），
+ * 曲线照原来那一段写回去，去掉这一幅以后与原样逐位相同。没有合成一段（恰好一段、只有新增路段）时返回 undefined。
+ */
+function welded(merge: Changeset, reset: Changeset, c1: Vec2, c2: Vec2): Changeset | undefined {
+  // 合成了一段整的（没有再改别的路段、没有多出来的新节点）
+  if (merge.segments.added.length !== 1) return undefined;
+  if (merge.segments.modified.length > 0 || merge.nodes.added.length > 0) return undefined;
+  const fixed: RoadSegment = { ...merge.segments.added[0]!, c1: { x: c1.x, y: c1.y }, c2: { x: c2.x, y: c2.y } };
+  return combineChangesets(reset, { ...merge, segments: { added: [fixed], removed: merge.segments.removed, modified: [] } });
 }
 
 /** 中间一截的组合横断面、各幅和两端的横向偏移。不支持的横断面返回 null。 */
@@ -144,8 +182,28 @@ export function planAddSidePart(network: RoadNetwork, req: { readonly segmentId:
   const stub = Math.min(SIDE_PART_END, Math.max(MIN_SEGMENT_LENGTH, (L - need) / 2));
   const start = stub;
   const end = L - stub;
+  // 两个切分点的 t：与 splitSegmentAt 交给 splitBezierMulti 的是同一个（按弧长反查）
+  const cutTs = [tAtLength(c.table, start), tAtLength(c.table, end)];
   const split = splitSegmentAt(network, seg as RoadSegment, c, [{ s: start }, { s: end }], '加辅路');
   if (typeof split === 'string') return failPart(split);
+  // 两头的平地段不横移：控制点放回原来那段曲线上的位置。切分按 t 分割、先割后面再按比例割前面，
+  // 割出来的控制点只差 1e-14，不加这一步两头平地段会和中间一截在切点处差一个小折角（接缝合不回去、合出曲线也不逐位相同）
+  // 三截都用同一次 splitBezier 割出来的结果：割出来的控制点长度逐位一致，两端接缝合回时才没有折角、合出来的曲线逐位相同
+  const [head, tailAll] = splitBezier(c.bezier, cutTs[0]!);
+  const [body, tail] = splitBezier(tailAll, (cutTs[1]! - cutTs[0]!) / (1 - cutTs[0]!));
+  const ends = [head, body, tail];
+  // 切分按 t 分割、先割后面再按比例割前面，割出来的控制点差 1e-14（控制点长度算出来 13.333333333333314 而不是 ...33），
+  // 两头平地段会因此和中间一截在切点处差一个小折角：接缝合不回去、合出来的曲线也不是逐位相同的
+  split.pieces[0]!.c1 = ends[0]!.p1;
+  split.pieces[0]!.c2 = ends[0]!.p2;
+  split.pieces[2]!.c1 = ends[2]!.p1;
+  split.pieces[2]!.c2 = ends[2]!.p2;
+  // 切点上的节点位置与曲线端点取同一个数（节点位置原本按 bezierPoint 算，和曲线的 p3/p0 可能差 1e-14，
+  // 去辅路合并时两端接缝的控制点长度就差在这一点上，合出来的曲线不能逐位相同）
+  for (const [n, at] of [[split.nodes[0]!, 0], [split.nodes[1]!, 1]] as const) {
+    const cut = at === 0 ? ends[0]!.p3 : ends[1]!.p3;
+    n.position = { x: cut.x, y: cut.y };
+  }
   const [a, mid, b] = split.pieces;
   if (!a || !mid || !b) return failPart('切不出加辅路的三截');
   const parts = design.parts;
@@ -166,6 +224,8 @@ export function planAddSidePart(network: RoadNetwork, req: { readonly segmentId:
   mid.crossSectionId = design.crossSectionId;
   mid.startShift = design.shift;
   mid.endShift = design.shift;
+  // 中间一截记下原来那一段的两个控制点（换算到它的坐标系），去辅路照着放回去、三截合成原来那一段（逐位相同）
+  mid.originalCurve = originalCurveOf(c.bezier);
   delete mid.speedLimitKmh;
   delete mid.partSpeedsKmh;
   if (!speeds.every((v, i) => v === presets[i])) mid.partSpeedsKmh = speeds;
@@ -217,16 +277,6 @@ export function planRemoveSidePart(network: RoadNetwork, segmentId: SegmentId, p
   // 中间一截换回原来的横断面，交通属性照两头平地段（它们是加辅路前那一段留下来的）
   const before = cloneSegment(seg as RoadSegment);
   const after = cloneSegment(seg as RoadSegment);
-  // 清掉横移、控制点也回到原来曲线的位置（加辅路时按切向反算过），这样三截能合回原来的一段
-  const curve = network.getCurve(segmentId)!;
-  const startNode = network.getNode(seg.start)!;
-  const endNode = network.getNode(seg.end)!;
-  const tStart = normalize(sub(after.c1, curve.bezier.p0));
-  const tEnd = normalize(sub(curve.bezier.p3, after.c2));
-  const hStart = Math.hypot(after.c1.x - curve.bezier.p0.x, after.c1.y - curve.bezier.p0.y);
-  const hEnd = Math.hypot(after.c2.x - curve.bezier.p3.x, after.c2.y - curve.bezier.p3.y);
-  after.c1 = { x: startNode.position.x + hStart * tStart.x, y: startNode.position.y + hStart * tStart.y };
-  after.c2 = { x: endNode.position.x - hEnd * tEnd.x, y: endNode.position.y - hEnd * tEnd.y };
   after.crossSectionId = plain.id;
   delete after.startShift;
   delete after.endShift;
@@ -235,13 +285,27 @@ export function planRemoveSidePart(network: RoadNetwork, segmentId: SegmentId, p
   delete after.partNoLaneChange;
   if (stub!.speedLimitKmh === undefined) delete after.speedLimitKmh;
   else after.speedLimitKmh = stub!.speedLimitKmh;
+  // 清掉横移、控制点回到原来那一段上的位置，三截才能合回原来的一段。
+  // 原来那一段（加辅路之前）在路网上已经不在了，只能记着它：加辅路时把它的两个控制点存在 `originalCurve` 里，
+  // 去辅路时照着放回去。由控制点反推、按 t 范围重切都只差 1e-14，合出来的曲线不是逐位相同的。
+  // 记下的是原曲线的控制点（相对两端平地段里的节点，按起点切向换算），中间一截横移、清掉横移都只是平移，控制点到节点的差不变。
+  const original = originalCurve(seg as RoadSegment);
+  if (original) {
+    after.c1 = original[0];
+    after.c2 = original[1];
+  }
+
   const reset: Changeset = {
     nodes: { added: [], removed: [], modified: [] },
     segments: { added: [], removed: [], modified: [{ before, after }] },
   };
   const view = new OverlayView(base, reset);
   const merge = mergeSeams(view, [seg.start, seg.end], extendBase(networkBase(network), reset).peekNextSegmentId());
-  const changeset = isEmptyChangeset(merge) ? reset : combineChangesets(reset, merge);
+  // 三截合回一段时照记下的原曲线写，不用接缝合并算出来的曲线：合并按控制柄长度比还原参数，两侧平地段和中间一截的端点是
+  // 同一批浮点数算出来的，接缝处控制柄长度差 1e-14，还原出来的控制点就不是原来那两个
+  const joined = original ? welded(merge, reset, original[0], original[1]) : undefined;
+  const changeset = joined ?? (isEmptyChangeset(merge) ? reset : combineChangesets(reset, merge));
+
   const errors: string[] = [];
   const warnings: string[] = [];
   const ids = changeset.segments.added.map((s) => s.id);

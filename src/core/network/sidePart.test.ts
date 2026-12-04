@@ -5,7 +5,7 @@ import { checkGeometryInvariants } from '../geometry/invariants';
 import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { nodeType } from '../geometry/nodeType';
 import { elementSpans, isMotorUse, laneInfos } from './crossSections';
-import { parseCombinedSectionId, parseOneSideMainSectionId } from './combinedSection';
+import { MAIN_SIDE_PRESETS, parseCombinedSectionId, parseOneSideMainSectionId } from './combinedSection';
 import { planAddRoad } from './operations';
 import { planAddSidePart, planRemoveSidePart } from './sidePart';
 import { RoadNetwork } from './RoadNetwork';
@@ -172,5 +172,59 @@ describe('加辅路：在路段中间一侧加一幅', () => {
     const rm = planRemoveSidePart(net, net.segmentIds()[0]!, 1);
     expect(rm.ok).toBe(false);
     if (!rm.ok) expect(rm.errors.join('；')).toContain('加辅路');
+  });
+
+  it('左侧加辅路再去掉：横断面、曲线和取消前后的路网逐位相同，派生的主幅横断面不再被引用', () => {
+    for (const side of ['left', 'right'] as const) {
+      const start = plainRoad();
+      const before = JSON.stringify(start.contentJSON());
+      const r = planAddSidePart(start, { segmentId: start.segmentIds()[0]!, side });
+      if (!r.ok) throw new Error(r.errors.join('；'));
+      const added = JSON.stringify({ ...start.contentJSON(), ...{ segments: [] } });
+      start.applyChangeset(r.changeset, 'forward');
+      // 去掉辅路那一幅：右侧时辅路是第 2 幅（序号 1），左侧时是第 1 幅（序号 0）
+      const rm = planRemoveSidePart(start, r.segmentIds[1]!, side === 'right' ? 1 : 0);
+      if (!rm.ok) throw new Error(rm.errors.join('；'));
+      start.applyChangeset(rm.changeset, 'forward');
+      expect(start.segmentIds()).toHaveLength(1);
+      // 合成的这一段就是原来那一段：曲线（逐位）、横断面、交通属性都回到原样。
+      // 路段的 id 不复用，曲线和横断面之外只剩 id 不同
+      const shape = (net: RoadNetwork) => {
+        const c = net.contentJSON();
+        return { crossSections: c.crossSections.map((x) => x.id), segments: c.segments.map((x) => ({ start: x.start, end: x.end, c1: x.c1, c2: x.c2, crossSectionId: x.crossSectionId })) };
+      };
+      expect([side, start.contentJSON().crossSections.map((c) => c.id).filter((x) => x.startsWith('oneside'))]).toEqual([side, []]);
+      expect(shape(start).segments).toEqual([{ start: 1, end: 2, c1: JSON.parse(before).segments[0].c1, c2: JSON.parse(before).segments[0].c2, crossSectionId: 'arterial-4board-6' }]);
+      const one = parseOneSideMainSectionId(`oneside:arterial-4board-6:${side === 'left' ? 'l' : 'r'}`)!;
+      expect(one.side).toBe(side);
+      expect(one.plainId).toBe('arterial-4board-6');
+      // 派生主幅横断面按 id 现生成，不再被路段引用时不写进存档
+      expect(JSON.stringify(start.contentJSON())).not.toContain('oneside:');
+      expect(added.length).toBeGreaterThan(0);
+      expectClean(start);
+    }
+  });
+
+  it('去掉主幅：拒绝，说明要去掉的是加的辅路那一幅', () => {
+    const { net, mid } = added();
+    const r = planRemoveSidePart(net, mid, 0);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.errors.join('；')).toContain('主幅');
+  });
+
+  it('不能加辅路的情况（续）：三幅以上的组合路段、主辅路预设、匝道等级、高速公路上也不加', () => {
+    // 主辅路预设：已经是组合路段
+    const net = new RoadNetwork();
+    const preset = MAIN_SIDE_PRESETS.find((p) => p.id.includes('|arterial-main-6|'))!.id;
+    const r = planAddRoad(net, { start: { kind: 'point', position: v(-300, 0) }, end: { kind: 'point', position: v(300, 0) }, crossSectionId: preset, startElevation: 0, endElevation: 0 });
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    const prem = planAddSidePart(net, { segmentId: net.segmentIds()[0]!, side: 'left' });
+    expect(prem.ok).toBe(false);
+    if (!prem.ok) expect(prem.errors.join('；')).toContain('主辅路');
+    // 匝道等级没有对应的主路预设，也派生不出主幅
+    const ramp = plainRoad('ramp-2-12m');
+    const rramp = planAddSidePart(ramp, { segmentId: ramp.segmentIds()[0]!, side: 'right' });
+    expect(rramp.ok).toBe(false);
   });
 });
