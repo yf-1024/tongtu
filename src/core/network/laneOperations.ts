@@ -321,12 +321,15 @@ export function planSetSegmentTraffic(net: RoadNetwork, segmentId: SegmentId, pa
   // false 与没有值含义相同，只存 true，同一状态只有一种存法
   if (patch.noLaneChange === null || patch.noLaneChange === false) delete after.noLaneChange;
   else if (patch.noLaneChange === true) after.noLaneChange = true;
+  // 整段设定覆盖组合路段的分幅设定
+  if (patch.noLaneChange !== undefined) delete after.partNoLaneChange;
   if (patch.otherSpeedLimitKmh === null) delete after.otherSpeedLimitKmh;
   else if (patch.otherSpeedLimitKmh !== undefined) after.otherSpeedLimitKmh = patch.otherSpeedLimitKmh;
   // 不低于路段限速的分车型限速不起作用，清掉，免得以后路段限速调高时它悄悄生效
   if (after.otherSpeedLimitKmh !== undefined && after.otherSpeedLimitKmh >= speedOf(net, after)) delete after.otherSpeedLimitKmh;
   if (patch.bannedVehicleTypes === null || patch.bannedVehicleTypes === 0) delete after.bannedVehicleTypes;
   else if (patch.bannedVehicleTypes !== undefined) after.bannedVehicleTypes = patch.bannedVehicleTypes;
+  if (patch.bannedVehicleTypes !== undefined) delete after.partBannedVehicleTypes;
   const problems = segmentTrafficProblems(after);
   if (problems.length) return fail(...problems);
   if (sameSegment(before, after)) return done(emptyChangeset());

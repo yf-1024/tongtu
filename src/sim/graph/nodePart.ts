@@ -210,7 +210,7 @@ export function buildNodePart(cache: GeometryCache, nid: NodeId, partOf: Segment
     // 有掉头段的进口道：掉头段里的掉头从进口车道前一段末端出发，其余连接从掉头段车道边出发；
     // 掉头段里的掉头汇入驶出车道的中间（掉头段上游端），其余连接接在端口
     const fromZone = !c.uturnZone && (a.part.byLaneZone?.[c.from.laneIndex] ?? -1) >= 0;
-    connEdge[ci] = add(c, a, b, a.part.direction[a.i]!, turnTypes & (b.part.vehicleTypes | bikes), fromZone);
+    connEdge[ci] = add(c, a, b, a.part.direction[a.i]!, turnTypes & (b.part.edgeTypes[b.i]! | bikes), fromZone);
   }
   const count = keys.length;
   const signal = junction.control?.kind === 'signal' && !direct;

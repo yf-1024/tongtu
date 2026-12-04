@@ -1875,6 +1875,47 @@ kbd {
   font-size: 11px;
 }
 
+/* 有幅选择时中心放大，底下一排幅按钮可点 */
+.tongtu-radial-center.parts {
+  left: -116px;
+  top: -40px;
+  width: 232px;
+  height: 80px;
+  border-radius: 40px;
+}
+
+.tongtu-radial-parts {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 3px;
+  margin-top: 2px;
+  pointer-events: auto;
+}
+
+.tongtu-radial-parts button {
+  padding: 2px 6px;
+  cursor: pointer;
+  font-size: 11px;
+  color: var(--tongtu-text);
+  background: transparent;
+  border: 1px solid var(--tongtu-line);
+  border-radius: 10px;
+}
+
+.tongtu-radial-parts button:hover {
+  background: var(--tongtu-hover);
+}
+
+/* 点击处那一幅：虚线框提示，点一下切过去 */
+.tongtu-radial-parts button.hint {
+  border: 1px dashed var(--tongtu-accent);
+}
+
+.tongtu-radial-parts button.active {
+  background: var(--tongtu-accent);
+}
+
 .tongtu-radial-item {
   position: absolute;
   width: 68px;

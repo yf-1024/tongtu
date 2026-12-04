@@ -194,7 +194,7 @@ export function packLaneGraph(
     edgeSegment.fill(p.segment, e0, e0 + p.count);
     edgeSpeed.set(p.edgeSpeed, e0);
     edgeSpeedOther.set(p.edgeSpeedOther, e0);
-    edgeVehicleTypes.fill(p.vehicleTypes, e0, e0 + p.count);
+    edgeVehicleTypes.set(p.edgeTypes, e0);
     edgeClassRank.fill(p.classRank, e0, e0 + p.count);
     edgeLane.set(p.lane, e0);
     edgeDirection.set(p.direction, e0);

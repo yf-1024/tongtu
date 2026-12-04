@@ -6,7 +6,8 @@ import { isExpresswayOrHighway, isMotorUse } from '../../core/network/crossSecti
 import { BIKE_TYPES, MOTOR_TYPES } from '../../core/vehicleTypes';
 import type { RoadNetwork } from '../../core/network/RoadNetwork';
 import { segmentProfile } from '../../core/network/segmentProfile';
-import { partOfLane, partSpeedsOf, speedOf } from '../../core/network/segmentSpeed';
+import { isCombinedSectionId } from '../../core/network/combinedSection';
+import { partBansOf, partNoLaneChangeOf, partOfLane, partSpeedsOf, speedOf } from '../../core/network/segmentSpeed';
 import type { NodeId, SegmentId } from '../../core/network/types';
 import { type PathBlock, PathBlockBuilder, pathLength } from './paths';
 import { columnCount, columnOffset, columnRef, shiftPath } from './bikeColumns';
@@ -31,8 +32,8 @@ export interface SegmentPart {
   /** 每条机动车道边的限速（m/s）、分车型限速（m/s）：组合路段各幅限速不同，其余路段每条边都等于 speed、speedOther。 */
   readonly edgeSpeed: Float64Array;
   readonly edgeSpeedOther: Float64Array;
-  /** 能走本路段机动车道边的车型掩码：全部机动车车型去掉限行的。混行车道再加上 bikeTypes。 */
-  readonly vehicleTypes: number;
+  /** 每条机动车道边能走的车型掩码：全部机动车车型去掉限行的（组合路段按车道所在的幅）。混行车道再加上 bikeTypes。 */
+  readonly edgeTypes: Uint8Array;
   /** 本路段能不能骑自行车：自行车的掩码去掉限行；快速路、高速公路、匝道和编译时关掉自行车时为 0。 */
   readonly bikeTypes: number;
   /**
@@ -276,6 +277,32 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
   // 变宽点收掉的车道只能并入它朝向一侧（toward）的相邻车道，别的车道不能换进它；与附加车道一样不受整段禁止变道影响
   // （几何层在两者之间画换道线）。新增的车道两个方向都能变道，换入从 changeFrom 起。
   // 进口道展宽的新车道是转弯专用车道：只能从旁边车道换入（不受整段禁止变道影响，几何层画分界线），换入从 changeFrom 起
+  const partOf = isCombinedSectionId(seg.crossSectionId) ? partOfLane(network, seg)! : null;
+  // 组合路段按幅取：车道不在基本横断面里（展宽、附加车道）时取元素位置最近的基本车道所在的幅
+  const partOfEdge = (i: number): number | undefined => {
+    if (!partOf) return undefined;
+    const own = partOf[lane[i]!];
+    if (own !== undefined || i >= n) return own;
+    let best: number | undefined;
+    let d = Infinity;
+    for (let j = 0; j < n; j++) {
+      const p = partOf[lane[j]!];
+      if (p === undefined || Math.abs(elementOf[j]! - elementOf[i]!) >= d) continue;
+      d = Math.abs(elementOf[j]! - elementOf[i]!);
+      best = p;
+    }
+    return best;
+  };
+  const partNoChange = partNoLaneChangeOf(seg);
+  const partBans = partBansOf(seg);
+  const noChangeOf = (i: number): boolean => {
+    const p = partOfEdge(i);
+    return partNoChange && p !== undefined ? partNoChange[p]! : seg.noLaneChange === true;
+  };
+  const banOf = (i: number): number => {
+    const p = partOfEdge(i);
+    return partBans && p !== undefined ? partBans[p]! : (seg.bannedVehicleTypes ?? 0);
+  };
   const canChange = (from: number, to: number): boolean => {
     const trTo = trOf.get(lane[to]!);
     if (trTo?.kind === 'drop') return false;
@@ -290,7 +317,7 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
     }
     const outer = lane[from]! > lane[to]! ? from : to;
     const aux = auxOf.get(lane[outer]!);
-    if (!aux) return !seg.noLaneChange;
+    if (!aux) return !noChangeOf(from);
     return from === outer ? aux.role !== 'decel' : aux.role !== 'accel';
   };
   for (const [element, i] of byElement) {
@@ -315,9 +342,10 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
   }
   const speedKmh = speedOf(network, seg);
   const laneSpeeds = partSpeedsOf(network, seg);
-  const partOf = laneSpeeds ? partOfLane(network, seg)! : null;
   const edgeKmh = Array.from(lane, (l) => (laneSpeeds && partOf![l] !== undefined ? laneSpeeds[partOf![l]!]! : speedKmh));
-  const banned = seg.bannedVehicleTypes ?? 0;
+  const edgeBan = Array.from(lane, (_, i) => banOf(i));
+  // 各幅都禁的车型（不是组合路段时就是路段的限行）：有一幅能骑自行车，这条路段就有自行车边
+  const banned = partBans ? partBans.reduce((m, b) => m & b, ~0) : (seg.bannedVehicleTypes ?? 0);
   // 快速路主路以外均设非机动车道（GB/T 51328 第 10.3.2 条），快速路、高速公路、匝道禁止非机动车（GB 51038 第 6.13 节）
   const bikeTypes = options.bikes && !isExpresswayOrHighway(cs.roadClass) && cs.roadClass !== 'ramp' ? BIKE_TYPES & ~banned : 0;
   const mixed = new Uint8Array(total);
@@ -332,7 +360,7 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
         if (direction[i] !== (forward ? DIR_FORWARD : DIR_BACKWARD) || auxOf.has(lane[i]!) || trOf.has(lane[i]!)) continue;
         if (best < 0 || (elementOf[i]! > elementOf[best]!) === forward) best = i;
       }
-      if (best < 0) continue;
+      if (best < 0 || (edgeBan[best]! & BIKE_TYPES) !== 0) continue;
       mixed[best] = 1;
       const z = zoneOf(best);
       if (z >= 0) mixed[z] = 1;
@@ -355,10 +383,10 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
     speedOther: Math.min(speedKmh, seg.otherSpeedLimitKmh ?? Infinity) / 3.6,
     edgeSpeed: Float64Array.from(edgeKmh, (k) => k / 3.6),
     edgeSpeedOther: Float64Array.from(edgeKmh, (k) => Math.min(k, seg.otherSpeedLimitKmh ?? Infinity) / 3.6),
-    vehicleTypes: MOTOR_TYPES & ~banned,
+    edgeTypes: Uint8Array.from(edgeBan, (b) => MOTOR_TYPES & ~b),
     bikeTypes,
     mixed,
-    bike: buildBikeLanes(sid, seg.start, seg.end, bikeTypes !== 0 ? geom.lanes.filter((l) => l.use === 'bike') : [], geom.lanes.length),
+    bike: buildBikeLanes(sid, seg.start, seg.end, bikeTypes !== 0 ? geom.lanes.filter((l) => l.use === 'bike' && ((partBans && partOf![l.laneIndex] !== undefined ? partBans[partOf![l.laneIndex]!]! : banned) & BIKE_TYPES) === 0) : [], geom.lanes.length),
     classRank: ROAD_CLASS_RANK[cs.roadClass],
     byLane,
     byLaneZone,

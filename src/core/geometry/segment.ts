@@ -70,6 +70,8 @@ export interface SegmentGeometryInput {
   readonly approachSolidLength?: number;
   /** 整段禁止变道：同向机动车道之间全程实线。 */
   readonly noLaneChange?: boolean;
+  /** 组合路段里整段禁止变道的幅的元素（基本横断面里的元素对象）：两侧车道都在里面时全程实线。 */
+  readonly noLaneChangeElements?: ReadonlySet<CrossSectionElement>;
   /** 路段单独设定的限速（km/h）；没有值时用横断面的限速。导向箭头按它选尺寸。 */
   readonly speedLimitKmh?: number;
   /**
@@ -1053,6 +1055,7 @@ function buildMarkings(ctx: MarkCtx, cs: CrossSection, spans: readonly ElementSp
   for (let k = 0; k + 1 < spans.length; k++) {
     const ea = spans[k]!.element;
     const eb = spans[k + 1]!.element;
+    const noChange = input.noLaneChange === true || (input.noLaneChangeElements?.has(ea) === true && input.noLaneChangeElements.has(eb));
     const boundary = (s: number) => mx.edge(k, 'right', s);
     if (isEdgePair(ea, eb) || isEdgePair(eb, ea)) {
       const lane = ea.kind === 'lane' ? ea : eb;
@@ -1135,12 +1138,12 @@ function buildMarkings(ctx: MarkCtx, cs: CrossSection, spans: readonly ElementSp
       const rest: Range[] = [];
       if (c0 > la) rest.push([la, Math.min(lb, c0)]);
       if (c1 < lb) rest.push([Math.max(la, c1), lb]);
-      const out = input.noLaneChange ? rest : rest.flatMap(([x, y]) => dashRanges(laneDash(cs.speedLimitKmh), s0, x, y));
+      const out = noChange ? rest : rest.flatMap(([x, y]) => dashRanges(laneDash(cs.speedLimitKmh), s0, x, y));
       add('lane-divider', 'white', MARKING_WIDTH, out, boundary);
       continue;
     }
     // 同向车道：虚线；进口道实线长度以内改实线，整段禁止变道时全程实线。
-    if (input.noLaneChange) {
+    if (noChange) {
       add('lane-divider', 'white', MARKING_WIDTH, [[la, lb]], boundary);
       continue;
     }

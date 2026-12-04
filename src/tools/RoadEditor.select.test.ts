@@ -9,7 +9,8 @@ import { straightBezier } from '../core/math/bezier';
 import { isCombinedSectionId } from '../core/network/combinedSection';
 import { planAddRoad } from '../core/network/operations';
 import { layoutParallel, planParallelRoads } from '../core/network/parallelRoad';
-import { partSpeedsOf } from '../core/network/segmentSpeed';
+import { partBansOf, partSpeedsOf } from '../core/network/segmentSpeed';
+import { VEHICLE_TRUCK } from '../core/vehicleTypes';
 import { addRoad, v } from '../core/testing/scenarios';
 import type { EditorContext } from './EditorContext';
 import { type EditPanelInfo, RoadEditor } from './RoadEditor';
@@ -185,7 +186,7 @@ describe('RoadEditor 面板修改', () => {
     expect(t.info()).toMatchObject({ level: 'road' });
   });
 
-  it('点选组合路段：面板按幅改限速，一幅一条撤销记录', () => {
+  it('点选组合路段：默认整条，幅选择按地图位置排；选一幅后限速、限行只改这一幅，一次一条撤销记录', () => {
     const group = ['local-oneway-2', 'collector-4', 'local-oneway-2'];
     const t = setup('local-2', (net) => {
       const roads = layoutParallel(group.map((id) => net.getCrossSection(id)!), 3).map((l, i) => ({ crossSectionId: group[i]!, ...l }));
@@ -198,14 +199,20 @@ describe('RoadEditor 面板修改', () => {
     });
     const trunk = t.net.segmentIds().find((id) => isCombinedSectionId(t.net.getSegment(id)!.crossSectionId))!;
     t.click(trunk);
-    expect(t.info()).toMatchObject({ part: 0 });
-    expect(t.info()!.parts!.map((p) => p.crossSectionId)).toEqual(group);
-    t.tool.selectPart(1);
+    expect(t.info()).toMatchObject({ part: null, canSplit: true });
+    expect(t.info()!.parts!.map((p) => p.name)).toEqual(['北辅路', '主路', '南辅路']);
+    const main = t.info()!.parts![1]!.part;
+    t.tool.selectPart(main);
     const before = partSpeedsOf(t.net, t.net.getSegment(trunk)!)!;
     t.tool.changeSpeed(30);
-    expect(partSpeedsOf(t.net, t.net.getSegment(trunk)!)).toEqual([before[0], 30, before[2]]);
-    expect(t.info()).toMatchObject({ part: 1, speedKmh: 30 });
+    expect(partSpeedsOf(t.net, t.net.getSegment(trunk)!)).toEqual(before.map((x, i) => (i === main ? 30 : x)));
+    expect(t.info()).toMatchObject({ part: main, speedKmh: 30 });
+    t.tool.changeTraffic({ bannedVehicleTypes: 1 << VEHICLE_TRUCK }, '修改限行');
+    expect(partBansOf(t.net.getSegment(trunk)!)).toEqual(before.map((_, i) => (i === main ? 1 << VEHICLE_TRUCK : 0)));
+    // 整条：货车只在一幅禁，不是全禁
+    t.tool.selectPart(null);
+    expect(t.info()).toMatchObject({ bannedAll: 0, bannedAny: 1 << VEHICLE_TRUCK });
     expect(t.errors).toEqual([]);
-    expect(t.labels).toEqual(['改这一幅的限速']);
+    expect(t.labels).toEqual(['改限速', '修改限行']);
   });
 });

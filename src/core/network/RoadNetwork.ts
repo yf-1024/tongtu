@@ -15,6 +15,7 @@ import {
   sameSegment,
 } from '../commands/Changeset';
 import { CELL_SIZE } from '../units';
+import { BANNABLE_VEHICLE_TYPES } from '../vehicleTypes';
 import {
   BUILTIN_CROSS_SECTIONS,
   BUILTIN_CROSS_SECTION_IDS,
@@ -83,6 +84,8 @@ export interface NetworkContentJSON {
     readonly noLaneChange?: boolean;
     readonly otherSpeedLimitKmh?: number;
     readonly bannedVehicleTypes?: number;
+    readonly partBannedVehicleTypes?: readonly number[];
+    readonly partNoLaneChange?: readonly boolean[];
     readonly auxLanes?: readonly AuxLane[];
     readonly startShift?: number;
     readonly endShift?: number;
@@ -498,6 +501,25 @@ export class RoadNetwork implements NetworkView {
       }
       if (ss['otherSpeedLimitKmh'] !== undefined) seg.otherSpeedLimitKmh = num(ss['otherSpeedLimitKmh'], 'segment.otherSpeedLimitKmh', fail);
       if (ss['bannedVehicleTypes'] !== undefined) seg.bannedVehicleTypes = num(ss['bannedVehicleTypes'], 'segment.bannedVehicleTypes', fail);
+      const partBans = ss['partBannedVehicleTypes'];
+      if (partBans !== undefined) {
+        if (!Array.isArray(partBans)) fail(`路段 ${id} 的 partBannedVehicleTypes 不是数组`);
+        seg.partBannedVehicleTypes = (partBans as unknown[]).map((x) => num(x, 'segment.partBannedVehicleTypes', fail));
+        const parts = parseCombinedSectionId(seg.crossSectionId)?.parts.length;
+        if (parts === undefined) fail(`路段 ${id} 不是组合路段，不能有 partBannedVehicleTypes`);
+        else if (seg.partBannedVehicleTypes.length !== parts) fail(`路段 ${id} 的 partBannedVehicleTypes 长度与幅数不符`);
+        else if (seg.bannedVehicleTypes !== undefined) fail(`路段 ${id} 不能同时有 bannedVehicleTypes 和 partBannedVehicleTypes`);
+        else if (seg.partBannedVehicleTypes.some((b) => !Number.isInteger(b) || (b & ~BANNABLE_VEHICLE_TYPES) !== 0)) fail(`路段 ${id} 的 partBannedVehicleTypes 不合法`);
+      }
+      const partNoChange = ss['partNoLaneChange'];
+      if (partNoChange !== undefined) {
+        if (!Array.isArray(partNoChange) || partNoChange.some((x) => typeof x !== 'boolean')) fail(`路段 ${id} 的 partNoLaneChange 不是布尔值数组`);
+        seg.partNoLaneChange = [...(partNoChange as boolean[])];
+        const parts = parseCombinedSectionId(seg.crossSectionId)?.parts.length;
+        if (parts === undefined) fail(`路段 ${id} 不是组合路段，不能有 partNoLaneChange`);
+        else if (seg.partNoLaneChange.length !== parts) fail(`路段 ${id} 的 partNoLaneChange 长度与幅数不符`);
+        else if (seg.noLaneChange !== undefined) fail(`路段 ${id} 不能同时有 noLaneChange 和 partNoLaneChange`);
+      }
       const aux = ss['auxLanes'];
       if (aux !== undefined) {
         if (!Array.isArray(aux)) fail(`路段 ${id} 的 auxLanes 不是数组`);
