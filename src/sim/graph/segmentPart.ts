@@ -395,7 +395,7 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
     edgeTypes: Uint8Array.from(edgeBan, (b) => MOTOR_TYPES & ~b),
     bikeTypes,
     mixed,
-    bike: buildBikeLanes(sid, seg.start, seg.end, bikeTypes !== 0 ? geom.lanes.filter((l) => l.use === 'bike' && ((partBans && partOf![l.laneIndex] !== undefined ? partBans[partOf![l.laneIndex]!]! : banned) & BIKE_TYPES) === 0) : [], geom.lanes.length),
+    bike: buildBikeLanes(sid, seg.start, seg.end, bikeTypes !== 0 ? geom.lanes.filter((l) => l.use === 'bike' && !(partClasses && partOf![l.laneIndex] !== undefined && noBike(partClasses[partOf![l.laneIndex]!]!)) && ((partBans && partOf![l.laneIndex] !== undefined ? partBans[partOf![l.laneIndex]!]! : banned) & BIKE_TYPES) === 0) : [], geom.lanes.length),
     classRank: ROAD_CLASS_RANK[cs.roadClass],
     byLane,
     byLaneZone,

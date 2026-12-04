@@ -65,6 +65,13 @@ export function laneLinkKey(l: LaneLink): string {
   return `${laneRefKey(l.from)}>${laneRefKey(l.to)}`;
 }
 
+function uturnOnExpressway(view: NetworkView, l: LaneLink): boolean {
+  const seg = view.getSegment(l.from.segment)!;
+  const classes = laneRoadClassesOf(view, seg);
+  const cs = view.getCrossSection(seg.crossSectionId)!;
+  return [l.from, l.to].some((r) => isExpresswayOrHighway(laneRoadClass(classes, cs, r.laneIndex)));
+}
+
 /** 一组车道连接放在这个节点上违反了哪些规则（中文），空数组表示合法。 */
 export function laneLinkProblems(view: NetworkView, nodeId: NodeId, links: readonly LaneLink[]): string[] {
   const node = view.getNode(nodeId);
@@ -87,10 +94,7 @@ export function laneLinkProblems(view: NetworkView, nodeId: NodeId, links: reado
     }
     // 实施条例第八十二条：不得在高速公路上掉头，城市快速路同样处理
     // 组合路段按起终车道所在幅判断
-    const seg = view.getSegment(l.from.segment)!;
-    const classes = laneRoadClassesOf(view, seg);
-    const cs = view.getCrossSection(seg.crossSectionId)!;
-    if (l.from.segment === l.to.segment && [l.from, l.to].some((r) => isExpresswayOrHighway(laneRoadClass(classes, cs, r.laneIndex)))) {
+    if (l.from.segment === l.to.segment && uturnOnExpressway(view, l)) {
       errors.push(`节点 ${nodeId}：快速路或高速公路（路段 ${l.from.segment}）不能掉头`);
     }
     const key = laneLinkKey(l);

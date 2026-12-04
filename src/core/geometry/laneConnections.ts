@@ -95,6 +95,16 @@ export function armLaneTable(arm: ArmContext): readonly LaneInfo[] {
   return out;
 }
 
+/** 臂上最左侧的驶入、驶出机动车道（默认掉头的起终车道，顺序同 laneConnections.ts 的 armLanes）。 */
+export function leadingMotorLanes(arm: ArmContext): { from: LaneInfo; to: LaneInfo } | null {
+  const lanes = armLaneTable(arm).filter((l) => isMotorUse(l.use));
+  const fwd = lanes.filter((l) => l.direction === 'forward');
+  const bwd = lanes.filter((l) => l.direction === 'backward');
+  const from = arm.end === 'end' ? fwd[0] : bwd[bwd.length - 1];
+  const to = arm.end === 'end' ? bwd[bwd.length - 1] : fwd[0];
+  return from && to ? { from, to } : null;
+}
+
 /**
  * 臂在端口处的车道：有效横断面这一端的车道（segmentProfile.ts 的 endLanes：位置取端部布置，去掉在这一端宽度为 0 的车道），
  * 按元素从左到右排（进口道展宽的新车道编号排在最后，但位置在最左）。

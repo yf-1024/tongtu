@@ -19,7 +19,7 @@ export interface ArmContext {
   readonly curve: SampledCurve;
   readonly crossSection: CrossSection;
   /** 组合路段每条基本车道所在幅的道路等级（车道号 → 等级）；不是组合路段时为 null 或没有。 */
-  readonly laneClasses?: readonly RoadClass[] | null;
+  readonly laneClasses: readonly RoadClass[] | null;
   /** 有效横断面（含附加车道）。 */
   readonly profile: SegmentProfile;
   /** 这一端的端点偏移（匝道、分幅点的单向臂）；没有偏移时为 undefined。 */
@@ -43,7 +43,7 @@ export interface ArmContext {
 
 /** 臂上一条车道的道路等级：组合路段取它所在幅的，别处取臂横断面的。 */
 export function armLaneClass(arm: ArmContext, laneIndex: number): RoadClass {
-  return laneRoadClass(arm.laneClasses ?? null, arm.crossSection, laneIndex);
+  return laneRoadClass(arm.laneClasses, arm.crossSection, laneIndex);
 }
 
 /** 收集节点的所有臂并按离开方向的方位角逆时针排序。 */
