@@ -79,6 +79,19 @@ function gradeFor(kind: CrossingKind, ramp: boolean, speedKmh: number, override:
 }
 
 /**
+ * 下穿、上跨的纵断面参数：纵坡（gradeFor）、竖曲线切线长（按凹形或凸形竖曲线一般值），以及与被交路的高差。
+ * 下穿时洞口（路面低于地面 COVER_MIN_DEPTH 处）离坡底不少于 3 s 行程，洞口前后纵坡才一致（CJJ 221 第 5.2.6 条）；
+ * 地面按与被交路路面同高算，多留 0.5 m 余量。
+ */
+export function crossingDesign(kind: CrossingKind, ramp: boolean, speedKmh: number, gradeOverride: number | undefined): { grade: number; tangent: number; clearance: number } {
+  const grade = gradeFor(kind, ramp, speedKmh, gradeOverride);
+  const limit = verticalCurveLimit(ramp ? 'ramp' : 'urban', kind === 'under' ? 'sag' : 'crest', speedKmh);
+  const tangent = Math.max(limit.radius.general * grade, limit.length.general) / 2;
+  const clearance = kind === 'under' ? Math.max(CROSSING_CLEARANCE, COVER_MIN_DEPTH + (speedKmh / 3.6) * PORTAL_SECONDS * grade + 0.5) : CROSSING_CLEARANCE;
+  return { grade, tangent, clearance };
+}
+
+/**
  * 按所选交叉方式规划一笔路（直线或曲线）。笔线与已有道路的交点里，按基准线（两端高程连线）高差不足 MIN_CLEARANCE 的，
  * 路面压到被交路下方（下穿）或抬到上方（上跨）CROSSING_CLEARANCE；两端笔线上包络回不到端点高程时报错，写明差多少米。
  * 没有需要处理的交点时返回 null，调用方按平交规划。
@@ -96,7 +109,7 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
   const hw = totalWidth(cs) / 2;
   const ramp = cs.roadClass === 'ramp';
   const speed = req.speedLimitKmh ?? cs.speedLimitKmh;
-  const grade = gradeFor(req.kind, ramp, speed, req.grade);
+  const { grade, tangent, clearance } = crossingDesign(req.kind, ramp, speed, req.grade);
 
   // 笔线两端接上的路段不算交点
   const own = new Set<number>();
@@ -112,9 +125,6 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
     box.maxY = Math.max(box.maxY, p.y);
   }
   const constraints: (CrossingConstraint & { position: Vec2 })[] = [];
-  const verticalKind = ramp ? 'ramp' : 'urban';
-  const limit = verticalCurveLimit(verticalKind, req.kind === 'under' ? 'sag' : 'crest', speed);
-  const tangent = Math.max(limit.radius.general * grade, limit.length.general) / 2;
   const lateral = hw + (req.kind === 'under' ? TUNNEL_WALL_THICKNESS + 0.5 : 0);
   for (const sid of base.querySegments({ minX: box.minX - 1, minY: box.minY - 1, maxX: box.maxX + 1, maxY: box.maxY + 1 })) {
     if (own.has(sid)) continue;
@@ -141,9 +151,7 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
 
   const marksOf = (at: (s: number) => number): CrossingMark[] =>
     constraints.map((c) => ({ position: c.position, kind: req.kind, newElevation: at(c.s), otherElevation: c.elevation }));
-  // 下穿：洞口（路面低于地面 COVER_MIN_DEPTH 处）离坡底不少于 3 s 行程，洞口前后纵坡才一致（CJJ 221 第 5.2.6 条）；
-  // 地面按与被交路路面同高算，多留 0.5 m 余量。笔线太短放不下这个深度时退回最小净空，洞口检查照常给出警告
-  const clearance = req.kind === 'under' ? Math.max(CROSSING_CLEARANCE, COVER_MIN_DEPTH + ((speed / 3.6) * PORTAL_SECONDS) * grade + 0.5) : CROSSING_CLEARANCE;
+  // 笔线太短放不下下穿的深度时退回最小净空，洞口检查照常给出警告
   const solve = (c: number) => crossingProfile({ kind: req.kind, length: L, startElevation: req.startElevation, endElevation: req.endElevation, grade, tangent, clearance: c, constraints });
   const deep = solve(clearance);
   const profile = deep.ok || clearance === CROSSING_CLEARANCE ? deep : solve(CROSSING_CLEARANCE);

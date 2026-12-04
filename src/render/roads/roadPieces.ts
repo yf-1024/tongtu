@@ -143,6 +143,9 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
     // 分隔带收口（半圆端头）：base 到 tip 之间不按原样画，端头另画
     const ends = g.stripEnds.filter((e) => e.strip === index);
     const endAt = (i: number) => ends.find((e) => i >= Math.min(e.base, e.tip) && i < Math.max(e.base, e.tip));
+    // 主路单独下穿、上跨：主幅与辅路同层的范围里分隔带不画，露出主幅
+    const hides = (g.hiddenStrips ?? []).filter((h) => h.strip === index);
+    const hiddenAt = (i: number) => hides.some((h) => i >= h.from && i < h.to);
     // 每个四边形是否压平：掉头段、收口处压平，护栏在这里露出端头
     const flatBy: ('open' | null)[] = [];
     for (let k = 0; k + 1 < n; k++) {
@@ -150,6 +153,10 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
       if (zone === 'start') openStart = true;
       if (zone === 'end') openEnd = true;
       const end = endAt(local[k]! + i0);
+      if (hiddenAt(local[k]! + i0)) {
+        flatBy.push('open');
+        continue;
+      }
       flatBy.push(zone !== null || end ? 'open' : null);
       // 压平的部分是路肩路面，其余照常
       if (zone !== null || end) flatQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!);

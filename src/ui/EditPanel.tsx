@@ -92,6 +92,14 @@ export function EditPanel({ app }: { app: AppApi }) {
       { id: 'zone', label: '待转区' },
       { id: 'crosswalk', label: '人行横道' },
       { id: 'uturn', label: '掉头' },
+      ...(radial.mainCross === 'cross'
+        ? [
+            { id: 'mainUnder', label: '主路下穿', act: () => app.mainCross('under') },
+            { id: 'mainOver', label: '主路上跨', act: () => app.mainCross('over') },
+          ]
+        : radial.mainCross === 'atGrade'
+          ? [{ id: 'mainAtGrade', label: '主路回到地面', act: () => app.mainCross('atGrade') }]
+          : []),
     ];
   }
 

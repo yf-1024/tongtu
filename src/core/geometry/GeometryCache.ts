@@ -11,6 +11,7 @@ import { type Crosswalk, junctionCrosswalks } from './crosswalkFlow';
 import { junctionGeometryFromLayout } from './junction';
 import { endCapFor } from './junctionEndCap';
 import { type CoreLayouts, type JunctionLayout, computeJunctionLayout, sameTransitionInputs } from './junctionLayout';
+import { mainCrossHiddenStrips, mainCrossNeighbors } from './mainCrossMedian';
 import { sameNodeType } from './nodeType';
 import { rightYieldLanes } from './controlMarkings';
 import { approachLaneTurns } from './laneArrows';
@@ -295,6 +296,7 @@ export class GeometryCache {
     const layoutOf = (nid: NodeId) => this.layouts.get(nid);
     for (const sid of [...dirtySegs]) for (const other of chainNeighbors(net, sid, layoutOf)) dirtySegs.add(other);
     for (const sid of [...dirtySegs]) for (const other of auxChainSegments(net, sid)) dirtySegs.add(other);
+    for (const sid of [...dirtySegs]) for (const other of mainCrossNeighbors(net, sid)) dirtySegs.add(other);
     const segs = [...dirtySegs].filter((id) => net.getSegment(id) !== undefined).sort((a, b) => a - b);
     for (const sid of segs) {
       keepOld(this.segments, sid, oldSegs);
@@ -405,7 +407,7 @@ export function computeSegmentGeometry(
     const j = junctionOf(la.nodeId) ?? junctionGeometryFromLayout(la);
     startGoreLength = j.gore?.mainClip;
   }
-  return buildSegmentGeometry({
+  const geo = buildSegmentGeometry({
     segmentId: sid,
     curve,
     crossSection: cs,
@@ -424,6 +426,8 @@ export function computeSegmentGeometry(
     ...(hasAux ? { auxLanes: seg.auxLanes, profile: segmentProfile(view, seg), auxRoles: auxLaneRoles(view, seg), auxBasic: auxBasicLink(view, seg), startGoreLength } : {}),
     ...(!hasAux && (seg.startApproach || seg.endApproach) ? { profile: segmentProfile(view, seg) } : {}),
   });
+  const hiddenStrips = mainCrossHiddenStrips(view, sid, geo);
+  return hiddenStrips.length ? { ...geo, hiddenStrips } : geo;
 }
 
 /**
