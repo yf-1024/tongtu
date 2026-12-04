@@ -48,7 +48,7 @@ export function canCombineAll(sections: readonly CrossSection[]): boolean {
   return sections.every(canCombine) && !sections.every((cs) => cs.roadClass === 'expressway' && isSingleCarriageway(cs));
 }
 
-/** 路口前后的自动合幅用：快速路不平交，不自动合进去。 */
+/** 路口前后的自动合幅用：快速路不自动合进去（合幅要玩家手动做，快速路平交只给建议）。 */
 export function canAutoCombine(cs: CrossSection): boolean {
   return canCombine(cs) && cs.roadClass !== 'expressway';
 }

@@ -9,7 +9,7 @@
 1. 新节点不低于地面（切分时在路段中间新建的节点也查）。
 2. 节点、新路段不出地图（`mapBounds.ts`），修路时截在边界上。
 3. 新路段长度不小于 `MIN_SEGMENT_LENGTH`（8 m）；坡度超过 `GRADE_MAX`（12%）拒绝，报错写两端高差和至少要多长；城市道路逐段对照 CJJ 37 表 6.3.1（`urbanGradeWarnings`），匝道类路段超过 `GRADE_WARN`（6%）警告；碰到的变坡点按竖曲线最小半径和长度警告（`verticalCurveWarnings`），都不拒绝。
-4. 快速路禁止平交（`expresswayAtGradeProblem`）：这次修改让节点的臂数增加到 3 条及以上、其中有单幅快速路（`forbidsAtGrade`）、并且节点不是分合流节点或分幅点时拒绝，提示 `EXPRESSWAY_AT_GRADE_MESSAGE`。只看臂数增加的节点，旧存档里已有的平交和单纯切分不报；只留给旧存档的双向快速路 `expressway-6` 不受限制；`validateNetwork` 不查这一条。
+4. 高速公路禁止平交、快速路平交给建议（`expresswayAtGradeProblem`）：臂数增加到 ≥ 3 的非分合流、非分幅节点上，有高速公路臂（`forbidsAtGrade`）拒绝（`EXPRESSWAY_AT_GRADE_MESSAGE`），有快速路臂（`advisesAgainstAtGrade`，含组合横断面）只给建议 `EXPRESSWAY_AT_GRADE_ADVICE`。旧存档已有的平交不报，`validateNetwork` 不查；无辅路的双幅快速路被横路穿过按路口放不下拒绝。
 5. 边缘对齐的变宽点上不能再接路。
 6. 夹角：与新路段有关的臂之间小于 `MIN_ANGLE`（15°）拒绝（分合流节点、分幅点除外）；成为路口时交角偏小不提示。
 7. 受影响的节点路口放得下、形状合法；节点类型变了时，相关路段另一端的路口和变宽点也查，只报这次修改新产生的问题。

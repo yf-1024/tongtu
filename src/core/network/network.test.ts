@@ -174,7 +174,7 @@ describe('横断面预设', () => {
     expect(PANEL_CROSS_SECTIONS.map((c) => c.id)).toEqual(
       BUILTIN_CROSS_SECTIONS.map((c) => c.id).filter((id) => !LEGACY_CROSS_SECTION_IDS.has(id)),
     );
-    // 旧宽度的单幅预设仍是单幅快速路（旧存档照常续画、接匝道、不许平面相交），双向的 expressway-6 不是
+    // 旧宽度的单幅预设仍是单幅快速路（旧存档照常续画、接匝道），双向的 expressway-6 不是
     for (const id of ['expressway-1way-2', 'expressway-1way-4']) expect(isSingleCarriageway(byId[id]!)).toBe(true);
     expect(isSingleCarriageway(byId['expressway-6']!)).toBe(false);
   });

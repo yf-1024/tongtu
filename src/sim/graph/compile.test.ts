@@ -74,6 +74,8 @@ const EXPECTED_CONNECTIONS: Partial<Record<ScenarioName, number>> = {
   mainSideRoad: 56,
   // 4 个进出口：每个 10 条直通加 1 条横移
   sideRoadOpening: 100,
+  // 快速路平交（#177）：快速路主辅路组合路段被两条横路平交，两个十字路口，每个 26 条
+  expresswayAtGrade: 52,
   // 立交模板选址（M5-P192）：只有跨线，没有路口
   interchangeSites: 0,
   // 下穿隧道：地面十字路口同 cross，隧道的延续节点不生成连接边

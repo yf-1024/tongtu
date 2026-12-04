@@ -152,7 +152,7 @@ describe('planCrossingRoad', () => {
 });
 
 describe('withCrossingHint', () => {
-  it('净空不足、快速路禁止平交加提示，其他不加', () => {
+  it('净空不足、高速公路禁止平交加提示，其他不加', () => {
     expect(withCrossingHint(['净空不足（高差 3 m）', EXPRESSWAY_AT_GRADE_MESSAGE, '道路太短'])).toEqual([`净空不足（高差 3 m）${CROSSING_HINT}`, EXPRESSWAY_AT_GRADE_MESSAGE + CROSSING_HINT, '道路太短']);
   });
 });
