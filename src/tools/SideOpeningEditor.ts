@@ -39,8 +39,8 @@ export class SideOpeningEditor extends SegmentNodeEditor {
       hintIdle: `点主辅路的分隔带放${name}，点已有的选中`,
       notInJunction: `路口里不能放${name}，请点击主辅路`,
       addAction: `放${name}`,
-      removeAction: `删除${name}`,
-      moveAction: `移动${name}`,
+      removeAction: '删除进出口',
+      moveAction: '移动进出口',
       hoverOk: `点击放${name}`,
       hoverExisting: '点击删除，按住拖动挪位置',
     };

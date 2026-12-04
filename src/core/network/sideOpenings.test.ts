@@ -122,6 +122,15 @@ describe('主辅路进出口：删除、撤销、拖动', () => {
     expect(validateNetwork(net)).toEqual([]);
   });
 
+  it('反向续修的路段不与进出口那一段合并：合并会让两条臂首对首，开口失效', () => {
+    const net = buildScenario('sideRoadOpening');
+    const node = net.nodeIds().find((id) => net.getNode(id)!.sideOpening && net.getNode(id)!.position.x > 400)!;
+    const cs = net.getSegment(net.getNode(node)!.segments[0]!)!.crossSectionId;
+    // 从东往西修一段接到东端，比开口下游那段长，合并时会取它的方向
+    addRoad(net, v(900, 0), v(600, 0), { cs });
+    expect(computeJunctionLayout(net, node)!.side).toBeDefined();
+  });
+
   it('拖到路口进口道上被拒绝', () => {
     const net = buildScenario('mainSideRoad');
     const node = place(net, 50, true, 'exit');

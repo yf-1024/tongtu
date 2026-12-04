@@ -196,7 +196,7 @@ function maxDistance(a: SampledCurve, others: readonly SampledCurve[]): number {
 /**
  * 从接缝 seam 出发，沿两侧经过 alsoMerge 里的其他接缝，把整串路段合成一段。
  * 合成路段的方向取与它同向的原路段总长更长的那个方向。
- * 合不成时返回 null：不是接缝、成环、横断面或路段属性不同、有反向的段而横断面左右不对称、
+ * 合不成时返回 null：不是接缝、成环、横断面或路段属性不同、有反向的段而横断面左右不对称或接着主辅路进出口、
  * 接缝处切线不连续、接缝高程偏离两端之间的直线、曲线偏差超过容差（curveTolerance，缺省 MERGE_TOLERANCE；玩家主动删点时放宽）。
  */
 export function mergeRoad(view: NetworkView, seam: NodeId, alsoMerge: ReadonlySet<NodeId>, id: SegmentId, curveTolerance = MERGE_TOLERANCE): MergedRoad | null {
@@ -226,6 +226,8 @@ export function mergeRoad(view: NetworkView, seam: NodeId, alsoMerge: ReadonlySe
   if (reversed.some((r) => r) && first.auxLanes) return null;
   // 进口道展宽的新车道编号排在基本车道之后，反向后车道连接的编号对应不上：有展宽的路段不能反向合入
   if (steps.some((s, i) => reversed[i] && (s.seg.startApproach || s.seg.endApproach))) return null;
+  // 主辅路进出口按臂的方向记幅序，两条臂要同向：接着进出口的路段不能反向合入
+  if (steps.some((s, i) => reversed[i] && (view.getNode(s.seg.start)!.sideOpening || view.getNode(s.seg.end)!.sideOpening))) return null;
   const auxLanes = joinedAuxLanes(steps.map((s) => s.seg));
   if (auxLanes === null) return null;
 

@@ -29,7 +29,7 @@ export interface SideOpeningLanes {
 }
 
 /**
- * 组合横断面 cs 上从第 from 幅驶向第 to 幅的车道和开口长度；两幅不相邻、某一幅没有机动车道、驶入幅没有同向车道时为 null。
+ * 组合横断面 cs 上从第 from 幅驶向第 to 幅的车道和开口长度；幅序超出组合横断面（改了横断面）、某一幅没有机动车道、驶入幅没有同向车道时为 null。
  * 车道属于哪一幅按车道中线落在哪一幅的红线范围里判断。
  */
 export function sideOpeningLanes(lookup: (id: string) => CrossSection | undefined, cs: CrossSection, opening: SideOpening): SideOpeningLanes | null {
@@ -37,7 +37,7 @@ export function sideOpeningLanes(lookup: (id: string) => CrossSection | undefine
   if (!parsed) return null;
   const n = parsed.parts.length;
   const { from, to } = opening;
-  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < 0 || from >= n || to >= n || Math.abs(from - to) !== 1) return null;
+  if (from >= n || to >= n) return null;
   const sections = parsed.parts.map((p) => lookup(p.crossSectionId));
   if (sections.some((s) => !s)) return null;
   const centers = partOffsets(lookup, parsed.parts, parsed.gaps);

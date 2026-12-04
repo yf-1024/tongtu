@@ -434,6 +434,7 @@ function buildMainSideRoad(net: RoadNetwork): void {
   addRoad(net, v(-200, -250), v(-200, 250));
   addRoad(net, v(300, -250), v(300, 250));
 }
+
 /**
  * mainSideRoad 的路网上放 4 个进出口。北侧分隔带（车辆向西）：x = −30 的出口供主路车在 x = −200 路口右转，
  * x = 130 的入口供 x = 300 路口右转进辅路的车回主路（辅路不左转）；两者相距 160 m，有间距建议。
