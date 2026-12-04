@@ -4,9 +4,11 @@
 
 组合路段（主辅路）中间车辆在主路和辅路之间横移的节点（`RoadNode.sideOpening = { from, to }`，从组合横断面第 from 幅驶向相邻的第 to 幅，幅序面向臂路段 start → end 从左到右）。出口从主幅驶向辅幅，入口反过来；一个节点只开一个方向。规划在 `src/core/network/sideOpenings.ts`，几何在 `src/core/geometry/sideOpening.ts`。依据：GB 51038-2015 条文说明（主辅道分合流处渐变率 1/6～1/14）、第 12.11.5 条（减速让行线）；CJJ 37-2012（2016 年版）第 6.2.8 条（分隔带开口长度）；GB 50647-2011 表 5.3.3（快速路出入口间距）。
 
-- **生效条件**（`src/core/geometry/nodeType.ts` 的 `sideOpeningFrom`）：2 条臂、同一个组合横断面、方向一致；两幅相邻、驶入幅有同向机动车道；没有附加车道和端点偏移；不在桥上或隧道里。不满足时按延续节点处理，`validateNetwork` 报结构错误（`sideOpeningProblems`）。
+- **生效条件**（`src/core/geometry/nodeType.ts` 的 `sideOpeningFrom`）：2 条臂、同一个组合横断面、方向一致；两幅相邻、驶入幅有同向机动车道；没有端点偏移，附加车道只能是一条占用分隔带的变速车道（见下）；不在桥上或隧道里。不满足时按延续节点处理，`validateNetwork` 报结构错误（`sideOpeningProblems`）。
 - **开口长度**（`geometry/sideOpening.ts` 的 `sideOpeningLanes`）：驶出幅最靠这条分隔带的车道中线到驶入幅最靠这条分隔带的同向车道中线的横向距离 × `SIDE_OPENING_SLOPE`（6），至少 `SIDE_OPENING_MIN_LENGTH`（20 m）；两臂各退让一半。
-- **放置**（`planAddSideOpening`）：只有主辅路能设（`sideOpeningSegmentProblem`），有附加车道的路段不能设；开口与路口进口道重叠时拒绝（`sideOpeningPlacementProblem`，进口道 = 路口退让 + 展宽段和渐变段，多臂路口没有展宽时按 `SIDE_OPENING_APPROACH_DEFAULT` 30 m），放不下时按 `junctionShapeProblem` 拒绝。同一条分隔带上相邻进出口间距不足 `SIDE_OPENING_SPACING`（300 m）时照建并给建议（`sideOpeningSpacingWarnings`）；主幅是快速路时按 GB 50647-2011 表 5.3.3 按主幅限速查出—出、出—入、入—入、入—出四种间距。
+- **放置**（`planAddSideOpening`）：只有主辅路能设（`sideOpeningSegmentProblem`），路段上不能有别的附加车道；开口与路口进口道重叠时拒绝（`sideOpeningPlacementProblem`，进口道 = 路口退让 + 展宽段和渐变段，多臂路口没有展宽时按 `SIDE_OPENING_APPROACH_DEFAULT` 30 m），放不下时按 `junctionShapeProblem` 拒绝。同一条分隔带上相邻进出口间距不足 `SIDE_OPENING_SPACING`（300 m）时照建并给建议（`sideOpeningSpacingWarnings`）；主幅是快速路时按 GB 50647-2011 表 5.3.3 按主幅限速查出—出、出—入、入—入、入—出四种间距。
+- **变速车道**（`AuxLane.part`）：开口一侧的路段带一条占用分隔带的附加车道，出口在开口上游（直接式减速车道），入口在开口下游（平行式加速车道）；贴在主幅与相邻辅幅之间的一侧，分隔带相应变窄（`segmentProfile` 的 `partAuxAnchor`、`segmentAux.ts` 的 `auxSpanEdge`），剩余宽度不足 `MEDIAN_MIN_WIDTH`（1.5 m）时拒绝。放置时 `planAddSideOpening` 带 `SideOpeningLane`：长度默认取 `rampLaneLengths` 的规范长度（主幅限速、纵坡修正），玩家给的长度太短、路段放不下拒绝并写差多少，短于规范照建并建议，不自动缩短；变速车道只在开口紧邻的一段路段内，渐变段在远端，满宽端接开口节点；变速车道只能加在主幅最外侧车道与路段同向的一侧，反向一侧退回普通开口并提示。主幅是快速路、高速公路时编辑模式默认带（`sideOpeningLaneByDefault`），带不了时放普通开口并说明原因；主干路等级的规划接口支持，界面上的开关未做。删除进出口时变速车道一起去掉，两端接缝能合的合回。含快速路幅的组合路段 `roadClass` 取最高，变速车道的合法性（`partAuxProblems`、`auxEndProblem`）只看所在幅，不套整条路的等级限制。
+  - **几何**：开口节点的两臂元素个数不同，`junctionLayout.ts` 用 `padArm` 给没有变速车道的一臂补一条 1 mm 宽的车道元素；`sideOpeningShape` 以变速车道满宽一端的元素边界定哪些分隔带换成路面和开口长度，另一端的分隔带边缘沿变速车道渐变线收边（`SideOpeningEnds`）。变速车道不参与直行默认连接，只经连接边（`side`）与另一幅相连。标线、箭头、减速车道换入、加速车道汇入沿用匝道。
 - **删除**（`planRemoveSideOpening`）：去掉节点，两段能合回就合回。沿路拖动走 `planMoveNode`（同掉头开口），拖到进口道上拒绝、间距不足给建议。换横断面后不再满足生效条件时开口被取消并给警告（`changeSection.ts`）。
 - **界面**：编辑模式路段圆盘"出口""入口"两项（主辅路才有），进入放置状态（`src/tools/SideOpeningEditor.ts`），用哪条分隔带按鼠标离哪条近定，虚影带箭头标方向；点已有的进出口出小面板（`SideOpeningPanel`），能删除。
 - **几何**：2 条臂的 `junction`（`JunctionLayout.side`，[geometry](geometry.md)"节点类型"）。两端口之间按直线的元素条带画，驶出车道和驶入车道之间高出路面的分隔带换成路面，开口是顺着连接边的平行四边形（`geometry/sideOpening.ts` 的 `sideOpeningShape`）：分隔带两端按 1/6 斜切，小于 45° 的尖角倒半径不超过 0.25 m（分隔带宽的 1/4）的圆角，剩下的块记在 `BendGeometry.sidePieces`（`roadPieces.ts` 画成高出路面的块），是[分隔带端头一律半圆](../../.agents/notes/implemented/feature/2026-11-24-分隔带端头一律半圆.md)的例外；开口里驶出一侧画白色虚线车行道边缘线，驶入一侧画减速让行线（GB 51038-2015 第 12.11.5 条）。
@@ -14,4 +16,4 @@
 
 ## 测试入口
 
-`src/core/network/sideOpenings.test.ts`（放置、拒绝、建议、删除撤销、拖动、存档、开口形状）、`src/sim/engine/junction/sideOpening.test.ts`（连接边让行、模拟里出口和入口都有车走）；场景 `sideRoadOpening`。
+`src/core/network/sideOpenings.test.ts`（放置、拒绝、建议、删除撤销、拖动、存档、开口形状）、`src/sim/engine/junction/sideOpening.test.ts`（连接边让行、模拟里出口和入口都有车走）；场景 `sideRoadOpening`、`sideRoadLanes`（变速车道）。

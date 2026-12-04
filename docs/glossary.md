@@ -95,7 +95,7 @@
 - **匝道**：连接快速路主线与其他道路的单向路段，一端接分流或合流节点，端点相对节点有横向偏移（`startShift`、`endShift`）。别名：ramp、出入口连接线。见 [network](modules/network.md)、[sim/engine](modules/sim-engine.md)。
 - **笔、中间点**：修匝道时从分合流点往远端一段一段画，每一段叫一笔（曲线或圆弧，与上一笔末端相切），笔与笔之间的点叫中间点；笔只在规划请求里（`RampRequest.strokes`），修好后每一笔（圆弧的每 45°）是一条匝道路段。见 [ramp-data](modules/ramp-data.md)、[tools](modules/tools.md)。
 - **分流点、合流点**：匝道离开、驶入主线的节点（`diverge`、`merge`）；主线直通，主线、附加车道与匝道车道在节点处零长度直连，没有停止线和控制方式。别名：出口、入口（指节点时）。见 [geometry](modules/geometry.md)。
-- **附加车道**：贴在路段最右侧机动车道外侧（左侧出入口在最左侧机动车道外侧）、贯穿整条路段的变速车道或辅助车道，两端可渐变（`AuxLane`）；角色（加速、减速、辅助）由两头接什么推导。别名：变速车道、辅助车道（统称时）。见 [network](modules/network.md)、[geometry](modules/geometry.md)。
+- **附加车道**：贴在路段最右侧机动车道外侧（左侧出入口在最左侧机动车道外侧）、贯穿整条路段的变速车道或辅助车道，两端可渐变（`AuxLane`）；角色（加速、减速、辅助）由两头接什么推导。别名：变速车道、辅助车道（统称时）。带 `part` 时贴在组合横断面某一幅的一侧、占用分隔带（主辅路进出口的变速车道，见 [side-opening](modules/side-opening.md)）。见 [network](modules/network.md)、[geometry](modules/geometry.md)。
 - **变速车道放不下**：变速车道放不下规范长度时拒绝，报错写还差多少、分合流点往上游还是下游挪；工具里用绿（够长）、红（放不下）标出。见 [ramp-data](modules/ramp-data.md)。
 - **三角区**：分合流点附近主线与匝道之间画导流线的区域，尖端叫鼻端。别名：导流区、渐变区、gore。见 [geometry](modules/geometry.md)。
 - **主线车道数增减**：入口的附加车道满宽延伸到下游车道数加一的变宽点、成为新增的车道，或变宽点收掉的车道满宽延续成下游出口的减速车道（左红线对齐的单幅快速路之间）。见 [ramp-data](modules/ramp-data.md#匝道操作)、`src/core/network/rampStage.ts` 的 `laneChangeSite`。
