@@ -73,7 +73,8 @@ export class SceneRenderer {
   readonly xray = new XrayView();
   private readonly undergroundFloor: Mesh;
   private readonly sun: DirectionalLight;
-  private readonly graded: boolean;
+  /** 是否开启调色（?look=off 时为 false）；道路材质是否加程序生成的细节跟着它走。 */
+  readonly graded: boolean;
   /** 调色开启时的天空球；关闭时没有，背景是纯色，和旧版一致。 */
   private readonly sky: Sky | null;
   private readonly resizeObserver: ResizeObserver;
