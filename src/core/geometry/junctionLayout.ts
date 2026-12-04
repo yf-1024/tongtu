@@ -17,7 +17,7 @@ import {
 } from './constants';
 import { type CornerCurb, cornerCurbs, crosswalkPort, crosswalkSetbacks, edgeIntersection, edgeLineMemo, outerOffset, widenCorners } from './corners';
 import { type GoreLayout, computeGore, forkGoreRoles } from './gore';
-import { type ArmContext, armGrade, collectArms, cornerHasSidewalk, withNodeEdges } from './junctionArms';
+import { type ArmContext, armGrade, collectArms, cornerHasSidewalk, padArm, withNodeEdges } from './junctionArms';
 import { sidewalkStarts } from './junctionCorners';
 import { continuationMiters, rampMiters, transitionMiters } from './junctionMiters';
 import { isTerrainSegment } from '../network/terrainSegment';
@@ -255,7 +255,9 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
       const limit = cutbackLimit(view, nodeId, a);
       return { cutback: Math.min(half, limit), required: half, capped: limit < half };
     });
-    return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, side };
+    const sc = side.speedChange;
+    const padded = sc ? arms.map((a, i) => (i === sc.arm ? a : padArm(a, sc.element, sc.median))) : arms;
+    return { nodeId, node, kind: 'junction', bend: 0, arms: padded, cuts, miters: arms.map(() => null), ...none, side };
   }
   if (crossingFrom(view, node, arms, type)) {
     const width = crosswalkWidthFor(arms[0]!.crossSection.roadClass);

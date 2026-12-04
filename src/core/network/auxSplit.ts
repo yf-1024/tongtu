@@ -38,8 +38,9 @@ export function splitAuxLanes(seg: ReadonlyRoadSegment, length: number, at: read
   for (let k = 0; k < count; k++) {
     out.push(
       aux.map((a) => {
-        const p: { width: number; startTaper?: number; endTaper?: number; left?: true } = { width: a.width };
+        const p: { width: number; startTaper?: number; endTaper?: number; left?: true; part?: number } = { width: a.width };
         if (a.left) p.left = true;
+        if (a.part !== undefined) p.part = a.part;
         if (k === 0 && a.startTaper !== undefined) p.startTaper = a.startTaper;
         if (k === count - 1 && a.endTaper !== undefined) p.endTaper = a.endTaper;
         return p;

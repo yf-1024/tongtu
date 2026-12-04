@@ -3,8 +3,9 @@ import type { SampledCurve } from '../math/curve';
 import { angleOf, dot, neg, normalizeAngle } from '../math/vec';
 import { type ElementSpan, elementSpans, mirroredElements, sameElements, totalWidth } from '../network/crossSections';
 import { type SegmentProfile, endElements, segmentProfileLenient } from '../network/segmentProfile';
+import { auxTaperAt } from '../network/rampRules';
 import { laneRoadClass, laneRoadClassesOf } from '../network/segmentSpeed';
-import type { CrossSection, CrossSectionElement, RoadClass, SegmentId } from '../network/types';
+import type { AuxLane, CrossSection, CrossSectionElement, RoadClass, SegmentId } from '../network/types';
 import type { NetworkView, ReadonlyRoadNode, ReadonlyRoadSegment } from '../network/view';
 import { cornerRadiusForSpeed } from './constants';
 import { endFrame } from './frames';
@@ -39,6 +40,25 @@ export interface ArmContext {
   readonly outerRightOffset: number;
   readonly carriageLeftOffset: number;
   readonly carriageRightOffset: number;
+}
+
+/** 这一端满宽的占用分隔带的变速车道（AuxLane.part）；没有、或在这一端渐变到 0 时为 null。 */
+export function fullPartAux(arm: ArmContext): AuxLane | null {
+  const a = arm.segment.auxLanes?.[0];
+  return a && a.part !== undefined && auxTaperAt(a, arm.end) === 0 ? a : null;
+}
+
+/** 补出来的车道元素宽度（米）：让没有变速车道的一臂与有变速车道的一臂元素个数相同，弯道两端的元素才能一一对应。 */
+export const PAD_LANE_WIDTH = 1e-3;
+
+/**
+ * 在没有变速车道的一臂的元素里，第 at 个位置补一条宽度 PAD_LANE_WIDTH 的车道，分隔带（第 medianAt 个，补入后的序号）相应窄 PAD_LANE_WIDTH，
+ * 总宽不变。只给弯道画进出口用，车道连接不看它。
+ */
+export function padArm(arm: ArmContext, at: number, medianAt: number): ArmContext {
+  const els: CrossSectionElement[] = arm.endElements.flatMap((e, i) => (i === at ? [{ kind: 'lane', direction: 'forward', use: 'car', width: PAD_LANE_WIDTH } as CrossSectionElement, e] : [e]));
+  const narrowed = els.map((e, i) => (i === medianAt ? { ...e, width: e.width - PAD_LANE_WIDTH } : e));
+  return { ...arm, endElements: narrowed, spans: spansFrom(narrowed, arm.spans[0]!.left) };
 }
 
 /** 臂上一条车道的道路等级：组合路段取它所在幅的，别处取臂横断面的。 */

@@ -200,6 +200,7 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
           left: auxLanes[0]!.left === true,
           spans: profile.spans,
           baseSpans: elementSpans(cs),
+          ...(profile.medianAt !== undefined ? { medianAt: profile.medianAt } : {}),
         }
       : null;
   // 变宽点的渐变段（这条路段是较宽的一条）；有附加车道的路段不会是变宽点的臂（transition.ts）。

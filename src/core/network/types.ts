@@ -138,6 +138,11 @@ export interface AuxLane {
   readonly endTaper?: number;
   /** 在左侧（左侧出入口，M5-P134）；没有值表示在右侧。 */
   readonly left?: true;
+  /**
+   * 主辅路的变速车道（docs/modules/side-opening.md"变速车道"）：贴在组合横断面第 part 幅（幅序面向 start → end 从左到右）的 left 一侧，
+   * 占用这一侧相邻的分隔带，分隔带变窄；别的幅的元素位置不变。没有值是贴在整条横断面最外侧机动车道外侧、向外加宽的附加车道。
+   */
+  readonly part?: number;
 }
 
 /**
