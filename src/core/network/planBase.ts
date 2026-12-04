@@ -116,7 +116,8 @@ class NetworkBase implements PlanBase {
     return this.net.peekNextSegmentId();
   }
   layout(nid: NodeId): JunctionLayout | null {
-    return cachedLayout(this.net, nid);
+    // 缓存的路口布局只留在模块级的复用缓存里，不留在路网上：规划时按旧布局算出的撤销判断也会用到它
+    return plannedLayout(this, nid);
   }
 }
 
@@ -136,7 +137,9 @@ export function networkBase(net: RoadNetwork): PlanBase {
 function indexPad(view: NetworkView, seg: ReadonlyRoadSegment): number {
   let aux = 0;
   for (const a of seg.auxLanes ?? []) aux += a.width;
-  return totalWidth(view.getCrossSection(seg.crossSectionId)!) / 2 + aux + 1;
+  // 先读路段、后读横断面：复用缓存按读取顺序记横断面，顺序不同算出来的路口布局并不一样（看同一组顶层路段，见 planLayouts.ts）
+  const cs = view.getCrossSection(seg.crossSectionId)!;
+  return totalWidth(cs) / 2 + aux + 1;
 }
 
 class PendingBase implements PlanBase {
@@ -906,7 +909,7 @@ class SurfaceContext {
   constructor(
     readonly view: NetworkView,
     private readonly layouts: Map<NodeId, JunctionLayout>,
-    /** 布局没有受这次修改影响的节点用基座的布局缓存。 */
+    /** 布局没有受这次修改影响的节点用基座（路网）的布局。 */
     private readonly base: PlanBase,
     private readonly changed: ReadonlySet<NodeId>,
   ) {}
@@ -914,6 +917,7 @@ class SurfaceContext {
   layoutOf(nid: NodeId): JunctionLayout | null {
     let l = this.layouts.get(nid);
     if (!l) {
+      // 基座（路网）上的旧布局也走 plannedLayout：同样带内容记下的复用缓存，不把按旧路段读出来的横断面留在路网上
       const c = this.changed.has(nid) ? plannedLayout(this.view, nid) : this.base.layout(nid);
       if (!c) return null;
       this.layouts.set(nid, c);

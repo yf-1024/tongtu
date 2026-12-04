@@ -57,6 +57,11 @@ export function oneSideMainSectionId(plainId: string, side: SidePartSide): strin
   return `${ONE_SIDE_PREFIX}${plainId}:${side === 'left' ? 'l' : 'r'}`;
 }
 
+/** 是不是派生主幅横断面的 id（不读内容、不生成）。 */
+export function isOneSideMainSectionId(id: string): boolean {
+  return parseOneSideMainSectionId(id) !== null;
+}
+
 /** 从派生主幅横断面的 id 读回原横断面 id 和加辅路的一侧；不是这种 id 时返回 null。 */
 export function parseOneSideMainSectionId(id: string): { plainId: string; side: SidePartSide } | null {
   if (!id.startsWith(ONE_SIDE_PREFIX)) return null;

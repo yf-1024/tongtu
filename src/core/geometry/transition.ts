@@ -489,7 +489,14 @@ export function transitionRoles(arms: readonly ArmContext[]): TransitionRoles | 
     const forward = l.direction === 'forward';
     const inbound = forward === (W.end === 'end');
     const group = laneGroup(l.use, l.direction);
-    // 留下的同组车道在哪一侧（较宽路段坐标系），换算成行驶方向的左右
+    if (part) {
+      // 幅数增减点：辅路这一侧没有同组的车道可参照，按幅的位置定。单行幅同向、与路段同向时在路段坐标系的内侧，
+      // 反向时在外侧；toward 一律按路段坐标系（见下面注释）
+      lanes.push({ laneIndex: l.laneIndex, kind: inbound ? 'drop' : 'add', toward: part.side === 'right' ? 'left' : 'right' });
+      continue;
+    }
+    // 留下的同组车道在哪一侧（较宽路段坐标系）：toward 存的是路段坐标系里的左右，不按车道的行驶方向换算
+    // （收掉的车道换道线、变宽点车道的并入一侧都按它取，见 segment.ts 的 changeLineElements）
     let nearest = Infinity;
     let leftSide = true;
     for (const o of infos) {
@@ -501,8 +508,7 @@ export function transitionRoles(arms: readonly ArmContext[]): TransitionRoles | 
         leftSide = o.elementIndex < l.elementIndex;
       }
     }
-    const towardLeft = forward ? leftSide : !leftSide;
-    lanes.push({ laneIndex: l.laneIndex, kind: inbound ? 'drop' : 'add', toward: towardLeft ? 'left' : 'right' });
+    lanes.push({ laneIndex: l.laneIndex, kind: inbound ? 'drop' : 'add', toward: leftSide ? 'left' : 'right' });
   }
 
   // 较窄一条的附加车道接较宽一条的基本车道：只接受同向、左红线对齐、两边车道一一对应（新增或收掉的那条车道由附加车道承接）
