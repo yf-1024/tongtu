@@ -244,8 +244,6 @@ interface Pair {
   readonly zone?: true;
   /** 左转的额外落点（LaneConnection.alternate）。 */
   readonly alternate?: true;
-  /** 组合路段幅数增减点上的出口、入口（LaneConnection.partLink）。 */
-  readonly partLink?: true;
 }
 
 /** 占用分隔带的变速车道：只由主辅路进出口的 side 连接接上，不参加按位置的默认连接。 */
@@ -439,7 +437,6 @@ export function buildLaneConnections(input: LaneConnectionInput): LaneConnection
       turn: p.turn,
       path: polyline3(pts.map((q) => withZ(q, z))),
       ...(p.uturn ? { uturnRadius: p.uturn.radius } : {}),
-      ...(p.partLink ? { partLink: true as const } : {}),
       ...(p.zone ? { uturnZone: true as const } : {}),
       ...(p.alternate ? { alternate: true as const } : {}),
     });
@@ -624,23 +621,6 @@ function transitionConnections(input: LaneConnectionInput, t: TransitionRoles): 
     const wInbound = (l.direction === 'forward') === (W.end === 'end');
     if (wInbound) out.push({ src: wData, s: we, dst: nData, d: nEnd, turn: 'straight' });
     else out.push({ src: nData, s: nEnd, dst: wData, d: we, turn: 'straight' });
-  }
-  // 幅数增减点（加辅路、去辅路）：新的一幅最内侧的同向车道与另一臂主幅最外侧同向车道相连（出口、入口）
-  if (t.partLink) {
-    const pick = (wide: boolean, lane: number): { data: ArmLanes; end: LaneEnd } | null => {
-      if (wide) {
-        const l = laneInfos(W.crossSection)[lane];
-        if (!l) return null;
-        const [left, right] = t.nodeEdges[l.elementIndex]!;
-        return { data: wData, end: { lane: l, point: lateralPoint(fw, (left + right) / 2, mw) } };
-      }
-      const nl = nLanes.find((x) => x.laneIndex === lane);
-      if (!nl) return null;
-      return { data: nData, end: { lane: nl, point: lateralPoint(fn, nl.offset, mn) } };
-    };
-    const from = pick(t.partLink.from.wide, t.partLink.from.lane);
-    const to = pick(t.partLink.to.wide, t.partLink.to.lane);
-    if (from && to) out.push({ src: from.data, s: from.end, dst: to.data, d: to.end, turn: 'straight', partLink: true });
   }
   return out;
 }

@@ -219,11 +219,6 @@ export interface RoadSegment {
   /** 起点、终点一端的进口道展宽（玩家设置）；没有值表示没有。 */
   startApproach?: ApproachWidening;
   endApproach?: ApproachWidening;
-  /**
-   * 加辅路切出来的中间一截记下原来那一段的两个控制点（换算到这一截的坐标系，`[c1, c2]`）：
-   * 去掉这一幅时照着放回去，三截合成原来那一段、结果逐位相同。只记在中间一截上，用在别处（拖动、换横断面等）时清掉。
-   */
-  originalCurve?: readonly [Vec2, Vec2];
 }
 
 /** 指向某条路段上的某条车道。 */

@@ -15,8 +15,7 @@ import { segmentOverlayGeometry as segmentGeo, stripsOverlayGeometry } from "../
 import { buildProfile } from "../core/network/longitudinalProfile";
 import { planMergeSpeedStep, isSpeedStepNode } from "../core/network/mergeSpeedStep";
 import { partAt, planChangePartSection, planJoinRange, planSetPartTraffic, planSplitRange } from "../core/network/partEdit";
-import { planAddSidePart, planRemoveSidePart, type SidePartEditResult } from "../core/network/sidePart";
-import type { SidePartSide } from "../core/network/combinedSection";
+import { makeMainSideProblem, planMakeMainSide, planRestorePlain, restorePlainProblem } from "../core/network/mainSideEdit";
 import { type PartLabel, type PartPiece, partLabels, partRange, wholeRoad } from "../core/network/mainSideRange";
 import { groupAt } from "../core/network/autoCombine";
 import { combinedPartAt, partStrips } from "../core/geometry/partPick";
@@ -110,6 +109,10 @@ export interface EditPanelInfo {
   readonly canSplit: boolean;
   /** 选中的路里有能合成组合路段的平行路：能"合成一条"。 */
   readonly canJoin: boolean;
+  /** 选中的这条普通路能"换成主辅路"（整条路换横断面）。 */
+  readonly canMakeMainSide: boolean;
+  /** 选中的这条路是用"换成主辅路"换出来的：能"还原原来的路型"。 */
+  readonly canRestorePlain: boolean;
 }
 
 function roadClassOf(sections: readonly CrossSection[]): RoadClass | null {
@@ -270,6 +273,8 @@ export class RoadEditor implements XrayDemandSource {
         return part === null || part < 0 ? all : [all[part]!];
       });
       const speeds = new Set(values.map((x) => x.speed));
+      // 主辅路动作按种子的整条路链判断（第一次点选中的整条路，不要求选中一段）
+      const seedOf = this.sel.seeds.length === 1 ? this.sel.seeds[0]! : null;
       info = {
         level: this.sel.level,
         itemCount: this.sel.seeds.length,
@@ -288,6 +293,8 @@ export class RoadEditor implements XrayDemandSource {
         hintPart: ref === null ? null : this.hintPart,
         canSplit: ref !== null,
         canJoin: this.canJoin(ids),
+        canMakeMainSide: seedOf !== null && makeMainSideProblem(net, seedOf) === null,
+        canRestorePlain: seedOf !== null && restorePlainProblem(net, seedOf) === null,
       };
     }
     const key = JSON.stringify(info);
@@ -327,42 +334,36 @@ export class RoadEditor implements XrayDemandSource {
     this.applyRangeEdit(planJoinRange(this.editor.network, this.selectedIds()), "合成一条路");
   }
 
-  /** 给选中的这一段在一侧加辅路（圆盘"加辅路"）：路段中间起、止，两头留原来的横断面。 */
-  addSidePart(side: SidePartSide): void {
-    if (this.drag) return;
-    if (!this.sel || this.sel.seeds.length !== 1) {
-      this.editor.notify("先只选中一段路，再加辅路", "info");
-      return;
-    }
-    const r = planAddSidePart(this.editor.network, { segmentId: this.sel.seeds[0]!, side });
-    this.applySidePartEdit(r, side === "left" ? "加辅路（左侧）" : "加辅路（右侧）");
+  /** 把选中的这一条路整条换成两侧主辅路（圆盘"换成主辅路"）：主路车道位置不动，两端路口一起重建。 */
+  makeMainSideRoad(): void {
+    this.applyMainSideEdit("make");
   }
 
-  /** 去掉选中的这一幅（用"加辅路"加的辅路）。 */
-  removeSidePart(): void {
-    if (this.drag) return;
-    const ref = this.partRef(this.selectedIds());
-    if (ref === null || this.part === null) {
-      this.editor.notify("先在圆盘里选一幅辅路", "info");
-      return;
-    }
-    const r = planRemoveSidePart(this.editor.network, ref, this.part);
-    this.applySidePartEdit(r, "去掉这一幅辅路");
+  /** 把用"换成主辅路"换出来的整条路换回原来的路型（圆盘"还原原来的路型"）。 */
+  restorePlainRoad(): void {
+    this.applyMainSideEdit("restore");
   }
 
-  private applySidePartEdit(r: SidePartEditResult, label: string): void {
+  private applyMainSideEdit(kind: "make" | "restore"): void {
+    if (this.drag) return;
+    const seed = this.sel && this.sel.seeds.length === 1 ? this.sel.seeds[0]! : null;
+    if (seed === null) {
+      this.editor.notify("先只选中一条路", "info");
+      return;
+    }
+    const r = kind === "make" ? planMakeMainSide(this.editor.network, seed) : planRestorePlain(this.editor.network, seed);
     if (!r.ok) {
       this.editor.notify(r.errors.join("；"), "error");
       return;
     }
-    this.editor.execute(label, r.changeset);
+    this.editor.execute(kind === "make" ? "换成主辅路" : "还原原来的路型", r.changeset);
     this.ownRevision = this.editor.revision;
-    if (r.warnings.length > 0) this.editor.notify(r.warnings.join("；"), "warn");
-    // 加辅路后选中间那一截（带幅选择的组合路段）
-    const preferred = r.segmentIds.length === 3 ? [r.segmentIds[1]!, ...r.segmentIds] : r.segmentIds;
-    this.keepSelectionAfterEdit(preferred);
+    // 整条路重新按新的横断面算，选中的幅、弯点、半径都对不上了
+    this.keepSelectionAfterEdit(r.segmentIds);
     this.resetEditState();
     this.dirty = true;
+    const notes = [...r.warnings, resetNotice(r)].filter((x): x is string => x !== null);
+    if (notes.length > 0) this.editor.notify(notes.join("；"), "info");
   }
 
   private applyRangeEdit(r: ReturnType<typeof planSplitRange>, label: string): void {
@@ -419,7 +420,7 @@ export class RoadEditor implements XrayDemandSource {
   replaceSection(segmentId: SegmentId, id: string, ground: Vec2 | null = null): void {
     if (this.drag) return;
     if (isCombinedSectionId(id)) {
-      this.editor.notify("主辅路卡片不能用来替换：请用修路笔修主辅路", "info");
+      this.editor.notify("主辅路卡片不能用来替换：选中整条路后点圆盘的「换成主辅路」", "info");
       return;
     }
     // 按点击处实际路面的元素判断是哪一幅（渐变段里元素会横移）；点没落在路面条带上时退回按静态幅偏移判断
