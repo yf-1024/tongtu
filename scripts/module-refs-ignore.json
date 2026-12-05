@@ -1,1 +1,1 @@
-{ "ignore": ["Overlay", "Signs", "XxxTool.ts"] }
+{ "ignore": ["Overlay", "Signs", "XxxTool.ts", "EXT_disjoint_timer_query_webgl2"] }
