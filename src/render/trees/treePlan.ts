@@ -21,10 +21,14 @@ export interface Tree {
   readonly z: number;
   /** 整体缩放，约 0.75～1.35。 */
   readonly scale: number;
+  /** 冠幅的横向缩放，约 0.9～1.1；和 scale 一起用，树的高矮胖瘦不同，不是整体放大。 */
+  readonly stretch: number;
   /** 绕竖直轴的转角（弧度）。 */
   readonly yaw: number;
   /** 树冠亮度系数，约 0.85～1.12。 */
   readonly tint: number;
+  /** 色相偏移 −1～1：负数偏黄绿，正数偏蓝绿。 */
+  readonly hue: number;
   /** 远处精度也保留这棵树。 */
   readonly keepFar: boolean;
 }
@@ -256,8 +260,10 @@ export function treesIn(x0: number, y0: number, x1: number, y1: number, ground: 
         y,
         z: ground.heightAt(x, y) - 0.1,
         scale: 0.75 + 0.6 * hash01(i, j, SEED + 6),
+        stretch: 0.9 + 0.2 * hash01(i, j, SEED + 9),
         yaw: hash01(i, j, SEED + 7) * Math.PI * 2,
         tint: 0.85 + 0.27 * hash01(i, j, SEED + 8),
+        hue: 2 * hash01(i, j, SEED + 10) - 1,
         keepFar,
       };
       (keepFar ? far : near).push(tree);

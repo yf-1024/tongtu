@@ -1,7 +1,7 @@
 import { BufferGeometry, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, IcosahedronGeometry } from 'three';
 
 // 树的三档模型（Three.js 坐标，树脚在 y = 0）：近处树干加两层树冠，中距离单层树冠，远处四棱锥。
-// 颜色写在顶点上，实例颜色只做亮度变化。
+// 颜色写在顶点上（树种色），实例颜色再乘上明度和色相（treeColor.ts）。
 
 const TRUNK = new Color(0x5e4a36);
 const CROWN_LOW = new Color(0x4c7842);
