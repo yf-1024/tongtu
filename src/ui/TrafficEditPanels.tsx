@@ -261,7 +261,12 @@ export function JunctionMarkPanel({ app, marks }: { app: AppApi; marks: Junction
           ))}
         </div>
       </div>
-      {marks.uturn === 'zone' && <div className="tongtu-traffic-note">掉头段长 {marks.zoneLength} m · 拖地图上掉头段末端的方块改长度</div>}
+      {marks.uturn === 'zone' && (
+        <div className="tongtu-traffic-note">掉头段长 {marks.zoneLength} m{marks.zoneArms > 0 ? ' · 拖地图上掉头段末端的方块改长度' : ''}</div>
+      )}
+      {marks.uturn === 'zone' && marks.fallbackArms.length > 0 && (
+        <div className="tongtu-traffic-warn">{marks.fallbackArms.join('、')}：路段太短，放不下掉头段，在路口里掉头</div>
+      )}
     </div>
   );
 }

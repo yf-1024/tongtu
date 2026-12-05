@@ -1,5 +1,7 @@
 import { junctionCrossings } from '../geometry/crossings';
 import { CROSSWALK_SHIFT_MAX, UTURN_ZONE_LENGTH, UTURN_ZONE_LENGTH_MAX, UTURN_ZONE_LENGTH_MIN } from '../geometry/constants';
+import { approachShortName } from '../geometry/directions';
+import { buildJunctionGeometry } from '../geometry/junction';
 import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { type ControlEditResult, nodeEdit } from './controlOperations';
 import { isIntersectionNode } from './laneLinks';
@@ -70,8 +72,12 @@ export function planSetUturn(net: RoadNetwork, nodeId: NodeId, choice: UturnChoi
   });
   if (!result.ok || choice !== 'zone') return result;
   const view = new OverlayView(net, result.changeset);
-  const layout = computeJunctionLayout(view, nodeId);
-  const warnings = (layout?.arms ?? []).flatMap((a, i) => (layout!.zoneRoom[i] ? [] : [`路段 ${a.segmentId} 放不下这么长的掉头段，这条臂在路口里掉头`]));
+  const j = buildJunctionGeometry(view, nodeId);
+  const warnings = (j?.arms ?? []).flatMap((a) =>
+    j!.connections.some((c) => c.turn === 'uturn' && !c.uturnZone && c.from.segment === a.segmentId)
+      ? [`${approachShortName(a.angle)}放不下这么长的掉头段，在路口里掉头`]
+      : [],
+  );
   return { ...result, warnings };
 }
 

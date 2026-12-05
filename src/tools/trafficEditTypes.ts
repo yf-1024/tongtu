@@ -22,6 +22,10 @@ export interface JunctionMarkInfo {
   readonly uturn: UturnChoice;
   /** 当前掉头段长度（米）。 */
   readonly zoneLength: number;
+  /** 有掉头段的臂数：一段都放不下时标记页里没有可拖的方块。 */
+  readonly zoneArms: number;
+  /** 掉头方式是路段掉头段时退回路口里掉头的进口道名字（路段太短放不下掉头段），如"东进口"；没有时为空。 */
+  readonly fallbackArms: readonly string[];
 }
 
 export interface SegmentEditInfo {
