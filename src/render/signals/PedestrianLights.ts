@@ -3,6 +3,13 @@ import type { GeometryCache } from '../../core/geometry/GeometryCache';
 import { pedestrianLight } from '../../core/geometry/pedestrianSignal';
 import type { JunctionGeometry } from '../../core/geometry/types';
 import type { SignalPlan } from '../../core/network/types';
+import {
+  CONTACT_SHADOW_RENDER_ORDER,
+  SHADOWED_BODY_RENDER_ORDER,
+  contactShadowsOn,
+  createContactShadowGeometry,
+  createContactShadowMaterial,
+} from '../contactShadow';
 import { headingToThreeYaw, toThreeComponents } from '../coords';
 import { SIDEWALK_HEIGHT } from '../roads/palette';
 import { type SignalStateSource, displayedControl } from './displayControl';
@@ -20,6 +27,9 @@ const HEAD_BOTTOM = 2.0;
 const HOUSING_HEIGHT = 2 * CELL + 0.06;
 const HOUSING_DEPTH = 0.2;
 const POLE_WIDTH = 0.1;
+/** 行人灯杆的接触阴影外沿的半长、半宽（米）。 */
+const POLE_SHADOW_LENGTH = 0.4;
+const POLE_SHADOW_WIDTH = 0.32;
 
 const LIT_RED = new Color(0xff3b30);
 const LIT_GREEN = new Color(0x3cf07a);
@@ -52,6 +62,11 @@ export class PedestrianLights {
   private meshes: InstancedMesh[] = [];
   private red: InstancedMesh | null = null;
   private green: InstancedMesh | null = null;
+  /** 灯杆的接触阴影（?look=off 时不建）。 */
+  private readonly shadowGeometry: BufferGeometry | null = contactShadowsOn()
+    ? createContactShadowGeometry(POLE_SHADOW_LENGTH, POLE_SHADOW_WIDTH)
+    : null;
+  private readonly shadowMaterial: Material | null = contactShadowsOn() ? createContactShadowMaterial() : null;
   private junctions: JunctionHeads[] = [];
   /** 灯头总数（性能记录用）。 */
   heads = 0;
@@ -93,6 +108,7 @@ export class PedestrianLights {
     this.red = this.meshes[2]!;
     this.green = this.meshes[3]!;
     for (const mesh of [this.red, this.green]) mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(all.length * 3), 3).setUsage(DynamicDrawUsage);
+    this.addShadows(all);
   }
 
   /** 按信号状态和模拟时间 time（绿闪的亮暗）给灯上色；只重画状态变了的路口。 */
@@ -130,6 +146,23 @@ export class PedestrianLights {
     this.group.removeFromParent();
     for (const g of [this.poleGeometry, this.housingGeometry, this.redGeometry, this.greenGeometry]) g.dispose();
     for (const m of [this.poleMaterial, this.housingMaterial, this.lampMaterial]) m.dispose();
+    this.shadowGeometry?.dispose();
+    this.shadowMaterial?.dispose();
+  }
+
+  /** 灯杆落地处的接触阴影：单独一份只平移的实例矩阵（灯杆矩阵带朝向，会把烘在几何里的阴影方向转歪）。 */
+  private addShadows(heads: readonly PedestrianHeadPlacement[]): void {
+    const geometry = this.shadowGeometry;
+    const material = this.shadowMaterial;
+    if (!geometry || !material) return;
+    const pole = this.meshes[0]!;
+    // 灯杆画在接触阴影之后：杆脚盖住阴影压过来的部分
+    pole.renderOrder = SHADOWED_BODY_RENDER_ORDER;
+    const mesh = this.add(geometry, material, heads.length, 'pedestrian-light-shadows');
+    mesh.renderOrder = CONTACT_SHADOW_RENDER_ORDER;
+    const matrices = mesh.instanceMatrix.array as Float32Array;
+    heads.forEach((h, i) => writeShadowMatrix(matrices, i, h));
+    mesh.instanceMatrix.needsUpdate = true;
   }
 
   private clear(): void {
@@ -173,4 +206,11 @@ function writeMatrix(m: Float32Array, i: number, h: PedestrianHeadPlacement): vo
   const s = Math.sin(yaw);
   const o = i * 16;
   m.set([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, _pos.x, _pos.y, _pos.z, 1], o);
+}
+
+/** 接触阴影的实例矩阵：只平移，不转向，阴影始终朝太阳反方向。 */
+function writeShadowMatrix(m: Float32Array, i: number, h: PedestrianHeadPlacement): void {
+  toThreeComponents(h.x, h.y, h.z + SIDEWALK_HEIGHT, _pos);
+  const o = i * 16;
+  m.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, _pos.x, _pos.y, _pos.z, 1], o);
 }

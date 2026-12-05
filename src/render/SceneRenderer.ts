@@ -14,6 +14,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { CameraController } from './CameraController';
+import { setContactShadowsOn } from './contactShadow';
 import type { Ground as GroundHeight } from '../core/ground';
 import { MAP_HALF_SIZE, MAP_SIZE } from '../core/mapBounds';
 import { MIN_HEIGHT_ABOVE_GROUND } from '../core/network/rules';
@@ -100,6 +101,8 @@ export class SceneRenderer {
 
     this.graded = parseLookOn(window.location.search);
     this.shadowSettings = this.graded ? GRADED_SUN_SHADOW : LEGACY_SUN_SHADOW;
+    // 关闭调色（?look=off）时画面与改动前一致：接触阴影整层不建
+    setContactShadowsOn(this.graded);
     if (this.graded) {
       this.renderer.toneMapping = NeutralToneMapping;
       this.renderer.toneMappingExposure = 1.05;

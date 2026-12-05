@@ -16,6 +16,13 @@ import type { GeometryCache } from '../../core/geometry/GeometryCache';
 import { straightZoneBoardLit } from '../../core/geometry/signalState';
 import type { JunctionGeometry } from '../../core/geometry/types';
 import type { NodeId, SegmentId, SignalPlan } from '../../core/network/types';
+import {
+  CONTACT_SHADOW_RENDER_ORDER,
+  SHADOWED_BODY_RENDER_ORDER,
+  contactShadowsOn,
+  createContactShadowGeometry,
+  createContactShadowMaterial,
+} from '../contactShadow';
 import { THREE_EAST, THREE_UP, headingToThreeYaw, layFlat, toThreeComponents } from '../coords';
 import { signalLampSize } from '../signs/signScale';
 import { signalLampTexture } from '../signs/signTextures';
@@ -54,6 +61,9 @@ import {
 
 const POLE_WIDTH = 0.22;
 const ARM_WIDTH = 0.16;
+/** 灯杆的接触阴影外沿的半长、半宽（米）。灯杆截面 0.22 m 见方，阴影伸出去一点才看得出是根部暗部。 */
+const POLE_SHADOW_LENGTH = 0.55;
+const POLE_SHADOW_WIDTH = 0.42;
 /** 悬臂式灯杆的高度（米），悬臂在杆顶以下 0.2 m。 */
 const CANTILEVER_POLE = 6.5;
 /** 柱式灯杆的高度（米），灯头挂在杆顶前方。 */
@@ -169,6 +179,11 @@ export class SignalLights {
   /** 本次重建复制出来、带 aSlot 属性的几何，清理时释放。 */
   private slotted: BufferGeometry[] = [];
   private lampMeshes = new Map<LampKind, InstancedMesh>();
+  /** 灯杆的接触阴影（?look=off 时不建）。 */
+  private readonly poleShadowGeometry: BufferGeometry | null = contactShadowsOn()
+    ? createContactShadowGeometry(POLE_SHADOW_LENGTH, POLE_SHADOW_WIDTH)
+    : null;
+  private readonly poleShadowMaterial: MeshBasicMaterial | null = contactShadowsOn() ? createContactShadowMaterial() : null;
   private junctions: JunctionLamps[] = [];
   /**
    * 每个路口灯头的实例矩阵，按几何对象缓存：GeometryCache 只替换变了的路口（关联路段变了时两端路口都替换），
@@ -243,7 +258,8 @@ export class SignalLights {
     }
     this.heads = poles.length;
     this.units = 0;
-    this.add(this.poleGeometry, this.poleMaterial, poles, null);
+    const poleMesh = this.add(this.poleGeometry, this.poleMaterial, poles, null);
+    this.addPoleShadows(poleMesh);
     this.add(this.armGeometry, this.poleMaterial, arms, null);
     this.add(this.housingGeometry, this.housingMaterial, housings.matrices, housings.slots);
     this.add(this.boardHousingGeometry, this.housingMaterial, boardHousings.matrices, boardHousings.slots);
@@ -284,6 +300,25 @@ export class SignalLights {
       }
     }
     for (const m of dirty) m.instanceColor!.needsUpdate = true;
+  }
+
+  /** 灯杆落地处的接触阴影：直接和灯杆网格共用实例矩阵（灯杆矩阵只有平移和竖直缩放，绕竖直轴不转）。 */
+  private addPoleShadows(body: InstancedMesh | null): void {
+    const geometry = this.poleShadowGeometry;
+    const material = this.poleShadowMaterial;
+    if (!body || !geometry || !material) return;
+    // 灯杆画在接触阴影之后：杆脚盖住阴影压过来的部分
+    body.renderOrder = SHADOWED_BODY_RENDER_ORDER;
+    const mesh = new InstancedMesh(geometry, material, body.count);
+    mesh.name = 'signal-pole-shadows';
+    mesh.instanceMatrix = body.instanceMatrix;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.renderOrder = CONTACT_SHADOW_RENDER_ORDER;
+    mesh.frustumCulled = false;
+    mesh.raycast = () => {};
+    this.group.add(mesh);
+    this.meshes.push(mesh);
   }
 
   private add(
@@ -332,6 +367,8 @@ export class SignalLights {
     for (const g of [this.poleGeometry, this.armGeometry, this.housingGeometry, this.lampGeometry, this.boardHousingGeometry, this.boardFaceGeometry]) {
       g.dispose();
     }
+    this.poleShadowGeometry?.dispose();
+    this.poleShadowMaterial?.dispose();
     this.boardFaceMaterial.map?.dispose();
     this.boardFaceMaterial.dispose();
     this.poleMaterial.dispose();
