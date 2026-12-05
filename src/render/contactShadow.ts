@@ -37,6 +37,13 @@ const RINGS: readonly (readonly [number, number, number])[] = [
   [1, 0.28, 0],
 ];
 
+/**
+ * 灯杆、标志杆、行人灯杆这类小物体的阴影偏出倍数：阴影只有几十厘米，按树的同比例偏出只有几厘米，
+ * 在画面上不到一个像素、看上去就在正下方；这些物体的阴影按这个倍数朝太阳反方向偏出，外沿前伸 1.84、后伸 0.16 倍半长。
+ * 树的阴影不用它（树大，同比例偏出就看得出来）。
+ */
+export const SMALL_OBJECT_SHADOW_LEAN = 3;
+
 /** 到相机这个距离（米）以内不淡出。 */
 const FADE_START = 140;
 /** 到相机超过这个距离（米）完全透明；整块的阴影都在这个距离以外时干脆不画。 */
@@ -61,10 +68,11 @@ export const SHADOWED_BODY_RENDER_ORDER = 2;
 
 /**
  * 一块接触阴影的网格：中心点加几圈椭圆轮廓，顶点颜色是 RGBA（黑，透明度按圈递减、外沿为 0）。
- * 椭圆的长轴沿 CONTACT_SHADOW_DIR，中心逐圈朝该方向偏出；长度、宽度是外沿的半径（米）。
+ * 椭圆的长轴沿 CONTACT_SHADOW_DIR，中心逐圈朝该方向偏出；长度、宽度是外沿的半径（米），
+ * lean 是中心偏出距离的倍数（1 与树相同，小物体用 SMALL_OBJECT_SHADOW_LEAN）。
  */
-export function createContactShadowGeometry(length: number, width: number): BufferGeometry {
-  const centerOffset = CONTACT_SHADOW_DIR.clone().multiplyScalar(RINGS[0]![1] * length);
+export function createContactShadowGeometry(length: number, width: number, lean = 1): BufferGeometry {
+  const centerOffset = CONTACT_SHADOW_DIR.clone().multiplyScalar(RINGS[0]![1] * lean * length);
   const positions = new Float32Array((1 + RINGS.length * SEGMENTS) * 3);
   const colors = new Float32Array((1 + RINGS.length * SEGMENTS) * 4);
   positions.set([centerOffset.x, 0, centerOffset.z], 0);
@@ -73,7 +81,7 @@ export function createContactShadowGeometry(length: number, width: number): Buff
     for (let i = 0; i < SEGMENTS; i++) {
       const a = (i / SEGMENTS) * Math.PI * 2;
       const k = 1 + r * SEGMENTS + i;
-      const along = offset * length + Math.cos(a) * scale * length;
+      const along = offset * lean * length + Math.cos(a) * scale * length;
       const across = Math.sin(a) * scale * width;
       positions[k * 3] = CONTACT_SHADOW_DIR.x * along + ACROSS.x * across;
       positions[k * 3 + 2] = CONTACT_SHADOW_DIR.z * along + ACROSS.z * across;

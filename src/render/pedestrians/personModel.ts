@@ -4,11 +4,16 @@ import { type FaceColors, ModelBuilder, allFaces, cuboid, fixed, painted } from 
 // 低多边形行人模型（docs/modules/pedestrians.md"画面"）。Three.js 本地坐标：原点在脚底中心，面朝 +x，+y 向上。
 // 尺寸取中国成年人的中位数附近（GB/T 10000）：身高约 1.68 m、肩宽约 0.44 m、胸厚约 0.24 m；头高约身高的 1/7，腿长约身高的一半。
 // 一个网格：上衣乘实例颜色，裤子、皮肤、头发是固定色（paint 属性，见 instancePaint.ts）。
-// 两条腿的顶点带 legSide（+1 左、−1 右、0 是上身），顶点着色器绕髋部前后摆（personMaterial.ts）。
+// 两条腿的顶点带 legSide（±1 是左右腿，0 不是腿），两条手臂和手的顶点带 armSide（±1，0 不是手臂），
+// 顶点着色器绕髋部、绕肩部前后摆（personMaterial.ts）。
 
 export const PERSON_HEIGHT = 1.68;
 /** 髋部高度（米）：腿绕这里前后摆，也是裤腰的高度。 */
 export const HIP_HEIGHT = 0.82;
+/** 肩关节高度（米）：手臂绕这里前后摆。 */
+export const SHOULDER_HEIGHT = 1.38;
+/** 上衣的半宽（米）：肩宽的一半；手臂贴在这一侧之外，内沿再压进来一点。 */
+export const TORSO_HALF = 0.22;
 const TORSO_TOP = 1.44;
 /** 上衣下沿（米）：略低于髋部，腿摆开时髋部不露缝。 */
 const JACKET_BOTTOM = 0.78;
@@ -18,16 +23,26 @@ const LEG_HALF = 0.075;
 const LEG_WIDTH = 0.13;
 /** 一条腿的前后厚（米）。 */
 const LEG_DEPTH = 0.16;
+/** 两条手臂的中心各离中线（米）：贴在上衣侧面，内沿压进上衣一点，摆开时不露缝。 */
+const ARM_HALF = 0.24;
+/** 袖子的顶端（米）：略低于上衣顶端，肩头不戳出轮廓。 */
+const ARM_TOP = 1.4;
+/** 袖口（腕）的高度（米）：手从腕下垂到髋部以下。 */
+const WRIST_HEIGHT = 0.84;
+/** 手底的高度（米）。 */
+const HAND_BOTTOM = 0.74;
 const PANTS = fixed(0x2a3040);
 const SKIN = fixed(0xe0b48c);
 const HAIR = fixed(0x2a2420);
 
-/** 上衣、头、两条腿一个网格；腿的顶点写 legSide。不画底面。 */
+/** 上衣、头、两条腿、两条手臂和手一个网格；腿的顶点写 legSide，手臂和手的写 armSide。不画底面。 */
 export function createPersonGeometry(): BufferGeometry {
   return mergePersonParts([
-    { geometry: personBody().build(), legSide: 0 },
-    { geometry: leg(1), legSide: 1 },
-    { geometry: leg(-1), legSide: -1 },
+    { geometry: personBody().build(), legSide: 0, armSide: 0 },
+    { geometry: leg(1), legSide: 1, armSide: 0 },
+    { geometry: leg(-1), legSide: -1, armSide: 0 },
+    { geometry: arm(1), legSide: 0, armSide: 1 },
+    { geometry: arm(-1), legSide: 0, armSide: -1 },
   ]);
 }
 
@@ -42,27 +57,47 @@ function personBody(bottom = JACKET_BOTTOM, builder = new ModelBuilder()): Model
   // 面的顺序 +x（脸）、−x（后脑）、+y（头顶）、−y、+z、−z
   const head: FaceColors = [SKIN, HAIR, HAIR, null, SKIN, SKIN];
   return builder
-    .add(cuboid(-0.12, 0.12, bottom, TORSO_TOP, 0.44), allFaces(painted()))
+    .add(cuboid(-0.12, 0.12, bottom, TORSO_TOP, TORSO_HALF * 2), allFaces(painted()))
     .add(cuboid(-0.1, 0.11, TORSO_TOP, PERSON_HEIGHT, 0.19), head);
 }
 
-/** 一条腿：脚底在 y = 0，裤腰在髋部；side 是左（+1）、右（−1）腿，中线各在 z = ±LEG_HALF。 */
+/** 一条腿：脚底在 y = 0，裤腰在髋部；side 是两条腿的一侧（+1、−1），中线各在 z = ±LEG_HALF。 */
 function leg(side: 1 | -1): BufferGeometry {
   return new ModelBuilder()
     .add(cuboid(-LEG_DEPTH / 2, LEG_DEPTH / 2, 0, HIP_HEIGHT, LEG_WIDTH, side * LEG_HALF), allFaces(PANTS))
     .build();
 }
 
-/** 把上身和两条腿拼成一个网格：位置、法线、颜色、paint 接起来，索引加偏移，腿的顶点标 legSide。 */
-function mergePersonParts(parts: readonly { readonly geometry: BufferGeometry; readonly legSide: number }[]): BufferGeometry {
+/**
+ * 一条手臂：袖子从肩到腕，腕下一小块皮肤色的手（不画手指）；side 是两条手臂的一侧（+1、−1），中线各在 z = ±ARM_HALF。
+ * 袖子向上略宽，靠近肩头。
+ */
+function arm(side: 1 | -1): BufferGeometry {
+  const cz = side * ARM_HALF;
+  return new ModelBuilder()
+    .add({ bottom: [-0.05, 0.05], top: [-0.06, 0.06], y: [WRIST_HEIGHT, ARM_TOP], width: [0.075, 0.095], cz }, allFaces(painted()))
+    .add(cuboid(-0.04, 0.04, HAND_BOTTOM, WRIST_HEIGHT + 0.01, 0.07, cz), allFaces(SKIN))
+    .build();
+}
+
+/** 拼进一个网格的一块：geometry，以及顶点属于哪条腿、哪条手臂（+1、−1，0 表示不是）。 */
+interface PersonPart {
+  readonly geometry: BufferGeometry;
+  readonly legSide: number;
+  readonly armSide: number;
+}
+
+/** 把上身、腿和手臂拼成一个网格：位置、法线、颜色、paint 接起来，索引加偏移，顶点标 legSide、armSide。 */
+function mergePersonParts(parts: readonly PersonPart[]): BufferGeometry {
   const positions: number[] = [];
   const normals: number[] = [];
   const colors: number[] = [];
   const paints: number[] = [];
-  const sides: number[] = [];
+  const legSides: number[] = [];
+  const armSides: number[] = [];
   const indices: number[] = [];
   let base = 0;
-  for (const { geometry, legSide } of parts) {
+  for (const { geometry, legSide, armSide } of parts) {
     for (const [name, out] of [
       ['position', positions],
       ['normal', normals],
@@ -72,7 +107,10 @@ function mergePersonParts(parts: readonly { readonly geometry: BufferGeometry; r
       for (const v of geometry.getAttribute(name).array) out.push(v);
     }
     const count = geometry.getAttribute('position').count;
-    for (let i = 0; i < count; i++) sides.push(legSide);
+    for (let i = 0; i < count; i++) {
+      legSides.push(legSide);
+      armSides.push(armSide);
+    }
     const index = geometry.getIndex()!;
     for (let i = 0; i < index.count; i++) indices.push(index.getX(i) + base);
     base += count;
@@ -83,7 +121,8 @@ function mergePersonParts(parts: readonly { readonly geometry: BufferGeometry; r
   g.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3));
   g.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3));
   g.setAttribute('paint', new BufferAttribute(new Float32Array(paints), 1));
-  g.setAttribute('legSide', new BufferAttribute(new Float32Array(sides), 1));
+  g.setAttribute('legSide', new BufferAttribute(new Float32Array(legSides), 1));
+  g.setAttribute('armSide', new BufferAttribute(new Float32Array(armSides), 1));
   g.setIndex(new BufferAttribute(new Uint16Array(indices), 1));
   return g;
 }

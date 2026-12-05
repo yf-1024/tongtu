@@ -32,7 +32,7 @@ describe('车辆模型', () => {
     // 小客车、小货车、大货车、大客车、自行车
     const limits = [140, 190, 210, 210, 220];
     for (let t = 0; t < VEHICLE_TYPE_COUNT; t++) expect(createVehicleGeometry(t).getAttribute('position').count).toBeLessThanOrEqual(limits[t]!);
-    // 行人：上衣、头、两条腿（腿分开各一块，比原来整块腿多 20 个顶点）
-    expect(createPersonGeometry().getAttribute('position').count).toBeLessThanOrEqual(80);
+    // 行人：上衣、头、两条腿、两条手臂（袖子加手），8 块各 20 个顶点
+    expect(createPersonGeometry().getAttribute('position').count).toBeLessThanOrEqual(160);
   });
 });

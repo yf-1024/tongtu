@@ -33,7 +33,7 @@
 | `RampPen` | `RampPen.ts` | `RoadTool` 选匝道类横断面、没开平行时接管指针的匝道笔，按点的位置决定修什么：起点点主线（或单向匝道）是出口（点在中心线左边是左侧出口）；起点在空地或路端、终点点主线是入口，之前可放中间点（`draft` 模式，不接主线修匝道类路）；光标直接落在主线路面上（`pickSite` 的 `direct`）一律接这条主线、用它的高程；只有光标没落在路面上、按绘制高度吸到主线平面位置时，与主线高差够净空才是中间点（`passesOver`）；起点点一条主线、终点点另一处主线是连接匝道（`planConnectRamp`，一条撤销记录）；集散车道横断面同侧两点是集散车道；点双车道匝道断头是修分岔（`planRampFork`，先后画两条分支，一起提交）。线形一律用 `tangentCandidates` 解两端相切的线（出口、入口的另一端自由），两端都有方向时传入 `bypassObstacles` 取的障碍，取默认候选（没有 Tab 换线形），以 `path` 笔交给 `planRamp`；点已有道路、双击或 Enter 完成；R 半径、G 坡度、PageUp / Down 高度由 `RoadTool` 持有；4 切换出入口车道数；设计速度随请求传入；右键 / Esc / Backspace 逐个撤回；预览、条带和交叉点标注每帧重算 |
 | `InterchangeTool` | `InterchangeTool.ts` | 立交模板，见 [interchange-template](interchange-template.md#工具) |
 | `BulldozeTool` | `BulldozeTool.ts` | 点击删除，或按住拖动选起点到当前段的最短路径（`core/network/segmentPath.ts`）后删除（`planRemoveRoads`） |
-| `RoadEditor` | `RoadEditor.ts`、`ChainHandles.ts`、`roadSelection.ts` | 点选编辑，不是注册的工具，由 `EditTool` 托管（`onBuilt` 选中刚修的路，App 每帧调 `syncPanel`）。选中两级：点一次选整条路（`findRoadChain`），再点缩到一段，Shift 点增减多选（`roadSelection.ts` 的纯函数）；选中一项时显示节点、弯点、新增位置手柄（方形）：拖弯点重画整条路链，拖交点（`chainVertex`）改半径和切点，拖节点（`slideTarget`）改形状，拖节点旁的上下箭头改高度，拖变速车道自由端（见 ramp-lane），限速点 Delete 合并。右侧 `EditPanel`（`EditPanelInfo`）：反转方向走 `planSectionBatch`，限速、限行、禁止变道走 `planTrafficBatch`，删除走 `planRemoveRoads`；换路型：`ReplaceTool`（组合路段按幅换） |
+| `RoadEditor` | `RoadEditor.ts`、`ChainHandles.ts`、`roadSelection.ts` | 点选编辑，不是注册工具，由 `EditTool` 托管（`onBuilt` 选中刚修的路，App 每帧 `syncPanel`）。选中两级：点一次选整条路（`findRoadChain`），再点缩到一段，Shift 增减多选（`roadSelection.ts` 的纯函数）；选中一项时显示节点、弯点手柄（方形），按 V 在光标处加弯点：拖弯点重画整条路链，拖交点（`chainVertex`）改半径和切点，拖节点（`slideTarget`）改形状，拖节点旁箭头改高度，拖变速车道自由端（ramp-lane），限速点 Delete 合并。右侧 `EditPanel`（`EditPanelInfo`）：反转方向走 `planSectionBatch`，限速、限行、禁止变道走 `planTrafficBatch`，删除走 `planRemoveRoads`；换路型：`ReplaceTool`（组合路段按幅换） |
 | `TrafficTool` | `TrafficTool.ts` | 交通工具，交通面板的页决定点击做什么，各页的编辑器见 [traffic-edit](traffic-edit.md) |
 
 `RoadTool`、`TrafficTool` 的构造参数里有推给界面的回调（设置、子面板数据）；界面的操作经 `App` 转调工具的方法（如 `TrafficTool.editSignal`）。子面板数据的类型在 `trafficEditTypes.ts`、`signalEditTypes.ts`、`greenWaveInfo.ts`；从路网算出这些数据的纯函数在 `signalEditInfo.ts`、`greenWaveInfo.ts`，配时的修改在 `signalPlanEdit.ts`，车道连接的修改在 `laneLinkEdit.ts`。
@@ -43,7 +43,7 @@
 - **修改只走 `EditorContext.execute(label, changeset)`**：交给撤销栈，一次调用是一条撤销记录。规划函数返回变更集或中文错误，不修改路网。
 - **不缓存路网实例**：`network`、`geometry` 是 getter，新建地图或载入场景会替换实例，工具每次通过 `editor` 取。
 - **`revision` 判过期**：路网每变一次（执行、撤销、重做、换地图）加 1；工具在 `update` 里比较上次记下的值，变了就重算规划、重画高亮。
-- **预览合并到帧**：指针事件只置脏标记，重算在 `update` 里做；相机动而指针没动时，`ToolManager.syncPointerToCamera` 补发一次移动事件。Alt 按下或松开同样补发。
+- **预览合并到帧**：指针事件只置脏标记，重算在 `update` 里做；相机动而指针没动时，`ToolManager.syncPointerToCamera` 补发一次移动事件。Alt 按下或松开也补发。
 - **覆盖层生命周期**：工具往 `ToolContext.overlay` 放预览对象，`deactivate` 时必须全部移除并释放几何，同一时刻最多一份高亮（`OverlayHighlight`、`PreviewMeshes`）。
 - **拾取**：`ToolPointerEvent.ground` 是光标射线与地面（`Ground`）的交点；其他高度用 `pickGround`（绝对高程水平面）或 `pickAboveGround`（离地高度曲面），不得写死 0。
 - **取消逐级退回**：`onCancel` 先取消最内层状态，没有可退的才 `exitTool` 回浏览工具；顺序见各工具 `onCancel` 注释。
@@ -77,7 +77,7 @@
 - `RoadTool.test.ts`、`RoadTool.ramp.test.ts`：用手写的假 `EditorContext` 驱动工具，检查规划、提示、预览和提交的变更集；不用 `vi.mock`。
 - 纯函数各有同名测试：`signalPlanEdit.test.ts`、`laneLinkEdit.test.ts`、`guideLine.test.ts`、`greenWaveInfo.test.ts`、`wheelInput.test.ts`、`format.test.ts`。
 - 覆盖层的线宽、颜色、透明度不进单元测试，在浏览器里看。
-- `RoadEditor` 的选中、面板修改有 `RoadEditor.select.test.ts`，手柄拖动有 `RoadEditor.vertex.test.ts`、`RoadEditor.profile.test.ts`；`BulldozeTool`、`TrafficTool`、`InterchangeTool` 和各 `*Editor` 类没有单测，靠 core 的规划函数测试和试玩覆盖。
+- `RoadEditor.select.test.ts` 管选中和面板，`RoadEditor.vertex.test.ts`、`RoadEditor.profile.test.ts` 管手柄，`RoadEditor.via.test.ts` 管加弯点；`BulldozeTool`、`TrafficTool`、`InterchangeTool` 和各 `*Editor` 类没有单测，靠 core 规划函数测试和试玩覆盖。
 
 ## 子页
 

@@ -19,6 +19,7 @@ import type { NodeId, SegmentId, SignalPlan } from '../../core/network/types';
 import {
   CONTACT_SHADOW_RENDER_ORDER,
   SHADOWED_BODY_RENDER_ORDER,
+  SMALL_OBJECT_SHADOW_LEAN,
   contactShadowsOn,
   createContactShadowGeometry,
   createContactShadowMaterial,
@@ -62,8 +63,8 @@ import {
 const POLE_WIDTH = 0.22;
 const ARM_WIDTH = 0.16;
 /** 灯杆的接触阴影外沿的半长、半宽（米）。灯杆截面 0.22 m 见方，阴影伸出去一点才看得出是根部暗部。 */
-const POLE_SHADOW_LENGTH = 0.55;
-const POLE_SHADOW_WIDTH = 0.42;
+const POLE_SHADOW_LENGTH = 0.63;
+const POLE_SHADOW_WIDTH = 0.38;
 /** 悬臂式灯杆的高度（米），悬臂在杆顶以下 0.2 m。 */
 const CANTILEVER_POLE = 6.5;
 /** 柱式灯杆的高度（米），灯头挂在杆顶前方。 */
@@ -181,7 +182,7 @@ export class SignalLights {
   private lampMeshes = new Map<LampKind, InstancedMesh>();
   /** 灯杆的接触阴影（?look=off 时不建）。 */
   private readonly poleShadowGeometry: BufferGeometry | null = contactShadowsOn()
-    ? createContactShadowGeometry(POLE_SHADOW_LENGTH, POLE_SHADOW_WIDTH)
+    ? createContactShadowGeometry(POLE_SHADOW_LENGTH, POLE_SHADOW_WIDTH, SMALL_OBJECT_SHADOW_LEAN)
     : null;
   private readonly poleShadowMaterial: MeshBasicMaterial | null = contactShadowsOn() ? createContactShadowMaterial() : null;
   private junctions: JunctionLamps[] = [];
