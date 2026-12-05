@@ -3,6 +3,7 @@ import type { CrossingBand } from '../../core/geometry/crossings';
 import { type Refuge, refugeMid } from '../../core/geometry/crossingRefuge';
 import type { SegmentEnd } from '../../core/geometry/types';
 import type { Vec2 } from '../../core/math/types';
+import { PERSON_GAIT_FLOATS, writeGait } from './gait';
 
 const _curbs: [number, number] = [0, 0];
 
@@ -380,7 +381,8 @@ function crossPoint(f: CrosswalkFrame, dir: 0 | 1, walked: number, depth: number
 }
 
 /**
- * 把快照里的人按显示时间 t 摆好。输出到 poses（每人 PERSON_POSE_FLOATS 个数）和 looks，返回画的人数。
+ * 把快照里的人按显示时间 t 摆好。输出到 poses（每人 PERSON_POSE_FLOATS 个数）、looks 和 gaits（每人 PERSON_GAIT_FLOATS 个数：
+ * 相位、摆幅，见 gait.ts），返回画的人数。
  * 不画：到达时刻晚于 t 的人（显示时间比快照晚一步左右，他还没到）、已经走完横道的人、找不到横道几何的人（换图前后）。
  * 排队（frame.waits 的站位，抬高 curbHeight）：快照里已起步但起步时刻晚于 t 的人排在前面，按同批起步的先后占站位；
  * 还在等的人接在后面按记录顺序占。同一时刻起步的人按先后在横道宽度上分道（从中间往两边），排不下的落后 RANK_GAP 一排；
@@ -394,6 +396,7 @@ export function placePeople(
   poses: Float32Array,
   looks: Uint32Array,
   ids: Int32Array,
+  gaits: Float32Array,
 ): number {
   let n = 0;
   let lastNode = -1;
@@ -453,6 +456,9 @@ export function placePeople(
     let z = f.z;
     // dir 0 朝 x 增大的方向（左向），dir 1 相反
     let heading = dir === 0 ? Math.atan2(f.inX, -f.inY) : Math.atan2(-f.inX, f.inY);
+    // 步态只跟着实际走起来的距离：在等、还没起步、从横道端走向站位的人摆幅 0，腿并拢站着
+    let speed = 0;
+    let moved = 0;
     if (start === Infinity) {
       const k = pending[dir]! + queued[dir]!++;
       queuePoint(f, dir, k, look, t - arrive, _b);
@@ -485,8 +491,9 @@ export function placePeople(
         heading = _b[2];
         z += queueHeight(f, dir, curbHeight);
       } else {
-        const speed = s.personSpeed(p);
+        speed = s.personSpeed(p);
         const walked = (t - start) * speed;
+        moved = walked;
         if (walked >= f.length) continue;
         const usable = Math.max(0, f.far - f.near - 2 * EDGE_MARGIN);
         const lanes = Math.floor(usable / LANE_GAP) + 1;
@@ -518,15 +525,16 @@ export function placePeople(
     poses[o + 3] = heading;
     looks[n] = look;
     ids[n] = s.personId(p);
+    writeGait(gaits, n * PERSON_GAIT_FLOATS, look, speed, moved);
     n++;
   }
   return n;
 }
 
 /**
- * 把人行道上的人按显示时间 t 摆好，接在 poses、looks、ids 的第 from 个之后，返回摆好后的总人数。
+ * 把人行道上的人按显示时间 t 摆好，接在 poses、looks、ids、gaits 的第 from 个之后，返回摆好后的总人数。
  * 快照记录的是快照时刻的位置；显示时间早于快照时刻时沿走向往回推 (快照时刻 − t) × 速度，不超过在这条边上已走的距离
- * （不推到上一条边上去）。z 抬高 curbHeight 站在人行道上。
+ * （不推到上一条边上去）。z 抬高 curbHeight 站在人行道上。步态的相位按在这条边上已走的距离算。
  */
 export function placeWalkers(
   s: WalkerSource,
@@ -536,12 +544,14 @@ export function placeWalkers(
   poses: Float32Array,
   looks: Uint32Array,
   ids: Int32Array,
+  gaits: Float32Array,
 ): number {
   let n = from;
   const lag = Math.max(0, s.time - t);
   for (let k = 0; k < s.walkerCount; k++) {
     const h = s.walkerHeading(k);
-    const back = Math.min(lag * s.walkerSpeed(k), s.walkerBack(k));
+    const speed = s.walkerSpeed(k);
+    const back = Math.min(lag * speed, s.walkerBack(k));
     const o = n * PERSON_POSE_FLOATS;
     poses[o] = s.walkerX(k) - Math.cos(h) * back;
     poses[o + 1] = s.walkerY(k) - Math.sin(h) * back;
@@ -549,6 +559,7 @@ export function placeWalkers(
     poses[o + 3] = h;
     looks[n] = s.walkerLook(k);
     ids[n] = s.walkerId(k);
+    writeGait(gaits, n * PERSON_GAIT_FLOATS, s.walkerLook(k), speed, s.walkerBack(k) - back);
     n++;
   }
   return n;
