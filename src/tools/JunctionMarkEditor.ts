@@ -14,6 +14,7 @@ import { disambiguate, signalEditInfo } from './signalEditInfo';
 import type { SignalEditAction } from './signalEditTypes';
 import type { ToolContext, ToolPointerEvent } from './Tool';
 import type { JunctionMarkInfo } from './trafficEditTypes';
+import { uturnFallbackArms } from './uturnFallback';
 
 // 路口的地图标记（docs/modules/junction-detail.md"界面"）：选中路口后，按分组只显示一类标记——人行横道（点开关）、
 // 掉头（点路口中心允许或禁止掉头、拖掉头段末端改长度）、待转区和待行区（点开关）。一个标记只有一种操作：
@@ -31,6 +32,24 @@ const HALF = 1.0;
 const PICK = 2.2;
 /** 单车道进口道上待转区、待行区两个圆点沿行驶方向各错开的距离（米）。 */
 const SINGLE_LANE_STAGGER = 1.4;
+/** 退回路口里掉头的标记放在掉头车所在的最左进口车道上、离停止线的距离（米）。 */
+const FALLBACK_MARK_LEAD = 12;
+
+/** 车道路径终点沿路径往回 distance 米的点；车道比 distance 短时取起点。 */
+function backAlongLane(points: readonly Vec2[], distance: number): Vec2 {
+  let left = distance;
+  for (let i = points.length - 1; i > 0; i--) {
+    const a = points[i - 1]!;
+    const b = points[i]!;
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    if (d >= left) {
+      const t = d > 0 ? (d - left) / d : 0;
+      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    }
+    left -= d;
+  }
+  return { x: points[0]!.x, y: points[0]!.y };
+}
 /** 只能点的标记：按下后光标移开超过这么多像素，松手不算点击。 */
 const CLICK_SLOP_PX = 6;
 
@@ -213,7 +232,16 @@ export class JunctionMarkEditor {
     if (this.nodeId === null) return null;
     const node = this.editor.network.getNode(this.nodeId);
     if (!node) return null;
-    return { nodeId: this.nodeId, kind: this.kind, uturn: uturnChoiceOf(node), zoneLength: uturnLengthOf(node) };
+    const choice = uturnChoiceOf(node);
+    const j = this.editor.geometry.getJunction(this.nodeId);
+    return {
+      nodeId: this.nodeId,
+      kind: this.kind,
+      uturn: choice,
+      zoneLength: uturnLengthOf(node),
+      zoneArms: j ? j.arms.filter((a) => a.uturnZone).length : 0,
+      fallbackArms: j ? uturnFallbackArms(j, choice).map((a) => a.name) : [],
+    };
   }
 
   /** 掉头方式：面板上的三个按钮。 */
@@ -240,6 +268,11 @@ export class JunctionMarkEditor {
 
   private click(mark: Mark): void {
     const id = this.nodeId!;
+    // 点不开的标记（待转区、待行区放不下，掉头段放不下退回路口里掉头）：说明原因
+    if (mark.state === 'blocked') {
+      this.editor.notify(mark.hint, 'warn');
+      return;
+    }
     if (this.kind === 'crosswalk' && mark.segment !== undefined) {
       const node = this.editor.network.getNode(id)!;
       const removed = crosswalkEditOf(node, mark.segment)?.removed === true;
@@ -248,10 +281,6 @@ export class JunctionMarkEditor {
       // 只开关：允许（掉头段或路口内）↔ 禁止；路口内掉头在面板上选
       this.setUturn(mark.state === 'off' ? 'zone' : 'none');
     } else if (this.kind === 'zone' && mark.segment !== undefined) {
-      if (mark.state === 'blocked') {
-        this.editor.notify(mark.hint, 'warn');
-        return;
-      }
       const straight = mark.id.startsWith('straight');
       this.applySignal(id, { kind: straight ? 'straightWaitingZone' : 'waitingZone', approach: mark.segment, on: mark.state !== 'on' });
     }
@@ -390,9 +419,27 @@ export class JunctionMarkEditor {
       },
     ];
     if (choice !== 'zone') return marks;
+    const fallbacks = new Map(uturnFallbackArms(j, choice).map((a) => [a.segmentId, a.name]));
     for (const arm of j.arms) {
-      if (!arm.uturnZone) continue;
       const at = (d: number): Vec2 => ({ x: arm.portCenter.x + arm.direction.x * d, y: arm.portCenter.y + arm.direction.y * d });
+      if (!arm.uturnZone) {
+        // 路段放不下掉头段：这条臂在路口里掉头，标出是退回的，不能和"路口内掉头"方式一样
+        const name = fallbacks.get(arm.segmentId);
+        if (name === undefined) continue;
+        // 掉头车在这条臂的最左进口车道上：标记放在那里、停止线上游，路段中线可能是分隔带
+        const uturn = j.connections.find((c) => c.turn === 'uturn' && !c.uturnZone && c.from.segment === arm.segmentId)!;
+        const lane = this.editor.geometry.getSegment(arm.segmentId)?.lanes.find((l) => l.laneIndex === uturn.from.laneIndex)?.path.points;
+        const center = lane && lane.length >= 2 ? backAlongLane(lane, FALLBACK_MARK_LEAD) : at(UTURN_ZONE_NEAR + 4);
+        marks.push({
+          id: `fallback${arm.segmentId}:${arm.end}`,
+          center,
+          kind: 'click',
+          state: 'blocked',
+          segment: arm.segmentId,
+          hint: `${name}：路段太短，放不下掉头段，在路口里掉头`,
+        });
+        continue;
+      }
       marks.push({
         id: `zone${arm.segmentId}:${arm.end}`,
         center: at(uturnZoneFar(length)),
