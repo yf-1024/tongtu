@@ -46,6 +46,7 @@ import {
   segmentOverlayGeometry,
 } from "../render/roads/overlayGeometry";
 import { OverlayHighlight } from "./OverlayHighlight";
+import { DirectionOverlay } from "./DirectionOverlay";
 import { ChainHandles, HANDLE_PICK_RADIUS, HEIGHT_HANDLE_BOTTOM, HEIGHT_HANDLE_PICK_RADIUS, HEIGHT_HANDLE_TOP, type Handle } from "./ChainHandles";
 import { segmentRevealPoints } from "./revealPoints";
 import type { EditorContext, LabelLine, ProfileUi } from "./EditorContext";
@@ -203,6 +204,8 @@ export class RoadEditor implements XrayDemandSource {
     polygonOffsetUnits: -8,
   });
   private readonly selectMeshes = new PreviewMeshes(this.selectMaterial);
+  /** 选中路段的方向指示（start → end）；与蓝色高亮同一份缓存键，取消选中、切出编辑模式时清掉。 */
+  private readonly direction = new DirectionOverlay();
   private selectKey = "";
   /** 幅选择选中的幅（参考组合路段 partRef 上的幅序）；null 是"整条"。 */
   private part: number | null = null;
@@ -577,6 +580,7 @@ export class RoadEditor implements XrayDemandSource {
     this.hoverCursor = null;
     this.preview.clear();
     this.selectMeshes.clear();
+    this.direction.clear();
     this.group.removeFromParent();
     this.editor.hideLabel();
     this.drag = null;
@@ -1487,7 +1491,7 @@ export class RoadEditor implements XrayDemandSource {
     );
   }
 
-  /** 选中的路段画成蓝色高亮，选了一幅时只画这一幅；选中内容或路网变了才重画。 */
+  /** 选中的路段画成蓝色高亮，选了一幅时只画这一幅；选中内容或路网变了才重画。方向指示跟着选中画在整条路段上，不按幅。 */
   private refreshSelectMeshes(): void {
     const key = `${this.editor.revision}|${JSON.stringify(this.sel)}|${this.part}`;
     if (key === this.selectKey) return;
@@ -1503,6 +1507,7 @@ export class RoadEditor implements XrayDemandSource {
         return [part === null ? segmentGeo(g, net.ground) : stripsOverlayGeometry(g, partStrips(net, g, segmentId, part), net.ground)];
       }),
     );
+    this.direction.set(this.group, key, ids.flatMap((id) => this.editor.geometry.getSegment(id)?.centerline ?? []));
   }
 
   /** 点击处那一幅（参考组合路段上的幅序）：点在组合路段上按路面条带判断，点在合幅点外的路上按它属于哪一幅。 */
