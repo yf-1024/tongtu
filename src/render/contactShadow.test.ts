@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CONTACT_SHADOW_DIR, CONTACT_SHADOW_OPACITY, createContactShadowGeometry } from './contactShadow';
+import { CONTACT_SHADOW_DIR, CONTACT_SHADOW_OPACITY, SMALL_OBJECT_SHADOW_LEAN, createContactShadowGeometry } from './contactShadow';
 import { SUN_DIRECTION } from './sunShadow';
 
 /** 顶点沿阴影方向、横向的分量。 */
@@ -52,6 +52,30 @@ describe('接触阴影', () => {
       for (let i = 0; i < pos.count; i++) maxAcross = Math.max(maxAcross, Math.abs(split(pos.getX(i), pos.getZ(i)).across));
       expect(maxAcross).toBeCloseTo(0.75 * k, 6);
     }
+  });
+
+  it('偏出倍数只改中心偏出，不改外沿尺寸', () => {
+    const length = 0.6;
+    const width = 0.4;
+    const lean = SMALL_OBJECT_SHADOW_LEAN;
+    expect(lean).toBeGreaterThan(1);
+    const g = createContactShadowGeometry(length, width, lean);
+    const pos = g.getAttribute('position');
+    let maxAlong = -Infinity;
+    let minAlong = Infinity;
+    let maxAcross = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const { along, across } = split(pos.getX(i), pos.getZ(i));
+      maxAlong = Math.max(maxAlong, along);
+      minAlong = Math.min(minAlong, along);
+      maxAcross = Math.max(maxAcross, Math.abs(across));
+    }
+    // 外沿前伸 1 + 0.28 × lean、后伸 0.28 × lean − 1 倍半长；半宽不变
+    expect(maxAlong).toBeCloseTo((1 + 0.28 * lean) * length, 6);
+    expect(minAlong).toBeCloseTo((0.28 * lean - 1) * length, 6);
+    expect(maxAcross).toBeCloseTo(width, 6);
+    // 中心顶点也按倍数偏出：不偏出时是一块正下方的圆斑
+    expect(split(pos.getX(0), pos.getZ(0)).along).toBeCloseTo(0.12 * lean * length, 6);
   });
 
   it('中心最暗、外沿透明、三角形朝上', () => {

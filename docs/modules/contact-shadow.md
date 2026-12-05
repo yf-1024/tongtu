@@ -5,6 +5,7 @@
 ## 语义
 
 - 物体落地处一块贴地的黑色软椭圆（顶点透明度从中心 0.5 淡到外沿 0），补太阳阴影图在物体根部的亮缝；长轴朝太阳水平方向的相反数，外沿前伸 1.28 倍半长、后伸 0.72 倍。方向烘在几何里，实例矩阵只平移、按树的缩放放大、不旋转，每个物体的阴影朝同一侧。
+- 灯杆、标志立柱、行人灯杆的阴影只有几十厘米，同比例偏出在画面上不到一个像素，看上去就在正下方；这几类阴影按 3 倍偏出（外沿前伸 1.84、后伸 0.16 倍半长），大小仍贴杆底。树的阴影不用这个倍数。
 - 范围：散布树、行道树、灌木（[trees](trees.md)），机动车信号灯杆和信息牌立柱、行人灯杆，标志立柱（[junction-signs](junction-signs.md)），桥墩柱子。车辆用自己的一层（[vehicle-render](vehicle-render.md)），连续护栏不做。
 - 不受光照（`MeshBasicMaterial`）、按顶点透明度混合、不写深度；在不透明队列里排在路面、标线之后，有阴影的物体之前（物体的 `renderOrder` 改成 `SHADOWED_BODY_RENDER_ORDER`），物体底部的形状照常盖住阴影压过来的部分。深度沿视线向相机挪 `min(0.45 + 0.001 × 距离, 3)` 米。
 - 到相机 140～260 m 之间按片元距离淡出到 0。树的阴影按 512 m 块各建一个实例化网格（与近处精度一起画），块的包围球整个在 260 m 以外时整块不画；灯杆、标志立柱、桥墩各一个实例化网格，260 m 外的实例画着但片元全透明。
@@ -24,7 +25,7 @@
 
 ## 扩展点
 
-- 给新物体加接触阴影：几何用 `createContactShadowGeometry`（外沿半长、半宽按物体底部尺寸），材质用 `createContactShadowMaterial`（同一层可以共用一个），实例矩阵只平移、不旋转，`renderOrder` 用 `CONTACT_SHADOW_RENDER_ORDER`，物体本身改成 `SHADOWED_BODY_RENDER_ORDER`。
+- 给新物体加接触阴影：几何用 `createContactShadowGeometry`（外沿半长、半宽按物体底部尺寸；只有几十厘米的小物体再传 `SMALL_OBJECT_SHADOW_LEAN`），材质用 `createContactShadowMaterial`（同一层可以共用一个），实例矩阵只平移、不旋转，`renderOrder` 用 `CONTACT_SHADOW_RENDER_ORDER`，物体本身改成 `SHADOWED_BODY_RENDER_ORDER`。
 
 ## 测试入口
 
