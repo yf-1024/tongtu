@@ -1,5 +1,5 @@
 import { planAddMidCrossing } from '../core/network/midCrossings';
-import { Group } from 'three';
+import { Group, Mesh, type MeshBasicMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Changeset } from '../core/commands/Changeset';
 import { GeometryCache } from '../core/geometry/GeometryCache';
@@ -11,6 +11,7 @@ import { planMainSideRoad } from '../core/testing/combined';
 import { partBansOf, partSpeedsOf } from '../core/network/segmentSpeed';
 import { VEHICLE_TRUCK } from '../core/vehicleTypes';
 import { addRoad, v } from '../core/testing/scenarios';
+import { DIRECTION_COLOR } from './DirectionOverlay';
 import type { EditorContext } from './EditorContext';
 import { type EditPanelInfo, RoadEditor } from './RoadEditor';
 import type { ToolPointerEvent } from './Tool';
@@ -57,7 +58,8 @@ function setup(sectionB = 'local-2', build?: (net: RoadNetwork) => void) {
     reveal() {},
   } as unknown as EditorContext;
   const tool = new RoadEditor(editor, (info) => infos.push(info));
-  tool.activate({ overlay: new Group(), pickGround: (x, y) => ({ x, y }), pickAboveGround: (x, y) => ({ x, y }) });
+  const overlay = new Group();
+  tool.activate({ overlay, pickGround: (x, y) => ({ x, y }), pickAboveGround: (x, y) => ({ x, y }) });
   const click = (id: SegmentId | null, shiftKey = false) => {
     picked = id;
     tool.onPointerDown({ button: 0, screenX: 5, screenY: 5, ground: v(100, 0), shiftKey } as unknown as ToolPointerEvent);
@@ -68,7 +70,14 @@ function setup(sectionB = 'local-2', build?: (net: RoadNetwork) => void) {
     return infos[infos.length - 1] ?? null;
   };
   const section = (id: SegmentId) => net.getSegment(id)!.crossSectionId;
-  return { net, tool, a1, a2, b, click, info, section, labels, errors };
+  return { net, tool, a1, a2, b, click, info, section, labels, errors, overlay };
+}
+
+/** 覆盖层里的方向指示网格（颜色即方向指示的绿色）。 */
+function directionMeshes(overlay: Group): Mesh[] {
+  return overlay.children
+    .flatMap((child) => child.children)
+    .filter((o): o is Mesh => o instanceof Mesh && (o.material as MeshBasicMaterial).color.getHex() === DIRECTION_COLOR);
 }
 
 describe('RoadEditor 点选', () => {
@@ -101,6 +110,20 @@ describe('RoadEditor 点选', () => {
     expect(t.info()).toMatchObject({ level: 'road', segmentCount: 2 });
     t.tool.cancel();
     expect(t.info()).toBeNull();
+  });
+
+  it('选中路段画出 start → end 方向，取消选中、切出编辑模式后没有', () => {
+    const t = setup();
+    expect(directionMeshes(t.overlay)).toEqual([]);
+    t.click(t.a1);
+    expect(directionMeshes(t.overlay)).toHaveLength(1);
+    t.tool.cancel();
+    t.tool.update();
+    expect(directionMeshes(t.overlay)).toEqual([]);
+    t.click(t.b);
+    expect(directionMeshes(t.overlay)).toHaveLength(1);
+    t.tool.deactivate();
+    expect(directionMeshes(t.overlay)).toEqual([]);
   });
 });
 
