@@ -42,6 +42,7 @@ interface Chunk {
 /**
  * 草地平面 + 着色器网格线：细线每格（CELL_SIZE），粗线每 10 格。
  * 网格线画在地面材质里而不是另起一层透明平面：以后道路盖在地面上时不会和网格线抢深度。
+ * 网格默认隐藏，只在建造工具下显示（`setGridVisible`）。
  */
 export class Ground {
   /** 草地的根节点：平地是一块平面，起伏地面是一组分块网格。 */
@@ -57,6 +58,8 @@ export class Ground {
     /** 相机位置（Three.js 坐标）：网格线和草地明暗按到它的水平距离淡出。 */
     uCameraPos: { value: new Vector3() },
     uGridColor: { value: new Color(GRID_COLOR) },
+    /** 网格线的整体透明度：默认 0（不显示网格），建造工具下由 `setGridVisible` 设成 1。 */
+    uGridOpacity: { value: 0 },
   };
 
   constructor(ground: GroundHeight = FLAT_GROUND, graded = false, xray: XrayView = new XrayView()) {
@@ -94,6 +97,14 @@ export class Ground {
   setGround(ground: GroundHeight): void {
     this.clear();
     this.build(ground);
+  }
+
+  /**
+   * 建造工具下显示网格线，其余时候隐藏：只改 uniform，不触发材质重编译，切工具时不闪、也没有每帧开销。
+   * `?look=off` 的旧画面不接这个开关（见 GRID_FRAGMENT_APPLY），网格仍常显。
+   */
+  setGridVisible(visible: boolean): void {
+    this.uniforms.uGridOpacity.value = visible ? 1 : 0;
   }
 
   /** 网格线的整体淡出取决于镜头距离；起伏地面按相机位置（Three.js 坐标）给每块选精度。 */
@@ -231,6 +242,7 @@ const GRID_FRAGMENT_APPLY = /* glsl */ `
  */
 const GRADED_FRAGMENT_DECL = /* glsl */ `
 ${GRID_FRAGMENT_DECL}
+uniform float uGridOpacity;
 varying vec3 vGrassTint;
 `;
 
@@ -242,7 +254,7 @@ const GRADED_FRAGMENT_APPLY = /* glsl */ `
   float coarseFade = (1.0 - 0.6 * smoothstep(1500.0, 3000.0, uCameraDistance)) * (1.0 - smoothstep(3000.0, 6000.0, far));
   float fine = tongtuGridLine(vGridPos.xz, ${CELL_SIZE.toFixed(1)}, 1.0) * 0.22 * fineFade;
   float coarse = tongtuGridLine(vGridPos.xz, ${(CELL_SIZE * 10).toFixed(1)}, 2.0) * 0.4 * coarseFade;
-  diffuseColor.rgb = mix(diffuseColor.rgb, uGridColor, max(fine, coarse));
+  diffuseColor.rgb = mix(diffuseColor.rgb, uGridColor, max(fine, coarse) * uGridOpacity);
 
   // 草地明暗：近处铺开，很远时收回成单色，避免地平线附近细小的明暗闪动
   float tintFade = 1.0 - smoothstep(4000.0, 7000.0, far);

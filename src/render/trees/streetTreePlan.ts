@@ -147,8 +147,10 @@ export function streetPlantingFor(g: SegmentGeometry, ground: Ground): StreetPla
           y: p.y,
           z: p.z - 0.05,
           scale: radius * (0.85 + 0.3 * hash01(qx, qy, SEED + 4)),
+          stretch: 0.9 + 0.2 * hash01(qx, qy, SEED + 9),
           yaw: hash01(qx, qy, SEED + 5) * Math.PI * 2,
           tint: 0.85 + 0.3 * hash01(qx, qy, SEED + 6),
+          hue: 2 * hash01(qx, qy, SEED + 7) - 1,
           keepFar: false,
         });
       }
@@ -177,8 +179,10 @@ export function streetPlantingFor(g: SegmentGeometry, ground: Ground): StreetPla
         y,
         z: z - 0.05,
         scale: 0.9 + 0.25 * hash01(qx, qy, SEED),
+        stretch: 0.94 + 0.12 * hash01(qx, qy, SEED + 8),
         yaw: hash01(qx, qy, SEED + 1) * Math.PI * 2,
-        tint: 0.9 + 0.2 * hash01(qx, qy, SEED + 2),
+        tint: 0.88 + 0.24 * hash01(qx, qy, SEED + 2),
+        hue: 2 * hash01(qx, qy, SEED + 10) - 1,
         keepFar: hash01(qx, qy, SEED + 3) < FAR_KEEP,
       });
     }

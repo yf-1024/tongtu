@@ -1,4 +1,4 @@
-import { type BufferGeometry, Group, InstancedMesh, MeshLambertMaterial, type MeshBasicMaterial, Matrix4, Quaternion, Vector3, Color } from 'three';
+import { type BufferGeometry, Group, InstancedMesh, type MeshLambertMaterial, type MeshBasicMaterial, Matrix4, Quaternion, Vector3, Color } from 'three';
 import type { GeometryCache } from '../../core/geometry/GeometryCache';
 import type { Ground } from '../../core/ground';
 import { MAP_HALF_SIZE } from '../../core/mapBounds';
@@ -13,6 +13,8 @@ import {
   createContactShadowMaterial,
 } from '../contactShadow';
 import { elevationToThreeY, toThreeXY } from '../coords';
+import { instanceColorOf } from './treeColor';
+import { createTreeMaterial } from './treeMaterial';
 import { shrubModel, streetFar, streetMid, streetNear, treeFar, treeMid, treeNear } from './treeModel';
 import { streetPlantingFor } from './streetTreePlan';
 import { type Tree, RoadClearance, addJunctionFootprint, addSegmentFootprint, treesIn } from './treePlan';
@@ -87,7 +89,9 @@ export class TreeLayer {
   ];
   /** 每条路段的行道树、灌木及其范围（minX, minY, maxX, maxY）。 */
   private readonly street = new Map<number, { trees: Tree[]; shrubs: Tree[]; bounds: [number, number, number, number] }>();
-  private readonly material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  private readonly material: MeshLambertMaterial;
+  /** 每帧推进风动的时间；?look=off 时是空操作。 */
+  private readonly setWindTime: (seconds: number) => void;
   /** 接触阴影的几何、材质（?look=off 时为 null，不建）。 */
   private readonly shadowGeometry: BufferGeometry | null = contactShadowsOn()
     ? createContactShadowGeometry(TREE_SHADOW_LENGTH, TREE_SHADOW_WIDTH)
@@ -102,7 +106,12 @@ export class TreeLayer {
     parent: Group,
     private readonly xray: XrayView,
     private readonly enabled: boolean,
+    graded: boolean,
   ) {
+    // 字段初始化时还读不到构造参数的属性，材质在构造函数体里建
+    const { material, setTime } = createTreeMaterial(graded);
+    this.material = material;
+    this.setWindTime = setTime;
     this.root.name = 'trees';
     parent.add(this.root);
   }
@@ -127,6 +136,7 @@ export class TreeLayer {
   /** 每帧在相机更新后调用：建块（有预算）、换精度、隐藏过远的块。 */
   update(cameraPosition: Vector3): void {
     if (!this.enabled || !this.ground) return;
+    this.setWindTime(performance.now() * 0.001);
     this.root.visible = !this.xray.active;
     if (!this.root.visible) return;
     const candidates: { tile: Tile; d: number }[] = [];
@@ -292,9 +302,11 @@ export class TreeLayer {
     trees.forEach((t, i) => {
       toThreeXY({ x: t.x, y: t.y }, elevationToThreeY(t.z), position);
       rotation.setFromAxisAngle(up, t.yaw);
-      scale.set(t.scale, t.scale, t.scale);
+      // 高矮和胖瘦分开：同一个模型靠实例缩放也能长成不同的树
+      scale.set(t.scale * t.stretch, t.scale, t.scale * t.stretch);
       mesh.setMatrixAt(i, matrix.compose(position, rotation, scale));
-      mesh.setColorAt(i, color.setScalar(t.tint));
+      const [r, g, b] = instanceColorOf(t.tint, t.hue);
+      mesh.setColorAt(i, color.setRGB(r, g, b));
     });
     mesh.instanceMatrix.needsUpdate = true;
     mesh.receiveShadow = true;

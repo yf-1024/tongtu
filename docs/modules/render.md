@@ -14,8 +14,8 @@
 |---|---|
 | 坐标转换（core ↔ Three.js），全项目唯一允许写这个换算的地方 | `src/render/coords.ts` |
 | 场景、灯光、天空、场景分层 `SceneLayers`、相机跟随（`syncToCamera`） | `src/render/SceneRenderer.ts`、`Sky.ts` |
-| 接触阴影：树、灯杆、标志立柱、桥墩落地处的软阴影 | `src/render/contactShadow.ts` |
-| 地面网格（草地、网格线、低频明暗与远处淡出）、地图尺寸；起伏地形分块网格（细节见 [terrain](terrain.md)） | `src/render/Ground.ts`、`terrainMesh.ts` |
+| 接触阴影：树、灯杆、标志立柱、桥墩、行人的软阴影 | `src/render/contactShadow.ts` |
+| 地面网格（草地、网格线、低频明暗与远处淡出；默认隐藏）、地图尺寸；起伏地形分块网格（细节见 [terrain](terrain.md)） | `src/render/Ground.ts`、`terrainMesh.ts` |
 | 相机：轨道相机、键鼠、框选、射线、避让 | `src/render/CameraController.ts`、`orbitCamera.ts`、`cameraReveal.ts` |
 | 树木 | `src/render/trees/` |
 | 道路网格：按块合并的路面、高架结构、标线；拾取 | `src/render/roads/RoadRenderer.ts` |
@@ -42,9 +42,10 @@
 
 - **坐标**：core 的 (x 东, y 北, z 上) 换到 Three.js 是 `(x, z, -y)`，是不含镜像的真旋转。其他文件通过 `coords.ts` 的函数转换（`toThree`、`toThreeXY`、`fromThree`、`headingToThreeYaw`、`layFlat` 等），不自己写符号。逐车热路径用 `toThreeComponents`。
 - **高度**：地面高度来自 `Ground`（`src/core/ground.ts`）；路面在地面高度上，草地比它低一个固定偏移，不共面。桥面、桥墩按离地高度判断，阈值在 `roads/palette.ts`。
+- **地面网格**：默认隐藏，建造工具（道路、立交、替换）下显示，切走立即隐藏；只改 uniform `uGridOpacity`，不重编译材质，没有可感知的每帧开销。`?look=off` 的旧画面不变。
 - **场景分层**：`SceneLayers` 的 `ground`、`segments`、`intersections`、`markings`、`vehicles`、`overlay` 六个组。渲染器只管 `ground`；其余组的增删与 geometry 释放由放入者负责，`overlay` 就是 `ToolContext.overlay`。
-- **天空**：`Sky.ts` 是跟着相机走的球，顶点色按仰角从地平线色渐变到天顶色，渐变集中在低仰角（可见天空最多到 7.5°）；地平线以下与地平线同色。没有雾：远景层次只来自天空、草地明暗和网格淡出。
-- **太阳阴影**：一张平行光阴影图（`PCFShadowMap`），范围跟随相机、按光源相机的纹素网格对齐；调色开启时用 4096 图和随距离缩放的 PCF 半径，关闭调色时保持旧参数（`?look=off` 逐像素不变）。`?shadows=off` 关闭太阳阴影。参数、`?look=off` 的旧值和实测开销见[太阳阴影](sun-shadow.md)。
+- **天空**：`Sky.ts` 是跟着相机走的球，顶点色按仰角从地平线色渐变到天顶色，渐变集中在低仰角（可见天空最多到 7.5°）；地平线以下与地平线同色。没有雾：远景层次只来自天空、草地明暗和建造时的网格淡出。
+- **太阳阴影**：一张平行光阴影图（`PCFShadowMap`），范围跟随相机、按光源相机的纹素网格对齐；`?look=off` 保持旧参数、逐像素不变，`?shadows=off` 关闭太阳阴影。参数和实测开销见[太阳阴影](sun-shadow.md)。
 - **接触阴影**：物体落地处一块贴地的软阴影，补太阳阴影图在物体根部的亮缝；范围、淡出、叠放顺序和绘制调用数见[接触阴影](contact-shadow.md)。`?look=off` 时不建。
 - **道路网格**：
   - 每个路段、路口生成一个 `RoadPiece`（路面、结构、标线三份 `MeshData`）并按对象缓存；按 `CHUNK_SIZE`（256 m）分块，块内三层各合并成一个网格。
@@ -67,7 +68,7 @@
 
 - 路网变化后，信号灯、进口道标志、路口着色是整体重建（信号灯按几何对象缓存灯头矩阵，修一段路不重算全部）；道路网格是增量重建。
 - 面板隐藏或后台时浏览器会降低帧率，渲染层不做帧率保证。
-- **太阳阴影开销**：测量机 Intel Core i7-8700K / GTX 1080 Ti / Windows 11，窗口 1586 × 906 CSS 像素、dpr 1.25（测量时机器另有负载）：示例城市开 4.70 / 关 4.47 ms，`?stress=grid`（3120 条路段）开 4.89 / 关 2.70 ms，rAF 间隔中位数 8.1 / 16.7 ms，都没有掉出 60 fps。测量方法、绘制调用和三角形数见[太阳阴影](sun-shadow.md#开销)。
+- **太阳阴影开销**：开、关差约 0.2～2.2 ms/帧，测量机、方法、绘制调用和三角形数见[太阳阴影](sun-shadow.md#开销)。
 - **接触阴影开销**：绘制调用和三角形见[接触阴影](contact-shadow.md#开销)。
 
 ## 扩展点
@@ -85,5 +86,5 @@
 - `src/render/roads/roadPieces.test.ts`、`crossingClearance.test.ts`、`barriers.test.ts`：网格片段的结构与几何不变量。
 - `src/render/vehicles/interpolate.test.ts`、`vehicleModel.test.ts`、`shadowModel.test.ts`、`routePath.test.ts`。
 - `src/render/signals/signalHeads.test.ts`、`infoBoards.test.ts`；`src/render/signs/ApproachSigns.test.ts`、`laneReductionSigns.test.ts`、`signScale.test.ts`。
-- `src/render/CameraController.test.ts`、`Ground.test.ts`。
+- `src/render/CameraController.test.ts`、`Ground.test.ts`；`src/app/groundGrid.test.ts`：工具 → 是否显示地面网格。
 - 颜色、线宽、着色器等样式不进单元测试，在浏览器里看。

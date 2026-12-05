@@ -26,6 +26,7 @@ import { panelCardInfos } from './crossSectionInfo';
 import { createEditorContext } from './editorContext';
 import { FloatingLabel } from './FloatingLabel';
 import { FrameLoop, UiPushTimer } from './frameLoop';
+import { showsGroundGrid } from './groundGrid';
 import { markLoad } from './loadMarks';
 import { NorthAnglePush } from './northAngle';
 import { SignalDisplay } from './SignalDisplay';
@@ -98,7 +99,7 @@ export class App extends AppActions {
     super();
     this.renderer = new SceneRenderer(viewport);
     this.roads = new RoadRenderer(this.renderer.layers, this.renderer.xray, this.renderer.graded);
-    this.trees = new TreeLayer(this.renderer.layers.ground, this.renderer.xray, parseTreesOn(location.search));
+    this.trees = new TreeLayer(this.renderer.layers.ground, this.renderer.xray, parseTreesOn(location.search), this.renderer.graded);
     this.signs = new ApproachSigns(this.renderer.layers.markings);
     this.tools = new ToolManager({
       surface: this.renderer.renderer.domElement,
@@ -395,6 +396,8 @@ export class App extends AppActions {
       parent: this.toolParents.get(t.id),
     }));
     const active = this.tools.activeToolId;
+    // 网格只在建造工具下显示。只改 uniform，来回切工具不重编译材质、不会闪
+    this.renderer.ground.setGridVisible(showsGroundGrid(active));
     useUiStore.setState({ tools, activeToolId: active });
     if (active !== this.lastActiveTool) {
       this.lastActiveTool = active;

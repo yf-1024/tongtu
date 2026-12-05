@@ -85,7 +85,10 @@
 - **摆位**（`peoplePlacement.ts` 的 `placePeople`）：只用最近快照和显示时间 t；没到达、走完的不画。两端路缘见 `crosswalkFrames`。
   - 在等的人：出发端转角人行道上按六边形（人距 0.75 m）由近到远占位，只取离自己横道端比离别的横道端（`CrosswalkFrame.ends`）近 1 m 以上的位置；排满后加三角形空隙中心（约 0.43 m），再满从头叠放，不往外扩。
   - 在走的人：x = (t − 起步时刻) × `personSpeed`，从一侧路缘走到另一侧，同排起步的人在横道宽度上分列。
-- **模型**（`personModel.ts`）：身高 1.68 m，腿、上衣、头三块，一个 `InstancedMesh`；材质见 [vehicle-render](vehicle-render.md)。
+- **步态**（`gait.ts`、`personMaterial.ts`）：相位 = 2π × 已走的距离 ÷ 1.4 m（一个周期左右各迈一步），摆幅 = 0.26 × 步速、封顶 0.42 rad，起步后 0.4 m 内从站姿摆开；髋部随腿张开的程度下沉，向前迈的那条腿抬脚 0.05 m。站着的人摆幅 0、腿并拢；外观编号的高 8 位错开相位，一群人不会同手同脚。
+- **模型**（`personModel.ts`）：身高 1.68 m；上衣、头、两条腿一个 `InstancedMesh`，腿的顶点带 `legSide`，顶点着色器绕髋部前后摆；材质见 [vehicle-render](vehicle-render.md)。
+- **接触阴影**：每人脚下一块（外沿半长 0.5 m、半宽 0.34 m），朝太阳反方向、随镜头距离淡出，与树、灯杆同一层，见 [contact-shadow](contact-shadow.md)。
+- **绘制调用**：调色开启时行人两个（人、接触阴影），比原来多 1 个；每人的三角形比原来多 70 个（两条腿分开多 10 个、阴影 60 个）。`?look=off` 时仍是一个绘制调用、旧模型，画面与改动前相同。
 - **行人灯头**（`pedestrianHeads.ts`、`PedestrianLights.ts`，GB 14886-2016）：信号控制路口里过街流量 > 0 的横道两端各一个，在横道外沿延长线上、近边路缘外 1.0 m（`PED_HEAD_CURB_OFFSET`），面向对端；上红下绿，下沿离人行道 2.0 m。灯色取 `pedestrianLight`，绿闪按模拟时间每秒一次。
 - `&pedestrians=off`：没有行人记录，不建行人灯头。
 
@@ -102,7 +105,8 @@
 - 车因出口排队停在刚驶过的冲突点后面时，斜着的车身可能仍伸进对方路径，冲突判定按已驶过放行对方。
 - 许可左转等待点离停止线近时，等空档的左转车车尾压在本进口横道上；只在这条横道行人红灯时这样等，自己的灯结束时清尾（见 [junction-signals](junction-signals.md)"路口里等待"）。
 - 出口车道排队溢回时车停在出口横道上，行人靠绕车过街放行。
+- 人行道上的人走上另一条边（或从横道接上人行道）时步态相位从头算，腿的姿态会跳一下。
 
 ## 测试
 
-`src/sim/engine/pedestrians/pedestrians.test.ts`（快照里的行人、让行、起步窗口、感应控制的行人呼叫、无信号路口的斑马线、绕车过街、换图、关闭）、`src/core/geometry/pedestrianSignal.test.ts`、`src/sim/graph/crosswalks.test.ts`、`src/render/pedestrians/peoplePlacement.test.ts`、`src/render/signals/pedestrianHeads.test.ts`。
+`src/sim/engine/pedestrians/pedestrians.test.ts`（快照里的行人、让行、起步窗口、感应控制的行人呼叫、无信号路口的斑马线、绕车过街、换图、关闭）、`src/core/geometry/pedestrianSignal.test.ts`、`src/sim/graph/crosswalks.test.ts`、`src/render/pedestrians/peoplePlacement.test.ts`、`gait.test.ts`、`personModel.test.ts`、`src/render/signals/pedestrianHeads.test.ts`。

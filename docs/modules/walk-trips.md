@@ -47,7 +47,7 @@
 
 - **快照**：`Simulation.writeSnapshot` 调 `writeWalkers`，把不在横道上的人写进人行道行人记录区（格式见 `src/sim/snapshot.ts`）：编号、快照时刻的位置（人行道中线，沿走向右侧法向加横向偏移 =（外观编号低 16 位映射到 [−0.5, 0.5)）×（有效宽度 − 0.7 m））、走的方向、速度、在这条边上已走的距离、外观编号（`personLook`）。横道上的人由 `Pedestrians.writePeople` 写横道记录，带人的编号；外观编号对步行出行的人按编号散列，对随机到达的人按到达时刻散列。
 - **视野**：只写 `Simulation.setPeopleView` 范围内的人，null 时不写；默认不裁剪。游戏里每次推进由主线程给出镜头看到的地面矩形，镜头比目标点高出 800 m 以上时为 null（见 [sim-engine](sim-engine.md)"主线程接线"）。`snapshotBytes` 按全部人数留空间。
-- **摆位**（`peoplePlacement.ts` 的 `placeWalkers`）：显示时间早于快照时刻时沿走向往回推 (快照时刻 − 显示时间) × 速度，不超过在这条边上已走的距离；z 抬高人行道高度。与横道上的人一起由 `PedestrianRenderer` 画，同一套模型和实例矩阵。
+- **摆位**（`peoplePlacement.ts` 的 `placeWalkers`）：显示时间早于快照时刻时沿走向往回推 (快照时刻 − 显示时间) × 速度，不超过在这条边上已走的距离；z 抬高人行道高度。与横道上的人一起由 `PedestrianRenderer` 画，同一套模型和实例矩阵，步态相位按在这条边上已走的距离算（见 [pedestrians](pedestrians.md#画面)）。
 - **点选**：`VehicleSelection.pickAt` 光标下没有车时找人（`PedestrianRenderer.pick`，瞄准人身中部，容差 max(0.6 m, 10 像素)），只能选步行出行的人。选中期间每 0.5 s 查询 `Simulation.walkerInfo`（Worker 消息 `inspectWalker`）：状态（步行中、等灯、过街中）、速度、出发时刻、起终点、从当前位置到终点的路线折线（沿人行道、转角、横道中线）和剩余路程。路线和起终点标记用 `RouteOverlay`，面板用车辆面板（"行人 #编号"），可以跟随；查询为 null（到达终点或被移除）时面板显示"已到达终点或已移除"。
 
 ## 通行能力

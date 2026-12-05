@@ -5,6 +5,7 @@ import { junctionOf } from '../../core/testing/junctions';
 import { buildScenario, v } from '../../core/testing/scenarios';
 import type { CrossingBand } from '../../core/geometry/crossings';
 import { type CrosswalkFrame, PERSON_POSE_FLOATS, type PeopleSource, type WalkerSource, crosswalkFrames, placePeople, placeWalkers } from './peoplePlacement';
+import { PERSON_GAIT_FLOATS, STRIDE_LENGTH } from './gait';
 
 // 横道：端口车行道中点在原点，inward 朝 +y（路口在北），横道长 20 m，近边 2 m、远边 6 m，路缘在 x = ±10。
 // 左向 = (−1, 0)：x = 0 一端在东边（x 坐标 +10），x = 20 一端在西边（−10）。两端路缘外各一块 4 m 宽的人行道。
@@ -28,6 +29,7 @@ interface P {
   arrive: number;
   start: number;
   look?: number;
+  speed?: number;
 }
 
 function source(people: P[]): PeopleSource {
@@ -41,7 +43,7 @@ function source(people: P[]): PeopleSource {
     personArrive: (p) => people[p]!.arrive,
     personStart: (p) => people[p]!.start,
     personLook: (p) => people[p]!.look ?? p * 7919,
-    personSpeed: () => 1,
+    personSpeed: (p) => people[p]!.speed ?? 1,
     personId: (p) => p,
   };
 }
@@ -49,12 +51,15 @@ function source(people: P[]): PeopleSource {
 function place(people: P[], t: number) {
   const poses = new Float32Array(people.length * PERSON_POSE_FLOATS);
   const looks = new Uint32Array(people.length);
-  const n = placePeople(source(people), t, () => FRAME, 0.15, poses, looks, new Int32Array(people.length));
+  const gaits = new Float32Array(people.length * PERSON_GAIT_FLOATS);
+  const n = placePeople(source(people), t, () => FRAME, 0.15, poses, looks, new Int32Array(people.length), gaits);
   return Array.from({ length: n }, (_, i) => ({
     x: poses[i * 4]!,
     y: poses[i * 4 + 1]!,
     z: poses[i * 4 + 2]!,
     heading: poses[i * 4 + 3]!,
+    phase: gaits[i * PERSON_GAIT_FLOATS]!,
+    amplitude: gaits[i * PERSON_GAIT_FLOATS + 1]!,
   }));
 }
 
@@ -198,12 +203,12 @@ describe('真实路口里排队的人不站进车行道', () => {
         // 两个方向各 20 人排队
         const people: P[] = Array.from({ length: 40 }, (_, k) => ({ dir: (k % 2) as 0 | 1, arrive: k, start: Infinity, look: k * 2654435761 }));
         const poses = new Float32Array(40 * PERSON_POSE_FLOATS);
-        const n = placePeople(source(people), 100, () => frame, 0.15, poses, new Uint32Array(40), new Int32Array(40));
+        const n = placePeople(source(people), 100, () => frame, 0.15, poses, new Uint32Array(40), new Int32Array(40), new Float32Array(40 * PERSON_GAIT_FLOATS));
         expect(n).toBe(40);
         // 在走的人：起步时在 x = 0 一端的路缘上，快走完时离另一端路缘不到 0.2 m（按所在深度的路缘，不按 长度 / 2）
         const walkers: P[] = [0, 1, 2, 3].map((k) => ({ dir: 0, arrive: 0, start: 100 - frame.length + 0.1, look: k * 40503 }));
         const wp = new Float32Array(4 * PERSON_POSE_FLOATS);
-        expect(placePeople(source(walkers), 100, () => frame, 0.15, wp, new Uint32Array(4), new Int32Array(4))).toBe(4);
+        expect(placePeople(source(walkers), 100, () => frame, 0.15, wp, new Uint32Array(4), new Int32Array(4), new Float32Array(4 * PERSON_GAIT_FLOATS))).toBe(4);
         for (let k = 0; k < 4; k++) {
           const q = { x: wp[k * 4]!, y: wp[k * 4 + 1]! };
           expect(inside(q, j.polygon)).toBe(true);
@@ -238,7 +243,7 @@ describe('密集时排队的人留在自己横道端的人行道上', () => {
         const n = 2 * Math.max(200, (3 * Math.max(frame.waits[0].length, frame.waits[1].length)) / 2);
         const people: P[] = Array.from({ length: n }, (_, k) => ({ dir: (k % 2) as 0 | 1, arrive: k * 0.01, start: Infinity, look: k * 2654435761 }));
         const poses = new Float32Array(n * PERSON_POSE_FLOATS);
-        expect(placePeople(source(people), 100, () => frame, 0.15, poses, new Uint32Array(n), new Int32Array(n))).toBe(n);
+        expect(placePeople(source(people), 100, () => frame, 0.15, poses, new Uint32Array(n), new Int32Array(n), new Float32Array(n * PERSON_GAIT_FLOATS))).toBe(n);
         const ps = Array.from({ length: n }, (_, k) => ({ x: poses[k * 4]!, y: poses[k * 4 + 1]!, dir: people[k]!.dir }));
         for (const [k, p] of ps.entries()) {
           expect(j.sidewalkCorners.some((poly) => inside(p, poly)), `${name} 横道 ${i} 第 ${k} 人不在人行道上`).toBe(true);
@@ -296,7 +301,8 @@ describe('人行道上的人', () => {
     const poses = new Float32Array(3 * PERSON_POSE_FLOATS);
     const looks = new Uint32Array(3);
     const ids = new Int32Array(3);
-    expect(placeWalkers(src, 49.5, 0.15, 1, poses, looks, ids)).toBe(3);
+    const gaits = new Float32Array(3 * PERSON_GAIT_FLOATS);
+    expect(placeWalkers(src, 49.5, 0.15, 1, poses, looks, ids, gaits)).toBe(3);
     expect(poses[4]).toBeCloseTo(10, 5);
     expect(poses[5]).toBeCloseTo(-0.6, 5);
     expect(poses[6]).toBeCloseTo(2.15, 5);
@@ -304,11 +310,42 @@ describe('人行道上的人', () => {
     expect(poses[9]).toBeCloseTo(0, 5);
     expect(Array.from(ids)).toEqual([0, 4, 9]);
     expect(Array.from(looks)).toEqual([0, 77, 88]);
-    placeWalkers(src, 40, 0.15, 0, poses, looks, ids);
+    // 在走的人摆幅大于 0；速度为 0 的人站着不动
+    expect(gaits[1 * PERSON_GAIT_FLOATS + 1]).toBeGreaterThan(0);
+    expect(gaits[2 * PERSON_GAIT_FLOATS + 1]).toBe(0);
+    // 快照时刻已在这条边上走了 2.4 m：相位 = 2π × 2.4 / 步长（外观编号 77 的偏移为 0）
+    expect(gaits[1 * PERSON_GAIT_FLOATS]).toBeCloseTo((2.4 / STRIDE_LENGTH) * Math.PI * 2, 6);
+    placeWalkers(src, 40, 0.15, 0, poses, looks, ids, gaits);
     expect(poses[1]).toBeCloseTo(-3, 5);
     // 显示时间晚于快照时刻时停在快照位置
-    placeWalkers(src, 51, 0.15, 0, poses, looks, ids);
+    placeWalkers(src, 51, 0.15, 0, poses, looks, ids, gaits);
     expect(poses[1]).toBeCloseTo(0, 5);
+  });
+});
+
+describe('步态', () => {
+  it('在走的人摆幅大于 0；在等、还没起步的人摆幅为 0，腿并拢站着', () => {
+    const walking = place([{ dir: 0, arrive: 0, start: 0, look: 12345 }], 6)[0]!;
+    expect(walking.amplitude).toBeGreaterThan(0);
+    expect(walking.amplitude).toBeLessThanOrEqual(0.42);
+    expect(place([{ dir: 0, arrive: 0, start: Infinity, look: 12345 }], 6)[0]!.amplitude).toBe(0);
+    // 快照里已起步、显示时间还没到起步时刻的人站在队列里
+    expect(place([{ dir: 0, arrive: 0, start: 7, look: 12345 }], 6)[0]!.amplitude).toBe(0);
+  });
+
+  it('相位跟着走的路程走：走一个步长转一圈，走得快的人转得快', () => {
+    const slow = place([{ dir: 0, arrive: 0, start: 0, look: 0, speed: 1 }], 5)[0]!;
+    const fast = place([{ dir: 0, arrive: 0, start: 0, look: 0, speed: 2 }], 5)[0]!;
+    // 5 s 里慢的走 5 m、快的走 10 m
+    expect(fast.phase - slow.phase).toBeCloseTo((Math.PI * 2 * 5) / STRIDE_LENGTH, 6);
+    expect(fast.amplitude).toBeGreaterThan(slow.amplitude);
+  });
+
+  it('刚起步的头 0.4 m 从站姿摆开，之后到全幅', () => {
+    const at = (distance: number) => place([{ dir: 0, arrive: 0, start: 0, look: 0, speed: 1 }], distance)[0]!;
+    expect(at(0).amplitude).toBe(0);
+    expect(at(0.2).amplitude).toBeCloseTo(at(1).amplitude / 2, 6);
+    expect(at(2).amplitude).toBeCloseTo(at(1).amplitude, 6);
   });
 });
 
