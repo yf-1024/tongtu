@@ -220,11 +220,6 @@ export interface JunctionArm {
    * 掉头连接从离端口 UTURN_ZONE_FAR 处的进口车道出发、回到同一处的驶出车道（LaneConnection.uturnZone）。
    */
   readonly uturnZone?: true;
-  /**
-   * 组合路段幅数增减点（加辅路、去辅路）上新的一幅与另一臂主幅之间的出口、入口：两端是车道的端点，
-   * 但新的一幅在节点处宽度为 0，车道路径从第一个有宽度的采样点才开始，两端不严格重合。直接连接（零长度）。
-   */
-  readonly partLink?: true;
 }
 
 /** 左转、直行、右转按进出方向的夹角判断；掉头是同一条臂上从驶入车道到驶出车道。 */
@@ -261,11 +256,6 @@ export interface LaneConnection {
    * 不经过路口；不受信号灯控制，不属于任何流向（JunctionGeometry.movements）。
    */
   readonly uturnZone?: true;
-  /**
-   * 组合路段幅数增减点（加辅路、去辅路）上新的一幅与另一臂主幅之间的出口、入口：两端是车道的端点，
-   * 但新的一幅在节点处宽度为 0，车道路径从第一个有宽度的采样点才开始，两端不严格重合。直接连接（零长度）。
-   */
-  readonly partLink?: true;
 }
 
 export interface Pier {

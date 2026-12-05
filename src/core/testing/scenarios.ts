@@ -7,6 +7,7 @@ import type { TransitionAlign } from '../geometry/transition';
 import { type AddRoadRequest, type PlanResult, type SnapTarget, findSnap, planAddRoad } from '../network/operations';
 import { type DualCarriagewayResult, layoutParallel, planDualCarriageway, planParallelRoads } from '../network/parallelRoad';
 import { planMainSideRoad } from './combined';
+import { planMakeMainSide } from '../network/mainSideEdit';
 import { type JunctionLanes, type RampKind, type RampPlanResult, type RampSide } from '../network/rampTypes';
 import { findRampSite, rampDrawStart } from '../network/rampSite';
 import { planRamp } from '../network/rampPlan';
@@ -183,6 +184,7 @@ export type ScenarioName =
   | 'sideRoadLanes'
   | 'expresswayAtGrade'
   | 'mainSideUnderpass'
+  | 'mainSideConvert'
   | 'interchangeSites'
   | 'underpassSite'
   | 'demo'
@@ -359,6 +361,8 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
   // 主路下穿辅路平交（#179）：东西向主干路加两侧单向辅路一条组合路段，x = 150 处一条次干路横穿；
   // 主路在路口前后单独下穿，两侧辅路合成一条组合路段与次干路成一个路口
   mainSideUnderpass: buildMainSideUnderpass,
+  // 已有路换成主辅路（#245）：东西向主干路（6 车道）在两个次干路路口之间整条换成两侧主辅路，主路车道不动，两端路口一起重建
+  mainSideConvert: buildMainSideConvert,
   // 立交模板的选址（M5-P192）：东西向双幅快速路高 9 m，在 x = −2400、−800 跨过两条地面主干路，在 x = 1600 跨过地面上的南北向双幅快速路；
   // 用立交工具在这三处放模板
   interchangeSites: buildInterchangeSites,
@@ -494,6 +498,27 @@ function buildMainSideUnderpass(net: RoadNetwork): void {
   const r = planMainCross(net, junction, 'under');
   if (!r.ok) throw new Error(`场景主路下穿规划失败：${r.error}`);
   net.applyChangeset(r.changeset, 'forward');
+}
+
+/**
+ * 已有路换成主辅路（#245）：东西向 6 车道主干路从 x = −400 到 400，x = −200、200 两条次干路横穿；
+ * 两个路口之间的那一段整条换成两侧主辅路（圆盘「换成主辅路」），两端的路口连同重建。
+ */
+function buildMainSideConvert(net: RoadNetwork): void {
+  addRoad(net, v(-400, 0), v(400, 0), { cs: 'arterial-4board-6' });
+  addRoad(net, v(-200, -220), v(-200, 220), { cs: 'collector-4' });
+  addRoad(net, v(200, -220), v(200, 220), { cs: 'collector-4' });
+  // 两个路口之间的那一段：两端都是路口节点
+  const middle = net.segmentIds().find((id) => {
+    const seg = net.getSegment(id)!;
+    const a = net.getNode(seg.start)!.position;
+    const b = net.getNode(seg.end)!.position;
+    return Math.abs(a.x + 200) < 1e-6 && Math.abs(b.x - 200) < 1e-6 && Math.abs(a.y) < 1e-6 && Math.abs(b.y) < 1e-6;
+  });
+  if (middle === undefined) throw new Error('场景搭建失败：找不到两个路口之间的那一段');
+  const plan = planMakeMainSide(net, middle);
+  if (!plan.ok) throw new Error(`场景换成主辅路失败：${plan.errors.join('；')}`);
+  net.applyChangeset(plan.changeset, 'forward');
 }
 
 function buildExpresswayAtGrade(net: RoadNetwork): void {

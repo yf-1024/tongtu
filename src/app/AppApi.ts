@@ -44,10 +44,10 @@ export interface AppApi {
   selectRoadPart(part: number | null): void;
   /** 点选编辑：把选中的主辅路分开成各自独立的路。 */
   splitRoad(): void;
-  /** 给选中的一段在一侧加辅路（组合路段的幅数增减点）。 */
-  addSidePart(side: 'left' | 'right'): void;
-  /** 去掉选中的这一幅（用加辅路加的辅路）。 */
-  removeSidePart(): void;
+  /** 点选编辑：把选中的整条普通路换成两侧主辅路。 */
+  makeMainSideRoad(): void;
+  /** 点选编辑：把用「换成主辅路」换出来的整条路换回原来的路型。 */
+  restorePlainRoad(): void;
   /** 点选编辑：把选中的平行路合成一条主辅路。 */
   joinRoad(): void;
   /** 点选编辑：把选中的路段限速改成 kmh。 */

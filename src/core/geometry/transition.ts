@@ -3,11 +3,8 @@ import {
   isCombinedSectionId,
   parseCombinedSectionId,
   combinedElementLayout,
-  oneSideMainCommon,
-  parseOneSideMainSectionId,
   partOffsets,
   type CombinedPart,
-  type SidePartSide,
 } from '../network/combinedSection';
 import type { CrossSection, CrossSectionElement, LaneDirection, LaneUse } from '../network/types';
 import type { DashPattern } from './constants';
@@ -112,14 +109,6 @@ export interface TransitionRoles {
   readonly reducing: readonly ('left' | 'right')[];
   /** 较宽路段的限速（km/h）：渐变段长度、D、M 都按它取。 */
   readonly speedKmh: number;
-  /**
-   * 组合路段幅数增减点（加辅路、去辅路）上新的一幅与另一臂主幅之间的出口、入口车道连接：
-   * 一条从主幅最外侧同向车道到辅路最内侧同向车道（或反过来），方向由这一幅的行车方向定。
-   */
-  readonly partLink?: {
-    readonly from: { readonly wide: boolean; readonly lane: number };
-    readonly to: { readonly wide: boolean; readonly lane: number };
-  };
 }
 
 function laneGroup(use: LaneUse, direction: LaneDirection): string {
@@ -163,133 +152,6 @@ interface CombinedMatch {
 function facingParts(parts: readonly CombinedPart[], gaps: readonly number[], sameDirection: boolean) {
   if (sameDirection) return { parts: [...parts], gaps: [...gaps] };
   return { parts: parts.map((p) => ({ ...p, reversed: !p.reversed })).reverse(), gaps: [...gaps].reverse() };
-}
-
-/** 组合横断面幅数增减点（加辅路、去辅路）：较宽一条比另一条多一幅，公共的幅逐元素直通，多出来的那一幅从节点处的 0 宽渐变到满宽。 */
-interface PartChange {
-  /** 加辅路的那一侧（面向较宽一条 start → end）。 */
-  readonly side: SidePartSide;
-  readonly match: number[];
-  /** 节点处较宽一条每个元素的左右边缘：公共的元素取另一臂的位置，辅路的机动车道为 0 宽。 */
-  readonly nodeEdges: (readonly [number, number])[];
-  /** 新的一幅的限速（km/h）：渐变段长度、D、M 按它取。 */
-  readonly speedKmh: number;
-  /** 这一幅的车流从较窄一条流向较宽一条（这一幅在行车方向的下游出现）：全程加宽。 */
-  readonly widening: boolean;
-  /** 较宽一条里与另一臂主幅相连的那条车道（辅路最内侧的同向机动车道，车道号）。 */
-  readonly linkLane: number;
-  readonly partLink: NonNullable<TransitionRoles['partLink']>;
-}
-
-/**
- * 幅数增减点（加辅路、去辅路）：一条臂是普通路，另一条是两幅的组合路段，其中主幅是这条普通路派生的主幅横断面
- * （`oneside:<横断面>:<侧>`），另一幅是加上的辅路。公共的元素逐元素直通（主幅的机动车道不横移），
- * 辅路那一侧从主幅往外按种类和顺序对应：主幅外侧的半分隔带对原横断面的机非分隔带，辅路外侧的
- * 非机动车道、人行道对原横断面的非机动车道、人行道，对不上的（辅路的机动车道、原横断面多出来的路缘带）
- * 宽度并到相邻元素上或渐变到 0。不是这种搭配时返回 null，节点按 2 条臂的路口处理。
- */
-function partChangeRoles(W: ArmContext, N: ArmContext, sameDirection: boolean, placedOffset: number): PartChange | null {
-  if (!sameDirection || isCombinedSectionId(N.crossSection.id)) return null;
-  // 两臂在这一端都按基本横断面比较：附加车道、进口道展宽会让元素序号对不上
-  if (W.segment.auxLanes?.length || N.segment.auxLanes?.length) return null;
-  if (N.spans.length !== N.crossSection.elements.length) return null;
-  const lookup = W.lookup;
-  const parsed = parseCombinedSectionId(W.crossSection.id);
-  if (!parsed || parsed.parts.length !== 2) return null;
-  const hits = parsed.parts.flatMap((p, i) => {
-    const one = parseOneSideMainSectionId(p.crossSectionId);
-    return one && one.plainId === N.crossSection.id ? [{ i, side: one.side }] : [];
-  });
-  if (hits.length !== 1) return null;
-  const m = hits[0]!.i;
-  const side = hits[0]!.side;
-  // 主幅在带辅路那一侧的内侧：右侧加辅路时主幅是第 0 幅，左侧时是第 1 幅
-  if ((m === 0) !== (side === 'right')) return null;
-  const M = lookup(parsed.parts[m]!.crossSectionId);
-  const S = lookup(parsed.parts[1 - m]!.crossSectionId);
-  if (!M || !S) return null;
-  const layout = combinedElementLayout(lookup, parsed.parts, parsed.gaps);
-  if (!layout || !sameElements(layout.elements, W.crossSection.elements)) return null;
-  const wEls = W.crossSection.elements;
-  const nEls = N.crossSection.elements;
-  const nPlaced = placeNarrow(N.spans, sameDirection, placedOffset);
-  const match: number[] = new Array<number>(wEls.length).fill(-1);
-  const nodeEdges: ([number, number] | null)[] = new Array(wEls.length).fill(null);
-  const owner = layout.owners;
-  const mainIndices = owner.flatMap((o, e) => (o === m ? [e] : []));
-  if (mainIndices.length !== M.elements.length - 1) return null;
-  const common = oneSideMainCommon(N.crossSection, M, side);
-  const mainIndexInWide = (b: number): number | null => {
-    // 主幅横断面第 b 个元素对应的较宽一条元素序号；并进幅间分隔带的那个边缘元素没有
-    if (m === 0) return b < M.elements.length - 1 ? b : null;
-    return b >= 1 ? mainIndices[0]! + (b - 1) : null;
-  };
-  // 公共的元素逐元素对应
-  for (let k = 0; k < common.count; k++) {
-    const a = common.plainStart + k;
-    const e = mainIndexInWide(common.mainStart + k);
-    if (e === null || typeKey(wEls[e]!) !== typeKey(nEls[a]!)) return null;
-    match[e] = a;
-    nodeEdges[e] = [nPlaced[a]!.left, nPlaced[a]!.right];
-  }
-  // 加辅路那一侧：从主幅往外依次对应；对不上的原横断面元素并到前一个对应上的较宽一条元素上（节点处这一段连成一片）
-  const step = side === 'right' ? 1 : -1;
-  const narrowStart = side === 'right' ? common.plainStart + common.count : common.plainStart - 1;
-  const commonEdgeMain = side === 'right' ? common.mainStart + common.count - 1 : common.mainStart;
-  const commonEdgeWide = mainIndexInWide(commonEdgeMain);
-  if (commonEdgeWide === null) return null;
-  const wideStart = commonEdgeWide + step;
-  let cursor = wideStart;
-  let lastMatched = -1;
-  for (let a = narrowStart; a >= 0 && a < nEls.length; a += step) {
-    let found = -1;
-    for (let e = cursor; e >= 0 && e < wEls.length; e += step) {
-      if (typeKey(wEls[e]!) !== typeKey(nEls[a]!)) continue;
-      found = e;
-      break;
-    }
-    if (found >= 0) {
-      match[found] = a;
-      nodeEdges[found] = [nPlaced[a]!.left, nPlaced[a]!.right];
-      lastMatched = found;
-      cursor = found + step;
-      continue;
-    }
-    // 原横断面多出来的元素（例如机非分隔带外侧的路缘带）：并到前一个对应上的元素上，节点处宽度连成一片
-    if (lastMatched < 0) return null;
-    const [left, right] = nodeEdges[lastMatched]!;
-    nodeEdges[lastMatched] = [Math.min(left, nPlaced[a]!.left), Math.max(right, nPlaced[a]!.right)];
-    match[lastMatched] = match[lastMatched]!; // 保持对应关系不变
-  }
-  // 辅路最内侧的同向机动车道：与主幅相连的那一条（另一臂主幅的最外侧车道接它）
-  const infos = laneInfos(W.crossSection);
-  const sideLanes = infos.filter((l) => owner[l.elementIndex] === 1 - m && isMotorUse(l.use));
-  if (sideLanes.length === 0) return null;
-  const link = m === 0 ? sideLanes[0]! : sideLanes[sideLanes.length - 1]!;
-  const dir = link.direction;
-  const nLanes = laneInfos(N.crossSection);
-  const nSide = nLanes.filter((l) => l.direction === dir && isMotorUse(l.use));
-  if (nSide.length === 0) return null;
-  const mainLane = nSide.reduce((a, b) => ((side === 'right') === (b.offset > a.offset) ? b : a));
-  // 这一幅的车流从较宽一条流向较窄一条：节点是入口（并入主幅），否则是出口（从主幅驶出）
-  const fromWide = (dir === 'forward') === (W.end === 'end');
-  const partLink = fromWide
-    ? { from: { wide: true, lane: link.laneIndex }, to: { wide: false, lane: mainLane.laneIndex } }
-    : { from: { wide: false, lane: mainLane.laneIndex }, to: { wide: true, lane: link.laneIndex } };
-  const speedKmh = W.segment.partSpeedsKmh?.[1 - m] ?? S.speedLimitKmh;
-  // 没有对应上的较宽一条元素从内到外接在前一个元素的右缘（节点处宽度为 0）
-  const edges: [number, number][] = [];
-  let x = nPlaced[0]!.left;
-  for (let e = 0; e < wEls.length; e++) {
-    const span = nodeEdges[e];
-    if (span) {
-      edges.push([span[0], span[1]]);
-      x = span[1];
-    } else {
-      edges.push([x, x]);
-    }
-  }
-  return { side, match, nodeEdges: edges, speedKmh, widening: !fromWide, linkLane: link.laneIndex, partLink };
 }
 
 /**
@@ -396,9 +258,7 @@ export function transitionRoles(arms: readonly ArmContext[]): TransitionRoles | 
   const nShift = N.shift ?? 0;
   const wShift = W.shift ?? 0;
   const offset = sameDirection ? nShift - wShift : -(nShift + wShift);
-  // 幅数增减点（加辅路、去辅路）：两臂幅数不同，横向偏移由主幅对齐定，不是三种边缘对齐之一
-  const part = partChangeRoles(W, N, sameDirection, offset);
-  if (!part && W.shift !== undefined && W.shift !== 0) return null;
+  if (W.shift !== undefined && W.shift !== 0) return null;
   // 附加车道只能在较窄一条上，并且这一端至少有一条满宽、满宽的在内侧（主线车道数增减：附加车道在这里接较宽一条的基本车道）
   if (W.segment.auxLanes?.length) return null;
   const nAux = N.segment.auxLanes ?? [];
@@ -413,28 +273,18 @@ export function transitionRoles(arms: readonly ArmContext[]): TransitionRoles | 
   const half = (totalWidth(W.crossSection) - totalWidth(N.crossSection)) / 2;
   let align: TransitionAlign;
   let placedOffset: number;
-  if (part) {
-    align = 'center';
-    placedOffset = offset;
-  } else {
-    if (Math.abs(offset) <= TRANSITION_SHIFT_TOLERANCE) align = 'center';
-    else if (half > TRANSITION_SHIFT_TOLERANCE && Math.abs(offset - half) <= TRANSITION_SHIFT_TOLERANCE) align = 'right';
-    else if (half > TRANSITION_SHIFT_TOLERANCE && Math.abs(offset + half) <= TRANSITION_SHIFT_TOLERANCE) align = 'left';
-    else return null;
-    // 偏移只取三个值之一；中心对齐时按 0 放，避免存档里写了 ±0 之类的值带来浮点差
-    placedOffset = align === 'center' ? 0 : offset;
-  }
+  if (Math.abs(offset) <= TRANSITION_SHIFT_TOLERANCE) align = 'center';
+  else if (half > TRANSITION_SHIFT_TOLERANCE && Math.abs(offset - half) <= TRANSITION_SHIFT_TOLERANCE) align = 'right';
+  else if (half > TRANSITION_SHIFT_TOLERANCE && Math.abs(offset + half) <= TRANSITION_SHIFT_TOLERANCE) align = 'left';
+  else return null;
+  // 偏移只取三个值之一；中心对齐时按 0 放，避免存档里写了 ±0 之类的值带来浮点差
+  placedOffset = align === 'center' ? 0 : offset;
 
   const wSpans = elementSpans(W.crossSection);
   let nPlaced: readonly Placed[];
   let match: readonly number[];
   let speedKmh: number;
-  if (part) {
-    // 幅数增减点：对应关系按幅的派生关系给，主幅的公共元素逐元素直通，辅路那一侧从外向内对应
-    nPlaced = placeNarrow(N.spans, sameDirection, placedOffset);
-    match = part.match;
-    speedKmh = part.speedKmh;
-  } else if (isCombinedSectionId(W.crossSection.id) || isCombinedSectionId(N.crossSection.id)) {
+  if (isCombinedSectionId(W.crossSection.id) || isCombinedSectionId(N.crossSection.id)) {
     // 组合横断面之间只有中心对齐、没有附加车道时按幅对应：变的那一幅是变宽点，其余幅直通（combinedMatch）
     if (align !== 'center' || placedOffset !== 0 || W.segment.auxLanes?.length || N.segment.auxLanes?.length) return null;
     const r = combinedMatch(W, N, sameDirection);
@@ -452,30 +302,15 @@ export function transitionRoles(arms: readonly ArmContext[]): TransitionRoles | 
   }
 
   // 节点处的边缘：对应上的元素取较窄一条的位置（逐位相同），对应不上的宽度为 0、贴在左侧已排好的元素右缘上
-  let nodeEdges: [number, number][];
-  if (part) {
-    nodeEdges = part.nodeEdges.map((e) => [e[0], e[1]]);
-  } else {
-    nodeEdges = [];
-    let x = nPlaced[0]!.left;
-    for (let e = 0; e < wSpans.length; e++) {
-      const j = match[e]!;
-      if (j >= 0) {
-        nodeEdges.push([nPlaced[j]!.left, nPlaced[j]!.right]);
-        x = nPlaced[j]!.right;
-      } else {
-        nodeEdges.push([x, x]);
-      }
-    }
-  }
-
-  // 幅数增减点：公共的幅在节点处必须和满宽逐位相同（主路的机动车道不横移），否则数据里的横向偏移不对，按路口处理
-  if (part) {
-    for (const l of laneInfos(W.crossSection)) {
-      if (!isMotorUse(l.use) || match[l.elementIndex]! < 0) continue;
-      const [left, right] = nodeEdges[l.elementIndex]!;
-      const span = wSpans[l.elementIndex]!;
-      if (Math.abs(left - span.left) > TRANSITION_SHIFT_TOLERANCE || Math.abs(right - span.right) > TRANSITION_SHIFT_TOLERANCE) return null;
+  const nodeEdges: [number, number][] = [];
+  let x = nPlaced[0]!.left;
+  for (let e = 0; e < wSpans.length; e++) {
+    const j = match[e]!;
+    if (j >= 0) {
+      nodeEdges.push([nPlaced[j]!.left, nPlaced[j]!.right]);
+      x = nPlaced[j]!.right;
+    } else {
+      nodeEdges.push([x, x]);
     }
   }
 
@@ -484,8 +319,6 @@ export function transitionRoles(arms: readonly ArmContext[]): TransitionRoles | 
   const lanes: TransitionLane[] = [];
   for (const l of infos) {
     if (match[l.elementIndex]! >= 0) continue;
-    // 与主幅相连的那一条车道（出口、入口）不当成新增或收掉的车道，它走连接
-    if (part && l.laneIndex === part.linkLane) continue;
     const forward = l.direction === 'forward';
     const inbound = forward === (W.end === 'end');
     const group = laneGroup(l.use, l.direction);
@@ -506,7 +339,7 @@ export function transitionRoles(arms: readonly ArmContext[]): TransitionRoles | 
   }
 
   // 较窄一条的附加车道接较宽一条的基本车道：只接受同向、左红线对齐、两边车道一一对应（新增或收掉的那条车道由附加车道承接）
-  if (!part && nFull > 0 && (!sameDirection || align !== 'left' || lanes.length > 0)) return null;
+  if (nFull > 0 && (!sameDirection || align !== 'left' || lanes.length > 0)) return null;
 
   // 渐变段长度：W 取每一侧车行道外缘（最外一条车道的外边缘）的横向变化量，两侧取大
   const laneIdx = wSpans.filter((s) => s.element.kind === 'lane').map((s) => s.elementIndex);
@@ -515,8 +348,8 @@ export function transitionRoles(arms: readonly ArmContext[]): TransitionRoles | 
   const shiftR = Math.abs(nodeEdges[nodeLanes[nodeLanes.length - 1]!]![1] - wSpans[laneIdx[laneIdx.length - 1]!]!.right);
   const motor = infos.filter((l) => isMotorUse(l.use));
   const oneWay = motor.length > 0 && motor.every((l) => l.direction === motor[0]!.direction);
-  // 单向路、车流从窄路驶向宽路：全程是加宽；幅数增减点按新的一幅自己的行车方向定
-  const widening = part ? part.widening : oneWay && (motor[0]!.direction === 'forward') === (W.end === 'start');
+  // 单向路、车流从窄路驶向宽路：全程是加宽
+  const widening = oneWay && (motor[0]!.direction === 'forward') === (W.end === 'start');
   const shiftW = Math.max(shiftL, shiftR);
   let required = widening ? (W.crossSection.roadClass === 'ramp' ? RAMP_WIDENING_TAPER : WIDENING_TAPER) : narrowingTaperLength(speedKmh, shiftW);
   // 单幅快速路收掉基本车道：渐变率不大于 1/50
@@ -535,7 +368,7 @@ export function transitionRoles(arms: readonly ArmContext[]): TransitionRoles | 
       if (nodeEdges[nodeMotor[nodeMotor.length - 1]!]![1] < wSpans[motorIdx[motorIdx.length - 1]!]!.right - 1e-6) reducing.push('right');
     }
   }
-  return { wide, narrow, offset: placedOffset, align, sameDirection, match, nodeEdges, lanes, required, reducing, speedKmh, ...(part ? { partLink: part.partLink } : {}) };
+  return { wide, narrow, offset: placedOffset, align, sameDirection, match, nodeEdges, lanes, required, reducing, speedKmh };
 }
 
 /**

@@ -39,10 +39,10 @@
 
 ## 派生主幅横断面
 
-给已有的路在一侧加辅路时用（[分幅编辑](road-planning-combine-part.md#加辅路去辅路)）。id 写 `oneside:<原横断面>:<l|r>`（`combinedSection.ts` 的 `oneSideMainSectionId`、`parseOneSideMainSectionId`），不注册：`RoadNetwork.getCrossSection` 按 id 现生成，和组合横断面一样只在被路段引用时写进存档（`contentJSON`）。
+把已有的一条普通路换成主辅路时用（[分幅编辑](road-planning-combine-part.md#换成主辅路还原)）。id 写 `mainside:<原横断面>`（`combinedSection.ts` 的 `mainSideSectionId`、`parseMainSideSectionId`），不注册：`RoadNetwork.getCrossSection` 按 id 现生成，和组合横断面一样只在被路段引用时写进存档（`contentJSON`）。
 
-- **内容**：原横断面在加辅路那一侧、最外侧机动车道以外的元素（路缘带、机非分隔带、非机动车道、人行道）换成主路横断面边缘的半条两侧分隔带。有对应主路预设的取它的（`MAIN_SECTION_OF` 那一组，面向该预设的右侧），没有的用路缘带 0.5 m + 绿化带 2.5 m。另一侧和全部车道不动。
-- **为什么**：主辅之间只能有绿化带、护栏（`canCombine`），加辅路那一侧原来的人行道、非机动车道要挪到辅路外侧去；另一侧的人行道保留（那一侧没有辅路）。主路的机动车道位置不变，由幅数增减点的横向偏移对上。
+- **内容**：原横断面两侧最外侧机动车道以外的元素（路缘带、机非分隔带、非机动车道、人行道）换成主路横断面边缘的半条两侧分隔带。有对应主路预设的（`MAIN_SECTION_OF` 那一组）直接用那个预设的元素；没有的把两侧各自按原来的边缘宽度换成绿化带（靠车道一侧留 0.5 m 路缘带），总宽和车道位置都不变。
+- **为什么**：主辅之间只能有绿化带、护栏（`canCombine`），原来的人行道、非机动车道要挪到辅路外侧去；按原横断面各自一侧的边缘宽度派生，主幅的机动车道才留在原来的位置。
 - 总宽不必是整格（和组合横断面一样免查 `isValidWidth`）。
 
 ## 组合横断面
