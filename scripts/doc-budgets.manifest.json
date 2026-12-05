@@ -12,6 +12,7 @@
     { "path": "docs/design/*.md", "maxBytes": 5800 },
     { "path": "docs/design/roads.md", "maxBytes": 9400 },
     { "path": "docs/modules/*.md", "maxBytes": 11600 },
+    { "path": "docs/modules/render.md", "maxBytes": 12900 },
     { "path": "docs/modules/road-planning.md", "maxBytes": 12000 },
     { "path": "docs/modules/vehicles.md", "maxBytes": 12300 },
     { "path": "docs/modules/sim-engine.md", "maxBytes": 20200 },

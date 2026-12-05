@@ -6,7 +6,6 @@ import {
   PlaneGeometry,
   Group,
   HemisphereLight,
-  MathUtils,
   NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
@@ -20,9 +19,10 @@ import { MAP_HALF_SIZE, MAP_SIZE } from '../core/mapBounds';
 import { MIN_HEIGHT_ABOVE_GROUND } from '../core/network/rules';
 import { Ground } from './Ground';
 import { HORIZON_COLOR, Sky } from './Sky';
-import { elevationToThreeY, layFlat, toThree } from './coords';
+import { elevationToThreeY, layFlat } from './coords';
 import { CHUNK_CELLS, CHUNK_COUNT, terrainGeometry, terrainHeights } from './terrainMesh';
 import { recordOrbitDistance } from './signs/signScale';
+import { GRADED_SUN_SHADOW, LEGACY_SUN_SHADOW, SUN_DISTANCE, SUN_DIRECTION, type SunShadowSettings, shadowHalf, shadowRadius, snapSunTarget, snapSunTargetWorld } from './sunShadow';
 import { XrayView } from './xray';
 
 /** 地下视图的底面：比允许的最深路面再深几米，颜色接近深色土层。 */
@@ -39,9 +39,12 @@ const SKY_COLOR = 0xbcd9f0;
 export function parseLookOn(search: string): boolean {
   return new URLSearchParams(search).get('look') !== 'off';
 }
-/** 太阳方向（core 坐标：从西南偏南高处照下来），只用于决定方向光位置。 */
-const SUN_DIRECTION = toThree({ x: -0.45, y: -0.6, z: 0.5 }).normalize();
-const SUN_DISTANCE = 1500;
+
+/** URL 参数 ?shadows=off 关闭太阳阴影（车辆贴地阴影不受影响）；默认开启。 */
+export function parseShadowsOn(search: string): boolean {
+  return new URLSearchParams(search).get('shadows') !== 'off';
+}
+
 /** 镜头目标点可超出地图边界的距离（米）：目标点只到边界时边界停在画面中线，会被下半屏的修路、交通面板挡住。 */
 const CAMERA_OUTSIDE_MAP = 1000;
 
@@ -73,6 +76,8 @@ export class SceneRenderer {
   readonly xray = new XrayView();
   private readonly undergroundFloor: Mesh;
   private readonly sun: DirectionalLight;
+  private readonly shadowSettings: SunShadowSettings;
+  private readonly shadows: boolean;
   /** 是否开启调色（?look=off 时为 false）；道路材质是否加程序生成的细节跟着它走。 */
   readonly graded: boolean;
   /** 调色开启时的天空球；关闭时没有，背景是纯色，和旧版一致。 */
@@ -83,7 +88,8 @@ export class SceneRenderer {
     // 模板缓冲：隧道敞开段挖开地面（RoadRenderer 的挖开层）
     this.renderer = new WebGLRenderer({ antialias: true, stencil: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.shadowMap.enabled = true;
+    this.shadows = parseShadowsOn(window.location.search);
+    this.renderer.shadowMap.enabled = this.shadows;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
@@ -93,6 +99,7 @@ export class SceneRenderer {
     container.appendChild(this.renderer.domElement);
 
     this.graded = parseLookOn(window.location.search);
+    this.shadowSettings = this.graded ? GRADED_SUN_SHADOW : LEGACY_SUN_SHADOW;
     if (this.graded) {
       this.renderer.toneMapping = NeutralToneMapping;
       this.renderer.toneMappingExposure = 1.05;
@@ -132,10 +139,11 @@ export class SceneRenderer {
     this.scene.add(hemi);
 
     this.sun = new DirectionalLight(0xfff3e0, this.graded ? 3.0 : 2.2);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.bias = -0.0005;
-    this.sun.shadow.normalBias = 0.05;
+    this.sun.castShadow = this.shadows;
+    this.sun.shadow.mapSize.set(this.shadowSettings.mapSize, this.shadowSettings.mapSize);
+    this.sun.shadow.radius = shadowRadius(this.cameraController.distance, this.graded);
+    this.sun.shadow.bias = this.shadowSettings.bias;
+    this.sun.shadow.normalBias = this.shadowSettings.normalBias;
     this.sun.shadow.camera.near = 1;
     this.sun.shadow.camera.far = SUN_DISTANCE * 2;
     this.scene.add(this.sun);
@@ -178,8 +186,8 @@ export class SceneRenderer {
     const distance = this.cameraController.distance;
     recordOrbitDistance(this.camera, distance);
 
-    // 阴影范围跟随目标点，并按距离缩放；按阴影贴图像素对齐，避免平移时阴影边缘闪烁
-    const half = MathUtils.clamp(distance * 0.9, 40, 1200);
+    // 阴影范围跟随目标点，并按距离缩放；按光源相机的纹素网格对齐，平移时阴影边缘不闪烁
+    const half = shadowHalf(distance);
     const shadowCam = this.sun.shadow.camera;
     if (shadowCam.right !== half) {
       shadowCam.left = -half;
@@ -188,12 +196,10 @@ export class SceneRenderer {
       shadowCam.bottom = -half;
       shadowCam.updateProjectionMatrix();
     }
-    const texel = (2 * half) / this.sun.shadow.mapSize.x;
-    const snapped = _snap.set(
-      Math.round(target.x / texel) * texel,
-      target.y,
-      Math.round(target.z / texel) * texel,
-    );
+    this.sun.shadow.radius = shadowRadius(distance, this.graded);
+    const snapped = this.shadowSettings.snapToLight
+      ? snapSunTarget(target, half, this.shadowSettings.mapSize, _snap)
+      : snapSunTargetWorld(target, half, this.shadowSettings.mapSize, _snap);
     this.sun.target.position.copy(snapped);
     this.sun.position.copy(snapped).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
     this.sun.target.updateMatrixWorld();
