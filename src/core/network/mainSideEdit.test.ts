@@ -7,6 +7,7 @@ import { nodeType } from '../geometry/nodeType';
 import { elementSpans, isMotorUse, laneInfos, totalWidth } from './crossSections';
 import { isCombinedSectionId, MAIN_SIDE_PRESETS, mainSideSection, parseCombinedSectionId, SIDE_ROAD_SECTION_ID } from './combinedSection';
 import { makeMainSideProblem, planMakeMainSide, planRestorePlain, restorePlainProblem } from './mainSideEdit';
+import { planSetPartTraffic } from './partEdit';
 import { planAddRoad } from './operations';
 import { RoadNetwork } from './RoadNetwork';
 import { buildScenario, v } from '../testing/scenarios';
@@ -105,7 +106,7 @@ describe('换成主辅路：整条路两侧各一条辅路', () => {
     expect(JSON.stringify(net.contentJSON())).toContain('mainside:arterial-4board-6');
   });
 
-  it('还原原来的路型：路段、节点、曲线、横断面、属性与换之前逐位相同；撤销重做往返', () => {
+  it('还原原来的路型：路段、节点、曲线、横断面、属性与换之前逐位相同；撤销重做往返、存档读得回来', () => {
     const { net, mid, before } = converted();
     const after = JSON.stringify(net.contentJSON());
     const r = planRestorePlain(net, mid);
@@ -114,11 +115,31 @@ describe('换成主辅路：整条路两侧各一条辅路', () => {
     net.applyChangeset(r.changeset, 'forward');
     expect(net.getSegment(mid)!.crossSectionId).toBe('arterial-4board-6');
     expect(JSON.stringify(net.contentJSON())).toBe(before);
+    // 存档往返：还原后没有组合路段的分幅字段，读档不报"不是组合路段"
+    const loaded = RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON())));
+    expect(JSON.stringify(loaded.contentJSON())).toBe(before);
     expectClean(net);
     // 撤销回到主辅路、重做回到一条普通路
     net.applyChangeset(invertChangeset(r.changeset), 'forward');
     expect(JSON.stringify(net.contentJSON())).toBe(after);
     expect(planRestorePlain(net, mid).ok).toBe(true);
+  });
+
+  it('换过辅路一幅的限速、限行之后再还原：分幅字段清掉（不清存档读不回来），状态回到换之前', () => {
+    const { net, mid, before } = converted();
+    const part = planSetPartTraffic(net, [{ segmentId: mid, part: 1 }], { speedLimitKmh: 50, bannedVehicleTypes: 4 });
+    if (!part.ok) throw new Error(part.errors.join('；'));
+    net.applyChangeset(part.changeset, 'forward');
+    expect(net.getSegment(mid)!.partSpeedsKmh).toBeDefined();
+    const r = planRestorePlain(net, mid);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    net.applyChangeset(r.changeset, 'forward');
+    expect([net.getSegment(mid)!.partSpeedsKmh, net.getSegment(mid)!.partBannedVehicleTypes, net.getSegment(mid)!.partNoLaneChange]).toEqual([undefined, undefined, undefined]);
+    expect(r.warnings.join('；')).toContain('已取消');
+    expect(JSON.stringify(net.contentJSON())).toBe(before);
+    const loaded = RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON())));
+    expect(JSON.stringify(loaded.contentJSON())).toBe(before);
   });
 
   it('选中的是主路以外的位置（窄到一段）也换整条路：换完能点「还原原来的路型」', () => {
@@ -163,6 +184,24 @@ describe('换成主辅路：整条路两侧各一条辅路', () => {
     // 接在主辅路的合幅点上（平行路组的一幅）
     const split = mainAndSideRoads(0);
     expect(makeMainSideProblem(split.net, split.partIds[1]!)).toContain('合幅点');
+
+    // 接在变宽点上：偏移记在另一条较窄的路上（右红线对齐），宽的这一条也要拒绝
+    const narrow = new RoadNetwork();
+    addPlain(narrow, -1200, 0);
+    const corner = narrow.nodeIds().find((id) => Math.abs(narrow.getNode(id)!.position.x) < 1e-6 && Math.abs(narrow.getNode(id)!.position.y) < 1e-6)!;
+    const half = (totalWidth(narrow.getCrossSection('arterial-4board-6')!) - totalWidth(narrow.getCrossSection('local-2')!)) / 2;
+    const extend = planAddRoad(narrow, {
+      start: { kind: 'node', nodeId: corner },
+      end: { kind: 'point', position: v(400, -half) },
+      crossSectionId: 'local-2',
+      startElevation: 0,
+      endElevation: 0,
+      startAlign: 'right',
+    });
+    if (!extend.ok) throw new Error(extend.errors.join('；'));
+    narrow.applyChangeset(extend.changeset, 'forward');
+    const wide = narrow.segmentIds().find((id) => narrow.getNode(narrow.getSegment(id)!.end)!.position.x === 0)!;
+    expect(makeMainSideProblem(narrow, wide)).toContain('变宽点');
   });
 
   it('不能还原的情况：普通路、「换成主辅路」之外的主辅路（预设卡片修的）没有原来的路型', () => {

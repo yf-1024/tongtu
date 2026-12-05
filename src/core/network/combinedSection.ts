@@ -76,7 +76,7 @@ function outerMotorLane(elements: readonly CrossSectionElement[], side: 'left' |
   return found;
 }
 
-/** 换成绿化带的一侧边缘：宽度不小于 0.5 m 时靠车道一侧留 0.5 m 路缘带，其余是绿化。 */
+/** 换成绿化带的一侧边缘：宽于 0.5 m 时靠车道一侧留 0.5 m 路缘带，其余是绿化。 */
 function greenEdge(width: number, side: 'left' | 'right'): CrossSectionElement[] {
   const paint: CrossSectionElement = { kind: 'median', style: 'paint', width: 0.5 };
   const green: CrossSectionElement = { kind: 'median', style: 'green', width: width - 0.5 };

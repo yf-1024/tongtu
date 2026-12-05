@@ -2,7 +2,6 @@ import { cloneSegment } from '../commands/Changeset';
 import {
   combinedSectionId,
   isCombinedSectionId,
-  mainSideSection,
   mainSideSectionId,
   parseCombinedSectionId,
   parseMainSideSectionId,
@@ -10,7 +9,7 @@ import {
 } from './combinedSection';
 import { finishSectionEdit, isOneWay, setSection, type SectionEditResult } from './changeSection';
 import { type PlanBase, toPlanBase } from './planBase';
-import { dualSplitNode } from './rampRules';
+import { dualSplitNode, isShiftedTransition } from './rampRules';
 import { findRoadChain, type RoadChain } from './roadChain';
 import type { RoadNetwork } from './RoadNetwork';
 import type { CrossSection, NodeId, RoadSegment, SegmentId } from './types';
@@ -44,7 +43,8 @@ export function makeMainSideProblem(network: RoadNetwork | PlanBase, segmentId: 
   if (cs.roadClass === 'ramp') return '匝道不能换成主辅路';
   if (cs.roadClass === 'highway') return '高速公路不能换成主辅路（做不出两侧辅路）';
   if (isOneWay(cs)) return '单向路不能换成主辅路（两侧辅路的方向由主路的双向车道定）';
-  if (!mainSideSection((id) => base.getCrossSection(id), cs) || !base.getCrossSection(mainSideComboId(cs))) return '这种横断面不能换成主辅路（派生不出主幅）';
+  // 组合横断面按 id 现生成，生成时会先派生主幅；派生不出来时这里也查不到
+  if (!base.getCrossSection(mainSideComboId(cs))) return '这种横断面不能换成主辅路（派生不出主幅）';
   return chainEndProblem(base, findRoadChain(base, segmentId)!, '换成主辅路');
 }
 
@@ -77,10 +77,11 @@ export function restorePlainProblem(network: RoadNetwork | PlanBase, segmentId: 
 
 /**
  * 整条路链不能接在合幅点、变宽点上，也不能带变速车道：接在合幅点上的这一段只是整条主辅路里的一幅，
- * 换掉横断面会拆散合幅点（先合成一条、把主路改回地面）。
+ * 换掉横断面会拆散合幅点（先合成一条、把主路改回地面）；变宽点的偏移记在较窄的一臂上，另一边也查一遍。
  */
 function chainEndProblem(base: PlanBase, chain: RoadChain, what: string): string | null {
   if (chain.nodes.some((nid) => dualSplitNode(base, nid) !== null)) return `这条路接在主辅路的合幅点上，不能${what}（先把各幅合成一条）`;
+  if (chain.nodes.some((nid) => isShiftedTransition(base, nid))) return `这条路接在变宽点上，不能${what}（先把那一端的横断面改成一样）`;
   for (const sid of chain.segments) {
     const seg = base.getSegment(sid)!;
     if (seg.startShift !== undefined || seg.endShift !== undefined) return `这条路接在合幅点或变宽点上，不能${what}`;
@@ -89,18 +90,31 @@ function chainEndProblem(base: PlanBase, chain: RoadChain, what: string): string
   return null;
 }
 
+/** 分幅的限速、限行、禁止变道：只对组合路段有定义，换回普通横断面时要清掉，否则存档读不回来。 */
+const PART_TRAFFIC_FIELDS = ['partSpeedsKmh', 'partBannedVehicleTypes', 'partNoLaneChange'] as const;
+
 /** 把整条路链的横断面从 from 换成 to：曲线、节点、路段 id 不动，两端的路口按新横断面重建。 */
 function replaceChainSection(base: PlanBase, chain: RoadChain, from: CrossSection, to: CrossSection): SectionEditResult {
   const segments = new Map<SegmentId, RoadSegment>();
+  let clearedPartTraffic = false;
   for (const sid of chain.segments) {
     const after = cloneSegment(base.getSegment(sid)! as RoadSegment);
     setSection(after, from, to);
+    if (!isCombinedSectionId(to.id)) {
+      for (const key of PART_TRAFFIC_FIELDS) {
+        if (after[key] === undefined) continue;
+        delete after[key];
+        clearedPartTraffic = true;
+      }
+    }
     segments.set(sid, after);
   }
   // 车道数变了：两端的路口车道列表都变了（车道连接恢复默认、信号方案整理）。
   // 路链中间的节点都是 2 条臂的接缝，车道逐条相同，不用改
   const ends = new Set<NodeId>([chain.nodes[0]!, chain.nodes[chain.nodes.length - 1]!]);
-  return finishSectionEdit(base, { segments, nodes: [...new Set(chain.nodes)], lanesChanged: ends });
+  const r = finishSectionEdit(base, { segments, nodes: [...new Set(chain.nodes)], lanesChanged: ends });
+  if (r.ok && clearedPartTraffic) return { ...r, warnings: [...r.warnings, '辅路单独的限速、限行、禁止变道已取消'] };
+  return r;
 }
 
 /**
