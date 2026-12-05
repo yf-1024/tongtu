@@ -2,10 +2,12 @@ import { Group, MeshBasicMaterial } from "three";
 import { type XrayDemand, type XrayDemandSource } from "./xrayDemand";
 import type { Changeset } from "../core/commands/Changeset";
 import type { Vec2 } from "../core/math/types";
-import { bezierPoint } from "../core/math/bezier";
+import { sampleBezier } from "../core/geometry/frames";
+import { cumulativeLengths, pointAtLength, projectOnPolyline } from "../core/math/polyline";
 import { distance } from "../core/math/vec";
 import { projectOntoRay } from "./drawConstraints";
 import { isOneWay } from "../core/network/changeSection";
+import { MIN_SEGMENT_LENGTH } from "../core/network/rules";
 import { planTrafficBatch } from "../core/network/editSelection";
 import type { SegmentTrafficPatch } from "../core/network/laneOperations";
 import { SOLID_APPROACH_LENGTH } from "../core/geometry/constants";
@@ -73,7 +75,7 @@ const HEIGHT_HANDLE_SIDE = 8;
 const idleHint = (d: WheelDevice): string =>
   `点车查看路线，点道路选中整条路，再点缩到一段，Shift 点多选 · ${cancelKeys(d)} 取消选中`;
 const selectedHint = (d: WheelDevice): string =>
-  `在右侧面板改限速、限行、禁止变道 · 拖实心方块重画，拖小方框新增弯点，拖菱形（切线交点）改半径 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · 选中节点后上下拖旁边的箭头、PageUp/PageDown 或 Alt+滚轮改节点高度 · ${cancelKeys(d)} 退回一级`;
+  `在右侧面板改限速、限行、禁止变道 · 拖实心方块重画，V 在光标处加弯点，拖菱形（切线交点）改半径 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · 选中节点后上下拖旁边的箭头、PageUp/PageDown 或 Alt+滚轮改节点高度 · ${cancelKeys(d)} 退回一级`;
 const multiHint = (d: WheelDevice): string =>
   `已多选：在右侧面板一起改限速、限行、禁止变道、方向 · Shift 点增减 · Delete 删除 · ${cancelKeys(d)} 取消选中`;
 
@@ -633,10 +635,10 @@ export class RoadEditor implements XrayDemandSource {
 
   private handleList(
     chain: RoadChain,
-  ): (Handle & { via?: number; add?: number; node?: NodeId; vertex?: boolean })[] {
+  ): (Handle & { via?: number; node?: NodeId; vertex?: boolean })[] {
     const first = chain.nodes[0]!;
     const last = chain.nodes[chain.nodes.length - 1]!;
-    const list: (Handle & { via?: number; add?: number; node?: NodeId; vertex?: boolean })[] = [];
+    const list: (Handle & { via?: number; node?: NodeId; vertex?: boolean })[] = [];
     const dragNode = this.drag?.kind === "node" ? this.drag : null;
     for (const id of [first, last]) {
       const active =
@@ -705,41 +707,50 @@ export class RoadEditor implements XrayDemandSource {
         (this.selection?.kind === "via" && this.selection.index === i);
       list.push({ kind: "via", position: p, elevation: mid, active, via: i });
     });
-    if (vias.length < MAX_VIAS && !this.drag) {
-      const points = [
-        this.nodePosition(first),
-        ...vias,
-        this.nodePosition(last),
-      ];
-      if (vias.length === 0) {
-        // 还没有弯点时，新增手柄放在路链中段的曲线上（弧线的中点不在两端连线上）
-        const pieces = chainBeziers(this.editor.network, chain);
-        const p = bezierPoint(
-          pieces[pieces.length >> 1]!,
-          pieces.length % 2 === 1 ? 0.5 : 0,
-        );
-        list.push({
-          kind: "add",
-          position: { x: p.x, y: p.y },
-          elevation: mid,
-          active: false,
-          add: 0,
-        });
-        return list;
-      }
-      for (let i = 0; i + 1 < points.length; i++) {
-        const a = points[i]!;
-        const b = points[i + 1]!;
-        list.push({
-          kind: "add",
-          position: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
-          elevation: mid,
-          active: false,
-          add: i,
-        });
-      }
-    }
     return list;
+  }
+
+  /**
+   * 选中一条路后按 V：在光标处加一个弯点，加完选中它，可以直接拖。位置吸附到路链中心线；
+   * 光标取不到地面点（视线贴着地平线）时加在路链中间。
+   */
+  private addVia(): boolean {
+    const chain = this.chain();
+    if (!chain || this.drag || this.entry !== null) return false;
+    if (this.vias.length >= MAX_VIAS) {
+      this.editor.notify(`最多 ${MAX_VIAS} 个弯点`, "info");
+      return true;
+    }
+    const { points, cum } = this.chainPolyline(chain);
+    const ground = this.ctx?.pickGround(this.pointer.x, this.pointer.y, this.handleElevation());
+    const at = ground
+      ? projectOnPolyline(points, cum, ground).point
+      : pointAtLength(points, cum, cum[cum.length - 1]! / 2).point;
+    const ends = [this.nodePosition(chain.nodes[0]!), this.nodePosition(chain.nodes[chain.nodes.length - 1]!)];
+    if (ends.some((p) => distance(p, at) < MIN_SEGMENT_LENGTH)) {
+      this.editor.notify(`弯点要离路的两端至少 ${MIN_SEGMENT_LENGTH} m`, "info");
+      return true;
+    }
+    if (this.vias.some((p) => distance(p, at) < MIN_DRAG)) {
+      this.editor.notify("这里已经有弯点了", "info");
+      return true;
+    }
+    const s = projectOnPolyline(points, cum, at).s;
+    const vias = [...this.vias];
+    vias.splice(this.vias.filter((p) => projectOnPolyline(points, cum, p).s < s).length, 0, at);
+    if (!this.redrawNow(vias, "新增弯点")) return true;
+    // 重画可能把路链方向反过来，弯点顺序跟着反了：按对象找回它的下标
+    const index = this.vias.indexOf(at);
+    if (index >= 0) this.selection = { kind: "via", index };
+    return true;
+  }
+
+  /** 路链中心线的折线（点列和累计弧长）：加弯点时把点吸附到中心线上、按弧长判断插在哪两个弯点之间。 */
+  private chainPolyline(chain: RoadChain): { points: Vec2[]; cum: number[] } {
+    const points = chainBeziers(this.editor.network, chain).flatMap((bz) =>
+      sampleBezier(bz, 5, Math.PI / 8),
+    );
+    return { points, cum: cumulativeLengths(points) };
   }
 
   /** 选中节点（或正拖它的高度）时，节点旁竖立的高度把手：放在路链在这个节点处的左侧 HEIGHT_HANDLE_SIDE 米，不与节点手柄重叠。 */
@@ -793,8 +804,8 @@ export class RoadEditor implements XrayDemandSource {
   private pickHandle(
     e: ToolPointerEvent,
     chain: RoadChain,
-  ): (Handle & { via?: number; add?: number; node?: NodeId; vertex?: boolean }) | null {
-    let best: (Handle & { via?: number; add?: number; node?: NodeId; vertex?: boolean }) | null =
+  ): (Handle & { via?: number; node?: NodeId; vertex?: boolean }) | null {
+    let best: (Handle & { via?: number; node?: NodeId; vertex?: boolean }) | null =
       null;
     let bestScore = Infinity;
     for (const h of this.handleList(chain)) {
@@ -804,8 +815,8 @@ export class RoadEditor implements XrayDemandSource {
       if (!p) continue;
       const d = distance(p, h.position);
       if (d > (tall ? HEIGHT_HANDLE_PICK_RADIUS : HANDLE_PICK_RADIUS)) continue;
-      // 同样近时弯点优先于节点，节点优先于"新增"
-      const score = d + (h.kind === "via" || h.kind === "vertex" || tall ? 0 : h.kind === "node" || h.kind === "lane" ? 0.5 : 1);
+      // 同样近时弯点、交点、高度把手优先于节点、变速车道自由端
+      const score = d + (h.kind === "node" || h.kind === "lane" ? 0.5 : 0);
       if (score < bestScore) {
         best = h;
         bestScore = score;
@@ -892,7 +903,7 @@ export class RoadEditor implements XrayDemandSource {
   }
 
   private startDrag(
-    h: Handle & { via?: number; add?: number; node?: NodeId },
+    h: Handle & { via?: number; node?: NodeId },
   ): void {
     this.entry = null;
     if (h.kind === "vertex") {
@@ -907,11 +918,6 @@ export class RoadEditor implements XrayDemandSource {
         origin: null,
         vias: [...this.vias],
       };
-    } else if (h.kind === "add") {
-      const vias = [...this.vias];
-      vias.splice(h.add!, 0, h.position);
-      this.selection = { kind: "via", index: h.add! };
-      this.drag = { kind: "via", index: h.add!, origin: h.position, vias };
     } else if (h.kind === "height") {
       const base = this.nodeElevation(h.node!);
       this.drag = { kind: "height", id: h.node!, y0: this.pointer.y, base, metersPerPx: this.metersPerPx(base), elevation: base };
@@ -1279,6 +1285,11 @@ export class RoadEditor implements XrayDemandSource {
       }
       return false;
     }
+    // Ctrl+V 之类的不算：别抢了浏览器和系统的快捷键
+    if (e.code === "KeyV" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.repeat) return true;
+      return this.addVia();
+    }
     if (e.code === "KeyR") {
       this.entry = "";
       this.showEntry();
@@ -1335,9 +1346,9 @@ export class RoadEditor implements XrayDemandSource {
     return true;
   }
 
-  /** 用给定弯点重画并提交。 */
-  private redrawNow(vias: Vec2[], label: string): void {
-    if (this.seed === null) return;
+  /** 用给定弯点重画并提交，成功返回 true。 */
+  private redrawNow(vias: Vec2[], label: string): boolean {
+    if (this.seed === null) return false;
     const r = planRedrawAny(this.editor.network, {
       segmentId: this.seed,
       vias,
@@ -1345,7 +1356,7 @@ export class RoadEditor implements XrayDemandSource {
     });
     if (!r.ok) {
       this.editor.notify(r.errors.join("；"), "error");
-      return;
+      return false;
     }
     this.vias = vias;
     this.selection = null;
@@ -1358,6 +1369,7 @@ export class RoadEditor implements XrayDemandSource {
       candidateCount: r.candidateCount,
       label,
     });
+    return true;
   }
 
   private entryKey(e: KeyboardEvent): boolean {
@@ -1574,6 +1586,6 @@ function skipText(b: { readonly skipped: readonly { readonly reason: string }[] 
   return `跳过 ${b.skipped.length} 段：${parts.join("；")}`;
 }
 
-function handleKey(h: Handle & { via?: number; add?: number; node?: number }): string {
-  return `${h.kind}|${h.via ?? ""}|${h.add ?? ""}|${h.node ?? ""}`;
+function handleKey(h: Handle & { via?: number; node?: number }): string {
+  return `${h.kind}|${h.via ?? ""}|${h.node ?? ""}`;
 }

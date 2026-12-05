@@ -2,11 +2,11 @@ import { CircleGeometry, ConeGeometry, CylinderGeometry, type Group, Mesh, MeshB
 import type { Vec2 } from '../core/math/types';
 import { layFlat, toThree } from '../render/coords';
 
-// 路链的手柄，都能拖，按"能拖的是方形"画：节点（白色方框）、弯点（实心方块）、可新增弯点的位置（小方框）、
+// 路链的手柄，都能拖，按"能拖的是方形"画：节点（白色方框）、弯点（实心方块）、
 // 交点（菱形，圆弧两端切线的交点）、变速车道自由端（粉色方框）、选中节点的高度把手（节点旁竖立的上下双箭头）。
 // 只负责画，拾取在 RoadEditor 里按地面距离判断。
 
-export type HandleKind = 'node' | 'via' | 'add' | 'vertex' | 'lane' | 'height';
+export type HandleKind = 'node' | 'via' | 'vertex' | 'lane' | 'height';
 
 export interface Handle {
   readonly kind: HandleKind;
@@ -25,7 +25,7 @@ export const HEIGHT_HANDLE_BOTTOM = 1;
 export const HEIGHT_HANDLE_TOP = 12;
 export const HEIGHT_HANDLE_PICK_RADIUS = 4;
 
-const COLORS = { node: 0xffffff, via: 0xf0a830, add: 0x9ad0ff, vertex: 0x7ad7c8, lane: 0xff7ab8, height: 0xffffff, active: 0x3ccf6e } as const;
+const COLORS = { node: 0xffffff, via: 0xf0a830, vertex: 0x7ad7c8, lane: 0xff7ab8, height: 0xffffff, active: 0x3ccf6e } as const;
 
 export class ChainHandles {
   private readonly meshes: Mesh[] = [];
@@ -49,7 +49,7 @@ export class ChainHandles {
         continue;
       }
       // 四段的圆（环）起角 45° 是正方形，起角 90° 是菱形；radius 是半对角线
-      const radius = h.kind === 'add' ? 2.4 : 3.6;
+      const radius = 3.6;
       const geometry = layFlat(
         h.kind === 'via'
           ? new CircleGeometry(radius * 0.85, 4, Math.PI / 4)

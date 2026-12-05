@@ -10,6 +10,7 @@ import type { ApproachSignKind, CrossSectionElement, SegmentId } from '../../cor
 import {
   CONTACT_SHADOW_RENDER_ORDER,
   SHADOWED_BODY_RENDER_ORDER,
+  SMALL_OBJECT_SHADOW_LEAN,
   contactShadowsOn,
   createContactShadowGeometry,
   createContactShadowMaterial,
@@ -46,8 +47,8 @@ import {
 export const SIGN_TOP = 5;
 const POST_WIDTH = 0.15;
 /** 标志立柱的接触阴影外沿的半长、半宽（米）。 */
-const POST_SHADOW_LENGTH = 0.5;
-const POST_SHADOW_WIDTH = 0.36;
+const POST_SHADOW_LENGTH = 0.58;
+const POST_SHADOW_WIDTH = 0.32;
 /** 同一立柱上并列的标志牌最多 2 块（GB 51038-2015 第 4.3.4 条第 3 款）。 */
 const MAX_FACES = 2;
 /** 有让行立柱时，禁行立柱沿路往上游挪的距离（米）。 */
@@ -250,7 +251,9 @@ export class ApproachSigns {
   private readonly shadowBases: Vec3[] = [];
   private shadowMesh: InstancedMesh | null = null;
   /** 立柱的接触阴影（?look=off 时不建）。 */
-  private readonly shadowGeometry = contactShadowsOn() ? createContactShadowGeometry(POST_SHADOW_LENGTH, POST_SHADOW_WIDTH) : null;
+  private readonly shadowGeometry = contactShadowsOn()
+    ? createContactShadowGeometry(POST_SHADOW_LENGTH, POST_SHADOW_WIDTH, SMALL_OBJECT_SHADOW_LEAN)
+    : null;
   private readonly shadowMaterial = contactShadowsOn() ? createContactShadowMaterial() : null;
   /** top、height：这块牌上边离最上面的距离和牌高（以正方形牌的边长为 1）。 */
   private readonly faces: { sprite: Sprite; base: Vec3; top: number; height: number; aspect: number }[] = [];

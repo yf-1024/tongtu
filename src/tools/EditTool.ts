@@ -162,7 +162,7 @@ export class EditTool implements Tool, XrayDemandSource {
       this.junction.onPointerMove(e);
       return;
     }
-    if (!this.junction.draggingLink) this.roads.hover(e);
+    this.roads.hover(e);
     this.junction.hoverJunction(e);
     this.roads.onPointerMove(e);
   }
@@ -211,8 +211,9 @@ export class EditTool implements Tool, XrayDemandSource {
     return this.junction.markCursor() ?? this.roads.cursor();
   }
 
-  /** 逐级退回：打开的分组回圆盘，选中的路口（先车道再路口）、路的编辑（拖动、半径、一段回整条路、取消选中），都没有了就退出编辑模式。 */
+  /** 逐级退回：选中的车道连接点，打开的分组回圆盘，选中的路口（先车道再路口）、路的编辑（拖动、半径、一段回整条路、取消选中），都没有了就退出编辑模式。 */
   onCancel(): boolean {
+    if (this.junction.cancelLaneLinkPick()) return true;
     if (this.stage !== null && this.stage !== 'menu' && this.stage !== 'idle' && this.stage !== 'small') {
       this.openGroup(null);
       return true;

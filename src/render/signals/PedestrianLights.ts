@@ -6,6 +6,7 @@ import type { SignalPlan } from '../../core/network/types';
 import {
   CONTACT_SHADOW_RENDER_ORDER,
   SHADOWED_BODY_RENDER_ORDER,
+  SMALL_OBJECT_SHADOW_LEAN,
   contactShadowsOn,
   createContactShadowGeometry,
   createContactShadowMaterial,
@@ -28,8 +29,8 @@ const HOUSING_HEIGHT = 2 * CELL + 0.06;
 const HOUSING_DEPTH = 0.2;
 const POLE_WIDTH = 0.1;
 /** 行人灯杆的接触阴影外沿的半长、半宽（米）。 */
-const POLE_SHADOW_LENGTH = 0.4;
-const POLE_SHADOW_WIDTH = 0.32;
+const POLE_SHADOW_LENGTH = 0.46;
+const POLE_SHADOW_WIDTH = 0.29;
 
 const LIT_RED = new Color(0xff3b30);
 const LIT_GREEN = new Color(0x3cf07a);
@@ -64,7 +65,7 @@ export class PedestrianLights {
   private green: InstancedMesh | null = null;
   /** 灯杆的接触阴影（?look=off 时不建）。 */
   private readonly shadowGeometry: BufferGeometry | null = contactShadowsOn()
-    ? createContactShadowGeometry(POLE_SHADOW_LENGTH, POLE_SHADOW_WIDTH)
+    ? createContactShadowGeometry(POLE_SHADOW_LENGTH, POLE_SHADOW_WIDTH, SMALL_OBJECT_SHADOW_LEAN)
     : null;
   private readonly shadowMaterial: Material | null = contactShadowsOn() ? createContactShadowMaterial() : null;
   private junctions: JunctionHeads[] = [];
