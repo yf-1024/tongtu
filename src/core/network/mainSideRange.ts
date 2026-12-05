@@ -1,20 +1,15 @@
 import { frameAt } from '../math/curve';
 import { rightNormal } from '../math/vec';
 import { partEnds } from './autoCombine';
-import { isCombinedSectionId, parseCombinedSectionId, partOffsets } from './combinedSection';
+import { isCombinedSectionId, mainPartFlags, parseCombinedSectionId, partOffsets, SAME_LATERAL } from './combinedSection';
 import { innerPart } from './mainCrossSite';
 import { dualSplitNode } from './rampRules';
 import { findRoadChain } from './roadChain';
-import type { NodeId, RoadClass, SegmentId } from './types';
+import type { NodeId, SegmentId } from './types';
 import type { NetworkView } from './view';
 
 // 主辅路的整条范围和各幅（docs/modules/road-planning-combine-part.md）：
 // 一条主辅路是组合路段加上合幅点另一侧各幅的路链（分开段、旧存档的平行路组），到路口或断头为止。
-
-/** 道路等级高低：主幅取等级最高的幅。 */
-const CLASS_ORDER: Readonly<Record<RoadClass, number>> = { ramp: 0, local: 1, collector: 2, arterial: 3, expressway: 4, highway: 5 };
-/** 横向位置相差不到它（米）算同一处：合幅点上对幅、判断离中线一样近。 */
-const SAME_LATERAL = 0.5;
 
 /** 节点是合幅点（组合路段接各幅的分幅点）时返回组合路段和各幅；别的节点返回 null。 */
 function fusePoint(view: NetworkView, nid: NodeId): { trunk: SegmentId; parts: readonly SegmentId[] } | null {
@@ -116,13 +111,7 @@ export interface PartLabel {
 
 /** 组合横断面 id 的各幅是不是主幅：等级最高的幅里离中线最近的（一样近的都是）。 */
 export function mainParts(view: NetworkView, crossSectionId: string): boolean[] {
-  const parsed = parseCombinedSectionId(crossSectionId)!;
-  const offsets = partOffsets((id) => view.getCrossSection(id), parsed.parts, parsed.gaps);
-  const ranks = parsed.parts.map((p) => CLASS_ORDER[view.getCrossSection(p.crossSectionId)!.roadClass]);
-  const top = Math.max(...ranks);
-  const center = (offsets[0]! + offsets[offsets.length - 1]!) / 2;
-  const near = Math.min(...offsets.filter((_, i) => ranks[i] === top).map((o) => Math.abs(o - center)));
-  return offsets.map((o, i) => ranks[i] === top && Math.abs(Math.abs(o - center) - near) < SAME_LATERAL);
+  return mainPartFlags((id) => view.getCrossSection(id), crossSectionId);
 }
 
 /**

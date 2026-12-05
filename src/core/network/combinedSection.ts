@@ -358,3 +358,21 @@ export function partOffsets(lookup: (id: string) => CrossSection | undefined, pa
 export function oppositeShift(shift: number): number {
   return shift === 0 ? 0 : -shift;
 }
+
+/** 横向位置相差不到它（米）算同一处：合幅点上对幅、判断离中线一样近。 */
+export const SAME_LATERAL = 0.5;
+
+/**
+ * 组合横断面各幅是不是主幅：道路等级最高的一幅里离中线最近的（一样近的都是主幅）；不是组合横断面时为空数组。
+ * 主辅路的路口连接按它和单向的辅幅分两侧（docs/design/lanes.md"路口"）。
+ */
+export function mainPartFlags(lookup: (id: string) => CrossSection | undefined, crossSectionId: string): boolean[] {
+  const parsed = parseCombinedSectionId(crossSectionId);
+  if (!parsed) return [];
+  const offsets = partOffsets(lookup, parsed.parts, parsed.gaps);
+  const ranks = parsed.parts.map((p) => CLASS_RANK[lookup(p.crossSectionId)!.roadClass] ?? 0);
+  const top = Math.max(...ranks);
+  const center = (offsets[0]! + offsets[offsets.length - 1]!) / 2;
+  const near = Math.min(...offsets.filter((_, i) => ranks[i] === top).map((o) => Math.abs(o - center)));
+  return offsets.map((o, i) => ranks[i] === top && Math.abs(Math.abs(o - center) - near) < SAME_LATERAL);
+}
