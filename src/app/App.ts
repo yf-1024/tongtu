@@ -26,6 +26,7 @@ import { panelCardInfos } from './crossSectionInfo';
 import { createEditorContext } from './editorContext';
 import { FloatingLabel } from './FloatingLabel';
 import { FrameLoop, UiPushTimer } from './frameLoop';
+import { showsGroundGrid } from './groundGrid';
 import { markLoad } from './loadMarks';
 import { NorthAnglePush } from './northAngle';
 import { SignalDisplay } from './SignalDisplay';
@@ -395,6 +396,8 @@ export class App extends AppActions {
       parent: this.toolParents.get(t.id),
     }));
     const active = this.tools.activeToolId;
+    // 网格只在建造工具下显示。只改 uniform，来回切工具不重编译材质、不会闪
+    this.renderer.ground.setGridVisible(showsGroundGrid(active));
     useUiStore.setState({ tools, activeToolId: active });
     if (active !== this.lastActiveTool) {
       this.lastActiveTool = active;
