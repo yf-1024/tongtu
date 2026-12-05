@@ -14,7 +14,7 @@
 |---|---|
 | 坐标转换（core ↔ Three.js），全项目唯一允许写这个换算的地方 | `src/render/coords.ts` |
 | 场景、灯光、天空、场景分层 `SceneLayers`、相机跟随（`syncToCamera`） | `src/render/SceneRenderer.ts`、`Sky.ts` |
-| 接触阴影：树、灯杆、标志立柱、桥墩落地处的软阴影 | `src/render/contactShadow.ts` |
+| 接触阴影：树、灯杆、标志立柱、桥墩、行人的软阴影 | `src/render/contactShadow.ts` |
 | 地面网格（草地、网格线、低频明暗与远处淡出；默认隐藏）、地图尺寸；起伏地形分块网格（细节见 [terrain](terrain.md)） | `src/render/Ground.ts`、`terrainMesh.ts` |
 | 相机：轨道相机、键鼠、框选、射线、避让 | `src/render/CameraController.ts`、`orbitCamera.ts`、`cameraReveal.ts` |
 | 树木 | `src/render/trees/` |

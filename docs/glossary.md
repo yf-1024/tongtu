@@ -71,6 +71,7 @@
 - **步行网络**：行人走的图：路段人行道、路口转角、人行横道和断头连成的边，随车道图编译生成（`LaneGraph.walk`），关闭行人时没有。见 [sim-graph](modules/walk-network.md)。
 - **步行出行**：行人从人行道上的起点按步行网络走到终点的一次出行，过街时进入过街时刻序列。见 [walk-trips](modules/walk-trips.md)。
 - **步行倍数**：步行出行率与机动车出行率之比，0～5，游戏默认 2；为 0 时横道上的人按过街流量随机到达。见 [walk-trips](modules/walk-trips.md#参数与-url)。
+- **步态**：行人腿的摆动：相位按已走的距离算（一个周期 1.4 m），摆幅随步速加大，站着为 0。见 [pedestrians](modules/pedestrians.md#画面)。
 - **绕行系数**：一次步行出行实际走过的路程 ÷ 起终点直线距离。见 [walk-trips](modules/walk-trips.md#统计)。
 - **过街时刻序列**：模拟里每条人行横道上过街的人：到达、起步时刻和方向，位置按本人步速由起步时刻算出；转弯车让行和画行人都读它。见 [pedestrians](modules/pedestrians.md#过街时刻序列)。
 - **起步窗口**：行人绿灯开始后行人可以起步的一段时间，之后到达的人等下一次行人绿灯；步行倍数大于 0 时行人绿灯（不含绿闪）期间都能起步。见 [pedestrians](modules/pedestrians.md#起步)。

@@ -20,7 +20,7 @@
     { "path": "docs/modules/geometry.md", "maxBytes": 10700 },
     { "path": "docs/modules/junction-yield.md", "maxBytes": 11360 },
     { "path": "docs/modules/walk-trips.md", "maxBytes": 11800 },
-    { "path": "docs/modules/pedestrians.md", "maxBytes": 12800 },
+    { "path": "docs/modules/pedestrians.md", "maxBytes": 14300 },
     { "path": "docs/modules/bikes.md", "maxBytes": 11650 },
     { "path": "docs/modules/ramp-data.md", "maxBytes": 13800 },
     { "path": "docs/modules/tools.md", "maxBytes": 12300 },
