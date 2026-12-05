@@ -1,5 +1,7 @@
 import type { Ground } from '../ground';
 import { type SampledCurve, frameAt } from '../math/curve';
+import { pointAtLength } from '../math/polyline';
+import type { Vec2 } from '../math/types';
 
 // 贴地路段的路面剖面（docs/design/terrain.md"在地形上修路"、docs/modules/terrain.md）。
 // 路面沿中心线取原始地形、按限速平顺后的曲线 P(s)，再整体修正到两端正好等于节点高程。
@@ -35,14 +37,31 @@ const cache = new WeakMap<SampledCurve, { ground: Ground; window: number; value:
 export function smoothedTerrain(curve: SampledCurve, ground: Ground, window: number): SmoothedTerrain {
   const hit = cache.get(curve);
   if (hit && hit.ground === ground && hit.window === window) return hit.value;
-  const L = curve.length;
+  const value = smoothAlong(curve.length, (s) => frameAt(curve, s).point, ground, window);
+  cache.set(curve, { ground, window, value });
+  return value;
+}
+
+/**
+ * 沿折线（点列和累计弧长）的平顺地形：下穿、上跨的贴地基线用，笔线是一条或几段曲线拼成的折线，没有 SampledCurve 对象可缓存。
+ */
+export function smoothedTerrainLine(points: readonly Vec2[], stations: readonly number[], ground: Ground, window: number): SmoothedTerrain {
+  const length = stations[stations.length - 1] ?? 0;
+  return smoothAlong(length, (s) => pointAtLength(points, stations, s).point, ground, window);
+}
+
+/** 弧长 s 处中心线位置；平顺地形只按弧长取点。 */
+type PointAtLength = (s: number) => Vec2;
+
+function smoothAlong(length: number, pointAt: PointAtLength, ground: Ground, window: number): SmoothedTerrain {
+  const L = length;
   const half = window / 2;
   // 原始地形：从 −half 到 L + half，间距 RAW_STEP，窗口外取端点值
   const rawN = Math.ceil((L + window) / RAW_STEP);
   const prefix = new Float64Array(rawN + 2);
   for (let i = 0; i <= rawN; i++) {
     const s = Math.min(L, Math.max(0, -half + i * RAW_STEP));
-    const p = frameAt(curve, s).point;
+    const p = pointAt(s);
     prefix[i + 1] = prefix[i]! + ground.heightAt(p.x, p.y);
   }
   const count = Math.ceil(L / TERRAIN_STEP);
@@ -60,9 +79,7 @@ export function smoothedTerrain(curve: SampledCurve, ground: Ground, window: num
     const i = Math.min(count - 1, Math.floor(x));
     return samples[i]! + (samples[i + 1]! - samples[i]!) * (x - i);
   };
-  const value = { at, samples, step };
-  cache.set(curve, { ground, window, value });
-  return value;
+  return { at, samples, step };
 }
 
 /**

@@ -107,6 +107,11 @@ export interface AlongRoadRequest {
   readonly speedLimitKmh?: number;
   /** 新路段的纵断面方式（AddRoadRequest.profile）。贴地时中间的节点落在该处地面上，不按两端线性插值。 */
   readonly profile?: 'terrain';
+  /**
+   * 逐段的纵断面方式（长度同 path，元素为 undefined 的一段按直线）：下穿、上跨只有包络之外的地面一侧贴地。
+   * 给了时不再用 profile。
+   */
+  readonly profiles?: readonly ('terrain' | undefined)[];
 }
 
 /**
@@ -152,8 +157,13 @@ export function planAlongRoad(network: RoadNetwork | PlanBase, req: AlongRoadReq
   zs[zs.length - 1] = req.endElevation;
   if (req.elevations) zs.splice(0, zs.length, ...req.elevations);
   const original = toPlanBase(network);
-  if (req.profile === 'terrain') {
+  /** 第 k 段的纵断面方式。 */
+  const pieceProfile = (k: number) => (req.profiles ? req.profiles[k] : req.profile);
+  if (req.profile === 'terrain' && req.profiles === undefined) {
     for (let k = 1; k < req.path.length; k++) zs[k] = original.ground.heightAt(req.path[k - 1]!.p3.x, req.path[k - 1]!.p3.y);
+  } else if (req.profiles) {
+    // 相邻两段都贴地时，中间的节点落在该处地面上；接包络的一段保留包络的高程
+    for (let k = 1; k < req.path.length; k++) if (req.profiles[k - 1] === 'terrain' && req.profiles[k] === 'terrain') zs[k] = original.ground.heightAt(req.path[k - 1]!.p3.x, req.path[k - 1]!.p3.y);
   }
   let current = original;
   let changeset: Changeset | null = null;
@@ -174,7 +184,7 @@ export function planAlongRoad(network: RoadNetwork | PlanBase, req: AlongRoadReq
       ...(k === 0 && req.startAlign ? { startAlign: req.startAlign } : {}),
       ...(last && req.endAlign ? { endAlign: req.endAlign } : {}),
       ...(req.speedLimitKmh !== undefined ? { speedLimitKmh: req.speedLimitKmh } : {}),
-      ...(req.profile ? { profile: req.profile } : {}),
+      ...(pieceProfile(k) ? { profile: pieceProfile(k) } : {}),
     });
     warnings.push(...res.warnings);
     if (!res.ok) return { ok: false, errors: res.errors, warnings: [...new Set(warnings)] };

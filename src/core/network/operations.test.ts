@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FLAT_GROUND } from '../ground';
-import { raisedGround } from '../testing/grounds';
+import { hillyGround, raisedGround } from '../testing/grounds';
 import { GeometryCache } from '../geometry/GeometryCache';
 import { checkGeometryInvariants } from '../geometry/invariants';
 import { addRoad, planRoad, v } from '../testing/scenarios';
@@ -482,5 +482,36 @@ describe('computeRoadPreview', () => {
     const req = { start: v(0, 0), end: v(200, 0), crossSection: cs, startElevation: 8, endElevation: 8 };
     expect(computeRoadPreview({ ...req, ground: FLAT_GROUND }).piers.length).toBeGreaterThan(0);
     expect(computeRoadPreview({ ...req, ground: raisedGround(8) }).piers).toEqual([]);
+  });
+
+  it('地形上贴地：虚影与建成后的路面高程逐点相同，没有桥墩和隧道', () => {
+    const ground = hillyGround(6, 500);
+    const net = new RoadNetwork(ground);
+    const a = v(-200, 0);
+    const b = v(200, 0);
+    const z0 = ground.heightAt(a.x, a.y);
+    const z1 = ground.heightAt(b.x, b.y);
+    const r = planRoad(net, a, b, { z0, z1, profile: 'terrain' });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    net.applyChangeset(r.changeset, 'forward');
+    const cs = net.getCrossSection('collector-4')!;
+    const built = new GeometryCache(net).getSegment(net.segmentIds()[0]!)!;
+    const preview = computeRoadPreview({ start: a, end: b, control: null, crossSection: cs, startElevation: z0, endElevation: z1, ground, profile: 'terrain' });
+    expect(built.onGround).toBe(true);
+    expect(preview.onGround).toBe(true);
+    expect(preview.piers).toEqual([]);
+    expect(preview.tunnel).toBeUndefined();
+    // 虚影不做路口退让，路段两端是断头：与建成路段同一组采样点，路面高程逐点相同
+    expect(preview.centerline.points.length).toBe(built.centerline.points.length);
+    preview.centerline.points.forEach((p, i) => {
+      const q = built.centerline.points[i]!;
+      expect(q.x).toBeCloseTo(p.x, 9);
+      expect(q.y).toBeCloseTo(p.y, 9);
+      expect(q.z).toBeCloseTo(p.z, 9);
+    });
+    // 与直线剖面明显不同（确实是贴地，而不是碰巧两端连线）
+    const line = computeRoadPreview({ start: a, end: b, control: null, crossSection: cs, startElevation: z0, endElevation: z1, ground });
+    expect(Math.max(...preview.centerline.points.map((p, i) => Math.abs(p.z - line.centerline.points[i]!.z)))).toBeGreaterThan(1);
   });
 });

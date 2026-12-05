@@ -12,6 +12,7 @@ import { type Interchange, interchangeOf } from './interchangeFootprint';
 import { BuildStepError, InterchangeBuilder, via } from './interchangeBuild';
 import { pairedCarriageway } from './moveNode';
 import { isOneWay } from './parallelRoad';
+import { findSnap } from './operations';
 import { type PlanBase, extendBase } from './planBase';
 import { findRampSite } from './rampSite';
 import { type RampCode, rampCurveRadius } from './alignment';
@@ -362,8 +363,6 @@ interface Frame {
   f(x: number, y: number): Vec2;
   /** 主线方向 ×sign。 */
   dir(sign: 1 | -1): Vec2;
-  /** 中间点高程：被交路高程加主线高差的比例 k。 */
-  z(k: number): number;
 }
 
 /** 绕交点转 180°（四种形式都中心对称）：flip 为真时局部坐标全取反。 */
@@ -381,8 +380,25 @@ function frameOf(c: Crossing, flip: boolean): Frame {
     },
     f: (x, y) => addScaled(addScaled(c.center, c.u, k * x), c.w, k * y),
     dir: (sign) => scale(c.u, k * sign),
-    z: (r) => c.cross.elevation + r * (c.main.elevation - c.cross.elevation),
   };
+}
+
+/** 主线上这个位置的路面高程（与 InterchangeBuilder.siteAt 同一个查找）；找不到时用回退值。 */
+function mainElevation(base: PlanBase, p: Vec2, fallback: number): number {
+  return findRampSite(base, p, 2)?.elevation ?? fallback;
+}
+
+/** 已有道路上这个位置的路面高程（端部路口、单行路端点在被交路上）；不在路上时用回退值。 */
+function roadElevation(base: PlanBase, p: Vec2, fallback: number): number {
+  return findSnap(base, p, 2)?.elevation ?? fallback;
+}
+
+/**
+ * 匝道中间点的高程：两端实际高程之间按比例 k（从地面一侧量向主线一侧）。平地时与原来按交点高差取值相同，
+ * 坡地上两端的高程变了，中间点跟着两端走，不会凭空高出一截。
+ */
+function viaElevation(groundZ: number, mainZ: number, k: number): number {
+  return groundZ + k * (mainZ - groundZ);
 }
 
 /** 模板的一步：label 是这一步修的是什么。 */
@@ -431,7 +447,7 @@ function diamondRampX(c: Crossing, p: DiamondParams): number {
  * 菱形（JTG/T D21 第 6.4.7 条）：每幅在被交路上游出口、下游入口，四条匝道两两落在被交路上主线两侧各一个十字路口
  * （出口匝道和入口匝道对穿），端部路口按道路等级自动控制。匝道最后一笔与主线平行，与被交路正交。
  */
-function diamondSteps(c: Crossing, fast: boolean): TemplateStep[] {
+function diamondSteps(base: PlanBase, c: Crossing, fast: boolean): TemplateStep[] {
   const p = { ...DIAMOND, ...(fast ? DIAMOND_FAST : {}) };
   const wm = c.main.width;
   // 下穿式：出入口要在主线的敞开段里，位置按主线实际的离地深度找（underpassRampX）；上跨式按高差取
@@ -444,8 +460,12 @@ function diamondSteps(c: Crossing, fast: boolean): TemplateStep[] {
     const lat = -0.75 * wm;
     const opts = { ...o, endDirection: f.dir(1), shape: 'reverse' as const };
     // 下穿式：匝道在出入口朝交点 UNDERPASS_VIA_X 处离开主线 UNDERPASS_VIA_OUT，落到被交路高程；
-    // 不加中间点时反向曲线贴着主线走很远，三角区跨过主线纵坡变化处的接缝
-    const viaOf = (px: number, sign: 1 | -1) => (c.mainBelow ? { ...opts, via: [via(f.m(sign * (px - UNDERPASS_VIA_X), -(wm + UNDERPASS_VIA_OUT)), c.cross.elevation)] } : opts);
+    // 不加中间点时反向曲线贴着主线走很远，三角区跨过主线纵坡变化处的接缝。中间点高程取该处地面（坡地上跟着地面）
+    const viaOf = (px: number, sign: 1 | -1) => {
+      if (!c.mainBelow) return opts;
+      const q = f.m(sign * (px - UNDERPASS_VIA_X), -(wm + UNDERPASS_VIA_OUT));
+      return { ...opts, via: [via(q, base.ground.heightAt(q.x, q.y))] };
+    };
     const exit = (b: InterchangeBuilder, px: number) => b.exit('出口', f.m(-px, lat), f.c(t, 0), viaOf(px, -1));
     const entry = (b: InterchangeBuilder, px: number) => b.entry('入口', f.c(t, 0), f.m(px, lat), viaOf(px, 1));
     steps.push({ label: '出口', run: (b) => (c.mainBelow ? placeAlongMain(b, f, x, -1, lat, (px) => exit(b, px)) : exit(b, x)) });
@@ -527,7 +547,7 @@ export const SPUI_GREEN = [35, 20, 25] as const;
  * 单点菱形（JTG/T D21 第 6.4.7 条）：四条匝道落地后接主线正下方的一对单行路（左侧一条与 u 反向、右侧一条沿 u），
  * 被交路与这对单行路相交时自动合幅，交点是一个 4 臂信号路口，三相位（spuiPlan）。匝道不能直接合幅，所以中间是一段普通单行路。
  */
-function spuiSteps(c: Crossing): TemplateStep[] {
+function spuiSteps(base: PlanBase, c: Crossing): TemplateStep[] {
   const p = SPUI;
   const wm = c.main.width;
   const o = { speed: p.speed };
@@ -537,19 +557,32 @@ function spuiSteps(c: Crossing): TemplateStep[] {
     {
       label: '单行路',
       run: (b) => {
-        const ends = b.onewayPair('单行路', f0.m(-p.pairEnd, 0), f0.m(p.pairEnd, 0), PAIR_SECTION, p.pairGap, c.cross.elevation);
+        const ends = b.onewayPair('单行路', f0.m(-p.pairEnd, 0), f0.m(p.pairEnd, 0), PAIR_SECTION, p.pairGap, false);
         y = Math.hypot(ends[0]!.x - f0.m(-p.pairEnd, 0).x, ends[0]!.y - f0.m(-p.pairEnd, 0).y);
       },
     },
   ];
   for (const flip of [false, true]) {
     const f = frameOf(c, flip);
-    const vz = f.z(p.viaZ);
     // 右侧一幅（沿 u 行驶）在交点下游入口；左侧一幅（逆 u）在交点上游（正 x 一侧）出口
-    // 下穿式：出入口按主线离地深度找（placeAlongMain），中间点随出入口外移同样的量，高程取地面
+    // 下穿式：出入口按主线离地深度找（placeAlongMain），中间点随出入口外移同样的量，高程取地面；
+    // 上跨式：中间点按主线出入口和被交路上单行路的实际高程插值，坡地上跟着两端走
     const dx = p.rampX - p.viaX;
-    const exit = (b: InterchangeBuilder, px: number) => b.exit('出口', f.m(px, 0.75 * wm), f.m(p.pairEnd, y), { ...o, via: [via(f.m(px - dx, p.viaLat), c.mainBelow ? c.cross.elevation : vz)] });
-    const entry = (b: InterchangeBuilder, px: number) => b.entry('入口', f.m(p.pairEnd, -y), f.m(px, -0.75 * wm), { ...o, via: [via(f.m(px - dx, -p.viaLat), c.mainBelow ? c.cross.elevation : vz)] });
+    const viaOf = (mainPoint: Vec2, far: Vec2, px: number, lat: number) => {
+      const q = f.m(px - dx, lat);
+      if (c.mainBelow) return via(q, base.ground.heightAt(q.x, q.y));
+      return via(q, viaElevation(roadElevation(base, far, c.cross.elevation), mainElevation(base, mainPoint, c.main.elevation), p.viaZ));
+    };
+    const exit = (b: InterchangeBuilder, px: number) => {
+      const mainPoint = f.m(px, 0.75 * wm);
+      const far = f.m(p.pairEnd, y);
+      return b.exit('出口', mainPoint, far, { ...o, via: [viaOf(mainPoint, far, px, p.viaLat)] });
+    };
+    const entry = (b: InterchangeBuilder, px: number) => {
+      const mainPoint = f.m(px, -0.75 * wm);
+      const far = f.m(p.pairEnd, -y);
+      return b.entry('入口', far, mainPoint, { ...o, via: [viaOf(mainPoint, far, px, -p.viaLat)] });
+    };
     steps.push({ label: '出口', run: (b) => (c.mainBelow ? placeAlongMain(b, f, p.rampX, 1, 0.75 * wm, (px) => exit(b, px)) : exit(b, p.rampX)) });
     steps.push({ label: '入口', run: (b) => (c.mainBelow ? placeAlongMain(b, f, p.rampX, 1, -0.75 * wm, (px) => entry(b, px)) : entry(b, p.rampX)) });
   }
@@ -618,7 +651,7 @@ const PARCLO_FAST: Partial<ParcloParams> = { exitX: 370, viaX: 290 };
  * 出口是斜匝道，入口是环形匝道，两条匝道各接一条普通单行路，这一对单行路在被交路上合幅成端部丁字路口的一条臂；端部路口设信号灯，
  * 自动配时。
  */
-function parcloSteps(c: Crossing, tier: InterchangeTier, fast: boolean): TemplateStep[] {
+function parcloSteps(base: PlanBase, c: Crossing, tier: InterchangeTier, fast: boolean): TemplateStep[] {
   const p = { ...PARCLO[tier], ...(fast ? PARCLO_FAST : {}) };
   const wm = c.main.width;
   const steps: TemplateStep[] = [];
@@ -635,7 +668,7 @@ function parcloSteps(c: Crossing, tier: InterchangeTier, fast: boolean): Templat
         // 被交路弯曲时 term 在中线的采样折线上，与路段曲线差几厘米；笔线差一点没到被交路时修路笔不接成路口，
         // 报与被交路靠得太近。笔线越过中线 PAIR_OVERSHOOT，修路笔在交点处接成路口并去掉越过的一小截
         const end = c.crossPath === null ? term : addScaled(term, f.dir(1), PAIR_OVERSHOOT);
-        [loopEnd, exitEnd] = b.onewayPair('单行路', addScaled(term, f.dir(1), -p.pairLength), end, PAIR_SECTION, p.pairGap, c.cross.elevation) as [Vec2, Vec2];
+        [loopEnd, exitEnd] = b.onewayPair('单行路', addScaled(term, f.dir(1), -p.pairLength), end, PAIR_SECTION, p.pairGap, true) as [Vec2, Vec2];
       },
     });
     if (c.mainBelow) {
@@ -654,14 +687,20 @@ function parcloSteps(c: Crossing, tier: InterchangeTier, fast: boolean): Templat
       steps.push({
         label: '出口',
         run: (b) =>
-          placeAlongMain(b, f, loopPx + p.exitX - p.loopX, -1, lat, (px) =>
-            b.exit('出口', f.m(-px, lat), exitEnd, { speed: p.exitSpeed, limit: tier === 'compact', via: [via(f.m(-(px - (p.exitX - p.viaX)), -(wm + p.viaOut)), c.cross.elevation)] }),
-          ),
+          placeAlongMain(b, f, loopPx + p.exitX - p.loopX, -1, lat, (px) => {
+            const q = f.m(-(px - (p.exitX - p.viaX)), -(wm + p.viaOut));
+            b.exit('出口', f.m(-px, lat), exitEnd, { speed: p.exitSpeed, limit: tier === 'compact', via: [via(q, base.ground.heightAt(q.x, q.y))] });
+          }),
       });
     } else {
       steps.push({
         label: '出口',
-        run: (b) => b.exit('出口', f.m(-p.exitX, -0.75 * wm), exitEnd, { speed: p.exitSpeed, limit: tier === 'compact', via: [via(f.m(-p.viaX, -(wm + p.viaOut)), f.z(p.viaZ))] }),
+        run: (b) => {
+          const mainPoint = f.m(-p.exitX, -0.75 * wm);
+          const q = f.m(-p.viaX, -(wm + p.viaOut));
+          const elev = viaElevation(roadElevation(base, exitEnd, c.cross.elevation), mainElevation(base, mainPoint, c.main.elevation), p.viaZ);
+          b.exit('出口', mainPoint, exitEnd, { speed: p.exitSpeed, limit: tier === 'compact', via: [via(q, elev)] });
+        },
       });
       steps.push({ label: '环形匝道', run: (b) => b.entry('环形匝道', loopEnd, f.m(-p.loopX, -0.75 * wm), { radius: loopRadius(c, tier), limit: tier === 'compact' }) });
     }
@@ -720,11 +759,11 @@ function cloverSteps(c: Crossing, tier: InterchangeTier): TemplateStep[] {
 export function templateSteps(base: PlanBase, c: Crossing, form: InterchangeForm, tier: InterchangeTier): TemplateStep[] {
   switch (form) {
     case 'diamond':
-      return diamondSteps(c, fastMain(base, c));
+      return diamondSteps(base, c, fastMain(base, c));
     case 'spui':
-      return spuiSteps(c);
+      return spuiSteps(base, c);
     case 'parclo':
-      return parcloSteps(c, tier, fastMain(base, c));
+      return parcloSteps(base, c, tier, fastMain(base, c));
     case 'cloverleaf':
       return cloverSteps(c, tier);
   }
@@ -828,10 +867,68 @@ function entersPolygon(points: readonly Vec2[], poly: readonly Vec2[]): boolean 
   return false;
 }
 
+/** 新建匝道在地形高点下钻的允许深度（米）：正常填挖不超过它，超过就是路堑，模板接不上地面。 */
+const RAMP_CUT_MAX = 1;
+
+/** 地形起伏超过它（米）时在失败原因后说明模板按平地布置（交点周围模板范围内的最高最低地面之差）。 */
+const TERRAIN_RELIEF_NOTE = 4;
+
+/**
+ * 模板能占到的范围（米，从交点量）：估地形起伏用。取各形式最远的匝道位置加主线半宽，
+ * 与模板本身用的取值同源，不另抄一组数。
+ */
+function templateReach(c: Crossing, form: InterchangeForm, tier: InterchangeTier): number {
+  switch (form) {
+    case 'diamond':
+      return diamondRampX(c, DIAMOND) + c.main.width;
+    case 'spui':
+      return SPUI.rampX + c.main.width;
+    case 'parclo':
+      return Math.max(PARCLO[tier].exitX, PARCLO[tier].loopX) + c.main.width;
+    case 'cloverleaf':
+      return CLOVER[tier].cdX + c.main.width;
+  }
+}
+
+/** 交点周围模板范围内的地形起伏（米）：9 × 9 个采样点的最高最低地面之差。 */
+function terrainRelief(base: PlanBase, c: Crossing, reach: number): number {
+  let low = Infinity;
+  let high = -Infinity;
+  for (let i = 0; i <= 8; i++) {
+    for (let j = 0; j <= 8; j++) {
+      const h = base.ground.heightAt(c.center.x + (reach * (2 * i - 8)) / 8, c.center.y + (reach * (2 * j - 8)) / 8);
+      if (h < low) low = h;
+      if (h > high) high = h;
+    }
+  }
+  return high - low;
+}
+
+/** 这一批新路段里匝道中心线低于地面超过 RAMP_CUT_MAX 的，返回说明；没有时 null。 */
+function undergroundRamp(base: PlanBase, added: readonly RoadSegment[]): string | null {
+  let worst = Infinity;
+  for (const seg of added) {
+    const cs = base.getCrossSection(seg.crossSectionId);
+    if (!cs || cs.roadClass !== RAMP_CLASS || seg.profile === 'terrain') continue;
+    const curve = base.getCurve(seg.id);
+    if (!curve) continue;
+    const n = Math.max(2, Math.ceil(curve.length / 10));
+    for (let k = 0; k <= n; k++) {
+      const s = (curve.length * k) / n;
+      const p = pointAtLength(curve.points, curve.stations, s).point;
+      const above = segmentElevationAt(base, seg, s, curve.length) - base.ground.heightAt(p.x, p.y);
+      if (above < worst) worst = above;
+    }
+  }
+  if (worst >= -RAMP_CUT_MAX) return null;
+  return `匝道在地形高点处钻进地下（最低离地 ${worst.toFixed(1)} m）；立交模板按平地布置，坡太陡时匝道接不上地面：换到坡缓处，或逐条修匝道`;
+}
+
 /**
  * 逐步规划（预览每帧走一步）：step 返回后看 finished，结果在 result()。
  * 交点附近有其他道路时分两遍：先在去掉它们的路网上规划，量出占地；占地内有已有道路就失败并列出这些路段（项目负责人
  * 2026-11-19 决定：不拆路），没有再在真实路网上规划一遍。
+ * 起伏地形：每一步规划完检查新匝道有没有钻进地形；失败原因后附这一带的地形起伏，说明模板按平地布置。
  */
 export class TemplateRun {
   private builder: InterchangeBuilder;
@@ -846,11 +943,21 @@ export class TemplateRun {
   private failed: { label: string; errors: readonly string[]; blocked: readonly SegmentId[]; footprint: Interchange | null; note: string | null } | null = null;
   /** 被交路弯曲时附在某一步失败原因后面的说明（bendNote）。 */
   private readonly note: string | null;
+  /** 这一步之后要检查新匝道有没有钻进地形（起伏地形上的上跨式模板）。 */
+  private readonly checkTerrain: boolean;
+  /** 地形起伏大时附在失败原因后的说明；平地和缓坡为 null。 */
+  private readonly terrainNote: string | null;
 
   constructor(base: PlanBase, c: Crossing, form: InterchangeForm, tier: InterchangeTier) {
     this.root = base;
     this.start = base;
     this.note = bendNote(c);
+    this.checkTerrain = !base.ground.flat && !c.mainBelow;
+    const relief = base.ground.flat ? 0 : terrainRelief(base, c, templateReach(c, form, tier));
+    this.terrainNote =
+      relief > TERRAIN_RELIEF_NOTE
+        ? `（这一带地形起伏 ${relief.toFixed(0)} m，立交模板按平地布置，坡地上匝道接不上地面；换到坡缓处，或逐条修匝道）`
+        : null;
     const problem = crossingProblem(base, c, form) ?? bendProblem(c, form, tier);
     if (problem) {
       this.failed = { label: '', errors: [problem], blocked: [], footprint: null, note: null };
@@ -885,7 +992,12 @@ export class TemplateRun {
     if (this.finished) return;
     const s = this.steps[this.next]!;
     try {
+      const before = this.builder.changeset?.segments.added.length ?? 0;
       s.run(this.builder);
+      if (this.checkTerrain) {
+        const bad = undergroundRamp(this.builder.base, this.builder.changeset?.segments.added.slice(before) ?? []);
+        if (bad !== null) throw new BuildStepError(s.label, [bad]);
+      }
       this.next++;
     } catch (e) {
       if (!(e instanceof BuildStepError)) throw e;
@@ -924,7 +1036,9 @@ export class TemplateRun {
     if (this.failed) {
       const f = this.failed;
       const errors = f.errors.map((x) => (f.label ? `${f.label}：${x}` : x));
-      return { ok: false, errors: f.note === null ? errors : [...errors, f.note], warnings, blocked: f.blocked, footprint: f.footprint };
+      // 只给规划到一半失败的步骤加地形说明：不能放、挡路这些原因已经说清楚了，再加会误导
+      const terrain = this.terrainNote !== null && f.label !== '' && f.blocked.length === 0 && !f.errors.some((e) => e.includes('钻进地下')) ? [this.terrainNote] : [];
+      return { ok: false, errors: [...errors, ...(f.note === null ? [] : [f.note]), ...terrain], warnings, blocked: f.blocked, footprint: f.footprint };
     }
     const cs = this.builder.changeset!;
     const lost = newMissingPiers(planPierWorld(this.root), planPierWorld(extendBase(this.root, cs)), cs);

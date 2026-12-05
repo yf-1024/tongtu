@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { Ground } from '../ground';
+import { hillyGround, tiltedGround } from '../testing/grounds';
 import { RoadNetwork } from './RoadNetwork';
 import { UndoStack } from '../commands/UndoStack';
 import { SCENARIOS, addDualRoad, addRoad, buildUnderpassSite, v } from '../testing/scenarios';
@@ -386,5 +388,68 @@ describe('立交模板：主线下穿被交路（下穿式）', () => {
     if (c === null || typeof c === 'string') throw new Error(`没有立体交叉：${c}`);
     expect(c.mainBelow).toBe(true);
     expect(crossingProblem(networkBase(net), c, 'diamond')).toMatch(/被交路要在地面上/);
+  });
+});
+
+/** 坡地场景：被交路沿 x 贴地，双幅主线沿 y 比地面高 9 m。 */
+function slopeScene(ground: Ground): RoadNetwork {
+  const net = new RoadNetwork(ground);
+  addRoad(net, v(-500, 0), v(500, 0), { cs: 'arterial-3board-6', z0: ground.heightAt(-500, 0), z1: ground.heightAt(500, 0), profile: 'terrain' });
+  addDualRoad(net, v(0, -500), v(0, 500), { z0: ground.heightAt(0, -500) + 9, z1: ground.heightAt(0, 500) + 9 });
+  return net;
+}
+
+/** 新加的路段里某类路离地最低多少米（只看中心线）。 */
+function minAboveGround(net: RoadNetwork, ground: Ground, before: ReadonlySet<number>, roadClass: string): number {
+  const geo = new GeometryCache(net);
+  let low = Infinity;
+  for (const id of net.segmentIds()) {
+    if (before.has(id)) continue;
+    const seg = net.getSegment(id)!;
+    if (net.getCrossSection(seg.crossSectionId)!.roadClass !== roadClass) continue;
+    for (const p of geo.getSegment(id)!.centerline.points) low = Math.min(low, p.z - ground.heightAt(p.x, p.y));
+  }
+  return low;
+}
+
+describe('立交模板：坡地和起伏地形', () => {
+  it('缓坡（沿主线 2%）：菱形建成，匝道不钻进地形', () => {
+    const ground = tiltedGround(0, 0, 0.02);
+    const net = slopeScene(ground);
+    const before = new Set(net.segmentIds());
+    const r = planInterchange(networkBase(net), crossingAt(net), 'diamond', 'standard');
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    expect(validateNetwork(net)).toEqual([]);
+    expect(minAboveGround(net, ground, before, 'ramp')).toBeGreaterThan(-1);
+  });
+
+  it('缓坡上的单点菱形：单行路贴地，整座立交建成', () => {
+    const ground = tiltedGround(0, 0, 0.02);
+    const net = slopeScene(ground);
+    const before = new Set(net.segmentIds());
+    const r = planInterchange(networkBase(net), crossingAt(net), 'spui', 'standard');
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    expect(validateNetwork(net)).toEqual([]);
+    const local = net.segmentIds().map((id) => net.getSegment(id)!).filter((s) => !before.has(s.id) && net.getCrossSection(s.crossSectionId)!.roadClass === 'local');
+    expect(local.length).toBeGreaterThan(0);
+    expect(local.some((s) => s.profile === 'terrain')).toBe(true);
+    expect(minAboveGround(net, ground, before, 'ramp')).toBeGreaterThan(-1);
+  });
+
+  it('起伏地形：能建的整座匝道不埋进地形，不能建的写明地形原因', () => {
+    const ground = hillyGround(6, 500);
+    for (const form of ['diamond', 'spui', 'parclo'] as const) {
+      const net = slopeScene(ground);
+      const before = new Set(net.segmentIds());
+      const r = planInterchange(networkBase(net), crossingAt(net), form, 'standard');
+      if (!r.ok) {
+        expect(r.errors.join('')).toMatch(/地形起伏|钻进地下/);
+        continue;
+      }
+      net.applyChangeset(r.changeset, 'forward');
+      expect(minAboveGround(net, ground, before, 'ramp')).toBeGreaterThan(-1);
+    }
   });
 });

@@ -1264,6 +1264,10 @@ export interface RoadPreviewRequest {
   readonly endElevation: number;
   /** 路网的地面（NetworkView.ground）：桥墩按离地高度放。 */
   readonly ground: Ground;
+  /** 纵断面方式：给了 'terrain' 且两端在地面带内时，路面高程与建成后的贴地路段用同一个 terrainSurface。 */
+  readonly profile?: 'terrain';
+  /** 贴地平顺窗口用的设计速度（km/h）；不给时取横断面的限速。 */
+  readonly speedLimitKmh?: number;
 }
 
 /** 不依赖路网，直接根据曲线、横断面和两端高程算出路段几何（不做路口退让），供绘制工具显示虚影。 */
@@ -1273,12 +1277,22 @@ export function computeRoadPreview(req: RoadPreviewRequest): SegmentGeometry {
     : req.control
       ? quadraticToCubic(req.start, req.control, req.end)
       : straightBezier(req.start, req.end);
+  const curve = buildSampledCurve(bez);
+  // 贴地：与 planAddRoad 的判断相同（两端离地不超过地形端部带宽），路面高程走同一个 terrainSurface
+  const terrain =
+    req.profile === 'terrain' &&
+    !req.ground.flat &&
+    Math.abs(req.startElevation - req.ground.heightAt(req.start.x, req.start.y)) <= TERRAIN_END_BAND &&
+    Math.abs(req.endElevation - req.ground.heightAt(req.end.x, req.end.y)) <= TERRAIN_END_BAND
+      ? smoothedTerrain(curve, req.ground, terrainWindow(req.speedLimitKmh ?? req.crossSection.speedLimitKmh))
+      : null;
   return buildSegmentGeometry({
     segmentId: -1,
-    curve: buildSampledCurve(bez),
+    curve,
     crossSection: req.crossSection,
     startElevation: req.startElevation,
     endElevation: req.endElevation,
+    ...(terrain ? { terrain: terrain.at } : {}),
     startCap: FREE_END,
     endCap: FREE_END,
     ground: req.ground,
