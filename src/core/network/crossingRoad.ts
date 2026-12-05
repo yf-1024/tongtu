@@ -3,6 +3,7 @@ import { type SampledCurve, buildSampledCurve } from '../math/curve';
 import { polylineIntersections } from '../math/polyline';
 import type { Vec2 } from '../math/types';
 import { COVER_MIN_DEPTH, TUNNEL_WALL_THICKNESS } from '../geometry/tunnel';
+import { TERRAIN_END_BAND, smoothedTerrainLine, terrainSurface, terrainWindow } from '../geometry/terrainProfile';
 import { type AlongRoadRequest, planAlongRoad } from '../snapping/alongRoad';
 import { PORTAL_SECONDS } from './portalRules';
 import { rampMaxGrade, tunnelMaxGrade, urbanMaxGrade, verticalCurveLimit } from './alignment';
@@ -92,9 +93,11 @@ export function crossingDesign(kind: CrossingKind, ramp: boolean, speedKmh: numb
 }
 
 /**
- * 按所选交叉方式规划一笔路（直线或曲线）。笔线与已有道路的交点里，按基准线（两端高程连线）高差不足 MIN_CLEARANCE 的，
+ * 按所选交叉方式规划一笔路（直线或曲线）。笔线与已有道路的交点里，按基准线高差不足 MIN_CLEARANCE 的，
  * 路面压到被交路下方（下穿）或抬到上方（上跨）CROSSING_CLEARANCE；两端笔线上包络回不到端点高程时报错，写明差多少米。
  * 没有需要处理的交点时返回 null，调用方按平交规划。
+ * 基准线：纵断面方式为贴地且两端在地面带内时是平顺地形（与建成后的贴地路段同一个 terrainSurface），否则按两端高程连直线。
+ * 包络跟着基准线的各段写成贴地路段（profiles 给 planAlongRoad），其余按包络的直线剖面。
  * 包络的变坡点处放节点，笔线按它们切成几段，经 planAlongRoad 逐段规划合成一个变更集。
  */
 export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingRoadRequest): CrossingPlanResult | null {
@@ -105,10 +108,22 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
   const L = curves.reduce((sum, c) => sum + c.length, 0);
   const { points, stations } = mergeCurves(curves);
   if (L <= 0 || points.length < 2) return null;
-  const zBase = (s: number) => req.startElevation + ((req.endElevation - req.startElevation) * s) / L;
+  const speed = req.speedLimitKmh ?? cs.speedLimitKmh;
+  // 贴地：两端都在地面带内、地面不是平地时，基准线取沿笔线平顺后的地形（与 planAddRoad 判断贴地的条件相同）
+  const terrain =
+    req.profile === 'terrain' &&
+    !base.ground.flat &&
+    [req.startElevation, req.endElevation].every((z, k) => {
+      const p = k === 0 ? points[0]! : points[points.length - 1]!;
+      return Math.abs(z - base.ground.heightAt(p.x, p.y)) <= TERRAIN_END_BAND;
+    })
+      ? smoothedTerrainLine(points, stations, base.ground, terrainWindow(speed))
+      : null;
+  const zBase = terrain
+    ? (s: number) => terrainSurface(s, 0, L, req.startElevation, req.endElevation, terrain.at)
+    : (s: number) => req.startElevation + ((req.endElevation - req.startElevation) * s) / L;
   const hw = totalWidth(cs) / 2;
   const ramp = cs.roadClass === 'ramp';
-  const speed = req.speedLimitKmh ?? cs.speedLimitKmh;
   const { grade, tangent, clearance } = crossingDesign(req.kind, ramp, speed, req.grade);
 
   // 笔线两端接上的路段不算交点
@@ -152,7 +167,18 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
   const marksOf = (at: (s: number) => number): CrossingMark[] =>
     constraints.map((c) => ({ position: c.position, kind: req.kind, newElevation: at(c.s), otherElevation: c.elevation }));
   // 笔线太短放不下下穿的深度时退回最小净空，洞口检查照常给出警告
-  const solve = (c: number) => crossingProfile({ kind: req.kind, length: L, startElevation: req.startElevation, endElevation: req.endElevation, grade, tangent, clearance: c, constraints });
+  const solve = (c: number) =>
+    crossingProfile({
+      kind: req.kind,
+      length: L,
+      startElevation: req.startElevation,
+      endElevation: req.endElevation,
+      grade,
+      tangent,
+      clearance: c,
+      constraints,
+      ...(terrain ? { base: zBase } : {}),
+    });
   const deep = solve(clearance);
   const profile = deep.ok || clearance === CROSSING_CLEARANCE ? deep : solve(CROSSING_CLEARANCE);
   if (!profile.ok) {
@@ -179,7 +205,16 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
   });
   elevations[0] = req.startElevation;
   elevations[elevations.length - 1] = req.endElevation;
-  const res = planAlongRoad(base, { ...req, path, elevations });
+  // 包络跟着地形基准线的段写贴地：两端在基准线上、段中间也在基准线上（没有约束），建成后按同一个 terrainSurface 起伏。
+  // 非地形时也给一份全 undefined 的逐段方式，避免把请求里的 profile 传给逐段规划（平地贴地会改成中间节点取地面）
+  const profiles = profile.points.slice(0, -1).map((a, i) => {
+    if (!terrain) return undefined;
+    const b = profile.points[i + 1]!;
+    const mid = (a.s + b.s) / 2;
+    const onBase = (s: number, z: number) => Math.abs(z - zBase(s)) <= 1e-6;
+    return onBase(a.s, a.z) && onBase(b.s, b.z) && onBase(mid, profile.at(mid)) ? ('terrain' as const) : undefined;
+  });
+  const res = planAlongRoad(base, { ...req, path, elevations, profiles });
   return { ...res, marks: marksOf(profile.at) };
 }
 

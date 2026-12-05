@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { GeometryCache } from '../geometry/GeometryCache';
 import { straightBezier } from '../math/bezier';
 import { addRoad, planRoad, v } from '../testing/scenarios';
+import { groundFromTerrain } from '../terrain/terrain';
 import { CROSSING_CLEARANCE } from './crossingProfile';
 import { planAddRoad } from './operations';
 import { CROSSING_HINT, planCrossingRoad, withCrossingHint } from './crossingRoad';
 import { RoadNetwork } from './RoadNetwork';
+import { EXPRESSWAY_AT_GRADE_MESSAGE, MIN_CLEARANCE } from './rules';
 import { validateNetwork } from './validate';
-import { EXPRESSWAY_AT_GRADE_MESSAGE } from './rules';
 
 /** 沿 y 方向、过 x 的一笔：从 (x, y0) 到 (x, y1)。 */
 function stroke(x: number, y0: number, y1: number, kind: 'under' | 'over', extra: Partial<Parameters<typeof planCrossingRoad>[1]> = {}) {
@@ -148,6 +149,91 @@ describe('planCrossingRoad', () => {
     const b = v(0, 300);
     const r = planAddRoad(net, { start: { kind: 'point', position: a }, end: { kind: 'point', position: b }, crossSectionId: 'collector-4', startElevation: -3, endElevation: -3 });
     expect(r.ok).toBe(false);
+  });
+
+  it('平地：贴地的纵断面方式不改变任何结果（逐位相同）', () => {
+    const plain = planCrossingRoad(crossRoadNet(), stroke(0, -300, 300, 'under'));
+    const terra = planCrossingRoad(crossRoadNet(), stroke(0, -300, 300, 'under', { profile: 'terrain' }));
+    expect(plain?.ok && terra?.ok).toBe(true);
+    if (!plain?.ok || !terra?.ok) return;
+    expect(JSON.stringify(terra.changeset)).toBe(JSON.stringify(plain.changeset));
+  });
+});
+
+/** 起伏地形（丘陵，种子 1）：被交路是一条贴地路。 */
+function hillsNet(): RoadNetwork {
+  const terrain = { source: 'generated', preset: 'hills', seed: 1, generator: 1 } as const;
+  return new RoadNetwork(groundFromTerrain(terrain), terrain);
+}
+
+function hillsStroke(net: RoadNetwork, kind: 'under' | 'over', profile: boolean) {
+  const g = net.ground;
+  addRoad(net, v(-300, 0), v(300, 0), { cs: 'arterial-3board-6', z0: g.heightAt(-300, 0), z1: g.heightAt(300, 0), profile: 'terrain' });
+  const a = v(0, -300);
+  const b = v(0, 300);
+  return planCrossingRoad(net, {
+    kind,
+    start: { kind: 'point' as const, position: a },
+    end: { kind: 'point' as const, position: b },
+    path: [straightBezier(a, b)],
+    crossSectionId: 'collector-4',
+    startElevation: g.heightAt(a.x, a.y),
+    endElevation: g.heightAt(b.x, b.y),
+    ...(profile ? { profile: 'terrain' as const } : {}),
+  });
+}
+
+describe('起伏地形上的下穿、上跨', () => {
+  it('丘陵上下穿：地面一侧贴地、交叉处净空照常、路网合法', () => {
+    const net = hillsNet();
+    const r = hillsStroke(net, 'under', true);
+    expect(r?.ok).toBe(true);
+    if (!r?.ok) return;
+    expect(r.marks[0]!.otherElevation - r.marks[0]!.newElevation).toBeGreaterThanOrEqual(MIN_CLEARANCE);
+    apply(net, r);
+    expect(validateNetwork(net)).toEqual([]);
+    const g = net.ground;
+    const geo = new GeometryCache(net);
+    const segs = net.segmentIds().map((id) => net.getSegment(id)!).filter((s) => s.crossSectionId === 'collector-4');
+    const terrain = segs.filter((s) => s.profile === 'terrain');
+    expect(terrain.length).toBeGreaterThanOrEqual(2);
+    for (const s of terrain) {
+      const segment = geo.getSegment(s.id)!;
+      expect(segment.tunnel).toBeUndefined();
+      expect(segment.piers).toEqual([]);
+      for (const p of segment.centerline.points) expect(Math.abs(p.z - g.heightAt(p.x, p.y))).toBeLessThan(1);
+    }
+    // 下穿段在地面以下，最低处比地面低一个净空以上
+    const deep = segs.filter((s) => s.profile !== 'terrain').flatMap((s) => geo.getSegment(s.id)!.centerline.points);
+    expect(Math.min(...deep.map((p) => p.z - g.heightAt(p.x, p.y)))).toBeLessThan(-MIN_CLEARANCE);
+  });
+
+  it('丘陵上上跨：两端贴地、中间抬到被交路以上', () => {
+    const net = hillsNet();
+    const r = hillsStroke(net, 'over', true);
+    expect(r?.ok).toBe(true);
+    if (!r?.ok) return;
+    expect(r.marks[0]!.newElevation - r.marks[0]!.otherElevation).toBeGreaterThanOrEqual(MIN_CLEARANCE);
+    apply(net, r);
+    expect(validateNetwork(net)).toEqual([]);
+    const g = net.ground;
+    const geo = new GeometryCache(net);
+    const segs = net.segmentIds().map((id) => net.getSegment(id)!).filter((s) => s.crossSectionId === 'collector-4');
+    const terrain = segs.filter((s) => s.profile === 'terrain');
+    expect(terrain.length).toBeGreaterThanOrEqual(2);
+    for (const s of terrain) {
+      const segment = geo.getSegment(s.id)!;
+      for (const p of segment.centerline.points) expect(Math.abs(p.z - g.heightAt(p.x, p.y))).toBeLessThan(1);
+    }
+  });
+
+  it('直线纵断面仍按两端连直线，不写贴地', () => {
+    const net = hillsNet();
+    const r = hillsStroke(net, 'under', false);
+    expect(r?.ok).toBe(true);
+    if (!r?.ok) return;
+    apply(net, r);
+    expect(net.segmentIds().map((id) => net.getSegment(id)!).filter((s) => s.crossSectionId === 'collector-4').every((s) => s.profile === undefined)).toBe(true);
   });
 });
 

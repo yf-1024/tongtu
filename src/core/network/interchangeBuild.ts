@@ -297,13 +297,25 @@ export class InterchangeBuilder {
   }
 
   /**
-   * 一对单行路（平行修路）：从 from 直线修到 to，横断面 cs，红线间距 gap，高程 z。返回各条路在 from 一端的位置（从左到右）；
+   * 一对单行路（平行修路）：从 from 直线修到 to，横断面 cs，红线间距 gap。返回各条路在 from 一端的位置（从左到右）；
    * 两条路在 to 一端落到已有道路上时自动合幅成一条臂。
+   * 高程按两端实际位置取：空地两端取地面，farOnRoad 时 to 一端取被交路的路面；坡地上整对单行路贴地。
    */
-  onewayPair(label: string, from: Vec2, to: Vec2, cs: string, gap: number, z: number): Vec2[] {
+  onewayPair(label: string, from: Vec2, to: Vec2, cs: string, gap: number, farOnRoad: boolean): Vec2[] {
     const section = this.base.getCrossSection(cs)!;
+    const startElevation = this.base.ground.heightAt(from.x, from.y);
+    const endElevation = farOnRoad ? (findSnap(this.base, to, 2)?.elevation ?? this.base.ground.heightAt(to.x, to.y)) : this.base.ground.heightAt(to.x, to.y);
     const roads = layoutParallel([section, section], gap).map((l) => ({ crossSectionId: cs, ...l }));
-    this.take(label, planParallelRoads(this.base, { pieces: [straightBezier(from, to)], roads, startElevation: z, endElevation: z }));
+    this.take(
+      label,
+      planParallelRoads(this.base, {
+        pieces: [straightBezier(from, to)],
+        roads,
+        startElevation,
+        endElevation,
+        ...(this.base.ground.flat ? {} : { profile: 'terrain' as const }),
+      }),
+    );
     const d = Math.hypot(to.x - from.x, to.y - from.y);
     // layoutParallel 的偏移向笔线右侧为正：右法向 (dy, −dx)
     return roads.map((l) => ({ x: from.x + (l.offset * (to.y - from.y)) / d + 0, y: from.y - (l.offset * (to.x - from.x)) / d + 0 }));

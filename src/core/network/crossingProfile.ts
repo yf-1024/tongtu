@@ -3,11 +3,14 @@ import { MIN_SEGMENT_LENGTH, STANDARD_CLEARANCE } from './rules';
 // 交叉方式（下穿 / 上跨）的纵断面：给定笔线两端高程（基准线）和每个交点的约束区间，求变坡点。
 // 约束区间内路面必须低于（下穿）或高于（上跨）被交路一个净高；区间两侧按坡度 g 升起（下穿）或降下（上跨），
 // 与基准线一起取包络，几个交点靠得近时包络自然连成一段。设计依据见决策记录"隧道建造与地下视图"。
+// 基准线可以不是两端高程的连线：起伏地形上贴地修路时它是平顺地形（ProfileInput.base），变坡点按数值求。
 
 /** 下穿 / 上跨路面与被交路路面的高差（米）：规范净空 STANDARD_CLEARANCE。 */
 export const CROSSING_CLEARANCE = STANDARD_CLEARANCE;
 /** 两个变坡点之间至少隔这么远（米），否则生成的路段短于 MIN_SEGMENT_LENGTH；比它多留一点避免取整误差。 */
 const MIN_POINT_GAP = MIN_SEGMENT_LENGTH + 0.5;
+/** 地形基准线与坡线求交时的采样间距（米）：找变号区间后二分。 */
+const BASE_ROOT_STEP = 1;
 
 export type CrossingKind = 'under' | 'over';
 
@@ -34,6 +37,11 @@ export interface ProfileInput {
   /** 路面与被交路路面的高差（米），默认 CROSSING_CLEARANCE；下穿要让洞口离坡底够远时调大。 */
   readonly clearance?: number;
   readonly constraints: readonly CrossingConstraint[];
+  /**
+   * 基准线：给了就用它代替两端高程的连线（贴地路段用平顺后的地形）。要求 base(0)、base(length) 分别等于两端高程。
+   * 基准线不是直线时，坡线与基准线的交点按数值求。
+   */
+  readonly base?: (s: number) => number;
 }
 
 export interface ProfilePoint {
@@ -61,21 +69,26 @@ interface Line {
   readonly b: number;
 }
 
+/** 并成一段以后的约束区间：井底 zc、两端 A、B，ids 是原 constraints 的下标。 */
+interface Well {
+  zc: number;
+  A: number;
+  B: number;
+  ids: number[];
+}
+
 /**
  * 求包络纵断面。变坡点按弧长升序，首尾是笔线两端（高程等于端点高程）；其余是包络折线的拐点，
  * 凹点（包络取小，两条斜线相交的峰）离邻点太近时去掉，保证路段不短于最小长度。
  * 内部统一按"下穿"算：上跨把高程取负。
  */
 export function crossingProfile(input: ProfileInput): ProfileResult {
-  const sign = input.kind === 'under' ? 1 : -1;
-  const L = input.length;
-  const g = input.grade;
-  const clearance = input.clearance ?? CROSSING_CLEARANCE;
-  const b0 = sign * input.startElevation;
-  const b1 = sign * input.endElevation;
-  const base: Line = { a: b0, b: (b1 - b0) / L };
-  // 两个区间之间的空隙放不下两个变坡点时并成一个，取较低的一个高程（下穿更深、上跨更高，不违反约束）
-  const wells: { zc: number; A: number; B: number; ids: number[] }[] = [];
+  return input.base === undefined ? straightProfile(input) : terrainProfile(input);
+}
+
+/** 约束区间按坡度向两侧展开成井，空隙放不下两个变坡点时并成一段（取较低的一个高程）。 */
+function wellsOf(input: ProfileInput, sign: number, g: number, clearance: number): Well[] {
+  const wells: Well[] = [];
   const sorted = input.constraints
     .map((c, id) => ({ zc: sign * c.elevation - clearance, A: c.s - c.half - input.tangent, B: c.s + c.half + input.tangent, ids: [id] }))
     .sort((a, b) => a.A - b.A);
@@ -87,29 +100,70 @@ export function crossingProfile(input: ProfileInput): ProfileResult {
       prev.ids.push(...w.ids);
     } else wells.push({ ...w });
   }
-  const envelope = (s: number): number => {
-    let z = base.a + base.b * s;
-    for (const w of wells) z = Math.min(z, w.zc + g * Math.max(0, w.A - s, s - w.B));
-    return z;
-  };
-  // 包络是基准线和各井的下包络，拐点只可能在这些直线的两两交点和区间端点上
-  const lines: Line[] = [base];
+  return wells;
+}
+
+/** 井的两侧坡线和井底的直线。 */
+function wellLines(wells: readonly Well[], g: number): Line[] {
+  const lines: Line[] = [];
   for (const w of wells) lines.push({ a: w.zc, b: 0 }, { a: w.zc + g * w.A, b: -g }, { a: w.zc - g * w.B, b: g });
-  const candidates = [0, L];
-  for (const w of wells) candidates.push(w.A, w.B);
+  return lines;
+}
+
+/** 直线两两交点（包络的拐点只可能在这些交点和区间端点上）。 */
+function lineCrossings(lines: readonly Line[]): number[] {
+  const out: number[] = [];
   for (let i = 0; i < lines.length; i++) {
     for (let j = i + 1; j < lines.length; j++) {
       const p = lines[i]!;
       const q = lines[j]!;
       if (Math.abs(p.b - q.b) < 1e-12) continue;
-      candidates.push((q.a - p.a) / (p.b - q.b));
+      out.push((q.a - p.a) / (p.b - q.b));
     }
   }
-  const xs: number[] = [];
-  for (const x of candidates.filter((x) => x >= 0 && x <= L).sort((a, b) => a - b)) if (xs.length === 0 || x - xs[xs.length - 1]! > 1e-6) xs.push(x);
-  let pts: ProfilePoint[] = xs.map((s) => ({ s, z: envelope(s) }));
-  // 去掉共线点
-  pts = pts.filter((p, i) => {
+  return out;
+}
+
+/** 包络函数与一条直线在 [0, L] 内变号的点：按 BASE_ROOT_STEP 采样找变号区间，再二分。 */
+function lineBaseCrossings(f: (s: number) => number, L: number): number[] {
+  const out: number[] = [];
+  const n = Math.max(1, Math.ceil(L / BASE_ROOT_STEP));
+  let s0 = 0;
+  let f0 = f(0);
+  for (let k = 1; k <= n; k++) {
+    const s1 = (L * k) / n;
+    const f1 = f(s1);
+    if (f0 < 0 !== f1 < 0) {
+      let a = s0;
+      let b = s1;
+      let fa = f0;
+      for (let i = 0; i < 60; i++) {
+        const m = (a + b) / 2;
+        const fm = f(m);
+        if (fa < 0 !== fm < 0) b = m;
+        else {
+          a = m;
+          fa = fm;
+        }
+      }
+      out.push((a + b) / 2);
+    }
+    s0 = s1;
+    f0 = f1;
+  }
+  return out;
+}
+
+/** 升序去重（相差小于 1e-6 的只留一个）。 */
+function dedupeSorted(values: readonly number[], L: number): number[] {
+  const out: number[] = [];
+  for (const x of values.filter((x) => x >= 0 && x <= L).sort((a, b) => a - b)) if (out.length === 0 || x - out[out.length - 1]! > 1e-6) out.push(x);
+  return out;
+}
+
+/** 去掉共线点。 */
+function dropCollinear(pts: ProfilePoint[]): ProfilePoint[] {
+  return pts.filter((p, i) => {
     if (i === 0 || i === pts.length - 1) return true;
     const a = pts[i - 1]!;
     const c = pts[i + 1]!;
@@ -117,33 +171,12 @@ export function crossingProfile(input: ProfileInput): ProfileResult {
     const s2 = (c.z - p.z) / (c.s - p.s);
     return Math.abs(s1 - s2) > 1e-9;
   });
-  // 端点回不到端点高程：包络在端点比端点高程更低
-  const first = pts[0]!;
-  const last = pts[pts.length - 1]!;
-  const tol = 1e-6;
-  for (const [end, p, z, s] of [
-    ['start', first, b0, 0],
-    ['end', last, b1, L],
-  ] as const) {
-    if (p.z < z - tol) {
-      let bound = wells[0]!;
-      let best = Infinity;
-      for (const w of wells) {
-        const v = w.zc + g * Math.max(0, w.A - s, s - w.B);
-        if (v < best) {
-          best = v;
-          bound = w;
-        }
-      }
-      const byDistance = [...bound.ids].sort((a, b) => Math.abs(input.constraints[a]!.s - s) - Math.abs(input.constraints[b]!.s - s));
-      const constraint = byDistance[0]!;
-      const deficit = z - p.z;
-      return { ok: false, end, constraint, deficit, extraLength: deficit / g };
-    }
-  }
-  pts[0] = { s: 0, z: b0 };
-  pts[pts.length - 1] = { s: L, z: b1 };
-  // 凹点离邻点太近时去掉：折线在凹点处取小，去掉后连线只会更低（下穿），不违反约束
+}
+
+/**
+ * 凹点离邻点太近时去掉：折线在凹点处取小，去掉后连线只会更低（下穿），不违反约束。
+ */
+function dropCloseConcave(pts: ProfilePoint[]): ProfilePoint[] {
   for (let again = true; again; ) {
     again = false;
     for (let i = 1; i < pts.length - 1; i++) {
@@ -158,14 +191,125 @@ export function crossingProfile(input: ProfileInput): ProfileResult {
       }
     }
   }
-  const out = pts.map((p) => ({ s: p.s, z: sign * p.z }));
-  const at = (s: number): number => {
+  return pts;
+}
+
+/**
+ * 端点回不到端点高程：包络在端点比端点高程更低时，报哪一端、差多少、至少还要延长多少米。
+ */
+function endpointDeficit(
+  pts: readonly ProfilePoint[],
+  b0: number,
+  b1: number,
+  wells: readonly Well[],
+  input: ProfileInput,
+  g: number,
+): Extract<ProfileResult, { ok: false }> | null {
+  const first = pts[0]!;
+  const last = pts[pts.length - 1]!;
+  const tol = 1e-6;
+  for (const [end, p, z] of [
+    ['start', first, b0],
+    ['end', last, b1],
+  ] as const) {
+    if (p.z >= z - tol) continue;
+    const s = end === 'start' ? 0 : input.length;
+    let bound = wells[0]!;
+    let best = Infinity;
+    for (const w of wells) {
+      const v = w.zc + g * Math.max(0, w.A - s, s - w.B);
+      if (v < best) {
+        best = v;
+        bound = w;
+      }
+    }
+    const byDistance = [...bound.ids].sort((a, b) => Math.abs(input.constraints[a]!.s - s) - Math.abs(input.constraints[b]!.s - s));
+    const constraint = byDistance[0]!;
+    const deficit = z - p.z;
+    return { ok: false, end, constraint, deficit, extraLength: deficit / g };
+  }
+  return null;
+}
+
+/**
+ * 端点高程盖回去、去掉太近的凹点，转回绝对高程。atOf 用处理后的点列给出取值函数
+ * （直线基准线按折线插值；地形基准线直接用包络，凹点删除只影响切分段）。
+ */
+function finishProfile(
+  pts: ProfilePoint[],
+  b0: number,
+  b1: number,
+  sign: number,
+  atOf: (out: readonly ProfilePoint[]) => (s: number) => number,
+): Extract<ProfileResult, { ok: true }> {
+  const last = pts[pts.length - 1]!;
+  pts[0] = { s: 0, z: b0 };
+  pts[pts.length - 1] = { s: last.s, z: b1 };
+  const out = dropCloseConcave(pts).map((p) => ({ s: p.s, z: sign * p.z }));
+  return { ok: true, points: out, at: atOf(out) };
+}
+
+/** 基准线是两端连线：包络是各条直线的下包络，拐点全在直线的两两交点和区间端点上。 */
+function straightProfile(input: ProfileInput): ProfileResult {
+  const sign = input.kind === 'under' ? 1 : -1;
+  const L = input.length;
+  const g = input.grade;
+  const clearance = input.clearance ?? CROSSING_CLEARANCE;
+  const b0 = sign * input.startElevation;
+  const b1 = sign * input.endElevation;
+  const base: Line = { a: b0, b: (b1 - b0) / L };
+  const wells = wellsOf(input, sign, g, clearance);
+  const envelope = (s: number): number => {
+    let z = base.a + base.b * s;
+    for (const w of wells) z = Math.min(z, w.zc + g * Math.max(0, w.A - s, s - w.B));
+    return z;
+  };
+  const lines: Line[] = [base, ...wellLines(wells, g)];
+  const candidates = [0, L];
+  for (const w of wells) candidates.push(w.A, w.B);
+  candidates.push(...lineCrossings(lines));
+  let pts: ProfilePoint[] = dedupeSorted(candidates, L).map((s) => ({ s, z: envelope(s) }));
+  pts = dropCollinear(pts);
+  const deficit = endpointDeficit(pts, b0, b1, wells, input, g);
+  if (deficit) return deficit;
+  return finishProfile(pts, b0, b1, sign, (out) => (s) => {
     for (let i = 0; i + 1 < out.length; i++) {
       const a = out[i]!;
       const c = out[i + 1]!;
       if (s <= c.s) return a.z + ((c.z - a.z) * (s - a.s)) / (c.s - a.s);
     }
     return out[out.length - 1]!.z;
-  };
-  return { ok: true, points: out, at };
+  });
 }
+
+/**
+ * 基准线是贴地路面（平顺地形）：坡线与基准线的交点按数值求；包络跟着基准线的区间在 planCrossingRoad
+ * 里写成贴地路段，这里只给出拐点，拐点之间的基准线形状不展开成折线。
+ */
+function terrainProfile(input: ProfileInput): ProfileResult {
+  const sign = input.kind === 'under' ? 1 : -1;
+  const L = input.length;
+  const g = input.grade;
+  const clearance = input.clearance ?? CROSSING_CLEARANCE;
+  const base = input.base!;
+  const b0 = sign * base(0);
+  const b1 = sign * base(L);
+  const wells = wellsOf(input, sign, g, clearance);
+  const envelope = (s: number): number => {
+    let z = sign * base(s);
+    for (const w of wells) z = Math.min(z, w.zc + g * Math.max(0, w.A - s, s - w.B));
+    return z;
+  };
+  const lines = wellLines(wells, g);
+  const candidates = [0, L];
+  for (const w of wells) candidates.push(w.A, w.B);
+  candidates.push(...lineCrossings(lines));
+  for (const line of lines) candidates.push(...lineBaseCrossings((s) => line.a + line.b * s - sign * base(s), L));
+  let pts: ProfilePoint[] = dedupeSorted(candidates, L).map((s) => ({ s, z: envelope(s) }));
+  pts = dropCollinear(pts);
+  const deficit = endpointDeficit(pts, b0, b1, wells, input, g);
+  if (deficit) return deficit;
+  return finishProfile(pts, b0, b1, sign, () => (s) => sign * envelope(s));
+}
+
+

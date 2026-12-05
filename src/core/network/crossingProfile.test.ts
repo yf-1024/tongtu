@@ -95,4 +95,64 @@ describe('crossingProfile', () => {
     if (!r.ok) throw new Error('应放得下');
     for (let i = 1; i < r.points.length; i++) expect(r.points[i]!.s - r.points[i - 1]!.s).toBeGreaterThanOrEqual(8.5);
   });
+
+  it('基线是直线时与不给基线相同', () => {
+    const constraints = [{ s: 300, half: 20, elevation: 6 }];
+    const plain = crossingProfile({ ...base, kind: 'under', endElevation: 10, constraints });
+    const line = (s: number) => (10 * s) / 600;
+    const withBase = crossingProfile({ ...base, kind: 'under', endElevation: 10, constraints, base: line });
+    if (!plain.ok || !withBase.ok) throw new Error('应放得下');
+    expect(withBase.points.length).toBe(plain.points.length);
+    withBase.points.forEach((p, i) => {
+      expect(p.s).toBeCloseTo(plain.points[i]!.s, 6);
+      expect(p.z).toBeCloseTo(plain.points[i]!.z, 6);
+    });
+    expect(withBase.at(123)).toBeCloseTo(plain.at(123), 6);
+  });
+
+  it('基线是起伏地形：地面一侧跟着基线，交叉处仍压到净空以下', () => {
+    // 贴地路面：两端 0、18 m，中间 2 m 的正弦起伏；被交路比基线低 2 m
+    const L = 600;
+    const base = (s: number) => (18 * s) / L + 2 * Math.sin((Math.PI * s) / L);
+    const crossZ = base(300) - 2;
+    const r = crossingProfile({
+      kind: 'under',
+      length: L,
+      startElevation: 0,
+      endElevation: 18,
+      grade: 0.06,
+      tangent: 20,
+      constraints: [{ s: 300, half: 20, elevation: crossZ }],
+      base,
+    });
+    if (!r.ok) throw new Error('应放得下');
+    // 交叉处压到被交路以下一个净空，区间外跟着地形基线
+    expect(r.at(300)).toBeCloseTo(crossZ - CROSSING_CLEARANCE, 6);
+    expect(r.at(50)).toBeCloseTo(base(50), 6);
+    expect(r.at(590)).toBeCloseTo(base(590), 6);
+    expect(r.points[0]!.z).toBeCloseTo(0, 9);
+    expect(r.points[r.points.length - 1]!.z).toBeCloseTo(18, 9);
+    // 坡线落地处是变坡点，地面一侧的包络就在基线上
+    const groundSide = r.points.filter((p) => Math.abs(p.z - base(p.s)) < 1e-6);
+    expect(groundSide.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('地形基线在约束处已经比净空还低时不硬压：跟着地形走', () => {
+    // 笔线中段是一条比被交路低 10 m 的谷：已经在净空以下，包络不用再压
+    const L = 600;
+    const base = (s: number) => 15 - Math.max(0, 10 - Math.abs(s - 300) / 10);
+    const r = crossingProfile({
+      kind: 'under',
+      length: L,
+      startElevation: 15,
+      endElevation: 15,
+      grade: 0.045,
+      tangent: 20,
+      constraints: [{ s: 300, half: 20, elevation: 15 }],
+      base,
+    });
+    if (!r.ok) throw new Error('应放得下');
+    expect(r.at(300)).toBeCloseTo(base(300), 6);
+    expect(base(300)).toBeLessThan(15 - CROSSING_CLEARANCE);
+  });
 });

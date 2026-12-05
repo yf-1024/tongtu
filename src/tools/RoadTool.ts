@@ -453,7 +453,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     return cs.roadClass === 'ramp' ? (this.settings.rampSpeedKmh ?? cs.speedLimitKmh) : cs.speedLimitKmh;
   }
 
-  /** 纵断面方式：选了贴地、两端在地面带内时写 terrain（匝道笔不写；下穿上跨不写）；平地上 planAddRoad 不写。 */
+  /** 纵断面方式：选了贴地、两端在地面带内时写 terrain（匝道笔不写）；平地上 planAddRoad 不写。下穿上跨用它取贴地基线。 */
   private profileField(s: PlacedPoint, h: SnapResult): { profile?: 'terrain' } {
     if (this.settings.profile !== 'terrain' || this.isRamp()) return {};
     return canHugTerrain(this.editor.network.ground, [s, h]) ? { profile: 'terrain' } : {};
@@ -1258,6 +1258,7 @@ export class RoadTool implements Tool, XrayDemandSource {
         endElevation: h.elevation,
         ...(this.gradePercent !== null ? { grade: Math.abs(this.gradePercent) / 100 } : {}),
         kind: mode,
+        ...this.profileField(s, h),
         ...this.rampSpeedField(),
       });
       if (crossed) {
@@ -1375,6 +1376,8 @@ export class RoadTool implements Tool, XrayDemandSource {
       startElevation: s.elevation,
       endElevation: h.elevation,
       ground,
+      speedLimitKmh: cs.speedLimitKmh,
+      ...this.profileField(s, h),
     };
     try {
       const path = this.alongPath ?? this.curvePieces();
@@ -1601,7 +1604,11 @@ export class RoadTool implements Tool, XrayDemandSource {
     return lines.flatMap((line, i) => {
       const cs = net.getCrossSection(roads[i]!.crossSectionId)!;
       const [z0, z1] = line.reversed ? [h.elevation, s.elevation] : [s.elevation, h.elevation];
-      return alongPreview(line.pieces, { start: s.position, end: h.position, control: null, crossSection: cs, startElevation: z0, endElevation: z1, ground: net.ground });
+      // 与 planParallelRoads 相同：两端都在地面带内的普通路才写贴地，虚影照建成后的剖面画
+      const first = line.pieces[0]!;
+      const last = line.pieces[line.pieces.length - 1]!;
+      const hug = cs.roadClass !== 'ramp' && canHugTerrain(net.ground, [{ position: first.p0, elevation: z0 }, { position: last.p3, elevation: z1 }]);
+      return alongPreview(line.pieces, { start: s.position, end: h.position, control: null, crossSection: cs, startElevation: z0, endElevation: z1, ground: net.ground, speedLimitKmh: cs.speedLimitKmh, ...(hug ? { profile: 'terrain' as const } : {}) });
     });
   }
 
@@ -1941,18 +1948,19 @@ function roadEndOutward(net: EditorContext['network'], p: Pick<PlacedPoint, 'tar
   return scale(outgoingTangent(net, n.segments[0]!, n.id), -1);
 }
 
-/** 沿已有道路正上方的新路虚影：每段一个，高程按弧长在两端之间线性插值（与 planAlongRoad 相同）。 */
+/** 沿已有道路正上方的新路虚影：每段一个，高程与 planAlongRoad 相同（贴地时中间节点落在地面上）。 */
 function alongPreview(path: readonly CubicBezier[], req: Parameters<typeof computeRoadPreview>[0]) {
   const lengths = path.map((bz) => buildSampledCurve(bz).length);
   const total = lengths.reduce((a, b) => a + b, 0);
-  const zAt = (len: number) => req.startElevation + ((req.endElevation - req.startElevation) * len) / total;
+  const zs = [req.startElevation];
   let acc = 0;
-  return path.map((bz, k) => {
-    const z0 = zAt(acc);
-    acc += lengths[k]!;
-    const z1 = k === path.length - 1 ? req.endElevation : zAt(acc);
-    return computeRoadPreview({ ...req, start: bz.p0, end: bz.p3, cubic: [bz.p1, bz.p2], control: null, startElevation: z0, endElevation: z1 });
-  });
+  for (const l of lengths) {
+    acc += l;
+    zs.push(req.startElevation + ((req.endElevation - req.startElevation) * acc) / total);
+  }
+  zs[zs.length - 1] = req.endElevation;
+  if (req.profile === 'terrain') for (let k = 1; k < path.length; k++) zs[k] = req.ground.heightAt(path[k - 1]!.p3.x, path[k - 1]!.p3.y);
+  return path.map((bz, k) => computeRoadPreview({ ...req, start: bz.p0, end: bz.p3, cubic: [bz.p1, bz.p2], control: null, startElevation: zs[k]!, endElevation: zs[k + 1]! }));
 }
 
 type MarkerName = 'ring' | 'dot' | 'cross' | 'diamond' | 'guideDot';
