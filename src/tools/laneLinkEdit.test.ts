@@ -5,7 +5,7 @@ import type { RoadNetwork } from '../core/network/RoadNetwork';
 import type { NodeId } from '../core/network/types';
 import { buildScenario } from '../core/testing/scenarios';
 import { approachShortName } from '../core/geometry/directions';
-import { addLaneLink, junctionLaneDots, motorConnections, nearestDot, primaryLinks, removeLaneLink } from './laneLinkEdit';
+import { addLaneLink, junctionLaneDots, laneEndShape, motorConnections, nearestDot, primaryLinks, removeLaneLink } from './laneLinkEdit';
 
 function centerNode(net: RoadNetwork): NodeId {
   return net.nodeIds().find((id) => net.getNode(id)!.segments.length >= 3)!;
@@ -76,6 +76,26 @@ describe('车道连接器的纯函数', () => {
     expect(cur).toHaveLength(links.length - count(many) + 1);
     const last = removeLaneLink(cur, many.from, many.to);
     expect(last).toEqual({ ok: false, error: '不能删掉这条车道的最后一条连接：车开到停止线会没有去处' });
+  });
+
+  it('选中进口车道时高亮的一段：从停止线往上游取，末点是连接点', () => {
+    const net = buildScenario('cross');
+    const geo = new GeometryCache(net);
+    const node = centerNode(net);
+    const dot = junctionLaneDots(net, geo, node).inbound[0]!;
+    const shape = laneEndShape(geo, dot.ref, 14)!;
+    expect(shape.points.length).toBeGreaterThan(1);
+    expect(shape.width).toBeGreaterThan(2);
+    const end = shape.points[shape.points.length - 1]!;
+    expect(Math.hypot(end.x - dot.point.x, end.y - dot.point.y)).toBeLessThan(0.01);
+    let len = 0;
+    for (let i = 1; i < shape.points.length; i++) {
+      const a = shape.points[i - 1]!;
+      const b = shape.points[i]!;
+      len += Math.hypot(b.x - a.x, b.y - a.y);
+    }
+    expect(len).toBeCloseTo(14, 5);
+    expect(laneEndShape(geo, { segment: 9999, laneIndex: 0 }, 14)).toBeNull();
   });
 
   it('最近的端点', () => {

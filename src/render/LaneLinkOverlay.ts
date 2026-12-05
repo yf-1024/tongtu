@@ -13,7 +13,7 @@ import type { Vec2, Vec3 } from '../core/math/types';
 import { toThreeComponents } from './coords';
 import { FlatShapes } from './FlatShapes';
 
-// 车道连接的画面（docs/modules/junction-detail.md"车道连接"）：选中路口的连线（按转向着色）、进口和出口车道的连接点、拖动中的线，
+// 车道连接的画面（docs/modules/junction-detail.md"车道连接"）：选中路口的连线（按转向着色）、进口和出口车道的连接点，
 // 放在工具覆盖层里。信号编辑器也用它画相位放行的流向。
 
 /** 转向的颜色：直行白、左转橙、右转青、掉头紫。 */
@@ -31,6 +31,7 @@ const LIFT = 0.25;
 /** 连接点方块的半边长（米）。 */
 export const LINK_DOT_HALF = 0.8;
 const HOVER = 0xffd23f;
+const AVAILABLE = 0x3ccf6e;
 
 export interface LaneLinkCurve {
   readonly points: readonly Vec3[];
@@ -43,18 +44,20 @@ export interface LaneLinkCurve {
 export interface LaneLinkDot {
   readonly point: Vec3;
   readonly dir: Vec2;
-  /** 光标在上面（进口），或拖动时吸到它（出口）。 */
-  readonly hover: boolean;
+  /**
+   * 'hover'：光标在上面（黄色）；'picked'：选中的进口车道（黄色外圈）；
+   * 'linked'：这条出口车道已经和选中的进口连着（实心）；'available'：选中进口后可接的出口（绿框）。
+   * 不设是普通样式。
+   */
+  readonly look?: 'hover' | 'picked' | 'linked' | 'available';
 }
 
 export interface LaneLinkScene {
   readonly curves: readonly LaneLinkCurve[];
-  /** 进口车道的连接点：能拖，实心方块。 */
+  /** 进口车道的连接点：能点，实心方块。 */
   readonly inbound?: readonly LaneLinkDot[];
-  /** 出口车道的连接点：拖到这里松手，方框。 */
+  /** 出口车道的连接点：选中进口后点它连上，方框。 */
   readonly outbound?: readonly LaneLinkDot[];
-  /** 拖动中从进口连接点到光标的线。 */
-  readonly drag?: { readonly from: Vec3; readonly to: Vec2 } | null;
   /** 光标所在连线上画的"×"（点了删除）。 */
   readonly cross?: Vec2 | null;
 }
@@ -81,6 +84,7 @@ export class LaneLinkOverlay {
     faded: overlayMaterial(0xffffff, 0.25, true),
     dotIn: overlayMaterial(0x3d8bf0, 1),
     dotOut: overlayMaterial(0xffffff, 0.95),
+    available: overlayMaterial(AVAILABLE, 1),
     back: overlayMaterial(0x1b2733, 0.7),
     hover: overlayMaterial(HOVER, 1),
   };
@@ -100,21 +104,27 @@ export class LaneLinkOverlay {
     const hovered = s.curves.filter((c) => c.look === 'hover');
     if (hovered.length > 0) this.add(coloredRibbonGeometry(hovered.map((c) => ({ points: c.points, color: HOVER })), CURVE_WIDTH_HOVER), this.materials.curve, 8);
     const dots = [...(s.inbound ?? []), ...(s.outbound ?? [])];
-    if (dots.length === 0 && !s.drag && !s.cross) return;
-    const z = Math.max(...dots.map((d) => d.point.z), s.drag?.from.z ?? -Infinity, ...s.curves.map((c) => c.points[0]?.z ?? -Infinity)) + LIFT;
+    if (dots.length === 0 && !s.cross) return;
+    const z = Math.max(...dots.map((d) => d.point.z), ...s.curves.map((c) => c.points[0]?.z ?? -Infinity)) + LIFT;
     const back = new FlatShapes(z + 0.01);
     const dotIn = new FlatShapes(z + 0.02);
     const dotOut = new FlatShapes(z + 0.02);
+    const available = new FlatShapes(z + 0.02);
     const hover = new FlatShapes(z + 0.03);
     for (const d of s.inbound ?? []) {
       back.square(d.point, d.dir, LINK_DOT_HALF + 0.2);
-      (d.hover ? hover : dotIn).square(d.point, d.dir, LINK_DOT_HALF);
+      if (d.look === 'picked') {
+        hover.square(d.point, d.dir, LINK_DOT_HALF + 0.25);
+        dotIn.square(d.point, d.dir, LINK_DOT_HALF - 0.15);
+      } else (d.look === 'hover' ? hover : dotIn).square(d.point, d.dir, LINK_DOT_HALF);
     }
     for (const d of s.outbound ?? []) {
       back.square(d.point, d.dir, LINK_DOT_HALF + 0.2);
-      (d.hover ? hover : dotOut).squareFrame(d.point, d.dir, LINK_DOT_HALF, 0.3);
+      if (d.look === 'hover') hover.square(d.point, d.dir, LINK_DOT_HALF);
+      else if (d.look === 'linked') dotOut.square(d.point, d.dir, LINK_DOT_HALF);
+      else if (d.look === 'available') available.squareFrame(d.point, d.dir, LINK_DOT_HALF, 0.3);
+      else dotOut.squareFrame(d.point, d.dir, LINK_DOT_HALF, 0.3);
     }
-    if (s.drag) hover.bar(s.drag.from, s.drag.to, 0.5);
     if (s.cross) {
       back.disc(s.cross, 1.1);
       hover.cross(s.cross, 1.4, 0.3);
@@ -123,6 +133,7 @@ export class LaneLinkOverlay {
       [back, this.materials.back, 9],
       [dotIn, this.materials.dotIn, 10],
       [dotOut, this.materials.dotOut, 10],
+      [available, this.materials.available, 10],
       [hover, this.materials.hover, 11],
     ] as const) {
       if (!f.empty) this.add(f.build(), m, order);
