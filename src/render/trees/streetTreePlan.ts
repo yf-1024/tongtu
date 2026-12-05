@@ -108,11 +108,21 @@ export function streetPlantingFor(g: SegmentGeometry, ground: Ground): StreetPla
     const cs = s.map((_, i) => g.stations[Math.min(g.stations.length - 1, i0 + i)]! - base0);
     const centerAt = (i: number): number => g.stations[Math.min(g.stations.length - 1, Math.max(0, i))]! - base0;
     const blocked: Range[] = [];
+    // 主路单独下穿、上跨：分隔带不画（主幅同层）或在暗埋段上方画成实体（没有土）的范围里不种
+    const noGreen: Range[] = [];
     const block = (a: number, b: number): void => {
       blocked.push([Math.min(centerAt(a), centerAt(b)) - OPENING_CLEAR, Math.max(centerAt(a), centerAt(b)) + OPENING_CLEAR]);
     };
     for (const e of g.stripEnds) if (e.strip === index) block(e.base, e.tip);
     for (const z of g.uturnZones) if (z.openedStrips.includes(index)) block(z.far, z.near);
+    for (const span of [...(g.hiddenStrips ?? []), ...(g.bareStrips ?? [])]) {
+      if (span.strip !== index) continue;
+      const from = Math.max(0, span.from - i0);
+      const to = Math.min(n - 1, span.to - i0);
+      if (to <= from) continue;
+      blocked.push([centerAt(span.from), centerAt(span.to)]);
+      noGreen.push([at(from), at(to)]);
+    }
     // d 是沿 arcs（条带自己的弧长或中心线弧长）的距离
     const place = (d: number, arcs: readonly number[] = s): Vec3 => {
       let seg = 1;
@@ -129,10 +139,11 @@ export function streetPlantingFor(g: SegmentGeometry, ground: Ground): StreetPla
     };
     // 灌木：沿绿带中线连续种，低矮通透，所以乔木避让的路口端、分隔带端头也种；只避开横道和掉头开口（它们之间是通道）
     if (isShrubStrip) {
-      // 掉头开口和分隔带端头（半圆收口，比整带窄）里不种，灌木球会压到路面上
+      // 掉头开口和分隔带端头（半圆收口，比整带窄）里不种，灌木球会压到路面上；下穿段不画绿化的范围也不种
       const open: Range[] = [
         ...g.uturnZones.filter((z) => z.openedStrips.includes(index)).map((z): Range => [Math.min(at(z.far), at(z.near)), Math.max(at(z.far), at(z.near))]),
         ...g.stripEnds.filter((e) => e.strip === index).map((e): Range => [Math.min(at(e.base), at(e.tip)), Math.max(at(e.base), at(e.tip))]),
+        ...noGreen,
       ];
       const radius = Math.min(0.9, Math.max(0.4, el.width * 0.4));
       for (let d = SHRUB_SPACING / 2; d < total; d += SHRUB_SPACING) {

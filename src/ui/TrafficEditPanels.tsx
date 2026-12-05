@@ -12,13 +12,13 @@ function blurAfter(fn: () => void) {
   };
 }
 
-/** 车道连接页：连线在地图上拖、点；这里只有恢复默认。 */
+/** 车道连接页：点选式，连线在地图上点；这里只有恢复默认。 */
 export function LaneLinksPanel({ app, junction }: { app: AppApi; junction: JunctionEditInfo | null }) {
   if (!junction) return <div className="tongtu-traffic-empty">点击一个路口，查看和编辑车道连接</div>;
   return (
     <div className="tongtu-traffic-edit">
       <div className="tongtu-traffic-actions">
-        <span className="tongtu-traffic-note">从进口连接点拖到出口连接点连上，点连线删除 · {junction.edited ? '车道连接已修改' : '默认车道连接'}</span>
+        <span className="tongtu-traffic-note">点进口连接点选中，再点出口连接点连上；点连线删除 · {junction.edited ? '车道连接已修改' : '默认车道连接'}</span>
         <button type="button" className="tongtu-btn" disabled={!junction.edited} onClick={blurAfter(() => app.resetLaneLinks())}>
           恢复默认
         </button>
