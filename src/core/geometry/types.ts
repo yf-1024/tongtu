@@ -552,12 +552,14 @@ export interface SegmentGeometry {
   readonly tunnel?: SegmentTunnel;
   /** 洞口前后的实线范围（路段弧长，tunnel.ts 的 portalSolidRanges）：同向车道之间画实线、禁止变道；路段没有洞口时没有这个字段。 */
   readonly portalSolids?: readonly (readonly [number, number])[];
-  /** 不画的分隔带：主路单独下穿、上跨时主幅与这条辅路组合路段同层的范围（mainCrossMedian.ts）；没有时没有这个字段。 */
-  readonly hiddenStrips?: readonly HiddenStrip[];
+  /** 不画的分隔带：主路单独下穿、上跨时主幅与这条辅路组合路段同层（地面、敞开段）的范围（mainCrossMedian.ts）；没有时没有这个字段。 */
+  readonly hiddenStrips?: readonly StripSpan[];
+  /** 画成实体分隔带、不画草的分隔带：主路单独下穿时主幅在暗埋段上方、分隔带下面是隧道结构的范围；没有时没有这个字段。 */
+  readonly bareStrips?: readonly StripSpan[];
 }
 
-/** 一条分隔带条带在 stations 序号 from 到 to 之间不画（主幅在这里占着分隔带的位置）。 */
-export interface HiddenStrip {
+/** 一条分隔带条带在 stations 序号 from 到 to 之间的一种处理（不画或画成实体分隔带，见 SegmentGeometry 的 hiddenStrips、bareStrips）。 */
+export interface StripSpan {
   /** surfaces 里的序号。 */
   readonly strip: number;
   readonly from: number;

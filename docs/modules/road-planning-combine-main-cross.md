@@ -25,7 +25,13 @@
 
 ## 显示
 
-辅路组合路段上，主幅与辅路高差小于 `LAYER_DZ` 的范围（敞开段、引道）不画中间分隔带，露出主幅：`mainCrossHiddenStrips` 算出 `SegmentGeometry.hiddenStrips`，`roadPieces.ts` 跳过这些范围的四边形。主幅路段变了时 `GeometryCache` 用 `mainCrossNeighbors` 把两端合幅点上的辅路组合路段标脏。
+辅路组合路段上，主幅的层决定中间分隔带怎么画：`mainCrossStripRanges` 按每个采样点上主幅与组合路面的高差算出两段范围，写进 `SegmentGeometry.hiddenStrips`、`bareStrips`。
+
+- **不画**（`hiddenStrips`）：主幅在地面、敞开段或接近地面（高差不到 `LAYER_DZ`）的范围，露出主幅或 U 形槽。
+- **实体分隔带**（`bareStrips`）：主幅在暗埋段（路面比组合路面低 `COVER_MIN_DEPTH` 以上）的范围，分隔带下面是隧道结构，不画草、不种树，顶面是混凝土色（`palette.ts` 的 `SOLID_MEDIAN`）。
+- 其余范围（主幅上跨、从分隔带里出来到地面以上）照常画绿化带。
+
+范围按组合路段的采样点给，洞口、接地点落在两个采样点之间时按四边形中点的高差归到一侧；`roadPieces.ts` 跳过不画的四边形、把实体的四边形换成实体外观，`streetTreePlan.ts` 在不画和实体的范围里都不种乔木、灌木。主幅路段变了时 `GeometryCache` 用 `mainCrossNeighbors` 把两端合幅点上的辅路组合路段标脏。
 
 ## 界面
 
@@ -37,4 +43,4 @@
 
 ## 测试入口
 
-`src/core/network/mainCross.test.ts`（下穿、上跨、回到地面、撤销、存档往返、车道连接、自动展宽和主路暗埋段范围、导向线、丁字路口、幅名、进出口拒绝、修平行路选下穿）；场景 `mainSideUnderpass`。
+`src/core/network/mainCross.test.ts`（下穿、上跨、回到地面、撤销、存档往返、车道连接、自动展宽和主路暗埋段范围、导向线、丁字路口、幅名、进出口拒绝、修平行路选下穿）；`src/core/geometry/mainCrossMedian.test.ts`（分隔带的不画、实体范围与主幅分层一一对应）；场景 `mainSideUnderpass`。

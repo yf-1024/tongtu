@@ -11,7 +11,7 @@ import { type Crosswalk, junctionCrosswalks } from './crosswalkFlow';
 import { junctionGeometryFromLayout } from './junction';
 import { endCapFor } from './junctionEndCap';
 import { type CoreLayouts, type JunctionLayout, computeJunctionLayout, sameTransitionInputs } from './junctionLayout';
-import { mainCrossHiddenStrips, mainCrossNeighbors } from './mainCrossMedian';
+import { mainCrossNeighbors, mainCrossStripRanges } from './mainCrossMedian';
 import { sameNodeType } from './nodeType';
 import { rightYieldLanes } from './controlMarkings';
 import { approachLaneTurns } from './laneArrows';
@@ -428,8 +428,9 @@ export function computeSegmentGeometry(
     ...(hasAux ? { auxLanes: seg.auxLanes, profile: segmentProfile(view, seg), auxRoles: auxLaneRoles(view, seg), auxBasic: auxBasicLink(view, seg), startGoreLength } : {}),
     ...(!hasAux && (seg.startApproach || seg.endApproach) ? { profile: segmentProfile(view, seg) } : {}),
   });
-  const hiddenStrips = mainCrossHiddenStrips(view, sid, geo);
-  return hiddenStrips.length ? { ...geo, hiddenStrips } : geo;
+  const { hiddenStrips, bareStrips } = mainCrossStripRanges(view, sid, geo);
+  if (hiddenStrips.length === 0 && bareStrips.length === 0) return geo;
+  return { ...geo, ...(hiddenStrips.length > 0 ? { hiddenStrips } : {}), ...(bareStrips.length > 0 ? { bareStrips } : {}) };
 }
 
 /**
