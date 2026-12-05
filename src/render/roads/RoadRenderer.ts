@@ -121,6 +121,10 @@ export class RoadRenderer {
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -4,
     });
+    // 结构层（挡墙、洞门、隧道顶板、桥面）不加 polygonOffset：它大多在地面以下，竖直的隧道挡墙贴着草地时
+    // 掠射角度下按深度斜率放大的偏移会把墙顶边拉到草地前面，草地上出现一条从洞口连到洞口的细线；
+    // 桥面、挡墙顶都在地面以上或远低于地面，不需要和草地抢深度
+    const structure = new MeshLambertMaterial({ vertexColors: true });
     const markings = new MeshLambertMaterial({
       vertexColors: true,
       polygonOffset: true,
@@ -140,11 +144,13 @@ export class RoadRenderer {
     });
     if (detailed) {
       patchPavementMaterial(surface);
+      patchPavementMaterial(structure);
       patchPaintMaterial(markings);
     }
     patchXray(surface, xray);
+    patchXray(structure, xray);
     patchXray(markings, xray);
-    this.materials = { surface, structure: surface, markings, cutout };
+    this.materials = { surface, structure, markings, cutout };
   }
 
   /** 绑定几何缓存并全量构建；之前绑定的缓存先解绑。ground 是这个路网的地面（桥面、桥墩按离地高度画）。 */
@@ -240,6 +246,7 @@ export class RoadRenderer {
   dispose(): void {
     this.detach();
     this.materials.surface.dispose();
+    this.materials.structure.dispose();
     this.materials.markings.dispose();
     this.materials.cutout.dispose();
     this.pierShadowGeometry?.dispose();

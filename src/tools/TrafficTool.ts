@@ -162,14 +162,14 @@ export class TrafficTool implements Tool {
     if (id !== null) this.selectIn(id);
   }
 
-  /** 车道连接页里按在进口连接点（开始拖）或连线（删除）上。 */
+  /** 车道连接页里点进口连接点（选中）、出口连接点（连上）或连线（删除）。 */
   pressLaneLink(e: ToolPointerEvent): boolean {
     return this.mode === 'links' && this.links.press(e);
   }
 
-  /** 正在从进口连接点拖连线。 */
-  get draggingLink(): boolean {
-    return this.mode === 'links' && this.links.dragging;
+  /** 车道连接页里取消选中的进口车道（保留选中的路口）；没有选中返回 false。 */
+  cancelLaneLinkPick(): boolean {
+    return this.mode === 'links' && this.links.cancelPick();
   }
 
   /** 标记页里按下的是标记（并处理了）。 */

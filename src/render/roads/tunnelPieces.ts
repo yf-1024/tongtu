@@ -104,6 +104,7 @@ export function addTunnel(g: SegmentGeometry, ground: Ground, outerL: readonly V
     const back = { x: (-toOpen.x / len) * TUNNEL_WALL_THICKNESS, y: (-toOpen.y / len) * TUNNEL_WALL_THICKNESS };
     const l = wide.left[k]!;
     const rr = wide.right[k]!;
+    const across = sub2(r.left, r.right);
     // 墙顶左右各取自己位置的地形：横向有坡时洞门顶随地形倾斜，不会在低的一侧高出地面
     const topL = parapetTop(l, k);
     const topR = parapetTop(rr, k);
@@ -113,6 +114,15 @@ export function addTunnel(g: SegmentGeometry, ground: Ground, outerL: readonly V
     out.structure.wall(at(l, topL), at(rr, topR), bottom, bottom, COLORS.tunnelWall, toOpen);
     out.structure.quadUp(at(l, topL), at(rr, topR), rb, lb, COLORS.barrier);
     out.structure.wall(lb, rb, groundAt(lb) - 0.1, groundAt(rb) - 0.1, COLORS.tunnelWall, { x: -toOpen.x, y: -toOpen.y });
+    // 端墙左右两侧的端面：墙厚 TUNNEL_WALL_THICKNESS，正面、背面、顶面之间这两侧不封住时，从洞口外面能看到一个缺口
+    for (const [frontTop, backTop, outward] of [
+      [at(l, topL), lb, { x: across.x, y: across.y, z: 0 }],
+      [at(rr, topR), rb, { x: -across.x, y: -across.y, z: 0 }],
+    ] as const) {
+      const frontBottom = { x: frontTop.x, y: frontTop.y, z: bottom };
+      const backBottom = { x: backTop.x, y: backTop.y, z: groundAt(backTop) - 0.1 };
+      out.structure.quad(frontBottom, backBottom, backTop, frontTop, COLORS.tunnelWall, outward);
+    }
   }
 }
 
