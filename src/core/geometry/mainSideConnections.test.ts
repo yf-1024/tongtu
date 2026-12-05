@@ -4,6 +4,7 @@ import { isMotorUse, laneInfos } from '../network/crossSections';
 import { RoadNetwork } from '../network/RoadNetwork';
 import { endLanes, segmentProfileLenient } from '../network/segmentProfile';
 import type { SegmentId } from '../network/types';
+import { motorConnections as generatedMotorConnections, planSetLaneLinks } from '../network/laneOperations';
 import { validateNetwork } from '../network/validate';
 import { planMainSideRoad } from '../testing/combined';
 import { addRoad, buildScenario, v } from '../testing/scenarios';
@@ -260,5 +261,23 @@ describe('普通路口的默认连接不变', () => {
     // 每条驶入机动车道左、直、右各一条（最左一条左直、最右一条直右），加每条臂一条默认掉头：
     // 4 臂 × (4 条 + 掉头) = 20 条机动车连接
     expect(motorConnections(net, j)).toHaveLength(20);
+  });
+});
+
+describe('玩家改默认连接', () => {
+  it('横路接到主幅的手动连接能存下、生成出来，校验通过', () => {
+    const net = buildScenario('mainSideRoad');
+    const first = junctions(net)[0]!;
+    const links = generatedMotorConnections(net, first.nodeId).filter((c) => !c.alternate).map((c) => ({ from: c.from, to: c.to }));
+    // 北臂（横路）的第 2 条驶入车道接到东臂主幅的驶出车道（默认规则下这条连接不存在）
+    const added = { from: { segment: 5, laneIndex: 2 }, to: { segment: 6, laneIndex: 6 } };
+    expect(links.some((l) => l.from.segment === added.from.segment && l.from.laneIndex === added.from.laneIndex && l.to.segment === added.to.segment && l.to.laneIndex === added.to.laneIndex)).toBe(false);
+    const r = planSetLaneLinks(net, first.nodeId, [...links, added]);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    net.applyChangeset(r.changeset, 'forward');
+    expect(validateNetwork(net)).toEqual([]);
+    const j = junctions(net).find((x) => x.nodeId === first.nodeId)!;
+    expect(motorConnections(net, j).some((c) => c.from.segment === 5 && c.from.laneIndex === 2 && c.to.segment === 6 && c.to.laneIndex === 6)).toBe(true);
   });
 });
