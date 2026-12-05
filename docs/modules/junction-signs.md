@@ -11,6 +11,7 @@
 - 标志贴图用 canvas 现画（`signTextures.ts`），样式按 GB 5768.2。
 - 路网每变一次，标志、信号灯、路口着色由调用方整体重建。
 - 信号灯杆、让行和禁行标志的立柱不落在路口里的横道带上（`src/render/roads/crossingClearance.test.ts`，横道带见[路口标线](junction-markings.md#横道带)）。
+- 信号灯杆、信息牌立柱、行人灯杆、标志立柱的落地处各画一块接触阴影（[接触阴影](contact-shadow.md)），按实物尺寸，不随上面标志的大小缩放。
 
 ## 进口道标志
 

@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, Mesh, MeshLambertMaterial, Sprite, SpriteMaterial } from 'three';
+import { BoxGeometry, Group, InstancedMesh, Mesh, MeshLambertMaterial, Sprite, SpriteMaterial, Vector3 } from 'three';
 import type { GeometryCache } from '../../core/geometry/GeometryCache';
 import type { JunctionArm, JunctionGeometry, LaneConnection, SegmentGeometry } from '../../core/geometry/types';
 import type { Vec3 } from '../../core/math/types';
@@ -7,6 +7,13 @@ import type { RampSign } from '../../core/geometry/rampSigns';
 import type { SideOpeningSign } from '../../core/geometry/sideOpeningSigns';
 import { BUILTIN_CROSS_SECTIONS, isMotorUse } from '../../core/network/crossSections';
 import type { ApproachSignKind, CrossSectionElement, SegmentId } from '../../core/network/types';
+import {
+  CONTACT_SHADOW_RENDER_ORDER,
+  SHADOWED_BODY_RENDER_ORDER,
+  contactShadowsOn,
+  createContactShadowGeometry,
+  createContactShadowMaterial,
+} from '../contactShadow';
 import { layFlat, toThreeComponents } from '../coords';
 import { elementLook } from '../roads/palette';
 import { approachPostBase } from './approachPost';
@@ -38,6 +45,9 @@ import {
 /** 最上面一块标志牌顶部的离地高度（米），不随镜头距离变；标志牌大小随镜头距离变，见 signScale.ts。 */
 export const SIGN_TOP = 5;
 const POST_WIDTH = 0.15;
+/** 标志立柱的接触阴影外沿的半长、半宽（米）。 */
+const POST_SHADOW_LENGTH = 0.5;
+const POST_SHADOW_WIDTH = 0.36;
 /** 同一立柱上并列的标志牌最多 2 块（GB 51038-2015 第 4.3.4 条第 3 款）。 */
 const MAX_FACES = 2;
 /** 有让行立柱时，禁行立柱沿路往上游挪的距离（米）。 */
@@ -81,6 +91,8 @@ const BORDER_FACES: readonly (readonly [ApproachFace, MapSide, boolean])[] = MAP
   [`border-${side}`, side, false] as const,
   [`border-${side}-green`, side, true] as const,
 ]);
+
+const _pos = new Vector3();
 
 /** 标志牌高度（以正方形牌的边长为 1）：辅助标志是一半，其余是 1。 */
 const FACE_HEIGHT: Partial<Record<ApproachFace, number>> = { pedestrianAux: 0.5 };
@@ -234,6 +246,12 @@ export class ApproachSigns {
   })();
   /** span：牌面总高度（以正方形牌的边长为 1）。 */
   private readonly posts: { mesh: Mesh; span: number }[] = [];
+  /** 每根立柱的落地位置，重建时给接触阴影用。 */
+  private readonly shadowBases: Vec3[] = [];
+  private shadowMesh: InstancedMesh | null = null;
+  /** 立柱的接触阴影（?look=off 时不建）。 */
+  private readonly shadowGeometry = contactShadowsOn() ? createContactShadowGeometry(POST_SHADOW_LENGTH, POST_SHADOW_WIDTH) : null;
+  private readonly shadowMaterial = contactShadowsOn() ? createContactShadowMaterial() : null;
   /** top、height：这块牌上边离最上面的距离和牌高（以正方形牌的边长为 1）。 */
   private readonly faces: { sprite: Sprite; base: Vec3; top: number; height: number; aspect: number }[] = [];
   /** 当前的标志牌大小。 */
@@ -311,6 +329,30 @@ export class ApproachSigns {
       const green = sign.roadClass === 'highway' || sign.roadClass === 'expressway';
       this.addPost({ base, faces: [green ? `border-${sign.side}-green` : `border-${sign.side}`] });
     }
+    this.buildShadows();
+  }
+
+  /** 全部立柱的接触阴影合成一个实例化网格：每根立柱底部一块，只平移，方向烘在几何里。 */
+  private buildShadows(): void {
+    const geometry = this.shadowGeometry;
+    const material = this.shadowMaterial;
+    if (!geometry || !material || this.shadowBases.length === 0) return;
+    const mesh = new InstancedMesh(geometry, material, this.shadowBases.length);
+    mesh.name = 'sign-post-shadows';
+    const matrices = mesh.instanceMatrix.array as Float32Array;
+    this.shadowBases.forEach((b, i) => {
+      toThreeComponents(b.x, b.y, b.z, _pos);
+      const o = i * 16;
+      matrices.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, _pos.x, _pos.y, _pos.z, 1], o);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.renderOrder = CONTACT_SHADOW_RENDER_ORDER;
+    mesh.frustumCulled = false;
+    mesh.raycast = () => {};
+    this.group.add(mesh);
+    this.shadowMesh = mesh;
   }
 
   private addPost(p: ApproachSignPlacement): void {
@@ -329,6 +371,11 @@ export class ApproachSigns {
     toThreeComponents(p.base.x, p.base.y, p.base.z, post.position);
     this.layoutPost(post, top);
     this.posts.push({ mesh: post, span: top });
+    if (this.shadowGeometry) {
+      // 立柱画在接触阴影之后：柱脚盖住阴影压过来的部分
+      post.renderOrder = SHADOWED_BODY_RENDER_ORDER;
+      this.shadowBases.push(p.base);
+    }
     this.group.add(post);
   }
 
@@ -348,6 +395,9 @@ export class ApproachSigns {
     this.group.clear();
     this.posts.length = 0;
     this.faces.length = 0;
+    this.shadowBases.length = 0;
+    this.shadowMesh?.dispose();
+    this.shadowMesh = null;
   }
 
   dispose(): void {
@@ -355,6 +405,8 @@ export class ApproachSigns {
     this.group.removeFromParent();
     this.postGeometry.dispose();
     this.postMaterial.dispose();
+    this.shadowGeometry?.dispose();
+    this.shadowMaterial?.dispose();
     for (const m of Object.values(this.materials)) {
       m.map?.dispose();
       m.dispose();

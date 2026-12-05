@@ -1,9 +1,17 @@
-import { type BufferGeometry, Group, InstancedMesh, MeshLambertMaterial, Matrix4, Quaternion, Vector3, Color } from 'three';
+import { type BufferGeometry, Group, InstancedMesh, MeshLambertMaterial, type MeshBasicMaterial, Matrix4, Quaternion, Vector3, Color } from 'three';
 import type { GeometryCache } from '../../core/geometry/GeometryCache';
 import type { Ground } from '../../core/ground';
 import { MAP_HALF_SIZE } from '../../core/mapBounds';
 import type { NodeId, SegmentId } from '../../core/network/types';
 import type { XrayView } from '../xray';
+import {
+  CONTACT_SHADOW_FADE_END,
+  CONTACT_SHADOW_RENDER_ORDER,
+  SHADOWED_BODY_RENDER_ORDER,
+  contactShadowsOn,
+  createContactShadowGeometry,
+  createContactShadowMaterial,
+} from '../contactShadow';
 import { elevationToThreeY, toThreeXY } from '../coords';
 import { shrubModel, streetFar, streetMid, streetNear, treeFar, treeMid, treeNear } from './treeModel';
 import { streetPlantingFor } from './streetTreePlan';
@@ -29,6 +37,11 @@ const MID_RANGE = 2000;
 const BUILD_PER_FRAME = 3;
 /** 灌木层在 layers / geometries 里的下标。 */
 const SHRUB_LAYER = 2;
+/** 树的接触阴影外沿的半长、半宽（米，按树实例缩放放大）。树干根部只有半米，阴影伸出去一点才看得见。 */
+const TREE_SHADOW_LENGTH = 1.15;
+const TREE_SHADOW_WIDTH = 0.8;
+/** 灌木的接触阴影相对树实例缩放的系数：灌木只有一米上下，阴影跟着小。 */
+const SHRUB_SHADOW_SCALE = 0.62;
 
 /** 灌木只有一档模型，三档共用同一份几何体。 */
 function shrubGeometries(): BufferGeometry[] {
@@ -48,12 +61,16 @@ interface Tile {
   readonly center: Vector3;
   /** 散布的树、行道树、灌木各一个网格。 */
   readonly layers: [TileMesh, TileMesh, TileMesh];
+  /** 这一块里所有树、灌木的接触阴影（一个实例化网格），只在近处精度画。 */
+  shadowMesh: InstancedMesh | null;
   dirty: boolean;
   lod: number;
 }
 
 const segmentOwner = (id: SegmentId): number => id;
 const junctionOwner = (id: NodeId): number => -(id + 1);
+/** 接触阴影的实例只平移、缩放，不旋转。 */
+const IDENTITY = new Quaternion();
 
 /**
  * 树木：按 512 m 分块，每块一个 InstancedMesh，按到相机的距离换模型。
@@ -71,6 +88,11 @@ export class TreeLayer {
   /** 每条路段的行道树、灌木及其范围（minX, minY, maxX, maxY）。 */
   private readonly street = new Map<number, { trees: Tree[]; shrubs: Tree[]; bounds: [number, number, number, number] }>();
   private readonly material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  /** 接触阴影的几何、材质（?look=off 时为 null，不建）。 */
+  private readonly shadowGeometry: BufferGeometry | null = contactShadowsOn()
+    ? createContactShadowGeometry(TREE_SHADOW_LENGTH, TREE_SHADOW_WIDTH)
+    : null;
+  private readonly shadowMaterial: MeshBasicMaterial | null = contactShadowsOn() ? createContactShadowMaterial() : null;
   private readonly ownerBounds = new Map<number, [number, number, number, number]>();
   private cache: GeometryCache | null = null;
   private ground: Ground | null = null;
@@ -121,13 +143,13 @@ export class TreeLayer {
           continue;
         }
         if (tile.dirty) candidates.push({ tile, d });
-        else this.setLod(tile, d);
+        else this.setLod(tile, d, cameraPosition);
       }
     }
     candidates.sort((a, b) => a.d - b.d);
     for (const { tile, d } of candidates.slice(0, BUILD_PER_FRAME)) {
       this.build(tile);
-      this.setLod(tile, d);
+      this.setLod(tile, d, cameraPosition);
     }
   }
 
@@ -136,6 +158,8 @@ export class TreeLayer {
     this.clearTiles();
     for (const set of this.geometries) for (const g of set) g.dispose();
     this.material.dispose();
+    this.shadowGeometry?.dispose();
+    this.shadowMaterial?.dispose();
     this.root.removeFromParent();
   }
 
@@ -146,14 +170,20 @@ export class TreeLayer {
       // 块中心（Three.js 坐标）：只用来算到相机的距离
       const center = new Vector3();
       toThreeXY({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE }, 0, center);
-      t = { tx, ty, center, layers: [{ mesh: null, keepCount: 0, total: 0 }, { mesh: null, keepCount: 0, total: 0 }, { mesh: null, keepCount: 0, total: 0 }], dirty: true, lod: -1 };
+      t = { tx, ty, center, layers: [{ mesh: null, keepCount: 0, total: 0 }, { mesh: null, keepCount: 0, total: 0 }, { mesh: null, keepCount: 0, total: 0 }], shadowMesh: null, dirty: true, lod: -1 };
       this.tiles.set(key, t);
     }
     return t;
   }
 
-  private setLod(tile: Tile, d: number): void {
+  private setLod(tile: Tile, d: number, cameraPosition: Vector3): void {
     const lod = d <= NEAR_RANGE ? 0 : d <= MID_RANGE ? 1 : 2;
+    const shadow = tile.shadowMesh;
+    if (shadow?.boundingSphere) {
+      // 整块的阴影都在淡出距离以外时整块不画：包围球外的阴影一定完全透明，隐藏的那一帧看不到跳变
+      const sphere = shadow.boundingSphere;
+      shadow.visible = lod === 0 && cameraPosition.distanceTo(sphere.center) - sphere.radius <= CONTACT_SHADOW_FADE_END;
+    }
     tile.layers.forEach((layer, kind) => {
       const mesh = layer.mesh;
       if (!mesh) return;
@@ -169,7 +199,14 @@ export class TreeLayer {
 
   private release(tile: Tile): void {
     for (const layer of tile.layers) this.dropMesh(layer);
+    this.dropShadow(tile);
     tile.dirty = true;
+  }
+
+  private dropShadow(tile: Tile): void {
+    tile.shadowMesh?.removeFromParent();
+    tile.shadowMesh?.dispose();
+    tile.shadowMesh = null;
   }
 
   private dropMesh(layer: TileMesh): void {
@@ -200,6 +237,44 @@ export class TreeLayer {
     this.fill(tile.layers[0], scatter, 0);
     this.fill(tile.layers[1], street, 1);
     this.fill(tile.layers[2], shrubs, 2);
+    this.fillShadows(tile, scatter, street, shrubs);
+  }
+
+  /** 一块里所有树、灌木的接触阴影，合成一个实例化网格：实例矩阵只平移、按树的缩放放大，不旋转（阴影方向烘在几何里）。 */
+  private fillShadows(tile: Tile, scatter: readonly Tree[], street: readonly Tree[], shrubs: readonly Tree[]): void {
+    this.dropShadow(tile);
+    const geometry = this.shadowGeometry;
+    const material = this.shadowMaterial;
+    const total = scatter.length + street.length + shrubs.length;
+    if (!geometry || !material || total === 0) return;
+    const mesh = new InstancedMesh(geometry, material, total);
+    const matrix = new Matrix4();
+    const position = new Vector3();
+    const scale = new Vector3();
+    let i = 0;
+    for (const [trees, factor] of [
+      [scatter, 1],
+      [street, 1],
+      [shrubs, SHRUB_SHADOW_SCALE],
+    ] as const) {
+      for (const t of trees) {
+        toThreeXY({ x: t.x, y: t.y }, elevationToThreeY(t.z), position);
+        const s = t.scale * factor;
+        scale.set(s, s, s);
+        mesh.setMatrixAt(i++, matrix.compose(position, IDENTITY, scale));
+      }
+    }
+    mesh.name = 'tree-shadows';
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.renderOrder = CONTACT_SHADOW_RENDER_ORDER;
+    mesh.frustumCulled = false;
+    mesh.raycast = () => {};
+    mesh.visible = tile.lod === 0;
+    mesh.computeBoundingSphere();
+    this.root.add(mesh);
+    tile.shadowMesh = mesh;
   }
 
   private fill(layer: TileMesh, trees: readonly Tree[], kind: number): void {
@@ -223,6 +298,8 @@ export class TreeLayer {
     });
     mesh.instanceMatrix.needsUpdate = true;
     mesh.receiveShadow = true;
+    // 画在接触阴影之后：树干底部的形状盖住阴影压过来的部分
+    if (this.shadowGeometry) mesh.renderOrder = SHADOWED_BODY_RENDER_ORDER;
     mesh.computeBoundingSphere();
     this.root.add(mesh);
     layer.mesh = mesh;
@@ -290,7 +367,10 @@ export class TreeLayer {
   }
 
   private clearTiles(): void {
-    for (const t of this.tiles.values()) for (const layer of t.layers) this.dropMesh(layer);
+    for (const t of this.tiles.values()) {
+      for (const layer of t.layers) this.dropMesh(layer);
+      this.dropShadow(t);
+    }
     this.tiles.clear();
   }
 }

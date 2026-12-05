@@ -21,7 +21,7 @@
 
 ## 文件范围
 
-`src/render/`（`contactShadow.ts` 新增，`trees/TreeLayer.ts`、`signals/SignalLights.ts`、`signals/PedestrianLights.ts`、`signs/ApproachSigns.ts`、`SceneRenderer.ts`，道路部分视第 6 条而定）、`docs/modules/render.md`、`docs/modules/trees.md`、`docs/modules/junction-signs.md`、`docs/modules/vehicle-render.md`（只加指向新层的说明）、新的决策记录、`docs/glossary.md`（如有新词）。不碰 `src/core/`、`src/sim/`、`src/tools/`、`src/app/`、`package.json`。
+`src/render/`（`contactShadow.ts` 新增及测试，`trees/TreeLayer.ts`、`signals/SignalLights.ts`、`signals/PedestrianLights.ts`、`signs/ApproachSigns.ts`、`roads/RoadRenderer.ts`、`SceneRenderer.ts`）、`docs/modules/render.md`、`docs/modules/contact-shadow.md`（新增子页）、`docs/modules/trees.md`、`docs/modules/junction-signs.md`、`docs/glossary.md`、新的决策记录。不碰 `src/core/`、`src/sim/`、`src/tools/`、`src/app/`、`package.json`。
 
 ## 同时在做的任务
 
@@ -29,8 +29,8 @@
 
 ## 验收
 
-- 单元测试：接触阴影网格贴在地面（y = 0 平面）、长轴朝太阳反方向、中心最暗、外沿透明度为 0、三角形朝上；淡出函数在 140 m 内为 1、260 m 外为 0、中间单调。
-- 浏览器（无头 Chrome，画布截图）：`?scene=demo` 与 `?scene=threeBoard` 同机位拍改动前后两张，标出原来树、灯杆、标志杆底部浮空的位置；拉近看三者的接触阴影方向、软硬；缩到远景看淡出、没有闪烁；`?look=off` 改动前后逐像素相同。
+- 单元测试：接触阴影网格贴在地面（y = 0 平面）、长轴朝太阳反方向（前伸 1.28、后伸 0.72 倍半长）、中心最暗、外沿透明度为 0、三角形朝上、尺寸随长宽放大。
+- 浏览器（无头 Chrome，画布截图）：`?scene=demo` 与 `?scene=threeBoard` 同机位拍改动前后两张，标出原来树、灯杆、标志杆底部浮空的位置；拉近看三者的接触阴影方向、软硬；镜头距离 60～300 m 一串联看淡出、没有残留的黑点；`?look=off` 改动前后逐像素相同。
 - 绘制调用：`renderer.info.render.calls` 在示例城市近景、全城视角各记一次改动前后对比，写进模块页。
 - 车辆贴地阴影：`?scene=demo` 同一机位截图里车辆阴影与改动前一致。
 

@@ -3,30 +3,45 @@ import {
   BufferAttribute,
   BufferGeometry,
   type Camera,
+  InstancedMesh,
   Material,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
   Raycaster,
   ReplaceStencilOp,
   Vector2,
+  Vector3,
 } from 'three';
 import type { Unsubscribe } from '../../core/events';
 import type { GeometryCache, GeometryChangeEvent } from '../../core/geometry/GeometryCache';
+import { PIER_COLUMN_RADIUS } from '../../core/geometry/piers';
 import { FLAT_GROUND, type Ground } from '../../core/ground';
 import type { NodeId, SegmentId } from '../../core/network/types';
+import {
+  CONTACT_SHADOW_RENDER_ORDER,
+  SHADOWED_BODY_RENDER_ORDER,
+  contactShadowsOn,
+  createContactShadowGeometry,
+  createContactShadowMaterial,
+} from '../contactShadow';
 import { GROUND_CUTOUT_STENCIL } from '../Ground';
 import { XRAY_ABOVE, XrayView, patchXray } from '../xray';
 import type { SceneLayers } from '../SceneRenderer';
 import { type MeshData, concatMeshData } from './MeshBuilder';
-import type { JunctionGeometry } from '../../core/geometry/types';
+import type { JunctionGeometry, Pier } from '../../core/geometry/types';
 import { sideOpeningArmAt } from '../../core/geometry/sideOpening';
-import { fromThreeXY } from '../coords';
+import { fromThreeXY, toThree } from '../coords';
 import { patchPavementMaterial, patchPaintMaterial } from './pavementMaterial';
 import { type RoadPiece, type SegmentNeighbors, buildJunctionPiece, buildSegmentPiece } from './roadPieces';
 
 /** 分块边长（米），见 docs/modules/render.md。 */
 export const CHUNK_SIZE = 256;
+
+/** 桥墩柱子的接触阴影外沿的半长、半宽（米）：柱径 1.4 m，阴影伸出柱脚一圈。 */
+const PIER_SHADOW_LENGTH = PIER_COLUMN_RADIUS * 1.7;
+const PIER_SHADOW_WIDTH = PIER_COLUMN_RADIUS * 1.4;
 
 /** 顶点属性 objectId 的编码：路段为路段 id，路口为 -(节点 id + 1)。 */
 export function segmentObjectId(id: SegmentId): number {
@@ -78,6 +93,14 @@ export class RoadRenderer {
   private readonly chunks = new Map<string, Chunk>();
   private readonly dirtyObjects = new Set<number>();
   private readonly dirtyChunks = new Set<string>();
+  /** 桥墩的接触阴影要重建。 */
+  private piersDirty = false;
+  /** 桥墩的接触阴影：整张地图一个实例化网格（?look=off 时不建）。 */
+  private readonly pierShadowGeometry: BufferGeometry | null = contactShadowsOn()
+    ? createContactShadowGeometry(PIER_SHADOW_LENGTH, PIER_SHADOW_WIDTH)
+    : null;
+  private readonly pierShadowMaterial: Material | null = contactShadowsOn() ? createContactShadowMaterial() : null;
+  private pierShadows: InstancedMesh | null = null;
   /** 路段两端的节点，取自路口几何的臂（GeometryCache 不提供路段到节点的查询）。 */
   private readonly segmentEnds = new Map<SegmentId, { start?: NodeId; end?: NodeId }>();
   private readonly raycaster = new Raycaster();
@@ -132,6 +155,7 @@ export class RoadRenderer {
     this.unsubscribe = cache.events.on('change', (e) => this.onGeometryChange(e));
     for (const id of cache.segmentIds()) this.dirtyObjects.add(segmentObjectId(id));
     for (const id of cache.nodeIds()) this.dirtyObjects.add(junctionObjectId(id));
+    this.piersDirty = true;
   }
 
   /** 解绑并清空全部网格。 */
@@ -145,6 +169,8 @@ export class RoadRenderer {
     this.dirtyObjects.clear();
     this.dirtyChunks.clear();
     this.segmentEnds.clear();
+    this.dropPierShadows();
+    this.piersDirty = false;
     this.stats = { ...this.stats, chunks: 0, triangles: 0 };
   }
 
@@ -154,7 +180,7 @@ export class RoadRenderer {
 
   /** 同一帧内的多次变更合并到这里一次处理。返回是否做了工作。 */
   flush(): boolean {
-    if (this.dirtyObjects.size === 0 && this.dirtyChunks.size === 0) return false;
+    if (this.dirtyObjects.size === 0 && this.dirtyChunks.size === 0 && !this.piersDirty) return false;
     const t0 = performance.now();
     this.expandDirty();
     const pieceCount = this.dirtyObjects.size;
@@ -163,6 +189,10 @@ export class RoadRenderer {
     const chunkCount = this.dirtyChunks.size;
     for (const key of this.dirtyChunks) this.rebuildChunk(key);
     this.dirtyChunks.clear();
+    if (this.piersDirty) {
+      this.rebuildPierShadows();
+      this.piersDirty = false;
+    }
     let triangles = 0;
     for (const c of this.chunks.values()) {
       for (const l of LAYERS) triangles += (c.meshes[l]?.geometry.getAttribute('position').count ?? 0) / 3;
@@ -212,6 +242,8 @@ export class RoadRenderer {
     this.materials.surface.dispose();
     this.materials.markings.dispose();
     this.materials.cutout.dispose();
+    this.pierShadowGeometry?.dispose();
+    this.pierShadowMaterial?.dispose();
   }
 
   // ---------- 内部 ----------
@@ -222,6 +254,7 @@ export class RoadRenderer {
     // 桥墩画在所属路段、路口的片段里：桥下的路变了、桥墩挪了的高架也要重建
     for (const id of e.piers.segments) this.dirtyObjects.add(segmentObjectId(id));
     for (const id of e.piers.nodes) this.dirtyObjects.add(junctionObjectId(id));
+    if (e.piers.segments.length + e.piers.nodes.length > 0) this.piersDirty = true;
     for (const id of e.segments.removed) {
       this.segmentEnds.delete(id);
       this.removePiece(segmentObjectId(id));
@@ -364,6 +397,53 @@ export class RoadRenderer {
     }
   }
 
+  /**
+   * 桥墩柱脚的接触阴影：桥墩层给出的每根柱子底部一块，整张地图一个实例化网格。
+   * 柱子画在结构网格里（renderOrder 排在阴影之后），柱脚盖住阴影压过来的部分。
+   */
+  private rebuildPierShadows(): void {
+    this.dropPierShadows();
+    const cache = this.cache;
+    const geometry = this.pierShadowGeometry;
+    const material = this.pierShadowMaterial;
+    if (!cache || !geometry || !material) return;
+    const owners = cache.pierOwners();
+    const piers: Pier[] = [];
+    for (const id of owners.segments) piers.push(...(cache.getSegmentPiers(id)?.piers ?? []));
+    for (const id of owners.nodes) piers.push(...(cache.getJunctionPiers(id)?.piers ?? []));
+    if (piers.length === 0) return;
+    const mesh = new InstancedMesh(geometry, material, piers.length);
+    const matrix = new Matrix4();
+    const position = new Vector3();
+    let i = 0;
+    for (const p of piers) {
+      // 柱位：沿桥墩方向的右法向（Pier.columns 的正方向），见 roadPieces.ts 的 addPier
+      const perp = { x: p.direction.y, y: -p.direction.x };
+      for (const u of p.columns) {
+        const x = p.position.x + perp.x * u;
+        const y = p.position.y + perp.y * u;
+        toThree({ x, y, z: this.ground.heightAt(x, y) }, position);
+        mesh.setMatrixAt(i++, matrix.makeTranslation(position.x, position.y, position.z));
+      }
+    }
+    mesh.count = i;
+    mesh.name = 'pier-shadows';
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.renderOrder = CONTACT_SHADOW_RENDER_ORDER;
+    mesh.frustumCulled = false;
+    mesh.raycast = () => {};
+    this.layers.segments.add(mesh);
+    this.pierShadows = mesh;
+  }
+
+  private dropPierShadows(): void {
+    this.pierShadows?.removeFromParent();
+    this.pierShadows?.dispose();
+    this.pierShadows = null;
+  }
+
   /** 替换块的某层网格，释放旧 geometry；geom 为 null 时移除。 */
   private setChunkMesh(chunk: Chunk, layer: ChunkLayer, geom: BufferGeometry | null): void {
     const mesh = chunk.meshes[layer];
@@ -390,6 +470,8 @@ export class RoadRenderer {
       m.receiveShadow = false;
       m.renderOrder = -1;
     }
+    // 桥墩的接触阴影画在结构之前，柱脚才不会被阴影压过来
+    if (layer === 'structure' && this.pierShadowMaterial) m.renderOrder = SHADOWED_BODY_RENDER_ORDER;
     (layer === 'markings' ? this.layers.markings : this.layers.segments).add(m);
     chunk.meshes[layer] = m;
   }
