@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .claude/worktrees/
+.playwright-mcp/
 *.log
 .DS_Store
 
