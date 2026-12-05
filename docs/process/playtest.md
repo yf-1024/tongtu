@@ -1,6 +1,6 @@
 # 试玩清单（试玩 agent 用）
 
-试玩 agent 按玩家的方式操作，找出任务说明和测试没覆盖到的问题，**只报告不修改**：不改代码、不提交，只写报告。它是 `playtester` 类型的子代理（定义在 `.claude/agents/playtester.md`），分两级：
+试玩 agent 按玩家的方式操作，找出任务说明和测试没覆盖到的问题，**只报告不修改**：不改代码、不提交，只写报告。它是试玩子代理：Claude 环境用 `playtester` 类型（定义在 `.claude/agents/playtester.md`），DSH 用 `subagent` 工具（简报相同），分两级：
 
 - **单任务试玩**：worker 交付前派，只试本任务，简报是任务说明里的"试玩要点"；在 worker 的 worktree 上、worker 为试玩另开的端口（关掉了热更新）上玩，约 60 次工具调用。范围内的问题 worker 当场修。
 - **回归试玩**：**只由项目负责人发起**（直接对 router 说"做回归试玩"）；router 和 worker 不自行派。在主目录玩，读项目负责人指定的任务（没指定就读自上次回归以来合并的任务）任务说明里的"试玩要点"和"交付说明"，**不重做单任务已试过的项**，只查任务之间的相互影响：几个改动碰到同一处时一起试，再从下面挑与这些改动相邻的组和"车流""画面"两组抽查。约 40 次工具调用。
@@ -9,14 +9,14 @@ router 筛过结果，属于已有任务的发回原来的 worker，新问题交
 
 ## 怎么玩
 
-- 单任务试玩用 worker 已经启动的端口（简报里给），结束时只关自己的标签页，服务器留给 worker。回归试玩在主目录启动自己的开发服务器（端口 5196 起，`TONGTU_NO_HMR=1 npx vite --port <端口> --strictPort`，关掉热更新，别的会话改主目录文件时页面不重载），结束时结束命令行里含自己端口的 node 进程。都用 `mcp__Claude_Browser__tabs_create` 开自己的标签页，不碰 5173 和别人的标签页。
+- 单任务试玩用 worker 已经启动的端口（简报里给），结束时只关自己的标签页，服务器留给 worker。回归试玩在主目录启动自己的开发服务器（端口 5196 起，`TONGTU_NO_HMR=1 npx vite --port <端口> --strictPort`，关掉热更新，别的会话改主目录文件时页面不重载），结束时结束命令行里含自己端口的 node 进程。浏览器工具：Claude 用 `mcp__Claude_Browser__tabs_create` 开自己的标签页；DSH 用 `mcp__playwright-mcp__browser_navigate`（每个会话独占一个 headless Chrome，地址写 `localhost`）。都不碰 5173 和别人的标签页。
 - 用 `?scene=demo` 或 `?scene=<名称>`（不读写存档），或菜单"新建地图 → 空地图"。
 - **被测的交互必须用真实的鼠标点击和键盘操作**（画、拖、点、按键），像玩家一样；**搭场景**（把地图弄到被测的状态）可以用预置场景、存档或页面脚本，不必从空地图一笔笔画。需要读数据核对时用页面里的脚本。
 - 加大出行率（交通面板）、开 4 倍速看车流；拉近看细节、拉远看整体。
 
 ## 页面脚本速查
 
-开发服务器页面的控制台有 `window.tongtu`（`src/main.tsx`，只在开发模式有）。脚本用 `javascript_tool` 执行；游戏坐标 (x, y)：x 向东、y 向北；Three.js 坐标是 (x, z, -y)，即游戏 (x, y) 对应 Three.js 的 x = x、z = -y。
+开发服务器页面的控制台有 `window.tongtu`（`src/main.tsx`，只在开发模式有）。脚本用 `javascript_tool`（Claude）或 `browser_evaluate`（DSH）执行；游戏坐标 (x, y)：x 向东、y 向北；Three.js 坐标是 (x, z, -y)，即游戏 (x, y) 对应 Three.js 的 x = x、z = -y。
 
 **打开场景**（场景名见 [catalog](../generated/catalog.md)）
 - `?scene=cross&seed=1&demand=300`：场景、随机种子、初始出行率（不写存档）；可加 `&signals=off`（自动装的信号灯不生效）、`&junction=priority`（无信号路口主干路优先）。`&camera=x,y,r` 开局把镜头放到游戏坐标 (x, y)，画面放得下边长 2r 米的方块（r 默认 60；朝北斜俯视）。例：`?scene=cross&camera=0,-60,40`。
@@ -25,7 +25,7 @@ router 筛过结果，属于已有任务的发回原来的 worker，新问题交
 - `cc.frameGroundRect(x - r, -y - r, x + r, -y + r, true)`：镜头到游戏 (x, y)、看得到边长 2r 的方块、朝北斜俯视；`true` 立即到位。想要特定距离只能用它调 r（距离没有直接的设置接口）。
 - `cc.moveTargetTo(new (cc.target.constructor)(x, 0, -y))`：只平移，保持当前距离、朝向，高度落到地面；不用 import Three.js，借 `cc.target.constructor` 取 `Vector3`。
 - 读当前镜头：`cc.target.toArray()`（Three.js 坐标）、`cc.distance`、`cc.yaw`、`cc.pitch`。
-- 屏幕坐标：`new V(x, 0, -y).project(tongtu.renderer.camera)` 得归一化坐标 p，CSS 像素 = `[left + (p.x + 1) / 2 * width, top + (1 - p.y) / 2 * height]`（`left`、`top`、`width`、`height` 取自 `tongtu.renderer.renderer.domElement.getBoundingClientRect()`），再乘 `截图坐标系宽度 / innerWidth`（脚本里读 `innerWidth`，截图返回的 coordinate frame 宽度如 800）才是 `computer` 点击要的坐标。
+- 屏幕坐标：`new V(x, 0, -y).project(tongtu.renderer.camera)` 得归一化坐标 p，CSS 像素 = `[left + (p.x + 1) / 2 * width, top + (1 - p.y) / 2 * height]`（`left`、`top`、`width`、`height` 取自 `tongtu.renderer.renderer.domElement.getBoundingClientRect()`），再乘 `截图坐标系宽度 / innerWidth`（脚本里读 `innerWidth`，截图返回的 coordinate frame 宽度如 800）才是点击要的坐标：Claude 的 `computer`、DSH 的 `browser_run_code_unsafe` 里 `page.mouse.click(x, y)`。
 
 **调模拟**（`tongtu.traffic`）
 - `setSpeed(0|1|2|4|6)`：暂停和倍速（打开游戏默认 4）；`setDemandRate(n)`：出行率（次/分）；`setVehicleMix([a,b,c,d])`：四种车型比例，只影响之后生成的出行。
@@ -38,10 +38,11 @@ router 筛过结果，属于已有任务的发回原来的 worker，新问题交
 - `tongtu.traffic.inspect(id, cb)`：回调收到车辆的起终点、路线（路段和方向）、剩余距离、速度。例：`await new Promise(r => tongtu.traffic.inspect(snap.id(0), r))`。
 - `tongtu.network`：`nodeIds()`、`getNode(id).position`、`segmentIds()`、`getSegment(id)`；`tongtu.geometry`：`getJunction(nodeId)`、`getSegment(segmentId)` 等几何。`cross` 场景节点 1～5（5 个，4 为中心路口）、路段 2～5。
 
-**截图存成文件**（浏览器工具的截图只能看，存不成文件；PR 配图、对话发图要文件）
+**截图存成文件**（PR 配图、对话发图要文件）
+- DSH：`browser_take_screenshot` 传 `filename` 直接存文件（相对输出目录）；要画布原图、不含界面面板时用下面的接收器。
 - 终端先起接收器：`node scripts/shot-receiver.mjs <输出目录> 5199`（后台运行，收到的 POST 正文按 URL 的文件名写成 png）。
 - 页面脚本：`await fetch('http://localhost:5199/名称.png', { method: 'POST', body: tongtu.screenshot({ maxWidth: 1000 }) })`，返回 200 即已写入。`tongtu.screenshot({ maxWidth })` 在同一个同步段里先渲染再取图，返回 PNG data URL，只含 3D 画布、不含界面面板；不传 maxWidth 是画布原始像素。
-- 先用 `fastForward`、`?camera=` 把画面调好再截。图在 `scripts/shot-receiver.mjs` 的输出目录里，用 `SendUserFile` 发给项目负责人，或推到 `pr-assets` 分支（见根 `AGENTS.md`"配图"）。
+- 先用 `fastForward`、`?camera=` 把画面调好再截。图在 `scripts/shot-receiver.mjs` 的输出目录里；Claude 用 `SendUserFile`、DSH 用 `present` 发给项目负责人，或推到 `pr-assets` 分支（见根 `AGENTS.md`"配图"）。
 
 **选中**
 - 车：`tongtu.selection.select(id)`（TypeScript 里是受保护成员，运行时能调；面板和路线与真实点击相同）；`tongtu.selection.clear()` 取消。
@@ -65,21 +66,21 @@ router 筛过结果，属于已有任务的发回原来的 worker，新问题交
   2. 点击 … → 信息牌显示"…"；错了：…
 - 必须真实操作的检查点：写出编号（被测的画、拖、点）；其余搭场景的步骤可以用预置场景或页面脚本。
 - 能读数据判断的内容不进检查点，写成测试，或在任务说明里写出怎么读（如"控制台无报错""选中路段车道数为 3"）。
-- 要等模拟跑出某种场面才能看的检查点（待行区停满、密集过街、某个相位出现），写出一步到位的链接和脚本（场景、出行率、步行倍数、`fastForward` 秒数、镜头位置），并在写任务说明时自己打开一次，确认快进后约 1 分钟内能看到。做不到的不进检查点，改用测试或读数据验证：浏览器面板在后台只有几帧每秒，试玩等不到偶发的场面。
+- 要等模拟跑出某种场面才能看的检查点（待行区停满、密集过街、某个相位出现），写出一步到位的链接和脚本（场景、出行率、步行倍数、`fastForward` 秒数、镜头位置），并在写任务说明时自己打开一次，确认快进后约 1 分钟内能看到。做不到的不进检查点，改用测试或读数据验证：浏览器页面在后台只有几帧每秒，试玩等不到偶发的场面。
 - 回归：清单里挑哪几组。
 ```
 
 ## 按检查点试玩（试玩 agent 用）
 
 - 按编号逐条做，不临场扩展；做完检查点再用剩下的次数在改动附近自由试。
-- 一个检查点的操作放进一个 `browser_batch`，批末尾只截一张 `scale: 0.5` 的图；预期能读数据判断的，用页面脚本或 `read_page` 读，不截图。
+- 一个检查点的操作放进一个 `browser_batch`（DSH 没有批处理，按顺序调 `browser_*`），批末尾只截一张 `scale: 0.5` 的图（DSH 用 `browser_take_screenshot`）；预期能读数据判断的，用页面脚本或 `read_page`（DSH：`browser_evaluate`）读，不截图。
 - 通过的检查点报告里只写"通过"，不贴图；有问题的才贴截图。
 - 检查点本身写得做不出来（场景名不存在、坐标点不到），记下来继续下一条，别在上面耗次数。
 
 省时省 token：
 
-- 截图：总览用 `scale: 0.5`，看细节用 `zoom` 截局部，不连续截全尺寸图。
-- 能预见两步以上的操作（画一段路再截图；改出行率、等待、截图）放进一个 `browser_batch`。
+- 截图：总览用 `scale: 0.5`，看细节用 `zoom` 截局部，不连续截全尺寸图；DSH 用 `browser_take_screenshot` 截图，局部先用 `browser_evaluate` 把镜头拉近。
+- 能预见两步以上的操作（画一段路再截图；改出行率、等待、截图）放进一个 `browser_batch`（DSH 顺序调用）。
 - 数数交给测试和场景脚本：车身相交、停住不动、走错车道的次数由任务说明里的测试离线量，不在浏览器里数。大流量只开一两分钟，看画面上有没有显眼的异常；需要数字时引用任务说明交付说明里的数。
 - 报告写进简报给的文件；返回给调用方的只有每个问题一句话和文件路径。
 
