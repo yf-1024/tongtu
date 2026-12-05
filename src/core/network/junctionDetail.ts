@@ -55,7 +55,7 @@ export function uturnLengthOf(node: { readonly uturnZoneLength?: number }): numb
 
 /**
  * 设路口的掉头方式；choice 为 'zone' 时可同时设掉头段长度 length（米，整数，默认值不存）。
- * 设为禁止掉头时车道连接里的掉头不生效（仍存着）。掉头段放不下的臂仍在路口里掉头，在 warnings 里说明。
+ * 设为禁止掉头时车道连接里的掉头不生效（仍存着）。有臂退回路口里掉头时在 warnings 里说明是哪个进口。
  */
 export function planSetUturn(net: RoadNetwork, nodeId: NodeId, choice: UturnChoice, length?: number): ControlEditResult {
   if (!isIntersectionNode(net, nodeId)) return fail(`节点 ${nodeId} 不是路口，不能设掉头方式`);
@@ -119,3 +119,4 @@ function bandOf(view: NetworkView, nodeId: NodeId, segment: SegmentId): boolean 
 export function crosswalkEditOf(node: { readonly crosswalkEdits?: readonly CrosswalkEdit[] }, segment: SegmentId): CrosswalkEdit | undefined {
   return node.crosswalkEdits?.find((e) => e.segment === segment);
 }
+

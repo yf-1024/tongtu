@@ -12,7 +12,7 @@
 
 `src/core/network/junctionDetail.ts`：
 
-- `planSetUturn(net, nodeId, choice, length?)`：`choice` 为 `'zone'`（默认）、`'inside'`、`'none'`，默认值不存。选 `'none'` 时 `laneLinks` 里的掉头连接保留、生成连接时跳过，改回别的方式后恢复；有臂放不下掉头段时给提示。`uturnChoiceOf`、`uturnLengthOf` 读当前值。
+- `planSetUturn(net, nodeId, choice, length?)`：`choice` 为 `'zone'`（默认）、`'inside'`、`'none'`，默认值不存。选 `'none'` 时 `laneLinks` 里的掉头连接保留、生成连接时跳过，改回别的方式后恢复；有臂退回路口里掉头时给提示，写明是哪个进口。`uturnChoiceOf`、`uturnLengthOf` 读当前值。
 - `planSetCrosswalk(net, nodeId, segment, change)`：删除或挪动一条臂的横道；挪动后横道带不复存在时拒绝。`crosswalkEditOf` 读当前值。
 - 校验（`junctionDetailProblems`，`validate.ts` 第 10 步调用）：`crosswalkEdits` 里的路段是这个节点的臂、`shift` 在范围内。读档入口（`RoadNetwork.ts`）校验字段形状。
 - 联动（`controlLinkage.ts`）：臂数变到 < 3 时三项设定都去掉；加减臂时 `uturnMode`、`uturnZoneLength` 保留，`crosswalkEdits` 只保留还在的臂并跟着路段改名。
@@ -51,3 +51,5 @@
 ## 测试入口
 
 `src/core/network/junctionDetail.test.ts`（规划、校验、联动、存档往返）、`src/core/network/approachRules.test.ts`（展宽做法和渐变段长度）。
+
+

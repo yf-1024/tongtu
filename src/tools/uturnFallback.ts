@@ -4,7 +4,7 @@ import type { UturnChoice } from '../core/network/junctionDetail';
 import type { SegmentId } from '../core/network/types';
 import { disambiguate } from './signalEditInfo';
 
-// 掉头方式设成路段掉头段、但这条臂的路段放不下掉头段（docs/design/lanes.md 第 17 条）：掉头退回路口里，
+// 掉头方式设成路段掉头段、但这条臂的路段放不下掉头段（docs/design/lanes.md"掉头有三种"）：掉头退回路口里，
 // 路口标记页里要看得出来是哪几个进口（docs/modules/junction-detail.md"界面"）。
 
 /** 掉头退回路口里的一条臂。 */
@@ -27,3 +27,4 @@ export function uturnFallbackArms(j: JunctionGeometry, choice: UturnChoice): Utu
       : [],
   );
 }
+
