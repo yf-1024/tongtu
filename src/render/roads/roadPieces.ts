@@ -156,8 +156,8 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
     const hiddenAt = (i: number) => hides.some((h) => i >= h.from && i < h.to);
     const bares = (g.bareStrips ?? []).filter((h) => h.strip === index);
     const bareAt = (i: number) => bares.some((h) => i >= h.from && i < h.to);
-    // 下穿段（路面低于地面）里的绿化分隔带没有土，画成实体分隔带；隧道部分只有敞开段、暗埋段两种非地面层
-    const tunnelAt = (i: number) => (g.tunnel !== undefined && g.tunnel.layers[i] !== 'ground');
+    // 下穿段（路面低于地面）里的绿化分隔带没有土，画成实体分隔带；高架、地面的段落照旧
+    const tunnelAt = (i: number) => g.tunnel !== undefined && (g.tunnel.layers[i] === 'open' || g.tunnel.layers[i] === 'covered');
     const solidMedian = strip.element.kind === 'median' && strip.element.style === 'green';
     // 每个四边形是否压平：掉头段、收口处压平，护栏在这里露出端头
     const flatBy: ('open' | null)[] = [];
