@@ -8,6 +8,7 @@ import { elementSpans, isMotorUse, laneInfos, totalWidth } from './crossSections
 import { isCombinedSectionId, MAIN_SIDE_PRESETS, mainSideSection, parseCombinedSectionId, SIDE_ROAD_SECTION_ID } from './combinedSection';
 import { makeMainSideProblem, planMakeMainSide, planRestorePlain, restorePlainProblem } from './mainSideEdit';
 import { planSetPartTraffic } from './partEdit';
+import { planAddSideOpening } from './sideOpenings';
 import { planAddRoad } from './operations';
 import { RoadNetwork } from './RoadNetwork';
 import { buildScenario, v } from '../testing/scenarios';
@@ -140,6 +141,25 @@ describe('换成主辅路：整条路两侧各一条辅路', () => {
     expect(JSON.stringify(net.contentJSON())).toBe(before);
     const loaded = RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON())));
     expect(JSON.stringify(loaded.contentJSON())).toBe(before);
+  });
+
+  it('换成主辅路后又放了一个出口再还原：进出口取消并提示，放开口时拆出来的接缝保留', () => {
+    const { net, mid } = betweenJunctions();
+    const conv = planMakeMainSide(net, mid);
+    if (!conv.ok) throw new Error(conv.errors.join('；'));
+    net.applyChangeset(conv.changeset, 'forward');
+    const add = planAddSideOpening(net, mid, net.getCurve(mid)!.length / 2, { from: 1, to: 0 });
+    if (!add.ok) throw new Error(add.errors.join('；'));
+    net.applyChangeset(add.changeset, 'forward');
+    const combo = net.segmentIds().find((id) => isCombinedSectionId(net.getSegment(id)!.crossSectionId))!;
+    const r = planRestorePlain(net, combo);
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    expect(r.warnings.join('；')).toContain('已取消');
+    // 进出口取消后节点是 2 条臂的接缝，路段回到普通横断面（还原不管放进出口时拆出来的接缝）
+    expect(net.segmentIds().filter((id) => net.getSegment(id)!.crossSectionId === 'arterial-4board-6').length).toBeGreaterThan(1);
+    expect(net.nodeIds().some((nid) => net.getNode(nid)!.sideOpening !== undefined)).toBe(false);
+    expectClean(net);
   });
 
   it('选中的是主路以外的位置（窄到一段）也换整条路：换完能点「还原原来的路型」', () => {
