@@ -81,6 +81,8 @@ const EXPECTED_CONNECTIONS: Partial<Record<ScenarioName, number>> = {
   expresswayAtGrade: 52,
   // 主路下穿辅路平交（#179）：辅路组合路段与次干路一个十字路口；主幅从下面穿过，合幅点上的车道直连不算连接边
   mainSideUnderpass: 26,
+  // 已有路换成主辅路（#245）：两个十字路口，主路臂是组合横断面；默认连接按臂分配，组合臂上主路不右转、辅路不左转
+  mainSideConvert: 50,
   // 立交模板选址（M5-P192）：只有跨线，没有路口
   interchangeSites: 0,
   // 下穿隧道：地面十字路口同 cross，隧道的延续节点不生成连接边
