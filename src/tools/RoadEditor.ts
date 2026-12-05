@@ -48,7 +48,7 @@ import {
   segmentOverlayGeometry,
 } from "../render/roads/overlayGeometry";
 import { OverlayHighlight } from "./OverlayHighlight";
-import { DirectionOverlay } from "./DirectionOverlay";
+import { DirectionOverlay, directionPath } from "./DirectionOverlay";
 import { ChainHandles, HANDLE_PICK_RADIUS, HEIGHT_HANDLE_BOTTOM, HEIGHT_HANDLE_PICK_RADIUS, HEIGHT_HANDLE_TOP, type Handle } from "./ChainHandles";
 import { segmentRevealPoints } from "./revealPoints";
 import type { EditorContext, LabelLine, ProfileUi } from "./EditorContext";
@@ -1519,7 +1519,10 @@ export class RoadEditor implements XrayDemandSource {
         return [part === null ? segmentGeo(g, net.ground) : stripsOverlayGeometry(g, partStrips(net, g, segmentId, part), net.ground)];
       }),
     );
-    this.direction.set(this.group, key, ids.flatMap((id) => this.editor.geometry.getSegment(id)?.centerline ?? []));
+    this.direction.set(this.group, `${this.editor.revision}|${JSON.stringify(this.sel)}`, ids.flatMap((id) => {
+      const g = this.editor.geometry.getSegment(id);
+      return g ? [directionPath(g)] : [];
+    }));
   }
 
   /** 点击处那一幅（参考组合路段上的幅序）：点在组合路段上按路面条带判断，点在合幅点外的路上按它属于哪一幅。 */

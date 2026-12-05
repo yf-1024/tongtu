@@ -1,19 +1,20 @@
 import { BufferAttribute, BufferGeometry, type Group, MeshBasicMaterial, Vector3 } from 'three';
-import type { Polyline3 } from '../core/geometry/types';
+import type { LaneGeometry, Polyline3, SegmentGeometry } from '../core/geometry/types';
 import type { Vec2, Vec3 } from '../core/math/types';
 import { toThreeComponents } from '../render/coords';
 import { PreviewMeshes } from './PreviewMeshes';
 
 // 编辑模式选中路段时，在路面上画这条路的 start → end 方向（issue #247，提案"主辅路的路口接法和加辅路"第 3 条）：
-// 沿中心线一条窄色带，沿线隔一段一个箭头，尖端朝 end。"加辅路"的左侧、右侧，进出口的驶出、驶入都按路段 start → end 说，
+// 沿一条车道中线画窄色带，沿线隔一段一个箭头，尖端朝 end。"加辅路"的左侧、右侧，进出口的驶出、驶入都按路段 start → end 说，
 // 有了它就不用脑补哪一端是 start。起点一侧不另画标记：箭头尾巴就是 start 一侧，同一串箭头在接缝处也有起点标记会像中途又开始了。
+// 不画在路段中心线上：主干路的中央分隔带（绿化 0.2 m、护栏更高）高出路面，中心线正好在它中间，色带和箭头会被挡住。
 // 单独一层，不动 ChainHandles（#238 正在改）。拾取走 RoadRenderer 的路面网格和手柄的地面距离，这一层不参与，不挡点选和拖手柄。
 // 只在选中、编辑时才有网格（RoadEditor 在选中变化时建，取消选中、切出编辑模式时清掉），浏览时没有，不加常规画面的绘制调用。
 
-/** 色带的半宽（米）：压在中心线附近，两侧的车道线还看得见。 */
+/** 色带的半宽（米）：压在一条车道中线附近，相邻车道还看得见。 */
 const BAND_HALF_WIDTH = 0.8;
 /** 高出路面（米）：在标线（+2 cm）之上，并配合 polygonOffset 避免和路面 z-fighting。 */
-const LIFT = 0.18;
+const LIFT = 0.12;
 /** 箭头：间距、长度、半宽（米）。 */
 const HEAD_SPACING = 24;
 const HEAD_LENGTH = 7;
@@ -21,8 +22,21 @@ const HEAD_HALF_WIDTH = 3.2;
 /** 选中高亮是蓝色，方向用绿色分开；贴地的一条带子，和虚影、手柄的绿色方形不混。 */
 export const DIRECTION_COLOR = 0x2ed573;
 
-/** 一条要画方向的路段中心线：就是 SegmentGeometry.centerline 的采样点（从 start 到 end、已裁到两端路口外）。 */
+/** 一条要画方向的路段中心线：从 start 到 end、已裁到两端路口外（路段中心线或最靠中央的同向车道中线）。 */
 export type DirectionPath = Pick<Polyline3, 'points'>;
+
+/**
+ * 方向画在哪条线上：路段 start → end 方向最靠中央的一条机动车道（车道中线），没有这样的车道时用路段中心线。
+ * 车道中线在路面上，避开中央分隔带；车道随进口道展宽、附加车道横移时中线也跟着让，位置和路面一致。
+ */
+export function directionPath(segment: Pick<SegmentGeometry, 'centerline' | 'lanes'>): DirectionPath {
+  let best: LaneGeometry | null = null;
+  for (const lane of segment.lanes) {
+    if (lane.direction !== 'forward' || lane.use === 'bike') continue;
+    if (best === null || Math.abs(lane.offset) < Math.abs(best.offset)) best = lane;
+  }
+  return best?.path ?? segment.centerline;
+}
 
 /** 同一时刻的方向指示：所有选中路段合成一个网格（一次绘制调用），换成新的选中时整块重建。 */
 export class DirectionOverlay {
@@ -39,7 +53,7 @@ export class DirectionOverlay {
   private key: string | null = null;
 
   /** key 相同不重建；没有路段时清空。 */
-  set(parent: Group | null, key: string, paths: readonly DirectionPath[]): void {
+  set(parent: Group, key: string, paths: readonly DirectionPath[]): void {
     if (key === this.key) return;
     this.key = key;
     const geometry = directionGeometry(paths);
@@ -95,15 +109,16 @@ function addPath(points: readonly Vec3[], tri: (a: Vec3, b: Vec3, c: Vec3) => vo
     tri(aL, aR, bR);
     tri(aL, bR, bL);
   }
-  // 箭头：从 end 往回每 HEAD_SPACING 一个，末端一定有一个；路段比头长短时头长按路长缩
+  // 箭头：从 end 往回每 HEAD_SPACING 一个，末端一定有一个；路段比头长短时头和宽按路长一起缩，不压成横条
   const headLength = Math.min(HEAD_LENGTH, total * 0.6);
+  const headHalfWidth = (HEAD_HALF_WIDTH * headLength) / HEAD_LENGTH;
   const tips = [total];
   for (let s = total - HEAD_SPACING; s >= headLength; s -= HEAD_SPACING) tips.unshift(s);
   for (const tip of tips) {
     const head = sampleAt(points, cum, tip);
     const base = sampleAt(points, cum, tip - headLength);
-    const bl = { ...base.at, x: base.at.x - base.tangent.y * HEAD_HALF_WIDTH, y: base.at.y + base.tangent.x * HEAD_HALF_WIDTH };
-    const br = { ...base.at, x: base.at.x + base.tangent.y * HEAD_HALF_WIDTH, y: base.at.y - base.tangent.x * HEAD_HALF_WIDTH };
+    const bl = { ...base.at, x: base.at.x - base.tangent.y * headHalfWidth, y: base.at.y + base.tangent.x * headHalfWidth };
+    const br = { ...base.at, x: base.at.x + base.tangent.y * headHalfWidth, y: base.at.y - base.tangent.x * headHalfWidth };
     tri(bl, br, head.at);
   }
 }
