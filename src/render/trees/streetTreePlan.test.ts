@@ -89,6 +89,58 @@ describe('streetPlantingFor', () => {
     expect(checked).toBeGreaterThan(0);
   });
 
+  it('下穿段（不画分隔带、暗埋段上方的实体分隔带）里没有乔木和灌木', () => {
+    const n = buildScenario('mainSideUnderpass');
+    const c = new GeometryCache(n);
+    let checked = 0;
+    for (const id of n.segmentIds()) {
+      const g = c.getSegment(id)!;
+      const spans = [...(g.hiddenStrips ?? []), ...(g.bareStrips ?? [])];
+      if (spans.length === 0) continue;
+      const strips = new Set(spans.map((s) => s.strip));
+      // 最近中心线采样点和弧长
+      const nearest = (x: number, y: number): number => {
+        let best = 0;
+        let bd = Infinity;
+        g.centerline.points.forEach((p, i) => {
+          const d = Math.hypot(p.x - x, p.y - y);
+          if (d < bd) {
+            bd = d;
+            best = i;
+          }
+        });
+        return best;
+      };
+      // 树、灌木是不是长在这些处理过的条带里（横向落在条带左右缘之间）
+      const onStrip = (t: { x: number; y: number }, strip: number): boolean => {
+        const s = g.surfaces[strip]!;
+        const i = nearest(t.x, t.y);
+        const j = Math.min(s.left.length - 1, i);
+        const l = s.left[j]!;
+        const r = s.right[j]!;
+        const dx = r.x - l.x;
+        const dy = r.y - l.y;
+        const len2 = dx * dx + dy * dy;
+        if (len2 < 1e-12) return false;
+        const k = ((t.x - l.x) * dx + (t.y - l.y) * dy) / len2;
+        return k > 0 && k < 1;
+      };
+      const ranges = spans.map((s): [number, number] => {
+        const a = g.stations[s.from]! - g.stations[0]!;
+        const b = g.stations[s.to]! - g.stations[0]!;
+        return [Math.min(a, b), Math.max(a, b)];
+      });
+      const { trees, shrubs } = streetPlantingFor(g, FLAT_GROUND);
+      for (const t of [...trees, ...shrubs]) {
+        if (![...strips].some((strip) => onStrip(t, strip))) continue;
+        const s = g.stations[nearest(t.x, t.y)]! - g.stations[0]!;
+        for (const [a, b] of ranges) expect(s < a - 0.2 || s > b + 0.2).toBe(true);
+      }
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
   it('掉头开口前后 6 m 内的绿化带没有树，路段两个方向都一样', () => {
     const saved = uturnSetting.defaultEnabled;
     uturnSetting.defaultEnabled = true;

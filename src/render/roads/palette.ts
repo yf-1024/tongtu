@@ -83,3 +83,9 @@ export function elementLook(e: CrossSectionElement): ElementLook {
       return { color: COLORS.asphalt, height: 0, detail: PAVEMENT.asphalt };
   }
 }
+
+/**
+ * 实体分隔带：绿化分隔带在下穿隧道的路面或暗埋段上方（没有土、不能绿化）时换成这个外观——同样的高度和路缘，
+ * 顶面是混凝土色、不画草（CJJ 221 第 4.1.2 条：隧道横断面宜与相连地面道路一致，分隔带用实体）。
+ */
+export const SOLID_MEDIAN: ElementLook = { color: COLORS.barrier, height: 0.2, detail: PAVEMENT.plain };

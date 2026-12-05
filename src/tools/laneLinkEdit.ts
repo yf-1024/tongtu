@@ -56,6 +56,39 @@ export function motorConnections(view: NetworkView, j: JunctionGeometry): LaneCo
   return j.connections.filter((c) => inbound.has(laneRefKey(c.from)));
 }
 
+/**
+ * 驶入车道在停止线上游 maxLength 米内的中线点（末点是停止线处的端点）和车道宽；选中进口车道时整条高亮用。
+ * 车道比 maxLength 短时取整条，没有这条车道时为 null。
+ */
+export function laneEndShape(
+  geometry: GeometryCache,
+  ref: LaneRef,
+  maxLength: number,
+): { readonly points: readonly Vec3[]; readonly width: number } | null {
+  const lane = geometry.getSegment(ref.segment)?.lanes.find((l) => l.laneIndex === ref.laneIndex);
+  if (!lane || lane.path.points.length < 2) return null;
+  return { points: tailPolyline(lane.path.points, maxLength), width: lane.width };
+}
+
+/** 折线从末端往回取 total 米，截断处插值。 */
+function tailPolyline(points: readonly Vec3[], total: number): Vec3[] {
+  const out: Vec3[] = [points[points.length - 1]!];
+  let left = total;
+  for (let i = points.length - 1; i > 0; i--) {
+    const a = points[i - 1]!;
+    const b = points[i]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len >= left) {
+      const t = len > 0 ? left / len : 0;
+      out.push({ x: b.x + (a.x - b.x) * t, y: b.y + (a.y - b.y) * t, z: b.z + (a.z - b.z) * t });
+      return out.reverse();
+    }
+    out.push(a);
+    left -= len;
+  }
+  return out.reverse();
+}
+
 /** 离 p 最近、距离不超过 maxDist 的端点。 */
 export function nearestDot(dots: readonly LaneDot[], p: Vec2, maxDist: number): LaneDot | null {
   let best: LaneDot | null = null;
