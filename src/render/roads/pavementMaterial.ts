@@ -101,11 +101,11 @@ const SURFACE_FRAGMENT_APPLY = /* glsl */ `
       tone += (1.0 - smoothstep(0.05, 0.22, abs(laneU - 0.5))) * framed * fadeLane * 0.02;
       // 顺着路的磨损条纹
       tone += (pavementNoise(vec2(laneU * 8.75, laneV * 0.2)) - 0.5) * 0.05 * fadeStreak * framed;
-      // 车道之间的纵缝：宽度按屏幕像素定，车道窄到几个像素时淡出
-      float seamPx = min(laneU, 1.0 - laneU) / max(laneFootprint, 1e-6);
-      float seam = (1.0 - smoothstep(0.7, 1.7, seamPx)) * framed * (1.0 - smoothstep(0.04, 0.14, laneFootprint));
-      tone -= seam * 0.18;
       if (pavementKind == 3) {
+        // 纵缝只画在非机动车道：它两侧是实线和路缘，不像机动车道的虚线空隙那样露出深线
+        float seamPx = min(laneU, 1.0 - laneU) / max(laneFootprint, 1e-6);
+        float seam = (1.0 - smoothstep(0.7, 1.7, seamPx)) * framed * (1.0 - smoothstep(0.04, 0.14, laneFootprint));
+        tone -= seam * 0.18;
         // 非机动车道：红漆被磨掉的地方露出下面的沥青
         float wear = smoothstep(0.52, 0.78, pavementNoise(pavementWorld / 2.6)) * fadeMedium;
         diffuseColor.rgb = mix(diffuseColor.rgb, uPavementAsphalt, wear * 0.3);
@@ -141,22 +141,21 @@ ${NOISE_GLSL}
 `;
 
 // 标线只有 10–45 cm 宽，磨损不能按 1.8 m 的大斑块铺：那样一条标线上只碰到一两块，看不出磨损，远看整条忽明忽暗。
-// 改成两个尺度：漆面整体发旧（颜色不均匀）、磨掉的小坑，都按标线自己的足迹淡出。
+// 磨损很轻：漆面发旧用中心化的噪声，平均值不变，远看仍是均匀的白/黄；小坑和骨料麻点只在近处、极近处隐约可见。
 const PAINT_FRAGMENT_APPLY = /* glsl */ `
 {
   vec2 paintWorld = vPavementPos.xz;
   float fadeWorn = pavementFade(paintWorld / 0.55);
   float fadeGrain = pavementFade(paintWorld / 0.18);
   float fadeFleck = pavementFade(paintWorld / 0.06);
-  // 漆面发旧：整条颜色不均匀，压暗一点
-  float aged = pavementNoise(paintWorld / 0.55) * fadeWorn;
-  // 磨掉的地方露出沥青：小坑，边缘柔和不冒出硬点
-  float chipped = smoothstep(0.58, 0.82, pavementNoise(paintWorld / 0.18)) * fadeWorn;
-  // 骨料顶穿漆面：细麻点
+  // 漆面发旧：整条颜色轻微不均匀，中心化后远看平均下来不压暗
+  float aged = (pavementNoise(paintWorld / 0.55) - 0.5) * fadeWorn;
+  // 磨掉的地方露出沥青：稀疏的小坑，边缘柔和不冒出硬点
+  float chipped = smoothstep(0.72, 0.94, pavementNoise(paintWorld / 0.18)) * fadeGrain;
+  // 骨料顶穿漆面：极近处隐约的细麻点
   float fleck = (pavementHash(floor(paintWorld / 0.06)) - 0.5) * fadeFleck;
-  float worn = clamp(aged * 0.22 + chipped * 0.35 + fleck * 0.18, 0.0, 1.0);
-  diffuseColor.rgb = mix(diffuseColor.rgb, uPavementAsphalt, worn * 0.8);
-  diffuseColor.rgb *= 1.0 + (pavementNoise(paintWorld / 0.18) - 0.5) * 0.12 * fadeGrain;
+  float worn = clamp(aged * 0.10 + chipped * 0.10 + fleck * 0.05, 0.0, 0.14);
+  diffuseColor.rgb = mix(diffuseColor.rgb, uPavementAsphalt, worn);
 }
 `;
 
