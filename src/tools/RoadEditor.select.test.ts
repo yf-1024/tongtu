@@ -5,7 +5,7 @@ import type { Changeset } from '../core/commands/Changeset';
 import { GeometryCache } from '../core/geometry/GeometryCache';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import type { SegmentId } from '../core/network/types';
-import { isCombinedSectionId, MAIN_SIDE_PRESETS } from '../core/network/combinedSection';
+import { isCombinedSectionId, MAIN_SIDE_PRESETS, parseCombinedSectionId, SIDE_ROAD_SECTION_ID } from '../core/network/combinedSection';
 import { planAddRoad } from '../core/network/operations';
 import { planMainSideRoad } from '../core/testing/combined';
 import { partBansOf, partSpeedsOf } from '../core/network/segmentSpeed';
@@ -137,6 +137,20 @@ describe('RoadEditor 面板修改', () => {
     expect(t.info()).toMatchObject({ bannedAll: 0b100, noLaneChange: 'all' });
     expect(t.net.getSegment(t.a2)!.bannedVehicleTypes).toBe(0b100);
     expect(t.net.getSegment(t.b)!.bannedVehicleTypes).toBeUndefined();
+  });
+
+  it('换成主辅路：整条路链换成三幅组合横断面，圆盘变成「还原原来的路型」；还原后回到原横断面', () => {
+    const t = setup();
+    t.click(t.a1);
+    expect(t.info()).toMatchObject({ canMakeMainSide: true, canRestorePlain: false });
+    t.tool.makeMainSideRoad();
+    // 两段一起换（同一条路链），主幅是 local-2 派生的
+    expect(t.section(t.a1)).toBe(t.section(t.a2));
+    expect(parseCombinedSectionId(t.section(t.a1))!.parts.map((p) => p.crossSectionId)).toEqual([SIDE_ROAD_SECTION_ID, 'mainside:local-2', SIDE_ROAD_SECTION_ID]);
+    expect(t.info()).toMatchObject({ canMakeMainSide: false, canRestorePlain: true });
+    t.tool.restorePlainRoad();
+    expect([t.section(t.a1), t.section(t.a2)]).toEqual(['local-2', 'local-2']);
+    expect(t.labels).toEqual(['换成主辅路', '还原原来的路型']);
   });
 
   it('只选一段改横断面：另一段不变', () => {
