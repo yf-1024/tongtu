@@ -22,6 +22,7 @@ function setup() {
   const node: NodeId = net.nodeIds().find((id) => net.getNode(id)!.segments.length >= 3)!;
   let revision = 0;
   let ground = { x: 0, y: 0 };
+  let roadHit: { kind: 'segment'; id: number } | { kind: 'junction'; id: number } | null = null;
   const labels: string[] = [];
   const notices: string[] = [];
   const editor = {
@@ -42,7 +43,7 @@ function setup() {
     notify(text: string) {
       notices.push(text);
     },
-    pickRoad: () => null,
+    pickRoad: () => roadHit,
   } as unknown as EditorContext;
   const tool = new LaneLinkEditor(editor, () => {});
   tool.enter({ overlay: new Group(), pickGround: () => ground, pickAboveGround: () => ground } as unknown as ToolContext);
@@ -52,6 +53,11 @@ function setup() {
     ground = p;
     return tool.press({ button: 0, screenX: 0, screenY: 0 } as unknown as ToolPointerEvent);
   };
+  const move = (p: { x: number; y: number }) => {
+    ground = p;
+    tool.onPointerMove({ button: 0, screenX: 0, screenY: 0 } as unknown as ToolPointerEvent);
+    tool.update();
+  };
   /** 和这条进口车道没连着的出口连接点。 */
   const freeExit = (from: { segment: number; laneIndex: number }) => {
     const j = geo.getJunction(node)!;
@@ -59,7 +65,7 @@ function setup() {
       (d) => !j.connections.some((c) => same(c.from, from) && same(c.to, d.ref)),
     )!;
   };
-  return { net, node, tool, dots, click, freeExit, labels, notices, current: () => geo };
+  return { net, node, tool, dots, click, move, freeExit, labels, notices, current: () => geo, setRoadHit: (h: typeof roadHit) => { roadHit = h; } };
 }
 
 describe('车道连接的点选', () => {
@@ -105,6 +111,30 @@ describe('车道连接的点选', () => {
     expect(t.click(b.point)).toBe(true);
     expect(t.notices.at(-1)).toBe('先点进口车道的连接点选中它，再点出口车道的连接点');
     expect(t.labels).toEqual([]);
+  });
+
+  it('从进口连接点拖过出口连接点：只选中进口车道，不建立连接', () => {
+    const t = setup();
+    const a = t.dots().inbound[0]!;
+    const b = t.dots().outbound[0]!;
+    t.click(a.point);
+    t.move(b.point);
+    // 拖动的松手由编辑工具转给子编辑器；LaneLinkEditor 没有 onPointerUp，移动本身不提交
+    expect(t.labels).toEqual([]);
+    expect(t.net.getNode(t.node)!.laneLinks).toBeUndefined();
+  });
+
+  it('选中进口车道后点别的路段：取消选中的车道，并把这一下交给编辑工具换选', () => {
+    const t = setup();
+    const a = t.dots().inbound[0]!;
+    t.click(a.point);
+    t.setRoadHit({ kind: 'segment', id: 2 });
+    const onRoad = { x: t.net.getNode(t.node)!.position.x + 50, y: t.net.getNode(t.node)!.position.y };
+    expect(t.click(onRoad)).toBe(false);
+    // 换选之后没有选中的进口车道，再点出口只会说明要先点进口
+    t.setRoadHit(null);
+    expect(t.click(t.dots().outbound[0]!.point)).toBe(true);
+    expect(t.notices.at(-1)).toBe('先点进口车道的连接点选中它，再点出口车道的连接点');
   });
 
   it('再点同一个进口连接点取消选中，点空白在没有选中时不算处理', () => {

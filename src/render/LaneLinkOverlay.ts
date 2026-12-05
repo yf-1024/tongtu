@@ -114,8 +114,8 @@ export class LaneLinkOverlay {
     for (const d of s.inbound ?? []) {
       back.square(d.point, d.dir, LINK_DOT_HALF + 0.2);
       if (d.look === 'picked') {
-        hover.square(d.point, d.dir, LINK_DOT_HALF + 0.25);
-        dotIn.square(d.point, d.dir, LINK_DOT_HALF - 0.15);
+        hover.squareFrame(d.point, d.dir, LINK_DOT_HALF + 0.25, 0.25);
+        dotIn.square(d.point, d.dir, LINK_DOT_HALF);
       } else (d.look === 'hover' ? hover : dotIn).square(d.point, d.dir, LINK_DOT_HALF);
     }
     for (const d of s.outbound ?? []) {

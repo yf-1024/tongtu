@@ -113,8 +113,11 @@ export class LaneLinkEditor {
     const over = this.hitAt(e);
     if (!over) {
       if (!this.picked) return false;
+      // 点本路口范围内的空白（或别的路口、路段）时先取消选中的车道：点空白就此停住，
+      // 点别的对象把这一下交给编辑工具换选，不用点两次
+      const hit = this.editor.pickRoad(e.screenX, e.screenY);
       this.pickLane(null);
-      return true;
+      return hit === null || (hit.kind === 'junction' && hit.id === this.nodeId);
     }
     if (over.kind === 'in') {
       this.pickLane(this.picked && sameLane(this.picked.ref, over.dot.ref) ? null : over.dot);
@@ -152,6 +155,8 @@ export class LaneLinkEditor {
       this.refresh();
       const picked = this.picked;
       if (picked && !this.dots.inbound.some((d) => sameLane(d.ref, picked.ref))) this.picked = null;
+      // 车道几何可能变了，高亮要按新的车道位置重建
+      this.pickedMark.clear();
       this.redraw();
       this.changed();
     }
