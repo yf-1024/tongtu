@@ -101,7 +101,7 @@ export function mainSideSection(lookup: (id: string) => CrossSection | undefined
   } else {
     const leftWidth = plain.elements.slice(0, leftAt).reduce((a, e) => a + e.width, 0);
     const rightWidth = plain.elements.slice(rightAt + 1).reduce((a, e) => a + e.width, 0);
-    if (leftWidth < 0.5 || rightWidth < 0.5) return null;
+    if (leftWidth <= 0.5 || rightWidth <= 0.5) return null;
     elements = [
       ...greenEdge(leftWidth, 'left'),
       ...plain.elements.slice(leftAt, rightAt + 1),
