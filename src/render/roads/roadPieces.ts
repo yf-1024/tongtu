@@ -1,12 +1,11 @@
 import { ShapeUtils, Vector2 } from 'three';
-import type { BendGeometry, GoreGeometry, JunctionArm, JunctionGeometry, JunctionKind, LaneArrow, Marking, Pier, SegmentGeometry, StripEnd } from '../../core/geometry/types';
+import type { BendGeometry, GoreGeometry, JunctionArm, JunctionGeometry, JunctionKind, LaneArrow, Marking, Pier, SegmentGeometry } from '../../core/geometry/types';
 import type { SegmentId } from '../../core/network/types';
 import { FLAT_GROUND, type Ground } from '../../core/ground';
 import type { Vec2, Vec3 } from '../../core/math/types';
 import { PIER_COLUMN_RADIUS } from '../../core/geometry/piers';
 import { type MeshData, MeshBuilder } from './MeshBuilder';
 import { addEmbankment } from './embankment';
-import { type BareEnd, bandInner, bareEnd } from './bareMedian';
 import { addTunnel, addTunnelEdges } from './tunnelPieces';
 import { type BarrierRun, addBarrierBody, barrierLookAt, isBarrier } from './barriers';
 import { COLORS, DECK_THICKNESS, ELEVATED_MIN_HEIGHT, type ElementLook, MARKING_LIFT, PAVEMENT, SIDEWALK_HEIGHT, SOLID_MEDIAN, elementLook } from './palette';
@@ -136,10 +135,6 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
   const startJoined = endSeamless(g, neighbors, 'start');
   const endJoined = endSeamless(g, neighbors, 'end');
   const elements = strips.map((s) => s.element);
-  // 暗埋段上方的宽分隔带中间露出地面，挖开层要让出来：按四边形起点的采样点序号记中间不挖的部分（左下、右下、右上、左上），
-  // 端头另记要挖的多边形（端头外的路面和窄带）
-  const keepGround = new Map<number, readonly [Vec3, Vec3, Vec3, Vec3]>();
-  const extraCutout: (readonly Vec3[])[] = [];
   strips.forEach((strip, index) => {
     const look = elementLook(strip.element);
     const h = look.height;
@@ -156,7 +151,8 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
     // 分隔带收口（半圆端头）：base 到 tip 之间不按原样画，端头另画
     const ends = g.stripEnds.filter((e) => e.strip === index);
     const endAt = (i: number) => ends.find((e) => i >= Math.min(e.base, e.tip) && i < Math.max(e.base, e.tip));
-    // 主路单独下穿、上跨：主幅与辅路同层的范围里分隔带不画，露出主幅；主幅在暗埋段时画成实体分隔带
+    // 主路单独下穿、上跨：主幅与辅路同层的范围里分隔带不画，露出主幅；主幅在暗埋段时分隔带压平成路面，
+    // 同实景主路下穿口上方那样两侧辅路之间整片是路面（#253：画成实体是横跨三四十米的一整块板）
     const hides = (g.hiddenStrips ?? []).filter((h) => h.strip === index);
     const hiddenAt = (i: number) => hides.some((h) => i >= h.from && i < h.to);
     const bares = (g.bareStrips ?? []).filter((h) => h.strip === index);
@@ -164,120 +160,32 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
     // 下穿段（路面低于地面）里的绿化分隔带没有土，画成实体分隔带；高架、地面的段落照旧
     const tunnelAt = (i: number) => g.tunnel !== undefined && (g.tunnel.layers[i] === 'open' || g.tunnel.layers[i] === 'covered');
     const solidMedian = strip.element.kind === 'median' && strip.element.style === 'green';
-    // 主幅暗埋段上方的宽分隔带：只沿两边各画一条窄的实体带，中间露出地面（bareMedian.ts）；inset 是各点两条窄带的内缘
-    const inset = L.map((l, k) => (solidMedian ? bandInner(l, R[k]!) : null));
-    const split = L.slice(0, -1).map((_, k) => solidMedian && bareAt(local[k]! + i0) && inset[k] !== null && inset[k + 1] !== null);
-    // 实体范围里的端头：窄带沿端头轮廓绕一圈，端头外压平的路面只画轮廓以外的部分；replaced 是这样换掉的四边形
-    const replaced = new Set<number>();
-    const bareEnds = new Map<StripEnd, BareEnd>();
-    for (const e of ends) {
-      if (!solidMedian || !bareAt(Math.min(e.base, e.tip))) continue;
-      const kb = local.indexOf(e.base - i0);
-      const flatAt = (q: number) => opened(index, local[q]! + i0) !== null || endAt(local[q]! + i0) === e;
-      const mid = (k: number): Vec2 => ({ x: (L[k]!.x + R[k]!.x) / 2, y: (L[k]!.y + R[k]!.y) / 2 });
-      const c = e.polygon.reduce((s, p) => ({ x: s.x + p.x / e.polygon.length, y: s.y + p.y / e.polygon.length }), { x: 0, y: 0 });
-      const toward = (k: number) => (k < 0 || k >= n ? Infinity : Math.hypot(mid(k).x - c.x, mid(k).y - c.y));
-      const dir = toward(kb - 1) < toward(kb + 1) ? -1 : 1;
-      // 端头轮廓伸到哪个采样点之外为止（沿掉头路径的端头可能越过 tip 所在的采样点）：只越过压平的四边形
-      const beyond = (k: number) => {
-        const m = mid(k);
-        const inside = k + dir >= 0 && k + dir < n;
-        const a = mid(inside ? k : k - dir);
-        const b = mid(inside ? k + dir : k);
-        return e.polygon.some((p) => (p.x - m.x) * (b.x - a.x) + (p.y - m.y) * (b.y - a.y) > 1e-6);
-      };
-      let ka = kb;
-      while (beyond(ka) && ka + dir >= 0 && ka + dir < n && flatAt(Math.min(ka, ka + dir))) ka += dir;
-      const ks: number[] = [];
-      for (let k = kb; ; k += dir) {
-        ks.push(k);
-        if (k === ka) break;
-      }
-      // 底边外侧的直段要是两条窄带，端头窄带的两头才有东西可接（不画、太窄时照旧整块画实体）
-      const straight = kb - dir;
-      if (straight < 0 || straight >= n || !split[Math.min(kb, straight)]) continue;
-      const piece = bareEnd(
-        e.polygon,
-        ks.map((k) => L[k]!),
-        ks.map((k) => R[k]!),
-      );
-      if (!piece) continue;
-      bareEnds.set(e, piece);
-      for (let k = Math.min(kb, ka); k < Math.max(kb, ka); k++) {
-        replaced.add(k);
-        keepGround.set(local[k]! + i0, [L[k]!, R[k]!, R[k + 1]!, L[k + 1]!]);
-      }
-      if (piece.pavement) extraCutout.push(piece.pavement);
-      extraCutout.push(piece.band);
-    }
-    // 每个四边形是否压平：掉头段、收口处压平，护栏在这里露出端头
+    // 每个四边形是否压平：掉头段、收口处、暗埋段上方压平，护栏在这里露出端头
     const flatBy: ('open' | null)[] = [];
+    const paved: boolean[] = [];
     for (let k = 0; k + 1 < n; k++) {
-      const zone = opened(index, local[k]! + i0);
-      if (zone === 'start') openStart = true;
-      if (zone === 'end') openEnd = true;
-      const end = endAt(local[k]! + i0);
-      if (hiddenAt(local[k]! + i0) || replaced.has(k)) {
+      const at = local[k]! + i0;
+      const zone = opened(index, at);
+      // 端口处压平：没有端面
+      if (zone === 'start' || (bareAt(at) && k === 0)) openStart = true;
+      if (zone === 'end' || (bareAt(at) && k === n - 2)) openEnd = true;
+      const end = endAt(at);
+      paved.push(bareAt(at));
+      if (hiddenAt(at)) {
         flatBy.push('open');
         continue;
       }
-      flatBy.push(zone !== null || end ? 'open' : null);
+      const flat = zone !== null || end !== undefined || bareAt(at);
+      flatBy.push(flat ? 'open' : null);
       // 压平的部分是路肩路面，其余照常
-      if (zone !== null || end) flatQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!);
-      else if (split[k]) {
-        const [a0, b0] = inset[k]!;
-        const [a1, b1] = inset[k + 1]!;
-        stripQuad(L[k]!, a0, a1, L[k + 1]!, SOLID_MEDIAN, along[k]!, along[k + 1]!);
-        stripQuad(b0, R[k]!, R[k + 1]!, b1, SOLID_MEDIAN, along[k]!, along[k + 1]!);
-        keepGround.set(local[k]! + i0, [a0, b0, b1, a1]);
-      } else {
-        const at = local[k]! + i0;
-        stripQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!, solidMedian && (bareAt(at) || tunnelAt(at)) ? SOLID_MEDIAN : look, along[k]!, along[k + 1]!);
-      }
+      if (flat) flatQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!);
+      else stripQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!, solidMedian && tunnelAt(at) ? SOLID_MEDIAN : look, along[k]!, along[k + 1]!);
     }
     for (const e of ends) {
-      const piece = bareEnds.get(e);
-      if (piece) {
-        if (piece.pavement) fillPolygon(piece.pavement, 0, COLORS.asphalt, pick(Math.max(...piece.pavement.map(above))), PAVEMENT.asphalt);
-        const out = pick(Math.max(...piece.band.map(above)));
-        const hb = SOLID_MEDIAN.height;
-        fillPolygon(piece.band, hb, SOLID_MEDIAN.color, out, SOLID_MEDIAN.detail);
-        polygonWalls(piece.band, (a, b, outward) => {
-          if (piece.caps.some(([p, q]) => p === a && q === b)) return;
-          out.wall(lift(a, hb), lift(b, hb), a.z, b.z, COLORS.curb, outward);
-        });
-        continue;
-      }
+      if (bareAt(Math.min(e.base, e.tip))) continue;
       const ring = e.polygon;
-      raisedPolygon(ring, solidMedian && (bareAt(e.tip) || tunnelAt(e.tip)) ? SOLID_MEDIAN : look, pick(Math.max(...ring.map(above))), true);
+      raisedPolygon(ring, solidMedian && tunnelAt(e.tip) ? SOLID_MEDIAN : look, pick(Math.max(...ring.map(above))), true);
     }
-    // 窄带在相邻四边形换了画法的地方收口：挨着整条高出路面的四边形时，中间露出地面的一段对着它画端面；
-    // 挨着压平、不画的四边形时两条窄带各画端面；接端头的窄带直接相接
-    const raisedAt = (q: number) => !split[q] && !replaced.has(q) && flatBy[q] === null && h > 0;
-    for (let k = 1; k + 1 < n; k++) {
-      if (split[k - 1] === split[k]) continue;
-      const [s, o] = split[k] ? [k, k - 1] : [k - 1, k];
-      if (replaced.has(o)) continue;
-      const [a, b] = inset[k]!;
-      const toSplit = sub2(s > o ? L[k + 1]! : L[k - 1]!, L[k]!);
-      const toOther: Vec2 = { x: -toSplit.x, y: -toSplit.y };
-      const hb = SOLID_MEDIAN.height;
-      if (raisedAt(o)) pick(above(a)).wall(lift(a, hb), lift(b, hb), a.z, b.z, COLORS.curb, toSplit);
-      else {
-        pick(above(L[k]!)).wall(lift(L[k]!, hb), lift(a, hb), L[k]!.z, a.z, COLORS.curb, toOther);
-        pick(above(b)).wall(lift(b, hb), lift(R[k]!, hb), b.z, R[k]!.z, COLORS.curb, toOther);
-      }
-    }
-    // 条带端口处的端面：窄带范围里只画两条窄带的端面
-    const endFace = (k: number, out: Vec2) => {
-      const q = k === 0 ? 0 : n - 2;
-      const l = L[k]!;
-      const r = R[k]!;
-      if (!split[q]) return void pick(above(l)).wall(lift(l, h), lift(r, h), l.z, r.z, COLORS.curb, out);
-      const [a, b] = inset[k]!;
-      pick(above(l)).wall(lift(l, h), lift(a, h), l.z, a.z, COLORS.curb, out);
-      pick(above(b)).wall(lift(b, h), lift(r, h), b.z, r.z, COLORS.curb, out);
-    };
     // 掉头段上游端是端头的尖端，或宽分隔带伸进掉头段的端头底边：端面块已封住这里
     const capped = (i: number) => ends.some((e) => e.tip === i || e.base === i);
     if (h > 0) {
@@ -287,6 +195,14 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
         if (k <= 0 || k >= n - 1) continue;
         const toZone = z.end === 'start' ? sub2(L[k - 1]!, L[k]!) : sub2(L[k + 1]!, L[k]!);
         pick(above(L[k]!)).wall(lift(L[k]!, h), lift(R[k]!, h), L[k]!.z, R[k]!.z, COLORS.curb, toZone);
+      }
+      // 暗埋段上方的路面与照常高出路面的分隔带相接处：高出的一段对着路面画端面
+      for (let k = 1; k + 1 < n; k++) {
+        if (paved[k - 1] === paved[k]) continue;
+        const raised = paved[k] ? k - 1 : k;
+        if (flatBy[raised] !== null) continue;
+        const toPaved = paved[k] ? sub2(L[k + 1]!, L[k]!) : sub2(L[k - 1]!, L[k]!);
+        pick(above(L[k]!)).wall(lift(L[k]!, h), lift(R[k]!, h), L[k]!.z, R[k]!.z, COLORS.curb, toPaved);
       }
       const outerSidewalk = strip.element.kind === 'sidewalk' && (index === 0 || index === lastIndex);
       const l0 = L[0]!;
@@ -303,21 +219,21 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
       if (openStart || capped(i0)) {
         // 掉头段里压平了，或者端口处是端头：端口处没有端面
       } else if (i0 > 0 && !(outerSidewalk && g.startKind === 'junction')) {
-        endFace(0, back);
+        pick(above(l0)).wall(lift(l0, h), lift(r0, h), l0.z, r0.z, COLORS.curb, back);
         startWall = true;
       } else if (g.startKind === 'dual-split') startWall = splitEndWalls(g, neighbors, neighbors?.start, l0, r0, h, back);
       else if (stripEndWall(g.startKind, startJoined, outerSidewalk)) {
-        endFace(0, back);
+        pick(above(l0)).wall(lift(l0, h), lift(r0, h), l0.z, r0.z, COLORS.curb, back);
         startWall = true;
       }
       if (openEnd || capped(i1)) {
         // 掉头段里压平了，或者端口处是端头：端口处没有端面
       } else if (i1 < N - 1 && !(outerSidewalk && g.endKind === 'junction')) {
-        endFace(n - 1, ahead);
+        pick(above(l1)).wall(lift(l1, h), lift(r1, h), l1.z, r1.z, COLORS.curb, ahead);
         endWall = true;
       } else if (g.endKind === 'dual-split') endWall = splitEndWalls(g, neighbors, neighbors?.end, l1, r1, h, ahead);
       else if (stripEndWall(g.endKind, endJoined, outerSidewalk)) {
-        endFace(n - 1, ahead);
+        pick(above(l1)).wall(lift(l1, h), lift(r1, h), l1.z, r1.z, COLORS.curb, ahead);
         endWall = true;
       }
       if (isBarrier(strip.element)) {
@@ -331,17 +247,7 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
   if (onGround && !ground.flat) {
     const edgeL = keep.map((i) => outerL[i]!);
     const edgeR = keep.map((i) => outerR[i]!);
-    for (let k = 0; k + 1 < keep.length; k++) {
-      const mid = keepGround.get(keep[k]!);
-      if (!mid) {
-        cutoutB.quadUp(edgeL[k]!, edgeR[k]!, edgeR[k + 1]!, edgeL[k + 1]!, COLORS.asphalt);
-        continue;
-      }
-      const [a0, b0, b1, a1] = mid;
-      cutoutB.quadUp(edgeL[k]!, a0, a1, edgeL[k + 1]!, COLORS.asphalt);
-      cutoutB.quadUp(b0, edgeR[k]!, edgeR[k + 1]!, b1, COLORS.asphalt);
-    }
-    for (const poly of extraCutout) fillPolygon(poly, 0, COLORS.asphalt, cutoutB, PAVEMENT.plain);
+    for (let k = 0; k + 1 < keep.length; k++) cutoutB.quadUp(edgeL[k]!, edgeR[k]!, edgeR[k + 1]!, edgeL[k + 1]!, COLORS.asphalt);
     addEmbankment(edgeL, 1, ground, surfaceB, cutoutB);
     addEmbankment(edgeR, -1, ground, surfaceB, cutoutB);
   }
