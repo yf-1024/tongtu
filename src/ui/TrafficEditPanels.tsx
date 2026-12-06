@@ -95,7 +95,7 @@ function WideningRow({ app, w }: { app: AppApi; w: WideningEndInfo }) {
               >
                 −
               </button>
-              <span className="tongtu-elev tongtu-solid-value">{cur.length} m</span>
+              <span className="tongtu-elev tongtu-solid-value">{Math.round(cur.length * 10) / 10} m</span>
               <button
                 type="button"
                 className="tongtu-step"

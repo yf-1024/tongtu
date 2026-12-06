@@ -6,8 +6,9 @@ import { plannedLayout } from './planLayouts';
 import { classify } from '../geometry/laneConnections';
 import type { SegmentEnd } from '../geometry/types';
 import { neg, signedAngle } from '../math/vec';
-import type { WideningLayout, WideningMethod } from './approachLayout';
+import type { WideningChoice, WideningLayout, WideningMethod } from './approachLayout';
 import { trunkGrowRoom } from './autoCombine';
+import { mainCrossTrench } from './mainCrossTrench';
 import { isMotorUse, laneInfos } from './crossSections';
 import { isIntersectionNode } from './laneLinks';
 import { approachFits } from './segmentProfile';
@@ -132,6 +133,22 @@ export function approachRoadClass(view: NetworkView, seg: ReadonlyRoadSegment, e
 }
 
 const fmt = (x: number): string => String(Math.round(x));
+const fmt1 = (x: number): string => (Math.round(x * 10) / 10).toFixed(1);
+
+/**
+ * 主路下穿后的辅路组合路段上进口道展宽的额外限制（#267）：槽墙不能动，新车道只能靠压缩中央分隔带让出来，
+ * 压完还要放得下槽和两侧的墙厚、护栏带（`medianMin`）。不是这种路段时为 null。
+ */
+function trenchProblem(view: NetworkView, seg: ReadonlyRoadSegment, end: SegmentEnd, fit: WideningChoice): string | null {
+  const trench = mainCrossTrench(view, endNode(seg, end), seg.id);
+  if (!trench || !fit.ok) return null;
+  if (fit.layout.method !== 'median') return '主路下穿段只能压缩中央分隔带';
+  const left = fit.layout.medianWidth;
+  if (left !== null && left < trench.medianMin - 1e-6) {
+    return `压缩后中央分隔带只剩 ${fmt1(left)} m，槽和护栏带要 ${fmt1(trench.medianMin)} m`;
+  }
+  return null;
+}
 
 /** 路段的这一端能不能有进口道展宽（不看转向和长度）；不能时给出原因。 */
 function siteProblem(view: NetworkView, seg: ReadonlyRoadSegment, end: SegmentEnd): string | null {
@@ -151,6 +168,10 @@ export function approachProblems(view: NetworkView, seg: ReadonlyRoadSegment, en
   const out: string[] = [];
   const fit = approachFits(cs, end, w.method, w);
   if (!fit.ok) out.push(fit.reasons.join('；'));
+  else {
+    const trench = trenchProblem(view, seg, end, fit);
+    if (trench) out.push(trench);
+  }
   if ((w.lanes ?? 1) > 1 && w.turn !== 'left') out.push('多条新车道只用于左转');
   if (!turnExits(view, seg, end).has(w.turn)) out.push(`这个路口没有${TURN_NAMES[w.turn]}出口`);
   const [lo] = lengthRange(approachRoadClass(view, seg, end, w.turn));
@@ -202,7 +223,12 @@ export function approachOptions(view: NetworkView, seg: ReadonlyRoadSegment, end
     const counts = { lanes: same?.lanes ?? 1, exitLanes: same?.exitLanes ?? 0 };
     const methods = (['median', 'shift', 'narrow'] as const).map((method) => {
       const f = approachFits(cs, end, method, counts);
-      return { method, reasons: f.ok ? [] : f.reasons, layout: f.ok ? f.layout : null };
+      const reasons = f.ok ? [] : [...f.reasons];
+      if (f.ok) {
+        const trench = trenchProblem(view, seg, end, f);
+        if (trench) reasons.push(trench);
+      }
+      return { method, reasons, layout: f.ok ? f.layout : null };
     });
     const cls = approachRoadClass(view, seg, end, turn);
     const [lo] = lengthRange(cls);
@@ -214,6 +240,10 @@ export function approachOptions(view: NetworkView, seg: ReadonlyRoadSegment, end
     const maxLength = Math.floor((room - taper) / APPROACH_STEP + 1e-9) * APPROACH_STEP;
     const reasons: string[] = [];
     if (!fit.ok) reasons.push(fit.reasons.join('；'));
+    else {
+      const trench = trenchProblem(view, seg, end, fit);
+      if (trench) reasons.push(trench);
+    }
     if (!exits.has(turn)) reasons.push(`这个路口没有${TURN_NAMES[turn]}出口`);
     if (lo + taper > room + 1e-6) reasons.push(`路段太短：可用 ${fmt(room)} m，需要 ${fmt(lo + taper)} m`);
     return {

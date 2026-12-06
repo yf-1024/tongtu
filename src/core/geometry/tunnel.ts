@@ -19,6 +19,11 @@ export const COVER_MIN_DEPTH = LAYER_DZ;
  */
 export const TUNNEL_WALL_THICKNESS = 0.5;
 
+/** 侧向净宽（米，CJJ 37-2012 表 5.3.5）：设计速度 ≥ 60 km/h 取 0.75，< 60 取 0.5。主路下穿的槽墙内侧按它离最外侧车道边缘。 */
+export function laneClearance(speedKmh: number): number {
+  return speedKmh >= 60 ? 0.75 : 0.5;
+}
+
 /**
  * 路面中心线低于地面超过此值（米，浮点余量）就有隧道部分。不取 GROUND_BAND：路接着地面路往下修时，延续节点的竖曲线（凸形）
  * 把接地点外侧那段地面路段也拉低到地面以下（3.5% 的坡约 0.4 m、6% 以上超过 0.5 m），渲染要从这里开始挖开地面，不然路面被草地盖住。

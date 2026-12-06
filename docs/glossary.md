@@ -48,7 +48,7 @@
 - **进口道链**：进口道实线、导向箭头、车道数变少标志、换道线沿延续节点跨到上游路段的范围。见 [geometry](modules/geometry.md)。
 - **桥墩**：高架路段的支撑；理想位置由几何层给出，实际立墩由 `GeometryCache` 的桥墩层按"只立在路外或实体分隔带里"决定。见 [geometry](modules/geometry.md)。
 - **隧道**：路面离地高度低于 −0.5 m 的路段部分，分敞开段和暗埋段，不存数据，由离地高度推出（`src/core/geometry/tunnel.ts`）。别名：下穿、地道。见 [geometry](modules/geometry.md)。
-- **敞开段**：隧道里离地 −0.5 m 到 −4.7 m 的部分：地面挖开，两侧挡墙（U 形槽），上面不能有地面道路。别名：U 形槽、引道。见 [geometry](modules/geometry.md)。
+- **敞开段**：隧道里离地 −0.5 m 到 −4.7 m 的部分：地面挖开，两侧挡墙（U 形槽），上面不能有地面道路。主路单独下穿时槽只容主路机动车道和中央分隔带，槽内缘离最外侧车道边缘一个侧向净宽，两侧绿化带留在地面给辅路加车道。别名：U 形槽、引道。见 [geometry](modules/geometry.md)、[下穿槽](modules/road-planning-combine-main-cross.md#下穿槽)。
 - **暗埋段**：隧道里离地 −4.7 m 以下的部分：上面有顶板，地面照常，地面道路可以从上面跨过。见 [geometry](modules/geometry.md)。
 - **洞口**：敞开段与暗埋段的分界（离地 −4.7 m 处），画洞门。见 [geometry](modules/geometry.md)。
 - **接地点**：隧道与地面道路的分界（离地 −0.5 m 处），敞开段从这里开始挖开。见 [geometry](modules/geometry.md)。

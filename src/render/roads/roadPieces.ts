@@ -251,7 +251,8 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
     addEmbankment(edgeL, 1, ground, surfaceB, cutoutB);
     addEmbankment(edgeR, -1, ground, surfaceB, cutoutB);
   }
-  addTunnel(g, ground, outerL, outerR, { structure: structureB, cutout: cutoutB });
+  // 主路下穿的槽沿最外侧主路车道边缘（g.tunnelEdges），不沿整条横断面的外缘
+  addTunnel(g, ground, g.tunnelEdges?.left ?? outerL, g.tunnelEdges?.right ?? outerR, { structure: structureB, cutout: cutoutB });
   addTunnelEdges(g, surfaceB);
   for (const p of piers) addPier(p);
   for (const m of g.markings) addMarking(m);

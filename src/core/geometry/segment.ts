@@ -1,9 +1,10 @@
 import { FLAT_GROUND, type Ground } from '../ground';
-import { BELOW_GROUND_EPS, type SegmentTunnel, portalSolidRanges, segmentTunnel } from './tunnel';
+import { BELOW_GROUND_EPS, type SegmentTunnel, laneClearance, portalSolidRanges, segmentTunnel, widenEdges } from './tunnel';
 import type { Vec3 } from '../math/types';
 import { type CurveFrame, type SampledCurve, frameAt, stationsIn } from '../math/curve';
 import { withZ } from '../math/vec';
-import { type ElementSpan, type LaneInfo, elementSpans, isMotorUse, laneInfos, openedMedianRuns, totalWidth } from '../network/crossSections';
+import { type ElementSpan, type LaneInfo, elementSpans, isMainSection, isMotorUse, laneInfos, openedMedianRuns, totalWidth } from '../network/crossSections';
+import { parseCombinedSectionId } from '../network/combinedSection';
 import { DECEL_ENTRY_FROM, END_STOP_FRACTION, RAMP_DIVIDER_WIDTH } from '../network/rampConstants';
 import { auxTaperAt } from '../network/rampRules';
 import { type SegmentProfile, auxWidthAt, endLanes, endSpans } from '../network/segmentProfile';
@@ -533,7 +534,7 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
   }
   const chainLines = chainChangeLines(input.chains, spans, s0, s1);
   const ctx: MarkCtx = { curve, stations, frames, zs, point, zAt, s0, s1 };
-  const tunnelPart = terrain ? {} : tunnelOf(stations, centerline.points, surfaces, surfaceFrom, input.ground ?? FLAT_GROUND);
+  const tunnelPart = terrain ? {} : tunnelOf(stations, centerline.points, surfaces, surfaceFrom, input.ground ?? FLAT_GROUND, isMainRoadSection(cs), speedKmh);
   const portalSolids = portalSolidRanges(tunnelPart.tunnel, L);
   const markings = buildMarkings(ctx, cs, spans, input, {
     portalSolids,
@@ -613,8 +614,18 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
 /**
  * 路段有隧道部分时的 { tunnel }，否则空对象（没有隧道的路段几何与以前逐位相同）。外缘按采样点取最外侧的条带：
  * 附加车道（变速车道）只在一段采样点上有条带，匝道在敞开段里分合流时挡墙要贴着它的外缘。
+ * 主路横断面（mainOnly，主辅路里单独出来的主幅）的路段下穿时槽只容主路机动车道和中央分隔带：外缘取最外侧机动车道
+ * 边缘往外侧向净宽（`laneClearance`），横断面外侧的半条绿化带留在地面，另外给出 tunnelEdges 给渲染画槽。
  */
-function tunnelOf(stations: readonly number[], center: readonly Vec3[], surfaces: readonly SurfaceStrip[], from: readonly number[], ground: Ground): { tunnel?: SegmentTunnel } {
+function tunnelOf(
+  stations: readonly number[],
+  center: readonly Vec3[],
+  surfaces: readonly SurfaceStrip[],
+  from: readonly number[],
+  ground: Ground,
+  mainOnly: boolean,
+  speedKmh: number,
+): { tunnel?: SegmentTunnel; tunnelEdges?: { left: readonly Vec3[]; right: readonly Vec3[] } } {
   if (!center.some((q) => q.z - ground.heightAt(q.x, q.y) < -BELOW_GROUND_EPS)) return {};
   const left: (Vec3 | null)[] = [];
   const right: (Vec3 | null)[] = [];
@@ -640,8 +651,42 @@ function tunnelOf(stations: readonly number[], center: readonly Vec3[], surfaces
   const lf = fill(left);
   const rf = fill(right);
   if (lf === null || rf === null) return {};
-  const tunnel = segmentTunnel(stations, center, lf, rf, ground);
-  return tunnel ? { tunnel } : {};
+  // 主路下穿：槽内缘取最外侧机动车道边缘，再往外让侧向净宽
+  let edges: { left: Vec3[]; right: Vec3[] } | null = null;
+  if (mainOnly) {
+    let first = -1;
+    let last = -1;
+    surfaces.forEach((strip, k) => {
+      const e = strip.element;
+      if (e.kind !== 'lane' || !isMotorUse(e.use)) return;
+      if (first < 0 || strip.elementIndex < surfaces[first]!.elementIndex) first = k;
+      if (last < 0 || strip.elementIndex > surfaces[last]!.elementIndex) last = k;
+    });
+    // 左缘取最左那条机动车道带、右缘取最右那条：两条都写会互相覆盖，单向多车道时左缘会落到最右车道的内侧
+    const laneEdge = (which: 'left' | 'right'): (Vec3 | null)[] => {
+      const k = which === 'left' ? first : last;
+      const strip = surfaces[k];
+      const out: (Vec3 | null)[] = stations.map(() => null);
+      if (!strip) return out;
+      for (let i = 0; i < stations.length; i++) {
+        const j = i - from[k]!;
+        if (j < 0 || j >= strip[which].length) continue;
+        out[i] = strip[which][j]!;
+      }
+      return out;
+    };
+    const ll = fill(laneEdge('left'));
+    const rr = fill(laneEdge('right'));
+    if (ll && rr) edges = widenEdges(ll, rr, laneClearance(speedKmh));
+  }
+  const tunnel = segmentTunnel(stations, center, edges?.left ?? lf, edges?.right ?? rf, ground);
+  return tunnel ? { tunnel, ...(edges ? { tunnelEdges: edges } : {}) } : {};
+}
+
+/** 主路横断面：单幅是主路横断面，几幅合成时每一幅都是（主辅路里单独出来的主幅，外侧是半条绿化带）。 */
+function isMainRoadSection(cs: CrossSection): boolean {
+  const parsed = parseCombinedSectionId(cs.id);
+  return parsed ? parsed.parts.every((p) => isMainSection(p.crossSectionId)) : isMainSection(cs.id);
 }
 
 /** 导流线斜纹的间距（GB 5768.3-2025 第 6.3 条：间隔 1 m）和线宽（40 cm）。 */

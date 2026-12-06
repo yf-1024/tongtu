@@ -4,12 +4,17 @@ import { GeometryCache } from '../geometry/GeometryCache';
 import { checkGeometryInvariants } from '../geometry/invariants';
 import { straightBezier } from '../math/bezier';
 import type { Vec2 } from '../math/types';
-import { isCombinedSectionId, parseCombinedSectionId } from './combinedSection';
+import { distance } from '../math/vec';
+import { MAIN_SIDE_PRESETS, isCombinedSectionId, parseCombinedSectionId } from './combinedSection';
 import { partLabels, wholeRoad } from './mainSideRange';
 import { planJoinRange } from './partEdit';
 import { mainCrossSite, planMainAtGrade, planMainCross, withMainCrossings } from './mainCross';
 import { mainSplitSite } from './mainCrossSite';
 import { armMotorLanes } from './laneLinks';
+import { endCapFor } from '../geometry/junctionEndCap';
+import { mainCrossTrench, newLaneCount } from './mainCrossTrench';
+import { plannedLayout } from './planLayouts';
+import { endLanes, segmentProfile } from './segmentProfile';
 import { segmentElevationAt } from './view';
 import { bezierPoint, tAtLength } from '../math/bezier';
 import { planAddRoad, planRemoveSegment } from './operations';
@@ -45,6 +50,22 @@ function setup(): { net: RoadNetwork; junction: NodeId } {
   }
   const junction = net.nodeIds().find((id) => mainCrossSite(net, id))!;
   return { net, junction };
+}
+
+const MAIN_SIDE = MAIN_SIDE_PRESETS.find((p) => p.id.includes('|arterial-main-6|'))!.id;
+
+/** 东西走向的主辅路（预设，一条组合路段）× x = 800 处南北向次干路。 */
+function setupPreset(): { net: RoadNetwork; junction: NodeId } {
+  const net = new RoadNetwork();
+  for (const [a, b, cs] of [
+    [v(0, 300), v(1600, 300), MAIN_SIDE],
+    [v(800, 0), v(800, 600), 'collector-4'],
+  ] as const) {
+    const r = planAddRoad(net, { start: { kind: 'point', position: a }, end: { kind: 'point', position: b }, crossSectionId: cs, startElevation: 0, endElevation: 0 });
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+  }
+  return { net, junction: net.nodeIds().find((id) => mainCrossSite(net, id))! };
 }
 
 function expectClean(net: RoadNetwork): void {
@@ -126,6 +147,68 @@ describe('主路下穿、上跨', () => {
       expect(JSON.stringify(net.contentJSON())).toBe(before);
     });
   }
+
+  it('下穿：槽只容主路，路口两侧辅路按腾出的宽度加左转和出口车道（#267）', () => {
+    const { net, junction } = setupPreset();
+    const r = planMainCross(net, junction, 'under');
+    if (!r.ok) throw new Error(r.error);
+    net.applyChangeset(r.changeset, 'forward');
+    expectClean(net);
+    const site = mainSplitSite(net, junction)!;
+    const junctionPos = net.getNode(junction)!.position;
+    const layout = plannedLayout(net, junction)!;
+    for (const [sid, end] of [[site.inSeg, 'end'], [site.outSeg, 'start']] as const) {
+      const seg = net.getSegment(sid)!;
+      const w = (end === 'end' ? seg.endApproach : seg.startApproach)!;
+      // 驶入一侧 1 条左转专用道、驶离一侧 1 条出口道；每侧腾出 5.25 m，按公式放不下第 2 条
+      expect(w).toMatchObject({ turn: 'left', method: 'median', exitLanes: 1 });
+      expect(w.lanes ?? 1).toBe(1);
+      // 满宽段从路口端口量到主路开始下坡处；渐变段在下坡点外侧，辅路 40 km/h 的 defaultTaper = 24 m
+      const descent = site.mainNodes
+        .map((id) => net.getNode(id)!)
+        .filter((n) => (end === 'end' ? n.position.x < junctionPos.x : n.position.x > junctionPos.x))
+        .sort((a, b) => (end === 'end' ? b.position.x - a.position.x : a.position.x - b.position.x))[0]!;
+      expect(descent.elevation).toBeCloseTo(0, 9);
+      const cut = endCapFor(layout, sid, end).cutback;
+      const portX = end === 'end' ? junctionPos.x - cut : junctionPos.x + cut;
+      expect(Math.abs(portX - descent.position.x)).toBeCloseTo(w.length, 6);
+      expect(w.taper).toBe(24);
+      // 槽墙内侧离最外侧主路车道边缘 0.75 m（主路 6 车道车道边缘 ±13 m），中分带压完 30 m
+      const trench = mainCrossTrench(net, junction, sid)!;
+      expect(trench.trenchLeft).toBeCloseTo(-13.75, 9);
+      expect(trench.trenchRight).toBeCloseTo(13.75, 9);
+      expect(trench.medianMin).toBeCloseTo(29.5, 9);
+      expect(trench.left.laneWidth).toBe(3.5);
+      expect(newLaneCount(trench.left) + newLaneCount(trench.right)).toBe(2);
+      // 中分带 38 m 压掉一条新车道和一条出口道（7 m），剩 31 m
+      const p = segmentProfile(net, seg);
+      expect(p.approaches[end]!.layout.medianWidth).toBeCloseTo(31, 9);
+      // 墙外侧（含 0.5 m 墙厚）到最靠里的辅路车道边缘 = 0.5 m 侧向净宽加余宽 0.75 m
+      const nearest = Math.min(...endLanes(p, seg, end).map((l) => Math.min(Math.abs(l.left), Math.abs(l.right))));
+      expect(nearest).toBeCloseTo(15.5, 9);
+      expect(nearest - (13.75 + 0.5)).toBeCloseTo(1.25, 9);
+    }
+    // 槽边按最外侧主路车道边缘取：单向 3 车道时两边都要离主幅中线 13.75 m，左边不能落到车道以内
+    for (const id of site.mainChain) {
+      const g = new GeometryCache(net).getSegment(id)!;
+      if (!g.tunnelEdges) continue;
+      expect(g.tunnelEdges.left.length).toBe(g.stations.length);
+      for (let i = 0; i < g.stations.length; i++) {
+        const c = g.centerline.points[i]!;
+        expect(distance(g.tunnelEdges.left[i]!, c)).toBeCloseTo(13.75, 6);
+        expect(distance(g.tunnelEdges.right[i]!, c)).toBeCloseTo(13.75, 6);
+      }
+    }
+    // 回到地面：主路不再分开，辅路的自动展宽跟着撤销
+    const back = planMainAtGrade(net, junction);
+    if (!back.ok) throw new Error(back.error);
+    net.applyChangeset(back.changeset, 'forward');
+    expectClean(net);
+    for (const id of net.getNode(junction)!.segments) {
+      const arm = net.getSegment(id)!;
+      expect(arm.startApproach ?? arm.endApproach).toBeUndefined();
+    }
+  });
 
   it('丁字路口：没有左转出口的一侧辅路不设进口道展宽并提示', () => {
     // 只有上跨自动展宽（下穿不展宽，#262）
