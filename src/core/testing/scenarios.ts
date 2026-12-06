@@ -1,4 +1,5 @@
-import { mainCrossSite, planMainCross } from '../network/mainCross';
+import { mainCrossSite, planMainAtGrade, planMainCross } from '../network/mainCross';
+import { mainSplitSite } from '../network/mainCrossSite';
 import type { Vec2 } from '../math/types';
 import { type TerrainJSON, groundFromTerrain } from '../terrain/terrain';
 import { RoadNetwork } from '../network/RoadNetwork';
@@ -498,6 +499,18 @@ function buildMainSideUnderpass(net: RoadNetwork): void {
   const r = planMainCross(net, junction, 'under');
   if (!r.ok) throw new Error(`场景主路下穿规划失败：${r.error}`);
   net.applyChangeset(r.changeset, 'forward');
+}
+
+/** mainSideUnderpass 改成主路上跨（只给测试用）：上跨时辅路进口自动展宽（两条新车道、两条出口道展宽），下穿不展宽（#262）。 */
+export function mainSideOverpass(): RoadNetwork {
+  const net = buildScenario('mainSideUnderpass');
+  const junction = net.nodeIds().find((id) => mainSplitSite(net, id))!;
+  for (const plan of [() => planMainAtGrade(net, junction), () => planMainCross(net, junction, 'over')]) {
+    const r = plan();
+    if (!r.ok) throw new Error(`场景主路上跨规划失败：${r.error}`);
+    net.applyChangeset(r.changeset, 'forward');
+  }
+  return net;
 }
 
 /**

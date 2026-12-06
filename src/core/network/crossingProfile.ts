@@ -36,6 +36,12 @@ export interface ProfileInput {
   readonly tangent: number;
   /** 路面与被交路路面的高差（米），默认 CROSSING_CLEARANCE；下穿要让洞口离坡底够远时调大。 */
   readonly clearance?: number;
+  /**
+   * 给了就允许 V 形坡底：约束区间半长小于它时，井底不做平底、两端不外扩 tangent，改成交点处一个变坡点，
+   * 深度加到坡底竖曲线（两侧坡度 ±grade，切线长取此值）不把区间里的路面抬进 CROSSING_CLEARANCE 以内。
+   * 下穿用（#262）：平底两端各外扩一个切线长，暗埋段每侧多出几十米。
+   */
+  readonly vertexTangent?: number;
   readonly constraints: readonly CrossingConstraint[];
   /**
    * 基准线：给了就用它代替两端高程的连线（贴地路段用平顺后的地形）。要求 base(0)、base(length) 分别等于两端高程。
@@ -89,9 +95,11 @@ export function crossingProfile(input: ProfileInput): ProfileResult {
 /** 约束区间按坡度向两侧展开成井，空隙放不下两个变坡点时并成一段（取较低的一个高程）。 */
 function wellsOf(input: ProfileInput, sign: number, g: number, clearance: number): Well[] {
   const wells: Well[] = [];
+  const tv = input.vertexTangent;
   const sorted = input.constraints
     .map((c, id) => ({ zc: sign * c.elevation - clearance, A: c.s - c.half - input.tangent, B: c.s + c.half + input.tangent, ids: [id] }))
     .sort((a, b) => a.A - b.A);
+  // 是否并成一段按平底的范围判断：几个交点靠得近时仍是一段平底，V 形只用于单独的一个交点，两侧坡线够长、放得下坡底竖曲线
   for (const w of sorted) {
     const prev = wells[wells.length - 1];
     if (prev && w.A - prev.B < 2 * MIN_POINT_GAP) {
@@ -100,7 +108,15 @@ function wellsOf(input: ProfileInput, sign: number, g: number, clearance: number
       prev.ids.push(...w.ids);
     } else wells.push({ ...w });
   }
-  return wells;
+  if (tv === undefined) return wells;
+  return wells.map((w) => {
+    const c = input.constraints[w.ids[0]!]!;
+    if (w.ids.length > 1 || c.half >= tv) return w;
+    // V 形：坡底竖曲线坡度差 2g，离变坡点 x 处路面比变坡点高 g·x + g·(T − x)² / (2T)（verticalCurve.ts 的 verticalOffset），
+    // 区间端点 x = half 处最高。竖曲线因路段太短被截短时 T 变小，这个值只会更小
+    const rise = g * c.half + (g * (tv - c.half) ** 2) / (2 * tv);
+    return { zc: Math.min(w.zc, sign * c.elevation - CROSSING_CLEARANCE - rise), A: c.s, B: c.s, ids: w.ids };
+  });
 }
 
 /** 井的两侧坡线和井底的直线。 */

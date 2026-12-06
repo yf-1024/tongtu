@@ -80,7 +80,7 @@ const EXPECTED_CONNECTIONS: Partial<Record<ScenarioName, number>> = {
   // 快速路平交（#177）：快速路主辅路组合路段被两条横路平交，两个十字路口，每个 20 条
   expresswayAtGrade: 40,
   // 主路下穿辅路平交（#179）：辅路组合路段与次干路一个十字路口；主幅从下面穿过，合幅点上的车道直连不算连接边
-  mainSideUnderpass: 26,
+  mainSideUnderpass: 20,
   // 已有路换成主辅路（#245）：两个十字路口，主路臂是组合横断面；路口默认只接辅路（#246），主路只直行和掉头、不左转右转，与 mainSideRoad 同规则
   mainSideConvert: 44,
   // 立交模板选址（M5-P192）：只有跨线，没有路口

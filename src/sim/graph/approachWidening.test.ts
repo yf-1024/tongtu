@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { mainSideOverpass } from '../../core/testing/scenarios';
 import { successors } from './query';
-import { compileScenario } from './testing';
+import { compileNetwork, compileScenario } from './testing';
 
 // 进口道展宽的新车道在车道图里的样子（docs/modules/approach-widening.md）。
 
@@ -41,8 +42,8 @@ describe('进口道展宽的车道图', () => {
   });
 });
 
-describe('多条新车道和出口道展宽的车道图（mainSideUnderpass）', () => {
-  const { net, cache, g } = compileScenario('mainSideUnderpass');
+describe('多条新车道和出口道展宽的车道图（主路上跨）', () => {
+  const { net, cache, g } = compileNetwork(mainSideOverpass());
   const edgesOf = (kind: 'approach' | 'exit') =>
     [...net.segmentIds()].flatMap((sid) =>
       cache
