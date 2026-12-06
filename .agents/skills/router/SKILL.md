@@ -63,7 +63,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
    `background` 写一两句项目背景和这一波的目标。**代码入口**：开 worker 前派 `Explore` 子代理（搜索范围 medium），提示词写任务描述，要它只返回结论：入口函数和行号、现状怎么算（含常量）、要改或读的文件、相关提交（`git log --grep`）、要跑的测试。只改文档或流程的任务写"无"。
 5. issue 标签 `排队` 换成 `进行中`，评论 `开工：会话 <会话名>，分支 <分支>，模型 <模型>`。
 
-**模型**：Opus 只用于 router 和设计会话，worker 和子代理都不用。负责人指定的按指定；否则默认 `deepseek-v4.1-flash`，以下用 `claude-sonnet-5-5`：flash 不可用（`start_session` 报错）；flash 受阻或被退回后重开。Sonnet 也不行就补 issue 的参照和取舍再重开。开出后不中途换模型。
+**模型**：Opus 只用于 router 和设计会话，worker 和子代理都不用。负责人指定的按指定；否则默认 `deepseek-v4.1-flash`，以下用 `claude-sonnet-5-5`：flash 不可用（`start_session` 报错）；flash 受阻或被退回后重开。开出后不中途换模型。
 
 被 worker 的汇报唤醒的那一轮不能开新会话：用 `initiation: "own_initiative"` 出卡片，告诉项目负责人点卡片或说"继续派"。
 

@@ -12,7 +12,7 @@ worker 大多用 `deepseek-v4.1-flash`：执行力强，但领域知识弱（道
 
 ## 决定
 
-- **Opus 只用于 router 和设计会话。** 两者都要给出"怎样才算对"的知识：router 写 issue，设计会话写提案和设计文档。worker 和子代理（含回归试玩）都不用 Opus。worker 默认 `deepseek-v4.1-flash`；flash 不可用、flash 受阻或被退回后重开，用 `claude-sonnet-5-5`。Sonnet 也做不下来时，先补 issue 的参照和取舍再重开，不升到 Opus。
+- **Opus 只用于 router 和设计会话。** 两者都要给出"怎样才算对"的知识：router 写 issue，设计会话写提案和设计文档。worker 和子代理（含回归试玩）都不用 Opus。worker 默认 `deepseek-v4.1-flash`；flash 不可用、flash 受阻或被退回后重开，用 `claude-sonnet-5-5`。
 - **"怎样才算对"由 router 写进 issue。** 任务模板新增"参照"（规范条文号和取值、实景照片）、"关键取舍"（几种做法里选哪个）、"不做"三栏。"期望"要能检查：写数值和上下限、场景和看哪里，不写"接近""几十米"。仍不写实现做法。router 需要了解现状时派 Explore 子代理查结论，自己不读源码。
 - **worker 照 issue 做。** 任务说明抄下参照和取舍，验收逐条对应期望。issue 没覆盖的玩法、画面、规范读法取舍，以及 issue 和代码现状、规范原文对不上的，先问再做。
 - **行为依赖的任务对，后开的那个交付前跑一次 `test:full`。**
