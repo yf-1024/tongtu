@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Vec2 } from '../math/types';
 import { RoadNetwork } from '../network/RoadNetwork';
 import type { CrossSection } from '../network/types';
-import { addRoad, buildScenario, v } from '../testing/scenarios';
+import { addRoad, buildScenario, mainSideOverpass, v } from '../testing/scenarios';
 import { uturnSetting } from './constants';
 import { GeometryCache } from './GeometryCache';
 import { checkGeometryInvariants } from './invariants';
@@ -202,7 +202,8 @@ describe('分隔带端面的形状', () => {
   });
 
   it('宽于 6 m 的分隔带在掉头段上游端：半圆伸进掉头段，沿黄色掉头导向线、离它 0.25 m', () => {
-    const net = buildScenario('mainSideUnderpass');
+    // 主路上跨：辅路展宽把分隔带压到 30 m，掉头导向线是半圆（下穿不展宽时分隔带 44 m，导向线不是半圆）
+    const net = mainSideOverpass();
     const cache = new GeometryCache(net);
     const guides = net
       .nodeIds()

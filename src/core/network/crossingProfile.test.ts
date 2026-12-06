@@ -26,6 +26,24 @@ describe('crossingProfile', () => {
     expect(r.at(600)).toBeCloseTo(0, 6);
   });
 
+  it('给了 vertexTangent、区间比它短：V 形坡底，变坡点深到坡底竖曲线不侵入区间净空（#262）', () => {
+    const r = crossingProfile({ ...base, kind: 'under', vertexTangent: 60, constraints: [{ s: 300, half: 20, elevation: 0 }] });
+    if (!r.ok) throw new Error('应放得下');
+    // 区间端点处路面比变坡点高 g·half + g·(T − half)² / (2T) = 0.9 + 0.6 = 1.5 m
+    expect(r.points.map((p) => p.s)).toHaveLength(5);
+    expect(r.points[2]!.s).toBeCloseTo(300, 9);
+    expect(r.points[2]!.z).toBeCloseTo(-CROSSING_CLEARANCE - 1.5, 9);
+    // 3 s 规则要求的深度更深时取它
+    const deep = crossingProfile({ ...base, kind: 'under', vertexTangent: 60, clearance: 7.7, constraints: [{ s: 300, half: 20, elevation: 0 }] });
+    expect(deep.ok && deep.points[2]!.z).toBeCloseTo(-7.7, 9);
+    // 区间不短于 vertexTangent 时仍是平底
+    const wide = crossingProfile({ ...base, kind: 'under', vertexTangent: 60, constraints: [{ s: 300, half: 60, elevation: 0 }] });
+    const plateau = wide.ok ? wide.points.filter((p) => Math.abs(p.z + CROSSING_CLEARANCE) < 1e-9) : [];
+    expect(plateau).toHaveLength(2);
+    expect(plateau[0]!.s).toBeCloseTo(220, 6);
+    expect(plateau[1]!.s).toBeCloseTo(380, 6);
+  });
+
   it('上跨取镜像：抬到被交路上方', () => {
     const r = crossingProfile({ ...base, kind: 'over', constraints: [{ s: 300, half: 20, elevation: 0 }] });
     if (!r.ok) throw new Error('应放得下');

@@ -80,32 +80,38 @@ describe('主路下穿、上跨', () => {
       for (const arm of [site.inSeg, site.outSeg]) expect(uturns.some((c) => c.from.segment === arm && c.to.segment === arm)).toBe(true);
       expect(JSON.stringify(RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON()))).contentJSON())).toBe(JSON.stringify(net.contentJSON()));
 
-      // 路口一端的辅路自动展宽：左转两条新车道、两条出口道展宽（4 进 4 出）
-      const reach: number[] = [];
-      for (const [sid, end] of [[site.inSeg, 'end'], [site.outSeg, 'start']] as const) {
-        const seg = net.getSegment(sid)!;
-        const w = end === 'end' ? seg.endApproach! : seg.startApproach!;
-        expect(w).toMatchObject({ turn: 'left', method: 'median', lanes: 2, exitLanes: 2 });
-        expect(w.length).toBeGreaterThanOrEqual(30);
-        const arm = armMotorLanes(net, junction).find((a) => a.segmentId === sid)!;
-        expect(arm.inbound).toHaveLength(4);
-        expect(arm.outbound).toHaveLength(4);
-        reach.push(w.length + w.taper);
-      }
-      // 展宽段加渐变段范围内主路在暗埋段（隧道顶在地面以下）或桥上
       const jx = net.getNode(junction)!.position.x;
-      for (const id of site.mainChain) {
+      const mainSamples = site.mainChain.flatMap((id) => {
         const c = net.getCurve(id)!;
-        for (let s = 0; s <= c.length; s += 2) {
-          const p = bezierPoint(c.bezier, tAtLength(c.table, s));
-          if (Math.abs(p.x - jx) > Math.max(...reach) + 15) continue;
-          const z = segmentElevationAt(net, net.getSegment(id)!, s, c.length);
-          expect(kind === 'under' ? z < -5 : z > 4.5).toBe(true);
+        const out: { dx: number; z: number }[] = [];
+        for (let s = 0; s <= c.length; s += 2) out.push({ dx: Math.abs(bezierPoint(c.bezier, tAtLength(c.table, s)).x - jx), z: segmentElevationAt(net, net.getSegment(id)!, s, c.length) });
+        return out;
+      });
+      if (kind === 'under') {
+        // 下穿不展宽（#262）：横路（宽 24 m）下面净空不小于 5.5 m（含竖曲线），暗埋段（比地面低 4.7 m 以上）只在路口两侧几十米
+        for (const [sid, end] of [[site.inSeg, 'end'], [site.outSeg, 'start']] as const) expect(net.getSegment(sid)![end === 'end' ? 'endApproach' : 'startApproach']).toBeUndefined();
+        for (const p of mainSamples) if (p.dx <= 13) expect(p.z).toBeLessThan(-5.5 + 1e-6);
+        const coveredReach = Math.max(...mainSamples.filter((p) => p.z <= -4.7).map((p) => p.dx));
+        expect(coveredReach).toBeLessThan(70);
+      } else {
+        // 路口一端的辅路自动展宽：左转两条新车道、两条出口道展宽（4 进 4 出）
+        const reach: number[] = [];
+        for (const [sid, end] of [[site.inSeg, 'end'], [site.outSeg, 'start']] as const) {
+          const seg = net.getSegment(sid)!;
+          const w = end === 'end' ? seg.endApproach! : seg.startApproach!;
+          expect(w).toMatchObject({ turn: 'left', method: 'median', lanes: 2, exitLanes: 2 });
+          expect(w.length).toBeGreaterThanOrEqual(30);
+          const arm = armMotorLanes(net, junction).find((a) => a.segmentId === sid)!;
+          expect(arm.inbound).toHaveLength(4);
+          expect(arm.outbound).toHaveLength(4);
+          reach.push(w.length + w.taper);
         }
+        // 展宽段加渐变段范围内主路在桥上
+        for (const p of mainSamples) if (p.dx <= Math.max(...reach) + 15) expect(p.z).toBeGreaterThan(4.5);
       }
-      // 两条左转车道画白色导向线，桥下掉头画黄色导向线
+      // 两条左转车道（上跨才有展宽）画白色导向线，桥下掉头画黄色导向线
       const guides = cache.getJunction(junction)!.markings.filter((m) => m.kind === 'guide-line');
-      expect(guides.some((m) => m.color === 'white')).toBe(true);
+      if (kind === 'over') expect(guides.some((m) => m.color === 'white')).toBe(true);
       expect(guides.some((m) => m.color === 'yellow')).toBe(true);
 
       const back = planMainAtGrade(net, junction);
@@ -122,6 +128,7 @@ describe('主路下穿、上跨', () => {
   }
 
   it('丁字路口：没有左转出口的一侧辅路不设进口道展宽并提示', () => {
+    // 只有上跨自动展宽（下穿不展宽，#262）
     const { net, junction } = setup();
     // 去掉横路南半段：西进口（东行）左转向北仍有出口，东进口（西行）左转向南没有
     const south = net.getNode(junction)!.segments.find((id) => {
@@ -131,7 +138,7 @@ describe('主路下穿、上跨', () => {
     const rm = planRemoveSegment(net, south);
     if (!rm.ok) throw new Error(rm.errors.join('；'));
     net.applyChangeset(rm.changeset, 'forward');
-    const r = planMainCross(net, junction, 'under');
+    const r = planMainCross(net, junction, 'over');
     if (!r.ok) throw new Error(r.error);
     net.applyChangeset(r.changeset, 'forward');
     expectClean(net);

@@ -22,9 +22,9 @@ function stroke(kind: 'under' | 'over') {
 }
 
 /** 一条东西向主干路，上面按交叉方式修一笔南北向的路，返回路网和新路的纵断面。 */
-function crossed(kind: 'under' | 'over') {
+function crossed(kind: 'under' | 'over', roadsAt: readonly number[] = [0]) {
   const net = new RoadNetwork();
-  addRoad(net, v(-300, 0), v(300, 0), { cs: 'arterial-3board-6' });
+  for (const y of roadsAt) addRoad(net, v(-300, y), v(300, y), { cs: 'arterial-3board-6' });
   const r = planCrossingRoad(net, stroke(kind));
   if (!r || !r.ok) throw new Error('规划失败');
   net.applyChangeset(r.changeset, 'forward');
@@ -48,7 +48,9 @@ describe('buildProfile', () => {
   });
 
   it('下穿：坡度按地下道路对照，不超过一般值', () => {
-    const { data } = crossed('under');
+    // 下穿一条路的暗埋段不到 100 m（V 形坡底，#262），纵坡按地面道路对照（CJJ 221 第 5.2.2 条第 3 款）；
+    // 相距 80 m 的两条路并成一段平底，暗埋段超过 100 m，才按地下道路对照
+    const { data } = crossed('under', [-40, 40]);
     expect(data.segments.some((s) => s.tunnelRule)).toBe(true);
     expect(data.segments.every((s) => s.level === 'ok')).toBe(true);
   });

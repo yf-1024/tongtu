@@ -83,13 +83,22 @@ function gradeFor(kind: CrossingKind, ramp: boolean, speedKmh: number, override:
  * 下穿、上跨的纵断面参数：纵坡（gradeFor）、竖曲线切线长（按凹形或凸形竖曲线一般值），以及与被交路的高差。
  * 下穿时洞口（路面低于地面 COVER_MIN_DEPTH 处）离坡底不少于 3 s 行程，洞口前后纵坡才一致（CJJ 221 第 5.2.6 条）；
  * 地面按与被交路路面同高算，多留 0.5 m 余量。
+ * 下穿另给 V 形坡底的竖曲线切线长 vertexTangent（坡度差 2·grade 的凹形竖曲线一般值，crossingProfile 的 vertexTangent）：
+ * 被交路窄时坡底只有一个变坡点，暗埋段只比被交路长出爬回洞口深度的那段（#262）。
  */
-export function crossingDesign(kind: CrossingKind, ramp: boolean, speedKmh: number, gradeOverride: number | undefined): { grade: number; tangent: number; clearance: number } {
+export function crossingDesign(
+  kind: CrossingKind,
+  ramp: boolean,
+  speedKmh: number,
+  gradeOverride: number | undefined,
+): { grade: number; tangent: number; clearance: number; vertexTangent?: number } {
   const grade = gradeFor(kind, ramp, speedKmh, gradeOverride);
   const limit = verticalCurveLimit(ramp ? 'ramp' : 'urban', kind === 'under' ? 'sag' : 'crest', speedKmh);
   const tangent = Math.max(limit.radius.general * grade, limit.length.general) / 2;
-  const clearance = kind === 'under' ? Math.max(CROSSING_CLEARANCE, COVER_MIN_DEPTH + (speedKmh / 3.6) * PORTAL_SECONDS * grade + 0.5) : CROSSING_CLEARANCE;
-  return { grade, tangent, clearance };
+  if (kind === 'over') return { grade, tangent, clearance: CROSSING_CLEARANCE };
+  const clearance = Math.max(CROSSING_CLEARANCE, COVER_MIN_DEPTH + (speedKmh / 3.6) * PORTAL_SECONDS * grade + 0.5);
+  const vertexTangent = Math.max(limit.radius.general * 2 * grade, limit.length.general) / 2;
+  return { grade, tangent, clearance, vertexTangent };
 }
 
 /**
@@ -124,7 +133,7 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
     : (s: number) => req.startElevation + ((req.endElevation - req.startElevation) * s) / L;
   const hw = totalWidth(cs) / 2;
   const ramp = cs.roadClass === 'ramp';
-  const { grade, tangent, clearance } = crossingDesign(req.kind, ramp, speed, req.grade);
+  const { grade, tangent, clearance, vertexTangent } = crossingDesign(req.kind, ramp, speed, req.grade);
 
   // 笔线两端接上的路段不算交点
   const own = new Set<number>();
@@ -177,6 +186,7 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
       tangent,
       clearance: c,
       constraints,
+      ...(vertexTangent !== undefined ? { vertexTangent } : {}),
       ...(terrain ? { base: zBase } : {}),
     });
   const deep = solve(clearance);
