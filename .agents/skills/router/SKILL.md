@@ -48,7 +48,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 1. **档位**：标准见 worker 技能"任务分两档"。拿不准按大任务；小任务没有别的 worker 在跑时，可建议项目负责人在普通会话里直接做。
 2. **开 issue**（见"Issue"）。
 3. **并行还是先后**：会改同一批文件的、一个会改变另一个所依赖的行为的，排先后，在 issue"依赖"一行写明。行为依赖的一对，后开的简报写跑 `test:full`（PR CI 不跑验收档）。同时在做的 worker 不超过 4 个，其中改 `src/sim/` 的不超过 2 个，超出的排队并告诉项目负责人排在谁后面。
-4. **开 worker**：`start_session`，`initiation: "user_asked"`，`context: "fresh"`，`use_worktree: true`，`source_branch: "main"`，`branch_name` 用 `issue-<号>-<短标题>`（几个英文小写单词），`name` 用 `issue-<号>`，`effort` 不填，`model` 见下。简报（`prompt`）：
+4. **开 worker**：`start_session`，`initiation: "user_asked"`，`context: "fresh"`，`use_worktree: true`，`source_branch: "main"`，`branch_name` 用 `issue-<号>-<短标题>`（几个英文小写单词），`name` 用 `issue-<号>`，`model`、`effort` 见下。简报（`prompt`）：
 
    ```
    你是 通途的 worker，任务 #<号>，档位：<小任务 | 大任务>。项目负责人的原话：「……」
@@ -58,12 +58,18 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
    相关：<涉及的 `docs/modules/` 页；已有工作的位置（`git log --grep '#51'`、某份决策记录）；没有写"无">。
    代码入口：<入口函数（文件:行号）、要改或读的文件、相关旧提交、改完要跑的测试文件；10 行以内>。
    router 会话 id：<用 get_session("self") 查>。
+   issue 正文（开工时的版本，图片只留链接）：
+   <原样贴入>
    ```
 
-   `background` 写一两句项目背景和这一波的目标。**代码入口**：开 worker 前派 `Explore` 子代理（搜索范围 medium），提示词写任务描述，要它只返回结论：入口函数和行号、现状怎么算（含常量）、要改或读的文件、相关提交（`git log --grep`）、要跑的测试。只改文档或流程的任务写"无"。
+   `background` 写一两句项目背景和这一波的目标。**代码入口**：开 worker 前派 `Explore` 子代理（搜索范围 medium），提示词写任务描述，要它只返回结论：入口函数和行号、现状怎么算（含常量）、要改或读的文件、相关提交（`git log --grep`）、要跑的测试。只改文档或流程的任务写"无"。**issue 正文**仍以 GitHub 为准，开工后改了就用 `SendMessage` 告诉 worker。
 5. issue 标签 `排队` 换成 `进行中`，评论 `开工：会话 <会话名>，分支 <分支>，模型 <模型>`。
 
 **模型**：Opus 只用于 router 和设计会话，worker 和子代理都不用。负责人指定的按指定；否则默认 `deepseek-v4.1-flash`，以下用 `claude-sonnet-5-5`：flash 不可用（`start_session` 报错）；flash 受阻或被退回后重开。开出后不中途换模型。
+
+**强度**：flash 用 `high`，Sonnet 用 `medium`，在 `start_session` 的 `effort` 里填（不能高于 router 自己的强度）。
+
+**核对模型**：`start_session` 只认 Claude 模型，填 flash 会被静默忽略、退回 router 的模型（Opus），不报错。所以开出后（含项目负责人点卡片开出的）立刻 `get_session` 核对 `model`；不对就 `set_session_model` 改成 flash，它只从下一轮起生效，再 `stop_session` 打断第一轮，`SendMessage` 让它按简报从头继续。这不算"中途换模型"。
 
 被 worker 的汇报唤醒的那一轮不能开新会话：用 `initiation: "own_initiative"` 出卡片，告诉项目负责人点卡片或说"继续派"。
 
