@@ -183,7 +183,8 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
   const sideSpeeds = partSpeedsOf(base, s1)!;
   // 展宽段和渐变段占用中间分隔带，这一段主路要在暗埋段或桥上，所以约束区间从路口延到渐变段外端。
   // 下穿不展宽（#262）：暗埋段要一直盖到渐变段外端，每侧多出约 60 m，与实景（只盖住路口和人行横道）不符
-  const widening = kind === 'under' ? null : autoWidening(base, pieces.side.id, nid, [s1.id, s2.id], Math.min(...pieces.side.parts.map((i) => sideSpeeds[i]!)));
+  const tryWidening = kind !== 'under';
+  const widening = tryWidening ? autoWidening(base, pieces.side.id, nid, [s1.id, s2.id], Math.min(...pieces.side.parts.map((i) => sideSpeeds[i]!))) : null;
   const halfWith = (w: ApproachWidening | null) => cut + (w ? w.length + w.taper : 0) + (kind === 'under' ? TUNNEL_WALL_THICKNESS + 0.5 : 0) + 1;
   const solveWith = (half: number, clearance: number) =>
     crossingProfile({
@@ -356,7 +357,7 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
       { whole: s2.id, pieces: [near2.id, far2.id], at: [(ub - L1) / L2] },
     ],
   };
-  const notes = approach || kind === 'under' ? [] : [`路口两侧辅路放不下进口道展宽${widening ? `（主路${way}段不够长）` : ''}`];
+  const notes = approach || !tryWidening ? [] : [`路口两侧辅路放不下进口道展宽${widening ? `（主路${way}段不够长）` : ''}`];
   // 自动设的展宽也要合法（如丁字路口一侧没有左转出口），不合法的那一臂不设
   if (approach) {
     const view = new OverlayView(base, cs);

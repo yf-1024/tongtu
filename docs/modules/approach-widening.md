@@ -6,7 +6,7 @@
 
 - `RoadSegment.startApproach` / `endApproach`（`ApproachWidening`）：这一端驶入路口的方向多一条专用车道。`turn` 是 `'left'` 或 `'right'`；`length` 是展宽段长度（从路口端口往上游、进口道满宽的一段）；`taper` 是渐变段长度（展宽段上游，从路段布置过渡到进口道布置的一段）。
 - `method`（可选）：玩家选的做法 `'median'`、`'shift'`、`'narrow'`；没有值时由横断面按下面的顺序推导（`src/core/network/approachLayout.ts` 的 `chooseWidening(elements, newLanes, method?, exitLanes?)`），默认值不存。
-- `lanes`（可选，1～3，没有值为 1）：新车道条数，多于一条只用于左转。`exitLanes`（可选，1～3，没有值为 0）：出口道展宽条数，这一端驶离路口方向多出的车道，与新车道共用展宽段、渐变段长度。只由[主路下穿、上跨](road-planning-combine-main-cross.md)自动设。`taper` 玩家可调，范围 `taperRange`：下限同 `defaultTaper` 的最小值，上限 `TAPER_MAX` = 80 m，步长 `TAPER_STEP` = 5 m；设置时默认按当时限速算好存下，之后改限速不改几何。
+- `lanes`（可选，1～3，没有值为 1）：新车道条数，多于一条只用于左转。`exitLanes`（可选，1～3，没有值为 0）：出口道展宽条数，这一端驶离路口方向多出的车道，与新车道共用展宽段、渐变段长度。只由[主路上跨](road-planning-combine-main-cross.md)自动设（主路下穿不展宽）。`taper` 玩家可调，范围 `taperRange`：下限同 `defaultTaper` 的最小值，上限 `TAPER_MAX` = 80 m，步长 `TAPER_STEP` = 5 m；设置时默认按当时限速算好存下，之后改限速不改几何。
 - 存档：可选键，没有值时不写；`NETWORK_JSON_VERSION` 不变；读档在 `RoadNetwork.ts` 的 `parseApproach` 校验。
 
 ## 做法
