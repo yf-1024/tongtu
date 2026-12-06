@@ -193,6 +193,9 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
         ks.push(k);
         if (k === ka) break;
       }
+      // 底边外侧的直段要是两条窄带，端头窄带的两头才有东西可接（不画、太窄时照旧整块画实体）
+      const straight = kb - dir;
+      if (straight < 0 || straight >= n || !split[Math.min(kb, straight)]) continue;
       const piece = bareEnd(
         e.polygon,
         ks.map((k) => L[k]!),

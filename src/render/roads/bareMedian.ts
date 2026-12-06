@@ -35,10 +35,10 @@ interface Line {
   readonly uy: number;
 }
 
-/** 两条直线的交点；近乎平行时取第二条的起点（相邻两条边共线时它就在两条线上）。 */
-function meet(a: Line, b: Line): Vec3 {
+/** 两条直线的交点；同向平行（相邻两条边共线）时取第二条的起点，它就在两条线上；反向平行（轮廓折返）时 null。 */
+function meet(a: Line, b: Line): Vec3 | null {
   const cross = a.ux * b.uy - a.uy * b.ux;
-  if (Math.abs(cross) < 1e-9) return b.p;
+  if (Math.abs(cross) < 1e-9) return a.ux * b.ux + a.uy * b.uy > 0 ? b.p : null;
   const s = ((b.p.x - a.p.x) * b.uy - (b.p.y - a.p.y) * b.ux) / cross;
   return { x: a.p.x + a.ux * s, y: a.p.y + a.uy * s, z: b.p.z };
 }
@@ -46,7 +46,7 @@ function meet(a: Line, b: Line): Vec3 {
 /**
  * 折线 chain 向左（端头轮廓逆时针时就是向里）平移 d，两头截到 cut 这条线上。
  * 按各边的平移线求相邻交点；平移后反向的边（端头两角半径 1 m 的圆弧比窄带还窄）去掉，再求一次，直到没有反向的边。
- * 全部边都反向时 null。
+ * 全部边都反向、或轮廓折返（相邻两条边反向平行）时 null。
  */
 function insetChain(chain: readonly Vec3[], d: number, cut: Line): Vec3[] | null {
   const lines: Line[] = [];
@@ -61,9 +61,11 @@ function insetChain(chain: readonly Vec3[], d: number, cut: Line): Vec3[] | null
   let active = lines;
   for (;;) {
     if (active.length === 0) return null;
-    const pts = [meet(cut, active[0]!)];
-    for (let k = 1; k < active.length; k++) pts.push(meet(active[k - 1]!, active[k]!));
-    pts.push(meet(active[active.length - 1]!, cut));
+    const met = [meet(cut, active[0]!)];
+    for (let k = 1; k < active.length; k++) met.push(meet(active[k - 1]!, active[k]!));
+    met.push(meet(active[active.length - 1]!, cut));
+    if (met.includes(null)) return null;
+    const pts = met as Vec3[];
     const flipped = active.findIndex((l, k) => (pts[k + 1]!.x - pts[k]!.x) * l.ux + (pts[k + 1]!.y - pts[k]!.y) * l.uy <= 0);
     if (flipped < 0) return pts;
     active = active.filter((_, k) => k !== flipped);
@@ -73,7 +75,8 @@ function insetChain(chain: readonly Vec3[], d: number, cut: Line): Vec3[] | null
 /**
  * 端头 polygon（StripEnd.polygon：逆时针，点 0、点 1 是底边）在实体范围里的画法。
  * nearL、nearR 是分隔带左右缘从底边起、朝端头方向到端头以外最后一个要换掉的采样点为止的点（各自第 0 点在底边上）。
- * 端头轮廓太小、窄带向里平移后整圈反向时 null（照旧整块画实体）。
+ * 底边两端不在分隔带两边上（nearL[0]、nearR[0]），或端头轮廓太小、窄带向里平移后整圈反向时 null（照旧整块画实体）：
+ * 窄带的两头要正好接上直段窄带的内缘。
  */
 export function bareEnd(polygon: readonly Vec3[], nearL: readonly Vec3[], nearR: readonly Vec3[]): BareEnd | null {
   const p0 = polygon[0]!;
@@ -85,6 +88,8 @@ export function bareEnd(polygon: readonly Vec3[], nearL: readonly Vec3[], nearR:
     if (!last || Math.hypot(q.x - last.x, q.y - last.y) > 1e-6) arc.push(q);
   }
   if (arc.length < 3) return null;
+  const near = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y) < 0.01;
+  if (!((near(p1, nearL[0]!) && near(p0, nearR[0]!)) || (near(p1, nearR[0]!) && near(p0, nearL[0]!)))) return null;
   const len = Math.hypot(p0.x - p1.x, p0.y - p1.y);
   const inner = insetChain(arc, BARE_BAND, { p: p1, ux: (p0.x - p1.x) / len, uy: (p0.y - p1.y) / len });
   if (!inner) return null;
