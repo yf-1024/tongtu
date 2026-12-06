@@ -62,7 +62,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
    <原样贴入>
    ```
 
-   `background` 写一两句项目背景和这一波的目标。**代码入口**：开 worker 前派 `Explore` 子代理（搜索范围 medium），提示词写任务描述，要它只返回结论：入口函数和行号、现状怎么算（含常量）、要改或读的文件、相关提交（`git log --grep`）、要跑的测试。只改文档或流程的任务写"无"。**issue 正文**：省得 worker 开工时自己取；issue 仍以 GitHub 为准，开工后改了 issue 就用 `SendMessage` 把改动告诉 worker。
+   `background` 写一两句项目背景和这一波的目标。**代码入口**：开 worker 前派 `Explore` 子代理（搜索范围 medium），提示词写任务描述，要它只返回结论：入口函数和行号、现状怎么算（含常量）、要改或读的文件、相关提交（`git log --grep`）、要跑的测试。只改文档或流程的任务写"无"。**issue 正文**仍以 GitHub 为准，开工后改了就用 `SendMessage` 告诉 worker。
 5. issue 标签 `排队` 换成 `进行中`，评论 `开工：会话 <会话名>，分支 <分支>，模型 <模型>`。
 
 **模型**：Opus 只用于 router 和设计会话，worker 和子代理都不用。负责人指定的按指定；否则默认 `deepseek-v4.1-flash`，以下用 `claude-sonnet-5-5`：flash 不可用（`start_session` 报错）；flash 受阻或被退回后重开。开出后不中途换模型。
