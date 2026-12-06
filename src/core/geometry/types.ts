@@ -540,6 +540,11 @@ export interface SegmentGeometry {
   readonly stripEnds: readonly StripEnd[];
   /** 隧道部分（敞开段、暗埋段，tunnel.ts）：路段有路面低于地面时才有。 */
   readonly tunnel?: SegmentTunnel;
+  /**
+   * 主路下穿时槽的边缘（每个采样点）：最外侧主路车道边缘往外让出侧向净宽，横断面外侧的半条绿化带留在地面。
+   * 给出时挡墙、挖开范围沿它而不是路面外缘；其他隧道没有这个字段。
+   */
+  readonly tunnelEdges?: { readonly left: readonly Vec3[]; readonly right: readonly Vec3[] };
   /** 洞口前后的实线范围（路段弧长，tunnel.ts 的 portalSolidRanges）：同向车道之间画实线、禁止变道；路段没有洞口时没有这个字段。 */
   readonly portalSolids?: readonly (readonly [number, number])[];
   /** 不画的分隔带：主路单独下穿、上跨时主幅与这条辅路组合路段同层（地面、敞开段）的范围（mainCrossMedian.ts）；没有时没有这个字段。 */

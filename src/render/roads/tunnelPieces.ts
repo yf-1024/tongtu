@@ -178,9 +178,9 @@ export function addTunnelEdges(g: SegmentGeometry, out: MeshBuilder): void {
       addBarrierBody({ L, R, startOpen: false, endOpen: false }, 'concrete', 'both', pickOut);
     }
     if (strips.some((s) => s.element.kind === 'sidewalk')) continue;
-    // 检修道：贴着路面最外缘
-    const outerL = range(strips[0]!.left);
-    const outerR = range(strips[strips.length - 1]!.right);
+    // 检修道：贴着路面最外缘；主路下穿贴着槽墙（g.tunnelEdges），不沿整条横断面的外缘
+    const outerL = range(g.tunnelEdges?.left ?? strips[0]!.left);
+    const outerR = range(g.tunnelEdges?.right ?? strips[strips.length - 1]!.right);
     for (const [edge, other] of [[outerL, outerR], [outerR, outerL]] as const) {
       const inner = edge.map((p, j) => toward(p, other[j]!, WALKWAY_WIDTH));
       for (let j = 0; j + 1 < edge.length; j++) {

@@ -501,7 +501,7 @@ function buildMainSideUnderpass(net: RoadNetwork): void {
   net.applyChangeset(r.changeset, 'forward');
 }
 
-/** mainSideUnderpass 改成主路上跨（只给测试用）：上跨时辅路进口自动展宽（两条新车道、两条出口道展宽），下穿不展宽（#262）。 */
+/** mainSideUnderpass 改成主路上跨（只给测试用）：上跨、下穿都按腾出的宽度自动展宽（两条新车道、两条出口道展宽；#267）。 */
 export function mainSideOverpass(): RoadNetwork {
   const net = buildScenario('mainSideUnderpass');
   const junction = net.nodeIds().find((id) => mainSplitSite(net, id))!;

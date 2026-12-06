@@ -1,5 +1,6 @@
+import { BELOW_GROUND_EPS } from '../geometry/tunnel';
 import { isCombinedSectionId, parseCombinedSectionId, partOffsets } from './combinedSection';
-import { totalWidth } from './crossSections';
+import { isMainSection, totalWidth } from './crossSections';
 import { dualSplitNode } from './rampRules';
 import type { NodeId, SegmentId } from './types';
 import type { NetworkView } from './view';
@@ -93,6 +94,30 @@ export function walkPart(view: NetworkView, a: NodeId, first: SegmentId): { segs
     cur = view.getSegment(next)!;
     at = cur.start === at ? cur.end : cur.start;
   }
+}
+
+/**
+ * 主辅路分开段里下穿的主幅各段：从合幅点出发，整条主幅走到另一个合幅点，中间有一个节点在地面以下。
+ * 上跨、平交的不算。槽两侧的半条绿化带不随主幅下到槽里，几何层按这个集合处理（#267）。
+ */
+export function mainUnderChains(view: NetworkView, nodes: Iterable<NodeId>): Set<SegmentId> {
+  const out = new Set<SegmentId>();
+  const belowGround = (id: NodeId): boolean => {
+    const node = view.getNode(id)!;
+    return node.elevation < view.ground.heightAt(node.position.x, node.position.y) - BELOW_GROUND_EPS;
+  };
+  for (const nid of nodes) {
+    const split = dualSplitNode(view, nid);
+    if (!split || !isCombinedSectionId(view.getSegment(split.trunk)!.crossSectionId)) continue;
+    for (const part of split.parts) {
+      const seg = view.getSegment(part);
+      if (!seg || isCombinedSectionId(seg.crossSectionId) || !isMainSection(seg.crossSectionId)) continue;
+      const walk = walkPart(view, nid, part);
+      if (![nid, ...walk.nodes, walk.far].some(belowGround)) continue;
+      for (const sid of walk.segs) out.add(sid);
+    }
+  }
+  return out;
 }
 
 /** 路口 nid 已经是主路单独下穿或上跨（两侧辅路合成的组合路段穿过路口，两端合幅点上主幅连成一条）时返回它。 */

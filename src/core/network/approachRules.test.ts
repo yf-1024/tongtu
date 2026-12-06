@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { UndoStack } from '../commands/UndoStack';
 import { addRoad, buildScenario, v } from '../testing/scenarios';
-import { approachOptions, defaultLength, defaultTaper } from './approachRules';
+import { approachOptions, approachProblems, defaultLength, defaultTaper } from './approachRules';
 import { armMotorLanes } from './laneLinks';
 import { type LaneEditResult, planApproachWidening, planSetTurnBan } from './laneOperations';
+import { mainSplitSite } from './mainCrossSite';
 import { planRemoveSegment } from './operations';
 import { approachLaneAt } from './laneLinks';
 import { RoadNetwork } from './RoadNetwork';
@@ -264,5 +265,26 @@ describe('玩家选做法和渐变段长度', () => {
     expect(net.getNode(nid)!.laneLinks).toBeDefined();
     const r = ok(planApproachWidening(net, sid, 'end', { turn: 'left', length: 90, taper: 35, method: 'shift' }));
     expect(r.warnings.join('；')).toContain('恢复默认');
+  });
+});
+
+describe('主路下穿段的展宽（#267）', () => {
+  const net = buildScenario('mainSideUnderpass');
+  const junction = net.nodeIds().find((id) => mainSplitSite(net, id))!;
+  const seg = net.getSegment(mainSplitSite(net, junction)!.inSeg)!;
+  const w = seg.endApproach!;
+
+  it('自动展宽压完中分带还放得下槽和护栏带；压到槽墙以内或换别的做法时置灰并说明原因', () => {
+    // 中分带 44 m 压掉两侧各 2 条新车道和 2 条出口道（14 m），剩 30 m；槽 27.5 m 加两侧墙厚、护栏带 2 m
+    expect(segmentProfile(net, seg).approaches.end!.layout.medianWidth).toBeCloseTo(30, 9);
+    expect(approachProblems(net, seg, 'end', w)).toEqual([]);
+    expect(approachProblems(net, seg, 'end', { ...w, lanes: 3, exitLanes: 3 })).toContain(
+      '压缩后中央分隔带只剩 23.0 m，槽和护栏带要 29.5 m',
+    );
+    expect(approachProblems(net, seg, 'end', { ...w, lanes: 1, exitLanes: 0, method: 'shift' })).toContain(
+      '主路下穿段只能压缩中央分隔带',
+    );
+    const option = approachOptions(net, seg, 'end')!.find((o) => o.turn === 'right')!;
+    expect(option.methods.find((m) => m.method === 'shift')!.reasons).toContain('主路下穿段只能压缩中央分隔带');
   });
 });

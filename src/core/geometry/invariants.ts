@@ -14,7 +14,7 @@ import { nearlyParallel } from '../math/vec';
 import { laneRoadClass, laneRoadClassesOf } from '../network/segmentSpeed';
 import { type LaneInfo, isExpresswayOrHighway, isMotorUse } from '../network/crossSections';
 import type { RoadNetwork } from '../network/RoadNetwork';
-import { innerPart } from '../network/mainCrossSite';
+import { innerPart, mainUnderChains } from '../network/mainCrossSite';
 import { segmentProfile } from '../network/segmentProfile';
 import type { CrossSectionElement, NodeId, SegmentId } from '../network/types';
 import type { GeometryCache } from './GeometryCache';
@@ -56,10 +56,17 @@ function isBarrier(e: CrossSectionElement): boolean {
 }
 
 /** holdsMain：路段是辅路组合路段（中间分隔带里有单独下穿、上跨的主幅），宽的分隔带处断开。 */
-function segmentBands(g: SegmentGeometry, holdsMain: boolean): Band[] {
+function segmentBands(g: SegmentGeometry, holdsMain: boolean, mainUnder: boolean): Band[] {
   const strips = g.surfaces;
   const bands: Band[] = [];
   let first = 0;
+  let last = strips.length - 1;
+  if (mainUnder) {
+    // 主幅下穿：横断面外侧那半条绿化带不随主幅下到槽里、留在地面上（#267），不是主路的路面，不参与重叠检查
+    const road = (s: SurfaceStrip): boolean => s.element.kind === 'lane' || (s.element.kind === 'median' && s.element.style === 'paint');
+    while (first < last && !road(strips[first]!)) first++;
+    while (last > first && !road(strips[last]!)) last--;
+  }
   const close = (lastIdx: number) => {
     const a = strips[first]!;
     const b = strips[lastIdx]!;
@@ -70,8 +77,8 @@ function segmentBands(g: SegmentGeometry, holdsMain: boolean): Band[] {
       rightBarrier: lastIdx === strips.length - 1 && isBarrier(b.element),
     });
   };
-  let k = 1;
-  for (; k < strips.length; k++) {
+  let k = first + 1;
+  for (; k <= last; k++) {
     if (holdsMain && wideMedian(strips[k]!) && k + 1 < strips.length) {
       // 主幅从这条分隔带的位置穿过，分隔带不参与重叠检查
       close(k - 1);
@@ -83,7 +90,7 @@ function segmentBands(g: SegmentGeometry, holdsMain: boolean): Band[] {
       first = k;
     }
   }
-  if (first < strips.length) close(strips.length - 1);
+  if (first <= last) close(last);
   return bands;
 }
 
@@ -208,6 +215,7 @@ function exempt(A: Piece, B: Piece): boolean {
 export function checkGeometryInvariants(net: RoadNetwork, cache: GeometryCache, opts: InvariantOptions = {}): string[] {
   const errors: string[] = [];
   const pieces: Piece[] = [];
+  const mainUnder = mainUnderChains(net, net.nodeIds());
 
   for (const sid of net.segmentIds()) {
     const g = cache.getSegment(sid);
@@ -221,7 +229,7 @@ export function checkGeometryInvariants(net: RoadNetwork, cache: GeometryCache, 
     errors.push(...checkSegmentOrder(sid, g));
     const seg = net.getSegment(sid)!;
     const holdsMain = innerPart(net, seg.start, sid) !== null || innerPart(net, seg.end, sid) !== null;
-    for (const band of segmentBands(g, holdsMain)) {
+    for (const band of segmentBands(g, holdsMain, mainUnder.has(sid))) {
       const L = band.left;
       const R = band.right;
       if (isSelfIntersecting([...L, ...[...R].reverse()].map(xy))) errors.push(`路段 ${sid} 的路面轮廓自相交（弯道内侧翻折？）`);
