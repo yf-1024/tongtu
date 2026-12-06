@@ -48,7 +48,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 1. **档位**：标准见 worker 技能"任务分两档"。拿不准按大任务；小任务没有别的 worker 在跑时，可建议项目负责人在普通会话里直接做。
 2. **开 issue**（见"Issue"）。
 3. **并行还是先后**：会改同一批文件的、一个会改变另一个所依赖的行为的，排先后，在 issue"依赖"一行写明。行为依赖的一对，后开的简报写跑 `test:full`（PR CI 不跑验收档）。同时在做的 worker 不超过 4 个，其中改 `src/sim/` 的不超过 2 个，超出的排队并告诉项目负责人排在谁后面。
-4. **开 worker**：`start_session`，`initiation: "user_asked"`，`context: "fresh"`，`use_worktree: true`，`source_branch: "main"`，`branch_name` 用 `issue-<号>-<短标题>`（几个英文小写单词），`name` 用 `issue-<号>`，`effort` 不填，`model` 见下。简报（`prompt`）：
+4. **开 worker**：`start_session`，`initiation: "user_asked"`，`context: "fresh"`，`use_worktree: true`，`source_branch: "main"`，`branch_name` 用 `issue-<号>-<短标题>`（几个英文小写单词），`name` 用 `issue-<号>`，`model`、`effort` 见下。简报（`prompt`）：
 
    ```
    你是 通途的 worker，任务 #<号>，档位：<小任务 | 大任务>。项目负责人的原话：「……」
@@ -64,6 +64,10 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 5. issue 标签 `排队` 换成 `进行中`，评论 `开工：会话 <会话名>，分支 <分支>，模型 <模型>`。
 
 **模型**：Opus 只用于 router 和设计会话，worker 和子代理都不用。负责人指定的按指定；否则默认 `deepseek-v4.1-flash`，以下用 `claude-sonnet-5-5`：flash 不可用（`start_session` 报错）；flash 受阻或被退回后重开。开出后不中途换模型。
+
+**强度**：flash 用 `high`，Sonnet 用 `medium`，在 `start_session` 的 `effort` 里填（不能高于 router 自己的强度）。
+
+**核对模型**：`start_session` 只认 Claude 模型，填 flash 会被静默忽略、退回 router 的模型（Opus），不报错。所以开出后（含项目负责人点卡片开出的）立刻 `get_session` 核对 `model`；不对就 `set_session_model` 改成 flash，它只从下一轮起生效，再 `stop_session` 打断第一轮，`SendMessage` 让它按简报从头继续。这不算"中途换模型"。
 
 被 worker 的汇报唤醒的那一轮不能开新会话：用 `initiation: "own_initiative"` 出卡片，告诉项目负责人点卡片或说"继续派"。
 
