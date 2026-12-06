@@ -4,7 +4,7 @@
 
 你修的路、划的标线、调的信号灯，决定每一辆车怎么走。
 
-![主路下穿处的地面路口](https://github.com/yf-1024/tongtu/blob/pr-assets/200/after-junction.png?raw=true)
+![主路下穿处的地面路口](docs/images/readme-junction.png)
 
 ## 在线试玩
 

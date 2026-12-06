@@ -28,17 +28,18 @@
 
 渲染后先看一眼图片再上传。
 
-## 上传到 `pr-assets`
+## 上传：`gh --attach`
 
-图片放孤立分支 `pr-assets` 的 `<issue 或 PR 号>/` 目录，不提交进任务分支：
+图片不提交进任务分支，用 `gh` 的 `--attach` 上传（需要 `gh` 2.99.0 以上）。`gh` 把文件传到 GitHub，并把正文里指向本地文件的引用改写成上传后的地址。正文里先写 `![<说明>](./<文件>)`，同一个文件再用 `--attach` 传一次：
 
 ```bash
-git fetch origin pr-assets
-git worktree add "$TMPDIR/pr-assets" pr-assets
-mkdir -p "$TMPDIR/pr-assets/<号>" && cp <图片> "$TMPDIR/pr-assets/<号>/"
-git -C "$TMPDIR/pr-assets" add <号> && git -C "$TMPDIR/pr-assets" commit -m "<号> 配图"
-git -C "$TMPDIR/pr-assets" push origin pr-assets
-git worktree remove "$TMPDIR/pr-assets"
+gh pr create --title "<标题>" --body-file body.md --attach ./shot.png
+gh issue create -t "<标题>" -F body.md -l 排队 -l <档位> --attach ./shot.png
+gh issue comment <号> -b "<说明>" --attach './shot.png#<图片说明>'
 ```
 
-正文引用：`![<说明>](https://github.com/yf-1024/tongtu/blob/pr-assets/<号>/<文件>?raw=true)`。
+- 正文没引用的附件会追加在正文末尾；`#` 后面是图片说明文字，`--attach` 可以重复，每条命令最多 50 个文件。
+- `--body-file` 里的相对路径相对于该文件所在目录，找不到时再按当前目录找，所以图片和正文文件放在同一个目录最省事。
+- 已发出的 issue、PR 正文补图用 `gh issue edit <号> --attach ...`、`gh pr edit <号> --attach ...`。
+- 上传后的地址是 `github.com/user-attachments/assets/...`：仓库私有时只有有权限的人能打开，不登录访问返回 404。
+- 只支持图片和视频。README 这类仓库里的文件用图，要把图片提交进仓库（放 `docs/images/`），不能用上传的地址。

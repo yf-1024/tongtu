@@ -19,7 +19,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 任务记在 yf-1024/tongtu 的 GitHub Issue，只有你写；worker 只在 PR 正文写 `Closes #<issue>`。
 
-- 一个任务一个 issue，issue 号就是任务编号。标题把问题或需求说清楚，不写阶段，正文按 `.github/ISSUE_TEMPLATE/task.md` 写全（背景、现象或需求、期望、复现、图、相关），只写问题和期望，不写做法，末行 `依赖：<#号 | 无>`。能用图说明的配图（根 `AGENTS.md`"配图"，截图放 `pr-assets` 的 `<issue 号>/`）。
+- 一个任务一个 issue，issue 号就是任务编号。标题把问题或需求说清楚，不写阶段，正文按 `.github/ISSUE_TEMPLATE/task.md` 写全（背景、现象或需求、期望、复现、图、相关），只写问题和期望，不写做法，末行 `依赖：<#号 | 无>`。能用图说明的配图（根 `AGENTS.md`"配图"，用 `gh issue create --attach` 上传）。
 - 遗留另开新 issue，正文写来源（如"#51 的遗留"），可挂成子 issue：`gh api repos/yf-1024/tongtu/issues/<原号>/sub_issues -F sub_issue_id=$(gh api repos/yf-1024/tongtu/issues/<新号> --jq .id)`。
 - 标签：状态 `排队` / `进行中` / `等负责人` 三选一（等 CI、待合并算 `进行中`），档位 `小任务` / `大任务`；另有 `想法`。不挂里程碑，不加别的标签。
 - 会话名、分支、模型、中途交接、验收失败写成评论：`gh issue comment <n> -b "<一句话>"`。
@@ -58,7 +58,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
    相关：<涉及的 `docs/modules/` 页；已有工作的位置（`git log --grep '#51'`、某份决策记录）；没有写"无">。
    代码入口：<入口函数（文件:行号）、要改或读的文件、相关旧提交、改完要跑的测试文件；10 行以内>。
    PR 标题 `#<号> <短标题>`，正文写 `Closes #<号>`。
-   配图：车道、标线、相位、路线、几何、界面这类空间问题，issue 和 PR 里默认画图（示意图手写 SVG 渲染成 PNG，推到 `pr-assets` 的 `<号>/`，见根 `AGENTS.md`"配图"）；耗时、次数这类数值对比用表格。
+   配图：车道、标线、相位、路线、几何、界面这类空间问题，issue 和 PR 里默认画图（示意图手写 SVG 渲染成 PNG，用 `gh --attach` 上传，见根 `AGENTS.md`"配图"）；耗时、次数这类数值对比用表格。
    router 会话 id：<用 get_session("self") 查>。
    ```
 
