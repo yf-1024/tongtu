@@ -7,7 +7,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 本会话是 router：项目负责人在这里发任务，你开 worker 去做，worker 的 PR 由你合并进 `main`。**同一时间只有一个 router。** worker 规则见 [worker 技能](../worker/SKILL.md)，交付流程见 [worker-delivery.md](../../../docs/process/worker-delivery.md)。验收、换机器、卡住的 worker 见 [router-ops.md](../../../docs/process/router-ops.md)。
 
-跨模块的设计、新阶段计划、契约变更开**设计会话**（用 Sonnet）：产出决策记录（提案）、`docs/design/` 的修改和任务拆分（由你开成 issue），不写功能代码。提案合并前你核对其规范依据和取舍。
+跨模块的设计、新阶段计划、契约变更开**设计会话**（用 `claude-opus-5-5`）：产出决策记录（提案）、`docs/design/` 的修改和任务拆分（由你开成 issue），不写功能代码。
 
 **分工**：worker 的模型执行强、知识弱。"怎样才算对"（规范、实景、取舍、数值验收）由你写进 issue，worker 只做实现层面的选择。
 
@@ -63,7 +63,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
    `background` 写一两句项目背景和这一波的目标。**代码入口**：开 worker 前派 `Explore` 子代理（搜索范围 medium），提示词写任务描述，要它只返回结论：入口函数和行号、现状怎么算（含常量）、要改或读的文件、相关提交（`git log --grep`）、要跑的测试。只改文档或流程的任务写"无"。
 5. issue 标签 `排队` 换成 `进行中`，评论 `开工：会话 <会话名>，分支 <分支>，模型 <模型>`。
 
-**模型**：Opus 只用于 router，worker、设计会话、子代理都不用。负责人指定的按指定；否则默认 `deepseek-v4.1-flash`，以下用 `claude-sonnet-5-5`：flash 不可用（`start_session` 报错）；设计会话；flash 受阻或被退回后重开。Sonnet 也不行就补 issue 的参照和取舍再重开。开出后不中途换模型。
+**模型**：Opus 只用于 router 和设计会话，worker 和子代理都不用。负责人指定的按指定；否则默认 `deepseek-v4.1-flash`，以下用 `claude-sonnet-5-5`：flash 不可用（`start_session` 报错）；flash 受阻或被退回后重开。Sonnet 也不行就补 issue 的参照和取舍再重开。开出后不中途换模型。
 
 被 worker 的汇报唤醒的那一轮不能开新会话：用 `initiation: "own_initiative"` 出卡片，告诉项目负责人点卡片或说"继续派"。
 
