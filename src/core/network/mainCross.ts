@@ -155,7 +155,7 @@ function autoWidening(base: PlanBase, sideId: string, nid: NodeId, arms: readonl
 /**
  * 主路下穿时路口一侧辅路的进口道展宽（#267）：驶入一侧加左转新车道、驶离一侧加出口道，条数按槽宽和两侧腾出的宽度算
  * （`newLaneCount`，最多 3 条）；满宽段从路口端口到主路开始下坡处 descent（弧长），渐变段取 `defaultTaper`、落在下坡点
- * 外侧的地面段。一条新车道都放不下、满宽段放不下或没有长度时返回 null。
+ * 外侧的地面段。一条新车道都放不下、没有长度时返回 null；满宽段和渐变段放不进路段时返回原因（不设）。
  */
 function underWidening(
   view: NetworkView,
@@ -164,7 +164,7 @@ function underWidening(
   trench: MainCrossTrench,
   descent: number,
   sideSpeed: number,
-): ApproachWidening | null {
+): ApproachWidening | { problem: string } | null {
   const sides = inboundSide(trench, end);
   const lanes = newLaneCount(sides.lanes);
   if (lanes === 0) return null;
@@ -172,10 +172,13 @@ function underWidening(
   const layout = plannedLayout(view, end === 'start' ? seg.start : seg.end);
   const cut = layout ? endCapFor(layout, seg.id, end).cutback : 0;
   const taper = defaultTaper(view.getCrossSection(seg.crossSectionId)!.roadClass, sideSpeed);
-  // 满宽段覆盖整个槽；路段太短时截到放得下的长度（渐变段仍在下坡点外侧）
-  const length = Math.min(descent - cut, approachRoom(view, seg, end) - taper);
-  if (!(length > 0)) return null;
-  return { turn: 'left', length, taper, method: 'median', ...(lanes !== 1 ? { lanes } : {}), ...(exits ? { exitLanes: exits } : {}) };
+  // 满宽段要一直盖到主路开始下坡处、渐变段落在下坡点外侧；路段不够长时不设，
+  // 免得渐变段走进槽区、绿化带又在槽墙边冒出来
+  const full = descent - cut;
+  const room = approachRoom(view, seg, end);
+  if (!(full > 0)) return null;
+  if (room - taper < full - 1e-6) return { problem: `满宽段和渐变段要 ${Math.round(full + taper)} m，路段只剩 ${Math.round(room)} m` };
+  return { turn: 'left', length: full, taper, method: 'median', ...(lanes !== 1 ? { lanes } : {}), ...(exits ? { exitLanes: exits } : {}) };
 }
 
 /**
@@ -399,14 +402,13 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
     const pre = new OverlayView(base, cs);
     const trench = mainCrossTrench(pre, nid, near1.id);
     if (trench) {
-      const firstBreak = u0 + pts[1]!.s;
-      const lastBreak = u0 + pts[pts.length - 2]!.s;
-      for (const [seg, end, key, , descent] of [
+      for (const [seg, end, key, far, descent] of [
         [near1, 'end', 'endApproach', s1.start, L1 - firstBreak],
         [near2, 'start', 'startApproach', s2.end, lastBreak - L1],
       ] as const) {
         const w = underWidening(pre, seg, end, trench, descent, sideSpeed);
-        if (w) seg[key] = w;
+        if (w && 'problem' in w) notes.push(`路口到节点 ${far} 一侧的辅路不设进口道展宽：${w.problem}`);
+        else if (w) seg[key] = w;
       }
     }
   }

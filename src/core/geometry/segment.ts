@@ -662,16 +662,16 @@ function tunnelOf(
       if (first < 0 || strip.elementIndex < surfaces[first]!.elementIndex) first = k;
       if (last < 0 || strip.elementIndex > surfaces[last]!.elementIndex) last = k;
     });
+    // 左缘取最左那条机动车道带、右缘取最右那条：两条都写会互相覆盖，单向多车道时左缘会落到最右车道的内侧
     const laneEdge = (which: 'left' | 'right'): (Vec3 | null)[] => {
+      const k = which === 'left' ? first : last;
+      const strip = surfaces[k];
       const out: (Vec3 | null)[] = stations.map(() => null);
-      for (const k of [first, last]) {
-        const strip = surfaces[k];
-        if (!strip) continue;
-        for (let i = 0; i < stations.length; i++) {
-          const j = i - from[k]!;
-          if (j < 0 || j >= strip[which].length) continue;
-          out[i] = strip[which][j]!;
-        }
+      if (!strip) return out;
+      for (let i = 0; i < stations.length; i++) {
+        const j = i - from[k]!;
+        if (j < 0 || j >= strip[which].length) continue;
+        out[i] = strip[which][j]!;
       }
       return out;
     };

@@ -4,6 +4,7 @@ import { GeometryCache } from '../geometry/GeometryCache';
 import { checkGeometryInvariants } from '../geometry/invariants';
 import { straightBezier } from '../math/bezier';
 import type { Vec2 } from '../math/types';
+import { distance } from '../math/vec';
 import { MAIN_SIDE_PRESETS, isCombinedSectionId, parseCombinedSectionId } from './combinedSection';
 import { partLabels, wholeRoad } from './mainSideRange';
 import { planJoinRange } from './partEdit';
@@ -186,6 +187,17 @@ describe('主路下穿、上跨', () => {
       const nearest = Math.min(...endLanes(p, seg, end).map((l) => Math.min(Math.abs(l.left), Math.abs(l.right))));
       expect(nearest).toBeCloseTo(15.5, 9);
       expect(nearest - (13.75 + 0.5)).toBeCloseTo(1.25, 9);
+    }
+    // 槽边按最外侧主路车道边缘取：单向 3 车道时两边都要离主幅中线 13.75 m，左边不能落到车道以内
+    for (const id of site.mainChain) {
+      const g = new GeometryCache(net).getSegment(id)!;
+      if (!g.tunnelEdges) continue;
+      expect(g.tunnelEdges.left.length).toBe(g.stations.length);
+      for (let i = 0; i < g.stations.length; i++) {
+        const c = g.centerline.points[i]!;
+        expect(distance(g.tunnelEdges.left[i]!, c)).toBeCloseTo(13.75, 6);
+        expect(distance(g.tunnelEdges.right[i]!, c)).toBeCloseTo(13.75, 6);
+      }
     }
     // 回到地面：主路不再分开，辅路的自动展宽跟着撤销
     const back = planMainAtGrade(net, junction);
