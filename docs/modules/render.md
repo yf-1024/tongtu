@@ -19,7 +19,7 @@
 | 相机：轨道相机、键鼠、框选、射线、避让 | `src/render/CameraController.ts`、`orbitCamera.ts`、`cameraReveal.ts` |
 | 树木 | `src/render/trees/` |
 | 道路网格：按块合并的路面、高架结构、标线；拾取 | `src/render/roads/RoadRenderer.ts` |
-| 单个对象的网格片段（路段、路口）与网格写入器 | `src/render/roads/roadPieces.ts`、`MeshBuilder.ts` |
+| 单个对象的网格片段（路段、路口）与网格写入器 | `src/render/roads/roadPieces.ts`、`MeshBuilder.ts`；主路下穿时暗埋段上方宽分隔带的窄带和端头：`bareMedian.ts`（[显示](road-planning-combine-main-cross.md#显示)） |
 | 工具预览用的路段、路口覆盖层网格 | `src/render/roads/overlayGeometry.ts` |
 | 车辆：实例化网格、插值、贴地阴影、拾取、路线 | `src/render/vehicles/` |
 | 横道上过街的人 | `src/render/pedestrians/`（见 [pedestrians](pedestrians.md#画面)） |
@@ -83,7 +83,7 @@
 ## 测试入口
 
 - `src/render/coords.test.ts`：往返和方向。
-- `src/render/roads/roadPieces.test.ts`、`crossingClearance.test.ts`、`barriers.test.ts`：网格片段的结构与几何不变量。
+- `src/render/roads/roadPieces.test.ts`、`bareMedian.test.ts`、`crossingClearance.test.ts`、`barriers.test.ts`：网格片段的结构与几何不变量。
 - `src/render/vehicles/interpolate.test.ts`、`vehicleModel.test.ts`、`shadowModel.test.ts`、`routePath.test.ts`。
 - `src/render/signals/signalHeads.test.ts`、`infoBoards.test.ts`；`src/render/signs/ApproachSigns.test.ts`、`laneReductionSigns.test.ts`、`signScale.test.ts`。
 - `src/render/CameraController.test.ts`、`Ground.test.ts`；`src/app/groundGrid.test.ts`：工具 → 是否显示地面网格。

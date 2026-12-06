@@ -28,7 +28,7 @@
 辅路组合路段上，主幅的层决定中间分隔带怎么画：`mainCrossStripRanges` 按每个采样点上主幅与组合路面的高差算出两段范围，写进 `SegmentGeometry.hiddenStrips`、`bareStrips`。
 
 - **不画**（`hiddenStrips`）：主幅在地面、敞开段或接近地面（高差不到 `LAYER_DZ`）的范围，露出主幅或 U 形槽。
-- **实体分隔带**（`bareStrips`）：主幅在暗埋段（路面比组合路面低 `COVER_MIN_DEPTH` 以上）的范围，分隔带下面是隧道结构，不画草、不种树，顶面是混凝土色（`palette.ts` 的 `SOLID_MEDIAN`）。
+- **实体分隔带**（`bareStrips`）：主幅在暗埋段（路面比组合路面低 `COVER_MIN_DEPTH` 以上）的范围，分隔带下面是隧道结构，不画草、不种树。这条分隔带宽三四十米，只沿两边各画一条 1.5 m 宽的窄实体带（CJJ 37 表 5.3.4 两侧带分隔带最小宽度；`src/render/roads/bareMedian.ts` 的 `BARE_BAND`，高度、路缘同绿化带，顶面混凝土色 `palette.ts` 的 `SOLID_MEDIAN`），中间不画、露出地面，与其他暗埋段上方的地面一样（#253：整条画成实体是一整块米灰色大板）。不到 6 m（`BARE_SPLIT_WIDTH`）的四边形整条画实体。端头（`stripEnds`）的窄带沿轮廓向里偏 1.5 m 绕一圈（`bareEnd`），端头外压平的掉头段路面只铺轮廓以外；窄带挨着不画、压平的四边形时两条各画端面，挨着整条高出路面的四边形时中间一段对着它画端面；贴地路段在非平地上的挖开层让出中间。
 - 其余范围（主幅上跨、从分隔带里出来到地面以上）照常画绿化带。
 
 范围按组合路段的采样点给，洞口、接地点落在两个采样点之间时按四边形中点的高差归到一侧；`roadPieces.ts` 跳过不画的四边形、把实体的四边形换成实体外观，`streetTreePlan.ts` 在不画和实体的范围里都不种乔木、灌木。主幅路段变了时 `GeometryCache` 用 `mainCrossNeighbors` 把两端合幅点上的辅路组合路段标脏。
