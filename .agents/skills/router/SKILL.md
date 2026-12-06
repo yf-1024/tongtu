@@ -58,7 +58,8 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
    相关：<涉及的 `docs/modules/` 页；已有工作的位置（`git log --grep '#51'`、某份决策记录）；没有写"无">。
    代码入口：<入口函数（文件:行号）、要改或读的文件、相关旧提交、改完要跑的测试文件；10 行以内>。
    router 会话 id：<用 get_session("self") 查>。
-   issue 正文（开工时的版本，图片只留链接）：
+   图：<issue 和对话里的图的本机路径，用 Read 看；没有写"无">。
+   issue 正文（开工时的版本）：
    <原样贴入>
    ```
 
@@ -69,7 +70,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 **强度**：flash 用 `high`，Sonnet 用 `medium`，在 `start_session` 的 `effort` 里填（不能高于 router 自己的强度）。
 
-**核对模型**：`start_session` 只认 Claude 模型，填 flash 会被静默忽略、退回 router 的模型（Opus），不报错。所以开出后（含项目负责人点卡片开出的）立刻 `get_session` 核对 `model`；不对就 `set_session_model` 改成 flash，它只从下一轮起生效，再 `stop_session` 打断第一轮，`SendMessage` 让它按简报从头继续。这不算"中途换模型"。
+**核对模型**：`start_session` 只认 Claude 模型，填 flash 会被静默忽略、退回 router 的模型（Opus），不报错。开出后（含点卡片开的）立刻 `get_session` 核对 `model`，不对就 `set_session_model` 改成 flash（下一轮起生效），`stop_session` 打断第一轮，`SendMessage` 让它按简报从头继续。这不算"中途换模型"。
 
 被 worker 的汇报唤醒的那一轮不能开新会话：用 `initiation: "own_initiative"` 出卡片，告诉项目负责人点卡片或说"继续派"。
 
