@@ -545,3 +545,31 @@ describe('进口道展宽渐变段的路面折点', () => {
     for (const k of kinks) expect(mesh.some((m) => Math.hypot(m.x - k.x, m.y - k.y) < 0.02)).toBe(true);
   });
 });
+
+describe('主路下穿：暗埋段上方的宽分隔带（#253）', () => {
+  it('压平成路面：两侧辅路之间整片是路面，没有高出路面的实体板，端头里面也是路面', () => {
+    const { cache, neighbors } = rampCache(buildScenario('mainSideUnderpass'));
+    const sid = cache.segmentIds().find((id) => (cache.getSegment(id)!.bareStrips ?? []).length > 0 && cache.getSegment(id)!.stripEnds.length > 0)!;
+    const { g, n } = neighbors(sid);
+    const span = g.bareStrips![0]!;
+    const strip = g.surfaces[span.strip]!;
+    const tops = triangles(buildSegmentPiece(g, FLAT_GROUND, n).surface).filter((t) => t.n.z > 0.5);
+    /** 盖住 q 的朝上三角形里最高的顶面离路面的高度；没有盖住时 null。 */
+    const coverAt = (q: Vec2, z: number): number | null => {
+      const hit = tops.filter(({ p: [a, b, c] }) => {
+        const s = (u: Vec2, w: Vec2) => (w.x - u.x) * (q.y - u.y) - (w.y - u.y) * (q.x - u.x);
+        const d = [s(a!, b!), s(b!, c!), s(c!, a!)];
+        return d.every((x) => x >= 0) || d.every((x) => x <= 0);
+      });
+      return hit.length > 0 ? Math.max(...hit.map((t) => t.p[0]!.z)) - z : null;
+    };
+    const e = g.stripEnds.find((x) => x.strip === span.strip)!;
+    // 暗埋段中间、离端头远的一个采样点：两边和中间
+    const i = e.base < e.tip ? span.from + 5 : span.to - 5;
+    const l = strip.left[i]!;
+    const r = strip.right[i]!;
+    const at = (t: number): Vec2 => ({ x: l.x + (r.x - l.x) * t, y: l.y + (r.y - l.y) * t });
+    const c = e.polygon.reduce((s, p) => ({ x: s.x + p.x / e.polygon.length, y: s.y + p.y / e.polygon.length }), { x: 0, y: 0 });
+    for (const q of [at(0.05), at(0.5), at(0.95), c]) expect(coverAt(q, l.z)).toBeCloseTo(0, 1);
+  });
+});

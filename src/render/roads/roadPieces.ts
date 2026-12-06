@@ -151,7 +151,8 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
     // 分隔带收口（半圆端头）：base 到 tip 之间不按原样画，端头另画
     const ends = g.stripEnds.filter((e) => e.strip === index);
     const endAt = (i: number) => ends.find((e) => i >= Math.min(e.base, e.tip) && i < Math.max(e.base, e.tip));
-    // 主路单独下穿、上跨：主幅与辅路同层的范围里分隔带不画，露出主幅；主幅在暗埋段时画成实体分隔带
+    // 主路单独下穿、上跨：主幅与辅路同层的范围里分隔带不画，露出主幅；主幅在暗埋段时分隔带压平成路面，
+    // 同实景主路下穿口上方那样两侧辅路之间整片是路面（#253：画成实体是横跨三四十米的一整块板）
     const hides = (g.hiddenStrips ?? []).filter((h) => h.strip === index);
     const hiddenAt = (i: number) => hides.some((h) => i >= h.from && i < h.to);
     const bares = (g.bareStrips ?? []).filter((h) => h.strip === index);
@@ -159,28 +160,31 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
     // 下穿段（路面低于地面）里的绿化分隔带没有土，画成实体分隔带；高架、地面的段落照旧
     const tunnelAt = (i: number) => g.tunnel !== undefined && (g.tunnel.layers[i] === 'open' || g.tunnel.layers[i] === 'covered');
     const solidMedian = strip.element.kind === 'median' && strip.element.style === 'green';
-    // 每个四边形是否压平：掉头段、收口处压平，护栏在这里露出端头
+    // 每个四边形是否压平：掉头段、收口处、暗埋段上方压平，护栏在这里露出端头
     const flatBy: ('open' | null)[] = [];
+    const paved: boolean[] = [];
     for (let k = 0; k + 1 < n; k++) {
-      const zone = opened(index, local[k]! + i0);
-      if (zone === 'start') openStart = true;
-      if (zone === 'end') openEnd = true;
-      const end = endAt(local[k]! + i0);
-      if (hiddenAt(local[k]! + i0)) {
+      const at = local[k]! + i0;
+      const zone = opened(index, at);
+      // 端口处压平：没有端面
+      if (zone === 'start' || (bareAt(at) && k === 0)) openStart = true;
+      if (zone === 'end' || (bareAt(at) && k === n - 2)) openEnd = true;
+      const end = endAt(at);
+      paved.push(bareAt(at));
+      if (hiddenAt(at)) {
         flatBy.push('open');
         continue;
       }
-      flatBy.push(zone !== null || end ? 'open' : null);
+      const flat = zone !== null || end !== undefined || bareAt(at);
+      flatBy.push(flat ? 'open' : null);
       // 压平的部分是路肩路面，其余照常
-      if (zone !== null || end) flatQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!);
-      else {
-        const at = local[k]! + i0;
-        stripQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!, solidMedian && (bareAt(at) || tunnelAt(at)) ? SOLID_MEDIAN : look, along[k]!, along[k + 1]!);
-      }
+      if (flat) flatQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!);
+      else stripQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!, solidMedian && tunnelAt(at) ? SOLID_MEDIAN : look, along[k]!, along[k + 1]!);
     }
     for (const e of ends) {
+      if (bareAt(Math.min(e.base, e.tip))) continue;
       const ring = e.polygon;
-      raisedPolygon(ring, solidMedian && (bareAt(e.tip) || tunnelAt(e.tip)) ? SOLID_MEDIAN : look, pick(Math.max(...ring.map(above))), true);
+      raisedPolygon(ring, solidMedian && tunnelAt(e.tip) ? SOLID_MEDIAN : look, pick(Math.max(...ring.map(above))), true);
     }
     // 掉头段上游端是端头的尖端，或宽分隔带伸进掉头段的端头底边：端面块已封住这里
     const capped = (i: number) => ends.some((e) => e.tip === i || e.base === i);
@@ -191,6 +195,14 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
         if (k <= 0 || k >= n - 1) continue;
         const toZone = z.end === 'start' ? sub2(L[k - 1]!, L[k]!) : sub2(L[k + 1]!, L[k]!);
         pick(above(L[k]!)).wall(lift(L[k]!, h), lift(R[k]!, h), L[k]!.z, R[k]!.z, COLORS.curb, toZone);
+      }
+      // 暗埋段上方的路面与照常高出路面的分隔带相接处：高出的一段对着路面画端面
+      for (let k = 1; k + 1 < n; k++) {
+        if (paved[k - 1] === paved[k]) continue;
+        const raised = paved[k] ? k - 1 : k;
+        if (flatBy[raised] !== null) continue;
+        const toPaved = paved[k] ? sub2(L[k + 1]!, L[k]!) : sub2(L[k - 1]!, L[k]!);
+        pick(above(L[k]!)).wall(lift(L[k]!, h), lift(R[k]!, h), L[k]!.z, R[k]!.z, COLORS.curb, toPaved);
       }
       const outerSidewalk = strip.element.kind === 'sidewalk' && (index === 0 || index === lastIndex);
       const l0 = L[0]!;
