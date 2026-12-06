@@ -12,7 +12,7 @@ worker 只在简报要求跑 `test:full` 时才经测试队列 `scripts/test-que
 
 不是每次合并都做。
 
-1. **回归试玩只由项目负责人发起**。这一波有 2 个以上有画面改动的大任务时，在汇报里提一句"可以做回归试玩"。要求做时用 Agent 工具派 `playtester` 子代理，`model` 填 `opus`（DSH 用 `subagent` 工具、简报相同），简报写：要试的任务（issue 号、标题、交付提交；没指定就是上次回归以来合并的）、主目录当前提交、报告文件路径（`$TEMP/tongtu-<日期>-playtest.md`）；按 [playtest.md](playtest.md)"回归试玩"做，约 40 次工具调用。
+1. **回归试玩只由项目负责人发起**。这一波有 2 个以上有画面改动的大任务时，在汇报里提一句"可以做回归试玩"。要求做时用 Agent 工具派 `playtester` 子代理，`model` 填 `sonnet`（不用 Opus，见 router 技能"模型"；DSH 用 `subagent` 工具、简报相同），简报写：要试的任务（issue 号、标题、交付提交；没指定就是上次回归以来合并的）、主目录当前提交、报告文件路径（`$TEMP/tongtu-<日期>-playtest.md`）；按 [playtest.md](playtest.md)"回归试玩"做，约 40 次工具调用。
 2. **筛结果**：连同各任务交付说明里的"试玩发现、不在范围"一起筛，所有问题都列给项目负责人，由他决定哪些开新任务。
 3. **验收档**由 CI 每晚跑（`check:full`），看结果即可；要立刻看：`gh workflow run ci.yml --ref main`。失败时按失败的测试文件和当天合并的提交（`git log --stat`）找到任务，发回原 worker；分不清告诉项目负责人。
 4. **性能测试**只在项目负责人觉得游戏卡或任务本身是性能优化时跑：主目录后台 `npm run test:perf > "$TEMP/tongtu-perf.log" 2>&1; echo "exit=$?" >> "$TEMP/tongtu-perf.log"`，只读 `grep -E "exit=|FAIL" <日志> | head`；失败先看机器（阈值已按机器速度换算）。
