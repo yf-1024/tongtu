@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # changes、typecheck-docs、test-daily、test-related、check 五个作业：只在 PR 上运行，跑受改动影响的测试。
+  # changes、typecheck-build-docs、test-daily、test-related、check 五个作业：只在 PR 上运行，跑受改动影响的测试。
   # 合并进 main 后不再跑：跨 PR 的组合问题由每晚的 nightly 和后续 PR 的测试发现
   changes:
     name: changes
@@ -32,7 +32,7 @@ jobs:
         run: node scripts/ci-changes.mjs "${{ github.event.pull_request.base.sha }}"
 
   static:
-    name: typecheck-docs
+    name: typecheck-build-docs
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -46,6 +46,10 @@ jobs:
       - name: 类型检查
         if: needs.changes.outputs.docs_only != 'true'
         run: npm run typecheck
+      # vite 构建能发现类型检查和测试发现不了的问题（资源文件路径、打包配置）；线上站点合并后才构建，所以放在 PR 上
+      - name: 构建
+        if: needs.changes.outputs.docs_only != 'true'
+        run: npx vite build
       - name: 重复代码检查
         if: needs.changes.outputs.docs_only != 'true'
         run: npm run duplication
@@ -120,7 +124,8 @@ jobs:
             *) false ;;
           esac
 
-  # 每晚定时或手动触发：日常档 + 验收档 + 文档检查，不跑性能测试（共享机器计时不稳定）。
+  # 每晚定时或手动触发：类型检查、重复代码检查、文档检查 + 日常档 + 验收档，不跑性能测试（共享机器计时不稳定）。
+  # 类型检查要再跑一次：两个各自通过的 PR 合在一起可能类型出错，vitest 只去掉类型、不检查类型
   # 定时触发时，过去 24 小时 main 没有新提交则整个 nightly 跳过（实际查 25 小时：定时触发常延迟几分钟，窗口恰好 24 小时会漏掉上次触发后不久的提交）；手动触发一律运行
   nightly-gate:
     name: nightly-gate
@@ -158,5 +163,5 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run check
       - run: npm run test:accept
-      - run: npm run check:docs
