@@ -144,7 +144,7 @@ export function mainCrossTrench(view: NetworkView, nid: NodeId, sid: SegmentId):
   if (first < 0) return null;
   const offset = (offsets[first]! - widths[first]! / 2 + offsets[last]! + widths[last]! / 2) / 2;
   const mainSeg = view.getSegment(site.mainChain[0]!)!;
-  // 只处理主辅路里单独出来的主幅（*-main-*）：整条横断面当主幅的路（带人行道、非机动车道）没有两侧的绿化带可分
+  // 只处理主辅路里单独出来的主幅（主路预设或派生主幅，isMainSection）：整条横断面当主幅的路（带人行道、非机动车道）没有两侧的绿化带可分
   if (!isMainSection(mainSeg.crossSectionId)) return null;
   const clear = mainClearances(view, mainSeg);
   const trench = clear && mainTrench((id) => view.getCrossSection(id), mainSeg.crossSectionId, offset, clear.left, clear.right);

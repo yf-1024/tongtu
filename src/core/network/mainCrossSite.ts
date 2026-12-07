@@ -25,17 +25,26 @@ export interface MainSplitSite {
   readonly mainNodes: readonly NodeId[];
 }
 
-/** 节点上一条组合路段驶入、一条同横断面的驶出（主辅路穿过这个点）。 */
-export function throughPair(view: NetworkView, nid: NodeId): { inSeg: SegmentId; outSeg: SegmentId } | null {
+/**
+ * 节点上每一对组合路段：一条驶入、一条同横断面的驶出（主辅路穿过这个点）。节点上可能有多对（两条主辅路交叉时），
+ * 顺序按节点路段列表。
+ */
+export function throughPairs(view: NetworkView, nid: NodeId): { inSeg: SegmentId; outSeg: SegmentId }[] {
+  const out: { inSeg: SegmentId; outSeg: SegmentId }[] = [];
   const node = view.getNode(nid);
-  if (!node) return null;
-  for (const a of node.segments) {
-    const sa = view.getSegment(a)!;
+  if (!node) return out;
+  const segs = node.segments.map((id) => view.getSegment(id)!);
+  for (const sa of segs) {
     if (sa.end !== nid || sa.start === nid || !isCombinedSectionId(sa.crossSectionId)) continue;
-    const b = node.segments.find((x) => x !== a && view.getSegment(x)!.start === nid && view.getSegment(x)!.end !== nid && view.getSegment(x)!.crossSectionId === sa.crossSectionId);
-    if (b !== undefined) return { inSeg: a, outSeg: b };
+    const sb = segs.find((x) => x.id !== sa.id && x.start === nid && x.end !== nid && x.crossSectionId === sa.crossSectionId);
+    if (sb !== undefined) out.push({ inSeg: sa.id, outSeg: sb.id });
   }
-  return null;
+  return out;
+}
+
+/** 节点上第一对穿过这个点的组合路段（`throughPairs` 的第一个）。 */
+export function throughPair(view: NetworkView, nid: NodeId): { inSeg: SegmentId; outSeg: SegmentId } | null {
+  return throughPairs(view, nid)[0] ?? null;
 }
 
 /** 合幅点 nid 上落在组合路段 pair 中间分隔带里的那一件（以 trunk 为主干）；没有时返回 null。 */
@@ -120,11 +129,21 @@ export function mainUnderChains(view: NetworkView, nodes: Iterable<NodeId>): Set
   return out;
 }
 
-/** 路口 nid 已经是主路单独下穿或上跨（两侧辅路合成的组合路段穿过路口，两端合幅点上主幅连成一条）时返回它。 */
+/**
+ * 路口 nid 已经是主路单独下穿或上跨（两侧辅路合成的组合路段穿过路口，两端合幅点上主幅连成一条）时返回它。
+ * 有两条主辅路交叉时 `throughPairs` 里有一对不是下穿后的辅路组合路段（另一条主辅路整条穿过路口），逐对试。
+ */
 export function mainSplitSite(view: NetworkView, nid: NodeId): MainSplitSite | null {
   if ((view.getNode(nid)?.segments.length ?? 0) < 3) return null;
-  const pair = throughPair(view, nid);
-  if (!pair) return null;
+  for (const pair of throughPairs(view, nid)) {
+    const site = splitSiteOf(view, nid, pair);
+    if (site) return site;
+  }
+  return null;
+}
+
+/** 按一对候选路段识别主路单独下穿或上跨的路口；这一对不是时返回 null。 */
+function splitSiteOf(view: NetworkView, nid: NodeId, pair: { inSeg: SegmentId; outSeg: SegmentId }): MainSplitSite | null {
   const sIn = view.getSegment(pair.inSeg)!;
   const sOut = view.getSegment(pair.outSeg)!;
   const ia = innerPart(view, sIn.start, pair.inSeg);

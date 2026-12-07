@@ -34,11 +34,13 @@ export function crosswalkStripes(f: Frame, near: number, far: number, z: number,
   const count = Math.floor((hi - lo + CROSSWALK_LINE_GAP) / pitch);
   const start = (lo + hi) / 2 - (count * pitch - CROSSWALK_LINE_GAP) / 2;
   const out: Marking[] = [];
+  // 跨方框的两条线之间至少留出方框宽加一个线间距，线中心离方框边不足半个线间距的也跳过
+  const half = CROSSWALK_LINE_GAP / 2;
   for (let k = 0; k < count; k++) {
     const a = start + k * pitch;
     const b = a + w;
-    // 方框范围内不画斑马线
-    if (skips.some((s) => b > s[0] && a < s[1])) continue;
+    const c = (a + b) / 2;
+    if (skips.some((s) => c > s[0] - half && c < s[1] + half)) continue;
     const slack = ts.map((t) => (spanInside(f, t, a, b) ? 0 : -1));
     // 最长的一段连续可画的采样
     let best: [number, number] | null = null;

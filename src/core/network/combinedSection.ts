@@ -1,4 +1,4 @@
-import { BUILTIN_CROSS_SECTIONS, type ElementSpan, isMainSection, isMotorUse, isSingleCarriageway, laneInfos, mirroredElements, totalWidth } from './crossSections';
+import { BUILTIN_CROSS_SECTIONS, type ElementSpan, MAIN_SIDE_PREFIX, isMainSection, isMotorUse, isSingleCarriageway, laneInfos, mirroredElements, totalWidth } from './crossSections';
 import type { CrossSection, CrossSectionElement, RoadClass } from './types';
 
 // 组合横断面：一组平行路（主辅路）在路口前后合成一条路段时用的横断面（合并路口决策记录"数据：组合横断面和合幅点"）。
@@ -45,9 +45,6 @@ const SIDE_SECTION_ID = 'local-oneway-2';
 
 /** 换成主辅路时辅路用的横断面 id。 */
 export const SIDE_ROAD_SECTION_ID = SIDE_SECTION_ID;
-
-/** 派生主幅横断面 id 的前缀：`mainside:<原横断面>`，记着换成主辅路之前那条路的横断面，还原时按它换回去。 */
-const MAIN_SIDE_PREFIX = 'mainside:';
 
 /** 派生主幅横断面的 id：原横断面 id 前面加前缀。同样的输入总是同一个 id，不另注册。 */
 export function mainSideSectionId(plainId: string): string {

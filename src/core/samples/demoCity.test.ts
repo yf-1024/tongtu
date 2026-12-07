@@ -102,8 +102,8 @@ describe('示例城市', () => {
       const arms = net.getNode(nodeAt(x, y))!.segments.filter((sid) => net.getSegment(sid)!.crossSectionId === sideCombo);
       expect(arms, `(${x}, ${y})`).toHaveLength(2);
     }
-    // 四个斜角路口的合幅点和主幅单独一段能认出来（(0, −1000) 上两条路都是主辅路，取不出唯一的一对）
-    for (const [x, y] of [[937.5, 937.5], [-937.5, 937.5], [937.5, -937.5], [-937.5, -937.5]] as const) {
+    // 5 个路口的合幅点和主幅单独一段都能认出来：(0, −1000) 上两条路都是主辅路，逐对试时取主幅下穿的那一对
+    for (const [x, y] of [[0, -1000], [937.5, 937.5], [-937.5, 937.5], [937.5, -937.5], [-937.5, -937.5]] as const) {
       expect(mainSplitSite(net, nodeAt(x, y)), `(${x}, ${y})`).not.toBeNull();
     }
   });
@@ -291,8 +291,14 @@ describe('示例城市', () => {
 
   it('玩家设置（M5-P255）：展宽、路段横道、限行、禁止变道、实线长度、手动配时、行人档位各有放置', () => {
     const segs = net.segmentIds().map((id) => net.getSegment(id)!);
-    expect(segs.filter((x) => x.startApproach?.turn === 'left' || x.endApproach?.turn === 'left')).toHaveLength(1);
-    expect(segs.filter((x) => x.startApproach?.turn === 'right' || x.endApproach?.turn === 'right')).toHaveLength(1);
+    // 玩家在中环南侧设的两处展宽；外环 5 处下穿的辅路组合路段另有下穿自动加的左转、出口道，不算玩家设置
+    const hasTurn = (nid: number, turn: 'left' | 'right') =>
+      net.getNode(nid)!.segments.some((sid) => {
+        const s = net.getSegment(sid)!;
+        return s.startApproach?.turn === turn || s.endApproach?.turn === turn;
+      });
+    expect(hasTurn(nodeAt(0, -620), 'left')).toBe(true);
+    expect(hasTurn(nodeAt(250, -620), 'right')).toBe(true);
     const crossings = net.nodeIds().map((id) => net.getNode(id)!.midCrossing?.control).filter(Boolean);
     expect(crossings.sort()).toEqual(['button', 'zebra']);
     // 斑马线原来在外环 (125, −1000)，(0, −1000) 做主路下穿后移到中环南侧 x = 0 路口以东
