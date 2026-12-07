@@ -89,13 +89,13 @@ describe('streetPlantingFor', () => {
     expect(checked).toBeGreaterThan(0);
   });
 
-  it('下穿段（不画分隔带、暗埋段上方的实体分隔带）里没有乔木和灌木', () => {
+  it('下穿段（不画分隔带、暗埋段上方画草但不种）里没有乔木和灌木', () => {
     const n = buildScenario('mainSideUnderpass');
     const c = new GeometryCache(n);
     let checked = 0;
     for (const id of n.segmentIds()) {
       const g = c.getSegment(id)!;
-      const spans = [...(g.hiddenStrips ?? []), ...(g.bareStrips ?? [])];
+      const spans = [...(g.hiddenStrips ?? []), ...(g.coveredStrips ?? [])];
       if (spans.length === 0) continue;
       const strips = new Set(spans.map((s) => s.strip));
       // 最近中心线采样点和弧长

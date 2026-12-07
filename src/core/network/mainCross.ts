@@ -154,8 +154,8 @@ function autoWidening(base: PlanBase, sideId: string, nid: NodeId, arms: readonl
 
 /**
  * 主路下穿时路口一侧辅路的进口道展宽（#267）：驶入一侧加左转新车道、驶离一侧加出口道，条数按槽宽和两侧腾出的宽度算
- * （`newLaneCount`，最多 3 条）；满宽段从路口端口到主路开始下坡处 descent（弧长），渐变段取 `defaultTaper`、落在下坡点
- * 外侧的地面段。一条新车道都放不下、没有长度时返回 null；满宽段和渐变段放不进路段时返回原因（不设）。
+ * （`newLaneCount`，最多 3 条）；满宽段从路口端口起，渐变段紧接在满宽段后面、在满宽段末尾和主路开始下坡处 descent（弧长）
+ * 之间收完（#291）。一条新车道都放不下、没有长度时返回 null；满宽段和渐变段放不进路段时返回原因（不设）。
  */
 function underWidening(
   view: NetworkView,
@@ -172,11 +172,11 @@ function underWidening(
   const layout = plannedLayout(view, end === 'start' ? seg.start : seg.end);
   const cut = layout ? endCapFor(layout, seg.id, end).cutback : 0;
   const taper = defaultTaper(view.getCrossSection(seg.crossSectionId)!.roadClass, sideSpeed);
-  // 满宽段要一直盖到主路开始下坡处、渐变段落在下坡点外侧；路段不够长时不设，
-  // 免得渐变段走进槽区、绿化带又在槽墙边冒出来
-  const full = descent - cut;
+  // 渐变段收在下坡点以内：收窄后的辅路车道边要落在主幅已经低于地面的位置，绿化带才不会从辅路车道里冒出来
+  // （原来渐变段放在下坡点外侧，楔形末端约 0.5 m 压在主幅绿化带上，#291）
+  const full = descent - cut - taper;
   const room = approachRoom(view, seg, end);
-  if (!(full > 0)) return null;
+  if (!(full > 0)) return { problem: `满宽段放不下：主路开始下坡处离路口只剩 ${Math.round(descent - cut)} m，渐变段要 ${Math.round(taper)} m` };
   if (room - taper < full - 1e-6) return { problem: `满宽段和渐变段要 ${Math.round(full + taper)} m，路段只剩 ${Math.round(room)} m` };
   return {
     turn: 'left',
@@ -405,7 +405,7 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
     [near1, 'end', 'endApproach', s1.start],
     [near2, 'start', 'startApproach', s2.end],
   ] as const;
-  // 下穿时辅路的展宽按槽宽算（#267）：满宽段从路口端口到主路开始下坡处，渐变段落在下坡点外侧。先按不加展宽的变更集
+  // 下穿时辅路的展宽按槽宽算（#267）：满宽段从路口端口起，渐变段接在满宽段上游、收在主路开始下坡处之前。先按不加展宽的变更集
   // 求槽宽和放得下的长度，再挂上、统一校验（合幅点、路口退让都要按挂上以后的算）
   if (under) {
     const pre = new OverlayView(base, cs);

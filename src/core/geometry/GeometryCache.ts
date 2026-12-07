@@ -428,9 +428,14 @@ export function computeSegmentGeometry(
     ...(hasAux ? { auxLanes: seg.auxLanes, profile: segmentProfile(view, seg), auxRoles: auxLaneRoles(view, seg), auxBasic: auxBasicLink(view, seg), startGoreLength } : {}),
     ...(!hasAux && (seg.startApproach || seg.endApproach) ? { profile: segmentProfile(view, seg) } : {}),
   });
-  const { hiddenStrips, bareStrips } = mainCrossStripRanges(view, sid, geo);
-  if (hiddenStrips.length === 0 && bareStrips.length === 0) return geo;
-  return { ...geo, ...(hiddenStrips.length > 0 ? { hiddenStrips } : {}), ...(bareStrips.length > 0 ? { bareStrips } : {}) };
+  const { hiddenStrips, coveredStrips, marginStrips } = mainCrossStripRanges(view, sid, geo);
+  if (hiddenStrips.length === 0 && coveredStrips.length === 0) return geo;
+  return {
+    ...geo,
+    ...(hiddenStrips.length > 0 ? { hiddenStrips } : {}),
+    ...(coveredStrips.length > 0 ? { coveredStrips } : {}),
+    ...(marginStrips.length > 0 ? { marginStrips } : {}),
+  };
 }
 
 /**
