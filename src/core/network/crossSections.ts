@@ -476,9 +476,15 @@ export function isExpresswayOrHighway(roadClass: RoadClass): boolean {
   return roadClass === 'expressway' || roadClass === 'highway';
 }
 
-/** 主路预设（id 为 `分类-main-车道数`，中央护栏的加 `-barrier`）：主辅路的主路，非机动车走辅路。 */
+/** 「换成主辅路」派生的主幅横断面 id 的前缀：`mainside:<原横断面>`（combinedSection.ts 生成和解析它）。 */
+export const MAIN_SIDE_PREFIX = 'mainside:';
+
+/**
+ * 主路横断面：主路预设（id 为 `分类-main-车道数`，中央护栏的加 `-barrier`），或「换成主辅路」派生的主幅
+ * （`mainside:*`）。两者外侧都是半条绿化带，非机动车走辅路；下穿槽只容主路、绿化带留在地面时按它判断。
+ */
 export function isMainSection(id: string): boolean {
-  return /^[a-z]+-main-\d+(-barrier)?$/.test(id);
+  return id.startsWith(MAIN_SIDE_PREFIX) || /^[a-z]+-main-\d+(-barrier)?$/.test(id);
 }
 
 /** 高速公路"除小客车外"的默认限速（km/h，《道路交通安全法实施条例》第七十八条）：修路时写进路段的 otherSpeedLimitKmh。 */

@@ -13,6 +13,7 @@ import { mainSplitSite } from './mainCrossSite';
 import { armMotorLanes } from './laneLinks';
 import { endCapFor } from '../geometry/junctionEndCap';
 import { mainCrossTrench, newLaneCount } from './mainCrossTrench';
+import { planMakeMainSide } from './mainSideEdit';
 import { plannedLayout } from './planLayouts';
 import { endLanes, segmentProfile } from './segmentProfile';
 import { segmentElevationAt } from './view';
@@ -242,6 +243,90 @@ describe('主路下穿、上跨', () => {
     const r = planMainCross(net, junction, 'under');
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/进出口（节点 \d+）/);
+  });
+
+  it('换成主辅路得到的派生主幅下穿：槽同样只容主路，辅路加车道（#283）', () => {
+    const net = new RoadNetwork();
+    for (const [a, b, cs] of [
+      [v(0, 300), v(1600, 300), 'arterial-3board-6-barrier'],
+      [v(800, 0), v(800, 600), 'collector-4'],
+    ] as const) {
+      const r = planAddRoad(net, { start: { kind: 'point', position: a }, end: { kind: 'point', position: b }, crossSectionId: cs, startElevation: 0, endElevation: 0 });
+      if (!r.ok) throw new Error(r.errors.join('；'));
+      net.applyChangeset(r.changeset, 'forward');
+    }
+    // 换成主辅路：主干路整条换掉，主幅是派生的 mainside:arterial-3board-6-barrier（示例城市外环的做法）
+    for (const id of net.segmentIds()) {
+      if (net.getSegment(id)!.crossSectionId !== 'arterial-3board-6-barrier') continue;
+      const r = planMakeMainSide(net, id);
+      if (!r.ok) throw new Error(r.errors.join('；'));
+      net.applyChangeset(r.changeset, 'forward');
+    }
+    const junction = net.nodeIds().find((id) => Math.abs(net.getNode(id)!.position.x - 800) < 1e-6 && Math.abs(net.getNode(id)!.position.y - 300) < 1e-6)!;
+    const r = planMainCross(net, junction, 'under');
+    if (!r.ok) throw new Error(r.error);
+    net.applyChangeset(r.changeset, 'forward');
+    expectClean(net);
+    const site = mainSplitSite(net, junction)!;
+    expect(site.mainChain.every((id) => net.getSegment(id)!.crossSectionId === 'mainside:arterial-3board-6-barrier')).toBe(true);
+    for (const [sid, end] of [[site.inSeg, 'end'], [site.outSeg, 'start']] as const) {
+      const w = (end === 'end' ? net.getSegment(sid)!.endApproach : net.getSegment(sid)!.startApproach)!;
+      expect(w).toMatchObject({ turn: 'left', method: 'median', exitLanes: 1 });
+      expect(w.lanes ?? 1).toBe(1);
+      // 主幅 32 m、6 车道，车道边缘 ±11 m；限速 50 km/h，侧向净宽 0.5 m，槽 ±11.5 m；每侧腾出一条车道
+      const trench = mainCrossTrench(net, junction, sid)!;
+      expect(trench.trenchLeft).toBeCloseTo(-11.5, 9);
+      expect(trench.trenchRight).toBeCloseTo(11.5, 9);
+      expect(trench.medianMin).toBeCloseTo(25, 9);
+      expect(newLaneCount(trench.left) + newLaneCount(trench.right)).toBe(2);
+    }
+    // 几何层按车道边缘取槽边，不按整条横断面的外缘（±16 m）
+    for (const id of site.mainChain) {
+      const g = new GeometryCache(net).getSegment(id)!;
+      if (!g.tunnelEdges) continue;
+      for (let i = 0; i < g.stations.length; i++) {
+        const c = g.centerline.points[i]!;
+        expect(distance(g.tunnelEdges.left[i]!, c)).toBeCloseTo(11.5, 6);
+        expect(distance(g.tunnelEdges.right[i]!, c)).toBeCloseTo(11.5, 6);
+      }
+    }
+  });
+
+  it('两条主辅路交叉的路口：后换的一条穿过路口，仍能认出先做的下穿（#283）', () => {
+    const net = new RoadNetwork();
+    for (const [a, b] of [[v(0, 300), v(1600, 300)], [v(800, 0), v(800, 1400)]] as const) {
+      const r = planAddRoad(net, { start: { kind: 'point', position: a }, end: { kind: 'point', position: b }, crossSectionId: 'arterial-3board-6-barrier', startElevation: 0, endElevation: 0 });
+      if (!r.ok) throw new Error(r.errors.join('；'));
+      net.applyChangeset(r.changeset, 'forward');
+    }
+    const convert = (xv: boolean): void => {
+      for (const id of net.segmentIds()) {
+        const seg = net.getSegment(id)!;
+        if (seg.crossSectionId !== 'arterial-3board-6-barrier') continue;
+        const a = net.getNode(seg.start)!.position;
+        const b = net.getNode(seg.end)!.position;
+        if ((xv ? Math.abs(a.x - 800) : Math.abs(a.y - 300)) > 1e-6 || (xv ? Math.abs(b.x - 800) : Math.abs(b.y - 300)) > 1e-6) continue;
+        const r = planMakeMainSide(net, id);
+        if (!r.ok) throw new Error(r.errors.join('；'));
+        net.applyChangeset(r.changeset, 'forward');
+      }
+    };
+    convert(false);
+    const junction = net.nodeIds().find((id) => Math.abs(net.getNode(id)!.position.x - 800) < 1e-6 && Math.abs(net.getNode(id)!.position.y - 300) < 1e-6)!;
+    const r = planMainCross(net, junction, 'under');
+    if (!r.ok) throw new Error(r.error);
+    net.applyChangeset(r.changeset, 'forward');
+    // 南北向随后也换成主辅路，整条穿过这个路口（示例城市最后换 x = 0）
+    convert(true);
+    expectClean(net);
+    // 认出的仍是东西向下穿的那一组主幅，而不是穿过路口的另一条主辅路
+    const site = mainSplitSite(net, junction)!;
+    expect(site.mainChain.length).toBeGreaterThan(0);
+    for (const id of site.mainChain) {
+      const seg = net.getSegment(id)!;
+      expect(seg.crossSectionId).toBe('mainside:arterial-3board-6-barrier');
+      for (const nid of [seg.start, seg.end]) expect(net.getNode(nid)!.position.y).toBeCloseTo(300, 6);
+    }
   });
 
   it('修平行路选下穿：整组平交，只有主幅下穿', () => {
