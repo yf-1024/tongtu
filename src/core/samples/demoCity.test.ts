@@ -74,14 +74,19 @@ describe('示例城市', () => {
     // 与快速路立交相接的两段不换
     expect(csOf({ x: 1000, y: -144 }, { x: 1000, y: 144 })).toBe('arterial-3board-6-barrier');
     expect(csOf({ x: -1000, y: -56 }, { x: -1000, y: 56 })).toBe('arterial-3board-6-barrier');
-    // x = 0 从南端到 (0, 620) 换，含隧道的北段不换
+    // x = 0 从南端到 (0, 620) 换，含隧道的北段和 (0, 0) 立交段不换
     for (const [a, b] of [
       [{ x: 0, y: -1600 }, { x: 0, y: -1000 }],
       [{ x: 0, y: -620 }, { x: 0, y: -450 }],
+      [{ x: 0, y: -450 }, { x: 0, y: -280 }],
+      [{ x: 0, y: 280 }, { x: 0, y: 450 }],
       [{ x: 0, y: 450 }, { x: 0, y: 620 }],
     ] as const) {
       expect(csOf(a, b), `(${a.x},${a.y})—(${b.x},${b.y})`).toBe(combo);
     }
+    // (0, 0) 立交段（y = −280～280）保持原横断面：换主辅路后桥下的 x = 0 变宽，快速路的桥墩放不下
+    expect(csOf({ x: 0, y: -280 }, { x: 0, y: 0 })).toBe('arterial-3board-6-barrier');
+    expect(csOf({ x: 0, y: 0 }, { x: 0, y: 280 })).toBe('arterial-3board-6-barrier');
     expect(csOf({ x: 0, y: 620 }, { x: 0, y: 680 })).toBe('arterial-3board-6-barrier');
     expect(csOf({ x: 0, y: 680 }, { x: 0, y: 960 })).toBe('arterial-3board-6-barrier');
     // 5 个路口：外环主幅下穿，路口上留着两侧辅路合成的组合路段

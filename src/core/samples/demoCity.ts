@@ -36,8 +36,10 @@ import { isCombinedSectionId } from '../network/combinedSection';
 //   东端落地后接高速公路。快速路不与普通道路平交。
 // - 下穿：x = 0 北向放射线在 y = 680～1320 之间挖隧道，从外环北侧 (0, 1000) 路口下面穿过（和外环之间没有路口）。
 // - 主辅路（#274）：外环整圈除与快速路立交相接的两段（东侧 y = −144～144、西侧 y = −56～56）外换成两侧主辅路，
-//   x = 0 从南端断头到 (0, 620) 换成主辅路（北侧含隧道的段不换）。外环主路在 (0, −1000) 和四个斜向放射线路口
-//   (±937.5, ±937.5) 下穿，横路只和辅路平交；x = 0 与内环、中环和 (0, 0) 立交保持平交。
+//   x = 0 从南端断头到 (0, 620) 换成主辅路（北侧含隧道的段不换，(0, 0) 立交段 y = −280～280 也不换，见下）。外环主路在
+//   (0, −1000) 和四个斜向放射线路口 (±937.5, ±937.5) 下穿，横路只和辅路平交；x = 0 与内环、中环和 (0, 0) 立交保持平交。
+//   (0, 0) 立交段不换：主辅路让桥下的 x = 0 变宽到约 80 m，快速路跨这一段的桥墩挪不开（理想墩落在匝道路面上，
+//   后面的墩全部挤到同一个位置），原横断面（约 30 m）才放得下。
 // - 立交：中心 (0, 0) 快速路与 x = 0 主干路是单点菱形；外环西侧 (−1000, 0) 菱形、东侧 (1000, 0) 部分苜蓿叶，都用立交模板放；
 //   城外 x = −3100 的南北向高速公路与快速路是带集散车道的苜蓿叶（匝道用修路笔的规划函数修出）。
 // - 对外出入口：放射线伸到城外 1600 m（斜向 1300 m）处断头，快速路、高速公路伸到地图边界。
@@ -216,6 +218,15 @@ function isNorthSouthRadial(net: RoadNetwork, sid: SegmentId): boolean {
   return Math.abs(a.x) < 0.5 && Math.abs(b.x) < 0.5 && Math.max(a.y, b.y) <= 620 + 0.5 && Math.min(a.y, b.y) >= -STUB - 0.5;
 }
 
+/** 在 (0, 0) 立交段里：y = −280～280 这 560 m 是快速路高架和匝道占的范围，x = 0 换主辅路后桥墩放不下。 */
+function inSpuiRange(net: RoadNetwork, sid: SegmentId): boolean {
+  const seg = net.getSegment(sid)!;
+  const a = net.getNode(seg.start)!.position;
+  const b = net.getNode(seg.end)!.position;
+  const inside = (p: Vec2) => p.y > -280 - 0.5 && p.y < 280 + 0.5;
+  return inside(a) && inside(b);
+}
+
 /**
  * 主要道路换主辅路（#274）：外环整圈（立交两段除外）和 x = 0 南段换成两侧主辅路，外环主路在 5 个放射线路口下穿。
  * 顺序：先换外环，再做下穿，最后换 x = 0。mainCrossSite 取路口第一对同横断面的驶入、驶出路段，
@@ -237,7 +248,7 @@ function mainSideAndUnderpasses(net: RoadNetwork): void {
     net.applyChangeset(r.changeset, 'forward');
   }
   for (const sid of net.segmentIds()) {
-    if (!isNorthSouthRadial(net, sid)) continue;
+    if (!isNorthSouthRadial(net, sid) || inSpuiRange(net, sid)) continue;
     if (isCombinedSectionId(net.getSegment(sid)!.crossSectionId)) continue;
     const seg = net.getSegment(sid)!;
     const a = net.getNode(seg.start)!.position;
