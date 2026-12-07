@@ -7,6 +7,7 @@ import { rampCodeOf } from '../network/rampCode';
 import { BUILTIN_CROSS_SECTIONS } from '../network/crossSections';
 import { rampSpacingWarnings } from '../network/rampChecks';
 import { validateNetwork } from '../network/validate';
+import { mainSplitSite } from '../network/mainCrossSite';
 import { mapSideAt } from '../mapBounds';
 import { demoCityFromFile } from './demoCitySnapshot';
 
@@ -27,10 +28,10 @@ describe('示例城市', () => {
   const nodeAt = (x: number, y: number) => nodeAtOrNone(x, y)!;
 
   it('搭建成功：路段数、出入口数在预期范围，有高架和隧道', () => {
-    expect(net.segmentIds().length).toBeGreaterThanOrEqual(320);
-    expect(net.segmentIds().length).toBeLessThanOrEqual(380);
+    expect(net.segmentIds().length).toBeGreaterThanOrEqual(360);
+    expect(net.segmentIds().length).toBeLessThanOrEqual(400);
     const deadEnds = net.nodeIds().filter((id) => net.getNode(id)!.segments.length === 1);
-    expect(deadEnds.length).toBe(15);
+    expect(deadEnds.length).toBe(16);
     expect(Math.max(...net.nodeIds().map((id) => net.getNode(id)!.segments.length))).toBe(4);
     expect(net.nodeIds().some((id) => net.getNode(id)!.elevation === 8)).toBe(true);
     expect(net.nodeIds().some((id) => net.getNode(id)!.elevation === -7)).toBe(true);
@@ -45,6 +46,65 @@ describe('示例城市', () => {
         expect(net.getNode(nodeAt(sx * 582.5, sy * 582.5))!.segments.length, '次干路环').toBe(4);
         expect(net.getNode(nodeAt(sx * 937.5, sy * 937.5))!.segments.length, '中环').toBe(4);
       }
+    }
+  });
+
+  it('主要道路换主辅路：外环整圈（立交两段除外）和 x = 0 南段，外环主路在 5 个放射线路口下穿', () => {
+    const combo = 'combo:local-oneway-2~r|0|mainside:arterial-3board-6-barrier|0|local-oneway-2';
+    const sideCombo = 'combo:local-oneway-2~r|32|local-oneway-2';
+    const near = (nid: number, p: { x: number; y: number }) => Math.abs(net.getNode(nid)!.position.x - p.x) < 1 && Math.abs(net.getNode(nid)!.position.y - p.y) < 1;
+    const segmentBetween = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+      const sid = net.segmentIds().find((id) => {
+        const s = net.getSegment(id)!;
+        return (near(s.start, a) && near(s.end, b)) || (near(s.start, b) && near(s.end, a));
+      });
+      if (sid === undefined) throw new Error(`(${a.x},${a.y})—(${b.x},${b.y}) 之间没有路段`);
+      return sid;
+    };
+    const csOf = (a: { x: number; y: number }, b: { x: number; y: number }) => net.getSegment(segmentBetween(a, b))!.crossSectionId;
+    // 外环换成主辅路
+    for (const [a, b] of [
+      [{ x: 250, y: -1000 }, { x: 750, y: -1000 }],
+      [{ x: -750, y: -1000 }, { x: -440, y: -1000 }],
+      [{ x: 250, y: 1000 }, { x: -250, y: 1000 }],
+      [{ x: -250, y: 1000 }, { x: -750, y: 1000 }],
+      [{ x: 1000, y: -520 }, { x: 1000, y: -280 }],
+      [{ x: 1000, y: -280 }, { x: 1000, y: -144 }],
+      [{ x: 1000, y: 144 }, { x: 1000, y: 280 }],
+      [{ x: 1000, y: 280 }, { x: 1000, y: 750 }],
+      [{ x: -1000, y: -750 }, { x: -1000, y: -280 }],
+      [{ x: -1000, y: -280 }, { x: -1000, y: -56 }],
+      [{ x: -1000, y: 56 }, { x: -1000, y: 280 }],
+      [{ x: -1000, y: 280 }, { x: -1000, y: 750 }],
+    ] as const) {
+      expect(csOf(a, b), `(${a.x},${a.y})—(${b.x},${b.y})`).toBe(combo);
+    }
+    // 与快速路立交相接的两段不换
+    expect(csOf({ x: 1000, y: -144 }, { x: 1000, y: 144 })).toBe('arterial-3board-6-barrier');
+    expect(csOf({ x: -1000, y: -56 }, { x: -1000, y: 56 })).toBe('arterial-3board-6-barrier');
+    // x = 0 从南端到 (0, 620) 换，含隧道的北段和 (0, 0) 立交段不换
+    for (const [a, b] of [
+      [{ x: 0, y: -1600 }, { x: 0, y: -1000 }],
+      [{ x: 0, y: -620 }, { x: 0, y: -450 }],
+      [{ x: 0, y: -450 }, { x: 0, y: -280 }],
+      [{ x: 0, y: 280 }, { x: 0, y: 450 }],
+      [{ x: 0, y: 450 }, { x: 0, y: 620 }],
+    ] as const) {
+      expect(csOf(a, b), `(${a.x},${a.y})—(${b.x},${b.y})`).toBe(combo);
+    }
+    // (0, 0) 立交段（y = −280～280）保持原横断面：换主辅路后桥下的 x = 0 变宽，快速路的桥墩放不下
+    expect(csOf({ x: 0, y: -280 }, { x: 0, y: 0 })).toBe('arterial-3board-6-barrier');
+    expect(csOf({ x: 0, y: 0 }, { x: 0, y: 280 })).toBe('arterial-3board-6-barrier');
+    expect(csOf({ x: 0, y: 620 }, { x: 0, y: 680 })).toBe('arterial-3board-6-barrier');
+    expect(csOf({ x: 0, y: 680 }, { x: 0, y: 960 })).toBe('arterial-3board-6-barrier');
+    // 5 个路口：外环主幅下穿，路口上留着两侧辅路合成的组合路段
+    for (const [x, y] of [[0, -1000], [937.5, 937.5], [-937.5, 937.5], [937.5, -937.5], [-937.5, -937.5]] as const) {
+      const arms = net.getNode(nodeAt(x, y))!.segments.filter((sid) => net.getSegment(sid)!.crossSectionId === sideCombo);
+      expect(arms, `(${x}, ${y})`).toHaveLength(2);
+    }
+    // 四个斜角路口的合幅点和主幅单独一段能认出来（(0, −1000) 上两条路都是主辅路，取不出唯一的一对）
+    for (const [x, y] of [[937.5, 937.5], [-937.5, 937.5], [937.5, -937.5], [-937.5, -937.5]] as const) {
+      expect(mainSplitSite(net, nodeAt(x, y)), `(${x}, ${y})`).not.toBeNull();
     }
   });
 
@@ -118,7 +178,7 @@ describe('示例城市', () => {
 
   it('路口情况：环线上的路口有信号、信号路口禁左、减速让行、支路十字先到先走', () => {
     const at = (x: number, y: number) => cache.getJunction(nodeAt(x, y))!;
-    expect(at(0, -450).approachBans.filter((b) => b.noLeft).length).toBe(2);
+    expect(at(250, 620).approachBans.filter((b) => b.noLeft).length).toBe(2);
     expect(at(250, -800).control).toMatchObject({ kind: 'unsignalized', signs: [{ sign: 'yield' }] });
     expect(at(-125, -800).control).toMatchObject({ kind: 'unsignalized', signs: [] });
     expect(at(-125, -800).arms.length).toBe(4);
@@ -235,9 +295,15 @@ describe('示例城市', () => {
     expect(segs.filter((x) => x.startApproach?.turn === 'right' || x.endApproach?.turn === 'right')).toHaveLength(1);
     const crossings = net.nodeIds().map((id) => net.getNode(id)!.midCrossing?.control).filter(Boolean);
     expect(crossings.sort()).toEqual(['button', 'zebra']);
+    // 斑马线原来在外环 (125, −1000)，(0, −1000) 做主路下穿后移到中环南侧 x = 0 路口以东
+    expect(net.getNode(nodeAt(150, -620))!.midCrossing?.control).toBe('zebra');
     expect(segs.filter((x) => x.bannedVehicleTypes !== undefined)).toHaveLength(2);
-    expect(segs.filter((x) => x.noLaneChange)).toHaveLength(2);
+    // 禁止变道跟着斑马线移到中环南侧两段
+    expect(segs.filter((x) => x.noLaneChange).map((s) => `${Math.round(net.getNode(s.start)!.position.x)}..${Math.round(net.getNode(s.end)!.position.x)}`).sort()).toEqual(['0..150', '150..250']);
     expect(segs.filter((x) => x.approachSolidLength !== undefined)).toHaveLength(1);
+    // 原来接到外环上的 x = −125 支路只留在中环南侧，南端断头
+    expect(nodeAtOrNone(-125, -1000)).toBeUndefined();
+    expect(net.getNode(nodeAt(-125, -880))!.segments).toHaveLength(1);
     const control = net.getNode(nodeAt(-250, -620))!.control;
     expect(control?.kind === 'signal' && control.plan && !control.plan.actuated).toBe(true);
     expect(net.getNode(nodeAt(0, -450))!.pedestrianLevel).toBe('high');

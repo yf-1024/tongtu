@@ -31,7 +31,7 @@
 
 ## 检查的豁免
 
-主幅整个落在辅路组合路段的中间分隔带里，同层不算重叠：规划的重叠检查（`planBase.ts` 的 `insideMedian`）、`validateNetwork` 的共线重叠（`medianHolds`）、几何不变量在宽于 3 m 的分隔带处断开路面带（`invariants.ts`）、路口问题检查（`junctionProblems.ts` 的 `inMedian`）。主幅下穿段横断面外侧的半条绿化带不算路面，不参与几何不变量的重叠检查（见上）。
+主幅整个落在辅路组合路段的中间分隔带里，同层不算重叠：规划的重叠检查（`planBase.ts` 的 `insideMedian`）、`validateNetwork` 的共线重叠和相交检查（`medianHolds`，主幅平面是三次曲线、辅路是原曲线，曲线上两者差几厘米、采样后反复相交）、几何不变量在宽于 3 m 的分隔带处断开路面带（`invariants.ts`）、路口问题检查（`junctionProblems.ts` 的 `inMedian`）。主幅下穿段横断面外侧的半条绿化带不算路面，不参与几何不变量的重叠检查（见上）。
 
 ## 显示
 

@@ -1,6 +1,7 @@
 import { nodeHeightAboveGround } from '../ground';
 import { BANNABLE_VEHICLE_TYPES } from '../vehicleTypes';
 import { polylineIntersections } from '../math/polyline';
+import { frameAt } from '../math/curve';
 import { distance } from '../math/vec';
 import { approachProblems } from './approachRules';
 import { junctionSettingsProblems } from './controlRules';
@@ -112,7 +113,17 @@ export function validateNetwork(net: RoadNetwork): string[] {
         const za = segmentElevationAt(net, s, x.sa, ca.length);
         const zb = segmentElevationAt(net, o, x.sb, cb.length);
         const dz = Math.abs(za - zb);
-        if (dz < MIN_CLEARANCE) {
+        // 中心线重合但实际是一幅落在另一条路的分隔带里（主路下穿、上跨时主幅与辅路组合路段的中心线重合；
+        // 主幅平面是三次曲线、辅路是原曲线，曲线上两者差几厘米、采样后反复相交），同层不算相交。
+        // 只放过近共线的两条中心线：分隔带能容纳另一条路的整个宽度，不代表两条路是同一走向，
+        // 垂直横穿（没有共享节点）仍要报
+        const ta = frameAt(ca, x.sa).tangent;
+        const tb = frameAt(cb, x.sb).tangent;
+        const parallel = Math.abs(ta.x * tb.y - ta.y * tb.x) < 0.05;
+        if (
+          dz < MIN_CLEARANCE &&
+          !(parallel && (medianHolds(net, s.crossSectionId, o.crossSectionId) || medianHolds(net, o.crossSectionId, s.crossSectionId)))
+        ) {
           errors.push(
             `路段 ${sid} 与 ${oid} 在 (${x.point.x.toFixed(1)}, ${x.point.y.toFixed(1)}) 相交但没有共享节点（高差 ${dz.toFixed(2)} m）`,
           );
