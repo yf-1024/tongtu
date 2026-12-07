@@ -21,7 +21,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 任务记在 yf-1024/tongtu 的 GitHub Issue，只有你写（worker 只在 PR 正文写 `Closes #<issue>`）。
 
-- 一个任务一个 issue，issue 号就是任务编号。标题把问题或需求说清楚，不写阶段，正文按 `.github/ISSUE_TEMPLATE/task.md` 写全（各栏要求见模板注释），末行 `依赖：<#号 | 无>`。不写实现做法；"期望"要能检查（数值、上下限、看哪里），"参照"（规范条文和取值、实景）、"关键取舍"由你写定。要知道现状怎么算时派 `Explore` 子代理查结论。能配图的配图（根 `AGENTS.md`"配图"，`gh issue create --attach`）。
+- 一个任务一个 issue，issue 号就是任务编号。标题把问题或需求说清楚，不写阶段，正文按 `.github/ISSUE_TEMPLATE/task.md` 写全（各栏要求见模板注释），末行 `依赖：<#号 | 无>`。不写实现做法；"期望"要能检查（数值、上下限、看哪里），"参照"（规范条文和取值、实景）、"关键取舍"由你写定。要知道现状怎么算时派 `Explore` 子代理查结论。查规范条文时派 `general-purpose` 子代理（`model: sonnet`），提示词写要查的问题，要它从 `docs/standards/`（先看 `摘要/`）只返回编号和条文号、要点、一般值和极限值、PDF 页码，不贴大段原文；用哪条、取哪个值由你定。能配图的配图（根 `AGENTS.md`"配图"，`gh issue create --attach`）。
 - 遗留另开新 issue，正文写来源（如"#51 的遗留"），可挂成子 issue：`gh api repos/yf-1024/tongtu/issues/<原号>/sub_issues -F sub_issue_id=$(gh api repos/yf-1024/tongtu/issues/<新号> --jq .id)`。
 - 标签：状态 `排队` / `进行中` / `等负责人` 三选一（等 CI、待合并算 `进行中`），档位 `小任务` / `大任务`；另有 `想法`。不挂里程碑，不加别的标签。
 - 会话名、分支、模型、中途交接、验收失败写成评论：`gh issue comment <n> -b "<一句话>"`。
