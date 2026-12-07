@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ScenarioName } from '../../../core/testing/scenarios';
-import { FULL } from '../../../core/testing/tier';
+import { ACCEPT } from '../../../core/testing/tier';
 import { compileScenario, compileScenarioWithoutSigns } from '../../graph/testing';
 import { ROAD_CLASS_RANK } from '../../graph/types';
 import { DEFAULT_CONFIG, type SimConfig } from '../config';
@@ -56,7 +56,7 @@ describe('大流量下没有进口长期等不到放行', () => {
     ['tee', 90, 36.2 + 15],
   ];
   for (const [name, rate, mainLimit] of cases) {
-    it.runIf(FULL || (name === 'mixedClass' && rate === 90))(`主干路优先：主干路 × 支路（${name}）每分钟 ${rate} 次出行 10 分钟：主干路延误增加不超过 15 s，支路没有车在停止线前静止超过 450 s`, () => {
+    it.runIf(ACCEPT || (name === 'mixedClass' && rate === 90))(`主干路优先：主干路 × 支路（${name}）每分钟 ${rate} 次出行 10 分钟：主干路延误增加不超过 15 s，支路没有车在停止线前静止超过 450 s`, () => {
       const { s, wait } = run(name, rate, 10, { junctionRule: 'priority' });
       const R = ROAD_CLASS_RANK;
       console.log(

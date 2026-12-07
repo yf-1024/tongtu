@@ -6,7 +6,7 @@ import { pointInPolygon } from '../math/polygon';
 import { RoadNetwork } from '../network/RoadNetwork';
 import { validateNetwork } from '../network/validate';
 import { addRoad, v } from '../testing/scenarios';
-import { FULL } from '../testing/tier';
+import { ACCEPT } from '../testing/tier';
 import { GeometryCache } from './GeometryCache';
 import { checkGeometryInvariants } from './invariants';
 import type { JunctionGeometry } from './types';
@@ -118,7 +118,7 @@ describe('同一条路的转弯按弯道画', () => {
     });
   }
 
-  it.runIf(FULL)('折角 10°～150°、各种横断面、左右转、正反方向：几何不变量成立、各元素接续', () => {
+  it.runIf(ACCEPT)('折角 10°～150°、各种横断面、左右转、正反方向：几何不变量成立、各元素接续', () => {
     const css = ['local-2', 'local-oneway-2', 'collector-4', 'collector-3board-4', 'arterial-3board-6', 'arterial-4board-8', 'expressway-1way-3'];
     for (const cs of css) {
       // 单向路反着画就是两条对头的单行路，横断面接不上，不是同一条路

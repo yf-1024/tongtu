@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FULL } from '../core/testing/tier';
+import { ACCEPT } from '../core/testing/tier';
 import { DEFAULT_VEHICLE_MIX } from '../core/vehicleTypes';
 import { compileScenario } from './graph/testing';
 import { type SimStats, Simulation } from './engine/Simulation';
@@ -30,7 +30,7 @@ interface DemoRun {
   readonly overlaps: number;
 }
 
-const { net, g } = FULL ? compileScenario('demo') : { net: null, g: null };
+const { net, g } = ACCEPT ? compileScenario('demo') : { net: null, g: null };
 const runs = new Map<string, DemoRun>();
 
 function demoRun(seed: number, autoSignals: boolean): DemoRun {
@@ -96,7 +96,7 @@ const SEEDS = [1, 2, 3];
  */
 const COMPLETED_BASELINE = [993, 977, 1004];
 
-describe.runIf(FULL)('示例城市每分钟 300 次出行 10 分钟（种子 1～3 自动装灯，种子 1 另跑一次无信号）', () => {
+describe.runIf(ACCEPT)('示例城市每分钟 300 次出行 10 分钟（种子 1～3 自动装灯，种子 1 另跑一次无信号）', () => {
   // 错过出口的车改去能到的出入口（M5-T14），原 engine/routing/nearestExit.test.ts
   it('错过出口改去能到的出入口：没有不可达', () => {
     for (const seed of SEEDS) {

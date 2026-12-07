@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RoadNetwork } from '../network/RoadNetwork';
 import { validateNetwork } from '../network/validate';
 import { SCENARIOS, type ScenarioName, buildScenario } from '../testing/scenarios';
-import { FULL, scenarioInTier } from '../testing/tier';
+import { ACCEPT, scenarioInTier } from '../testing/tier';
 import { GeometryCache } from './GeometryCache';
 import { checkGeometryInvariants } from './invariants';
 
@@ -20,7 +20,7 @@ describe('几何不变量（A9 场景）', () => {
     });
 
     // 建网和几何都是确定的，"增量与全量相同"已覆盖大部分；日常档只留一个路口、一个双幅快速路场景
-    it.runIf(FULL ? scenarioInTier(name) : name === 'cross' || name === 'dualExpressway')(`${name}：同样的输入两次计算结果完全相同`, () => {
+    it.runIf(ACCEPT ? scenarioInTier(name) : name === 'cross' || name === 'dualExpressway')(`${name}：同样的输入两次计算结果完全相同`, () => {
       const a = buildScenario(name);
       const b = buildScenario(name);
       expect(JSON.stringify(a.toJSON())).toBe(JSON.stringify(b.toJSON()));

@@ -59,7 +59,7 @@ tmpScene: (net) => {
    npx vitest run src/core/network src/core/geometry src/sim/graph src/render/signals src/core/testing
    ```
 
-   预期：全部通过。第 4 步没补表时，只有"各场景的边数"失败。需要确认大场景在验收档也通过时，加 `--mode full`。
+   预期：全部通过。第 4 步没补表时，只有"各场景的边数"失败。需要确认大场景在验收档也通过时，加 `--mode accept`。
 
 2. 场景哈希（可选，改了场景之外的共用代码才需要）：
 
@@ -69,10 +69,11 @@ tmpScene: (net) => {
 
    预期：输出该场景一行几何哈希、一行车道图哈希、装灯与无灯各一行模拟哈希，"走错车道""不可达""防重叠"都是 0。比较两份代码用法见 [testing 页](../testing.md#比较和测量脚本)。
 
-3. 全量日常检查：
+3. 类型检查、重复代码检查、文档检查和日常测试：
 
    ```bash
    npm run check
+   npm test
    ```
 
 4. 浏览器：`npx vite --port <端口> --strictPort`，打开 `http://localhost:<端口>/?scene=<场景名>`。预期：整张路网被放进画面（`frameAll`），路面、路口、车道线与场景代码一致；加 `&signals=off` 可关掉自动装的信号灯。名称拼错时页面提示"未知的测试场景"并列出可用名称。验证完结束开发服务器进程。

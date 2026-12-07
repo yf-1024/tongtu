@@ -12,7 +12,7 @@ import { planAddUturnOpening, planRemoveUturnOpening, planSetUturnOpening } from
 import { validateNetwork } from '../../core/network/validate';
 import { mulberry32, randomRequest } from '../../core/testing/fuzz';
 import { buildGrid, roadRequest, v } from '../../core/testing/scenarios';
-import { FULL } from '../../core/testing/tier';
+import { ACCEPT } from '../../core/testing/tier';
 import { LaneGraphCompiler, compileLaneGraph } from './compile';
 import { transferList } from './query';
 import { laneGraphDiff } from './testing';
@@ -57,7 +57,7 @@ describe('车道图增量编译', () => {
 
 describe('车道图增量编译（模糊测试）', () => {
   const totals = { compiles: 0, edits: 0, undos: 0, conflicts: 0, connections: 0, walkEdges: 0, crosswalkEdges: 0 };
-  for (const seed of FULL ? [1, 2024] : [2024]) {
+  for (const seed of ACCEPT ? [1, 2024] : [2024]) {
     it(`种子 ${seed}：每次增量编译与全量编译逐字段相同`, () => {
       const rnd = mulberry32(seed);
       const net = new RoadNetwork();
@@ -134,7 +134,7 @@ describe('车道图增量编译（模糊测试）', () => {
   }
 
   // 阈值按种子 1、2024 合计定
-  it.runIf(FULL)('随机路网确实有足够多的修改、连接边和冲突（否则上面的比较没有意义）', () => {
+  it.runIf(ACCEPT)('随机路网确实有足够多的修改、连接边和冲突（否则上面的比较没有意义）', () => {
     expect(totals.edits).toBeGreaterThan(60);
     expect(totals.undos).toBeGreaterThan(7);
     expect(totals.compiles).toBeGreaterThan(100);

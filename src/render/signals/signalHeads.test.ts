@@ -8,7 +8,7 @@ import type { Vec2, Vec3 } from '../../core/math/types';
 import type { NodeId, SignalPlan } from '../../core/network/types';
 import { armAt, junctionFrom } from '../../core/testing/junctions';
 import { SCENARIOS, type ScenarioName, buildScenario } from '../../core/testing/scenarios';
-import { FULL, scenariosInTier } from '../../core/testing/tier';
+import { ACCEPT, scenariosInTier } from '../../core/testing/tier';
 import {
   type SignalHeadPlacement,
   convexOverlap,
@@ -231,7 +231,7 @@ describe('信号灯杆的布置检查：灯头不重叠、灯杆不在路面上'
     // 只跑这一条用例时，上面的逐场景用例没有跑过，补算
     const junctions = NAMES.reduce((sum, name) => sum + (junctionCounts.get(name) ?? checkSignalHeads(name)), 0);
     // 示例城市、双层道路只在验收档跑（src/core/testing/tier.ts），日常档的场景合计 17 个路口
-    expect(junctions).toBeGreaterThan(FULL ? 50 : 15);
+    expect(junctions).toBeGreaterThan(ACCEPT ? 50 : 15);
   });
 });
 

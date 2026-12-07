@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FULL } from '../../../core/testing/tier';
+import { ACCEPT } from '../../../core/testing/tier';
 import { RoadNetwork } from '../../../core/network/RoadNetwork';
 import { planRemoveSegment } from '../../../core/network/operations';
 import { addRoad, planRoad, v } from '../../../core/testing/scenarios';
@@ -174,7 +174,7 @@ describe('步行出行', () => {
     expect(sim.walkStats()!.departed).toBe(s.departed);
   });
 
-  it.runIf(FULL)('网格上 10 分钟：都可达，平均绕行系数在 1～1.6 之间', () => {
+  it.runIf(ACCEPT)('网格上 10 分钟：都可达，平均绕行系数在 1～1.6 之间', () => {
     const { g } = gridWithGateways(4, 200, 50);
     const sim = new Simulation(g, { demandPerMinute: 60, walkMultiplier: 2 }, 2);
     run(sim, 600);

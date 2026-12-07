@@ -17,12 +17,11 @@ npm run dev           # 开发服务器 http://localhost:5173（浏览器面板�
                       # &bikes=off 车道图不生成自行车边；&overlay=bikes 画出自行车能走的边；
                       # &look=off 关闭色调映射和调色（旧画面）；&trees=off 不画树木；&shadows=off 不投射太阳阴影
 npm run check:quick   # worker 提交前：类型检查和重复代码检查（改了文档时加 check:docs，只改文档时只跑 check:docs）；测试交给 CI
-npm run check         # 日常检查：类型检查 + 日常测试 + 文档检查；CI 在每个 PR 上跑
+npm run check         # 类型检查 + 重复代码检查 + 文档检查，不跑测试（test* 只跑测试，check* 只做检查）
 npm run check:docs    # 只跑文档检查，几秒
-npm run check:full    # 验收检查：再加验收档和性能测试；CI 每晚（main 有新提交时）跑日常档、验收档和文档检查，性能测试不在 CI，worker 不跑
-npm test              # 日常测试（不含验收档和性能测试）；分档见 docs/testing.md
-npm run test:full     # 日常测试 + 验收档，不含性能测试
-npm run test:perf     # 只跑性能测试（文件名以 perf.test.ts 结尾）
+npm test              # 日常测试（不含验收档和性能测试）；PR 的 CI 跑受影响的部分；分档见 docs/testing.md
+npm run test:accept   # 日常测试 + 验收档，不含性能测试；CI 每晚（main 有新提交时）跑它和 check:docs
+npm run test:perf     # 只跑性能测试（文件名以 perf.test.ts 结尾），不在 CI，worker 只在简报写明时跑
 npm run build
 node scripts/scenario-hash.mjs <主目录> <worktree> --demand 60,300   # "逐位不变"类验收用它，用法见 docs/testing.md
 ```

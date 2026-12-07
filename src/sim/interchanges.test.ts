@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { Simulation } from './engine/Simulation';
 import { WrongLaneProbe } from './engine/wrongLaneProbe';
 import { compileScenario } from './graph/testing';
-import { FULL } from '../core/testing/tier';
+import { ACCEPT } from '../core/testing/tier';
 
 // 三座样例立交（M5-P136，src/core/testing/interchanges.ts）车流通过：每分钟 60 次出行跑 300 s 不卡死、不丢车。每条 3～7 s，只在验收档跑。
 
-describe.runIf(FULL).each(['cloverleafCD', 'turbine', 'directionalY', 'spui', 'parcloA'] as const)('样例立交 %s 车流', (name) => {
+describe.runIf(ACCEPT).each(['cloverleafCD', 'turbine', 'directionalY', 'spui', 'parcloA'] as const)('样例立交 %s 车流', (name) => {
   it('300 s 内有完成的出行，没有死锁破解和丢车', () => {
     const sim = new Simulation(compileScenario(name).g, { demandPerMinute: 60 }, 1);
     for (let k = 0; k < 3000; k++) sim.step();
@@ -30,7 +30,7 @@ const EXIT_CASES = [
   { name: 'directionalY', demand: 300, maxWrong: Infinity, minTrips: 1390 },
 ] as const;
 
-describe.runIf(FULL).each(EXIT_CASES)('样例立交 $name 每分钟 $demand 次出口', ({ name, demand, maxWrong, minTrips }) => {
+describe.runIf(ACCEPT).each(EXIT_CASES)('样例立交 $name 每分钟 $demand 次出口', ({ name, demand, maxWrong, minTrips }) => {
   it('走错车道都认得出原因，没有死锁破解和丢车', () => {
     const sim = new Simulation(compileScenario(name).g, { demandPerMinute: demand }, 1);
     const probe = new WrongLaneProbe(sim);
