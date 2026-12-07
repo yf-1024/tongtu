@@ -10,6 +10,7 @@ import { partLabels, wholeRoad } from './mainSideRange';
 import { planJoinRange } from './partEdit';
 import { mainCrossSite, planMainAtGrade, planMainCross, withMainCrossings } from './mainCross';
 import { mainSplitSite } from './mainCrossSite';
+import { planApproachWidening, planSetSegmentTraffic } from './laneOperations';
 import { armMotorLanes } from './laneLinks';
 import { endCapFor } from '../geometry/junctionEndCap';
 import { mainCrossTrench, newLaneCount, sideLaneWidth } from './mainCrossTrench';
@@ -293,6 +294,23 @@ describe('主路下穿、上跨', () => {
         expect(distance(g.tunnelEdges.right[i]!, c)).toBeCloseTo(11.5, 6);
       }
     }
+    // 手动只改展宽段长度时沿用新车道宽，验算不会按等宽车道误判放不下（#290）
+    const sid = site.inSeg;
+    const w = net.getSegment(sid)!.endApproach!;
+    const edited = planApproachWidening(net, sid, 'end', { turn: 'left', length: w.length - 10, taper: w.taper, lanes: 2, exitLanes: 2, method: 'median' });
+    if (!edited.ok) throw new Error(edited.errors.join('；'));
+    net.applyChangeset(edited.changeset, 'forward');
+    const after = net.getSegment(edited.segmentId)!.endApproach!;
+    expect(after.newLaneWidth).toBeCloseTo(3.25, 9);
+    expect(after.exitLaneWidth).toBeCloseTo(3.25, 9);
+    // 主幅限速跨过 60 km/h 时槽变宽，辅路展宽压不下中分带，改限速要拦下（#290）
+    const main = site.mainChain[0]!;
+    const slower = planSetSegmentTraffic(net, main, { speedLimitKmh: 50 });
+    if (!slower.ok) throw new Error(slower.errors.join('；'));
+    net.applyChangeset(slower.changeset, 'forward');
+    const faster = planSetSegmentTraffic(net, main, { speedLimitKmh: 80 });
+    expect(faster.ok).toBe(false);
+    if (!faster.ok) expect(faster.errors.join('；')).toMatch(/进口道展宽放不下/);
   });
 
   it('下穿处新车道宽：余宽不到 1.5 m 并进车道，否则留绿化带（#290）', () => {

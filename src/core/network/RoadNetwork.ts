@@ -606,7 +606,12 @@ function parseApproach(x: unknown, fail: (m: string) => never): ApproachWidening
     if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > 3) return fail(`进口道展宽的 ${key} 不是 ${min}～3 的整数`);
     return { [key]: v };
   };
-  const width = (key: 'newLaneWidth' | 'exitLaneWidth') => (x[key] === undefined ? undefined : num(x[key], `approach.${key}`, fail));
+  const width = (key: 'newLaneWidth' | 'exitLaneWidth') => {
+    if (x[key] === undefined) return undefined;
+    const v = num(x[key], `approach.${key}`, fail);
+    if (!(v > 0)) return fail(`approach.${key} 不是正数`);
+    return v;
+  };
   const newLaneWidth = width('newLaneWidth');
   const exitLaneWidth = width('exitLaneWidth');
   return {

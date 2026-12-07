@@ -275,6 +275,15 @@ describe('planSetSegmentTraffic', () => {
     expect(errorsOf(planSetSegmentTraffic(net, sid, { approachSolidLength: 101 }))).toMatch(/实线/);
     expect(errorsOf(planSetSegmentTraffic(net, 999, {}))).toMatch(/不存在/);
   });
+
+  it('下穿处展宽的侧向净宽随限速变大、压不下中分带时拒绝改限速（#290）', () => {
+    const net = buildScenario('mainSideUnderpass');
+    const sid = net.segmentIds().find((id) => {
+      const s = net.getSegment(id)!;
+      return s.startApproach?.newLaneWidth !== undefined || s.endApproach?.newLaneWidth !== undefined;
+    })!;
+    expect(errorsOf(planSetSegmentTraffic(net, sid, { speedLimitKmh: 80 }))).toMatch(/进口道展宽放不下/);
+  });
 });
 
 describe('修路、删路时车道连接的联动', () => {

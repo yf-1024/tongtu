@@ -21,7 +21,7 @@ export interface MainCrossSide {
 }
 
 /** 下穿处辅路新增车道的宽度：进口道宜 3.25 m（CJJ 152-2010 第 4.2.9 条），出口道受限时不宜小于 3.25 m（第 4.2.15 条）。 */
-export const NEW_LANE_WIDTH = 3.25;
+const NEW_LANE_WIDTH = 3.25;
 /** 加完车道剩下的宽度不到分隔带最小宽度（CJJ 37-2012 表 5.3.5，1.5 m）时不留绿化带，余宽并进新车道。 */
 const GREEN_BAND_MIN = 1.5;
 
@@ -125,7 +125,8 @@ function laneCount(freed: number, clearance: number): number {
 export function sideLaneWidth(freed: number, clearance: number): number {
   const n = laneCount(freed, clearance);
   if (n === 0) return NEW_LANE_WIDTH;
-  const leftover = freed - clearance - TUNNEL_WALL_THICKNESS - n * NEW_LANE_WIDTH;
+  // laneCount 容差允许差一点到整数条，余宽按 0 算，免得存下 3.249999… 这样的宽度
+  const leftover = Math.max(0, freed - clearance - TUNNEL_WALL_THICKNESS - n * NEW_LANE_WIDTH);
   return leftover < GREEN_BAND_MIN ? NEW_LANE_WIDTH + leftover / n : NEW_LANE_WIDTH;
 }
 

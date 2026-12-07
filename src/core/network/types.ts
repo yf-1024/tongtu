@@ -171,7 +171,7 @@ export interface ApproachWidening {
    * 主路下穿处按槽宽加的车道用它（`mainCrossTrench` 的 `newLaneWidth`）。
    */
   readonly newLaneWidth?: number;
-  /** 出口道展宽车道宽（米），同 `newLaneWidth`；没有值时与出口道原有车道同宽。 */
+  /** 出口道展宽车道宽（米），同 `newLaneWidth`；没有值时取 `newLaneWidth`。 */
   readonly exitLaneWidth?: number;
 }
 

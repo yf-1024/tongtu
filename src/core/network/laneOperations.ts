@@ -9,7 +9,7 @@ import { isMotorUse } from './crossSections';
 import { approachLaneAt, armMotorLanes, isIntersectionNode, laneLinkKey, laneLinkProblems, laneLinksResetBy } from './laneLinks';
 import type { RoadNetwork } from './RoadNetwork';
 import { segmentProfile } from './segmentProfile';
-import { approachProblems, approachRoadClass, approachRoom, taperRange } from './approachRules';
+import { approachOf, approachProblems, approachRoadClass, approachRoom, taperRange } from './approachRules';
 import { APPROACH_MARGIN, fitTrunk, growTrunk } from './autoCombine';
 import { isCombinedSectionId } from './combinedSection';
 import { type PlanBase, extendBase, toPlanBase } from './planBase';
@@ -254,7 +254,7 @@ function approachChange(base: PlanBase, segmentId: SegmentId, end: SegmentEnd, w
   const before = cloneSegment(seg as RoadSegment);
   const after = cloneSegment(before);
   const key = end === 'start' ? 'startApproach' : 'endApproach';
-  // 新车道宽度是下穿处按槽宽定的（#290）：只改长度、渐变段时沿用原设置，不因为重算丢了
+  // 新车道宽度是下穿处按槽宽定的（#290）：重新设展宽时沿用原设置，不因为重算丢了
   const prev = before[key];
   const newLaneWidth = w?.newLaneWidth ?? prev?.newLaneWidth;
   const exitLaneWidth = w?.exitLaneWidth ?? prev?.exitLaneWidth;
@@ -273,7 +273,8 @@ function approachChange(base: PlanBase, segmentId: SegmentId, end: SegmentEnd, w
   else delete after[key];
   if (sameSegment(before, after)) return done(emptyChangeset());
   if (w) {
-    const problems = approachProblems(net, after, end, w);
+    // 按改完的设置验算：新车道宽度从原设置继承下来，只看 w 会按等宽车道误判（#290）
+    const problems = approachProblems(net, after, end, after[key]!);
     const [minTaper] = taperRange(approachRoadClass(net, seg, end, w.turn));
     if (w.taper < minTaper) problems.push(`渐变段不能短于 ${minTaper} m`);
     if (problems.length) return fail(...problems);
@@ -356,8 +357,23 @@ export function planSetSegmentTraffic(net: RoadNetwork, segmentId: SegmentId, pa
   const problems = segmentTrafficProblems(after);
   if (problems.length) return fail(...problems);
   if (sameSegment(before, after)) return done(emptyChangeset());
-  return done({
+  const changeset: Changeset = {
     nodes: { added: [], removed: [], modified: [] },
     segments: { added: [], removed: [], modified: [{ before, after }] },
-  });
+  };
+  // 限速改了侧向净宽、槽宽跟着变，全路网的展宽都可能放不下（主幅改限速会动到别的路段的下穿槽，#290）：
+  // 先拦下来，免得存档校验不过
+  if (patch.speedLimitKmh !== undefined) {
+    const view = new OverlayView(net, changeset);
+    for (const sid of net.segmentIds()) {
+      const planned = view.getSegment(sid)!;
+      for (const end of ['start', 'end'] as const) {
+        const w = approachOf(planned, end);
+        if (!w) continue;
+        const approach = approachProblems(view, planned, end, w);
+        if (approach.length > 0) return fail(`改限速后路段 ${sid} 的进口道展宽放不下：${approach[0]}`);
+      }
+    }
+  }
+  return done(changeset);
 }
