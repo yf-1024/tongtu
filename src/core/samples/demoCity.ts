@@ -20,6 +20,9 @@ import { addCollector, addConnect } from '../testing/interchanges';
 
 import { findCrossing, planInterchange, type InterchangeForm } from '../network/interchangeTemplate';
 import { networkBase } from '../network/planBase';
+import { planMakeMainSide } from '../network/mainSideEdit';
+import { planMainCross } from '../network/mainCross';
+import { isCombinedSectionId } from '../network/combinedSection';
 
 // 示例城市（布局理由见决策记录"环线放射式示例城市"）：用修路、双幅修路、立交模板和匝道操作搭出的固定路网。
 // 开局、?scene=demo 和测试读由它生成的快照文件 demoCity.snapshot.json（scripts/gen-demo-snapshot.mjs）。纯函数：同样的调用得到逐字相同的路网。
@@ -169,6 +172,77 @@ function interchange(net: RoadNetwork, at: Vec2, form: InterchangeForm): void {
   net.applyChangeset(r.changeset, 'forward');
 }
 
+/** 外环圆角方形路径上的点（半边长、圆角腿长取 RINGS.outer）：四条直边或四个圆角（二次曲线）上。 */
+function onOuterRing(p: Vec2): boolean {
+  const { half, leg } = RINGS.outer;
+  const a = half - leg;
+  if (Math.abs(Math.abs(p.y) - half) < 1 && Math.abs(p.x) <= a + 1) return true;
+  if (Math.abs(Math.abs(p.x) - half) < 1 && Math.abs(p.y) <= a + 1) return true;
+  if (Math.abs(p.x) <= a || Math.abs(p.y) <= a) return false;
+  const sx = Math.sign(p.x);
+  const sy = Math.sign(p.y);
+  for (let i = 0; i <= 64; i++) {
+    const t = i / 64;
+    const u = 1 - t;
+    const q = v(u * u * sx * a + 2 * u * t * sx * half + t * t * sx * half, u * u * sy * half + 2 * u * t * sy * half + t * t * sy * a);
+    if (Math.hypot(q.x - p.x, q.y - p.y) < 1) return true;
+  }
+  return false;
+}
+
+/** 外环上的路段（两端都在外环路径上）。 */
+function isOuterRingSegment(net: RoadNetwork, sid: SegmentId): boolean {
+  const seg = net.getSegment(sid)!;
+  return onOuterRing(net.getNode(seg.start)!.position) && onOuterRing(net.getNode(seg.end)!.position);
+}
+
+/** 与快速路立交相接、不换主辅路的外环段：东侧 y = −144～144、西侧 y = −56～56。 */
+function inInterchangeRange(net: RoadNetwork, sid: SegmentId): boolean {
+  const seg = net.getSegment(sid)!;
+  const a = net.getNode(seg.start)!.position;
+  const b = net.getNode(seg.end)!.position;
+  const within = (p: Vec2, x: number, range: number) => Math.abs(p.x - x) < 0.5 && Math.abs(p.y) <= range + 0.5;
+  return (within(a, 1000, 144) && within(b, 1000, 144)) || (within(a, -1000, 56) && within(b, -1000, 56));
+}
+
+/** x = 0 南北向放射线的路段：南端断头到 (0, 620)，北侧含隧道的一段不换。 */
+function isNorthSouthRadial(net: RoadNetwork, sid: SegmentId): boolean {
+  const seg = net.getSegment(sid)!;
+  const a = net.getNode(seg.start)!.position;
+  const b = net.getNode(seg.end)!.position;
+  return Math.abs(a.x) < 0.5 && Math.abs(b.x) < 0.5 && Math.max(a.y, b.y) <= 620 + 0.5 && Math.min(a.y, b.y) >= -STUB - 0.5;
+}
+
+/**
+ * 主要道路换主辅路（#274）：外环整圈（立交两段除外）和 x = 0 南段换成两侧主辅路，外环主路在 5 个放射线路口下穿。
+ * 顺序：先换外环，再做下穿，最后换 x = 0。mainCrossSite 取路口第一对同横断面的驶入、驶出路段，
+ * 外环换完之后路口上只有外环是主辅路，下穿的就是外环主路；x = 0 后换，才不会抢在外环前面被选中。
+ */
+function mainSideAndUnderpasses(net: RoadNetwork): void {
+  for (const sid of net.segmentIds()) {
+    if (!isOuterRingSegment(net, sid) || inInterchangeRange(net, sid)) continue;
+    if (isCombinedSectionId(net.getSegment(sid)!.crossSectionId)) continue;
+    const seg = net.getSegment(sid)!;
+    const a = net.getNode(seg.start)!.position;
+    const b = net.getNode(seg.end)!.position;
+    applyEdit(net, `外环换成主辅路 (${Math.round(a.x)},${Math.round(a.y)})—(${Math.round(b.x)},${Math.round(b.y)})`, planMakeMainSide(net, sid));
+  }
+  for (const [x, y] of [[0, -1000], [937.5, 937.5], [-937.5, 937.5], [937.5, -937.5], [-937.5, -937.5]] as const) {
+    const nodeId = nodeAt(net, v(x, y));
+    const r = planMainCross(net, nodeId, 'under');
+    if (!r.ok) throw new Error(`示例城市 (${x},${y}) 外环主路下穿失败：${r.error}`);
+    net.applyChangeset(r.changeset, 'forward');
+  }
+  for (const sid of net.segmentIds()) {
+    if (!isNorthSouthRadial(net, sid)) continue;
+    if (isCombinedSectionId(net.getSegment(sid)!.crossSectionId)) continue;
+    const seg = net.getSegment(sid)!;
+    const a = net.getNode(seg.start)!.position;
+    const b = net.getNode(seg.end)!.position;
+    applyEdit(net, `x = 0 放射线换成主辅路 (${Math.round(a.x)},${Math.round(a.y)})—(${Math.round(b.x)},${Math.round(b.y)})`, planMakeMainSide(net, sid));
+  }
+}
+
 /** 在 net 上搭建示例城市（net 应为空路网）。 */
 export function buildDemoCity(net: RoadNetwork): void {
   // 环线
@@ -219,9 +293,11 @@ export function buildDemoCity(net: RoadNetwork): void {
   }
   // 内环里南侧的支路
   for (const x of [-125, 125]) road(net, v(x, -450), v(x, -280), { cs: 'local-2' });
-  // 南侧街区：y = −800 支路与 x = −125 支路成十字（无信号、先到先走），与两条次干路成丁字
+  // 南侧街区：y = −800 支路与 x = −125 支路成十字（无信号、先到先走），与两条次干路成丁字。
+  // x = −125 支路只挂在中环南侧，南端在外环北侧 120 m 处断头：外环 (0, −1000) 路口的主路下穿要占用外环两侧约 183 m，
+  // 原来接到外环上的位置离路口 125 m，放不下。
   road(net, v(-250, -800), v(250, -800), { cs: 'local-2' });
-  road(net, v(-125, -1000), v(-125, -620), { cs: 'local-2' });
+  road(net, v(-125, -880), v(-125, -620), { cs: 'local-2' });
   // 单行道：一对相反方向的单行支路
   road(net, v(-440, -620), v(-440, -1000), { cs: 'local-oneway-2' });
   road(net, v(-360, -1000), v(-360, -620), { cs: 'local-oneway-2' });
@@ -231,11 +307,14 @@ export function buildDemoCity(net: RoadNetwork): void {
 
   // 掉头开口：次干路环北侧 (0, 620)—(250, 620) 之间，没有中央分隔带
   uturnOpening(net, v(0, 620), v(250, 620), v(125, 620));
-  // (0, −450) 东、西进口禁止左转
-  banLeft(net, v(0, -450), v(250, -450));
-  banLeft(net, v(0, -450), v(-250, -450));
+  // (250, 620) 东、西进口禁止左转。原来放在 (0, −450)：x = 0 换成主辅路后，横路只接辅路、默认没有左转，
+  // 这处设置没有左转可禁，移到中环北侧仍在平交的四臂信号路口
+  banLeft(net, v(250, 620), v(450, 620));
+  banLeft(net, v(250, 620), v(0, 620));
   // x = 250 的次干路与 y = −800 支路的丁字路口，支路进口减速让行
   yieldSign(net, v(250, -800), v(0, -800));
+  // 先换主辅路、做下穿，再设玩家设置：换断面会重建两端路口，车道变了的路口会把之前设的进口道展宽、禁左等清掉
+  mainSideAndUnderpasses(net);
   addPlayerSettings(net);
 }
 
@@ -244,16 +323,18 @@ function addPlayerSettings(net: RoadNetwork): void {
   // 进口道展宽
   widen(net, v(0, -620), v(250, -620), 'left');
   widen(net, v(250, -620), v(450, -620), 'right');
-  // 路段人行横道：中环东侧用行人按钮信号，次干路用斑马线
+  // 路段人行横道：中环东侧用行人按钮信号，次干路用斑马线。斑马线和两侧的禁止变道原在外环南侧 (125, −1000)，
+  // (0, −1000) 做主路下穿后这里成了下穿段，移到中环南侧 x = 0 路口以东（对应位置）。125 m 处 (0, −620) 的进口道展宽
+  // 只剩 94 m（要 100 m），150 m 是往东最近能放下的位置；中环南侧其余路段的两端路口都太近，放不下横道
   midCrossing(net, v(1000, -280), v(1000, -750), v(1000, -520), 'button');
-  midCrossing(net, v(0, -1000), v(250, -1000), v(125, -1000), 'zebra');
+  midCrossing(net, v(0, -620), v(250, -620), v(150, -620), 'zebra');
   // 限行：单行支路上禁止大货车、大客车
   const heavy = (1 << VEHICLE_TRUCK) | (1 << VEHICLE_BUS);
   traffic(net, v(-440, -620), v(-440, -1000), { bannedVehicleTypes: heavy });
   traffic(net, v(-360, -1000), v(-360, -620), { bannedVehicleTypes: heavy });
   // 禁止变道、进口道实线长度
-  traffic(net, v(0, -1000), v(125, -1000), { noLaneChange: true });
-  traffic(net, v(125, -1000), v(250, -1000), { noLaneChange: true });
+  traffic(net, v(0, -620), v(150, -620), { noLaneChange: true });
+  traffic(net, v(150, -620), v(250, -620), { noLaneChange: true });
   traffic(net, v(-250, 450), v(-120, 450), { approachSolidLength: 60 });
   // 配时：定时控制的手动方案
   setPlan(net, v(-250, -620), 'twoPhase', (p) => ({ ...p, phases: p.phases.map((ph) => ({ ...ph, green: Math.max(ph.green, 30) })) }));

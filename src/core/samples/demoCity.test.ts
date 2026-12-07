@@ -27,10 +27,10 @@ describe('示例城市', () => {
   const nodeAt = (x: number, y: number) => nodeAtOrNone(x, y)!;
 
   it('搭建成功：路段数、出入口数在预期范围，有高架和隧道', () => {
-    expect(net.segmentIds().length).toBeGreaterThanOrEqual(320);
-    expect(net.segmentIds().length).toBeLessThanOrEqual(380);
+    expect(net.segmentIds().length).toBeGreaterThanOrEqual(360);
+    expect(net.segmentIds().length).toBeLessThanOrEqual(400);
     const deadEnds = net.nodeIds().filter((id) => net.getNode(id)!.segments.length === 1);
-    expect(deadEnds.length).toBe(15);
+    expect(deadEnds.length).toBe(16);
     expect(Math.max(...net.nodeIds().map((id) => net.getNode(id)!.segments.length))).toBe(4);
     expect(net.nodeIds().some((id) => net.getNode(id)!.elevation === 8)).toBe(true);
     expect(net.nodeIds().some((id) => net.getNode(id)!.elevation === -7)).toBe(true);
@@ -118,7 +118,7 @@ describe('示例城市', () => {
 
   it('路口情况：环线上的路口有信号、信号路口禁左、减速让行、支路十字先到先走', () => {
     const at = (x: number, y: number) => cache.getJunction(nodeAt(x, y))!;
-    expect(at(0, -450).approachBans.filter((b) => b.noLeft).length).toBe(2);
+    expect(at(250, 620).approachBans.filter((b) => b.noLeft).length).toBe(2);
     expect(at(250, -800).control).toMatchObject({ kind: 'unsignalized', signs: [{ sign: 'yield' }] });
     expect(at(-125, -800).control).toMatchObject({ kind: 'unsignalized', signs: [] });
     expect(at(-125, -800).arms.length).toBe(4);
