@@ -7,8 +7,8 @@ import { type ElementSpan, openedMedianRuns } from '../network/crossSections';
 import { lateralPoint } from './frames';
 import type { SegmentEnd, SegmentEndCap, StripEnd, SurfaceStrip } from './types';
 
-// 分隔带条带的收口（docs/modules/uturn-zone.md"分隔带端面"）：高出路面的分隔带端头是半圆（半径 = 宽 / 2）；
-// 宽于 WIDE_STRIP 的（组合路段的幅间分隔带）是平端面加两角圆弧，半径 WIDE_CORNER；在掉头段上游端沿掉头路径的内侧边（黄色导向线）伸进掉头段。
+// 分隔带条带的收口（docs/modules/uturn-zone.md"分隔带端面"）：高出路面的分隔带端头一律是半圆（半径 = 宽 / 2），
+// 宽于 WIDE_STRIP 的组合路段幅间分隔带也不例外；后者在掉头段上游端沿掉头路径的内侧边（黄色导向线）伸进掉头段。
 // 除后一种外尖端都在原来平端面的位置，端头往分隔带里收：开口长度、掉头路径的范围不变。
 // 收口位置：
 // - 掉头段上游端、掉头开口两端、没有掉头段的路口端口处的中央分隔带；
@@ -23,16 +23,12 @@ export interface StripEndPlan {
   readonly element: number;
   readonly tip: number;
   readonly base: number;
-  /** 宽分隔带：平端面两角的圆弧半径；半圆端头为 null。 */
-  readonly corner: number | null;
-  /** 宽分隔带在掉头段上游端：端头轮廓沿这条线（掉头路径的内侧边，世界坐标）伸进掉头段，tip、base 都是上游端，corner 不用。 */
+  /** 宽分隔带在掉头段上游端：端头轮廓沿这条线（掉头路径的内侧边，世界坐标）伸进掉头段，tip、base 都是上游端。 */
   readonly outline?: readonly Vec2[];
 }
 
-/** 宽于它（米）的分隔带端头改为平端面加两角圆弧：CJJ 152-2010 第 4.2.11 条压缩后的中央分隔带（≥ 2 m）端部半圆，预设横断面的分隔带都不超过它。 */
+/** 宽于它（米）的分隔带（组合路段的幅间分隔带）：掉头路径画黄色导向线，在掉头段上游端端头沿这条线伸进掉头段。预设横断面的分隔带都不超过它。 */
 export const WIDE_STRIP = 6;
-/** 宽分隔带端头两角的圆弧半径（米）：CJJ 152-2010 表 4.7.6-1 导流岛端部圆曲线半径 0.5～1.0 m。 */
-export const WIDE_CORNER = 1;
 
 /** 两侧（越过路面齐平的分隔带）都是车道、自己高出路面的分隔带：机非分隔带、中央分隔带。 */
 function separators(spans: readonly ElementSpan[]): number[] {
@@ -72,11 +68,9 @@ export function stripEndPlans(
   const mid = (s0 + s1) / 2;
   const add = (end: SegmentEnd, element: number, tip: number) => {
     const room = Math.abs(mid - tip);
-    const w = width(element, tip);
-    const corner = w > WIDE_STRIP ? WIDE_CORNER : null;
-    const length = Math.min(corner ?? w / 2, room);
+    const length = Math.min(width(element, tip) / 2, room);
     if (length < MIN_NOSE_LENGTH) return;
-    out.push({ element, tip, base: end === 'start' ? tip + length : tip - length, corner });
+    out.push({ element, tip, base: end === 'start' ? tip + length : tip - length });
   };
   for (const end of ['start', 'end'] as const) {
     const cap = caps[end];
@@ -85,7 +79,7 @@ export function stripEndPlans(
     if (far !== null) {
       for (const e of central) {
         // 宽分隔带：掉头路径从它前面绕过，端头沿掉头路径的内侧边伸进掉头段
-        if (cap.uturnInner && width(e, far) > WIDE_STRIP) out.push({ element: e, tip: far, base: far, corner: null, outline: cap.uturnInner });
+        if (cap.uturnInner && width(e, far) > WIDE_STRIP) out.push({ element: e, tip: far, base: far, outline: cap.uturnInner });
         // 掉头段上游端：尖端朝掉头段
         else add(end, e, far);
       }
@@ -152,9 +146,7 @@ export function buildStripEnds(
       const l = edge(p.element, 'left', s);
       const r = edge(p.element, 'right', s);
       const c = (l + r) / 2;
-      const w = r - l;
-      // 宽分隔带：中间平直，两角是长 length、宽 corner 的四分之一椭圆
-      const hw = p.corner === null ? Math.min(w / 2, halfWidth(w, length, d)) : Math.max(0, w / 2 - p.corner) + halfWidth(2 * Math.min(p.corner, w / 2), length, d);
+      const hw = Math.min((r - l) / 2, halfWidth(r - l, length, d));
       const q: Vec2 = lateralPoint(frameAt(curve, s), c + side * hw, null);
       return { x: q.x, y: q.y, z: zAt(s) };
     };
@@ -166,7 +158,7 @@ export function buildStripEnds(
     const right = [...ds].reverse().map((d) => at(d, 1));
     const left = ds.map((d) => at(d, -1));
     const ring = [left[left.length - 1]!, ...right, ...left.slice(0, -1)];
-    // 尖端处左右两点重合（半圆、弹头形）时去掉重复点
+    // 尖端处左右两点重合时去掉重复点
     const pts = ring.filter((q, k) => k === 0 || Math.hypot(q.x - ring[k - 1]!.x, q.y - ring[k - 1]!.y) > 1e-9);
     const polygon = signedArea(pts) >= 0 ? pts : [pts[1]!, pts[0]!, ...pts.slice(2).reverse()];
     out.push({ strip, base: baseIndex, tip: index(p.tip), polygon });

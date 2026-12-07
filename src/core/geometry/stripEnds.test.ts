@@ -178,7 +178,7 @@ describe('分隔带端面的形状', () => {
     expect(checkGeometryInvariants(net, cache)).toEqual([]);
   });
 
-  it('宽于 6 m 的分隔带：端头是平端面加半径 1 m 的圆角（CJJ 152-2010 表 4.7.6-1）', () => {
+  it('宽于 6 m 的分隔带：端头也是半圆，半径 = 宽 / 2（CJJ 152-2010 第 4.2.11 条）', () => {
     uturnSetting.defaultEnabled = false;
     const net = new RoadNetwork();
     const id = arterialWithMedian(net, 12);
@@ -191,9 +191,11 @@ describe('分隔带端面的形状', () => {
       const g = cache.getSegment(sid)!;
       const central = g.surfaces.findIndex((s) => s.elementIndex === CENTRAL);
       for (const e of g.stripEnds.filter((x) => x.strip === central)) {
-        // 离尖端 1 m 已是全宽；0.1 m 处是平端面加两角圆弧：(12 / 2 − 1) + √(1 − 0.9²) 的两倍
-        expect(widthAt(g, e, 1)).toBeCloseTo(12, 1);
-        expect(widthAt(g, e, 0.1)).toBeCloseTo(2 * (5 + Math.sqrt(1 - 0.81)), 1);
+        // 半圆长 6 m：离尖端 6 m 处已是全宽，离尖端 3 m 处宽 √3/2 × 12
+        expect(Math.abs(g.stations[e.base]! - g.stations[e.tip]!)).toBeGreaterThanOrEqual(6 - 1e-6);
+        expect(widthAt(g, e, 6)).toBeCloseTo(12, 1);
+        expect(widthAt(g, e, 0)).toBeLessThan(0.3);
+        expect(widthAt(g, e, 3) / 12).toBeCloseTo(0.866, 1);
         checked++;
       }
     }

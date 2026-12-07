@@ -39,8 +39,8 @@
 
 分隔带条带的收口（`src/core/geometry/stripEnds.ts`，结果是 `SegmentGeometry.stripEnds`、`StripEnd`）：
 
-- 高出路面的分隔带（`style` 不是 `paint`）端头是半圆，半径 = 宽 / 2（CJJ 193-2012 第 5.5.4 条）。宽于 `WIDE_STRIP`（6 m，只有组合路段的幅间分隔带）时是平端面加两角圆弧，半径 `WIDE_CORNER`（1 m，CJJ 152-2010 表 4.7.6-1 导流岛端部 0.5～1.0 m）。不做 JTG D20-2017 第 6.3.3 条第 4 款的弹头形。
-- 掉头段上游端、掉头开口两端：中央分隔带。宽于 `WIDE_STRIP` 的在掉头段上游端沿掉头路径伸进掉头段：轮廓离最短一条掉头连接的导向线 0.25 m，两端 3 m 内收回导向线（`zoneUturnInner` → `SegmentEndCap.uturnInner` → `outlineEnd`）；没有车道连接时退回平端面。
+- 高出路面的分隔带（`style` 不是 `paint`）端头一律是半圆，半径 = 宽 / 2（CJJ 193-2012 第 5.5.4 条；CJJ 152-2010 第 4.2.11 条第 2 款"分隔带端部宜为半圆形"），宽于 `WIDE_STRIP`（6 m，只有组合路段的幅间分隔带）的也不例外。不做 JTG D20-2017 第 6.3.3 条第 4 款的弹头形。
+- 掉头段上游端、掉头开口两端：中央分隔带。宽于 `WIDE_STRIP` 的在掉头段上游端沿掉头路径伸进掉头段：轮廓离最短一条掉头连接的导向线 0.25 m，两端 3 m 内收回导向线（`zoneUturnInner` → `SegmentEndCap.uturnInner` → `outlineEnd`）；没有车道连接时退回半圆端头。
 - 路口端口、尽头路端口、不画成弯道的 2 条臂路口端口（`SegmentEndCap.stripsContinue` 为空）处：机非分隔带；没有掉头段的中央分隔带，包括不能掉头的进口道（禁止掉头、快速路）。中央分隔带不伸进路口，人行横道连续（GB 51038-2015 第 12.9.5 条图 86(a)），偏离 CJJ 152-2010 第 4.5.4 条第 2 款；不设实体安全岛，长横道在分隔带位置画线方框。路段人行横道的端口同样给机非分隔带收口。
 - 画成弯道的 2 条臂路口、延续节点、分合流节点、变宽点里分隔带接着画下去，不收口；变宽点渐变段里收窄到 0 的分隔带是楔形，不做端头。
 - 除伸进掉头段的宽分隔带端头外，尖端都在原来平端面的位置，端头往分隔带里收：开口长度、掉头段和掉头路径不变。端头底边不加进采样点，轮廓画到底边外侧最近的采样点。两端端头会相接（底边越过中点）时缩短成半椭圆；短于 0.1 m 的不做。
@@ -48,4 +48,4 @@
 
 ## 测试
 
-`src/core/geometry/stripEnds.test.ts`（端面形状、不能掉头的臂分隔带在端口处半圆、宽分隔带小圆角、沿导向线）、`laneEditing.test.ts`（掉头段里的掉头）；`src/sim/graph/compileScenarios.test.ts`、`priority.test.ts`、`conflicts.test.ts`（车道图）；`src/sim/engine/routing/uturn.test.ts`、`transitionMerge.test.ts`、`junction/uturnZoneMerge.test.ts`、`uturnZoneQueue.test.ts`（让出横穿区）。
+`src/core/geometry/stripEnds.test.ts`（端面形状、不能掉头的臂分隔带在端口处半圆、宽分隔带半圆、沿导向线）、`laneEditing.test.ts`（掉头段里的掉头）；`src/sim/graph/compileScenarios.test.ts`、`priority.test.ts`、`conflicts.test.ts`（车道图）；`src/sim/engine/routing/uturn.test.ts`、`transitionMerge.test.ts`、`junction/uturnZoneMerge.test.ts`、`uturnZoneQueue.test.ts`（让出横穿区）。
