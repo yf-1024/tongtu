@@ -83,6 +83,14 @@ describe.each(ALL)('%s', (name) => {
             else if (g.edgeUturnZone[s] === 1) expect([g.edgeSegment[s], g.edgeLane[s]]).toEqual([g.edgeSegment[e], g.edgeLane[e]]);
             else expect(['continuation', 'diverge', 'merge', 'ramp-fork', 'transition', 'dual-split']).toContain(cache.getJunction(g.edgeToNode[e]!)!.kind);
           }
+        } else if (bike) {
+          // 自行车连接边：一端是混行车道（机动车道边）时不记那一端的前驱、后继（pack.ts），自行车按 edgeInLane、edgeOutLane 另建；
+          // 合幅点（dual-split）上的连接只有自行车边
+          expect(predecessors(g, e)).toEqual(g.edgeInLane[e]! >= g.bikeEdgeStart ? [g.edgeInLane[e]!] : []);
+          expect(successors(g, e)).toEqual(g.edgeOutLane[e]! >= g.bikeEdgeStart ? [g.edgeOutLane[e]!] : []);
+          expect(['junction', 'dual-split']).toContain(cache.getJunction(g.edgeFromNode[e]!)!.kind);
+          expect(g.edgeToNode[g.edgeInLane[e]!]).toBe(g.edgeFromNode[e]);
+          expect(g.edgeFromNode[g.edgeOutLane[e]!]).toBe(g.edgeFromNode[e]);
         } else {
           // 连接边恰好一个后继（出口车道）、一个前驱（进口车道）
           expect(successors(g, e)).toEqual([g.edgeOutLane[e]]);
