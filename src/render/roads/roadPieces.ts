@@ -112,10 +112,20 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
     keepSet.add(i0);
     keepSet.add(i1);
   }
-  // 分隔带的不画、实体范围起止点要保留：一条长四边形跨过洞口或接地点时，不画和实体不能在一格里切换
-  for (const span of [...(g.hiddenStrips ?? []), ...(g.bareStrips ?? [])]) {
+  // 分隔带的不画、暗埋段范围起止点要保留：一条长四边形跨过洞口或接地点时，不画和照常画不能在一格里切换
+  for (const span of [...(g.hiddenStrips ?? []), ...(g.coveredStrips ?? [])]) {
     keepSet.add(span.from);
     keepSet.add(span.to);
+  }
+  // 绿化窄条的端点，以及内缘在槽墙外缘和主幅外缘之间切换的折点：留着长弦会把斜边拉进主幅的绿化带
+  for (const m of g.marginStrips ?? []) {
+    keepSet.add(m.from);
+    keepSet.add(m.to);
+    for (const side of [m.left, m.right]) {
+      for (let j = 1; j + 1 < side.length; j++) {
+        if (Math.abs(side[j + 1]! - 2 * side[j]! + side[j - 1]!) > 1e-3) keepSet.add(m.from + j);
+      }
+    }
   }
   for (const z of g.uturnZones) keepSet.add(z.far);
   for (const e of g.stripEnds) {
@@ -149,40 +159,53 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
     let openStart = false;
     let openEnd = false;
     // 分隔带收口（半圆端头）：base 到 tip 之间不按原样画，端头另画
-    const ends = g.stripEnds.filter((e) => e.strip === index);
-    const endAt = (i: number) => ends.find((e) => i >= Math.min(e.base, e.tip) && i < Math.max(e.base, e.tip));
-    // 主路单独下穿、上跨：主幅与辅路同层的范围里分隔带不画，露出主幅；主幅在暗埋段时分隔带压平成路面，
-    // 同实景主路下穿口上方那样两侧辅路之间整片是路面（#253：画成实体是横跨三四十米的一整块板）
     const hides = (g.hiddenStrips ?? []).filter((h) => h.strip === index);
     const hiddenAt = (i: number) => hides.some((h) => i >= h.from && i < h.to);
-    const bares = (g.bareStrips ?? []).filter((h) => h.strip === index);
-    const bareAt = (i: number) => bares.some((h) => i >= h.from && i < h.to);
+    // 端头只能落在画出来的范围里：落在不画的范围（敞开段、槽口上方）的端头不立，免得浮在槽上（#291）
+    const overHidden = (e: (typeof g.stripEnds)[number]): boolean => {
+      const lo = Math.min(e.base, e.tip);
+      const hi = Math.max(e.base, e.tip);
+      for (let i = lo; i < hi; i++) if (hiddenAt(i)) return true;
+      return false;
+    };
+    const ends = g.stripEnds.filter((e) => e.strip === index && !overHidden(e));
+    const endAt = (i: number) => ends.find((e) => i >= Math.min(e.base, e.tip) && i < Math.max(e.base, e.tip));
+    // 主路单独下穿、上跨：主幅与辅路同层的范围里分隔带不画，露出主幅；主幅在暗埋段时分隔带下面是隧道结构，
+    // 上面是地面，按地面上的分隔带照常画（绿色、高 0.2 m、有路缘立面，#291）
     // 下穿段（路面低于地面）里的绿化分隔带没有土，画成实体分隔带；高架、地面的段落照旧
     const tunnelAt = (i: number) => g.tunnel !== undefined && (g.tunnel.layers[i] === 'open' || g.tunnel.layers[i] === 'covered');
     const solidMedian = strip.element.kind === 'median' && strip.element.style === 'green';
-    // 每个四边形是否压平：掉头段、收口处、暗埋段上方压平，护栏在这里露出端头
+    // 每个四边形是否压平：掉头段、收口处，护栏在这里露出端头
     const flatBy: ('open' | null)[] = [];
-    const paved: boolean[] = [];
     for (let k = 0; k + 1 < n; k++) {
       const at = local[k]! + i0;
       const zone = opened(index, at);
       // 端口处压平：没有端面
-      if (zone === 'start' || (bareAt(at) && k === 0)) openStart = true;
-      if (zone === 'end' || (bareAt(at) && k === n - 2)) openEnd = true;
+      if (zone === 'start') openStart = true;
+      if (zone === 'end') openEnd = true;
       const end = endAt(at);
-      paved.push(bareAt(at));
       if (hiddenAt(at)) {
         flatBy.push('open');
         continue;
       }
-      const flat = zone !== null || end !== undefined || bareAt(at);
+      const flat = zone !== null || end !== undefined;
       flatBy.push(flat ? 'open' : null);
       // 压平的部分是路肩路面，其余照常
       if (flat) flatQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!);
       else stripQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!, solidMedian && tunnelAt(at) ? SOLID_MEDIAN : look, along[k]!, along[k + 1]!);
     }
+    // 不画的范围里主幅外缘到辅路车道内缘的余宽补成绿化窄条：合幅点到槽墙之间不露出地形草地（#291）
+    for (const m of (g.marginStrips ?? []).filter((x) => x.strip === index)) {
+      for (let k = 0; k + 1 < n; k++) {
+        const g0 = local[k]! + i0;
+        const g1 = local[k + 1]! + i0;
+        if (g0 < m.from || g1 > m.to) continue;
+        // 条带边到主幅外缘的余宽（条带比主幅窄时为负）：窄条在余宽收完的地方收尖，不斜着盖进主幅
+        marginQuad(L[k]!, L[k + 1]!, R[k]!, R[k + 1]!, m.left[g0 - m.from]!, m.left[g1 - m.from]!, 'left', look);
+        marginQuad(L[k]!, L[k + 1]!, R[k]!, R[k + 1]!, m.right[g0 - m.from]!, m.right[g1 - m.from]!, 'right', look);
+      }
+    }
     for (const e of ends) {
-      if (bareAt(Math.min(e.base, e.tip))) continue;
       const ring = e.polygon;
       raisedPolygon(ring, solidMedian && tunnelAt(e.tip) ? SOLID_MEDIAN : look, pick(Math.max(...ring.map(above))), true);
     }
@@ -195,14 +218,6 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
         if (k <= 0 || k >= n - 1) continue;
         const toZone = z.end === 'start' ? sub2(L[k - 1]!, L[k]!) : sub2(L[k + 1]!, L[k]!);
         pick(above(L[k]!)).wall(lift(L[k]!, h), lift(R[k]!, h), L[k]!.z, R[k]!.z, COLORS.curb, toZone);
-      }
-      // 暗埋段上方的路面与照常高出路面的分隔带相接处：高出的一段对着路面画端面
-      for (let k = 1; k + 1 < n; k++) {
-        if (paved[k - 1] === paved[k]) continue;
-        const raised = paved[k] ? k - 1 : k;
-        if (flatBy[raised] !== null) continue;
-        const toPaved = paved[k] ? sub2(L[k + 1]!, L[k]!) : sub2(L[k - 1]!, L[k]!);
-        pick(above(L[k]!)).wall(lift(L[k]!, h), lift(R[k]!, h), L[k]!.z, R[k]!.z, COLORS.curb, toPaved);
       }
       const outerSidewalk = strip.element.kind === 'sidewalk' && (index === 0 || index === lastIndex);
       const l0 = L[0]!;
@@ -309,6 +324,46 @@ function stripQuad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, look: ElementLook, v0: nu
 
 function flatQuad(a: Vec3, b: Vec3, c: Vec3, d: Vec3): void {
   pick(Math.max(above(a), above(b), above(c), above(d))).quadUp(a, b, c, d, COLORS.asphalt, PAVEMENT.asphalt);
+}
+
+/** 分隔带条带上横向偏移 o 处的点；o 超出条带时沿横向轴外推（主幅外缘落在条带外面时用来求收尖位置）。 */
+function offsetPoint(l: Vec3, r: Vec3, w: number, o: number): Vec3 {
+  const t = w < 1e-6 ? 0.5 : (o + w / 2) / w;
+  return { x: l.x + (r.x - l.x) * t, y: l.y + (r.y - l.y) * t, z: l.z + (r.z - l.z) * t };
+}
+
+/** 分隔带两侧的绿化窄条：outer 是条带边缘，inner 是主幅外缘。只有外侧画路缘，内侧与主幅的绿化带同高相接。 */
+function addStripMargin(outer0: Vec3, outer1: Vec3, inner0: Vec3, inner1: Vec3, look: ElementLook, outward: Vec2): void {
+  const h = look.height;
+  const out = pick(Math.max(above(outer0), above(outer1), above(inner0), above(inner1)));
+  out.quadUp(lift(outer0, h), lift(outer1, h), lift(inner1, h), lift(inner0, h), look.color, look.detail);
+  if (h > 0) out.wall(lift(outer0, h), lift(outer1, h), outer0.z, outer1.z, COLORS.curb, outward);
+}
+
+/**
+ * 一条绿化窄条的四边形（相邻两个采样点之间）。余宽 = 条带边到主幅外缘，一侧为负（主幅比分隔带宽）时
+ * 在虚交处收尖成三角形，不让内缘斜着盖进主幅；两端都没有余宽时不画。
+ */
+function marginQuad(l0: Vec3, l1: Vec3, r0: Vec3, r1: Vec3, o0: number, o1: number, side: 'left' | 'right', look: ElementLook): void {
+  const w0 = Math.hypot(r0.x - l0.x, r0.y - l0.y);
+  const w1 = Math.hypot(r1.x - l1.x, r1.y - l1.y);
+  const d0 = side === 'left' ? o0 + w0 / 2 : w0 / 2 - o0;
+  const d1 = side === 'left' ? o1 + w1 / 2 : w1 / 2 - o1;
+  if (d0 <= 1e-3 && d1 <= 1e-3) return;
+  const outer0 = side === 'left' ? l0 : r0;
+  const outer1 = side === 'left' ? l1 : r1;
+  const inner0 = offsetPoint(l0, r0, w0, o0);
+  const inner1 = offsetPoint(l1, r1, w1, o1);
+  const outward = side === 'left' ? sub2(l0, r0) : sub2(r0, l0);
+  if (d0 > 1e-3 && d1 > 1e-3) {
+    addStripMargin(outer0, outer1, inner0, inner1, look, outward);
+    return;
+  }
+  // 没有余宽的一端收尖：外缘、内缘在条带边和主幅外缘相交处合到一点
+  const t = d0 > 1e-3 ? d0 / (d0 - d1) : d1 / (d1 - d0);
+  const tip = lerp(inner0, inner1, t);
+  if (d0 > 1e-3) addStripMargin(outer0, lerp(outer0, outer1, t), inner0, tip, look, outward);
+  else addStripMargin(lerp(outer0, outer1, t), outer1, tip, inner1, look, outward);
 }
 
 const lerp = (a: Vec3, b: Vec3, t: number): Vec3 =>

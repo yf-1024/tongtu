@@ -1,4 +1,6 @@
 import { normalizeAngle } from '../math/vec';
+import { isCombinedSectionId } from '../network/combinedSection';
+import { mainCrossTrench } from '../network/mainCrossTrench';
 import { RAMP_TANGENT_TOLERANCE } from '../network/rampConstants';
 import type { MidCrossingControl, NodeId } from '../network/types';
 import type { NetworkView, ReadonlyRoadNode } from '../network/view';
@@ -172,7 +174,10 @@ export function computeJunctionLayout(view: NetworkView, nodeId: NodeId, cores?:
 function withZones(view: NetworkView, layout: JunctionLayout, cores: CoreLayouts | undefined): JunctionLayout {
   const length = layout.node.uturnZoneLength ?? UTURN_ZONE_LENGTH;
   const minSegment = uturnZoneMinSegment(length);
-  const zoneRoom = layout.arms.map((a, i) => {
+  // 主路下穿的车道臂上掉头段横跨敞开槽和暗埋段（掉头路径、分隔带端头都会落在槽口上方），退回路口里掉头（lanes.md 的回退规则）
+  const trenched = layout.arms.map((a) => isCombinedSectionId(view.getSegment(a.segmentId)!.crossSectionId) && mainCrossTrench(view, layout.node.id, a.segmentId) !== null);
+  const room = layout.arms.map((a, i): UturnZoneShape | null => {
+    if (trenched[i]) return null;
     const cut = layout.cuts[i]!.cutback;
     const L = a.curve.length;
     // 另一端的退让不超过路段长度的 45%（cutbackLimit），按这个上限也放得下时不用算另一端；
@@ -184,8 +189,8 @@ function withZones(view: NetworkView, layout: JunctionLayout, cores: CoreLayouts
   });
   // 掉头方式为路口内掉头或禁止掉头时都没有掉头段；zoneRoom 照常算，车道连接编辑用它检查放不放得下
   const useZone = layout.node.uturnMode === undefined;
-  const zones = zoneRoom.map((z, i) => (useZone && z && armAllowsUturn(layout.arms[i]!, layout.node.laneLinks) ? z : null));
-  return { ...layout, zoneRoom, zones };
+  const zones = room.map((z, i) => (useZone && z && armAllowsUturn(layout.arms[i]!, layout.node.laneLinks) ? z : null));
+  return { ...layout, zoneRoom: room, zones };
 }
 
 /** 臂 arm 所在路段的另一端节点。 */

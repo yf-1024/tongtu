@@ -1,20 +1,29 @@
 import { isCombinedSectionId } from '../network/combinedSection';
 import { totalWidth } from '../network/crossSections';
+import { mainCrossTrench } from '../network/mainCrossTrench';
 import { innerPart, walkPart } from '../network/mainCrossSite';
 import { dualSplitNode } from '../network/rampRules';
 import type { NodeId, SegmentId } from '../network/types';
 import { type NetworkView, segmentElevationAt } from '../network/view';
-import { COVER_MIN_DEPTH, LAYER_DZ } from './tunnel';
-import type { SegmentGeometry, StripSpan, SurfaceStrip } from './types';
+import { COVER_MIN_DEPTH, LAYER_DZ, TUNNEL_WALL_THICKNESS } from './tunnel';
+import type { SegmentGeometry, StripMargin, StripSpan, SurfaceStrip } from './types';
 
 // 主路单独下穿、上跨（docs/modules/road-planning-combine-main-cross.md）：主幅从两侧辅路合成的组合路段的分隔带位置穿过。
-// 分隔带按主幅的层分三种处理：主幅在地面或敞开段（高差不到 LAYER_DZ）不画，露出主幅或 U 形槽；主幅在暗埋段画成实体分隔带，
-// 不画草、不种树；主幅上跨时照常画绿化带。
+// 分隔带按主幅的层分三种处理：主幅在地面或敞开段（高差不到 LAYER_DZ）不画，露出主幅或 U 形槽；主幅在暗埋段按地面上的分隔带
+// 照常画绿化带（顶上是地面）；主幅上跨时照常画绿化带。不画的范围里主幅外缘到辅路车道内缘可能有余宽，补一条绿化窄条，
+// 免得露出地形草地（#291）。
 
-/** 组合路段的分隔带处理：不画的范围和画成实体分隔带的范围（都是 surfaces 里的条带、stations 序号 from 到 to）。 */
+/** 组合路段的分隔带处理：不画的范围、暗埋段顶上照常画的范围、以及不画范围里的绿化窄条（都是 surfaces 里的条带、stations 序号）。 */
 export interface MainCrossStripRanges {
   readonly hiddenStrips: readonly StripSpan[];
-  readonly bareStrips: readonly StripSpan[];
+  readonly coveredStrips: readonly StripSpan[];
+  readonly marginStrips: readonly StripMargin[];
+}
+
+/** 主幅最近采样点：相对组合路面的高差，和主幅中线离组合中心线的横向偏移（右正左负）。 */
+interface MainSample {
+  readonly z: number;
+  readonly lateral: number;
 }
 
 const lerp2 = (a: { x: number; y: number }, b: { x: number; y: number }): { x: number; y: number } => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -47,35 +56,43 @@ function holdsMain(strip: SurfaceStrip, center: readonly { x: number; y: number 
   return contains(strip, j, center[best]!);
 }
 
-/** 每个中心线采样点上主幅相对组合路面的高差；主幅离它太远（不在分隔带下面）时是 null。 */
-function mainOffsets(view: NetworkView, mains: ReadonlySet<SegmentId>, geo: SegmentGeometry, width: number): (number | null)[] {
+/** 每个中心线采样点上主幅最近的采样点；主幅离它太远（不在分隔带下面）时是 null。 */
+function mainSamples(view: NetworkView, mains: ReadonlySet<SegmentId>, geo: SegmentGeometry, width: number): (MainSample | null)[] {
   const samples: { x: number; y: number; z: number }[] = [];
   for (const m of mains) {
     const ms = view.getSegment(m)!;
     const c = view.getCurve(m)!;
     c.points.forEach((p, i) => samples.push({ x: p.x, y: p.y, z: segmentElevationAt(view, ms, c.stations[i]!, c.length) }));
   }
-  return geo.centerline.points.map((c) => {
+  const c = geo.centerline.points;
+  return c.map((p, i) => {
     let best = Infinity;
-    let z = 0;
-    for (const p of samples) {
-      const d = Math.hypot(p.x - c.x, p.y - c.y);
+    let near: { x: number; y: number; z: number } | null = null;
+    for (const q of samples) {
+      const d = Math.hypot(q.x - p.x, q.y - p.y);
       if (d < best) {
         best = d;
-        z = p.z;
+        near = q;
       }
     }
-    return best <= width ? z - c.z : null;
+    if (!near || best > width) return null;
+    // 主幅中线在组合横断面里的横向位置：组合中心线在这一点的右向法线（与横断面坐标同向）
+    const a = c[Math.max(0, i - 1)]!;
+    const b = c[Math.min(c.length - 1, i + 1)]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    const tx = (b.x - a.x) / len;
+    const ty = (b.y - a.y) / len;
+    return { z: near.z - p.z, lateral: (near.x - p.x) * ty - (near.y - p.y) * tx };
   });
 }
 
-/** 采样点的状态：主幅在地面或敞开段（含接近地面）= 不画，暗埋段 = 实体分隔带，其余（上跨、不在主幅下面）= 照常。 */
-type StripState = 'hidden' | 'bare' | 'green';
+/** 采样点的状态：主幅在地面或敞开段（含接近地面）= 不画，暗埋段 = 按地面上的分隔带画，其余（上跨、不在主幅下面）= 照常。 */
+type StripState = 'hidden' | 'covered' | 'green';
 
 function stateOf(offset: number | null): StripState {
   if (offset === null) return 'green';
   if (Math.abs(offset) < LAYER_DZ) return 'hidden';
-  return offset <= -COVER_MIN_DEPTH ? 'bare' : 'green';
+  return offset <= -COVER_MIN_DEPTH ? 'covered' : 'green';
 }
 
 /** 四边形 i 的状态取两端高差的中点：洞口、接地点落在四边形中间时按实际分界归到一侧，不在采样点上提前切换。 */
@@ -90,7 +107,7 @@ function quadStates(offsets: readonly (number | null)[]): StripState[] {
 }
 
 /** 把四边形的状态合并成条带上的连续范围（范围覆盖的四边形序号是 from 到 to − 1）。 */
-function spansOf(strip: number, states: readonly StripState[], kind: 'hidden' | 'bare'): StripSpan[] {
+function spansOf(strip: number, states: readonly StripState[], kind: 'hidden' | 'covered'): StripSpan[] {
   const out: StripSpan[] = [];
   let from = -1;
   for (let i = 0; i < states.length; i++) {
@@ -105,9 +122,44 @@ function spansOf(strip: number, states: readonly StripState[], kind: 'hidden' | 
   return out;
 }
 
+/**
+ * 不画的范围里主幅两侧的绿化窄条：槽墙外缘（主幅在地下、地面被挖开处）或主幅外缘（主幅已到地面）
+ * 到条带边缘之间的地面。主幅高差为 null（已经离得远）的采样点没有窄条，范围在两端各收一格。
+ */
+function marginStripsOf(
+  strip: number,
+  spans: readonly StripSpan[],
+  samples: readonly (MainSample | null)[],
+  half: number,
+  trench: { readonly trenchLeft: number; readonly trenchRight: number } | null,
+): StripMargin[] {
+  const out: StripMargin[] = [];
+  // 槽墙外缘：挖开的地面从槽内缘再往外一个墙厚开始
+  const wallLeft = trench ? trench.trenchLeft - TUNNEL_WALL_THICKNESS : null;
+  const wallRight = trench ? trench.trenchRight + TUNNEL_WALL_THICKNESS : null;
+  for (const span of spans) {
+    let from = span.from;
+    let to = span.to;
+    while (from <= to && samples[from] === null) from++;
+    while (to >= from && samples[to] === null) to--;
+    if (to - from < 1) continue;
+    const left: number[] = [];
+    const right: number[] = [];
+    for (let i = from; i <= to; i++) {
+      const s = samples[i]!;
+      // 主幅在地下时槽墙外全是地面（地形草地），窄条从墙外缘铺起，不露草地；到地面后由主幅自己的绿化带接上
+      const open = s.z < 0 && wallLeft !== null && wallRight !== null;
+      left.push(open ? wallLeft : s.lateral - half);
+      right.push(open ? wallRight : s.lateral + half);
+    }
+    out.push({ strip, from, to, left, right });
+  }
+  return out;
+}
+
 /** 主辅路组合路段的分隔带处理；不是这种路段时返回空。 */
 export function mainCrossStripRanges(view: NetworkView, sid: SegmentId, geo: SegmentGeometry): MainCrossStripRanges {
-  const empty: MainCrossStripRanges = { hiddenStrips: [], bareStrips: [] };
+  const empty: MainCrossStripRanges = { hiddenStrips: [], coveredStrips: [], marginStrips: [] };
   const seg = view.getSegment(sid)!;
   if (!isCombinedSectionId(seg.crossSectionId)) return empty;
   const mains = new Set<SegmentId>();
@@ -121,14 +173,19 @@ export function mainCrossStripRanges(view: NetworkView, sid: SegmentId, geo: Seg
   const center = geo.centerline.points;
   const strips = geo.surfaces.map((s, k) => ({ s, k })).filter(({ s }) => s.element.kind === 'median' && s.element.style === 'green' && holdsMain(s, center));
   if (strips.length === 0) return empty;
-  const states = quadStates(mainOffsets(view, mains, geo, width));
+  const samples = mainSamples(view, mains, geo, width);
+  const states = quadStates(samples.map((s) => (s === null ? null : s.z)));
+  const trench = [seg.start, seg.end].map((n) => mainCrossTrench(view, n, sid)).find((t) => t !== null) ?? null;
   const hiddenStrips: StripSpan[] = [];
-  const bareStrips: StripSpan[] = [];
+  const coveredStrips: StripSpan[] = [];
+  const marginStrips: StripMargin[] = [];
   for (const { k } of strips) {
-    hiddenStrips.push(...spansOf(k, states, 'hidden'));
-    bareStrips.push(...spansOf(k, states, 'bare'));
+    const hidden = spansOf(k, states, 'hidden');
+    hiddenStrips.push(...hidden);
+    coveredStrips.push(...spansOf(k, states, 'covered'));
+    marginStrips.push(...marginStripsOf(k, hidden, samples, width / 2, trench));
   }
-  return { hiddenStrips, bareStrips };
+  return { hiddenStrips, coveredStrips, marginStrips };
 }
 
 /** 主幅（从合幅点经 2 臂节点连成的一条）上的路段变了，两端合幅点上的辅路组合路段要重算分隔带处理。 */

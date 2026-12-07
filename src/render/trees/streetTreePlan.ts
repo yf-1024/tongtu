@@ -108,14 +108,14 @@ export function streetPlantingFor(g: SegmentGeometry, ground: Ground): StreetPla
     const cs = s.map((_, i) => g.stations[Math.min(g.stations.length - 1, i0 + i)]! - base0);
     const centerAt = (i: number): number => g.stations[Math.min(g.stations.length - 1, Math.max(0, i))]! - base0;
     const blocked: Range[] = [];
-    // 主路单独下穿、上跨：分隔带不画（主幅同层）或在暗埋段上方画成实体（没有土）的范围里不种
+    // 主路单独下穿、上跨：分隔带不画（主幅同层）或在暗埋段上方（顶板上没有土，虽然画了草）的范围里不种
     const noGreen: Range[] = [];
     const block = (a: number, b: number): void => {
       blocked.push([Math.min(centerAt(a), centerAt(b)) - OPENING_CLEAR, Math.max(centerAt(a), centerAt(b)) + OPENING_CLEAR]);
     };
     for (const e of g.stripEnds) if (e.strip === index) block(e.base, e.tip);
     for (const z of g.uturnZones) if (z.openedStrips.includes(index)) block(z.far, z.near);
-    for (const span of [...(g.hiddenStrips ?? []), ...(g.bareStrips ?? [])]) {
+    for (const span of [...(g.hiddenStrips ?? []), ...(g.coveredStrips ?? [])]) {
       if (span.strip !== index) continue;
       const from = Math.max(0, span.from - i0);
       const to = Math.min(n - 1, span.to - i0);

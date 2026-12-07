@@ -549,16 +549,34 @@ export interface SegmentGeometry {
   readonly portalSolids?: readonly (readonly [number, number])[];
   /** 不画的分隔带：主路单独下穿、上跨时主幅与这条辅路组合路段同层（地面、敞开段）的范围（mainCrossMedian.ts）；没有时没有这个字段。 */
   readonly hiddenStrips?: readonly StripSpan[];
-  /** 画成实体分隔带、不画草的分隔带：主路单独下穿时主幅在暗埋段上方、分隔带下面是隧道结构的范围；没有时没有这个字段。 */
-  readonly bareStrips?: readonly StripSpan[];
+  /** 暗埋段上方的分隔带：主幅在暗埋段里、分隔带下面是隧道结构，按地面上的分隔带照常画绿化带的范围；没有时没有这个字段。 */
+  readonly coveredStrips?: readonly StripSpan[];
+  /**
+   * 不画的分隔带范围里，主幅外缘到辅路车道内缘的绿化窄条（主路下穿时主幅在地面附近、绿边露出的那一段）。
+   * 主幅比分隔带宽时没有余宽，这一段不画（#290 后槽墙外只剩侧向净宽）。
+   */
+  readonly marginStrips?: readonly StripMargin[];
 }
 
-/** 一条分隔带条带在 stations 序号 from 到 to 之间的一种处理（不画或画成实体分隔带，见 SegmentGeometry 的 hiddenStrips、bareStrips）。 */
+/** 一条分隔带条带在 stations 序号 from 到 to 之间的一种处理（不画或按绿化带画，见 SegmentGeometry 的 hiddenStrips、coveredStrips）。 */
 export interface StripSpan {
   /** surfaces 里的序号。 */
   readonly strip: number;
   readonly from: number;
   readonly to: number;
+}
+
+/**
+ * 分隔带两侧的绿化窄条：主幅外缘到条带边缘之间的地面。left、right 是每个采样点上主幅外缘的横向偏移
+ * （组合横断面坐标，右正左负，与条带的 left、right 同向）；主幅比条带宽、偏移超出条带边时按条带边取。
+ */
+export interface StripMargin {
+  /** surfaces 里的序号。 */
+  readonly strip: number;
+  readonly from: number;
+  readonly to: number;
+  readonly left: readonly number[];
+  readonly right: readonly number[];
 }
 
 /**

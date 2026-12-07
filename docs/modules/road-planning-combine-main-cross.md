@@ -35,13 +35,14 @@
 
 ## 显示
 
-辅路组合路段上，主幅的层决定中间分隔带怎么画：`mainCrossStripRanges` 按每个采样点上主幅与组合路面的高差算出两段范围，写进 `SegmentGeometry.hiddenStrips`、`bareStrips`。
+辅路组合路段上，主幅的层决定中间分隔带怎么画：`mainCrossStripRanges` 按每个采样点上主幅与组合路面的高差算出三种范围，写进 `SegmentGeometry.hiddenStrips`、`coveredStrips`、`marginStrips`。
 
 - **不画**（`hiddenStrips`）：主幅在地面、敞开段或接近地面（高差不到 `LAYER_DZ`）的范围，露出主幅或 U 形槽。
-- **压平成路面**（`bareStrips`）：主幅在暗埋段（路面比组合路面低 `COVER_MIN_DEPTH` 以上）的范围，分隔带下面是隧道结构，压平成路面（同掉头段压平的路肩路面），两侧辅路之间整片是路面，与实景主路下穿口上方一致；端头（`stripEnds`）不立起来，端口处不画端面，与照常高出路面的分隔带相接处由高出的一段画端面。#236 起初画成实体分隔带，这条分隔带宽三四十米，画出来是一整块米灰色、两端半圆头的大板（#253 改掉；中间试过两边各留 1.5 m 窄带、中间露出地面，项目负责人对照实景认为不该留出空地）。
+- **照常画**（`coveredStrips`）：主幅在暗埋段（路面比组合路面低 `COVER_MIN_DEPTH` 以上），顶上是地面，按地面上的分隔带画（绿色、高 0.2 m、有路缘立面），一直画到路口端头（#291）；以前压平成路面画成一整块米灰色大板（#253），项目负责人对照实景要求改成绿化带。
+- **绿化窄条**（`marginStrips`）：不画的范围里补一条同样的绿化（外侧画路缘），从主幅外缘铺到辅路车道内缘，免得露出地形草地（#291）。内缘在主幅在地下时取槽墙外缘（槽内缘再往外一个墙厚，侧向净宽也铺上），到地面时取主幅外缘、与主幅自己的绿化带同高相接，切换处保留折点。收窄是连续的直线渐变，没有台阶。
 - 其余范围（主幅上跨、从分隔带里出来到地面以上）照常画绿化带。
 
-范围按组合路段的采样点给，洞口、接地点落在两个采样点之间时按四边形中点的高差归到一侧；`roadPieces.ts` 跳过不画的四边形、把实体的四边形换成实体外观，`streetTreePlan.ts` 在不画和实体的范围里都不种乔木、灌木。主幅路段变了时 `GeometryCache` 用 `mainCrossNeighbors` 把两端合幅点上的辅路组合路段标脏。
+落在不画范围的端头不立（`overHidden`），免得浮在槽上（#291）。有槽的辅路臂不放掉头段（`withZones`），退回路口里掉头（[掉头段](uturn-zone.md)）。范围按组合路段的采样点给，洞口、接地点落在两个采样点之间时按四边形中点的高差归到一侧；`roadPieces.ts` 跳过不画的四边形、把暗埋段的四边形画成实体分隔带、铺绿化窄条，`streetTreePlan.ts` 在不画和暗埋段的范围里都不种乔木、灌木。主幅路段变了时 `GeometryCache` 用 `mainCrossNeighbors` 把两端合幅点上的辅路组合路段标脏。
 
 ## 界面
 
@@ -53,4 +54,4 @@
 
 ## 测试入口
 
-`src/core/network/mainCross.test.ts`（下穿、上跨、回到地面、撤销、存档往返、车道连接、自动展宽和主路暗埋段范围、下穿槽宽和辅路加车道（#267）、导向线、丁字路口、幅名、进出口拒绝、修平行路选下穿）；`src/core/network/approachRules.test.ts`（下穿段手动展宽的中分带下限）；`src/core/geometry/mainCrossMedian.test.ts`（分隔带的不画、实体范围与主幅分层一一对应）；场景 `mainSideUnderpass`。
+`src/core/network/mainCross.test.ts`（下穿、上跨、回到地面、撤销、存档往返、车道连接、自动展宽和主路暗埋段范围、下穿槽宽和辅路加车道（#267）、导向线、丁字路口、幅名、进出口拒绝、修平行路选下穿）；`src/core/network/approachRules.test.ts`（下穿段手动展宽的中分带下限）；`src/core/geometry/mainCrossMedian.test.ts`（分隔带的不画、暗埋段、绿化窄条的范围与主幅分层一一对应）、`src/render/roads/roadPieces.test.ts`（暗埋段分隔带、敞开段不画、窄条不盖车道）；场景 `mainSideUnderpass`。

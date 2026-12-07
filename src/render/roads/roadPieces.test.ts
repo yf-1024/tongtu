@@ -14,6 +14,7 @@ import type { MeshData } from './MeshBuilder';
 import { FLAT_GROUND, type Ground } from '../../core/ground';
 import { raisedGround, tiltedGround } from '../../core/testing/grounds';
 import { buildJunctionPiece, buildSegmentPiece, stripRanges } from './roadPieces';
+import { elementLook } from './palette';
 
 /**
  * 网格里法向水平且与 dir 平行（|cos| > 0.9）、重心离 at 不到 radius 米的三角形个数，即该处的端面三角形。
@@ -546,30 +547,103 @@ describe('进口道展宽渐变段的路面折点', () => {
   });
 });
 
-describe('主路下穿：暗埋段上方的宽分隔带（#253）', () => {
-  it('压平成路面：两侧辅路之间整片是路面，没有高出路面的实体板，端头里面也是路面', () => {
-    const { cache, neighbors } = rampCache(buildScenario('mainSideUnderpass'));
-    const sid = cache.segmentIds().find((id) => (cache.getSegment(id)!.bareStrips ?? []).length > 0 && cache.getSegment(id)!.stripEnds.length > 0)!;
-    const { g, n } = neighbors(sid);
-    const span = g.bareStrips![0]!;
+describe('主路下穿：暗埋段上方的宽分隔带（#253、#291）', () => {
+  const { cache, neighbors } = rampCache(buildScenario('mainSideUnderpass'));
+  const sid = cache.segmentIds().find((id) => (cache.getSegment(id)!.coveredStrips ?? []).length > 0)!;
+  const { g, n } = neighbors(sid);
+  const tops = triangles(buildSegmentPiece(g, FLAT_GROUND, n).surface).filter((t) => t.n.z > 0.5);
+  /** 盖住 q 的朝上三角形里最高的顶面离 z 的高度；没有盖住时 null。 */
+  const coverAt = (q: Vec2, z: number): number | null => {
+    const hit = tops.filter(({ p: [a, b, c] }) => {
+      const s = (u: Vec2, w: Vec2) => (w.x - u.x) * (q.y - u.y) - (w.y - u.y) * (q.x - u.x);
+      const d = [s(a!, b!), s(b!, c!), s(c!, a!)];
+      return d.every((x) => x >= 0) || d.every((x) => x <= 0);
+    });
+    return hit.length > 0 ? Math.max(...hit.map((t) => t.p[0]!.z)) - z : null;
+  };
+  const ranges = stripRanges(g);
+  /** 条带第 gi 个采样点上横向偏移 o 的点；o 落在条带外时按条带边取（与渲染一致）。 */
+  const pointAt = (stripIndex: number, gi: number, o: number): { q: Vec2; z: number } => {
+    const strip = g.surfaces[stripIndex]!;
+    const i0 = ranges[stripIndex]![0];
+    const l = strip.left[gi - i0]!;
+    const r = strip.right[gi - i0]!;
+    const w = Math.hypot(r.x - l.x, r.y - l.y);
+    const t = w < 1e-6 ? 0.5 : (Math.max(-w / 2, Math.min(w / 2, o)) + w / 2) / w;
+    return { q: { x: l.x + (r.x - l.x) * t, y: l.y + (r.y - l.y) * t }, z: l.z };
+  };
+  const stripWidth = (stripIndex: number, gi: number): number => {
+    const strip = g.surfaces[stripIndex]!;
+    const i0 = ranges[stripIndex]![0];
+    const l = strip.left[gi - i0]!;
+    const r = strip.right[gi - i0]!;
+    return Math.hypot(r.x - l.x, r.y - l.y);
+  };
+  /** 条带第 gi 个采样点上窄条画出来的宽度：max(0, 条带边 − 主幅外缘)。 */
+  const marginWidth = (m: { strip: number; from: number; left: readonly number[]; right: readonly number[] }, gi: number, side: 'left' | 'right'): number => {
+    const w = stripWidth(m.strip, gi);
+    const o = m[side][gi - m.from]!;
+    return side === 'left' ? Math.max(-w / 2, o) + w / 2 : w / 2 - Math.min(w / 2, o);
+  };
+
+  it('暗埋段顶上按地面上的分隔带画：绿色、高出路面的顶面，不再压平成沥青', () => {
+    const span = g.coveredStrips![0]!;
     const strip = g.surfaces[span.strip]!;
-    const tops = triangles(buildSegmentPiece(g, FLAT_GROUND, n).surface).filter((t) => t.n.z > 0.5);
-    /** 盖住 q 的朝上三角形里最高的顶面离路面的高度；没有盖住时 null。 */
-    const coverAt = (q: Vec2, z: number): number | null => {
-      const hit = tops.filter(({ p: [a, b, c] }) => {
-        const s = (u: Vec2, w: Vec2) => (w.x - u.x) * (q.y - u.y) - (w.y - u.y) * (q.x - u.x);
-        const d = [s(a!, b!), s(b!, c!), s(c!, a!)];
-        return d.every((x) => x >= 0) || d.every((x) => x <= 0);
-      });
-      return hit.length > 0 ? Math.max(...hit.map((t) => t.p[0]!.z)) - z : null;
-    };
-    const e = g.stripEnds.find((x) => x.strip === span.strip)!;
-    // 暗埋段中间、离端头远的一个采样点：两边和中间
-    const i = e.base < e.tip ? span.from + 5 : span.to - 5;
-    const l = strip.left[i]!;
-    const r = strip.right[i]!;
-    const at = (t: number): Vec2 => ({ x: l.x + (r.x - l.x) * t, y: l.y + (r.y - l.y) * t });
-    const c = e.polygon.reduce((s, p) => ({ x: s.x + p.x / e.polygon.length, y: s.y + p.y / e.polygon.length }), { x: 0, y: 0 });
-    for (const q of [at(0.05), at(0.5), at(0.95), c]) expect(coverAt(q, l.z)).toBeCloseTo(0, 1);
+    const height = elementLook(strip.element).height;
+    expect(height).toBeGreaterThan(0.1);
+    const i = span.from + Math.max(1, Math.floor((span.to - span.from) / 2));
+    const w = stripWidth(span.strip, i);
+    for (const o of [-0.45 * w, 0, 0.45 * w]) expect(coverAt(pointAt(span.strip, i, o).q, pointAt(span.strip, i, o).z)).toBeCloseTo(height, 2);
+  });
+
+  it('敞开段上方的分隔带不画：槽口上方中间没有任何高出的面，也没有浮在槽上的端头', () => {
+    const strip = g.coveredStrips![0]!.strip;
+    const hidden = (g.hiddenStrips ?? []).filter((h) => h.strip === strip);
+    // 两侧的绿化窄条只铺在条带边和槽墙之间，条带中间（主幅所在）什么都不画
+    let checked = 0;
+    for (const h of hidden) {
+      for (const i of [h.from + 1, Math.floor((h.from + h.to) / 2)]) {
+        const p = pointAt(strip, i, 0);
+        expect(coverAt(p.q, p.z)).toBeNull();
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it('合幅点一侧有余宽时补成绿化窄条：条带边到槽墙外缘（主幅在地面时是主幅外缘）是绿化面，内缘那一段不重复画（#291）', () => {
+    const height = elementLook(g.surfaces[0]!.element).height;
+    const margins = g.marginStrips ?? [];
+    let checked = 0;
+    for (const m of margins) {
+      const stripHeight = elementLook(g.surfaces[m.strip]!.element).height;
+      for (let i = m.from; i + 1 <= m.to; i++) {
+        for (const side of ['left', 'right'] as const) {
+          // 相邻两个采样点之间取中点：端点在网格里是四边形边界，中点在四边形内部
+          if (Math.min(marginWidth(m, i, side), marginWidth(m, i + 1, side)) < 0.5) continue;
+          const half0 = stripWidth(m.strip, i) / 2;
+          const half1 = stripWidth(m.strip, i + 1) / 2;
+          const o0 = m[side][i - m.from]!;
+          const o1 = m[side][i + 1 - m.from]!;
+          const mid = (half: number, o: number): number => (side === 'left' ? Math.max(-half, o) - half : Math.min(half, o) + half) / 2;
+          const a = pointAt(m.strip, i, mid(half0, o0));
+          const b = pointAt(m.strip, i + 1, mid(half1, o1));
+          expect(coverAt({ x: (a.q.x + b.q.x) / 2, y: (a.q.y + b.q.y) / 2 }, (a.z + b.z) / 2)).toBeCloseTo(stripHeight, 2);
+          // 内缘跳变的一格（主幅出地面、接上它自己的绿化带，或反过来）内缘是斜的，这一格不判
+          if (Math.abs(o1 - o0) > 0.05) continue;
+          // 内缘靠里的那一段（主幅上自己的绿化带或槽里的主幅）不重复盖
+          const inner0 = side === 'left' ? Math.max(-half0, o0) + 0.5 : Math.min(half0, o0) - 0.5;
+          const inner1 = side === 'left' ? Math.max(-half1, o1) + 0.5 : Math.min(half1, o1) - 0.5;
+          const c = pointAt(m.strip, i, inner0);
+          const d = pointAt(m.strip, i + 1, inner1);
+          const qq = { x: (c.q.x + d.q.x) / 2, y: (c.q.y + d.q.y) / 2 };
+          const zz = (c.z + d.z) / 2;
+          expect(coverAt(qq, zz)).toBeNull();
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+    expect(height).toBeGreaterThan(0);
   });
 });

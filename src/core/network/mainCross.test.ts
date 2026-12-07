@@ -166,7 +166,7 @@ describe('主路下穿、上跨', () => {
       // 驶入一侧 1 条左转专用道、驶离一侧 1 条出口道；每侧腾出 5.25 m，按公式放不下第 2 条
       expect(w).toMatchObject({ turn: 'left', method: 'median', exitLanes: 1 });
       expect(w.lanes ?? 1).toBe(1);
-      // 满宽段从路口端口量到主路开始下坡处；渐变段在下坡点外侧，辅路 40 km/h 的 defaultTaper = 24 m
+      // 满宽段从路口端口起，渐变段紧接在后面、到下坡点收完（#291）；辅路 40 km/h 的 defaultTaper = 24 m
       const descent = site.mainNodes
         .map((id) => net.getNode(id)!)
         .filter((n) => (end === 'end' ? n.position.x < junctionPos.x : n.position.x > junctionPos.x))
@@ -174,7 +174,7 @@ describe('主路下穿、上跨', () => {
       expect(descent.elevation).toBeCloseTo(0, 9);
       const cut = endCapFor(layout, sid, end).cutback;
       const portX = end === 'end' ? junctionPos.x - cut : junctionPos.x + cut;
-      expect(Math.abs(portX - descent.position.x)).toBeCloseTo(w.length, 6);
+      expect(Math.abs(portX - descent.position.x)).toBeCloseTo(w.length + w.taper, 6);
       expect(w.taper).toBe(24);
       // 槽墙内侧离最外侧主路车道边缘 0.75 m（主路 6 车道车道边缘 ±13 m），中分带压完 29.5 m
       const trench = mainCrossTrench(net, junction, sid)!;
@@ -190,6 +190,9 @@ describe('主路下穿、上跨', () => {
       const nearest = Math.min(...endLanes(p, seg, end).map((l) => Math.min(Math.abs(l.left), Math.abs(l.right))));
       expect(nearest).toBeCloseTo(14.75, 9);
       expect(nearest - (13.75 + 0.5)).toBeCloseTo(0.5, 9);
+      // 有槽的臂上掉头段横跨敞开槽和暗埋段（掉头路径和分隔带端头会落在槽口上方）：不设掉头段，退回路口里掉头（#291）
+      expect(mainCrossTrench(net, junction, sid)).not.toBeNull();
+      expect(new GeometryCache(net).getSegment(sid)!.uturnZones).toHaveLength(0);
     }
     // 槽边按最外侧主路车道边缘取：单向 3 车道时两边都要离主幅中线 13.75 m，左边不能落到车道以内
     for (const id of site.mainChain) {
