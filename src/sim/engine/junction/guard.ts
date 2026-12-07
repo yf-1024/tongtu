@@ -104,9 +104,10 @@ export class JunctionGuard {
         const yPos = claims.pos[q]!;
         const yLen = store.length[y]!;
         // 信号路口里不受灯控的自行车流向（机动车禁止左转等）让受灯控的机动车流（junction-conflicts.md）：
-        // 机动车不等车头还没压到冲突点的这类自行车。两车在宽路口里交错两次时（示例城市斜角路口、主辅路路口），
-        // 按冲突点位置分别避让对方会让两辆车各停在另一个冲突点上互相等成环。
-        if (other >= g.bikeEdgeStart && this.st.signals.atSignal(conn) && this.st.signals.edgeLight(other) === LIGHT_NONE && yPos < po) continue;
+        // 已经停住、还没压到冲突点的这类自行车是在让本车，机动车不再等它。两车在宽路口里交错两次时
+        // （示例城市斜角路口、主辅路路口），按冲突点位置分别避让对方会让两辆车各停在另一个冲突点上互相等成环；
+        // 行驶中的自行车仍照常避让，否则机动车会抢在自行车前面切进它的路径。
+        if (other >= g.bikeEdgeStart && this.st.signals.atSignal(conn) && this.st.signals.edgeLight(other) === LIGHT_NONE && store.v[y]! < c.waitSpeed && yPos < po) continue;
         if (!crossing) {
           // 合流：离出口车道起点更近的车在前；车尾还在路口里的车也算
           const dy = g.edgeLength[other]! - yPos;
