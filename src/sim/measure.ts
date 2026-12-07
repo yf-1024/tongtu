@@ -1535,7 +1535,7 @@ export function measure(opt: MeasureOptions, emit: (row: Row) => void, io: Check
           runSim(net, scene, g, seed, demand, autoSignals, opt, (row) => {
             last = row;
             out(row);
-          }, out, io);
+          }, emit, io);
           if (last !== null) finals.push(last);
         }
         if (opt.sum && opt.what.has('sim') && seeds.length > 1) out(sumRows(finals));
