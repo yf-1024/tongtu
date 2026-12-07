@@ -78,4 +78,6 @@
 
 ## 走错车道
 
+已知限制：目标车道并排的车在排队（例如快速路出口匝道）时，强制变道一直找不到间隙，车停在原车道等；`demoCityLoad.test.ts` 的 `mergeStops` 统计快速路主线左侧、中间车道上的这种停车（门槛 0）。
+
 `LaneChanger` 不处理走错车道：车到边终点时接不上路线的下一条有向路段，`crossEdges` 沿本车道通过路口并紧急重新寻路（计 `wrongLaneReroutes`）。整段禁止变道（`noLaneChange`）的路段没有相邻车道，接不上的同样处理。示例城市仍有少量走错车道（门槛在 `demoCityLoad.test.ts`）。
