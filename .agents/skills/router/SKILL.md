@@ -89,5 +89,5 @@ worker 的消息有两条路：`SendMessage` 直接发来（待合并、等你�
 1. **核对**：`gh pr view <PR> --json headRefOid,statusCheckRollup,mergeable`，最新提交的 `check` 通过；CI 没跑完的等，失败的发回 worker。
 2. **squash 合并**：`gh pr merge <PR> --squash --match-head-commit <headRefOid> --subject "<PR 标题> (#<PR>)" --body-file <PR 正文> --author-email 10936195+yf-1024@users.noreply.github.com`。不开自动合并（`--auto`）。
 3. **善后**：`git push origin --delete <分支>`；主目录 `git pull --ff-only origin main`（有未提交改动时不动，告诉项目负责人）；`gh issue view <n>` 核对已关闭，漏写 `Closes` 的手动 `gh issue close <n> -c "#<PR> 已合并"`。再去掉状态标签：`gh issue edit <n> --remove-label 进行中`。
-4. **通知项目负责人试玩**：说明这次合并更新了什么，打开 5173 对应场景。
+4. **通知项目负责人试玩**：说明这次合并更新了什么，附线上地址加场景参数的链接；没要求不开 5173。
 5. **归档**：先结束 worker 工作目录里的 node 进程（命令见 worker 技能第 6 条），再对 worker 调用 `archive_session`，不用问项目负责人。不归档 router 自己。
