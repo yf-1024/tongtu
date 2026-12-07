@@ -31,4 +31,4 @@ worker 只在简报要求跑 `test:accept` 时才经测试队列 `scripts/test-q
 
 ## 主目录开发服务器
 
-5173 在主目录上给项目负责人试玩。页面白屏并报 "504 Outdated Optimize Dep" 时重启它。
+5173 只在项目负责人要求时在主目录上开，平时试玩用线上地址。页面白屏并报 "504 Outdated Optimize Dep" 时重启它。
