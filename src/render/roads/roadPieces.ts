@@ -3,6 +3,7 @@ import type { BendGeometry, GoreGeometry, JunctionArm, JunctionGeometry, Junctio
 import type { SegmentId } from '../../core/network/types';
 import { FLAT_GROUND, type Ground } from '../../core/ground';
 import type { Vec2, Vec3 } from '../../core/math/types';
+import { rightNormal } from '../../core/math/vec';
 import { PIER_COLUMN_RADIUS } from '../../core/geometry/piers';
 import { type MeshData, MeshBuilder } from './MeshBuilder';
 import { addEmbankment } from './embankment';
@@ -194,15 +195,30 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
       if (flat) flatQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!);
       else stripQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!, solidMedian && tunnelAt(at) ? SOLID_MEDIAN : look, along[k]!, along[k + 1]!);
     }
-    // 不画的范围里主幅外缘到辅路车道内缘的余宽补成绿化窄条：合幅点到槽墙之间不露出地形草地（#291）
+    // 不画的范围里内缘到辅路车道内缘的余宽补成绿化窄条：合幅点到槽墙之间不露出地形草地（#291）。
+    // 内缘偏移是组合横断面坐标，从中心线沿右向法线量；条带不一定以路段中线居中（两侧辅路不等宽时中分带整体偏置），
+    // 所以不能按“条带宽度的一半”换算
+    const marginEnd = (side: 'left' | 'right', k: number, o: number): MarginEnd => {
+      const at = local[k]! + i0;
+      const c = g.centerline.points[at]!;
+      const n = lateralNormal(g.centerline.points, at);
+      const outer = side === 'left' ? L[k]! : R[k]!;
+      const lat = (outer.x - c.x) * n.x + (outer.y - c.y) * n.y;
+      return {
+        outer,
+        inner: { x: c.x + n.x * o, y: c.y + n.y * o, z: c.z },
+        d: side === 'left' ? o - lat : lat - o,
+        outward: side === 'left' ? sub2(L[k]!, R[k]!) : sub2(R[k]!, L[k]!),
+      };
+    };
     for (const m of (g.marginStrips ?? []).filter((x) => x.strip === index)) {
       for (let k = 0; k + 1 < n; k++) {
         const g0 = local[k]! + i0;
         const g1 = local[k + 1]! + i0;
         if (g0 < m.from || g1 > m.to) continue;
-        // 条带边到主幅外缘的余宽（条带比主幅窄时为负）：窄条在余宽收完的地方收尖，不斜着盖进主幅
-        marginQuad(L[k]!, L[k + 1]!, R[k]!, R[k + 1]!, m.left[g0 - m.from]!, m.left[g1 - m.from]!, 'left', look);
-        marginQuad(L[k]!, L[k + 1]!, R[k]!, R[k + 1]!, m.right[g0 - m.from]!, m.right[g1 - m.from]!, 'right', look);
+        // 余宽（条带比主幅窄时为负）在收完的地方收尖，不斜着盖进主幅
+        marginQuad(marginEnd('left', k, m.left[g0 - m.from]!), marginEnd('left', k + 1, m.left[g1 - m.from]!), look);
+        marginQuad(marginEnd('right', k, m.right[g0 - m.from]!), marginEnd('right', k + 1, m.right[g1 - m.from]!), look);
       }
     }
     for (const e of ends) {
@@ -326,10 +342,22 @@ function flatQuad(a: Vec3, b: Vec3, c: Vec3, d: Vec3): void {
   pick(Math.max(above(a), above(b), above(c), above(d))).quadUp(a, b, c, d, COLORS.asphalt, PAVEMENT.asphalt);
 }
 
-/** 分隔带条带上横向偏移 o 处的点；o 超出条带时沿横向轴外推（主幅外缘落在条带外面时用来求收尖位置）。 */
-function offsetPoint(l: Vec3, r: Vec3, w: number, o: number): Vec3 {
-  const t = w < 1e-6 ? 0.5 : (o + w / 2) / w;
-  return { x: l.x + (r.x - l.x) * t, y: l.y + (r.y - l.y) * t, z: l.z + (r.z - l.z) * t };
+/** 组合横断面第 at 个采样点的右向单位法线：横断面坐标（正右负左）沿它量。 */
+function lateralNormal(points: readonly Vec3[], at: number): Vec2 {
+  const a = points[Math.max(0, at - 1)]!;
+  const b = points[Math.min(points.length - 1, at + 1)]!;
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  return rightNormal({ x: (b.x - a.x) / len, y: (b.y - a.y) / len });
+}
+
+/** 绿化窄条一个采样点上的几何：条带外缘（车道内缘）、内缘和两者间的余宽。 */
+interface MarginEnd {
+  readonly outer: Vec3;
+  readonly inner: Vec3;
+  /** 外缘到内缘的横向距离；零或负表示内缘已经到或越过了外缘（主幅比分隔带宽）。 */
+  readonly d: number;
+  /** 路缘立面朝向路面外侧的方向。 */
+  readonly outward: Vec2;
 }
 
 /** 分隔带两侧的绿化窄条：outer 是条带边缘，inner 是主幅外缘。只有外侧画路缘，内侧与主幅的绿化带同高相接。 */
@@ -341,29 +369,20 @@ function addStripMargin(outer0: Vec3, outer1: Vec3, inner0: Vec3, inner1: Vec3, 
 }
 
 /**
- * 一条绿化窄条的四边形（相邻两个采样点之间）。余宽 = 条带边到主幅外缘，一侧为负（主幅比分隔带宽）时
+ * 一条绿化窄条的四边形（相邻两个采样点之间）。余宽 = 条带边到内缘，一侧为零或负（主幅比分隔带宽）时
  * 在虚交处收尖成三角形，不让内缘斜着盖进主幅；两端都没有余宽时不画。
  */
-function marginQuad(l0: Vec3, l1: Vec3, r0: Vec3, r1: Vec3, o0: number, o1: number, side: 'left' | 'right', look: ElementLook): void {
-  const w0 = Math.hypot(r0.x - l0.x, r0.y - l0.y);
-  const w1 = Math.hypot(r1.x - l1.x, r1.y - l1.y);
-  const d0 = side === 'left' ? o0 + w0 / 2 : w0 / 2 - o0;
-  const d1 = side === 'left' ? o1 + w1 / 2 : w1 / 2 - o1;
-  if (d0 <= 1e-3 && d1 <= 1e-3) return;
-  const outer0 = side === 'left' ? l0 : r0;
-  const outer1 = side === 'left' ? l1 : r1;
-  const inner0 = offsetPoint(l0, r0, w0, o0);
-  const inner1 = offsetPoint(l1, r1, w1, o1);
-  const outward = side === 'left' ? sub2(l0, r0) : sub2(r0, l0);
-  if (d0 > 1e-3 && d1 > 1e-3) {
-    addStripMargin(outer0, outer1, inner0, inner1, look, outward);
+function marginQuad(a: MarginEnd, b: MarginEnd, look: ElementLook): void {
+  if (a.d <= 1e-3 && b.d <= 1e-3) return;
+  if (a.d > 1e-3 && b.d > 1e-3) {
+    addStripMargin(a.outer, b.outer, a.inner, b.inner, look, a.outward);
     return;
   }
-  // 没有余宽的一端收尖：外缘、内缘在条带边和主幅外缘相交处合到一点
-  const t = d0 > 1e-3 ? d0 / (d0 - d1) : d1 / (d1 - d0);
-  const tip = lerp(inner0, inner1, t);
-  if (d0 > 1e-3) addStripMargin(outer0, lerp(outer0, outer1, t), inner0, tip, look, outward);
-  else addStripMargin(lerp(outer0, outer1, t), outer1, tip, inner1, look, outward);
+  // 没有余宽的一端收尖：外缘、内缘在条带边和内缘相交处合到一点
+  const t = a.d / (a.d - b.d);
+  const tip = lerp(a.inner, b.inner, t);
+  if (a.d > 1e-3) addStripMargin(a.outer, lerp(a.outer, b.outer, t), a.inner, tip, look, a.outward);
+  else addStripMargin(lerp(a.outer, b.outer, t), b.outer, tip, b.inner, look, b.outward);
 }
 
 const lerp = (a: Vec3, b: Vec3, t: number): Vec3 =>

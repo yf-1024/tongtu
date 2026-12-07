@@ -52,6 +52,7 @@
 - **暗埋段**：隧道里离地 −4.7 m 以下的部分：上面有顶板，地面照常，地面道路可以从上面跨过。见 [geometry](modules/geometry.md)。
 - **洞口**：敞开段与暗埋段的分界（离地 −4.7 m 处），画洞门。见 [geometry](modules/geometry.md)。
 - **接地点**：隧道与地面道路的分界（离地 −0.5 m 处），敞开段从这里开始挖开。见 [geometry](modules/geometry.md)。
+- **绿化窄条**：主路下穿处不画分隔带的范围里，主幅绿化带边缘（主幅在地下时是槽墙外缘）到辅路车道内缘之间的绿化面，免得露出地形草地。见 [显示](modules/road-planning-combine-main-cross.md#显示)。
 - **交叉方式**：修路时一笔与已有道路交点的处理方式：平交、下穿、上跨；下穿、上跨时自动改这一笔的纵断面。见 [crossing-road](modules/crossing-road.md)、[roads](design/roads.md)。
 - **纵断面图**：沿一条路画地面线、路面高程、坡度和交点净空的图，修路和点选编辑选中一条路时显示。见 [roads](design/roads.md)。
 - **地下视图**：把透视范围里地面以上的东西改成网点、露出隧道的显示方式。别名：地下模式。见 [roads](design/roads.md)。

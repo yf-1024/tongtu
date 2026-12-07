@@ -187,7 +187,7 @@ function withZones(view: NetworkView, layout: JunctionLayout, cores: CoreLayouts
       L - cut - bound >= minSegment && nodeType(view, farNodeOf(a))?.kind !== 'transition' && !a.profile.approaches[a.end === 'start' ? 'end' : 'start'];
     return uturnZoneShape(a, cut, quick ? bound : farReserve(view, layout, a, cores), length);
   });
-  // 掉头方式为路口内掉头或禁止掉头时都没有掉头段；zoneRoom 照常算，车道连接编辑用它检查放不放得下
+  // 掉头方式为路口内掉头或禁止掉头时都没有掉头段；zoneRoom 照常算（有槽的辅路臂除外），车道连接编辑用它检查放不放得下
   const useZone = layout.node.uturnMode === undefined;
   const zones = room.map((z, i) => (useZone && z && armAllowsUturn(layout.arms[i]!, layout.node.laneLinks) ? z : null));
   return { ...layout, zoneRoom: room, zones };
