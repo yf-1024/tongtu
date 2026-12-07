@@ -33,11 +33,11 @@ export function throughPairs(view: NetworkView, nid: NodeId): { inSeg: SegmentId
   const out: { inSeg: SegmentId; outSeg: SegmentId }[] = [];
   const node = view.getNode(nid);
   if (!node) return out;
-  for (const a of node.segments) {
-    const sa = view.getSegment(a)!;
+  const segs = node.segments.map((id) => view.getSegment(id)!);
+  for (const sa of segs) {
     if (sa.end !== nid || sa.start === nid || !isCombinedSectionId(sa.crossSectionId)) continue;
-    const b = node.segments.find((x) => x !== a && view.getSegment(x)!.start === nid && view.getSegment(x)!.end !== nid && view.getSegment(x)!.crossSectionId === sa.crossSectionId);
-    if (b !== undefined) out.push({ inSeg: a, outSeg: b });
+    const sb = segs.find((x) => x.id !== sa.id && x.start === nid && x.end !== nid && x.crossSectionId === sa.crossSectionId);
+    if (sb !== undefined) out.push({ inSeg: sa.id, outSeg: sb.id });
   }
   return out;
 }

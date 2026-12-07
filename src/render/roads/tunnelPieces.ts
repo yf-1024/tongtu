@@ -7,14 +7,10 @@ import { addBarrierBody } from './barriers';
 import { COLORS } from './palette';
 
 // 隧道的网格（决策记录"下穿隧道"）：敞开段的 U 形槽挡墙和挖开地面的范围、洞门、暗埋段的内壁和顶板。暗埋段上方的地面不画任何标记。
-// 敞开段、暗埋段由路面离地高度推出，与 core 的 SegmentTunnel 同一套分界；挖开地面另从离地 −CUT_DEPTH 开始。
-
-/**
- * 路面比地面低这么多以上就把地面挖开（米）。草地网格比地面低 5 cm（Ground.ts）：从路面低于草地（−0.05 m）才挖时，
- * 路面外侧因横坡比中线低一两厘米，这一段斜看会从几乎共面的草地里透出来；从路面低于地面就开始挖，挡墙在这里高度为零、
- * 往下逐渐长高，挖开范围与草地可见边缘不重合。
- */
-const CUT_DEPTH = 0;
+// 敞开段、暗埋段由路面离地高度推出，与 core 的 SegmentTunnel 同一套分界；挖开地面从离地 0 开始，不等到草地的高度：
+// 草地网格比地面低 5 cm（Ground.ts），从路面低于草地（−0.05 m）才挖时，挖开边缘正好与草地共面，斜看时草地从边缘透出来
+// （#283 里下坡起点的绿色条带）。从离地 0 开始挖，草地边缘退到路面仍高出地面 5 cm 处；多挖的一小段在路面下方，
+// 挡墙在这里高度为零、往下逐渐长高。
 /** 挡墙顶高出地面（米），墙顶即护栏。 */
 const PARAPET_HEIGHT = 1.1;
 /** 挡墙高出地面的部分从挖开处起在这么深（米）的范围内逐渐长到 PARAPET_HEIGHT：接地点一带收口。 */
@@ -43,8 +39,11 @@ const at = (p: Vec3, z: number): Vec3 => ({ x: p.x, y: p.y, z });
 export function addTunnel(g: SegmentGeometry, ground: Ground, outerL: readonly Vec3[], outerR: readonly Vec3[], out: TunnelBuilders): void {
   if (!g.tunnel) return;
   const groundAt = (p: Vec2): number => ground.heightAt(p.x, p.y);
-  const hs = g.centerline.points.map((p) => p.z - groundAt(p));
-  const rows = profileRows(g.stations, hs, outerL, outerR, [-CUT_DEPTH, -COVER_MIN_DEPTH]);
+  // 中心线和两缘各自离地高度的最小值：起伏地面上一侧先低于地面时，从那一侧开始挖，不留没挖开的边
+  const hs = g.centerline.points.map((p, i) =>
+    Math.min(p.z - groundAt(p), outerL[i]!.z - groundAt(outerL[i]!), outerR[i]!.z - groundAt(outerR[i]!)),
+  );
+  const rows = profileRows(g.stations, hs, outerL, outerR, [0, -COVER_MIN_DEPTH]);
   const wide = widenEdges(
     rows.map((r) => r.left),
     rows.map((r) => r.right),
@@ -52,11 +51,11 @@ export function addTunnel(g: SegmentGeometry, ground: Ground, outerL: readonly V
   );
   const kinds: Kind[] = rows.slice(1).map((r, k) => {
     const h = (rows[k]!.h + r.h) / 2;
-    return h <= -COVER_MIN_DEPTH ? 'covered' : h < -CUT_DEPTH ? 'open' : null;
+    return h <= -COVER_MIN_DEPTH ? 'covered' : h < 0 ? 'open' : null;
   });
   /** 第 k 行处墙顶的高程：地面加上随深度收口的护栏高度。 */
   const parapetTop = (p: Vec2, k: number): number => {
-    const t = Math.min(1, Math.max(0, (-rows[k]!.h - CUT_DEPTH) / PARAPET_TAPER_DEPTH));
+    const t = Math.min(1, Math.max(0, -rows[k]!.h / PARAPET_TAPER_DEPTH));
     return groundAt(p) + PARAPET_HEIGHT * t;
   };
 
