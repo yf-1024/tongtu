@@ -44,6 +44,22 @@ describe('测量：模拟', () => {
   });
 });
 
+describe('测量：单车追踪', () => {
+  it('同参数跑两次逐行相同；打开 trace 不改变汇总行；单独 trace 不输出汇总行', () => {
+    const params = { scene: 'cross', seeds: '1', demand: '300', minutes: '1', 'no-checks': true };
+    const plain = rows(params);
+    const traceRows = (rs: Row[]): Row[] => rs.filter((r) => 't' in r);
+    const a = rows({ ...params, what: 'sim,trace', vehicles: '1,2' });
+    const b = rows({ ...params, what: 'sim,trace', vehicles: '1,2' });
+    expect(traceRows(a).length).toBeGreaterThan(0);
+    expect(traceRows(a)).toEqual(traceRows(b));
+    expect(a.filter((r) => !('t' in r))).toEqual(plain);
+    const present = traceRows(a).find((r) => r.state !== 'absent')!;
+    expect(present).toMatchObject({ type: '机动车', edgeKind: '车道' });
+    expect(rows({ ...params, what: 'trace', vehicles: '1' }).every((r) => 't' in r)).toBe(true);
+  });
+});
+
 describe('测量：几何', () => {
   it('arms 的退让、横道与 GeometryCache、junctionCrossings 相同', () => {
     const net = buildNetwork('threeBoard', [], null);

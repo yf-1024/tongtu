@@ -37,6 +37,7 @@
 - `addTrip`（参数必须是出入口节点 id，否则抛错）、`insertVehicle`（终点不可达返回 -1）、`setObstacle`：测试与调试用；前两者可带车型，默认小客车。
 - `setDemandRate`、`setVehicleMix`、`setWalkMultiplier`、`setBikeMultiplier`、`stats()`（`SimStats`，车辆数和平均车速只算机动车）、`walkStats()`、`bikeStats()`：调参与只读查询。统计里的"每步耗时"是最后一步的实际耗时，确定性比较时除外。
 - `vehicleInfo(id)`（`src/sim/engine/vehicleInfo.ts`）：只读，车辆不存在时返回 null。按编号逐个槽位查找，不建编号索引。剩余路线从所在有向路段（在连接边上时是出口车道所属的）到终点；剩余路程 = 所在边剩下的长度（在连接边上时再加出口车道全长）+ 之后每个路口里一条连接边的长度（取这两条有向路段之间最短的，延续节点处为 0，车辆驶进路口时剩余路程不跳高）+ 之后各有向路段的长度（各车道长度的平均）。路线作废时剩余路线为空、剩余路程为 null。自行车另给实际路线折线 `path`（所在列、实际连接边，画选中路线用）。另给停车原因 `wait`（`src/sim/engine/waitReason.ts` 的 `vehicleWait`：等红灯、路口里让行、等行人、等出口、排队、变道，附挡住它的车或横道；按上一步的路口状态和登记表只读重算，只为被查询的车算，重算后恢复统计计数）、限速、期望车速、累计停车时间 `stopSeconds`（低速时在 `integrate` 里累加）和延误 `delaySeconds`（每驶出一条边累加实际用时减边长除以期望速度，再加当前边的部分，不小于 0）。
+- 单车追踪（`scripts/measure.mjs --what trace --vehicles 23,1320 --from 300 --to 420`，模拟秒、含两端）：每辆指定车每秒一行 JSON，内容包括 `t`、`id`、`type`、`x`、`y`、`speed`、所在边的 `edgeKind`／`segment`／`direction`／`lane`／`s`、连接边上的 `node`／`turn`／`inLane`／`outLane`、等待原因 `wait`（同 `vehicleInfo` 的 `wait`）、剩余路线 `route`、剩余路程 `remaining`；车不在路网上时输出一行 `state: "absent"`，同一辆车连续 absent 只输出第一行。取数只用 `vehicleInfo`、车道图边属性和 `pointAt`，只读，不改变模拟结果；单独给 `trace` 时不输出车流汇总行。
 - 快照：`snapshotBytes()` 给出所需字节数；`writeSnapshot(buffer)` 容量不足时不写并返回 false，由调用方换更大的缓冲区。
 
 ### 快照（`src/sim/snapshot.ts`）

@@ -1,6 +1,6 @@
 /**
- * 测量：给定路网、种子、模拟时长、出行率，每次模拟输出一行 JSON 车流统计，或每个路口每条臂、每条连接一行几何量。
- * worker 读车流统计和几何量用它，不另写临时测试文件。测量逻辑在 src/sim/measure.ts；本脚本只解析参数、
+ * 测量：给定路网、种子、模拟时长、出行率，每次模拟输出一行 JSON 车流统计，或每个路口每条臂、每条连接一行几何量，
+ * 或按秒追踪指定的车辆。worker 读车流统计、几何量、追踪单车用它，不另写临时测试文件。测量逻辑在 src/sim/measure.ts；本脚本只解析参数、
  * 用 Vite 打包各份代码（scripts/bundle-src.mjs）、在新 Node 子进程里运行、打印。
  *
  * 用法（在仓库根目录运行；<目录> 是一份代码的仓库根目录，默认当前目录）：
@@ -18,7 +18,11 @@
  *     --bike 2           自行车倍数（自行车出行率 = 倍数 × 出行率，同 URL 参数 &bike=），默认 0；大于 0 时多输出 bike* 几项
  *     --junction priority   无信号路口规则 firstCome / priority
  *     --config k=v,...   覆盖 SimConfig 的数值、布尔、字符串字段，如 turnPenaltyShortLane=10
- *     --what sim         sim / arms / connections / plans（每个信号路口的配时：周期、主干路绿信比、行人红灯），可用逗号组合（默认 sim）
+ *     --what sim         sim / trace / arms / connections / plans（每个信号路口的配时：周期、主干路绿信比、行人红灯），可用逗号组合（默认 sim）
+ *                        trace 按秒追踪 --vehicles 指定的车；单独给 trace 时不输出车流汇总行
+ *     --vehicles 23,1320 trace 要追踪的车辆编号（游戏里车辆面板的编号）
+ *     --from 300         trace 的起始模拟秒（含），默认 0
+ *     --to 420           trace 的结束模拟秒（含），默认到 --minutes 结束
  *     --nodes 3,7        几何输出只看这些节点
  *     --every 60         每隔这么多模拟秒多输出一行
  *     --sum              对种子求和另输出一行（seed 为 "1+2+3"；平均车速、结束时的车辆数等取平均）
@@ -58,6 +62,11 @@
  *                        --signals、--pedestrians、--bikes、--config、--walk、--bike、--junction）对不上时拒绝；代码版本不同只警告。
  *                        --fields、--no-checks、--every 可以与存时不同：多点名的统计从检查点时刻开始累计。
  * 输出：每行一个 JSON 对象。给了两份以上代码时，同一序号的行挨着输出，各带 code 字段（目录名）。
+ *   --what trace 的每行：t（模拟秒）、id、type（机动车 / 自行车）、x、y（米，1 位小数）、speed（m/s，2 位小数）、
+ *     所在边 edgeKind（车道 / 连接）、segment、direction、lane、s（沿边弧长，米，1 位小数）；连接边上另有 node、turn、
+ *     inLane、outLane；wait（kind、blocker（车辆编号和类型或 null）、crosswalk（节点、路段、端或 null））；
+ *     route（剩余有向路段，[路段 id, 方向] 的数组）；remaining（剩余路程，米）。车不在路网上时只有 t、id、state: "absent"，
+ *     同一辆车连续 absent 只输出第一行。位置取车道图路径上的点（pointAt），不含变道横向偏移。
  */
 
 import { spawnSync } from 'node:child_process';
