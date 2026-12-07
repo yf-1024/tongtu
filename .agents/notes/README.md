@@ -143,4 +143,4 @@
 
 ## 检查
 
-`npm run verify-notes` 机械检查路径分类、头部、状态与目录的一致性、各生命周期的必需章节、已实现记录中的禁用标题，以及归档冻结。日常检查 `npm run check` 和验收检查 `npm run check:full` 都包含它。
+`npm run verify-notes` 机械检查路径分类、头部、状态与目录的一致性、各生命周期的必需章节、已实现记录中的禁用标题，以及归档冻结。`npm run check` 和 `npm run check:docs` 都包含它。

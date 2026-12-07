@@ -36,10 +36,11 @@
 
    预期：全部通过。混合车型的流量测试里 `src/sim/engine/invariants.ts` 的重叠计数必须为 0。
 
-2. 全量日常检查：
+2. 类型检查、重复代码检查、文档检查和日常测试：
 
    ```bash
    npm run check
+   npm test
    ```
 
 3. 浏览器：`npx vite --port <端口> --strictPort`，打开 `http://localhost:<端口>/?scene=corridor`，交通面板把出行率调到 300 以上，把新车型的占比拖到 100%。预期：

@@ -12,7 +12,7 @@ const isolationHeaders = {
 
 // 性能测试（计时断言）和其他测试同时运行会抢 CPU、计时不准，所以日常测试不跑，
 // 由 `vitest run --mode perf`（npm run test:perf）单独、逐个文件串行运行。
-// `--mode full`（npm run test:full）与日常测试是同一批文件，测试里按 src/core/testing/tier.ts 多跑验收档
+// `--mode accept`（npm run test:accept）与日常测试是同一批文件，测试里按 src/core/testing/tier.ts 多跑验收档
 const PERF_TESTS = 'src/**/*perf.test.ts';
 
 // 只忽略本项目自己的 .claude 目录：执行者在 .claude/worktrees/ 里改代码时，正在试玩的页面不跟着整页刷新。
@@ -82,7 +82,7 @@ export default defineConfig(({ mode }) => {
       execArgv: perf ? ['--expose-gc'] : [],
       // 模糊测试、确定性测试一条要跑几秒；机器同时在跑别的重任务时，默认的 5 s 会误报超时。
       // 验收档"全部场景各跑一遍"的用例含示例城市、双层道路、样例立交（tier.ts 的 HEAVY_SCENARIOS），并行负载下一条约 40～45 s
-      testTimeout: mode === 'full' ? 120_000 : 30_000,
+      testTimeout: mode === 'accept' ? 120_000 : 30_000,
     },
   };
 });

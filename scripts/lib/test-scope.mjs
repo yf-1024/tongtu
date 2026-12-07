@@ -5,7 +5,7 @@ export const CONFIG_FILE = /^(package\.json|package-lock\.json|vite\.config\.ts|
  * 判断改动文件是否让测试范围退回完整日常档：
  * 配置文件，以及 src/ 下的非 .ts/.tsx 文件（json 快照、fixtures 等数据，测试可能用 fs 读取，vitest related 看不到）。
  */
-export function needsFullTests(file) {
+export function needsDailyTests(file) {
   if (CONFIG_FILE.test(file)) return true;
   return file.startsWith('src/') && !/\.tsx?$/.test(file);
 }

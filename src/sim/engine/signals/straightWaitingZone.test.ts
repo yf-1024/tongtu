@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { signalTemplate } from '../../../core/geometry/junctionControl';
 import type { SignalPlan } from '../../../core/network/types';
 import { junctionFrom } from '../../../core/testing/junctions';
-import { FULL } from '../../../core/testing/tier';
+import { ACCEPT } from '../../../core/testing/tier';
 import { LaneGraphCompiler, compileLaneGraph } from '../../graph/compile';
 import { type Compiled, compileNetwork, laneGraphDiff } from '../../graph/testing';
 import { EDGE_CONNECTION, type LaneGraph, TURN_LEFT, TURN_STRAIGHT } from '../../graph/types';
@@ -130,7 +130,7 @@ describe('直行待行区（arterial-4board-8 十字路口定时四相位，10 �
     expect(withZone.avg).toBeGreaterThanOrEqual(without.avg);
   });
 
-  it.runIf(FULL)('另外两个种子、每分钟 120 和 300 次：不变量为 0，待行区里的车直行红灯时不越过 waitStop', () => {
+  it.runIf(ACCEPT)('另外两个种子、每分钟 120 和 300 次：不变量为 0，待行区里的车直行红灯时不越过 waitStop', () => {
     for (const [demand, seed] of [
       [120, 1],
       [300, 5],
@@ -158,7 +158,7 @@ describe('四相位自动配时默认的左转待转区（感应控制）', () =
     const auto = play(c.g, 6000, 120, 1);
     // 去掉待转区、其余相同的方案作对照，只打印，只在验收档跑
     const { waitingZones: _zones, ...plain } = control.plan;
-    const without = FULL ? play(withControl(c, c.node, { kind: 'signal', plan: plain }), 6000, 120, 1) : null;
+    const without = ACCEPT ? play(withControl(c, c.node, { kind: 'signal', plan: plain }), 6000, 120, 1) : null;
     // 最长周期：四个相位的最长绿灯加黄灯、全红
     const cycle = control.plan.phases.reduce((t, p) => t + p.green + 5, 0);
     console.log(

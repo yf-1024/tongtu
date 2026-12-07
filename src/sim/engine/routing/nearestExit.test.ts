@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ScenarioName } from '../../../core/testing/scenarios';
-import { FULL } from '../../../core/testing/tier';
+import { ACCEPT } from '../../../core/testing/tier';
 import { compileScenario } from '../../graph/testing';
 import { STEP_SECONDS } from '../config';
 import { Arrivals, addRamp, compileNetwork, laneEdge, mainNode, mainline } from '../ramp/testing';
@@ -102,7 +102,7 @@ describe('错过出口改去能到的出入口', () => {
   }
 
   // 改之前种子 1 每 10 分钟移除约 250 辆（跨线处两组出入口之后，前面只剩主线终点）。单条约 8 s，只在验收检查里跑
-  it.runIf(FULL)('dualExpressway 场景每分钟 300 次 10 分钟：没有不可达', () => {
+  it.runIf(ACCEPT)('dualExpressway 场景每分钟 300 次 10 分钟：没有不可达', () => {
     play('dualExpressway', 1);
   }, 60_000);
 

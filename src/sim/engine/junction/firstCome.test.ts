@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RoadNetwork } from '../../../core/network/RoadNetwork';
 import { type ScenarioName, addRoad, v } from '../../../core/testing/scenarios';
-import { FULL } from '../../../core/testing/tier';
+import { ACCEPT } from '../../../core/testing/tier';
 import { armSegment, compileNetwork, compileScenarioWithoutSigns, connectionsBetween, junctionNode } from '../../graph/testing';
 import { EDGE_CONNECTION, type LaneGraph, ROAD_CLASS_RANK } from '../../graph/types';
 import type { SimConfig } from '../config';
@@ -108,10 +108,10 @@ describe('两个相距 100 m 的十字路口，东西向主干路车流大（每
   // 寻路按转向取车道时间（M5.7-R1）后车流分布变了，种子 1～12 里只有 2、3、6、8、12 在 75 s 以内（其余 79～113 s），改用 2、3；
   // 定期改道间隔 90 s → 180 s（M5.7-R2）后 2、5、6、8～12 在 75 s 以内（34～66 s，其余 86～98 s），改用 2、6
   for (const seed of [2, 6]) {
-    it.runIf(FULL || seed === 2)(`种子 ${seed}：各个进口都有车通过，没有车在停止线前静止超过 75 s`, () => {
+    it.runIf(ACCEPT || seed === 2)(`种子 ${seed}：各个进口都有车通过，没有车在停止线前静止超过 75 s`, () => {
       const g = twoJunctions();
       // 主干路优先只作对照打印，不参与断言，只在验收档跑
-      const p = FULL ? run(g, 90, 10, seed, PRIORITY) : null;
+      const p = ACCEPT ? run(g, 90, 10, seed, PRIORITY) : null;
       const f = run(g, 90, 10, seed);
       console.log(
         `两个路口 种子 ${seed}\n` +
@@ -133,10 +133,10 @@ describe('主干路 × 支路，每分钟 60、90 次出行 10 分钟：没有�
     ['tee', 90],
   ];
   for (const [name, rate] of cases) {
-    it.runIf(FULL || (name === 'tee' && rate === 90))(`${name} 每分钟 ${rate} 次`, () => {
+    it.runIf(ACCEPT || (name === 'tee' && rate === 90))(`${name} 每分钟 ${rate} 次`, () => {
       const g = compileScenarioWithoutSigns(name).g;
       // 主干路优先只作对照打印，只在验收档跑
-      const p = FULL ? run(g, rate, 10, 7, PRIORITY) : null;
+      const p = ACCEPT ? run(g, rate, 10, 7, PRIORITY) : null;
       const f = run(g, rate, 10, 7);
       console.log(`${name} 每分钟 ${rate} 次\n${p ? `主干路优先：${summary(p)}\n` : ''}先到先走：${summary(f)}`);
       expect(f.wait.max).toBeLessThan(70);
@@ -147,7 +147,7 @@ describe('主干路 × 支路，每分钟 60、90 次出行 10 分钟：没有�
 
 describe('每分钟 90 次出行 10 分钟：路口里车身不相交，完成出行数不低于主干路优先的 90%', () => {
   for (const name of ['cross', 'skew', 'threeBoard', 'transition'] as const) {
-    it.runIf(FULL || name === 'cross')(name, () => {
+    it.runIf(ACCEPT || name === 'cross')(name, () => {
       const g = compileScenarioWithoutSigns(name).g;
       const p = run(g, 90, 10, 7, PRIORITY);
       const f = run(g, 90, 10, 7);

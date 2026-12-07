@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FULL } from '../../../core/testing/tier';
+import { ACCEPT } from '../../../core/testing/tier';
 import { ROAD_CLASS_RANK } from '../../graph/types';
 import { STEP_SECONDS, type SimConfig } from '../config';
 import { Simulation } from '../Simulation';
@@ -206,7 +206,7 @@ describe('出口排队回溢到主线（M5-T16）', () => {
     expectQueueAcceptance(runQueue(1));
   });
 
-  it.runIf(FULL)('验收档：种子 2、3、4、7、8', () => {
+  it.runIf(ACCEPT)('验收档：种子 2、3、4、7、8', () => {
     for (const seed of [2, 3, 4, 7, 8]) expectQueueAcceptance(runQueue(seed));
   }, 120_000);
 });

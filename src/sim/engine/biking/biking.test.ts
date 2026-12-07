@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { RoadNetwork } from '../../../core/network/RoadNetwork';
 import { planRemoveSegment } from '../../../core/network/operations';
 import { addRoad, v } from '../../../core/testing/scenarios';
-import { FULL } from '../../../core/testing/tier';
+import { ACCEPT } from '../../../core/testing/tier';
 import { VEHICLE_BIKE } from '../../../core/vehicleTypes';
 import { compileNetwork, compileScenario } from '../../graph/testing';
 import type { LaneGraph } from '../../graph/types';
@@ -208,7 +208,7 @@ describe('自行车出行', () => {
     expect(sim.bikeStats().completed).toBeGreaterThan(after.completed);
   });
 
-  it.runIf(FULL)('示例城市每分钟 60 次出行、自行车倍数 0.5，30 分钟里没有自行车停在原地超过 5 分钟', () => {
+  it.runIf(ACCEPT)('示例城市每分钟 60 次出行、自行车倍数 0.5，30 分钟里没有自行车停在原地超过 5 分钟', () => {
     // 回归：自行车停在冲突区前 buffer + idmMinGap 处时车尾没离开另一辆车的冲突区，与两辆机动车在路口里互相挡住（guard.ts）
     const { g } = compileScenario('demo');
     const sim = new Simulation(g, { demandPerMinute: 60, bikeMultiplier: 0.5 }, 1);

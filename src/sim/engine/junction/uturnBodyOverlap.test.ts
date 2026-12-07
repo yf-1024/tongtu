@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FULL } from '../../../core/testing/tier';
+import { ACCEPT } from '../../../core/testing/tier';
 import { compileScenario } from '../../graph/testing';
 import { TURN_UTURN } from '../../graph/types';
 import { Simulation } from '../Simulation';
@@ -71,8 +71,8 @@ describe('路口里的车身相交', () => {
   });
 
   // 每条 5～15 s，只在验收检查里跑：守示例城市整张图上的掉头车身相交，日常档的两个小场景覆盖不到。三种流量各一个种子，其余种子只是同一机制的重复
-  describe.runIf(FULL)('示例城市', () => {
-    const g = FULL ? compileScenario('demo').g : null;
+  describe.runIf(ACCEPT)('示例城市', () => {
+    const g = ACCEPT ? compileScenario('demo').g : null;
     // 每分钟出行次数、种子、修之前（fac16c2）路口相关相交的车辆对·步（每 5 步查一次）
     const cases: [number, number, number][] = [
       [250, 1, 20],

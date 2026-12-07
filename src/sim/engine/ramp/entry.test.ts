@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildNet } from '../../../core/network/rampTesting';
 import type { RampSide } from '../../../core/network/rampTypes';
-import { FULL } from '../../../core/testing/tier';
+import { ACCEPT } from '../../../core/testing/tier';
 import { STEP_SECONDS } from '../config';
 import { type LaneChangeEvent, stepWithLaneChanges } from '../laneChange/testing';
 import { Simulation } from '../Simulation';
@@ -99,7 +99,7 @@ describe('入口场景（主线每小时 3000 辆、匝道每小时 600 辆，10
     expect(r.sim.engine.laneChanger.ramp.merges).toBeGreaterThan(80);
   });
 
-  it.runIf(FULL)('验收档：6 个种子', () => {
+  it.runIf(ACCEPT)('验收档：6 个种子', () => {
     // 单个种子只有 76～109 次并入，急刹 1 次就超过 1%（小客车 4.8 m、M5-P62 后种子 13 是 1 / 89），所以急刹比例按 6 个种子合计算
     let hardYields = 0;
     let merges = 0;

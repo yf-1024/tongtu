@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FULL } from '../core/testing/tier';
+import { ACCEPT } from '../core/testing/tier';
 import { compileScenario } from './graph/testing';
 import { Simulation } from './engine/Simulation';
 import { FLAG_JUNCTION_FORCED } from './engine/vehicles';
@@ -8,7 +8,7 @@ import { FLAG_JUNCTION_FORCED } from './engine/vehicles';
 
 describe('示例城市的模拟', () => {
   // 出入口在地图边界上（M5-P178），从边界开进城要两三分钟：日常档跑 6 分钟，验收档跑 10 分钟
-  const seconds = FULL ? 600 : 360;
+  const seconds = ACCEPT ? 600 : 360;
   it(`每分钟 120 次出行跑 ${seconds / 60} 分钟：多个出入口进出，高架和匝道上有车，信号路口没有兜底`, () => {
     const { net, g } = compileScenario('demo');
     const sim = new Simulation(g, { demandPerMinute: 120 }, 1);
@@ -57,7 +57,7 @@ describe('示例城市的模拟', () => {
     // 入口是加速车道上的变道汇入（M5-T4），不是路口
     expect(merges).toBeGreaterThan(0);
     // 种子 1 在 6 分钟时完成 80 次（#118 环线放射式示例城市；10 分钟的数在验收档跑）
-    expect(s.completedTrips).toBeGreaterThan(FULL ? 400 : 60);
+    expect(s.completedTrips).toBeGreaterThan(ACCEPT ? 400 : 60);
     expect(origins.size).toBeGreaterThanOrEqual(10);
     expect(dests.size).toBeGreaterThanOrEqual(10);
     expect(onExpressway).toBeGreaterThan(0);

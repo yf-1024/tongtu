@@ -4,7 +4,7 @@ import { hillyGround, tiltedGround } from '../testing/grounds';
 import { RoadNetwork } from './RoadNetwork';
 import { UndoStack } from '../commands/UndoStack';
 import { SCENARIOS, addDualRoad, addRoad, buildUnderpassSite, v } from '../testing/scenarios';
-import { FULL } from '../testing/tier';
+import { ACCEPT } from '../testing/tier';
 import { networkBase } from './planBase';
 import { validateNetwork } from './validate';
 import { GeometryCache } from '../geometry/GeometryCache';
@@ -160,7 +160,7 @@ describe('立交模板：四种形式放在空地图的跨线处', () => {
 
 // 守：主线横断面不同（宽度、车道数）和净空高差不同时，模板都能放下。
 // 横断面各取一个高差（9 m），高差的两端（最低、最高）只用默认主线测，不做横断面 × 高差的全组合
-describe.runIf(FULL)('立交模板：各种主线横断面和高差', () => {
+describe.runIf(ACCEPT)('立交模板：各种主线横断面和高差', () => {
   for (const main of ['expressway-1way-3', 'expressway-1way-4-20m', 'highway-1way-3']) {
     for (const form of FORMS) {
       const low = form === 'spui' ? 7 : 6;
@@ -175,7 +175,7 @@ describe.runIf(FULL)('立交模板：各种主线横断面和高差', () => {
   }
 });
 
-describe.runIf(FULL)('立交模板：弯曲的被交路', () => {
+describe.runIf(ACCEPT)('立交模板：弯曲的被交路', () => {
   // 被交路向一侧弯，交点处半径约 800 m（再急时环形匝道半径低于极限值，有警告）；向另一侧弯是镜像，不重复测
   for (const off of [400]) {
     for (const form of ['diamond', 'spui', 'parclo'] as const) {
@@ -198,7 +198,7 @@ function demoSite(form: InterchangeForm): RoadNetwork {
   return net;
 }
 
-describe.runIf(FULL)('立交模板：示例城市', () => {
+describe.runIf(ACCEPT)('立交模板：示例城市', () => {
   for (const form of FORMS) {
     for (const tier of tiersOf(form)) {
       it(`城外新修的跨线处：${form} ${tier}`, () => {
