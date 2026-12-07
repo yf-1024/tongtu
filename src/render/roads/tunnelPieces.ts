@@ -39,10 +39,7 @@ const at = (p: Vec3, z: number): Vec3 => ({ x: p.x, y: p.y, z });
 export function addTunnel(g: SegmentGeometry, ground: Ground, outerL: readonly Vec3[], outerR: readonly Vec3[], out: TunnelBuilders): void {
   if (!g.tunnel) return;
   const groundAt = (p: Vec2): number => ground.heightAt(p.x, p.y);
-  // 中心线和两缘各自离地高度的最小值：起伏地面上一侧先低于地面时，从那一侧开始挖，不留没挖开的边
-  const hs = g.centerline.points.map((p, i) =>
-    Math.min(p.z - groundAt(p), outerL[i]!.z - groundAt(outerL[i]!), outerR[i]!.z - groundAt(outerR[i]!)),
-  );
+  const hs = g.centerline.points.map((p) => p.z - groundAt(p));
   const rows = profileRows(g.stations, hs, outerL, outerR, [0, -COVER_MIN_DEPTH]);
   const wide = widenEdges(
     rows.map((r) => r.left),

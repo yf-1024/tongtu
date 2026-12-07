@@ -484,7 +484,7 @@ export const MAIN_SIDE_PREFIX = 'mainside:';
  * （`mainside:*`）。两者外侧都是半条绿化带，非机动车走辅路；下穿槽只容主路、绿化带留在地面时按它判断。
  */
 export function isMainSection(id: string): boolean {
-  return id.startsWith(MAIN_SIDE_PREFIX) || /^[a-z]+-main-\d+(-barrier)?$/.test(id);
+  return (id.startsWith(MAIN_SIDE_PREFIX) && id.length > MAIN_SIDE_PREFIX.length) || /^[a-z]+-main-\d+(-barrier)?$/.test(id);
 }
 
 /** 高速公路"除小客车外"的默认限速（km/h，《道路交通安全法实施条例》第七十八条）：修路时写进路段的 otherSpeedLimitKmh。 */
