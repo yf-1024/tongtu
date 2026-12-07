@@ -15,7 +15,7 @@ import type { MeshData } from './MeshBuilder';
 import { FLAT_GROUND, type Ground } from '../../core/ground';
 import { raisedGround, tiltedGround } from '../../core/testing/grounds';
 import { buildJunctionPiece, buildSegmentPiece, stripRanges } from './roadPieces';
-import { elementLook } from './palette';
+import { COLORS, CURB_TOP_WIDTH, elementLook } from './palette';
 
 /**
  * 网格里法向水平且与 dir 平行（|cos| > 0.9）、重心离 at 不到 radius 米的三角形个数，即该处的端面三角形。
@@ -169,15 +169,19 @@ describe('路口端口处的人行道立面（接缝）', () => {
         // 修路预览没有相邻对象：按普通路口画，绿化带朝向路口的端面照画
         expect(all(buildSegmentPiece(g, FLAT_GROUND), arm.portLeft, arm.portRight)).toBeGreaterThan(0);
       }
-      // 弯道画了全部 13 个元素的顶面（每个四边形 2 个三角形朝上），不是一整块沥青
+      // 弯道画了全部 13 个元素的顶面（每个四边形 2 个三角形朝上），不是一整块沥青；绿化分隔带的四边形另有两侧石边
       const up = (m: MeshData) => {
         let k = 0;
         for (let t = 0; t < m.count / 3; t++) if (m.normal[t * 9 + 1]! > 0.99) k++;
         return k;
       };
       const quads = j.bend!.surfaces.reduce((s, x) => s + x.left.length - 1, 0);
+      const curbQuads = j.bend!.surfaces.reduce(
+        (s, x) => s + (x.element.kind === 'median' && x.element.style === 'green' ? x.left.length - 1 : 0),
+        0,
+      );
       const noPier = buildJunctionPiece(j, FLAT_GROUND, []);
-      expect(up(z ? noPier.structure : noPier.surface)).toBe(quads * 2);
+      expect(up(z ? noPier.structure : noPier.surface)).toBe(quads * 2 + curbQuads * 4);
     });
   }
 
@@ -738,5 +742,156 @@ describe('主路下穿：暗埋段上方的宽分隔带（#253、#291）', () =>
     const overR = sectionPoint(at, shift + half(at) - 4.5);
     expect(coverIn(piece, overL.q, overL.z)).toBeNull();
     expect(coverIn(piece, overR.q, overR.z)).toBeNull();
+  });
+});
+
+describe('分隔带顶面的立缘石（#292）', () => {
+  interface TopTri {
+    readonly a: Vec2;
+    readonly b: Vec2;
+    readonly c: Vec2;
+    readonly z: number;
+    readonly color: readonly [number, number, number];
+  }
+
+  /** 网格里所有朝上的顶面（core 坐标），带颜色。 */
+  function topTriangles(mesh: MeshData): TopTri[] {
+    const vs = vertices(mesh);
+    const out: TopTri[] = [];
+    for (let t = 0; t < mesh.count / 3; t++) {
+      const i = t * 9;
+      if (mesh.normal[i + 1]! < 0.99) continue;
+      const [a, b, c] = [vs[t * 3]!, vs[t * 3 + 1]!, vs[t * 3 + 2]!] as const;
+      out.push({ a, b, c, z: Math.max(a.z, b.z, c.z), color: [mesh.color[i]!, mesh.color[i + 1]!, mesh.color[i + 2]!] });
+    }
+    return out;
+  }
+
+  /** q 处最高的朝上顶面的颜色；没有顶面时 null。 */
+  function colorAt(tops: readonly TopTri[], q: Vec2): readonly [number, number, number] | null {
+    let best: TopTri | null = null;
+    for (const t of tops) {
+      const s = (u: Vec2, w: Vec2) => (w.x - u.x) * (q.y - u.y) - (w.y - u.y) * (q.x - u.x);
+      const d = [s(t.a, t.b), s(t.b, t.c), s(t.c, t.a)];
+      if (!(d.every((x) => x >= -1e-6) || d.every((x) => x <= 1e-6))) continue;
+      if (!best || t.z > best.z) best = t;
+    }
+    return best?.color ?? null;
+  }
+
+  function expectColor(got: readonly [number, number, number] | null, want: readonly [number, number, number]): void {
+    if (!got) throw new Error('该处没有顶面');
+    for (let k = 0; k < 3; k++) expect(got[k]!).toBeCloseTo(want[k]!, 5);
+  }
+
+  /** 两个采样点之间的横断面：l、r 是条带两缘的中点，避开四边形边界。 */
+  function rowMid(strip: { left: readonly { x: number; y: number }[]; right: readonly { x: number; y: number }[] }, k: number) {
+    const mid = (p: { x: number; y: number }, q: { x: number; y: number }): Vec2 => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+    const l = mid(strip.left[k]!, strip.left[k + 1]!);
+    const r = mid(strip.right[k]!, strip.right[k + 1]!);
+    const w = Math.hypot(r.x - l.x, r.y - l.y);
+    /** 从左边量 o 米处的点。 */
+    const at = (o: number): Vec2 => ({ x: l.x + ((r.x - l.x) * o) / w, y: l.y + ((r.y - l.y) * o) / w });
+    return { w, at };
+  }
+
+  it('绿化分隔带两侧各画 0.15 m 宽的立缘石顶面，中间仍是绿化', () => {
+    const net = new RoadNetwork();
+    const sid = addRoad(net, v(0, 0), v(100, 0), { cs: 'arterial-4board-6' }).newSegmentIds[0]!;
+    const g = new GeometryCache(net).getSegment(sid)!;
+    const tops = topTriangles(buildSegmentPiece(g, FLAT_GROUND).surface);
+    const index = g.surfaces.findIndex((s) => s.element.kind === 'median' && s.element.width === 4)!;
+    const [i0, i1] = stripRanges(g)[index]!;
+    const strip = g.surfaces[index]!;
+    const k = Math.floor((i0 + i1) / 2) - i0;
+    const { w, at } = rowMid(strip, k);
+    expectColor(colorAt(tops, at(0.05)), COLORS.curb);
+    expectColor(colorAt(tops, at(w / 2)), COLORS.green);
+    expectColor(colorAt(tops, at(w - 0.05)), COLORS.curb);
+    // 石边正好 0.15 m 宽：再往里 5 cm 是绿化
+    expectColor(colorAt(tops, at(0.2)), COLORS.green);
+    expectColor(colorAt(tops, at(w - 0.2)), COLORS.green);
+  });
+
+  it('窄于 0.5 m 的分隔带不画顶面石边', () => {
+    const net = new RoadNetwork();
+    // 16 m 宽的横断面：中央绿化带只有 0.4 m，两边是 1.8 m 的划线分隔带
+    const cs: CrossSection = {
+      id: 'test-narrow-median',
+      name: '窄分隔带',
+      roadClass: 'collector',
+      speedLimitKmh: 40,
+      elements: [
+        { kind: 'sidewalk', width: 2.5 },
+        { kind: 'lane', direction: 'backward', use: 'car', width: 3.5 },
+        { kind: 'median', style: 'paint', width: 1.8 },
+        { kind: 'median', style: 'green', width: 0.4 },
+        { kind: 'median', style: 'paint', width: 1.8 },
+        { kind: 'lane', direction: 'forward', use: 'car', width: 3.5 },
+        { kind: 'sidewalk', width: 2.5 },
+      ],
+    };
+    net.registerCrossSection(cs);
+    const sid = addRoad(net, v(0, 0), v(100, 0), { cs: cs.id }).newSegmentIds[0]!;
+    const g = new GeometryCache(net).getSegment(sid)!;
+    const tops = topTriangles(buildSegmentPiece(g, FLAT_GROUND).surface);
+    const index = g.surfaces.findIndex((s) => s.element.kind === 'median' && s.element.style === 'green')!;
+    const [i0, i1] = stripRanges(g)[index]!;
+    const strip = g.surfaces[index]!;
+    const k = Math.floor((i0 + i1) / 2) - i0;
+    const { w, at } = rowMid(strip, k);
+    expect(w).toBeCloseTo(0.4, 6);
+    for (const o of [0.05, w / 2, w - 0.05]) expectColor(colorAt(tops, at(o)), COLORS.green);
+  });
+
+  it('半圆端头沿周边都有立缘石顶面，中间仍是绿化', () => {
+    const net = new RoadNetwork();
+    const sid = addRoad(net, v(0, 0), v(100, 0), { cs: 'arterial-4board-6' }).newSegmentIds[0]!;
+    const g = new GeometryCache(net).getSegment(sid)!;
+    const tops = topTriangles(buildSegmentPiece(g, FLAT_GROUND).surface);
+    const end = g.stripEnds.find(
+      (e) => e.tip === 0 && g.surfaces[e.strip]!.element.kind === 'median' && g.surfaces[e.strip]!.element.width === 4,
+    )!;
+    const ring = end.polygon;
+    // 底边（ring[0] → ring[1]）与条带相接，不画石边；其余每条边向里半宽处都是石边
+    for (let k = 1; k < ring.length; k++) {
+      const a = ring[k]!;
+      const b = ring[(k + 1) % ring.length]!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy);
+      const q = { x: (a.x + b.x) / 2 - (dy / len) * (CURB_TOP_WIDTH / 2), y: (a.y + b.y) / 2 + (dx / len) * (CURB_TOP_WIDTH / 2) };
+      expectColor(colorAt(tops, q), COLORS.curb);
+    }
+    const c = ring.reduce((s, p) => ({ x: s.x + p.x / ring.length, y: s.y + p.y / ring.length }), { x: 0, y: 0 });
+    expectColor(colorAt(tops, c), COLORS.green);
+  });
+
+  it('主辅路进出口的分隔带块沿周边也有立缘石顶面', () => {
+    const net = buildScenario('sideRoadOpening');
+    const cache = new GeometryCache(net);
+    const nodes = net.nodeIds().filter((id) => net.getNode(id)!.sideOpening);
+    expect(nodes.length).toBeGreaterThan(0);
+    let checked = 0;
+    for (const id of nodes) {
+      const j = cache.getJunction(id)!;
+      const tops = topTriangles(buildJunctionPiece(j, FLAT_GROUND, []).surface);
+      for (const piece of j.bend?.sidePieces ?? []) {
+        if (piece.element.kind !== 'median' || piece.element.style !== 'green') continue;
+        const ring = piece.polygon;
+        for (let k = 1; k < ring.length; k++) {
+          const a = ring[k]!;
+          const b = ring[(k + 1) % ring.length]!;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const len = Math.hypot(dx, dy);
+          if (len < 1e-6) continue;
+          const q = { x: (a.x + b.x) / 2 - (dy / len) * (CURB_TOP_WIDTH / 2), y: (a.y + b.y) / 2 + (dx / len) * (CURB_TOP_WIDTH / 2) };
+          expectColor(colorAt(tops, q), COLORS.curb);
+        }
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 });

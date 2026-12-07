@@ -55,6 +55,10 @@ export const PAVEMENT = {
 export const MARKING_LIFT = 0.02;
 /** 路面离地高度超过此值的部分算桥面：补侧面和底面，并放进投射阴影的结构网格。 */
 export const ELEVATED_MIN_HEIGHT = 0.5;
+/** 分隔带顶面立缘石的宽度（米），向分隔带内侧占宽（CJJ 37 没写宽度，取常用的 15 cm 宽石材）。 */
+export const CURB_TOP_WIDTH = 0.15;
+/** 窄于这个宽度的分隔带不画顶面立缘石：两边各占 0.15 m 后中间不足 0.2 m，整条几乎都是石边。 */
+export const MIN_CURB_TOP_WIDTH = 0.5;
 export const DECK_THICKNESS = 1;
 export const SIDEWALK_HEIGHT = 0.15;
 /** 护栏分隔带底座的高度。 */
@@ -66,6 +70,8 @@ export interface ElementLook {
   readonly height: number;
   /** 路面材质细节的类型（PAVEMENT）。 */
   readonly detail: number;
+  /** 分隔带顶面沿周边画立缘石（绿化分隔带、隧道里的实体分隔带，#292）。 */
+  readonly curbTop?: true;
 }
 
 export function elementLook(e: CrossSectionElement): ElementLook {
@@ -77,7 +83,7 @@ export function elementLook(e: CrossSectionElement): ElementLook {
     case 'sidewalk':
       return { color: COLORS.sidewalk, height: SIDEWALK_HEIGHT, detail: PAVEMENT.sidewalk };
     case 'median':
-      if (e.style === 'green') return { color: COLORS.green, height: 0.2, detail: PAVEMENT.plain };
+      if (e.style === 'green') return { color: COLORS.green, height: 0.2, detail: PAVEMENT.plain, curbTop: true };
       // 只是护栏的底座，护栏本体另画（barriers.ts）
       if (e.style === 'barrier') return { color: COLORS.barrier, height: BARRIER_BASE_HEIGHT, detail: PAVEMENT.plain };
       return { color: COLORS.asphalt, height: 0, detail: PAVEMENT.asphalt };
@@ -88,4 +94,4 @@ export function elementLook(e: CrossSectionElement): ElementLook {
  * 实体分隔带：绿化分隔带在下穿隧道的路面或暗埋段上方（没有土、不能绿化）时换成这个外观——同样的高度和路缘，
  * 顶面是混凝土色、不画草（CJJ 221 第 4.1.2 条：隧道横断面宜与相连地面道路一致，分隔带用实体）。
  */
-export const SOLID_MEDIAN: ElementLook = { color: COLORS.barrier, height: 0.2, detail: PAVEMENT.plain };
+export const SOLID_MEDIAN: ElementLook = { color: COLORS.barrier, height: 0.2, detail: PAVEMENT.plain, curbTop: true };
