@@ -19,7 +19,7 @@ labels: 排队
 
 ## 复现
 
-<!-- 场景和 URL 参数（如 `?scene=underpass&signals=off`）、操作步骤、看哪里。功能任务写在哪个场景里看效果。 -->
+<!-- 场景和 URL 参数（如 `?scene=underpass&signals=off`）、操作步骤、看哪里。功能任务写在哪个场景里看效果。模拟类问题写种子、出行率、车辆编号、出问题的模拟时刻，以及能看到现象的命令（`scripts/measure.mjs` 参数或测试文件和用例名）。 -->
 
 ## 图
 

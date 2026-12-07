@@ -45,7 +45,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 ## 接任务
 
-1. **档位**：标准见 worker 技能"任务分两档"。拿不准按大任务；小任务没有别的 worker 在跑时，可建议项目负责人在普通会话里直接做。
+1. **拆分和档位**：先按 [task-split.md](../../../docs/process/task-split.md) 判断要不要拆、是否先开查原因任务。档位标准见 worker 技能"任务分两档"。拿不准按大任务；小任务没有别的 worker 在跑时，可建议项目负责人在普通会话里直接做。
 2. **开 issue**（见"Issue"）。
 3. **并行还是先后**：会改同一批文件的、一个会改变另一个所依赖的行为的，排先后，在 issue"依赖"一行写明。行为依赖的一对，后开的简报写跑 `test:accept`（PR CI 不跑验收档）。同时在做的 worker 不超过 4 个，其中改 `src/sim/` 的不超过 2 个，超出的排队并告诉项目负责人排在谁后面。
 4. **开 worker**：`start_session`，`initiation: "user_asked"`，`context: "fresh"`，`use_worktree: true`，`source_branch: "main"`，`branch_name` 用 `issue-<号>-<短标题>`（几个英文小写单词），`name` 用 `issue-<号>`，`model`、`effort` 见下。简报（`prompt`）：
@@ -77,6 +77,7 @@ worker 的消息有两条路：`SendMessage` 直接发来（待合并、等你�
 - **等你回答**：原样转给项目负责人，说清任务；issue 标签换 `等负责人`，有答复换回。不替项目负责人回答，不改写问题。
 - **受阻**：转达阻塞和它需要的东西。
 - **退回**：把 worker 给的原话和理由转给项目负责人，确认后按"接任务"另开任务。
+- **已查清**（查原因任务）：按 [task-split.md](../../../docs/process/task-split.md) 处理。
 - **无需处理**：用一句话告诉项目负责人，`gh issue close <n> -r "not planned" -c "<理由>"`，归档 worktree 和会话。
 - **待合并**：按"合并"处理。
 - **进展**：不记 issue，不打扰项目负责人。
