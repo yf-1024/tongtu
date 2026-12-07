@@ -209,7 +209,7 @@ export class PedestrianRenderer {
     this.shadowMaterial?.dispose();
   }
 
-  private frameOf(cache: GeometryCache, node: number, segment: number, end: SegmentEnd, leg: 0 | 1 | 2): CrosswalkFrame | undefined {
+  private frameOf(cache: GeometryCache, node: number, segment: number, end: SegmentEnd, leg: number): CrosswalkFrame | undefined {
     const j = cache.getJunction(node);
     if (!j) return undefined;
     let byKey = this.frames.get(j);
@@ -217,7 +217,7 @@ export class PedestrianRenderer {
       byKey = new Map();
       const bands = cache.getCrossingBands(node);
       const walks = cache.getCrosswalks(node);
-      crosswalkFrames(bands, walks.map((c) => c.length), j.position.z, j.sidewalkCorners, walks.map((c) => c.refuge)).forEach((f, i) => byKey!.set(`${bands[i]!.segmentId}:${bands[i]!.end}`, f));
+      crosswalkFrames(bands, walks.map((c) => c.length), j.position.z, j.sidewalkCorners, walks.map((c) => c.refuges)).forEach((f, i) => byKey!.set(`${bands[i]!.segmentId}:${bands[i]!.end}`, f));
       this.frames.set(j, byKey);
     }
     const whole = byKey.get(`${segment}:${end}`);

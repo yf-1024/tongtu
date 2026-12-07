@@ -4,7 +4,7 @@ import type { RoadClass, SegmentId } from '../network/types';
 import { crosswalkWidthFor } from './constants';
 import { resolveConflicts } from './crossingConflicts';
 import { crosswalkStripes, refugeBox } from './crossingMarkings';
-import { refugeOf } from './crossingRefuge';
+import { refugesOf } from './crossingRefuge';
 import { type Frame, type HalfPlane, edgeDepths, shapeOf } from './crossingShape';
 import { cornerMid } from './corners';
 import { endFrame, lateralPoint } from './frames';
@@ -90,11 +90,10 @@ export function crosswalkMarkings(layout: JunctionLayout): readonly Marking[] {
     const f = frames[k]!;
     const a = layout.arms[b.arm]!;
     const length = Math.abs(a.carriageRightOffset - a.carriageLeftOffset);
-    const refuge = refugeOf(a, length);
     // 横道横向 x 从右端量起，横向 u 相对端口中点、向左为正：u = x − 长度 / 2
-    const skip: [number, number] | null = refuge ? [refuge.from - length / 2, refuge.to - length / 2] : null;
-    out.push(...crosswalkStripes(f, b.near, b.far, z, skip));
-    if (skip) out.push(...refugeBox(f, b.near, b.far, skip[0], skip[1], z));
+    const skips = refugesOf(a, length).map((r): [number, number] => [r.from - length / 2, r.to - length / 2]);
+    out.push(...crosswalkStripes(f, b.near, b.far, z, skips));
+    for (const [lo, hi] of skips) out.push(...refugeBox(f, b.near, b.far, lo, hi, z));
   });
   markingMemo.set(layout, out);
   return out;

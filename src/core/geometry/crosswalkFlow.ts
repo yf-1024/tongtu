@@ -1,7 +1,7 @@
 import type { NodeId, PedestrianLevel, RoadClass, SegmentId } from '../network/types';
 import type { NetworkView } from '../network/view';
 import { junctionCrossings } from './crossings';
-import { type Refuge, refugeOf, walkLengthOf } from './crossingRefuge';
+import { type Refuge, refugesOf, walkLengthOf } from './crossingRefuge';
 import { type JunctionLayout, computeJunctionLayout } from './junctionLayout';
 import type { SegmentEnd } from './types';
 
@@ -19,8 +19,8 @@ export interface Crosswalk {
   readonly length: number;
   /** 横道宽度（米），沿臂方向。 */
   readonly width: number;
-  /** 画线安全岛（方框）；没有时为 null。横道在方框中点分成两段过街。 */
-  readonly refuge: Refuge | null;
+  /** 画线安全岛（方框），按横道 x 从小到大；没有时为空。横道在每个方框中点分开，行人分几段过街。 */
+  readonly refuges: readonly Refuge[];
   /** 行人不间断步行的最长一段（米）：自动配时的行人最短绿灯按它算，没有方框时等于 length。 */
   readonly walkLength: number;
   /** 过街流量（人/h），两个方向合计。 */
@@ -56,14 +56,14 @@ export function junctionCrosswalks(layout: JunctionLayout): readonly Crosswalk[]
   const out = junctionCrossings(layout).bands.map((b): Crosswalk => {
     const a = arms[b.arm]!;
     const length = Math.abs(a.carriageRightOffset - a.carriageLeftOffset);
-    const refuge = refugeOf(a, length);
+    const refuges = refugesOf(a, length);
     return {
       segmentId: b.segmentId,
       end: b.end,
       length,
       width: b.far - b.near,
-      refuge,
-      walkLength: walkLengthOf(length, refuge),
+      refuges,
+      walkLength: walkLengthOf(length, refuges),
       // 路段横道两侧是同一条路的两段：沿人行道走来的人按两侧各一份算
       flow: Math.round((layout.crossing ? 2 * side(b.arm) : side(b.arm - 1) + side(b.arm + 1)) * factor),
     };

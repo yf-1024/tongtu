@@ -15,9 +15,10 @@ const at3 = (f: Frame, t: number, u: number, z: number): Vec3 => {
 
 /**
  * 人行横道线：平行于行车方向的粗实线，在人行横道全宽内最宽处的横向范围里居中排列（两端不足一条线宽的不画）。
- * skip 是不画线的横向范围（画线安全岛）。转角处车行道边界往外弯，靠边的线按边界裁短（线的两侧都在车行道里），裁剩不到一条线宽的不画。
+ * skips 是不画线的横向范围（画线安全岛），每个 [from, to]。转角处车行道边界往外弯，靠边的线按边界裁短（线的两侧都在车行道里），
+ * 裁剩不到一条线宽的不画。
  */
-export function crosswalkStripes(f: Frame, near: number, far: number, z: number, skip: readonly [number, number] | null = null): Marking[] {
+export function crosswalkStripes(f: Frame, near: number, far: number, z: number, skips: readonly (readonly [number, number])[] = []): Marking[] {
   const steps = Math.max(1, Math.ceil((far - near) / STRIPE_STEP));
   const ts: number[] = [];
   const rs: Range[] = [];
@@ -37,7 +38,7 @@ export function crosswalkStripes(f: Frame, near: number, far: number, z: number,
     const a = start + k * pitch;
     const b = a + w;
     // 方框范围内不画斑马线
-    if (skip && b > skip[0] && a < skip[1]) continue;
+    if (skips.some((s) => b > s[0] && a < s[1])) continue;
     const slack = ts.map((t) => (spanInside(f, t, a, b) ? 0 : -1));
     // 最长的一段连续可画的采样
     let best: [number, number] | null = null;

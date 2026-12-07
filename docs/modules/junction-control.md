@@ -68,7 +68,7 @@
 
 自动配时（`defaultSignalPlan`）：
 
-- 四条臂、两对相对的臂时，进口车道数最多的进口 ≤ 3 条用 `twoPhase`，否则 `fourPhase`（进口道展宽新增的车道不计入，见[进口道展宽](approach-widening.md#规划和联动)）；三条臂、一对相对的臂用 `tee`；其余用 `rotation`。选中的模板生成不出方案时退回 `rotation`。
+- 四条臂、两对相对的臂时，有左转流向的进口里车道数最多的 ≤ 3 条用 `twoPhase`，否则 `fourPhase`（进口道展宽新增的车道不计入，见[进口道展宽](approach-widening.md#规划和联动)）；没有左转流向的进口不算（主辅路组合臂不能左转，按它算会把 5 条车道误判成四相位）。三条臂、一对相对的臂用 `tee`；其余用 `rotation`。选中的模板生成不出方案时退回 `rotation`。
 - 每个相位绿灯 = clamp(10 + 4 × L, 15, 40) 秒（`autoGreen`），L 是这个相位里单个流向占用的进口车道数的最大值，再按行人最短绿灯加长。
 - 感应控制：上面的绿灯是最长绿灯，最短绿灯 10 s（不超过最长），再按行人加长；相位差 0；右转不受灯控。
 - `fourPhase` 时放得下左转待转区（`waitingZoneStops` 不为空）的进口道都设待转区；其余模板没有待转区；自动方案不开直行待行区。
@@ -78,7 +78,7 @@
 实现在 `src/core/geometry/pedestrianSignal.ts`，配时、编辑器、模拟、渲染层共用；规格见[路口设计](../design/junctions.md#行人信号)。
 
 - `crosswalkReleased`：相位是否放行一条横道；有来自这条臂的驶入、驶出到这条臂的直行、或驶出到这条臂的保护左转（同相位没有别的进口道的直行）时不放行；`pedestrianLight`：由 `SignalState` 给出行人灯色。
-- `pedestrianGreenNeed`：行人最短绿灯 = `PED_START_TIME`（5 s）+ 横道长度 ÷ `PED_WALK_SPEED`（有画线方框的横道取较长的半段，即 `walkLength`）；模拟的起步窗口（`SignalController.walkOpen`）、编辑器的不足提示都从它或 `runWalkTime` 取值。
+- `pedestrianGreenNeed`：行人最短绿灯 = `PED_START_TIME`（5 s）+ 横道长度 ÷ `PED_WALK_SPEED`（有画线方框的横道取相邻两个方框中点之间最长的一段，即 `walkLength`）；模拟的起步窗口（`SignalController.walkOpen`）、编辑器的不足提示都从它或 `runWalkTime` 取值。
 - `raiseForPedestrians`：按连续放行段（`pedestrianRuns`）把绿灯加长到行人最短绿灯；定时加在绿灯上（`pedestrianGreens`），感应加在最短绿灯上（`pedestrianMinGreens`）。只算 `timedCrosswalks`（行人开关 `pedestrianSetting` 打开、过街流量 > 0），开关要在创建 `GeometryCache` 前设好。
 - `pedestrianTiming`：编辑器行人灯行和 `measure.mjs --what plans` 用。`signalPlanProblems` 不检查行人绿灯；`reconcilePlan` 保留原来就没有流向的相位。
 

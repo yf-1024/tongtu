@@ -107,12 +107,16 @@ function checkJunction(net: RoadNetwork, cache: GeometryCache, g: JunctionGeomet
       expect(Math.max(...lengths)).toBeCloseTo(width, 6);
       const us = stripes.map((m) => lateralOf(b, xy(m.points[0]!))).sort((p, q) => p - q);
       const pitch = CROSSWALK_LINE_WIDTH + CROSSWALK_LINE_GAP;
-      // 方框范围内不画线：跨过方框的相邻两线间距不小于方框宽加一个线间距
-      const refuge = junctionCrosswalks(layout)[bands.indexOf(b)]!.refuge;
+      // 方框范围内不画线：跨过方框的相邻两线间距不小于方框宽加一个线间距（主辅路横道有几个方框就逐个查）
+      const cw = junctionCrosswalks(layout)[bands.indexOf(b)]!;
       for (let k = 1; k < us.length; k++) {
         const gap = us[k]! - us[k - 1]!;
-        if (refuge && gap > pitch + 1e-6) expect(gap, `${where} 方框处横道线间距`).toBeGreaterThanOrEqual(refuge.to - refuge.from + CROSSWALK_LINE_GAP - 1e-6);
-        else expect(gap, `${where} 横道线间距`).toBeCloseTo(pitch, 6);
+        // 方框的横向范围换算到 lateralOf（横道 x 减半长），落在相邻两线之间的方框被这个间隙跨过
+        const crossed = cw.refuges.filter((r) => r.from - cw.length / 2 > us[k - 1]! && r.to - cw.length / 2 < us[k]!);
+        if (crossed.length > 0) {
+          const widest = Math.max(...crossed.map((r) => r.to - r.from));
+          expect(gap, `${where} 方框处横道线间距`).toBeGreaterThanOrEqual(widest + CROSSWALK_LINE_GAP - 1e-6);
+        } else expect(gap, `${where} 横道线间距`).toBeCloseTo(pitch, 6);
       }
       // 两端：最外一条线外侧再放一条，两侧边缘都在车行道里、分界线以内的长度不到 0.5 m
       const at = (t: number, u: number) => ({ x: b.origin.x + b.inward.x * t - b.inward.y * u, y: b.origin.y + b.inward.y * t + b.inward.x * u });
@@ -183,7 +187,7 @@ function checkScenario(name: ScenarioName): ScenarioCheck {
 }
 
 describe('人行横道（M5-P6）', () => {
-  for (const name of ['cross', 'tee', 'fiveWay', 'skew', 'threeBoard', 'mixedClass', 'corridor', 'dualExpressway', 'demo'] as ScenarioName[]) {
+  for (const name of ['cross', 'tee', 'fiveWay', 'skew', 'threeBoard', 'mixedClass', 'corridor', 'dualExpressway', 'mainSideRoad', 'demo'] as ScenarioName[]) {
     it.runIf(scenarioInTier(name))(`${name}：线宽、间距、位置，接到车行道边界、不压人行道，横道带不重叠`, () => {
       const all = checkScenario(name).byNode;
       // 每个普通路口至少有一条臂画了人行横道
@@ -268,15 +272,15 @@ describe('横道上画线方框（安全岛）', () => {
     const main = walks.filter((w) => w.length > 30);
     expect(main).toHaveLength(2);
     for (const w of main) {
-      expect(w.refuge).not.toBeNull();
-      expect(w.refuge!.to - w.refuge!.from).toBeGreaterThanOrEqual(1.5);
+      expect(w.refuges).toHaveLength(1);
+      expect(w.refuges[0]!.to - w.refuges[0]!.from).toBeGreaterThanOrEqual(1.5);
       expect(w.walkLength).toBeLessThan(w.length);
     }
-    expect(walks.filter((w) => w.length <= 30).every((w) => w.refuge === null)).toBe(true);
+    expect(walks.filter((w) => w.length <= 30).every((w) => w.refuges.length === 0)).toBe(true);
     // 主干路沿 y 轴，分隔带在 x = 0 附近：方框线的 x 都在分隔带宽度内
     const box = j.markings.filter((m) => m.kind === 'crosswalk-refuge');
     expect(box.length).toBe(main.length * 4);
-    const maxWidth = Math.max(...main.map((w) => w.refuge!.to - w.refuge!.from));
+    const maxWidth = Math.max(...main.map((w) => w.refuges[0]!.to - w.refuges[0]!.from));
     for (const m of box) for (const p of m.points) expect(Math.abs(p.x)).toBeLessThanOrEqual(maxWidth / 2 + 0.3);
   });
 });

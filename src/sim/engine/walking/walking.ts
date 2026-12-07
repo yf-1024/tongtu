@@ -151,8 +151,8 @@ export class Walking {
     for (let e = 0; e < walk.edgeCount; e++) {
       if (walk.edgeKind[e] !== WALK_CROSSWALK) continue;
       const w = walk.edgeCrosswalk[e]!;
-      // 带方框的横道只有一组行人灯，人通常一次绿灯走完两段：红灯等待只算第 1 段
-      crossCost[e] = pedestrians.people[w] ? (g.crosswalkLeg[w] === 2 ? 0 : waits[w]!) : Infinity;
+      // 带方框的横道只有一组行人灯，人通常一次绿灯走完各段：红灯等待只算第 1 段
+      crossCost[e] = pedestrians.people[w] ? (g.crosswalkLeg[w]! > 1 ? 0 : waits[w]!) : Infinity;
     }
     this.crossCost = crossCost;
     this.search = new WalkSearch(walk, crossCost);

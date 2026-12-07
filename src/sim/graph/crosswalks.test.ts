@@ -68,7 +68,7 @@ describe('人行横道进车道图', () => {
     const { g } = c;
     const node = junctionNode(c);
     const walks = c.cache.getCrosswalks(node);
-    const withBox = walks.filter((w) => w.refuge);
+    const withBox = walks.filter((w) => w.refuges.length > 0);
     expect(withBox.length).toBe(2);
     expect(g.crosswalkCount).toBe(walks.length + withBox.length);
     for (const w of withBox) {
@@ -79,12 +79,31 @@ describe('人行横道进车道图', () => {
       expect(legs.reduce((sum, i) => sum + g.crosswalkLength[i]!, 0)).toBeCloseTo(w.length, 6);
       expect(Math.max(...legs.map((i) => g.crosswalkLength[i]!))).toBeCloseTo(w.walkLength, 6);
     }
-    for (const w of walks.filter((x) => !x.refuge)) {
+    for (const w of walks.filter((x) => x.refuges.length === 0)) {
       const i = Array.from({ length: g.crosswalkCount }, (_, k) => k).find((k) => g.crosswalkSegment[k] === w.segmentId && g.crosswalkEnd[k] === (w.end === 'end' ? 1 : 0))!;
       expect(g.crosswalkLeg[i]).toBe(0);
       expect(g.crosswalkLength[i]).toBe(w.length);
     }
     // 步行网络里横道段数同样拆开
     expect(g.walk!.edgeKind.filter((k) => k === WALK_CROSSWALK).length).toBe(g.crosswalkCount);
+  });
+
+  it('主辅路组合断面：横穿它的横道按两串主辅分隔带和主幅中央分隔带拆成四段', () => {
+    const c = compileScenario('mainSideRoad');
+    const { net, g, cache } = c;
+    // 主辅路组合臂的横道两侧有两条主辅分隔带，主幅自己还有一条实体中央分隔带，三个方框、四段
+    const multi = net
+      .nodeIds()
+      .flatMap((node) => cache.getCrosswalks(node))
+      .filter((w) => w.refuges.length === 3);
+    expect(multi.length).toBeGreaterThan(0);
+    for (const w of multi) {
+      const legs = Array.from({ length: g.crosswalkCount }, (_, i) => i).filter(
+        (i) => g.crosswalkSegment[i] === w.segmentId && g.crosswalkEnd[i] === (w.end === 'end' ? 1 : 0),
+      );
+      expect(legs.map((i) => g.crosswalkLeg[i])).toEqual([1, 2, 3, 4]);
+      expect(legs.reduce((sum, i) => sum + g.crosswalkLength[i]!, 0)).toBeCloseTo(w.length, 6);
+      expect(Math.max(...legs.map((i) => g.crosswalkLength[i]!))).toBeCloseTo(w.walkLength, 6);
+    }
   });
 });

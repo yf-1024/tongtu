@@ -609,7 +609,7 @@ export class Pedestrians {
     const out: CrosswalkReading[] = [];
     for (let w = 0; w < g.crosswalkCount; w++) {
       const p = this.people[w];
-      if (!p || g.crosswalkLeg[w] === 2 || g.crosswalkNode[w] !== node || (this.poisson && g.crosswalkFlow[w]! <= 0 && p.stats.crossed === 0)) continue;
+      if (!p || g.crosswalkLeg[w]! > 1 || g.crosswalkNode[w] !== node || (this.poisson && g.crosswalkFlow[w]! <= 0 && p.stats.crossed === 0)) continue;
       const { crossed, waited, maxWait, leftovers } = p.stats;
       out.push({
         segmentId: g.crosswalkSegment[w]!,

@@ -456,7 +456,10 @@ export class Holds {
 
 /**
  * 许可左转 e 的等待点：与它冲突、同一相位亮绿灯、优先于它的对向（不同进口道）直行机动车连接边里，第一个交叉冲突点
- * 按车身宽度加宽（reach）之前 buffer 处；没有这样的冲突为 -1。等待的车与路口避让（guard.ts）避让对向车时要停在同一个位置，
+ * 按车身矩形逐位置检查得到的进入范围（reach.beforeRaw）之前 buffer 处；没有这样的冲突为 -1。
+ * 不用按 sin θ 取下限封顶的 reach.before：浅角相交（两条路径接近平行）时它比实际会碰到对方车身的范围短，
+ * 等待的车会停在对向直行车的车道里被擦到（示例城市斜角路口，每分钟 3000 次）。（见 bodyWidth.ts 的 beforeRaw）
+ * 等待的车与路口避让（guard.ts）避让对向车时要停在同一个位置，
  * 不会被避让再往回推、原地急刹：机动车 buffer 是 junctionGuardBuffer + HOLD_EXTRA，避让按 guardHoldStop 停；自行车是
  * 避让通常的停车位置 junctionGuardBuffer + s0。
  */
@@ -473,7 +476,7 @@ function permissivePoint(g: LaneGraph, winner: Uint8Array, reach: ConflictReach,
     if (o >= g.bikeEdgeStart) continue;
     if (mo < 0 || g.movementTurn[mo] !== TURN_STRAIGHT || g.edgeSegment[o] === g.edgeSegment[e]) continue;
     if ((winner[k] === 0) === isA || !sharePhase(g, m, mo)) continue;
-    best = Math.min(best, (isA ? g.conflictSA[k]! : g.conflictSB[k]!) - reach.before[reachSide(k, isA)]! - buffer);
+    best = Math.min(best, (isA ? g.conflictSA[k]! : g.conflictSB[k]!) - reach.beforeRaw[reachSide(k, isA)]! - buffer);
   }
   return best === Infinity ? -1 : best;
 }

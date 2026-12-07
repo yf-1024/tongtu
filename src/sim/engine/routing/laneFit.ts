@@ -10,6 +10,8 @@ import type { RouteGraph } from './routeGraph';
 
 /** lanesToTarget 的结果：沿相邻车道（不跨分隔带）到不了任何目标车道。 */
 export const NO_TARGET = 0x7fff;
+/** shortfall 里"从任何车道都接不上下一条有向路段"的惩罚（按车道数计，乘上 shortLane 秒）。 */
+const NO_TARGET_PENALTY = 20;
 
 /** 车道边 e 上变道窗口的终点：实线区起点和车道尽头的较小者（加速车道的实线区起点在车道尽头之后）。 */
 export function windowEnd(g: LaneGraph, e: number): number {
@@ -46,7 +48,8 @@ export class LaneFit {
   private memoSize = 0;
   /**
    * shortfall 的缓存：路线图里从 p 到 u 的边（rg.succ 的下标 kpu）对应 u 的各后继 w 的 shortfall，从 shortfallBase[kpu] 起按
-   * u 的后继顺序存放，-1 表示还没算；u 不是短进口道的边，shortfallBase 为 -1。
+   * u 的后继顺序存放，-1 表示还没算。不短、未经进出口的 u 也可能要算（接不上 w 时给惩罚），所以每条边都有一行；
+   * 不给 mandatory 时整块为空。
    * 寻路对每个扩展的顶点按边取一次起点，之后按下标读写：1 万辆车的性能测试里一次寻路扩展几千个顶点，查 Map 是大头。
    */
   readonly shortfallBase: Int32Array;
@@ -107,7 +110,6 @@ export class LaneFit {
     let total = 0;
     for (let kpu = 0; kpu < this.shortfallBase.length; kpu++) {
       const u = rg.succ[kpu]!;
-      if (!this.isShort(u)) continue;
       this.shortfallBase[kpu] = total;
       total += rg.succStart[u + 1]! - rg.succStart[u]!;
     }
@@ -223,10 +225,10 @@ export class LaneFit {
   /**
    * 寻路的短进口道惩罚：路线从有向路段 p 经短进口道 u 驶入 w 时，在 p 上选最好的车道、驶入 u 后仍要跨、而且 u 的窗口里来不及
    * 换完的车道数（来得及或 u 不短时为 0）。例如右转驶入、落在最右车道，二三十米后就要左转。
+   * 从 p 上任何一条车道驶入 u 都接不上 w 时（分隔带隔开，车怎么变道都走不通），不管 u 短不短都返回 NO_TARGET_PENALTY。
    */
   shortfall(p: number, u: number, w: number): number {
     this.shortfallCalls++;
-    if (!(this.dsWindow[u]! < this.shortWindow)) return 0;
     const rg = this.rg;
     let cmin = NO_TARGET;
     let win = Infinity;
@@ -237,7 +239,10 @@ export class LaneFit {
         win = this.landWindow;
       }
     }
-    // 沿相邻车道到不了的组合（例如快速路主线与辅助车道之间）不在这里处理，照原来的寻路
+    // 从 p 上任何一条车道驶入 u 都接不上 w（被主辅分隔带隔开，例如辅幅的车进不了主幅）：
+    // 这条路线走不通，给一个大惩罚，让它按能走的幅重新选路
+    if (cmin >= NO_TARGET && this.openingDs[u] !== 1) return NO_TARGET_PENALTY;
+    if (!(this.dsWindow[u]! < this.shortWindow)) return 0;
     return cmin < NO_TARGET && cmin > 0 && win < this.mandatoryDistance + this.mandatoryPerLane * cmin ? cmin : 0;
   }
 

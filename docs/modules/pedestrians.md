@@ -26,7 +26,7 @@
 - `crossingLo`、`crossingHi`：路径中心线在横道上的横向区间，不含车身宽度。
 
 横向位置 x 从横道一端量起：x = 0 在面向路口时横道的右端（驶入这条臂的车道一侧），x = 横道长度在左端。世界坐标 = 横道带的 `origin` + 左向单位向量 ×（x − 长度 / 2），左向 = (−inward.y, inward.x)。
-带画线方框的横道拆成两段：`crosswalkLeg` 0 整条、1、2。
+带画线方框的横道按方框拆成几段：`crosswalkLeg` 0 整条，1 … n + 1 是 n 个方框分出的各段。
 
 ## 过街时刻序列
 
@@ -81,7 +81,7 @@
 
 ## 画面
 
-- **快照**：`Pedestrians.writePeople` 把 `people` 写进行人记录区（[sim-engine](sim-engine.md)"快照"）：横道（节点、路段、端）、方向、到达和起步时刻（相对快照时间）、外观编号、人的编号（[walk-trips](walk-trips.md#画面)）。同一横道的人连在一起，先在等的。
+- **快照**：`Pedestrians.writePeople` 把 `people` 写进行人记录区（[sim-engine](sim-engine.md)"快照"）：横道（节点、路段、端、段号）、方向、到达和起步时刻（相对快照时间）、外观编号、人的编号（[walk-trips](walk-trips.md#画面)）。同一横道的人连在一起，先在等的。
 - **摆位**（`peoplePlacement.ts` 的 `placePeople`）：只用最近快照和显示时间 t；没到达、走完的不画。两端路缘见 `crosswalkFrames`。
   - 在等的人：出发端转角人行道上按六边形（人距 0.75 m）由近到远占位，只取离自己横道端比离别的横道端（`CrosswalkFrame.ends`）近 1 m 以上的位置；排满后加三角形空隙中心（约 0.43 m），再满从头叠放，不往外扩。
   - 在走的人：x = (t − 起步时刻) × `personSpeed`，从一侧路缘走到另一侧，同排起步的人在横道宽度上分列。

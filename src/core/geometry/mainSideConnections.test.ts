@@ -190,6 +190,8 @@ describe('主辅路路口默认连接', () => {
       expect(j.control?.kind).toBe('signal');
       const plan = j.control!.kind === 'signal' ? j.control!.plan : null;
       expect(plan).not.toBeNull();
+      // 整条组合臂（主幅、辅幅）都没有左转流向，按有左转流向的进口算车道数时不算它，自动配时选两相位
+      expect(plan!.phases).toHaveLength(2);
       const movements = j.movements;
       expect(movements.some((m) => m.turn === 'left')).toBe(false);
       const arms = junctionArms(net, j);
