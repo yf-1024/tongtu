@@ -12,13 +12,18 @@ import type { NetworkView, ReadonlyRoadSegment } from './view';
 // 槽内缘按 CJJ 37-2012 表 5.3.5 的侧向净宽从最外侧主路车道边缘往外取，不再包含主路横断面外侧的半条绿化带，
 // 绿化带留在地面、收给辅路加车道。
 
-/** 一侧辅路靠中分带的车道：方向、车道宽、这一侧腾出的宽度（车道边缘到槽内缘）、护栏带宽（侧向净宽）。 */
+/** 一侧辅路靠中分带的车道：方向、这一侧腾出的宽度（车道边缘到槽内缘）、护栏带宽（侧向净宽）、新车道宽。 */
 export interface MainCrossSide {
   readonly direction: LaneDirection;
-  readonly laneWidth: number;
   readonly freed: number;
   readonly clearance: number;
+  readonly newLaneWidth: number;
 }
+
+/** 下穿处辅路新增车道的宽度：进口道宜 3.25 m（CJJ 152-2010 第 4.2.9 条），出口道受限时不宜小于 3.25 m（第 4.2.15 条）。 */
+const NEW_LANE_WIDTH = 3.25;
+/** 加完车道剩下的宽度不到分隔带最小宽度（CJJ 37-2012 表 5.3.5，1.5 m）时不留绿化带，余宽并进新车道。 */
+const GREEN_BAND_MIN = 1.5;
 
 /** 主路下穿时辅路组合路段的槽：中分带、槽内缘（都是辅路组合横断面坐标，向右为正）和两侧靠中分带的车道。 */
 export interface MainCrossTrench {
@@ -106,10 +111,23 @@ export function mainClearances(
   return { left: laneClearance(speedAt(byLeft.laneIndex)), right: laneClearance(speedAt(byRight.laneIndex)) };
 }
 
-/** 一侧能加几条新车道：腾出的宽度减护栏带和墙厚，除以辅路原车道宽，最多 3 条（issue #267）。 */
+/** 一侧能加几条新车道：腾出的宽度减护栏带和墙厚，除以新车道宽 3.25 m，最多 3 条（issue #267、#290）。 */
 export function newLaneCount(side: MainCrossSide): number {
-  const n = Math.floor((side.freed - side.clearance - TUNNEL_WALL_THICKNESS) / side.laneWidth + 1e-9);
+  return laneCount(side.freed, side.clearance);
+}
+
+function laneCount(freed: number, clearance: number): number {
+  const n = Math.floor((freed - clearance - TUNNEL_WALL_THICKNESS) / NEW_LANE_WIDTH + 1e-9);
   return Math.max(0, Math.min(3, n));
+}
+
+/** 一侧新车道宽：余宽不足 1.5 m 时并进新车道（车道边缘贴到槽墙外缘的侧向净宽处），否则保持 3.25 m、余宽留绿化带。 */
+export function sideLaneWidth(freed: number, clearance: number): number {
+  const n = laneCount(freed, clearance);
+  if (n === 0) return NEW_LANE_WIDTH;
+  // laneCount 容差允许差一点到整数条，余宽按 0 算，免得存下 3.249999… 这样的宽度
+  const leftover = Math.max(0, freed - clearance - TUNNEL_WALL_THICKNESS - n * NEW_LANE_WIDTH);
+  return leftover < GREEN_BAND_MIN ? NEW_LANE_WIDTH + leftover / n : NEW_LANE_WIDTH;
 }
 
 /** 一端驶入、驶离两侧各自的靠中分带车道：驶入一侧加左转专用道，驶离一侧加出口道。 */
@@ -150,8 +168,10 @@ export function mainCrossTrench(view: NetworkView, nid: NodeId, sid: SegmentId):
   const trench = clear && mainTrench((id) => view.getCrossSection(id), mainSeg.crossSectionId, offset, clear.left, clear.right);
   if (!trench) return null;
   const band = laneClearance(speedOf(view, seg));
-  const left: MainCrossSide = { direction: bands.left.direction, laneWidth: bands.left.width, freed: trench.left - bands.medianLeft, clearance: band };
-  const right: MainCrossSide = { direction: bands.right.direction, laneWidth: bands.right.width, freed: bands.medianRight - trench.right, clearance: band };
+  const leftFreed = trench.left - bands.medianLeft;
+  const rightFreed = bands.medianRight - trench.right;
+  const left: MainCrossSide = { direction: bands.left.direction, freed: leftFreed, clearance: band, newLaneWidth: sideLaneWidth(leftFreed, band) };
+  const right: MainCrossSide = { direction: bands.right.direction, freed: rightFreed, clearance: band, newLaneWidth: sideLaneWidth(rightFreed, band) };
   return {
     medianLeft: bands.medianLeft,
     medianRight: bands.medianRight,

@@ -275,11 +275,11 @@ describe('主路下穿段的展宽（#267）', () => {
   const w = seg.endApproach!;
 
   it('自动展宽压完中分带还放得下槽和护栏带；压到槽墙以内或换别的做法时置灰并说明原因', () => {
-    // 中分带 44 m 压掉两侧各 2 条新车道和 2 条出口道（14 m），剩 30 m；槽 27.5 m 加两侧墙厚、护栏带 2 m
-    expect(segmentProfile(net, seg).approaches.end!.layout.medianWidth).toBeCloseTo(30, 9);
+    // 中分带 44 m 压掉两侧各 2 条 3.625 m 的新车道和出口道（余宽 0.75 m 并进车道，共 14.5 m），剩 29.5 m = 槽 27.5 m 加两侧墙厚、净宽 2 m
+    expect(segmentProfile(net, seg).approaches.end!.layout.medianWidth).toBeCloseTo(29.5, 9);
     expect(approachProblems(net, seg, 'end', w)).toEqual([]);
     expect(approachProblems(net, seg, 'end', { ...w, lanes: 3, exitLanes: 3 })).toContain(
-      '压缩后中央分隔带只剩 23.0 m，槽和护栏带要 29.5 m',
+      '压缩后中央分隔带只剩 22.3 m，槽和护栏带要 29.5 m',
     );
     expect(approachProblems(net, seg, 'end', { ...w, lanes: 1, exitLanes: 0, method: 'shift' })).toContain(
       '主路下穿段只能压缩中央分隔带',

@@ -220,7 +220,13 @@ export function approachOptions(view: NetworkView, seg: ReadonlyRoadSegment, end
   const room = approachRoom(view, seg, end) + trunkGrowRoom(view, seg.id, end);
   return (['left', 'right'] as const).map((turn) => {
     const same = current?.turn === turn ? current : undefined;
-    const counts = { lanes: same?.lanes ?? 1, exitLanes: same?.exitLanes ?? 0 };
+    // 沿用原设置时带上新车道、出口道的固定宽度，放不放得下按实际布置算
+    const counts = {
+      lanes: same?.lanes ?? 1,
+      exitLanes: same?.exitLanes ?? 0,
+      ...(same?.newLaneWidth !== undefined ? { newLaneWidth: same.newLaneWidth } : {}),
+      ...(same?.exitLaneWidth !== undefined ? { exitLaneWidth: same.exitLaneWidth } : {}),
+    };
     const methods = (['median', 'shift', 'narrow'] as const).map((method) => {
       const f = approachFits(cs, end, method, counts);
       const reasons = f.ok ? [] : [...f.reasons];
@@ -258,7 +264,8 @@ export function approachOptions(view: NetworkView, seg: ReadonlyRoadSegment, end
       maxTaper: Math.max(taper, Math.min(taperCap, Math.floor((room - lo) / TAPER_STEP + 1e-9) * TAPER_STEP)),
       methods,
       ...(method ? { method } : {}),
-      ...counts,
+      lanes: counts.lanes,
+      exitLanes: counts.exitLanes,
     };
   });
 }
