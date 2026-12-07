@@ -112,7 +112,9 @@ export function validateNetwork(net: RoadNetwork): string[] {
         const za = segmentElevationAt(net, s, x.sa, ca.length);
         const zb = segmentElevationAt(net, o, x.sb, cb.length);
         const dz = Math.abs(za - zb);
-        if (dz < MIN_CLEARANCE) {
+        // 中心线重合但实际是一幅落在另一条路的分隔带里（主路下穿、上跨时主幅与辅路组合路段的中心线重合；
+        // 主幅平面是三次曲线、辅路是原曲线，曲线上两者差几厘米、采样后反复相交），同层不算相交
+        if (dz < MIN_CLEARANCE && !medianHolds(net, s.crossSectionId, o.crossSectionId) && !medianHolds(net, o.crossSectionId, s.crossSectionId)) {
           errors.push(
             `路段 ${sid} 与 ${oid} 在 (${x.point.x.toFixed(1)}, ${x.point.y.toFixed(1)}) 相交但没有共享节点（高差 ${dz.toFixed(2)} m）`,
           );
