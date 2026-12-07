@@ -9,6 +9,7 @@
     { "path": ".agents/skills/router/SKILL.md", "maxBytes": 9900 },
     { "path": "docs/process/worker-delivery.md", "maxBytes": 4950 },
     { "path": "docs/process/router-ops.md", "maxBytes": 3400 },
+    { "path": "docs/process/task-split.md", "maxBytes": 2700 },
     { "path": "docs/design/*.md", "maxBytes": 5950 },
     { "path": "docs/design/roads.md", "maxBytes": 9450 },
     { "path": "docs/modules/*.md", "maxBytes": 11600 },
