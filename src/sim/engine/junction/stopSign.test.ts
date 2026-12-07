@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ScenarioName } from '../../../core/testing/scenarios';
-import { FULL } from '../../../core/testing/tier';
+import { ACCEPT } from '../../../core/testing/tier';
 import { compileScenario } from '../../graph/testing';
 import { type LaneGraph, ROAD_CLASS_RANK } from '../../graph/types';
 import { DEFAULT_CONFIG, type SimConfig } from '../config';
@@ -77,7 +77,7 @@ describe('支路默认停车让行，10 分钟：支路车不会一直等下去�
     for (const rate of [60, 90]) for (const seed of [7, 1, 2]) cases.push([name, rate, seed]);
   }
   for (const [name, rate, seed] of cases) {
-    it.runIf(FULL || (seed === 7 && rate === 90))(`${name} 每分钟 ${rate} 次，种子 ${seed}：支路停止线前最长静止不超过 120 s`, () => {
+    it.runIf(ACCEPT || (seed === 7 && rate === 90))(`${name} 每分钟 ${rate} 次，种子 ${seed}：支路停止线前最长静止不超过 120 s`, () => {
       const r = runDefault(name, rate, seed);
       console.log(`${name} 每分钟 ${rate} 次，种子 ${seed}：${summary(r)}`);
       expect(r.perMinute.every((n) => n > 0)).toBe(true);

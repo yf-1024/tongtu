@@ -17,7 +17,7 @@ import { validateNetwork } from '../network/validate';
 import { mulberry32 } from '../testing/fuzz';
 import { shoulderProblems } from '../testing/shoulders';
 import { addRampAt, addRoad, v } from '../testing/scenarios';
-import { FULL } from '../testing/tier';
+import { ACCEPT } from '../testing/tier';
 import { GeometryCache } from './GeometryCache';
 import { checkGeometryInvariants } from './invariants';
 import { endCapFor } from './junctionEndCap';
@@ -445,7 +445,7 @@ describe('几何不变量（路段几何认附加车道和三角区裁剪）', (
 
   it('弯道主线的模糊测试：随机半径 ≥ 250 m、随机匝道形状，不变量全部通过或在规划时被拒', () => {
     const rnd = mulberry32(20261030);
-    const n = FULL ? 200 : 30;
+    const n = ACCEPT ? 200 : 30;
     let accepted = 0;
     for (let i = 0; i < n; i++) {
       const arc: Arc = { R: 250 + rnd() * 1750, turn: rnd() < 0.5 ? 1 : -1 };

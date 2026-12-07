@@ -6,7 +6,7 @@ import { segmentProfile } from '../../core/network/segmentProfile';
 import { planAddRoad } from '../../core/network/operations';
 import { RoadNetwork } from '../../core/network/RoadNetwork';
 import type { SegmentId } from '../../core/network/types';
-import { FULL } from '../../core/testing/tier';
+import { ACCEPT } from '../../core/testing/tier';
 import { addRoad, v } from '../../core/testing/scenarios';
 import { ONEWAY_3, compileNetwork, onewayRightAligned } from '../graph/testing';
 import type { LaneGraph } from '../graph/types';
@@ -126,7 +126,7 @@ describe('变宽点收掉的车道：车在尽头之前全部并入', () => {
     expectMerged(r);
   });
 
-  it.runIf(FULL)('验收档：双向路左右对齐、多个种子', () => {
+  it.runIf(ACCEPT)('验收档：双向路左右对齐、多个种子', () => {
     for (const align of ['left', 'right'] as const) {
       for (const seed of [2, 3]) expectMerged(run(arterialNet(align), 'arterial-3board-6', 6, seed));
     }
@@ -223,7 +223,7 @@ describe('变宽点收掉的车道：主线车流密、车速中等', () => {
 
   // 改动前三个种子合计：每小时 2800 辆停着 21161 车·步、最长 406 s；3200 辆 15488 车·步、最长 131 s。
   // 改动后 1978、3637 车·步，最长都不到 30 s；小客车 6 m（M5-P23）后 2558、5578；4.8 m（M5-P62）后 2800 辆为 3828，上限相应放宽
-  it.runIf(FULL)('验收档：种子 1～3、主线每小时 2800 和 3200 辆', () => {
+  it.runIf(ACCEPT)('验收档：种子 1～3、主线每小时 2800 和 3200 辆', () => {
     for (const mainFlow of [2800, 3200]) {
       let stopped = 0;
       for (const seed of [1, 2, 3]) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FULL } from '../../../core/testing/tier';
+import { ACCEPT } from '../../../core/testing/tier';
 import { compileScenario } from '../../graph/testing';
 import { STEP_SECONDS } from '../config';
 import { type LaneChangeEvent, stepWithLaneChanges } from '../laneChange/testing';
@@ -117,7 +117,7 @@ describe('出口场景（主线每小时 3000 辆、其中 600 辆驶出，10 �
     expectExitAcceptance([r]);
   });
 
-  it.runIf(FULL)('验收档：6 个种子合计', () => {
+  it.runIf(ACCEPT)('验收档：6 个种子合计', () => {
     expectExitAcceptance([5, 7, 9, 11, 13, 15].map((seed) => runExit(seed)));
   }, 120_000);
 

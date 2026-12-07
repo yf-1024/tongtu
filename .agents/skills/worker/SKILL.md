@@ -34,7 +34,7 @@ router 在简报里写明，不确定按大任务。
 5. **写代码和测试**：
    - 读代码：15k 字符以内的文件整份读一次，更大的只读相关段落。扫多个文件的探索派 Explore 子代理。一次调用读多处（几个 `grep`、`sed -n` 用 `;` 拼进一条命令，或同一条消息并行发出）；同一文件的多处修改合并成一次；改完用 `git diff <文件>` 确认。
    - 测试：分档和 `tier.ts` 见 [testing.md](../../../docs/testing.md)，写测试的规则在 [.claude/rules/testing.md](../../../.claude/rules/testing.md)。开发中只跑相关的测试文件（`npx vitest run <文件>`），每完成一块跑 `npm run typecheck`；提交前跑 `npm run check:quick`；全部测试由 CI 跑。预计超过 30 s 的命令用 `run_in_background`。
-   - `test:full`、性能测试只在简报写明时跑，性能测试最多一次，数字写明机器，有噪声如实说明，不放宽阈值。会改变所有模拟基线的改动（车长、加速度、随机数序列）：日常档修完后按简报跑一次 `npm run test:full`，从同一份日志读出所有失败、一批修完。读失败日志用一条命令输出测试名、文件行号、期望值和实际值。
+   - `test:accept`、性能测试只在简报写明时跑，性能测试最多一次，数字写明机器，有噪声如实说明，不放宽阈值。会改变所有模拟基线的改动（车长、加速度、随机数序列）：日常档修完后按简报跑一次 `npm run test:accept`，从同一份日志读出所有失败、一批修完。读失败日志用一条命令输出测试名、文件行号、期望值和实际值。
    - **开发期间不跑长程运行**：单次模拟、`measure.mjs`、测试控制在几分钟，上限约 10 分钟；用小场景，或 `--checkpoint-save` / `--checkpoint-load`。长时段稳定性交给 CI 每晚的验收档；确需长跑先报 router。
    - "结果逐位不变"用 `scripts/scenario-hash.mjs`，开发中加 `--scenes <场景>`，交付前全量跑一次；读车流统计和路口几何量用 `scripts/measure.mjs`，不写临时测试。用法见 testing.md。
 6. **浏览器验证**（数值、几何、模拟结果不靠浏览器看）：用自己的端口（`npx vite --port <端口> --strictPort`，5196 起）和自己的工作区，不碰 5173 和别人的。Claude 用 `tabs_create` 开标签页、截图用 `scale: 0.5`、看细节用 `zoom`、读数据用 `read_page`；DSH 用 `mcp__playwright-mcp__browser_navigate`、`browser_take_screenshot`、`browser_evaluate`。只看任务说明要求看的，改动前后各截几张图，一般不超过 10 次操作（要派试玩子代理的任务只确认页面能加载、改动可见）。存成文件用 `tongtu.screenshot()`（见 [playtest.md](../../../docs/process/playtest.md)）。不测帧率。结束时在 worktree 根目录结束工作目录在 worktree 里的 node 进程（macOS）：`lsof -a -c node -d cwd -Fpn | awk -v w="n$PWD" '/^p/{p=substr($0,2)} /^n/ && ($0==w || index($0,w"/")==1) {print p}' | xargs kill`；Windows 用 `Get-NetTCPConnection -LocalPort <端口> -State Listen` 找到 vite，连同父进程（`npm exec`）一起结束。

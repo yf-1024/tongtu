@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cycleLength } from '../../../core/network/signals';
 import type { ScenarioName } from '../../../core/testing/scenarios';
-import { FULL } from '../../../core/testing/tier';
+import { ACCEPT } from '../../../core/testing/tier';
 import { armSegment, compileScenario, compileScenarioWithoutSigns, junctionNode } from '../../graph/testing';
 import { type LaneGraph, ROAD_CLASS_RANK, SIGN_STOP } from '../../graph/types';
 import type { SimConfig } from '../config';
@@ -52,11 +52,11 @@ describe('主干路 × 支路每分钟 90 次出行 10 分钟：信号灯（自�
     ['tee', 1],
   ];
   for (const [name, seed] of cases) {
-    it.runIf(FULL || (seed === 7 && name === 'tee'))(`${name} 种子 ${seed}：支路停止线前最长静止不超过一个周期加 30 s`, () => {
+    it.runIf(ACCEPT || (seed === 7 && name === 'tee'))(`${name} 种子 ${seed}：支路停止线前最长静止不超过一个周期加 30 s`, () => {
       const c = compileScenarioWithoutSigns(name);
       const node = junctionNode(c);
       // 先到先走只作对照打印，只在验收档跑
-      const first = FULL ? run(c.g, 90, seed) : null;
+      const first = ACCEPT ? run(c.g, 90, seed) : null;
       const g = withControl(c, node, { kind: 'signal' });
       const j = c.cache.getJunction(node)!;
       if (j.control?.kind !== 'signal') throw new Error('应当是信号路口');
@@ -76,7 +76,7 @@ describe('让行标志（tee，每分钟 90 次出行 10 分钟）', () => {
     const node = junctionNode(c);
     const yieldSign = run(withSign(c, node, armSegment(c.net, node, 0, 1), 'yield'), 90, 7);
     // 先到先走只作对照打印，只在验收档跑
-    const first = FULL ? run(compileScenarioWithoutSigns('tee').g, 90, 7) : null;
+    const first = ACCEPT ? run(compileScenarioWithoutSigns('tee').g, 90, 7) : null;
     console.log(`tee\n主干路优先：${summary(prio)}\n支路减速让行：${summary(yieldSign)}${first ? `\n先到先走：${summary(first)}` : ''}`);
     const p = prio.s.junctionDelay[R.arterial]!;
     const y = yieldSign.s.junctionDelay[R.arterial]!;

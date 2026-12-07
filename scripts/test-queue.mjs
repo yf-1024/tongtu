@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 拿到整台机器共用的锁后再运行 vitest：同一时间只有一个 npm test / test:full / test:perf 在跑，
+// 拿到整台机器共用的锁后再运行 vitest：同一时间只有一个 npm test / test:accept / test:perf 在跑，
 // 后来的排队。几个 worktree 的检查同时跑测试时，几十个工作进程抢核，单条测试从约 2 s 拖到 30 s 以上而超时。
 //
 // 用法：node scripts/test-queue.mjs <vitest 参数...>，参数原样转给 vitest，退出码与 vitest 相同。
@@ -34,7 +34,7 @@ const REPORTER = fileURLToPath(new URL('./test-queue-reporter.mjs', import.meta.
 const args = process.argv.slice(2);
 
 /** 各档时限（分钟）：日常 npm test 平时 2～5 分钟；验收档多跑大规模模拟；性能档逐个文件串行 */
-const LIMIT_MINUTES = { daily: 15, full: 60, perf: 30 };
+const LIMIT_MINUTES = { daily: 15, accept: 60, perf: 30 };
 /** 超时先发 SIGTERM，过这么久还没退出就 SIGKILL：卡在同步死循环里的工作进程收不到正常的结束通知 */
 const KILL_GRACE_MS = 5000;
 /** 超时退出码，与 coreutils timeout 相同 */
@@ -42,7 +42,7 @@ const TIMEOUT_EXIT_CODE = 124;
 function modeOf(argv) {
   const i = argv.indexOf('--mode');
   const mode = i >= 0 ? argv[i + 1] : argv.find((a) => a.startsWith('--mode='))?.slice('--mode='.length);
-  return mode === 'full' || mode === 'perf' ? mode : 'daily';
+  return mode === 'accept' || mode === 'perf' ? mode : 'daily';
 }
 
 function limitSeconds() {
