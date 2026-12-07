@@ -16,6 +16,7 @@ import { planAddUturnOpening } from '../network/uturnOpenings';
 import type { MidCrossingControl, NodeId, PedestrianLevel, SegmentId, SignalPlan } from '../network/types';
 import { MAP_HALF_SIZE } from '../mapBounds';
 import { VEHICLE_BUS, VEHICLE_TRUCK } from '../vehicleTypes';
+import { distanceToSegment } from '../math/polygon';
 import { addCollector, addConnect } from '../testing/interchanges';
 
 import { findCrossing, planInterchange, type InterchangeForm } from '../network/interchangeTemplate';
@@ -186,11 +187,16 @@ function onOuterRing(p: Vec2): boolean {
   if (Math.abs(p.x) <= a || Math.abs(p.y) <= a) return false;
   const sx = Math.sign(p.x);
   const sy = Math.sign(p.y);
-  for (let i = 0; i <= 64; i++) {
-    const t = i / 64;
+  const corner = (t: number) => {
     const u = 1 - t;
-    const q = v(u * u * sx * a + 2 * u * t * sx * half + t * t * sx * half, u * u * sy * half + 2 * u * t * sy * half + t * t * sy * a);
-    if (Math.hypot(q.x - p.x, q.y - p.y) < 1) return true;
+    return v(u * u * sx * a + 2 * u * t * sx * half + t * t * sx * half, u * u * sy * half + 2 * u * t * sy * half + t * t * sy * a);
+  };
+  // 到相邻采样点连成的折线求距离：64 段的弦高误差只有约 1.5 cm，节点落在段与段之间也判得准
+  let prev = corner(0);
+  for (let i = 1; i <= 64; i++) {
+    const q = corner(i / 64);
+    if (distanceToSegment(p, prev, q) < 0.5) return true;
+    prev = q;
   }
   return false;
 }
