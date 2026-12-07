@@ -254,6 +254,10 @@ function approachChange(base: PlanBase, segmentId: SegmentId, end: SegmentEnd, w
   const before = cloneSegment(seg as RoadSegment);
   const after = cloneSegment(before);
   const key = end === 'start' ? 'startApproach' : 'endApproach';
+  // 新车道宽度是下穿处按槽宽定的（#290）：只改长度、渐变段时沿用原设置，不因为重算丢了
+  const prev = before[key];
+  const newLaneWidth = w?.newLaneWidth ?? prev?.newLaneWidth;
+  const exitLaneWidth = w?.exitLaneWidth ?? prev?.exitLaneWidth;
   if (w) {
     after[key] = {
       turn: w.turn,
@@ -262,6 +266,8 @@ function approachChange(base: PlanBase, segmentId: SegmentId, end: SegmentEnd, w
       ...(w.method ? { method: w.method } : {}),
       ...(w.lanes !== undefined && w.lanes !== 1 ? { lanes: w.lanes } : {}),
       ...(w.exitLanes ? { exitLanes: w.exitLanes } : {}),
+      ...(newLaneWidth !== undefined ? { newLaneWidth } : {}),
+      ...(exitLaneWidth !== undefined ? { exitLaneWidth } : {}),
     };
   }
   else delete after[key];

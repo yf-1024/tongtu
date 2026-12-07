@@ -178,7 +178,16 @@ function underWidening(
   const room = approachRoom(view, seg, end);
   if (!(full > 0)) return null;
   if (room - taper < full - 1e-6) return { problem: `满宽段和渐变段要 ${Math.round(full + taper)} m，路段只剩 ${Math.round(room)} m` };
-  return { turn: 'left', length: full, taper, method: 'median', ...(lanes !== 1 ? { lanes } : {}), ...(exits ? { exitLanes: exits } : {}) };
+  return {
+    turn: 'left',
+    length: full,
+    taper,
+    method: 'median',
+    ...(lanes !== 1 ? { lanes } : {}),
+    ...(exits ? { exitLanes: exits } : {}),
+    newLaneWidth: sides.lanes.newLaneWidth,
+    ...(exits ? { exitLaneWidth: sides.exits.newLaneWidth } : {}),
+  };
 }
 
 /**

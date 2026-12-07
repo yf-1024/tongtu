@@ -12,7 +12,7 @@ import { mainCrossSite, planMainAtGrade, planMainCross, withMainCrossings } from
 import { mainSplitSite } from './mainCrossSite';
 import { armMotorLanes } from './laneLinks';
 import { endCapFor } from '../geometry/junctionEndCap';
-import { mainCrossTrench, newLaneCount } from './mainCrossTrench';
+import { mainCrossTrench, newLaneCount, sideLaneWidth } from './mainCrossTrench';
 import { planMakeMainSide } from './mainSideEdit';
 import { plannedLayout } from './planLayouts';
 import { endLanes, segmentProfile } from './segmentProfile';
@@ -175,20 +175,20 @@ describe('主路下穿、上跨', () => {
       const portX = end === 'end' ? junctionPos.x - cut : junctionPos.x + cut;
       expect(Math.abs(portX - descent.position.x)).toBeCloseTo(w.length, 6);
       expect(w.taper).toBe(24);
-      // 槽墙内侧离最外侧主路车道边缘 0.75 m（主路 6 车道车道边缘 ±13 m），中分带压完 30 m
+      // 槽墙内侧离最外侧主路车道边缘 0.75 m（主路 6 车道车道边缘 ±13 m），中分带压完 29.5 m
       const trench = mainCrossTrench(net, junction, sid)!;
       expect(trench.trenchLeft).toBeCloseTo(-13.75, 9);
       expect(trench.trenchRight).toBeCloseTo(13.75, 9);
       expect(trench.medianMin).toBeCloseTo(29.5, 9);
-      expect(trench.left.laneWidth).toBe(3.5);
+      expect(trench.left.newLaneWidth).toBeCloseTo(4.25, 9);
       expect(newLaneCount(trench.left) + newLaneCount(trench.right)).toBe(2);
-      // 中分带 38 m 压掉一条新车道和一条出口道（7 m），剩 31 m
+      // 中分带 38 m 压掉两侧各一条新车道和一条出口道（各 4.25 m，余宽 1.0 m 并进车道），剩 29.5 m
       const p = segmentProfile(net, seg);
-      expect(p.approaches[end]!.layout.medianWidth).toBeCloseTo(31, 9);
-      // 墙外侧（含 0.5 m 墙厚）到最靠里的辅路车道边缘 = 0.5 m 侧向净宽加余宽 0.75 m
+      expect(p.approaches[end]!.layout.medianWidth).toBeCloseTo(29.5, 9);
+      // 墙外侧（含 0.5 m 墙厚）到最靠里的辅路车道边缘只剩 0.5 m 侧向净宽，不留绿化带
       const nearest = Math.min(...endLanes(p, seg, end).map((l) => Math.min(Math.abs(l.left), Math.abs(l.right))));
-      expect(nearest).toBeCloseTo(15.5, 9);
-      expect(nearest - (13.75 + 0.5)).toBeCloseTo(1.25, 9);
+      expect(nearest).toBeCloseTo(14.75, 9);
+      expect(nearest - (13.75 + 0.5)).toBeCloseTo(0.5, 9);
     }
     // 槽边按最外侧主路车道边缘取：单向 3 车道时两边都要离主幅中线 13.75 m，左边不能落到车道以内
     for (const id of site.mainChain) {
@@ -265,15 +265,22 @@ describe('主路下穿、上跨', () => {
     const site = mainSplitSite(net, junction)!;
     expect(site.mainChain.every((id) => net.getSegment(id)!.crossSectionId === mainSideSectionId('arterial-3board-6-barrier'))).toBe(true);
     for (const [sid, end] of [[site.inSeg, 'end'], [site.outSeg, 'start']] as const) {
-      const w = (end === 'end' ? net.getSegment(sid)!.endApproach : net.getSegment(sid)!.startApproach)!;
-      expect(w).toMatchObject({ turn: 'left', method: 'median', exitLanes: 1 });
-      expect(w.lanes ?? 1).toBe(1);
-      // 主幅 32 m、6 车道，车道边缘 ±11 m；限速 50 km/h，侧向净宽 0.5 m，槽 ±11.5 m；每侧腾出一条车道
+      const seg = net.getSegment(sid)!;
+      const w = (end === 'end' ? seg.endApproach : seg.startApproach)!;
+      // 每侧加 2 条 3.25 m 的新车道：驶入一侧 2 条左转专用道、驶离一侧 2 条出口道
+      expect(w).toMatchObject({ turn: 'left', method: 'median', lanes: 2, exitLanes: 2, newLaneWidth: 3.25, exitLaneWidth: 3.25 });
+      // 主幅 32 m、6 车道，车道边缘 ±11 m；限速 50 km/h，侧向净宽 0.5 m，槽 ±11.5 m；每侧腾出 7.5 m，正好两条
       const trench = mainCrossTrench(net, junction, sid)!;
       expect(trench.trenchLeft).toBeCloseTo(-11.5, 9);
       expect(trench.trenchRight).toBeCloseTo(11.5, 9);
       expect(trench.medianMin).toBeCloseTo(25, 9);
-      expect(newLaneCount(trench.left) + newLaneCount(trench.right)).toBe(2);
+      expect(newLaneCount(trench.left) + newLaneCount(trench.right)).toBe(4);
+      // 中分带 38 m 压掉两侧各 2 × 3.25 m，正好剩 25 m；槽墙外缘到新车道边缘只剩 0.5 m 侧向净宽
+      const p = segmentProfile(net, seg);
+      expect(p.approaches[end]!.layout.medianWidth).toBeCloseTo(25, 9);
+      const nearest = Math.min(...endLanes(p, seg, end).map((l) => Math.min(Math.abs(l.left), Math.abs(l.right))));
+      expect(nearest).toBeCloseTo(12.5, 9);
+      expect(nearest - (11.5 + 0.5)).toBeCloseTo(0.5, 9);
     }
     // 几何层按车道边缘取槽边，不按整条横断面的外缘（±16 m）
     const cache = new GeometryCache(net);
@@ -286,6 +293,15 @@ describe('主路下穿、上跨', () => {
         expect(distance(g.tunnelEdges.right[i]!, c)).toBeCloseTo(11.5, 6);
       }
     }
+  });
+
+  it('下穿处新车道宽：余宽不到 1.5 m 并进车道，否则留绿化带（#290）', () => {
+    // 腾出 7.5 m、侧向净宽 0.5 m、墙厚 0.5 m：正好 2 × 3.25 m
+    expect(sideLaneWidth(7.5, 0.5)).toBeCloseTo(3.25, 9);
+    // 腾出 5.25 m：放 1 条后余 1.0 m，不到分隔带最小宽度，并进车道
+    expect(sideLaneWidth(5.25, 0.5)).toBeCloseTo(4.25, 9);
+    // 腾出 6.5 m：放 1 条后余 2.25 m，留作绿化带，车道仍 3.25 m
+    expect(sideLaneWidth(6.5, 0.5)).toBeCloseTo(3.25, 9);
   });
 
   it('两条主辅路交叉的路口：后换的一条穿过路口，仍能认出先做的下穿（#283）', () => {

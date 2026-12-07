@@ -1,5 +1,5 @@
 import { isMotorUse } from './crossSections';
-import type { CrossSectionElement, WideningMethod } from './types';
+import type { ApproachWidening, CrossSectionElement, WideningMethod } from './types';
 
 // 进口道展宽的做法和端部布置（docs/modules/approach-widening.md）。
 // 规格：CJJ 152-2010 第 4.2.9 条（进口车道宜 3.25 m、困难 3.0 m）、第 4.2.11 条（压缩后的中央分隔带 ≥ 2 m）、
@@ -27,7 +27,7 @@ export const WIDENING_METHOD_NAMES: Readonly<Record<WideningMethod, string>> = {
 /** 一端的进口道布置。 */
 export interface WideningLayout {
   readonly method: WideningMethod;
-  /** 进口车道（含新车道）的宽度，各条相同。 */
+  /** 新车道宽；常规布置时进口车道都与它同宽，给定了固定宽度时原有车道不变。 */
   readonly laneWidth: number;
   /** 进口道满宽处每个元素的宽度，与输入的元素一一对应；新车道是 laneWidth，减掉的出口车道是 0。 */
   readonly widths: readonly number[];
@@ -42,6 +42,18 @@ export interface WideningLayout {
 
 export type WideningChoice = { readonly ok: true; readonly layout: WideningLayout } | { readonly ok: false; readonly reasons: readonly string[] };
 
+/** 新车道、出口道展宽的固定宽度：只压中分带，原有车道宽不变（主路下穿处按槽宽加的车道）。 */
+export interface FixedLaneWidths {
+  readonly newLane: number;
+  readonly exitLane: number;
+}
+
+/** 从展宽设置取固定宽度；没有 `newLaneWidth` 时按常规布置（undefined）。 */
+export function fixedLaneWidths(w: Pick<ApproachWidening, 'newLaneWidth' | 'exitLaneWidth'>): FixedLaneWidths | undefined {
+  if (w.newLaneWidth === undefined) return undefined;
+  return { newLane: w.newLaneWidth, exitLane: w.exitLaneWidth ?? w.newLaneWidth };
+}
+
 const fmt = (x: number): string => String(Math.round(x * 100) / 100);
 
 /**
@@ -51,8 +63,9 @@ const fmt = (x: number): string => String(Math.round(x * 100) / 100);
  * 起点一端由调用方把元素镜像（mirroredElements）后调用，结果再倒过来。
  * 三种做法按顺序取第一种放得下的；都放不下时给出每种的原因。新车道多于一条或有出口道展宽时只能压缩中央分隔带。
  * method 指定做法（玩家选的）时只试这一种，放不下给出这一种的原因。
+ * fixed 给定时压中分带只给新车道、出口道这个宽度，原有车道宽不变（主路下穿处，issue #290）。
  */
-export function chooseWidening(elements: readonly CrossSectionElement[], newLanes: readonly number[], method?: WideningMethod, exitLanes: readonly number[] = []): WideningChoice {
+export function chooseWidening(elements: readonly CrossSectionElement[], newLanes: readonly number[], method?: WideningMethod, exitLanes: readonly number[] = [], fixed?: FixedLaneWidths): WideningChoice {
   const want = (m: WideningMethod) => method === undefined || method === m;
   const widths = elements.map((e) => e.width);
   const added = new Set([...newLanes, ...exitLanes]);
@@ -102,6 +115,27 @@ export function chooseWidening(elements: readonly CrossSectionElement[], newLane
     // 玩家指定了别的做法
   } else if (lastExit < 0 || solid.length === 0) {
     reasons.push('没有中央分隔带');
+  } else if (fixed) {
+    // 下穿处加车道：新车道取给定宽度，原有车道不压窄
+    let M = 0;
+    for (const i of center) M += widths[i]!;
+    const need = k * fixed.newLane + e * fixed.exitLane;
+    if (M <= MEDIAN_MIN + EPS) {
+      reasons.push(`中央分隔带只有 ${fmt(M)} m，压缩后不能小于 ${fmt(MEDIAN_MIN)} m`);
+    } else if (M - need < MEDIAN_MIN - EPS) {
+      reasons.push(`中央分隔带压到 ${fmt(MEDIAN_MIN)} m 后放不下新增车道（要 ${fmt(need)} m，只有 ${fmt(M - MEDIAN_MIN)} m）`);
+    } else {
+      const out = [...widths];
+      for (const i of newLanes) out[i] = fixed.newLane;
+      for (const i of exitLanes) out[i] = fixed.exitLane;
+      let solidTotal = 0;
+      for (const i of solid) solidTotal += widths[i]!;
+      for (const i of solid) out[i] = widths[i]! - (need * widths[i]!) / solidTotal;
+      return {
+        ok: true,
+        layout: { method: 'median', laneWidth: fixed.newLane, widths: out, exitBefore: exits.length, exitAfter: exits.length, droppedExit: -1, medianWidth: M - need },
+      };
+    }
   } else {
     let M = 0;
     for (const i of center) M += widths[i]!;

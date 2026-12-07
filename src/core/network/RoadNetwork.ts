@@ -606,6 +606,9 @@ function parseApproach(x: unknown, fail: (m: string) => never): ApproachWidening
     if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > 3) return fail(`进口道展宽的 ${key} 不是 ${min}～3 的整数`);
     return { [key]: v };
   };
+  const width = (key: 'newLaneWidth' | 'exitLaneWidth') => (x[key] === undefined ? undefined : num(x[key], `approach.${key}`, fail));
+  const newLaneWidth = width('newLaneWidth');
+  const exitLaneWidth = width('exitLaneWidth');
   return {
     turn,
     length: num(x['length'], 'approach.length', fail),
@@ -613,6 +616,8 @@ function parseApproach(x: unknown, fail: (m: string) => never): ApproachWidening
     ...(method !== undefined ? { method } : {}),
     ...count('lanes', 1),
     ...count('exitLanes', 1),
+    ...(newLaneWidth !== undefined ? { newLaneWidth } : {}),
+    ...(exitLaneWidth !== undefined ? { exitLaneWidth } : {}),
   };
 }
 

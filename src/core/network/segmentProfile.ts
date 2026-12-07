@@ -1,6 +1,6 @@
 import type { SegmentEnd } from '../geometry/types';
 import { parseCombinedSectionId, partOffsets } from './combinedSection';
-import { type WideningLayout, type WideningMethod, chooseWidening } from './approachLayout';
+import { type WideningLayout, type WideningMethod, chooseWidening, fixedLaneWidths } from './approachLayout';
 import { type ElementSpan, type LaneInfo, elementSpans, isMotorUse, laneInfos, mirroredElements, totalWidth } from './crossSections';
 import type { ApproachWidening, AuxLane, CrossSection, CrossSectionElement } from './types';
 import type { NetworkView, ReadonlyRoadSegment } from './view';
@@ -313,10 +313,11 @@ function withNewLanes(cs: CrossSection, set: { readonly start?: ApproachWidening
 }
 
 /** 一端的布置：起点一端镜像成终点一端来算，结果再倒回来。 */
-function layoutAt(elements: readonly CrossSectionElement[], end: SegmentEnd, ins: Inserted, method?: WideningMethod) {
-  if (end === 'end') return chooseWidening(elements, ins.lanes, method, ins.exits);
+function layoutAt(elements: readonly CrossSectionElement[], end: SegmentEnd, ins: Inserted, method?: WideningMethod, w?: Pick<ApproachWidening, 'newLaneWidth' | 'exitLaneWidth'>) {
+  const fixed = w && fixedLaneWidths(w);
+  if (end === 'end') return chooseWidening(elements, ins.lanes, method, ins.exits, fixed);
   const flip = (i: number) => elements.length - 1 - i;
-  const r = chooseWidening(mirroredElements(elements), ins.lanes.map(flip).reverse(), method, ins.exits.map(flip).reverse());
+  const r = chooseWidening(mirroredElements(elements), ins.lanes.map(flip).reverse(), method, ins.exits.map(flip).reverse(), fixed);
   if (!r.ok) return r;
   const l = r.layout;
   return {
@@ -325,13 +326,13 @@ function layoutAt(elements: readonly CrossSectionElement[], end: SegmentEnd, ins
   };
 }
 
-/** 路段这一端的进口道展宽按横断面放不放得下（不看路口和长度）。w 只读条数（没有时按 1 条新车道、没有出口道展宽）。 */
-export function approachFits(cs: CrossSection, end: SegmentEnd, method?: WideningMethod, w?: Pick<ApproachWidening, 'lanes' | 'exitLanes'>) {
+/** 路段这一端的进口道展宽按横断面放不放得下（不看路口和长度）。w 只读条数和固定宽度（没有时按 1 条新车道、没有出口道展宽）。 */
+export function approachFits(cs: CrossSection, end: SegmentEnd, method?: WideningMethod, w?: Pick<ApproachWidening, 'lanes' | 'exitLanes' | 'newLaneWidth' | 'exitLaneWidth'>) {
   const i = insertAt(cs, end);
   if (i < 0) return { ok: false as const, reasons: ['这一端没有驶入路口的机动车道'] };
   const one: ApproachWidening = { turn: 'left', length: 0, taper: 0, ...w };
   const { elements, at } = withNewLanes(cs, { [end]: one });
-  return layoutAt(elements, end, at.get(end)!, method);
+  return layoutAt(elements, end, at.get(end)!, method, one);
 }
 
 function approachProfile(cs: CrossSection, seg: ReadonlyRoadSegment): SegmentProfile {
@@ -368,7 +369,7 @@ function approachProfile(cs: CrossSection, seg: ReadonlyRoadSegment): SegmentPro
   const approachEnd = (end: SegmentEnd): ApproachEnd | null => {
     const ins = at.get(end);
     if (!ins) return null;
-    const r = layoutAt(elements, end, ins, set[end]!.method);
+    const r = layoutAt(elements, end, ins, set[end]!.method, set[end]!);
     if (!r.ok) return null;
     return {
       widening: set[end]!,

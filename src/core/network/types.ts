@@ -166,6 +166,13 @@ export interface ApproachWidening {
    * 离开路口后在渐变段里并入右侧车道；只能压缩中央分隔带。没有值为 0。
    */
   readonly exitLanes?: number;
+  /**
+   * 新车道宽（米）：有值时压缩中央分隔带只给新车道这个宽度，原有车道宽不变；没有值时新车道与原有车道同宽。
+   * 主路下穿处按槽宽加的车道用它（`mainCrossTrench` 的 `newLaneWidth`）。
+   */
+  readonly newLaneWidth?: number;
+  /** 出口道展宽车道宽（米），同 `newLaneWidth`；没有值时与出口道原有车道同宽。 */
+  readonly exitLaneWidth?: number;
 }
 
 /**
