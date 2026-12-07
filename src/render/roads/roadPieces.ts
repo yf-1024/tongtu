@@ -9,7 +9,7 @@ import { type MeshData, MeshBuilder } from './MeshBuilder';
 import { addEmbankment } from './embankment';
 import { addTunnel, addTunnelEdges } from './tunnelPieces';
 import { type BarrierRun, addBarrierBody, barrierLookAt, isBarrier } from './barriers';
-import { COLORS, DECK_THICKNESS, ELEVATED_MIN_HEIGHT, type ElementLook, MARKING_LIFT, PAVEMENT, SIDEWALK_HEIGHT, SOLID_MEDIAN, elementLook } from './palette';
+import { COLORS, CURB_TOP_WIDTH, DECK_THICKNESS, ELEVATED_MIN_HEIGHT, type ElementLook, MARKING_LIFT, MIN_CURB_TOP_WIDTH, PAVEMENT, SIDEWALK_HEIGHT, SOLID_MEDIAN, elementLook } from './palette';
 
 // 把一个对象（路段或路口）的几何变成网格片段。片段按对象缓存，分块重建时只做拼接。
 
@@ -326,8 +326,19 @@ function barrierRuns(
 function stripQuad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, look: ElementLook, v0: number, v1: number): void {
   const h = look.height;
   const out = pick(Math.max(above(a), above(b), above(c), above(d)));
-  // 横断面元素自己的一条条带总是按左缘 0、右缘 1 给横向坐标：人行道的砖缝也按条带的实际宽度铺
-  if (look.detail !== PAVEMENT.plain) {
+  const w0 = Math.hypot(b.x - a.x, b.y - a.y);
+  const w1 = Math.hypot(c.x - d.x, c.y - d.y);
+  if (look.curbTop && Math.min(w0, w1) >= MIN_CURB_TOP_WIDTH) {
+    // 分隔带顶面两侧各画一圈立缘石，向分隔带内侧占宽；中间仍是分隔带本身，三块同高、不重叠（#292）
+    const l0 = toward(a, b, CURB_TOP_WIDTH);
+    const l1 = toward(d, c, CURB_TOP_WIDTH);
+    const r0 = toward(b, a, CURB_TOP_WIDTH);
+    const r1 = toward(c, d, CURB_TOP_WIDTH);
+    out.quadUp(lift(a, h), lift(l0, h), lift(l1, h), lift(d, h), COLORS.curb);
+    out.quadUp(lift(b, h), lift(r0, h), lift(r1, h), lift(c, h), COLORS.curb);
+    out.quadUp(lift(l0, h), lift(r0, h), lift(r1, h), lift(l1, h), look.color);
+  } else if (look.detail !== PAVEMENT.plain) {
+    // 横断面元素自己的一条条带总是按左缘 0、右缘 1 给横向坐标：人行道的砖缝也按条带的实际宽度铺
     out.stripTop(lift(a, h), lift(b, h), lift(c, h), lift(d, h), look.color, v0, v1, look.detail);
   } else {
     out.quadUp(lift(a, h), lift(b, h), lift(c, h), lift(d, h), look.color, look.detail);
@@ -336,6 +347,16 @@ function stripQuad(a: Vec3, b: Vec3, c: Vec3, d: Vec3, look: ElementLook, v0: nu
     out.wall(lift(a, h), lift(d, h), a.z, d.z, COLORS.curb, sub2(a, b));
     out.wall(lift(b, h), lift(c, h), b.z, c.z, COLORS.curb, sub2(b, a));
   }
+}
+
+/** 从 p 沿 p→q 的水平方向量 dist 米的点，高程按比例插值。 */
+function toward(p: Vec3, q: Vec3, dist: number): Vec3 {
+  const dx = q.x - p.x;
+  const dy = q.y - p.y;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-9) return p;
+  const t = dist / len;
+  return { x: p.x + dx * t, y: p.y + dy * t, z: p.z + (q.z - p.z) * t };
 }
 
 function flatQuad(a: Vec3, b: Vec3, c: Vec3, d: Vec3): void {
@@ -364,7 +385,17 @@ interface MarginEnd {
 function addStripMargin(outer0: Vec3, outer1: Vec3, inner0: Vec3, inner1: Vec3, look: ElementLook, outward: Vec2): void {
   const h = look.height;
   const out = pick(Math.max(above(outer0), above(outer1), above(inner0), above(inner1)));
-  out.quadUp(lift(outer0, h), lift(outer1, h), lift(inner1, h), lift(inner0, h), look.color, look.detail);
+  const w0 = Math.hypot(inner0.x - outer0.x, inner0.y - outer0.y);
+  const w1 = Math.hypot(inner1.x - outer1.x, inner1.y - outer1.y);
+  if (look.curbTop && Math.min(w0, w1) >= MIN_CURB_TOP_WIDTH) {
+    // 车道一侧也有立缘石顶面，与分隔带两侧的连成一条；内缘接主幅，不画（#292）
+    const c0 = toward(outer0, inner0, CURB_TOP_WIDTH);
+    const c1 = toward(outer1, inner1, CURB_TOP_WIDTH);
+    out.quadUp(lift(outer0, h), lift(outer1, h), lift(c1, h), lift(c0, h), COLORS.curb);
+    out.quadUp(lift(c0, h), lift(c1, h), lift(inner1, h), lift(inner0, h), look.color, look.detail);
+  } else {
+    out.quadUp(lift(outer0, h), lift(outer1, h), lift(inner1, h), lift(inner0, h), look.color, look.detail);
+  }
   if (h > 0) out.wall(lift(outer0, h), lift(outer1, h), outer0.z, outer1.z, COLORS.curb, outward);
 }
 
@@ -891,10 +922,71 @@ function addPolygonDeck(poly: readonly Vec3[]): void {
 
 /** 高出路面的多边形（逆时针）：顶面和四周立面；skipBase 为真时第 0 条边（与路段相接）不画立面。 */
 function raisedPolygon(ring: readonly Vec3[], look: ElementLook, out: MeshBuilder, skipBase: boolean): void {
-  fillPolygon(ring, look.height, look.color, out, look.detail);
+  const h = look.height;
+  const baseWidth = ring.length >= 2 ? Math.hypot(ring[1]!.x - ring[0]!.x, ring[1]!.y - ring[0]!.y) : 0;
+  if (look.curbTop && ring.length >= 3 && baseWidth >= MIN_CURB_TOP_WIDTH) {
+    // 端头、进出口分隔块沿周边画立缘石顶面；与路段相接的底边不画，由相关条带的石边接上（#292）
+    const banded = (i: number): boolean => !skipBase || i !== 0;
+    const inner = insetRing(ring, CURB_TOP_WIDTH, banded);
+    fillPolygon(inner, h, look.color, out, look.detail);
+    for (let i = 0; i < ring.length; i++) {
+      if (!banded(i)) continue;
+      const a = ring[i]!;
+      const b = ring[(i + 1) % ring.length]!;
+      const ai = inner[i]!;
+      const bi = inner[(i + 1) % ring.length]!;
+      out.quadUp(lift(a, h), lift(b, h), lift(bi, h), lift(ai, h), COLORS.curb);
+    }
+  } else {
+    fillPolygon(ring, h, look.color, out, look.detail);
+  }
   polygonWalls(ring, (a, b, outward) => {
     if (skipBase && a === ring[0] && b === ring[1]) return;
-    out.wall(lift(a, look.height), lift(b, look.height), a.z, b.z, COLORS.curb, outward);
+    out.wall(lift(a, h), lift(b, h), a.z, b.z, COLORS.curb, outward);
+  });
+}
+
+/**
+ * 多边形顶点沿相邻两边的内法向斜接后内缩 width 米。banded(i) 为假的边不画石边，它两端的顶点只按另一条边的法向内缩。
+ * 底边（边 0）不画时，底边两个顶点沿底边向中间收：与相邻条带两侧的石边严丝合缝，不会因为端头侧边和条带方向
+ * 差一点而留出细缝。尖角处斜接会飞出很远，超过约 3 倍宽度时退回按一条边的法向收。
+ */
+function insetRing(ring: readonly Vec3[], width: number, banded: (i: number) => boolean): Vec3[] {
+  const n = ring.length;
+  const ccw = signedArea(ring) >= 0;
+  const inward: Vec2[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = ring[i]!;
+    const b = ring[(i + 1) % n]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    inward.push(ccw ? { x: -dy / len, y: dx / len } : { x: dy / len, y: -dx / len });
+  }
+  const at = (k: number, v: Vec2): Vec3 => ({ x: ring[k]!.x + v.x * width, y: ring[k]!.y + v.y * width, z: ring[k]!.z });
+  // 底边两个顶点的内缩方向是底边方向（条带的横断面方向），和条带石边的内侧边端点重合
+  let baseDir: Vec2 | null = null;
+  if (!banded(0)) {
+    const dx = ring[1]!.x - ring[0]!.x;
+    const dy = ring[1]!.y - ring[0]!.y;
+    const len = Math.hypot(dx, dy);
+    if (len > 1e-9) baseDir = { x: dx / len, y: dy / len };
+  }
+  return ring.map((p, k) => {
+    if (baseDir && k === 0) return at(0, baseDir);
+    if (baseDir && k === 1) return at(1, { x: -baseDir.x, y: -baseDir.y });
+    const e1 = (k + n - 1) % n;
+    const e2 = k;
+    const b1 = banded(e1);
+    const b2 = banded(e2);
+    if (!b1) return b2 ? at(k, inward[e2]!) : p;
+    if (!b2) return at(k, inward[e1]!);
+    const n1 = inward[e1]!;
+    const n2 = inward[e2]!;
+    const denom = 1 + n1.x * n2.x + n1.y * n2.y;
+    if (denom < 0.2) return at(k, n1);
+    const scale = width / denom;
+    return { x: p.x + (n1.x + n2.x) * scale, y: p.y + (n1.y + n2.y) * scale, z: p.z };
   });
 }
 
