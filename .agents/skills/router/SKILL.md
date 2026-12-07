@@ -13,7 +13,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 ## 接手
 
-1. 主目录 `git pull --ff-only origin main`；读 `gh issue list -L 100`；看最近的每晚 `check:full`（`gh run list --branch main --workflow ci.yml --limit 3`），失败就开修复任务。
+1. 主目录 `git pull --ff-only origin main`；读 `gh issue list -L 100`；看最近的每晚 `nightly`（`gh run list --branch main --workflow ci.yml --limit 3`），失败就开修复任务。
 2. 最新评论是"中途交接"的 `进行中` issue：各开一个新 worker，简报写"从分支 `<分支>` 接着做"。
 3. 用两三句话告诉项目负责人：哪些任务在做、在等什么。
 
@@ -47,14 +47,14 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 1. **档位**：标准见 worker 技能"任务分两档"。拿不准按大任务；小任务没有别的 worker 在跑时，可建议项目负责人在普通会话里直接做。
 2. **开 issue**（见"Issue"）。
-3. **并行还是先后**：会改同一批文件的、一个会改变另一个所依赖的行为的，排先后，在 issue"依赖"一行写明。行为依赖的一对，后开的简报写跑 `test:full`（PR CI 不跑验收档）。同时在做的 worker 不超过 4 个，其中改 `src/sim/` 的不超过 2 个，超出的排队并告诉项目负责人排在谁后面。
+3. **并行还是先后**：会改同一批文件的、一个会改变另一个所依赖的行为的，排先后，在 issue"依赖"一行写明。行为依赖的一对，后开的简报写跑 `test:accept`（PR CI 不跑验收档）。同时在做的 worker 不超过 4 个，其中改 `src/sim/` 的不超过 2 个，超出的排队并告诉项目负责人排在谁后面。
 4. **开 worker**：`start_session`，`initiation: "user_asked"`，`context: "fresh"`，`use_worktree: true`，`source_branch: "main"`，`branch_name` 用 `issue-<号>-<短标题>`（几个英文小写单词），`name` 用 `issue-<号>`，`model`、`effort` 见下。简报（`prompt`）：
 
    ```
    你是 通途的 worker，任务 #<号>，档位：<小任务 | 大任务>。项目负责人的原话：「……」
    基线：main 的 <提交>。先用 Skill 工具调用 worker 技能并照它做；没有需要项目负责人决定的事，就一路做到 PR 通过 CI，不停下来等确认。
    同时在做：<#号：一句话，可能碰到的目录>（没有写"无"）。
-   依赖：<要等哪个任务合并，或"无">；交付前<跑一次 | 不跑> `test:full`。
+   依赖：<要等哪个任务合并，或"无">；交付前<跑一次 | 不跑> `test:accept`。
    相关：<涉及的 `docs/modules/` 页；已有工作的位置（`git log --grep '#51'`、某份决策记录）；没有写"无">。
    代码入口：<入口函数（文件:行号）、要改或读的文件、相关旧提交、改完要跑的测试文件；10 行以内>。
    router 会话 id：<用 get_session("self") 查>。

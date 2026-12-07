@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FULL } from '../core/testing/tier';
+import { ACCEPT } from '../core/testing/tier';
 import { VEHICLE_TRUCK } from '../core/vehicleTypes';
 import { pointAt } from './graph/query';
 import { Simulation } from './engine/Simulation';
@@ -71,7 +71,7 @@ describe('快照', () => {
     let buf = new ArrayBuffer(HEADER_BYTES);
     let grown = 0;
     // 日常档 120 s 已有大量槽位复用；验收档 300 s
-    for (let k = 0; k < (FULL ? 300 : 120); k++) {
+    for (let k = 0; k < (ACCEPT ? 300 : 120); k++) {
       sim.advance(1, 40);
       if (!sim.writeSnapshot(buf)) {
         expect(buf.byteLength).toBeLessThan(sim.snapshotBytes());

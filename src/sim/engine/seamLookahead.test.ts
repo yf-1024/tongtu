@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RoadNetwork } from '../../core/network/RoadNetwork';
-import { FULL } from '../../core/testing/tier';
+import { ACCEPT } from '../../core/testing/tier';
 import { addRoad, v } from '../../core/testing/scenarios';
 import { compileNetwork, compileScenario } from '../graph/testing';
 import { DIR_FORWARD, EDGE_LANE } from '../graph/types';
@@ -83,7 +83,7 @@ describe('路口前跨接缝提前换道', () => {
   });
 
   // 改动前种子 1～3 合计：没有接缝 1，120 m 51，80 m 108，60 m 150，40 m 195
-  it.runIf(FULL)('验收档：接缝在路口前 40、60、80、120 m，种子 1～3', () => {
+  it.runIf(ACCEPT)('验收档：接缝在路口前 40、60、80、120 m，种子 1～3', () => {
     const sum = (d: number) => [1, 2, 3].reduce((acc, seed) => acc + wrongLanes(d, seed), 0);
     const none = sum(0);
     for (const d of [40, 60, 80, 120]) {

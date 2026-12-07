@@ -14,8 +14,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # changes、typecheck-docs、test-full、test-related、check 五个作业：只在 PR 上运行，跑受改动影响的测试。
-  # 合并进 main 后不再跑：跨 PR 的组合问题由每晚的 check:full 和后续 PR 的测试发现
+  # changes、typecheck-build-docs、test-daily、test-related、check 五个作业：只在 PR 上运行，跑受改动影响的测试。
+  # 合并进 main 后不再跑：跨 PR 的组合问题由每晚的 nightly 和后续 PR 的测试发现
   changes:
     name: changes
     if: github.event_name == 'pull_request'
@@ -32,7 +32,7 @@ jobs:
         run: node scripts/ci-changes.mjs "${{ github.event.pull_request.base.sha }}"
 
   static:
-    name: typecheck-docs
+    name: typecheck-build-docs
     needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -46,16 +46,20 @@ jobs:
       - name: 类型检查
         if: needs.changes.outputs.docs_only != 'true'
         run: npm run typecheck
+      # vite 构建能发现类型检查和测试发现不了的问题（资源文件路径、打包配置）；线上站点合并后才构建，所以放在 PR 上
+      - name: 构建
+        if: needs.changes.outputs.docs_only != 'true'
+        run: npx vite build
       - name: 重复代码检查
         if: needs.changes.outputs.docs_only != 'true'
         run: npm run duplication
       - run: npm run check:docs
 
   # 完整日常档：PR 改了配置文件、src/ 下的数据文件
-  test-full:
-    name: test (${{ matrix.shard }}/3)
+  test-daily:
+    name: test daily (${{ matrix.shard }}/3)
     needs: changes
-    if: needs.changes.outputs.test_scope == 'full'
+    if: needs.changes.outputs.test_scope == 'daily'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -102,26 +106,27 @@ jobs:
   # 汇总作业：分支保护只认它。被跳过的作业不算通过：只有测试范围对应的那一路必须成功，另一路必须被跳过
   check:
     name: check
-    needs: [changes, static, test-full, test-related]
+    needs: [changes, static, test-daily, test-related]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - run: |
           scope="${{ needs.changes.outputs.test_scope }}"
-          echo "changes=${{ needs.changes.result }} static=${{ needs.static.result }} full=${{ needs.test-full.result }} related=${{ needs.test-related.result }} scope=$scope"
+          echo "changes=${{ needs.changes.result }} static=${{ needs.static.result }} daily=${{ needs.test-daily.result }} related=${{ needs.test-related.result }} scope=$scope"
           [ "${{ needs.changes.result }}" = success ] || exit 1
           [ "${{ needs.static.result }}" = success ] || exit 1
-          full="${{ needs.test-full.result }}"; related="${{ needs.test-related.result }}"
+          daily="${{ needs.test-daily.result }}"; related="${{ needs.test-related.result }}"
           case "$scope" in
-            full) [ "$full" = success ] && [ "$related" = skipped ] ;;
-            related) [ "$related" = success ] && [ "$full" = skipped ] ;;
-            none) [ "$full" = skipped ] && [ "$related" = skipped ] ;;
+            daily) [ "$daily" = success ] && [ "$related" = skipped ] ;;
+            related) [ "$related" = success ] && [ "$daily" = skipped ] ;;
+            none) [ "$daily" = skipped ] && [ "$related" = skipped ] ;;
             *) false ;;
           esac
 
-  # 每晚定时或手动触发：日常档 + 验收档 + 文档检查，不跑性能测试（共享机器计时不稳定）。
-  # 定时触发时，过去 24 小时 main 没有新提交则整个 check:full 跳过（实际查 25 小时：定时触发常延迟几分钟，窗口恰好 24 小时会漏掉上次触发后不久的提交）；手动触发一律运行
+  # 每晚定时或手动触发：类型检查、重复代码检查、文档检查 + 日常档 + 验收档，不跑性能测试（共享机器计时不稳定）。
+  # 类型检查要再跑一次：两个各自通过的 PR 合在一起可能类型出错，vitest 只去掉类型、不检查类型
+  # 定时触发时，过去 24 小时 main 没有新提交则整个 nightly 跳过（实际查 25 小时：定时触发常延迟几分钟，窗口恰好 24 小时会漏掉上次触发后不久的提交）；手动触发一律运行
   nightly-gate:
     name: nightly-gate
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -142,8 +147,8 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"
           fi
 
-  check-full:
-    name: check:full
+  nightly:
+    name: nightly
     needs: nightly-gate
     if: needs.nightly-gate.outputs.run == 'true'
     runs-on: ubuntu-latest
@@ -158,5 +163,5 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run test:full
-      - run: npm run check:docs
+      - run: npm run check
+      - run: npm run test:accept

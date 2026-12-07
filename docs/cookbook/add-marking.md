@@ -57,10 +57,11 @@
 
    预期：全部通过，并且新增的断言在故意改坏推导（例如把偏移写错）时失败。
 
-2. 全量日常检查：
+2. 类型检查、重复代码检查、文档检查和日常测试：
 
    ```bash
    npm run check
+   npm test
    ```
 
 3. 浏览器：`npx vite --port <端口> --strictPort`，打开 `http://localhost:<端口>/?scene=<场景>`，拉近路段或路口。场景按线所在位置选（不要凭名称猜，名称与内容以 `src/core/testing/scenarios.ts` 为准）：普通路段和 T 形路口 `tee`、十字路口和横道 `cross`、`threeBoard`，进口道实线 `cross`，变宽点 `transition`，匝道三角区 `rampPair`、`weave`。预期：

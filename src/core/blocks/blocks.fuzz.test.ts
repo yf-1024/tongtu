@@ -7,7 +7,7 @@ import type { AddRoadRequest } from '../network/operations';
 import { BUILTIN_CROSS_SECTIONS } from '../network/crossSections';
 import { mulberry32, randomRequest } from '../testing/fuzz';
 import { roadRequest, v } from '../testing/scenarios';
-import { FULL } from '../testing/tier';
+import { ACCEPT } from '../testing/tier';
 import { BlockCache, computeBlocks } from './BlockCache';
 import { checkBlockInvariants, checkBlocksClearOfRoads } from './invariants';
 
@@ -51,7 +51,7 @@ function blockyRequest(net: RoadNetwork, rnd: () => number): AddRoadRequest {
 
 describe('街坊识别（模糊测试）', () => {
   const totals = { blocks: 0, holes: 0, steps: 0 };
-  for (const seed of FULL ? [1, 2, 3, 2024] : [2024]) {
+  for (const seed of ACCEPT ? [1, 2, 3, 2024] : [2024]) {
     it(`种子 ${seed}：增量 = 全量，事件准确，不变量成立`, () => {
       const rnd = mulberry32(seed);
       const net = new RoadNetwork();
@@ -93,7 +93,7 @@ describe('街坊识别（模糊测试）', () => {
       let steps = 0;
       // 日常档只走 50 步：增量维护另有确定性测试锁住（blocks.test.ts 的变更事件、ramps.test.ts 的增量更新），
       // 这里只看随机组合下的回归；验收档 10 个种子各 200 步
-      for (let i = 0; i < (FULL ? 200 : 50); i++) {
+      for (let i = 0; i < (ACCEPT ? 200 : 50); i++) {
         const r = planAddRoad(net, rnd() < 0.7 ? blockyRequest(net, rnd) : randomRequest(net, rnd, 250));
         if (!r.ok) continue;
         undo.execute('修路', r.changeset);
@@ -131,7 +131,7 @@ describe('街坊识别（模糊测试）', () => {
   }
 
   // 阈值按种子 1、2、3、2024 合计定
-  it.runIf(FULL)('随机路网确实围合出了足够多的街坊和洞（否则上面的检查没有意义）', () => {
+  it.runIf(ACCEPT)('随机路网确实围合出了足够多的街坊和洞（否则上面的检查没有意义）', () => {
     expect(totals.steps).toBeGreaterThan(150);
     // 四个种子的实测下限（格点间距 128 m；96 m 时转角半径按规范取值后只有 21 个）
     expect(totals.blocks).toBeGreaterThan(10);

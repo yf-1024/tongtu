@@ -4,7 +4,7 @@ import { GeometryCache } from './geometry/GeometryCache';
 import { checkGeometryInvariants } from './geometry/invariants';
 import { planAddRoad, planRemoveSegment } from './network/operations';
 import { mulberry32, randomRequest } from './testing/fuzz';
-import { FULL } from './testing/tier';
+import { ACCEPT } from './testing/tier';
 import { RoadNetwork } from './network/RoadNetwork';
 import { validateNetwork } from './network/validate';
 
@@ -12,7 +12,7 @@ import { validateNetwork } from './network/validate';
 // 这能发现"规划校验放过了几何处理不了的情况"一类的隐蔽 bug。
 
 describe('随机修路（模糊测试）', () => {
-  for (const seed of FULL ? [1, 2] : [2]) {
+  for (const seed of ACCEPT ? [1, 2] : [2]) {
     it(`种子 ${seed}：每次接受的修改都保持路网合法、几何不变量成立`, () => {
       const rnd = mulberry32(seed);
       const net = new RoadNetwork();

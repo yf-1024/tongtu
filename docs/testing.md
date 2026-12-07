@@ -7,19 +7,20 @@
 | 档 | 命令 | 内容 | 谁跑 |
 |---|---|---|---|
 | 日常 | `npm test`（`vitest run`，排队） | 单元测试、不变量检查、确定性模拟；不含验收档和性能测试 | CI：PR 上跑受改动影响的测试，每晚随验收档跑；worker 本机不跑 |
-| 验收 | `npm run test:full`（`vitest run --mode full`，排队） | 与日常是同一批文件，测试里按 `FULL` 多跑日常档跑不起的大规模模拟 | CI 每晚跑（24 小时内 `main` 有新提交才跑），也可手动触发 |
-| 性能 | `npm run test:perf`（`vitest run --mode perf`，排队） | 文件名以 `perf.test.ts` 结尾的计时断言，逐个文件串行、单独加载 | 不进 CI 和日常检查；项目负责人觉得卡或任务是性能优化时，router 在本机跑；worker 只在简报写明时跑 |
+| 验收 | `npm run test:accept`（`vitest run --mode accept`，排队） | 与日常是同一批文件，测试里按 `ACCEPT` 多跑日常档跑不起的大规模模拟 | CI 每晚跑（24 小时内 `main` 有新提交才跑），也可手动触发 |
+| 性能 | `npm run test:perf`（`vitest run --mode perf`，排队） | 文件名以 `perf.test.ts` 结尾的计时断言，逐个文件串行、单独加载 | 不进 CI；项目负责人觉得卡或任务是性能优化时，router 在本机跑；worker 只在简报写明时跑 |
 
-- `npm run check` = 类型检查 + 重复代码检查 + `npm test` + 决策记录检查 + 链接检查 + 字数上限检查 + 目录新鲜度检查 + 模块页引用检查。`npm run check:docs` 只跑后五项。`npm run check:full` 把 `npm test` 换成 `test:full` 并加 `test:perf`。
+- **命名**：`test*` 只跑测试，`check*` 只做不跑测试的检查。
+- `npm run check` = 类型检查 + 重复代码检查 + 决策记录检查 + 链接检查 + 字数上限检查 + 目录新鲜度检查 + 模块页引用检查。`npm run check:docs` 只跑后五项。
 - **`npm run check:quick`**（[scripts/check-quick.mjs](../scripts/check-quick.mjs)）：worker 每次提交前跑，做类型检查和重复代码检查，改了文档范围内的文件时加 `check:docs`，只改文档时只跑 `check:docs`；不跑测试。CI 见 [ci.md](process/ci.md)。
 - 各档的配置（工作进程数、单条超时 30 s）在 [vite.config.ts](../vite.config.ts)。
-- **排队**：`npm test`、`test:full`、`test:perf` 经 [scripts/test-queue.mjs](../scripts/test-queue.mjs) 全机排队，打印"等待别的检查结束"时等着，不杀掉重跑、不绕开队列；`npx vitest run <文件>` 不排队。vitest 超过时限（日常 15、验收档 60、性能档 30 分钟）被结束，打印未跑完的文件、退出码 124：单独跑它找死循环，不放宽时限。
+- **排队**：`npm test`、`test:accept`、`test:perf` 经 [scripts/test-queue.mjs](../scripts/test-queue.mjs) 全机排队，打印"等待别的检查结束"时等着，不杀掉重跑、不绕开队列；`npx vitest run <文件>` 不排队。vitest 超过时限（日常 15、验收档 60、性能档 30 分钟）被结束，打印未跑完的文件、退出码 124：单独跑它找死循环，不放宽时限。
 
 ## 分档工具：`src/core/testing/tier.ts`
 
-- `FULL`：当前是否验收档（`import.meta.env.MODE === 'full'`）。
-  - 整条跳过用 `it.runIf(FULL)` / `describe.runIf(FULL)`，日常输出里显示为跳过。
-  - 模糊测试按 `FULL` 选随机种子：日常取每个文件里最快的一个，验收档只多加抓到过具体问题的种子（注释写明）。
+- `ACCEPT`：当前是否验收档（`import.meta.env.MODE === 'accept'`）。
+  - 整条跳过用 `it.runIf(ACCEPT)` / `describe.runIf(ACCEPT)`，日常输出里显示为跳过。
+  - 模糊测试按 `ACCEPT` 选随机种子：日常取每个文件里最快的一个，验收档只多加抓到过具体问题的种子（注释写明）。
 - `scenarioInTier(name)` / `scenariosInTier(all)`：逐场景检查选场景。日常档去掉搭建很慢的场景（定义在该文件的 `HEAVY_SCENARIOS`），验收档全跑。
 - 验收档只收有具体要守的问题、但日常档跑不起的测试（单条超过约 3 s），并在注释写明守什么；换种子、换场景重复验证同一机制不进验收档。
 

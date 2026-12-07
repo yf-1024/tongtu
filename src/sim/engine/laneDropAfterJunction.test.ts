@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildScenario } from '../../core/testing/scenarios';
-import { FULL } from '../../core/testing/tier';
+import { ACCEPT } from '../../core/testing/tier';
 import { compileNetwork } from '../graph/testing';
 import { STEP_SECONDS } from './config';
 import { Simulation } from './Simulation';
@@ -62,16 +62,16 @@ function expectSound(r: ReturnType<typeof run>): void {
 
 describe('路口下游车道变少', () => {
   // 日常档跑 5 分钟：出入口在头几分钟就排上队，收掉的车道上已有足够多的车；验收档跑满 10 分钟
-  const minutes = FULL ? 10 : 5;
+  const minutes = ACCEPT ? 10 : 5;
   it(`每分钟 300 次 ${minutes} 分钟：收掉的车道上的车并得出去，不重叠`, () => {
     const r = run(1, 300, minutes);
-    report(r, `路口下游车道变少，每分钟 300 次，种子 1${FULL ? '' : `，${minutes} 分钟`}`);
+    report(r, `路口下游车道变少，每分钟 300 次，种子 1${ACCEPT ? '' : `，${minutes} 分钟`}`);
     expectSound(r);
     expect(r.maxStop).toBeLessThan(30);
     expect(r.bodyOverlapSteps).toBe(0);
   });
 
-  it.runIf(FULL)('验收档：种子 2、3，每分钟 120 和 300 次', () => {
+  it.runIf(ACCEPT)('验收档：种子 2、3，每分钟 120 和 300 次', () => {
     for (const demand of [120, 300]) {
       for (const seed of [2, 3]) {
         const r = run(seed, demand);

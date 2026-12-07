@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FULL } from '../../../core/testing/tier';
+import { ACCEPT } from '../../../core/testing/tier';
 import { compileScenario } from '../../graph/testing';
 import type { ScenarioName } from '../../../core/testing/scenarios';
 import type { SimConfig } from '../config';
@@ -32,7 +32,7 @@ describe('变道画面不穿模', () => {
 
   // 改动前：三块板无信号每分钟 90 次 427、corridor 每分钟 150 次 5770 车辆对·步。
   // 示例城市每分钟 300 次（改动前 1896）在 sim/demoCityLoad.test.ts，与别的示例城市检查共用模拟
-  it.runIf(FULL)('验收档：三块板无信号、绿波走廊', () => {
+  it.runIf(ACCEPT)('验收档：三块板无信号、绿波走廊', () => {
     for (const [name, config, seed] of [
       ['threeBoard', { demandPerMinute: 90, autoSignals: false }, 7],
       ['corridor', { demandPerMinute: 150 }, 1],
@@ -47,7 +47,7 @@ describe('变道画面不穿模', () => {
 // 刚从一条车道换出的车，画面上还压在那条车道时，另一侧的车不换进来、出入口不在那里放车（laneChanger.ts 的 ghostIn）。
 // 否则 ghostRate 一步把它的显示位置移开，画面上一帧横移一个车道（M5-P171）。换进来的车按跟驰来不及时也不换入，
 // 变道那一步的横向偏移按画面上的实际横向距离取，一步横移超过 0.5 m（横着快滑）也很少（M5-P174）
-describe.runIf(FULL)('变道画面不一帧横移', () => {
+describe.runIf(ACCEPT)('变道画面不一帧横移', () => {
   // M5-P171 前：一步横移超过 1 m 的 276 车辆·步，之后 0。M5-P174 前：超过 0.5 m 的 21 车辆·步，之后 3
   it('苜蓿叶集散车道每分钟 300 次跑 300 s', () => {
     const sim = new Simulation(compileScenario('cloverleafCD').g, { demandPerMinute: 300 }, 1);

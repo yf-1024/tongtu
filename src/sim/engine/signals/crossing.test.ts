@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type SignalTemplateKind, signalTemplate } from '../../../core/geometry/junctionControl';
 import { cycleLength } from '../../../core/network/signals';
-import { FULL } from '../../../core/testing/tier';
+import { ACCEPT } from '../../../core/testing/tier';
 import { RoadNetwork } from '../../../core/network/RoadNetwork';
 import { addRoad, v } from '../../../core/testing/scenarios';
 import { type Compiled, armSegment, compileNetwork, compileScenario, compileShortArmCross, junctionNode } from '../../graph/testing';
@@ -245,7 +245,7 @@ describe('掉头段里的掉头不受灯控', () => {
 // 黄灯、全红时清尾。原 permissiveLeft.test.ts，种子 7 与上面的两相位是同一次模拟。
 describe('两相位路口的许可左转（cross 每分钟 90 次出行 10 分钟）', () => {
   for (const seed of [7, 1]) {
-    it.runIf(FULL || seed === 7)(`种子 ${seed}：在路口里等的都是左转车；停止线前最长静止不超过两个周期；清尾不超过 10 s`, () => {
+    it.runIf(ACCEPT || seed === 7)(`种子 ${seed}：在路口里等的都是左转车；停止线前最长静止不超过两个周期；清尾不超过 10 s`, () => {
       const { r, plan, held } = twoPhase(seed);
       const maxStop = Math.max(...r.approaches.maxStop.values());
       console.log(
@@ -270,7 +270,7 @@ describe('许可左转等待时，相邻进口清尾的左转车不擦到它', (
     run(compileScenario('cross').g, 300, 10, 3);
   });
 
-  it.runIf(FULL)('corridor 自动配时每分钟 60、300 次出行、种子 1～3：车身相交为 0', () => {
+  it.runIf(ACCEPT)('corridor 自动配时每分钟 60、300 次出行、种子 1～3：车身相交为 0', () => {
     const g = compileScenario('corridor').g;
     for (const rate of [60, 300]) {
       for (const seed of [1, 2, 3]) {
