@@ -49,15 +49,17 @@ export interface VehicleInfo {
   readonly delaySeconds: number;
 }
 
+/** 编号为 id 的车辆所在槽位；不在路网上（还没出发、已到达）时为 -1。 */
+export function vehicleSlot(st: EngineState, id: number): number {
+  for (let v = 0; v < st.store.highWater; v++) {
+    if (st.store.alive[v] === 1 && st.store.id[v] === id) return v;
+  }
+  return -1;
+}
+
 export function vehicleInfo(st: EngineState, id: number): VehicleInfo | null {
   const { store, pool, rg, g, gateways } = st;
-  let slot = -1;
-  for (let v = 0; v < store.highWater; v++) {
-    if (store.alive[v] === 1 && store.id[v] === id) {
-      slot = v;
-      break;
-    }
-  }
+  const slot = vehicleSlot(st, id);
   if (slot < 0) return null;
 
   const e = store.edge[slot]!;
