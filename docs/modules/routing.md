@@ -31,7 +31,7 @@
 - 给出：从哪条车道能进入路线的下一条有向路段、要跨几条车道（`lanesToTarget`，沿相邻车道到不了时为 `NO_TARGET`），以及变道窗口终点（`windowEnd`：实线区起点和车道尽头的较小者）。变道和寻路共用，结果只取决于车道图。
 - 短进口道：变道窗口（末端接路口的车道边到实线区起点，取最短的一条）短于 `mandatoryDistance + mandatoryPerLane` 的有向路段。变道在它之前按再下一个转向选车道（`targetNeed`）。
 - 经主辅路进出口驶入的有向路段（`openingDs`：某条车道既有直行、又有横移连接驶入它）同样按再下一个转向选车道。组合路段的主路和辅路同属一个有向路段，分隔带两侧不能变道，只看"能不能进入"选不出该走直行还是横移；分隔带这一侧的车道都接不上再下一段时 `targetNeed` 为 `NO_TARGET`。
-- 短进口道惩罚（`shortfall`）：路线从 p 经短进口道 u 驶入 w 时，在 p 上选最好的车道、驶入 u 后仍要跨而且来不及换完的车道数 × `turnPenaltyShortLane`。p 也是短进口道时（两段短进口道相连），车在 p 上停在哪条车道由从 p 的父顶点 pp 驶入时落在哪条决定，另按 pp 算一次（`chainShortfall`：在 pp 上选最好的车道，驶入 p 后到"驶入 u 后来得及接上 w"的车道仍要跨、而且 p 的窗口里来不及换完的车道数），取两者中大的。两者在被估价的那次转向上只按默认落点算，不计左转的额外落点（`LaneGraph.edgeAlternate`，`landing` 的 `defaultOnly`）；驶入之后的车道选择（`targetNeed`，与变道共用缓存）仍按车辆实际的取法，包括后面路口的额外落点。车辆选连接仍用额外落点（下一节）。惩罚取决于 u 的父顶点（和祖父顶点），所以搜索结果不保证最短：u 只按代价最小的父顶点展开。`shortfall` 按边（`rg.succ` 下标）缓存，`chainShortfall` 按 (pp → p 的边, p → u 的边, u → w 的边) 平铺缓存（`chainBase`、`chainCache`，下标规则见 `laneFit.ts`），寻路里直接读数组。
+- 短进口道惩罚（`shortfall`）：路线从 p 经短进口道 u 驶入 w 时，在 p 上选最好的车道、驶入 u 后仍要跨而且来不及换完的车道数 × `turnPenaltyShortLane`。从 p 的任何车道驶入 u 都接不上 w（被主辅分隔带隔开；`openingDs` 的 u 除外）时，不管 u 短不短都按 20 条车道 × `turnPenaltyShortLane` 计，路线改走能走的幅。p 也是短进口道时（两段短进口道相连），车在 p 上停在哪条车道由从 p 的父顶点 pp 驶入时落在哪条决定，另按 pp 算一次（`chainShortfall`：在 pp 上选最好的车道，驶入 p 后到"驶入 u 后来得及接上 w"的车道仍要跨、而且 p 的窗口里来不及换完的车道数），取两者中大的。两者在被估价的那次转向上只按默认落点算，不计左转的额外落点（`LaneGraph.edgeAlternate`，`landing` 的 `defaultOnly`）；驶入之后的车道选择（`targetNeed`，与变道共用缓存）仍按车辆实际的取法，包括后面路口的额外落点。车辆选连接仍用额外落点（下一节）。惩罚取决于 u 的父顶点（和祖父顶点），所以搜索结果不保证最短：u 只按代价最小的父顶点展开。`shortfall` 按边（`rg.succ` 下标）缓存，`chainShortfall` 按 (pp → p 的边, p → u 的边, u → w 的边) 平铺缓存（`chainBase`、`chainCache`，下标规则见 `laneFit.ts`），寻路里直接读数组。
 
 ## 路口里选连接（`navigator.ts` 的 `Navigator.next`）
 

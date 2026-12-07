@@ -57,7 +57,7 @@ describe('自动配时的行人最短绿灯', () => {
     for (const p of plan.phases) expect(p.minGreen!).toBeLessThanOrEqual(p.green);
     // 主干路有实体中央分隔带：横道画方框，最短绿灯按较长的半段算，比整条横道短
     const main = cws.find((c) => c.segmentId === armAt(j, 90))!;
-    expect(main.refuge).not.toBeNull();
+    expect(main.refuges.length).toBeGreaterThan(0);
     expect(main.walkLength).toBeLessThan(main.length * 0.6);
   });
 

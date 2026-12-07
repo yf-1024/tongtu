@@ -84,10 +84,10 @@ export interface NodePart {
 
 /**
  * 节点的人行横道和每条连接边穿过的横道（LaneGraph 的 crosswalk*、crossing*）。横道按 GeometryCache.getCrosswalks 的顺序；
- * 带画线安全岛（方框）的横道在方框中点分成两段，每段是一条横道（leg 为 1、2），两段连排。
+ * 带画线安全岛（方框）的横道在每个方框中点分开，每段是一条横道（leg 从 1 到方框数 + 1），各段连排。
  */
 export interface CrosswalkPart {
-  /** 0 = 整条横道，1 = 方框前的一段（横向 x 从 0 到方框中点），2 = 方框后的一段。 */
+  /** 0 = 整条横道，1 … n + 1 = 带 n 个方框的横道按横道 x 从小到大分的各段。 */
   readonly leg: Uint8Array;
   /** 每条整条横道（GeometryCache.getCrosswalks 的序号）的第一段在本节点横道里的序号；长度比整条横道数多 1。 */
   readonly legBase: Uint32Array;
@@ -390,25 +390,37 @@ function buildCrosswalkPart(
   bike.forEach((list, i) => {
     lists[motorCount + i] = list;
   });
-  // 带方框的横道分成两段：每段一条横道，连接边穿过的记录按横向区间切给两段（横向位置改成从这一段的起点量起）
+  // 带方框的横道按方框中点分成几段：每段一条横道，连接边穿过的记录按横向区间切给各段（横向位置改成从这一段的起点量起）
   const legs: { whole: number; leg: number; offset: number; length: number }[] = [];
   const legBase = new Uint32Array(walks.length + 1);
   walks.forEach((w, k) => {
     legBase[k] = legs.length;
-    if (w.refuge) {
-      const mid = (w.refuge.from + w.refuge.to) / 2;
-      legs.push({ whole: k, leg: 1, offset: 0, length: mid }, { whole: k, leg: 2, offset: mid, length: w.length - mid });
-    } else legs.push({ whole: k, leg: 0, offset: 0, length: w.length });
+    if (w.refuges.length === 0) {
+      legs.push({ whole: k, leg: 0, offset: 0, length: w.length });
+      return;
+    }
+    let at = 0;
+    let leg = 1;
+    for (const r of w.refuges) {
+      const mid = (r.from + r.to) / 2;
+      legs.push({ whole: k, leg: leg++, offset: at, length: mid - at });
+      at = mid;
+    }
+    legs.push({ whole: k, leg, offset: at, length: w.length - at });
   });
   legBase[walks.length] = legs.length;
   const expanded = lists.map((list) =>
     list.flatMap((x) => {
       const a = legBase[x.crosswalk]!;
-      if (legBase[x.crosswalk + 1]! - a === 1) return [{ ...x, crosswalk: a }];
-      const mid = legs[a + 1]!.offset;
+      const b = legBase[x.crosswalk + 1]!;
+      if (b - a === 1) return [{ ...x, crosswalk: a }];
       const out: ConnectionCrossing[] = [];
-      if (x.lo <= mid) out.push({ ...x, crosswalk: a, hi: Math.min(x.hi, mid) });
-      if (x.hi > mid) out.push({ ...x, crosswalk: a + 1, lo: Math.max(x.lo, mid) - mid, hi: x.hi - mid });
+      for (let k = a; k < b; k++) {
+        const leg = legs[k]!;
+        const lo = Math.max(x.lo, leg.offset);
+        const hi = Math.min(x.hi, leg.offset + leg.length);
+        if (hi > lo) out.push({ ...x, crosswalk: k, lo: lo - leg.offset, hi: hi - leg.offset });
+      }
       return out;
     }),
   );
@@ -421,8 +433,8 @@ function buildCrosswalkPart(
     segment: Int32Array.from(legs, (l) => walks[l.whole]!.segmentId),
     end: Uint8Array.from(legs, (l) => (walks[l.whole]!.end === 'end' ? 1 : 0)),
     length: Float64Array.from(legs, (l) => l.length),
-    // 泊松到达时人到了就消失，流量只放在第 1 段（整条横道的流量），第 2 段为 0，不重复生成、重复计数
-    flow: Float64Array.from(legs, (l) => (l.leg === 2 ? 0 : walks[l.whole]!.flow)),
+    // 泊松到达时人到了就消失，流量只放在第 1 段（整条横道的流量），其余段为 0，不重复生成、重复计数
+    flow: Float64Array.from(legs, (l) => (l.leg > 1 ? 0 : walks[l.whole]!.flow)),
     crossingStart,
     crossingWalk: Int32Array.from(flat, (x) => x.crosswalk),
     crossingSIn: Float64Array.from(flat, (x) => x.sIn),

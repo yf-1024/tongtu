@@ -35,7 +35,7 @@
 `conflictSignalWinner`：两条连接边在信号路口里同时放行时谁优先，由 `priority.ts` 的 `decideSignalPriority` 算出。顺序：
 
 1. 掉头让所有方向。
-2. 不受灯控的连接边（`controlPart.ts` 的 `edgeFree`：几何层 `movementLight` 为 `'none'`，即不受灯控的右转、没有可跟随灯色的掉头）让受灯控的。
+2. 不受灯控的连接边（`controlPart.ts` 的 `edgeFree`：几何层 `movementLight` 为 `'none'`，即不受灯控的右转、没有可跟随灯色的掉头）让受灯控的。没有可跟随灯色的自行车连接边（例如机动车禁止左转）也让受灯控的机动车流：路口避让（`junction/guard.ts`）里机动车不等车头还没压到冲突点的这类自行车，否则两车在宽路口里交错两次时会各停在另一个冲突点上互相等成环。
 3. 转向：直行 > 左转 > 右转。不看道路等级。
 4. 右方来车，再兜底，与无信号路口相同。
 

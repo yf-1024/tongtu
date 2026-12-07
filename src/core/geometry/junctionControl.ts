@@ -277,7 +277,10 @@ export function defaultSignalPlan(
 ): SignalPlan | null {
   let kind: SignalTemplateKind = 'rotation';
   if (templateApplies('twoPhase', basis)) {
-    const maxLanes = Math.max(0, ...approaches(basis).map((s) => approachLanes(basis, s)));
+    // 只看有左转流向的进口：四相位是为了分开左转和对向直行，不能左转的进口（例如主辅路组合臂，主幅、辅幅都不能左转）
+    // 车道再多也不需要；按全部进口算会把主辅路路口选成四相位，周期和延误大涨
+    const leftApproaches = approaches(basis).filter((s) => basis.movements.some((m) => m.from === s && m.turn === 'left'));
+    const maxLanes = Math.max(0, ...leftApproaches.map((s) => approachLanes(basis, s)));
     kind = maxLanes <= AUTO_TWO_PHASE_MAX_LANES ? 'twoPhase' : 'fourPhase';
   } else if (templateApplies('tee', basis)) {
     kind = 'tee';

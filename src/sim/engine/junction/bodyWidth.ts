@@ -150,6 +150,11 @@ function touches(g: LaneGraph, e: number, s: number, others: readonly Rect[], w:
 export interface ConflictReach {
   readonly before: Float64Array;
   readonly after: Float64Array;
+  /**
+   * 冲突点前按车身矩形逐位置检查得到的连续一段（未按 sin θ 取下限封顶）：浅角相交（两条路径接近平行）时真正会碰到对方车身的范围
+   * 比公式算出的长得多，封顶后只用来判断冲突区，用来定许可左转的等待点会让停车位置正好在对方直行车的车道里。
+   */
+  readonly beforeRaw: Float64Array;
 }
 
 /** 第 k 个冲突在 A（isA）或 B 一侧的加宽量下标。 */
@@ -179,6 +184,7 @@ export function conflictReach(g: LaneGraph, c: SimConfig, atSignal: Uint8Array, 
   memo.begin(g);
   const before = new Float64Array(2 * g.conflictCount);
   const after = new Float64Array(2 * g.conflictCount);
+  const beforeRaw = new Float64Array(2 * g.conflictCount);
   const w = c.junctionBodyWidth;
   const cap = ((w / 2) * (1 + Math.sqrt(1 - c.junctionMinSin * c.junctionMinSin))) / c.junctionMinSin;
   for (let k = 0; k < g.conflictCount; k++) {
@@ -189,22 +195,27 @@ export function conflictReach(g: LaneGraph, c: SimConfig, atSignal: Uint8Array, 
     const sb = g.conflictSB[k]!;
     const signal = atSignal[k] === 1;
     // 结果只取决于两条路径、两个冲突点、是否在信号路口里（config 在一次模拟里不变），换图时路径没变的直接沿用
-    const [beforeA, beforeB, afterA, afterB] = memo.get('reach', a, b, [sa, sb, signal ? 1 : 0], () => {
+    const [beforeA, beforeB, afterA, afterB, rawA, rawB] = memo.get('reach', a, b, [sa, sb, signal ? 1 : 0], () => {
       const [ax, ay] = directionAt(g, a, sa);
       const [bx, by] = directionAt(g, b, sb);
       // 两个单位向量的叉积可能因舍入略大于 1，不截到 1 时 sqrt(1 − sin²) 是 NaN
       const sin = Math.min(1, Math.max(Math.abs(ax * by - ay * bx), c.junctionMinSin));
       const r = ((w / 2) * (1 + Math.sqrt(1 - sin * sin))) / sin;
       // 两条路径都是直线时公式是准确的
-      if (straight(g, a) && straight(g, b)) return [r, r, r, r];
+      if (straight(g, a) && straight(g, b)) return [r, r, r, r, r, r];
       const limit = Math.max(r, cap);
       const nearA = bodiesNear(g, a, sa);
       const nearB = bodiesNear(g, b, sb);
+      // 进入一侧的扫描结果不封顶也留一份（beforeRaw）：许可左转的等待点按它往回退
+      const rawBeforeA = signal ? scannedBefore(g, a, sa, nearB, r, w) : r;
+      const rawBeforeB = signal ? scannedBefore(g, b, sb, nearA, r, w) : r;
       return [
-        signal ? Math.min(scannedBefore(g, a, sa, nearB, r, w), limit) : r,
-        signal ? Math.min(scannedBefore(g, b, sb, nearA, r, w), limit) : r,
+        Math.min(rawBeforeA, limit),
+        Math.min(rawBeforeB, limit),
         Math.min(scannedAfter(g, a, sa, nearB, r, w), limit),
         Math.min(scannedAfter(g, b, sb, nearA, r, w), limit),
+        rawBeforeA,
+        rawBeforeB,
       ];
     });
     const ia = reachSide(k, true);
@@ -213,6 +224,8 @@ export function conflictReach(g: LaneGraph, c: SimConfig, atSignal: Uint8Array, 
     before[ib] = beforeB!;
     after[ia] = afterA!;
     after[ib] = afterB!;
+    beforeRaw[ia] = rawA!;
+    beforeRaw[ib] = rawB!;
   }
-  return { before, after };
+  return { before, after, beforeRaw };
 }

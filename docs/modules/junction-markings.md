@@ -44,11 +44,11 @@
 
 - 人行横道线（`crosswalkStripes`）：白色平行粗实线，线宽 `CROSSWALK_LINE_WIDTH`（0.45 m）、线间距 `CROSSWALK_LINE_GAP`（0.6 m），每条线平行于行车方向、长度等于人行横道宽；在人行横道最宽处的横向范围里居中排列，每条线再按车行道边界和分界线裁短，裁剩不到 `CROSSING_MIN_LINE_LENGTH`（0.5 m）的不画。判断一条线在某个深度能不能画用 `spanInside`：整条线落在横线与车行道多边形相交的任意一段里就行，不要求这一段连着端口中点。横线与多边形的交点按深度缓存在 `Frame.crossings`，各条线在同一组采样深度上共用。
 - 横道线横跨整个车行道不断开：中央分隔带在端口处收口，不伸进人行横道（见[分隔带端面](uturn-zone.md#分隔带端面)）。
-- 画线方框（`crossingRefuge.ts` 的 `refugeOf`）：横道长于 16 m 且这条臂有实体中央分隔带、宽度不小于 1.5 m 时，在分隔带位置画白线方框（标线 `crosswalk-refuge`），框内不画条纹。
+- 画线方框（`crossingRefuge.ts` 的 `refugesOf`）：横道长于 16 m 时，这条臂上每串两侧都是机动车道的实体分隔带（同向也算）宽度不小于 1.5 m 就在它的位置画一个白线方框（标线 `crosswalk-refuge`），框内不画条纹。
 
 ### 横道长度和过街流量
 
-`crosswalkFlow.ts` 的 `junctionCrosswalks(layout)` 给每条横道带一项 `Crosswalk`（按 arms 的顺序），查询用 `GeometryCache.getCrosswalks(nodeId)`（布局已缓存），只有路网视图时用 `crosswalksAt(view, nodeId)`；不放进 `JunctionGeometry`。有方框的横道还有 `refuge`（方框的横向范围）和 `walkLength`（较长的半段，行人最短绿灯按它算）。每项是横穿的臂（`segmentId`、`end`）、长度（m，横穿的车行道宽 `|carriageRightOffset − carriageLeftOffset|`）、宽度（m，`far − near`）、过街流量（人/h，两个方向合计）。横道的标识是"节点 id + 横穿的臂"。流量规则见[路口设计](../design/junctions.md#行人过街流量)，常量 `CROSSWALK_FLOW_PER_SIDE`、`PEDESTRIAN_LEVEL_FACTOR`。
+`crosswalkFlow.ts` 的 `junctionCrosswalks(layout)` 给每条横道带一项 `Crosswalk`（按 arms 的顺序），查询用 `GeometryCache.getCrosswalks(nodeId)`（布局已缓存），只有路网视图时用 `crosswalksAt(view, nodeId)`；不放进 `JunctionGeometry`。有方框的横道还有 `refuges`（各方框的横向范围，按 x 从小到大）和 `walkLength`（相邻方框中点之间最长的一段，行人最短绿灯按它算）。每项是横穿的臂（`segmentId`、`end`）、长度（m，横穿的车行道宽 `|carriageRightOffset − carriageLeftOffset|`）、宽度（m，`far − near`）、过街流量（人/h，两个方向合计）。横道的标识是"节点 id + 横穿的臂"。流量规则见[路口设计](../design/junctions.md#行人过街流量)，常量 `CROSSWALK_FLOW_PER_SIDE`、`PEDESTRIAN_LEVEL_FACTOR`。
 
 ### 横道带与车辆路径
 

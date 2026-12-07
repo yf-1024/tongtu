@@ -169,12 +169,12 @@ export function buildWalkNodePart(cache: GeometryCache, nid: NodeId, partOf: Wal
   const walks = cache.getCrosswalks(nid);
   const bands = cache.getCrossingBands(nid);
   const crossByArm = new Map<number, { ends: CrosswalkEnds; right: number; left: number }>();
-  // 带方框的横道分成两段，每段是车道图里的一条横道（nodePart.ts 的 CrosswalkPart）：第 k 条整条横道的第一段是 legBase[k]
+  // 带方框的横道按方框中点分成几段，每段是车道图里的一条横道（nodePart.ts 的 CrosswalkPart）：第 k 条整条横道的第一段是 legBase[k]
   const legBase: number[] = [];
   let legCount = 0;
   for (const w of walks) {
     legBase.push(legCount);
-    legCount += w.refuge ? 2 : 1;
+    legCount += w.refuges.length + 1;
   }
   bands.forEach((band, k) => {
     const ai = arms.findIndex((a) => a.segmentId === band.segmentId && a.end === band.end);
@@ -197,22 +197,23 @@ export function buildWalkNodePart(cache: GeometryCache, nid: NodeId, partOf: Wal
     const right = b.vertex(ends.right);
     const left = b.vertex(ends.left);
     crossByArm.set(ai, { ends, right, left });
-    if (!walk.refuge) {
-      b.edge(crosswalkKey(nid, arms[ai]!), WALK_CROSSWALK, right, left, [ends.right, ends.left], walk.width, band.segmentId, legBase[k]!);
+    const key = crosswalkKey(nid, arms[ai]!);
+    if (walk.refuges.length === 0) {
+      b.edge(key, WALK_CROSSWALK, right, left, [ends.right, ends.left], walk.width, band.segmentId, legBase[k]!);
       return;
     }
     // 方框中点：在两端连线上，横向位置 u = x − 横道长度 / 2（相对端口中点，面向路口里看向左为正）
-    const u = (walk.refuge.from + walk.refuge.to) / 2 - walk.length / 2;
-    const box: Vec3 = {
+    const pointAt = (u: number): Vec3 => ({
       x: band.origin.x + band.inward.x * mid + side.x * u,
       y: band.origin.y + band.inward.y * mid + side.y * u,
       z,
-    };
-    const boxVertex = b.vertex(box);
-    // 从 right（x = 长度一端）到方框是后一段（第 2 段），方框到 left（x = 0 一端）是前一段（第 1 段）
-    const key = crosswalkKey(nid, arms[ai]!);
-    b.edge(`${key}/2`, WALK_CROSSWALK, right, boxVertex, [ends.right, box], walk.width, band.segmentId, legBase[k]! + 1);
-    b.edge(`${key}/1`, WALK_CROSSWALK, boxVertex, left, [box, ends.left], walk.width, band.segmentId, legBase[k]!);
+    });
+    // 从 left（x = 0 一端）到 right（x = 长度一端）依次经过每个方框中点，第 i 段（legBase[k] + i）在相邻两个顶点之间
+    const points = [ends.left, ...walk.refuges.map((r) => pointAt((r.from + r.to) / 2 - walk.length / 2)), ends.right];
+    const ids = [left, ...walk.refuges.map((r) => b.vertex(pointAt((r.from + r.to) / 2 - walk.length / 2))), right];
+    for (let i = 0; i < walk.refuges.length + 1; i++) {
+      b.edge(`${key}/${i + 1}`, WALK_CROSSWALK, ids[i + 1]!, ids[i]!, [points[i + 1]!, points[i]!], walk.width, band.segmentId, legBase[k]! + i);
+    }
   });
 
   for (let c = 0; c < n; c++) {

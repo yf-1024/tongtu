@@ -45,7 +45,7 @@ describe('路段人行横道的画线方框', () => {
     net.applyChangeset(r.changeset, 'forward');
     const { g, cache } = compileNetwork(net);
     const node = net.nodeIds().find((id) => cache.getCrosswalks(id).length > 0)!;
-    expect(cache.getCrosswalks(node)[0]!.refuge).not.toBeNull();
+    expect(cache.getCrosswalks(node)[0]!.refuges.length).toBeGreaterThan(0);
     expect(g.crosswalkCount).toBe(2);
     expect(Array.from(g.crosswalkLeg)).toEqual([1, 2]);
     expect(g.walk!.edgeKind.filter((k) => k === WALK_CROSSWALK).length).toBe(2);

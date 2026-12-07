@@ -35,14 +35,15 @@ export interface CrosswalkFrame extends BandCurbs {
   /** 两端（dir 0 出发的 x = 0 一端、dir 1 出发的另一端）排队的站位，世界坐标 x、y 依次排列，按排队先后占用。 */
   readonly waits: readonly [Float64Array, Float64Array];
   /**
-   * 0 = 整条横道，1、2 = 带方框的横道在方框中点分成的前后两段（x 从 0 到中点、从中点到长度）：length 是这一段的长度，
-   * ends、waits 的方框一端在方框里。
+   * 0 = 整条横道，1 … n + 1 = 带 n 个方框的横道按横道 x 从小到大分的各段：length 是这一段的长度，
+   * ends、waits 在方框一端的落在方框里。
    */
-  readonly leg: 0 | 1 | 2;
-  /** 分成两段时方框中点的横向位置（相对端口中点，向左为正）；整条横道为 0。 */
-  readonly box: number;
-  /** 带方框的横道的前后两段；没有方框为 null。 */
-  readonly legs: readonly [CrosswalkFrame, CrosswalkFrame] | null;
+  readonly leg: number;
+  /** 这一段的起点、终点是方框时，方框中点的横向位置（相对端口中点，向左为正）；是路缘时为 null。 */
+  readonly boxFrom: number | null;
+  readonly boxTo: number | null;
+  /** 带方框的横道按段排好的各段；没有方框为 null。 */
+  readonly legs: readonly CrosswalkFrame[] | null;
 }
 
 /** 排队：相邻两人的距离、第一排离路缘的距离、站位离人行道边线至少多远（米；半个身宽 0.25 m 加错位）。 */
@@ -75,7 +76,7 @@ export function crosswalkFrames(
   lengths: readonly number[],
   z: number,
   sidewalks: readonly (readonly Vec2[])[],
-  refuges: readonly (Refuge | null)[] = [],
+  refuges: readonly (readonly Refuge[])[] = [],
 ): CrosswalkFrame[] {
   const bases = bands.map((b, i) => frameBase(b, lengths[i]!, z));
   const walks = sidewalks.map(withBox);
@@ -88,11 +89,12 @@ export function crosswalkFrames(
       ends: own,
       waits: [waitSlots(f, -1, own[0], walks, others(0)), waitSlots(f, 1, own[1], walks, others(1))],
       leg: 0,
-      box: 0,
+      boxFrom: null,
+      boxTo: null,
       legs: null,
     };
-    const refuge = refuges[i] ?? null;
-    return refuge ? { ...whole, legs: splitAtBox(whole, refuge) } : whole;
+    const list = refuges[i] ?? [];
+    return list.length > 0 ? { ...whole, legs: splitAtBoxes(whole, list) } : whole;
   });
 }
 
@@ -100,13 +102,9 @@ export function crosswalkFrames(
 const BOX_SPACING = 0.6;
 const BOX_MARGIN = 0.25;
 
-/** 带方框的横道的前后两段：x 从 0 到方框中点是第 1 段，从中点到长度是第 2 段；方框里的站位按人进方框的一侧分成两半。 */
-function splitAtBox(f: CrosswalkFrame, refuge: Refuge): [CrosswalkFrame, CrosswalkFrame] {
+/** 带方框的横道按方框中点分成各段（x 从小到大）；方框里的站位按人进方框的一侧分成两半，相邻两段各用一半。 */
+function splitAtBoxes(f: CrosswalkFrame, refuges: readonly Refuge[]): CrosswalkFrame[] {
   const half = f.length / 2;
-  const mid = refugeMid(refuge);
-  const u0 = refuge.from - half;
-  const u1 = refuge.to - half;
-  const box = (u0 + u1) / 2;
   const depth = (f.near + f.far) / 2;
   const at = (u: number, d: number): Vec2 => ({ x: f.originX - f.inY * u + f.inX * d, y: f.originY + f.inX * u + f.inY * d });
   // 一半方框里的站位：横向 [a, b]、整个横道宽度（留边）里排格点，由中心往外
@@ -130,13 +128,32 @@ function splitAtBox(f: CrosswalkFrame, refuge: Refuge): [CrosswalkFrame, Crosswa
     });
     return out;
   };
-  const entry = at(box, depth);
-  const first: CrosswalkFrame = { ...f, leg: 1, box, legs: null, length: mid, ends: [f.ends[0], entry], waits: [f.waits[0], slots(box, u1)] };
-  const second: CrosswalkFrame = { ...f, leg: 2, box, legs: null, length: f.length - mid, ends: [entry, f.ends[1]], waits: [slots(u0, box), f.waits[1]] };
-  return [first, second];
+  const parts = refuges.map((r) => {
+    const u0 = r.from - half;
+    const u1 = r.to - half;
+    const mid = refugeMid(r);
+    const box = mid - half;
+    return { u0, u1, box, entry: at(box, depth), near: slots(u0, box), far: slots(box, u1) };
+  });
+  const bounds = [0, ...refuges.map(refugeMid), f.length];
+  return bounds.slice(0, -1).map((from, i): CrosswalkFrame => {
+    const to = bounds[i + 1]!;
+    const before = parts[i - 1];
+    const after = parts[i];
+    return {
+      ...f,
+      leg: i + 1,
+      boxFrom: before ? before.box : null,
+      boxTo: after ? after.box : null,
+      legs: null,
+      length: to - from,
+      ends: [before ? before.entry : f.ends[0], after ? after.entry : f.ends[1]],
+      waits: [before ? before.near : f.waits[0], after ? after.far : f.waits[1]],
+    };
+  });
 }
 
-type FrameBase = Omit<CrosswalkFrame, 'waits' | 'ends' | 'leg' | 'box' | 'legs'>;
+type FrameBase = Omit<CrosswalkFrame, 'waits' | 'ends' | 'leg' | 'boxFrom' | 'boxTo' | 'legs'>;
 
 function frameBase(band: CrossingBand, length: number, z: number): FrameBase {
   return {
@@ -252,8 +269,8 @@ export interface PeopleSource {
   personNode(p: number): number;
   personSegment(p: number): number;
   personEnd(p: number): SegmentEnd;
-  /** 带方框的横道的哪一段：0 = 整条，1、2 = 前后两段。 */
-  personLeg(p: number): 0 | 1 | 2;
+  /** 带方框的横道的哪一段：0 = 整条，1 … n + 1 = 各段。 */
+  personLeg(p: number): number;
   personDir(p: number): 0 | 1;
   personArrive(p: number): number;
   personStart(p: number): number;
@@ -318,7 +335,7 @@ const _c: [number, number, number] = [0, 0, 0];
  * 刚到时从横道端（中线深度处的路缘，步行网络里横道边的端点）按 STEP_SPEED 走过去，站定后面向横道。
  */
 /** 这个方向的人在方框里等（方框是路面上的画线，不抬高）；其余在路缘人行道上等。 */
-const queueHeight = (f: CrosswalkFrame, dir: 0 | 1, curbHeight: number) => ((f.leg === 1 && dir === 1) || (f.leg === 2 && dir === 0) ? 0 : curbHeight);
+const queueHeight = (f: CrosswalkFrame, dir: 0 | 1, curbHeight: number) => ((dir === 1 ? f.boxTo : f.boxFrom) !== null ? 0 : curbHeight);
 
 function queuePoint(f: CrosswalkFrame, dir: 0 | 1, k: number, look: number, since: number, out: [number, number, number]): void {
   const w = f.waits[dir]!;
@@ -372,9 +389,9 @@ function drawnWalked(walked: number, lag: number, length: number): number {
 function crossPoint(f: CrosswalkFrame, dir: 0 | 1, walked: number, depth: number, out: [number, number, number]): void {
   const x = dir === 0 ? walked : f.length - walked;
   curbsAt(f, depth, _curbs);
-  // 分成两段的横道：第 1 段从 x = 0 一端的路缘走到方框中点，第 2 段从方框中点走到另一端路缘
-  const from = f.leg === 2 ? f.box : -_curbs[0];
-  const to = f.leg === 1 ? f.box : _curbs[1];
+  // 分段的横道：从这一段的起点（方框中点或 x = 0 一端的路缘）走到终点（方框中点或另一端路缘）
+  const from = f.boxFrom ?? -_curbs[0];
+  const to = f.boxTo ?? _curbs[1];
   const lateral = from + ((to - from) * x) / f.length;
   out[0] = f.originX - f.inY * lateral + f.inX * depth;
   out[1] = f.originY + f.inX * lateral + f.inY * depth;
@@ -391,7 +408,7 @@ function crossPoint(f: CrosswalkFrame, dir: 0 | 1, walked: number, depth: number
 export function placePeople(
   s: PeopleSource,
   t: number,
-  frameOf: (node: number, segment: number, end: SegmentEnd, leg: 0 | 1 | 2) => CrosswalkFrame | undefined,
+  frameOf: (node: number, segment: number, end: SegmentEnd, leg: number) => CrosswalkFrame | undefined,
   curbHeight: number,
   poses: Float32Array,
   looks: Uint32Array,

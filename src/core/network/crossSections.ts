@@ -626,3 +626,25 @@ export function openedMedianRuns(elements: readonly CrossSectionElement[]): { fi
   }
   return out;
 }
+
+/**
+ * 两侧都是机动车道、连续的一串实体分隔带（绿化带、护栏），不管两侧车道方向是否相反：行人在横道上可以站上去过街。
+ * 主辅路的辅路和主幅同向，主辅分隔带也是这样的串。first、last 是这一串在 elements 里的首尾序号。
+ */
+export function solidSeparatorRuns(elements: readonly CrossSectionElement[]): { first: number; last: number }[] {
+  const out: { first: number; last: number }[] = [];
+  for (let k = 0; k < elements.length; k++) {
+    const l = elements[k]!;
+    if (l.kind !== 'lane' || !isMotorUse(l.use)) continue;
+    let solid = false;
+    let j = k + 1;
+    for (; j < elements.length; j++) {
+      const e = elements[j]!;
+      if (e.kind !== 'median') break;
+      if (e.style !== 'paint') solid = true;
+    }
+    const r = elements[j];
+    if (solid && r && r.kind === 'lane' && isMotorUse(r.use)) out.push({ first: k + 1, last: j - 1 });
+  }
+  return out;
+}

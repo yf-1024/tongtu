@@ -68,7 +68,7 @@ describe('人行横道进车道图', () => {
     const { g } = c;
     const node = junctionNode(c);
     const walks = c.cache.getCrosswalks(node);
-    const withBox = walks.filter((w) => w.refuge);
+    const withBox = walks.filter((w) => w.refuges.length > 0);
     expect(withBox.length).toBe(2);
     expect(g.crosswalkCount).toBe(walks.length + withBox.length);
     for (const w of withBox) {
@@ -79,7 +79,7 @@ describe('人行横道进车道图', () => {
       expect(legs.reduce((sum, i) => sum + g.crosswalkLength[i]!, 0)).toBeCloseTo(w.length, 6);
       expect(Math.max(...legs.map((i) => g.crosswalkLength[i]!))).toBeCloseTo(w.walkLength, 6);
     }
-    for (const w of walks.filter((x) => !x.refuge)) {
+    for (const w of walks.filter((x) => x.refuges.length === 0)) {
       const i = Array.from({ length: g.crosswalkCount }, (_, k) => k).find((k) => g.crosswalkSegment[k] === w.segmentId && g.crosswalkEnd[k] === (w.end === 'end' ? 1 : 0))!;
       expect(g.crosswalkLeg[i]).toBe(0);
       expect(g.crosswalkLength[i]).toBe(w.length);

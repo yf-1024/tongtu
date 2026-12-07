@@ -219,8 +219,8 @@ export class SnapshotView {
   personEnd(p: number): 'start' | 'end' {
     return (this.pu32[p * PERSON_FLOATS + 2]! & 1) === 0 ? 'start' : 'end';
   }
-  /** 带方框的横道的哪一段：0 = 整条，1、2 = 前后两段（LaneGraph.crosswalkLeg）。 */
-  personLeg(p: number): 0 | 1 | 2 {
+  /** 带方框的横道的哪一段：0 = 整条，1 … n + 1 = 各段（LaneGraph.crosswalkLeg）。 */
+  personLeg(p: number): number {
     return ((this.pu32[p * PERSON_FLOATS + 2]! >> 2) & 3) as 0 | 1 | 2;
   }
   /** 方向：0 从横道 x = 0 一端走向另一端，1 相反（x 的量法见 docs/modules/pedestrians.md"车道图里的横道"）。 */
