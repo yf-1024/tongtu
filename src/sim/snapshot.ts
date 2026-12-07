@@ -16,7 +16,7 @@ import { ROAD_CLASS_COUNT } from './graph/types';
 //   按节点 id 升序。渲染层按几何里的方案和这个状态给每个流向上色（movementLight）。
 //   车辆记录每条 28 字节，车辆记录区的长度补到 8 的倍数，信号记录的起点总是 8 字节对齐。
 // - 信号记录之后，人行横道上每个过街的人 PERSON_FLOATS 个 4 字节数（docs/modules/pedestrians.md"画面"）：
-//   节点 id、横穿的路段 id、标志（Uint32：第 0 位横道在路段 end 端，第 1 位方向 dir，第 2、3 位横道的段 leg：0 整条、1 方框前、2 方框后），到达时刻、起步时刻（Float32，相对快照时间的秒数，
+//   节点 id、横穿的路段 id、标志（Uint32：第 0 位横道在路段 end 端，第 1 位方向 dir，第 2～4 位横道的段 leg：0 整条、1 … n + 1 是 n 个方框分出的各段），到达时刻、起步时刻（Float32，相对快照时间的秒数，
 //   还在等的人起步时刻为 +∞），外观编号、步行出行的人的编号（Uint32，泊松到达的人为 NO_PERSON），本人过横道的步速（Float32，m/s）。同一条横道的人连在一起，先在等的、再在走的。
 //   位置由渲染层按显示时间和本人步速算。
 // - 过街记录之后，人行道（含转角）上走的步行出行的人 WALKER_FLOATS 个 4 字节数（docs/modules/walk-trips.md"画面"）：
@@ -221,7 +221,7 @@ export class SnapshotView {
   }
   /** 带方框的横道的哪一段：0 = 整条，1 … n + 1 = 各段（LaneGraph.crosswalkLeg）。 */
   personLeg(p: number): number {
-    return ((this.pu32[p * PERSON_FLOATS + 2]! >> 2) & 3) as 0 | 1 | 2;
+    return (this.pu32[p * PERSON_FLOATS + 2]! >> 2) & 7;
   }
   /** 方向：0 从横道 x = 0 一端走向另一端，1 相反（x 的量法见 docs/modules/pedestrians.md"车道图里的横道"）。 */
   personDir(p: number): 0 | 1 {

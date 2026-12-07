@@ -99,6 +99,33 @@ describe('快照里的行人', () => {
     off.writeSnapshot(ob);
     expect(new SnapshotView(ob).personCount).toBe(0);
   });
+
+  it('多段横道：步行出行的人走到第 3、4 段时快照段号不截断', () => {
+    // 主辅路组合断面的横道有三个方框、四段；撞上截断（快照只留 2 位）时第 4 段读成 0，渲染按整条横道摆位
+    const { g } = compileScenario('mainSideRoad');
+    const sim = new Simulation(g, { demandPerMinute: 60, walkMultiplier: 1 }, 1);
+    let seen = false;
+    for (let k = 0; k < 3000 && !seen; k++) {
+      sim.step();
+      if (k % 100 !== 0) continue;
+      const buf = new ArrayBuffer(sim.snapshotBytes());
+      sim.writeSnapshot(buf);
+      const s = new SnapshotView(buf);
+      for (let i = 0; i < s.personCount; i++) {
+        const leg = s.personLeg(i);
+        let ok = false;
+        for (let w = 0; w < g.crosswalkCount; w++) {
+          if (g.crosswalkNode[w] === s.personNode(i) && g.crosswalkSegment[w] === s.personSegment(i) && g.crosswalkEnd[w] === (s.personEnd(i) === 'end' ? 1 : 0) && g.crosswalkLeg[w] === leg) {
+            ok = true;
+            break;
+          }
+        }
+        expect(ok, `行人 ${i} 的段号 ${leg} 对不上车道图`).toBe(true);
+        if (leg >= 3) seen = true;
+      }
+    }
+    expect(seen).toBe(true);
+  });
 });
 
 describe('行人过街和车辆让行', () => {

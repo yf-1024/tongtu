@@ -87,4 +87,23 @@ describe('人行横道进车道图', () => {
     // 步行网络里横道段数同样拆开
     expect(g.walk!.edgeKind.filter((k) => k === WALK_CROSSWALK).length).toBe(g.crosswalkCount);
   });
+
+  it('主辅路组合断面：横穿它的横道按两串主辅分隔带和主幅中央分隔带拆成四段', () => {
+    const c = compileScenario('mainSideRoad');
+    const { net, g, cache } = c;
+    // 主辅路组合臂的横道两侧有两条主辅分隔带，主幅自己还有一条实体中央分隔带，三个方框、四段
+    const multi = net
+      .nodeIds()
+      .flatMap((node) => cache.getCrosswalks(node))
+      .filter((w) => w.refuges.length === 3);
+    expect(multi.length).toBeGreaterThan(0);
+    for (const w of multi) {
+      const legs = Array.from({ length: g.crosswalkCount }, (_, i) => i).filter(
+        (i) => g.crosswalkSegment[i] === w.segmentId && g.crosswalkEnd[i] === (w.end === 'end' ? 1 : 0),
+      );
+      expect(legs.map((i) => g.crosswalkLeg[i])).toEqual([1, 2, 3, 4]);
+      expect(legs.reduce((sum, i) => sum + g.crosswalkLength[i]!, 0)).toBeCloseTo(w.length, 6);
+      expect(Math.max(...legs.map((i) => g.crosswalkLength[i]!))).toBeCloseTo(w.walkLength, 6);
+    }
+  });
 });

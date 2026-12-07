@@ -249,18 +249,18 @@ export interface LaneGraph {
   readonly signalRight: Int32Array;
 
   // ---- 人行横道（docs/modules/pedestrians.md）----
-  /** 有连接边的节点上的人行横道（带方框的算两段）数，按节点 id 升序、节点内按 GeometryCache.getCrosswalks 的顺序。 */
+  /** 有连接边的节点上的人行横道数（带方框的按方框数拆成几段），按节点 id 升序、节点内按 GeometryCache.getCrosswalks 的顺序。 */
   readonly crosswalkCount: number;
   readonly crosswalkNode: Int32Array;
   /** 横穿的臂：路段 id 和端（0 = start，1 = end）。横道的标识是节点 id + 臂。 */
   readonly crosswalkSegment: Int32Array;
   readonly crosswalkEnd: Uint8Array;
   /**
-   * 带画线安全岛（方框）的横道在方框中点分成两段，每段是一条横道，编号相邻：0 = 整条，1 = 方框前的一段（x 从 0 到方框中点），2 = 后一段。
+   * 带画线安全岛（方框）的横道在每个方框中点拆开，每条横道编号相邻：0 = 整条，1 … n + 1 = n 个方框分出的各段（x 从小到大）。
    * 横道的标识是节点 id + 臂 + 段。
    */
   readonly crosswalkLeg: Uint8Array;
-  /** 横道长度（米，横穿的车行道宽；分成两段的是这一段的长度）。 */
+  /** 横道长度（米，横穿的车行道宽；拆成几段的是这一段的长度）。 */
   readonly crosswalkLength: Float64Array;
   /** 过街流量（人/h，两个方向合计）。 */
   readonly crosswalkFlow: Float64Array;

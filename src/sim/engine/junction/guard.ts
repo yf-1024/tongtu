@@ -104,9 +104,11 @@ export class JunctionGuard {
         const yPos = claims.pos[q]!;
         const yLen = store.length[y]!;
         // 信号路口里不受灯控的自行车流向（机动车禁止左转等）让受灯控的机动车流（junction-conflicts.md）：
-        // 已经停住、还没压到冲突点的这类自行车是在让本车，机动车不再等它。两车在宽路口里交错两次时
+        // 已经停住、还没压到冲突点的这类自行车按在让本车处理，机动车不再等它。两车在宽路口里交错两次时
         // （示例城市斜角路口、主辅路路口），按冲突点位置分别避让对方会让两辆车各停在另一个冲突点上互相等成环；
         // 行驶中的自行车仍照常避让，否则机动车会抢在自行车前面切进它的路径。
+        // 停住的原因不一定是让行（也可能是被出口排队挡住），这时机动车会越过它，两车车身可能短暂重叠；
+        // 示例城市和测试场景里没出现，出现时由车身相交的不变量统计发现。
         if (other >= g.bikeEdgeStart && this.st.signals.atSignal(conn) && this.st.signals.edgeLight(other) === LIGHT_NONE && store.v[y]! < c.waitSpeed && yPos < po) continue;
         if (!crossing) {
           // 合流：离出口车道起点更近的车在前；车尾还在路口里的车也算
@@ -158,8 +160,10 @@ export class JunctionGuard {
           // 防死锁兜底选中的车与自行车互相避让时，一直挪到冲突区边上（补上 IDM 的最小间距）：
           // 自行车车身短，停在冲突区前 buffer + idmMinGap 处时，车尾常差一两米没离开另一辆车的冲突区，三辆车互相挡住
           const creep = released && (store.type[slot] === VEHICLE_BIKE || store.type[y] === VEHICLE_BIKE);
-          // 许可左转等待点之后的冲突：车头停在等待点（holds.ts 的 guardHoldStop），补上 IDM 的最小间距
-          const hold = inZone || creep || !holds.any ? -1 : guardHoldStop(this.st, holds, conn, pc - r);
+          // 许可左转等待点之后的冲突：车头停在等待点（holds.ts 的 guardHoldStop），补上 IDM 的最小间距。
+          // 按 beforeRaw 传给 guardHoldStop，与等待点用同一个进入范围（holds.ts 的 permissivePoint）：
+          // 用封顶的 r 会算出比等待点更靠前的位置，等待的车有一步没有静态停车点时会被带进对向车道
+          const hold = inZone || creep || !holds.any ? -1 : guardHoldStop(this.st, holds, conn, pc - reach.beforeRaw[reachSide(k, isA)]!);
           if (hold >= 0) this.consider(Math.max(0.01, hold - pos + c.idmMinGap), 0, y);
           else {
             const stop = inZone || creep ? pc - r - 0.1 : pc - r - buffer;
