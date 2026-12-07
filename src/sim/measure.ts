@@ -21,6 +21,7 @@ import { BodyOverlapCounter, zoneBodyOverlaps } from './engine/junction/testing'
 import { LateralJumps, bodyOverlaps } from './engine/testing';
 import { HardBrakes } from './engine/signals/testing';
 import { Simulation, type SimStats } from './engine/Simulation';
+import { vehicleSlot } from './engine/vehicleInfo';
 import { WalkPlaces } from './engine/walking/walkPlaces';
 import { BikePlaces } from './engine/biking/bikePlaces';
 import { PlaceGrid } from './engine/placeGrid';
@@ -192,12 +193,17 @@ export function normalizeOptions(raw: RawOptions): MeasureOptions {
     if (!vehicles.includes(id)) vehicles.push(id);
   }
   if (what.has('trace') && vehicles.length === 0) throw new Error('--what trace 要给 --vehicles 车辆编号');
+  if (!what.has('trace') && (vehicles.length > 0 || raw.from !== undefined || raw.to !== undefined)) throw new Error('--vehicles、--from、--to 要配合 --what trace');
   const traceFrom = raw.from === undefined ? 0 : Number(raw.from);
-  if (!(traceFrom >= 0)) throw new Error('--from 要是非负数（模拟秒）');
+  if (!Number.isInteger(traceFrom) || traceFrom < 0) throw new Error('--from 要是非负整数（模拟秒）');
   const traceTo = raw.to === undefined ? null : Number(raw.to);
-  if (traceTo !== null && !(traceTo >= traceFrom)) throw new Error('--to 要不小于 --from（模拟秒）');
+  if (traceTo !== null && (!Number.isInteger(traceTo) || traceTo < traceFrom)) throw new Error('--to 要是不小于 --from 的整数（模拟秒）');
   const minutes = raw.minutes === undefined ? 10 : Number(raw.minutes);
   if (!(minutes > 0)) throw new Error('--minutes 要是正数');
+  if (what.has('trace')) {
+    if (traceFrom > minutes * 60) throw new Error(`--from（${traceFrom} 秒）超过了 --minutes（${minutes} 分钟）`);
+    if (traceTo !== null && traceTo > minutes * 60) throw new Error(`--to（${traceTo} 秒）超过了 --minutes（${minutes} 分钟）`);
+  }
   const every = raw.every === undefined ? 0 : Number(raw.every);
   if (!(every >= 0)) throw new Error('--every 要是非负数');
   let checkpointSave: MeasureOptions['checkpointSave'] = null;
@@ -648,7 +654,7 @@ class UturnSites {
   }
 }
 
-const TURN_NAMES: Readonly<Record<number, string>> = { [TURN_LEFT]: '左转', [TURN_STRAIGHT]: '直行', [TURN_RIGHT]: '右转', [TURN_UTURN]: '掉头' };
+const TURN_NAMES: Readonly<Record<number, string>> = { [TURN_LEFT]: '左转', [TURN_STRAIGHT]: '直行', [TURN_RIGHT]: '右转' };
 
 /**
  * 按转向（左转、直行、右转；掉头不计）和路口控制（信号、无信号）分开的路口车流：驶入连接边的车次（passes），
@@ -1153,31 +1159,29 @@ const total = (c: number[]): number => c.reduce((a, x) => a + x, 0);
 const round1 = (x: number): number => Math.round(x * 10) / 10;
 const round2 = (x: number): number => Math.round(x * 100) / 100;
 const vehicleKind = (type: number): string => (type === VEHICLE_BIKE ? '自行车' : '机动车');
+/** 连接边转向的英文名，与 --what connections 的 turn 取值相同。 */
+const TRACE_TURNS: Readonly<Record<number, string>> = { [TURN_LEFT]: 'left', [TURN_STRAIGHT]: 'straight', [TURN_RIGHT]: 'right', [TURN_UTURN]: 'uturn' };
 
 /**
- * 单车追踪的一行（--what trace）。车辆不在路网上（还没出发、已到达）时只有 t、id、state；
- * 否则位置取所在边的 pointAt，等待原因和剩余路线取 vehicleInfo。只读，不改变模拟状态。
+ * 单车追踪的一行（--what trace）。base 是这次模拟的标识字段，与汇总行相同。
+ * 车辆不在路网上（还没出发、已到达）时只有标识、t、id、state；否则位置取所在边的 pointAt，
+ * 等待原因和剩余路线取 vehicleInfo。只读，不改变模拟状态。
  */
-function traceRow(sim: Simulation, g: LaneGraph, id: number, t: number): Row {
+function traceRow(sim: Simulation, g: LaneGraph, base: Row, id: number, t: number): Row {
   const { store } = sim.engine;
-  let slot = -1;
-  for (let v = 0; v < store.highWater; v++) {
-    if (store.alive[v] === 1 && store.id[v] === id) {
-      slot = v;
-      break;
-    }
-  }
-  if (slot < 0) return { t, id, state: 'absent' };
+  const slot = vehicleSlot(sim.engine, id);
+  if (slot < 0) return { ...base, t, id, state: 'absent' };
   const info = sim.vehicleInfo(id)!;
   const e = store.edge[slot]!;
   const p = pointAt(g, e, store.s[slot]!);
   const row: Row = {
+    ...base,
     t,
     id,
-    type: vehicleKind(store.type[slot]!),
+    type: vehicleKind(info.type),
     x: round1(p.x),
     y: round1(p.y),
-    speed: round2(store.v[slot]!),
+    speed: round2(info.speed),
     edgeKind: g.edgeKind[e] === EDGE_CONNECTION ? '连接' : '车道',
     segment: g.edgeSegment[e]!,
     direction: g.edgeDirection[e]!,
@@ -1186,7 +1190,7 @@ function traceRow(sim: Simulation, g: LaneGraph, id: number, t: number): Row {
   };
   if (g.edgeKind[e] === EDGE_CONNECTION) {
     row.node = g.edgeFromNode[e]!;
-    row.turn = TURN_NAMES[g.edgeTurn[e]!] ?? null;
+    row.turn = TRACE_TURNS[g.edgeTurn[e]!]!;
     row.inLane = g.edgeInLane[e]!;
     row.outLane = g.edgeOutLane[e]!;
   }
@@ -1261,19 +1265,23 @@ function runSim(
   const saveStep = opt.checkpointSave ? Math.round(opt.checkpointSave.minute * 600) : -1;
   if (saveStep >= 0 && saveStep <= run.steps) throw new Error(`--checkpoint-save 的时刻（第 ${saveStep} 步）不在读入的检查点（第 ${run.steps} 步）之后`);
   if (steps <= run.steps) throw new Error(`--minutes 要大于检查点的时刻（${run.steps / 600} 分钟）`);
-  // 单车追踪：每秒（10 步）采样一次，--from、--to 含两端；连续 absent 只输出第一行
-  const traceIds = opt.what.has('trace') ? opt.vehicles : [];
-  const traceFromStep = Math.round(opt.traceFrom * 10);
-  const traceToStep = Math.round((opt.traceTo ?? opt.minutes * 60) * 10);
-  const lastAbsent = new Map<number, boolean>();
+  // 每秒（10 步）采样一次：逐 0.1 s 步输出太多。--from、--to 含两端；连续 absent 只输出第一行
+  const traceIds = opt.vehicles;
+  const traceFromStep = opt.traceFrom * 10;
+  const traceToStep = opt.traceTo === null ? steps : opt.traceTo * 10;
+  const traceBase: Row = { scene, seed, demand: stress ? `${STRESS_WARM_DEMAND}→${STRESS_KEEP_DEMAND}` : demand, signals: autoSignals ? 'on' : 'off' };
+  const absent = new Set<number>();
   const traceAt = (k: number): void => {
     if (traceIds.length === 0 || k % 10 !== 0 || k < traceFromStep || k > traceToStep) return;
     const t = k / 10;
     for (const id of traceIds) {
-      const row = traceRow(sim, g, id, t);
-      const absent = row.state === 'absent';
-      if (absent && lastAbsent.get(id) === true) continue;
-      lastAbsent.set(id, absent);
+      const row = traceRow(sim, g, traceBase, id, t);
+      if (row.state === 'absent') {
+        if (absent.has(id)) continue;
+        absent.add(id);
+      } else {
+        absent.delete(id);
+      }
       emitTrace(row);
     }
   };
@@ -1536,7 +1544,7 @@ export function measure(opt: MeasureOptions, emit: (row: Row) => void, io: Check
             last = row;
             out(row);
           }, emit, io);
-          if (last !== null) finals.push(last);
+          if (opt.what.has('sim')) finals.push(last!);
         }
         if (opt.sum && opt.what.has('sim') && seeds.length > 1) out(sumRows(finals));
       }
