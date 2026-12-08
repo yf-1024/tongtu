@@ -307,3 +307,26 @@ describe('辅路接入口', () => {
     expect(same.joinMode).toBe('side');
   });
 });
+
+describe('辅路接入口：间距', () => {
+  it('与相邻路口不到 150 m 给建议；接入口先有、路口先有都报', () => {
+    // 接入口先有：在 70 m 外修一个十字，它离接入口太近
+    const { net } = teeNet();
+    const cross = addRoad(net, v(70, -120), v(70, 120), { cs: 'local-2' });
+    expect(cross.warnings.join('；')).toContain('与辅路接入口相距 70 m，建议不少于 150 m');
+
+    // 路口先有：再接一条支路成接入口
+    const other = new RoadNetwork();
+    const main = planMainSideRoad(other, v(-300, 0), v(300, 0), ['local-oneway-2', 'collector-4', 'local-oneway-2'], 0);
+    if (!main.ok) throw new Error(main.errors.join('；'));
+    other.applyChangeset(main.changeset, 'forward');
+    addRoad(other, v(70, -120), v(70, 120), { cs: 'local-2' });
+    const tee = addRoad(other, v(0, 120), v(0, 0), { cs: 'local-2' });
+    expect(tee.warnings.join('；')).toContain('与相邻路口相距 70 m，建议不少于 150 m');
+
+    // 正好 150 m 不算太近，不给建议
+    const edge = teeNet();
+    const far = addRoad(edge.net, v(150, -120), v(150, 120), { cs: 'local-2' });
+    expect(far.warnings.join('；')).not.toContain('建议不少于 150 m');
+  });
+});

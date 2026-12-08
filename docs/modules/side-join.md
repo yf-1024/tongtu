@@ -15,6 +15,7 @@
 - **车道图**（`nodePart.ts`）：直通车道对写成节点上的零长度直连（同延续节点），不生成连接边：主路、对侧辅路没有冲突点，也不进无信号路口的请求、让行和出口空位判定，车经过接入口不减速。这一侧辅路直行和横路右进驶入同一条出口车道，是合流冲突，横路进口的让行标志让辅路直行车。
 - **自行车**：只有这一侧辅路的直行、右进、右出和横路横道上的掉头；对侧辅路的自行车直行零长度直连，横路与对侧辅路之间不生成连接边。
 - **步行网络**（`walkPart.ts`）：横道只横穿横路；对侧人行道在节点处连续通过一条转角边，这一侧人行道在开口两侧各接横路一条转角边（[walk-network](walk-network.md)）。
+- **间距和重叠**（`src/core/network/sideJoinRules.ts`）：与相邻路口不到 `SIDE_JOIN_JUNCTION_SPACING`（150 m，CJJ 193-2012 第 9.2.3 条）、与同一条分隔带上的进出口不到 `SIDE_JOIN_OPENING_SPACING`（80 m，类比 GB 50647-2011 第 4.2.4 条第 3 款）时照建并给建议。进出口在接入口旁放置或拖动时按接入口的开口范围（两条组合臂的退让）拒绝重叠；接入口开在进出口旁时，进出口在这一端放不下开口退让就拒绝（`junctionShapeProblem`），接入口自己的退让放不下时按完整路口处理（见 `sideJoinPlan` 的退让上限）。
 - **存档**：`joinMode` 只接受 `'full'`、`'side'`（`RoadNetwork.fromJSON`）；节点的臂变了清掉，恢复按默认（`controlLinkage.ts` 的 `carryJunctionSettings`）。旧存档里主路、对侧辅路幅上的连接（如掉头）在接入口上不合法，不生成。
 - **界面**（`EditTool` 的 `joinChoice`、`setJoinMode`，`AppActions.setJoinMode`，圆盘的 `joinSide`、`joinFull` 两项）：
   - 现在是接入口时圆盘显示"完整路口"，现在是完整路口时显示"只接辅路"；能做接入口才显示（`junctionLayout.ts` 的 `sideJoinSwitchOf`：`sideJoinSite` 条件满足、开口画得出、退让不超过路段能给的极限）。
@@ -26,4 +27,4 @@
 
 ## 测试入口
 
-`src/core/geometry/sideJoin.test.ts`（判断、默认和 `joinMode`、圆盘切换和撤销、切换时清设定、条件失效清值、开口几何、标线和端帽、交角限制、存档、臂数变化、车道连接编辑器保存后直通不变）、`src/sim/graph/sideJoin.test.ts`（车道图的直通和连接边、混行横路不连对侧、步行网络、模拟进出横路和车身相交）、`src/core/samples/demoCity.test.ts`（示例城市外环南侧两处接入口、次干路丁字仍是完整路口）、场景 `sideJoin`（`src/core/testing/scenarios.ts`）。
+`src/core/geometry/sideJoin.test.ts`（判断、默认和 `joinMode`、圆盘切换和撤销、切换时清设定、条件失效清值、间距和重叠、开口几何、标线和端帽、交角限制、存档、臂数变化、车道连接编辑器保存后直通不变）、`src/sim/graph/sideJoin.test.ts`（车道图的直通和连接边、混行横路不连对侧、步行网络、模拟进出横路和车身相交）、`src/core/samples/demoCity.test.ts`（示例城市外环南侧两处接入口、次干路丁字仍是完整路口）、场景 `sideJoin`（`src/core/testing/scenarios.ts`）。
