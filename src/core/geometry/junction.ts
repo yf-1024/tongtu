@@ -83,7 +83,12 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
     arms: armOut,
     polygon,
     sidewalkCorners,
-    cornerEdges: kind === 'junction' && !bend ? junctionCornerShapes(layout).map((c) => c.outer.map((v) => withZ(v, z))) : [],
+    cornerEdges:
+      kind === 'junction' && layout.sideJoin
+        ? layout.sideJoin.outerEdges.map((edge) => edge.map((v) => withZ(v, z)))
+        : kind === 'junction' && !bend
+          ? junctionCornerShapes(layout).map((c) => c.outer.map((v) => withZ(v, z)))
+          : [],
     connections: rules.connections,
     degraded: outlines.degraded,
     pier,
@@ -94,7 +99,11 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
     oppositePairs: rules.oppositePairs,
     control: rules.control,
     straightZoneIssues: rules.straightZoneIssues,
-    markings: !withMarkings ? [] : bend ? [...bend.markings, ...(layout.crossing ? crosswalkMarkings(layout) : [])] : junctionMarkings(layout, rules.connections),
+    markings: !withMarkings
+      ? []
+      : bend
+        ? [...bend.markings, ...(layout.crossing || layout.sideJoin ? crosswalkMarkings(layout) : [])]
+        : junctionMarkings(layout, rules.connections),
     bend: bend
       ? {
           surfaces: bend.surfaces,
@@ -113,6 +122,16 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
           rampClip: gore.rampClip,
         }
       : null,
+    ...(layout.sideJoin
+      ? {
+          sideJoin: {
+            through: [arms[layout.sideJoin.through[0]]!.segmentId, arms[layout.sideJoin.through[1]]!.segmentId] as const,
+            cross: arms[layout.sideJoin.cross]!.segmentId,
+            side: layout.sideJoin.side,
+            drop: layout.sideJoin.drop,
+          },
+        }
+      : {}),
   };
 }
 

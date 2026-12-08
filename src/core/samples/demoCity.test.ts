@@ -316,6 +316,16 @@ describe('示例城市', () => {
     expect(net.getNode(nodeAt(250, 620))!.pedestrianLevel).toBe('low');
   });
 
+  it('外环南侧两处支路丁字是辅路接入口，次干路丁字仍是完整路口', () => {
+    for (const [x, y] of [[-440, -1000], [-360, -1000]] as const) {
+      const layout = computeJunctionLayout(net, nodeAt(x, y))!;
+      expect(layout.sideJoin, `${x}, ${y}`).not.toBeNull();
+    }
+    for (const [x, y] of [[250, -1000], [-250, -1000], [250, 1000], [-250, 1000], [1000, 280], [1000, -280], [-1000, 280], [-1000, -280]] as const) {
+      expect(computeJunctionLayout(net, nodeAt(x, y))!.sideJoin, `${x}, ${y}`).toBeNull();
+    }
+  });
+
   it('路网合法、几何不变量成立', () => {
     expect(validateNetwork(net)).toEqual([]);
     expect(checkGeometryInvariants(net, cache)).toEqual([]);

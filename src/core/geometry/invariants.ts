@@ -429,7 +429,11 @@ function checkJunction(net: RoadNetwork, cache: GeometryCache, j: JunctionGeomet
     if (j.kind !== 'junction') continue;
     const poly = j.polygon.map(xy);
     const corners = j.sidewalkCorners.map((cc) => cc.map(xy));
+    // 辅路接入口的直通臂由路口里的弯道接过去：断开的元素停在开口边缘，其余元素接着画在弯道上（端口逐位相接），
+    // 端口点不在开口多边形上，只查断开的那些
+    const dropped = j.sideJoin && j.sideJoin.through.includes(arm.segmentId) ? j.sideJoin.drop : null;
     for (const s of g.surfaces) {
+      if (dropped && !dropped.includes(s.elementIndex)) continue;
       // 被三角区裁剪的条带点数比中心线少，端口点按条带自己的首末点取
       const k = arm.end === 'start' ? 0 : s.left.length - 1;
       for (const p of [s.left[k]!, s.right[k]!]) {

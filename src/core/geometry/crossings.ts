@@ -204,9 +204,15 @@ function computeCrossings(layout: JunctionLayout): Computed {
   // 玩家删掉的臂不画；挪过的臂近边往路口里移（RoadNode.crosswalkEdits）
   const edit = (i: number) => layout.node.crosswalkEdits?.find((e) => e.segment === arms[i]!.segmentId);
   const shifts = arms.map((_, i) => edit(i)?.shift ?? 0);
+  // 辅路接入口只在横路上画人行横道，主路和对侧辅路连续通过、不画
+  const sj = layout.sideJoin;
   const widths = arms.map((a, i) =>
-    !edit(i)?.removed && cornerHasSidewalk(arms, i) && cornerHasSidewalk(arms, (i + n - 1) % n) ? crosswalkWidthFor(a.crossSection.roadClass) : 0,
+    (!sj || i === sj.cross) && !edit(i)?.removed && cornerHasSidewalk(arms, i) && cornerHasSidewalk(arms, (i + n - 1) % n)
+      ? crosswalkWidthFor(a.crossSection.roadClass)
+      : 0,
   );
+  // 接入口的横道带只受开口路面边界限制：没有转角，不按转角分界线截
+  if (sj) for (let i = 0; i < n; i++) frames[i] = { ...frames[i]!, cuts: [] };
   // 分界线是从节点出发、经过转角圆弧中点的射线：横道带在分界线反向延长线（节点背后）一侧的部分不截。锐角路口里端口离节点很远、
   // 节点不在两条臂之间时会出现这种情况（例如 wye 里与锐角相对的那条臂）。按初始配置的横道带判断，节点背后的就不用这条分界线
   for (const [i, f] of frames.entries()) {

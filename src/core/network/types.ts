@@ -78,7 +78,15 @@ export interface RoadNode {
   uturnZoneLength?: number;
   /** 路口人行横道的玩家设定：删除、沿臂往路口里挪。没有记录的臂用默认。只对路口有效。 */
   crosswalkEdits?: CrosswalkEdit[];
+  /**
+   * 路口的接法（docs/modules/side-join.md）：'side' = 辅路接入口，横路只接这一侧辅路；'full' = 完整路口。
+   * 没有值时按横路等级自动（支路接入口、其余完整路口）。只对 3 条臂、两条组合臂直通的路口有意义（几何层 sideJoin.ts）。
+   */
+  joinMode?: JoinMode;
 }
+
+/** 路口的接法：辅路接入口或完整路口。 */
+export type JoinMode = 'full' | 'side';
 
 export type UturnMode = 'inside' | 'none';
 

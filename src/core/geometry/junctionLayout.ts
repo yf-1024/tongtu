@@ -27,6 +27,7 @@ import { nodeSurfaceElevation } from '../network/verticalCurve';
 import { splitProblem, taperProblem } from './junctionProblems';
 import type { ForkRoles, RampRoles, SplitRoles } from './laneConnections';
 import { type SideOpeningLayout, classify, crossingFrom, nodeType, openingFrom, orderBySide, sideOpeningFrom } from './nodeType';
+import { type SideJoinPlan, sideJoinChosen, sideJoinPlan, sideJoinSite } from './sideJoin';
 import { type TransitionRoles, endExtension, laneReductionSignDistance } from './transition';
 import type { JunctionKind, Miter, SegmentEnd } from './types';
 import { type UturnZoneShape, armAllowsUturn, uturnZoneShape } from './uturnZone';
@@ -74,6 +75,8 @@ export interface JunctionLayout {
   readonly side: SideOpeningLayout | null;
   /** 生效的路段人行横道（见 crossingFrom）：kind 是 2 条臂的 'junction'，横道带居中，两条臂各退让 CROSSWALK_OFFSET + 横道宽 / 2；其他节点为 null。 */
   readonly crossing: CrossingLayout | null;
+  /** 生效的辅路接入口（见 sideJoin.ts）：kind 是 3 条臂的 'junction'，主路和对侧辅路从节点上直通；其他节点为 null。 */
+  readonly sideJoin: SideJoinPlan | null;
   /**
    * ≥ 3 条臂的路口每条臂放得下的掉头段（uturnZone.ts 的 uturnZoneShape），与 arms 对应，放不下为 null；其他节点为空数组。
    * 车道连接编辑按它检查掉头放不放得下（不论这条臂现在能不能掉头）。
@@ -164,6 +167,8 @@ export function computeJunctionLayout(view: NetworkView, nodeId: NodeId, cores?:
   // 路面高程（竖曲线）只在完整布局里算：竖曲线的可用长度要读相邻路口的退让，核心布局里算会互相递归
   if (layout.kind === 'continuation' || layout.kind === 'transition') return { ...layout, surfaceZ: nodeSurfaceElevation(view, layout.node, layout.kind) };
   if (layout.kind !== 'junction' || layout.arms.length < 3) return layout;
+  // 接入口没有掉头段：主路、对侧辅路从节点上直通
+  if (layout.sideJoin) return layout;
   return withZones(view, layout, cores);
 }
 
@@ -240,6 +245,7 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
     opening: null,
     side: null,
     crossing: null,
+    sideJoin: null,
     zoneRoom: [] as readonly (UturnZoneShape | null)[],
     zones: [] as readonly (UturnZoneShape | null)[],
   };
@@ -272,6 +278,19 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
       return { cutback: Math.min(half, limit), required: half, capped: limit < half };
     });
     return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, crossing: { control: node.midCrossing!.control, width } };
+  }
+  // 辅路接入口：放不下（退让超过上限）或形状做不出来时按完整路口处理
+  const site = sideJoinSite(view, node, arms);
+  if (site && sideJoinChosen(node, site)) {
+    const plan = sideJoinPlan(view, node, arms, site);
+    if (plan) {
+      const need = arms.map((_, i) => (i === site.through[0] ? plan.clip[0] : i === site.through[1] ? plan.clip[1] : i === site.cross ? plan.port : 0));
+      const limits = arms.map((a) => cutbackLimit(view, nodeId, a));
+      if (need.every((d, i) => d > 0 && d <= limits[i]!)) {
+        const cuts = need.map((d) => ({ cutback: d, required: d, capped: false }));
+        return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, sideJoin: plan };
+      }
+    }
   }
   if (type.kind === 'dead-end') {
     return { nodeId, node, kind: 'dead-end', bend: 0, arms, cuts: zeroCuts(), miters: arms.map(() => null), ...none };

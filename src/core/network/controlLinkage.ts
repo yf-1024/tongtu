@@ -76,6 +76,9 @@ export function carryJunctionSettings(
   else delete after.sideOpening;
   if (before.pedestrianLevel && after.segments.length >= 3) after.pedestrianLevel = before.pedestrianLevel;
   else delete after.pedestrianLevel;
+  // 接入口/完整路口的选择不引用路段：臂变了恢复自动（接入口的条件可能不再满足）
+  if (before.joinMode && !armsChanged) after.joinMode = before.joinMode;
+  else delete after.joinMode;
   // 掉头方式、掉头段长度不引用路段，跟着节点走；人行横道设定引用路段，和车道连接一样臂变了就恢复默认
   delete after.uturnMode;
   delete after.uturnZoneLength;

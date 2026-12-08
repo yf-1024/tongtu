@@ -30,7 +30,7 @@ import { parseControl } from './controlJSON';
 import { cloneControl } from './signals';
 import { SPEED_LIMIT_MAX_KMH, SPEED_LIMIT_MIN_KMH } from './rules';
 import { SpatialGrid } from './SpatialGrid';
-import type { ApproachWidening, AuxLane, CrossSection, CrossSectionElement, CrosswalkEdit, JunctionControl, LaneLink, MidCrossing, MidCrossingControl, NodeId, RoadClass, RoadNode, RoadSegment, SegmentId, SideOpening, StoredPedestrianLevel, UturnMode, UturnOpening } from './types';
+import type { ApproachWidening, AuxLane, CrossSection, CrossSectionElement, CrosswalkEdit, JoinMode, JunctionControl, LaneLink, MidCrossing, MidCrossingControl, NodeId, RoadClass, RoadNode, RoadSegment, SegmentId, SideOpening, StoredPedestrianLevel, UturnMode, UturnOpening } from './types';
 import { type NetworkView, type ReadonlyRoadNode, type ReadonlyRoadSegment, segmentBezier } from './view';
 
 /** 路网变更事件：只携带 id，接收方自己查最新数据。id 都是升序。 */
@@ -70,6 +70,7 @@ export interface NetworkContentJSON {
     readonly uturnMode?: UturnMode;
     readonly uturnZoneLength?: number;
     readonly crosswalkEdits?: readonly CrosswalkEdit[];
+    readonly joinMode?: JoinMode;
   }[];
   readonly segments: readonly {
     readonly id: SegmentId;
@@ -382,6 +383,7 @@ export class RoadNetwork implements NetworkView {
           ...(n.uturnMode ? { uturnMode: n.uturnMode } : {}),
           ...(n.uturnZoneLength !== undefined ? { uturnZoneLength: n.uturnZoneLength } : {}),
           ...(n.crosswalkEdits ? { crosswalkEdits: n.crosswalkEdits.map((e) => ({ ...e })) } : {}),
+          ...(n.joinMode ? { joinMode: n.joinMode } : {}),
         };
         return out;
       }),
@@ -471,6 +473,11 @@ export class RoadNetwork implements NetworkView {
         const control = isObject(mid) ? (mid as Record<string, unknown>)['control'] : undefined;
         if (control !== 'zebra' && control !== 'button') fail(`节点 ${id} 的 midCrossing.control 只能是 zebra 或 button`);
         node.midCrossing = { control: control as MidCrossingControl };
+      }
+      const join = nn['joinMode'];
+      if (join !== undefined) {
+        if (join !== 'full' && join !== 'side') fail(`节点 ${id} 的 joinMode 只能是 full 或 side`);
+        node.joinMode = join as JoinMode;
       }
       net.nodes.set(id, node);
       if (id >= net.nextNodeId) net.nextNodeId = id + 1;

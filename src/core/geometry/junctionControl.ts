@@ -128,6 +128,14 @@ export function inboundMotorArms(arms: readonly { segmentId: SegmentId; end: Seg
 export function capControl(layout: JunctionLayout, segmentId: SegmentId): Pick<SegmentEndCap, 'sign' | 'noStopLine'> {
   if (layout.kind !== 'junction' || layout.arms.length < 3) return {};
   const control = layout.node.control;
+  // 辅路接入口：只有横路进口设减速让行（玩家可改停车让行），主路和对侧辅路是优先方向，不画停止线
+  const sj = layout.sideJoin;
+  if (sj) {
+    const cross = layout.arms[sj.cross]!.segmentId;
+    // 驶离主辅路的单向横路没有进口道，不设让行标志
+    if (segmentId !== cross || !inboundMotorArms(layout.arms).includes(cross)) return { noStopLine: true };
+    return { sign: control?.kind === 'unsignalized' ? (control.signs.find((s) => s.approach === cross)?.sign ?? 'yield') : 'yield' };
+  }
   let signs: readonly ApproachSign[];
   if (control?.kind === 'signal') return {};
   if (control?.kind === 'unsignalized') {
@@ -347,6 +355,24 @@ export function junctionControlData(layout: JunctionLayout, connections: readonl
   if (layout.kind !== 'junction' || arms.length < 3) return NO_CONTROL;
   const movements = junctionMovements(layout, connections);
   const oppositePairs = findOppositePairs(arms);
+  // 辅路接入口：无信号，横路进口减速让行（玩家改过时用玩家设的标志）
+  const sj = layout.sideJoin;
+  if (sj) {
+    const cross = arms[sj.cross]!.segmentId;
+    const control = layout.node.control;
+    // 驶离主辅路的单向横路没有进口道，不设让行标志
+    const signs = !inboundMotorArms(arms).includes(cross)
+      ? []
+      : control?.kind === 'unsignalized' && control.signs.some((s) => s.approach === cross)
+        ? control.signs
+        : [{ approach: cross, sign: 'yield' as const }];
+    return {
+      movements,
+      movementConflicts: computeMovementConflicts(movements, connections),
+      oppositePairs,
+      control: { kind: 'unsignalized', signs, auto: control === undefined },
+    };
+  }
   const widenedLanes = new Map<SegmentId, readonly number[]>();
   for (const a of arms) {
     const w = a.profile.approaches[a.end];
