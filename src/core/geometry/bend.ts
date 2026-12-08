@@ -412,8 +412,8 @@ function bendMarkings(
   // 主辅路进出口：驶出车道、驶入车道靠分隔带一侧的边界（offsets 序号）在开口里另画
   const sideEdges = side ? sideBoundaries(elements, offsets, side.side) : null;
   for (let k = 0; k + 1 < elements.length; k++) {
-    // 断开的元素之间不画线；断开的元素与相邻车道之间照常画（车道在这一侧的外边缘线）
-    if (drop && drop.has(k) && drop.has(k + 1)) continue;
+    // 断开的元素与相邻元素之间不画线：断开的一侧已经是开口路面，画了会横贯开口（非机动车道分界线）
+    if (drop && (drop.has(k) || drop.has(k + 1))) continue;
     const ea = elements[k]!;
     const eb = elements[k + 1]!;
     const o = offsets[k + 1]!;

@@ -77,6 +77,9 @@ describe('辅路接入口', () => {
     expect(spans[sj.drop[0]!]!.element.kind).toBe('sidewalk');
     expect(spans[sj.drop[1]!]!.element).toMatchObject({ kind: 'lane', use: 'bike' });
     expect(j.bend!.surfaces).toHaveLength(spans.length - sj.drop.length);
+    // 断开元素与最外机动车道之间不画分界线：非机动车道在开口里断开，线画过去会横贯开口
+    const edgeOffset = spans[sj.drop[1]! + 1]!.left;
+    expect(j.markings.some((m) => m.points.every((p) => Math.abs(p.y + edgeOffset) < 0.05))).toBe(false);
     // 横路口画人行横道（横穿横路，含非机动车道），横路进口画减速让行线
     const crossArm = layout.arms[sj.cross]!;
     expect(junctionCrossings(layout).bands.map((b) => b.segmentId)).toEqual([crossArm.segmentId]);
