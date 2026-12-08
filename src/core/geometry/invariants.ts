@@ -9,6 +9,7 @@ import {
   signedArea,
 } from '../math/polygon';
 import { distance, dot, normalize, rightNormal, sub } from '../math/vec';
+import { laneRefKey } from '../network/laneLinks';
 import { GUARDRAIL_TOUCH_TOLERANCE, PARALLEL_TOUCH_ANGLE } from '../network/rules';
 import { nearlyParallel } from '../math/vec';
 import { laneRoadClass, laneRoadClassesOf } from '../network/segmentSpeed';
@@ -504,10 +505,11 @@ function checkJunction(net: RoadNetwork, cache: GeometryCache, j: JunctionGeomet
   }
   // 每条进口机动车道至少一个去向；每个有出口机动车道的路段至少有一条连接进入
   // 接入口的主路、对侧辅路零长度直连（sideJoin.ts 的 throughLinks），不进路口的连接
-  const through = new Set<string>();
+  const throughIn = new Set<string>();
+  const throughOut = new Set<string>();
   for (const [a, b, c, d] of j.sideJoin?.throughLinks ?? []) {
-    through.add(`in:${a}:${b}`);
-    through.add(`out:${c}:${d}`);
+    throughIn.add(laneRefKey({ segment: a, laneIndex: b }));
+    throughOut.add(laneRefKey({ segment: c, laneIndex: d }));
   }
   const lanesAt = (sid: SegmentId, end: SegmentEnd) => endMotorLanes(net, cache, sid, end);
   for (const arm of j.arms) {
@@ -520,7 +522,7 @@ function checkJunction(net: RoadNetwork, cache: GeometryCache, j: JunctionGeomet
     });
     if (othersHaveExit) {
       for (const l of inbound) {
-        if (through.has(`in:${arm.segmentId}:${l.laneIndex}`)) continue;
+        if (throughIn.has(laneRefKey({ segment: arm.segmentId, laneIndex: l.laneIndex }))) continue;
         if (!j.connections.some((c) => c.from.segment === arm.segmentId && c.from.laneIndex === l.laneIndex)) {
           errors.push(`路口 ${nid}：路段 ${arm.segmentId} 的进口车道 ${l.laneIndex} 没有去向`);
         }
@@ -532,7 +534,7 @@ function checkJunction(net: RoadNetwork, cache: GeometryCache, j: JunctionGeomet
     });
     // 玩家编辑过连接的路口可以不让任何车驶入某条臂
     const edited = net.getNode(nid)!.laneLinks !== undefined;
-    const needsEntry = outbound.some((l) => !through.has(`out:${arm.segmentId}:${l.laneIndex}`));
+    const needsEntry = outbound.some((l) => !throughOut.has(laneRefKey({ segment: arm.segmentId, laneIndex: l.laneIndex })));
     if (!edited && needsEntry && othersHaveEntry && !j.connections.some((c) => c.to.segment === arm.segmentId)) {
       errors.push(`路口 ${nid}：没有连接进入路段 ${arm.segmentId}`);
     }

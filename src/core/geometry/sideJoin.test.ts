@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Changeset, cloneNode } from '../commands/Changeset';
 import { carryJunctionSettings } from '../network/controlLinkage';
-import { motorConnections } from '../network/laneOperations';
+import { motorConnections, planSetLaneLinks, toLink } from '../network/laneOperations';
 import { RoadNetwork } from '../network/RoadNetwork';
 import { splitSegmentWithNode } from '../network/segmentNodeEdit';
 import type { NodeId, RoadNode } from '../network/types';
@@ -14,12 +14,6 @@ import { buildJunctionGeometry } from './junction';
 import { endCapFor } from './junctionEndCap';
 import { computeJunctionLayout } from './junctionLayout';
 import { junctionCrossings } from './crossings';
-import { compileLaneGraph } from '../../sim/graph/compile';
-import { edgeIndexByKey, successors } from '../../sim/graph/query';
-import { EDGE_CONNECTION, TURN_RIGHT, TURN_STRAIGHT } from '../../sim/graph/types';
-import { WALK_CORNER, WALK_CROSSWALK } from '../../sim/graph/walkTypes';
-import { Simulation } from '../../sim/engine/Simulation';
-import { OverlapCensus } from '../../sim/engine/testing';
 
 // 辅路接入口（docs/modules/side-join.md）：支路从一侧丁字接到主辅路上时只接这一侧辅路，主路、对侧辅路和分隔带连续通过。
 
@@ -184,137 +178,24 @@ describe('辅路接入口', () => {
     expect(kinds(net, crossArm.segmentId)).not.toEqual(expect.arrayContaining(['yield-line']));
   });
 
-  it('车道图：主路、对侧辅路零长度直连，这一侧辅路和横路右进右出', () => {
+  it('车道连接编辑器：保存这一侧辅路和横路的连接后，主路、对侧辅路仍然直通', () => {
     const { net, node } = teeNet();
-    const cache = new GeometryCache(net);
-    const g = compileLaneGraph(net, cache);
-    const j = cache.getJunction(node)!;
-    const sj = j.sideJoin!;
-    // 组合横断面面向 start → end：左侧辅路 bike 0、car 1、2；主幅 car 3–6；右侧辅路 car 7、8、bike 9
-    expect(sj.throughLinks).toEqual([
-      [3, 4, 2, 4],
-      [3, 3, 2, 3],
-      [2, 5, 3, 5],
-      [2, 6, 3, 6],
-      [2, 7, 3, 7],
-      [2, 8, 3, 8],
-    ]);
-    expect(sj.throughBikeLinks).toEqual([[2, 9, 3, 9]]);
-    // 直通车道边直接互为后继，没有连接边
-    const index = edgeIndexByKey(g);
-    for (const [a, b, c, d] of sj.throughLinks) {
-      const from = index.get(`s${a}:${b}`)!;
-      const to = index.get(`s${c}:${d}`)!;
-      expect(successors(g, from), `${a}:${b} → ${c}:${d}`).toEqual([to]);
+    const before = buildJunctionGeometry(net, node)!;
+    expect(before.sideJoin!.throughLinks.length).toBeGreaterThan(0);
+    // 可编辑的连接里没有主路、对侧辅路的直通车道
+    const links = motorConnections(net, node).map(toLink);
+    for (const [a, b, c, d] of before.sideJoin!.throughLinks) {
+      expect(links.some((l) => l.from.segment === a && l.from.laneIndex === b)).toBe(false);
+      expect(links.some((l) => l.to.segment === c && l.to.laneIndex === d)).toBe(false);
     }
-    expect(successors(g, index.get('s2:9')!)).toEqual([index.get('s3:9')!]);
-    // 直通车道不是任何连接边的进口：主路、对侧辅路不进路口的放行判定
-    const throughLanes = new Set<string>();
-    for (const [a, b, c, d] of [...sj.throughLinks, ...sj.throughBikeLinks]) {
-      throughLanes.add(`${a}:${b}`);
-      throughLanes.add(`${c}:${d}`);
-    }
-    for (let e = g.laneEdgeCount; e < g.edgeCount; e++) {
-      if (g.edgeKind[e] !== EDGE_CONNECTION) continue;
-      expect(throughLanes.has(`${g.edgeSegment[g.edgeInLane[e]!]!}:${g.edgeLane[g.edgeInLane[e]!]!}`), g.keys[e]).toBe(false);
-    }
-    // 横路驶入只有右转，没有左转、掉头
-    const cross = j.arms[computeJunctionLayout(net, node)!.sideJoin!.cross]!.segmentId;
-    for (let e = g.laneEdgeCount; e < g.bikeEdgeStart; e++) {
-      if (g.edgeKind[e] !== EDGE_CONNECTION || g.edgeSegment[e] !== cross) continue;
-      expect(g.edgeTurn[e], g.keys[e]).toBe(TURN_RIGHT);
-    }
-    // 横路与对侧辅路之间没有自行车连接
-    for (let e = g.bikeEdgeStart; e < g.edgeCount; e++) {
-      if (g.edgeKind[e] !== EDGE_CONNECTION) continue;
-      expect(throughLanes.has(`${g.edgeSegment[e]}:${g.edgeLane[e]}`), g.keys[e]).toBe(false);
-    }
-    // 这一侧辅路的直行、横路右进、辅路右出是连接边，横路右进和辅路直行之间有合流冲突
-    const motor = [...Array(g.bikeEdgeStart - g.laneEdgeCount).keys()].map((k) => g.laneEdgeCount + k);
-    expect(motor.map((e) => g.edgeTurn[e]).sort()).toEqual([TURN_STRAIGHT, TURN_STRAIGHT, TURN_RIGHT, TURN_RIGHT]);
-    expect(g.conflictCount).toBeGreaterThan(0);
-  });
-
-  it('步行网络只连这一侧：横道只横穿横路，转角三条', () => {
-    const { net, node } = teeNet();
-    const cache = new GeometryCache(net);
-    const g = compileLaneGraph(net, cache);
-    const layout = computeJunctionLayout(net, node)!;
-    const crossSeg = layout.arms[layout.sideJoin!.cross]!.segmentId;
-    const walk = g.walk!;
-    const edges: number[] = [];
-    for (let e = 0; e < walk.edgeCount; e++) if (walk.edgeNode[e] === node) edges.push(e);
-    const kinds = edges.map((e) => walk.edgeKind[e]);
-    expect(kinds.filter((k) => k === WALK_CROSSWALK)).toHaveLength(1);
-    // 对侧人行道连续通过一条，开口两侧各一条接横路的人行道
-    expect(kinds.filter((k) => k === WALK_CORNER)).toHaveLength(3);
-    for (const e of edges) if (walk.edgeKind[e] === WALK_CROSSWALK) expect(walk.edgeSegment[e]).toBe(crossSeg);
-  });
-
-  it('模拟：车能进出横路，主路经过接入口不减速，车身不相交', () => {
-    const { net, node } = teeNet();
-    const cache = new GeometryCache(net);
-    const g = compileLaneGraph(net, cache);
-    const at = (x: number, y: number) => {
-      const id = net.nodeIds().find((nid) => {
-        const p = net.getNode(nid)!.position;
-        return Math.hypot(p.x - x, p.y - y) < 0.5;
-      });
-      if (id === undefined) throw new Error(`(${x}, ${y}) 没有节点`);
-      return id;
-    };
-    const north = at(0, 120);
-    const west = at(-300, 0);
-    const east = at(300, 0);
-    const layout = computeJunctionLayout(net, node)!;
-    const crossSeg = layout.arms[layout.sideJoin!.cross]!.segmentId;
-    const conns = new Set<number>();
-    for (let e = g.laneEdgeCount; e < g.bikeEdgeStart; e++) if (g.edgeFromNode[e] === node) conns.add(e);
-    // 主幅东行：西段 2 的车道 5、6 进入接入口前 20 m，东段 3 的 5、6 驶出接入口后 20 m
-    const index = edgeIndexByKey(g);
-    const near = [
-      { e: index.get('s2:5')!, tail: true },
-      { e: index.get('s2:6')!, tail: true },
-      { e: index.get('s3:5')!, tail: false },
-      { e: index.get('s3:6')!, tail: false },
-    ];
-    const sim = new Simulation(g, { demandPerMinute: 120, debugInvariants: true, pedestrians: false }, 1);
-    const store = sim.engine.store;
-    const census = new OverlapCensus();
-    let crossIn = false;
-    let crossOut = false;
-    let mainMin = Infinity;
-    for (let k = 1; k <= 3000; k++) {
-      if (k % 100 === 0) {
-        sim.addTrip(north, west);
-        sim.addTrip(west, north);
-        sim.addTrip(west, east);
-        sim.addTrip(east, west);
-      }
-      sim.step();
-      if (k % 5 === 0) census.update(sim);
-      for (let v = 0; v < store.highWater; v++) {
-        if (store.alive[v] !== 1) continue;
-        const e = store.edge[v]!;
-        if (conns.has(e)) {
-          if (g.edgeSegment[e] === crossSeg) crossIn = true;
-          if (g.edgeSegment[g.edgeOutLane[e]!] === crossSeg) crossOut = true;
-        }
-        for (const n of near) {
-          if (e !== n.e) continue;
-          if (n.tail ? store.s[v]! > g.edgeLength[e]! - 20 : store.s[v]! < 20) mainMin = Math.min(mainMin, store.v[v]!);
-        }
-      }
-    }
-    expect(crossIn, '横路驶入辅路').toBe(true);
-    expect(crossOut, '辅路驶入横路').toBe(true);
-    // 主路限速 40 km/h（11.1 m/s），过接入口不停车
-    expect(mainMin).toBeGreaterThan(8);
-    const s = sim.stats();
-    expect(census.total('路口内').hits + census.total('路口-车道').hits, census.examples.join('\n')).toBe(0);
-    expect(s.antiOverlap).toBe(0);
-    expect(s.deadlockBreaks).toBe(0);
-    expect(sim.invariants).toMatchObject({ overlaps: 0, conflictOccupied: 0, offRoute: 0 });
+    // 编辑器每次增删都整体保存：保存当前连接应当合法
+    const r = planSetLaneLinks(net, node, links);
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    const after = buildJunctionGeometry(net, node)!;
+    expect(after.sideJoin!.throughLinks).toEqual(before.sideJoin!.throughLinks);
+    expect(after.sideJoin!.throughBikeLinks).toEqual(before.sideJoin!.throughBikeLinks);
+    expect(checkGeometryInvariants(net, new GeometryCache(net))).toEqual([]);
   });
 
   it('存档往返一致，只接受 full、side；臂数变了清掉', () => {

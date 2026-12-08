@@ -82,10 +82,14 @@ describe.each(ALL)('%s', (name) => {
             if (g.edgeKind[s] === EDGE_CONNECTION) expect(g.edgeInLane[s]).toBe(e);
             else if (g.edgeUturnZone[s] === 1) expect([g.edgeSegment[s], g.edgeLane[s]]).toEqual([g.edgeSegment[e], g.edgeLane[e]]);
             else {
-              // 辅路接入口的主路、对侧辅路也是零长度直连（side-join.md）
+              // 辅路接入口的主路、对侧辅路也是零长度直连（side-join.md）：后继必须是声明的直通车道对
               const j = cache.getJunction(g.edgeToNode[e]!)!;
-              if (j.kind === 'junction') expect(j.sideJoin, g.keys[e]).toBeDefined();
-              else expect(['continuation', 'diverge', 'merge', 'ramp-fork', 'transition', 'dual-split']).toContain(j.kind);
+              if (j.kind === 'junction') {
+                expect(j.sideJoin, g.keys[e]).toBeDefined();
+                const pairs = bike ? j.sideJoin!.throughBikeLinks : j.sideJoin!.throughLinks;
+                const hit = pairs.some(([a, b, c, d]) => a === g.edgeSegment[e] && b === g.edgeLane[e] && c === g.edgeSegment[s] && d === g.edgeLane[s]);
+                expect(hit, g.keys[e]).toBe(true);
+              } else expect(['continuation', 'diverge', 'merge', 'ramp-fork', 'transition', 'dual-split']).toContain(j.kind);
             }
           }
         } else if (bike) {

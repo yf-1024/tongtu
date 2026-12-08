@@ -1,4 +1,5 @@
 import { collectArms } from '../geometry/junctionArms';
+import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { nodeType } from '../geometry/nodeType';
 import { isIntersection } from '../geometry/types';
 import { isExpresswayOrHighway, isMotorUse, laneInfos } from './crossSections';
@@ -102,7 +103,11 @@ export function laneLinkProblems(view: NetworkView, nodeId: NodeId, links: reado
     seen.add(key);
     linked.add(laneRefKey(l.from));
   }
+  // 接入口的主路、对侧辅路在节点上直通，不算连接：这两条组合臂的进口车道不要求有连接（docs/modules/side-join.md）
+  const layout = computeJunctionLayout(view, nodeId);
+  const passArms = layout?.sideJoin ? new Set(layout.sideJoin.through.map((i) => layout.arms[i]!.segmentId)) : null;
   for (const a of arms.values()) {
+    if (passArms?.has(a.segmentId)) continue;
     for (const k of a.inbound) {
       if (!linked.has(`${a.segmentId}:${k}`)) errors.push(`节点 ${nodeId}：路段 ${a.segmentId} 的驶入车道 ${k} 没有任何连接`);
     }
