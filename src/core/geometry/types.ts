@@ -582,7 +582,7 @@ export interface SegmentGeometry {
   readonly portalSolids?: readonly (readonly [number, number])[];
   /** 不画的分隔带：主路单独下穿、上跨时主幅与这条辅路组合路段同层（地面、敞开段）的范围（mainCrossMedian.ts）；没有时没有这个字段。 */
   readonly hiddenStrips?: readonly StripSpan[];
-  /** 暗埋段上方的分隔带：主幅在暗埋段里、分隔带下面是隧道结构，按地面上的分隔带照常画绿化带的范围；没有时没有这个字段。 */
+  /** 暗埋段上方的分隔带：主幅在暗埋段里、分隔带下面是隧道结构的范围（mainCrossMedian.ts）；没有时没有这个字段。 */
   readonly coveredStrips?: readonly StripSpan[];
   /**
    * 不画的分隔带范围里，内缘到辅路车道内缘的绿化窄条：主幅在地下时内缘是槽墙外缘，到地面及以上时是主幅外缘（#291）。
@@ -591,7 +591,7 @@ export interface SegmentGeometry {
   readonly marginStrips?: readonly StripMargin[];
 }
 
-/** 一条分隔带条带在 stations 序号 from 到 to − 1 之间的四边形的一种处理（不画或按绿化带画，见 SegmentGeometry 的 hiddenStrips、coveredStrips）。 */
+/** 一条分隔带条带在 stations 序号 from 到 to − 1 之间的四边形的一种处理（不画，或暗埋段顶上按路面画，见 SegmentGeometry 的 hiddenStrips、coveredStrips）。 */
 export interface StripSpan {
   /** surfaces 里的序号。 */
   readonly strip: number;

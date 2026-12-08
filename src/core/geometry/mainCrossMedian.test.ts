@@ -9,7 +9,7 @@ import { buildScenario } from '../testing/scenarios';
 import type { RoadNetwork } from '../network/RoadNetwork';
 import type { SegmentId } from '../network/types';
 
-// 主辅路组合路段的分隔带处理：主幅同层（地面、敞开段）不画，暗埋段画成实体分隔带，上跨照常。
+// 主辅路组合路段的分隔带处理：主幅同层（地面、敞开段）不画，暗埋段顶上按路面画，上跨照常。
 
 /** 场景里两侧辅路合成、中间夹着主幅的组合路段（2 幅、中间有一段间距）。 */
 function combinedSegments(net: RoadNetwork): SegmentId[] {
@@ -57,7 +57,7 @@ describe('主辅路组合路段的分隔带处理', () => {
     expect((outSeg.coveredStrips ?? []).length).toBeGreaterThan(0);
   });
 
-  it('不画的范围对应主幅在地面、敞开段；照常画的范围对应主幅在暗埋段，两者不重叠', () => {
+  it('不画的范围对应主幅在地面、敞开段；暗埋段顶上的范围对应主幅在暗埋段，两者不重叠', () => {
     for (const sid of segments) {
       const g = cache.getSegment(sid)!;
       const offsets = mainOffsets(net, cache, site, sid);
@@ -101,7 +101,7 @@ describe('主辅路组合路段的分隔带处理', () => {
       const trench = mainCrossTrench(net, junction, sid);
       expect(trench).not.toBeNull();
       for (const m of g.marginStrips ?? []) {
-        // 窄条只铺在不画的范围里；暗埋段顶上整块照常画，不需要窄条
+        // 窄条只铺在不画的范围里；暗埋段顶上的整块按路面画，不需要窄条
         expect(hidden.some((h) => h.strip === m.strip && m.from >= h.from && m.to <= h.to)).toBe(true);
         expect(m.to - m.from).toBeGreaterThan(0);
         expect(m.left).toHaveLength(m.to - m.from + 1);

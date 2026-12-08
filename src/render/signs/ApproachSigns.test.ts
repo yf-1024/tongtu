@@ -131,6 +131,37 @@ describe('进口道标志的立柱', () => {
     }
   });
 
+  it('暗埋段顶上的进口：没有台面可立，禁止掉头退回路边（#329）', () => {
+    const cache = new GeometryCache(buildScenario('mainSideUnderpass'));
+    const j = cache.nodeIds().map((id) => cache.getJunction(id)!).find((g) =>
+      g.kind === 'junction' &&
+      g.approachBans.some((b) => {
+        const seg = cache.getSegment(b.segmentId);
+        return seg !== undefined && (seg.coveredStrips ?? []).some((c) => c.from === 0 || c.to >= seg.stations.length - 1);
+      }),
+    )!;
+    const g = {
+      ...j,
+      control: { kind: 'unsignalized' as const, auto: false, signs: [] },
+      approachBans: j.approachBans.map((b) => ({ ...b, noLeft: false, noUturn: true })),
+    };
+    const posts = approachSignPlacements(g, (id) => cache.getSegment(id), NO_CROSSWALKS);
+    let checked = 0;
+    for (const b of g.approachBans) {
+      const seg = cache.getSegment(b.segmentId)!;
+      if (!(seg.coveredStrips ?? []).some((c) => c.from === 0 || c.to === seg.stations.length)) continue;
+      const arm = g.arms.find((a) => a.segmentId === b.segmentId)!;
+      const gap = (p: (typeof posts)[number]): number => Math.hypot(p.base.x - arm.portCenter.x, p.base.y - arm.portCenter.y);
+      const post = posts.reduce((a, c) => (gap(c) < gap(a) ? c : a));
+      expect(post.faces).toEqual(['noUturn']);
+      // 离端口中心的横向距离：分隔带在中心线上，路边在车行道外
+      const lateral = Math.abs((post.base.x - arm.portCenter.x) * -arm.direction.y + (post.base.y - arm.portCenter.y) * arm.direction.x);
+      expect(lateral).toBeGreaterThan(3);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
   it('不能掉头的主干路：禁止掉头立在中央分隔带半圆端面的底边，不在半圆上', () => {
     const saved = uturnSetting.defaultEnabled;
     uturnSetting.defaultEnabled = false;

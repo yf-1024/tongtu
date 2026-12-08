@@ -16,6 +16,7 @@ import { FLAT_GROUND, type Ground } from '../../core/ground';
 import { raisedGround, tiltedGround } from '../../core/testing/grounds';
 import { buildJunctionPiece, buildSegmentPiece, stripRanges } from './roadPieces';
 import { COLORS, CURB_TOP_WIDTH, elementLook } from './palette';
+import { uturnSetting } from '../../core/geometry/constants';
 
 /**
  * 网格里法向水平且与 dir 平行（|cos| > 0.9）、重心离 at 不到 radius 米的三角形个数，即该处的端面三角形。
@@ -604,23 +605,62 @@ describe('主路下穿：暗埋段上方的宽分隔带（#253、#291）', () =>
     return side === 'left' ? Math.max(-w / 2, o) + w / 2 : w / 2 - Math.min(w / 2, o);
   };
 
-  it('暗埋段顶上按地面上的分隔带画：绿色、高出路面的顶面，不再压平成沥青', () => {
+  it('暗埋段顶上按路面画：与车道同高同色的沥青，没有立缘石和圆弧端头（#329）', () => {
     const span = g.coveredStrips![0]!;
     const strip = g.surfaces[span.strip]!;
-    const height = elementLook(strip.element).height;
-    expect(height).toBeGreaterThan(0.1);
-    // 掉头段把端口到上游端的分隔带压平成路面（#305），端头又占掉 far 到 base 一格：取绿化还剩的采样点中部
-    const zone = g.uturnZones.find((z) => z.openedStrips.includes(span.strip));
-    const nose = zone ? g.stripEnds.find((e) => e.strip === span.strip && e.tip === zone.far) : undefined;
-    let from = span.from;
-    let to = span.to - 1;
-    if (zone && nose) {
-      if (zone.end === 'start') from = Math.max(from, nose.base);
-      else to = Math.min(to, nose.base - 1);
-    }
-    const i = Math.floor((from + to) / 2);
+    expect(elementLook(strip.element).height).toBeGreaterThan(0.1);
+    const i = Math.floor((span.from + span.to - 1) / 2);
     const w = stripWidth(span.strip, i);
-    for (const o of [-0.45 * w, 0, 0.45 * w]) expect(coverAt(pointAt(span.strip, i, o).q, pointAt(span.strip, i, o).z)).toBeCloseTo(height, 2);
+    for (const o of [-0.45 * w, 0, 0.45 * w]) {
+      const p = pointAt(span.strip, i, o);
+      expect(coverAt(p.q, p.z)).toBeCloseTo(0, 2);
+      const got = topColorAt(p.q);
+      if (!got) throw new Error('该处没有顶面');
+      for (let c = 0; c < 3; c++) expect(got[c]!).toBeCloseTo(COLORS.asphalt[c]!, 5);
+    }
+    // 暗埋段顶上的收口（掉头段上游端的小圆弧）不画：端头的采样点落在暗埋段范围里
+    const inCovered = (j: number): boolean => j >= span.from && j < span.to;
+    let checked = 0;
+    for (const e of g.stripEnds.filter((x) => x.strip === span.strip)) {
+      if (!inCovered(e.base) || !inCovered(e.tip)) continue;
+      const j = Math.floor((e.base + e.tip) / 2);
+      const p = pointAt(span.strip, j, 0);
+      expect(coverAt(p.q, p.z)).toBeCloseTo(0, 2);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it('禁止掉头、没有掉头段时，暗埋段顶上的端口没有立缘石端面（#329）', () => {
+    const saved = uturnSetting.defaultEnabled;
+    uturnSetting.defaultEnabled = false;
+    try {
+      const net = buildScenario('mainSideUnderpass');
+      const c = new GeometryCache(net);
+      const sid = c.segmentIds().find((id) => {
+        const sg = c.getSegment(id)!;
+        return (sg.coveredStrips ?? []).some((s) => s.to >= sg.stations.length - 1);
+      })!;
+      const sg = c.getSegment(sid)!;
+      const span = sg.coveredStrips!.find((s) => s.to >= sg.stations.length - 1)!;
+      const piece2 = buildSegmentPiece(sg, FLAT_GROUND);
+      // 端口（条带末端）处不该有立缘石色的竖面：法向水平、平面过端口中心、底面在路面上、高出 0.2 m
+      const strip = sg.surfaces[span.strip]!;
+      const end = strip.left.length - 1;
+      const l = strip.left[end]!;
+      const r = strip.right[end]!;
+      const at = { x: (l.x + r.x) / 2, y: (l.y + r.y) / 2 };
+      const faces = triangles(piece2.surface).filter((t) => {
+        if (Math.abs(t.n.z) >= 1e-6) return false;
+        const len = Math.hypot(t.n.x, t.n.y);
+        const a = t.p[0]!;
+        const plane = Math.abs((at.x - a.x) * t.n.x + (at.y - a.y) * t.n.y) / len;
+        return plane < 0.5 && t.p.every((p) => p.z > l.z - 0.01) && Math.max(...t.p.map((p) => p.z)) > l.z + 0.05;
+      });
+      expect(faces).toHaveLength(0);
+    } finally {
+      uturnSetting.defaultEnabled = saved;
+    }
   });
 
   it('敞开段上方的分隔带不画：槽口上方中间没有任何高出的面，也没有浮在槽上的端头', () => {

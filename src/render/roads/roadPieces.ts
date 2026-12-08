@@ -165,17 +165,21 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
     // 分隔带收口（半圆端头）：base 到 tip 之间不按原样画，端头另画
     const hides = (g.hiddenStrips ?? []).filter((h) => h.strip === index);
     const hiddenAt = (i: number) => hides.some((h) => i >= h.from && i < h.to);
-    // 端头只能落在画出来的范围里：落在不画的范围（敞开段、槽口上方）的端头不立，免得浮在槽上（#291）
-    const overHidden = (e: (typeof g.stripEnds)[number]): boolean => {
+    const covers = (g.coveredStrips ?? []).filter((c) => c.strip === index);
+    const coveredAt = (i: number) => covers.some((c) => i >= c.from && i < c.to);
+    // 这两种范围里没有高出的分隔带：不画（露出主幅或槽）或按路面画
+    const notRaisedAt = (i: number) => hiddenAt(i) || coveredAt(i);
+    // 端头只能落在画出来的范围里：落在不画的范围（敞开段、槽口上方）和暗埋段的端头不立（#291、#329）
+    const overNotRaised = (e: (typeof g.stripEnds)[number]): boolean => {
       const lo = Math.min(e.base, e.tip);
       const hi = Math.max(e.base, e.tip);
-      for (let i = lo; i < hi; i++) if (hiddenAt(i)) return true;
+      for (let i = lo; i < hi; i++) if (notRaisedAt(i)) return true;
       return false;
     };
-    const ends = g.stripEnds.filter((e) => e.strip === index && !overHidden(e));
+    const ends = g.stripEnds.filter((e) => e.strip === index && !overNotRaised(e));
     const endAt = (i: number) => ends.find((e) => i >= Math.min(e.base, e.tip) && i < Math.max(e.base, e.tip));
     // 主路单独下穿、上跨：主幅与辅路同层的范围里分隔带不画，露出主幅；主幅在暗埋段时分隔带下面是隧道结构，
-    // 上面是地面，按地面上的分隔带照常画（绿色、高 0.2 m、有路缘立面，#291）
+    // 顶上不画绿化带，按路面画（#329）
     // 下穿段（路面低于地面）里的绿化分隔带没有土，画成实体分隔带；高架、地面的段落照旧
     const tunnelAt = (i: number) => g.tunnel !== undefined && (g.tunnel.layers[i] === 'open' || g.tunnel.layers[i] === 'covered');
     const solidMedian = strip.element.kind === 'median' && strip.element.style === 'green';
@@ -192,7 +196,8 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
         flatBy.push('open');
         continue;
       }
-      const flat = zone !== null || end !== undefined;
+      // 暗埋段顶上没有绿化带：按车道同高、同色的路面画，不画立缘石
+      const flat = coveredAt(at) || zone !== null || end !== undefined;
       flatBy.push(flat ? 'open' : null);
       // 压平的部分是路肩路面，其余照常
       if (flat) flatQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!);
@@ -245,7 +250,7 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
     const capped = (i: number) => ends.some((e) => e.tip === i || e.base === i);
     if (h > 0) {
       for (const z of g.uturnZones) {
-        if (!z.openedStrips.includes(index) || capped(z.far)) continue;
+        if (!z.openedStrips.includes(index) || capped(z.far) || notRaisedAt(z.far)) continue;
         const k = local.indexOf(z.far - i0);
         if (k <= 0 || k >= n - 1) continue;
         const toZone = z.end === 'start' ? sub2(L[k - 1]!, L[k]!) : sub2(L[k + 1]!, L[k]!);
@@ -263,8 +268,8 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
       // startWall、endWall：端口处画了端面，护栏在这一端露出端头
       let startWall = false;
       let endWall = false;
-      if (openStart || capped(i0)) {
-        // 掉头段里压平了，或者端口处是端头：端口处没有端面
+      if (openStart || capped(i0) || notRaisedAt(i0)) {
+        // 掉头段里压平了，端口处是端头，或分隔带在这里没有台面：端口处没有端面
       } else if (i0 > 0 && !(outerSidewalk && g.startKind === 'junction')) {
         pick(above(l0)).wall(lift(l0, h), lift(r0, h), l0.z, r0.z, COLORS.curb, back);
         startWall = true;
@@ -273,8 +278,8 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
         pick(above(l0)).wall(lift(l0, h), lift(r0, h), l0.z, r0.z, COLORS.curb, back);
         startWall = true;
       }
-      if (openEnd || capped(i1)) {
-        // 掉头段里压平了，或者端口处是端头：端口处没有端面
+      if (openEnd || capped(i1) || notRaisedAt(i1 - 1)) {
+        // 掉头段里压平了，端口处是端头，或分隔带在这里没有台面：端口处没有端面
       } else if (i1 < N - 1 && !(outerSidewalk && g.endKind === 'junction')) {
         pick(above(l1)).wall(lift(l1, h), lift(r1, h), l1.z, r1.z, COLORS.curb, ahead);
         endWall = true;

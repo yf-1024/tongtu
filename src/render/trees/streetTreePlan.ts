@@ -108,7 +108,7 @@ export function streetPlantingFor(g: SegmentGeometry, ground: Ground): StreetPla
     const cs = s.map((_, i) => g.stations[Math.min(g.stations.length - 1, i0 + i)]! - base0);
     const centerAt = (i: number): number => g.stations[Math.min(g.stations.length - 1, Math.max(0, i))]! - base0;
     const blocked: Range[] = [];
-    // 主路单独下穿、上跨：分隔带不画（主幅同层）或在暗埋段上方（顶板上没有土，虽然画了草）的范围里不种
+    // 主路单独下穿、上跨：分隔带不画（主幅同层）或在暗埋段上方（顶板上没有土）的范围里不种
     const noGreen: Range[] = [];
     const block = (a: number, b: number): void => {
       blocked.push([Math.min(centerAt(a), centerAt(b)) - OPENING_CLEAR, Math.max(centerAt(a), centerAt(b)) + OPENING_CLEAR]);
