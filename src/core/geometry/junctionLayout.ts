@@ -31,7 +31,7 @@ import { mainCrossCoveredReach } from './mainCrossMedian';
 import { splitProblem, taperProblem } from './junctionProblems';
 import type { ForkRoles, RampRoles, SplitRoles } from './laneConnections';
 import { type SideOpeningLayout, classify, crossingFrom, nodeType, openingFrom, orderBySide, sideOpeningFrom } from './nodeType';
-import { type SideJoinPlan, sideJoinChosen, sideJoinPlan, sideJoinSite } from './sideJoin';
+import { type SideJoinPlan, type SideJoinSite, sideJoinChosen, sideJoinPlan, sideJoinSite } from './sideJoin';
 import { type TransitionRoles, endExtension, laneReductionSignDistance } from './transition';
 import type { JunctionKind, Miter, SegmentEnd } from './types';
 import { type UturnZoneShape, armAllowsUturn, uturnZoneShape } from './uturnZone';
@@ -296,14 +296,10 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
   // 辅路接入口：放不下（退让超过上限）或形状做不出来时按完整路口处理
   const site = sideJoinSite(view, node, arms);
   if (site && sideJoinChosen(node, site)) {
-    const plan = sideJoinPlan(node, arms, site);
-    if (plan) {
-      const need = arms.map((_, i) => (i === site.through[0] ? plan.clip[0] : i === site.through[1] ? plan.clip[1] : i === site.cross ? plan.port : 0));
-      const limits = arms.map((a) => cutbackLimit(view, nodeId, a));
-      if (need.every((d, i) => d > 0 && d <= limits[i]!)) {
-        const cuts = need.map((d) => ({ cutback: d, required: d, capped: false }));
-        return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, sideJoin: plan };
-      }
+    const fit = sideJoinFit(view, nodeId, node, arms, site);
+    if (fit) {
+      const cuts = fit.need.map((d) => ({ cutback: d, required: d, capped: false }));
+      return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, sideJoin: fit.plan };
     }
   }
   if (type.kind === 'dead-end') {
@@ -423,6 +419,38 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
     return { cutback: Math.min(port, limit), required: Math.max(port, curbReach), capped: Math.max(need[i]!, curbReach) > limit };
   });
   return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, curbs };
+}
+
+/** 接入口的开口放得下：画得出、两条组合臂和横路的退让都不超过各自的路段能给的极限。 */
+function sideJoinFit(
+  view: NetworkView,
+  nodeId: NodeId,
+  node: ReadonlyRoadNode,
+  arms: readonly ArmContext[],
+  site: SideJoinSite,
+): { readonly plan: SideJoinPlan; readonly need: readonly number[] } | null {
+  const plan = sideJoinPlan(node, arms, site);
+  if (!plan) return null;
+  const need = arms.map((_, i) => (i === site.through[0] ? plan.clip[0] : i === site.through[1] ? plan.clip[1] : i === site.cross ? plan.port : 0));
+  const limits = arms.map((a) => cutbackLimit(view, nodeId, a));
+  return need.every((d, i) => d > 0 && d <= limits[i]!) ? { plan, need } : null;
+}
+
+/** 路口能切换到的接法：站点（站位）、现在的接法；不能切换时为 null。 */
+export interface SideJoinSwitch {
+  readonly site: SideJoinSite;
+  readonly chosen: 'side' | 'full';
+}
+
+/** 路口圆盘能切换到的接法：现在是接入口（'side'，能切回完整路口），或现在是完整路口（'full'，能做接入口）；不能切换时为 null。 */
+export function sideJoinSwitchOf(view: NetworkView, nodeId: NodeId): SideJoinSwitch | null {
+  const node = view.getNode(nodeId);
+  // 3 条臂最多来自 3 条路段，路段更多的节点不可能做接入口，先便宜地排除
+  if (!node || node.segments.length > 3) return null;
+  const arms = collectArms(view, node);
+  const site = sideJoinSite(view, node, arms);
+  if (!site || !sideJoinFit(view, nodeId, node, arms, site)) return null;
+  return { site, chosen: sideJoinChosen(node, site) ? 'side' : 'full' };
 }
 
 /** 变宽点的渐变段：可用长度见 transitionAvailable。 */

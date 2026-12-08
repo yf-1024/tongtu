@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { type Changeset, cloneNode } from '../commands/Changeset';
+import { UndoStack } from '../commands/UndoStack';
 import { carryJunctionSettings } from '../network/controlLinkage';
+import { planSetJoinMode } from '../network/joinMode';
 import { motorConnections } from '../network/laneOperations';
+import { checkPlannedChange, toPlanBase } from '../network/planBase';
 import { RoadNetwork } from '../network/RoadNetwork';
 import { splitSegmentWithNode } from '../network/segmentNodeEdit';
 import type { NodeId, RoadNode } from '../network/types';
@@ -12,7 +15,7 @@ import { GeometryCache } from './GeometryCache';
 import { checkGeometryInvariants } from './invariants';
 import { buildJunctionGeometry } from './junction';
 import { endCapFor } from './junctionEndCap';
-import { computeJunctionLayout } from './junctionLayout';
+import { computeJunctionLayout, sideJoinSwitchOf } from './junctionLayout';
 import { junctionCrossings } from './crossings';
 
 // 辅路接入口（docs/modules/side-join.md）：支路从一侧丁字接到主辅路上时只接这一侧辅路，主路、对侧辅路和分隔带连续通过。
@@ -176,6 +179,91 @@ describe('辅路接入口', () => {
     const j = buildJunctionGeometry(net, node)!;
     expect(j.control).toMatchObject({ kind: 'unsignalized', signs: [] });
     expect(kinds(net, crossArm.segmentId)).not.toEqual(expect.arrayContaining(['yield-line']));
+  });
+
+  it('圆盘切换接法：支路丁字切到完整路口，撤销、重做、存档往返一致', () => {
+    const { net, node } = teeNet();
+    expect(sideJoinSwitchOf(net, node)?.chosen).toBe('side');
+    const undo = new UndoStack(net);
+    const r = planSetJoinMode(net, node, 'full');
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    undo.execute('完整路口', r.changeset);
+    expect(net.getNode(node)!.joinMode).toBe('full');
+    expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+    expect(sideJoinSwitchOf(net, node)?.chosen).toBe('full');
+    expect(RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON()))).getNode(node)!.joinMode).toBe('full');
+
+    undo.undo();
+    expect(net.getNode(node)!.joinMode).toBeUndefined();
+    expect(computeJunctionLayout(net, node)!.sideJoin).not.toBeNull();
+    undo.redo();
+    expect(net.getNode(node)!.joinMode).toBe('full');
+
+    // 次干路丁字切到接入口；再切回完整路口是按等级的默认，不存值
+    const collector = teeNet('collector-4');
+    expect(sideJoinSwitchOf(collector.net, collector.node)?.chosen).toBe('full');
+    const toSide = planSetJoinMode(collector.net, collector.node, 'side');
+    if (!toSide.ok) throw new Error(toSide.errors.join('；'));
+    collector.net.applyChangeset(toSide.changeset, 'forward');
+    expect(computeJunctionLayout(collector.net, collector.node)!.sideJoin).not.toBeNull();
+    const backToFull = planSetJoinMode(collector.net, collector.node, 'full');
+    if (!backToFull.ok) throw new Error(backToFull.errors.join('；'));
+    collector.net.applyChangeset(backToFull.changeset, 'forward');
+    expect(collector.net.getNode(collector.node)!.joinMode).toBeUndefined();
+    expect(computeJunctionLayout(collector.net, collector.node)!.sideJoin).toBeNull();
+  });
+
+  it('切换接法时车道连接、控制方式和掉头设置恢复默认', () => {
+    const { net, node } = teeNet();
+    const before = cloneNode(net.getNode(node)! as RoadNode);
+    const after: RoadNode = { ...cloneNode(before), control: { kind: 'signal' }, uturnMode: 'inside', uturnZoneLength: 20 };
+    const cs: Changeset = { nodes: { added: [], removed: [], modified: [{ before, after }] }, segments: { added: [], removed: [], modified: [] } };
+    net.applyChangeset(cs, 'forward');
+    // 已经是这个接法时什么都不做，不把设定清掉（撤销后圆盘可能点到同一项）
+    const same = planSetJoinMode(net, node, 'side');
+    if (!same.ok) throw new Error(same.errors.join('；'));
+    expect(same.changeset.nodes.modified).toEqual([]);
+    expect(net.getNode(node)!.control).toBeDefined();
+    expect(net.getNode(node)!.uturnMode).toBe('inside');
+    const r = planSetJoinMode(net, node, 'full');
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    expect(r.warnings.join('；')).toContain('恢复默认');
+    net.applyChangeset(r.changeset, 'forward');
+    const n = net.getNode(node)!;
+    expect(n.control).toBeUndefined();
+    expect(n.uturnMode).toBeUndefined();
+    expect(n.uturnZoneLength).toBeUndefined();
+    expect(n.joinMode).toBe('full');
+  });
+
+  it('条件失效时清掉 joinMode 和路口设定并提示', () => {
+    const { net, node } = teeNet();
+    setJoinMode(net, node, 'side');
+    const before = cloneNode(net.getNode(node)! as RoadNode);
+    const withSettings: RoadNode = { ...cloneNode(before), control: { kind: 'signal' }, uturnMode: 'inside' };
+    net.applyChangeset(
+      { nodes: { added: [], removed: [], modified: [{ before, after: withSettings }] }, segments: { added: [], removed: [], modified: [] } },
+      'forward',
+    );
+    // 把横路的末端控制点挪斜，路口处交角小于 70°，不再是横路丁字接主辅路
+    const cross = net.getNode(node)!.segments.find((sid) => net.getSegment(sid)!.crossSectionId === 'local-2')!;
+    const seg = net.getSegment(cross)!;
+    const after = { ...seg, c2: v(60, 40) };
+    const cs = {
+      nodes: { added: [], removed: [], modified: [] },
+      segments: { added: [], removed: [], modified: [{ before: seg, after }] },
+    };
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    checkPlannedChange(toPlanBase(net), cs, [], errors, warnings);
+    expect(errors).toEqual([]);
+    expect(warnings.join('；')).toContain('辅路接入口已取消');
+    expect(warnings.join('；')).toContain('恢复默认');
+    net.applyChangeset(cs, 'forward');
+    expect(net.getNode(node)!.joinMode).toBeUndefined();
+    expect(net.getNode(node)!.control).toBeUndefined();
+    expect(net.getNode(node)!.uturnMode).toBeUndefined();
+    expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
   });
 
   it('存档往返一致，只接受 full、side；臂数变了清掉', () => {
