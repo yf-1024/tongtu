@@ -1,3 +1,4 @@
+import type { GeometryCache } from '../core/geometry/GeometryCache';
 import type { Vec3 } from '../core/math/types';
 import type { EdgeTraffic } from '../sim/engine/edgeStats';
 import { EDGE_LANE, type LaneGraph } from '../sim/graph/types';
@@ -20,8 +21,6 @@ export interface TrafficLayerLegend {
   readonly bands: readonly LegendBand[];
 }
 
-const NO_TRAFFIC = 0x9a9a9a;
-
 /**
  * 拥堵分档：车速比（平均车速 ÷ 限速）大于 above 的第一档，即下限不含、上限含。
  * 五档分界和颜色按 GB/T 33171-2016 表 2、附录 D。末档用 -Infinity，让车速比为 0 也能落到严重拥堵。
@@ -40,21 +39,23 @@ export const FLOW_BANDS: readonly (LegendBand & { readonly min: number })[] = [
   { min: 900, label: '900～1400', color: 0x2f4fd0 },
   { min: 500, label: '500～900', color: 0x3d8bf0 },
   { min: 200, label: '200～500', color: 0x7cc0f5 },
-  { min: 1, label: '1～200', color: 0xc6e6ff },
+  { min: 0, label: '0～200', color: 0xc6e6ff },
 ];
 
 export const TRAFFIC_LAYER_LEGENDS: Record<TrafficLayerKind, TrafficLayerLegend> = {
-  congestion: { title: '拥堵（平均车速 ÷ 限速）', bands: [...CONGESTION_BANDS, { label: '没有车', color: NO_TRAFFIC }] },
-  flow: { title: '流量（辆/小时/车道）', bands: [...FLOW_BANDS, { label: '没有车', color: NO_TRAFFIC }] },
+  congestion: { title: '拥堵（平均车速 ÷ 限速）', bands: CONGESTION_BANDS },
+  flow: { title: '流量（辆/小时/车道）', bands: FLOW_BANDS },
 };
 
+/** 没有观测到的车道（车速比为 NaN）按畅通画，图例只有五档。 */
 export function congestionColor(speedRatio: number): number {
-  if (Number.isNaN(speedRatio)) return NO_TRAFFIC;
+  if (Number.isNaN(speedRatio)) return CONGESTION_BANDS[0]!.color;
   return CONGESTION_BANDS.find((b) => speedRatio > b.above)!.color;
 }
 
+/** 没有车的车道流量为 0，落到最低一档。 */
 export function flowColor(flow: number): number {
-  return FLOW_BANDS.find((b) => flow >= b.min)?.color ?? NO_TRAFFIC;
+  return FLOW_BANDS.find((b) => flow >= b.min)!.color;
 }
 
 /** 图层画的车道：车道图转移给 Worker 之前抽出来的机动车道边编号和折线点（core 坐标，扁平 xyz）。 */
@@ -67,21 +68,29 @@ export interface LayerLanes {
   readonly groupCount: number;
   /** 每条车道边的长度（米），汇总时的权重。 */
   readonly length: Float64Array;
+  /** 每条车道边的宽度（米），色带按它取宽。 */
+  readonly width: Float64Array;
   /** 第 i 条车道的点是 pointStart[i] … pointStart[i+1]-1。 */
   readonly pointStart: Uint32Array;
   readonly points: Float64Array;
 }
 
-/** 抽出图层要画的车道（复制，不引用车道图的数组）。 */
-export function layerLanes(g: LaneGraph): LayerLanes {
+/** 进口道、出口道展宽插进来的车道在基本横断面里宽度是 0，真实宽度只在端部布置里，图层沿用原来的固定宽度。 */
+const WIDENED_LANE_WIDTH = 2;
+
+/** 抽出图层要画的车道（复制，不引用车道图的数组）。车道宽从几何缓存取。 */
+export function layerLanes(g: LaneGraph, cache: GeometryCache): LayerLanes {
   const edges: number[] = [];
   const groups = new Map<number, number>();
   const group: number[] = [];
+  const width: number[] = [];
   let total = 0;
   for (let e = 0; e < g.bikeEdgeStart; e++) {
     const n = g.pointStart[e + 1]! - g.pointStart[e]!;
     if (g.edgeKind[e] !== EDGE_LANE || n < 2) continue;
     edges.push(e);
+    const lane = cache.getSegment(g.edgeSegment[e]!)!.lanes.find((l) => l.laneIndex === g.edgeLane[e]!)!;
+    width.push(lane.width > 0 ? lane.width : WIDENED_LANE_WIDTH);
     const key = g.edgeSegment[e]! * 2 + g.edgeDirection[e]!;
     if (!groups.has(key)) groups.set(key, groups.size);
     group.push(groups.get(key)!);
@@ -103,19 +112,33 @@ export function layerLanes(g: LaneGraph): LayerLanes {
     group: Int32Array.from(group),
     groupCount: groups.size,
     length: Float64Array.from(edges, (e) => g.edgeLength[e]!),
+    width: Float64Array.from(width),
     pointStart,
     points,
   };
 }
 
-/** 每条车道的折线，给渲染层建带子。 */
-export function laneCurves(lanes: LayerLanes): Vec3[][] {
-  const out: Vec3[][] = [];
+export interface LayerRibbon {
+  readonly points: Vec3[];
+  /** 色带宽度（米）。 */
+  readonly width: number;
+}
+
+/** 按车道宽的 60% 画窄条，相邻车道的色带之间露出路面。 */
+const LANE_STRIP_RATIO = 0.6;
+
+/**
+ * 每条车道一条色带，给渲染层建几何。按道路画满车道宽，同组相邻车道的色带拼成一整条；
+ * 按车道画 60% 宽，一条条分开。
+ */
+export function laneCurves(lanes: LayerLanes, by: TrafficLayerBy): LayerRibbon[] {
+  const ratio = by === 'lane' ? LANE_STRIP_RATIO : 1;
+  const out: LayerRibbon[] = [];
   const p = lanes.points;
   for (let i = 0; i < lanes.edges.length; i++) {
     const pts: Vec3[] = [];
     for (let k = lanes.pointStart[i]!; k < lanes.pointStart[i + 1]!; k++) pts.push({ x: p[k * 3]!, y: p[k * 3 + 1]!, z: p[k * 3 + 2]! });
-    out.push(pts);
+    out.push({ points: pts, width: lanes.width[i]! * ratio });
   }
   return out;
 }

@@ -449,9 +449,11 @@ export class TrafficSim {
     if (kind && last && last.revision === this.graphRevision) this.colorLayer(kind, last.traffic);
   }
 
-  /** 分析图层按道路还是按车道着色；之后用最近一次数据重新着色。 */
+  /** 分析图层按道路还是按车道着色；两种模式的色带宽度不同，重建几何后用最近一次数据重新着色。 */
   setTrafficLayerBy(by: TrafficLayerBy): void {
+    if (by === this.layerBy) return;
     this.layerBy = by;
+    this.refreshLayerGeometry();
     const last = this.lastTraffic;
     if (this.layer && last && last.revision === this.graphRevision) this.colorLayer(this.layer, last.traffic);
   }
@@ -463,7 +465,7 @@ export class TrafficSim {
   }
 
   private refreshLayerGeometry(): void {
-    if (this.layer && this.lanes) this.layerOverlay.show(laneCurves(this.lanes), this.opts.groundHeight);
+    if (this.layer && this.lanes) this.layerOverlay.show(laneCurves(this.lanes, this.layerBy), this.opts.groundHeight);
     else this.layerOverlay.clear();
   }
 
@@ -526,7 +528,7 @@ export class TrafficSim {
     // 车道图随后整体转移给 Worker，转移后主线程读不到，先画
     this.bikeOverlay?.show(bikeOverlayCurves(graph));
     this.graphRevision++;
-    this.lanes = layerLanes(graph);
+    this.lanes = layerLanes(graph, this.geometry!);
     this.refreshLayerGeometry();
     this.layerTimer = 0;
     this.walk = graph.walk ?? null;
