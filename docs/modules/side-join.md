@@ -16,8 +16,14 @@
 - **自行车**：只有这一侧辅路的直行、右进、右出和横路横道上的掉头；对侧辅路的自行车直行零长度直连，横路与对侧辅路之间不生成连接边。
 - **步行网络**（`walkPart.ts`）：横道只横穿横路；对侧人行道在节点处连续通过一条转角边，这一侧人行道在开口两侧各接横路一条转角边（[walk-network](walk-network.md)）。
 - **存档**：`joinMode` 只接受 `'full'`、`'side'`（`RoadNetwork.fromJSON`）；节点的臂变了清掉，恢复按默认（`controlLinkage.ts` 的 `carryJunctionSettings`）。旧存档里主路、对侧辅路幅上的连接（如掉头）在接入口上不合法，不生成。
+- **界面**（`EditTool` 的 `joinChoice`、`setJoinMode`，`AppActions.setJoinMode`，圆盘的 `joinSide`、`joinFull` 两项）：
+  - 现在是接入口时圆盘显示"完整路口"，现在是完整路口时显示"只接辅路"；能做接入口才显示（`junctionLayout.ts` 的 `sideJoinSwitchOf`：`sideJoinSite` 条件满足、开口画得出、退让不超过路段能给的极限）。
+  - 点一下经 `planSetJoinMode`（`src/core/network/joinMode.ts`）改 `joinMode`，与按横路等级的默认相同时清掉值；同一变更集里清掉这个节点的车道连接、控制方式（含让行标志）、掉头方式、掉头段长度、路口人行横道设定，原来有这些设定时提示已恢复默认。目标接法排出的完整路口放不下或与旁边的路段重叠时拒绝并说明原因。进撤销栈，可撤销、重做。
+  - 接入口上主路和对侧辅路连续通过，圆盘不显示"主路下穿""主路上跨"。
+- **条件失效**：拖动节点、换横断面等臂没变的规划后 `sideJoinSite` 不再满足时，`checkPlannedChange` 在变更集里清掉 `joinMode`；清掉的是 `'side'` 时提示"路口的辅路接入口已取消"，并同圆盘切换一样清掉车道连接、控制方式、掉头、路口人行横道设定。按默认的完整路口放不下时拒绝这次规划。接上新路等臂变化的操作由 `carryJunctionSettings` 清掉，不提示（见"存档"）。开口放不下（退让超过上限）不算失效，仍存着值，路段拉长后恢复接入口。
+- **修路预览**：新修、续画的横路接到主辅路上时，规划出的节点没有 `joinMode`，布局按横路等级的默认画，预览里直接是接入口或完整路口。
 - **和主辅路进出口的区别**：进出口是组合路段中间分隔带上的开口，2 条臂，车辆在相邻两幅之间横移；接入口是横路接到辅路上的路口，3 条臂，不开分隔带，主路和对侧辅路直通。
 
 ## 测试入口
 
-`src/core/geometry/sideJoin.test.ts`（判断、默认和 `joinMode`、开口几何、标线和端帽、交角限制、存档、臂数变化、车道连接编辑器保存后直通不变）、`src/sim/graph/sideJoin.test.ts`（车道图的直通和连接边、混行横路不连对侧、步行网络、模拟进出横路和车身相交）、`src/core/samples/demoCity.test.ts`（示例城市外环南侧两处接入口、次干路丁字仍是完整路口）、场景 `sideJoin`（`src/core/testing/scenarios.ts`）。
+`src/core/geometry/sideJoin.test.ts`（判断、默认和 `joinMode`、圆盘切换和撤销、切换时清设定、条件失效清值、开口几何、标线和端帽、交角限制、存档、臂数变化、车道连接编辑器保存后直通不变）、`src/sim/graph/sideJoin.test.ts`（车道图的直通和连接边、混行横路不连对侧、步行网络、模拟进出横路和车身相交）、`src/core/samples/demoCity.test.ts`（示例城市外环南侧两处接入口、次干路丁字仍是完整路口）、场景 `sideJoin`（`src/core/testing/scenarios.ts`）。

@@ -10,6 +10,7 @@
 | `RoadNode.control` | `JunctionControl`：信号灯（可带 `SignalPlan`）或无信号（带进口道的让行标志） | 按道路等级自动决定，信号灯自动配时 |
 | `RoadNode.uturnOpening` | 掉头开口：`from` 是允许掉头的驶入路段（这个节点的臂，1～2 个，升序），见下面"掉头开口" | 不是开口 |
 | `RoadNode.pedestrianLevel` | 行人过街档位 `'low'` 或 `'high'`（[路口设计](../design/junctions.md#行人过街流量)），读档只接受这两个值 | "中"，横道按默认流量 |
+| `RoadNode.joinMode` | 横路丁字接主辅路口的接法（[辅路接入口](side-join.md)） | 按横路等级 |
 | `RoadSegment.speedLimitKmh` | 单独设定的限速 | 横断面预设的限速 |
 | `RoadSegment.approachSolidLength` | 进口道实线长度，两端都适用 | 30 m |
 | `RoadSegment.noLaneChange` | 整段禁止变道 | 允许变道 |
@@ -41,6 +42,7 @@
 - **控制方式**（`controlOperations.ts`）：`planSetJunctionControl(net, nodeId, control | null)`，`null` 恢复自动；信号灯方案要过结构规则和 `signalPlanProblems`。玩家存的 `control` 原样保存，不因与自动方式相同而存成没有值。
 - **让行标志**：`planSetApproachSign` 只用于生效的控制方式是无信号的路口，以生效的标志为基础只改一个进口道。
 - **行人档位**：`planSetPedestrianLevel(net, nodeId, level)`，`'medium'` 存为没有值；没有人行横道的节点拒绝。
+- **路口接法**（`joinMode.ts` 的 `planSetJoinMode`）：见[辅路接入口](side-join.md)"界面"。
 - **掉头开口**（`uturnOpenings.ts`）：`planAddUturnOpening(net, segmentId, s)` 在弧长 s 处切开路段、加开口，两个方向都能掉头；`planSetUturnOpening(net, nodeId, from)` 改允许掉头的方向，不能为空；`planRemoveUturnOpening(net, nodeId)` 去掉开口，两侧路段能无损合成一段时合回去。
 - **绿波**（`greenWave.ts` 的 `planGreenWave(net, nodeIds, speedKmh)`）：`nodeIds` 是沿一条路依次相邻的信号路口，从第一个往最后一个协调一个方向；车速 `GREEN_WAVE_SPEED_MIN`～`GREEN_WAVE_SPEED_MAX`（10～120 km/h）。公共周期取最长的周期，其余路口按比例拉长绿灯；相位差按"第一个路口协调直行的绿灯开始时刻 + 沿线距离 / 车速"对齐；自动配时、感应控制的路口转为玩家的定时方案。不是信号路口、不相邻、方向上没有直行时拒绝。
 

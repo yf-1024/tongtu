@@ -6,6 +6,18 @@ import { clonePlan } from './signals';
 import type { JunctionControl, NodeId, RoadNode, SegmentId } from './types';
 import type { NetworkView, ReadonlyRoadNode, ReadonlyRoadSegment } from './view';
 
+/** 切接法时恢复默认的节点设定：接法变了，这些设定会和新接法对不上。返回是否删了值。 */
+const JOIN_MODE_RESET_FIELDS = ['laneLinks', 'control', 'uturnMode', 'uturnZoneLength', 'crosswalkEdits'] as const;
+export function resetJunctionSettings(node: RoadNode): boolean {
+  let reset = false;
+  for (const k of JOIN_MODE_RESET_FIELDS) {
+    if (node[k] === undefined) continue;
+    delete node[k];
+    reset = true;
+  }
+  return reset;
+}
+
 // 节点上的玩家设定（车道连接 laneLinks、控制方式 control、掉头开口 uturnOpening、人行横道设定 crosswalkEdits）随路网修改的联动
 // （docs/modules/junction-settings.md"路网修改时的联动"）。三者的去留规则相同：臂变了恢复默认，切分、接缝合并时改指新路段。
 // 行人档位 pedestrianLevel 不引用路段，跟着节点走，节点少于 3 条臂时清掉。
