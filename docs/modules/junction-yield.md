@@ -62,7 +62,7 @@
 
 ## 机动车等自行车
 
-无信号路口机动车为冲突等满 `junctionBikeWait`（30 s）后，只避让已承诺的自行车，同车道 `junctionBikeHold`（10 s）内的后车同样；还没入路口的自行车改停在停止线前（`carYieldsBikes`、`bikeYieldAt`；[决策](../../.agents/notes/implemented/feature/2026-12-01-无信号路口机动车等自行车的上限.md)）。统计：`measure.mjs --fields noSignalWait`。
+无信号路口机动车连续为冲突等满 `junctionBikeWait`（30 s）后，只避让已承诺的自行车，同车道 `junctionBikeHold`（10 s）内的后车同样；还没入路口的自行车改停在停止线前（`carYieldsBikes`、`bikeYieldAt`；[决策](../../.agents/notes/implemented/feature/2026-12-01-无信号路口机动车等自行车的上限.md)）。统计：`measure.mjs --fields noSignalWait`。
 
 ## 让行标志
 
