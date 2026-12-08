@@ -80,7 +80,7 @@
 
 ## 车道图
 
-- 新车道在几何层的 `transitionLanes` 里登记为 kind `'approach'`、toward `'right'`、`end` 为展宽所在的一端（车道只在这一端有）。车道图里它只能从右侧相邻车道换入（单向邻接），几条新车道之间只能向左换，不能换出到基本车道（`src/sim/graph/segmentPart.ts` 的 `canChange`）。强制换入新车道的车提前减速排到新车道队尾（`laneChanger.ts` 的 `approachLane`：向右不能换出、左侧一路都是新车道）。
+- 新车道在几何层的 `transitionLanes` 里登记为 kind `'approach'`、toward `'right'`、`end` 为展宽所在的一端（车道只在这一端有）。车道图里它只能从右侧相邻车道换入（单向邻接），几条新车道之间只能向左换，不能换出到基本车道（`src/sim/graph/segmentPart.ts` 的 `canChange`）。强制换入新车道的车提前减速排到新车道队尾（`laneChanger.ts` 的 `approachLane`：向右不能换出、左侧一路都是新车道）。左转车在新车道之间按排队分摊，见[变道](lane-change.md)"目标车道"。
 - 出口道展宽车道登记为 kind `'exit'`、toward `'right'`：离开路口后在渐变段里收掉，车道尽头 `endStop` 在展宽段外端 + `END_STOP_FRACTION` × 渐变段处；几条之间只能向右换，别的车道不能换入。
 - 换入起点 `changeFrom`：中线偏移时在展宽段上游端（渐变段里是导流线）；其他做法在渐变段宽度到一半处。
 - 中线偏移减掉的出口车道登记为 kind `'add'`，从渐变段一半处起可换入。
