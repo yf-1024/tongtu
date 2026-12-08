@@ -219,9 +219,6 @@ export function sideJoinPlan(node: ReadonlyRoadNode, arms: readonly ArmContext[]
   const bOut = atB(outerEdge);
   const qRight = atC(C.carriageRightOffset);
   const qLeft = atC(C.carriageLeftOffset);
-  // 开口路面：两条组合臂的这一侧到横路端口。两种走向（横路在左、在右），取合法的那一种
-  const openingPolygon = ring([aLane, aOut, qRight, qLeft, bOut, bLane]) ?? ring([aLane, bLane, bOut, qRight, qLeft, aOut]);
-  if (!openingPolygon) return null;
   // 转角人行道：路段人行道的端头接横路人行道的端头，哪一侧的端口点靠近哪个端头按离开节点的方向分
   const outwardA = A.outward;
   const nearA = dot(sub(qRight, qLeft), outwardA) > 0;
@@ -244,6 +241,13 @@ export function sideJoinPlan(node: ReadonlyRoadNode, arms: readonly ArmContext[]
     outerEdges[1] = [bOut, coB];
   }
   if (corners.length === 0) return null;
+  // 开口路面：两条组合臂的这一侧到横路端口。转角人行道占掉的部分不算路面，边界沿它的路缘（tA、tB），
+  // 否则路面多边形和转角人行道重叠，按路面多边形算的人行横道会画到人行道上。
+  // 两种走向（横路在左、在右），取合法的那一种
+  const aEnd = cornerA ? tA : aOut;
+  const bEnd = cornerB ? tB : bOut;
+  const openingPolygon = ring([aLane, aEnd, qRight, qLeft, bEnd, bLane]) ?? ring([aLane, bLane, bEnd, qRight, qLeft, aEnd]);
+  if (!openingPolygon) return null;
   const bend = buildBend([A, B], [fA, fB], node.elevation, undefined, undefined, undefined, drop);
   if (!bend) return null;
   return { through: site.through, cross: site.cross, side: site.side, sidePart: site.sidePart, clip: [clipA, clipB], port, drop, bend, openingPolygon, corners, outerEdges };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type Changeset, cloneNode } from '../commands/Changeset';
 import { UndoStack } from '../commands/UndoStack';
+import { overlapArea } from '../math/polygon';
 import { carryJunctionSettings } from '../network/controlLinkage';
 import { planSetJoinMode } from '../network/joinMode';
 import { motorConnections, planSetLaneLinks, toLink } from '../network/laneOperations';
@@ -56,10 +57,12 @@ describe('辅路接入口', () => {
     expect(sj.side).toBe('left');
     const j = buildJunctionGeometry(net, node)!;
     const cache = new GeometryCache(net);
-    // 开口路面从这一侧最外机动车道边缘到组合横断面外缘，转角人行道各一块
+    // 开口路面从这一侧最外机动车道边缘到组合横断面外缘、路缘为止，转角人行道各一块
     expect(j.polygon).toHaveLength(6);
     expect(j.sidewalkCorners).toHaveLength(2);
     for (const corner of j.sidewalkCorners) expect(corner).toHaveLength(4);
+    // 路面多边形不能和转角人行道重叠：人行横道按路面多边形取边界，重叠时横道画到人行道上
+    for (const corner of j.sidewalkCorners) expect(overlapArea(j.polygon, corner)).toBeLessThan(1e-6);
     // 直通臂：不画停止线、让行线、导向箭头，条带接到弯道上；分隔带在端口不收口（连续通过）
     for (const i of sj.through) {
       const arm = layout.arms[i]!;
