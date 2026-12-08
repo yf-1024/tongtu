@@ -216,6 +216,8 @@ function placeVehicle(st: EngineState, v: number, e: number, s: number, toNew: I
   } else {
     store.junctionEdge[v] = -1;
     store.junctionState[v] = J_NONE;
+    // 冲突等待按连续计，换图后重新开始（junctionWait 是累计延误语义，保留）
+    store.conflictWait[v] = 0;
   }
   store.stopEdge[v] = -1;
   const tail = store.tailEdge[v]!;
