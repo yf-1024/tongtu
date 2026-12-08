@@ -5,12 +5,14 @@ import { CONGESTION_BANDS, FLOW_BANDS, congestionColor, flowColor, layerColors, 
 
 // 分析图层的数据到颜色（docs/modules/vehicles.md"分析图层"）：分档边界决定玩家看到的颜色，Worker 消息长度不符要能发现。
 
-const [free, slow, jam, severe] = CONGESTION_BANDS.map((b) => b.color);
+const [free, basic, light, medium, severe] = CONGESTION_BANDS.map((b) => b.color);
 const GRAY = 0x9a9a9a;
 
 describe('trafficLayer', () => {
-  it('拥堵按车速比分档，边界值归上一档；没有观测（NaN）为灰', () => {
-    expect([1.1, 0.5, 0.49, 0.35, 0.34, 0.25, 0.24, 0].map(congestionColor)).toEqual([free, free, slow, slow, jam, jam, severe, severe]);
+  it('拥堵按车速比分五档，分界值归下一档（下限不含、上限含）；没有观测（NaN）为灰', () => {
+    expect([0.71, 0.7, 0.51, 0.5, 0.41, 0.4, 0.31, 0.3, 0].map(congestionColor)).toEqual([
+      free, basic, basic, light, light, medium, medium, severe, severe,
+    ]);
     expect(congestionColor(NaN)).toBe(GRAY);
   });
 
@@ -25,8 +27,8 @@ describe('trafficLayer', () => {
     expect(lanes.edges.length).toBeGreaterThan(0);
     expect(Array.from(lanes.edges).every((e) => g.edgeKind[e] === EDGE_LANE && e < g.bikeEdgeStart)).toBe(true);
     const n = g.bikeEdgeStart;
-    const ok = { speedRatio: new Float32Array(n).fill(0.3), flow: new Float32Array(n) };
-    expect(Array.from(layerColors('congestion', lanes, ok)!)).toEqual(new Array(lanes.edges.length).fill(jam));
+    const ok = { speedRatio: new Float32Array(n).fill(0.25), flow: new Float32Array(n) };
+    expect(Array.from(layerColors('congestion', lanes, ok)!)).toEqual(new Array(lanes.edges.length).fill(severe));
     expect(layerColors('flow', lanes, { speedRatio: new Float32Array(n - 1), flow: new Float32Array(n - 1) })).toBeNull();
   });
 
