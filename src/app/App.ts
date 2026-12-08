@@ -211,7 +211,7 @@ export class App extends AppActions {
     };
     this.junctionTool = new TrafficTool(editor, (junctionEdit) => useUiStore.setState({ junctionEdit }), true);
     this.registerTool(new BrowseTool(editor), { label: '浏览' });
-    this.editTool = new EditTool(editor, this.roadEditor, this.junctionTool, (stage, x, y, mainCross) => useUiStore.setState({ radial: { stage, x, y, mainCross } }));
+    this.editTool = new EditTool(editor, this.roadEditor, this.junctionTool, (stage, x, y, mainCross, join) => useUiStore.setState({ radial: { stage, x, y, mainCross, join } }));
     this.registerTool(this.editTool, { label: '编辑' });
     this.registerTool(this.roadTool, { label: '道路' });
     this.interchangeTool = new InterchangeTool(editor, (interchange) => useUiStore.setState({ interchange }));

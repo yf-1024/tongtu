@@ -5,12 +5,12 @@ import { cross, dot, rightNormal, sub } from '../math/vec';
 import { isCombinedSectionId, mainPartFlags, parseCombinedSectionId } from '../network/combinedSection';
 import { isMotorUse, isOneWay } from '../network/crossSections';
 import { nodeOnTerrain } from '../network/terrainSegment';
-import type { RoadClass } from '../network/types';
+import type { NodeId, RoadClass } from '../network/types';
 import type { NetworkView, ReadonlyRoadNode } from '../network/view';
 import { type BendShape, buildBend } from './bend';
 import { CONTINUATION_MAX_DEVIATION } from './constants';
 import { endFrame, lateralPoint } from './frames';
-import { type ArmContext, throughBend } from './junctionArms';
+import { type ArmContext, collectArms, throughBend } from './junctionArms';
 import { onSurfaceLevel } from './nodeType';
 
 // 辅路接入口（docs/modules/side-join.md）：横路从一侧丁字接到主辅路上时，只接这一侧的辅路。
@@ -109,6 +109,13 @@ export function sideJoinChosen(node: ReadonlyRoadNode, site: SideJoinSite): bool
   if (node.joinMode === 'full') return false;
   if (node.joinMode === 'side') return true;
   return site.crossClass === 'local';
+}
+
+/** 节点上的接入口站位（不看玩家选的接法）：条件满足时返回，否则为 null。圆盘的切换项和规划操作的条件检查用。 */
+export function sideJoinAt(view: NetworkView, nodeId: NodeId): SideJoinSite | null {
+  const node = view.getNode(nodeId);
+  if (!node) return null;
+  return sideJoinSite(view, node, collectArms(view, node));
 }
 
 /** 组合横断面一侧最外一幅的范围：最外机动车道边界、外缘、外侧人行道内缘、要断开的元素。 */
