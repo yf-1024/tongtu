@@ -11,7 +11,7 @@ import { hermite } from './autoCombine';
 import { type CombinedPart, combinedSectionId, isCombinedSectionId, oppositeShift, parseCombinedSectionId, partOffsets } from './combinedSection';
 import { carryJunctionSettings } from './controlLinkage';
 import { approachProblems, approachRoom, defaultLength, defaultTaper, RANK } from './approachRules';
-import { CROSSING_CLEARANCE, type CrossingKind, crossingProfile } from './crossingProfile';
+import { type CrossingKind, crossingProfile } from './crossingProfile';
 import { crossingDesign } from './crossingRoad';
 import { totalWidth } from './crossSections';
 import { mainParts } from './mainSideRange';
@@ -229,7 +229,7 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
   const under = kind === 'under';
   const widening = under ? null : autoWidening(base, pieces.side.id, nid, [s1.id, s2.id], sideSpeed);
   const halfWith = (w: ApproachWidening | null) => cut + (w ? w.length + w.taper : 0) + (under ? TUNNEL_WALL_THICKNESS + 0.5 : 0) + 1;
-  const solveWith = (half: number, clearance: number) =>
+  const solveWith = (half: number) =>
     crossingProfile({
       kind,
       length: u1 - u0,
@@ -237,14 +237,10 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
       endElevation: at(u1).elevation,
       grade: design.grade,
       tangent: design.tangent,
-      clearance,
       constraints: [{ s: L1 - u0, half, elevation: J.elevation }],
       ...(design.vertexTangent !== undefined ? { vertexTangent: design.vertexTangent } : {}),
     });
-  const profileWith = (half: number) => {
-    const deep = u1 > u0 ? solveWith(half, design.clearance) : null;
-    return deep && (deep.ok || design.clearance === CROSSING_CLEARANCE) ? deep : u1 > u0 ? solveWith(half, CROSSING_CLEARANCE) : null;
-  };
+  const profileWith = (half: number) => (u1 > u0 ? solveWith(half) : null);
   // 带展宽放不下时退回不展宽（下穿没有上跨那种约束，展宽在下面另算）
   let approach = widening;
   let profile = profileWith(halfWith(widening));

@@ -34,8 +34,6 @@ export interface ProfileInput {
   readonly grade: number;
   /** 竖曲线切线长：区间两头各外扩这么远，竖曲线不会把区间里的路面拉到约束之外。 */
   readonly tangent: number;
-  /** 路面与被交路路面的高差（米），默认 CROSSING_CLEARANCE；下穿要让洞口离坡底够远时调大。 */
-  readonly clearance?: number;
   /**
    * 给了就允许 V 形坡底：约束区间半长小于它时，井底不做平底、两端不外扩 tangent，改成交点处一个变坡点，
    * 深度加到坡底竖曲线（两侧坡度 ±grade，切线长取此值）不把区间里的路面抬进 CROSSING_CLEARANCE 以内。
@@ -93,11 +91,11 @@ export function crossingProfile(input: ProfileInput): ProfileResult {
 }
 
 /** 约束区间按坡度向两侧展开成井，空隙放不下两个变坡点时并成一段（取较低的一个高程）。 */
-function wellsOf(input: ProfileInput, sign: number, g: number, clearance: number): Well[] {
+function wellsOf(input: ProfileInput, sign: number, g: number): Well[] {
   const wells: Well[] = [];
   const tv = input.vertexTangent;
   const sorted = input.constraints
-    .map((c, id) => ({ zc: sign * c.elevation - clearance, A: c.s - c.half - input.tangent, B: c.s + c.half + input.tangent, ids: [id] }))
+    .map((c, id) => ({ zc: sign * c.elevation - CROSSING_CLEARANCE, A: c.s - c.half - input.tangent, B: c.s + c.half + input.tangent, ids: [id] }))
     .sort((a, b) => a.A - b.A);
   // 是否并成一段按平底的范围判断：几个交点靠得近时仍是一段平底，V 形只用于单独的一个交点，两侧坡线够长、放得下坡底竖曲线
   for (const w of sorted) {
@@ -270,11 +268,10 @@ function straightProfile(input: ProfileInput): ProfileResult {
   const sign = input.kind === 'under' ? 1 : -1;
   const L = input.length;
   const g = input.grade;
-  const clearance = input.clearance ?? CROSSING_CLEARANCE;
   const b0 = sign * input.startElevation;
   const b1 = sign * input.endElevation;
   const base: Line = { a: b0, b: (b1 - b0) / L };
-  const wells = wellsOf(input, sign, g, clearance);
+  const wells = wellsOf(input, sign, g);
   const envelope = (s: number): number => {
     let z = base.a + base.b * s;
     for (const w of wells) z = Math.min(z, w.zc + g * Math.max(0, w.A - s, s - w.B));
@@ -306,11 +303,10 @@ function terrainProfile(input: ProfileInput): ProfileResult {
   const sign = input.kind === 'under' ? 1 : -1;
   const L = input.length;
   const g = input.grade;
-  const clearance = input.clearance ?? CROSSING_CLEARANCE;
   const base = input.base!;
   const b0 = sign * base(0);
   const b1 = sign * base(L);
-  const wells = wellsOf(input, sign, g, clearance);
+  const wells = wellsOf(input, sign, g);
   const envelope = (s: number): number => {
     let z = sign * base(s);
     for (const w of wells) z = Math.min(z, w.zc + g * Math.max(0, w.A - s, s - w.B));

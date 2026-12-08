@@ -113,6 +113,8 @@ describe('主路下穿、上跨', () => {
       });
       if (kind === 'under') {
         // 下穿不展宽（#262）：横路（宽 24 m）下面净空不小于 5.5 m（含竖曲线），暗埋段（比地面低 4.7 m 以上）只在路口两侧几十米
+        // 坡底只按 5.5 m 净空定（#333），规划不报竖曲线、纵坡警告
+        expect(r.warnings.filter((w) => /竖曲线|纵坡/.test(w))).toEqual([]);
         for (const [sid, end] of [[site.inSeg, 'end'], [site.outSeg, 'start']] as const) expect(net.getSegment(sid)![end === 'end' ? 'endApproach' : 'startApproach']).toBeUndefined();
         for (const p of mainSamples) if (p.dx <= 13) expect(p.z).toBeLessThan(-5.5 + 1e-6);
         const coveredReach = Math.max(...mainSamples.filter((p) => p.z <= -4.7).map((p) => p.dx));
@@ -150,6 +152,23 @@ describe('主路下穿、上跨', () => {
       expect(JSON.stringify(net.contentJSON())).toBe(before);
     });
   }
+
+  it('mainSideUnderpass：坡底只按 5.5 m 净空加深，比 3 s 规则的 7.2 m 浅', () => {
+    // 主路 arterial-4board-6（60 km/h、地下一般值纵坡 4%）：原来的 3 s 加深到 4.7 + 3 × (60/3.6) × 4% + 0.5 ≈ 7.2 m
+    const net = buildScenario('mainSideUnderpass');
+    const junction = net.nodeIds().find((id) => mainSplitSite(net, id))!;
+    const site = mainSplitSite(net, junction)!;
+    expect(Math.min(...site.mainNodes.map((id) => net.getNode(id)!.elevation))).toBeGreaterThan(-7.1);
+    // 横路（宽 24 m）下方路面含竖曲线仍不低于 5.5 m 净空
+    const jx = net.getNode(junction)!.position.x;
+    for (const id of site.mainChain) {
+      const c = net.getCurve(id)!;
+      for (let s = 0; s <= c.length; s += 2) {
+        const p = bezierPoint(c.bezier, tAtLength(c.table, s));
+        if (Math.abs(p.x - jx) <= 13) expect(segmentElevationAt(net, net.getSegment(id)!, s, c.length)).toBeLessThan(-5.5 + 1e-6);
+      }
+    }
+  });
 
   it('下穿：槽只容主路，路口两侧辅路按腾出的宽度加左转和出口车道（#267）', () => {
     const { net, junction } = setupPreset();

@@ -1,7 +1,7 @@
 import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { nodeType } from '../geometry/nodeType';
 import type { JunctionKind } from '../geometry/types';
-import { type VerticalShape, lowLimitText, verticalCurveLimit } from './alignment';
+import { type VerticalLimit, limitLevel, lowLimitText, verticalCurveLimit } from './alignment';
 import { isTerrainSegment } from './terrainSegment';
 import { speedOf } from './segmentSpeed';
 import type { NodeId } from './types';
@@ -105,13 +105,22 @@ export function curveRadius(c: VerticalCurve): number {
   return (2 * c.half) / Math.abs(c.dg);
 }
 
+/** 竖曲线形状对应的限值（一般值、极限值）。 */
+function limitOf(c: VerticalCurve): VerticalLimit {
+  return verticalCurveLimit(c.kind, c.dg > 0 ? 'sag' : 'crest', c.speedKmh);
+}
+
+/** 竖曲线半径达到一般值；容差与 verticalCurveWarnings 相同。 */
+export function curveMeetsGeneral(c: VerticalCurve): boolean {
+  return limitLevel(curveRadius(c), limitOf(c).radius, 1e-9) === 'ok';
+}
+
 /** 节点处竖曲线低于规范的提示（半径、长度各最多一句）；没有竖曲线或都满足时为空。 */
 export function verticalCurveWarnings(view: NetworkView, nodeId: NodeId): string[] {
   const c = nodeVerticalCurve(view, nodeId);
   if (!c) return [];
-  const shape: VerticalShape = c.dg > 0 ? 'sag' : 'crest';
-  const limit = verticalCurveLimit(c.kind, shape, c.speedKmh);
-  const name = shape === 'sag' ? '凹形竖曲线' : '凸形竖曲线';
+  const limit = limitOf(c);
+  const name = c.dg > 0 ? '凹形竖曲线' : '凸形竖曲线';
   const out: string[] = [];
   const r = curveRadius(c);
   // 放得下时竖曲线按一般值取长度，半径回算恰好等于一般值，浮点舍入会略小于一般值：给 1e-9 的相对容差
