@@ -1,3 +1,4 @@
+import type { SampledCurve } from '../math/curve';
 import { isCombinedSectionId } from '../network/combinedSection';
 import { totalWidth } from '../network/crossSections';
 import { mainCrossTrench } from '../network/mainCrossTrench';
@@ -5,8 +6,9 @@ import { innerPart, walkPart } from '../network/mainCrossSite';
 import { dualSplitNode } from '../network/rampRules';
 import type { NodeId, SegmentId } from '../network/types';
 import { type NetworkView, segmentElevationAt } from '../network/view';
+import { endStation } from './frames';
 import { COVER_MIN_DEPTH, LAYER_DZ, TUNNEL_WALL_THICKNESS } from './tunnel';
-import type { SegmentGeometry, StripMargin, StripSpan, SurfaceStrip } from './types';
+import type { SegmentEnd, SegmentGeometry, StripMargin, StripSpan, SurfaceStrip } from './types';
 
 // 主路单独下穿、上跨（docs/modules/road-planning-combine-main-cross.md）：主幅从两侧辅路合成的组合路段的分隔带位置穿过。
 // 分隔带按主幅的层分三种处理：主幅在地面或敞开段（高差不到 LAYER_DZ）不画，露出主幅或 U 形槽；主幅在暗埋段按地面上的分隔带
@@ -24,6 +26,49 @@ export interface MainCrossStripRanges {
 interface MainSample {
   readonly z: number;
   readonly lateral: number;
+}
+
+/** 组合路段 sid 两端能走到的主幅路段（经 2 臂节点连成的一条）。 */
+function mainSegmentsOf(view: NetworkView, sid: SegmentId): SegmentId[] {
+  const seg = view.getSegment(sid)!;
+  const mains = new Set<SegmentId>();
+  for (const n of [seg.start, seg.end]) {
+    const inner = innerPart(view, n, sid);
+    if (inner) for (const m of walkPart(view, n, inner.part).segs) mains.add(m);
+  }
+  return [...mains];
+}
+
+/** 主幅各路段的采样点（位置和高程）；高差、掉头段放不放得下都按它比。 */
+function mainSamplePoints(view: NetworkView, mains: Iterable<SegmentId>): { x: number; y: number; z: number }[] {
+  const samples: { x: number; y: number; z: number }[] = [];
+  for (const m of mains) {
+    const ms = view.getSegment(m)!;
+    const c = view.getCurve(m)!;
+    c.points.forEach((p, i) => samples.push({ x: p.x, y: p.y, z: segmentElevationAt(view, ms, c.stations[i]!, c.length) }));
+  }
+  return samples;
+}
+
+/** 主幅各路段里最窄的横断面总宽：主幅离组合中心线远于它时不在分隔带下面。 */
+function mainWidthOf(view: NetworkView, mains: Iterable<SegmentId>): number {
+  let width = Infinity;
+  for (const m of mains) width = Math.min(width, totalWidth(view.getCrossSection(view.getSegment(m)!.crossSectionId)!));
+  return width;
+}
+
+/** 点 p 最近的主幅采样点（离得远于 width 时为 null）。 */
+function nearestMain(samples: readonly { x: number; y: number; z: number }[], p: { x: number; y: number }, width: number): { x: number; y: number; z: number } | null {
+  let near: { x: number; y: number; z: number } | null = null;
+  let best = Infinity;
+  for (const q of samples) {
+    const d = Math.hypot(q.x - p.x, q.y - p.y);
+    if (d < best) {
+      best = d;
+      near = q;
+    }
+  }
+  return near && best <= width ? near : null;
 }
 
 const lerp2 = (a: { x: number; y: number }, b: { x: number; y: number }): { x: number; y: number } => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -58,24 +103,11 @@ function holdsMain(strip: SurfaceStrip, center: readonly { x: number; y: number 
 
 /** 每个中心线采样点上主幅最近的采样点；主幅离它太远（不在分隔带下面）时是 null。 */
 function mainSamples(view: NetworkView, mains: ReadonlySet<SegmentId>, geo: SegmentGeometry, width: number): (MainSample | null)[] {
-  const samples: { x: number; y: number; z: number }[] = [];
-  for (const m of mains) {
-    const ms = view.getSegment(m)!;
-    const c = view.getCurve(m)!;
-    c.points.forEach((p, i) => samples.push({ x: p.x, y: p.y, z: segmentElevationAt(view, ms, c.stations[i]!, c.length) }));
-  }
+  const samples = mainSamplePoints(view, mains);
   const c = geo.centerline.points;
   return c.map((p, i) => {
-    let best = Infinity;
-    let near: { x: number; y: number; z: number } | null = null;
-    for (const q of samples) {
-      const d = Math.hypot(q.x - p.x, q.y - p.y);
-      if (d < best) {
-        best = d;
-        near = q;
-      }
-    }
-    if (!near || best > width) return null;
+    const near = nearestMain(samples, p, width);
+    if (!near) return null;
     // 主幅中线在组合横断面里的横向位置：组合中心线在这一点的右向法线（与横断面坐标同向）
     const a = c[Math.max(0, i - 1)]!;
     const b = c[Math.min(c.length - 1, i + 1)]!;
@@ -84,6 +116,38 @@ function mainSamples(view: NetworkView, mains: ReadonlySet<SegmentId>, geo: Segm
     const ty = (b.y - a.y) / len;
     return { z: near.z - p.z, lateral: (near.x - p.x) * ty - (near.y - p.y) * tx };
   });
+}
+
+/**
+ * 主路下穿时，组合路段 sid 从 end 端端口（退让 cutback 处）往外，主幅还在暗埋段（比路面低 COVER_MIN_DEPTH 以上）的长度。
+ * 判断用主幅最近采样点比高差（同 mainCrossStripRanges）；组合路面高程取线性插值和端口节点高程里较大的那个：
+ * 几何层在路口端按节点高程铺一段平坡，组合路段有纵坡时线性插值可能比实际路面高、主幅显得更深，取大的算出来偏短，宁短勿长。
+ * 端口处就是地面或敞开段时返回 0；主幅不在这条路段的分隔带里（合幅段不是主辅路）时返回 null。
+ * 掉头段和它上游端的端头都要落在这段里（#305）。
+ */
+export function mainCrossCoveredReach(view: NetworkView, sid: SegmentId, curve: SampledCurve, end: SegmentEnd, cutback: number): number | null {
+  const seg = view.getSegment(sid);
+  if (!seg || !isCombinedSectionId(seg.crossSectionId)) return null;
+  const mains = mainSegmentsOf(view, sid);
+  if (mains.length === 0) return null;
+  const width = mainWidthOf(view, mains);
+  const samples = mainSamplePoints(view, mains);
+  const port = endStation(curve, end, cutback);
+  const portZ = view.getNode(end === 'start' ? seg.start : seg.end)!.elevation;
+  const n = curve.stations.length;
+  let reach = 0;
+  // 从端口往外走：start 端沿弧长增大，end 端沿弧长减小
+  for (let j = 0; j < n; j++) {
+    const k = end === 'start' ? j : n - 1 - j;
+    const s = curve.stations[k]!;
+    const d = end === 'start' ? s - port : port - s;
+    if (d < -1e-6) continue;
+    const near = nearestMain(samples, curve.points[k]!, width);
+    const roadZ = Math.max(segmentElevationAt(view, seg, s, curve.length), portZ);
+    if (stateOf(near === null ? null : near.z - roadZ) !== 'covered') return reach;
+    reach = d;
+  }
+  return reach;
 }
 
 /** 采样点的状态：主幅在地面或敞开段（含接近地面）= 不画，暗埋段 = 按地面上的分隔带画，其余（上跨、不在主幅下面）= 照常。 */
@@ -162,18 +226,13 @@ export function mainCrossStripRanges(view: NetworkView, sid: SegmentId, geo: Seg
   const empty: MainCrossStripRanges = { hiddenStrips: [], coveredStrips: [], marginStrips: [] };
   const seg = view.getSegment(sid)!;
   if (!isCombinedSectionId(seg.crossSectionId)) return empty;
-  const mains = new Set<SegmentId>();
-  for (const n of [seg.start, seg.end]) {
-    const inner = innerPart(view, n, sid);
-    if (inner) for (const m of walkPart(view, n, inner.part).segs) mains.add(m);
-  }
-  if (mains.size === 0) return empty;
-  let width = Infinity;
-  for (const m of mains) width = Math.min(width, totalWidth(view.getCrossSection(view.getSegment(m)!.crossSectionId)!));
+  const mains = mainSegmentsOf(view, sid);
+  if (mains.length === 0) return empty;
+  const width = mainWidthOf(view, mains);
   const center = geo.centerline.points;
   const strips = geo.surfaces.map((s, k) => ({ s, k })).filter(({ s }) => s.element.kind === 'median' && s.element.style === 'green' && holdsMain(s, center));
   if (strips.length === 0) return empty;
-  const samples = mainSamples(view, mains, geo, width);
+  const samples = mainSamples(view, new Set(mains), geo, width);
   const states = quadStates(samples.map((s) => (s === null ? null : s.z)));
   const trench = [seg.start, seg.end].map((n) => mainCrossTrench(view, n, sid)).find((t) => t !== null) ?? null;
   const hiddenStrips: StripSpan[] = [];

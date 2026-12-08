@@ -220,6 +220,14 @@ export class GeometryCache {
         dirtyNodes.add(seg.end);
         dirtySegs.add(sid);
       }
+      // 主幅路段的高程、纵断面变了，辅路组合路段另一端路口的掉头段跟着变：掉头段要落在暗埋段顶上，得看主幅的高程（#305）
+      for (const other of mainCrossNeighbors(net, sid)) {
+        const neighbor = net.getSegment(other);
+        if (!neighbor) continue;
+        for (const nid of [neighbor.start, neighbor.end]) {
+          if ((net.getNode(nid)?.segments.length ?? 0) >= 3) dirtyNodes.add(nid);
+        }
+      }
     }
     for (const nid of e.nodes.removed) {
       keepOld(this.junctions, nid, oldJunctions);
@@ -397,7 +405,8 @@ export function computeSegmentGeometry(
     const lanes = p?.approaches[end] ? endLanes(p, seg, end) : laneInfos(cs);
     const laneTurns = approachLaneTurns(j, lanes, sid, end);
     const rightYield = rightYieldLanes(j, sid, laneTurns).map((i) => lanes.find((l) => l.laneIndex === i)!.elementIndex);
-    const inner = cap.uturnZone ? zoneUturnInner(j.connections, lanes, sid) : null;
+    // 暗埋段顶上的掉头段用小的圆弧端头收口（uturnNose），不沿掉头路径伸进掉头段
+    const inner = cap.uturnZone && cap.uturnNose === undefined ? zoneUturnInner(j.connections, lanes, sid) : null;
     return { ...cap, laneTurns, rightYieldLanes: rightYield, ...(inner ? { uturnInner: inner } : {}) };
   };
   const startCap = capAt(la, 'start');

@@ -13,7 +13,10 @@ import {
   TAPER_MAX_ANGLE,
   TAPER_RATIO,
   UTURN_OPENING_HALF,
+  UTURN_ZONE_COVERED_NOSE,
   UTURN_ZONE_LENGTH,
+  UTURN_ZONE_LENGTH_MIN,
+  UTURN_ZONE_NEAR,
   uturnZoneMinSegment,
   crosswalkWidthFor,
 } from './constants';
@@ -24,6 +27,7 @@ import { sidewalkStarts } from './junctionCorners';
 import { continuationMiters, rampMiters, transitionMiters } from './junctionMiters';
 import { isTerrainSegment } from '../network/terrainSegment';
 import { nodeSurfaceElevation } from '../network/verticalCurve';
+import { mainCrossCoveredReach } from './mainCrossMedian';
 import { splitProblem, taperProblem } from './junctionProblems';
 import type { ForkRoles, RampRoles, SplitRoles } from './laneConnections';
 import { type SideOpeningLayout, classify, crossingFrom, nodeType, openingFrom, orderBySide, sideOpeningFrom } from './nodeType';
@@ -173,21 +177,31 @@ export function computeJunctionLayout(view: NetworkView, nodeId: NodeId, cores?:
  */
 function withZones(view: NetworkView, layout: JunctionLayout, cores: CoreLayouts | undefined): JunctionLayout {
   const length = layout.node.uturnZoneLength ?? UTURN_ZONE_LENGTH;
-  const minSegment = uturnZoneMinSegment(length);
-  // 主路下穿的车道臂上掉头段横跨敞开槽和暗埋段（掉头路径、分隔带端头都会落在槽口上方），退回路口里掉头（lanes.md 的回退规则）
-  const trenched = layout.arms.map((a) => isCombinedSectionId(view.getSegment(a.segmentId)!.crossSectionId) && mainCrossTrench(view, layout.node.id, a.segmentId) !== null);
-  const room = layout.arms.map((a, i): UturnZoneShape | null => {
-    if (trenched[i]) return null;
-    const cut = layout.cuts[i]!.cutback;
+  const roomFor = (a: ArmContext, cut: number, len: number) => {
     const L = a.curve.length;
     // 另一端的退让不超过路段长度的 45%（cutbackLimit），按这个上限也放得下时不用算另一端；
     // 另一端是变宽点时渐变段可以超过 45%，要算
     const bound = L * CUTBACK_MAX_FRACTION;
     const quick =
-      L - cut - bound >= minSegment && nodeType(view, farNodeOf(a))?.kind !== 'transition' && !a.profile.approaches[a.end === 'start' ? 'end' : 'start'];
-    return uturnZoneShape(a, cut, quick ? bound : farReserve(view, layout, a, cores), length);
+      L - cut - bound >= uturnZoneMinSegment(len) && nodeType(view, farNodeOf(a))?.kind !== 'transition' && !a.profile.approaches[a.end === 'start' ? 'end' : 'start'];
+    return uturnZoneShape(a, cut, quick ? bound : farReserve(view, layout, a, cores), len);
+  };
+  const room = layout.arms.map((a, i): UturnZoneShape | null => {
+    const cut = layout.cuts[i]!.cutback;
+    // 主路下穿处有槽的辅路臂：掉头段和它上游端的端头都要落在暗埋段顶上（不进敞开槽）。
+    // 暗埋段从端口起放不下先缩短掉头段（整数米，最短 10 m），10 m 也放不下才退回路口里掉头（#305）
+    const covered = isCombinedSectionId(view.getSegment(a.segmentId)!.crossSectionId) && mainCrossTrench(view, layout.node.id, a.segmentId) !== null;
+    if (covered) {
+      const reach = mainCrossCoveredReach(view, a.segmentId, a.curve, a.end, cut);
+      if (reach === null) return null;
+      const len = Math.min(length, Math.floor(reach - UTURN_ZONE_NEAR - UTURN_ZONE_COVERED_NOSE + 1e-9));
+      if (len < UTURN_ZONE_LENGTH_MIN) return null;
+      const z = roomFor(a, cut, len);
+      return z ? { ...z, nose: UTURN_ZONE_COVERED_NOSE } : null;
+    }
+    return roomFor(a, cut, length);
   });
-  // 掉头方式为路口内掉头或禁止掉头时都没有掉头段；zoneRoom 照常算（有槽的辅路臂除外），车道连接编辑用它检查放不放得下
+  // 掉头方式为路口内掉头或禁止掉头时都没有掉头段；zoneRoom 照常算，车道连接编辑用它检查放不放得下
   const useZone = layout.node.uturnMode === undefined;
   const zones = room.map((z, i) => (useZone && z && armAllowsUturn(layout.arms[i]!, layout.node.laneLinks) ? z : null));
   return { ...layout, zoneRoom: room, zones };

@@ -18,7 +18,7 @@ const ZONE_SPACING = 2;
 
 /** 一条臂上放得下的掉头段。 */
 export interface UturnZoneShape {
-  /** 掉头段长度（米）：节点的 uturnZoneLength，没有时取 UTURN_ZONE_LENGTH。 */
+  /** 掉头段长度（米）：节点的 uturnZoneLength，没有时取 UTURN_ZONE_LENGTH；暗埋段顶上放不下时按暗埋段缩短（最短 UTURN_ZONE_LENGTH_MIN）。 */
   readonly length: number;
   /** 掉头段上游端（离端口 UTURN_ZONE_FAR）处的路段坐标帧，掉头路径的起点、终点在它的横线上。 */
   readonly frame: CurveFrame;
@@ -26,6 +26,11 @@ export interface UturnZoneShape {
   readonly polygon: readonly Vec2[];
   /** 掉头段上游端处的车道端点和进出方向。 */
   readonly lanes: ArmLanes;
+  /**
+   * 掉头段上游端的分隔带端头长度（米，小圆弧），不给时按半宽收口。
+   * 主路下穿暗埋段顶上的掉头段给出：暗埋段放不下半宽端头，按小圆弧收口（constants.ts 的 UTURN_ZONE_COVERED_NOSE）。
+   */
+  readonly nose?: number;
 }
 
 /**
