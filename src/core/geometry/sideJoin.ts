@@ -25,6 +25,8 @@ export interface SideJoinSite {
   readonly cross: number;
   /** 横路在组合路段自身坐标系（面向 start → end）的哪一侧。 */
   readonly side: 'left' | 'right';
+  /** 横路接的这一侧辅幅在组合横断面里的幅序。 */
+  readonly sidePart: number;
   /** 横路的道路等级。 */
   readonly crossClass: RoadClass;
 }
@@ -34,6 +36,8 @@ export interface SideJoinPlan {
   readonly through: readonly [number, number];
   readonly cross: number;
   readonly side: 'left' | 'right';
+  /** 横路接的这一侧辅幅在组合横断面里的幅序。 */
+  readonly sidePart: number;
   /** 两条组合臂的退让（从各自的端口往里量，也就是开口沿这条路伸进路段的长度）。 */
   readonly clip: readonly [number, number];
   /** 横路端口离节点的距离。 */
@@ -101,7 +105,7 @@ export function sideJoinSite(view: NetworkView, node: ReadonlyRoadNode, arms: re
   const section = a.lookup(parsed.parts[part]!.crossSectionId);
   if (!section || !isOneWay(section)) return null;
   if (!nodeOnTerrain(view, node) && !onSurfaceLevel(node.elevation - view.ground.heightAt(node.position.x, node.position.y))) return null;
-  return { through: [up, down], cross, side, crossClass: cls };
+  return { through: [up, down], cross, side, sidePart: part, crossClass: cls };
 }
 
 /** 玩家选过接法、或者没选过时按横路等级默认（支路接入口，其余完整路口）。 */
@@ -242,7 +246,7 @@ export function sideJoinPlan(node: ReadonlyRoadNode, arms: readonly ArmContext[]
   if (corners.length === 0) return null;
   const bend = buildBend([A, B], [fA, fB], node.elevation, undefined, undefined, undefined, drop);
   if (!bend) return null;
-  return { through: site.through, cross: site.cross, side: site.side, clip: [clipA, clipB], port, drop, bend, openingPolygon, corners, outerEdges };
+  return { through: site.through, cross: site.cross, side: site.side, sidePart: site.sidePart, clip: [clipA, clipB], port, drop, bend, openingPolygon, corners, outerEdges };
 }
 
 /** 横路的外缘线交到组合臂外缘线上，离端口沿离开节点方向多远（米）。 */

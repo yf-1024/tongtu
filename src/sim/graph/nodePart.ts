@@ -222,15 +222,37 @@ export function buildNodePart(cache: GeometryCache, nid: NodeId, partOf: Segment
   };
   const shiftOf = (ref: LaneRef, count: number, c: number) =>
     count === 1 ? 0 : columnOffset(laneWidth(cache, ref.segment, ref.laneIndex), count, c);
+  /** 进口的每一列接出口的 targetColumn 列。 */
+  const columnPairs = (from: LaneRef, to: LaneRef) => {
+    const kin = columns(from);
+    const kout = columns(to);
+    return Array.from({ length: kin }, (_, col) => {
+      const t = targetColumn(col, kin, kout);
+      return { col, t, from: columnRef(from, col), to: columnRef(to, t) };
+    });
+  };
   const expand = (c: LaneConnection): LaneConnection[] => {
     const kin = columns(c.from);
     const kout = columns(c.to);
     if (kin === 1 && kout === 1) return [c];
-    return Array.from({ length: kin }, (_, col) => {
-      const t = targetColumn(col, kin, kout);
-      return { ...c, from: columnRef(c.from, col), to: columnRef(c.to, t), path: shiftPath(c.path, shiftOf(c.from, kin, col), shiftOf(c.to, kout, t)) };
-    });
+    return columnPairs(c.from, c.to).map((p) => ({
+      ...c,
+      from: p.from,
+      to: p.to,
+      path: shiftPath(c.path, shiftOf(c.from, kin, p.col), shiftOf(c.to, kout, p.t)),
+    }));
   };
+  // 接入口：主路、对侧辅路的直通车道对写成零长度直连（docs/modules/side-join.md）
+  if (junction.sideJoin) {
+    for (const [a, b, c, d] of junction.sideJoin.throughLinks) links.push(a, b, c, d);
+    for (const [a, b, c, d] of junction.sideJoin.throughBikeLinks) {
+      for (const p of columnPairs({ segment: a, laneIndex: b }, { segment: c, laneIndex: d })) {
+        // 关闭自行车边、路段禁行自行车时这两条车道没有边（bikes.md 的开关和调试）
+        if (bikeLane(p.from) === undefined || bikeLane(p.to) === undefined) continue;
+        bikeLinks.push(p.from.segment, p.from.laneIndex, p.to.segment, p.to.laneIndex);
+      }
+    }
+  }
   const bikeList = bikeConnections.flatMap((ci) => expand(connections[ci]!));
   const twoStage =
     signal && plan !== null ? twoStageLefts(junction, plan, bikeList, cache.getExtraCrossings(nid, bikeList), (ref) => laneWidth(cache, ref.segment, laneOfColumn(ref.laneIndex)) / columns(ref)) : new Map<number, TwoStagePlan>();
@@ -607,6 +629,12 @@ const MIN_EXTRA_LENGTH = 0.1;
 function mixedBikeConnections(cache: GeometryCache, j: JunctionGeometry, partOf: SegmentPartOf, direct: boolean): ExtraBikeConnection[] {
   const out: ExtraBikeConnection[] = [];
   if (j.arms.length < 2) return out;
+  // 接入口：主路、对侧辅路在节点上直通，横路和它们的车道之间不补自行车连接（docs/modules/side-join.md）
+  const pass = new Set<string>();
+  for (const [a, b, c, d] of [...(j.sideJoin?.throughLinks ?? []), ...(j.sideJoin?.throughBikeLinks ?? [])]) {
+    pass.add(`${a}:${b}`);
+    pass.add(`${c}:${d}`);
+  }
   for (const src of j.arms) {
     const a = bikeEnd(partOf(src.segmentId), src.end === 'end' ? DIR_FORWARD : DIR_BACKWARD);
     if (a === null) continue;
@@ -614,6 +642,7 @@ function mixedBikeConnections(cache: GeometryCache, j: JunctionGeometry, partOf:
       if (dst.segmentId === src.segmentId) continue;
       const b = bikeEnd(partOf(dst.segmentId), dst.end === 'start' ? DIR_FORWARD : DIR_BACKWARD);
       if (b === null || a.bike === b.bike) continue;
+      if (pass.has(`${src.segmentId}:${a.lane}`) || pass.has(`${dst.segmentId}:${b.lane}`)) continue;
       const pin = lanePath(cache, src.segmentId, a.lane);
       const pout = lanePath(cache, dst.segmentId, b.lane);
       const p0 = pin[pin.length - 1]!;

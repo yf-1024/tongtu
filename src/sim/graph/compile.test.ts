@@ -73,6 +73,9 @@ const EXPECTED_CONNECTIONS: Partial<Record<ScenarioName, number>> = {
   combinedCross: 44,
   // 主辅路一条路（#176）：整条主辅路是一条组合路段，两个十字路口；路口默认只接辅路，主路只直行和掉头、不左转右转
   mainSideRoad: 44,
+  // 辅路接入口（#296）：北侧支路丁字只接这一侧辅路；这一侧辅路直行 2 条、横路右进 1 条、辅路右出 1 条，
+  // 主路和对侧辅路零长度直连、不生成连接边
+  sideJoin: 4,
   // 4 个进出口：每个 10 条直通加 1 条横移
   sideRoadOpening: 88,
   // 3 个进出口，其中南侧入口、出口带变速车道

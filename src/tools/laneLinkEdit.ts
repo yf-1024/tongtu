@@ -24,6 +24,12 @@ export interface JunctionLaneDots {
 export function junctionLaneDots(view: NetworkView, geometry: GeometryCache, nodeId: NodeId): JunctionLaneDots {
   const inbound: LaneDot[] = [];
   const outbound: LaneDot[] = [];
+  // 接入口的主路、对侧辅路在节点上直通、不在编辑器里编辑，它们的车道不给连接点（docs/modules/side-join.md）
+  const pass = new Set<string>();
+  for (const [a, b, c, d] of geometry.getJunction(nodeId)?.sideJoin?.throughLinks ?? []) {
+    pass.add(laneRefKey({ segment: a, laneIndex: b }));
+    pass.add(laneRefKey({ segment: c, laneIndex: d }));
+  }
   for (const arm of armMotorLanes(view, nodeId)) {
     const g = geometry.getSegment(arm.segmentId);
     if (!g) continue;
@@ -36,10 +42,12 @@ export function junctionLaneDots(view: NetworkView, geometry: GeometryCache, nod
       return { point: last ? b : a, dir: { x: (b.x - a.x) / len, y: (b.y - a.y) / len } };
     };
     for (const k of arm.inbound) {
+      if (pass.has(laneRefKey({ segment: arm.segmentId, laneIndex: k }))) continue;
       const p = endPoint(k, true);
       if (p) inbound.push({ ref: { segment: arm.segmentId, laneIndex: k }, ...p });
     }
     for (const k of arm.outbound) {
+      if (pass.has(laneRefKey({ segment: arm.segmentId, laneIndex: k }))) continue;
       const p = endPoint(k, false);
       if (p) outbound.push({ ref: { segment: arm.segmentId, laneIndex: k }, ...p });
     }

@@ -4,7 +4,7 @@
 
 ## 测试场景（`?scene=<名称>`）
 
-出处：`src/core/testing/scenarios.ts` 的 `SCENARIOS`、`RAMP_SCENARIOS`，分档见 `src/core/testing/tier.ts`。共 45 个。
+出处：`src/core/testing/scenarios.ts` 的 `SCENARIOS`、`RAMP_SCENARIOS`，分档见 `src/core/testing/tier.ts`。共 46 个。
 
 | 名称 | 说明 | 标记 |
 |---|---|---|
@@ -44,6 +44,7 @@
 | `parcloA` | 部分苜蓿叶 A 型（M5-P189）：出口斜匝道、入口环形匝道，被交路上两个丁字信号路口，见 interchanges.ts | 匝道 |
 | `combinedCross` | 主辅路平交（M5-P159）：东西向一组（次干路加两侧单行辅路，红线间距 3 m）与南北向同样一组十字相交，交点两侧自动合幅、只有一个路口 | 匝道 |
 | `mainSideRoad` | 主辅路一条路（#176）：东西向主干路加两侧单向辅路，平行开关一笔修成一条组合路段（主路 arterial-main-6，红线间距 0，分隔带 5.5 m），x = −200、300 处各一条支路横穿，各成一个路口 | 匝道 |
+| `sideJoin` | 辅路接入口（#296）：东西向主辅路，北侧一条支路在 x = 0 丁字接上来，只接这一侧辅路 |  |
 | `sideRoadOpening` |  | 匝道 |
 | `sideRoadLanes` | 主辅路进出口的变速车道（#137）：快速路主路加两侧单向辅路，分隔带 8 m | 匝道 |
 | `expresswayAtGrade` | 快速路平交（#177）：东西向快速路主路加两侧单向辅路，修成一条组合路段（红线间距 3 m） | 匝道 |

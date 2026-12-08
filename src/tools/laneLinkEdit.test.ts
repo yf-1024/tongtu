@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GeometryCache } from '../core/geometry/GeometryCache';
+import { computeJunctionLayout } from '../core/geometry/junctionLayout';
 import { planSetLaneLinks } from '../core/network/laneOperations';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
 import type { NodeId } from '../core/network/types';
@@ -106,6 +107,27 @@ describe('车道连接器的纯函数', () => {
     expect(nearestDot(dots, { x: 2, y: 0 }, 2)!.ref.laneIndex).toBe(1);
     expect(nearestDot(dots, { x: 1, y: 0 }, 2)!.ref.laneIndex).toBe(0);
     expect(nearestDot(dots, { x: 10, y: 0 }, 2)).toBeNull();
+  });
+
+  it('辅路接入口：主路、对侧辅路的直通车道没有连接点，横路进口有', () => {
+    const net = buildScenario('sideJoin');
+    const geo = new GeometryCache(net);
+    const node = net.nodeIds().find((id) => {
+      const p = net.getNode(id)!.position;
+      return Math.abs(p.x) < 1e-6 && Math.abs(p.y) < 1e-6;
+    })!;
+    const j = geo.getJunction(node)!;
+    const sj = j.sideJoin!;
+    const dots = junctionLaneDots(net, geo, node);
+    const dotSet = new Set([...dots.inbound, ...dots.outbound].map((d) => `${d.ref.segment}:${d.ref.laneIndex}`));
+    for (const [a, b, c, d] of sj.throughLinks) {
+      expect(dotSet.has(`${a}:${b}`)).toBe(false);
+      expect(dotSet.has(`${c}:${d}`)).toBe(false);
+    }
+    // 横路进口在这一侧（不经过主路），有连接点
+    const cross = computeJunctionLayout(net, node)!.sideJoin!.cross;
+    const crossSeg = j.arms[cross]!.segmentId;
+    expect(dots.inbound.some((d) => d.ref.segment === crossSeg)).toBe(true);
   });
 
   it('进口道按驶来的方向命名（core 的 directions.ts）', () => {

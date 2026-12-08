@@ -368,6 +368,9 @@ export interface JunctionGeometry {
   readonly sideJoin?: SideJoinGeometry;
 }
 
+/** 零长度直连的车道对：进口、出口所在的路段和车道号。 */
+export type ThroughLink = readonly [SegmentId, number, SegmentId, number];
+
 /** 辅路接入口的直通臂和横路。 */
 export interface SideJoinGeometry {
   /** 直通的两个组合路段，按行驶方向先后。 */
@@ -376,6 +379,10 @@ export interface SideJoinGeometry {
   readonly side: 'left' | 'right';
   /** 开口里断开、不画在弯道上的元素序号（组合横断面自身顺序）；它们的条带停在开口边缘。 */
   readonly drop: readonly number[];
+  /** 主路、对侧辅路改成零长度直连的机动车车道对（车道号是普通车道号）。 */
+  readonly throughLinks: readonly ThroughLink[];
+  /** 同上，非机动车道。 */
+  readonly throughBikeLinks: readonly ThroughLink[];
 }
 
 /** 转弯的元素条带：元素按从 arms[0] 走向 arms[1] 的方向从左到右，点从 arms[0] 的端口排到 arms[1] 的端口，端点与路段条带的端点逐位相同。 */

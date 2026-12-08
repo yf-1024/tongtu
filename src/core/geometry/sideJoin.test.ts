@@ -3,7 +3,7 @@ import { type Changeset, cloneNode } from '../commands/Changeset';
 import { UndoStack } from '../commands/UndoStack';
 import { carryJunctionSettings } from '../network/controlLinkage';
 import { planSetJoinMode } from '../network/joinMode';
-import { motorConnections } from '../network/laneOperations';
+import { motorConnections, planSetLaneLinks, toLink } from '../network/laneOperations';
 import { checkPlannedChange, toPlanBase } from '../network/planBase';
 import { RoadNetwork } from '../network/RoadNetwork';
 import { splitSegmentWithNode } from '../network/segmentNodeEdit';
@@ -179,6 +179,26 @@ describe('辅路接入口', () => {
     const j = buildJunctionGeometry(net, node)!;
     expect(j.control).toMatchObject({ kind: 'unsignalized', signs: [] });
     expect(kinds(net, crossArm.segmentId)).not.toEqual(expect.arrayContaining(['yield-line']));
+  });
+
+  it('车道连接编辑器：保存这一侧辅路和横路的连接后，主路、对侧辅路仍然直通', () => {
+    const { net, node } = teeNet();
+    const before = buildJunctionGeometry(net, node)!;
+    expect(before.sideJoin!.throughLinks.length).toBeGreaterThan(0);
+    // 可编辑的连接里没有主路、对侧辅路的直通车道
+    const links = motorConnections(net, node).map(toLink);
+    for (const [a, b, c, d] of before.sideJoin!.throughLinks) {
+      expect(links.some((l) => l.from.segment === a && l.from.laneIndex === b)).toBe(false);
+      expect(links.some((l) => l.to.segment === c && l.to.laneIndex === d)).toBe(false);
+    }
+    // 编辑器每次增删都整体保存：保存当前连接应当合法
+    const r = planSetLaneLinks(net, node, links);
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    const after = buildJunctionGeometry(net, node)!;
+    expect(after.sideJoin!.throughLinks).toEqual(before.sideJoin!.throughLinks);
+    expect(after.sideJoin!.throughBikeLinks).toEqual(before.sideJoin!.throughBikeLinks);
+    expect(checkGeometryInvariants(net, new GeometryCache(net))).toEqual([]);
   });
 
   it('圆盘切换接法：支路丁字切到完整路口，撤销、重做、存档往返一致', () => {

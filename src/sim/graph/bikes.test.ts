@@ -74,7 +74,7 @@ function compileWithoutBikes(net: RoadNetwork): LaneGraph {
 
 describe('自行车边', () => {
   it('关掉自行车时车道图没有自行车边；打开时机动车部分逐项不变', () => {
-    for (const name of ['cross', 'tee', 'mixedClass', 'threeBoard', 'oneway', 'transition'] as const) {
+    for (const name of ['cross', 'tee', 'mixedClass', 'threeBoard', 'oneway', 'transition', 'sideJoin'] as const) {
       const on = compileScenario(name).g;
       const off = compileWithoutBikes(buildScenario(name));
       expect(on.edgeCount, name).toBeGreaterThan(off.edgeCount);
