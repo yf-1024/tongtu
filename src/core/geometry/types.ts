@@ -574,7 +574,7 @@ export interface StripSpan {
 /**
  * 分隔带两侧的绿化窄条：内缘到条带边缘之间的地面。left、right 是每个采样点上窄条内缘的横向偏移
  * （组合横断面坐标，右正左负，与条带的 left、right 同向）：主幅在地下时是槽墙外缘，主幅到地面及以上时是主幅外缘；
- * 内缘落在条带外（主幅比分隔带宽）的一侧不画。
+ * 内缘落在条带外（主幅比分隔带宽）的一侧不画。paved 为 true 的采样点铺路面，不铺绿化（#306）。
  */
 export interface StripMargin {
   /** surfaces 里的序号。 */
@@ -583,6 +583,10 @@ export interface StripMargin {
   readonly to: number;
   readonly left: readonly number[];
   readonly right: readonly number[];
+  /** 与 left 一一对应：主幅已在槽内、左侧窄条改铺路面的采样点。全为 false 时不带。 */
+  readonly pavedLeft?: readonly boolean[];
+  /** 与 right 一一对应：主幅已在槽内、右侧窄条改铺路面的采样点。全为 false 时不带。 */
+  readonly pavedRight?: readonly boolean[];
 }
 
 /**

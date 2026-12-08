@@ -556,7 +556,10 @@ describe('主路下穿：暗埋段上方的宽分隔带（#253、#291）', () =>
   const { cache, neighbors } = rampCache(buildScenario('mainSideUnderpass'));
   const sid = cache.segmentIds().find((id) => (cache.getSegment(id)!.coveredStrips ?? []).length > 0)!;
   const { g, n } = neighbors(sid);
-  const tops = triangles(buildSegmentPiece(g, FLAT_GROUND, n).surface).filter((t) => t.n.z > 0.5);
+  const piece = buildSegmentPiece(g, FLAT_GROUND, n);
+  const tops = triangles(piece.surface)
+    .map((t, k) => ({ ...t, color: [piece.surface.color[k * 9]!, piece.surface.color[k * 9 + 1]!, piece.surface.color[k * 9 + 2]!] as const }))
+    .filter((t) => t.n.z > 0.5);
   /** 盖住 q 的朝上三角形里最高的顶面离 z 的高度；没有盖住时 null。 */
   const coverAt = (q: Vec2, z: number): number | null => {
     const hit = tops.filter(({ p: [a, b, c] }) => {
@@ -565,6 +568,16 @@ describe('主路下穿：暗埋段上方的宽分隔带（#253、#291）', () =>
       return d.every((x) => x >= 0) || d.every((x) => x <= 0);
     });
     return hit.length > 0 ? Math.max(...hit.map((t) => t.p[0]!.z)) - z : null;
+  };
+  /** 盖住 q 的朝上三角形里最高的顶面的颜色；没有盖住时 null。 */
+  const topColorAt = (q: Vec2): readonly [number, number, number] | null => {
+    const hit = tops.filter(({ p: [a, b, c] }) => {
+      const s = (u: Vec2, w: Vec2) => (w.x - u.x) * (q.y - u.y) - (w.y - u.y) * (q.x - u.x);
+      const d = [s(a!, b!), s(b!, c!), s(c!, a!)];
+      return d.every((x) => x >= 0) || d.every((x) => x <= 0);
+    });
+    if (hit.length === 0) return null;
+    return hit.reduce((m, t) => (t.p[0]!.z > m.p[0]!.z ? t : m)).color;
   };
   const ranges = stripRanges(g);
   /** 条带第 gi 个采样点上横向偏移 o 的点；o 落在条带外时按条带边取（与渲染一致）。 */
@@ -629,6 +642,7 @@ describe('主路下穿：暗埋段上方的宽分隔带（#253、#291）', () =>
     const height = elementLook(g.surfaces[0]!.element).height;
     const margins = g.marginStrips ?? [];
     let checked = 0;
+    let pavedChecked = 0;
     for (const m of margins) {
       const stripHeight = elementLook(g.surfaces[m.strip]!.element).height;
       for (let i = m.from; i + 1 <= m.to; i++) {
@@ -642,7 +656,27 @@ describe('主路下穿：暗埋段上方的宽分隔带（#253、#291）', () =>
           const mid = (half: number, o: number): number => (side === 'left' ? Math.max(-half, o) - half : Math.min(half, o) + half) / 2;
           const a = pointAt(m.strip, i, mid(half0, o0));
           const b = pointAt(m.strip, i + 1, mid(half1, o1));
-          expect(coverAt({ x: (a.q.x + b.q.x) / 2, y: (a.q.y + b.q.y) / 2 }, (a.z + b.z) / 2)).toBeCloseTo(stripHeight, 2);
+          const q = { x: (a.q.x + b.q.x) / 2, y: (a.q.y + b.q.y) / 2 };
+          const z = (a.z + b.z) / 2;
+          // 槽内段（主幅在地下、墙外缘到车道边不足 1.5 m）铺路面：与车道路面同高同色，没有立缘石（#306）
+          const paved = m[side === 'left' ? 'pavedLeft' : 'pavedRight'];
+          const isPaved = (j: number): boolean => paved?.[j - m.from] === true;
+          // 槽内段靠绿化那一端的采样点内缘收到条带边（绿化在这里收尖），这一格和下一格的宽度是过渡的，不判
+          const edgePaved = (j: number): boolean => isPaved(j) && ((j > m.from && !isPaved(j - 1)) || (j < m.to && !isPaved(j + 1)));
+          const p0 = isPaved(i);
+          const p1 = isPaved(i + 1);
+          if (p0 && p1 && !edgePaved(i) && !edgePaved(i + 1)) {
+            expect(coverAt(q, z)).toBeCloseTo(0, 2);
+            const got = topColorAt(q);
+            if (!got) throw new Error('该处没有顶面');
+            expect(got).toHaveLength(3);
+            for (let c = 0; c < 3; c++) expect(got[c]!).toBeCloseTo(COLORS.asphalt[c]!, 5);
+            pavedChecked++;
+            continue;
+          }
+          // 槽内段靠绿化一端收尖的那一格内缘是斜的，这一格不判
+          if (p0 || p1) continue;
+          expect(coverAt(q, z)).toBeCloseTo(stripHeight, 2);
           // 内缘跳变的一格（主幅出地面、接上它自己的绿化带，或反过来）内缘是斜的，这一格不判
           if (Math.abs(o1 - o0) > 0.05) continue;
           // 内缘靠里的那一段（主幅上自己的绿化带或槽里的主幅）不重复盖
@@ -658,6 +692,7 @@ describe('主路下穿：暗埋段上方的宽分隔带（#253、#291）', () =>
       }
     }
     expect(checked).toBeGreaterThan(0);
+    expect(pavedChecked).toBeGreaterThan(0);
     expect(height).toBeGreaterThan(0);
   });
 

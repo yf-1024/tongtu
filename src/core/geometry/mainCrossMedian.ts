@@ -1,7 +1,7 @@
 import type { SampledCurve } from '../math/curve';
 import { isCombinedSectionId } from '../network/combinedSection';
 import { totalWidth } from '../network/crossSections';
-import { mainCrossTrench } from '../network/mainCrossTrench';
+import { GREEN_BAND_MIN, mainCrossTrench } from '../network/mainCrossTrench';
 import { innerPart, walkPart } from '../network/mainCrossSite';
 import { dualSplitNode } from '../network/rampRules';
 import type { NodeId, SegmentId } from '../network/types';
@@ -101,6 +101,17 @@ function holdsMain(strip: SurfaceStrip, center: readonly { x: number; y: number 
   return contains(strip, j, center[best]!);
 }
 
+/** 点 p 在中心线第 i 个采样点处的横向偏移（右正左负，与横断面坐标同向）。 */
+function lateralOf(center: readonly { x: number; y: number }[], i: number, p: { x: number; y: number }): number {
+  const c = center[i]!;
+  const a = center[Math.max(0, i - 1)]!;
+  const b = center[Math.min(center.length - 1, i + 1)]!;
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const tx = (b.x - a.x) / len;
+  const ty = (b.y - a.y) / len;
+  return (p.x - c.x) * ty - (p.y - c.y) * tx;
+}
+
 /** 每个中心线采样点上主幅最近的采样点；主幅离它太远（不在分隔带下面）时是 null。 */
 function mainSamples(view: NetworkView, mains: ReadonlySet<SegmentId>, geo: SegmentGeometry, width: number): (MainSample | null)[] {
   const samples = mainSamplePoints(view, mains);
@@ -108,13 +119,7 @@ function mainSamples(view: NetworkView, mains: ReadonlySet<SegmentId>, geo: Segm
   return c.map((p, i) => {
     const near = nearestMain(samples, p, width);
     if (!near) return null;
-    // 主幅中线在组合横断面里的横向位置：组合中心线在这一点的右向法线（与横断面坐标同向）
-    const a = c[Math.max(0, i - 1)]!;
-    const b = c[Math.min(c.length - 1, i + 1)]!;
-    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    const tx = (b.x - a.x) / len;
-    const ty = (b.y - a.y) / len;
-    return { z: near.z - p.z, lateral: (near.x - p.x) * ty - (near.y - p.y) * tx };
+    return { z: near.z - p.z, lateral: lateralOf(c, i, near) };
   });
 }
 
@@ -189,18 +194,24 @@ function spansOf(strip: number, states: readonly StripState[], kind: 'hidden' | 
 /**
  * 不画的范围里主幅两侧的绿化窄条：槽墙外缘（主幅在地下、地面被挖开处）或主幅外缘（主幅已到地面）
  * 到条带边缘之间的地面。主幅高差为 null（已经离得远）的采样点没有窄条，范围在两端各收一格。
+ * 主幅在槽内、槽墙外缘到辅路车道边不足 1.5 m 的一侧铺路面（pavedLeft、pavedRight），不铺绿化（#306）。
  */
 function marginStripsOf(
   strip: number,
+  surface: SurfaceStrip,
   spans: readonly StripSpan[],
   samples: readonly (MainSample | null)[],
   half: number,
   trench: { readonly trenchLeft: number; readonly trenchRight: number } | null,
+  center: readonly { x: number; y: number }[],
 ): StripMargin[] {
   const out: StripMargin[] = [];
   // 槽墙外缘：挖开的地面从槽内缘再往外一个墙厚开始
   const wallLeft = trench ? trench.trenchLeft - TUNNEL_WALL_THICKNESS : null;
   const wallRight = trench ? trench.trenchRight + TUNNEL_WALL_THICKNESS : null;
+  // 条带两缘在各采样点上的横向偏移；条带被裁过（点数与中心线不一致）时算不出宽度，不铺路面
+  const edgeLeft = surface.left.length === center.length ? surface.left.map((p, i) => lateralOf(center, i, p)) : null;
+  const edgeRight = surface.right.length === center.length ? surface.right.map((p, i) => lateralOf(center, i, p)) : null;
   for (const span of spans) {
     let from = span.from;
     let to = span.to;
@@ -209,14 +220,27 @@ function marginStripsOf(
     if (to - from < 1) continue;
     const left: number[] = [];
     const right: number[] = [];
+    const pavedLeft: boolean[] = [];
+    const pavedRight: boolean[] = [];
     for (let i = from; i <= to; i++) {
       const s = samples[i]!;
-      // 主幅在地下时槽墙外全是地面（地形草地），窄条从墙外缘铺起，不露草地；到地面后由主幅自己的绿化带接上
+      // 主幅在地下时地面从槽墙外缘起，到地面后由主幅自己的绿化带接上
       const open = s.z < 0 && wallLeft !== null && wallRight !== null;
       left.push(open ? wallLeft : s.lateral - half);
       right.push(open ? wallRight : s.lateral + half);
+      // 槽墙外缘到条带边缘不到 1.5 m 的一侧放不下立缘石和绿化，铺成路面（#306）
+      pavedLeft.push(open && edgeLeft !== null && wallLeft! - edgeLeft[i]! < GREEN_BAND_MIN);
+      pavedRight.push(open && edgeRight !== null && edgeRight[i]! - wallRight! < GREEN_BAND_MIN);
     }
-    out.push({ strip, from, to, left, right });
+    out.push({
+      strip,
+      from,
+      to,
+      left,
+      right,
+      ...(pavedLeft.includes(true) ? { pavedLeft } : {}),
+      ...(pavedRight.includes(true) ? { pavedRight } : {}),
+    });
   }
   return out;
 }
@@ -238,11 +262,11 @@ export function mainCrossStripRanges(view: NetworkView, sid: SegmentId, geo: Seg
   const hiddenStrips: StripSpan[] = [];
   const coveredStrips: StripSpan[] = [];
   const marginStrips: StripMargin[] = [];
-  for (const { k } of strips) {
+  for (const { s, k } of strips) {
     const hidden = spansOf(k, states, 'hidden');
     hiddenStrips.push(...hidden);
     coveredStrips.push(...spansOf(k, states, 'covered'));
-    marginStrips.push(...marginStripsOf(k, hidden, samples, width / 2, trench));
+    marginStrips.push(...marginStripsOf(k, s, hidden, samples, width / 2, trench, center));
   }
   return { hiddenStrips, coveredStrips, marginStrips };
 }

@@ -23,7 +23,7 @@ export interface MainCrossSide {
 /** 下穿处辅路新增车道的宽度：进口道宜 3.25 m（CJJ 152-2010 第 4.2.9 条），出口道受限时不宜小于 3.25 m（第 4.2.15 条）。 */
 const NEW_LANE_WIDTH = 3.25;
 /** 加完车道剩下的宽度不到分隔带最小宽度（CJJ 37-2012 表 5.3.5，1.5 m）时不留绿化带，余宽并进新车道。 */
-const GREEN_BAND_MIN = 1.5;
+export const GREEN_BAND_MIN = 1.5;
 
 /** 主路下穿时辅路组合路段的槽：中分带、槽内缘（都是辅路组合横断面坐标，向右为正）和两侧靠中分带的车道。 */
 export interface MainCrossTrench {

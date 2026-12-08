@@ -212,13 +212,26 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
       };
     };
     for (const m of (g.marginStrips ?? []).filter((x) => x.strip === index)) {
-      for (let k = 0; k + 1 < n; k++) {
-        const g0 = local[k]! + i0;
-        const g1 = local[k + 1]! + i0;
-        if (g0 < m.from || g1 > m.to) continue;
-        // 余宽（条带比主幅窄时为负）在收完的地方收尖，不斜着盖进主幅
-        marginQuad(marginEnd('left', k, m.left[g0 - m.from]!), marginEnd('left', k + 1, m.left[g1 - m.from]!), look);
-        marginQuad(marginEnd('right', k, m.right[g0 - m.from]!), marginEnd('right', k + 1, m.right[g1 - m.from]!), look);
+      for (const side of ['left', 'right'] as const) {
+        const paved = m[side === 'left' ? 'pavedLeft' : 'pavedRight'];
+        const isPaved = (i: number): boolean => paved?.[i - m.from] === true;
+        // 槽内段靠绿化一端：内缘收到条带边，绿化在这里收尖，路面从零宽铺开（#306）
+        const atEdge = (k: number): MarginEnd => {
+          const outer = side === 'left' ? L[k]! : R[k]!;
+          return { outer, inner: outer, d: 0, outward: side === 'left' ? sub2(L[k]!, R[k]!) : sub2(R[k]!, L[k]!) };
+        };
+        const edgePaved = (i: number): boolean => isPaved(i) && ((i > m.from && !isPaved(i - 1)) || (i < m.to && !isPaved(i + 1)));
+        const marginTip = (k: number, i: number): MarginEnd => (edgePaved(i) ? atEdge(k) : marginEnd(side, k, m[side][i - m.from]!));
+        for (let k = 0; k + 1 < n; k++) {
+          const g0 = local[k]! + i0;
+          const g1 = local[k + 1]! + i0;
+          if (g0 < m.from || g1 > m.to) continue;
+          const a = marginTip(k, g0);
+          const b = marginTip(k + 1, g1);
+          // 槽内段铺路面；一端是绿化时余宽在收尖处收到零
+          if (isPaved(g0) && isPaved(g1)) addWallApron(a, b);
+          else marginQuad(a, b, look);
+        }
       }
     }
     for (const e of ends) {
@@ -397,6 +410,11 @@ function addStripMargin(outer0: Vec3, outer1: Vec3, inner0: Vec3, inner1: Vec3, 
     out.quadUp(lift(outer0, h), lift(outer1, h), lift(inner1, h), lift(inner0, h), look.color, look.detail);
   }
   if (h > 0) out.wall(lift(outer0, h), lift(outer1, h), outer0.z, outer1.z, COLORS.curb, outward);
+}
+
+/** 槽墙外缘到辅路车道边之间的一段路面：平铺在地面高度，与车道路面同高同色，外侧不画立缘石（#306）。 */
+function addWallApron(a: MarginEnd, b: MarginEnd): void {
+  flatQuad(a.outer, b.outer, b.inner, a.inner);
 }
 
 /**
