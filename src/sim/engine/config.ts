@@ -125,7 +125,7 @@ export interface SimConfig {
   readonly permissiveHoldMax: number;
   /** 许可左转：路口里在等待点前等着的车，放行条件里的时间余量（秒），代替 junctionTimeMargin。 */
   readonly permissiveHoldMargin: number;
-  /** 防死锁兜底：路口里没有车在移动、因冲突累计等待超过此时间（秒）的车先走（排队、等出口腾位的时间不算）。 */
+  /** 防死锁兜底：路口里没有车在移动、连续因冲突等待超过此时间（秒）的车先走（排队、等出口腾位的时间不算）。 */
   readonly deadlockWait: number;
   /** 等出口太久的车离开（gridlock.ts）：停在停止线前等出口、junctionWait（不含等灯、等行人）超过此时间（秒）的车移除。 */
   readonly gridlockWait: number;
