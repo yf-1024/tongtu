@@ -2,8 +2,8 @@ import type { Vec3 } from '../core/math/types';
 import type { EdgeTraffic } from '../sim/engine/edgeStats';
 import { EDGE_LANE, type LaneGraph } from '../sim/graph/types';
 
-// 分析图层（拥堵、流量）的数据到颜色（docs/modules/vehicles.md"路段统计"）：按机动车道画，路口内的连接边不画。
-// 分档依据见任务说明 M8-A1 和 docs/modules/vehicles.md。
+// 分析图层（拥堵、流量）的数据到颜色（docs/modules/vehicles.md"分析图层"）：按机动车道画，路口内的连接边不画。
+// 分档依据见 docs/modules/vehicles.md。
 
 export type TrafficLayerKind = 'congestion' | 'flow';
 /** 着色单位：每条车道各自一种颜色，或同一有向路段（一条路的一个行驶方向）的车道共用汇总后的一种颜色。 */
@@ -22,12 +22,16 @@ export interface TrafficLayerLegend {
 
 const NO_TRAFFIC = 0x9a9a9a;
 
-/** 拥堵分档：车速比（平均车速 ÷ 限速）不低于 min 的第一档。参考国内路段运行状况五级分级按主干路换算，"畅通"含"基本畅通"。 */
-export const CONGESTION_BANDS: readonly (LegendBand & { readonly min: number })[] = [
-  { min: 0.5, label: '畅通', color: 0x35d06b },
-  { min: 0.35, label: '缓行', color: 0xffd23f },
-  { min: 0.25, label: '拥堵', color: 0xff3b30 },
-  { min: 0, label: '严重拥堵', color: 0x8e0f1f },
+/**
+ * 拥堵分档：车速比（平均车速 ÷ 限速）大于 above 的第一档，即下限不含、上限含。
+ * 五档分界和颜色按 GB/T 33171-2016 表 2、附录 D。末档用 -Infinity，让车速比为 0 也能落到严重拥堵。
+ */
+export const CONGESTION_BANDS: readonly (LegendBand & { readonly above: number })[] = [
+  { above: 0.7, label: '畅通', color: 0x008000 },
+  { above: 0.5, label: '基本畅通', color: 0x99cc00 },
+  { above: 0.4, label: '轻度拥堵', color: 0xffff00 },
+  { above: 0.3, label: '中度拥堵', color: 0xff9900 },
+  { above: Number.NEGATIVE_INFINITY, label: '严重拥堵', color: 0xff0000 },
 ];
 
 /** 流量分档（辆/小时/车道）：不低于 min 的第一档；1400 约为一条车道的设计通行能力（CJJ 37 表 4.3.2）。 */
@@ -46,7 +50,7 @@ export const TRAFFIC_LAYER_LEGENDS: Record<TrafficLayerKind, TrafficLayerLegend>
 
 export function congestionColor(speedRatio: number): number {
   if (Number.isNaN(speedRatio)) return NO_TRAFFIC;
-  return CONGESTION_BANDS.find((b) => speedRatio >= b.min)!.color;
+  return CONGESTION_BANDS.find((b) => speedRatio > b.above)!.color;
 }
 
 export function flowColor(flow: number): number {
