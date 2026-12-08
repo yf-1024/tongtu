@@ -27,7 +27,7 @@ worker 只在简报要求跑 `test:accept` 时才经测试队列 `scripts/test-q
   2. 都回复后，在各自的 issue 下评论 `中途交接：分支 <分支>`，用 `git ls-remote origin <分支>` 确认已推送；
   3. 新机器的 router 按技能"接手"第 2 步重开 worker。
 
-会话和工作笔记不跟着换机器；跨机器只靠 `main`、任务分支、任务说明文件和 GitHub 的 issue。
+会话和工作笔记不跟着换机器；跨机器只靠 `main`、任务分支和 GitHub 的 issue（含"中途交接"评论）。
 
 ## 主目录开发服务器
 

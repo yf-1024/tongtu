@@ -46,6 +46,6 @@ node scripts/scenario-hash.mjs <主目录> <worktree> --demand 60,300   # "逐�
 
 ## 配图
 
-**空间问题配图，比较用表格**：车道、标线、相位、路线、几何、布局、界面这类"要看位置和形状"的事，写 issue、PR、任务说明和对话时默认画图，不画要写一句为什么；代码、性能、数据、改前改后的数值对比用表格（或 Mermaid 流程图），不画示意图。
+**空间问题配图，比较用表格**：车道、标线、相位、路线、几何、布局、界面这类"要看位置和形状"的事，写 issue、PR、试玩要点和对话时默认画图，不画要写一句为什么；代码、性能、数据、改前改后的数值对比用表格（或 Mermaid 流程图），不画示意图。
 
 三类图：现象截图（标出问题位置）；示意图（车道、标线、相位、路线、几何）手写 SVG 渲染成 PNG；逻辑流程图用 Mermaid。对话里直接发图（Claude 会话用 `SendUserFile`）；issue 和 PR 正文里，截图和示意图用 `gh` 的 `--attach` 上传（`gh issue create`、`gh issue comment`、`gh pr create` 等都支持），截图不提交进任务分支。做图和上传的命令见 [docs/process/images.md](docs/process/images.md)。
