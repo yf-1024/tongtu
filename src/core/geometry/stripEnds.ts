@@ -28,7 +28,8 @@ export interface StripEndPlan {
   readonly outline?: readonly Vec2[];
   /**
    * 暗埋段顶上的小圆弧端头：轮廓是过尖端和两端点的圆弧（两侧一开始就是弧，中间没有直段），
-   * 底边取离 base 最近的采样点（弧高最多到计划长度），免得延到暗埋段边界外一格、整个端头不画（#305）。
+   * 底边取计划底边以内最近的采样点，弧高就是到这个点的弧长；这样端头范围和渲染压平的四边形一致，
+   * 也不会延到暗埋段边界外一格、整个端头不画（#305）。
    */
   readonly arc?: true;
 }
@@ -134,6 +135,20 @@ export function buildStripEnds(
     for (let i = 1; i < stations.length; i++) if (Math.abs(stations[i]! - s) < Math.abs(stations[best]! - s)) best = i;
     return best;
   };
+  // 离 s 最近、且离 tip 不超过 limit 的采样点：小圆弧端头用它，底边不越过计划底边
+  const indexWithin = (s: number, tip: number, limit: number) => {
+    let best = index(tip);
+    let bestD = Math.abs(stations[best]! - s);
+    for (let i = 0; i < stations.length; i++) {
+      if (Math.abs(stations[i]! - tip) > limit + 1e-6) continue;
+      const d = Math.abs(stations[i]! - s);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    return best;
+  };
   const out: StripEnd[] = [];
   for (const p of plans) {
     const strip = surfaces.findIndex((sf) => sf.elementIndex === p.element);
@@ -145,13 +160,13 @@ export function buildStripEnds(
     const length = Math.abs(p.base - p.tip);
     if (length <= 1e-6) continue;
     const dir = p.base > p.tip ? 1 : -1;
-    const baseIndex = p.arc ? index(p.base) : dir > 0 ? stations.findIndex((s) => s >= p.base - 1e-6) : stations.findLastIndex((s) => s <= p.base + 1e-6);
+    const baseIndex = p.arc ? indexWithin(p.base, p.tip, length) : dir > 0 ? stations.findIndex((s) => s >= p.base - 1e-6) : stations.findLastIndex((s) => s <= p.base + 1e-6);
     if (baseIndex < 0) continue;
     const extent = Math.abs(stations[baseIndex]! - p.tip);
     // 圆弧端头按底边所在的采样点取弧高（不超过计划长度）：圆弧两端落在分隔带两角，中间没有直段；
     // 最近的采样点就是尖端时不画（弧高为 0）
     if (p.arc && extent < MIN_NOSE_LENGTH) continue;
-    const noseLength = p.arc ? Math.min(extent, length) : length;
+    const noseLength = p.arc ? extent : length;
     const at = (d: number, side: number): Vec3 => {
       const s = p.tip + dir * d;
       const l = edge(p.element, 'left', s);
@@ -163,11 +178,9 @@ export function buildStripEnds(
       return { x: q.x, y: q.y, z: zAt(s) };
     };
     const ds = noseOffsets(noseLength);
-    // 端头之外到 base 外侧采样点这一段是整宽，只需一个终点；圆弧端头的底边就在采样点附近，不加直段
-    if (!p.arc) {
-      if (extent > length + 1e-6) ds.push(extent);
-      else ds[ds.length - 1] = extent;
-    }
+    // 端头之外到 base 外侧采样点这一段是整宽，只需一个终点；圆弧端头的底边就是采样点，不会多出这一段
+    if (extent > noseLength + 1e-6) ds.push(extent);
+    else ds[ds.length - 1] = extent;
     // 点 0、点 1 是 base 处的底边；右侧边走到尖端，再沿左侧边回来
     const right = [...ds].reverse().map((d) => at(d, 1));
     const left = ds.map((d) => at(d, -1));

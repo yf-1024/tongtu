@@ -602,9 +602,8 @@ describe('主路下穿：暗埋段上方的宽分隔带（#253、#291）', () =>
     let from = span.from;
     let to = span.to - 1;
     if (zone && nose) {
-      const base = Math.min(nose.base, nose.tip);
-      if (zone.end === 'start') from = Math.max(from, base);
-      else to = Math.min(to, base - 1);
+      if (zone.end === 'start') from = Math.max(from, nose.base);
+      else to = Math.min(to, nose.base - 1);
     }
     const i = Math.floor((from + to) / 2);
     const w = stripWidth(span.strip, i);
