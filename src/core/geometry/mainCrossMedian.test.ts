@@ -124,4 +124,46 @@ describe('主辅路组合路段的分隔带处理', () => {
     }
     expect(checked).toBeGreaterThan(0);
   });
+
+  it('槽墙外缘到辅路车道边不足 1.5 m 的一侧窄条铺路面，够宽的一侧仍是绿化（#306）', () => {
+    let paved = 0;
+    let green = 0;
+    for (const sid of segments) {
+      const g = cache.getSegment(sid)!;
+      const trench = mainCrossTrench(net, junction, sid)!;
+      const center = g.centerline.points;
+      const lat = (pts: readonly { x: number; y: number }[], i: number, p: { x: number; y: number }): number => {
+        const c = pts[i]!;
+        const a = pts[Math.max(0, i - 1)]!;
+        const b = pts[Math.min(pts.length - 1, i + 1)]!;
+        const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+        const tx = (b.x - a.x) / len;
+        const ty = (b.y - a.y) / len;
+        return (p.x - c.x) * ty - (p.y - c.y) * tx;
+      };
+      for (const m of g.marginStrips ?? []) {
+        const surface = g.surfaces[m.strip]!;
+        expect(surface.left).toHaveLength(center.length);
+        for (let i = 0; i < m.left.length; i++) {
+          const gi = m.from + i;
+          const open = m.left[i]! === trench.trenchLeft - TUNNEL_WALL_THICKNESS && m.right[i]! === trench.trenchRight + TUNNEL_WALL_THICKNESS;
+          if (!open) {
+            // 主幅还在地面上：不铺路面
+            expect(m.pavedLeft?.[i] ?? false).toBe(false);
+            expect(m.pavedRight?.[i] ?? false).toBe(false);
+            continue;
+          }
+          const leftWidth = trench.trenchLeft - TUNNEL_WALL_THICKNESS - lat(center, gi, surface.left[gi]!);
+          const rightWidth = lat(center, gi, surface.right[gi]!) - (trench.trenchRight + TUNNEL_WALL_THICKNESS);
+          expect(m.pavedLeft?.[i] ?? false).toBe(leftWidth < 1.5);
+          expect(m.pavedRight?.[i] ?? false).toBe(rightWidth < 1.5);
+          if (leftWidth < 1.5 || rightWidth < 1.5) paved++;
+          else green++;
+        }
+      }
+    }
+    // 主幅在两个方向的敞开段旁：一侧是加宽后的槽边（不足 1.5 m），一侧没有加宽（仍是绿化带）
+    expect(paved).toBeGreaterThan(0);
+    expect(green).toBeGreaterThan(0);
+  });
 });
