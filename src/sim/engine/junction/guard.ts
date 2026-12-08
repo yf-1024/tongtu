@@ -85,9 +85,11 @@ export class JunctionGuard {
       const wins = (this.st.junctions.winner[k] === 0) === isA;
       const crossing = g.conflictKind[k] === CONFLICT_CROSSING;
       if (crossing && pos >= pc) continue;
-      // 本车进入冲突区的位置；对方进入、离开冲突区的位置
-      const r = reach.before[reachSide(k, isA)]!;
-      const oIn = reach.before[reachSide(k, !isA)]!;
+      // 本车进入冲突区的位置；对方进入、离开冲突区的位置。
+      // 用按车身矩形逐位置检查得到的范围（beforeRaw）：按夹角封顶的 before 在浅角相交时比实际会碰到对方车身的范围短，
+      // 停在按它算出的停车点上时车身压在对方路径里（信号路口里没有等待点的一次左转自行车等对向左转机动车）
+      const r = reach.beforeRaw[reachSide(k, isA)]!;
+      const oIn = reach.beforeRaw[reachSide(k, !isA)]!;
       const oOut = reach.after[reachSide(k, !isA)]!;
       // 在等待点前等着的自行车（二次过街待行区、出口横道前）不会到达等待点之后的冲突点：按这些冲突点停车，
       // 停车点会落在已停好的车身后面，原地算出极大的减速度。只对自行车：机动车的等待点与冲突点的关系见 holds.ts 的 permissivePoint
