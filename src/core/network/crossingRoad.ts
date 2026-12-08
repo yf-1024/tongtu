@@ -173,7 +173,7 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
 
   const marksOf = (at: (s: number) => number): CrossingMark[] =>
     constraints.map((c) => ({ position: c.position, kind: req.kind, newElevation: at(c.s), otherElevation: c.elevation }));
-  // 笔线太短放不下下穿的深度时报错，洞口检查照常给出警告
+  // 笔线太短放不下下穿的深度时报错
   const profile = crossingProfile({
     kind: req.kind,
     length: L,

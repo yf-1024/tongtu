@@ -34,7 +34,10 @@ export interface ProfileInput {
   readonly grade: number;
   /** 竖曲线切线长：区间两头各外扩这么远，竖曲线不会把区间里的路面拉到约束之外。 */
   readonly tangent: number;
-  /** 路面与被交路路面的高差（米），默认 CROSSING_CLEARANCE。 */
+  /**
+   * 路面与被交路路面的高差（米），默认 CROSSING_CLEARANCE。V 形坡底取它和"坡底竖曲线不把区间端点抬进
+   * CROSSING_CLEARANCE"两者较深的：调大只加深变坡点，区间端点的净空约束仍按 CROSSING_CLEARANCE。
+   */
   readonly clearance?: number;
   /**
    * 给了就允许 V 形坡底：约束区间半长小于它时，井底不做平底、两端不外扩 tangent，改成交点处一个变坡点，
