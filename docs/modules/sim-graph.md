@@ -65,6 +65,6 @@
 - `src/sim/graph/conflicts.test.ts`、`priority.test.ts`：冲突点与优先方。
 - `src/sim/graph/control.test.ts`：控制方式、流向、相位、让行标志。
 - `src/sim/graph/ramp.test.ts`、`transition.test.ts`、`seamApproach.test.ts`、`laneEditing.test.ts`：匝道与附加车道、变宽点、接缝进口道、车道编辑对应的边和相邻关系。
-- `src/sim/graph/perf.test.ts`：编译耗时（性能测试，任务说明写明才跑）。
+- `src/sim/graph/perf.test.ts`：编译耗时（性能测试，简报写明才跑）。
 - 测试共用工具：`src/sim/graph/testing.ts`。
 - 场景哈希：`node scripts/scenario-hash.mjs` 比较两份代码的车道图哈希，用于"逐位不变"的验收。

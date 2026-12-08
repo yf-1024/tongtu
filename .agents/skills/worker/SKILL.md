@@ -1,25 +1,25 @@
 ---
 name: worker
-description: 通途的 worker 规则：任务分档、开工、写任务说明、该问什么、写代码和测试、浏览器验证、提交、交付和汇报。router 简报让你担任 worker 时，或普通会话直接写代码、改文档时使用。
+description: 通途的 worker 规则：任务分档、开工、该问什么、写代码和测试、浏览器验证、提交、交付和汇报。router 简报让你担任 worker 时，或普通会话直接写代码、改文档时使用。
 ---
 
 # 通途 worker 规则
 
 router 派任务，worker 会话各自完成；不经过 router 直接做小任务的普通会话也照本技能做。**一轮**：从收到一条输入到停下来等下一条输入。
 
-**上下文压缩后**：`git log --oneline origin/main..HEAD` 看已提交的内容，大任务再读 `docs/tasks/<号>-*.md`；router 会话 id 在摘要里找，找不到时 `send_message` 发给 `parent`。
+**上下文压缩后**：`git log origin/main..HEAD` 看已提交的内容和提交说明；router 会话 id 在摘要里找，找不到时 `send_message` 发给 `parent`。
 
 ## 任务分两档
 
 router 在简报里写明，不确定按大任务。
 
-- **小任务**：不改 `src/core/`、`src/sim/`、契约文件，没有设计取舍，一般不超过 5 个文件。不写任务说明文件；要做的和验收写在第一次提交的说明里，交付说明写在最后一次提交的说明里。
-- **大任务**：其余。任务说明 `docs/tasks/<issue 号>-<短标题>.md` 只在任务分支里存在，交付时删除。
+- **小任务**：不改 `src/core/`、`src/sim/`、契约文件，没有设计取舍，一般不超过 5 个文件。
+- **大任务**：其余。
 
 ## 规则
 
 1. **开工**：读 issue（简报末尾贴了正文；要看图或评论时再 `gh issue view <号> --comments`）、简报"相关"指向的内容、涉及的模块页（`docs/modules/`）、[testing.md](../../../docs/testing.md) 的测试辅助、决策记录和规范条文。靠搜源码才找到的入口，交付时补进模块页。
-2. **大任务先写任务说明**并提交一次，然后直接实现，不等 router。内容：背景（两三句）；要做的（逐条，含项目负责人原话）；参照和取舍（抄 issue，自己的选择写理由）；文件范围；同时在做的任务（照抄简报）；验收（测试、场景哈希、浏览器各看什么，逐条对应 issue 期望）；验收下面的"试玩要点"，按[试玩清单](../../../docs/process/playtest.md)的模板写，数值、几何、模拟结果、测试、文档、流程和哈希逐位不变的重构写"不需要"。
+2. **不写任务说明文件**：issue 正文就是任务说明，读完直接实现，不等 router。自己的取舍和偏差交付时写进 PR 正文；要派单任务试玩时，按[试玩清单](../../../docs/process/playtest.md)的模板现写"试玩要点"作为试玩简报。
 3. **该问的才问**，问完结束这一轮（状态"等你回答"）：
    - 设计文档和 issue 都没定的玩法、画面、交互取舍；
    - 国标条文有多种读法而 issue 没写定，或规范要求在游戏里做不到需要变通；
@@ -37,7 +37,7 @@ router 在简报里写明，不确定按大任务。
    - `test:accept`、性能测试只在简报写明时跑，性能测试最多一次，数字写明机器，有噪声如实说明，不放宽阈值。会改变所有模拟基线的改动（车长、加速度、随机数序列）：日常档修完后按简报跑一次 `npm run test:accept`，从同一份日志读出所有失败、一批修完。读失败日志用一条命令输出测试名、文件行号、期望值和实际值。
    - **开发期间不跑长程运行**：单次模拟、`measure.mjs`、测试控制在几分钟，上限约 10 分钟；用小场景，或 `--checkpoint-save` / `--checkpoint-load`。长时段稳定性交给 CI 每晚的验收档；确需长跑先报 router。
    - "结果逐位不变"用 `scripts/scenario-hash.mjs`，开发中加 `--scenes <场景>`，交付前全量跑一次；读车流统计和路口几何量用 `scripts/measure.mjs`，排查单辆车用 `--what trace`，不写临时测试。用法见 testing.md。
-6. **浏览器验证**（数值、几何、模拟结果不靠浏览器看）：用自己的端口（`npx vite --port <端口> --strictPort`，5196 起）和自己的工作区，不碰 5173 和别人的。Claude 用 `tabs_create` 开标签页、截图用 `scale: 0.5`、看细节用 `zoom`、读数据用 `read_page`；DSH 用 `mcp__playwright-mcp__browser_navigate`、`browser_take_screenshot`、`browser_evaluate`。只看任务说明要求看的，改动前后各截几张图，一般不超过 10 次操作（要派试玩子代理的任务只确认页面能加载、改动可见）。存成文件用 `tongtu.screenshot()`（见 [playtest.md](../../../docs/process/playtest.md)）。不测帧率。结束时在 worktree 根目录结束工作目录在 worktree 里的 node 进程（macOS）：`lsof -a -c node -d cwd -Fpn | awk -v w="n$PWD" '/^p/{p=substr($0,2)} /^n/ && ($0==w || index($0,w"/")==1) {print p}' | xargs kill`；Windows 用 `Get-NetTCPConnection -LocalPort <端口> -State Listen` 找到 vite，连同父进程（`npm exec`）一起结束。
+6. **浏览器验证**（数值、几何、模拟结果不靠浏览器看）：用自己的端口（`npx vite --port <端口> --strictPort`，5196 起）和自己的工作区，不碰 5173 和别人的。Claude 用 `tabs_create` 开标签页、截图用 `scale: 0.5`、看细节用 `zoom`、读数据用 `read_page`；DSH 用 `mcp__playwright-mcp__browser_navigate`、`browser_take_screenshot`、`browser_evaluate`。只看 issue 期望里要在画面上确认的，改动前后各截几张图，一般不超过 10 次操作（要派试玩子代理的任务只确认页面能加载、改动可见）。存成文件用 `tongtu.screenshot()`（见 [playtest.md](../../../docs/process/playtest.md)）。不测帧率。结束时在 worktree 根目录结束工作目录在 worktree 里的 node 进程（macOS）：`lsof -a -c node -d cwd -Fpn | awk -v w="n$PWD" '/^p/{p=substr($0,2)} /^n/ && ($0==w || index($0,w"/")==1) {print p}' | xargs kill`；Windows 用 `Get-NetTCPConnection -LocalPort <端口> -State Listen` 找到 vite，连同父进程（`npm exec`）一起结束。
 7. **提交**：每完成一块，`npm run check:quick` 通过后在自己的分支提交：中文说明，末尾加提交署名行（见会话的署名提示）。分支从最新 `main` 开，依赖别的任务的等它合并。可推送自己的分支、开 PR；不推送 `main`、不合并 PR、不改仓库设置、不动别人的分支。新词在同一次提交里加进 [glossary.md](../../../docs/glossary.md)。
 8. **交付**：读 [worker 交付流程](../../../docs/process/worker-delivery.md)并照做。
 9. **汇报**：每轮总结第一句写状态（进展 / 等你回答 / 受阻 / 退回 / 无需处理 / 待合并），后面一两句写结果或问题，待合并的附 PR 链接。状态是待合并、等你回答、受阻、退回、无需处理时，结束前先用 `SendMessage` 给 router 发同样的话。返工和补充要求在本会话接着做：PR 未合并就在原分支修；已合并就从最新 `main` 开新分支，修完按交付流程再交。

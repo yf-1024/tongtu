@@ -191,6 +191,6 @@
 
 ## 开发流程
 
-- **任务说明**：大任务开工时 worker 写在 `docs/tasks/<issue 号>-<短标题>.md` 的文件，写背景、要做的事、文件范围、验收和试玩要点，交付时删除。别名：规格、spec。见 [worker 技能](../.agents/skills/worker/SKILL.md)。
+- **任务说明**：旧流程里大任务开工时 worker 写在任务分支 `docs/tasks/` 下、交付时删除的文件；已取消，由 issue 正文代替，见[取消任务说明文件](../.agents/notes/implemented/process/2026-12-08-取消任务说明文件.md)。旧决策记录和提交说明里的"任务说明"指它。别名：规格、spec。
 
 - **行道树**：种在路段绿化带和宽人行道里的树，由路段几何决定位置（`streetPlantingFor`），与按哈希散布在路外的树分开画；绿化带里另有沿中线连续的灌木。见 [trees](modules/trees.md)。
