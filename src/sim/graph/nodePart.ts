@@ -231,6 +231,21 @@ export function buildNodePart(cache: GeometryCache, nid: NodeId, partOf: Segment
       return { ...c, from: columnRef(c.from, col), to: columnRef(c.to, t), path: shiftPath(c.path, shiftOf(c.from, kin, col), shiftOf(c.to, kout, t)) };
     });
   };
+  // 接入口：主路、对侧辅路的直通车道对写成零长度直连（docs/modules/side-join.md）
+  if (junction.sideJoin) {
+    for (const [a, b, c, d] of junction.sideJoin.throughLinks) links.push(a, b, c, d);
+    for (const [a, b, c, d] of junction.sideJoin.throughBikeLinks) {
+      const from: LaneRef = { segment: a, laneIndex: b };
+      const to: LaneRef = { segment: c, laneIndex: d };
+      const kin = columns(from);
+      const kout = columns(to);
+      for (let col = 0; col < kin; col++) {
+        const f = columnRef(from, col);
+        const t = columnRef(to, targetColumn(col, kin, kout));
+        bikeLinks.push(f.segment, f.laneIndex, t.segment, t.laneIndex);
+      }
+    }
+  }
   const bikeList = bikeConnections.flatMap((ci) => expand(connections[ci]!));
   const twoStage =
     signal && plan !== null ? twoStageLefts(junction, plan, bikeList, cache.getExtraCrossings(nid, bikeList), (ref) => laneWidth(cache, ref.segment, laneOfColumn(ref.laneIndex)) / columns(ref)) : new Map<number, TwoStagePlan>();

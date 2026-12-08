@@ -10,7 +10,7 @@ import { TURN_THRESHOLD, uturnSetting } from './constants';
 import { arcHandleRatio, lateralPoint, polyline3, sampleBezier } from './frames';
 import { type ArmContext, armLaneClass } from './junctionArms';
 import type { TransitionRoles } from './transition';
-import type { ApproachBan, JunctionKind, LaneConnection, Miter, TurnType } from './types';
+import type { ApproachBan, JunctionKind, LaneConnection, Miter, ThroughLink, TurnType } from './types';
 import { type UturnRoute, uturnRoute, uturnRouteUnchecked } from './uturn';
 import { type UturnZoneShape, defaultZoneUturn } from './uturnZone';
 
@@ -319,6 +319,36 @@ function sideAllows(src: LaneSide | null, dst: LaneSide | null, turn: TurnType):
   return true;
 }
 
+/** 辅路接入口：直通的两条组合臂、横路臂，以及横路接的是哪一侧的辅幅（面向组合路段 start → end）。 */
+export interface SideJoinRoles {
+  readonly through: readonly [number, number];
+  readonly cross: number;
+  readonly side: 'left' | 'right';
+}
+
+/** 接入口里一条默认连接的走向：保留为连接边、改成零长度直连、不生成。 */
+type SideJoinUse = 'keep' | 'pass' | 'drop';
+
+/**
+ * 接入口节点上一条连接的去向（docs/modules/side-join.md 的车道连接）：两条组合臂之间、两端都不在接入口这一侧
+ * 辅幅的直行改成零长度直连（主路、对侧辅路连续通过，不进路口的放行判定）；横路和对侧幅之间不生成；
+ * 这一侧辅幅的直行、横路右进、这一侧辅幅右出保留为连接边，横路汇入时按让行标志让辅路直行车。
+ */
+function sideJoinUse(data: readonly ArmLanes[], sj: SideJoinRoles, p: Pair): SideJoinUse {
+  const srcThrough = sj.through.includes(data.indexOf(p.src));
+  const dstThrough = sj.through.includes(data.indexOf(p.dst));
+  const joinPart = sj.side === 'left' ? 0 : (mainSideArm(data[sj.through[0]!]!.arm)?.ranges.length ?? 1) - 1;
+  const partOf = (arm: ArmLanes, lane: LaneInfo): number => {
+    const info = mainSideArm(arm.arm);
+    return info ? lanePart(info, lane) : -1;
+  };
+  if (srcThrough && dstThrough) return partOf(p.src, p.s.lane) === joinPart ? 'keep' : 'pass';
+  const throughEnd = srcThrough ? p.src : dstThrough ? p.dst : null;
+  if (!throughEnd) return 'keep';
+  const lane = srcThrough ? p.s.lane : p.d.lane;
+  return partOf(throughEnd, lane) === joinPart ? 'keep' : 'drop';
+}
+
 /** 一条出口：驶向哪个臂、什么转向、可选的目标车道（按行驶方向从左到右）。 */
 interface ExitPlan {
   readonly dst: ArmLanes;
@@ -521,7 +551,7 @@ export interface LaneConnectionInput {
   /** 节点的掉头方式（RoadNode.uturnMode）：'none' 时不生成默认掉头。 */
   readonly uturnMode?: UturnMode;
   /** 辅路接入口：主路、对侧辅路连续通过，不生成默认掉头（docs/modules/side-join.md）。 */
-  readonly sideJoin?: true;
+  readonly sideJoin?: SideJoinRoles;
   /** 主辅路进出口：从 upstream 臂的第 fromLane 条车道接到另一臂的第 toLane 条车道。 */
   readonly side?: { readonly upstream: number; readonly fromLane: number; readonly toLane: number };
 }
@@ -529,6 +559,10 @@ export interface LaneConnectionInput {
 export interface LaneConnectionResult {
   readonly connections: LaneConnection[];
   readonly approachBans: ApproachBan[];
+  /** 接入口里改成零长度直连的机动车车道对（主路、对侧辅路）。 */
+  readonly throughLinks: readonly ThroughLink[];
+  /** 同上，非机动车道。 */
+  readonly throughBikeLinks: readonly ThroughLink[];
 }
 
 export function buildLaneConnections(input: LaneConnectionInput): LaneConnectionResult {
@@ -572,7 +606,7 @@ export function buildLaneConnections(input: LaneConnectionInput): LaneConnection
     straight(up, base(up, up.inbound), down, base(down, down.outbound));
     if (r.kind === 'diverge') straight(up, aux(up, up.inbound), ramp, ramp.outbound);
     else straight(ramp, ramp.inbound, down, aux(down, down.outbound));
-    return { connections, approachBans: [] };
+    return { connections, approachBans: [], throughLinks: [], throughBikeLinks: [] };
   }
 
   if (input.split) {
@@ -586,7 +620,7 @@ export function buildLaneConnections(input: LaneConnectionInput): LaneConnection
     };
     for (const i of sp.parts) straight(trunk, within(trunk.inbound, i), data[i]!, data[i]!.outbound);
     for (const i of sp.parts) straight(data[i]!, data[i]!.inbound, trunk, within(trunk.outbound, i));
-    return { connections, approachBans: [] };
+    return { connections, approachBans: [], throughLinks: [], throughBikeLinks: [] };
   }
 
   if (input.fork) {
@@ -604,12 +638,12 @@ export function buildLaneConnections(input: LaneConnectionInput): LaneConnection
       straight(l, l.inbound, t, t.outbound.slice(0, n));
       straight(r, r.inbound, t, t.outbound.slice(n));
     }
-    return { connections, approachBans: [] };
+    return { connections, approachBans: [], throughLinks: [], throughBikeLinks: [] };
   }
 
   if (input.transition) {
     transitionConnections(input, input.transition).forEach(emit);
-    return { connections, approachBans: [] };
+    return { connections, approachBans: [], throughLinks: [], throughBikeLinks: [] };
   }
 
   if (kind === 'continuation') {
@@ -620,13 +654,16 @@ export function buildLaneConnections(input: LaneConnectionInput): LaneConnection
       if (m === 0) continue;
       src.inbound.forEach((s, k) => emit({ src, s, dst, d: dst.outbound[Math.min(k, m - 1)]!, turn: 'straight' }));
     }
-    return { connections, approachBans: [] };
+    return { connections, approachBans: [], throughLinks: [], throughBikeLinks: [] };
   }
 
   const isIntersection = kind === 'junction' && arms.length >= 3;
   // 禁止掉头时玩家连接里的掉头不生效（仍存着，改回别的掉头方式后恢复）
   const links = isIntersection ? (input.uturnMode === 'none' ? input.laneLinks?.filter((l) => l.from.segment !== l.to.segment) : input.laneLinks) : undefined;
   const approachBans: ApproachBan[] = [];
+  const throughLinks: ThroughLink[] = [];
+  const throughBikeLinks: ThroughLink[] = [];
+  const sj = input.sideJoin;
   const defaults = data.map((src) => defaultPairs(data, src, 'motor'));
   // 两条臂的折角节点没有车道可选，不加额外落点
   const alternates = isIntersection ? leftAlternates(data, defaults) : null;
@@ -672,11 +709,19 @@ export function buildLaneConnections(input: LaneConnectionInput): LaneConnection
       // 连接边向右横移算右转、向左算左转，按转向让直行车
       if (s && d) motor.push({ src, s, dst, d, turn: cross(src.inDir, sub(d.point, s.point)) < 0 ? 'right' : 'left' });
     }
-    motor.forEach(emit);
+    for (const p of motor) {
+      const use = sj ? sideJoinUse(data, sj, p) : 'keep';
+      if (use === 'pass') throughLinks.push([p.src.arm.segmentId, p.s.lane.laneIndex, p.dst.arm.segmentId, p.d.lane.laneIndex]);
+      else if (use === 'keep') emit(p);
+    }
     // 覆盖值只含机动车道；非机动车道始终按默认规则连接
-    defaultPairs(data, src, 'bike').forEach(emit);
+    for (const p of defaultPairs(data, src, 'bike')) {
+      const use = sj ? sideJoinUse(data, sj, p) : 'keep';
+      if (use === 'pass') throughBikeLinks.push([p.src.arm.segmentId, p.s.lane.laneIndex, p.dst.arm.segmentId, p.d.lane.laneIndex]);
+      else if (use === 'keep') emit(p);
+    }
   }
-  return { connections, approachBans };
+  return { connections, approachBans, throughLinks, throughBikeLinks };
 }
 
 /**

@@ -128,6 +128,8 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
             through: [arms[layout.sideJoin.through[0]]!.segmentId, arms[layout.sideJoin.through[1]]!.segmentId] as const,
             side: layout.sideJoin.side,
             drop: layout.sideJoin.drop,
+            throughLinks: rules.throughLinks,
+            throughBikeLinks: rules.throughBikeLinks,
           },
         }
       : {}),
