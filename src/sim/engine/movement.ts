@@ -13,6 +13,9 @@ import { staggerRelief } from './biking/zoneStagger';
 // 一步内的车辆运动（docs/modules/sim-engine.md"一步内的运动"）：先变道，再做路口的放行判定，然后用这一步开始时的位置算出所有车的加速度，
 // 统一积分，然后处理驶过边终点的车，最后做防重叠检查。车辆按槽位顺序处理，结果只取决于状态和种子。
 
+/** 快速路主线换主线的软下限在车速低于它时不再压住加速度（几乎停住的车要能重新起步）。 */
+const MERGE_RESTART_SPEED = 1;
+
 export function moveVehicles(st: EngineState, rerouter: Rerouter, dt: number): void {
   st.laneChanger.update(dt);
   st.signals.update(st.time);
@@ -88,7 +91,9 @@ function computeAccelerations(st: EngineState, dt: number): void {
       let a = Math.max(-c.idmDecel, idmFor(st, v, e, mergeGap, store.mergeSpeed[v]!));
       const floor = st.laneChanger.mergeFloor(v);
       if (floor > 0) a = Math.max(a, Math.min(0, (floor - speed) / dt));
-      if (a < store.acc[v]!) store.acc[v] = a;
+      // 软下限（快速路主线换主线）只限制为换道减速：车已经停住时不能把加速度压到 0，否则会停在主线车道上等空档
+      const soft = st.laneChanger.mergeFloorIsSoft(v);
+      if (a < store.acc[v]! && !(soft && speed < MERGE_RESTART_SPEED && a >= 0)) store.acc[v] = a;
     }
   }
   // 依次交替汇入时主线车的让行、汇入后新后车的观察（ramp/rampMerge.ts）
