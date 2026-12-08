@@ -181,5 +181,14 @@ describe('辅路接入口的车道图和模拟', () => {
     expect(s.antiOverlap).toBe(0);
     expect(s.deadlockBreaks).toBe(0);
     expect(sim.invariants).toMatchObject({ overlaps: 0, conflictOccupied: 0, offRoute: 0 });
+    // 路口统计：主路、对侧辅路东行直行按零长度直连计数，与上游车道流量一致（#323）
+    const traffic = sim.edgeTraffic();
+    const eastLanes = [5, 6, 7, 8].map((lane) => index.get(`s2:${lane}`)!);
+    const eastFlow = eastLanes.reduce((sum, e) => sum + traffic.flow[e]!, 0);
+    const eastApproach = sim
+      .junctionStats(node)
+      .approaches.find((a) => a.segment === g.edgeSegment[eastLanes[0]!] && a.direction === g.edgeDirection[eastLanes[0]!])!;
+    expect(eastFlow).toBeGreaterThan(0);
+    expect(Math.abs(eastApproach.straight - eastFlow)).toBeLessThan(1);
   });
 });

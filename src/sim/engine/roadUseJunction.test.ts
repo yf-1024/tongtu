@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { RoadNetwork } from '../../core/network/RoadNetwork';
 import { addRoad, v } from '../../core/testing/scenarios';
-import { compileNetwork } from '../graph/testing';
+import { compileNetwork, compileScenario } from '../graph/testing';
+import { EDGE_LANE } from '../graph/types';
 import { Simulation } from './Simulation';
 import { nodeAt, segmentBetween } from './testing';
 
@@ -91,5 +92,37 @@ describe('Simulation.junctionStats', () => {
       expect(a.queueCount).toBeGreaterThanOrEqual(0);
       expect(a.queueLength).toBeGreaterThanOrEqual(0);
     }
+  });
+
+  // 延续节点的直连整节点不生成连接边，不是接入口，不能给它安上路口直行流量
+  it('延续节点的零长度直连不计入直行流量', () => {
+    const { net, g } = compileScenario('continuation');
+    const middle = nodeAt(net, v(100, 0));
+    const ends = net.nodeIds().filter((id) => id !== middle);
+    const sim = new Simulation(g, { demandPerMinute: 0 }, 11);
+    sim.addTrip(ends[0]!, ends[1]!);
+    sim.addTrip(ends[1]!, ends[0]!);
+    for (let k = 0; k < 400; k++) sim.step();
+    const traffic = sim.edgeTraffic();
+    let arrived = 0;
+    for (let e = 0; e < g.bikeEdgeStart; e++) if (g.edgeKind[e] === EDGE_LANE && g.edgeToNode[e] === middle) arrived += traffic.flow[e]!;
+    expect(arrived).toBeGreaterThan(0);
+    for (const a of sim.junctionStats(middle).approaches) expect(a.straight).toBe(0);
+  });
+
+  // 掉头段把进口车道切成两段，两段之间也是车道边直连，但车还没到停止线，不能算过路口的直行
+  it('掉头段的车道边切分不计入直行流量', () => {
+    const { net, g } = compileScenario('approachWidening');
+    const center = net.nodeIds().find((id) => net.getNode(id)!.segments.length === 4)!;
+    const west = nodeAt(net, v(-250, 0));
+    const south = nodeAt(net, v(0, -250));
+    const westSeg = segmentBetween(net, west, center);
+    const fromWest = [...Array(g.bikeEdgeStart).keys()].find((e) => g.edgeKind[e] === EDGE_LANE && g.edgeSegment[e] === westSeg && g.edgeToNode[e] === center)!;
+    const sim = new Simulation(g, { demandPerMinute: 0 }, 13);
+    for (let k = 0; k < 200; k += 20) sim.addTrip(west, south);
+    for (let k = 0; k < 1200; k++) sim.step();
+    const approach = sim.junctionStats(center).approaches.find((a) => a.segment === westSeg && a.direction === g.edgeDirection[fromWest]!)!;
+    expect(approach.right).toBeGreaterThan(0);
+    expect(approach.straight).toBe(0);
   });
 });
