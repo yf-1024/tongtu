@@ -7,8 +7,9 @@ import { type ElementSpan, openedMedianRuns } from '../network/crossSections';
 import { lateralPoint } from './frames';
 import type { SegmentEnd, SegmentEndCap, StripEnd, SurfaceStrip } from './types';
 
-// 分隔带条带的收口（docs/modules/uturn-zone.md"分隔带端面"）：高出路面的分隔带端头一律是半圆（半径 = 宽 / 2），
+// 分隔带条带的收口（docs/modules/uturn-zone.md"分隔带端面"）：高出路面的分隔带端头一般是半圆（半径 = 宽 / 2），
 // 宽于 WIDE_STRIP 的组合路段幅间分隔带也不例外；后者在掉头段上游端沿掉头路径的内侧边（黄色导向线）伸进掉头段。
+// 主路下穿暗埋段顶上的掉头段上游端是例外：端头按 UTURN_ZONE_COVERED_NOSE 收成小圆弧，端头底边取最近的采样点。
 // 除后一种外尖端都在原来平端面的位置，端头往分隔带里收：开口长度、掉头路径的范围不变。
 // 收口位置：
 // - 掉头段上游端、掉头开口两端、没有掉头段的路口端口处的中央分隔带；
@@ -25,6 +26,11 @@ export interface StripEndPlan {
   readonly base: number;
   /** 宽分隔带在掉头段上游端：端头轮廓沿这条线（掉头路径的内侧边，世界坐标）伸进掉头段，tip、base 都是上游端。 */
   readonly outline?: readonly Vec2[];
+  /**
+   * 暗埋段顶上的小圆弧端头：轮廓是过尖端和两端点的圆弧（两侧一开始就是弧，中间没有直段），
+   * 底边也取离 base 最近的采样点，免得延到暗埋段边界外一格、整个端头不画（#305）。
+   */
+  readonly arc?: true;
 }
 
 /** 宽于它（米）的分隔带（组合路段的幅间分隔带）：掉头路径画黄色导向线，在掉头段上游端端头沿这条线伸进掉头段。预设横断面的分隔带都不超过它。 */
@@ -49,7 +55,8 @@ function separators(spans: readonly ElementSpan[]): number[] {
 
 /**
  * 路段两端的收口计划。width(e, s) 是元素 e 在弧长 s 处的宽度；zoneFar 是两端掉头段上游端的弧长（没有掉头段为 null）。
- * 端头长度是半宽；两端的端头会相接（底边越过路段中点）时缩短到放得下的长度，端头成为半椭圆。
+ * 端头长度是半宽，给出 maxLength 时不超过它（暗埋段顶上的小圆弧端头）；两端的端头会相接（底边越过路段中点）
+ * 时缩短到放得下的长度，端头成为半椭圆。
  */
 export function stripEndPlans(
   spans: readonly ElementSpan[],
@@ -66,11 +73,11 @@ export function stripEndPlans(
   const sides = all.filter((e) => !central.has(e));
   const out: StripEndPlan[] = [];
   const mid = (s0 + s1) / 2;
-  const add = (end: SegmentEnd, element: number, tip: number) => {
+  const add = (end: SegmentEnd, element: number, tip: number, maxLength?: number) => {
     const room = Math.abs(mid - tip);
-    const length = Math.min(width(element, tip) / 2, room);
+    const length = Math.min(width(element, tip) / 2, room, maxLength ?? Infinity);
     if (length < MIN_NOSE_LENGTH) return;
-    out.push({ element, tip, base: end === 'start' ? tip + length : tip - length });
+    out.push({ element, tip, base: end === 'start' ? tip + length : tip - length, ...(maxLength !== undefined ? { arc: true as const } : {}) });
   };
   for (const end of ['start', 'end'] as const) {
     const cap = caps[end];
@@ -80,8 +87,8 @@ export function stripEndPlans(
       for (const e of central) {
         // 宽分隔带：掉头路径从它前面绕过，端头沿掉头路径的内侧边伸进掉头段
         if (cap.uturnInner && width(e, far) > WIDE_STRIP) out.push({ element: e, tip: far, base: far, outline: cap.uturnInner });
-        // 掉头段上游端：尖端朝掉头段
-        else add(end, e, far);
+        // 掉头段上游端：尖端朝掉头段；暗埋段顶上按小圆弧收口（uturnNose），其余按半宽收口
+        else add(end, e, far, cap.uturnNose);
       }
     } else if (cap.openingEnd || endsHere(cap)) {
       for (const e of central) add(end, e, port);
@@ -104,7 +111,7 @@ const MIN_NOSE_LENGTH = 0.1;
 /** 端头圆弧每段最大圆心角（度）：按角度均匀取点，尖端附近半宽变化快，按弧长等距取点会出折角。 */
 const NOSE_MAX_ANGLE_DEG = 10;
 
-/** 端头轮廓上离尖端的弧长位置（从 0 到 length），半圆（length = 半宽）和缩短后的半椭圆都按圆弧参数角均匀取点。 */
+/** 端头轮廓上离尖端的弧长位置（从 0 到 length）：半圆（length = 半宽）、缩短后的半椭圆和小圆弧都按这个参数角均匀取点。 */
 function noseOffsets(length: number): number[] {
   const n = Math.ceil(90 / NOSE_MAX_ANGLE_DEG);
   return Array.from({ length: n + 1 }, (_, k) => length * (1 - Math.cos(((Math.PI / 2) * k) / n)));
@@ -138,21 +145,24 @@ export function buildStripEnds(
     const length = Math.abs(p.base - p.tip);
     if (length <= 1e-6) continue;
     const dir = p.base > p.tip ? 1 : -1;
-    const baseIndex = dir > 0 ? stations.findIndex((s) => s >= p.base - 1e-6) : stations.findLastIndex((s) => s <= p.base + 1e-6);
+    const baseIndex = p.arc ? index(p.base) : dir > 0 ? stations.findIndex((s) => s >= p.base - 1e-6) : stations.findLastIndex((s) => s <= p.base + 1e-6);
     if (baseIndex < 0) continue;
     const extent = Math.abs(stations[baseIndex]! - p.tip);
+    // 圆弧端头按底边所在的采样点取弧高：圆弧两端正好落在分隔带两角，中间没有直段
+    const noseLength = p.arc ? extent : length;
     const at = (d: number, side: number): Vec3 => {
       const s = p.tip + dir * d;
       const l = edge(p.element, 'left', s);
       const r = edge(p.element, 'right', s);
       const c = (l + r) / 2;
-      const hw = Math.min((r - l) / 2, halfWidth(r - l, length, d));
+      const w = r - l;
+      const hw = Math.min(w / 2, p.arc ? arcHalfWidth(w, noseLength, d) : halfWidth(w, length, d));
       const q: Vec2 = lateralPoint(frameAt(curve, s), c + side * hw, null);
       return { x: q.x, y: q.y, z: zAt(s) };
     };
-    const ds = noseOffsets(length);
+    const ds = noseOffsets(noseLength);
     // 端头之外到 base 外侧采样点这一段是整宽，只需一个终点
-    if (extent > length + 1e-6) ds.push(extent);
+    if (extent > noseLength + 1e-6) ds.push(extent);
     else ds[ds.length - 1] = extent;
     // 点 0、点 1 是 base 处的底边；右侧边走到尖端，再沿左侧边回来
     const right = [...ds].reverse().map((d) => at(d, 1));
@@ -205,4 +215,14 @@ function outlineEnd(
 function halfWidth(w: number, length: number, d: number): number {
   const x = 1 - Math.min(d, length) / length;
   return (w / 2) * Math.sqrt(Math.max(0, 1 - x * x));
+}
+
+/**
+ * 离尖端 d 处端头的半宽：过尖端和两端点 (0, 弧高)、(±w / 2, 0) 的圆弧。
+ * 曲率处处相同，两侧从尖端起就是弧，没有半椭圆那种先直一小截再转弯的肩部。
+ */
+function arcHalfWidth(w: number, length: number, d: number): number {
+  const dd = Math.min(d, length);
+  const radius = (w * w / 4 + length * length) / (2 * length);
+  return Math.sqrt(Math.max(0, 2 * radius * dd - dd * dd));
 }

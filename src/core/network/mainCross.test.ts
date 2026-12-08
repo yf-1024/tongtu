@@ -23,7 +23,7 @@ import { planAddRoad, planRemoveSegment } from './operations';
 import { layoutParallel, planParallelRoads } from './parallelRoad';
 import { RoadNetwork } from './RoadNetwork';
 import { planMainSideRoad } from '../testing/combined';
-import { addRoad } from '../testing/scenarios';
+import { addRoad, buildScenario } from '../testing/scenarios';
 import type { NodeId } from './types';
 import { validateNetwork } from './validate';
 import { planAddSideOpening, sideOpeningChoices } from './sideOpenings';
@@ -190,9 +190,21 @@ describe('主路下穿、上跨', () => {
       const nearest = Math.min(...endLanes(p, seg, end).map((l) => Math.min(Math.abs(l.left), Math.abs(l.right))));
       expect(nearest).toBeCloseTo(14.75, 9);
       expect(nearest - (13.75 + 0.5)).toBeCloseTo(0.5, 9);
-      // 有槽的臂上掉头段横跨敞开槽和暗埋段（掉头路径和分隔带端头会落在槽口上方）：不设掉头段，退回路口里掉头（#291）
+      // 有槽的辅路臂：掉头段回到暗埋段顶上，停止线上游掉头；上游端的小圆弧端头也落在暗埋段里，不压敞开槽（#305）
       expect(mainCrossTrench(net, junction, sid)).not.toBeNull();
-      expect(new GeometryCache(net).getSegment(sid)!.uturnZones).toHaveLength(0);
+      const g = new GeometryCache(net).getSegment(sid)!;
+      expect(g.uturnZones).toHaveLength(1);
+      const zone = g.uturnZones[0]!;
+      // 暗埋段够长，掉头段用默认 20 m（上游端离停止线 21.2 m，下游端 1.2 m）
+      expect(Math.abs(g.stations[zone.far]! - g.stations[zone.near]!)).toBeCloseTo(20, 6);
+      const strip = zone.openedStrips[0]!;
+      const covered = (g.coveredStrips ?? []).filter((sp) => sp.strip === strip);
+      expect(covered.some((sp) => zone.far >= sp.from && zone.far < sp.to)).toBe(true);
+      const nose = g.stripEnds.find((e) => e.tip === zone.far)!;
+      const hidden = (g.hiddenStrips ?? []).filter((sp) => sp.strip === nose.strip);
+      for (let i = Math.min(nose.base, nose.tip); i < Math.max(nose.base, nose.tip); i++) {
+        expect(hidden.some((sp) => i >= sp.from && i < sp.to)).toBe(false);
+      }
     }
     // 槽边按最外侧主路车道边缘取：单向 3 车道时两边都要离主幅中线 13.75 m，左边不能落到车道以内
     for (const id of site.mainChain) {
@@ -214,6 +226,40 @@ describe('主路下穿、上跨', () => {
       const arm = net.getSegment(id)!;
       expect(arm.startApproach ?? arm.endApproach).toBeUndefined();
     }
+  });
+
+  it('暗埋段放不下默认 20 m 的掉头段时缩短，端头仍落在暗埋段顶上（#305）', () => {
+    // demo 的五个下穿路口，暗埋段从端口起 13.6～27.4 m 不等：短的缩短到 10 m，端头的小圆弧也整段落在暗埋段里，
+    // 不能压到敞开槽上方（#291 的要求）
+    const net = buildScenario('demo');
+    const cache = new GeometryCache(net);
+    const shortened: number[] = [];
+    let arms = 0;
+    for (const nid of net.nodeIds()) {
+      const layout = plannedLayout(net, nid);
+      if (!layout) continue;
+      for (const arm of layout.arms) {
+        if (mainCrossTrench(net, nid, arm.segmentId) === null) continue;
+        arms++;
+        const g = cache.getSegment(arm.segmentId)!;
+        expect(g.uturnZones).toHaveLength(1);
+        const zone = g.uturnZones[0]!;
+        const len = Math.abs(g.stations[zone.far]! - g.stations[zone.near]!);
+        expect(len).toBeGreaterThanOrEqual(10 - 1e-6);
+        expect(len).toBeLessThanOrEqual(20 + 1e-6);
+        if (len < 20 - 1e-6) shortened.push(len);
+        const strip = zone.openedStrips[0]!;
+        const covered = (g.coveredStrips ?? []).filter((sp) => sp.strip === strip);
+        expect(covered.some((sp) => zone.far >= sp.from && zone.far < sp.to)).toBe(true);
+        const nose = g.stripEnds.find((e) => e.strip === strip && e.tip === zone.far)!;
+        const hidden = (g.hiddenStrips ?? []).filter((sp) => sp.strip === strip);
+        for (let i = Math.min(nose.base, nose.tip); i < Math.max(nose.base, nose.tip); i++) {
+          expect(hidden.some((sp) => i >= sp.from && i < sp.to)).toBe(false);
+        }
+      }
+    }
+    expect(arms).toBe(10);
+    expect(shortened.length).toBeGreaterThan(0);
   });
 
   it('丁字路口：没有左转出口的一侧辅路不设进口道展宽并提示', () => {

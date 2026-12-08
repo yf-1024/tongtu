@@ -132,6 +132,33 @@ describe('分隔带端面的形状', () => {
     expect(checked).toBeGreaterThan(0);
   });
 
+  it('主路下穿暗埋段顶上：端头是过尖端和两端点的圆弧，两侧从尖端起就是弧（#305）', () => {
+    const net = buildScenario('mainSideUnderpass');
+    const cache = new GeometryCache(net);
+    let checked = 0;
+    for (const sid of net.segmentIds()) {
+      const g = cache.getSegment(sid)!;
+      for (const z of g.uturnZones) {
+        for (const strip of z.openedStrips) {
+          const e = g.stripEnds.find((x) => x.strip === strip && x.tip === z.far)!;
+          expect(e).toBeDefined();
+          const length = Math.abs(g.stations[e.base]! - g.stations[e.tip]!);
+          expect(length).toBeLessThan(3);
+          const w = widthAt(g, e, length);
+          expect(w).toBeGreaterThan(20);
+          // 圆半径 R = (w² / 4 + length²) / 2 length，离尖端 length / 2 处的半宽是 √(R length − length² / 4)；
+          // 半椭圆在这里只有 √3/4 w，两头差得多
+          const r = (w * w / 4 + length * length) / (2 * length);
+          expect(widthAt(g, e, length / 2) / 2).toBeCloseTo(Math.sqrt(r * length - length * length / 4), 1);
+          expect(widthAt(g, e, 0)).toBeLessThan(0.3);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+    expect(checkGeometryInvariants(net, cache)).toEqual([]);
+  });
+
   it('机非分隔带在路口端口处是半圆，不伸进路口（CJJ 193-2012 第 5.5.4 条）', () => {
     const net = buildScenario('mixedClass');
     const cache = new GeometryCache(net);

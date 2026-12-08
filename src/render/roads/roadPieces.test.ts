@@ -596,7 +596,17 @@ describe('主路下穿：暗埋段上方的宽分隔带（#253、#291）', () =>
     const strip = g.surfaces[span.strip]!;
     const height = elementLook(strip.element).height;
     expect(height).toBeGreaterThan(0.1);
-    const i = span.from + Math.max(1, Math.floor((span.to - span.from) / 2));
+    // 掉头段把端口到上游端的分隔带压平成路面（#305），端头又占掉 far 到 base 一格：取绿化还剩的采样点中部
+    const zone = g.uturnZones.find((z) => z.openedStrips.includes(span.strip));
+    const nose = zone ? g.stripEnds.find((e) => e.strip === span.strip && e.tip === zone.far) : undefined;
+    let from = span.from;
+    let to = span.to - 1;
+    if (zone && nose) {
+      const base = Math.min(nose.base, nose.tip);
+      if (zone.end === 'start') from = Math.max(from, base);
+      else to = Math.min(to, base - 1);
+    }
+    const i = Math.floor((from + to) / 2);
     const w = stripWidth(span.strip, i);
     for (const o of [-0.45 * w, 0, 0.45 * w]) expect(coverAt(pointAt(span.strip, i, o).q, pointAt(span.strip, i, o).z)).toBeCloseTo(height, 2);
   });
