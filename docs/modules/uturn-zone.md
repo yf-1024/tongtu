@@ -8,7 +8,7 @@
 - **哪些臂有**（`src/core/geometry/uturnZone.ts` 的 `uturnZoneShape`）：≥ 3 条臂的路口；这条臂能掉头（`armAllowsUturn`：节点有 `laneLinks` 时看有没有掉回本路段的连接，否则非快速路且 `uturnSetting` 打开；组合路段看最左驶入、驶出车道所在幅的等级）；路段扣掉两端退让后不短于 `UTURN_ZONE_MIN_SEGMENT`（2 × 21.2 + 5 m），另一端是变宽点或进口道展宽时再扣渐变段；没有附加车道和端点偏移；两个方向都有机动车道；掉头路径放得下。主路下穿处有槽的辅路臂也设掉头段，掉头段和端头都落在暗埋段顶上（`mainCrossCoveredReach`）：放不下默认长度时缩短，最短 10 m，再放不下退回路口里（`withZones`）。放不下的臂没有掉头段，退回路口里掉头（`defaultUturn`，跟随本进口直行或左转的灯）。另一端的退让、渐变段或主幅路段变了，这个路口重算（`junctionLayout.ts` 的 `farReserve`、`sameTransitionInputs`，`mainCrossMedian.ts` 的 `mainCrossNeighbors`）。
 - **布局字段**：`JunctionLayout.zoneRoom` 是放得下的掉头段（不论能不能掉头，车道连接编辑按它判断），`zones` 是生效的。
 - **进口道展宽**：这一端有展宽时掉头段整个落在满宽的展宽段里（展宽段不短于 30 m），车道位置取端部布置（`endLanes`），最左进口车道是新车道；压缩后的中央分隔带照样打开。
-- **掉头路径**（`defaultZoneUturn`）：从最左进口机动车道在掉头段上游端的点出发，回到转弯半径最大（最外侧）的驶出机动车道，路径横跨沿途的同向车道。放得下的范围是掉头段里最左进口车道外侧边到驶出方向最外车道的多边形。连接带 `LaneConnection.uturnZone`。
+- **掉头路径**（`defaultZoneUturn`）：从最左进口机动车道在掉头段上游端的点出发，回到**同一幅**里转弯半径最大的驶出机动车道，路径横跨沿途的同向车道；组合路段只掉回同一幅，不越过幅间分隔带。放得下的范围是掉头段里最左进口车道外侧边到驶出方向最外车道的多边形。连接带 `LaneConnection.uturnZone`。
 - **不受灯控**：掉头段里的掉头不属于任何流向（`junctionControlData` 在归组前排除 `uturnZone` 连接），不进相位，不与流向冲突。
 - **路段几何**（`SegmentGeometry.uturnZones`，`SegmentUturnZone`）：掉头段里对向机动车道之间的绿化带、护栏换成路面（`openedStrips`），上游端的端面见[分隔带端面](#分隔带端面)；没有实体分隔带时这一段中心线画黄色虚实线，虚线在进口一侧，虚线相位从停止线端算；没有停止线的臂也画。有实体分隔带时（`openedStrips` 非空），换成路面的分隔带两侧各画一条黄线（`src/core/network/crossSections.ts` 的 `openedMedianRuns` 取这串分隔带的两侧边界）：进口一侧虚线、驶出一侧实线，都画到停止线上游边。掉头开口的同一规则在 `src/core/geometry/bend.ts` 的 `bendMarkings`。
 
