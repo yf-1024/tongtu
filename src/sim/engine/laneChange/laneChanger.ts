@@ -581,8 +581,12 @@ export class LaneChanger {
     for (let side = 0; side < 2; side++) {
       const t = side === 0 ? left : right;
       if (t === -1) continue;
-      // 换过去就回不来的车道（减速车道）只由强制变道换入；从车道尽头（变宽点收掉的车道）换出去本来就不回来
-      if (special && laneEnd === Infinity && (side === 0 ? g.edgeRight[t] : g.edgeLeft[t]) !== e) continue;
+      // 换过去就回不来的车道（减速车道）只由强制变道换入；从车道尽头（变宽点收掉的车道）换出去本来就不回来。
+      // 进口道展宽的新车道也是单向的（只能从右侧换入、几条新车道之间向左换），但路线在 t 上接得上、不用换回来时
+      // 照常按自由变道换入：同一转向有两条新车道时按排队长短分摊（左转车不都挤在靠右的那条）
+      if (special && laneEnd === Infinity && (side === 0 ? g.edgeRight[t] : g.edgeLeft[t]) !== e) {
+        if (this.approachLane[t] !== 1 || nextDs === -1 || nav.targetNeed(t, nextDs, afterDs, thirdDs) !== 0) continue;
+      }
       if (this.endsSoon(t, s)) continue;
       if (ahead) {
         if (!this.freeAllowedAhead(side === 0 ? need + 1 : need - 1, need)) continue;

@@ -121,7 +121,7 @@
 测试分档与写法见 [testing.md](../testing.md)。
 
 - 总体：`engine/determinism.test.ts`（同输入逐项相同，含中途改路网）、`straightRoad.test.ts`（单车道通行能力、不重叠、不超速）、`vehicles.test.ts`（`VehicleStore`、`RoutePool`、`Random`）、`leader.test.ts`、`vehicleInfo.test.ts`、`recentTrips.test.ts`、`vehicleTypes.test.ts`。
-- 车道选择：`laneChoice.test.ts`、`shortApproach.test.ts`、`seamLookahead.test.ts`、`laneDropAfterJunction.test.ts`、`transitionMerge.test.ts`、`laneEditing.test.ts`。`wrongLaneProbe.ts` 在模拟外逐步观察、按原因分类走错车道，仅测试与诊断用（进口道末端是路口或分流点，快速路分流点按 `navigator.ts` 的 `findDiverges` 同样的条件认）；`src/sim/demoCityLoad.test.ts`、`src/sim/interchanges.test.ts` 用它。
+- 车道选择：`laneChoice.test.ts`、`shortApproach.test.ts`、`seamLookahead.test.ts`、`laneDropAfterJunction.test.ts`、`transitionMerge.test.ts`、`laneEditing.test.ts`、`laneChange/approachBalance.test.ts`。`wrongLaneProbe.ts` 在模拟外逐步观察、按原因分类走错车道，仅测试与诊断用（进口道末端是路口或分流点，快速路分流点按 `navigator.ts` 的 `findDiverges` 同样的条件认）；`src/sim/demoCityLoad.test.ts`、`src/sim/interchanges.test.ts` 用它。
 - 换道：`laneChange/` 下 `overtake`、`keepRight`、`merge`、`bodyOverlap`、`grid`。
 - 寻路：`routing/` 下 `routing`（含 A* 与 Dijkstra 对照）、`nearestExit`、`uturn`、`rerouteCommitted`。
 - 换图：`graphChange.test.ts`、`graphChangeOverlap.test.ts`、`segmentSplit.test.ts`、`demand/gatewayMoves.test.ts`。
