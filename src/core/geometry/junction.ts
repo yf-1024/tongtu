@@ -1,5 +1,5 @@
 import type { CurveFrame } from '../math/curve';
-import type { Vec2 } from '../math/types';
+import type { Vec2, Vec3 } from '../math/types';
 import { withZ } from '../math/vec';
 import type { NodeId } from '../network/types';
 import type { NetworkView } from '../network/view';
@@ -85,7 +85,7 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
     sidewalkCorners,
     cornerEdges:
       kind === 'junction' && layout.sideJoin
-        ? layout.sideJoin.outerEdges.map((edge) => edge.map((v) => withZ(v, z)))
+        ? sideJoinCornerEdges(layout, z)
         : kind === 'junction' && !bend
           ? junctionCornerShapes(layout).map((c) => c.outer.map((v) => withZ(v, z)))
           : [],
@@ -132,6 +132,21 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
         }
       : {}),
   };
+}
+
+/** 接入口的转角外缘按转角序号放（转角 c 在臂 c 与臂 c+1 之间），没有转角的臂给空数组。 */
+function sideJoinCornerEdges(layout: JunctionLayout, z: number): (readonly Vec3[])[] {
+  const sj = layout.sideJoin!;
+  const n = layout.arms.length;
+  const out: (readonly Vec3[])[] = layout.arms.map(() => []);
+  sj.outerEdges.forEach((edge, k) => {
+    if (!edge) return;
+    const a = sj.through[k]!;
+    const c = sj.cross;
+    const corner = (a + 1) % n === c ? a : (c + 1) % n === a ? c : a;
+    out[corner] = edge.map((v) => withZ(v, z));
+  });
+  return out;
 }
 
 /**

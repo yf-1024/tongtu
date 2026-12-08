@@ -46,8 +46,8 @@ export interface SideJoinPlan {
   readonly openingPolygon: readonly Vec2[];
   /** 横路两侧的转角人行道（世界坐标，逆时针）。 */
   readonly corners: readonly (readonly Vec2[])[];
-  /** 转角人行道的外缘（世界坐标，外侧在前进方向右侧）：地形边坡用。 */
-  readonly outerEdges: readonly (readonly Vec2[])[];
+  /** 转角人行道的外缘（世界坐标，外侧在前进方向右侧），按 through 的两个臂对应；没有这个转角时为 null。地形边坡用。 */
+  readonly outerEdges: readonly (readonly Vec2[] | null)[];
 }
 
 /** 横路端口离组合路段外缘的余量（米）。 */
@@ -219,18 +219,18 @@ export function sideJoinPlan(node: ReadonlyRoadNode, arms: readonly ArmContext[]
   const qB = nearA ? qLeft : qRight;
   const coB = nearA ? atC(C.outerLeftOffset) : atC(C.outerRightOffset);
   const corners: Vec2[][] = [];
-  const outerEdges: Vec2[][] = [];
+  const outerEdges: (Vec2[] | null)[] = [null, null];
   const tA = atA(walkInner);
   const tB = atB(walkInner);
   const cornerA = ring([tA, aOut, coA, qA]);
   if (cornerA) {
     corners.push(cornerA);
-    outerEdges.push([aOut, coA]);
+    outerEdges[0] = [aOut, coA];
   }
   const cornerB = ring([tB, bOut, coB, qB]);
   if (cornerB) {
     corners.push(cornerB);
-    outerEdges.push([bOut, coB]);
+    outerEdges[1] = [bOut, coB];
   }
   if (corners.length === 0) return null;
   const bend = buildBend([A, B], [fA, fB], node.elevation, undefined, undefined, undefined, drop);

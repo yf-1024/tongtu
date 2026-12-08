@@ -3,6 +3,7 @@ import { type Changeset, cloneNode } from '../commands/Changeset';
 import { carryJunctionSettings } from '../network/controlLinkage';
 import { motorConnections } from '../network/laneOperations';
 import { RoadNetwork } from '../network/RoadNetwork';
+import { splitSegmentWithNode } from '../network/segmentNodeEdit';
 import type { NodeId, RoadNode } from '../network/types';
 import { validateNetwork } from '../network/validate';
 import { planMainSideRoad } from '../testing/combined';
@@ -92,11 +93,34 @@ describe('辅路接入口', () => {
     expect(checkGeometryInvariants(net, cache)).toEqual([]);
   });
 
-  it('次干路丁字仍然是完整路口；joinMode 可以强制两种接法', () => {
+  it('直通臂上游有延续节点时也不画导向箭头和停止线', () => {
+    const { net, node } = teeNet();
+    const layout = computeJunctionLayout(net, node)!;
+    const sj = layout.sideJoin!;
+    const arm = layout.arms[sj.through[0]]!;
+    const seg = net.getSegment(arm.segmentId)!;
+    const c = net.getCurve(arm.segmentId)!;
+    const at = arm.end === 'start' ? 40 : c.length - 40;
+    const split = splitSegmentWithNode(net, seg, c, at, () => ({}), '分段');
+    if (typeof split === 'string') throw new Error(split);
+    net.applyChangeset(split.changeset, 'forward');
+    const after = computeJunctionLayout(net, node)!;
+    const cache = new GeometryCache(net);
+    const pieces = [split.a, split.b];
+    for (const piece of pieces) {
+      const g = cache.getSegment(piece.id)!;
+      expect(g.laneArrows).toHaveLength(0);
+      expect(g.markings.some((m) => m.kind === 'stop-line')).toBe(false);
+    }
+    expect(after.sideJoin).not.toBeNull();
+  });
+
+  it('次干路丁字仍然是完整路口，主路保留默认掉头；joinMode 可以强制两种接法', () => {
     const collector = teeNet('collector-4');
     const full = computeJunctionLayout(collector.net, collector.node)!;
     expect(full.sideJoin).toBeNull();
     expect(junctionCrossings(full).bands).toHaveLength(3);
+    expect(motorConnections(collector.net, collector.node).some((c) => c.turn === 'uturn')).toBe(true);
 
     setJoinMode(collector.net, collector.node, 'side');
     expect(computeJunctionLayout(collector.net, collector.node)!.sideJoin).not.toBeNull();
