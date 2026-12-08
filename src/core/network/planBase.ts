@@ -47,6 +47,7 @@ import {
 } from './rules';
 import { isShiftedTransition } from './rampRules';
 import { type SegmentProfile, auxOnLeft, segmentProfile, sideExtentsAt } from './segmentProfile';
+import { sideJoinSpacingWarnings } from './sideJoinRules';
 import type { CrossSection, CrossSectionElement, NodeId, RoadSegment, SegmentId } from './types';
 import { speedOf } from './segmentSpeed';
 import { type NetworkView, OverlayView, type ReadonlyRoadSegment } from './view';
@@ -544,6 +545,17 @@ export function checkPlannedChange(
     if (before && junctionShapeProblem(before) === problem) continue;
     errors.push(problem);
     return;
+  }
+  // 辅路接入口：与相邻路口、同侧进出口太近只建议（sideJoinRules.ts）
+  const joinNodes = new Set<NodeId>(changeset.nodes.added.map((n) => n.id));
+  for (const m of changeset.nodes.modified) {
+    if (m.before.position.x !== m.after.position.x || m.before.position.y !== m.after.position.y || m.before.segments.length !== m.after.segments.length) joinNodes.add(m.after.id);
+  }
+  for (const nid of [...touched].sort((a, b) => a - b)) {
+    const before = base.layout(nid)?.sideJoin ?? null;
+    const after = layouts.get(nid)?.sideJoin ?? null;
+    if (!joinNodes.has(nid) && (before === null) === (after === null)) continue;
+    warnings.push(...sideJoinSpacingWarnings(view, nid));
   }
   const layoutChanged = new Set([...touched, ...farNodes]);
   // 新路的路面不能与不共享节点的其他道路重叠（平行贴得太近、端点戳进别的路面等）

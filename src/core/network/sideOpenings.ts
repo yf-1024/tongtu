@@ -11,12 +11,14 @@ import { type Changeset, cloneNode, cloneSegment, combineChangesets, isEmptyChan
 import { AUX_FULL_MIN, AUX_TAPER_MIN } from './rampConstants';
 import { rampLaneLengths } from './rampStage';
 import { checkPlannedChange, extendBase, networkBase } from './planBase';
+import { walkToSideOpening } from './alongRoad';
+import { sideJoinNearOpeningWarnings } from './sideJoinRules';
 import { mergeSeams } from './seamCleanup';
 import { done, fail, removeMidMark, splitSegmentAt, splitSegmentWithNode } from './segmentNodeEdit';
 import { partSpeedsOf } from './segmentSpeed';
 import { partAuxAnchor, MEDIAN_MIN_WIDTH } from './segmentProfile';
 import type { AuxLane, CrossSection, NodeId, RoadClass, RoadNode, RoadSegment, SegmentId, SideOpening } from './types';
-import { type NetworkView, OverlayView, type ReadonlyRoadNode, type ReadonlyRoadSegment, segmentElevationAt } from './view';
+import { type NetworkView, OverlayView, type ReadonlyRoadSegment, segmentElevationAt } from './view';
 
 // 主辅路进出口（docs/modules/junction-settings.md"主辅路进出口"）：组合路段中间的一个 2 条臂节点，带 sideOpening。
 // 放进出口把路段切成两段，去掉时两段能合成一段就合回去。几何和车道连接见 geometry/nodeType.ts 的 sideOpeningFrom。
@@ -135,6 +137,8 @@ function approachReach(view: NetworkView, seg: ReadonlyRoadSegment, far: 'start'
   if (!layout || layout.kind !== 'junction') return 0;
   const i = layout.arms.findIndex((a) => a.segmentId === seg.id && a.end === far);
   if (i < 0) return 0;
+  // 辅路接入口的进口道只算横路臂和辅路上横路口的范围（开口退让），没有展宽段的默认长度
+  if (layout.sideJoin) return layout.cuts[i]!.cutback;
   const w = far === 'start' ? seg.startApproach : seg.endApproach;
   return layout.cuts[i]!.cutback + (w ? w.length + w.taper : SIDE_OPENING_APPROACH_DEFAULT);
 }
@@ -186,52 +190,18 @@ export function sideOpeningSpacingWarnings(view: NetworkView, nodeId: NodeId): s
     [down, 1],
     [up, -1],
   ] as const) {
-    const found = walkToOpening(view, nodeId, start, cs.id, median, n);
+    const found = walkToSideOpening(view, nodeId, start, cs.id, n, median, SPACING_SEARCH);
     if (!found) continue;
     const downstream = sign * travel > 0;
-    const [first, second] = downstream ? [kind, found.kind(main)] : [found.kind(main), kind];
+    const foundKind: SideOpeningKind = found.from === main ? 'exit' : 'entry';
+    const [first, second] = downstream ? [kind, foundKind] : [foundKind, kind];
     const d = need(first, second);
     if (found.distance >= d - 1e-6) continue;
     const where = downstream ? '下游' : '上游';
-    out.push(`与同侧${where}的${SIDE_OPENING_NAMES[found.kind(main)]}相距 ${Math.round(found.distance)} m，建议不少于 ${d} m`);
+    out.push(`与同侧${where}的${SIDE_OPENING_NAMES[foundKind]}相距 ${Math.round(found.distance)} m，建议不少于 ${d} m`);
   }
+  out.push(...sideJoinNearOpeningWarnings(view, nodeId));
   return out;
-}
-
-/** 从节点 from 沿路段 seg 往外走，找同一条分隔带（幅序 median 与 median + 1 之间）上的第一个进出口。 */
-function walkToOpening(
-  view: NetworkView,
-  from: NodeId,
-  seg: ReadonlyRoadSegment,
-  csId: string,
-  median: number,
-  n: number,
-): { distance: number; kind: (main: number) => SideOpeningKind } | null {
-  let distance = 0;
-  let at = from;
-  let cur = seg;
-  // 路段方向与出发路段相同为 false
-  const startRev = seg.end === from;
-  for (;;) {
-    distance += view.getCurve(cur.id)!.length;
-    if (distance > SPACING_SEARCH) return null;
-    const rev = (cur.start === at) === startRev;
-    const next = cur.start === at ? cur.end : cur.start;
-    if (next === from) return null;
-    const node: ReadonlyRoadNode = view.getNode(next)!;
-    const o = node.sideOpening;
-    if (o) {
-      const map = (i: number) => (rev ? n - 1 - i : i);
-      const f = map(o.from);
-      const t = map(o.to);
-      if (Math.min(f, t) === median) return { distance, kind: (main) => (f === main ? 'exit' : 'entry') };
-    }
-    if (node.segments.length !== 2 || node.segments[0] === node.segments[1]) return null;
-    const other = view.getSegment(node.segments[0] === cur.id ? node.segments[1]! : node.segments[0]!)!;
-    if (other.crossSectionId !== csId) return null;
-    at = next;
-    cur = other;
-  }
 }
 
 /**
