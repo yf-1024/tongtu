@@ -6,7 +6,7 @@ import { sampleBezier } from "../core/geometry/frames";
 import { cumulativeLengths, pointAtLength, projectOnPolyline } from "../core/math/polyline";
 import { distance } from "../core/math/vec";
 import { projectOntoRay } from "./drawConstraints";
-import { isOneWay } from "../core/network/changeSection";
+import { isOneWay } from "../core/network/crossSections";
 import { MIN_SEGMENT_LENGTH } from "../core/network/rules";
 import { planTrafficBatch } from "../core/network/editSelection";
 import type { SegmentTrafficPatch } from "../core/network/laneOperations";

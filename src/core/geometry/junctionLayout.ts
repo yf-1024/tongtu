@@ -296,7 +296,7 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
   // 辅路接入口：放不下（退让超过上限）或形状做不出来时按完整路口处理
   const site = sideJoinSite(view, node, arms);
   if (site && sideJoinChosen(node, site)) {
-    const plan = sideJoinPlan(view, node, arms, site);
+    const plan = sideJoinPlan(node, arms, site);
     if (plan) {
       const need = arms.map((_, i) => (i === site.through[0] ? plan.clip[0] : i === site.through[1] ? plan.clip[1] : i === site.cross ? plan.port : 0));
       const limits = arms.map((a) => cutbackLimit(view, nodeId, a));

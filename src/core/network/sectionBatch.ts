@@ -1,6 +1,7 @@
 import { cloneSegment } from '../commands/Changeset';
 import { isCombinedSectionId } from './combinedSection';
-import { type SectionEditResult, finishSectionEdit, isOneWay, reversed, sameLanes, sectionGroup, setSection } from './changeSection';
+import { type SectionEditResult, finishSectionEdit, reversed, sameLanes, sectionGroup, setSection } from './changeSection';
+import { isOneWay } from './crossSections';
 import { pairedCarriageway } from './moveNode';
 import { type PlanBase, toPlanBase } from './planBase';
 import { dualSplitNode, rampFork, rampJunction } from './rampRules';

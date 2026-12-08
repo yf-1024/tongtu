@@ -119,6 +119,15 @@ export function inboundMotorArms(arms: readonly { segmentId: SegmentId; end: Seg
   return out;
 }
 
+/** 辅路接入口横路进口的让行标志：玩家设过用玩家的，默认减速让行；驶离主辅路的单向横路没有进口道，不设。 */
+function sideJoinApproachSign(layout: JunctionLayout): ApproachSign | null {
+  const cross = layout.arms[layout.sideJoin!.cross]!.segmentId;
+  if (!inboundMotorArms(layout.arms).includes(cross)) return null;
+  const control = layout.node.control;
+  if (control?.kind === 'unsignalized') return control.signs.find((s) => s.approach === cross) ?? { approach: cross, sign: 'yield' };
+  return { approach: cross, sign: 'yield' };
+}
+
 /**
  * 路段一端在路口的让行标志和停止线（SegmentEndCap 的 sign、noStopLine），与 junctionControlData 给出的生效控制方式一致：
  * 信号路口和没有标志的无信号路口每个进口道画停止线；无信号路口里有进口道设了让行标志时，设了的画让行线，
@@ -128,13 +137,10 @@ export function inboundMotorArms(arms: readonly { segmentId: SegmentId; end: Seg
 export function capControl(layout: JunctionLayout, segmentId: SegmentId): Pick<SegmentEndCap, 'sign' | 'noStopLine'> {
   if (layout.kind !== 'junction' || layout.arms.length < 3) return {};
   const control = layout.node.control;
-  // 辅路接入口：只有横路进口设减速让行（玩家可改停车让行），主路和对侧辅路是优先方向，不画停止线
-  const sj = layout.sideJoin;
-  if (sj) {
-    const cross = layout.arms[sj.cross]!.segmentId;
-    // 驶离主辅路的单向横路没有进口道，不设让行标志
-    if (segmentId !== cross || !inboundMotorArms(layout.arms).includes(cross)) return { noStopLine: true };
-    return { sign: control?.kind === 'unsignalized' ? (control.signs.find((s) => s.approach === cross)?.sign ?? 'yield') : 'yield' };
+  // 辅路接入口：只有横路进口设减速让行，主路和对侧辅路是优先方向，不画停止线
+  if (layout.sideJoin) {
+    const sign = sideJoinApproachSign(layout);
+    return sign && segmentId === sign.approach ? { sign: sign.sign } : { noStopLine: true };
   }
   let signs: readonly ApproachSign[];
   if (control?.kind === 'signal') return {};
@@ -356,21 +362,13 @@ export function junctionControlData(layout: JunctionLayout, connections: readonl
   const movements = junctionMovements(layout, connections);
   const oppositePairs = findOppositePairs(arms);
   // 辅路接入口：无信号，横路进口减速让行（玩家改过时用玩家设的标志）
-  const sj = layout.sideJoin;
-  if (sj) {
-    const cross = arms[sj.cross]!.segmentId;
-    const control = layout.node.control;
-    // 驶离主辅路的单向横路没有进口道，不设让行标志
-    const signs = !inboundMotorArms(arms).includes(cross)
-      ? []
-      : control?.kind === 'unsignalized' && control.signs.some((s) => s.approach === cross)
-        ? control.signs
-        : [{ approach: cross, sign: 'yield' as const }];
+  if (layout.sideJoin) {
+    const sign = sideJoinApproachSign(layout);
     return {
       movements,
       movementConflicts: computeMovementConflicts(movements, connections),
       oppositePairs,
-      control: { kind: 'unsignalized', signs, auto: control === undefined },
+      control: { kind: 'unsignalized', signs: sign ? [sign] : [], auto: layout.node.control === undefined },
     };
   }
   const widenedLanes = new Map<SegmentId, readonly number[]>();

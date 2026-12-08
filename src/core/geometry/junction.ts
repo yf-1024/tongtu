@@ -126,7 +126,6 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
       ? {
           sideJoin: {
             through: [arms[layout.sideJoin.through[0]]!.segmentId, arms[layout.sideJoin.through[1]]!.segmentId] as const,
-            cross: arms[layout.sideJoin.cross]!.segmentId,
             side: layout.sideJoin.side,
             drop: layout.sideJoin.drop,
           },

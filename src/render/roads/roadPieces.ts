@@ -795,11 +795,8 @@ function addJunctionEmbankment(j: JunctionGeometry): void {
       if (exposed !== 'right') addEmbankment(strips[0]!.left, 1, ground, surfaceB, cutoutB);
       if (exposed !== 'left') addEmbankment(strips[strips.length - 1]!.right, -1, ground, surfaceB, cutoutB);
     }
-    if (j.sideJoin) {
-      if (j.polygon.length >= 3) fill(j.polygon);
-      for (const corner of j.sidewalkCorners) if (corner.length >= 3) fill(corner);
-      for (const edge of j.cornerEdges) if (edge.length >= 2) addEmbankment(edge, -1, ground, surfaceB, cutoutB);
-    }
+    // 开口路面和转角人行道的挖地范围开头已经填过，这里只补转角外缘的边坡
+    if (j.sideJoin) for (const edge of j.cornerEdges) if (edge.length >= 2) addEmbankment(edge, -1, ground, surfaceB, cutoutB);
     return;
   }
   // 转角外缘从一条臂的左侧走向逆时针下一条臂的右侧，节点在左手边、外侧在右

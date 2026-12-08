@@ -372,7 +372,6 @@ export interface JunctionGeometry {
 export interface SideJoinGeometry {
   /** 直通的两个组合路段，按行驶方向先后。 */
   readonly through: readonly [SegmentId, SegmentId];
-  readonly cross: SegmentId;
   /** 横路在组合路段自身坐标系（面向 start → end）的哪一侧。 */
   readonly side: 'left' | 'right';
   /** 开口里断开、不画在弯道上的元素序号（组合横断面自身顺序）；它们的条带停在开口边缘。 */

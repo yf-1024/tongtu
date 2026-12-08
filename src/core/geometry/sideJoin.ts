@@ -3,15 +3,15 @@ import { isSelfIntersecting, signedArea } from '../math/polygon';
 import type { Vec2 } from '../math/types';
 import { cross, dot, rightNormal, sub } from '../math/vec';
 import { isCombinedSectionId, mainPartFlags, parseCombinedSectionId } from '../network/combinedSection';
-import { isMotorUse, laneInfos } from '../network/crossSections';
+import { isMotorUse, isOneWay } from '../network/crossSections';
 import { nodeOnTerrain } from '../network/terrainSegment';
-import type { CrossSection, RoadClass } from '../network/types';
+import type { RoadClass } from '../network/types';
 import type { NetworkView, ReadonlyRoadNode } from '../network/view';
 import { type BendShape, buildBend } from './bend';
-import { CONTINUATION_MAX_DEVIATION, PIER_MIN_ELEVATION } from './constants';
+import { CONTINUATION_MAX_DEVIATION } from './constants';
 import { endFrame, lateralPoint } from './frames';
 import { type ArmContext, throughBend } from './junctionArms';
-import { inTunnel } from './tunnel';
+import { onSurfaceLevel } from './nodeType';
 
 // 辅路接入口（docs/modules/side-join.md）：横路从一侧丁字接到主辅路上时，只接这一侧的辅路。
 // 主路、对侧辅路、两条主辅分隔带和中央分隔带都从节点上连续通过；只有这一侧辅路的外侧（非机动车道、人行道）
@@ -25,8 +25,6 @@ export interface SideJoinSite {
   readonly cross: number;
   /** 横路在组合路段自身坐标系（面向 start → end）的哪一侧。 */
   readonly side: 'left' | 'right';
-  /** 接入的辅幅在组合横断面里的幅序。 */
-  readonly part: number;
   /** 横路的道路等级。 */
   readonly crossClass: RoadClass;
 }
@@ -36,21 +34,16 @@ export interface SideJoinPlan {
   readonly through: readonly [number, number];
   readonly cross: number;
   readonly side: 'left' | 'right';
-  readonly part: number;
   /** 两条组合臂的退让（从各自的端口往里量，也就是开口沿这条路伸进路段的长度）。 */
   readonly clip: readonly [number, number];
   /** 横路端口离节点的距离。 */
   readonly port: number;
-  /** 组合横断面坐标系的左右边缘（车行道最外机动车道的外边缘、外缘、外侧人行道的内边缘）。 */
-  readonly laneEdge: number;
-  readonly outerEdge: number;
-  readonly walkInner: number;
   /** 开口里不画、在路口范围断开的元素序号（组合横断面自身顺序）。 */
   readonly drop: readonly number[];
   /** 两条组合臂之间的弯道（只画没断开的元素）。 */
   readonly bend: BendShape;
   /** 开口路面（世界坐标，逆时针）。 */
-  readonly mouth: readonly Vec2[];
+  readonly openingPolygon: readonly Vec2[];
   /** 横路两侧的转角人行道（世界坐标，逆时针）。 */
   readonly corners: readonly (readonly Vec2[])[];
   /** 转角人行道的外缘（世界坐标，外侧在前进方向右侧）：地形边坡用。 */
@@ -64,16 +57,6 @@ const CLIP_MARGIN = 0.3;
 /** 交角不小于这个值（弧度，70°）。 */
 const MIN_CROSS_ANGLE = (70 * Math.PI) / 180;
 const MAX_ITERATIONS = 4;
-
-/** 组合横断面上一幅的机动车道是否全部同向。 */
-function oneWay(section: CrossSection): boolean {
-  return new Set(laneInfos(section).filter((l) => isMotorUse(l.use)).map((l) => l.direction)).size === 1;
-}
-
-/** 桥上（高于 PIER_MIN_ELEVATION）和隧道里不能做接入口。 */
-function onSurfaceLevel(h: number): boolean {
-  return h <= PIER_MIN_ELEVATION && !inTunnel(h);
-}
 
 /**
  * 节点能不能做辅路接入口（决策记录"什么条件下是接入口"）：3 条臂；两条同一个组合横断面、方向一致、直通；
@@ -99,7 +82,8 @@ export function sideJoinSite(view: NetworkView, node: ReadonlyRoadNode, arms: re
   const cls = c.crossSection.roadClass;
   if (isCombinedSectionId(c.crossSection.id) || cls === 'ramp' || cls === 'expressway' || cls === 'highway') return null;
   // 两条组合臂在节点处直通、没有偏移和附加车道、这一端没有进口道展宽
-  if (throughBend(a, b) === null || throughBend(a, b)! >= CONTINUATION_MAX_DEVIATION) return null;
+  const bendAngle = throughBend(a, b);
+  if (bendAngle === null || bendAngle >= CONTINUATION_MAX_DEVIATION) return null;
   for (const x of [a, b]) {
     if (x.shift !== undefined || x.segment.auxLanes !== undefined || x.profile.approaches[x.end] !== null) return null;
   }
@@ -115,9 +99,9 @@ export function sideJoinSite(view: NetworkView, node: ReadonlyRoadNode, arms: re
   const part = side === 'left' ? 0 : parsed.parts.length - 1;
   if (flags[part] !== false) return null;
   const section = a.lookup(parsed.parts[part]!.crossSectionId);
-  if (!section || !oneWay(section)) return null;
+  if (!section || !isOneWay(section)) return null;
   if (!nodeOnTerrain(view, node) && !onSurfaceLevel(node.elevation - view.ground.heightAt(node.position.x, node.position.y))) return null;
-  return { through: [up, down], cross, side, part, crossClass: cls };
+  return { through: [up, down], cross, side, crossClass: cls };
 }
 
 /** 玩家选过接法、或者没选过时按横路等级默认（支路接入口，其余完整路口）。 */
@@ -171,7 +155,7 @@ function ring(points: readonly Vec2[]): Vec2[] | null {
  * 接入口的完整布局：求横路端口的位置和两条组合臂的退让，画出开口路面和两侧转角人行道。
  * 做不出来（交角太斜、放不下、形状不合法）时为 null，节点按完整路口处理。
  */
-export function sideJoinPlan(view: NetworkView, node: ReadonlyRoadNode, arms: readonly ArmContext[], site: SideJoinSite): SideJoinPlan | null {
+export function sideJoinPlan(node: ReadonlyRoadNode, arms: readonly ArmContext[], site: SideJoinSite): SideJoinPlan | null {
   const [ai, bi] = site.through;
   const A = arms[ai]!;
   const B = arms[bi]!;
@@ -225,9 +209,8 @@ export function sideJoinPlan(view: NetworkView, node: ReadonlyRoadNode, arms: re
   const qRight = atC(C.carriageRightOffset);
   const qLeft = atC(C.carriageLeftOffset);
   // 开口路面：两条组合臂的这一侧到横路端口。两种走向（横路在左、在右），取合法的那一种
-  const mouth =
-    ring([aLane, aOut, qRight, qLeft, bOut, bLane]) ?? ring([aLane, bLane, bOut, qRight, qLeft, aOut]);
-  if (!mouth) return null;
+  const openingPolygon = ring([aLane, aOut, qRight, qLeft, bOut, bLane]) ?? ring([aLane, bLane, bOut, qRight, qLeft, aOut]);
+  if (!openingPolygon) return null;
   // 转角人行道：路段人行道的端头接横路人行道的端头，哪一侧的端口点靠近哪个端头按离开节点的方向分
   const outwardA = A.outward;
   const nearA = dot(sub(qRight, qLeft), outwardA) > 0;
@@ -252,7 +235,7 @@ export function sideJoinPlan(view: NetworkView, node: ReadonlyRoadNode, arms: re
   if (corners.length === 0) return null;
   const bend = buildBend([A, B], [fA, fB], node.elevation, undefined, undefined, undefined, drop);
   if (!bend) return null;
-  return { through: site.through, cross: site.cross, side: site.side, part: site.part, clip: [clipA, clipB], port, laneEdge, outerEdge, walkInner, drop, bend, mouth, corners, outerEdges };
+  return { through: site.through, cross: site.cross, side: site.side, clip: [clipA, clipB], port, drop, bend, openingPolygon, corners, outerEdges };
 }
 
 /** 横路的外缘线交到组合臂外缘线上，离端口沿离开节点方向多远（米）。 */

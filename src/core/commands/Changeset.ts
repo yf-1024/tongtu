@@ -336,6 +336,7 @@ export function sameNode(a: RoadNode, b: RoadNode): boolean {
     a.midCrossing?.control === b.midCrossing?.control &&
     a.uturnMode === b.uturnMode &&
     a.uturnZoneLength === b.uturnZoneLength &&
+    a.joinMode === b.joinMode &&
     sameCrosswalkEdits(a.crosswalkEdits, b.crosswalkEdits)
   );
 }

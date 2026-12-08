@@ -2,14 +2,14 @@
 
 [junction-settings](junction-settings.md) 的子页，涉及 [geometry](geometry.md)、[road-planning-combine](road-planning-combine.md)、[side-opening](side-opening.md)。
 
-横路从一侧丁字接到组合路段（主辅路）上时，节点只和这一侧的辅路相交：主路、对侧辅路、主辅分隔带和中央分隔带都从节点上连续通过，没有停止线、信号和人行横道；这一侧辅路的非机动车道和外侧人行道在横路口断开，横路从断开处接进来（`RoadNode.joinMode`）。判断条件和布局在 `src/core/geometry/sideJoin.ts`。依据：CJJ 152-2010 第 3.1.2 条（平 B1 类：干路中心隔离封闭、支路只准右转通行）、GB 50647-2011 第 3.2.2 条第 6 款、第 4.3.1 条。
+横路从一侧丁字接到组合路段（主辅路）上时，节点只和这一侧的辅路相交：主路、对侧辅路、主辅分隔带和中央分隔带都从节点上连续通过；这一侧辅路的非机动车道和外侧人行道在横路口断开，横路从断开处接进来（`RoadNode.joinMode`）。判断条件和布局在 `src/core/geometry/sideJoin.ts`。依据：CJJ 152-2010 第 3.1.2 条（平 B1 类：干路中心隔离封闭、支路只准右转通行）、GB 50647-2011 第 3.2.2 条第 6 款、第 4.3.1 条。
 
 - **默认和玩家选择**（`sideJoinChosen`）：横路是支路（`roadClass` 为 `local`）时是接入口，次干路、主干路是完整路口。`RoadNode.joinMode = 'side'` 强制接入口、`'full'` 强制完整路口，没有值按默认；只对满足生效条件的节点起作用，条件不满足时仍是完整路口。
 - **生效条件**（`sideJoinSite`）：3 条臂；两条是同一个组合横断面、方向一致、在节点处直通（`throughBend` 与直线的偏差小于 `CONTINUATION_MAX_DEVIATION`），一条以 end 端驶入、一条以 start 端驶出；第三条是普通道路（不是组合路段、匝道、快速路、高速公路），整个在组合路段的一侧，交角不小于 70°；这一侧最外一幅是单向辅幅；两条组合臂没有端点偏移、附加车道和进口道展宽；不在桥上或隧道里。主路下穿、上跨时各幅都是主幅，不满足"最外一幅是单向辅幅"。
 - **布局**（`computeJunctionLayout` 的 `JunctionLayout.sideJoin`）：两条组合臂的退让（`clip`）是开口沿路伸进路段的长度，横路端口离节点的距离（`port`）按横路和组合臂两侧外缘留 `PORT_CLEARANCE`（0.2 m）余量求出，两者互相依赖，迭代取最大值。退让超过路段能给的极限时按完整路口处理。
 - **几何**（`sideJoinPlan`）：两条组合臂之间照 2 条臂弯道的画法画一条弯道（`buildBend` 传 `drop`，只画没断开的元素），主路、对侧辅路的车道、分隔带条带连续画过去；`outerSide` 定这一侧最外机动车道边缘、外缘、外侧人行道内缘和要断开的元素。开口路面（`JunctionGeometry.polygon`）是组合臂外缘到横路端口之间的多边形，两侧转角人行道（`sidewalkCorners`）把路段人行道的端头接到横路人行道的端头。直通臂的端帽带 `SegmentEndCap.sideJoinPass`：不画停止线、进口道实线和导向箭头，`GeometryCache` 不为它算 `laneTurns`。
-- **标线**：横路进口画减速让行线（`capControl` 给横路端帽 `sign`，默认 `yield`；驶离主辅路的单向横路没有进口道，不设让行标志），横路口画横穿横路的人行横道（含非机动车道，`crossings.ts` 只给横路臂横道带）；主路和对侧辅路没有停止线、让行线和横道。弯道上的车道线、分隔带分界照常。
-- **控制**（`junctionControlData`）：无信号，横路进口减速让行，玩家改过的让行标志保留；没有进口道的单向横路没有让行标志；主路、对侧辅路没有停止线。
+- **标线**：横路进口画减速让行线（`capControl` 给横路端帽 `sign`，默认 `yield`；驶离主辅路的单向横路没有进口道，不设让行标志），横路口画横穿横路的人行横道（含非机动车道，`crossings.ts` 只给横路臂横道带），主路和对侧辅路没有停止线、让行线和横道。弯道上的车道线、分隔带分界照常。
+- **控制**（`junctionControlData`）：无信号，横路进口减速让行，玩家改过的让行标志保留；没有进口道的单向横路没有让行标志。
 - **车道连接**（`laneConnections.ts`）：沿用主辅路路口的默认规则（横路只和辅路右进右出，主幅只直行），接入口不生成默认掉头（`LaneConnectionInput.sideJoin`）。
 - **存档**：`joinMode` 只接受 `'full'`、`'side'`（`RoadNetwork.fromJSON`）；节点的臂变了清掉，恢复按默认（`controlLinkage.ts` 的 `carryJunctionSettings`）。
 - **和主辅路进出口的区别**：进出口是组合路段中间分隔带上的开口，2 条臂，车辆在相邻两幅之间横移；接入口是横路接到辅路上的路口，3 条臂，不开分隔带，主路和对侧辅路直通。

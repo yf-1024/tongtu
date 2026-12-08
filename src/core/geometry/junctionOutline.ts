@@ -82,7 +82,7 @@ function computeOutlines(layout: JunctionLayout, ports: readonly Port[]): Outlin
   // 辅路接入口：开口路面是车行道多边形，转角人行道另画，条带是直通两臂之间的弯道
   const sj = layout.sideJoin;
   if (sj) {
-    return { polygon: sj.mouth.map((p) => ({ x: p.x, y: p.y })), sidewalkCorners: sj.corners.map((c) => c.map((p) => ({ x: p.x, y: p.y }))), degraded: false, bend: sj.bend };
+    return { polygon: sj.openingPolygon.map((p) => ({ x: p.x, y: p.y })), sidewalkCorners: sj.corners.map((c) => c.map((p) => ({ x: p.x, y: p.y }))), degraded: false, bend: sj.bend };
   }
   const bend = bendShape(layout, ports);
   if (bend) return { polygon: [...bend.polygon], sidewalkCorners: [...bend.sidewalks], degraded: false, bend };
