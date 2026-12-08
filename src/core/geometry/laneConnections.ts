@@ -271,7 +271,7 @@ interface MainSideArm {
  * 臂是主辅路时返回主幅、辅幅的幅序；不是组合路段、或组合路段里没有单向辅幅（主路下穿时两侧辅路合成的组合路段、
  * 两条平行双向路合的一条）时返回 null，这些臂按普通路口分配转向。
  */
-function mainSideArm(arm: ArmContext): MainSideArm | null {
+export function mainSideArm(arm: ArmContext): MainSideArm | null {
   const parsed = parseCombinedSectionId(arm.crossSection.id);
   if (!parsed) return null;
   const flags = mainPartFlags(arm.lookup, arm.crossSection.id);
@@ -292,7 +292,7 @@ function mainSideArm(arm: ArmContext): MainSideArm | null {
 }
 
 /** 车道的横向位置落在主辅路臂的哪一幅；落在幅间分隔带（进口道展宽的新车道以外）里时为 −1。 */
-function lanePart(info: MainSideArm, lane: LaneInfo): number {
+export function lanePart(info: MainSideArm, lane: LaneInfo): number {
   return info.ranges.findIndex(([lo, hi]) => lane.offset >= lo - 1e-6 && lane.offset <= hi + 1e-6);
 }
 

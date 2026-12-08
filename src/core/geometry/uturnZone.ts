@@ -6,7 +6,7 @@ import type { LaneLink, UturnMode } from '../network/types';
 import { UTURN_ZONE_LENGTH, UTURN_ZONE_NEAR, uturnSetting, uturnZoneFar, uturnZoneMinSegment } from './constants';
 import { endFrame, lateralPoint } from './frames';
 import { type ArmContext, armLaneClass } from './junctionArms';
-import { type ArmLanes, type LaneEnd, armLanes, leadingMotorLanes } from './laneConnections';
+import { type ArmLanes, type LaneEnd, armLanes, lanePart, leadingMotorLanes, mainSideArm } from './laneConnections';
 import { type UturnRoute, uturnRoute } from './uturn';
 
 // 路口掉头段（docs/design/lanes.md"掉头有三种"、docs/modules/junction-control.md"掉头段"）：≥ 3 条臂的路口上允许掉头的进口道，
@@ -75,7 +75,8 @@ export interface ZoneUturn {
 }
 
 /**
- * 掉头段里的默认掉头：从最左侧进口机动车道出发，回到转弯半径最大的驶出机动车道（半径相同取靠左的）；放不下时为 null。
+ * 掉头段里的默认掉头：从最左侧进口机动车道出发，回到同一幅里转弯半径最大的驶出机动车道（半径相同取靠左的）；
+ * 放不下时为 null。主辅路组合路段只掉回同一幅，不越过幅间分隔带：主幅掉回对向主幅，辅幅掉回对向辅幅。
  * 掉头段比路口窄，掉进最左驶出车道常常只能用很小的半径，掉进外侧车道半径更大。
  */
 export function defaultZoneUturn(lanes: ArmLanes, polygon: readonly Vec2[]): ZoneUturn | null {
@@ -85,8 +86,12 @@ export function defaultZoneUturn(lanes: ArmLanes, polygon: readonly Vec2[]): Zon
   const from = lanes.inbound.find((l) => isMotorUse(l.lane.use));
   let best: ZoneUturn | null = null;
   if (from) {
+    // 主辅路组合路段里幅之间是实体分隔带，掉头段不开口，终点只能在起点同一幅
+    const parts = mainSideArm(lanes.arm);
+    const part = parts ? lanePart(parts, from.lane) : -1;
     for (const to of lanes.outbound) {
       if (!isMotorUse(to.lane.use)) continue;
+      if (parts && lanePart(parts, to.lane) !== part) continue;
       const route = uturnRoute(from.point, lanes.inDir, to.point, polygon);
       if (route && (!best || route.radius > best.route.radius)) best = { from, to, route };
     }

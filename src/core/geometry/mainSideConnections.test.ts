@@ -159,6 +159,11 @@ describe('主辅路路口默认连接', () => {
             const to = arms.find((x) => x.segmentId === c.to.segment)!;
             expect(to.main, `节点 ${j.nodeId}：主幅直行没接到对面的主幅`).toContain(c.to.laneIndex);
           }
+          if (c.turn === 'uturn') {
+            // 掉头段里的掉头只回同一幅：主幅越过幅间分隔带掉到辅幅车开不过去（#314）
+            expect(c.uturnZone, `节点 ${j.nodeId}：主幅 ${a.segmentId} 的掉头不在掉头段里`).toBe(true);
+            expect(a.main, `节点 ${j.nodeId}：主幅 ${a.segmentId}:${c.from.laneIndex} 的掉头落到了辅幅车道 ${c.to.laneIndex}`).toContain(c.to.laneIndex);
+          }
         }
         expect(conns.filter((c) => c.turn === 'straight'), `节点 ${j.nodeId}：主幅 ${a.segmentId} 直行条数`).toHaveLength(inbound.length);
         expect(conns.filter((c) => c.turn === 'uturn')).toHaveLength(1);

@@ -111,6 +111,11 @@ export class LaneChanger {
    * 按槽位：本步强制变道写 mergeGap 时，主动减速不低于这个车速（m/s，movement.ts 读）；0 表示不限。只在 mergeGap 有值的那一步有意义。
    */
   private mergeFloors = new Float64Array(0);
+  /**
+   * 按槽位：mergeFloors 是软下限（1）还是硬下限（0）。软下限只限制为换道减速，车几乎停住时不再压住它的加速度；
+   * 硬下限连恢复加速也压到 0（交织段、收掉的车道在末端停等，见 seekGap 的注释）。
+   */
+  private mergeFloorSoft = new Uint8Array(0);
   /** 按槽位：普通强制变道已近乎静止、找不到间隙的累计时间（秒）。 */
   private stillTime = new Float64Array(0);
   /** 按槽位：stillTime 累计所在的车道边；换了车道边就从 0 重新累计。 */
@@ -198,6 +203,11 @@ export class LaneChanger {
   /** 车辆 v 本步为强制变道主动减速时的最低车速（m/s）；不限时为 0。 */
   mergeFloor(v: number): number {
     return v < this.mergeFloors.length ? this.mergeFloors[v]! : 0;
+  }
+
+  /** 车辆 v 本步的 mergeFloor 是软下限（只限制减速，不压恢复加速）；没有下限时也是 false。 */
+  mergeFloorIsSoft(v: number): boolean {
+    return v < this.mergeFloorSoft.length && this.mergeFloorSoft[v] === 1 && this.mergeFloors[v]! > 0;
   }
 
   update(dt: number): void {
@@ -541,9 +551,9 @@ export class LaneChanger {
           } else this.clearStill(v);
         }
         if (ahead && this.blocked !== 2 && (need === 1 || need === -1)) {
-          this.followTarget(v, e, t, floor);
+          this.followTarget(v, e, t, floor, mainToMain);
         } else {
-          this.seekGap(v, e, ahead ? AHEAD_PASS_SPEED * (weave ? urgency : 1) : 0, floor);
+          this.seekGap(v, e, ahead ? AHEAD_PASS_SPEED * (weave ? urgency : 1) : 0, floor, mainToMain);
         }
         return;
       }
@@ -701,7 +711,7 @@ export class LaneChanger {
    * 两车车速几乎相同时本车追不上前面的空当，后车也超不过本车，不让就一直并排到错过出口）。那辆车后面的空当放不下本车时不减速，
    * 否则车辆会停在一条停满车的目标车道旁边，既并不进去，也不走错车道改路线。
    */
-  private seekGap(v: number, e: number, passSpeed: number, floor: number): void {
+  private seekGap(v: number, e: number, passSpeed: number, floor: number, soft = false): void {
     const { store, config: c } = this.st;
     const nb = this.neighbors;
     let x = -1;
@@ -713,7 +723,7 @@ export class LaneChanger {
     if (y !== -1 && xRear - store.s[y]! < store.length[v]! + 2 * c.idmMinGap + MERGE_ROOM_MARGIN && !(x === nb.ahead && this.swapsWith(x, e))) return;
     store.mergeGap[v] = xRear - this.sp;
     store.mergeSpeed[v] = store.v[x]!;
-    this.setFloor(v, floor);
+    this.setFloor(v, floor, soft);
   }
 
   /**
@@ -721,7 +731,7 @@ export class LaneChanger {
    * 与 seekGap 一样记在 mergeGap 上，按舒适减速度以内减速。不先减速的话，前车在匝道上、比本车慢很多时，
    * 换过去后本车要急刹，变道判定一直不通过，车就错过出口。
    */
-  private followTarget(v: number, e: number, t: number, floor: number): void {
+  private followTarget(v: number, e: number, t: number, floor: number, soft = false): void {
     const { g, store, leader } = this.st;
     const nb = this.neighbors;
     const sp = (store.s[v]! * g.edgeLength[t]!) / g.edgeLength[e]!;
@@ -730,7 +740,7 @@ export class LaneChanger {
     if (leader.gap === Infinity) return;
     store.mergeGap[v] = leader.gap;
     store.mergeSpeed[v] = leader.leaderSpeed;
-    this.setFloor(v, floor);
+    this.setFloor(v, floor, soft);
   }
 
   /**
@@ -783,14 +793,18 @@ export class LaneChanger {
     this.swapTarget[v] = t;
   }
 
-  private setFloor(v: number, floor: number): void {
+  private setFloor(v: number, floor: number, soft = false): void {
     if (v >= this.mergeFloors.length) {
       if (floor === 0) return;
       const grown = new Float64Array(Math.max(v + 1, this.mergeFloors.length * 2, 64));
       grown.set(this.mergeFloors);
       this.mergeFloors = grown;
+      const grownSoft = new Uint8Array(grown.length);
+      grownSoft.set(this.mergeFloorSoft);
+      this.mergeFloorSoft = grownSoft;
     }
     this.mergeFloors[v] = floor;
+    this.mergeFloorSoft[v] = soft ? 1 : 0;
   }
 
   /**
