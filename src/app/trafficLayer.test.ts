@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { planApproachWidening } from '../core/network/laneOperations';
+import { RoadNetwork } from '../core/network/RoadNetwork';
+import { addRoad, v } from '../core/testing/scenarios';
 import { gridWithGateways } from '../sim/engine/testing';
+import { compileNetwork } from '../sim/graph/testing';
 import { EDGE_LANE } from '../sim/graph/types';
 import { CONGESTION_BANDS, FLOW_BANDS, congestionColor, flowColor, laneCurves, layerColors, layerLanes } from './trafficLayer';
 
@@ -29,6 +33,26 @@ describe('trafficLayer', () => {
     const ok = { speedRatio: new Float32Array(n).fill(0.25), flow: new Float32Array(n) };
     expect(Array.from(layerColors('congestion', lanes, ok)!)).toEqual(new Array(lanes.edges.length).fill(severe));
     expect(layerColors('flow', lanes, { speedRatio: new Float32Array(n - 1), flow: new Float32Array(n - 1) })).toBeNull();
+  });
+
+  it('进口道展宽插进来的车道在横断面里宽度为 0，图层仍按 2 m 画，不会消失', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-400, 0), v(400, 0), { cs: 'collector-4' });
+    addRoad(net, v(-200, -150), v(-200, 150), { cs: 'collector-4' });
+    addRoad(net, v(200, -150), v(200, 150), { cs: 'collector-4' });
+    const near = (id: number, x: number) => Math.hypot(net.getNode(id)!.position.x - x, net.getNode(id)!.position.y) < 1;
+    const sid = net.segmentIds().find((s) => {
+      const seg = net.getSegment(s)!;
+      return (near(seg.start, -200) && near(seg.end, 200)) || (near(seg.start, 200) && near(seg.end, -200));
+    })!;
+    const plan = planApproachWidening(net, sid, 'end', { turn: 'left', length: 50, taper: 25 });
+    if (!plan.ok) throw new Error(plan.errors.join('；'));
+    net.applyChangeset(plan.changeset, 'forward');
+    const { g, cache } = compileNetwork(net);
+    const lanes = layerLanes(g, cache);
+    const zeroWidth = lanes.edges.filter((e) => cache.getSegment(g.edgeSegment[e]!)!.lanes.find((l) => l.laneIndex === g.edgeLane[e]!)!.width === 0);
+    expect(zeroWidth.length).toBeGreaterThan(0);
+    for (let i = 0; i < lanes.edges.length; i++) expect(lanes.width[i]).toBeGreaterThan(0);
   });
 
   it('按道路画满车道宽，同组车道的色带拼成整条；按车道画车道宽的 60%', () => {

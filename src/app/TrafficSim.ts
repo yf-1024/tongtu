@@ -524,12 +524,11 @@ export class TrafficSim {
   /** 编译车道图发给 Worker：还没有创建模拟时（换地图时编译失败）创建，否则替换。 */
   private sendGraph(): void {
     const graph = this.compile();
-    const geometry = this.geometry;
-    if (!graph || !this.client || !geometry) return;
+    if (!graph || !this.client) return;
     // 车道图随后整体转移给 Worker，转移后主线程读不到，先画
     this.bikeOverlay?.show(bikeOverlayCurves(graph));
     this.graphRevision++;
-    this.lanes = layerLanes(graph, geometry);
+    this.lanes = layerLanes(graph, this.geometry!);
     this.refreshLayerGeometry();
     this.layerTimer = 0;
     this.walk = graph.walk ?? null;

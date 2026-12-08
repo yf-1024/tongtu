@@ -75,6 +75,9 @@ export interface LayerLanes {
   readonly points: Float64Array;
 }
 
+/** 进口道、出口道展宽插进来的车道在基本横断面里宽度是 0，真实宽度只在端部布置里，图层沿用原来的固定宽度。 */
+const WIDENED_LANE_WIDTH = 2;
+
 /** 抽出图层要画的车道（复制，不引用车道图的数组）。车道宽从几何缓存取。 */
 export function layerLanes(g: LaneGraph, cache: GeometryCache): LayerLanes {
   const edges: number[] = [];
@@ -86,7 +89,8 @@ export function layerLanes(g: LaneGraph, cache: GeometryCache): LayerLanes {
     const n = g.pointStart[e + 1]! - g.pointStart[e]!;
     if (g.edgeKind[e] !== EDGE_LANE || n < 2) continue;
     edges.push(e);
-    width.push(cache.getSegment(g.edgeSegment[e]!)!.lanes.find((l) => l.laneIndex === g.edgeLane[e]!)!.width);
+    const lane = cache.getSegment(g.edgeSegment[e]!)!.lanes.find((l) => l.laneIndex === g.edgeLane[e]!)!;
+    width.push(lane.width > 0 ? lane.width : WIDENED_LANE_WIDTH);
     const key = g.edgeSegment[e]! * 2 + g.edgeDirection[e]!;
     if (!groups.has(key)) groups.set(key, groups.size);
     group.push(groups.get(key)!);
