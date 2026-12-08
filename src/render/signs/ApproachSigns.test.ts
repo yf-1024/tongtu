@@ -162,7 +162,8 @@ describe('进口道标志的立柱', () => {
     expect(checked).toBeGreaterThan(0);
   });
 
-  it('不能掉头的主干路：禁止掉头立在中央分隔带半圆端面的底边，不在半圆上', () => {    const saved = uturnSetting.defaultEnabled;
+  it('不能掉头的主干路：禁止掉头立在中央分隔带半圆端面的底边，不在半圆上', () => {
+    const saved = uturnSetting.defaultEnabled;
     uturnSetting.defaultEnabled = false;
     try {
       const net = new RoadNetwork();
