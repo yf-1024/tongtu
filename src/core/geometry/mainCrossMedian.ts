@@ -120,8 +120,9 @@ function mainSamples(view: NetworkView, mains: ReadonlySet<SegmentId>, geo: Segm
 
 /**
  * 主路下穿时，组合路段 sid 从 end 端端口（退让 cutback 处）往外，主幅还在暗埋段（比路面低 COVER_MIN_DEPTH 以上）的长度。
- * 判断和 mainCrossStripRanges 相同：每个采样点比最近的主幅采样点。端口处就是地面或敞开段时返回 0；
- * 主幅不在这条路段的分隔带里（合幅段不是主辅路）时返回 null。
+ * 判断用主幅最近采样点比高差（同 mainCrossStripRanges）；组合路面高程取线性插值和端口节点高程里较大的那个：
+ * 几何层在路口端按节点高程铺一段平坡，组合路段有纵坡时线性插值可能比实际路面高、主幅显得更深，取大的算出来偏短，宁短勿长。
+ * 端口处就是地面或敞开段时返回 0；主幅不在这条路段的分隔带里（合幅段不是主辅路）时返回 null。
  * 掉头段和它上游端的端头都要落在这段里（#305）。
  */
 export function mainCrossCoveredReach(view: NetworkView, sid: SegmentId, curve: SampledCurve, end: SegmentEnd, cutback: number): number | null {
@@ -132,6 +133,7 @@ export function mainCrossCoveredReach(view: NetworkView, sid: SegmentId, curve: 
   const width = mainWidthOf(view, mains);
   const samples = mainSamplePoints(view, mains);
   const port = endStation(curve, end, cutback);
+  const portZ = view.getNode(end === 'start' ? seg.start : seg.end)!.elevation;
   const n = curve.stations.length;
   let reach = 0;
   // 从端口往外走：start 端沿弧长增大，end 端沿弧长减小
@@ -141,7 +143,8 @@ export function mainCrossCoveredReach(view: NetworkView, sid: SegmentId, curve: 
     const d = end === 'start' ? s - port : port - s;
     if (d < -1e-6) continue;
     const near = nearestMain(samples, curve.points[k]!, width);
-    if (stateOf(near === null ? null : near.z - segmentElevationAt(view, seg, s, curve.length)) !== 'covered') return reach;
+    const roadZ = Math.max(segmentElevationAt(view, seg, s, curve.length), portZ);
+    if (stateOf(near === null ? null : near.z - roadZ) !== 'covered') return reach;
     reach = d;
   }
   return reach;
