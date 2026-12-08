@@ -3,7 +3,7 @@ import type { Vec2 } from '../math/types';
 import { RoadNetwork } from '../network/RoadNetwork';
 import type { CrossSection } from '../network/types';
 import { addRoad, buildScenario, mainSideOverpass, v } from '../testing/scenarios';
-import { uturnSetting } from './constants';
+import { UTURN_ZONE_COVERED_NOSE, uturnSetting } from './constants';
 import { GeometryCache } from './GeometryCache';
 import { checkGeometryInvariants } from './invariants';
 import type { SegmentGeometry, StripEnd } from './types';
@@ -142,8 +142,9 @@ describe('分隔带端面的形状', () => {
         for (const strip of z.openedStrips) {
           const e = g.stripEnds.find((x) => x.strip === strip && x.tip === z.far)!;
           expect(e).toBeDefined();
-          const length = Math.abs(g.stations[e.base]! - g.stations[e.tip]!);
-          expect(length).toBeLessThan(3);
+          const gap = Math.abs(g.stations[e.base]! - g.stations[e.tip]!);
+          expect(gap).toBeLessThan(3);
+          const length = Math.min(gap, UTURN_ZONE_COVERED_NOSE);
           const w = widthAt(g, e, length);
           expect(w).toBeGreaterThan(20);
           // 圆半径 R = (w² / 4 + length²) / 2 length，离尖端 length / 2 处的半宽是 √(R length − length² / 4)；
