@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { pointInPolygon } from '../math/polygon';
 import { RoadNetwork } from '../network/RoadNetwork';
 import type { CrossSection } from '../network/types';
+import { planMainSideRoad } from '../testing/combined';
 import { addRoad, v } from '../testing/scenarios';
 import { GeometryCache } from './GeometryCache';
 import type { JunctionGeometry } from './types';
@@ -53,6 +54,21 @@ describe('掉头导向线的位置', () => {
     expect(j.connections.some((c) => c.turn === 'uturn' && !c.uturnZone)).toBe(true);
     const inJunction = yellow(j).filter((m) => m.points.every((p) => pointInPolygon(p, j.polygon)));
     expect(inJunction.length).toBeGreaterThan(0);
+  });
+
+  it('主辅路：中央分隔带窄于 6 m 时，掉头越到辅路车道也不画黄色导向线', () => {
+    // 两侧单向辅路 + 1 m 中央分隔带的主干路：掉头从主路最左车道越到对向辅路车道，
+    // 中间是 1 m 中央分隔带和 7.75 m 侧分带；侧分带不算判断导向线的分隔带（#307）
+    const net = new RoadNetwork();
+    const plan = planMainSideRoad(net, v(-500, 0), v(500, 0), ['local-oneway-2', 'arterial-3board-6-barrier', 'local-oneway-2'], 0);
+    if (!plan.ok) throw new Error(`主辅路场景搭建失败：${plan.errors.join('；')}`);
+    net.applyChangeset(plan.changeset, 'forward');
+    addRoad(net, v(0, -250), v(0, 250), { cs: 'local-2' });
+    const cache = new GeometryCache(net);
+    const id = net.nodeIds().find((n) => cache.getJunction(n)?.arms.length === 4)!;
+    const j = cache.getJunction(id)!;
+    expect(j.connections.some((c) => c.turn === 'uturn' && c.uturnZone)).toBe(true);
+    expect(yellow(j)).toHaveLength(0);
   });
 });
 
