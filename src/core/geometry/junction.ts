@@ -85,7 +85,7 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
     sidewalkCorners,
     cornerEdges:
       kind === 'junction' && layout.sideJoin
-        ? sideJoinCornerEdges(layout, z)
+        ? sideJoinCornerEdges(layout, armOut, z)
         : kind === 'junction' && !bend
           ? junctionCornerShapes(layout).map((c) => c.outer.map((v) => withZ(v, z)))
           : [],
@@ -134,17 +134,26 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
   };
 }
 
-/** 接入口的转角外缘按转角序号放（转角 c 在臂 c 与臂 c+1 之间），没有转角的臂给空数组。 */
-function sideJoinCornerEdges(layout: JunctionLayout, z: number): (readonly Vec3[])[] {
+/**
+ * 接入口的转角外缘按转角序号放（转角 c 在臂 c 与臂 c+1 之间），没有转角的臂给空数组。
+ * 方向照 cornerEdges 的约定：从臂 c 的左侧外缘点到臂 c+1 的右侧外缘点（街坊、边坡按这个方向取内外侧）。
+ */
+function sideJoinCornerEdges(layout: JunctionLayout, arms: readonly JunctionArm[], z: number): (readonly Vec3[])[] {
   const sj = layout.sideJoin!;
   const n = layout.arms.length;
   const out: (readonly Vec3[])[] = layout.arms.map(() => []);
+  const dist2 = (p: Vec2, q: Vec2) => (p.x - q.x) ** 2 + (p.y - q.y) ** 2;
   sj.outerEdges.forEach((edge, k) => {
-    if (!edge) return;
+    if (!edge || edge.length < 2) return;
     const a = sj.through[k]!;
     const c = sj.cross;
     const corner = (a + 1) % n === c ? a : (c + 1) % n === a ? c : a;
-    out[corner] = edge.map((v) => withZ(v, z));
+    const from = arms[corner]!.sidewalkStartLeft.outer;
+    const next = arms[(corner + 1) % n]!.sidewalkStartRight.outer;
+    const head = edge[0]!;
+    const tail = edge[edge.length - 1]!;
+    const ordered = dist2(head, next) + dist2(tail, from) < dist2(head, from) + dist2(tail, next) ? [...edge].reverse() : edge;
+    out[corner] = ordered.map((v) => withZ(v, z));
   });
   return out;
 }

@@ -80,6 +80,16 @@ describe('辅路接入口', () => {
     // 断开元素与最外机动车道之间不画分界线：非机动车道在开口里断开，线画过去会横贯开口
     const edgeOffset = spans[sj.drop[1]! + 1]!.left;
     expect(j.markings.some((m) => m.points.every((p) => Math.abs(p.y + edgeOffset) < 0.05))).toBe(false);
+    // 转角外缘按约定放并定向：转角 c 从臂 c 的左侧外缘到臂 c+1 的右侧外缘（街坊、边坡按这个方向取内外侧）
+    j.cornerEdges.forEach((edge, i) => {
+      if (edge.length === 0) return;
+      const from = j.arms[i]!.sidewalkStartLeft.outer;
+      const to = j.arms[(i + 1) % j.arms.length]!.sidewalkStartRight.outer;
+      expect(edge[0]!.x).toBeCloseTo(from.x);
+      expect(edge[0]!.y).toBeCloseTo(from.y);
+      expect(edge[edge.length - 1]!.x).toBeCloseTo(to.x);
+      expect(edge[edge.length - 1]!.y).toBeCloseTo(to.y);
+    });
     // 横路口画人行横道（横穿横路，含非机动车道），横路进口画减速让行线
     const crossArm = layout.arms[sj.cross]!;
     expect(junctionCrossings(layout).bands.map((b) => b.segmentId)).toEqual([crossArm.segmentId]);
