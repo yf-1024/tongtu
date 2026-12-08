@@ -111,7 +111,7 @@ export class VehicleStore {
   junctionState!: Uint8Array;
   /** 路口：在当前路口累计的等待时间（秒），驶入连接边时清零。 */
   junctionWait!: Float64Array;
-  /** 路口：在当前路口因冲突等待（J_WAIT_CONFLICT）的累计时间（秒），驶入连接边时清零。防死锁兜底只看它：排队和等出口腾位的时间不是互相避让。 */
+  /** 路口：在当前路口连续因冲突等待（J_WAIT_CONFLICT）的时间（秒），驶入连接边或换成其他等待时清零。防死锁兜底只看它：排队和等出口腾位的时间不是互相避让。 */
   conflictWait!: Float64Array;
   /** 刚驶出的连接边：车尾还在路口里时，车身仍占着这条连接边的末端；没有为 -1。 */
   tailEdge!: Int32Array;

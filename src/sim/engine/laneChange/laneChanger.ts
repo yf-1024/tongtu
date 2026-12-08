@@ -1030,6 +1030,7 @@ export class LaneChanger {
       if (store.stopEdge[v] === e || store.stopEdge[v] === g.edgeInLane[store.junctionEdge[v]!]) store.stopEdge[v] = -1;
       store.junctionEdge[v] = -1;
       store.junctionState[v] = J_NONE;
+      store.conflictWait[v] = 0;
       store.flags[v]! &= ~(FLAG_JUNCTION_REQUEST | FLAG_JUNCTION_FORCED);
     }
     this.changes++;

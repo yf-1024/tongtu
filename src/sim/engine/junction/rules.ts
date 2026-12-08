@@ -330,7 +330,7 @@ export function conflictsClear(
 }
 
 /**
- * 机动车 y 是否要求自行车让它（无信号路口）：为冲突累计等待满 junctionBikeWait 秒，或它的进口车道在 junctionBikeHold 秒内有车满足过这一条
+ * 机动车 y 是否要求自行车让它（无信号路口）：连续为冲突等待满 junctionBikeWait 秒，或它的进口车道在 junctionBikeHold 秒内有车满足过这一条
  * （等满的车通过后，后面排着的车趁自行车还停着一起过，不必每辆都再等一遍）。
  */
 function carYieldsBikes(st: EngineState, y: number): boolean {
