@@ -436,17 +436,21 @@ function sideJoinFit(
   return need.every((d, i) => d > 0 && d <= limits[i]!) ? { plan, need } : null;
 }
 
-/**
- * 路口圆盘能切换到的接法：现在是接入口（'side'，能切回完整路口），或现在是完整路口（'full'，能做接入口）；
- * 不是横路丁字、条件不满足或开口放不下时为 null。
- */
-export function sideJoinChoice(view: NetworkView, nodeId: NodeId): 'side' | 'full' | null {
+/** 路口能切换到的接法：站点（站位）、现在的接法；不能切换时为 null。 */
+export interface SideJoinSwitch {
+  readonly site: SideJoinSite;
+  readonly chosen: 'side' | 'full';
+}
+
+/** 路口圆盘能切换到的接法：现在是接入口（'side'，能切回完整路口），或现在是完整路口（'full'，能做接入口）；不能切换时为 null。 */
+export function sideJoinSwitchOf(view: NetworkView, nodeId: NodeId): SideJoinSwitch | null {
   const node = view.getNode(nodeId);
-  if (!node) return null;
+  // 3 条臂最多来自 3 条路段，路段更多的节点不可能做接入口，先便宜地排除
+  if (!node || node.segments.length > 3) return null;
   const arms = collectArms(view, node);
   const site = sideJoinSite(view, node, arms);
   if (!site || !sideJoinFit(view, nodeId, node, arms, site)) return null;
-  return sideJoinChosen(node, site) ? 'side' : 'full';
+  return { site, chosen: sideJoinChosen(node, site) ? 'side' : 'full' };
 }
 
 /** 变宽点的渐变段：可用长度见 transitionAvailable。 */

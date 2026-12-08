@@ -12,7 +12,7 @@ import { type JunctionLayout, computeJunctionLayout } from '../geometry/junction
 import { junctionOutlineShapes } from '../geometry/junctionOutline';
 import { junctionShapeProblem } from '../geometry/junctionProblems';
 import { nodeType, sameNodeType } from '../geometry/nodeType';
-import { sideJoinAt } from '../geometry/sideJoin';
+import { sideJoinAt, sideJoinSite } from '../geometry/sideJoin';
 import { planPierWorld } from '../geometry/GeometryCache';
 import { portalWarnings } from './portalRules';
 import { TUNNEL_JUNCTION_MESSAGE, checkTunnels, junctionInTunnel } from './tunnelRules';
@@ -525,26 +525,25 @@ export function checkPlannedChange(
   // 只看 sideJoinSite 的条件，开口放不下（退让超过上限）不算失效：那只是暂时画成完整路口，路段拉长后还能恢复接入口。
   // 节点可能只是被改路段的一端、本身没有别的改动，清掉 joinMode 后要新加一条 modified
   const modified = changeset.nodes.modified as Modification<RoadNode>[];
-  const modifiedIds = new Set(modified.map((m) => m.after.id));
-  let pushed = false;
+  const modifiedById = new Map(modified.map((m) => [m.after.id, m]));
   for (const nid of touched) {
     const node = view.getNode(nid);
-    if (!node?.joinMode || sideJoinAt(view, nid) !== null) continue;
-    let after: RoadNode;
-    if (modifiedIds.has(nid)) after = modified.find((m) => m.after.id === nid)!.after;
-    else {
+    if (!node?.joinMode) continue;
+    // 上面已经算过这个节点的布局，直接用它算过的臂
+    const layout = layouts.get(nid);
+    if ((layout ? sideJoinSite(view, node, layout.arms) : sideJoinAt(view, nid)) !== null) continue;
+    let entry = modifiedById.get(nid);
+    if (!entry) {
       const before = base.getNode(nid);
       if (!before) continue;
-      after = cloneNode(before as RoadNode);
-      modified.push({ before: cloneNode(before as RoadNode), after });
-      modifiedIds.add(nid);
-      pushed = true;
+      entry = { before: cloneNode(before as RoadNode), after: cloneNode(before as RoadNode) };
+      modified.push(entry);
+      modifiedById.set(nid, entry);
     }
-    const wasSide = after.joinMode === 'side';
-    delete after.joinMode;
+    const wasSide = entry.after.joinMode === 'side';
+    delete entry.after.joinMode;
     if (wasSide) warnings.push('路口的辅路接入口已取消：横路丁字接主辅路的条件不再满足');
   }
-  if (pushed) modified.sort((a, b) => a.after.id - b.after.id);
   // 节点类型或折角变了（例如延续节点接上新路成了路口），关联路段另一端路口的退让上限跟着变，
   // 与几何缓存的增量重算范围一致。这些路口自身的臂没变，类型不会再变，只需要一轮。
   // 只报这次修改新产生的问题：删路后可能留下已经截断或退化的路口，不应挡住无关的修路。

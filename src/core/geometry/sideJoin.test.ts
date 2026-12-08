@@ -15,7 +15,7 @@ import { GeometryCache } from './GeometryCache';
 import { checkGeometryInvariants } from './invariants';
 import { buildJunctionGeometry } from './junction';
 import { endCapFor } from './junctionEndCap';
-import { computeJunctionLayout, sideJoinChoice } from './junctionLayout';
+import { computeJunctionLayout, sideJoinSwitchOf } from './junctionLayout';
 import { junctionCrossings } from './crossings';
 
 // 辅路接入口（docs/modules/side-join.md）：支路从一侧丁字接到主辅路上时只接这一侧辅路，主路、对侧辅路和分隔带连续通过。
@@ -183,14 +183,14 @@ describe('辅路接入口', () => {
 
   it('圆盘切换接法：支路丁字切到完整路口，撤销、重做、存档往返一致', () => {
     const { net, node } = teeNet();
-    expect(sideJoinChoice(net, node)).toBe('side');
+    expect(sideJoinSwitchOf(net, node)?.chosen).toBe('side');
     const undo = new UndoStack(net);
     const r = planSetJoinMode(net, node, 'full');
     if (!r.ok) throw new Error(r.errors.join('；'));
     undo.execute('完整路口', r.changeset);
     expect(net.getNode(node)!.joinMode).toBe('full');
     expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
-    expect(sideJoinChoice(net, node)).toBe('full');
+    expect(sideJoinSwitchOf(net, node)?.chosen).toBe('full');
     expect(RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON()))).getNode(node)!.joinMode).toBe('full');
 
     undo.undo();
@@ -201,7 +201,7 @@ describe('辅路接入口', () => {
 
     // 次干路丁字切到接入口；再切回完整路口是按等级的默认，不存值
     const collector = teeNet('collector-4');
-    expect(sideJoinChoice(collector.net, collector.node)).toBe('full');
+    expect(sideJoinSwitchOf(collector.net, collector.node)?.chosen).toBe('full');
     const toSide = planSetJoinMode(collector.net, collector.node, 'side');
     if (!toSide.ok) throw new Error(toSide.errors.join('；'));
     collector.net.applyChangeset(toSide.changeset, 'forward');

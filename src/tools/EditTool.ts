@@ -1,5 +1,5 @@
 import { isIntersection } from '../core/geometry/types';
-import { sideJoinChoice } from '../core/geometry/junctionLayout';
+import { sideJoinSwitchOf } from '../core/geometry/junctionLayout';
 import { planSetJoinMode } from '../core/network/joinMode';
 import { mainCrossSite, planMainAtGrade, planMainCross } from '../core/network/mainCross';
 import { mainSplitSite } from '../core/network/mainCrossSite';
@@ -63,7 +63,7 @@ export class EditTool implements Tool, XrayDemandSource {
   private mainCrossChoice(): MainCrossChoice {
     const nid = this.junction.selectedJunction;
     if (this.stage === null || nid === null) return null;
-    // 接入口的主路副连续通过，没有可以单独分开的主路
+    // 接入口的主路和对侧辅路连续通过，没有可以单独分开的主路
     if (this.editor.geometry.getJunction(nid)?.sideJoin) return null;
     const net = this.editor.network;
     return mainSplitSite(net, nid) ? 'atGrade' : mainCrossSite(net, nid) ? 'cross' : null;
@@ -72,7 +72,8 @@ export class EditTool implements Tool, XrayDemandSource {
   private joinChoice(): JoinChoice {
     const nid = this.junction.selectedJunction;
     if (this.stage === null || nid === null) return null;
-    return sideJoinChoice(this.editor.network, nid);
+    if (this.editor.geometry.getJunction(nid)?.sideJoin) return 'side';
+    return sideJoinSwitchOf(this.editor.network, nid)?.chosen ?? null;
   }
 
   /** 选中路口的接法切换（路口圆盘"只接辅路""完整路口"）。 */

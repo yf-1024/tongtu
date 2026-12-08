@@ -1,7 +1,7 @@
 import type { CrossingMode } from '../core/network/crossingRoad';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
-import type { ApproachWidening, MidCrossingControl, NodeId, SegmentId } from '../core/network/types';
+import type { ApproachWidening, JoinMode, MidCrossingControl, NodeId, SegmentId } from '../core/network/types';
 import type { SegmentEnd } from '../core/geometry/types';
 import type { SnapSettings } from '../core/snapping/types';
 import type { SceneRenderer } from '../render/SceneRenderer';
@@ -442,7 +442,7 @@ export abstract class AppActions implements AppApi {
     this.editTool.mainCross(kind);
   }
 
-  setJoinMode(mode: 'side' | 'full'): void {
+  setJoinMode(mode: JoinMode): void {
     this.editTool.setJoinMode(mode);
   }
 

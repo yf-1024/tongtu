@@ -1,6 +1,6 @@
 import type { CrossingMode } from '../core/network/crossingRoad';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
-import type { ApproachWidening, MidCrossingControl, NodeId, SegmentId } from '../core/network/types';
+import type { ApproachWidening, JoinMode, MidCrossingControl, NodeId, SegmentId } from '../core/network/types';
 import type { SegmentEnd } from '../core/geometry/types';
 import type { GeneratedTerrainJSON } from '../core/terrain/terrain';
 import type { SnapSettings } from '../core/snapping/types';
@@ -119,7 +119,7 @@ export interface AppApi {
   /** 编辑模式选中的路口：主路单独下穿、上跨，或回到地面。 */
   mainCross(kind: 'under' | 'over' | 'atGrade'): void;
   /** 编辑模式选中的横路丁字接主辅路路口：改成辅路接入口或完整路口。 */
-  setJoinMode(mode: 'side' | 'full'): void;
+  setJoinMode(mode: JoinMode): void;
   /** 选中路口的面板换页（信号与让行、车道功能），保持选中的路口。 */
   setRadialGroup(group: string | null): void;
   /** 选中路口的某个进口道禁止或恢复左转 / 掉头。 */
