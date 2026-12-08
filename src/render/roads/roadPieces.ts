@@ -247,10 +247,10 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
       raisedPolygon(ring, solidMedian && tunnelAt(e.tip) ? SOLID_MEDIAN : look, pick(Math.max(...ring.map(above))), true);
     }
     // 掉头段上游端是端头的尖端，或宽分隔带伸进掉头段的端头底边：端面块已封住这里
-    const capped = (i: number) => notRaisedAt(i) || ends.some((e) => e.tip === i || e.base === i);
+    const capped = (i: number) => ends.some((e) => e.tip === i || e.base === i);
     if (h > 0) {
       for (const z of g.uturnZones) {
-        if (!z.openedStrips.includes(index) || capped(z.far)) continue;
+        if (!z.openedStrips.includes(index) || capped(z.far) || notRaisedAt(z.far)) continue;
         const k = local.indexOf(z.far - i0);
         if (k <= 0 || k >= n - 1) continue;
         const toZone = z.end === 'start' ? sub2(L[k - 1]!, L[k]!) : sub2(L[k + 1]!, L[k]!);
@@ -268,8 +268,8 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
       // startWall、endWall：端口处画了端面，护栏在这一端露出端头
       let startWall = false;
       let endWall = false;
-      if (openStart || capped(i0)) {
-        // 掉头段里压平了，或者端口处是端头：端口处没有端面
+      if (openStart || capped(i0) || notRaisedAt(i0)) {
+        // 掉头段里压平了，端口处是端头，或分隔带在这里没有台面：端口处没有端面
       } else if (i0 > 0 && !(outerSidewalk && g.startKind === 'junction')) {
         pick(above(l0)).wall(lift(l0, h), lift(r0, h), l0.z, r0.z, COLORS.curb, back);
         startWall = true;
@@ -278,8 +278,8 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
         pick(above(l0)).wall(lift(l0, h), lift(r0, h), l0.z, r0.z, COLORS.curb, back);
         startWall = true;
       }
-      if (openEnd || capped(i1)) {
-        // 掉头段里压平了，或者端口处是端头：端口处没有端面
+      if (openEnd || capped(i1) || notRaisedAt(i1 - 1)) {
+        // 掉头段里压平了，端口处是端头，或分隔带在这里没有台面：端口处没有端面
       } else if (i1 < N - 1 && !(outerSidewalk && g.endKind === 'junction')) {
         pick(above(l1)).wall(lift(l1, h), lift(r1, h), l1.z, r1.z, COLORS.curb, ahead);
         endWall = true;

@@ -192,7 +192,7 @@ function medianEndBase(arm: JunctionArm, seg: SegmentGeometry | undefined): Vec3
   const end = seg.stripEnds.find((e) => e.strip === index && e.tip === k);
   const at = end ? end.base : k;
   // 暗埋段顶上的分隔带按路面画，没有台面可立：退回路边（#329）
-  if ((seg.coveredStrips ?? []).some((c) => c.strip === index && at >= c.from && at < c.to)) return null;
+  if ((seg.coveredStrips ?? []).some((c) => c.strip === index && at >= c.from && at <= c.to)) return null;
   const back = end ? 0 : MEDIAN_POST_BACK;
   const l = strip.left[at];
   const r = strip.right[at];

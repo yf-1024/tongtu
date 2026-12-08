@@ -16,6 +16,7 @@ import { FLAT_GROUND, type Ground } from '../../core/ground';
 import { raisedGround, tiltedGround } from '../../core/testing/grounds';
 import { buildJunctionPiece, buildSegmentPiece, stripRanges } from './roadPieces';
 import { COLORS, CURB_TOP_WIDTH, elementLook } from './palette';
+import { uturnSetting } from '../../core/geometry/constants';
 
 /**
  * 网格里法向水平且与 dir 平行（|cos| > 0.9）、重心离 at 不到 radius 米的三角形个数，即该处的端面三角形。
@@ -628,6 +629,38 @@ describe('主路下穿：暗埋段上方的宽分隔带（#253、#291）', () =>
       checked++;
     }
     expect(checked).toBeGreaterThan(0);
+  });
+
+  it('禁止掉头、没有掉头段时，暗埋段顶上的端口没有立缘石端面（#329）', () => {
+    const saved = uturnSetting.defaultEnabled;
+    uturnSetting.defaultEnabled = false;
+    try {
+      const net = buildScenario('mainSideUnderpass');
+      const c = new GeometryCache(net);
+      const sid = c.segmentIds().find((id) => {
+        const sg = c.getSegment(id)!;
+        return (sg.coveredStrips ?? []).some((s) => s.to >= sg.stations.length - 1);
+      })!;
+      const sg = c.getSegment(sid)!;
+      const span = sg.coveredStrips!.find((s) => s.to >= sg.stations.length - 1)!;
+      const piece2 = buildSegmentPiece(sg, FLAT_GROUND);
+      // 端口（条带末端）处不该有立缘石色的竖面：法向水平、平面过端口中心、底面在路面上、高出 0.2 m
+      const strip = sg.surfaces[span.strip]!;
+      const end = strip.left.length - 1;
+      const l = strip.left[end]!;
+      const r = strip.right[end]!;
+      const at = { x: (l.x + r.x) / 2, y: (l.y + r.y) / 2 };
+      const faces = triangles(piece2.surface).filter((t) => {
+        if (Math.abs(t.n.z) >= 1e-6) return false;
+        const len = Math.hypot(t.n.x, t.n.y);
+        const a = t.p[0]!;
+        const plane = Math.abs((at.x - a.x) * t.n.x + (at.y - a.y) * t.n.y) / len;
+        return plane < 0.5 && t.p.every((p) => p.z > l.z - 0.01) && Math.max(...t.p.map((p) => p.z)) > l.z + 0.05;
+      });
+      expect(faces).toHaveLength(0);
+    } finally {
+      uturnSetting.defaultEnabled = saved;
+    }
   });
 
   it('敞开段上方的分隔带不画：槽口上方中间没有任何高出的面，也没有浮在槽上的端头', () => {

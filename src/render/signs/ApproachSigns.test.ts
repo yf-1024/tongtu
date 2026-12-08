@@ -137,7 +137,7 @@ describe('进口道标志的立柱', () => {
       g.kind === 'junction' &&
       g.approachBans.some((b) => {
         const seg = cache.getSegment(b.segmentId);
-        return seg !== undefined && (seg.coveredStrips ?? []).some((c) => c.from === 0 || c.to === seg.stations.length);
+        return seg !== undefined && (seg.coveredStrips ?? []).some((c) => c.from === 0 || c.to >= seg.stations.length - 1);
       }),
     )!;
     const g = {
