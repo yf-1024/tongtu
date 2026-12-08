@@ -7,7 +7,7 @@ import { TERRAIN_END_BAND, smoothedTerrainLine, terrainSurface, terrainWindow } 
 import { type AlongRoadRequest, planAlongRoad } from '../snapping/alongRoad';
 import { rampMaxGrade, tunnelMaxGrade, urbanMaxGrade, verticalCurveLimit } from './alignment';
 import { totalWidth } from './crossSections';
-import { CROSSING_CLEARANCE, type CrossingConstraint, type CrossingKind, crossingProfile } from './crossingProfile';
+import { type CrossingConstraint, type CrossingKind, crossingProfile } from './crossingProfile';
 import type { PlanResult } from './operations';
 import { type PlanBase, toPlanBase } from './planBase';
 import type { RoadNetwork } from './RoadNetwork';
@@ -79,8 +79,8 @@ function gradeFor(kind: CrossingKind, ramp: boolean, speedKmh: number, override:
 }
 
 /**
- * 下穿、上跨的纵断面参数：纵坡（gradeFor）、竖曲线切线长（按凹形或凸形竖曲线一般值），以及与被交路的高差。
- * 下穿只按规范净空 CROSSING_CLEARANCE 压到被交路下方，不为洞口离坡底 3 s 行程加深：洞口离变坡点不足 3 s 时，
+ * 下穿、上跨的纵断面参数：纵坡（gradeFor）、竖曲线切线长（按凹形或凸形竖曲线一般值）。
+ * 下穿按规范净空 CROSSING_CLEARANCE 压到被交路下方，不为洞口离坡底 3 s 行程加深：洞口离变坡点不足 3 s 时，
  * 由 portalRules 按条文说明读第 5.2.6 条（一般值竖曲线过渡的坡差不算线形突变）。
  * 下穿另给 V 形坡底的竖曲线切线长 vertexTangent（坡度差 2·grade 的凹形竖曲线一般值，crossingProfile 的 vertexTangent）：
  * 被交路窄时坡底只有一个变坡点，坡底深度只由"竖曲线不把被交路范围内的路面抬进净空"决定（#262、#333）。
@@ -90,13 +90,13 @@ export function crossingDesign(
   ramp: boolean,
   speedKmh: number,
   gradeOverride: number | undefined,
-): { grade: number; tangent: number; clearance: number; vertexTangent?: number } {
+): { grade: number; tangent: number; vertexTangent?: number } {
   const grade = gradeFor(kind, ramp, speedKmh, gradeOverride);
   const limit = verticalCurveLimit(ramp ? 'ramp' : 'urban', kind === 'under' ? 'sag' : 'crest', speedKmh);
   const tangent = Math.max(limit.radius.general * grade, limit.length.general) / 2;
-  if (kind === 'over') return { grade, tangent, clearance: CROSSING_CLEARANCE };
+  if (kind === 'over') return { grade, tangent };
   const vertexTangent = Math.max(limit.radius.general * 2 * grade, limit.length.general) / 2;
-  return { grade, tangent, clearance: CROSSING_CLEARANCE, vertexTangent };
+  return { grade, tangent, vertexTangent };
 }
 
 /**
@@ -131,7 +131,7 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
     : (s: number) => req.startElevation + ((req.endElevation - req.startElevation) * s) / L;
   const hw = totalWidth(cs) / 2;
   const ramp = cs.roadClass === 'ramp';
-  const { grade, tangent, clearance, vertexTangent } = crossingDesign(req.kind, ramp, speed, req.grade);
+  const { grade, tangent, vertexTangent } = crossingDesign(req.kind, ramp, speed, req.grade);
 
   // 笔线两端接上的路段不算交点
   const own = new Set<number>();
@@ -181,7 +181,6 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
     endElevation: req.endElevation,
     grade,
     tangent,
-    clearance,
     constraints,
     ...(vertexTangent !== undefined ? { vertexTangent } : {}),
     ...(terrain ? { base: zBase } : {}),
