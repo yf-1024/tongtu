@@ -2,10 +2,9 @@ import { type CubicBezier, splitBezierMulti, tAtLength } from '../math/bezier';
 import { type SampledCurve, buildSampledCurve } from '../math/curve';
 import { polylineIntersections } from '../math/polyline';
 import type { Vec2 } from '../math/types';
-import { COVER_MIN_DEPTH, TUNNEL_WALL_THICKNESS } from '../geometry/tunnel';
+import { TUNNEL_WALL_THICKNESS } from '../geometry/tunnel';
 import { TERRAIN_END_BAND, smoothedTerrainLine, terrainSurface, terrainWindow } from '../geometry/terrainProfile';
 import { type AlongRoadRequest, planAlongRoad } from '../snapping/alongRoad';
-import { PORTAL_SECONDS } from './portalRules';
 import { rampMaxGrade, tunnelMaxGrade, urbanMaxGrade, verticalCurveLimit } from './alignment';
 import { totalWidth } from './crossSections';
 import { CROSSING_CLEARANCE, type CrossingConstraint, type CrossingKind, crossingProfile } from './crossingProfile';
@@ -81,10 +80,10 @@ function gradeFor(kind: CrossingKind, ramp: boolean, speedKmh: number, override:
 
 /**
  * 下穿、上跨的纵断面参数：纵坡（gradeFor）、竖曲线切线长（按凹形或凸形竖曲线一般值），以及与被交路的高差。
- * 下穿时洞口（路面低于地面 COVER_MIN_DEPTH 处）离坡底不少于 3 s 行程，洞口前后纵坡才一致（CJJ 221 第 5.2.6 条）；
- * 地面按与被交路路面同高算，多留 0.5 m 余量。
+ * 下穿只按规范净空 CROSSING_CLEARANCE 压到被交路下方，不为洞口离坡底 3 s 行程加深：洞口离变坡点不足 3 s 时，
+ * 由 portalRules 按条文说明读第 5.2.6 条（一般值竖曲线过渡的坡差不算线形突变）。
  * 下穿另给 V 形坡底的竖曲线切线长 vertexTangent（坡度差 2·grade 的凹形竖曲线一般值，crossingProfile 的 vertexTangent）：
- * 被交路窄时坡底只有一个变坡点，暗埋段只比被交路长出爬回洞口深度的那段（#262）。
+ * 被交路窄时坡底只有一个变坡点，坡底深度只由"竖曲线不把被交路范围内的路面抬进净空"决定（#262、#333）。
  */
 export function crossingDesign(
   kind: CrossingKind,
@@ -96,9 +95,8 @@ export function crossingDesign(
   const limit = verticalCurveLimit(ramp ? 'ramp' : 'urban', kind === 'under' ? 'sag' : 'crest', speedKmh);
   const tangent = Math.max(limit.radius.general * grade, limit.length.general) / 2;
   if (kind === 'over') return { grade, tangent, clearance: CROSSING_CLEARANCE };
-  const clearance = Math.max(CROSSING_CLEARANCE, COVER_MIN_DEPTH + (speedKmh / 3.6) * PORTAL_SECONDS * grade + 0.5);
   const vertexTangent = Math.max(limit.radius.general * 2 * grade, limit.length.general) / 2;
-  return { grade, tangent, clearance, vertexTangent };
+  return { grade, tangent, clearance: CROSSING_CLEARANCE, vertexTangent };
 }
 
 /**
@@ -175,22 +173,19 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
 
   const marksOf = (at: (s: number) => number): CrossingMark[] =>
     constraints.map((c) => ({ position: c.position, kind: req.kind, newElevation: at(c.s), otherElevation: c.elevation }));
-  // 笔线太短放不下下穿的深度时退回最小净空，洞口检查照常给出警告
-  const solve = (c: number) =>
-    crossingProfile({
-      kind: req.kind,
-      length: L,
-      startElevation: req.startElevation,
-      endElevation: req.endElevation,
-      grade,
-      tangent,
-      clearance: c,
-      constraints,
-      ...(vertexTangent !== undefined ? { vertexTangent } : {}),
-      ...(terrain ? { base: zBase } : {}),
-    });
-  const deep = solve(clearance);
-  const profile = deep.ok || clearance === CROSSING_CLEARANCE ? deep : solve(CROSSING_CLEARANCE);
+  // 笔线太短放不下下穿的深度时报错，洞口检查照常给出警告
+  const profile = crossingProfile({
+    kind: req.kind,
+    length: L,
+    startElevation: req.startElevation,
+    endElevation: req.endElevation,
+    grade,
+    tangent,
+    clearance,
+    constraints,
+    ...(vertexTangent !== undefined ? { vertexTangent } : {}),
+    ...(terrain ? { base: zBase } : {}),
+  });
   if (!profile.ok) {
     const c = constraints[profile.constraint]!;
     const where = profile.end === 'start' ? `起点（交点在笔线 ${c.s.toFixed(0)} m 处）` : `终点（交点距终点 ${(L - c.s).toFixed(0)} m）`;

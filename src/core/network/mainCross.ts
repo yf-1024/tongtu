@@ -11,7 +11,7 @@ import { hermite } from './autoCombine';
 import { type CombinedPart, combinedSectionId, isCombinedSectionId, oppositeShift, parseCombinedSectionId, partOffsets } from './combinedSection';
 import { carryJunctionSettings } from './controlLinkage';
 import { approachProblems, approachRoom, defaultLength, defaultTaper, RANK } from './approachRules';
-import { CROSSING_CLEARANCE, type CrossingKind, crossingProfile } from './crossingProfile';
+import { type CrossingKind, crossingProfile } from './crossingProfile';
 import { crossingDesign } from './crossingRoad';
 import { totalWidth } from './crossSections';
 import { mainParts } from './mainSideRange';
@@ -241,10 +241,7 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
       constraints: [{ s: L1 - u0, half, elevation: J.elevation }],
       ...(design.vertexTangent !== undefined ? { vertexTangent: design.vertexTangent } : {}),
     });
-  const profileWith = (half: number) => {
-    const deep = u1 > u0 ? solveWith(half, design.clearance) : null;
-    return deep && (deep.ok || design.clearance === CROSSING_CLEARANCE) ? deep : u1 > u0 ? solveWith(half, CROSSING_CLEARANCE) : null;
-  };
+  const profileWith = (half: number) => (u1 > u0 ? solveWith(half, design.clearance) : null);
   // 带展宽放不下时退回不展宽（下穿没有上跨那种约束，展宽在下面另算）
   let approach = widening;
   let profile = profileWith(halfWith(widening));

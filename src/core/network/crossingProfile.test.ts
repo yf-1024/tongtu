@@ -33,7 +33,7 @@ describe('crossingProfile', () => {
     expect(r.points.map((p) => p.s)).toHaveLength(5);
     expect(r.points[2]!.s).toBeCloseTo(300, 9);
     expect(r.points[2]!.z).toBeCloseTo(-CROSSING_CLEARANCE - 1.5, 9);
-    // 3 s 规则要求的深度更深时取它
+    // 传入的净空比竖曲线要求更深时取它
     const deep = crossingProfile({ ...base, kind: 'under', vertexTangent: 60, clearance: 7.7, constraints: [{ s: 300, half: 20, elevation: 0 }] });
     expect(deep.ok && deep.points[2]!.z).toBeCloseTo(-7.7, 9);
     // 区间不短于 vertexTangent 时仍是平底

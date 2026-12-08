@@ -113,6 +113,9 @@ describe('主路下穿、上跨', () => {
       });
       if (kind === 'under') {
         // 下穿不展宽（#262）：横路（宽 24 m）下面净空不小于 5.5 m（含竖曲线），暗埋段（比地面低 4.7 m 以上）只在路口两侧几十米
+        // 坡底只按 5.5 m 净空定（#333），变坡点比原来按 3 s 规则加深的 7.2 m 浅，规划不报竖曲线、纵坡警告
+        expect(r.warnings.filter((w) => /竖曲线|纵坡/.test(w))).toEqual([]);
+        expect(Math.min(...z)).toBeGreaterThan(-7.2);
         for (const [sid, end] of [[site.inSeg, 'end'], [site.outSeg, 'start']] as const) expect(net.getSegment(sid)![end === 'end' ? 'endApproach' : 'startApproach']).toBeUndefined();
         for (const p of mainSamples) if (p.dx <= 13) expect(p.z).toBeLessThan(-5.5 + 1e-6);
         const coveredReach = Math.max(...mainSamples.filter((p) => p.z <= -4.7).map((p) => p.dx));

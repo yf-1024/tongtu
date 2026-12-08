@@ -9,6 +9,7 @@ import { plannedLayout } from './planLayouts';
 import { speedOf } from './segmentSpeed';
 import { heights } from './tunnelRules';
 import type { NodeId, SegmentId } from './types';
+import { curveMeetsGeneral, nodeVerticalCurve } from './verticalCurve';
 import type { NetworkView, ReadonlyRoadSegment } from './view';
 
 // 洞口附近的规范提示（CJJ 221-2015，只警告、不拒绝）：洞口内外 3 s 线形一致（第 5.2.6 条）、
@@ -31,6 +32,8 @@ interface Piece {
   readonly seg: ReadonlyRoadSegment;
   readonly s0: number;
   readonly s1: number;
+  /** 进入这一小段时经过的节点；从洞口起走的第一段为 null。 */
+  readonly entry: NodeId | null;
 }
 
 interface Walk {
@@ -47,12 +50,13 @@ function walkFrom(view: NetworkView, seg: ReadonlyRoadSegment, s: number, dir: 1
   let cur = seg;
   let pos = s;
   let d = dir;
+  let entry: NodeId | null = null;
   for (;;) {
     visited.add(cur.id);
     const len = view.getCurve(cur.id)!.length;
     const room = d > 0 ? len - pos : pos;
     const take = Math.min(room, limit - acc);
-    if (take > 0) pieces.push({ seg: cur, s0: pos, s1: pos + d * take });
+    if (take > 0) pieces.push({ seg: cur, s0: pos, s1: pos + d * take, entry });
     acc += take;
     if (take < room) return { pieces, end: null };
     const node = d > 0 ? cur.end : cur.start;
@@ -63,6 +67,7 @@ function walkFrom(view: NetworkView, seg: ReadonlyRoadSegment, s: number, dir: 1
     cur = next;
     d = next.start === node ? 1 : -1;
     pos = d > 0 ? 0 : view.getCurve(next.id)!.length;
+    entry = node;
   }
 }
 
@@ -112,7 +117,16 @@ function crossings(view: NetworkView, seg: ReadonlyRoadSegment, depth: number): 
 
 const kmh = (v: number) => v / 3.6;
 
-/** 洞口内外 3 s 行程范围内平面、纵断面线形一致（第 5.2.6 条）。 */
+/** 节点上的竖曲线是否达到一般值（与 verticalCurveWarnings 同一判定）；没有竖曲线时为 false。 */
+function generalCurveAt(view: NetworkView, nodeId: NodeId): boolean {
+  const c = nodeVerticalCurve(view, nodeId);
+  return c !== null && curveMeetsGeneral(c);
+}
+
+/**
+ * 洞口内外 3 s 行程范围内平面、纵断面线形一致（第 5.2.6 条）。纵坡只比较由没有竖曲线、或竖曲线低于一般值的
+ * 变坡点相连的相邻两段：有不低于一般值竖曲线的变坡点，两侧坡差由竖曲线平顺过渡，按条文说明不算线形突变。
+ */
 function alignmentWarnings(view: NetworkView, p: Portal): string[] {
   const speed = speedOf(view, p.seg);
   const limit = kmh(speed) * PORTAL_SECONDS;
@@ -120,11 +134,34 @@ function alignmentWarnings(view: NetworkView, p: Portal): string[] {
   const outside = walkFrom(view, p.seg, p.s, p.into === 1 ? -1 : 1, limit).pieces;
   const out: string[] = [];
   // 纵坡都按进隧道的走向：洞外那一侧是反向走的，坡度取反
-  const grades = [...inside.map((x) => pieceGrade(view, x)), ...outside.map((x) => -pieceGrade(view, x))];
-  const lo = Math.min(...grades);
-  const hi = Math.max(...grades);
-  if (hi - lo > PORTAL_GRADE_DIFF) {
-    out.push(`洞口前后 ${PORTAL_SECONDS} s 行程（${Math.round(limit)} m）内纵坡不一致（${(lo * 100).toFixed(1)}%～${(hi * 100).toFixed(1)}%），CJJ 221 第 5.2.6 条要求线形一致，条件困难时需采取安全措施`);
+  const outsideInto = outside.map((piece) => ({ piece, grade: -pieceGrade(view, piece) }));
+  const insideInto = inside.map((piece) => ({ piece, grade: pieceGrade(view, piece) }));
+  // 相邻两段的接缝是后一段进入时经过的节点
+  const seams: { a: number; b: number; node: NodeId }[] = [];
+  for (const list of [outsideInto, insideInto]) {
+    for (let i = 0; i + 1 < list.length; i++) {
+      const later = list[i + 1]!;
+      if (later.piece.entry !== null) seams.push({ a: list[i]!.grade, b: later.grade, node: later.piece.entry });
+    }
+  }
+  // 洞口正好落在节点上时，洞外、洞内是两段不同路段，接缝就是洞口所在的节点
+  const portalOut = outsideInto[0];
+  const portalIn = insideInto[0];
+  if (portalOut && portalIn && portalOut.piece.seg.id !== portalIn.piece.seg.id) {
+    const p = portalIn.piece;
+    seams.push({ a: portalOut.grade, b: portalIn.grade, node: p.s1 >= p.s0 ? p.seg.start : p.seg.end });
+  }
+  // 取坡差最大的一处没有一般值竖曲线过渡的变坡点
+  let worst: { lo: number; hi: number } | null = null;
+  for (const seam of seams) {
+    if (generalCurveAt(view, seam.node)) continue;
+    const diff = Math.abs(seam.b - seam.a);
+    if (diff > PORTAL_GRADE_DIFF && (!worst || diff > worst.hi - worst.lo)) worst = { lo: Math.min(seam.a, seam.b), hi: Math.max(seam.a, seam.b) };
+  }
+  if (worst) {
+    out.push(
+      `洞口前后 ${PORTAL_SECONDS} s 行程（${Math.round(limit)} m）内纵坡不一致（${(worst.lo * 100).toFixed(1)}%～${(worst.hi * 100).toFixed(1)}%，变坡点没有达到一般值的竖曲线过渡），CJJ 221 第 5.2.6 条要求线形一致，条件困难时需采取安全措施`,
+    );
   }
   const kIn = maxCurvature(view, inside);
   const kOut = maxCurvature(view, outside);
