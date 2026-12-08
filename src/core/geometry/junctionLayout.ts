@@ -13,10 +13,7 @@ import {
   TAPER_MAX_ANGLE,
   TAPER_RATIO,
   UTURN_OPENING_HALF,
-  UTURN_ZONE_COVERED_NOSE,
   UTURN_ZONE_LENGTH,
-  UTURN_ZONE_LENGTH_MIN,
-  UTURN_ZONE_NEAR,
   uturnZoneMinSegment,
   crosswalkWidthFor,
 } from './constants';
@@ -27,7 +24,6 @@ import { sidewalkStarts } from './junctionCorners';
 import { continuationMiters, rampMiters, transitionMiters } from './junctionMiters';
 import { isTerrainSegment } from '../network/terrainSegment';
 import { nodeSurfaceElevation } from '../network/verticalCurve';
-import { mainCrossCoveredReach } from './mainCrossMedian';
 import { splitProblem, taperProblem } from './junctionProblems';
 import type { ForkRoles, RampRoles, SplitRoles } from './laneConnections';
 import { type SideOpeningLayout, classify, crossingFrom, nodeType, openingFrom, orderBySide, sideOpeningFrom } from './nodeType';
@@ -193,17 +189,10 @@ function withZones(view: NetworkView, layout: JunctionLayout, cores: CoreLayouts
   };
   const room = layout.arms.map((a, i): UturnZoneShape | null => {
     const cut = layout.cuts[i]!.cutback;
-    // 主路下穿处有槽的辅路臂：掉头段和它上游端的端头都要落在暗埋段顶上（不进敞开槽）。
-    // 暗埋段从端口起放不下先缩短掉头段（整数米，最短 10 m），10 m 也放不下才退回路口里掉头（#305）
+    // 主路下穿处有槽的辅路臂不设掉头段：暗埋段只到路口端口线，槽上方没有暗埋段顶（决策记录"主路下穿暗埋段只盖路口"），
+    // 掉头退回路口里（defaultUturn）
     const covered = isCombinedSectionId(view.getSegment(a.segmentId)!.crossSectionId) && mainCrossTrench(view, layout.node.id, a.segmentId) !== null;
-    if (covered) {
-      const reach = mainCrossCoveredReach(view, a.segmentId, a.curve, a.end, cut);
-      if (reach === null) return null;
-      const len = Math.min(length, Math.floor(reach - UTURN_ZONE_NEAR - UTURN_ZONE_COVERED_NOSE + 1e-9));
-      if (len < UTURN_ZONE_LENGTH_MIN) return null;
-      const z = roomFor(a, cut, len);
-      return z ? { ...z, nose: UTURN_ZONE_COVERED_NOSE } : null;
-    }
+    if (covered) return null;
     return roomFor(a, cut, length);
   });
   // 掉头方式为路口内掉头或禁止掉头时都没有掉头段；zoneRoom 照常算，车道连接编辑用它检查放不放得下

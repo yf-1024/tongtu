@@ -2,12 +2,13 @@ import { bezierCurvature, tAtLength } from '../math/bezier';
 import { defaultControlKindBy } from '../geometry/junctionControl';
 import { findOppositePairs } from '../geometry/movements';
 import { nodeType } from '../geometry/nodeType';
-import { COVER_MIN_DEPTH, GROUND_BAND } from '../geometry/tunnel';
+import { GROUND_BAND } from '../geometry/tunnel';
 import { portalMergeDistance, stoppingDistance } from './alignment';
+import { type CutbackOf, plannedCutbackOf } from './coverRanges';
 import { isMotorUse, laneInfos } from './crossSections';
 import { plannedLayout } from './planLayouts';
 import { speedOf } from './segmentSpeed';
-import { heights } from './tunnelRules';
+import { coveredRanges, heights } from './tunnelRules';
 import type { NodeId, SegmentId } from './types';
 import { curveMeetsGeneral, nodeVerticalCurve } from './verticalCurve';
 import type { NetworkView, ReadonlyRoadSegment } from './view';
@@ -111,6 +112,20 @@ function crossings(view: NetworkView, seg: ReadonlyRoadSegment, depth: number): 
     const b = h[i + 1]! + depth;
     if (a > 0 === b > 0) continue;
     out.push({ seg, s: s[i]! + ((s[i + 1]! - s[i]!) * a) / (a - b), into: b < a ? 1 : -1 });
+  }
+  return out;
+}
+
+/**
+ * 洞口：暗埋段区间的端点。暗埋段 = 离地低于 −COVER_MIN_DEPTH 且落在可盖范围内（tunnelRules.coveredRanges），
+ * 主路下穿链路只盖被下穿路口的端口线之间。区间落在路段端点上时不算洞口（相邻路段接着算）。
+ */
+function coverPortals(view: NetworkView, seg: ReadonlyRoadSegment, cutbackOf: CutbackOf): Portal[] {
+  const out: Portal[] = [];
+  const length = view.getCurve(seg.id)!.length;
+  for (const [a, b] of coveredRanges(view, seg, cutbackOf)) {
+    if (a > 1e-9) out.push({ seg, s: a, into: 1 });
+    if (b < length - 1e-9) out.push({ seg, s: b, into: -1 });
   }
   return out;
 }
@@ -221,9 +236,10 @@ function junctionWarnings(view: NetworkView, p: Portal): string[] {
 /** 隧道（tunnelRun 给出的路段）的洞口和接地点检查，返回警告。 */
 export function portalWarnings(view: NetworkView, run: readonly SegmentId[]): string[] {
   const out = new Set<string>();
+  const cutbackOf = plannedCutbackOf(view);
   for (const id of run) {
     const seg = view.getSegment(id)!;
-    for (const p of crossings(view, seg, COVER_MIN_DEPTH)) {
+    for (const p of coverPortals(view, seg, cutbackOf)) {
       for (const w of [...alignmentWarnings(view, p), ...mergeWarnings(view, p)]) out.add(w);
     }
     for (const p of crossings(view, seg, GROUND_BAND)) for (const w of junctionWarnings(view, p)) out.add(w);

@@ -40,6 +40,13 @@ export function surfaceLayer(h: number): SurfaceLayer {
   return h > -COVER_MIN_DEPTH ? 'open' : 'covered';
 }
 
+/** 离地高度 h、在不在可盖范围里处的层：深于 COVER_MIN_DEPTH 的路面出了可盖范围也是敞开段。 */
+export function layerAt(h: number, covered: boolean): SurfaceLayer {
+  if (h > GROUND_BAND) return 'elevated';
+  if (h >= -GROUND_BAND) return 'ground';
+  return h > -COVER_MIN_DEPTH || !covered ? 'open' : 'covered';
+}
+
 /** 离地高度 h 的路面是不是在隧道里（敞开段或暗埋段）。 */
 export function inTunnel(h: number): boolean {
   return h < -GROUND_BAND;
@@ -107,7 +114,36 @@ export function profileRows(
 }
 
 /**
+ * 在剖面里按弧长插入分界点（高度、左右缘按弧长线性插值）。已有的点（与采样点重合的）不重复加。
+ * 主路下穿链路的可盖范围端点、渲染按路段几何的洞口分界都用它。
+ */
+export function insertRows(rows: readonly ProfileRow[], stations: readonly number[]): ProfileRow[] {
+  const first = rows[0]!.s;
+  const last = rows[rows.length - 1]!.s;
+  const cuts = [...new Set(stations)].filter((s) => s > first + 1e-9 && s < last - 1e-9).sort((a, b) => a - b);
+  if (cuts.length === 0) return [...rows];
+  const out: ProfileRow[] = [];
+  let k = 0;
+  for (let i = 0; i + 1 < rows.length; i++) {
+    const a = rows[i]!;
+    const b = rows[i + 1]!;
+    out.push(a);
+    while (k < cuts.length && cuts[k]! <= a.s + 1e-9) k++;
+    while (k < cuts.length && cuts[k]! < b.s - 1e-9) {
+      const s = cuts[k]!;
+      const t = (s - a.s) / (b.s - a.s);
+      out.push({ s, h: a.h + (b.h - a.h) * t, left: lerp3(a.left, b.left, t), right: lerp3(a.right, b.right, t) });
+      k++;
+    }
+  }
+  out.push(rows[rows.length - 1]!);
+  return out;
+}
+
+/**
  * 路段的隧道部分。center、left、right 与 stations 一一对应（中心线、路面左右最外缘）；没有隧道部分时为 null。
+ * cover 是主路下穿链路的可盖弧长区间（network/coverRanges.ts）：深于 COVER_MIN_DEPTH 的路面只有落在区间里才是暗埋段，
+ * 为 null 时不限制（普通隧道按深度推出）。
  */
 export function segmentTunnel(
   stations: readonly number[],
@@ -115,12 +151,15 @@ export function segmentTunnel(
   left: readonly Vec3[],
   right: readonly Vec3[],
   ground: Ground,
+  cover: readonly (readonly [number, number])[] | null = null,
 ): SegmentTunnel | null {
   const hs = center.map((p) => p.z - ground.heightAt(p.x, p.y));
   if (!hs.some((h) => h < -BELOW_GROUND_EPS)) return null;
-  const pts = profileRows(stations, hs, left, right, [-GROUND_BAND, -COVER_MIN_DEPTH]);
+  const inCover = (s: number): boolean => cover === null || cover.some(([a, b]) => s >= a - 1e-9 && s <= b + 1e-9);
+  const base = profileRows(stations, hs, left, right, [-GROUND_BAND, -COVER_MIN_DEPTH]);
+  const pts = cover === null ? base : insertRows(base, cover.flat());
   // 每个区间的层取区间中点的离地高度，连续同层的区间合成一段
-  const kinds = pts.slice(1).map((p, k) => surfaceLayer((pts[k]!.h + p.h) / 2));
+  const kinds = pts.slice(1).map((p, k) => layerAt((pts[k]!.h + p.h) / 2, inCover((pts[k]!.s + p.s) / 2)));
   const pieces: TunnelPiece[] = [];
   let k = 0;
   while (k < kinds.length) {
@@ -142,7 +181,7 @@ export function segmentTunnel(
     }
     k = e + 1;
   }
-  return { layers: hs.map(surfaceLayer), pieces };
+  return { layers: hs.map((h, i) => layerAt(h, inCover(stations[i]!))), pieces };
 }
 
 /**

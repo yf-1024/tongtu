@@ -1,9 +1,10 @@
 import type { Vec2 } from '../math/types';
 import { polylineIntersections } from '../math/polyline';
 import type { SampledCurve } from '../math/curve';
-import { type SurfaceLayer, inTunnel, surfaceLayer } from '../geometry/tunnel';
+import { type SurfaceLayer, inTunnel, layerAt, surfaceLayer } from '../geometry/tunnel';
 import { rampMaxGrade, tunnelMaxGrade, urbanMaxGrade } from './alignment';
 import { climbGradeLimit } from './climbGrade';
+import { coverRanges, plannedCutbackOf } from './coverRanges';
 import { rampCodeOf } from './rampCode';
 import type { RoadChain } from './roadChain';
 import { AT_GRADE_MAX_DZ, MIN_CLEARANCE } from './rules';
@@ -173,6 +174,9 @@ export function buildProfile(view: NetworkView, chain: RoadChain, queryOthers: (
   const positionAt = (i: number, s: number): Vec2 => pointAt(curves[i]!, chain.forward[i]! ? s : curves[i]!.length - s);
 
   const samples: ProfileSample[] = [];
+  const coveredAt: boolean[] = [];
+  const cutbackOf = plannedCutbackOf(view);
+  const covers = chain.segments.map((id) => coverRanges(view, id, cutbackOf));
   segs.forEach((seg, i) => {
     const L = curves[i]!.length;
     const n = Math.max(1, Math.ceil(L / step));
@@ -180,6 +184,7 @@ export function buildProfile(view: NetworkView, chain: RoadChain, queryOthers: (
       const s = (L * k) / n;
       const p = positionAt(i, s);
       samples.push({ s: offsets[i]! + s, ground: view.ground.heightAt(p.x, p.y), road: roadAt(i, s), ...(isTerrainSegment(view, seg) ? { onGround: true as const } : {}) });
+      coveredAt.push(covers[i] === null || covers[i]!.some(([a, b]) => s >= a - 1e-9 && s <= b + 1e-9));
     }
   });
 
@@ -218,7 +223,7 @@ export function buildProfile(view: NetworkView, chain: RoadChain, queryOthers: (
   let prevTunnel = false;
   samples.forEach((p, i) => {
     const h = p.onGround ? 0 : p.road - p.ground;
-    const layer = surfaceLayer(h);
+    const layer = p.onGround ? 'ground' : layerAt(h, coveredAt[i]!);
     const last = layers[layers.length - 1];
     if (last && last.layer === layer) layers[layers.length - 1] = { ...last, s1: p.s };
     else layers.push({ s0: last ? last.s1 : p.s, s1: p.s, layer });

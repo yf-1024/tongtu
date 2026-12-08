@@ -3,7 +3,7 @@ import { nodeHeightAboveGround } from '../ground';
 import type { Vec2 } from '../math/types';
 import { bezierDerivative } from '../math/bezier';
 import type { Bounds, SampledCurve } from '../math/curve';
-import { chunkBoxes, forEachNearSegmentPair, segmentIntersection } from '../math/polyline';
+import { chunkBoxes, forEachNearSegmentPair, projectOnPolyline, segmentIntersection } from '../math/polyline';
 import { clipConvex, distanceToSegment, polygonsOverlap } from '../math/polygon';
 import { distance, nearlyParallel, signedAngle, sub } from '../math/vec';
 import { type Changeset, type Modification, cloneNode } from '../commands/Changeset';
@@ -11,11 +11,13 @@ import { endCapFor } from '../geometry/junctionEndCap';
 import { type JunctionLayout, computeJunctionLayout } from '../geometry/junctionLayout';
 import { junctionOutlineShapes } from '../geometry/junctionOutline';
 import { junctionShapeProblem } from '../geometry/junctionProblems';
+import { GROUND_BAND } from '../geometry/tunnel';
 import { nodeType, sameNodeType } from '../geometry/nodeType';
 import { sideJoinAt, sideJoinSite } from '../geometry/sideJoin';
 import { planPierWorld } from '../geometry/GeometryCache';
 import { portalWarnings } from './portalRules';
 import { TUNNEL_JUNCTION_MESSAGE, checkTunnels, junctionInTunnel } from './tunnelRules';
+import { coverRanges, plannedCutbackOf } from './coverRanges';
 import { newMissingPiers } from '../geometry/piers';
 import { FREE_END, profileElevation } from '../geometry/segment';
 import { terrainSurface } from '../geometry/terrainProfile';
@@ -651,9 +653,9 @@ export function checkPlannedChange(
       const key = sid < oid ? `${sid}:${oid}` : `${oid}:${sid}`;
       if (checkedPairs.has(key)) continue;
       checkedPairs.add(key);
-      const dz = surfaceConflict(ctx, sid, oid);
-      if (dz !== null) {
-        errors.push(conflictMessage(dz, '道路'));
+      const clash = surfaceConflict(ctx, sid, oid);
+      if (clash) {
+        errors.push(clash.kind === 'trench' ? TRENCH_OVERLAP_MESSAGE : conflictMessage(clash.dz, '道路'));
         return;
       }
     }
@@ -725,15 +727,22 @@ function isBarrier(e: CrossSectionElement | undefined): boolean {
   return e !== undefined && e.kind === 'median' && e.style === 'barrier';
 }
 
+/** 路面重叠的两种：同层靠得太近（高差小于净空）、地面道路压在主路下穿的敞开槽上方。 */
+type SurfaceClash = { readonly kind: 'clearance'; readonly dz: number } | { readonly kind: 'trench' };
+
+/** 主路下穿链路的敞开槽上方修地面道路、路口、路段人行横道或掉头开口时的拒绝说明（决策记录"主路下穿暗埋段只盖路口"）。 */
+export const TRENCH_OVERLAP_MESSAGE = '与主路下穿的敞开槽重叠（槽上方不能修地面道路、路口、路段人行横道或掉头开口）';
+
 /**
  * 两条路段的路面（中心线左右各到外缘）是否在同一层上重叠。
  * 路面近似为中心线的等距带（左右宽度可以不同），所以"带的四边形相交"就是重叠；在路段端点附近偏保守。
  * 共享节点时，节点附近（退让 + 两个外缘宽度以内）由路口退让保证不重叠，只检查更远处
  * （例如两条路从同一个路口出发，走远后又贴到一起）。
+ * 主路下穿链路的敞开槽上方只要压着地面道路、又不在分隔带里，不管净空多少都算重叠。
  * 红线贴合不算重叠：重叠深度 ≤ 2 × BAND_MARGIN + GUARDRAIL_TOUCH_TOLERANCE，并且接触一侧两条路的最外元素都是护栏
  * （双幅快速路两幅贴合），或者两小段方向夹角不超过 PARALLEL_TOUCH_ANGLE（平行路贴合，外侧是人行道、绿化带等）。
  */
-function surfaceConflict(ctx: SurfaceContext, aId: SegmentId, bId: SegmentId): number | null {
+function surfaceConflict(ctx: SurfaceContext, aId: SegmentId, bId: SegmentId): SurfaceClash | null {
   const view = ctx.view;
   if (aId === bId) return null;
   const a = view.getSegment(aId);
@@ -778,7 +787,20 @@ function surfaceConflict(ctx: SurfaceContext, aId: SegmentId, bId: SegmentId): n
   const pb = cb.points;
   const za = (i: number) => ctx.surfaceZ(aId, ca.stations[i]!);
   const zb = (j: number) => ctx.surfaceZ(bId, cb.stations[j]!);
-  let result: number | null = null;
+  /** 点落在路段 sid 的主路下穿敞开槽上方：在可盖范围外、路面离地低于地面带。 */
+  const overOpenTrench = (sid: SegmentId, curve: SampledCurve, p: Vec2): boolean => {
+    const cover = ctx.trenchOf(sid);
+    if (cover === null) return false;
+    const pr = projectOnPolyline(curve.points, curve.stations, p);
+    if (cover.some(([x, y]) => pr.s >= x - 1e-6 && pr.s <= y + 1e-6)) return false;
+    return ctx.surfaceZ(sid, pr.s) - view.ground.heightAt(p.x, p.y) < -GROUND_BAND;
+  };
+  /** 点处的路面在地面带以内（地面道路、路口；上跨的桥不算）。 */
+  const atGround = (sid: SegmentId, curve: SampledCurve, p: Vec2): boolean => {
+    const pr = projectOnPolyline(curve.points, curve.stations, p);
+    return Math.abs(ctx.surfaceZ(sid, pr.s) - view.ground.heightAt(p.x, p.y)) <= GROUND_BAND;
+  };
+  let result: SurfaceClash | null = null;
   const quadsA = new Map<number, Vec2[]>();
   const quadsB = new Map<number, Vec2[]>();
   forEachNearSegmentPair(chunkBoxes(pa, limit / 2), chunkBoxes(pb, limit / 2), (i, j) => {
@@ -816,7 +838,12 @@ function surfaceConflict(ctx: SurfaceContext, aId: SegmentId, bId: SegmentId): n
       const zB = zb0 + (zb1 - zb0) * segmentParam(b0, b1, v);
       // 同一层才算重叠：高差够净空的是立体交叉
       if (Math.abs(zA - zB) < MIN_CLEARANCE) {
-        result = Math.abs(zA - zB);
+        result = { kind: 'clearance', dz: Math.abs(zA - zB) };
+        return true;
+      }
+      // 主路下穿的敞开槽上方：深度够也没有暗埋段顶，地面道路、路口、路段人行横道、掉头开口压在上面就是重叠
+      if ((overOpenTrench(aId, ca, v) && atGround(bId, cb, v)) || (overOpenTrench(bId, cb, v) && atGround(aId, ca, v))) {
+        result = { kind: 'trench' };
         return true;
       }
     }
@@ -960,6 +987,8 @@ function conflictMessage(dz: number, what: string): string {
  */
 class SurfaceContext {
   private readonly profiles = new Map<SegmentId, (s: number) => number>();
+  /** 主路下穿链路的可盖弧长区间（coverRanges.ts）；不是主路下穿链路的路段为 null。 */
+  private readonly trenches = new Map<SegmentId, [number, number][] | null>();
 
   constructor(
     readonly view: NetworkView,
@@ -968,6 +997,15 @@ class SurfaceContext {
     private readonly base: PlanBase,
     private readonly changed: ReadonlySet<NodeId>,
   ) {}
+
+  trenchOf(sid: SegmentId): [number, number][] | null {
+    let c = this.trenches.get(sid);
+    if (c === undefined) {
+      c = coverRanges(this.view, sid, plannedCutbackOf(this.view));
+      this.trenches.set(sid, c);
+    }
+    return c;
+  }
 
   layoutOf(nid: NodeId): JunctionLayout | null {
     let l = this.layouts.get(nid);

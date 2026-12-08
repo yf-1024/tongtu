@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GeometryCache } from './GeometryCache';
-import { COVER_MIN_DEPTH, LAYER_DZ, TUNNEL_WALL_THICKNESS } from './tunnel';
+import { LAYER_DZ, TUNNEL_WALL_THICKNESS } from './tunnel';
 import { isCombinedSectionId, parseCombinedSectionId } from '../network/combinedSection';
 import { totalWidth } from '../network/crossSections';
 import { mainSplitSite, type MainSplitSite } from '../network/mainCrossSite';
@@ -54,25 +54,23 @@ describe('主辅路组合路段的分隔带处理', () => {
     // 路口一端的组合路段首点落在进口道展宽里（分隔带比主幅窄），原来按首点宽度筛条带会整条漏掉
     expect((inSeg.hiddenStrips ?? []).length).toBeGreaterThan(0);
     expect((outSeg.hiddenStrips ?? []).length).toBeGreaterThan(0);
-    expect((outSeg.coveredStrips ?? []).length).toBeGreaterThan(0);
+    // 暗埋段只盖端口线以内（路口下面），组合路段画出来的部分都在敞开槽旁，没有按路面画的暗埋段顶（#333）
+    expect(outSeg.coveredStrips).toBeUndefined();
   });
 
-  it('不画的范围对应主幅在地面、敞开段；暗埋段顶上的范围对应主幅在暗埋段，两者不重叠', () => {
+  it('不画的范围覆盖主幅在地面、敞开段和暗埋段两侧的敞开槽，两者不重叠', () => {
     for (const sid of segments) {
       const g = cache.getSegment(sid)!;
       const offsets = mainOffsets(net, cache, site, sid);
       const hidden = g.hiddenStrips ?? [];
-      const covered = g.coveredStrips ?? [];
+      // 深度够了但出了端口线的位置是敞开槽，同样不画；整条组合路段上没有暗埋段顶
+      expect(g.coveredStrips).toBeUndefined();
       for (let i = 0; i < offsets.length; i++) {
         const dz = offsets[i]!;
         // 采样点离边界太近的不判：洞口、接地点落在两个采样点之间
         if (Math.abs(Math.abs(dz) - LAYER_DZ) < 0.1) continue;
         if (Math.abs(dz) < LAYER_DZ) expect(inside(hidden, i)).toBe(true);
-        else if (dz <= -COVER_MIN_DEPTH) expect(inside(covered, i)).toBe(true);
       }
-      for (const s of hidden) for (let i = s.from; i <= s.to; i++) expect(offsets[i]!).toBeGreaterThan(-COVER_MIN_DEPTH - 0.1);
-      for (const s of covered) for (let i = s.from; i <= s.to; i++) expect(offsets[i]!).toBeLessThanOrEqual(-COVER_MIN_DEPTH + 0.1);
-      for (const a of hidden) for (const b of covered) if (a.strip === b.strip) expect(a.to <= b.from || b.to <= a.from).toBe(true);
     }
   });
 
