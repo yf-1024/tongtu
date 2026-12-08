@@ -102,7 +102,7 @@ export class LaneLinkOverlay {
       if (curves.length > 0) this.add(ribbonGeometry(curves, width), material, 7);
     }
     const hovered = s.curves.filter((c) => c.look === 'hover');
-    if (hovered.length > 0) this.add(coloredRibbonGeometry(hovered.map((c) => ({ points: c.points, color: HOVER })), CURVE_WIDTH_HOVER), this.materials.curve, 8);
+    if (hovered.length > 0) this.add(coloredRibbonGeometry(hovered.map((c) => ({ points: c.points, color: HOVER, width: CURVE_WIDTH_HOVER }))), this.materials.curve, 8);
     const dots = [...(s.inbound ?? []), ...(s.outbound ?? [])];
     if (dots.length === 0 && !s.cross) return;
     const z = Math.max(...dots.map((d) => d.point.z), ...s.curves.map((c) => c.points[0]?.z ?? -Infinity)) + LIFT;
@@ -163,14 +163,13 @@ export class LaneLinkOverlay {
 
 /** 每条曲线挤出成平放的带子（顶点颜色按转向），合成一个几何。 */
 export function ribbonGeometry(curves: readonly Pick<LaneLinkCurve, 'points' | 'turn'>[], width: number): BufferGeometry {
-  return coloredRibbonGeometry(
-    curves.map((c) => ({ points: c.points, color: TURN_COLORS[c.turn] })),
-    width,
-  );
+  return coloredRibbonGeometry(curves.map((c) => ({ points: c.points, color: TURN_COLORS[c.turn], width })));
 }
 
-/** 每条曲线挤出成平放的带子，顶点颜色取曲线自己的颜色（十六进制 sRGB），合成一个几何。 */
-export function coloredRibbonGeometry(curves: readonly { readonly points: readonly Vec3[]; readonly color: number }[], width: number): BufferGeometry {
+/** 每条曲线按自己的宽度挤出成平放的带子（米），顶点颜色取曲线自己的颜色（十六进制 sRGB），合成一个几何。 */
+export function coloredRibbonGeometry(
+  curves: readonly { readonly points: readonly Vec3[]; readonly color: number; readonly width: number }[],
+): BufferGeometry {
   const pos: number[] = [];
   const col: number[] = [];
   const idx: number[] = [];
@@ -191,7 +190,7 @@ export function coloredRibbonGeometry(curves: readonly { readonly points: readon
       tx /= len;
       ty /= len;
       const p = pts[i]!;
-      const h = width / 2;
+      const h = c.width / 2;
       for (const side of [1, -1]) {
         toThreeComponents(p.x - ty * h * side, p.y + tx * h * side, p.z + LIFT, v);
         pos.push(v.x, v.y, v.z);

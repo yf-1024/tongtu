@@ -12,8 +12,8 @@ const PAGES: readonly (readonly [InfoPage, string])[] = [
 ];
 
 const LAYER_BY_ITEMS: readonly (readonly [TrafficLayerBy, string, string])[] = [
-  ['road', '按道路', '每个行驶方向一种颜色，取各车道里最拥堵的'],
-  ['lane', '按车道', '每条车道各一种颜色，能看出转向车道排队'],
+  ['road', '按道路', '每个行驶方向画成一整条色带，取各车道里最拥堵的'],
+  ['lane', '按车道', '每条车道画一条窄色带，能看出转向车道排队'],
 ];
 
 /** 点"信息视图"后出现在左下角：按分页看全城的交通数据；流量、拥堵页同时在地图上画对应图层。 */
