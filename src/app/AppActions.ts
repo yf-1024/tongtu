@@ -442,6 +442,10 @@ export abstract class AppActions implements AppApi {
     this.editTool.mainCross(kind);
   }
 
+  setJoinMode(mode: 'side' | 'full'): void {
+    this.editTool.setJoinMode(mode);
+  }
+
   setRadialGroup(group: string | null): void {
     this.editTool.openGroup(group);
   }

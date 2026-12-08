@@ -6,12 +6,13 @@ import type { Bounds, SampledCurve } from '../math/curve';
 import { chunkBoxes, forEachNearSegmentPair, segmentIntersection } from '../math/polyline';
 import { clipConvex, distanceToSegment, polygonsOverlap } from '../math/polygon';
 import { distance, nearlyParallel, signedAngle, sub } from '../math/vec';
-import type { Changeset } from '../commands/Changeset';
+import { type Changeset, type Modification, cloneNode } from '../commands/Changeset';
 import { endCapFor } from '../geometry/junctionEndCap';
 import { type JunctionLayout, computeJunctionLayout } from '../geometry/junctionLayout';
 import { junctionOutlineShapes } from '../geometry/junctionOutline';
 import { junctionShapeProblem } from '../geometry/junctionProblems';
 import { nodeType, sameNodeType } from '../geometry/nodeType';
+import { sideJoinAt } from '../geometry/sideJoin';
 import { planPierWorld } from '../geometry/GeometryCache';
 import { portalWarnings } from './portalRules';
 import { TUNNEL_JUNCTION_MESSAGE, checkTunnels, junctionInTunnel } from './tunnelRules';
@@ -47,7 +48,7 @@ import {
 } from './rules';
 import { isShiftedTransition } from './rampRules';
 import { type SegmentProfile, auxOnLeft, segmentProfile, sideExtentsAt } from './segmentProfile';
-import type { CrossSection, CrossSectionElement, NodeId, RoadSegment, SegmentId } from './types';
+import type { CrossSection, CrossSectionElement, NodeId, RoadNode, RoadSegment, SegmentId } from './types';
 import { speedOf } from './segmentSpeed';
 import { type NetworkView, OverlayView, type ReadonlyRoadSegment } from './view';
 
@@ -520,6 +521,30 @@ export function checkPlannedChange(
       return;
     }
   }
+  // 辅路接入口：条件不再满足（换了横断面、拖到交角不够的地方）时清掉玩家选的接法，按默认的完整路口。
+  // 只看 sideJoinSite 的条件，开口放不下（退让超过上限）不算失效：那只是暂时画成完整路口，路段拉长后还能恢复接入口。
+  // 节点可能只是被改路段的一端、本身没有别的改动，清掉 joinMode 后要新加一条 modified
+  const modified = changeset.nodes.modified as Modification<RoadNode>[];
+  const modifiedIds = new Set(modified.map((m) => m.after.id));
+  let pushed = false;
+  for (const nid of touched) {
+    const node = view.getNode(nid);
+    if (!node?.joinMode || sideJoinAt(view, nid) !== null) continue;
+    let after: RoadNode;
+    if (modifiedIds.has(nid)) after = modified.find((m) => m.after.id === nid)!.after;
+    else {
+      const before = base.getNode(nid);
+      if (!before) continue;
+      after = cloneNode(before as RoadNode);
+      modified.push({ before: cloneNode(before as RoadNode), after });
+      modifiedIds.add(nid);
+      pushed = true;
+    }
+    const wasSide = after.joinMode === 'side';
+    delete after.joinMode;
+    if (wasSide) warnings.push('路口的辅路接入口已取消：横路丁字接主辅路的条件不再满足');
+  }
+  if (pushed) modified.sort((a, b) => a.after.id - b.after.id);
   // 节点类型或折角变了（例如延续节点接上新路成了路口），关联路段另一端路口的退让上限跟着变，
   // 与几何缓存的增量重算范围一致。这些路口自身的臂没变，类型不会再变，只需要一轮。
   // 只报这次修改新产生的问题：删路后可能留下已经截断或退化的路口，不应挡住无关的修路。

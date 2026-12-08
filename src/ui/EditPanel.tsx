@@ -95,6 +95,12 @@ export function EditPanel({ app }: { app: AppApi }) {
       { id: 'zone', label: '待转区' },
       { id: 'crosswalk', label: '人行横道' },
       { id: 'uturn', label: '掉头' },
+      // 横路丁字接主辅路：显示能切换过去的那一种接法
+      ...(radial.join === 'side'
+        ? [{ id: 'joinFull', label: '完整路口', act: () => app.setJoinMode('full') }]
+        : radial.join === 'full'
+          ? [{ id: 'joinSide', label: '只接辅路', act: () => app.setJoinMode('side') }]
+          : []),
       ...(radial.mainCross === 'cross'
         ? [
             { id: 'mainUnder', label: '主路下穿', act: () => app.mainCross('under') },

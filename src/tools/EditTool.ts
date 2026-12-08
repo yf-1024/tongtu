@@ -1,6 +1,9 @@
 import { isIntersection } from '../core/geometry/types';
+import { sideJoinChoice } from '../core/geometry/junctionLayout';
+import { planSetJoinMode } from '../core/network/joinMode';
 import { mainCrossSite, planMainAtGrade, planMainCross } from '../core/network/mainCross';
 import { mainSplitSite } from '../core/network/mainCrossSite';
+import type { JoinMode } from '../core/network/types';
 import type { EditorContext } from './EditorContext';
 import type { RoadEditor } from './RoadEditor';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
@@ -24,6 +27,12 @@ export type RadialStage = string | null;
 export type MainCrossChoice = 'cross' | 'atGrade' | null;
 
 /**
+ * 选中路口的接法切换项：'side' 现在是辅路接入口（能切回完整路口），'full' 现在是完整路口（能做接入口），
+ * null 不能切换。
+ */
+export type JoinChoice = JoinMode | null;
+
+/**
  * 道路编辑模式（底栏"编辑"按钮、快捷键 E）：点路就是编辑它（点选编辑，由 RoadEditor 处理）。
  * 点路段、路口（至少三条路相交）选中它并在点击处弹出圆盘菜单（RadialStage）；点路段上的掉头开口、人行横道直接出小面板（junction 是嵌入的交通工具，只管这些选中对象的编辑）。
  * 路、路口同一时刻只选一个。节点、弯点等把手只在这个模式里显示；光标移到能点、能拖的东西上会高亮，能拖的显示拖动光标。
@@ -36,7 +45,7 @@ export class EditTool implements Tool, XrayDemandSource {
     private readonly roads: RoadEditor,
     private readonly junction: TrafficTool,
     /** 阶段或圆盘位置（相对画布的 CSS 像素）变了：推给界面。 */
-    private readonly onStage: (stage: RadialStage, x: number, y: number, mainCross: MainCrossChoice) => void = () => {},
+    private readonly onStage: (stage: RadialStage, x: number, y: number, mainCross: MainCrossChoice, join: JoinChoice) => void = () => {},
   ) {
     junction.onNodeEdit = (cs) => roads.followChangeset(cs);
   }
@@ -48,14 +57,37 @@ export class EditTool implements Tool, XrayDemandSource {
   private setStage(stage: RadialStage, at = this.at): void {
     this.stage = stage;
     this.at = at;
-    this.onStage(stage, at.x, at.y, this.mainCrossChoice());
+    this.onStage(stage, at.x, at.y, this.mainCrossChoice(), this.joinChoice());
   }
 
   private mainCrossChoice(): MainCrossChoice {
     const nid = this.junction.selectedJunction;
     if (this.stage === null || nid === null) return null;
+    // 接入口的主路副连续通过，没有可以单独分开的主路
+    if (this.editor.geometry.getJunction(nid)?.sideJoin) return null;
     const net = this.editor.network;
     return mainSplitSite(net, nid) ? 'atGrade' : mainCrossSite(net, nid) ? 'cross' : null;
+  }
+
+  private joinChoice(): JoinChoice {
+    const nid = this.junction.selectedJunction;
+    if (this.stage === null || nid === null) return null;
+    return sideJoinChoice(this.editor.network, nid);
+  }
+
+  /** 选中路口的接法切换（路口圆盘"只接辅路""完整路口"）。 */
+  setJoinMode(mode: JoinMode): void {
+    const nid = this.junction.selectedJunction;
+    if (nid === null) return;
+    const r = planSetJoinMode(this.editor.network, nid, mode);
+    if (!r.ok) {
+      for (const e of r.errors) this.editor.notify(e, 'error');
+      return;
+    }
+    this.editor.execute(mode === 'side' ? '只接辅路' : '完整路口', r.changeset);
+    for (const w of r.warnings) this.editor.notify(w, 'warn');
+    this.roads.followChangeset(r.changeset);
+    this.setStage('idle');
   }
 
   /** 选中路口的主路单独下穿、上跨，或回到地面（路口圆盘"主路下穿""主路上跨""主路回到地面"）。 */

@@ -118,6 +118,8 @@ export interface AppApi {
   setTrafficMode(mode: TrafficMode): void;
   /** 编辑模式选中的路口：主路单独下穿、上跨，或回到地面。 */
   mainCross(kind: 'under' | 'over' | 'atGrade'): void;
+  /** 编辑模式选中的横路丁字接主辅路路口：改成辅路接入口或完整路口。 */
+  setJoinMode(mode: 'side' | 'full'): void;
   /** 选中路口的面板换页（信号与让行、车道功能），保持选中的路口。 */
   setRadialGroup(group: string | null): void;
   /** 选中路口的某个进口道禁止或恢复左转 / 掉头。 */

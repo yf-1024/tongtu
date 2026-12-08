@@ -46,7 +46,7 @@
 
 ## 界面
 
-编辑模式点路口，圆盘"路口"分组：能做时显示"主路下穿""主路上跨"，已分开时显示"主路回到地面"（`EditTool.mainCrossChoice`、`mainCross`，`AppActions.mainCross`）。
+编辑模式点路口，圆盘"路口"分组：能做时显示"主路下穿""主路上跨"，已分开时显示"主路回到地面"（`EditTool.mainCrossChoice`）。[辅路接入口](side-join.md)不显示。
 
 ## 进出口
 
