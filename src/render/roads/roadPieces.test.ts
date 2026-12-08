@@ -604,23 +604,30 @@ describe('主路下穿：暗埋段上方的宽分隔带（#253、#291）', () =>
     return side === 'left' ? Math.max(-w / 2, o) + w / 2 : w / 2 - Math.min(w / 2, o);
   };
 
-  it('暗埋段顶上按地面上的分隔带画：绿色、高出路面的顶面，不再压平成沥青', () => {
+  it('暗埋段顶上按路面画：与车道同高同色的沥青，没有立缘石和圆弧端头（#329）', () => {
     const span = g.coveredStrips![0]!;
     const strip = g.surfaces[span.strip]!;
-    const height = elementLook(strip.element).height;
-    expect(height).toBeGreaterThan(0.1);
-    // 掉头段把端口到上游端的分隔带压平成路面（#305），端头又占掉 far 到 base 一格：取绿化还剩的采样点中部
-    const zone = g.uturnZones.find((z) => z.openedStrips.includes(span.strip));
-    const nose = zone ? g.stripEnds.find((e) => e.strip === span.strip && e.tip === zone.far) : undefined;
-    let from = span.from;
-    let to = span.to - 1;
-    if (zone && nose) {
-      if (zone.end === 'start') from = Math.max(from, nose.base);
-      else to = Math.min(to, nose.base - 1);
-    }
-    const i = Math.floor((from + to) / 2);
+    expect(elementLook(strip.element).height).toBeGreaterThan(0.1);
+    const i = Math.floor((span.from + span.to - 1) / 2);
     const w = stripWidth(span.strip, i);
-    for (const o of [-0.45 * w, 0, 0.45 * w]) expect(coverAt(pointAt(span.strip, i, o).q, pointAt(span.strip, i, o).z)).toBeCloseTo(height, 2);
+    for (const o of [-0.45 * w, 0, 0.45 * w]) {
+      const p = pointAt(span.strip, i, o);
+      expect(coverAt(p.q, p.z)).toBeCloseTo(0, 2);
+      const got = topColorAt(p.q);
+      if (!got) throw new Error('该处没有顶面');
+      for (let c = 0; c < 3; c++) expect(got[c]!).toBeCloseTo(COLORS.asphalt[c]!, 5);
+    }
+    // 暗埋段顶上的收口（掉头段上游端的小圆弧）不画：端头的采样点落在暗埋段范围里
+    const inCovered = (j: number): boolean => j >= span.from && j < span.to;
+    let checked = 0;
+    for (const e of g.stripEnds.filter((x) => x.strip === span.strip)) {
+      if (!inCovered(e.base) || !inCovered(e.tip)) continue;
+      const j = Math.floor((e.base + e.tip) / 2);
+      const p = pointAt(span.strip, j, 0);
+      expect(coverAt(p.q, p.z)).toBeCloseTo(0, 2);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 
   it('敞开段上方的分隔带不画：槽口上方中间没有任何高出的面，也没有浮在槽上的端头', () => {
