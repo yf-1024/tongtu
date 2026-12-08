@@ -142,6 +142,11 @@ export interface SegmentEndCap {
   readonly uturnZone?: true;
   /** 掉头段长度（米），有 uturnZone 时给出。 */
   readonly uturnZoneLength?: number;
+  /**
+   * 掉头段上游端的分隔带端头长度上限（米，小圆弧），不给时按半宽收口。
+   * 主路下穿暗埋段顶上的掉头段给出（UturnZoneShape.nose）：暗埋段放不下半宽端头。
+   */
+  readonly uturnNose?: number;
   /** 掉头段里最短一条掉头路径内侧、沿黄色导向线的线（世界坐标，junctionMarkings.ts 的 zoneUturnInner）：宽分隔带在掉头段上游端的端头沿它画。取自路口的车道连接，没有时不给。 */
   readonly uturnInner?: readonly Vec2[];
   /** 这一端是掉头开口：中央分隔带在端口处收口，端面是半圆。 */
