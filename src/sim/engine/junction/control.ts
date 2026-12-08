@@ -418,7 +418,12 @@ export class JunctionControl extends JunctionStats {
     if (state === J_WAIT_PED && !this.st.signals.atSignal(store.junctionEdge[v]!)) this.markActive(this.junctionOf[store.junctionEdge[v]!]!);
     // 启用的信号路口里停止线前不兜底：同时放行的流向按转向让行，在停止线前等待的车不计，不会互相等下去；
     // 绿灯刚亮、车还没起步时"路口里没有车在动"，等了几个周期的左转车会被误选，抢在对向直行车前面
-    if (state !== J_WAIT_CONFLICT) return;
+    // 因冲突等待按连续计：换成等行人、等灯、等出口或排队后，之前累计的冲突等待不再带到下一次冲突里。
+    // 否则等横道行人 30 s 的车会把之前 17 s 的冲突等待接续上，短暂冲突一次就凑满 deadlockWait 被兜底放行（#321）
+    if (state !== J_WAIT_CONFLICT) {
+      store.conflictWait[v] = 0;
+      return;
+    }
     store.conflictWait[v]! += dt;
     if (this.st.signals.atSignal(store.junctionEdge[v]!)) return;
     this.deadlock.noteWaiter(this.junctionOf[store.junctionEdge[v]!]!, v);
