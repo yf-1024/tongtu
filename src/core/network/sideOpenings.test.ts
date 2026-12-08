@@ -7,7 +7,7 @@ import { GeometryCache } from '../geometry/GeometryCache';
 import { nodeType } from '../geometry/nodeType';
 import { SIDE_OPENING_SLOPE, sideOpeningArmAt, sideOpeningShape } from '../geometry/sideOpening';
 import { signedArea } from '../math/polygon';
-import { addRoad, buildScenario, v } from '../testing/scenarios';
+import { addRoad, buildScenario, planRoad, v } from '../testing/scenarios';
 import type { LaneEditResult } from './laneOperations';
 import { planMoveNode } from './moveNode';
 import { planMainSideRoad } from '../testing/combined';
@@ -118,6 +118,34 @@ describe('主辅路进出口：放置', () => {
     expect(same.warnings.join('；')).toContain('相距 160 m，建议不少于 300 m');
     const other = ok(plan(net, 130, false, 'exit'));
     expect(other.warnings.join('；')).not.toContain('建议不少于');
+  });
+});
+
+describe('主辅路进出口：接入口附近的间距', () => {
+  it('接入口先有：同侧 80 m 内给建议，异侧不算，重叠时拒绝', () => {
+    const net = buildScenario('mainSideRoad');
+    addRoad(net, v(0, 120), v(0, 0), { cs: 'local-2' });
+    const far = ok(plan(net, 70, true, 'exit'));
+    expect(far.warnings.join('；')).toContain('与同侧的辅路接入口相距 70 m，建议不少于 80 m');
+    const near = plan(net, 20, true, 'exit');
+    expect(near.ok ? '' : near.errors.join('；')).toContain('与路口进口道重叠');
+    const other = ok(plan(net, 70, false, 'exit'));
+    expect(other.warnings.join('；')).not.toContain('辅路接入口');
+    // 正好 80 m 不算太近，不给建议
+    const edge = ok(plan(net, 80, true, 'exit'));
+    expect(edge.warnings.join('；')).not.toContain('建议不少于 80 m');
+  });
+
+  it('进出口先有：接入口开在同侧 80 m 内给建议，重叠时拒绝', () => {
+    const net = buildScenario('mainSideRoad');
+    place(net, 70, true, 'exit');
+    const tee = addRoad(net, v(0, 120), v(0, 0), { cs: 'local-2' });
+    expect(tee.warnings.join('；')).toContain('与同侧的出口相距 70 m，建议不少于 80 m');
+
+    const close = buildScenario('mainSideRoad');
+    place(close, 20, true, 'exit');
+    const blocked = planRoad(close, v(0, 120), v(0, 0), { cs: 'local-2' });
+    expect(blocked.ok ? '' : blocked.errors.join('；')).toContain('放不下进出口');
   });
 });
 

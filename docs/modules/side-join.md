@@ -11,6 +11,7 @@
 - **标线**：横路进口画减速让行线（`capControl` 给横路端帽 `sign`，默认 `yield`；驶离主辅路的单向横路没有进口道，不设让行标志），横路口画横穿横路的人行横道（含非机动车道，`crossings.ts` 只给横路臂横道带），主路和对侧辅路没有停止线、让行线和横道。弯道上没断开的车道线、分隔带分界照常，与断开元素相邻的分界线不画（开口路面里没有标线）。
 - **控制**（`junctionControlData`）：无信号，横路进口减速让行，玩家改过的让行标志保留；没有进口道的单向横路没有让行标志。
 - **车道连接**（`laneConnections.ts`）：沿用主辅路路口的默认规则（横路只和辅路右进右出，主幅只直行），接入口不生成默认掉头（`LaneConnectionInput.sideJoin`）。
+- **间距和重叠**（`src/core/network/sideJoinRules.ts`）：与相邻路口不到 `SIDE_JOIN_JUNCTION_SPACING`（150 m，CJJ 193-2012 第 9.2.3 条）、与同一条分隔带上的进出口不到 `SIDE_JOIN_OPENING_SPACING`（80 m，类比 GB 50647-2011 第 4.2.4 条第 3 款）时照建并给建议。进出口在接入口旁放置或拖动时按接入口的开口范围（两条组合臂的退让）拒绝重叠；接入口开在进出口旁时，进出口在这一端放不下开口退让就拒绝（`junctionShapeProblem`），接入口自己的退让放不下时按完整路口处理（见 `sideJoinPlan` 的退让上限）。
 - **存档**：`joinMode` 只接受 `'full'`、`'side'`（`RoadNetwork.fromJSON`）；节点的臂变了清掉，恢复按默认（`controlLinkage.ts` 的 `carryJunctionSettings`）。
 - **界面**（`EditTool` 的 `joinChoice`、`setJoinMode`，`AppActions.setJoinMode`，圆盘的 `joinSide`、`joinFull` 两项）：
   - 现在是接入口时圆盘显示"完整路口"，现在是完整路口时显示"只接辅路"；能做接入口才显示（`junctionLayout.ts` 的 `sideJoinSwitchOf`：`sideJoinSite` 条件满足、开口画得出、退让不超过路段能给的极限）。
