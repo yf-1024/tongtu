@@ -28,6 +28,7 @@ import { isFreewayLink } from '../geometry/junctionControl';
 import { isMotorUse, isSingleCarriageway, laneInfos, totalWidth } from './crossSections';
 import { urbanLineWarnings } from './alignment';
 import { approachFixes } from './approachRules';
+import { resetJunctionSettings } from './controlLinkage';
 import { plannedLayout } from './planLayouts';
 import type { RoadNetwork } from './RoadNetwork';
 import {
@@ -387,7 +388,7 @@ export function checkPlannedChange(
       return;
     }
   }
-  const view = new OverlayView(base, changeset);
+  let view = new OverlayView(base, changeset);
   for (const sid of newSegmentIds) {
     if (!view.getCurve(sid)!.points.every(insideMap)) {
       errors.push(OUTSIDE_MAP_MESSAGE);
@@ -454,6 +455,10 @@ export function checkPlannedChange(
   for (const s of changedSegs) {
     touched.add(s.start);
     touched.add(s.end);
+  }
+  // 切换接法改变路口占地（完整路口比接入口开口大）：节点参与后面的布局和重叠检查
+  for (const m of changeset.nodes.modified) {
+    if (m.before.joinMode !== m.after.joinMode) touched.add(m.after.id);
   }
   // 两端节点上的竖曲线：半径、长度低于规范时提示（只警告，不拒绝）
   for (const nid of touched) warnings.push(...verticalCurveWarnings(view, nid), ...approachGradeWarnings(view, nid));
@@ -526,12 +531,23 @@ export function checkPlannedChange(
   // 节点可能只是被改路段的一端、本身没有别的改动，清掉 joinMode 后要新加一条 modified
   const modified = changeset.nodes.modified as Modification<RoadNode>[];
   const modifiedById = new Map(modified.map((m) => [m.after.id, m]));
+  let cleared = false;
   for (const nid of touched) {
     const node = view.getNode(nid);
     if (!node?.joinMode) continue;
     // 上面已经算过这个节点的布局，直接用它算过的臂
     const layout = layouts.get(nid);
     if ((layout ? sideJoinSite(view, node, layout.arms) : sideJoinAt(view, nid)) !== null) continue;
+    const wasSide = node.joinMode === 'side';
+    // 接法真的变了才按默认的完整路口重排查一次；它放不下时拒绝这次规划，不留重叠的路口
+    const problem = wasSide && layout ? junctionShapeProblem(layout) : null;
+    if (problem) {
+      const before = base.layout(nid);
+      if (!before || junctionShapeProblem(before) !== problem) {
+        errors.push(problem);
+        return;
+      }
+    }
     let entry = modifiedById.get(nid);
     if (!entry) {
       const before = base.getNode(nid);
@@ -540,10 +556,19 @@ export function checkPlannedChange(
       modified.push(entry);
       modifiedById.set(nid, entry);
     }
-    const wasSide = entry.after.joinMode === 'side';
     delete entry.after.joinMode;
-    if (wasSide) warnings.push('路口的辅路接入口已取消：横路丁字接主辅路的条件不再满足');
+    if (!wasSide) continue;
+    touched.add(nid);
+    cleared = true;
+    // 接法变了，原来按接入口设的车道连接、控制、掉头、人行横道和新接法对不上，同圆盘切换
+    const reset = resetJunctionSettings(entry.after);
+    warnings.push(
+      reset
+        ? '路口的辅路接入口已取消：横路丁字接主辅路的条件不再满足，车道连接、信号与让行、掉头、人行横道设定已恢复默认'
+        : '路口的辅路接入口已取消：横路丁字接主辅路的条件不再满足',
+    );
   }
+  if (cleared) view = new OverlayView(base, changeset);
   // 节点类型或折角变了（例如延续节点接上新路成了路口），关联路段另一端路口的退让上限跟着变，
   // 与几何缓存的增量重算范围一致。这些路口自身的臂没变，类型不会再变，只需要一轮。
   // 只报这次修改新产生的问题：删路后可能留下已经截断或退化的路口，不应挡住无关的修路。

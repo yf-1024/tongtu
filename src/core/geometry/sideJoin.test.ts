@@ -219,6 +219,12 @@ describe('辅路接入口', () => {
     const after: RoadNode = { ...cloneNode(before), control: { kind: 'signal' }, uturnMode: 'inside', uturnZoneLength: 20 };
     const cs: Changeset = { nodes: { added: [], removed: [], modified: [{ before, after }] }, segments: { added: [], removed: [], modified: [] } };
     net.applyChangeset(cs, 'forward');
+    // 已经是这个接法时什么都不做，不把设定清掉（撤销后圆盘可能点到同一项）
+    const same = planSetJoinMode(net, node, 'side');
+    if (!same.ok) throw new Error(same.errors.join('；'));
+    expect(same.changeset.nodes.modified).toEqual([]);
+    expect(net.getNode(node)!.control).toBeDefined();
+    expect(net.getNode(node)!.uturnMode).toBe('inside');
     const r = planSetJoinMode(net, node, 'full');
     if (!r.ok) throw new Error(r.errors.join('；'));
     expect(r.warnings.join('；')).toContain('恢复默认');
@@ -230,9 +236,15 @@ describe('辅路接入口', () => {
     expect(n.joinMode).toBe('full');
   });
 
-  it('条件失效时清掉 joinMode 并提示', () => {
+  it('条件失效时清掉 joinMode 和路口设定并提示', () => {
     const { net, node } = teeNet();
     setJoinMode(net, node, 'side');
+    const before = cloneNode(net.getNode(node)! as RoadNode);
+    const withSettings: RoadNode = { ...cloneNode(before), control: { kind: 'signal' }, uturnMode: 'inside' };
+    net.applyChangeset(
+      { nodes: { added: [], removed: [], modified: [{ before, after: withSettings }] }, segments: { added: [], removed: [], modified: [] } },
+      'forward',
+    );
     // 把横路的末端控制点挪斜，路口处交角小于 70°，不再是横路丁字接主辅路
     const cross = net.getNode(node)!.segments.find((sid) => net.getSegment(sid)!.crossSectionId === 'local-2')!;
     const seg = net.getSegment(cross)!;
@@ -246,8 +258,11 @@ describe('辅路接入口', () => {
     checkPlannedChange(toPlanBase(net), cs, [], errors, warnings);
     expect(errors).toEqual([]);
     expect(warnings.join('；')).toContain('辅路接入口已取消');
+    expect(warnings.join('；')).toContain('恢复默认');
     net.applyChangeset(cs, 'forward');
     expect(net.getNode(node)!.joinMode).toBeUndefined();
+    expect(net.getNode(node)!.control).toBeUndefined();
+    expect(net.getNode(node)!.uturnMode).toBeUndefined();
     expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
   });
 

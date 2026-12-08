@@ -53,18 +53,21 @@ export class EditTool implements Tool, XrayDemandSource {
   private stage: RadialStage = null;
   private wheelSum = 0;
   private at = { x: 0, y: 0 };
+  private lastMainCross: MainCrossChoice = null;
+  private lastJoin: JoinChoice = null;
 
   private setStage(stage: RadialStage, at = this.at): void {
     this.stage = stage;
     this.at = at;
-    this.onStage(stage, at.x, at.y, this.mainCrossChoice(), this.joinChoice());
+    this.lastMainCross = this.mainCrossChoice();
+    this.lastJoin = this.joinChoice();
+    this.onStage(stage, at.x, at.y, this.lastMainCross, this.lastJoin);
   }
 
   private mainCrossChoice(): MainCrossChoice {
     const nid = this.junction.selectedJunction;
-    if (this.stage === null || nid === null) return null;
     // 接入口的主路和对侧辅路连续通过，没有可以单独分开的主路
-    if (this.editor.geometry.getJunction(nid)?.sideJoin) return null;
+    if (this.stage === null || nid === null || this.joinChoice() === 'side') return null;
     const net = this.editor.network;
     return mainSplitSite(net, nid) ? 'atGrade' : mainCrossSite(net, nid) ? 'cross' : null;
   }
@@ -233,6 +236,14 @@ export class EditTool implements Tool, XrayDemandSource {
   update(): void {
     this.roads.update();
     this.junction.update();
+    // 撤销、重做不经过工具操作，圆盘开着时重新算一次接法和主路下穿的项
+    if (this.stage !== 'menu') return;
+    const mainCross = this.mainCrossChoice();
+    const join = this.joinChoice();
+    if (mainCross === this.lastMainCross && join === this.lastJoin) return;
+    this.lastMainCross = mainCross;
+    this.lastJoin = join;
+    this.onStage(this.stage, this.at.x, this.at.y, mainCross, join);
   }
 
   xrayDemand(): XrayDemand | null {
