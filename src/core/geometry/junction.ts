@@ -1,5 +1,5 @@
 import type { CurveFrame } from '../math/curve';
-import type { Vec2 } from '../math/types';
+import type { Vec2, Vec3 } from '../math/types';
 import { withZ } from '../math/vec';
 import type { NodeId } from '../network/types';
 import type { NetworkView } from '../network/view';
@@ -83,7 +83,12 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
     arms: armOut,
     polygon,
     sidewalkCorners,
-    cornerEdges: kind === 'junction' && !bend ? junctionCornerShapes(layout).map((c) => c.outer.map((v) => withZ(v, z))) : [],
+    cornerEdges:
+      kind === 'junction' && layout.sideJoin
+        ? sideJoinCornerEdges(layout, armOut, z)
+        : kind === 'junction' && !bend
+          ? junctionCornerShapes(layout).map((c) => c.outer.map((v) => withZ(v, z)))
+          : [],
     connections: rules.connections,
     degraded: outlines.degraded,
     pier,
@@ -94,7 +99,11 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
     oppositePairs: rules.oppositePairs,
     control: rules.control,
     straightZoneIssues: rules.straightZoneIssues,
-    markings: !withMarkings ? [] : bend ? [...bend.markings, ...(layout.crossing ? crosswalkMarkings(layout) : [])] : junctionMarkings(layout, rules.connections),
+    markings: !withMarkings
+      ? []
+      : bend
+        ? [...bend.markings, ...(layout.crossing || layout.sideJoin ? crosswalkMarkings(layout) : [])]
+        : junctionMarkings(layout, rules.connections),
     bend: bend
       ? {
           surfaces: bend.surfaces,
@@ -113,7 +122,40 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
           rampClip: gore.rampClip,
         }
       : null,
+    ...(layout.sideJoin
+      ? {
+          sideJoin: {
+            through: [arms[layout.sideJoin.through[0]]!.segmentId, arms[layout.sideJoin.through[1]]!.segmentId] as const,
+            side: layout.sideJoin.side,
+            drop: layout.sideJoin.drop,
+          },
+        }
+      : {}),
   };
+}
+
+/**
+ * 接入口的转角外缘按转角序号放（转角 c 在臂 c 与臂 c+1 之间），没有转角的臂给空数组。
+ * 方向照 cornerEdges 的约定：从臂 c 的左侧外缘点到臂 c+1 的右侧外缘点（街坊、边坡按这个方向取内外侧）。
+ */
+function sideJoinCornerEdges(layout: JunctionLayout, arms: readonly JunctionArm[], z: number): (readonly Vec3[])[] {
+  const sj = layout.sideJoin!;
+  const n = layout.arms.length;
+  const out: (readonly Vec3[])[] = layout.arms.map(() => []);
+  const dist2 = (p: Vec2, q: Vec2) => (p.x - q.x) ** 2 + (p.y - q.y) ** 2;
+  sj.outerEdges.forEach((edge, k) => {
+    if (!edge || edge.length < 2) return;
+    const a = sj.through[k]!;
+    const c = sj.cross;
+    const corner = (a + 1) % n === c ? a : (c + 1) % n === a ? c : a;
+    const from = arms[corner]!.sidewalkStartLeft.outer;
+    const next = arms[(corner + 1) % n]!.sidewalkStartRight.outer;
+    const head = edge[0]!;
+    const tail = edge[edge.length - 1]!;
+    const ordered = dist2(head, next) + dist2(tail, from) < dist2(head, from) + dist2(tail, next) ? [...edge].reverse() : edge;
+    out[corner] = ordered.map((v) => withZ(v, z));
+  });
+  return out;
 }
 
 /**

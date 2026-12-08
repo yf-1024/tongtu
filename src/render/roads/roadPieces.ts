@@ -79,7 +79,10 @@ function seamless(kind: JunctionKind): boolean {
 function endSeamless(g: SegmentGeometry, neighbors: SegmentNeighbors | undefined, end: 'start' | 'end'): boolean {
   if (seamless(end === 'start' ? g.startKind : g.endKind)) return true;
   const j = end === 'start' ? neighbors?.start : neighbors?.end;
-  return !!j?.bend && j.arms.some((a) => a.segmentId === g.segmentId && a.end === end);
+  if (!j || !j.arms.some((a) => a.segmentId === g.segmentId && a.end === end)) return false;
+  // 辅路接入口只有主路和对侧辅路接着弯道画，横路端口照常画端面（人行道端头由转角人行道接上）
+  if (j.sideJoin) return j.sideJoin.through.includes(g.segmentId);
+  return !!j.bend;
 }
 
 /**
@@ -805,9 +808,13 @@ function addJunctionEmbankment(j: JunctionGeometry): void {
     const strips = j.bend.surfaces;
     for (const s of strips) for (let k = 0; k + 1 < s.left.length; k++) cutoutB.quadUp(s.left[k]!, s.right[k]!, s.right[k + 1]!, s.left[k + 1]!, COLORS.asphalt);
     if (strips.length > 0) {
-      addEmbankment(strips[0]!.left, 1, ground, surfaceB, cutoutB);
-      addEmbankment(strips[strips.length - 1]!.right, -1, ground, surfaceB, cutoutB);
+      // 接入口断开的那一侧最外条带是车道边线，在开口里，不画边坡；外缘由开口、转角人行道接上
+      const exposed = j.sideJoin ? (j.sideJoin.side === 'right' ? 'left' : 'right') : null;
+      if (exposed !== 'right') addEmbankment(strips[0]!.left, 1, ground, surfaceB, cutoutB);
+      if (exposed !== 'left') addEmbankment(strips[strips.length - 1]!.right, -1, ground, surfaceB, cutoutB);
     }
+    // 开口路面和转角人行道的挖地范围开头已经填过，这里只补转角外缘的边坡
+    if (j.sideJoin) for (const edge of j.cornerEdges) if (edge.length >= 2) addEmbankment(edge, -1, ground, surfaceB, cutoutB);
     return;
   }
   // 转角外缘从一条臂的左侧走向逆时针下一条臂的右侧，节点在左手边、外侧在右
@@ -819,6 +826,17 @@ function addJunctionEmbankment(j: JunctionGeometry): void {
  * （路段在这一端也不画端面，见 endSeamless）。高架时只沿最外两条边画桥面侧面，再加底面。
  */
 function buildBendPiece(j: JunctionGeometry, bend: BendGeometry, piers: readonly Pier[]): RoadPiece {
+  const h = above(j.position);
+  const out = pick(h);
+  // 辅路接入口：开口路面（从横路端口到组合路段最外机动车道边线）和横路两侧的转角人行道
+  if (j.sideJoin) {
+    if (j.polygon.length >= 3) fillPolygon(j.polygon, 0, COLORS.asphalt, out, PAVEMENT.asphalt);
+    for (const corner of j.sidewalkCorners) {
+      if (corner.length < 3) continue;
+      fillPolygon(corner, SIDEWALK_HEIGHT, COLORS.sidewalk, out, PAVEMENT.sidewalk);
+      polygonWalls(corner, (a, b, outward) => out.wall(lift(a, SIDEWALK_HEIGHT), lift(b, SIDEWALK_HEIGHT), a.z, b.z, COLORS.curb, outward));
+    }
+  }
   const strips = bend.surfaces;
   const elements = strips.map((s) => s.element);
   strips.forEach((strip, index) => {

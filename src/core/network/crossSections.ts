@@ -505,6 +505,12 @@ export function isSingleCarriageway(cs: CrossSection): boolean {
   return lanes.length > 0 && lanes.every((l) => l.direction === 'forward');
 }
 
+/** 机动车道全部同向（单行道、单幅快速路、匝道、单向辅幅）；没有机动车道时为 false。 */
+export function isOneWay(cs: CrossSection): boolean {
+  const dirs = new Set(laneInfos(cs).filter((l) => isMotorUse(l.use)).map((l) => l.direction));
+  return dirs.size === 1;
+}
+
 /**
  * 横断面的总宽度（红线宽度）是否合规：单幅快速路和匝道是半格（4 m）的整数倍，其他是整格的整数倍。
  * 单幅快速路成对修成双幅，两幅合起来仍是整格；匝道按规范宽度（双车道约 10.5～12 m）凑整格会多出半格路肩。

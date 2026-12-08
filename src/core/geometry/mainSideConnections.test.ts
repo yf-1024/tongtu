@@ -244,7 +244,8 @@ describe('T 形主辅路路口', () => {
       const sideIn = a.inbound.filter((lane) => a.side.includes(lane));
       for (const c of from.filter((x) => mainIn.includes(x.from.laneIndex))) expect(['straight', 'uturn']).toContain(c.turn);
       for (const c of from.filter((x) => sideIn.includes(x.from.laneIndex))) expect(['straight', 'right']).toContain(c.turn);
-      expect(from.some((c) => mainIn.includes(c.from.laneIndex) && c.turn === 'uturn')).toBe(true);
+      // 支路接进来的是辅路接入口（docs/modules/side-join.md）：主路从节点直通，没有默认掉头
+      expect(from.some((c) => mainIn.includes(c.from.laneIndex) && c.turn === 'uturn')).toBe(false);
     }
     // 支路在一条主辅路臂的右侧：这条臂的辅幅右转进支路（另一条臂看支路是左转，没有）
     const rightIntoStem = motorConnections(net, j).filter((c) => c.to.segment === stem.segmentId && c.turn === 'right');

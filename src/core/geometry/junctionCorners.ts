@@ -6,7 +6,8 @@ const shapeMemo = new WeakMap<JunctionLayout, CornerShape[]>();
 
 /** 普通路口每个转角（臂 c 与臂 c+1 之间）的形状（corners.ts 的 cornerShape）；其他节点为空数组。 */
 export function junctionCornerShapes(layout: JunctionLayout): CornerShape[] {
-  if (layout.kind !== 'junction') return [];
+  // 接入口的转角是横路两侧的人行道块，由 sideJoin.ts 给出
+  if (layout.kind !== 'junction' || layout.sideJoin) return [];
   const memo = shapeMemo.get(layout);
   if (memo) return memo;
   const { arms, cuts } = layout;

@@ -7,7 +7,8 @@ import {
   parseMainSideSectionId,
   SIDE_ROAD_SECTION_ID,
 } from './combinedSection';
-import { finishSectionEdit, isOneWay, setSection, type SectionEditResult } from './changeSection';
+import { finishSectionEdit, setSection, type SectionEditResult } from './changeSection';
+import { isOneWay } from './crossSections';
 import { type PlanBase, toPlanBase } from './planBase';
 import { dualSplitNode, isShiftedTransition } from './rampRules';
 import { findRoadChain, type RoadChain } from './roadChain';

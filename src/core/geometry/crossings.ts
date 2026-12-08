@@ -167,9 +167,12 @@ function computeCrossings(layout: JunctionLayout): Computed {
     if (i >= 0) portEdges.set(k, i);
   }
   const origins = ports.map((p) => ({ x: (p.left.x + p.right.x) / 2, y: (p.left.y + p.right.y) / 2 }));
+  // 辅路接入口只在横路上画人行横道，没有转角圆弧，横道带不按转角分界线截
+  const sj = layout.sideJoin;
   // 转角 c（臂 c 与臂 c+1 之间）的分界线：节点到这个转角路缘圆弧中点的直线（corners.ts 的 cornerMid）
   const node = layout.node.position;
   const cornerCuts = ports.map((_, c) => {
+    if (sj) return null;
     const j = (c + 1) % n;
     const mid = cornerMid(arms[c]!, layout.cuts[c]!.cutback, arms[j]!, layout.cuts[j]!.cutback, layout.curbs[c] ?? null);
     const along = sub(mid, node);
@@ -204,8 +207,11 @@ function computeCrossings(layout: JunctionLayout): Computed {
   // 玩家删掉的臂不画；挪过的臂近边往路口里移（RoadNode.crosswalkEdits）
   const edit = (i: number) => layout.node.crosswalkEdits?.find((e) => e.segment === arms[i]!.segmentId);
   const shifts = arms.map((_, i) => edit(i)?.shift ?? 0);
+  // 辅路接入口只在横路上画人行横道，主路和对侧辅路连续通过、不画
   const widths = arms.map((a, i) =>
-    !edit(i)?.removed && cornerHasSidewalk(arms, i) && cornerHasSidewalk(arms, (i + n - 1) % n) ? crosswalkWidthFor(a.crossSection.roadClass) : 0,
+    (!sj || i === sj.cross) && !edit(i)?.removed && cornerHasSidewalk(arms, i) && cornerHasSidewalk(arms, (i + n - 1) % n)
+      ? crosswalkWidthFor(a.crossSection.roadClass)
+      : 0,
   );
   // 分界线是从节点出发、经过转角圆弧中点的射线：横道带在分界线反向延长线（节点背后）一侧的部分不截。锐角路口里端口离节点很远、
   // 节点不在两条臂之间时会出现这种情况（例如 wye 里与锐角相对的那条臂）。按初始配置的横道带判断，节点背后的就不用这条分界线

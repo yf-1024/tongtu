@@ -3,7 +3,7 @@ import { midCrossingArmProblem, openingArmProblem } from '../geometry/nodeType';
 import { isCombinedSectionId } from './combinedSection';
 import { controlResetBy, reconcileControl } from './controlLinkage';
 import { junctionSettingsProblems } from './controlRules';
-import { defaultOtherSpeedLimit, isExpresswayOrHighway, isMotorUse, isSingleCarriageway, laneInfos } from './crossSections';
+import { defaultOtherSpeedLimit, isExpresswayOrHighway, isOneWay, isSingleCarriageway, laneInfos } from './crossSections';
 import { laneLinksResetBy } from './laneLinks';
 import { pairedCarriageway } from './moveNode';
 import { type PlanBase, checkPlannedChange, toPlanBase } from './planBase';
@@ -40,12 +40,6 @@ export function sectionGroup(cs: CrossSection): SectionGroup | null {
   if (cs.roadClass === 'ramp') return 'ramp';
   if (isExpresswayOrHighway(cs.roadClass)) return isSingleCarriageway(cs) ? 'expressway' : null;
   return 'city';
-}
-
-/** 全部机动车道同向（单行道、单幅快速路、匝道）。 */
-export function isOneWay(cs: CrossSection): boolean {
-  const dirs = new Set(laneInfos(cs).filter((l) => isMotorUse(l.use)).map((l) => l.direction));
-  return dirs.size === 1;
 }
 
 /** 两个横断面的车道列表（条数、方向、用途）相同：车道连接里的车道号仍然指向同样的车道。 */

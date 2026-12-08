@@ -101,6 +101,8 @@ export function buildBend(
   opening?: BendOpening,
   gap?: MarkingGap,
   side?: BendSide,
+  /** 不画的元素序号（辅路接入口：这一侧的非机动车道、人行道在开口里断开）。 */
+  drop?: readonly number[],
 ): BendShape | null {
   const [A, B] = arms;
   const [fA, fB] = frames;
@@ -113,7 +115,7 @@ export function buildBend(
   const n = B.spans.length;
   const roadElements = B.end === 'start' ? B.endElements : mirroredElements(B.endElements);
   const elements = opening ? openingElements(roadElements, Boolean(opening.allMedians)) : roadElements;
-  if ((opening || side) && Math.abs(phi) <= 1e-3) {
+  if ((opening || side || drop) && Math.abs(phi) <= 1e-3) {
     // 直线上的开口：两个端口之间每个元素是一段直线
     if (!(dot(sub(pB, pA), uA) > 1e-6)) return null;
     const stations: Station[] = [
@@ -121,7 +123,7 @@ export function buildBend(
       { point: pB, tangent: uB },
     ];
     const mid = { point: { x: (pA.x + pB.x) / 2, y: (pA.y + pB.y) / 2 }, direction: uA };
-    return assemble(arms, frames, z, stations, elements, roadElements, opening, mid, gap, side);
+    return assemble(arms, frames, z, stations, elements, roadElements, opening, mid, gap, side, drop);
   }
   if (!(Math.abs(phi) > 1e-3 && Math.abs(phi) < Math.PI - 1e-3)) return null;
   const w = { x: pB.x - pA.x, y: pB.y - pA.y };
@@ -159,7 +161,7 @@ export function buildBend(
   if (t - T > EPS) stations.push({ point: pB, tangent: uB });
   const mr = rotate(r0, phi / 2);
   const mid = { point: { x: C.x + mr.x, y: C.y + mr.y }, direction: rotate(uA, phi / 2) };
-  return assemble(arms, frames, z, stations, elements, roadElements, opening, mid, gap, side);
+  return assemble(arms, frames, z, stations, elements, roadElements, opening, mid, gap, side, drop);
 }
 
 /** 弯道的第 index 条臂（0 = arms[0]、1 = arms[1]）的第 e 个元素（臂自己的元素顺序）中心在行驶方向坐标系里的横向偏移，向右为正。 */
@@ -224,10 +226,11 @@ function assemble(
   mid: BendShape['mid'],
   gap: MarkingGap | undefined,
   side: BendSide | undefined,
+  drop: readonly number[] | undefined,
 ): BendShape | null {
   const [A, B] = arms;
+  const dropped = new Set(drop ?? []);
   const [fA, fB] = frames;
-  const n = B.spans.length;
   const sameA = A.end === 'end';
   const sameB = B.end === 'start';
   const offsets = boundaryOffsets(B, sameB);
@@ -264,20 +267,37 @@ function assemble(
       return { x: st.point.x + rn.x * o, y: st.point.y + rn.y * o, z };
     }),
   );
-  const surfaces: SurfaceStrip[] = elements.map((element, k) => ({ elementIndex: k, element, left: boundaries[k]!, right: boundaries[k + 1]! }));
+  const surfaces: SurfaceStrip[] = elements.flatMap((element, k) =>
+    dropped.has(k) ? [] : [{ elementIndex: k, element, left: boundaries[k]!, right: boundaries[k + 1]! }],
+  );
 
   const xy = (p: Vec3): Vec2 => ({ x: p.x, y: p.y });
   const strip = (k: number): Vec2[] => [...boundaries[k + 1]!.map(xy), ...[...boundaries[k]!].reverse().map(xy)];
-  const cl = elements[0]!.kind === 'sidewalk' ? 1 : 0;
-  const cr = elements[n - 1]!.kind === 'sidewalk' ? n - 1 : n;
+  const kept = elements.flatMap((_, k) => (dropped.has(k) ? [] : [k]));
+  if (kept.length === 0) return null;
+  const firstKept = kept[0]!;
+  const lastKept = kept[kept.length - 1]!;
+  const cl = elements[firstKept]!.kind === 'sidewalk' ? firstKept + 1 : firstKept;
+  const cr = elements[lastKept]!.kind === 'sidewalk' ? lastKept : lastKept + 1;
   const polygon = [...boundaries[cr]!.map(xy), ...[...boundaries[cl]!].reverse().map(xy)];
   const sidewalks: Vec2[][] = [];
-  if (cl === 1) sidewalks.push(strip(0));
-  if (cr === n - 1 && n - 1 > 0) sidewalks.push(strip(n - 1));
+  if (elements[firstKept]!.kind === 'sidewalk') sidewalks.push(strip(firstKept));
+  if (elements[lastKept]!.kind === 'sidewalk' && lastKept > firstKept) sidewalks.push(strip(lastKept));
 
   const noLaneChange = Boolean(A.segment.noLaneChange || B.segment.noLaneChange);
-  // 标线按原来的元素判断：开口里换成路面的分隔带两侧不画车行道边缘线
-  const markings = bendMarkings(roadElements, stations, offsets, z, B.crossSection.speedLimitKmh, noLaneChange, opening, gap, side && sideShape ? { side, shape: sideShape, offsetsA: boundaryOffsets(A, sameA) } : undefined);
+  // 标线按原来的元素判断：开口里换成路面的分隔带两侧不画车行道边缘线；断开的元素只画它与相邻车道之间的分界
+  const markings = bendMarkings(
+    roadElements,
+    stations,
+    offsets,
+    z,
+    B.crossSection.speedLimitKmh,
+    noLaneChange,
+    opening,
+    gap,
+    side && sideShape ? { side, shape: sideShape, offsetsA: boundaryOffsets(A, sameA) } : undefined,
+    dropped.size > 0 ? dropped : undefined,
+  );
   let motorPolygon: Vec2[] | undefined;
   if (opening) {
     const motor = elements.flatMap((e, k) => (e.kind === 'lane' && isMotorUse(e.use) ? [k] : []));
@@ -357,6 +377,7 @@ function bendMarkings(
   opening?: BendOpening,
   gap?: MarkingGap,
   side?: { readonly side: BendSide; readonly shape: SideOpeningShape; readonly offsetsA: readonly number[] },
+  drop?: ReadonlySet<number>,
 ): Marking[] {
   const out: Marking[] = [];
   const line = (o: number) =>
@@ -391,6 +412,8 @@ function bendMarkings(
   // 主辅路进出口：驶出车道、驶入车道靠分隔带一侧的边界（offsets 序号）在开口里另画
   const sideEdges = side ? sideBoundaries(elements, offsets, side.side) : null;
   for (let k = 0; k + 1 < elements.length; k++) {
+    // 断开的元素与相邻元素之间不画线：断开的一侧已经是开口路面，画了会横贯开口（非机动车道分界线）
+    if (drop && (drop.has(k) || drop.has(k + 1))) continue;
     const ea = elements[k]!;
     const eb = elements[k + 1]!;
     const o = offsets[k + 1]!;

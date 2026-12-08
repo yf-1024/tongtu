@@ -14,7 +14,15 @@ export function endCapFor(layout: JunctionLayout, segmentId: SegmentId, end: Seg
   const cap: SegmentEndCap = { cutback: layout.cuts[i]!.cutback, kind: layout.kind, armCount: layout.arms.length, miter: layout.miters[i]! };
   const t = layout.transition;
   if (t) return { ...cap, transition: transitionCap(t, i) };
-  const joined = junctionDrawnAsBend(layout) ? { stripsContinue: true as const } : {};
+  // 辅路接入口：主路、对侧辅路的条带接到路口里的弯道上，不画停止线、进口道实线和导向箭头
+  const sj = layout.sideJoin;
+  const joined = sj
+    ? sj.through.includes(i)
+      ? { stripsContinue: true as const, sideJoinPass: true as const }
+      : {}
+    : junctionDrawnAsBend(layout)
+      ? { stripsContinue: true as const }
+      : {};
   const opening = layout.opening || layout.crossing ? { openingEnd: true as const } : {};
   const crossing = layout.crossing ? { crossingEnd: layout.crossing.control } : {};
   // 主辅路进出口：变速车道满宽接在这个节点上，由开口接到另一幅

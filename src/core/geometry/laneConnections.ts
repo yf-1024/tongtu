@@ -520,6 +520,8 @@ export interface LaneConnectionInput {
   readonly zones?: readonly (UturnZoneShape | null)[];
   /** 节点的掉头方式（RoadNode.uturnMode）：'none' 时不生成默认掉头。 */
   readonly uturnMode?: UturnMode;
+  /** 辅路接入口：主路、对侧辅路连续通过，不生成默认掉头（docs/modules/side-join.md）。 */
+  readonly sideJoin?: true;
   /** 主辅路进出口：从 upstream 臂的第 fromLane 条车道接到另一臂的第 toLane 条车道。 */
   readonly side?: { readonly upstream: number; readonly fromLane: number; readonly toLane: number };
 }
@@ -635,7 +637,7 @@ export function buildLaneConnections(input: LaneConnectionInput): LaneConnection
   for (const [i, src] of data.entries()) {
     let motor = alternates ? [...defaults[i]!, ...alternates[i]!] : defaults[i]!;
     const zone = zones[i]!;
-    if (isIntersection && uturnSetting.defaultEnabled && input.uturnMode !== 'none') {
+    if (isIntersection && uturnSetting.defaultEnabled && input.uturnMode !== 'none' && !input.sideJoin) {
       // 有掉头段时在掉头段里掉头；路段放不下掉头段时在路口里掉头
       const u = zone ? zoneUturn(src, zone) : defaultUturn(src, input.polygon);
       if (u) motor.push(u);

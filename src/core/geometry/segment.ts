@@ -1091,8 +1091,8 @@ function buildMarkings(ctx: MarkCtx, cs: CrossSection, spans: readonly ElementSp
     const linked = linkedSolid(input.chains?.[dir === 'forward' ? 'end' : 'start']);
     if (linked !== null) return dir === 'forward' ? [Math.max(a, b - linked), b] : [a, Math.min(b, a + linked)];
     if (solidLength <= 0) return null;
-    if (dir === 'forward') return isIntersection(endCap) ? [Math.max(a, b - solidLength), b] : null;
-    return isIntersection(startCap) ? [a, Math.min(b, a + solidLength)] : null;
+    if (dir === 'forward') return isIntersection(endCap) && !endCap.sideJoinPass ? [Math.max(a, b - solidLength), b] : null;
+    return isIntersection(startCap) && !startCap.sideJoinPass ? [a, Math.min(b, a + solidLength)] : null;
   };
 
   // 掉头段里的中心线：黄色虚实线，虚线靠进口车道一侧（GB 51038-2015 第 13.2.4 条第 3 款）。

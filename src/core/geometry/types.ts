@@ -119,6 +119,11 @@ export interface SegmentEndCap {
   readonly flat?: { readonly length: number; readonly grade: number };
   /** 2 条臂的路口画成弯道（路段的各元素条带接着画下去）：分隔带在端口处不收口。 */
   readonly stripsContinue?: true;
+  /**
+   * 辅路接入口的直通臂（docs/modules/side-join.md）：这一端是主路、对侧辅路连续通过的一端，
+   * 不画停止线、进口道实线和导向箭头，条带接到路口里的弯道上。
+   */
+  readonly sideJoinPass?: true;
   /** 这一端的附加车道在这个节点上与匝道车道相连（满宽，不渐变）。 */
   readonly auxLink?: boolean;
   /** 分合流节点、匝道分岔节点的臂：这一端的路肩加宽，每侧最多一项。 */
@@ -355,6 +360,22 @@ export interface JunctionGeometry {
    * 其余为 null。
    */
   readonly bend: BendGeometry | null;
+  /**
+   * 辅路接入口（docs/modules/side-join.md）：横路只接一侧辅路的丁字路口。bend 是主路和对侧辅路穿过节点的条带，
+   * polygon 是开口路面（横路端口到组合路段最外机动车道边线），sidewalkCorners 是横路两侧的转角人行道。
+   * 其他节点没有这一项。
+   */
+  readonly sideJoin?: SideJoinGeometry;
+}
+
+/** 辅路接入口的直通臂和横路。 */
+export interface SideJoinGeometry {
+  /** 直通的两个组合路段，按行驶方向先后。 */
+  readonly through: readonly [SegmentId, SegmentId];
+  /** 横路在组合路段自身坐标系（面向 start → end）的哪一侧。 */
+  readonly side: 'left' | 'right';
+  /** 开口里断开、不画在弯道上的元素序号（组合横断面自身顺序）；它们的条带停在开口边缘。 */
+  readonly drop: readonly number[];
 }
 
 /** 转弯的元素条带：元素按从 arms[0] 走向 arms[1] 的方向从左到右，点从 arms[0] 的端口排到 arms[1] 的端口，端点与路段条带的端点逐位相同。 */

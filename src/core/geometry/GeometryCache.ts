@@ -400,6 +400,8 @@ export function computeSegmentGeometry(
     if (!layout) return FREE_END;
     const cap = endCapFor(layout, sid, end);
     if (cap.kind !== 'junction' || cap.armCount < 3) return cap;
+    // 辅路接入口的直通臂：主路、对侧辅路连续通过，不生成导向箭头和右转让行车道
+    if (cap.sideJoinPass) return cap;
     const j = junctionOf(layout.nodeId) ?? junctionGeometryFromLayout(layout);
     const p = seg.startApproach || seg.endApproach ? segmentProfile(view, seg) : null;
     const lanes = p?.approaches[end] ? endLanes(p, seg, end) : laneInfos(cs);
