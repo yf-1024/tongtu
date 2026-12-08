@@ -75,7 +75,7 @@
 
 ## 兜底
 
-- **停止线前**（`junction/deadlock.ts` 的 `DeadlockWatch`）：路口里没车在动、有车因冲突等待超过 `deadlockWait` 时，等待最久的车标 `FLAG_JUNCTION_FORCED`，只避让已承诺的车。不选等出口、等灯、停车让行的车；启用的信号路口停止线前不兜底。因冲突等待按连续计（`control.ts`）：换成其他等待时 `conflictWait` 清零。
+- **停止线前**（`junction/deadlock.ts` 的 `DeadlockWatch`）：路口里没车在动、有车因冲突等待超过 `deadlockWait` 时，等待最久的车标 `FLAG_JUNCTION_FORCED`，只避让已承诺的车。不选等出口、等灯、停车让行的车；启用的信号路口停止线前不兜底。因冲突等待按连续计（`junction/control.ts` 的 `wait`），换等待原因时清零。
 - **路口里**（`junction/stuck.ts` 的 `StuckRelease`）：连接边上没有车在动、有车连续低速超过 `deadlockWait` 时，停得最久的一辆不再避让还没压到冲突点的车。在等待点前等空档的车（见 [junction-signals](junction-signals.md)"路口里等待"）不参与。等行人的车和等它的车不选。直接挡住它的车在动（车速不低于 `waitSpeed`）时不选。等出口的链尾车不选。自行车见 [bikes](bikes.md)。
 - **等出口太久**（`junction/gridlock.ts` 的 `GridlockBreaker`）：每 `gridlockCheckInterval` 秒移除停在停止线前等出口、`junctionWait` 超过 `gridlockWait` 的车（含自行车）。
 - 前两项计入 `deadlockBreaks`([分类](pedestrians-give-way.md#兜底分类))
