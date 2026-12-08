@@ -2,11 +2,9 @@ import { type BufferAttribute, Color, type Group, Mesh } from 'three';
 import type { Vec3 } from '../core/math/types';
 import { coloredRibbonGeometry, overlayMaterial } from './LaneLinkOverlay';
 
-// 分析图层（拥堵、流量，docs/modules/render.md）：每条车道一条平放在路面上的带子。
-// 换图时整体重建几何；数据刷新只改顶点颜色，不重建。
+// 分析图层（拥堵、流量，docs/modules/render.md）：每条车道一条平放在路面上的带子，宽度由调用方按着色单位给出。
+// 换图或切换着色单位时整体重建几何；数据刷新只改顶点颜色，不重建。
 
-/** 比车道窄，相邻车道的带子之间留出空隙，一条条分得清。 */
-const WIDTH = 2;
 /** 刚建好、数据还没回来时的颜色。 */
 const PENDING_COLOR = 0x9a9a9a;
 
@@ -19,16 +17,19 @@ export class TrafficLayerOverlay {
 
   constructor(private readonly parent: Group) {}
 
-  /** 按车道折线建带子，先画成灰色；每条折线至少两个点。高程不低于 groundHeight：隧道里的车道也画在地面上。 */
-  show(curves: readonly (readonly Vec3[])[], groundHeight: (x: number, y: number) => number): void {
+  /** 按车道的折线和宽度建带子，先画成灰色；每条折线至少两个点。高程不低于 groundHeight：隧道里的车道也画在地面上。 */
+  show(curves: readonly { readonly points: readonly Vec3[]; readonly width: number }[], groundHeight: (x: number, y: number) => number): void {
     this.clear();
     const geometry = coloredRibbonGeometry(
-      curves.map((points) => ({ points: points.map((p) => ({ x: p.x, y: p.y, z: Math.max(p.z, groundHeight(p.x, p.y)) })), color: PENDING_COLOR })),
-      WIDTH,
+      curves.map((c) => ({
+        points: c.points.map((p) => ({ x: p.x, y: p.y, z: Math.max(p.z, groundHeight(p.x, p.y)) })),
+        color: PENDING_COLOR,
+        width: c.width,
+      })),
     );
     // coloredRibbonGeometry 每个点出两个顶点
     this.vertexStart = new Uint32Array(curves.length + 1);
-    curves.forEach((c, i) => (this.vertexStart[i + 1] = this.vertexStart[i]! + c.length * 2));
+    curves.forEach((c, i) => (this.vertexStart[i + 1] = this.vertexStart[i]! + c.points.length * 2));
     const mesh = new Mesh(geometry, this.material);
     mesh.renderOrder = 7;
     this.parent.add(mesh);

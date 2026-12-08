@@ -20,7 +20,7 @@ export class DebugCurveOverlay {
 
   show(curves: readonly DebugCurve[]): void {
     this.clear();
-    const mesh = new Mesh(coloredRibbonGeometry(curves, WIDTH), this.material);
+    const mesh = new Mesh(coloredRibbonGeometry(curves.map((c) => ({ ...c, width: WIDTH }))), this.material);
     mesh.renderOrder = 7;
     this.parent.add(mesh);
     this.mesh = mesh;

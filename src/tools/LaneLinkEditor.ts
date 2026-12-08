@@ -317,7 +317,7 @@ export class LaneLinkEditor {
       picked ? `${picked.ref.segment}:${picked.ref.laneIndex}` : null,
       () => {
         const lane = picked ? laneEndShape(this.editor.geometry, picked.ref, PICKED_LANE_LENGTH) : null;
-        return lane ? coloredRibbonGeometry([{ points: lane.points, color: 0xffffff }], lane.width) : null;
+        return lane ? coloredRibbonGeometry([{ points: lane.points, color: 0xffffff, width: lane.width }]) : null;
       },
     );
   }
