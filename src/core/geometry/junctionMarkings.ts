@@ -165,8 +165,26 @@ export function zoneUturnInner(connections: readonly LaneConnection[], lanes: re
 }
 
 /**
+ * 驶入、驶出车道之间的中央分隔带宽度（米）：两条车道之间方向发生变化处的间隙之和。
+ * 同向车道之间、两侧机非分隔带和路缘带不算：主辅路组合路段的掉头越到辅路最外侧车道，侧分带不能一起算进去。
+ */
+function medianBetween(lanes: readonly (LaneInfo | undefined)[], a: LaneInfo, b: LaneInfo): number {
+  const [lo, hi] = a.offset < b.offset ? [a, b] : [b, a];
+  const inner = lanes
+    .filter((l): l is LaneInfo => l !== undefined && l.offset > lo.offset && l.offset < hi.offset)
+    .sort((p, q) => p.offset - q.offset);
+  let width = 0;
+  let previous = lo;
+  for (const lane of [...inner, hi]) {
+    if (lane.direction !== previous.direction) width += lane.left - previous.right;
+    previous = lane;
+  }
+  return width;
+}
+
+/**
  * 路口导向线（GB 5768.3-2025 第 5.6 条，画在被引导车道左侧）：一个进口有两条及以上车道左转（第 5.6.3 条）时每条左转路径一条，
- * 设了待转区的进口不画（待转区边线已引导）；驶入、驶出车道之间隔着宽于 WIDE_STRIP 的分隔带的掉头路径（含掉头段里的掉头）一条，黄色。
+ * 设了待转区的进口不画（待转区边线已引导）；驶入、驶出车道之间的中央分隔带宽于 WIDE_STRIP 的掉头路径（含掉头段里的掉头）一条，黄色。
  * 从驶入臂人行横道远边画到驶出臂人行横道远边，没有人行横道时画满路径。
  */
 function guideLines(
@@ -202,10 +220,7 @@ function guideLines(
       const a = lanes?.[c.from.laneIndex];
       const b = lanes?.[c.to.laneIndex];
       if (!lanes || !a || !b) return;
-      // 两条车道之间去掉夹在中间的车道，剩下的是分隔带
-      const [lo, hi] = a.offset < b.offset ? [a, b] : [b, a];
-      const between = lanes.reduce((sum, l) => (l && l.offset > lo.offset && l.offset < hi.offset ? sum + l.width : sum), 0);
-      if (hi.offset - lo.offset - (a.width + b.width) / 2 - between > WIDE_STRIP) draw(k, 'yellow');
+      if (medianBetween(lanes, a, b) > WIDE_STRIP) draw(k, 'yellow');
     }
   });
   for (const ks of lefts.values()) {

@@ -64,7 +64,7 @@
 - **横道带**：路口一条臂上人行横道占的一条区域，画在端口内侧。见 [junction-markings](modules/junction-markings.md)。
 - **主连接**：路口里按默认规则或玩家的 `laneLinks` 生成的车道连接，每条都是完整的连接；流向、冲突、配时只按主连接算，`laneLinks` 只存主连接。见 [junction-control](modules/junction-control.md)。
 - **左转的额外落点**：一个进口驶向某个出口的左转只有一条主连接时，这条车道除默认落点（最靠左的那条）外还能驶入的同一出口的其他车道，`LaneConnection.alternate` 为真，只由规则产生；车按再下一个转向选。见 [junction-control](modules/junction-control.md)。
-- **路口导向线**：路口里引导车辆行驶轨迹的虚线（GB 5768.3-2025 第 5.6 条），画在被引导车道左侧：两条及以上左转车道的进口画白色，跨过宽于 6 m 分隔带的掉头画黄色。见 [junction-markings](modules/junction-markings.md)。
+- **路口导向线**：路口里引导车辆行驶轨迹的虚线（GB 5768.3-2025 第 5.6 条），画在被引导车道左侧：两条及以上左转车道的进口画白色，跨过宽于 6 m 的中央分隔带的掉头画黄色；中央分隔带只算两条车道之间方向发生变化处的间隙，两侧机非分隔带不算。见 [junction-markings](modules/junction-markings.md)。
 - **左转待转区**：信号路口里，左转车在本方向直行绿灯时越过停止线进入、等左转绿灯的区域。见 [junction-markings](modules/junction-markings.md)。
 - **直行待行区**：横向道路左转放行时，本方向直行车越过停止线进入、等直行绿灯的区域；按路口开关。见 [junction-markings](modules/junction-markings.md)。
 - **放车阶段**：斑马线上车等行人满 30 s 后，新到的行人暂停起步、让车成串通过的阶段，至多约 15 s。见 [pedestrians](modules/pedestrians-give-way.md)。
