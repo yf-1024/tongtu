@@ -15,3 +15,6 @@ docs/standards/**/*.docx
 
 # router 的本机草稿，可以没有；任务记在 GitHub Issue
 .agents/local/
+
+# scripts/shot-receiver.mjs 运行时写下的端口，tongtu.saveShot 读它
+.shot-receiver.json
