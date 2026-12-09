@@ -431,7 +431,7 @@ function sideJoinFit(
   if (!plan) return null;
   const need = arms.map((_, i) => (i === site.through[0] ? plan.clip[0] : i === site.through[1] ? plan.clip[1] : i === site.cross ? plan.port : 0));
   const limits = arms.map((a) => cutbackLimit(view, nodeId, a));
-  return need.every((d, i) => d >= 0 && d <= limits[i]!) ? { plan, need } : null;
+  return need.every((d, i) => d <= limits[i]!) ? { plan, need } : null;
 }
 
 /** 路口能切换到的接法：站点（站位）、现在的接法；不能切换时为 null。 */

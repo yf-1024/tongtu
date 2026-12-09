@@ -290,8 +290,8 @@ describe('辅路接入口', () => {
       }
       const cross = net.getNode(node)!.segments.find((sid) => net.getSegment(sid)!.crossSectionId === 'local-2')!;
       const seg = net.getSegment(cross)!;
-      const gap = (50 * Math.PI) / 180;
-      const near = v(60 * Math.cos(gap), 60 * Math.sin(gap));
+      const radNear = (50 * Math.PI) / 180;
+      const near = v(60 * Math.cos(radNear), 60 * Math.sin(radNear));
       // 靠近节点的控制点决定节点处的切向，交角从这里读
       const after = seg.end === node ? { ...seg, c2: near } : { ...seg, c1: near };
       const cs = {
@@ -318,7 +318,7 @@ describe('辅路接入口', () => {
     expect(computeJunctionLayout(changed.net, changed.node)!.sideJoin).not.toBeNull();
   });
 
-  it('条件失效时清掉 joinMode，玩家按平交设的设定保留', () => {
+  it('条件失效时清掉 joinMode；原本是平交的设定保留', () => {
     const { net, node } = teeNet();
     setJoinMode(net, node, 'full');
     const before = cloneNode(net.getNode(node)! as RoadNode);
@@ -344,6 +344,40 @@ describe('辅路接入口', () => {
     expect(net.getNode(node)!.joinMode).toBeUndefined();
     expect(net.getNode(node)!.control).toBeDefined();
     expect(net.getNode(node)!.uturnMode).toBe('inside');
+    expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+  });
+
+  it('接入口上存过车道连接后条件失效：清掉连接并提示', () => {
+    const { net, node } = teeNet();
+    // 接入口上车道连接编辑器可以保存这一侧辅路和横路的连接：取当前连接，把一条改到同一出口的另一条车道，得到非默认的连接
+    const links = motorConnections(net, node).map(toLink);
+    const outLanes = new Map<number, number[]>();
+    for (const l of links) {
+      const lanes = outLanes.get(l.to.segment) ?? [];
+      if (!lanes.includes(l.to.laneIndex)) lanes.push(l.to.laneIndex);
+      outLanes.set(l.to.segment, lanes);
+    }
+    const i = links.findIndex((l) => outLanes.get(l.to.segment)!.length > 1);
+    const to = links[i]!.to;
+    links[i] = { ...links[i]!, to: { segment: to.segment, laneIndex: outLanes.get(to.segment)!.find((k) => k !== to.laneIndex)! } };
+    const saved = planSetLaneLinks(net, node, links);
+    if (!saved.ok) throw new Error(saved.errors.join('；'));
+    net.applyChangeset(saved.changeset, 'forward');
+    expect(net.getNode(node)!.laneLinks).toBeDefined();
+    // 把横路的末端控制点挪斜，路口处交角小于 45°，不再是横路丁字接主辅路
+    const seg = net.getNode(node)!.segments.map((sid) => net.getSegment(sid)!).find((s) => s.crossSectionId === 'local-2')!;
+    const after = { ...seg, c2: v(60, 40) };
+    const cs = {
+      nodes: { added: [], removed: [], modified: [] },
+      segments: { added: [], removed: [], modified: [{ before: seg, after }] },
+    };
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    checkPlannedChange(toPlanBase(net), cs, [], errors, warnings);
+    expect(errors).toEqual([]);
+    expect(warnings.join('；')).toContain('路口的辅路接入口已取消');
+    net.applyChangeset(cs, 'forward');
+    expect(net.getNode(node)!.laneLinks).toBeUndefined();
     expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
   });
 
@@ -416,6 +450,48 @@ describe('辅路接入口：条件表', () => {
     expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
   });
 
+  it('横路是组合路段、匝道、高速公路时不接辅路', () => {
+    for (const kind of ['combo', 'ramp-1', 'highway-1way-3']) {
+      const { net, node } = teeNet();
+      const arms = net.getNode(node)!.segments.map((sid) => net.getSegment(sid)!);
+      const cross = arms.find((s) => s.crossSectionId === 'local-2')!;
+      const cs = kind === 'combo' ? arms.find((s) => s.crossSectionId.startsWith('combo:'))!.crossSectionId : kind;
+      net.applyChangeset(
+        { nodes: { added: [], removed: [], modified: [] }, segments: { added: [], removed: [], modified: [{ before: cross, after: { ...cross, crossSectionId: cs } }] } },
+        'forward',
+      );
+      expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+    }
+  });
+
+  it('两条组合臂不是同一个组合横断面时不接辅路', () => {
+    const { net, node } = teeNet();
+    // 同一路网里另建一条中间幅不同的主辅路，把它作为其中一条组合臂的横断面
+    const other = planMainSideRoad(net, v(-300, 300), v(300, 300), ['local-oneway-2', 'arterial-main-6', 'local-oneway-2'], 0);
+    if (!other.ok) throw new Error(other.errors.join('；'));
+    net.applyChangeset(other.changeset, 'forward');
+    const otherCombo = net.segmentIds().map((sid) => net.getSegment(sid)!).find((s) => s.crossSectionId.startsWith('combo:') && s.crossSectionId.includes('arterial-main-6'))!.crossSectionId;
+    const layout = computeJunctionLayout(net, node)!;
+    const arm = layout.arms[layout.sideJoin!.through[0]]!;
+    const seg = net.getSegment(arm.segmentId)!;
+    net.applyChangeset(
+      { nodes: { added: [], removed: [], modified: [] }, segments: { added: [], removed: [], modified: [{ before: seg, after: { ...seg, crossSectionId: otherCombo } }] } },
+      'forward',
+    );
+    expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+  });
+
+  it('节点不在路面上（桥上、隧道里）时不接辅路', () => {
+    const { net, node } = teeNet();
+    const before = cloneNode(net.getNode(node)! as RoadNode);
+    const after: RoadNode = { ...cloneNode(before), elevation: 8 };
+    net.applyChangeset(
+      { nodes: { added: [], removed: [], modified: [{ before, after }] }, segments: { added: [], removed: [], modified: [] } },
+      'forward',
+    );
+    expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+  });
+
   it('这一侧最外一幅不是单向辅幅时不接辅路', () => {
     // 两侧换成双向次干路：最外一幅是主幅，没有辅路可接
     const { net, node } = teeNet('local-2', ['collector-4', 'local-oneway-2', 'collector-4']);
@@ -459,6 +535,15 @@ describe('辅路接入口：条件表', () => {
       'forward',
     );
     expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+    // 拉回原长后恢复接入口
+    net.applyChangeset(
+      {
+        nodes: { added: [], removed: [], modified: [{ before: moved, after: beforeNode }] },
+        segments: { added: [], removed: [], modified: [{ before: afterSeg, after: seg }] },
+      },
+      'forward',
+    );
+    expect(computeJunctionLayout(net, node)!.sideJoin).not.toBeNull();
   });
 });
 

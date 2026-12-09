@@ -7,6 +7,7 @@ import { chunkBoxes, forEachNearSegmentPair, projectOnPolyline, segmentIntersect
 import { clipConvex, distanceToSegment, polygonsOverlap } from '../math/polygon';
 import { distance, nearlyParallel, signedAngle, sub } from '../math/vec';
 import { type Changeset, type Modification, cloneNode } from '../commands/Changeset';
+import { hasJunctionSettings, resetJunctionSettings } from './controlLinkage';
 import { endCapFor } from '../geometry/junctionEndCap';
 import { type JunctionLayout, computeJunctionLayout } from '../geometry/junctionLayout';
 import { junctionOutlineShapes } from '../geometry/junctionOutline';
@@ -53,7 +54,7 @@ import { type SegmentProfile, auxOnLeft, segmentProfile, sideExtentsAt } from '.
 import { sideJoinSpacingWarnings } from './sideJoinRules';
 import type { CrossSection, CrossSectionElement, NodeId, RoadNode, RoadSegment, SegmentId } from './types';
 import { speedOf } from './segmentSpeed';
-import { type NetworkView, OverlayView, type ReadonlyRoadNode, type ReadonlyRoadSegment } from './view';
+import { type NetworkView, OverlayView, type ReadonlyRoadSegment } from './view';
 
 // 规划基座：规划函数读取的"路网 + 若干尚未应用的变更集"，以及规划结果的校验（长度、坡度、夹角、
 // 高速公路禁止平交、快速路平交建议、路口形状、路面重叠）。修双幅路时第二幅在"路网 + 第一幅的变更集"上规划，
@@ -361,11 +362,6 @@ export function expresswayAtGradeProblem(
 /** 路超出地图范围时的提示。 */
 export const OUTSIDE_MAP_MESSAGE = `道路不能超出地图边界（地图范围 ±${MAP_HALF_SIZE / 1000} km）`;
 
-/** 节点上的玩家路口设定（车道连接、控制方式、掉头、人行横道）：接法变化时这些设定和接法对不上。 */
-function hasJunctionSettings(n: ReadonlyRoadNode): boolean {
-  return n.laneLinks !== undefined || n.control !== undefined || n.uturnMode !== undefined || n.uturnZoneLength !== undefined || n.crosswalkEdits !== undefined;
-}
-
 /**
  * 校验一个规划好的变更集，问题写进 errors、warnings。newSegmentIds 是这次新修的路段
  * （夹角检查只看与新路段有关的夹角，交角警告比较新旧两类臂）。
@@ -470,7 +466,19 @@ export function checkPlannedChange(
   // 设定保护（决策记录第 1 节）：臂没变的规划让一个没有 joinMode 的节点从平交变成仅辅路时，
   // 节点上有玩家设定就写 joinMode = 'full' 保持平交；没有设定就按默认变成仅辅路并提示可以切回。
   // 臂变了（接上新路、拆掉一条臂）由 carryJunctionSettings 清设定、按默认，不在这里保护。
-  const modifiedEntries = new Map<NodeId, Modification<RoadNode>>(changeset.nodes.modified.map((m) => [m.after.id, m]));
+  const modified = changeset.nodes.modified as Modification<RoadNode>[];
+  const modifiedById = new Map(modified.map((m) => [m.after.id, m]));
+  // 节点可能只是被改路段的一端、本身没有别的改动：要写字段时新加一条 modified
+  const ensureNodeEntry = (nid: NodeId): Modification<RoadNode> | null => {
+    const existing = modifiedById.get(nid);
+    if (existing) return existing;
+    const before = base.getNode(nid);
+    if (!before) return null;
+    const entry = { before: cloneNode(before as RoadNode), after: cloneNode(before as RoadNode) };
+    modified.push(entry);
+    modifiedById.set(nid, entry);
+    return entry;
+  };
   let protectedAny = false;
   let sideJoinChanged = false;
   for (const nid of touched) {
@@ -478,19 +486,14 @@ export function checkPlannedChange(
     const node = view.getNode(nid);
     if (!before || !node || before.joinMode) continue;
     if (before.segments.length !== node.segments.length) continue;
-    if (base.layout(nid)?.sideJoin) continue;
+    // 先看规划后的布局：拖动的大部分节点不会变成接入口，不必再算一遍基础路网的布局
     if (!plannedLayout(view, nid)?.sideJoin) continue;
+    if (base.layout(nid)?.sideJoin) continue;
     if (!hasJunctionSettings(node)) {
       sideJoinChanged = true;
       continue;
     }
-    let entry = modifiedEntries.get(nid);
-    if (!entry) {
-      entry = { before: cloneNode(before as RoadNode), after: cloneNode(before as RoadNode) };
-      (changeset.nodes.modified as Modification<RoadNode>[]).push(entry);
-      modifiedEntries.set(nid, entry);
-    }
-    entry.after.joinMode = 'full';
+    ensureNodeEntry(nid)!.after.joinMode = 'full';
     protectedAny = true;
   }
   if (protectedAny) view = new OverlayView(base, changeset);
@@ -561,28 +564,43 @@ export function checkPlannedChange(
       return;
     }
   }
-  // 辅路接入口：条件不再满足（换了横断面、拖到交角不够的地方）时清掉 joinMode（'full' 表示平交）。
+  // 辅路接入口：条件不再满足（换了横断面、拖到交角不够的地方）时清掉 joinMode（'full' 表示平交），
+  // 原来是接入口的还要清掉按接入口设的玩家设定并提示。
   // 只看 sideJoinSite 的条件，开口放不下（退让超过上限）不算失效：那只是暂时画成完整路口，路段拉长后还能恢复接入口。
-  // 只清字段、不动玩家设定：条件失效后是平交，按平交设的车道连接、信号等仍然适用。
   // 节点可能只是被改路段的一端、本身没有别的改动，清掉 joinMode 后要新加一条 modified
-  const modified = changeset.nodes.modified as Modification<RoadNode>[];
-  const modifiedById = new Map(modified.map((m) => [m.after.id, m]));
+  let cleared = false;
   for (const nid of touched) {
     const node = view.getNode(nid);
-    if (!node?.joinMode) continue;
+    if (!node || (!node.joinMode && !hasJunctionSettings(node))) continue;
     // 上面已经算过这个节点的布局，直接用它算过的臂
     const layout = layouts.get(nid);
     if ((layout ? sideJoinSite(view, node, layout.arms) : sideJoinAt(view, nid)) !== null) continue;
-    let entry = modifiedById.get(nid);
-    if (!entry) {
-      const before = base.getNode(nid);
-      if (!before) continue;
-      entry = { before: cloneNode(before as RoadNode), after: cloneNode(before as RoadNode) };
-      modified.push(entry);
-      modifiedById.set(nid, entry);
+    // base 的布局按当时的 joinMode 算过：有 sideJoin 就是当时显示成接入口
+    const wasSide = base.layout(nid)?.sideJoin != null;
+    if (!wasSide && !node.joinMode) continue;
+    // 接法真的变了才按完整路口重排查一次；它放不下时拒绝这次规划，不留重叠的路口
+    const problem = wasSide && layout ? junctionShapeProblem(layout) : null;
+    if (problem) {
+      const before = base.layout(nid);
+      if (!before || junctionShapeProblem(before) !== problem) {
+        errors.push(problem);
+        return;
+      }
     }
+    const entry = ensureNodeEntry(nid);
+    if (!entry) continue;
     delete entry.after.joinMode;
+    if (!wasSide) continue;
+    // 接法变了，原来按接入口设的车道连接、控制、掉头、人行横道和新接法对不上，同圆盘切换
+    const reset = resetJunctionSettings(entry.after);
+    warnings.push(
+      reset
+        ? '路口的辅路接入口已取消：横路丁字接主辅路的条件不再满足，车道连接、信号与让行、掉头、人行横道设定已恢复默认'
+        : '路口的辅路接入口已取消：横路丁字接主辅路的条件不再满足',
+    );
+    cleared = true;
   }
+  if (cleared) view = new OverlayView(base, changeset);
   // 节点类型或折角变了（例如延续节点接上新路成了路口），关联路段另一端路口的退让上限跟着变，
   // 与几何缓存的增量重算范围一致。这些路口自身的臂没变，类型不会再变，只需要一轮。
   // 只报这次修改新产生的问题：删路后可能留下已经截断或退化的路口，不应挡住无关的修路。
