@@ -2,7 +2,7 @@
 
 目录 `src/render`。
 
-子页：[树木](trees.md)、[车辆和选中车辆的路线](vehicle-render.md)、[标志、信号灯和路口着色](junction-signs.md)、[太阳阴影](sun-shadow.md)、[接触阴影](contact-shadow.md)。
+子页：[树木](trees.md)、[车辆和选中车辆的路线](vehicle-render.md)、[标志、信号灯和路口着色](junction-signs.md)、[太阳阴影](sun-shadow.md)、[接触阴影](contact-shadow.md)、[环境光遮蔽](ambient-occlusion.md)。
 
 ## 职责
 
@@ -34,7 +34,7 @@
 调用方与入口：
 
 - `src/app/App.ts` 创建 `SceneRenderer`、`RoadRenderer`、`ApproachSigns`；`src/app/SignalDisplay.ts` 创建 `SignalLights`、`PedestrianLights`；`src/app/TrafficSim.ts` 创建 `VehicleRenderer`、`PedestrianRenderer`。
-- `RoadRenderer.attach(cache, ground)` 绑定几何缓存并订阅其 `change` 事件；每帧调用一次 `flush()` 才会重建网格。`SignalLights.update`、`ApproachSigns.update`、`JunctionControlOverlay.update` 由调用方在路网变化后整体重建。
+- `RoadRenderer.attach(cache, ground)` 绑定几何缓存并订阅其 `change` 事件；每帧调一次 `flush()` 重建网格。`SignalLights.update`、`ApproachSigns.update`、`JunctionControlOverlay.update` 由调用方在路网变化后整体重建。
 - `VehicleRenderer.update(previous, latest, alpha)` 每帧传入两份 `VehicleSnapshot`（`src/render/vehicles/VehicleSnapshot.ts`）和插值比例。
 - `SceneRenderer.syncToCamera()` 在相机更新后、`render()` 前调用。
 
@@ -42,7 +42,7 @@
 
 - **坐标**：core 的 (x 东, y 北, z 上) 换到 Three.js 是 `(x, z, -y)`，是不含镜像的真旋转。其他文件通过 `coords.ts` 的函数转换（`toThree`、`toThreeXY`、`fromThree`、`headingToThreeYaw`、`layFlat` 等），不自己写符号。逐车热路径用 `toThreeComponents`。
 - **高度**：地面高度来自 `Ground`（`src/core/ground.ts`）；路面在地面高度上，草地比它低一个固定偏移，不共面。桥面、桥墩按离地高度判断，阈值在 `roads/palette.ts`。
-- **地面网格**：默认隐藏，建造工具（道路、立交、替换）下显示，切走立即隐藏；只改 uniform `uGridOpacity`，不重编译材质，没有可感知的每帧开销。`?look=off` 的旧画面不变。
+- **地面网格**：默认隐藏，建造工具（道路、立交、替换）下显示，切走立即隐藏；只改 uniform `uGridOpacity`，不重编译材质。`?look=off` 的旧画面不变。
 - **场景分层**：`SceneLayers` 的 `ground`、`segments`、`intersections`、`markings`、`vehicles`、`overlay` 六个组。渲染器只管 `ground`；其余组的增删与 geometry 释放由放入者负责，`overlay` 就是 `ToolContext.overlay`。
 - **天空**：`Sky.ts` 是跟着相机走的球，顶点色按仰角从地平线色渐变到天顶色，渐变集中在低仰角（可见天空最多到 7.5°）；地平线以下与地平线同色。没有雾：远景层次只来自天空、草地明暗和建造时的网格淡出。
 - **太阳阴影**：一张平行光阴影图（`PCFShadowMap`），范围跟随相机、按光源相机的纹素网格对齐；`?look=off` 保持旧参数、逐像素不变，`?shadows=off` 关闭太阳阴影。参数和实测开销见[太阳阴影](sun-shadow.md)。
@@ -57,7 +57,7 @@
   - 路面与草地同在地面高度，用 `polygonOffset` 分先后；标线高出 `MARKING_LIFT`（2 cm）。道路网格里只有高架结构层投射太阳阴影。
   - **端面**（`roadPieces.ts`）：两段直接相接的地方（延续节点、分合流节点、分幅点、按弯道画的路口）各元素接着画下去，不画端面；路段最外侧人行道在路口端也不画，由路口的人行道转角接上，路口没有转角时由路口一侧补画端口立面；只有断头画端面。修路预览没有相邻路口几何时按普通路口画端面。
   - **分隔带顶面立缘石**（`roadPieces.ts`）：绿化分隔带、隧道实体分隔带的顶面沿周边画 `COLORS.curb` 立缘石，宽 `CURB_TOP_WIDTH`（0.15 m），向内侧占宽不占车道；窄于 `MIN_CURB_TOP_WIDTH`（0.5 m）的不画。端头、圆角、掉头开口和辅路开口的残余块同样画，与条带相接的底边按条带边收齐。
-  - **路面材质**（`roads/pavementMaterial.ts`）：按世界坐标和顶点的路面坐标（`aRoad`）在着色器里算路面、标线细节，不用贴图、不加绘制调用和三角形；按像素足迹淡出，`?look=off` 不加。见[决策记录](../../.agents/notes/proposed/feature/2026-11-11-渲染美化技术方向.md)。
+  - **路面材质**（`roads/pavementMaterial.ts`）：按世界坐标和顶点的路面坐标（`aRoad`）在着色器里算路面、标线细节，不用贴图、不加绘制调用和三角形；随像素足迹淡出，`?look=off` 不加。见[决策记录](../../.agents/notes/proposed/feature/2026-11-11-渲染美化技术方向.md)。
   - **护栏**（`roads/barriers.ts`）：护栏分隔带的条带只画成矮底座，护栏本体沿条带合并进同一份网格，不实例化。横断面有人行道的（城市道路）画金属隔离栏（立柱、上下横栏、竖向栅栏），没有的（快速路、匝道）画底宽顶窄的混凝土护栏，行车道外缘的是背面竖直的单面护栏。与相邻对象相接的一端接着画；露在外面的一端（断头、路口进口道、掉头段、收口、分幅点没有对面护栏时）混凝土护栏斜降到底座、金属隔离栏以端柱收口。
   - 网格片段以几何层的输出为准（`SegmentGeometry`、`JunctionGeometry`），渲染层不重新推导形状。
 - **颜色与高度偏移**：调色板和各元素高出路面的高度集中在 `roads/palette.ts`，本页不列取值。
