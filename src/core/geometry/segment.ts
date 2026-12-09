@@ -1406,7 +1406,6 @@ export function edgeColor(direction: LaneDirection, side: 'left' | 'right'): Mar
   return (direction === 'forward') === (side === 'left') ? 'yellow' : 'white';
 }
 
-/** 机动车道紧挨着路肩 / 路缘带。 */
 /** 主线车道与第一条附加车道之间的路缘带（paint 分隔带）的元素序号；两者紧贴时为 -1。 */
 function rampStripOf(spans: readonly ElementSpan[], shape: AuxShape): number {
   const strip = shape.left ? shape.insertAt + shape.lanes.length : shape.insertAt - 1;
@@ -1414,6 +1413,7 @@ function rampStripOf(spans: readonly ElementSpan[], shape: AuxShape): number {
   return e && e.kind === 'median' && e.style === 'paint' ? strip : -1;
 }
 
+/** 机动车道紧挨着路肩 / 路缘带。 */
 function isEdgePair(a: CrossSectionElement, b: CrossSectionElement): boolean {
   return a.kind === 'lane' && isMotorUse(a.use) && b.kind === 'median' && b.style === 'paint';
 }
