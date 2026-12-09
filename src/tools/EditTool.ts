@@ -151,6 +151,8 @@ export class EditTool implements Tool, XrayDemandSource {
             this.roads.select(null);
             return;
           }
+          // 在分组（车道连接、信号等）里点到路口的空白处会退回圆盘，说一声免得误以为操作丢了
+          if (this.stage !== null && this.stage !== 'menu' && this.stage !== 'idle' && this.junction.selectedJunction === pick.id) this.editor.notify('点在空白处，已退回圆盘；要继续请再点分组', 'info');
           this.junction.pickJunction(e);
           this.junction.switchJunctionPage('signal');
           this.setStage('menu', at, UP);

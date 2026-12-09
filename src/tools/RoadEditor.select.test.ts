@@ -91,6 +91,11 @@ describe('RoadEditor 点选', () => {
     expect(t.info()).toBeNull();
   });
 
+  it('替换工具悬停的范围是整条路（点击后被换的范围），不只点中的一段', () => {
+    const t = setup();
+    expect(t.tool.replaceArea(t.a1, v(100, 0)).map((a) => a.segmentId)).toEqual([t.a1, t.a2]);
+  });
+
   it('Shift 点另一条路多选，面板显示总段数；cancel 一次取消全部', () => {
     const t = setup();
     t.click(t.a1);
