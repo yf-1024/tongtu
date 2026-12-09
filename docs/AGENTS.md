@@ -17,6 +17,7 @@
 | [.agents/skills/](../.agents/skills/worker/SKILL.md) | 会话规则（router、worker 等技能，`.claude/skills/` 是指向它的链接）：压缩后自动重新注入 | 只在某一步才用的流程（放 process/） |
 | `.claude/agents/`、`.claude/rules/` | 子代理定义（试玩 agent）；按路径自动加载的规则（写测试） | 规则的理由 |
 | [generated/catalog.md](generated/catalog.md) | 生成的目录：场景、横断面预设、模拟配置默认值（`node scripts/gen-doc-catalog.mjs` 生成，`npm run verify-catalog` 检查新鲜度） | 任何手写内容 |
+| [generated/file-index.md](generated/file-index.md) | 生成的大文件索引：`src/` 下超过 600 行的非测试文件的导出名、行号和注释首句（`node scripts/gen-file-index.mjs` 生成，`npm run verify-file-index` 检查）。读大文件先查它，再按行号读相关段落 | 任何手写内容 |
 | [glossary.md](glossary.md) | 术语表：一个概念一个词，一句话定义，链接到定义所在页 | 展开的解释 |
 | `docs/cookbook/` | 分步指南，每步带验证命令或检查点 | 设计理由 |
 | [决策记录](../.agents/notes/README.md) | 为什么这样、放弃了什么、怎么验证；新阶段的方案和已定的决定以提案起步 | 决定交付后用"应该"写的要求口吻 |
