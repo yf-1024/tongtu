@@ -362,15 +362,15 @@ export function expresswayAtGradeProblem(
 /** 路超出地图范围时的提示。 */
 export const OUTSIDE_MAP_MESSAGE = `道路不能超出地图边界（地图范围 ±${MAP_HALF_SIZE / 1000} km）`;
 
+/** 规划让一个节点按默认变成仅辅路时给玩家的提示。 */
+export const SIDE_JOIN_DEFAULT_WARNING = '路口改为仅辅路，点路口可切换接法';
+
 /**
  * 校验一个规划好的变更集，问题写进 errors、warnings。newSegmentIds 是这次新修的路段
  * （夹角检查只看与新路段有关的夹角，交角警告比较新旧两类臂）。
  * 检查：新节点不低于离地下限、隧道（tunnelRules.ts）、节点和新路段不出地图、新路段长度和坡度、高速公路禁止平交和快速路平交建议、夹角、路口放得下和形状、路面与路口的同层重叠和净空。
  * 发现错误就停止（后面的检查依赖前面的结果合法）。
  */
-/** 规划让一个节点按默认变成仅辅路时给玩家的提示。 */
-export const SIDE_JOIN_DEFAULT_WARNING = '路口改为仅辅路，点路口可切换接法';
-
 export function checkPlannedChange(
   base: PlanBase,
   changeset: Changeset,
