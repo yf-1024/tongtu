@@ -1232,7 +1232,7 @@ describe('修路工具：曲线模式（M5-P150）', () => {
     t.click(0, 0);
     t.move(10, 10);
     expect(t.label().some((l) => l.startsWith('曲线 · 环形'))).toBe(true);
-    expect(t.label()).toContain('与旁边的道路靠得太近（路面会重叠）');
+    expect(t.label()).toContain('与北侧的道路路面重叠 8.4 m：往南挪 8.4 m 以上，或改成上跨 / 下穿');
     t.click(10, 10);
     expect(t.executed.length).toBe(0);
   });

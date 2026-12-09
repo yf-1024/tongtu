@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { addRoad, planRoad, v } from '../testing/scenarios';
 import { RoadNetwork } from './RoadNetwork';
 import { planMoveNode } from './moveNode';
+import { straightBezier } from '../math/bezier';
+import { planAlongRoad } from '../snapping/alongRoad';
+import { planCrossingRoad } from './crossingRoad';
 
 function blockerOf(r: ReturnType<typeof planRoad>) {
   expect(r.ok).toBe(false);
@@ -47,5 +50,56 @@ describe('拒绝时带冲突对象、差值和方向', () => {
     const m = planMoveNode(net, { nodeId: r.startNodeId, position: v(0, 15) });
     expect(m.ok).toBe(false);
     if (!m.ok) expect(m.blocker).toMatchObject({ object: { kind: 'segment' } });
+  });
+
+  it('与已有道路共线重叠：圈出被压的路段', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-300, 0), v(300, 0));
+    const b = blockerOf(planRoad(net, v(-250, 0), v(250, 0)));
+    expect(b).toMatchObject({ object: { kind: 'segment' } });
+    expect(Math.abs(b!.position.y)).toBeLessThan(1);
+    expect(b!.text).toMatch(/压在一起/);
+  });
+
+  it('沿已有路修路被拒：同样带冲突对象', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-300, 0), v(300, 0));
+    const a = v(-250, 0);
+    const e = v(250, 0);
+    const r = planAlongRoad(net, {
+      start: { kind: 'point', position: a },
+      end: { kind: 'point', position: e },
+      path: [straightBezier(a, e)],
+      crossSectionId: 'collector-4',
+      startElevation: 4,
+      endElevation: 4,
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.blocker).toMatchObject({ object: { kind: 'segment' }, amount: null });
+  });
+
+  it('横穿放不下：圈出被交的路段', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-300, 0), v(300, 0), { cs: 'arterial-3board-6' });
+    const a = v(0, -60);
+    const e = v(0, 300);
+    const r = planCrossingRoad(net, {
+      kind: 'under',
+      start: { kind: 'point', position: a },
+      end: { kind: 'point', position: e },
+      path: [straightBezier(a, e)],
+      crossSectionId: 'collector-4',
+      startElevation: 0,
+      endElevation: 0,
+    });
+    expect(r?.ok).toBe(false);
+    if (r && !r.ok) expect(r.blocker).toMatchObject({ object: { kind: 'segment' } });
+  });
+
+  it('冲突对象在高架上：圈取它所在的高程', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-300, 0), v(300, 0), { z0: 8, z1: 8 });
+    const b = blockerOf(planRoad(net, v(-250, 0), v(250, 0), { z0: 8, z1: 8 }));
+    expect(Math.abs(b!.elevation! - 8)).toBeLessThan(0.5);
   });
 });

@@ -6,6 +6,12 @@
 - 路口退让放不下（`junctionShapeProblem` 的退让截断）：`ArmCut.grow` 记这条臂的路段至少还要加长多少米（`growToFit`，`cutbackLimit` 的反算），取最小的一条；方向 = 这条臂离开路口的方向。
 - 路面与已有路段、路口重叠：用分离轴（`separation`）算挪多远才让开，轴只取垂直于路的方向和路口轮廓的边；挪的是新修或被拖动的一方。净空不足、敞开槽这类挪不开的只圈出对象，文字用规划已有说明。
 
+- 沿已有路修路（`planAlongRoad`，平行路规划经它）：原样带回逐段规划的 `blocker`。
+- 横穿放不下（`planCrossingRoad`）：圈出被交的那条路段（`markBlocker`），文字用原来的说明。
+- 与已有道路共线重叠（`planAddRoad` 的 `collinearBlocker`）：圈出被压的路段，半径最大 30 m。
+
+`blocker.elevation` 是冲突对象在圈处的路面高程（`withElevation`：节点取节点高程，路段取投影处高程），`BlockerRing` 按它画，高架上的冲突不画到地面。
+
 交角太小等没有对象的拒绝只有文字，写出实际值、要求值和差值。预览和拖动（`BlockerRing`）用红圈标出，标签写 `blocker.text`。
 
 测试：`planBlocker.test.ts`。

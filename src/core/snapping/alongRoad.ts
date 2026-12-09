@@ -187,7 +187,7 @@ export function planAlongRoad(network: RoadNetwork | PlanBase, req: AlongRoadReq
       ...(pieceProfile(k) ? { profile: pieceProfile(k) } : {}),
     });
     warnings.push(...res.warnings);
-    if (!res.ok) return { ok: false, errors: res.errors, warnings: [...new Set(warnings)] };
+    if (!res.ok) return { ok: false, errors: res.errors, warnings: [...new Set(warnings)], ...(res.blocker ? { blocker: res.blocker } : {}) };
     changeset = changeset ? combineChangesets(changeset, res.changeset) : res.changeset;
     current = extendBase(current, res.changeset);
     startNodeId ??= res.startNodeId;

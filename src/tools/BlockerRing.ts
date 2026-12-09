@@ -3,7 +3,7 @@ import type { PlanBlocker } from '../core/network/planBlocker';
 import type { Ground } from '../core/ground';
 import { layFlat, toThreeXY } from '../render/coords';
 
-/** 圈在地面上的高度抬升（米），避免被路面压住。 */
+/** 圈在路面（或地面）上的高度抬升（米），避免被路面压住。 */
 const LIFT = 0.4;
 /** 拒绝色：与预览的"拒绝"红相近，但更亮，圈在红色虚影上也看得见。 */
 const RING_COLOR = 0xff3b30;
@@ -29,7 +29,8 @@ export class BlockerRing {
     }
     if (this.ring.parent !== parent) parent.add(this.ring);
     const p = blocker.position;
-    toThreeXY(p, ground.heightAt(p.x, p.y) + LIFT, this.ring.position);
+    // 冲突对象在高架或隧道里时取它所在的高程
+    toThreeXY(p, (blocker.elevation ?? ground.heightAt(p.x, p.y)) + LIFT, this.ring.position);
     this.ring.scale.setScalar(blocker.radius);
     this.ring.visible = true;
   }

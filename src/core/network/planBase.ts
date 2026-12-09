@@ -52,7 +52,7 @@ import {
 import { isShiftedTransition } from './rampRules';
 import { type SegmentProfile, auxOnLeft, segmentProfile, sideExtentsAt } from './segmentProfile';
 import { sideJoinSpacingWarnings } from './sideJoinRules';
-import { type PlanBlocker, cutbackBlocker, edgeNormals, markBlocker, normalOf, overlapBlocker, separation } from './planBlocker';
+import { type PlanBlocker, cutbackBlocker, edgeNormals, markBlocker, normalOf, overlapBlocker, separation, withElevation } from './planBlocker';
 import type { CrossSection, CrossSectionElement, NodeId, RoadNode, RoadSegment, SegmentId } from './types';
 import { speedOf } from './segmentSpeed';
 import { type NetworkView, OverlayView, type ReadonlyRoadSegment } from './view';
@@ -379,6 +379,21 @@ export function checkPlannedChange(
   errors: string[],
   warnings: string[],
   /** 被拒原因是"离某个对象太近"时，把最近的一处冲突记在这里（见 PlanBlocker）。 */
+  blockers?: PlanBlocker[],
+): void {
+  checkPlannedChangeInner(base, changeset, newSegmentIds, errors, warnings, blockers);
+  if (blockers && blockers.length > 0) {
+    const view = new OverlayView(base, changeset);
+    for (let i = 0; i < blockers.length; i++) blockers[i] = withElevation(view, blockers[i]!);
+  }
+}
+
+function checkPlannedChangeInner(
+  base: PlanBase,
+  changeset: Changeset,
+  newSegmentIds: readonly SegmentId[],
+  errors: string[],
+  warnings: string[],
   blockers?: PlanBlocker[],
 ): void {
   // 新节点不能低于该处地面：端点在规划前已查过，这里兜住切分已有路段时在路段中间新建的节点
