@@ -9,7 +9,7 @@ import { EMPTY_TRAFFIC_EDIT, type TrafficEditInfo } from '../tools/trafficEditTy
 import type { ScrollMode, WheelDevice } from '../tools/wheelInput';
 import type { ProfileUi, StatusReading } from '../tools/EditorContext';
 import type { EditPanelInfo } from '../tools/RoadEditor';
-import type { JoinChoice, MainCrossChoice } from '../tools/EditTool';
+import type { JoinKind } from '../core/network/joinMode';
 import type { InterchangePanelInfo } from '../tools/InterchangeTool';
 import type { SnapshotEntry } from '../app/snapshotStore';
 import type { JunctionDelay } from '../app/JunctionDelayWatch';
@@ -347,8 +347,7 @@ export interface UiState {
     readonly stage: string | null;
     readonly x: number;
     readonly y: number;
-    readonly mainCross: MainCrossChoice;
-    readonly join: JoinChoice;
+    readonly join: readonly JoinKind[];
   };
   /** 立交工具选的形式和规格档。 */
   readonly interchange: InterchangePanelInfo;
@@ -539,7 +538,7 @@ export const useUiStore = create<UiState>()(() => ({
   roadAnalysis: null,
   trafficEdit: EMPTY_TRAFFIC_EDIT,
   junctionEdit: EMPTY_TRAFFIC_EDIT,
-  radial: { stage: null, x: 0, y: 0, mainCross: null, join: null },
+  radial: { stage: null, x: 0, y: 0, join: [] },
   interchange: { form: 'diamond', tier: 'standard' },
   signalCursor: null,
   crosswalkReadings: null,

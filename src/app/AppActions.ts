@@ -1,7 +1,8 @@
 import type { CrossingMode } from '../core/network/crossingRoad';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
-import type { ApproachWidening, JoinMode, MidCrossingControl, NodeId, SegmentId } from '../core/network/types';
+import type { JoinKind } from '../core/network/joinMode';
+import type { ApproachWidening, MidCrossingControl, NodeId, SegmentId } from '../core/network/types';
 import type { SegmentEnd } from '../core/geometry/types';
 import type { SnapSettings } from '../core/snapping/types';
 import type { SceneRenderer } from '../render/SceneRenderer';
@@ -438,12 +439,8 @@ export abstract class AppActions implements AppApi {
     return this.tools.activeToolId === 'traffic' ? this.trafficTool : this.junctionTool;
   }
 
-  mainCross(kind: 'under' | 'over' | 'atGrade'): void {
-    this.editTool.mainCross(kind);
-  }
-
-  setJoinMode(mode: JoinMode): void {
-    this.editTool.setJoinMode(mode);
+  setJoinMode(target: JoinKind): void {
+    this.editTool.setJoinMode(target);
   }
 
   setRadialGroup(group: string | null): void {

@@ -1,8 +1,8 @@
 import type { SegmentEnd } from '../geometry/types';
-import { BELOW_GROUND_EPS, TUNNEL_WALL_THICKNESS, laneClearance } from '../geometry/tunnel';
+import { TUNNEL_WALL_THICKNESS, laneClearance } from '../geometry/tunnel';
 import { combinedElementLayout, parseCombinedSectionId, partOffsets } from './combinedSection';
 import { type LaneInfo, isMainSection, isMotorUse, laneInfos, totalWidth } from './crossSections';
-import { mainSplitSite } from './mainCrossSite';
+import { mainSplitSite, mainUnderpass } from './mainCrossSite';
 import { mainParts } from './mainSideRange';
 import { partOfLane, partSpeedsOf, speedOf } from './segmentSpeed';
 import type { CrossSection, LaneDirection, NodeId, SegmentId } from './types';
@@ -143,10 +143,7 @@ export function mainCrossTrench(view: NetworkView, nid: NodeId, sid: SegmentId):
   const site = mainSplitSite(view, nid);
   if (!site || (sid !== site.inSeg && sid !== site.outSeg)) return null;
   // 只有主幅在地下（下穿）时才有槽：上跨的合幅点结构相同，但没有槽，也不限制中分带
-  if (!site.mainNodes.some((id) => {
-    const node = view.getNode(id)!;
-    return node.elevation < view.ground.heightAt(node.position.x, node.position.y) - BELOW_GROUND_EPS;
-  })) return null;
+  if (!mainUnderpass(view, site)) return null;
   const seg = view.getSegment(sid)!;
   const bands = sideBands((id) => view.getCrossSection(id), seg.crossSectionId);
   if (!bands) return null;

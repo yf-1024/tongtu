@@ -142,6 +142,14 @@ export function mainSplitSite(view: NetworkView, nid: NodeId): MainSplitSite | n
   return null;
 }
 
+/** 主幅在地面以下（下穿）：主幅链上的节点有低于地面的。上跨的合幅点结构相同，但节点都在地面以上。 */
+export function mainUnderpass(view: NetworkView, site: MainSplitSite): boolean {
+  return site.mainNodes.some((id) => {
+    const node = view.getNode(id)!;
+    return node.elevation < view.ground.heightAt(node.position.x, node.position.y) - BELOW_GROUND_EPS;
+  });
+}
+
 /** 按一对候选路段识别主路单独下穿或上跨的路口；这一对不是时返回 null。 */
 function splitSiteOf(view: NetworkView, nid: NodeId, pair: { inSeg: SegmentId; outSeg: SegmentId }): MainSplitSite | null {
   const sIn = view.getSegment(pair.inSeg)!;

@@ -1,6 +1,6 @@
-import { BELOW_GROUND_EPS, COVER_PAST_PORTAL } from '../geometry/tunnel';
+import { COVER_PAST_PORTAL } from '../geometry/tunnel';
 import { frameAt } from '../math/curve';
-import { mainSplitSite, type MainSplitSite } from './mainCrossSite';
+import { mainSplitSite, mainUnderpass, type MainSplitSite } from './mainCrossSite';
 import { plannedLayout } from './planLayouts';
 import { dualSplitNode } from './rampRules';
 import type { NodeId, SegmentId } from './types';
@@ -53,14 +53,6 @@ function sideOf(l: PortalLine, p: { readonly x: number; readonly y: number }): n
   return (p.x - l.p.x) * l.t.x + (p.y - l.p.y) * l.t.y;
 }
 
-/** 主幅在地面以下（下穿）：与 mainCrossTrench 的判定相同。 */
-function isUnderpass(view: NetworkView, site: MainSplitSite): boolean {
-  return site.mainNodes.some((id) => {
-    const node = view.getNode(id)!;
-    return node.elevation < view.ground.heightAt(node.position.x, node.position.y) - BELOW_GROUND_EPS;
-  });
-}
-
 /** 路口的可盖范围；两端退让拿不到时为 null。 */
 function slabOf(view: NetworkView, site: MainSplitSite, cutbackOf: CutbackOf): CoverSlab | null {
   const a = portalOf(view, site, site.inSeg, cutbackOf);
@@ -105,7 +97,7 @@ function underpassSites(view: NetworkView, sid: SegmentId): MainSplitSite[] {
       if (!ps) continue;
       const junction = ps.start === at ? ps.end : ps.start;
       const site = mainSplitSite(view, junction);
-      if (!site || !site.mainChain.includes(sid) || out.some((s) => s.node === site.node) || !isUnderpass(view, site)) continue;
+      if (!site || !site.mainChain.includes(sid) || out.some((s) => s.node === site.node) || !mainUnderpass(view, site)) continue;
       out.push(site);
     }
   }
@@ -135,7 +127,7 @@ export function coverSlab(view: NetworkView, sid: SegmentId, cutbackOf: CutbackO
   for (const nid of [seg.start, seg.end]) {
     if ((view.getNode(nid)?.segments.length ?? 0) < 3) continue;
     const site = mainSplitSite(view, nid);
-    if (!site || (site.inSeg !== sid && site.outSeg !== sid) || !isUnderpass(view, site)) continue;
+    if (!site || (site.inSeg !== sid && site.outSeg !== sid) || !mainUnderpass(view, site)) continue;
     return slabOf(view, site, cutbackOf);
   }
   return null;

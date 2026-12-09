@@ -362,6 +362,9 @@ export function expresswayAtGradeProblem(
 /** 路超出地图范围时的提示。 */
 export const OUTSIDE_MAP_MESSAGE = `道路不能超出地图边界（地图范围 ±${MAP_HALF_SIZE / 1000} km）`;
 
+/** 规划让一个节点按默认变成仅辅路时给玩家的提示。 */
+export const SIDE_JOIN_DEFAULT_WARNING = '路口改为仅辅路，点路口可切换接法';
+
 /**
  * 校验一个规划好的变更集，问题写进 errors、warnings。newSegmentIds 是这次新修的路段
  * （夹角检查只看与新路段有关的夹角，交角警告比较新旧两类臂）。
@@ -497,7 +500,7 @@ export function checkPlannedChange(
     protectedAny = true;
   }
   if (protectedAny) view = new OverlayView(base, changeset);
-  if (sideJoinChanged) warnings.push('路口改为仅辅路，点路口可切换接法');
+  if (sideJoinChanged) warnings.push(SIDE_JOIN_DEFAULT_WARNING);
   // 两端节点上的竖曲线：半径、长度低于规范时提示（只警告，不拒绝）
   for (const nid of touched) warnings.push(...verticalCurveWarnings(view, nid), ...approachGradeWarnings(view, nid));
   const atGrade = expresswayAtGradeProblem(base, view, touched);

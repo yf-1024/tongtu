@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { AppApi } from '../app/AppApi';
+import { joinKindLabel } from '../core/network/joinMode';
 import type { EditPanelInfo } from '../tools/RoadEditor';
 import { JunctionEditPanel } from './JunctionEditPanel';
 import { SignalPanel } from './SignalPanel';
@@ -95,20 +96,8 @@ export function EditPanel({ app }: { app: AppApi }) {
       { id: 'zone', label: '待转区' },
       { id: 'crosswalk', label: '人行横道' },
       { id: 'uturn', label: '掉头' },
-      // 横路丁字接主辅路：显示能切换过去的那一种接法
-      ...(radial.join === 'side'
-        ? [{ id: 'joinFull', label: '完整路口', act: () => app.setJoinMode('full') }]
-        : radial.join === 'full'
-          ? [{ id: 'joinSide', label: '只接辅路', act: () => app.setJoinMode('side') }]
-          : []),
-      ...(radial.mainCross === 'cross'
-        ? [
-            { id: 'mainUnder', label: '主路下穿', act: () => app.mainCross('under') },
-            { id: 'mainOver', label: '主路上跨', act: () => app.mainCross('over') },
-          ]
-        : radial.mainCross === 'atGrade'
-          ? [{ id: 'mainAtGrade', label: '主路回到地面', act: () => app.mainCross('atGrade') }]
-          : []),
+      // 主辅路路口：显示能切换过去的那几种接法，不显示当前接法
+      ...radial.join.map((kind) => ({ id: `join-${kind}`, label: joinKindLabel(kind), act: () => app.setJoinMode(kind) })),
     ];
   }
 
