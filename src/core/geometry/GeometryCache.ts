@@ -423,8 +423,8 @@ export function computeSegmentGeometry(
     const lanes = p?.approaches[end] ? endLanes(p, seg, end) : laneInfos(cs);
     const laneTurns = approachLaneTurns(j, lanes, sid, end);
     const rightYield = rightYieldLanes(j, sid, laneTurns).map((i) => lanes.find((l) => l.laneIndex === i)!.elementIndex);
-    // 掉头段上游端沿掉头路径伸进掉头段；给了 uturnNose 的（小圆弧端头，暗埋段盖住整个掉头段后不再给出）不伸
-    const inner = cap.uturnZone && cap.uturnNose === undefined ? zoneUturnInner(j.connections, lanes, sid) : null;
+    // 掉头段上游端沿掉头路径伸进掉头段
+    const inner = cap.uturnZone ? zoneUturnInner(j.connections, lanes, sid) : null;
     return { ...cap, laneTurns, rightYieldLanes: rightYield, ...(inner ? { uturnInner: inner } : {}) };
   };
   const startCap = capAt(la, 'start');

@@ -142,11 +142,6 @@ export interface SegmentEndCap {
   readonly uturnZone?: true;
   /** 掉头段长度（米），有 uturnZone 时给出。 */
   readonly uturnZoneLength?: number;
-  /**
-   * 掉头段上游端的分隔带端头长度上限（米，小圆弧），不给时按半宽收口。
-   * 暗埋段盖住整个掉头段后不再给出（#337），留待 #338 删除。
-   */
-  readonly uturnNose?: number;
   /** 掉头段里最短一条掉头路径内侧、沿黄色导向线的线（世界坐标，junctionMarkings.ts 的 zoneUturnInner）：宽分隔带在掉头段上游端的端头沿它画。取自路口的车道连接，没有时不给。 */
   readonly uturnInner?: readonly Vec2[];
   /** 这一端是掉头开口：中央分隔带在端口处收口，端面是半圆。 */
@@ -591,7 +586,7 @@ export interface SegmentGeometry {
   readonly marginStrips?: readonly StripMargin[];
 }
 
-/** 一条分隔带条带在 stations 序号 from 到 to − 1 之间的四边形的一种处理（不画，或暗埋段顶上按路面画，见 SegmentGeometry 的 hiddenStrips、coveredStrips）。 */
+/** 一条分隔带条带在 stations 序号 from 到 to − 1 之间的四边形的一种处理（不画，或暗埋段顶上照常画绿化带但不种乔木、灌木，见 SegmentGeometry 的 hiddenStrips、coveredStrips）。 */
 export interface StripSpan {
   /** surfaces 里的序号。 */
   readonly strip: number;

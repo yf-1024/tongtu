@@ -704,7 +704,6 @@ describe('主路下穿：敞开槽上方的宽分隔带（#253、#291、#306）'
       ...g,
       surfaces: g.surfaces.map((s, k) => (k === strip ? { ...s, left: s.left.map(move), right: s.right.map(move) } : s)),
       hiddenStrips: [{ strip, from: margin.from, to: margin.to }],
-      coveredStrips: [],
       marginStrips: [margin],
       stripEnds: [],
     };
