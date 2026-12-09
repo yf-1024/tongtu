@@ -308,6 +308,11 @@ function approachChange(base: PlanBase, segmentId: SegmentId, end: SegmentEnd, w
   return { ...done(cs), warnings };
 }
 
+/** 只删这一段一端的进口道展宽，车道连接的改动照 planApproachWidening（含远端车道编号）：路口切到仅辅路时用。 */
+export function planRemoveApproach(base: PlanBase, segmentId: SegmentId, end: SegmentEnd): LaneEditResult {
+  return approachChange(base, segmentId, end, null);
+}
+
 /** 进口道展宽变了以后（view 是变化后的路网）节点的车道连接：见 planApproachWidening。 */
 function armLinksAfterWidening(view: NetworkView, nodeId: NodeId, segmentId: SegmentId, links: readonly LaneLink[]): LaneLink[] | undefined {
   const arms = new Map(armMotorLanes(view, nodeId).map((a) => [a.segmentId, a]));

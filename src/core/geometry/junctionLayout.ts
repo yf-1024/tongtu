@@ -440,7 +440,7 @@ export interface SideJoinSwitch {
   readonly chosen: 'side' | 'full';
 }
 
-/** 路口圆盘能切换到的接法：现在是接入口（'side'，能切回完整路口），或现在是完整路口（'full'，能做接入口）；不能切换时为 null。 */
+/** 这个节点能不能做接入口、现在选的是哪一种：能时返回站位和 'side'（接入口）或 'full'（平交），不能时返回 null。 */
 export function sideJoinSwitchOf(view: NetworkView, nodeId: NodeId): SideJoinSwitch | null {
   const node = view.getNode(nodeId);
   // 3 条臂最多来自 3 条路段，路段更多的节点不可能做接入口，先便宜地排除

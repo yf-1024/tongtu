@@ -711,6 +711,7 @@ describe('主辅路路口圆盘：切换的变更集', () => {
       setNodeFields(net, node, { control: { kind: 'signal' } });
       const r = planSetJoinMode(net, node, 'side');
       if (!r.ok) throw new Error(`${from} → 仅辅路：${r.errors.join('；')}`);
+      expect(r.warnings.join('；')).toContain('恢复默认');
       net.applyChangeset(r.changeset, 'forward');
       expect(mainSplitSite(net, node)).toBeNull();
       expect(net.getNode(node)!.joinMode).toBeUndefined();
@@ -727,6 +728,7 @@ describe('主辅路路口圆盘：切换的变更集', () => {
       net.applyChangeset(cross.changeset, 'forward');
       const r = planSetJoinMode(net, node, 'full');
       if (!r.ok) throw new Error(`${from} → 平交：${r.errors.join('；')}`);
+      expect(r.warnings.join('；')).not.toContain('路口改为仅辅路');
       net.applyChangeset(r.changeset, 'forward');
       expect(mainSplitSite(net, node)).toBeNull();
       expect(net.getNode(node)!.joinMode).toBe('full');

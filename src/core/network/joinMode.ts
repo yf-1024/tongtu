@@ -1,13 +1,14 @@
-import { type Changeset, cloneSegment, combineChangesets, emptyChangeset, type Modification } from '../commands/Changeset';
+import { combineChangesets, emptyChangeset } from '../commands/Changeset';
 import { sideJoinSwitchOf } from '../geometry/junctionLayout';
 import { sideJoinAt } from '../geometry/sideJoin';
 import { type MainCrossResult, mainCrossSite, planMainAtGrade, planMainCross } from './mainCross';
 import { mainSplitSite, mainUnderpass, throughPair } from './mainCrossSite';
-import { resetJunctionSettings } from './controlLinkage';
+import { hasJunctionSettings, resetJunctionSettings } from './controlLinkage';
+import { planRemoveApproach } from './laneOperations';
 import { type ControlEditResult, nodeEdit } from './controlOperations';
-import { type PlanBase, checkPlannedChange, extendBase, toPlanBase } from './planBase';
+import { type PlanBase, SIDE_JOIN_DEFAULT_WARNING, checkPlannedChange, extendBase, toPlanBase } from './planBase';
 import type { RoadNetwork } from './RoadNetwork';
-import type { NodeId, RoadSegment } from './types';
+import type { NodeId } from './types';
 
 // 主辅路路口的接法切换（docs/modules/side-join.md"界面"）：仅辅路、平交、主路下穿、主路上跨。
 // 每次切换是一个变更集；切换后原来的路口设定都按新接法重算，存着会和新接法对不上。
@@ -64,13 +65,16 @@ export function planSetJoinMode(net: RoadNetwork, nodeId: NodeId, target: JoinKi
 
 function planJoin(net: RoadNetwork, nodeId: NodeId, current: JoinKind, target: JoinKind, validate = true): MainCrossResult {
   const warnings: string[] = [];
+  // 回到地面时节点的臂变了，原来按分开路口设的控制、车道连接、人行横道跟着清掉，玩家要收到提示
+  const hadSettings = hasJunctionSettings(net.getNode(nodeId)!);
   let base: PlanBase = toPlanBase(net);
   let atGradeCs = emptyChangeset();
   // 先回到地面；下穿、上跨之间切换也经过这一层，合成一个变更集
   if (current === 'under' || current === 'over') {
     const r = planMainAtGrade(base, nodeId);
     if (!r.ok) return { ok: false, error: r.error };
-    warnings.push(...r.warnings);
+    // 中间态按默认变成仅辅路的提示不适用于玩家显式选择的接法
+    warnings.push(...r.warnings.filter((w) => w !== SIDE_JOIN_DEFAULT_WARNING));
     atGradeCs = r.changeset;
     base = extendBase(base, atGradeCs);
   }
@@ -79,7 +83,21 @@ function planJoin(net: RoadNetwork, nodeId: NodeId, current: JoinKind, target: J
     if (!r.ok) return { ok: false, error: r.error };
     return { ok: true, changeset: combineChangesets(atGradeCs, r.changeset), warnings: [...warnings, ...r.warnings] };
   }
-  // 平交、仅辅路：改节点、清设定，目标仅辅路时删两条组合臂在这一端的进口道展宽
+  // 平交、仅辅路：改节点、清设定；目标仅辅路时先删两条组合臂在这一端的进口道展宽（车道连接按 planApproachWidening 改）
+  let widened = false;
+  let widenCs = emptyChangeset();
+  if (target === 'side') {
+    const pair = throughPair(base, nodeId);
+    for (const id of pair ? [pair.inSeg, pair.outSeg] : []) {
+      const end = base.getSegment(id)!.end === nodeId ? 'end' : 'start';
+      if (base.getSegment(id)![end === 'end' ? 'endApproach' : 'startApproach'] === undefined) continue;
+      const r = planRemoveApproach(base, id, end);
+      if (!r.ok) return { ok: false, error: r.errors[0]! };
+      widenCs = combineChangesets(widenCs, r.changeset);
+      base = extendBase(base, r.changeset);
+      widened = true;
+    }
+  }
   let reset = false;
   const node = nodeEdit(base, nodeId, (after) => {
     if (target === 'side') delete after.joinMode;
@@ -87,10 +105,9 @@ function planJoin(net: RoadNetwork, nodeId: NodeId, current: JoinKind, target: J
     reset = resetJunctionSettings(after);
   });
   if (!node.ok) return { ok: false, error: node.errors[0]! };
-  const nodeCs = target === 'side' ? combineChangesets(node.changeset, clearNodeWidening(base, nodeId)) : node.changeset;
-  const all = combineChangesets(atGradeCs, nodeCs);
+  const all = combineChangesets(atGradeCs, combineChangesets(widenCs, node.changeset));
   if (target === 'side') {
-    const view = extendBase(base, nodeCs);
+    const view = extendBase(base, node.changeset);
     if (!sideJoinSwitchOf(view, nodeId)) {
       const site = sideJoinAt(view, nodeId);
       return {
@@ -107,26 +124,9 @@ function planJoin(net: RoadNetwork, nodeId: NodeId, current: JoinKind, target: J
     checkPlannedChange(toPlanBase(net), all, [], errors, []);
     if (errors.length) return { ok: false, error: errors[0]! };
   }
-  if (reset) warnings.push('路口的车道连接、信号与让行、掉头、人行横道设定已恢复默认');
-  return { ok: true, changeset: all, warnings };
-}
-
-/** 两条组合臂在节点这一端的进口道展宽删掉（目标仅辅路时，展宽只属于平交）。 */
-function clearNodeWidening(view: PlanBase, nodeId: NodeId): Changeset {
-  const pair = throughPair(view, nodeId);
-  const modified: Modification<RoadSegment>[] = [];
-  if (pair) {
-    for (const id of [pair.inSeg, pair.outSeg]) {
-      const before = view.getSegment(id) as RoadSegment;
-      const key = before.end === nodeId ? 'endApproach' : 'startApproach';
-      if (before[key] === undefined) continue;
-      const after = cloneSegment(before);
-      delete after[key];
-      modified.push({ before: cloneSegment(before), after });
-    }
+  if (widened) warnings.push('两条组合路臂在这一端的进口道展宽已删除');
+  if (reset || ((current === 'under' || current === 'over') && hadSettings)) {
+    warnings.push('路口的车道连接、信号与让行、掉头、人行横道设定已恢复默认');
   }
-  return {
-    nodes: { added: [], removed: [], modified: [] },
-    segments: { added: [], removed: [], modified },
-  };
+  return { ok: true, changeset: all, warnings };
 }

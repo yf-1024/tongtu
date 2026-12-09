@@ -368,6 +368,9 @@ export const OUTSIDE_MAP_MESSAGE = `道路不能超出地图边界（地图范�
  * 检查：新节点不低于离地下限、隧道（tunnelRules.ts）、节点和新路段不出地图、新路段长度和坡度、高速公路禁止平交和快速路平交建议、夹角、路口放得下和形状、路面与路口的同层重叠和净空。
  * 发现错误就停止（后面的检查依赖前面的结果合法）。
  */
+/** 规划让一个节点按默认变成仅辅路时给玩家的提示。 */
+export const SIDE_JOIN_DEFAULT_WARNING = '路口改为仅辅路，点路口可切换接法';
+
 export function checkPlannedChange(
   base: PlanBase,
   changeset: Changeset,
@@ -497,7 +500,7 @@ export function checkPlannedChange(
     protectedAny = true;
   }
   if (protectedAny) view = new OverlayView(base, changeset);
-  if (sideJoinChanged) warnings.push('路口改为仅辅路，点路口可切换接法');
+  if (sideJoinChanged) warnings.push(SIDE_JOIN_DEFAULT_WARNING);
   // 两端节点上的竖曲线：半径、长度低于规范时提示（只警告，不拒绝）
   for (const nid of touched) warnings.push(...verticalCurveWarnings(view, nid), ...approachGradeWarnings(view, nid));
   const atGrade = expresswayAtGradeProblem(base, view, touched);
