@@ -158,7 +158,7 @@ function approachChain(view: NetworkView, layoutOf: LayoutOf, junctionOf: Juncti
   const cs = view.getCrossSection(seg.crossSectionId)!;
   const { parts, end } = walkUpstream(view, layoutOf, sid, toward, CHAIN_REACH);
   const cap = endCapFor(layout, sid, toward);
-  // 接入口的直通臂（主路、对侧辅路）不画停止线、进口道实线和导向箭头，上游分段时也不做进口道链
+  // 接入口的直通臂（主路和辅路）不画停止线、进口道实线和导向箭头，上游分段时也不做进口道链
   if (cap.sideJoinPass) return null;
   // 只有一段（上游不是延续节点、或进口路段本身就够长）时用不到转向，不必算路口几何
   let turns: (readonly TurnType[])[] = [];

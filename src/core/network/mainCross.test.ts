@@ -103,6 +103,13 @@ describe('主路下穿、上跨', () => {
       // 合幅点上主幅和辅路都接得上，路口上辅路与横路之间有车道连接
       const cache = new GeometryCache(net);
       for (const id of [site.a, site.b, junction]) expect(cache.getJunction(id)!.connections.length).toBeGreaterThan(0);
+      // 路口仍是平交，横路能直穿；下穿、上跨的辅路组合路段两侧幅同等级，不满足仅辅路条件
+      expect(cache.getJunction(junction)!.sideJoin).toBeUndefined();
+      expect(
+        cache
+          .getJunction(junction)!
+          .connections.some((c) => c.turn === 'straight' && c.from.segment !== site.inSeg && c.from.segment !== site.outSeg && c.to.segment !== site.inSeg && c.to.segment !== site.outSeg),
+      ).toBe(true);
       // 桥下掉头：辅路两条臂都有默认掉头，从一侧辅路横穿分隔带回到另一侧辅路
       const uturns = cache.getJunction(junction)!.connections.filter((c) => c.turn === 'uturn');
       for (const arm of [site.inSeg, site.outSeg]) expect(uturns.some((c) => c.from.segment === arm && c.to.segment === arm)).toBe(true);

@@ -519,7 +519,7 @@ function checkJunction(net: RoadNetwork, cache: GeometryCache, j: JunctionGeomet
     }
   }
   // 每条进口机动车道至少一个去向；每个有出口机动车道的路段至少有一条连接进入
-  // 接入口的主路、对侧辅路零长度直连（sideJoin.ts 的 throughLinks），不进路口的连接
+  // 接入口的主路和没有横路那一侧的辅路零长度直连（sideJoin.ts 的 throughLinks），不进路口的连接
   const throughIn = new Set<string>();
   const throughOut = new Set<string>();
   for (const [a, b, c, d] of j.sideJoin?.throughLinks ?? []) {

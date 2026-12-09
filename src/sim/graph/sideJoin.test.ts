@@ -35,6 +35,13 @@ function crossNet(crossSection = 'local-2'): { net: RoadNetwork; node: NodeId } 
   return { net, node };
 }
 
+/** 十字接入口的两条横路自行车设施不同：北横路有非机动车道，南横路是机非混行的单行路（只能驶出）。 */
+function crossNetMixed(): { net: RoadNetwork; node: NodeId } {
+  const { net, node } = teeNet('local-2');
+  addRoad(net, v(0, 0), v(0, -120), { cs: 'local-oneway-1' });
+  return { net, node };
+}
+
 describe('辅路接入口的车道图和模拟', () => {
   it('车道图：主路、对侧辅路零长度直连，这一侧辅路和横路右进右出', () => {
     const { net, node } = teeNet();
@@ -105,6 +112,22 @@ describe('辅路接入口的车道图和模拟', () => {
       for (const lane of [g.edgeInLane[e]!, g.edgeOutLane[e]!]) {
         expect(passBike.has(`${g.edgeSegment[lane]}:${g.edgeLane[lane]}`), g.keys[e]).toBe(false);
       }
+    }
+  });
+
+  it('十字两条横路自行车设施不同时，横路之间、横路到另一侧辅路不补自行车连接', () => {
+    const { net, node } = crossNetMixed();
+    const cache = new GeometryCache(net);
+    const g = compileLaneGraph(net, cache);
+    const layout = computeJunctionLayout(net, node)!;
+    const sj = layout.sideJoin!;
+    const cross = layout.arms.flatMap((a, i) => (sj.through.includes(i) ? [] : [a.segmentId]));
+    expect(cross).toHaveLength(2);
+    // 横路驶入的自行车连接边只有右转和横路自己的掉头：直穿到另一条横路、左转到另一侧辅路都不生成
+    for (let e = g.bikeEdgeStart; e < g.edgeCount; e++) {
+      if (g.edgeKind[e] !== EDGE_CONNECTION || !cross.some((sid) => sid === g.edgeSegment[e])) continue;
+      if (g.edgeSegment[g.edgeInLane[e]!] === g.edgeSegment[g.edgeOutLane[e]!]) continue;
+      expect(g.edgeTurn[e], g.keys[e]).toBe(TURN_RIGHT);
     }
   });
 
@@ -210,18 +233,19 @@ describe('十字辅路接入口的车道图、步行网络和模拟', () => {
     const sj = layout.sideJoin!;
     expect(sj.sides).toHaveLength(2);
     const crossSegs = new Set(sj.sides.map((s) => layout.arms[s.cross]!.segmentId));
+    const throughSegs = new Set(sj.through.map((i) => layout.arms[i]!.segmentId));
     expect(j.sideJoin!.throughLinks.length).toBeGreaterThan(0);
     for (const [a, b, c, d] of j.sideJoin!.throughLinks) {
       expect(crossSegs.has(a), `${a}:${b}`).toBe(false);
       expect(crossSegs.has(c), `${c}:${d}`).toBe(false);
     }
-    // 两侧横路之间没有连接边；横路驶入只有右转
+    // 两侧横路之间没有连接边；横路驶入只接到主路和辅路
     for (let e = g.laneEdgeCount; e < g.bikeEdgeStart; e++) {
       if (g.edgeKind[e] !== EDGE_CONNECTION) continue;
       const from = g.edgeSegment[e]!;
       const to = g.edgeSegment[g.edgeOutLane[e]!]!;
       expect(crossSegs.has(from) && crossSegs.has(to), g.keys[e]).toBe(false);
-      if (crossSegs.has(from)) expect(g.edgeTurn[e], g.keys[e]).toBe(TURN_RIGHT);
+      if (crossSegs.has(from)) expect(throughSegs.has(to), g.keys[e]).toBe(true);
     }
   });
 

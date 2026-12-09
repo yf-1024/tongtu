@@ -120,7 +120,7 @@ export interface SegmentEndCap {
   /** 2 条臂的路口画成弯道（路段的各元素条带接着画下去）：分隔带在端口处不收口。 */
   readonly stripsContinue?: true;
   /**
-   * 辅路接入口的直通臂（docs/modules/side-join.md）：这一端是主路、对侧辅路连续通过的一端，
+   * 辅路接入口的直通臂（docs/modules/side-join.md）：这一端是主路或没有横路那一侧辅路连续通过的一端，
    * 不画停止线、进口道实线和导向箭头，条带接到路口里的弯道上。
    */
   readonly sideJoinPass?: true;
@@ -374,7 +374,7 @@ export interface SideJoinGeometry {
   readonly sides: readonly ('left' | 'right')[];
   /** 开口里断开、不画在弯道上的元素序号（组合横断面自身顺序）；它们的条带停在开口边缘。 */
   readonly drop: readonly number[];
-  /** 主路、对侧辅路改成零长度直连的机动车车道对（车道号是普通车道号）。 */
+  /** 主路和没有横路那一侧辅路改成零长度直连的机动车车道对（车道号是普通车道号）；十字两侧都有横路时只有主路。 */
   readonly throughLinks: readonly ThroughLink[];
   /** 同上，非机动车道。 */
   readonly throughBikeLinks: readonly ThroughLink[];

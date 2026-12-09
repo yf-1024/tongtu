@@ -242,7 +242,7 @@ export function buildNodePart(cache: GeometryCache, nid: NodeId, partOf: Segment
       path: shiftPath(c.path, shiftOf(c.from, kin, p.col), shiftOf(c.to, kout, p.t)),
     }));
   };
-  // 接入口：主路、对侧辅路的直通车道对写成零长度直连（docs/modules/side-join.md）
+  // 接入口：主路（丁字还有没有横路那一侧辅路）的直通车道对写成零长度直连（docs/modules/side-join.md）
   if (junction.sideJoin) {
     for (const [a, b, c, d] of junction.sideJoin.throughLinks) links.push(a, b, c, d);
     for (const [a, b, c, d] of junction.sideJoin.throughBikeLinks) {
@@ -629,12 +629,14 @@ const MIN_EXTRA_LENGTH = 0.1;
 function mixedBikeConnections(cache: GeometryCache, j: JunctionGeometry, partOf: SegmentPartOf, direct: boolean): ExtraBikeConnection[] {
   const out: ExtraBikeConnection[] = [];
   if (j.arms.length < 2) return out;
-  // 接入口：主路、对侧辅路在节点上直通，横路和它们的车道之间不补自行车连接（docs/modules/side-join.md）
+  // 接入口：零长度直连的车道在节点上直通，横路和它们的车道之间不补自行车连接（docs/modules/side-join.md）
   const pass = new Set<string>();
   for (const [a, b, c, d] of [...(j.sideJoin?.throughLinks ?? []), ...(j.sideJoin?.throughBikeLinks ?? [])]) {
     pass.add(`${a}:${b}`);
     pass.add(`${c}:${d}`);
   }
+  const throughSegs = new Set<SegmentId>(j.sideJoin?.through ?? []);
+  const isCross = (sid: SegmentId) => j.sideJoin !== undefined && !throughSegs.has(sid);
   for (const src of j.arms) {
     const a = bikeEnd(partOf(src.segmentId), src.end === 'end' ? DIR_FORWARD : DIR_BACKWARD);
     if (a === null) continue;
@@ -650,13 +652,16 @@ function mixedBikeConnections(cache: GeometryCache, j: JunctionGeometry, partOf:
       if (Math.hypot(p3.x - p0.x, p3.y - p0.y) < MIN_EXTRA_LENGTH) continue;
       const d0 = normalize(sub(p0, pin[pin.length - 2]!));
       const d3 = normalize(sub(pout[1]!, p3));
+      const turn = direct ? 'straight' : classify(signedAngle(d0, d3));
+      // 接入口：自行车只在这一侧辅路右进右出，两条横路之间（直穿主辅路）、横路到另一侧辅路的左转都不补连接
+      if (j.sideJoin && (turn !== 'right' || (isCross(src.segmentId) && isCross(dst.segmentId)))) continue;
       const z = (p0.z + p3.z) / 2;
       const pts: Vec2[] = direct ? [p0, p3] : connectionPath(p0, d0, p3, d3);
       out.push({
         c: {
           from: { segment: src.segmentId, laneIndex: a.lane },
           to: { segment: dst.segmentId, laneIndex: b.lane },
-          turn: direct ? 'straight' : classify(signedAngle(d0, d3)),
+          turn,
           path: polyline3(pts.map((q) => withZ(q, z))),
         },
         fromBike: a.bike,

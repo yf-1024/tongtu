@@ -80,7 +80,7 @@ function endSeamless(g: SegmentGeometry, neighbors: SegmentNeighbors | undefined
   if (seamless(end === 'start' ? g.startKind : g.endKind)) return true;
   const j = end === 'start' ? neighbors?.start : neighbors?.end;
   if (!j || !j.arms.some((a) => a.segmentId === g.segmentId && a.end === end)) return false;
-  // 辅路接入口只有主路和对侧辅路接着弯道画，横路端口照常画端面（人行道端头由转角人行道接上）
+  // 辅路接入口只有两条组合臂（主路和辅路）接着弯道画，横路端口照常画端面（人行道端头由转角人行道接上）
   if (j.sideJoin) return j.sideJoin.through.includes(g.segmentId);
   return !!j.bend;
 }

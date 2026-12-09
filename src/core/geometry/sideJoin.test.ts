@@ -4,6 +4,7 @@ import { UndoStack } from '../commands/UndoStack';
 import { overlapArea } from '../math/polygon';
 import { carryJunctionSettings } from '../network/controlLinkage';
 import { currentJoinKind, joinTargetsOf, planSetJoinMode } from '../network/joinMode';
+import { armMotorLanes } from '../network/laneLinks';
 import { motorConnections, planApproachWidening, planSetLaneLinks, toLink } from '../network/laneOperations';
 import { checkPlannedChange, toPlanBase } from '../network/planBase';
 import { RoadNetwork } from '../network/RoadNetwork';
@@ -49,7 +50,8 @@ function crossNet(crossSection = 'local-2'): { net: RoadNetwork; node: NodeId } 
   return { net, node };
 }
 
-/** 直接改节点的 joinMode。 */function setJoinMode(net: RoadNetwork, node: NodeId, joinMode: RoadNode['joinMode']): void {
+/** 直接改节点的 joinMode。 */
+function setJoinMode(net: RoadNetwork, node: NodeId, joinMode: RoadNode['joinMode']): void {
   const before = cloneNode(net.getNode(node)! as RoadNode);
   const after: RoadNode = { ...cloneNode(before), joinMode };
   if (joinMode === undefined) delete after.joinMode;
@@ -475,6 +477,66 @@ describe('辅路接入口：十字', () => {
     expect(conns.some((c) => c.turn === 'uturn')).toBe(false);
   });
 
+  it('车道连接编辑器：十字的两条横路之间、横路掉头都拒绝', () => {
+    const { net, node } = crossNet();
+    const layout = computeJunctionLayout(net, node)!;
+    const arms = armMotorLanes(net, node);
+    const [north, south] = layout.sideJoin!.sides.map(
+      (s) => arms.find((a) => a.segmentId === layout.arms[s.cross]!.segmentId)!,
+    );
+    const base = motorConnections(net, node).map(toLink);
+    const straight = planSetLaneLinks(net, node, [
+      ...base,
+      { from: { segment: north!.segmentId, laneIndex: north!.inbound[0]! }, to: { segment: south!.segmentId, laneIndex: south!.outbound[0]! } },
+    ]);
+    expect(straight.ok ? '' : straight.errors.join('；')).toContain('两条横路之间不能直接相连');
+    const uturn = planSetLaneLinks(net, node, [
+      ...base,
+      { from: { segment: north!.segmentId, laneIndex: north!.inbound[0]! }, to: { segment: north!.segmentId, laneIndex: north!.outbound[0]! } },
+    ]);
+    expect(uturn.ok ? '' : uturn.errors.join('；')).toContain('不能掉头');
+  });
+
+  it('旧存档里丁字横路的掉头连接保留', () => {
+    const { net, node } = teeNet();
+    const layout = computeJunctionLayout(net, node)!;
+    const arm = armMotorLanes(net, node).find(
+      (a) => a.segmentId === layout.arms[layout.sideJoin!.sides[0]!.cross]!.segmentId,
+    )!;
+    const before = cloneNode(net.getNode(node)! as RoadNode);
+    const after: RoadNode = {
+      ...cloneNode(before),
+      laneLinks: [
+        ...motorConnections(net, node).map(toLink),
+        { from: { segment: arm.segmentId, laneIndex: arm.inbound[0]! }, to: { segment: arm.segmentId, laneIndex: arm.outbound[0]! } },
+      ],
+    };
+    const cs: Changeset = { nodes: { added: [], removed: [], modified: [{ before, after }] }, segments: { added: [], removed: [], modified: [] } };
+    net.applyChangeset(cs, 'forward');
+    expect(motorConnections(net, node).some((c) => c.turn === 'uturn' && c.from.segment === arm.segmentId)).toBe(true);
+  });
+
+  it('旧存档里两条横路之间的连接不判为存档损坏，也不生成', () => {
+    const { net, node } = crossNet();
+    const layout = computeJunctionLayout(net, node)!;
+    const arms = armMotorLanes(net, node);
+    const [north, south] = layout.sideJoin!.sides.map(
+      (s) => arms.find((a) => a.segmentId === layout.arms[s.cross]!.segmentId)!,
+    );
+    const before = cloneNode(net.getNode(node)! as RoadNode);
+    const after: RoadNode = {
+      ...cloneNode(before),
+      laneLinks: [
+        ...motorConnections(net, node).map(toLink),
+        { from: { segment: north!.segmentId, laneIndex: north!.inbound[0]! }, to: { segment: south!.segmentId, laneIndex: south!.outbound[0]! } },
+      ],
+    };
+    const cs: Changeset = { nodes: { added: [], removed: [], modified: [{ before, after }] }, segments: { added: [], removed: [], modified: [] } };
+    net.applyChangeset(cs, 'forward');
+    expect(validateNetwork(net)).toEqual([]);
+    expect(motorConnections(net, node).some((c) => c.from.segment === north!.segmentId && c.to.segment === south!.segmentId)).toBe(false);
+  });
+
   it('两侧横路不要求共线：一条横路斜着接进来也是接入口', () => {
     const { net, node } = teeNet();
     addRoad(net, v(30, -120), v(0, 0), { cs: 'local-2' });
@@ -509,13 +571,10 @@ describe('辅路接入口：条件表', () => {
     );
   }
 
-  it('4 条臂（十字）：两侧各一个接入口', () => {
-    const { net, node } = teeNet();
-    addRoad(net, v(0, -120), v(0, 0), { cs: 'local-2' });
+  it('4 条臂（十字）：两条横路分在两侧时是接入口', () => {
+    const { net, node } = crossNet();
     expect(net.getNode(node)!.segments).toHaveLength(4);
-    const layout = computeJunctionLayout(net, node)!;
-    expect(layout.sideJoin).not.toBeNull();
-    expect(layout.sideJoin!.sides.map((s) => s.side).sort()).toEqual(['left', 'right']);
+    expect(computeJunctionLayout(net, node)!.sideJoin).not.toBeNull();
   });
 
   it('两条组合臂在节点处转弯时不接辅路', () => {

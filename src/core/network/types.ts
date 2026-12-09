@@ -80,7 +80,7 @@ export interface RoadNode {
   crosswalkEdits?: CrosswalkEdit[];
   /**
    * 路口的接法（docs/modules/side-join.md）：'full' = 平交（完整路口）；没有值时能做仅辅路就做，做不了是平交；
-   * 'side' 与没有值相同，只为读旧存档保留，读入时丢弃。只对 3 条臂、两条组合臂直通的路口有意义（几何层 sideJoin.ts）。
+   * 'side' 与没有值相同，只为读旧存档保留，读入时丢弃。只对 3 或 4 条臂、两条组合臂直通的路口有意义（几何层 sideJoin.ts）。
    */
   joinMode?: JoinMode;
 }

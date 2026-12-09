@@ -1,7 +1,7 @@
 import type { CurveFrame } from '../math/curve';
 import { isSelfIntersecting, signedArea } from '../math/polygon';
 import type { Vec2 } from '../math/types';
-import { cross, dot, rightNormal, sub } from '../math/vec';
+import { cross, dot, equals, rightNormal, sub } from '../math/vec';
 import { isCombinedSectionId, mainPartFlags, parseCombinedSectionId } from '../network/combinedSection';
 import { isMotorUse, isOneWay } from '../network/crossSections';
 import { nodeOnTerrain } from '../network/terrainSegment';
@@ -14,8 +14,9 @@ import { type ArmContext, collectArms, throughBend } from './junctionArms';
 import { onSurfaceLevel } from './nodeType';
 
 // 辅路接入口（docs/modules/side-join.md）：横路接到主辅路上时，只接它那一侧的辅路。
-// 主路、对侧辅路、两条主辅分隔带和中央分隔带都从节点上连续通过；只有横路这一侧辅路的外侧（非机动车道、人行道）
-// 在路口范围里断开，横路从断开处接进来。几何上是一条穿过节点的弯道（bend.ts）加每侧一块开口路面。
+// 主路、两侧辅路、两条主辅分隔带和中央分隔带都从节点上连续通过（有横路那一侧的辅路在开口处和横路合流）。
+// 只有横路这一侧辅路的外侧（非机动车道、人行道）在路口范围里断开，横路从断开处接进来。
+// 几何上是一条穿过节点的弯道（bend.ts）加每侧一块开口路面。
 // 十字（4 条臂）两侧各是一个接入口：同一个 4 条臂节点、共用两条组合臂的退让，两块开口互不相连。
 // 满足条件的路口默认就是接入口，不看横路等级；玩家在圆盘选平交时存 joinMode = 'full'。
 // 见决策记录 2026-12-09-主辅路路口默认仅辅路和四种接法。
@@ -76,8 +77,6 @@ const CLIP_MARGIN = 0.3;
 /** 交角不小于这个值（弧度，45°，CJJ 37-2012（2016 年版）第 7.2.3 条第 1 款"特殊困难时为 45°"）。 */
 const MIN_CROSS_ANGLE = (45 * Math.PI) / 180;
 const MAX_ITERATIONS = 4;
-/** 判断两个点是否重合（边相消用）。 */
-const SAME_POINT = 1e-9;
 
 /** 组合横断面一侧最外幅的范围：最外机动车道边界、外缘、外侧人行道内缘、要断开的元素。 */
 interface OuterSide {
@@ -96,7 +95,7 @@ interface OuterSide {
 export function sideJoinSite(view: NetworkView, node: ReadonlyRoadNode, arms: readonly ArmContext[]): SideJoinSite | null {
   if (arms.length !== 3 && arms.length !== 4) return null;
   // 两条组合臂是同一个组合横断面：一条驶入节点（end 端），一条驶出（start 端）
-  const combined = [0, 1, 2, 3].filter((i) => i < arms.length && isCombinedSectionId(arms[i]!.crossSection.id));
+  const combined = arms.flatMap((arm, i) => (isCombinedSectionId(arm.crossSection.id) ? [i] : []));
   if (combined.length !== 2) return null;
   if (arms[combined[0]!]!.crossSection.id !== arms[combined[1]!]!.crossSection.id) return null;
   const up = combined.find((i) => arms[i]!.end === 'end');
@@ -265,7 +264,7 @@ function combineOpenings(shapes: readonly SideShape[]): Vec2[] | null {
   }
   const edges: Edge[] = [];
   for (const r of rings) for (let i = 0; i < r.length; i++) edges.push({ p: r[i]!, q: r[(i + 1) % r.length]! });
-  const same = (a: Vec2, b: Vec2) => Math.abs(a.x - b.x) < SAME_POINT && Math.abs(a.y - b.y) < SAME_POINT;
+  const same = (a: Vec2, b: Vec2) => equals(a, b, 1e-9);
   // 相邻多边形共用的边方向相反，成对消掉
   const removed = edges.map(() => false);
   const kept: Edge[] = [];
@@ -279,7 +278,6 @@ function combineOpenings(shapes: readonly SideShape[]): Vec2[] | null {
     }
     kept.push(edges[i]!);
   }
-  // 沿剩下的边首尾相接，走成一圈
   if (kept.length === 0) return null;
   const used = kept.map(() => false);
   const out: Vec2[] = [kept[0]!.p];
@@ -293,7 +291,6 @@ function combineOpenings(shapes: readonly SideShape[]): Vec2[] | null {
     edge = kept[next]!;
   }
   if (!used.every((u) => u)) return null;
-  // 最后一点回到起点，去掉
   const last = out[out.length - 1]!;
   if (same(last, out[0]!)) out.pop();
   return ring(out);
@@ -309,12 +306,12 @@ export function sideJoinPlan(node: ReadonlyRoadNode, arms: readonly ArmContext[]
   const A = arms[ai]!;
   const B = arms[bi]!;
   const sides = site.sides;
-  const shaping = sides.map((s) => {
-    const shape = outerSide(A, s.side);
-    return shape ? { side: s, shape, C: arms[s.cross]! } : null;
-  });
-  if (shaping.some((x) => x === null)) return null;
-  const prepared = shaping as { side: SideJoinSide; shape: OuterSide; C: ArmContext }[];
+  const prepared: { side: SideJoinSide; shape: OuterSide; C: ArmContext }[] = [];
+  for (const side of sides) {
+    const shape = outerSide(A, side.side);
+    if (!shape) return null;
+    prepared.push({ side, shape, C: arms[side.cross]! });
+  }
   let clipA = 0;
   let clipB = 0;
   const ports = sides.map(() => 0);

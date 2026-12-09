@@ -357,8 +357,8 @@ function sideJoinRules(data: readonly ArmLanes[], sj: SideJoinRoles) {
       if (sp === dp && isSidePart(sp)) return 'keep';
       return !isSidePart(sp) && !isSidePart(dp) ? 'pass' : 'drop';
     }
-    // 两条横路之间不生成任何连接
-    if (!srcThrough && !dstThrough) return 'drop';
+    // 两条横路之间不生成任何连接；丁字横路上玩家设的掉头（同一臂进出）照旧保留
+    if (!srcThrough && !dstThrough) return si === di && sj.sides.length === 1 ? 'keep' : 'drop';
     const end = srcThrough ? si : di;
     const cross = srcThrough ? di : si;
     const side = sj.sides.find((s) => s.cross === cross);
@@ -413,12 +413,12 @@ function sideJoinRightPairs(data: readonly ArmLanes[], through: readonly [number
   const info = target ? mainSideArm(target.arm) : null;
   if (!target || !info) return [];
   const targets = target.outbound.filter((l) => groupOf(l.lane) === 'motor' && lanePart(info, l.lane) === side.sidePart);
-  const m = targets.length;
-  if (m === 0) return [];
-  return sources.map((s, k) => ({ src, s, dst: target, d: targets[Math.max(0, m - 1 - Math.min(sources.length - 1 - k, m - 1))]!, turn: 'right' }));
+  if (targets.length === 0) return [];
+  return connectExits(src, sources, [{ dst: target, targets, turn: 'right' }], sources.map(() => new Set<TurnType>(['right'])));
 }
 
-/** 默认规则下从 src 臂驶入、某一组车道（机动 / 非机动）的左转、直行、右转连接。 */function defaultPairs(data: readonly ArmLanes[], src: ArmLanes, group: Group): Pair[] {
+/** 默认规则下从 src 臂驶入、某一组车道（机动 / 非机动）的左转、直行、右转连接。 */
+function defaultPairs(data: readonly ArmLanes[], src: ArmLanes, group: Group): Pair[] {
   const sources = src.inbound.filter((l) => groupOf(l.lane) === group && !isPartAux(src.arm, l.lane));
   if (sources.length === 0) return [];
   const exits: ExitPlan[] = [];
@@ -584,7 +584,7 @@ export interface LaneConnectionInput {
   readonly zones?: readonly (UturnZoneShape | null)[];
   /** 节点的掉头方式（RoadNode.uturnMode）：'none' 时不生成默认掉头。 */
   readonly uturnMode?: UturnMode;
-  /** 辅路接入口：主路、对侧辅路连续通过，不生成默认掉头（docs/modules/side-join.md）。 */
+  /** 辅路接入口：主路和辅路从节点上连续通过，不生成默认掉头（docs/modules/side-join.md）。 */
   readonly sideJoin?: SideJoinRoles;
   /** 主辅路进出口：从 upstream 臂的第 fromLane 条车道接到另一臂的第 toLane 条车道。 */
   readonly side?: { readonly upstream: number; readonly fromLane: number; readonly toLane: number };
@@ -593,7 +593,7 @@ export interface LaneConnectionInput {
 export interface LaneConnectionResult {
   readonly connections: LaneConnection[];
   readonly approachBans: ApproachBan[];
-  /** 接入口里改成零长度直连的机动车车道对（主路、对侧辅路）。 */
+  /** 接入口里改成零长度直连的机动车车道对（主路；丁字还有没有横路那一侧辅路）。 */
   readonly throughLinks: readonly ThroughLink[];
   /** 同上，非机动车道。 */
   readonly throughBikeLinks: readonly ThroughLink[];
@@ -717,7 +717,7 @@ export function buildLaneConnections(input: LaneConnectionInput): LaneConnection
   // 玩家的连接是主连接，额外落点同样按规则加在上面
   const overrideAlternates = overrides ? leftAlternates(data, overrides) : null;
   for (const [i, src] of data.entries()) {
-    // 接入口：主路、对侧辅路的直通由节点结构决定，玩家保存的连接里没有它们也照常生成
+    // 接入口：零长度直连的直行由节点结构决定（主路；丁字还有没有横路那一侧辅路），玩家保存的连接里没有它们也照常生成
     if (sideJoin && sj!.through.includes(i)) {
       for (const p of defaults[i]!) if (sideJoin.bothThrough(p)) place(p, throughLinks);
     }

@@ -24,7 +24,7 @@ export interface JunctionLaneDots {
 export function junctionLaneDots(view: NetworkView, geometry: GeometryCache, nodeId: NodeId): JunctionLaneDots {
   const inbound: LaneDot[] = [];
   const outbound: LaneDot[] = [];
-  // 接入口的主路、对侧辅路在节点上直通、不在编辑器里编辑，它们的车道不给连接点（docs/modules/side-join.md）
+  // 接入口零长度直连的车道（主路；丁字还有没有横路那一侧辅路）在节点上直通、不在编辑器里编辑，不给连接点（docs/modules/side-join.md）
   const pass = new Set<string>();
   for (const [a, b, c, d] of geometry.getJunction(nodeId)?.sideJoin?.throughLinks ?? []) {
     pass.add(laneRefKey({ segment: a, laneIndex: b }));

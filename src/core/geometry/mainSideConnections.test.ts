@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { type Changeset, cloneNode } from '../commands/Changeset';
 import { combinedElementLayout, mainPartFlags, parseCombinedSectionId } from '../network/combinedSection';
 import { isMotorUse, laneInfos } from '../network/crossSections';
+import { planSetJoinMode } from '../network/joinMode';
 import { RoadNetwork } from '../network/RoadNetwork';
 import { endLanes, segmentProfileLenient } from '../network/segmentProfile';
-import type { RoadNode, SegmentId } from '../network/types';
+import type { SegmentId } from '../network/types';
 import { motorConnections as generatedMotorConnections, planSetLaneLinks } from '../network/laneOperations';
 import { validateNetwork } from '../network/validate';
 import { planMainSideRoad } from '../testing/combined';
@@ -108,10 +108,9 @@ const isMainSide = (a: TestArm) => a.main.length > 0 || a.side.length > 0;
 function forceFull(net: RoadNetwork): void {
   for (const id of net.nodeIds()) {
     if (!computeJunctionLayout(net, id)?.sideJoin) continue;
-    const before = cloneNode(net.getNode(id)! as RoadNode);
-    const after: RoadNode = { ...cloneNode(before), joinMode: 'full' };
-    const cs: Changeset = { nodes: { added: [], removed: [], modified: [{ before, after }] }, segments: { added: [], removed: [], modified: [] } };
-    net.applyChangeset(cs, 'forward');
+    const r = planSetJoinMode(net, id, 'full');
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
   }
 }
 
