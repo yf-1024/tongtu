@@ -468,8 +468,9 @@ function bendMarkings(
     // 开口外照常画车行道边缘线（车道紧挨路缘带时）；开口里驶出一侧画白色虚线边缘线，驶入一侧画减速让行线（GB 51038-2015 第 12.11.5 条）
     for (const b of [sideEdges.from, sideEdges.to]) {
       const o = offsets[b]!;
-      // 变速车道一侧的边缘线随变速车道渐变，沿整个开口画
-      const taper = b === auxBoundary;
+      // 附加车道一侧的边缘线随车道渐变（另一臂是补出来的窄车道），沿整个开口画
+      const taper =
+        (b === sideEdges.from && side.side.fromElement !== undefined) || (b === sideEdges.to && side.side.toElement !== undefined);
       // 纵向范围按分隔带缺口取：车道边界和分隔带之间隔着路缘带时，按车道边界取会比缺口长出一截
       const [x0, x1] = taper ? [0, length] : side.shape.rangeAt(b === sideEdges.from ? side.shape.nearY : side.shape.farY);
       const ea = elements[b - 1];
