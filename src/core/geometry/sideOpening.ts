@@ -68,10 +68,11 @@ export interface BendSide {
   readonly toY: number;
   /** 车辆从 arms[0] 驶向 arms[1]。 */
   readonly forward: boolean;
-  /** 带变速车道时：变速车道在驶出一侧（出口）还是驶入一侧（入口）；没有变速车道时为 undefined。 */
+  /** 驶出、驶入车道在弯道元素里的序号（按行驶方向从左到右）；用车道横向位置能找到时为 undefined。 */
+  readonly fromElement?: number;
+  readonly toElement?: number;
+  /** 主路一侧有变速车道时：变速车道在驶出一侧（出口）还是驶入一侧（入口）；没有时为 undefined。 */
   readonly auxAtFrom?: boolean;
-  /** 带变速车道时：变速车道在弯道元素里的序号。 */
-  readonly auxElement?: number;
 }
 
 /** 开口上游端口、下游端口处的元素边界横向位置；带变速车道时两端不同（变速车道在一端满宽、另一端宽度为零）。 */
@@ -108,6 +109,8 @@ export interface SideOpeningShape {
  * 弯道里的开口形状。offsets 是元素边界的横向位置，length 是两个端口之间的距离，toPoint(x, y) 给出路面点。
  * 驶出车道中线到驶入车道中线的连线是连接边的走向；开口是这条连线前后各 H 的带，H 取到端口为止：
  * 最靠驶出车道的分隔带边缘在上游端口处开始斜切，最靠驶入车道的分隔带边缘在下游端口处斜切完。
+ * 两臂的附加车道位置不同（一端满宽、另一端是补出来的窄车道），哪些分隔带换成路面按驶出、驶入车道之间的元素定，
+ * 两条长边离车道中线的距离取两端端口的较大、较小值。
  */
 export function sideOpeningShape(
   elements: readonly CrossSectionElement[],
@@ -119,19 +122,18 @@ export function sideOpeningShape(
 ): SideOpeningShape | null {
   const up = ends?.up ?? offsets;
   const down = ends?.down ?? offsets;
-  // 变速车道满宽的一端的元素边界决定哪些分隔带被换成路面、开口多长；另一端分隔带的变速车道一侧边缘沿变速车道的渐变线收到那里
-  const ref = side.auxAtFrom === false ? down : up;
   const lat = Math.abs(side.toY - side.fromY);
   if (!(lat > 1e-6) || !(length > 1e-6)) return null;
   const sgn = side.toY > side.fromY ? 1 : -1;
   const d = (y: number) => (y - side.fromY) * sgn;
-  const opened: number[] = [];
-  elements.forEach((e, k) => {
-    if (e.kind !== 'median' || e.style === 'paint') return;
-    const a = d(ref[k]!);
-    const b = d(ref[k + 1]!);
-    if (Math.min(a, b) > 1e-6 && Math.max(a, b) < lat - 1e-6) opened.push(k);
-  });
+  // 车道元素序号：带附加车道时由 bend.ts 给出，否则按车道中线找
+  const laneAt = (y: number) => elements.findIndex((e, k) => e.kind === 'lane' && offsets[k]! < y && offsets[k + 1]! > y);
+  const kf = side.fromElement ?? laneAt(side.fromY);
+  const kt = side.toElement ?? laneAt(side.toY);
+  if (kf < 0 || kt < 0) return null;
+  const lo = Math.min(kf, kt);
+  const hi = Math.max(kf, kt);
+  const opened = elements.flatMap((e, k) => (e.kind === 'median' && e.style !== 'paint' && k > lo && k < hi ? [k] : []));
   if (opened.length === 0) return null;
   const k = length / lat;
   const spansAt = (o: readonly number[]) =>
@@ -140,12 +142,12 @@ export function sideOpeningShape(
       const b = d(o[e + 1]!);
       return [Math.min(a, b), Math.max(a, b)] as const;
     });
-  const spans = spansAt(ref);
   const spansUp = spansAt(up);
   const spansDown = spansAt(down);
-  const near = Math.min(...spans.map((s) => s[0]));
-  const far = Math.max(...spans.map((s) => s[1]));
-  const H = k * Math.min(near, lat - far);
+  // 上游端口处最靠驶出车道的分隔带边缘、下游端口处最靠驶入车道的边缘：两条长边离车道中线的距离
+  const near = Math.max(...spansUp.map((s) => s[0]), ...spansDown.map((s) => s[0]));
+  const far = Math.min(...spansUp.map((s) => s[1]), ...spansDown.map((s) => s[1]));
+  const H = k * Math.min(Math.max(0, near), Math.max(0, lat - far));
   // 沿车辆行驶方向的纵向位置 t 换成从 arms[0] 量起的 x
   const toX = (t: number) => (side.forward ? t : length - t);
   const point = (t: number, dd: number) => toPoint(toX(t), side.fromY + sgn * dd);
@@ -161,7 +163,7 @@ export function sideOpeningShape(
   opened.forEach((e, i) => {
     const [a0, b0] = spansUp[i]!;
     const [a1, b1] = spansDown[i]!;
-    const [a, b] = spans[i]!;
+    const [a, b] = spansUp[i]!;
     const r = Math.min(NOSE_RADIUS, (b - a) / 4);
     // 上游一块：端口 → 斜切端面；下游一块：斜切端面 → 端口。(t, d) 平面里按行驶方向列点，锐角在端面与分隔带边的交点
     const upNose: [[number, number], [number, number]] = [cross(b0, b1, 1), cross(a0, a1, 1)];

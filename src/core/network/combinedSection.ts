@@ -330,6 +330,23 @@ export function partOffsets(lookup: (id: string) => CrossSection | undefined, pa
   return out;
 }
 
+/** 主辅路进出口里判主幅的等级排序（与道路等级的通行能力排序一致）。 */
+const MAIN_RANK: Readonly<Record<RoadClass, number>> = { ramp: 0, local: 1, collector: 2, arterial: 3, expressway: 4, highway: 5 };
+
+/** 组合横断面 cs 的主幅：道路等级最高的一幅，等级相同时取离中线最近的。不是组合横断面时为 null。 */
+export function mainPart(lookup: (id: string) => CrossSection | undefined, cs: CrossSection): number | null {
+  const parsed = parseCombinedSectionId(cs.id);
+  if (!parsed) return null;
+  const centers = partOffsets(lookup, parsed.parts, parsed.gaps);
+  let best = 0;
+  parsed.parts.forEach((p, i) => {
+    const r = MAIN_RANK[lookup(p.crossSectionId)!.roadClass];
+    const rb = MAIN_RANK[lookup(parsed.parts[best]!.crossSectionId)!.roadClass];
+    if (r > rb || (r === rb && Math.abs(centers[i]!) < Math.abs(centers[best]!))) best = i;
+  });
+  return best;
+}
+
 /** 端点偏移反向（路段与组合路段方向相反时）：0 仍是 0，不变成 -0（存档写成 0，读回后与原值不再逐位相同）。 */
 export function oppositeShift(shift: number): number {
   return shift === 0 ? 0 : -shift;

@@ -39,7 +39,7 @@ export class LaneFit {
   private readonly mandatoryDistance: number;
   private readonly mandatoryPerLane: number;
   /**
-   * targetNeed 的结果：键为 (车道边 × 有向路段数 + ds1, ds2 × (有向路段数 + 1) + ds3 + 1)，值为跨越的车道数。
+   * targetNeed 的结果：键为 (车道边 × 有向路段数 + ds1, (ds2 × (有向路段数 + 1) + ds3 + 1) × 2 + 是否深一层)。
    * 开放寻址的哈希表：每辆车每步都要查，嵌套两层 Map 要查两次大整数键。
    */
   private memoKeyA = new Float64Array(1 << 12).fill(-1);
@@ -179,19 +179,23 @@ export class LaneFit {
    * 下一个路口要左转就要在二三十米里连跨两条。驶入后要跨几条也按同样的规则算（ds2 也是短进口道时看 ds3），
    * 两段短进口道相连（丁字路口夹在两个路口中间）时在再上游就选好车道。经主辅路进出口驶入的 ds1（openingDs）同样两级判断，分隔带这一侧
    * 都接不上 ds2 时为 NO_TARGET。ds1 不短也不经进出口、ds2 未知或沿相邻车道到不了时与 lanesToTarget 相同。
+   * 开口旁有辅路侧新增车道时，开口下游还会被车道的另一端切成两段，转向在再下一条有向路段上；所以经进出口驶入的判断要再深一层
+   * （deep：沿驶入 ds1 后落到的车道看能不能接上 ds3），否则车会以为沿主路直行也能走到，错过只能经开口横移过去的转向。
    */
-  targetNeed(lane: number, ds1: number, ds2: number, ds3 = -1): number {
+  targetNeed(lane: number, ds1: number, ds2: number, ds3 = -1, deep = false): number {
     const base = this.lanesToTarget(lane, ds1);
-    if (ds2 < 0 || base === NO_TARGET || !(this.dsWindow[ds1]! < this.shortWindow || this.openingDs[ds1] === 1)) return base;
+    const opening = this.openingDs[ds1] === 1;
+    if (ds2 < 0 || base === NO_TARGET || !(deep || this.dsWindow[ds1]! < this.shortWindow || opening)) return base;
     const count = this.rg.count;
     const k1 = lane * count + ds1;
-    const k2 = ds2 * (count + 1) + ds3 + 1;
+    // 深一层判断（deep）与普通判断结果不同，键里带上它
+    const k2 = (ds2 * (count + 1) + ds3 + 1) * 2 + (deep ? 1 : 0);
     let mask = this.memoKeyA.length - 1;
     let i = memoSlot(k1, k2, mask);
     for (; this.memoKeyA[i] !== -1; i = (i + 1) & mask) {
       if (this.memoKeyA[i] === k1 && this.memoKeyB[i] === k2) return this.memoValue[i]!;
     }
-    const r = this.fitNeed(lane, ds1, ds2, ds3, base);
+    const r = this.fitNeed(lane, ds1, ds2, ds3, base, deep || opening);
     // fitNeed 递归调用 targetNeed 会写表、可能扩容，所以插入位置要重新找
     if (2 * (this.memoSize + 1) > this.memoKeyA.length) this.growMemo();
     mask = this.memoKeyA.length - 1;
@@ -277,16 +281,16 @@ export class LaneFit {
     return s;
   }
 
-  private fitNeed(lane: number, ds1: number, ds2: number, ds3: number, base: number): number {
+  private fitNeed(lane: number, ds1: number, ds2: number, ds3: number, base: number, deep: boolean): number {
     const g = this.g;
     // 本有向路段上沿相邻车道能到的车道里，驶入后要跨的最少车道数
-    let cmin = this.landing(lane, ds1, ds2, ds3);
-    for (let l = g.edgeRight[lane]!; l !== -1; l = g.edgeRight[l]!) cmin = Math.min(cmin, this.landing(l, ds1, ds2, ds3));
-    for (let l = g.edgeLeft[lane]!; l !== -1; l = g.edgeLeft[l]!) cmin = Math.min(cmin, this.landing(l, ds1, ds2, ds3));
+    let cmin = this.landing(lane, ds1, ds2, ds3, false, deep);
+    for (let l = g.edgeRight[lane]!; l !== -1; l = g.edgeRight[l]!) cmin = Math.min(cmin, this.landing(l, ds1, ds2, ds3, false, deep));
+    for (let l = g.edgeLeft[lane]!; l !== -1; l = g.edgeLeft[l]!) cmin = Math.min(cmin, this.landing(l, ds1, ds2, ds3, false, deep));
     // 经进出口驶入时，分隔带这一侧的车道都接不上 ds2：要先横移的车不在这一侧
-    if (cmin >= NO_TARGET) return this.openingDs[ds1] === 1 ? NO_TARGET : base;
+    if (cmin >= NO_TARGET) return deep || this.openingDs[ds1] === 1 ? NO_TARGET : base;
     const good = (l: number) => {
-      const c = this.landing(l, ds1, ds2, ds3);
+      const c = this.landing(l, ds1, ds2, ds3, false, deep);
       return c === cmin || (c < NO_TARGET && this.landWindow >= this.mandatoryDistance + this.mandatoryPerLane * c);
     };
     if (good(lane)) return 0;
@@ -310,7 +314,7 @@ export class LaneFit {
    * 短进口道后不用再跨车道，寻路如果按它免掉惩罚，出行会大量改走两相位下许可左转、通行能力低的单条左转车道，排队回溢到出入口
    * （决策记录"转弯连接的额外落点"）。驶入 ds1 之后的车道选择（targetNeed）仍按车辆实际的取法。
    */
-  private landing(lane: number, ds1: number, ds2: number, ds3: number, defaultOnly = false): number {
+  private landing(lane: number, ds1: number, ds2: number, ds3: number, defaultOnly = false, deep = false): number {
     const g = this.g;
     let best = NO_TARGET;
     let win = Infinity;
@@ -325,7 +329,7 @@ export class LaneFit {
         const to = g.edgeKind[n] === EDGE_LANE ? n : g.edgeOutLane[n]!;
         if (this.rg.edgeDs[to] !== ds1) continue;
         // 递归的 targetNeed 也会写 landWindow，所以先记在局部变量里
-        const c = Math.abs(ds3 < 0 ? this.lanesToTarget(to, ds2) : this.targetNeed(to, ds2, ds3));
+        const c = Math.abs(ds3 < 0 ? this.lanesToTarget(to, ds2) : this.targetNeed(to, ds2, ds3, -1, deep));
         if (c < best) {
           best = c;
           win = this.laneWindow[to]!;

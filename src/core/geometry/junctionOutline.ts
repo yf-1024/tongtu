@@ -163,28 +163,42 @@ function bendShape(layout: JunctionLayout, ports: readonly Port[]): BendShape | 
   if (layout.kind !== 'junction' || layout.arms.length !== 2) return null;
   const [a, b] = layout.arms as [ArmContext, ArmContext];
   if (a.segmentId === b.segmentId || a.shift !== undefined || b.shift !== undefined) return null;
-  // 主辅路进出口的变速车道在 junctionLayout 里已给另一臂补了对齐的窄车道元素，两臂元素个数相同
+  // 主辅路进出口的附加车道在 junctionLayout 里已给两臂补成相同的槽位，元素个数相同
   const hasAux = (x: ArmContext) => x.profile.firstAuxLane < x.profile.lanes.length;
-  if (!layout.side?.speedChange && (hasAux(a) || hasAux(b) || throughBend(a, b) === null)) return null;
+  if (!layout.side && (hasAux(a) || hasAux(b) || throughBend(a, b) === null)) return null;
   const o = layout.opening;
   // 路段横道：和不能掉头的开口一样，所有实体分隔带在节点范围内换成路面；横道带里不画纵向分界线
   const opening = o ? { forward: o.from.includes(0), backward: o.from.includes(1) } : layout.crossing ? { forward: false, backward: false, allMedians: true } : undefined;
   const gap = layout.crossing ? { from: CROSSWALK_OFFSET, to: CROSSWALK_OFFSET + layout.crossing.width } : undefined;
-  const sd = layout.side;
   // 主辅路进出口：车道横向位置从路段坐标系换到弯道坐标系（arms[0] → arms[1]，向右为正）
   const sign = b.end === 'start' ? 1 : -1;
-  // 带变速车道时，变速车道一侧的横向位置取臂 b 元素里对应元素的中心（b 没有变速车道时那是补出来的窄车道）
-  const sc = sd?.speedChange;
-  const auxY = sc ? armElementCentre(layout.arms[sc.arm]!, sc.arm as 0 | 1, sc.element) : 0;
-  const auxIsFrom = !!sd && sc?.arm === sd.upstream;
-  const side: BendSide | undefined = sd
-    ? {
-        fromY: sc && auxIsFrom ? auxY : sign * sd.from.offset,
-        toY: sc && !auxIsFrom ? auxY : sign * sd.to.offset,
-        forward: sd.upstream === 0,
-        ...(sc ? { auxAtFrom: auxIsFrom, auxElement: travelIndex(layout.arms[sc.arm]!, sc.arm as 0 | 1, sc.element) } : {}),
-      }
-    : undefined;
+  const sd = layout.side;
+  let side: BendSide | undefined;
+  if (sd) {
+    const slots = sd.slots;
+    // 统一元素序号（组合横断面元素顺序）→ 弯道元素序号：槽位处有车道时取车道元素
+    const uOf = (x: number) => x + (slots ? [slots.main, slots.side].filter((y): y is number => y !== null && y < x).length : 0);
+    const slotOf = (armIndex: number): number | null =>
+      sd.speedChange?.arm === armIndex ? (slots?.main ?? null) : sd.sideLane?.arm === armIndex ? (slots?.side ?? null) : null;
+    const laneSide = (armIndex: number) => {
+      const slot = slotOf(armIndex);
+      if (slot === null) return null;
+      const u = uOf(slot);
+      const arm = layout.arms[armIndex]!;
+      return { y: armElementCentre(arm, armIndex as 0 | 1, u), element: travelIndex(arm, armIndex as 0 | 1, u) };
+    };
+    const fromSide = laneSide(sd.upstream);
+    const toSide = laneSide(1 - sd.upstream);
+    const sc = sd.speedChange;
+    side = {
+      fromY: fromSide?.y ?? sign * sd.from.offset,
+      toY: toSide?.y ?? sign * sd.to.offset,
+      forward: sd.upstream === 0,
+      ...(fromSide ? { fromElement: fromSide.element } : {}),
+      ...(toSide ? { toElement: toSide.element } : {}),
+      ...(sc ? { auxAtFrom: sc.arm === sd.upstream } : {}),
+    };
+  }
   const shape = buildBend([a, b], [ports[0]!.frame, ports[1]!.frame], layout.surfaceZ, opening, gap, side);
   if (!shape) return null;
   if (!validRing(shape.polygon) || shape.sidewalks.some((c) => !validRing(c))) return null;

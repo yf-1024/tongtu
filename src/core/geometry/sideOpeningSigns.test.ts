@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { computeJunctionLayout } from './junctionLayout';
 import { RoadNetwork } from '../network/RoadNetwork';
 import { combinedSectionId } from '../network/combinedSection';
 import { planAddRoad } from '../network/operations';
-import { planAddSideOpening, sideOpeningChoices } from '../network/sideOpenings';
+import { planAddSideOpening, sideOpeningChoices, sideOpeningKind } from '../network/sideOpenings';
 import { buildScenario } from '../testing/scenarios';
 import { GeometryCache } from './GeometryCache';
 import { LEFT_MERGE_SPACING, SIDE_SIGN_GAP, type SideOpeningSign } from './sideOpeningSigns';
@@ -36,12 +37,15 @@ describe('快速路主路（sideRoadLanes）', () => {
 
   it('不带减速车道的出口：0 m 预告在开口上游端外 2 m；出口标志在开口下游端外 2 m；不立"辅路"', () => {
     const west = signs.filter((s) => s.direction === 'backward');
-    const node = net.getNode(13)!; // 西行出口，x = -100
-    const cut = cache.getSegment(17)!.startCutback;
+    const node = net.nodeIds().find((id) => net.getNode(id)!.sideOpening && Math.round(net.getNode(id)!.position.x) === -100)!;
+    const layout = computeJunctionLayout(net, node)!;
+    const up = layout.side!.upstream;
+    const cutUp = layout.cuts[up]!.cutback;
+    const cutDown = layout.cuts[1 - up]!.cutback;
     const zero = west.find((s) => s.kind === 'exitAdvance' && s.distance === 0)!;
-    expect(xOf(net, cache, zero) - node.position.x).toBeCloseTo(cut + SIDE_SIGN_GAP, 6);
+    expect(xOf(net, cache, zero) - net.getNode(node)!.position.x).toBeCloseTo(cutUp + SIDE_SIGN_GAP, 6);
     const exit = west.find((s) => s.kind === 'exit')!;
-    expect(node.position.x - xOf(net, cache, exit)).toBeCloseTo(cut + SIDE_SIGN_GAP, 6);
+    expect(net.getNode(node)!.position.x - xOf(net, cache, exit)).toBeCloseTo(cutDown + SIDE_SIGN_GAP, 6);
     expect(xs('sideRoad')).toEqual([]);
     expect(xs('exit')).toHaveLength(2);
   });
@@ -49,30 +53,46 @@ describe('快速路主路（sideRoadLanes）', () => {
   it('入口：注意合流在开口上游端再往上游 100 m（主幅 ≥ 60 km/h）', () => {
     const merge = signs.filter((s) => s.kind === 'merge');
     expect(merge).toHaveLength(1);
-    const cut = cache.getSegment(10)!.endCutback; // 东行入口 x = -450 的上游一臂
+    const node = net.nodeIds().find((id) => net.getNode(id)!.sideOpening && Math.round(net.getNode(id)!.position.x) === -450)!;
+    const layout = computeJunctionLayout(net, node)!;
+    const cut = layout.cuts[layout.side!.upstream]!.cutback;
     expect(-450 - xOf(net, cache, merge[0]!)).toBeCloseTo(cut + 100, 6);
   });
 
   it('立柱在主幅与辅幅之间的绿化分隔带里，靠辅路一侧', () => {
-    // 北侧分隔带在 y > 0（向东路段的左侧，横向位置为负），辅路车道最内一条中线 |offset| = 28.75，分隔带辅路一侧边缘 27.0
-    for (const s of signs) expect(Math.abs(s.offset)).toBeCloseTo(27 - 0.75, 1);
+    // 北侧分隔带在 y > 0（向东路段的左侧，横向位置为负），辅路车道最内一条中线 |offset| = 28.75，分隔带辅路一侧边缘 27.0；
+    // 辅路侧新增车道从这一侧占 3.25 m 时剩下的边缘 23.75，立柱内移 0.75；没有新增车道的开口仍立在 26.25
+    for (const s of signs) expect(Math.abs(s.offset)).toBeCloseTo(s.direction === 'backward' ? 26.25 : 23, 1);
   });
 });
 
 describe('干路主路（sideRoadOpening）', () => {
-  const cache = new GeometryCache(buildScenario('sideRoadOpening'));
+  const net = buildScenario('sideRoadOpening');
+  const cache = new GeometryCache(net);
   const signs = cache.sideOpeningSigns();
 
   it('出口立"辅路"、不立预告和出口标志；入口的注意合流在开口上游端再往上游 100 m', () => {
     expect(signs.filter((s) => s.kind === 'sideRoad')).toHaveLength(2);
     expect(signs.filter((s) => s.kind === 'exitAdvance' || s.kind === 'exit')).toEqual([]);
+    const lookup = (id: string) => net.getCrossSection(id);
+    const entries = net.nodeIds().filter((id) => {
+      const n = net.getNode(id)!;
+      if (!n.sideOpening) return false;
+      const cs = net.getCrossSection(net.getSegment(n.segments[0]!)!.crossSectionId)!;
+      return sideOpeningKind(lookup, cs, n.sideOpening) === 'entry';
+    });
+    expect(entries).toHaveLength(2);
     const merges = signs.filter((s) => s.kind === 'merge');
     expect(merges).toHaveLength(2);
     for (const m of merges) {
-      // 开口节点在路段行驶方向的下游一端
-      const g = cache.getSegment(m.segmentId)!;
-      const fromOpening = m.direction === 'forward' ? g.length - m.station - g.endCutback : m.station - g.startCutback;
-      expect(fromOpening).toBeCloseTo(100, 6);
+      const x = xOf(net, cache, m);
+      const ok = entries.some((id) => {
+        const n = net.getNode(id)!;
+        const cut = computeJunctionLayout(net, id)!.cuts[computeJunctionLayout(net, id)!.side!.upstream]!.cutback;
+        // 开口上游端再往上游 100 m
+        return Math.abs(Math.abs(x - n.position.x) - (cut + 100)) < 1e-6;
+      });
+      expect(ok).toBe(true);
     }
   });
 });

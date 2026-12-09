@@ -520,8 +520,16 @@ export class RouteSearch {
     let n = 0;
     const first = g.succStart[lane + 1]! > g.succStart[lane]! ? g.succ[g.succStart[lane]!]! : -1;
     const zone = first >= 0 && g.edgeUturnZone[first] === 1 ? first : -1;
-    for (let pass = 0; pass < (zone >= 0 ? 2 : 1); pass++) {
-      const from = pass === 0 ? lane : zone;
+    // 车道在路段中间就到了尽头（渐变并入相邻车道，辅路新增车道）：本车道没有后继，按并线方向取相邻车道的后继。
+    // 并线方向与 LaneChanger 相同：左侧优先，没有左侧往右。
+    const merge =
+      zone < 0 && g.succStart[lane + 1]! === g.succStart[lane]! && g.edgeLaneEnd[lane]! < Infinity
+        ? g.edgeLeft[lane] !== -1
+          ? g.edgeLeft[lane]!
+          : g.edgeRight[lane]!
+        : -1;
+    for (let pass = 0; pass < (zone >= 0 || merge >= 0 ? 2 : 1); pass++) {
+      const from = pass === 0 ? lane : zone >= 0 ? zone : merge;
       for (let k = g.succStart[from]!; k < g.succStart[from + 1]!; k++) {
         const e = g.succ[k]!;
         if (g.edgeUturnZone[e] === 1) continue;

@@ -278,8 +278,7 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
       const limit = cutbackLimit(view, nodeId, a);
       return { cutback: Math.min(half, limit), required: half, capped: limit < half };
     });
-    const sc = side.speedChange;
-    const padded = sc ? arms.map((a, i) => (i === sc.arm ? a : padArm(a, sc.element, sc.median))) : arms;
+    const padded = padSideArms(arms, side);
     return { nodeId, node, kind: 'junction', bend: 0, arms: padded, cuts, miters: arms.map(() => null), ...none, side };
   }
   if (crossingFrom(view, node, arms, type)) {
@@ -417,6 +416,30 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
     return { cutback: Math.min(port, limit), required: Math.max(port, curbReach), capped: Math.max(need[i]!, curbReach) > limit };
   });
   return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, curbs };
+}
+
+/**
+ * 主辅路进出口两臂的元素补成同样的个数：这一臂没有、另一臂有的车道槽位补一条 PAD_LANE_WIDTH 的窄车道，
+ * 被占用的分隔带相应变窄。两臂元素一一对应后，弯道两端的条带才接得上。
+ */
+function padSideArms(arms: readonly ArmContext[], side: SideOpeningLayout): ArmContext[] {
+  const slots = side.slots;
+  if (!slots) return [...arms];
+  const need = [slots.main, slots.side].filter((x): x is number => x !== null);
+  return arms.map((a, i) => {
+    const own = side.speedChange?.arm === i ? slots.main : side.sideLane?.arm === i ? slots.side : null;
+    const inserted = own === null ? [] : [own];
+    let out = a;
+    for (const x of need.filter((y) => y !== own).sort((p, q) => p - q)) {
+      const at = x + inserted.filter((y) => y <= x).length;
+      const medianAt = slots.median + inserted.filter((y) => y <= slots.median).length;
+      // 补入的位置在分隔带之前（含）时分隔带往后挪一格
+      const median = at <= medianAt ? medianAt + 1 : medianAt;
+      out = padArm(out, at, median);
+      inserted.push(x);
+    }
+    return out;
+  });
 }
 
 /** 接入口的开口放得下：画得出、两条组合臂和每条横路的退让都不超过各自的路段能给的极限（斜交时一侧组合臂可以完全不被横路覆盖，退让为 0）。 */

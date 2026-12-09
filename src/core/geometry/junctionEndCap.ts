@@ -25,8 +25,9 @@ export function endCapFor(layout: JunctionLayout, segmentId: SegmentId, end: Seg
       : {};
   const opening = layout.opening || layout.crossing ? { openingEnd: true as const } : {};
   const crossing = layout.crossing ? { crossingEnd: layout.crossing.control } : {};
-  // 主辅路进出口：变速车道满宽接在这个节点上，由开口接到另一幅
-  const speedChange = layout.side?.speedChange?.arm === i ? { auxLink: true as const } : {};
+  // 主辅路进出口：变速车道、辅路新增车道满宽接在这个节点上，由开口接到另一幅
+  const side = layout.side;
+  const speedChange = side?.speedChange?.arm === i || side?.sideLane?.arm === i ? { auxLink: true as const } : {};
   return { ...cap, ...goreEndCap(layout.ramp ?? (layout.fork ? forkGoreRoles(layout.fork) : null), layout.gore, i, layout.ramp !== null), ...capControl(layout, segmentId), ...cornerEndCap(layout, i), ...opening, ...crossing, ...joined, ...speedChange };
 }
 

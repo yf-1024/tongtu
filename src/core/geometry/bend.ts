@@ -243,9 +243,9 @@ function assemble(
   if (side) {
     // 主辅路进出口：两幅之间高出路面的分隔带换成路面，斜切后剩下的块另画
     const along = stationLengths(stations);
-    // 带变速车道时两个端口的元素边界不同（变速车道在一端满宽、另一端是补出来的窄车道）
+    // 带附加车道时两个端口的元素边界不同（一臂满宽、另一臂是补出来的窄车道）
     const offsetsA = boundaryOffsets(A, sameA);
-    const ends = side.auxElement === undefined ? undefined : side.forward ? { up: offsetsA, down: offsets } : { up: offsets, down: offsetsA };
+    const ends = side.fromElement === undefined && side.toElement === undefined ? undefined : side.forward ? { up: offsetsA, down: offsets } : { up: offsets, down: offsetsA };
     sideShape = sideOpeningShape(
       roadElements,
       offsets,
@@ -355,9 +355,9 @@ function stationAt(stations: readonly Station[], along: readonly number[], x: nu
 /** 驶出车道、驶入车道靠分隔带一侧的边界在 offsets 里的序号。 */
 function sideBoundaries(elements: readonly CrossSectionElement[], offsets: readonly number[], side: BendSide): { from: number; to: number } {
   const laneAt = (y: number) => elements.findIndex((e, k) => e.kind === 'lane' && offsets[k]! < y && offsets[k + 1]! > y);
-  // 变速车道一侧按元素序号取：两个端口里它的宽度不同，横向位置在 offsets（臂 B 一端）里可能落在补出来的窄车道之外
-  const kf = side.auxAtFrom === true ? side.auxElement! : laneAt(side.fromY);
-  const kt = side.auxAtFrom === false ? side.auxElement! : laneAt(side.toY);
+  // 带附加车道的一侧按元素序号取：两个端口里它的宽度不同，横向位置在 offsets（臂 B 一端）里可能落在补出来的窄车道之外
+  const kf = side.fromElement ?? laneAt(side.fromY);
+  const kt = side.toElement ?? laneAt(side.toY);
   const right = side.toY > side.fromY;
   return { from: right ? kf + 1 : kf, to: right ? kt : kt + 1 };
 }
@@ -418,9 +418,9 @@ function bendMarkings(
   const openedEdges = new Set(opening ? runs.flatMap((r) => [r.first - 1, r.last]) : []);
   // 主辅路进出口：驶出车道、驶入车道靠分隔带一侧的边界（offsets 序号）在开口里另画
   const sideEdges = side ? sideBoundaries(elements, offsets, side.side) : null;
-  // 变速车道一侧的边界（开口里是白色实线，靠变速车道的一段是三角地带）
+  // 主路一侧的变速车道边界（开口里是白色实线，靠变速车道的一段是三角地带）
   const auxBoundary = side && sideEdges && side.side.auxAtFrom !== undefined ? (side.side.auxAtFrom ? sideEdges.from : sideEdges.to) : -1;
-  const auxElement = side?.side.auxElement ?? -1;
+  const auxElement = side && side.side.auxAtFrom !== undefined ? (side.side.auxAtFrom ? side.side.fromElement : side.side.toElement) ?? -1 : -1;
   const mainSide = auxBoundary >= 0 && auxElement >= 0 ? (auxBoundary === auxElement ? auxElement + 1 : auxElement) : -1;
   for (let k = 0; k + 1 < elements.length; k++) {
     // 断开的元素与相邻元素之间不画线：断开的一侧已经是开口路面，画了会横贯开口（非机动车道分界线）
@@ -468,8 +468,9 @@ function bendMarkings(
     // 开口外照常画车行道边缘线（车道紧挨路缘带时）；开口里驶出一侧画白色虚线边缘线，驶入一侧画减速让行线（GB 51038-2015 第 12.11.5 条）
     for (const b of [sideEdges.from, sideEdges.to]) {
       const o = offsets[b]!;
-      // 变速车道一侧的边缘线随变速车道渐变，沿整个开口画
-      const taper = b === auxBoundary;
+      // 附加车道一侧的边缘线随车道渐变（另一臂是补出来的窄车道），沿整个开口画
+      const taper =
+        (b === sideEdges.from && side.side.fromElement !== undefined) || (b === sideEdges.to && side.side.toElement !== undefined);
       // 纵向范围按分隔带缺口取：车道边界和分隔带之间隔着路缘带时，按车道边界取会比缺口长出一截
       const [x0, x1] = taper ? [0, length] : side.shape.rangeAt(b === sideEdges.from ? side.shape.nearY : side.shape.farY);
       const ea = elements[b - 1];
@@ -493,13 +494,15 @@ function bendMarkings(
             )
           : line(o + dy);
       if (b === sideEdges.from) {
-        // 没有变速车道的开口没有可与车道并排的三角地带，只按 1/3 的比例在驶出一侧的末端画粗实线做保护
-        const solidLen = side.side.auxAtFrom === undefined ? Math.max(RAMP_SOLID_MIN, (x1 - x0) / 3) : 0;
+        // 没有附加车道的开口没有可与车道并排的三角地带，只按 1/3 的比例在驶出一侧的末端画粗实线做保护；
+        // 有一侧加了车道时开口由车道接住，不再画
+        const solidLen = side.side.fromElement === undefined && side.side.toElement === undefined ? Math.max(RAMP_SOLID_MIN, (x1 - x0) / 3) : 0;
         const dashFrom = side.side.forward ? x0 : x0 + solidLen;
         const dashTo = side.side.forward ? x1 - solidLen : x1;
         if (dashTo - dashFrom > 0.1) out.push(...dashedMarkings(edge(0), dashFrom, dashTo, laneDash(speedKmh).length, laneDash(speedKmh).gap, 'edge-line', MARKING_WIDTH, 'white'));
         if (solidLen > 0) out.push({ kind: 'ramp-divider', color: 'white', width: RAMP_DIVIDER_WIDTH, points: sliceLine(edge(0), side.side.forward ? x1 - solidLen : x0, side.side.forward ? x1 : x0 + solidLen) });
-      } else {
+      } else if (!(side.side.toElement !== undefined && side.side.auxAtFrom !== false)) {
+        // 驶入一侧没有附加车道时画减速让行线；辅路一侧新增车道的并入处在路段上画（车道渐变段）
         const h = (GIVE_WAY_LINE_WIDTH + GIVE_WAY_LINE_GAP) / 2;
         for (const dy of [-h, h]) out.push(...dashedMarkings(edge(dy), x0, x1, GIVE_WAY_DASH, GIVE_WAY_DASH_GAP, 'yield-line', GIVE_WAY_LINE_WIDTH, 'white'));
       }
@@ -511,7 +514,7 @@ function bendMarkings(
     const o = offsets[mainSide]!;
     const edgeLine = line(o);
     const g = side.shape.gore;
-    const kf = side.side.auxElement!;
+    const kf = (side.side.auxAtFrom ? side.side.fromElement : side.side.toElement)!;
     if (g && length > 1e-6) {
       // 三角地带的尖端在变速车道满宽的一端，宽端在分隔带端头：出口的 gore 从尖端到鼻端，入口反过来
       const fwd = side.side.forward;

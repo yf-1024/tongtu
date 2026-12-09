@@ -1,6 +1,7 @@
-import { type CombinedPart, parseCombinedSectionId, partOffsets } from '../network/combinedSection';
+import { type CombinedPart, mainPart, parseCombinedSectionId, partOffsets } from '../network/combinedSection';
 import { elementSpans, isExpresswayOrHighway, totalWidth } from '../network/crossSections';
-import { mainPart, sideOpeningKind } from '../network/sideOpenings';
+import { SIDE_LANE_WIDTH } from '../network/rampConstants';
+import { sideOpeningKind } from '../network/sideOpenings';
 import { partSpeedsOf } from '../network/segmentSpeed';
 import type { CrossSection, NodeId, SegmentId } from '../network/types';
 import type { NetworkView } from '../network/view';
@@ -87,7 +88,7 @@ function signsAt(view: NetworkView, nodeId: NodeId, layout: JunctionLayout, layo
   const sideOnLeft = direction === 'forward' ? sideLane.offset < mainLane.offset : sideLane.offset > mainLane.offset;
   const parsed = parseCombinedSectionId(cs.id)!;
   const expressway = isExpresswayOrHighway(lookup(parsed.parts[main]!.crossSectionId)!.roadClass);
-  const offset = postOffset(lookup, cs, parsed, main, exit ? opening.to : opening.from);
+  const offset = postOffset(lookup, cs, parsed, main, exit ? opening.to : opening.from, side.speedChange ? mainLane.width : 0, side.sideLane !== null);
   // 主幅和辅幅之间没有绿化分隔带（两侧护栏、间距 0）时没有地方立柱
   if (offset === null) return [];
   const base = { offset, sideOnLeft, expressway };
@@ -139,7 +140,7 @@ function signsAt(view: NetworkView, nodeId: NodeId, layout: JunctionLayout, layo
 
 /**
  * 立柱的横向位置：主幅与辅幅交界处的绿化分隔带里，离辅路一侧边缘 SIDE_SIGN_INSET；
- * 变速车道从主路一侧占用分隔带、剩余宽度不小于 1.5 m，所以立柱不会压在变速车道上。
+ * 分隔带被主路一侧的变速车道、辅路一侧的新增车道占去后，立在这条分隔带剩下的部分里。
  * 两幅之间没有绿化分隔带时为 null。
  */
 function postOffset(
@@ -148,6 +149,8 @@ function postOffset(
   parsed: { parts: CombinedPart[]; gaps: number[] },
   main: number,
   sidePart: number,
+  mainLaneWidth: number,
+  sideLane: boolean,
 ): number | null {
   // 两幅交界处：靠左一幅的右边缘再加半个间距。分隔带由两幅的边缘元素和间距合成，一定盖住这个位置
   const k = Math.min(main, sidePart);
@@ -157,8 +160,13 @@ function postOffset(
     (s) => s.element.kind === 'median' && s.element.style === 'green' && s.left <= boundary + 1e-6 && s.right >= boundary - 1e-6,
   );
   if (!median) return null;
-  const inset = Math.min(SIDE_SIGN_INSET, (median.right - median.left) / 2);
-  return sidePart > main ? median.right - inset : median.left + inset;
+  // 主幅在分隔带左侧时，变速车道从左边占、辅路新增车道从右边占；主幅在右侧时反过来
+  const mainLeft = sidePart > main;
+  const sideWidth = sideLane ? SIDE_LANE_WIDTH : 0;
+  const lo = median.left + (mainLeft ? mainLaneWidth : sideWidth);
+  const hi = median.right - (mainLeft ? sideWidth : mainLaneWidth);
+  const inset = Math.min(SIDE_SIGN_INSET, Math.max(0, hi - lo) / 2);
+  return mainLeft ? hi - inset : lo + inset;
 }
 
 /** 路段一端节点的退让距离（节点没有布局或这条路段不是它的臂时为 0）。 */
