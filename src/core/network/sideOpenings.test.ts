@@ -225,6 +225,22 @@ describe('主辅路进出口：几何', () => {
   const median: CrossSectionElement = { kind: 'median', style: 'green', width: 3 };
   const shape = sideOpeningShape([lane, median, lane], [0, 3.5, 6.5, 10], { fromY: 1.75, toY: 8.25, forward: true }, 39, (x, y) => ({ x, y, z: 0 }))!;
 
+  it('没有变速车道的开口：驶出一侧末端画粗实线，不画三角地带', () => {
+    const net = buildScenario('sideRoadOpening');
+    const lengthOf = (m: { points: readonly { x: number; y: number }[] }) =>
+      Math.hypot(m.points[m.points.length - 1]!.x - m.points[0]!.x, m.points[m.points.length - 1]!.y - m.points[0]!.y);
+    let n = 0;
+    for (const id of net.nodeIds().filter((x) => net.getNode(x)!.sideOpening)) {
+      const j = buildJunctionGeometry(net, id)!;
+      const solids = j.markings.filter((m) => m.kind === 'ramp-divider');
+      expect(solids).toHaveLength(1);
+      expect(lengthOf(solids[0]!)).toBeGreaterThan(2);
+      expect(j.markings.some((m) => m.kind === 'gore-outline' || m.kind === 'gore-chevron')).toBe(false);
+      n++;
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+
   it('开口是顺着连接边的平行四边形：各横向位置的开口范围随横移平移', () => {
     expect(shape.opened).toEqual([1]);
     // 驶出车道在上游端口开始，驶入车道在下游端口结束，分隔带中线处居中
@@ -280,19 +296,40 @@ describe('主辅路进出口：变速车道', () => {
     }
   });
 
-  it('sideRoadLanes：变速车道与主线之间整段是粗虚线，没有粗实线；变道窗口从开口一端起（加速）或到开口一端止（减速）', () => {
+  it('sideRoadLanes：变速车道与主线之间是粗虚线 → 粗实线，三角地带画在开口里；粗实线和三角地带段不变道', () => {
     const net = buildScenario('sideRoadLanes');
     const cache = new GeometryCache(net);
-    for (const id of net.segmentIds().filter((sid) => net.getSegment(sid)!.auxLanes)) {
-      const g = cache.getSegment(id)!;
-      const dividers = g.markings.filter((m) => m.kind === 'ramp-divider');
-      expect(dividers.length).toBeGreaterThan(10);
-      for (const m of dividers) expect(Math.hypot(m.points[m.points.length - 1]!.x - m.points[0]!.x, m.points[m.points.length - 1]!.y - m.points[0]!.y)).toBeLessThan(3.01);
+    const lengthOf = (m: { points: readonly { x: number; y: number }[] }) =>
+      Math.hypot(m.points[m.points.length - 1]!.x - m.points[0]!.x, m.points[m.points.length - 1]!.y - m.points[0]!.y);
+    const openings = net.nodeIds().filter((nid) => net.getNode(nid)!.sideOpening && net.getNode(nid)!.segments.some((s) => net.getSegment(s)!.auxLanes));
+    expect(openings).toHaveLength(2);
+    for (const nid of openings) {
+      // 三角地带：外围 20 cm 白实线 + V 形线，长度与粗实线相加约为出入口段总长的 1/3
+      const j = buildJunctionGeometry(net, nid)!;
+      const gore = j.bend?.sideGoreLength!;
+      expect(gore).toBeGreaterThan(5);
+      expect(j.markings.filter((m) => m.kind === 'gore-outline').length).toBeGreaterThan(0);
+      expect(j.markings.filter((m) => m.kind === 'gore-chevron').length).toBeGreaterThan(0);
+      const arm = net.getNode(nid)!.segments.find((s) => net.getSegment(s)!.auxLanes)!;
+      const g = cache.getSegment(arm)!;
       const aux = g.aux[0]!;
       const lane = g.lanes.find((l) => l.laneIndex === aux.laneIndex)!;
       const end = lane.path.lengths[lane.path.lengths.length - 1]!;
-      if (aux.role === 'accel') expect(aux.changeFrom).toBeLessThan(1e-6);
-      else expect(aux.changeTo).toBeGreaterThan(end - 1e-6);
+      const dividers = g.markings.filter((m) => m.kind === 'ramp-divider');
+      const solids = dividers.filter((m) => lengthOf(m) > 3.01);
+      expect(solids).toHaveLength(1);
+      const solid = lengthOf(solids[0]!);
+      if (aux.role === 'accel') {
+        // 入口：开口一端先是粗实线，之后才是能汇入主路的粗虚线
+        expect(aux.changeFrom).toBeCloseTo(solid, 1);
+        expect(aux.changeTo).toBeCloseTo(end, 6);
+      } else {
+        // 出口：粗虚线到粗实线起点为止
+        expect(aux.changeTo).toBeCloseTo(end - solid, 1);
+        expect(aux.changeFrom).toBeLessThan(aux.changeTo);
+      }
+      const segLen = g.length - g.startCutback - g.endCutback;
+      expect(gore + solid).toBeCloseTo((segLen + gore) / 3, 1);
     }
   });
 

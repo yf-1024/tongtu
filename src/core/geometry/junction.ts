@@ -110,6 +110,7 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
           ...(bend.openedMedians ? { openedMedians: bend.openedMedians } : {}),
           ...(bend.sidePieces ? { sidePieces: bend.sidePieces.map((p) => ({ element: p.element, polygon: p.polygon })) } : {}),
           ...(bend.sideArea ? { sideArea: bend.sideArea } : {}),
+          ...(bend.sideGoreLength !== undefined ? { sideGoreLength: bend.sideGoreLength } : {}),
         }
       : null,
     gore: gore

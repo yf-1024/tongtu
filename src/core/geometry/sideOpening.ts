@@ -97,6 +97,11 @@ export interface SideOpeningShape {
   /** 换成路面的分隔带最靠驶出车道、最靠驶入车道的边缘的横向位置：路面上看得见的缺口在这两处，两侧车道边界的标线按它们取纵向范围。 */
   readonly nearY: number;
   readonly farY: number;
+  /**
+   * 带变速车道时，主路最外侧车道与变速车道之间的三角地带在行驶方向上的范围（离上游端口的距离，米）：
+   * 从变速车道满宽的一端（尖端）到分隔带端头（宽端）。没有变速车道时为 null。
+   */
+  readonly gore: { readonly from: number; readonly to: number } | null;
 }
 
 /**
@@ -150,14 +155,21 @@ export function sideOpeningShape(
     const t = Math.max(0, Math.min(length, (k * e0 - sign * H) / (1 - (k * (e1 - e0)) / length)));
     return [t, e0 + ((e1 - e0) * t) / length] as [number, number];
   };
+  // 三角地带：变速车道满宽的一端是尖端，另一端的分隔带端头是宽端
+  let beforeNose = Number.NEGATIVE_INFINITY;
+  let afterNose = Number.POSITIVE_INFINITY;
   opened.forEach((e, i) => {
     const [a0, b0] = spansUp[i]!;
     const [a1, b1] = spansDown[i]!;
     const [a, b] = spans[i]!;
     const r = Math.min(NOSE_RADIUS, (b - a) / 4);
     // 上游一块：端口 → 斜切端面；下游一块：斜切端面 → 端口。(t, d) 平面里按行驶方向列点，锐角在端面与分隔带边的交点
-    const before: [number, number][] = [[0, a0], [0, b0], cross(b0, b1, 1), cross(a0, a1, 1)];
-    const after: [number, number][] = [[length, b1], [length, a1], cross(a0, a1, -1), cross(b0, b1, -1)];
+    const upNose: [[number, number], [number, number]] = [cross(b0, b1, 1), cross(a0, a1, 1)];
+    const downNose: [[number, number], [number, number]] = [cross(a0, a1, -1), cross(b0, b1, -1)];
+    beforeNose = Math.max(beforeNose, upNose[0][0], upNose[1][0]);
+    afterNose = Math.min(afterNose, downNose[0][0], downNose[1][0]);
+    const before: [number, number][] = [[0, a0], [0, b0], ...upNose];
+    const after: [number, number][] = [[length, b1], [length, a1], ...downNose];
     for (const ring of [before, after]) {
       const pts = roundAcute(dedupe(ring), r);
       if (pts.length < 3) continue;
@@ -175,7 +187,14 @@ export function sideOpeningShape(
     const x1 = toX(t1);
     return [Math.min(x0, x1), Math.max(x0, x1)];
   };
-  return { opened, pieces, rangeAt, nearY: side.fromY + sgn * near, farY: side.fromY + sgn * far };
+  // 变速车道在驶出侧（出口）时满宽在行驶方向上游端，三角地带从上游端口到分隔带端头；在驶入侧（入口）时反过来
+  const gore =
+    side.auxAtFrom === true
+      ? { from: 0, to: afterNose }
+      : side.auxAtFrom === false
+        ? { from: beforeNose, to: length }
+        : null;
+  return { opened, pieces, rangeAt, nearY: side.fromY + sgn * near, farY: side.fromY + sgn * far, gore };
 }
 
 /**

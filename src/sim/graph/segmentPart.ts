@@ -279,11 +279,15 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
   // （几何层在两者之间画换道线）。新增的车道两个方向都能变道，换入从 changeFrom 起。
   // 进口道展宽的新车道是转弯专用车道：只能从旁边车道换入（不受整段禁止变道影响，几何层画分界线），换入从 changeFrom 起
   const partOf = isCombinedSectionId(seg.crossSectionId) ? partOfLane(network, seg)! : null;
-  // 组合路段按幅取：车道不在基本横断面里（展宽、附加车道）时取元素位置最近的基本车道所在的幅
+  // 组合路段按幅取：附加车道取它自己写的幅（AuxLane.part），其余不在基本横断面里的车道（展宽）取元素位置最近的基本车道所在的幅，
+  // 掉头段车道边没有元素位置，取不到幅
   const partOfEdge = (i: number): number | undefined => {
     if (!partOf) return undefined;
     const own = partOf[lane[i]!];
-    if (own !== undefined || i >= n) return own;
+    if (own !== undefined) return own;
+    const aux = seg.auxLanes?.[lane[i]! - partOf.length]?.part;
+    if (aux !== undefined) return aux;
+    if (i >= n) return undefined;
     let best: number | undefined;
     let d = Infinity;
     for (let j = 0; j < n; j++) {
@@ -343,7 +347,12 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
   }
   const speedKmh = speedOf(network, seg);
   const laneSpeeds = partSpeedsOf(network, seg);
-  const edgeKmh = Array.from(lane, (l) => (laneSpeeds && partOf![l] !== undefined ? laneSpeeds[partOf![l]!]! : speedKmh));
+  // 组合路段按幅取限速：车道不在基本横断面里（展宽、附加车道）时取元素位置最近的基本车道所在的幅，
+  // 否则主辅路上分隔带里的变速车道会按整条横断面最低的限速（辅路）算，主路车到 80 km/h 时换不进去
+  const edgeKmh = Array.from(lane, (l, i) => {
+    const p = partOfEdge(i);
+    return laneSpeeds && p !== undefined ? laneSpeeds[p]! : speedKmh;
+  });
   // 组合路段里快速路、高速公路、主路幅上的车道不走自行车，其余幅（辅路）按自己的等级走
   const partSections = isCombinedSectionId(seg.crossSectionId)
     ? parseCombinedSectionId(seg.crossSectionId)!.parts.map((p) => network.getCrossSection(p.crossSectionId)!)

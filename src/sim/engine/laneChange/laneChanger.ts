@@ -374,7 +374,10 @@ export class LaneChanger {
     if (distSolid <= 0 || s < store.length[v]! || store.tailEdge[v] !== -1) return;
     // 洞口前后的实线范围：看车头所在位置，车身不压线的要求与实线区起点一样不另算
     if (g.edgeNoChangeFrom && s >= g.edgeNoChangeFrom[e]! && s <= g.edgeNoChangeTo![e]!) return;
-    if (store.junctionState[v] === J_COMMIT) return;
+    // 已承诺驶入路口：只在换进减速车道时继续判定。减速车道单向、换进去不会再换回来；
+    // 高速主路上变道窗口的起点可能已在承诺距离之内，一律不许变道会错过减速车道。
+    const committed = store.junctionState[v] === J_COMMIT;
+    if (committed && g.edgeAux[left] !== 1 && g.edgeAux[right] !== 1) return;
     const special = this.special[e] === 1;
     if (special && s < g.edgeChangeFrom[e]!) return;
 
@@ -417,6 +420,10 @@ export class LaneChanger {
       junction = true;
       need = nav.aheadNeed;
       deadline = nav.aheadDeadline;
+    }
+    if (committed) {
+      const target = need === 1 ? right : need === -1 ? left : -1;
+      if (target === -1 || g.edgeAux[target] !== 1) return;
     }
     // 快速路主线上分流前要换到另一条主线车道：主动减速不低于 exitYieldMinSpeed；目标是附加车道时有排队就按排队车尾起算
     let main = false;
@@ -561,7 +568,7 @@ export class LaneChanger {
 
     // 自由变道（MOBIL）：本车的增益 + p × (新后车的增益 + 原后车的增益) > Δa ± 靠右偏好（向左加、向右减；货车用 truckKeepRightBias）。
     // 按槽位错开，每辆车隔 freeLaneChangeInterval 判定一次
-    if (!due) return;
+    if (committed || !due) return;
     leader.find(v, e, s, cursor, this.st.leaderRange(v), store.ahead[v]!, false);
     const gapHere = leader.gap;
     const speedHere = leader.leaderSpeed;

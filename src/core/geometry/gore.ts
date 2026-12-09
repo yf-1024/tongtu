@@ -509,20 +509,19 @@ export function goreMarkings(g: GoreLayout): Marking[] {
 }
 
 /** d(u) 的线性插值；u 超出采样范围时取端点值。 */
-function widthAt(f: GoreFrame, u: number): number {
-  const { u: us, d: ds } = f;
-  const last = us.length - 1;
-  if (u <= us[0]!) return ds[0]!;
-  if (u >= us[last]!) return ds[last]!;
+function widthAt(u: readonly number[], d: readonly number[], x: number): number {
+  const last = u.length - 1;
+  if (x <= u[0]!) return d[0]!;
+  if (x >= u[last]!) return d[last]!;
   let lo = 0;
   let hi = last;
   while (hi - lo > 1) {
     const m = (lo + hi) >> 1;
-    if (us[m]! <= u) lo = m;
+    if (u[m]! <= x) lo = m;
     else hi = m;
   }
-  const k = (u - us[lo]!) / (us[hi]! - us[lo]!);
-  return ds[lo]! + (ds[hi]! - ds[lo]!) * k;
+  const k = (x - u[lo]!) / (u[hi]! - u[lo]!);
+  return d[lo]! + (d[hi]! - d[lo]!) * k;
 }
 
 /** 三角区坐标 (u, v)（u 离节点的主线弧长，v 离主线车行道右缘向匝道一侧的距离）到路面点。 */
@@ -532,26 +531,36 @@ function toWorld(f: GoreFrame, u: number, v: number): Vec3 {
 }
 
 /**
+ * 画 V 形线的三角区：u 升序（沿车流方向），宽度为 d(u) 处的三角区宽度，toWorld 给出 (u, v) 的路面点。
+ * 分流（diverge）的尖端在上游、合流（merge）的尖端在下游，由 kind 定 V 的朝向。
+ */
+export interface ChevronShape {
+  readonly kind: 'merge' | 'diverge';
+  readonly u: readonly number[];
+  readonly d: readonly number[];
+  readonly toWorld: (u: number, v: number) => Vec3;
+}
+
+/**
  * V 形线：在 (u, v) 坐标里，三角区是 0 ≤ u ≤ U、0 ≤ v ≤ d(u)。顶点在中线 v = d/2 上，沿 u 每隔一个周期一个；
  * 两条边从顶点向下游（分流 u 增大，合流 u 减小）各与一侧边缘成 45°，裁到离边缘、封口线 CHEVRON_EDGE_CLEARANCE 以内。
  * 从封口线往回排，三角区尖端附近太窄画不下的不画。
  */
-function chevrons(g: GoreLayout): Marking[] {
-  const f = g.frame;
-  const U = f.u[f.u.length - 1]!;
-  const dMax = Math.max(...f.d);
+export function goreChevrons(g: ChevronShape): Marking[] {
+  const U = g.u[g.u.length - 1]!;
+  const dMax = Math.max(...g.d);
   const sigma = g.kind === 'diverge' ? 1 : -1;
   const angle = GORE_CHEVRON_ANGLE;
   const period = (GORE_CHEVRON_WIDTH + GORE_CHEVRON_SPACING) / Math.sin(angle);
   const c = CHEVRON_EDGE_CLEARANCE;
   // 可画区域：离两侧边缘、封口线都至少 c
-  const inside = (u: number, v: number) => Math.min(v - c, widthAt(f, u) - c - v, U - c - u, u);
+  const inside = (u: number, v: number) => Math.min(v - c, widthAt(g.u, g.d, u) - c - v, U - c - u, u);
   const out: Marking[] = [];
   const kMax = Math.ceil((U + dMax) / period);
   for (let k = -Math.ceil(dMax / period); k <= kMax; k++) {
     const u0 = U - k * period;
-    const v0 = widthAt(f, u0) / 2;
-    const slope = (widthAt(f, u0 + 0.5) - widthAt(f, u0 - 0.5)) / 1;
+    const v0 = widthAt(g.u, g.d, u0) / 2;
+    const slope = (widthAt(g.u, g.d, u0 + 0.5) - widthAt(g.u, g.d, u0 - 0.5)) / 1;
     // 主线一侧：边缘方向 (σ, 0) 转向 −v；匝道一侧：边缘方向 (σ, σ·d') 转向 +v
     const toMain = rotate({ x: sigma, y: 0 }, -sigma * angle);
     const e = { x: sigma, y: sigma * slope };
@@ -559,7 +568,7 @@ function chevrons(g: GoreLayout): Marking[] {
     const toRamp = rotate({ x: e.x / el, y: e.y / el }, sigma * angle);
     const armMain = clipArm(u0, v0, toMain, inside, 2 * dMax + period);
     const armRamp = clipArm(u0, v0, toRamp, inside, 2 * dMax + period);
-    const at = (tau: number, dir: Vec2) => toWorld(f, u0 + dir.x * tau, v0 + dir.y * tau);
+    const at = (tau: number, dir: Vec2) => g.toWorld(u0 + dir.x * tau, v0 + dir.y * tau);
     const pts = (r: [number, number], dir: Vec2) => [at(r[0], dir), at((r[0] + r[1]) / 2, dir), at(r[1], dir)];
     // 两边都从顶点开始时画成一条折线（尖端是一个角），否则各画各的
     if (armMain && armRamp && armMain[0] === 0 && armRamp[0] === 0) {
@@ -570,6 +579,11 @@ function chevrons(g: GoreLayout): Marking[] {
     if (armRamp) out.push(chevron(pts(armRamp, toRamp)));
   }
   return out;
+}
+
+function chevrons(g: GoreLayout): Marking[] {
+  const f = g.frame;
+  return goreChevrons({ kind: g.kind, u: f.u, d: f.d, toWorld: (u, v) => toWorld(f, u, v) });
 }
 
 function chevron(points: Vec3[]): Marking {

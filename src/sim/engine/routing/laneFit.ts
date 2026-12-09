@@ -95,16 +95,15 @@ export class LaneFit {
       if (w < this.dsWindow[d]!) this.dsWindow[d] = w;
     }
     this.openingDs = new Uint8Array(rg.count);
-    for (let e = 0; e < g.laneEdgeCount; e++) {
-      let straight = -1;
-      let side = -1;
-      for (let k = g.succStart[e]!; k < g.succStart[e + 1]!; k++) {
-        const n = g.succ[k]!;
-        if (g.edgeKind[n] === EDGE_LANE) continue;
-        if (g.edgeTurn[n] === TURN_STRAIGHT) straight = rg.edgeDs[g.edgeOutLane[n]!]!;
-        else if (g.edgeTurn[n] === TURN_LEFT || g.edgeTurn[n] === TURN_RIGHT) side = rg.edgeDs[g.edgeOutLane[n]!]!;
+    // 按"上游有向路段 → 驶入的有向路段"汇总直行、横移两种连接。带变速车道时直行走主路车道、横移从变速车道出发，
+    // 两种连接不在同一条车道边上，RouteGraph 已按有向路段把同一条 lane 边的转向位掩码合起来，所以一条边就能判断。
+    const straight = 1 << TURN_STRAIGHT;
+    const side = (1 << TURN_LEFT) | (1 << TURN_RIGHT);
+    for (let u = 0; u < rg.count; u++) {
+      for (let k = rg.succStart[u]!; k < rg.succStart[u + 1]!; k++) {
+        const mask = rg.succTurns[k]!;
+        if (mask & straight && mask & side) this.openingDs[rg.succ[k]!] = 1;
       }
-      if (straight !== -1 && straight === side) this.openingDs[straight] = 1;
     }
     this.shortfallBase = new Int32Array(mandatory ? rg.succ.length : 0).fill(-1);
     let total = 0;
