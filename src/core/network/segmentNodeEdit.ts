@@ -48,9 +48,17 @@ export interface SegmentMultiSplit {
 
 /**
  * 在路段的几个弧长位置（cuts 按弧长从小到大）切开：各段都沿用原路段的交通属性，新节点带各自的标记；两端节点的臂换成对应的新段。
- * 进口道展宽跟着靠路口的那一段。路面在桥上或隧道里（onSurfaceLevel）时返回"桥上不能设 what"或"隧道里不能设 what"。
+ * 进口道展宽和端点偏移跟着靠原路段那一端的段：偏移是按端点处的切线定的，切后第一段、最后一段的曲线仍在同一条切线上，端点位置不变。
+ * 路面在桥上或隧道里（onSurfaceLevel）时返回"桥上不能设 what"或"隧道里不能设 what"；anyLevel 为真时不查（分段点不受此限）。
  */
-export function splitSegmentAt(net: RoadNetwork, seg: ReadonlyRoadSegment, c: SampledCurve, cuts: readonly SplitCut[], what: string): SegmentMultiSplit | string {
+export function splitSegmentAt(
+  net: RoadNetwork,
+  seg: ReadonlyRoadSegment,
+  c: SampledCurve,
+  cuts: readonly SplitCut[],
+  what: string,
+  anyLevel = false,
+): SegmentMultiSplit | string {
   const parts = splitBezierMulti(
     c.bezier,
     cuts.map((x) => tAtLength(c.table, x.s)),
@@ -60,7 +68,7 @@ export function splitSegmentAt(net: RoadNetwork, seg: ReadonlyRoadSegment, c: Sa
   for (let i = 0; i < cuts.length; i++) {
     const position = parts[i]!.p3;
     const h = elevations[i]! - net.ground.heightAt(position.x, position.y);
-    if (!surface && !onSurfaceLevel(h)) return h > 0 ? `桥上不能设${what}` : `隧道里不能设${what}`;
+    if (!anyLevel && !surface && !onSurfaceLevel(h)) return h > 0 ? `桥上不能设${what}` : `隧道里不能设${what}`;
   }
 
   const base = networkBase(net);
@@ -72,10 +80,12 @@ export function splitSegmentAt(net: RoadNetwork, seg: ReadonlyRoadSegment, c: Sa
     if (i > 0) {
       piece.start = firstNode + i - 1;
       delete piece.startApproach;
+      delete piece.startShift;
     }
     if (i < last) {
       piece.end = firstNode + i;
       delete piece.endApproach;
+      delete piece.endShift;
     }
     return piece;
   });
@@ -111,9 +121,10 @@ export function splitSegmentWithNode(
   s: number,
   mark: (first: SegmentId, second: SegmentId) => MidMark,
   what: string,
+  anyLevel = false,
 ): SegmentSplit | string {
   const firstId = networkBase(net).peekNextSegmentId();
-  const r = splitSegmentAt(net, seg, c, [{ s, mark: mark(firstId, firstId + 1) }], what);
+  const r = splitSegmentAt(net, seg, c, [{ s, mark: mark(firstId, firstId + 1) }], what, anyLevel);
   if (typeof r === 'string') return r;
   return { base: r.base, node: r.nodes[0]!, a: r.pieces[0]!, b: r.pieces[1]!, changeset: r.changeset };
 }
