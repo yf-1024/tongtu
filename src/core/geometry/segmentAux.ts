@@ -10,7 +10,7 @@ import {
   laneDropMarkingLength,
 } from '../network/rampConstants';
 import { auxTaperAt, rampJunction } from '../network/rampRules';
-import { auxWidthAt } from '../network/segmentProfile';
+import { auxWidthAt, segmentProfileLenient } from '../network/segmentProfile';
 import type { AuxLane, SegmentId } from '../network/types';
 import { speedOf } from '../network/segmentSpeed';
 import type { NetworkView, ReadonlyRoadSegment } from '../network/view';
@@ -128,6 +128,8 @@ export interface AuxMarkingInput {
   readonly basic?: AuxBasicLink;
   /** 辅路一侧的新增车道（主辅路进出口）：开口在路段的哪一端；满宽接开口，另一端渐变并入或分出原辅路车道。 */
   readonly sideOpening?: SegmentEnd;
+  /** 车道里的车从终点驶向起点（主辅路反向一侧）：按路段弧长镜像后用同一套规则算，结果再镜像回来；变道窗口、车道尽头仍是路段弧长，按行驶顺序给。 */
+  readonly reverse?: boolean;
 }
 
 /** 附加车道与主线车道之间的出入口纵向标线（粗实线、粗虚线），以及与之一致的变道窗口、车道尽头（都是路段弧长）。 */
@@ -160,6 +162,41 @@ export interface AuxLayoutOnSegment {
  * 收掉的车道延续成减速车道时，只在出口前 laneDropMarkingLength 米内画粗虚线，之外是同向车行道分界线。变道窗口不变。
  */
 export function auxLayoutOnSegment(o: AuxMarkingInput): AuxLayoutOnSegment {
+  if (o.reverse) return mirrorLayout(o, auxLayoutForward({ ...mirrorInput(o), reverse: false }));
+  return auxLayoutForward(o);
+}
+
+/** 镜像输入：弧长 s 变成 length − s，起点、终点对调。 */
+function mirrorInput(o: AuxMarkingInput): AuxMarkingInput {
+  const swap = (e: SegmentEnd | undefined): SegmentEnd | undefined => (e === undefined ? undefined : e === 'start' ? 'end' : 'start');
+  return {
+    ...o,
+    aux: { ...o.aux, startTaper: o.aux.endTaper, endTaper: o.aux.startTaper },
+    s0: o.length - o.s1,
+    s1: o.length - o.s0,
+    startKind: o.endKind,
+    endKind: o.startKind,
+    sideOpening: swap(o.sideOpening),
+  };
+}
+
+/** 镜像结果回到路段弧长：范围首尾对调；变道窗口、车道尽头按行驶顺序（从终点到起点）。 */
+function mirrorLayout(o: AuxMarkingInput, m: AuxLayoutOnSegment): AuxLayoutOnSegment {
+  const flip = (s: number) => o.length - s;
+  const ranges = (r: readonly Range[]): Range[] => r.map(([a, b]) => [flip(b), flip(a)] as Range).reverse();
+  return {
+    solids: ranges(m.solids),
+    dashes: ranges(m.dashes),
+    plain: ranges(m.plain),
+    plainSolid: ranges(m.plainSolid),
+    yieldLines: ranges(m.yieldLines),
+    changeFrom: flip(m.changeFrom),
+    changeTo: flip(m.changeTo),
+    endStop: m.endStop === null ? null : flip(m.endStop),
+  };
+}
+
+function auxLayoutForward(o: AuxMarkingInput): AuxLayoutOnSegment {
   if (o.sideOpening !== undefined) return sideLaneLayout(o);
   const { s0, s1, length, aux } = o;
   const period = RAMP_DASH + RAMP_DASH_GAP;
@@ -328,9 +365,12 @@ function walkChain(view: NetworkView, seg: ReadonlyRoadSegment, k: number, end: 
 
 /** 路段上每条附加车道按整条车道（跨路段贯通的部分算在一起）的角色，与 auxLanes 一一对应。 */
 export function auxLaneRoles(view: NetworkView, seg: ReadonlyRoadSegment): AuxLaneRole[] {
+  const profile = seg.auxLanes?.length ? segmentProfileLenient(view, seg) : null;
   return (seg.auxLanes ?? []).map((_, k) => {
-    const up = walkChain(view, seg, k, 'start').stop;
-    const down = walkChain(view, seg, k, 'end').stop;
+    // 反向车道（主辅路反向一侧）的车从终点驶向起点：上下游对调
+    const reverse = profile?.lanes[profile.firstAuxLane + k]?.direction === 'backward';
+    const up = walkChain(view, seg, k, reverse ? 'end' : 'start').stop;
+    const down = walkChain(view, seg, k, reverse ? 'start' : 'end').stop;
     // 接基本车道与接匝道一样是车流的来去处：一端接匝道、一端接基本车道的车道按辅助车道（两个方向都能变道）
     const kind = (stop: ChainStop): AuxEndKind => (stop === 'ramp' || stop === 'basic' ? 'link' : stop === 'taper' ? 'taper' : 'through');
     return localAuxRole(kind(up), kind(down));

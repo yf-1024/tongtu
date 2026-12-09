@@ -433,12 +433,16 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
     const startKind = auxEndKind(a, 'start', startCap.auxLink);
     const endKind = auxEndKind(a, 'end', endCap.auxLink);
     const basic = k === 0 ? (input.auxBasic ?? undefined) : undefined;
-    const layout = auxLayoutOnSegment({ aux: a, length: L, s0, s1, startKind, endKind, startGoreLength: input.startGoreLength, partGoreLength: input.partGoreLength, outer: k > 0, basic, sideOpening: input.sideOpeningEnd });
+    const reverse = profile!.lanes[profile!.firstAuxLane + k]!.direction === 'backward';
+    const layout = auxLayoutOnSegment({ aux: a, length: L, s0, s1, startKind, endKind, startGoreLength: input.startGoreLength, partGoreLength: input.partGoreLength, outer: k > 0, basic, sideOpening: input.sideOpeningEnd, reverse });
     return { startKind, endKind, layout };
   });
   const aux: AuxLaneGeometry[] = auxLayouts.map(({ startKind, endKind, layout }, k) => {
     const lane = lanes[profile!.firstAuxLane + k]!;
-    const at = (s: number) => pathLengthAt(stations, auxStations[k]!, lane.path, s);
+    // 反向车道的路径从终点往起点排：先按路段方向重排各点的弧长算出换算值，再用总长减去，得到沿行驶路径的弧长
+    const total = lane.path.lengths[lane.path.lengths.length - 1]!;
+    const along = lane.direction === 'forward' ? lane.path : { ...lane.path, lengths: lane.path.lengths.map((_, j) => total - lane.path.lengths[lane.path.lengths.length - 1 - j]!) };
+    const at = (s: number) => (lane.direction === 'forward' ? pathLengthAt(stations, auxStations[k]!, along, s) : total - pathLengthAt(stations, auxStations[k]!, along, s));
     return {
       laneIndex: lane.laneIndex,
       role: input.auxRoles?.[k] ?? localAuxRole(startKind, endKind),
@@ -448,20 +452,23 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
     };
   });
 
-  // 变速车道里的导向箭头（只画向行驶方向右侧排附加车道的情形：路径与路段方向一致）
+  // 变速车道里的导向箭头：箭头沿行驶路径，左右按行驶方向算；反向车道（主辅路反向一侧）的路径从终点往起点排
   const speedKmh = input.speedLimitKmh ?? cs.speedLimitKmh;
+  const reverseAux = auxLanes && profile ? profile.lanes[profile.firstAuxLane]!.direction === 'backward' : false;
   const rampArrows =
     auxLanes && profile
       ? buildRampArrows({
           lanes: aux.flatMap((a, k) => {
             const lane = lanes[a.laneIndex]!;
-            if (lane.direction !== 'forward' || !auxStations[k]) return [];
+            if (!auxStations[k]) return [];
             const idx = auxStations[k]!;
             const auxLane = auxLanes[k]!;
-            return [{ laneIndex: a.laneIndex, role: a.role, path: lane.path, changeFrom: a.changeFrom, changeTo: a.changeTo, widthAt: (f: number) => auxWidthAt(auxLane, stationAtPath(stations, idx, lane.path, f), L) }];
+            const total = lane.path.lengths[lane.path.lengths.length - 1]!;
+            const widthAt = (f: number) => auxWidthAt(auxLane, stationAtPath(stations, idx, lane.path, lane.direction === 'forward' ? f : total - f, lane.direction === 'forward'), L);
+            return [{ laneIndex: a.laneIndex, role: a.role, path: lane.path, changeFrom: a.changeFrom, changeTo: a.changeTo, widthAt }];
           }),
-          main: mainArrowLane(lanes, profile.firstAuxLane, aux[0]?.role === 'decel' && auxTaperAt(auxLanes[0]!, 'start') > 0, auxLanes[0]!.left === true),
-          left: auxLanes[0]!.left === true,
+          main: mainArrowLane(lanes, profile.firstAuxLane, aux[0]?.role === 'decel' && auxTaperAt(auxLanes[0]!, reverseAux ? 'end' : 'start') > 0, auxLanes[0]!.left === true, reverseAux),
+          left: (auxLanes[0]!.left === true) !== reverseAux,
           speedKmh,
         })
       : [];
@@ -921,19 +928,22 @@ function range(a: number, b: number): number[] {
   return out;
 }
 
-function stationAtPath(stations: readonly number[], idx: readonly number[], path: Polyline3, f: number): number {
+function stationAtPath(stations: readonly number[], idx: readonly number[], path: Polyline3, f: number, forward = true): number {
   const n = idx.length;
+  // 反向车道的路径从终点往起点排，各点的弧长按路段方向重排后再查；f 已换成沿路段方向的弧长（总长 − 行驶弧长）
+  const total = path.lengths[n - 1]!;
+  const lengths = forward ? path.lengths : path.lengths.map((_, j) => total - path.lengths[n - 1 - j]!);
   if (f <= 0) return stations[idx[0]!]!;
-  if (f >= path.lengths[n - 1]!) return stations[idx[n - 1]!]!;
+  if (f >= lengths[n - 1]!) return stations[idx[n - 1]!]!;
   let lo = 0;
   let hi = n - 1;
   while (hi - lo > 1) {
     const m = (lo + hi) >> 1;
-    if (path.lengths[m]! <= f) lo = m;
+    if (lengths[m]! <= f) lo = m;
     else hi = m;
   }
-  const a = path.lengths[lo]!;
-  const b = path.lengths[hi]!;
+  const a = lengths[lo]!;
+  const b = lengths[hi]!;
   const u = b > a ? (f - a) / (b - a) : 0;
   return stations[idx[lo]!]! + (stations[idx[hi]!]! - stations[idx[lo]!]!) * u;
 }
@@ -942,11 +952,11 @@ function stationAtPath(stations: readonly number[], idx: readonly number[], path
  * 减速车道渐变段起点画主线箭头的车道：附加车道一侧最外的正向机动车道（基本车道，右侧时最右、左侧时最左）；
  * 起点不在这条路段上时 taperStart 为 null。
  */
-function mainArrowLane(lanes: readonly LaneGeometry[], firstAux: number, taperHere: boolean, left: boolean): MainArrowLane | null {
+function mainArrowLane(lanes: readonly LaneGeometry[], firstAux: number, taperHere: boolean, left: boolean, reverse: boolean): MainArrowLane | null {
   let best: LaneGeometry | null = null;
   const outer = (l: LaneGeometry) => (left ? -l.offset : l.offset);
   for (const l of lanes.slice(0, firstAux)) {
-    if (l.direction === 'forward' && isMotorUse(l.use) && (!best || outer(l) > outer(best))) best = l;
+    if (l.direction === (reverse ? 'backward' : 'forward') && isMotorUse(l.use) && (!best || outer(l) > outer(best))) best = l;
   }
   return best ? { laneIndex: best.laneIndex, width: best.width, path: best.path, taperStart: taperHere ? 0 : null } : null;
 }
