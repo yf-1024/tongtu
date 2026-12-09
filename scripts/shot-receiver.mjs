@@ -21,7 +21,7 @@ const server = createServer((req, res) => {
   req.on('data', (c) => chunks.push(c));
   req.on('end', () => {
     const body = Buffer.concat(chunks).toString('utf8');
-    const file = join(dir, basename(new URL(req.url, 'http://x').pathname) || 'shot.png');
+    const file = join(dir, basename(decodeURIComponent(new URL(req.url, 'http://x').pathname)) || 'shot.png');
     writeFileSync(file, Buffer.from(body.replace(/^data:image\/png;base64,/, ''), 'base64'));
     console.log('已写入', file);
     res.writeHead(200).end(file);

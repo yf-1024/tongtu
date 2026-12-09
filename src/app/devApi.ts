@@ -221,13 +221,14 @@ export function createDevApi(app: App): DevApi {
   };
   const drag: DevApi['drag'] = async (points, opts = {}) => {
     const steps = opts.steps ?? 4;
-    const first = screenPoint(points[0]!);
+    // 先全部换算：中途有点不在画面内时抛错，不能留下按下了没松开的状态
+    const screen = points.map(screenPoint);
+    const first = screen[0]!;
     dispatch('pointermove', first.x, first.y, false);
     await nextFrame();
     dispatch('pointerdown', first.x, first.y, true);
     let prev = first;
-    for (const p of points.slice(1)) {
-      const next = screenPoint(p);
+    for (const next of screen.slice(1)) {
       for (let i = 1; i <= steps; i++) {
         dispatch('pointermove', prev.x + ((next.x - prev.x) * i) / steps, prev.y + ((next.y - prev.y) * i) / steps, true);
         await nextFrame();
