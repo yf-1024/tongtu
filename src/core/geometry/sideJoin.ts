@@ -5,7 +5,7 @@ import { cross, dot, rightNormal, sub } from '../math/vec';
 import { isCombinedSectionId, mainPartFlags, parseCombinedSectionId } from '../network/combinedSection';
 import { isMotorUse, isOneWay } from '../network/crossSections';
 import { nodeOnTerrain } from '../network/terrainSegment';
-import type { NodeId, RoadClass } from '../network/types';
+import type { NodeId } from '../network/types';
 import type { NetworkView, ReadonlyRoadNode } from '../network/view';
 import { type BendShape, buildBend } from './bend';
 import { CONTINUATION_MAX_DEVIATION } from './constants';
@@ -16,7 +16,8 @@ import { onSurfaceLevel } from './nodeType';
 // 辅路接入口（docs/modules/side-join.md）：横路从一侧丁字接到主辅路上时，只接这一侧的辅路。
 // 主路、对侧辅路、两条主辅分隔带和中央分隔带都从节点上连续通过；只有这一侧辅路的外侧（非机动车道、人行道）
 // 在路口范围里断开，横路从断开处接进来。几何上是一条穿过节点的弯道（bend.ts）加一块开口路面。
-// 判断条件和默认按横路等级见决策记录 2026-12-07-横路只接一侧辅路。
+// 满足条件的路口默认就是接入口，不看横路等级；玩家在圆盘选平交时存 joinMode = 'full'。
+// 见决策记录 2026-12-09-主辅路路口默认仅辅路和四种接法。
 
 /** 接入口的位置：两条直通的组合臂、横路臂、接的是哪一侧的辅幅。 */
 export interface SideJoinSite {
@@ -27,8 +28,6 @@ export interface SideJoinSite {
   readonly side: 'left' | 'right';
   /** 横路接的这一侧辅幅在组合横断面里的幅序。 */
   readonly sidePart: number;
-  /** 横路的道路等级。 */
-  readonly crossClass: RoadClass;
 }
 
 /** 接入口的布局：端口退让、弯道、开口路面和两侧转角人行道。 */
@@ -58,13 +57,13 @@ export interface SideJoinPlan {
 const PORT_CLEARANCE = 0.2;
 /** 开口沿组合路段越过横路外缘的余量（米）。 */
 const CLIP_MARGIN = 0.3;
-/** 交角不小于这个值（弧度，70°）。 */
-const MIN_CROSS_ANGLE = (70 * Math.PI) / 180;
+/** 交角不小于这个值（弧度，45°，CJJ 37-2012（2016 年版）第 7.2.3 条第 1 款"特殊困难时为 45°"）。 */
+const MIN_CROSS_ANGLE = (45 * Math.PI) / 180;
 const MAX_ITERATIONS = 4;
 
 /**
- * 节点能不能做辅路接入口（决策记录"什么条件下是接入口"）：3 条臂；两条同一个组合横断面、方向一致、直通；
- * 横路是普通道路、整个在组合路段一侧、交角不小于 70°；这一侧最外一幅是单向辅幅；
+ * 节点能不能做辅路接入口（决策记录第 1 节条件表）：3 条臂；两条同一个组合横断面、方向一致、直通；
+ * 横路是普通道路、整个在组合路段一侧、交角不小于 45°；这一侧最外一幅是单向辅幅；
  * 两条组合臂没有端点偏移、附加车道和进口道展宽，不在桥上或隧道里，不是主路下穿、上跨的分开段。
  * 返回位置信息（不含几何）；不满足时为 null。
  */
@@ -91,7 +90,7 @@ export function sideJoinSite(view: NetworkView, node: ReadonlyRoadNode, arms: re
   for (const x of [a, b]) {
     if (x.shift !== undefined || x.segment.auxLanes !== undefined || x.profile.approaches[x.end] !== null) return null;
   }
-  // 横路整个在组合路段一侧，交角不小于 70°。两条组合臂的路段方向相同，取 B 的离开方向为行驶方向
+  // 横路整个在组合路段一侧，交角不小于 45°。两条组合臂的路段方向相同，取 B 的离开方向为行驶方向
   const travel = b.outward;
   const rn = rightNormal(travel);
   const lateral = dot(c.outward, rn);
@@ -105,14 +104,12 @@ export function sideJoinSite(view: NetworkView, node: ReadonlyRoadNode, arms: re
   const section = a.lookup(parsed.parts[part]!.crossSectionId);
   if (!section || !isOneWay(section)) return null;
   if (!nodeOnTerrain(view, node) && !onSurfaceLevel(node.elevation - view.ground.heightAt(node.position.x, node.position.y))) return null;
-  return { through: [up, down], cross, side, sidePart: part, crossClass: cls };
+  return { through: [up, down], cross, side, sidePart: part };
 }
 
-/** 玩家选过接法、或者没选过时按横路等级默认（支路接入口，其余完整路口）。 */
-export function sideJoinChosen(node: ReadonlyRoadNode, site: SideJoinSite): boolean {
-  if (node.joinMode === 'full') return false;
-  if (node.joinMode === 'side') return true;
-  return site.crossClass === 'local';
+/** 玩家没选平交时默认做接入口。 */
+export function sideJoinChosen(node: ReadonlyRoadNode): boolean {
+  return node.joinMode !== 'full';
 }
 
 /** 节点上的接入口站位（不看玩家选的接法）：条件满足时返回，否则为 null。圆盘的切换项和规划操作的条件检查用。 */
@@ -164,7 +161,8 @@ function ring(points: readonly Vec2[]): Vec2[] | null {
 
 /**
  * 接入口的完整布局：求横路端口的位置和两条组合臂的退让，画出开口路面和两侧转角人行道。
- * 做不出来（交角太斜、放不下、形状不合法）时为 null，节点按完整路口处理。
+ * 斜交到 45° 附近时横路可能只盖住一条组合臂，另一条臂的退让是 0。
+ * 做不出来（放不下、形状不合法）时为 null，节点按完整路口处理。
  */
 export function sideJoinPlan(node: ReadonlyRoadNode, arms: readonly ArmContext[], site: SideJoinSite): SideJoinPlan | null {
   const [ai, bi] = site.through;
@@ -206,7 +204,7 @@ export function sideJoinPlan(node: ReadonlyRoadNode, arms: readonly ArmContext[]
     clipB = nextB;
     port = nextPort;
   }
-  if (!(clipA > 0 && clipB > 0 && port > 0)) return null;
+  if (!(port > 0)) return null;
   const fA = endFrame(A.curve, A.end, clipA);
   const fB = endFrame(B.curve, B.end, clipB);
   const fC = endFrame(C.curve, C.end, port);
