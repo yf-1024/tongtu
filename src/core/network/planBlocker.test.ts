@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addRoad, planRoad, v } from '../testing/scenarios';
+import { addRoad, buildScenario, planRoad, v } from '../testing/scenarios';
 import { RoadNetwork } from './RoadNetwork';
 import { planMoveNode } from './moveNode';
 import { straightBezier } from '../math/bezier';
@@ -33,6 +33,14 @@ describe('拒绝时带冲突对象、差值和方向', () => {
     expect(b).toMatchObject({ object: { kind: 'node' } });
     expect(b!.amount!).toBeGreaterThan(0);
     expect(b!.text).toMatch(/侧路段太短，路口放不下：还差 \d+\.\d m，往.+挪远 \d+\.\d m 以上/);
+  });
+
+  it('路口形状无法生成（拖一条臂的端点靠近另一条臂）：圈出路口，写原因，差值算不出为 null', () => {
+    const net = buildScenario('cross');
+    const end = net.nodeIds().map((i) => net.getNode(i)!).find((n) => Math.abs(n.position.x - 100) < 1 && Math.abs(n.position.y) < 1)!;
+    const m = planMoveNode(net, { nodeId: end.id, position: v(40, 40) });
+    expect(m.ok).toBe(false);
+    if (!m.ok) expect(m.blocker).toMatchObject({ object: { kind: 'node' }, amount: null, text: '路口形状无法生成（道路宽度或角度差异太大）' });
   });
 
   it('路面与已有路段重叠：圈出被压的路段，往远离它的方向挪够重叠的距离', () => {
