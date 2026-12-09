@@ -7,7 +7,8 @@ import type { JunctionGeometry } from './types';
 
 // 主辅路进出口（docs/modules/junction-settings.md"主辅路进出口"）：组合路段中间的 2 条臂节点，车辆从一幅横移到相邻一幅。
 // 开口长度按连接边定：横移距离 × SIDE_OPENING_SLOPE。两幅之间高出路面的分隔带在开口里换成路面，开口是顺着连接边方向的
-// 平行四边形，分隔带两端的端面按同一斜率斜切，锐角倒小圆角（决策记录"分隔带端头一律半圆"的例外）。
+// 平行四边形，分隔带两端的端面按同一斜率斜切，锐角倒小圆角（决策记录"分隔带端头一律半圆"的例外）；带变速车道的平行式进出口
+// 改为平头分隔带接两块三角地带（parallelGores），不再斜切。
 
 /** 连接边横移 1 m 需要的纵向长度（米）：横移斜率 1/6（GB 51038-2015 条文说明，主辅道分合流处渐变率 1/6～1/14 取最陡）。 */
 export const SIDE_OPENING_SLOPE = 6;
@@ -103,6 +104,22 @@ export interface SideOpeningShape {
    * 从变速车道满宽的一端（尖端）到分隔带端头（宽端）。没有变速车道时为 null。
    */
   readonly gore: { readonly from: number; readonly to: number } | null;
+  /**
+   * 带变速车道时开口两头的两块三角地带（平头分隔带端面接三角地带底边）：主路一侧一块，辅路一侧一块（没有新增车道时只有主路一侧）。
+   * 没有变速车道时为空，开口两头沿用斜切的分隔带块（pieces）。
+   */
+  readonly gores: readonly SideGore[];
+}
+
+/**
+ * 三角地带：沿行驶方向的位置 t（离上游端口）和横向位置 y（弯道坐标系，向右为正）。
+ * 一条直边在 y = edgeY 上从 tipT 到 wideT；宽端在 t = wideT，从 edgeY 到 farY；斜边连接尖端 (tipT, edgeY) 与 (wideT, farY)。
+ */
+export interface SideGore {
+  readonly tipT: number;
+  readonly wideT: number;
+  readonly edgeY: number;
+  readonly farY: number;
 }
 
 /**
@@ -160,7 +177,8 @@ export function sideOpeningShape(
   // 三角地带：变速车道满宽的一端是尖端，另一端的分隔带端头是宽端
   let beforeNose = Number.NEGATIVE_INFINITY;
   let afterNose = Number.POSITIVE_INFINITY;
-  opened.forEach((e, i) => {
+  const parallel = side.auxAtFrom !== undefined && ends !== undefined;
+  if (!parallel) opened.forEach((e, i) => {
     const [a0, b0] = spansUp[i]!;
     const [a1, b1] = spansDown[i]!;
     const [a, b] = spansUp[i]!;
@@ -190,13 +208,59 @@ export function sideOpeningShape(
     return [Math.min(x0, x1), Math.max(x0, x1)];
   };
   // 变速车道在驶出侧（出口）时满宽在行驶方向上游端，三角地带从上游端口到分隔带端头；在驶入侧（入口）时反过来
+  const gores = parallel ? parallelGores(side, length, kf, kt, sgn, ends!) : [];
   const gore =
-    side.auxAtFrom === true
+    parallel
+      ? { from: 0, to: length }
+      : side.auxAtFrom === true
       ? { from: 0, to: afterNose }
       : side.auxAtFrom === false
         ? { from: beforeNose, to: length }
         : null;
-  return { opened, pieces, rangeAt, nearY: side.fromY + sgn * near, farY: side.fromY + sgn * far, gore };
+  return { opened, pieces, rangeAt, nearY: side.fromY + sgn * near, farY: side.fromY + sgn * far, gore, gores };
+}
+
+/**
+ * 平行式进出口（带变速车道）的两块三角地带（CJJ 129-2009 图 7.1.3、GB 5768.3-2025 图 94、决策记录"主辅路进出口按规范重画"）。
+ * 以主路在低位的方向量横向距离 e：主路一侧三角地带直边在变速车道的主路侧边界上，宽端接变速车道一端的对侧端口的分隔带端面，尖端在变速车道端口；
+ * 辅路一侧三角地带直边在新增车道的远侧边界上，宽端接变速车道端口的分隔带端面，尖端在新增车道端口。
+ * 出口的变速车道在上游、入口的在下游。
+ */
+function parallelGores(
+  side: BendSide,
+  length: number,
+  kf: number,
+  kt: number,
+  sgn: 1 | -1,
+  ends: SideOpeningEnds,
+): SideGore[] {
+  const exit = side.auxAtFrom === true;
+  // e 向主路为负：出口的主路在驶出车道一侧（e 与 d 同向），入口反过来
+  const flip = exit ? 1 : -1;
+  const e = (y: number) => sgn * flip * (y - side.fromY);
+  const yOf = (v: number) => side.fromY + sgn * flip * v;
+  const speed = exit ? kf : kt;
+  const other = exit ? kt : kf;
+  const speedPort = exit ? ends.up : ends.down;
+  const otherPort = exit ? ends.down : ends.up;
+  const range = (o: readonly number[], k: number) => [Math.min(e(o[k]!), e(o[k + 1]!)), Math.max(e(o[k]!), e(o[k + 1]!))] as const;
+  const mainEdge = range(speedPort, speed)[0];
+  // 变速车道与另一条车道之间的分隔带在两个端口处的范围（e 坐标）
+  const medianAt = (o: readonly number[]) => [range(o, speed)[1], range(o, other)[0]] as const;
+  const speedMedian = medianAt(speedPort);
+  const otherMedian = medianAt(otherPort);
+  const tSpeed = exit ? 0 : length;
+  const tOther = exit ? length : 0;
+  const gores: SideGore[] = [
+    // 主路一侧：尖端在变速车道端口，宽端在另一端口，宽到那里的分隔带远侧边
+    { tipT: tSpeed, wideT: tOther, edgeY: yOf(mainEdge), farY: yOf(otherMedian[1]) },
+  ];
+  const sideLane = (exit ? side.toElement : side.fromElement) !== undefined;
+  if (sideLane) {
+    const farEdge = range(otherPort, other)[1];
+    gores.push({ tipT: tOther, wideT: tSpeed, edgeY: yOf(farEdge), farY: yOf(speedMedian[0]) });
+  }
+  return gores;
 }
 
 /**
