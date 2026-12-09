@@ -1,5 +1,5 @@
 import { isIntersection } from '../core/geometry/types';
-import { type JoinKind, joinKindLabel, joinTargetsOf, planSetJoinMode } from '../core/network/joinMode';
+import { type JoinInfo, type JoinKind, joinInfoOf, joinKindLabel, planSetJoinMode } from '../core/network/joinMode';
 import type { EditorContext } from './EditorContext';
 import type { RoadEditor } from './RoadEditor';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
@@ -13,7 +13,7 @@ const WHEEL_STEP_PX = 40;
 const PLACE_GROUPS: Readonly<Record<string, 'uturn' | 'crossing' | 'exit' | 'entry'>> = { uturnOpen: 'uturn', crossing: 'crossing', sideExit: 'exit', sideEntry: 'entry' };
 
 /** 没有接法项时共用的空列表：同一引用，update() 才不会每帧当成变化推给界面。 */
-const NO_JOIN: readonly JoinKind[] = [];
+const NO_JOIN: JoinInfo | null = null;
 
 /**
  * 圆盘菜单的阶段：null 没有选中；'menu' 在点击处弹出分组圆盘；'idle' 选中但圆盘已收起（只显示地图上的把手）；
@@ -36,7 +36,7 @@ export class EditTool implements Tool, XrayDemandSource {
     private readonly roads: RoadEditor,
     private readonly junction: TrafficTool,
     /** 阶段或圆盘位置（相对画布的 CSS 像素）变了：推给界面。 */
-    private readonly onStage: (stage: RadialStage, x: number, y: number, joinTargets: readonly JoinKind[]) => void = () => {},
+    private readonly onStage: (stage: RadialStage, x: number, y: number, join: JoinInfo | null) => void = () => {},
   ) {
     junction.onNodeEdit = (cs) => roads.followChangeset(cs);
   }
@@ -44,9 +44,9 @@ export class EditTool implements Tool, XrayDemandSource {
   private stage: RadialStage = null;
   private wheelSum = 0;
   private at = { x: 0, y: 0 };
-  private lastJoin: readonly JoinKind[] = NO_JOIN;
+  private lastJoin: JoinInfo | null = NO_JOIN;
   /** 圆盘接法项的缓存，按路网版本号和路口 id 失效：撤销、重做、换地形都算一次版本。 */
-  private joinCache: { key: string; targets: readonly JoinKind[] } = { key: '', targets: NO_JOIN };
+  private joinCache: { key: string; info: JoinInfo | null } = { key: '', info: NO_JOIN };
 
   private setStage(stage: RadialStage, at = this.at): void {
     this.stage = stage;
@@ -56,12 +56,12 @@ export class EditTool implements Tool, XrayDemandSource {
     this.onStage(stage, at.x, at.y, this.lastJoin);
   }
 
-  private joinTargets(): readonly JoinKind[] {
+  private joinTargets(): JoinInfo | null {
     const nid = this.junction.selectedJunction;
     if (this.stage === null || nid === null) return NO_JOIN;
     const key = `${this.editor.revision}|${nid}`;
-    if (key !== this.joinCache.key) this.joinCache = { key, targets: joinTargetsOf(this.editor.network, nid) };
-    return this.joinCache.targets;
+    if (key !== this.joinCache.key) this.joinCache = { key, info: joinInfoOf(this.editor.network, nid) };
+    return this.joinCache.info;
   }
 
   /** 选中路口切换接法（路口圆盘"仅辅路""平交""主路下穿""主路上跨"）。 */
