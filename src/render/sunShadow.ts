@@ -97,8 +97,11 @@ export function parseCarShadow(search: string): boolean {
   return new URLSearchParams(search).get('carshadow') === 'on';
 }
 
-/** 近光源方向多推的深度余量（0..1 的深度单位），保证被推过的投影体比受光面近。 */
-const CASTER_PUSH_MARGIN = 0.0003;
+/**
+ * 近光源方向多推的深度余量（0..1 的深度单位，约 6 cm）。要小于墙面与墙顶面沿光线的深度差（15 cm 墙约 27 cm），
+ * 否则邻近的顶面被判为在阴影里；又要大于阴影图纹素内的深度起伏。
+ */
+const CASTER_PUSH_MARGIN = 0.00002;
 
 /**
  * 低矮投影体（路缘墙面）用的阴影深度材质。全局 bias 是负数，会把受光面往光源方向推（约 1.5 m），
