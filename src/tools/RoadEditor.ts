@@ -49,7 +49,7 @@ import {
 } from "../render/roads/overlayGeometry";
 import { OverlayHighlight } from "./OverlayHighlight";
 import { DirectionOverlay, directionPath } from "./DirectionOverlay";
-import { ChainHandles, HANDLE_PICK_RADIUS, HEIGHT_HANDLE_BOTTOM, HEIGHT_HANDLE_PICK_RADIUS, HEIGHT_HANDLE_TOP, type Handle } from "./ChainHandles";
+import { ChainHandles, HANDLE_PICK_RADIUS, HEIGHT_HANDLE_BOTTOM, HEIGHT_HANDLE_PICK_RADIUS, HEIGHT_HANDLE_TOP, heightHandleScale, type Handle } from "./ChainHandles";
 import { segmentRevealPoints } from "./revealPoints";
 import type { EditorContext, LabelLine, ProfileUi } from "./EditorContext";
 import type { WheelDevice } from "./wheelInput";
@@ -189,6 +189,8 @@ export class RoadEditor implements XrayDemandSource {
   private entry: string | null = null;
   private pointer = { x: 0, y: 0 };
   private dirty = true;
+  /** 上次画高度把手用的宽度放大系数。 */
+  private heightScaleDrawn = 1;
   private lastRevision = -1;
   /** 自己提交后的 revision：不是它的变化（撤销、别的工具）会让弯点失效。 */
   private ownRevision = -1;
@@ -839,7 +841,7 @@ export class RoadEditor implements XrayDemandSource {
       const p = this.ctx?.pickGround(e.screenX, e.screenY, h.elevation + (tall ? (HEIGHT_HANDLE_BOTTOM + HEIGHT_HANDLE_TOP) / 2 : 0));
       if (!p) continue;
       const d = distance(p, h.position);
-      if (d > (tall ? HEIGHT_HANDLE_PICK_RADIUS : HANDLE_PICK_RADIUS)) continue;
+      if (d > (tall ? HEIGHT_HANDLE_PICK_RADIUS * this.heightScale(h.elevation) : HANDLE_PICK_RADIUS)) continue;
       // 同样近时弯点、交点、高度把手优先于节点、变速车道自由端
       const score = d + (h.kind === "node" || h.kind === "lane" ? 0.5 : 0);
       if (score < bestScore) {
@@ -1513,6 +1515,10 @@ export class RoadEditor implements XrayDemandSource {
       this.dirty = true;
     }
     if ((this.drag !== null) !== this.hintDragging) this.updateHint();
+    // 镜头缩放后高度把手的屏幕大小变了：画出来的放大系数与现在差 10% 以上就重画
+    if (!this.dirty && !this.drag && this.selection?.kind === "node") {
+      if (Math.abs(this.heightScale(this.nodeElevation(this.selection.id)) / this.heightScaleDrawn - 1) > 0.1) this.dirty = true;
+    }
     this.syncPanel();
     this.refreshSelectMeshes();
     this.publishProfile();
@@ -1533,10 +1539,19 @@ export class RoadEditor implements XrayDemandSource {
       return;
     }
     if (this.drag) this.refreshPreview();
+    const list = this.handleList(chain);
+    const tall = list.find((h) => h.kind === "height");
+    this.heightScaleDrawn = tall ? this.heightScale(tall.elevation) : 1;
     this.handles.set(
       this.group,
-      this.handleList(chain).map((h) => (handleKey(h) === this.hoverHandleKey ? { ...h, active: true } : h)),
+      list.map((h) => (handleKey(h) === this.hoverHandleKey ? { ...h, active: true } : h)),
+      this.heightScaleDrawn,
     );
+  }
+
+  /** 高度把手当前的宽度放大系数（按光标处的屏幕比例，保证箭头在屏幕上不小于 24 像素）。 */
+  private heightScale(elevation: number): number {
+    return heightHandleScale(this.metersPerPx(elevation + (HEIGHT_HANDLE_BOTTOM + HEIGHT_HANDLE_TOP) / 2));
   }
 
   /** 选中的路段画成蓝色高亮，选了一幅时只画这一幅；选中内容或路网变了才重画。方向指示跟着选中画在整条路段上，不按幅。 */
