@@ -8,6 +8,10 @@ import type { NetworkView, ReadonlyRoadNode, ReadonlyRoadSegment } from './view'
 
 /** 切接法时恢复默认的节点设定：接法变了，这些设定会和新接法对不上。返回是否删了值。 */
 const JOIN_MODE_RESET_FIELDS = ['laneLinks', 'control', 'uturnMode', 'uturnZoneLength', 'crosswalkEdits'] as const;
+/** 节点上有跟接法绑定的玩家设定（切接法时恢复默认的这些）。 */
+export function hasJunctionSettings(node: ReadonlyRoadNode): boolean {
+  return JOIN_MODE_RESET_FIELDS.some((k) => node[k] !== undefined);
+}
 export function resetJunctionSettings(node: RoadNode): boolean {
   let reset = false;
   for (const k of JOIN_MODE_RESET_FIELDS) {

@@ -293,7 +293,7 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
   }
   // 辅路接入口：放不下（退让超过上限）或形状做不出来时按完整路口处理
   const site = sideJoinSite(view, node, arms);
-  if (site && sideJoinChosen(node, site)) {
+  if (site && sideJoinChosen(node)) {
     const fit = sideJoinFit(view, nodeId, node, arms, site);
     if (fit) {
       const cuts = fit.need.map((d) => ({ cutback: d, required: d, capped: false }));
@@ -419,7 +419,7 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
   return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, curbs };
 }
 
-/** 接入口的开口放得下：画得出、两条组合臂和横路的退让都不超过各自的路段能给的极限。 */
+/** 接入口的开口放得下：画得出、两条组合臂和横路的退让都不超过各自的路段能给的极限（斜交时一侧组合臂可以完全不被横路覆盖，退让为 0）。 */
 function sideJoinFit(
   view: NetworkView,
   nodeId: NodeId,
@@ -431,7 +431,7 @@ function sideJoinFit(
   if (!plan) return null;
   const need = arms.map((_, i) => (i === site.through[0] ? plan.clip[0] : i === site.through[1] ? plan.clip[1] : i === site.cross ? plan.port : 0));
   const limits = arms.map((a) => cutbackLimit(view, nodeId, a));
-  return need.every((d, i) => d > 0 && d <= limits[i]!) ? { plan, need } : null;
+  return need.every((d, i) => d <= limits[i]!) ? { plan, need } : null;
 }
 
 /** 路口能切换到的接法：站点（站位）、现在的接法；不能切换时为 null。 */
@@ -448,7 +448,7 @@ export function sideJoinSwitchOf(view: NetworkView, nodeId: NodeId): SideJoinSwi
   const arms = collectArms(view, node);
   const site = sideJoinSite(view, node, arms);
   if (!site || !sideJoinFit(view, nodeId, node, arms, site)) return null;
-  return { site, chosen: sideJoinChosen(node, site) ? 'side' : 'full' };
+  return { site, chosen: sideJoinChosen(node) ? 'side' : 'full' };
 }
 
 /** 变宽点的渐变段：可用长度见 transitionAvailable。 */
