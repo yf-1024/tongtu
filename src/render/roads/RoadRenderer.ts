@@ -68,7 +68,7 @@ export interface RoadRenderStats {
 }
 
 type ChunkLayer = 'surface' | 'structure' | 'markings' | 'cutout' | 'curbShadow';
-/** curbShadow 只在 ?curbshadow=on 时才有：路面层里竖直墙面的副本，只往太阳阴影图里画。 */
+/** curbShadow 默认有，?curbshadow=off 时没有：路面层里竖直墙面的副本，只往太阳阴影图里画。 */
 const BASE_LAYERS: readonly ChunkLayer[] = ['surface', 'structure', 'markings', 'cutout'];
 const CURB_LAYERS: readonly ChunkLayer[] = [...BASE_LAYERS, 'curbShadow'];
 /** 法向竖直分量小于它的三角形算墙面（路缘、分隔带、人行道侧面）。 */
@@ -134,7 +134,7 @@ export class RoadRenderer {
     private readonly xray: XrayView,
     /** 开启调色（?look=off 时为 false）：同一次开关，关掉时路面和标线不加程序生成的细节。 */
     detailed: boolean,
-    /** ?curbshadow=on：路缘等墙面投太阳阴影。 */
+    /** 路缘等墙面投太阳阴影；?curbshadow=off 关闭。 */
     curbShadow = parseCurbShadow(typeof window === 'undefined' ? '' : window.location.search),
   ) {
     this.layerList = curbShadow ? CURB_LAYERS : BASE_LAYERS;
