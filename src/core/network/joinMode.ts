@@ -1,7 +1,6 @@
 import { bezierPoint } from '../math/bezier';
 import { type Changeset, cloneSegment, combineChangesets, emptyChangeset, type Modification } from '../commands/Changeset';
 import type { Vec2 } from '../math/types';
-import { BELOW_GROUND_EPS } from '../geometry/tunnel';
 import { sideJoinSwitchOf } from '../geometry/junctionLayout';
 import { sideJoinAt } from '../geometry/sideJoin';
 import { mainCrossSite, planMainAtGrade, planMainCross } from './mainCross';
@@ -36,19 +35,20 @@ export function currentJoinKind(net: RoadNetwork, nodeId: NodeId): JoinKind | nu
   return null;
 }
 
-/** 已经分开的路口是主路下穿还是上跨：主幅各段中点的离地高度。 */
+/** 已经分开的路口是主路下穿还是上跨：主幅各段中点里离地最远那一点在上还是在下，地形起伏不会盖过路口的净空。 */
 function splitKind(net: RoadNetwork, nodeId: NodeId): 'under' | 'over' {
   const split = mainSplitSite(net, nodeId)!;
-  let low = Infinity;
+  let far = 0;
   for (const id of split.mainChain) {
     const seg = net.getSegment(id)!;
     const c = net.getCurve(id)!;
     for (const f of [0.25, 0.5, 0.75]) {
       const p: Vec2 = bezierPoint(c.bezier, f);
-      low = Math.min(low, segmentElevationAt(net, seg, c.length * f, c.length) - net.ground.heightAt(p.x, p.y));
+      const dz = segmentElevationAt(net, seg, c.length * f, c.length) - net.ground.heightAt(p.x, p.y);
+      if (Math.abs(dz) > Math.abs(far)) far = dz;
     }
   }
-  return low < -BELOW_GROUND_EPS ? 'under' : 'over';
+  return far < 0 ? 'under' : 'over';
 }
 
 /** 圆盘显示的接法：不显示当前接法；做不了的也不显示。 */
