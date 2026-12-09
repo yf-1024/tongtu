@@ -417,7 +417,7 @@ describe('主路下穿、上跨', () => {
     expect(r.warnings.some((w) => w.includes('不设进口道展宽'))).toBe(true);
   });
 
-  it('分开段里有进出口时拒绝，写明节点', () => {
+  it('分开段里有进出口时拒绝，写明那里是进出口', () => {
     const { net, junction } = setup();
     const west = net.getNode(junction)!.segments.find((id) => net.getSegment(id)!.end === junction && isCombinedSectionId(net.getSegment(id)!.crossSectionId))!;
     const cs = net.getCrossSection(net.getSegment(west)!.crossSectionId)!;
@@ -427,7 +427,7 @@ describe('主路下穿、上跨', () => {
     net.applyChangeset(o.changeset, 'forward');
     const r = planMainCross(net, junction, 'under');
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toMatch(/进出口（节点 \d+）/);
+    if (!r.ok) expect(r.error).toMatch(/那里是进出口，分开段里不能有进出口/);
   });
 
   it('换成主辅路得到的派生主幅下穿：槽同样只容主路，辅路加车道（#283）', () => {
@@ -565,6 +565,6 @@ describe('主路下穿放不下的提示', () => {
     if (!plan.ok) throw new Error(plan.errors.join('；'));
     const r = withMainCrossings(net, plan, 'under');
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors[0]).toMatch(/路口驶入一侧是本次新修的主辅路（到节点 \d+，离路口 60 m），这一段至少还要长 \d+ m/);
+    if (!r.ok) expect(r.errors[0]).toMatch(/路口驶入一侧是本次新修的主辅路（离路口 60 m），这一段至少还要长 \d+ m/);
   });
 });

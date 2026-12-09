@@ -76,8 +76,8 @@ function uturnOnExpressway(view: NetworkView, l: LaneLink): boolean {
 /** 一组车道连接放在这个节点上违反了哪些规则（中文），空数组表示合法。 */
 export function laneLinkProblems(view: NetworkView, nodeId: NodeId, links: readonly LaneLink[]): string[] {
   const node = view.getNode(nodeId);
-  if (!node) return [`节点 ${nodeId} 不存在`];
-  if (!isIntersectionNode(view, nodeId)) return [`节点 ${nodeId} 不是路口，不能设定车道连接`];
+  if (!node) return [`这个路口不存在`];
+  if (!isIntersectionNode(view, nodeId)) return [`这里不是路口，不能设定车道连接`];
   const errors: string[] = [];
   const arms = new Map(armMotorLanes(view, nodeId).map((a) => [a.segmentId, a]));
   const seen = new Set<string>();
@@ -86,20 +86,20 @@ export function laneLinkProblems(view: NetworkView, nodeId: NodeId, links: reado
     const src = arms.get(l.from.segment);
     const dst = arms.get(l.to.segment);
     if (!src || !src.inbound.includes(l.from.laneIndex)) {
-      errors.push(`节点 ${nodeId}：路段 ${l.from.segment} 的车道 ${l.from.laneIndex} 不是驶入这个路口的机动车道`);
+      errors.push(`路口里有连接的起点不是驶入这个路口的机动车道`);
       continue;
     }
     if (!dst || !dst.outbound.includes(l.to.laneIndex)) {
-      errors.push(`节点 ${nodeId}：路段 ${l.to.segment} 的车道 ${l.to.laneIndex} 不是驶离这个路口的机动车道`);
+      errors.push(`路口里有连接的终点不是驶离这个路口的机动车道`);
       continue;
     }
     // 实施条例第八十二条：不得在高速公路上掉头，城市快速路同样处理
     // 组合路段按起终车道所在幅判断
     if (l.from.segment === l.to.segment && uturnOnExpressway(view, l)) {
-      errors.push(`节点 ${nodeId}：快速路或高速公路（路段 ${l.from.segment}）不能掉头`);
+      errors.push(`快速路或高速公路不能掉头`);
     }
     const key = laneLinkKey(l);
-    if (seen.has(key)) errors.push(`节点 ${nodeId}：车道连接 ${key} 重复`);
+    if (seen.has(key)) errors.push(`有重复的车道连接`);
     seen.add(key);
     linked.add(laneRefKey(l.from));
   }
@@ -110,7 +110,7 @@ export function laneLinkProblems(view: NetworkView, nodeId: NodeId, links: reado
   for (const a of arms.values()) {
     if (passArms?.has(a.segmentId)) continue;
     for (const k of a.inbound) {
-      if (!linked.has(`${a.segmentId}:${k}`)) errors.push(`节点 ${nodeId}：路段 ${a.segmentId} 的驶入车道 ${k} 没有任何连接`);
+      if (!linked.has(`${a.segmentId}:${k}`)) errors.push(`有驶入路口的车道没有任何连接`);
     }
   }
   return errors;

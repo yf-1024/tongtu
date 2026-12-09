@@ -258,8 +258,8 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
     const side = end === 'start' ? '驶入一侧' : '驶出一侧';
     const which = isNewNode(farId) ? '本次新修的主辅路' : '已有的主辅路';
     const distance = fmt(Math.round(end === 'start' ? L1 : L2));
-    const opening = far.sideOpening ? `，那里是进出口（节点 ${farId}），分开段里不能有进出口` : '';
-    return `主路${way}放不下：路口${side}是${which}（到节点 ${farId}，离路口 ${distance} m），这一段至少还要长 ${extra} m${opening}${far.sideOpening ? '' : '；把这一端延长，或把路口挪离这一端'}`;
+    const opening = far.sideOpening ? `，那里是进出口，分开段里不能有进出口` : '';
+    return `主路${way}放不下：路口${side}是${which}（离路口 ${distance} m），这一段至少还要长 ${extra} m${opening}${far.sideOpening ? '' : '；把这一端延长，或把路口挪离这一端'}`;
   };
   if (!profile || !profile.ok) {
     const end = profile && !profile.ok ? profile.end : 'start';
@@ -404,8 +404,8 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
     };
     const notes: string[] = under ? [] : approach ? [] : [`路口两侧辅路放不下进口道展宽${widening ? `（主路${way}段不够长）` : ''}`];
     const arms = [
-      [near1, 'end', 'endApproach', s1.start],
-      [near2, 'start', 'startApproach', s2.end],
+      [near1, 'end', 'endApproach'],
+      [near2, 'start', 'startApproach'],
     ] as const;
     // 下穿时辅路的展宽按槽宽算（#267）：满宽段从路口端口起，渐变段接在满宽段上游、收在主路开始下坡处之前。先按不加展宽的变更集
     // 求槽宽和放得下的长度，再挂上、统一校验（合幅点、路口退让都要按挂上以后的算）
@@ -413,25 +413,25 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
       const pre = new OverlayView(base, cs);
       const trench = mainCrossTrench(pre, nid, near1.id);
       if (trench) {
-        for (const [seg, end, key, far, descent] of [
-          [near1, 'end', 'endApproach', s1.start, L1 - firstBreak],
-          [near2, 'start', 'startApproach', s2.end, lastBreak - L1],
+        for (const [seg, end, key, descent] of [
+          [near1, 'end', 'endApproach', L1 - firstBreak],
+          [near2, 'start', 'startApproach', lastBreak - L1],
         ] as const) {
           const w = underWidening(pre, seg, end, trench, descent, sideSpeed);
-          if (w && 'problem' in w) notes.push(`路口到节点 ${far} 一侧的辅路不设进口道展宽：${w.problem}`);
+          if (w && 'problem' in w) notes.push(`路口一侧的辅路不设进口道展宽：${w.problem}`);
           else if (w) seg[key] = w;
         }
       }
     }
     // 自动设的展宽也要合法（如丁字路口一侧没有左转出口、路段放不下），不合法的那一臂不设
     const view = new OverlayView(base, cs);
-    for (const [seg, end, key, far] of arms) {
+    for (const [seg, end, key] of arms) {
       const w = seg[key];
       if (!w) continue;
       const problems = approachProblems(view, seg, end, w);
       if (problems.length === 0) continue;
       delete seg[key];
-      notes.push(`路口到节点 ${far} 一侧的辅路不设进口道展宽：${problems[0]}`);
+      notes.push(`路口一侧的辅路不设进口道展宽：${problems[0]}`);
     }
 
     // 变更集后的路口退让：换成的组合路段臂的退让与规划前可能不同（横断面宽了，转角要留更多）

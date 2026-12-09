@@ -58,7 +58,7 @@ export function uturnLengthOf(node: { readonly uturnZoneLength?: number }): numb
  * 设为禁止掉头时车道连接里的掉头不生效（仍存着）。有臂退回路口里掉头时在 warnings 里说明是哪个进口。
  */
 export function planSetUturn(net: RoadNetwork, nodeId: NodeId, choice: UturnChoice, length?: number): ControlEditResult {
-  if (!isIntersectionNode(net, nodeId)) return fail(`节点 ${nodeId} 不是路口，不能设掉头方式`);
+  if (!isIntersectionNode(net, nodeId)) return fail(`这里不是路口，不能设掉头方式`);
   if (length !== undefined && !(Number.isInteger(length) && length >= UTURN_ZONE_LENGTH_MIN && length <= UTURN_ZONE_LENGTH_MAX)) {
     return fail(`掉头段长度要在 ${UTURN_ZONE_LENGTH_MIN}–${UTURN_ZONE_LENGTH_MAX} m 之间`);
   }
@@ -90,8 +90,8 @@ export type CrosswalkChange = { readonly removed: true } | { readonly shift: num
  */
 export function planSetCrosswalk(net: RoadNetwork, nodeId: NodeId, segment: SegmentId, change: CrosswalkChange): ControlEditResult {
   const node = net.getNode(nodeId);
-  if (!node || !isIntersectionNode(net, nodeId)) return fail(`节点 ${nodeId} 不是路口`);
-  if (!node.segments.includes(segment)) return fail(`路段 ${segment} 不是节点 ${nodeId} 的臂`);
+  if (!node || !isIntersectionNode(net, nodeId)) return fail(`这里不是路口`);
+  if (!node.segments.includes(segment)) return fail(`这条路不在这个路口上`);
   if (change && 'shift' in change && !(change.shift >= 0 && change.shift <= CROSSWALK_SHIFT_MAX)) {
     return fail(`人行横道最多往路口里挪 ${CROSSWALK_SHIFT_MAX} m`);
   }

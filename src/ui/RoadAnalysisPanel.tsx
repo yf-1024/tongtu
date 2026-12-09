@@ -7,7 +7,7 @@ function colorCss(color: number): string {
 }
 
 function gatewayText(node: number): string {
-  return node < 0 ? '路边' : `出入口 #${node}`;
+  return node < 0 ? "路边" : "对外出入口";
 }
 
 const flowText = (n: number): string => `${Math.round(n)}`;
@@ -21,7 +21,7 @@ export function RoadAnalysisPanel({ app }: { app: AppApi }) {
   return (
     <div className="tongtu-panel tongtu-road-analysis">
       <div className="tongtu-vehicle-head">
-        <span>{p.kind === 'road' ? `路段 #${p.segment} 用车` : `路口 #${p.node} 统计`}</span>
+        <span>{p.kind === 'road' ? "这条路的用车" : "路口统计"}</span>
         <button type="button" className="tongtu-vehicle-close" aria-label="关闭" onClick={() => app.closeRoadAnalysis()}>
           ×
         </button>
