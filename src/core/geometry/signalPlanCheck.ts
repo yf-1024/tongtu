@@ -106,7 +106,7 @@ export function signalPlanProblems(j: Junction, plan: SignalPlan): string[] {
     for (const m of p.movements) {
       const jm = j.movements[indexOf(j, m)];
       if (!jm) {
-        errors.push(`第 ${i + 1} 个相位里的有流向在这个路口不存在`);
+        errors.push(`第 ${i + 1} 个相位里有流向在这个路口不存在`);
         continue;
       }
       if (jm.turn === 'right' && !right.has(m.from)) {
