@@ -32,7 +32,9 @@ router 在简报里写明，不确定按大任务。
    **范围外的要求**退回：回一句为什么超出范围，状态"退回"。**无需处理**（复现不了、已被修好、不是缺陷）：提交说明写查了什么，提交到自己的分支，不开 PR，状态"无需处理"。
 4. **契约文件**：`docs/architecture.md`、`docs/design/`、`src/core/math/types.ts`、`src/core/network/types.ts`、`src/core/units.ts`、`src/core/snapping/types.ts`、`src/tools/Tool.ts`、`package.json`、`.agents/notes/` 下的 `README.md` 和 `AGENTS.md`、`scripts/verify-notes.mjs`。只新增、不改已有含义的最小改动可直接做，交付说明逐条写明。新依赖先问。
 5. **写代码和测试**：
-   - 读代码：15k 字符以内的文件整份读一次，更大的只读相关段落。扫多个文件的探索派 Explore 子代理。一次调用读多处（几个 `grep`、`sed -n` 用 `;` 拼进一条命令，或同一条消息并行发出）；同一文件的多处修改合并成一次；改完用 `git diff <文件>` 确认。
+   - 读代码：用 Read 工具读，15k 字符以内的文件整份读，更大的先 `grep -n` 定位，再用 Read 的 `offset`、`limit` 读一整段，不用 `cat`、`sed -n` 零碎地读。已经知道要读的几处，在同一条消息里并行发出。扫多个文件的探索派 Explore 子代理。
+   - 改代码：用 Edit、Write 工具，不用 python、`sed -i` 脚本改源文件；同一文件的多处修改合并成一次；改完用 `git diff <文件>` 确认。
+   - 等待：开发服务器、后台测试、CI 都用 `run_in_background` 加完成通知或 Monitor，不用 `sleep` 和轮询循环。
    - 测试：分档和 `tier.ts` 见 [testing.md](../../../docs/testing.md)，写测试的规则在 [.claude/rules/testing.md](../../../.claude/rules/testing.md)。开发中只跑相关的测试文件（`npx vitest run <文件>`），每完成一块跑 `npm run typecheck`；提交前跑 `npm run check:quick`；全部测试由 CI 跑。预计超过 30 s 的命令用 `run_in_background`。
    - `test:accept`、性能测试只在简报写明时跑，性能测试最多一次，数字写明机器，有噪声如实说明，不放宽阈值。会改变所有模拟基线的改动（车长、加速度、随机数序列）：日常档修完后按简报跑一次 `npm run test:accept`，从同一份日志读出所有失败、一批修完。读失败日志用一条命令输出测试名、文件行号、期望值和实际值。
    - **开发期间不跑长程运行**：单次模拟、`measure.mjs`、测试控制在几分钟，上限约 10 分钟；用小场景，或 `--checkpoint-save` / `--checkpoint-load`。长时段稳定性交给 CI 每晚的验收档；确需长跑先报 router。
