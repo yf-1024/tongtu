@@ -29,7 +29,7 @@ import { defaultOtherSpeedLimit, totalWidth } from './crossSections';
 import { completeArmChanges } from './armChange';
 import { type ArmChange, carryJunctionSettings, controlResetBy } from './controlLinkage';
 import { laneLinksResetBy } from './laneLinks';
-import { type PlanBlocker, ceilTenth, compassName } from './planBlocker';
+import { type PlanBlocker, ceilTenth, compassName, markBlocker, withElevation } from './planBlocker';
 import { OUTSIDE_MAP_MESSAGE, type PlanBase, checkPlannedChange, extendBase, surfaceProfile, toPlanBase, urbanRunWarnings } from './planBase';
 import { speedStepGroup } from './rampChain';
 import { dualSplitNode, isShiftedTransition } from './rampRules';
@@ -404,7 +404,7 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
   const errors: string[] = [];
   const warnings: string[] = [];
   const blockers: PlanBlocker[] = [];
-  const fail = (): PlanResult => ({ ok: false, errors: dedupe(errors), warnings: dedupe(warnings), ...(blockers[0] ? { blocker: blockers[0] } : {}) });
+  const fail = (): PlanResult => ({ ok: false, errors: dedupe(errors), warnings: dedupe(warnings), ...(blockers[0] ? { blocker: withElevation(base, blockers[0]) } : {}) });
 
   const cs = base.getCrossSection(req.crossSectionId);
   if (!cs) {
@@ -619,10 +619,12 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
       );
       if (dz < AT_GRADE_MAX_DZ) {
         errors.push('与已有道路重叠');
+        blockers.push(collinearBlocker(sid, ec, res.overlaps, '路面和已有道路完全压在一起：改到旁边，或抬高 / 降低到高差够净空'));
         continue;
       }
       if (dz < MIN_CLEARANCE) {
         errors.push(`与已有道路重叠，净空不足：${clearanceShortText(dz)}`);
+        blockers.push(collinearBlocker(sid, ec, res.overlaps, `与已有道路重叠，净空不足：${clearanceShortText(dz)}`));
         continue;
       }
       if (dz < STANDARD_CLEARANCE) warnings.push(clearanceBelowStandardText(dz));
@@ -640,7 +642,9 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
         continue;
       }
       if (dz >= AT_GRADE_MAX_DZ) {
-        errors.push(`净空不足：${clearanceShortText(dz)}；或降到高差不超过 ${AT_GRADE_MAX_DZ} m 改成平面交叉`);
+        const text = `净空不足：${clearanceShortText(dz)}；或降到高差不超过 ${AT_GRADE_MAX_DZ} m 改成平面交叉`;
+        errors.push(text);
+        blockers.push(markBlocker({ kind: 'segment', id: sid }, p, 8, text));
         continue;
       }
       const target = resolveOnSegment(base, sid, te, se, errors, fixes, blockers);
@@ -1027,6 +1031,28 @@ function stopGapBlocker(base: PlanBase, a: Stop, b: Stop, gap: number, need: num
   return { object, position: anchor.position, radius: 8, amount, direction, text };
 }
 
+/** 新路与已有路段共线重叠：圈出被压的那一段（取第一处重叠的中点），长度作半径。 */
+function collinearBlocker(sid: SegmentId, ec: { readonly points: readonly Vec2[]; readonly stations: readonly number[] }, overlaps: readonly { readonly sb0: number; readonly sb1: number }[], text: string): PlanBlocker {
+  const o = overlaps[0]!;
+  const mid = (o.sb0 + o.sb1) / 2;
+  const at = projectAtStation(ec, mid);
+  return markBlocker({ kind: 'segment', id: sid }, at, Math.min(30, Math.max(6, (o.sb1 - o.sb0) / 2 + 2)), text);
+}
+
+function projectAtStation(c: { readonly points: readonly Vec2[]; readonly stations: readonly number[] }, s: number): Vec2 {
+  const { points, stations } = c;
+  for (let i = 1; i < points.length; i++) {
+    if (stations[i]! >= s || i === points.length - 1) {
+      const a = points[i - 1]!;
+      const b = points[i]!;
+      const span = stations[i]! - stations[i - 1]!;
+      const u = span > 0 ? Math.min(1, Math.max(0, (s - stations[i - 1]!) / span)) : 0;
+      return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+    }
+  }
+  return points[0]!;
+}
+
 /** 被新路分割的已有路段靠近端点的一截太短：圈出那个端点，往远离它的方向挪切点。 */
 function nodeGapBlocker(node: { readonly id: NodeId; readonly position: Vec2; readonly segments: readonly SegmentId[] }, cut: Vec2, shortBy: number): PlanBlocker {
   const d = sub(cut, node.position);
@@ -1142,11 +1168,12 @@ export function finishPlannedChange(
   base: PlanBase,
   changeset: Changeset,
   segmentIds: readonly SegmentId[],
-): { changeset: Changeset; segmentIds: SegmentId[]; errors: string[]; warnings: string[]; remap: (ids: readonly SegmentId[]) => SegmentId[] } {
+): { changeset: Changeset; segmentIds: SegmentId[]; errors: string[]; warnings: string[]; blocker?: PlanBlocker; remap: (ids: readonly SegmentId[]) => SegmentId[] } {
   const errors: string[] = [];
   const warnings: string[] = [];
-  const done = finishPlan(base, { changeset, segmentIds: [...segmentIds] }, errors, warnings);
-  return { changeset: done.changeset, segmentIds: done.segmentIds, errors: dedupe(errors), warnings: dedupe(warnings), remap: (ids) => remapSegments(ids, done.groups) };
+  const blockers: PlanBlocker[] = [];
+  const done = finishPlan(base, { changeset, segmentIds: [...segmentIds] }, errors, warnings, blockers);
+  return { changeset: done.changeset, segmentIds: done.segmentIds, errors: dedupe(errors), warnings: dedupe(warnings), ...(blockers[0] ? { blocker: blockers[0] } : {}), remap: (ids) => remapSegments(ids, done.groups) };
 }
 
 /** 重叠步长（米）：沿重叠区间每隔这么远比较一次两条路的高程。 */

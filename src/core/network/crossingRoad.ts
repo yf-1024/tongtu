@@ -10,8 +10,10 @@ import { totalWidth } from './crossSections';
 import { type CrossingConstraint, type CrossingKind, crossingProfile } from './crossingProfile';
 import type { PlanResult } from './operations';
 import { type PlanBase, toPlanBase } from './planBase';
+import { type PlanBlocker, markBlocker, withElevation } from './planBlocker';
 import type { RoadNetwork } from './RoadNetwork';
 import { EXPRESSWAY_AT_GRADE_MESSAGE, GRADE_MAX, MIN_ANGLE, MIN_CLEARANCE, NODE_REUSE_DISTANCE } from './rules';
+import type { SegmentId } from './types';
 import { segmentElevationAt } from './view';
 
 // 修路时的交叉方式（决策记录"隧道建造与地下视图"）：平交是原来的行为；下穿、上跨时，这一笔与已有道路的交点里
@@ -146,7 +148,7 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
     box.maxX = Math.max(box.maxX, p.x);
     box.maxY = Math.max(box.maxY, p.y);
   }
-  const constraints: (CrossingConstraint & { position: Vec2 })[] = [];
+  const constraints: (CrossingConstraint & { position: Vec2; segmentId: SegmentId })[] = [];
   const lateral = hw + (req.kind === 'under' ? TUNNEL_WALL_THICKNESS + 0.5 : 0);
   for (const sid of base.querySegments({ minX: box.minX - 1, minY: box.minY - 1, maxX: box.maxX + 1, maxY: box.maxY + 1 })) {
     if (own.has(sid)) continue;
@@ -165,7 +167,7 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
       const cot = Math.abs(d1.x * d2.x + d1.y * d2.y) / sin;
       // 被交路路面带在笔线上的投影，加本路半宽（和挡墙）斜着扫过的部分，再多留 1 m
       const half = totalWidth(other) / 2 / sin + lateral * cot + 1;
-      constraints.push({ s: x.sa, half, elevation: ze, position: x.point });
+      constraints.push({ s: x.sa, half, elevation: ze, position: x.point, segmentId: sid });
     }
   }
   if (constraints.length === 0) return null;
@@ -190,7 +192,8 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
     const where = profile.end === 'start' ? `起点（交点在笔线 ${c.s.toFixed(0)} m 处）` : `终点（交点距终点 ${(L - c.s).toFixed(0)} m）`;
     const way = req.kind === 'under' ? '下穿' : '上跨';
     const msg = `${way}放不下：到${where}路面还${req.kind === 'under' ? '低' : '高'}于端点 ${profile.deficit.toFixed(1)} m，按 ${(grade * 100).toFixed(1)}% 的坡度这一端至少还要延长 ${Math.ceil(profile.extraLength)} m；也可以不用这个快捷方式，改用 PageUp/PageDown 逐点定高度修`;
-    return { ok: false, errors: [msg], warnings: [], marks: marksOf(zBase) };
+    const blocker = withElevation(base, markBlocker({ kind: 'segment', id: c.segmentId }, c.position, Math.max(8, c.half + 2), msg));
+    return { ok: false, errors: [msg], warnings: [], blocker, marks: marksOf(zBase) };
   }
 
   // 按包络的变坡点切开笔线：每段曲线内部的变坡点用弧长换成参数 t，各段曲线连接处也是一个节点
@@ -222,3 +225,9 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
   return { ...res, marks: marksOf(profile.at) };
 }
 
+
+/** 平交被拒的结果：错误文字和冲突对象的文字都补上交叉方式建议。 */
+export function withCrossingHintResult<T extends { readonly errors: string[]; readonly blocker?: PlanBlocker }>(r: T): T {
+  const hinted = withCrossingHint(r.blocker ? [r.blocker.text] : [])[0];
+  return { ...r, errors: withCrossingHint(r.errors), ...(r.blocker && hinted !== undefined ? { blocker: { ...r.blocker, text: hinted } } : {}) };
+}

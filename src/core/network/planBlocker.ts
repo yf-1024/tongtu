@@ -1,7 +1,9 @@
 import type { JunctionLayout } from '../geometry/junctionLayout';
 import { convexHull } from '../math/polygon';
 import type { Vec2 } from '../math/types';
+import { projectOnPolyline } from '../math/polyline';
 import type { NodeId, SegmentId } from './types';
+import { type NetworkView, segmentElevationAt } from './view';
 
 /**
  * 规划被拒时挡住它的那一处冲突（只给最近、最直接的一处）：预览在地图上圈出它，标签写 text。
@@ -13,6 +15,8 @@ export interface PlanBlocker {
   /** 圈的圆心（地图坐标）和半径（米）。 */
   readonly position: Vec2;
   readonly radius: number;
+  /** 冲突对象在 position 处的路面高程（米）；圈画抬到这个高度，高架上的冲突不会画到地面。查不到时缺省，按地面高度画。 */
+  readonly elevation?: number;
   /** 差多少米（向上取到 0.1 m）；放不下的原因不是水平距离（净空不足、敞开槽）时为 null。 */
   readonly amount: number | null;
   /** 建议往哪挪（单位向量，地图坐标）；挪一挪解决不了或方向不唯一时为 null。 */
@@ -150,4 +154,18 @@ export function cutbackBlocker(layout: JunctionLayout): PlanBlocker | null {
     direction: dir,
     text: `${to}侧路段太短，${what}放不下：还差 ${amount} m，往${to}挪远 ${amount} m 以上`,
   };
+}
+
+/** 补上冲突对象所在处的路面高程（已有 elevation 的不改）：节点取节点高程，路段取 position 在中心线上投影处的高程。 */
+export function withElevation(view: NetworkView, b: PlanBlocker): PlanBlocker {
+  if (b.elevation !== undefined) return b;
+  let z: number | undefined;
+  if (b.object.kind === 'node') {
+    z = view.getNode(b.object.id)?.elevation;
+  } else {
+    const seg = view.getSegment(b.object.id);
+    const curve = view.getCurve(b.object.id);
+    if (seg && curve) z = segmentElevationAt(view, seg, projectOnPolyline(curve.points, curve.stations, b.position).s, curve.length);
+  }
+  return z === undefined ? b : { ...b, elevation: z };
 }

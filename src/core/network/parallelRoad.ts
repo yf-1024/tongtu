@@ -16,6 +16,7 @@ import { OUTSIDE_MAP_MESSAGE, type PlanBase, extendBase, toPlanBase, urbanRunWar
 import type { JunctionLanes } from './rampTypes';
 import type { RoadNetwork } from './RoadNetwork';
 import { AT_GRADE_MAX_DZ } from './rules';
+import type { PlanBlocker } from './planBlocker';
 import { canHugTerrain } from './terrainSegment';
 import type { CrossSection, NodeId, SegmentId } from './types';
 import { type NetworkView, OverlayView } from './view';
@@ -108,7 +109,7 @@ export type ParallelPlanResult =
       readonly laneLinksReset: NodeId[];
       readonly controlReset: NodeId[];
     }
-  | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] };
+  | { readonly ok: false; readonly errors: string[]; readonly warnings: string[]; readonly blocker?: PlanBlocker };
 
 export interface ParallelLine {
   /** 按这条路规划的方向排列（反向的路已倒序）。 */
@@ -138,7 +139,8 @@ export function planParallelRoads(network: RoadNetwork | PlanBase, req: Parallel
   const base = toPlanBase(network);
   const errors: string[] = [];
   const warnings: string[] = [];
-  const fail = (): ParallelPlanResult => ({ ok: false, errors: [...new Set(errors)], warnings: [...new Set(warnings)] });
+  let blocker: PlanBlocker | undefined;
+  const fail = (): ParallelPlanResult => ({ ok: false, errors: [...new Set(errors)], warnings: [...new Set(warnings)], ...(blocker ? { blocker } : {}) });
   if (req.roads.length < PARALLEL_MIN || req.roads.length > PARALLEL_MAX) {
     errors.push(`平行路要 ${PARALLEL_MIN}～${PARALLEL_MAX} 条`);
     return fail();
@@ -279,6 +281,7 @@ export function planParallelRoads(network: RoadNetwork | PlanBase, req: Parallel
       warnings.push(...res.warnings);
       if (!res.ok) {
         errors.push(...res.errors.map((e) => `第 ${i + 1} 条平行路：${e}`));
+        blocker = res.blocker;
         return fail();
       }
       changeset = changeset ? combineChangesets(changeset, res.changeset) : res.changeset;
