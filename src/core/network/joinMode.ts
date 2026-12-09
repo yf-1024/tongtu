@@ -1,16 +1,13 @@
-import { bezierPoint } from '../math/bezier';
 import { type Changeset, cloneSegment, combineChangesets, emptyChangeset, type Modification } from '../commands/Changeset';
-import type { Vec2 } from '../math/types';
 import { sideJoinSwitchOf } from '../geometry/junctionLayout';
 import { sideJoinAt } from '../geometry/sideJoin';
-import { mainCrossSite, planMainAtGrade, planMainCross } from './mainCross';
-import { mainSplitSite, throughPair } from './mainCrossSite';
+import { type MainCrossResult, mainCrossSite, planMainAtGrade, planMainCross } from './mainCross';
+import { mainSplitSite, mainUnderpass, throughPair } from './mainCrossSite';
 import { resetJunctionSettings } from './controlLinkage';
 import { type ControlEditResult, nodeEdit } from './controlOperations';
 import { type PlanBase, checkPlannedChange, extendBase, toPlanBase } from './planBase';
 import type { RoadNetwork } from './RoadNetwork';
 import type { NodeId, RoadSegment } from './types';
-import { segmentElevationAt } from './view';
 
 // 主辅路路口的接法切换（docs/modules/side-join.md"界面"）：仅辅路、平交、主路下穿、主路上跨。
 // 每次切换是一个变更集；切换后原来的路口设定都按新接法重算，存着会和新接法对不上。
@@ -26,29 +23,11 @@ const fail = (...errors: string[]): ControlEditResult => ({ ok: false, errors, w
 
 /** 路口 nid 现在的接法；不是主辅路路口（做不了仅辅路、也没有穿过的主辅路）时为 null。 */
 export function currentJoinKind(net: RoadNetwork, nodeId: NodeId): JoinKind | null {
-  const node = net.getNode(nodeId);
-  if (!node || node.segments.length < 3) return null;
-  if (mainSplitSite(net, nodeId)) return splitKind(net, nodeId);
+  const split = mainSplitSite(net, nodeId);
+  if (split) return mainUnderpass(net, split) ? 'under' : 'over';
   const sw = sideJoinSwitchOf(net, nodeId);
   if (sw) return sw.chosen;
-  if (mainCrossSite(net, nodeId)) return 'full';
-  return null;
-}
-
-/** 已经分开的路口是主路下穿还是上跨：主幅各段中点里离地最远那一点在上还是在下，地形起伏不会盖过路口的净空。 */
-function splitKind(net: RoadNetwork, nodeId: NodeId): 'under' | 'over' {
-  const split = mainSplitSite(net, nodeId)!;
-  let far = 0;
-  for (const id of split.mainChain) {
-    const seg = net.getSegment(id)!;
-    const c = net.getCurve(id)!;
-    for (const f of [0.25, 0.5, 0.75]) {
-      const p: Vec2 = bezierPoint(c.bezier, f);
-      const dz = segmentElevationAt(net, seg, c.length * f, c.length) - net.ground.heightAt(p.x, p.y);
-      if (Math.abs(dz) > Math.abs(far)) far = dz;
-    }
-  }
-  return far < 0 ? 'under' : 'over';
+  return mainCrossSite(net, nodeId) ? 'full' : null;
 }
 
 /** 圆盘显示的接法：不显示当前接法；做不了的也不显示。 */
@@ -56,7 +35,7 @@ export function joinTargetsOf(net: RoadNetwork, nodeId: NodeId): JoinKind[] {
   const current = currentJoinKind(net, nodeId);
   if (!current) return [];
   const out: JoinKind[] = [];
-  if (current !== 'side' && planJoin(net, nodeId, current, 'side').ok) out.push('side');
+  if (current !== 'side' && planJoin(net, nodeId, current, 'side', false).ok) out.push('side');
   if (current !== 'full') out.push('full');
   if (current !== 'under' && canCross(net, nodeId, current)) out.push('under');
   if (current !== 'over' && canCross(net, nodeId, current)) out.push('over');
@@ -68,8 +47,6 @@ function canCross(net: RoadNetwork, nodeId: NodeId, current: JoinKind): boolean 
   if (current === 'under' || current === 'over') return true;
   return mainCrossSite(net, nodeId) !== null;
 }
-
-type Step = { readonly ok: true; readonly changeset: Changeset; readonly warnings: string[] } | { readonly ok: false; readonly error: string };
 
 /**
  * 切换横路接主辅路的路口到 target。默认接入口没有值；写 joinMode 只会写 'full'。
@@ -85,7 +62,7 @@ export function planSetJoinMode(net: RoadNetwork, nodeId: NodeId, target: JoinKi
   return { ok: true, changeset: step.changeset, warnings: step.warnings };
 }
 
-function planJoin(net: RoadNetwork, nodeId: NodeId, current: JoinKind, target: JoinKind): Step {
+function planJoin(net: RoadNetwork, nodeId: NodeId, current: JoinKind, target: JoinKind, validate = true): MainCrossResult {
   const warnings: string[] = [];
   let base: PlanBase = toPlanBase(net);
   let first = emptyChangeset();
@@ -124,13 +101,14 @@ function planJoin(net: RoadNetwork, nodeId: NodeId, current: JoinKind, target: J
       };
     }
   }
-  const errors: string[] = [];
-  const notes: string[] = [];
-  checkPlannedChange(toPlanBase(net), all, [], errors, notes);
-  if (errors.length) return { ok: false, error: errors[0]! };
-  const out = [...warnings, ...notes];
-  if (reset) out.push('路口的车道连接、信号与让行、掉头、人行横道设定已恢复默认');
-  return { ok: true, changeset: all, warnings: out };
+  if (validate) {
+    // 只看错误：显式切换不需要 checkPlannedChange 按默认变化给的提示（如"路口改为仅辅路"），玩家刚点过
+    const errors: string[] = [];
+    checkPlannedChange(toPlanBase(net), all, [], errors, []);
+    if (errors.length) return { ok: false, error: errors[0]! };
+  }
+  if (reset) warnings.push('路口的车道连接、信号与让行、掉头、人行横道设定已恢复默认');
+  return { ok: true, changeset: all, warnings };
 }
 
 /** 两条组合臂在节点这一端的进口道展宽删掉（目标仅辅路时，展宽只属于平交）。 */

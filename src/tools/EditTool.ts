@@ -12,6 +12,9 @@ const WHEEL_STEP_PX = 40;
 /** 路段圆盘上进入放置状态的分组：掉头开口、路段人行横道、主辅路出口和入口。 */
 const PLACE_GROUPS: Readonly<Record<string, 'uturn' | 'crossing' | 'exit' | 'entry'>> = { uturnOpen: 'uturn', crossing: 'crossing', sideExit: 'exit', sideEntry: 'entry' };
 
+/** 没有接法项时共用的空列表：同一引用，update() 才不会每帧当成变化推给界面。 */
+const NO_JOIN: readonly JoinKind[] = [];
+
 /**
  * 圆盘菜单的阶段：null 没有选中；'menu' 在点击处弹出分组圆盘；'idle' 选中但圆盘已收起（只显示地图上的把手）；
  * 'small' 选中了掉头开口或路段人行横道（没有圆盘，直接显示它们的小面板）；其余是打开的分组 id，由界面决定显示什么
@@ -41,24 +44,23 @@ export class EditTool implements Tool, XrayDemandSource {
   private stage: RadialStage = null;
   private wheelSum = 0;
   private at = { x: 0, y: 0 };
-  private lastJoin: readonly JoinKind[] = [];
-  /** 圆盘接法项的缓存：路网结构、这个节点的值没变时不重算（撤销、重做靠它刷新）。 */
-  private joinCache: { key: string; targets: readonly JoinKind[] } = { key: '', targets: [] };
+  private lastJoin: readonly JoinKind[] = NO_JOIN;
+  /** 圆盘接法项的缓存，按路网版本号和路口 id 失效：撤销、重做、换地形都算一次版本。 */
+  private joinCache: { key: string; targets: readonly JoinKind[] } = { key: '', targets: NO_JOIN };
 
   private setStage(stage: RadialStage, at = this.at): void {
     this.stage = stage;
     this.at = at;
-    this.lastJoin = this.joinTargets();
+    // 圆盘只在 menu 阶段画，切换接法、打开分组时不用再算一遍
+    this.lastJoin = stage === 'menu' ? this.joinTargets() : NO_JOIN;
     this.onStage(stage, at.x, at.y, this.lastJoin);
   }
 
   private joinTargets(): readonly JoinKind[] {
     const nid = this.junction.selectedJunction;
-    if (this.stage === null || nid === null) return [];
-    const net = this.editor.network;
-    const node = net.getNode(nid);
-    const key = `${nid}|${node?.joinMode ?? ''}|${node?.segments.join(',') ?? ''}|${net.peekNextNodeId()}|${net.peekNextSegmentId()}`;
-    if (key !== this.joinCache.key) this.joinCache = { key, targets: joinTargetsOf(net, nid) };
+    if (this.stage === null || nid === null) return NO_JOIN;
+    const key = `${this.editor.revision}|${nid}`;
+    if (key !== this.joinCache.key) this.joinCache = { key, targets: joinTargetsOf(this.editor.network, nid) };
     return this.joinCache.targets;
   }
 

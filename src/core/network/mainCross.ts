@@ -485,7 +485,7 @@ function finish(base: PlanBase, cs: Changeset, segIds: readonly SegmentId[], nod
 }
 
 /**
- * 主路回到地面（路口圆盘"主路回到地面"）：去掉主幅单独的一段和两端合幅点，路口两侧接回组合路段穿过路口。
+ * 主路回到地面（切到平交、仅辅路或换一种分开方式时的一步）：去掉主幅单独的一段和两端合幅点，路口两侧接回组合路段穿过路口。
  * 两侧辅路组合路段上的限速、限行按幅带回；主幅取单独一段里第一段的设定。
  */
 export function planMainAtGrade(network: RoadNetwork | PlanBase, nid: NodeId): MainCrossResult {
