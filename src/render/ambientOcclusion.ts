@@ -155,10 +155,14 @@ const COMPOSITE_FRAGMENT = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D tColor;
 uniform sampler2D tAo;
+uniform sampler2D tDepth;
 void main() {
   vec4 c = texture2D(tColor, vUv);
   gl_FragColor = vec4(c.rgb * texture2D(tAo, vUv).r, 1.0);
-  #include <tonemapping_fragment>
+  // 天空材质自己声明不做色调映射（toneMapped: false），深度为 1 的像素保持这一点
+  if (texture2D(tDepth, vUv).r < 1.0) {
+    #include <tonemapping_fragment>
+  }
   #include <colorspace_fragment>
 }`;
 
@@ -236,7 +240,7 @@ export class AmbientOcclusion {
     this.compositeMaterial = new ShaderMaterial({
       vertexShader: VERTEX,
       fragmentShader: COMPOSITE_FRAGMENT,
-      uniforms: { tColor: { value: this.sceneTarget.texture }, tAo: { value: this.blurTarget.texture } },
+      uniforms: { tColor: { value: this.sceneTarget.texture }, tAo: { value: this.blurTarget.texture }, tDepth: { value: depthTexture } },
       depthTest: false,
       depthWrite: false,
     });
