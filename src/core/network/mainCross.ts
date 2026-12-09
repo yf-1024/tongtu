@@ -3,15 +3,16 @@ import { bezierPoint, bezierTangent, subBezier, tAtLength } from '../math/bezier
 import type { Vec2 } from '../math/types';
 import { add, distance, rightNormal, scale } from '../math/vec';
 import { endCapFor } from '../geometry/junctionEndCap';
+import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { defaultControlKindBy } from '../geometry/junctionControl';
 import { findOppositePairs } from '../geometry/movements';
 import { type SegmentEnd } from '../geometry/types';
-import { TUNNEL_WALL_THICKNESS } from '../geometry/tunnel';
+import { COVER_MIN_DEPTH, COVER_PAST_PORTAL, TUNNEL_WALL_THICKNESS } from '../geometry/tunnel';
 import { hermite } from './autoCombine';
 import { type CombinedPart, combinedSectionId, isCombinedSectionId, oppositeShift, parseCombinedSectionId, partOffsets } from './combinedSection';
 import { carryJunctionSettings } from './controlLinkage';
 import { approachProblems, approachRoom, defaultLength, defaultTaper, RANK } from './approachRules';
-import { type CrossingKind, crossingProfile } from './crossingProfile';
+import { type CrossingKind, type ProfileResult, crossingProfile } from './crossingProfile';
 import { crossingDesign } from './crossingRoad';
 import { totalWidth } from './crossSections';
 import { mainParts } from './mainSideRange';
@@ -229,6 +230,8 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
   const under = kind === 'under';
   const widening = under ? null : autoWidening(base, pieces.side.id, nid, [s1.id, s2.id], sideSpeed);
   const halfWith = (w: ApproachWidening | null) => cut + (w ? w.length + w.taper : 0) + (under ? TUNNEL_WALL_THICKNESS + 0.5 : 0) + 1;
+  // 路口处主幅要比被交路低的高度：净空 5.5 m；下穿还要让洞口处离地不低于 COVER_MIN_DEPTH，不够时整体压低（见下）
+  let crossZ = J.elevation;
   const solveWith = (half: number) =>
     crossingProfile({
       kind,
@@ -237,17 +240,16 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
       endElevation: at(u1).elevation,
       grade: design.grade,
       tangent: design.tangent,
-      constraints: [{ s: L1 - u0, half, elevation: J.elevation }],
+      constraints: [{ s: L1 - u0, half, elevation: crossZ }],
       ...(design.vertexTangent !== undefined ? { vertexTangent: design.vertexTangent } : {}),
     });
   const profileWith = (half: number) => (u1 > u0 ? solveWith(half) : null);
   // 带展宽放不下时退回不展宽（下穿没有上跨那种约束，展宽在下面另算）
-  let approach = widening;
-  let profile = profileWith(halfWith(widening));
-  if (widening && (!profile || !profile.ok)) {
-    approach = null;
-    profile = profileWith(halfWith(null));
-  }
+  const solve = () => {
+    const p = profileWith(halfWith(widening));
+    return widening && (!p || !p.ok) ? { profile: profileWith(halfWith(null)), approach: null as ApproachWidening | null } : { profile: p, approach: widening };
+  };
+  let { profile, approach } = solve();
   // 说明哪一端不够：驶入、驶出一侧，远端节点是本次新修的还是已有的，该端离路口多远
   const shortMessage = (end: 'start' | 'end', extra: number) => {
     const farId = end === 'start' ? s1.start : s2.end;
@@ -263,171 +265,204 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
     const extra = profile && !profile.ok ? Math.ceil(profile.extraLength) : 0;
     return fail(shortMessage(end, extra));
   }
-  const pts = profile.points;
-  const reach = Math.max(design.tangent, MIN_SEGMENT_LENGTH + 0.5);
-  const firstBreak = u0 + pts[1]!.s;
-  const lastBreak = u0 + pts[pts.length - 2]!.s;
-  const ua = Math.max(u0, firstBreak - reach);
-  const ub = Math.min(u1, lastBreak + reach);
-  for (const [end, gap] of [['start', firstBreak - ua], ['end', ub - lastBreak]] as const) {
-    if (gap < MIN_SEGMENT_LENGTH) return fail(shortMessage(end, Math.ceil(MIN_SEGMENT_LENGTH - gap)));
-  }
-  const zAt = (u: number) => (u <= u0 ? at(u0).elevation : profile.at(u - u0));
-
-  let nextNode = base.peekNextNodeId();
-  let nextSeg = base.peekNextSegmentId();
-  const addedNodes: RoadNode[] = [];
-  const addedSegs: RoadSegment[] = [];
-  const modifiedNodes: { before: RoadNode; after: RoadNode }[] = [];
-
-  // 两端合幅点
-  const nodeAt = (u: number, lateral: number, elevation: number): RoadNode => {
-    const p = at(u);
-    const node: RoadNode = { id: nextNode++, position: add(p.point, scale(rightNormal(p.tangent), lateral)), elevation, segments: [] };
-    addedNodes.push(node);
-    return node;
-  };
-  const A = nodeAt(ua, 0, at(ua).elevation);
-  const B = nodeAt(ub, 0, at(ub).elevation);
-  // 路口两侧的组合路段各切成两截：远端一截仍是三幅（换新 id），靠路口一截换成两侧辅路的组合路段
-  const ta = tAtLength(c1.table, ua);
-  const tb = tAtLength(c2.table, ub - L1);
-  const far1: RoadSegment = { ...cloneSegment(s1), id: nextSeg++, end: A.id };
-  const sb1 = subBezier(c1.bezier, 0, ta);
-  far1.c1 = sb1.p1;
-  far1.c2 = sb1.p2;
-  delete far1.endApproach;
-  const near1: RoadSegment = { ...cloneSegment(s1), id: nextSeg++, start: A.id, crossSectionId: pieces.side.id, startShift: 0 };
-  const sn1 = subBezier(c1.bezier, ta, 1);
-  near1.c1 = sn1.p1;
-  near1.c2 = sn1.p2;
-  carryPartFields(base, s1, pieces.side.parts, near1);
-  near1.startShift = 0;
-  if (approach) near1.endApproach = approach;
-  const near2: RoadSegment = { ...cloneSegment(s2), id: nextSeg++, end: B.id, crossSectionId: pieces.side.id, endShift: 0 };
-  const sn2 = subBezier(c2.bezier, 0, tb);
-  near2.c1 = sn2.p1;
-  near2.c2 = sn2.p2;
-  carryPartFields(base, s2, pieces.side.parts, near2);
-  near2.endShift = 0;
-  if (approach) near2.startApproach = approach;
-  const far2: RoadSegment = { ...cloneSegment(s2), id: nextSeg++, start: B.id };
-  const sb2 = subBezier(c2.bezier, tb, 1);
-  far2.c1 = sb2.p1;
-  far2.c2 = sb2.p2;
-  delete far2.startApproach;
-  addedSegs.push(far1, near1, near2, far2);
-  A.segments.push(far1.id, near1.id);
-  B.segments.push(near2.id, far2.id);
-
-  // 主幅：合幅点、各变坡点之间一段，平面按组合路段的切向用三次曲线连接
-  const us = [ua, ...pts.slice(1, -1).map((p) => u0 + p.s), ub];
-  const off = pieces.main.offset;
-  const mainNodes: RoadNode[] = [A, ...us.slice(1, -1).map((u) => nodeAt(u, off, zAt(u))), B];
-  const forward = !pieces.main.reversed;
-  const mainIds: SegmentId[] = [];
-  for (let i = 0; i + 1 < us.length; i++) {
-    const na = mainNodes[i]!;
-    const nb = mainNodes[i + 1]!;
-    const pa = at(us[i]!);
-    const pb = at(us[i + 1]!);
-    const ea = add(pa.point, scale(rightNormal(pa.tangent), off));
-    const eb = add(pb.point, scale(rightNormal(pb.tangent), off));
-    const bez = hermite(ea, pa.tangent, eb, pb.tangent);
-    const seg: RoadSegment = { ...cloneSegment(s1), id: nextSeg++, crossSectionId: pieces.main.id, start: 0, end: 0, c1: bez.p1, c2: bez.p2 };
-    carryPartFields(base, s1, pieces.main.parts, seg);
-    if (forward) {
-      seg.start = na.id;
-      seg.end = nb.id;
-    } else {
-      seg.start = nb.id;
-      seg.end = na.id;
-      seg.c1 = bez.p2;
-      seg.c2 = bez.p1;
+  // 拼出变更集。下穿时洞口在端口线外 COVER_PAST_PORTAL 处（路口退让要按换完横断面以后的重算），
+  // 那里离地要够 COVER_MIN_DEPTH；不够时加深 V 形坡底重建一次（坡底在洞口以内，压低多少洞口就加深多少）。
+  const assemble = (profile: ProfileResult & { ok: true }) => {
+    const pts = profile.points;
+    const reach = Math.max(design.tangent, MIN_SEGMENT_LENGTH + 0.5);
+    const firstBreak = u0 + pts[1]!.s;
+    const lastBreak = u0 + pts[pts.length - 2]!.s;
+    const ua = Math.max(u0, firstBreak - reach);
+    const ub = Math.min(u1, lastBreak + reach);
+    for (const [end, gap] of [['start', firstBreak - ua], ['end', ub - lastBreak]] as const) {
+      if (gap < MIN_SEGMENT_LENGTH) return { result: fail(shortMessage(end, Math.ceil(MIN_SEGMENT_LENGTH - gap))), deficit: 0 };
     }
-    // 接合幅点的一端带偏移，控制点按偏移后的端点取
-    const shiftEnd = (node: RoadNode, tangent: Vec2, which: 'start' | 'end', handleFrom: Vec2, handleTo: Vec2) => {
-      const shift = forward ? off : oppositeShift(off);
-      const dir = forward ? tangent : scale(tangent, -1);
-      const cp = tangentControlPoint(node.position, dir, shift, distance(handleFrom, handleTo), which);
-      if (which === 'start') {
-        seg.startShift = shift;
-        seg.c1 = cp;
-      } else {
-        seg.endShift = shift;
-        seg.c2 = cp;
-      }
+    const zAt = (u: number) => (u <= u0 ? at(u0).elevation : profile.at(u - u0));
+
+    let nextNode = base.peekNextNodeId();
+    let nextSeg = base.peekNextSegmentId();
+    const addedNodes: RoadNode[] = [];
+    const addedSegs: RoadSegment[] = [];
+    const modifiedNodes: { before: RoadNode; after: RoadNode }[] = [];
+
+    // 两端合幅点
+    const nodeAt = (u: number, lateral: number, elevation: number): RoadNode => {
+      const p = at(u);
+      const node: RoadNode = { id: nextNode++, position: add(p.point, scale(rightNormal(p.tangent), lateral)), elevation, segments: [] };
+      addedNodes.push(node);
+      return node;
     };
-    if (i === 0) {
-      if (forward) shiftEnd(A, pa.tangent, 'start', bez.p0, bez.p1);
-      else shiftEnd(A, pa.tangent, 'end', bez.p0, bez.p1);
-    }
-    if (i + 1 === us.length - 1) {
-      if (forward) shiftEnd(B, pb.tangent, 'end', bez.p3, bez.p2);
-      else shiftEnd(B, pb.tangent, 'start', bez.p3, bez.p2);
-    }
-    addedSegs.push(seg);
-    mainIds.push(seg.id);
-    na.segments.push(seg.id);
-    nb.segments.push(seg.id);
-  }
-  for (const n of addedNodes) n.segments.sort((x, y) => x - y);
+    const A = nodeAt(ua, 0, at(ua).elevation);
+    const B = nodeAt(ub, 0, at(ub).elevation);
+    // 路口两侧的组合路段各切成两截：远端一截仍是三幅（换新 id），靠路口一截换成两侧辅路的组合路段
+    const ta = tAtLength(c1.table, ua);
+    const tb = tAtLength(c2.table, ub - L1);
+    const far1: RoadSegment = { ...cloneSegment(s1), id: nextSeg++, end: A.id };
+    const sb1 = subBezier(c1.bezier, 0, ta);
+    far1.c1 = sb1.p1;
+    far1.c2 = sb1.p2;
+    delete far1.endApproach;
+    const near1: RoadSegment = { ...cloneSegment(s1), id: nextSeg++, start: A.id, crossSectionId: pieces.side.id, startShift: 0 };
+    const sn1 = subBezier(c1.bezier, ta, 1);
+    near1.c1 = sn1.p1;
+    near1.c2 = sn1.p2;
+    carryPartFields(base, s1, pieces.side.parts, near1);
+    near1.startShift = 0;
+    if (approach) near1.endApproach = approach;
+    const near2: RoadSegment = { ...cloneSegment(s2), id: nextSeg++, end: B.id, crossSectionId: pieces.side.id, endShift: 0 };
+    const sn2 = subBezier(c2.bezier, 0, tb);
+    near2.c1 = sn2.p1;
+    near2.c2 = sn2.p2;
+    carryPartFields(base, s2, pieces.side.parts, near2);
+    near2.endShift = 0;
+    if (approach) near2.startApproach = approach;
+    const far2: RoadSegment = { ...cloneSegment(s2), id: nextSeg++, start: B.id };
+    const sb2 = subBezier(c2.bezier, tb, 1);
+    far2.c1 = sb2.p1;
+    far2.c2 = sb2.p2;
+    delete far2.startApproach;
+    addedSegs.push(far1, near1, near2, far2);
+    A.segments.push(far1.id, near1.id);
+    B.segments.push(near2.id, far2.id);
 
-  // 远端节点改指新的远端一截；路口的两条臂换成辅路组合路段，车道变了，车道连接和信号恢复默认
-  const afterSeg = (id: SegmentId) => addedSegs.find((x) => x.id === id) ?? base.getSegment(id);
-  const rename = (node: NodeId, map: Map<SegmentId, SegmentId>, keep: boolean) => {
-    const before = cloneNode(base.getNode(node)! as RoadNode);
-    const after = cloneNode(before);
-    after.segments = after.segments.map((x) => map.get(x) ?? x).sort((a, b) => a - b);
-    carryJunctionSettings(before, after, keep ? map : new Map(), { base, after: afterSeg });
-    modifiedNodes.push({ before, after });
-  };
-  rename(s1.start, new Map([[s1.id, far1.id]]), true);
-  if (s2.end !== s1.start) rename(s2.end, new Map([[s2.id, far2.id]]), true);
-  rename(nid, new Map([[s1.id, near1.id], [s2.id, near2.id]]), false);
-  // 原来是信号路口时仍装信号灯（自动配时）：辅路等级低，按等级默认会变成无信号路口
-  if (signalBefore(base, nid)) modifiedNodes[modifiedNodes.length - 1]!.after.control = { kind: 'signal' };
+    // 主幅：合幅点、各变坡点之间一段，平面按组合路段的切向用三次曲线连接
+    const us = [ua, ...pts.slice(1, -1).map((p) => u0 + p.s), ub];
+    const off = pieces.main.offset;
+    const mainNodes: RoadNode[] = [A, ...us.slice(1, -1).map((u) => nodeAt(u, off, zAt(u))), B];
+    const forward = !pieces.main.reversed;
+    const mainIds: SegmentId[] = [];
+    for (let i = 0; i + 1 < us.length; i++) {
+      const na = mainNodes[i]!;
+      const nb = mainNodes[i + 1]!;
+      const pa = at(us[i]!);
+      const pb = at(us[i + 1]!);
+      const ea = add(pa.point, scale(rightNormal(pa.tangent), off));
+      const eb = add(pb.point, scale(rightNormal(pb.tangent), off));
+      const bez = hermite(ea, pa.tangent, eb, pb.tangent);
+      const seg: RoadSegment = { ...cloneSegment(s1), id: nextSeg++, crossSectionId: pieces.main.id, start: 0, end: 0, c1: bez.p1, c2: bez.p2 };
+      carryPartFields(base, s1, pieces.main.parts, seg);
+      if (forward) {
+        seg.start = na.id;
+        seg.end = nb.id;
+      } else {
+        seg.start = nb.id;
+        seg.end = na.id;
+        seg.c1 = bez.p2;
+        seg.c2 = bez.p1;
+      }
+      // 接合幅点的一端带偏移，控制点按偏移后的端点取
+      const shiftEnd = (node: RoadNode, tangent: Vec2, which: 'start' | 'end', handleFrom: Vec2, handleTo: Vec2) => {
+        const shift = forward ? off : oppositeShift(off);
+        const dir = forward ? tangent : scale(tangent, -1);
+        const cp = tangentControlPoint(node.position, dir, shift, distance(handleFrom, handleTo), which);
+        if (which === 'start') {
+          seg.startShift = shift;
+          seg.c1 = cp;
+        } else {
+          seg.endShift = shift;
+          seg.c2 = cp;
+        }
+      };
+      if (i === 0) {
+        if (forward) shiftEnd(A, pa.tangent, 'start', bez.p0, bez.p1);
+        else shiftEnd(A, pa.tangent, 'end', bez.p0, bez.p1);
+      }
+      if (i + 1 === us.length - 1) {
+        if (forward) shiftEnd(B, pb.tangent, 'end', bez.p3, bez.p2);
+        else shiftEnd(B, pb.tangent, 'start', bez.p3, bez.p2);
+      }
+      addedSegs.push(seg);
+      mainIds.push(seg.id);
+      na.segments.push(seg.id);
+      nb.segments.push(seg.id);
+    }
+    for (const n of addedNodes) n.segments.sort((x, y) => x - y);
 
-  const cs: Changeset = {
-    nodes: { added: addedNodes, removed: [], modified: modifiedNodes },
-    segments: { added: addedSegs, removed: [cloneSegment(s1), cloneSegment(s2)], modified: [] },
-    splits: [
-      { whole: s1.id, pieces: [far1.id, near1.id], at: [ua / L1] },
-      { whole: s2.id, pieces: [near2.id, far2.id], at: [(ub - L1) / L2] },
-    ],
-  };
-  const notes: string[] = under ? [] : approach ? [] : [`路口两侧辅路放不下进口道展宽${widening ? `（主路${way}段不够长）` : ''}`];
-  const arms = [
-    [near1, 'end', 'endApproach', s1.start],
-    [near2, 'start', 'startApproach', s2.end],
-  ] as const;
-  // 下穿时辅路的展宽按槽宽算（#267）：满宽段从路口端口起，渐变段接在满宽段上游、收在主路开始下坡处之前。先按不加展宽的变更集
-  // 求槽宽和放得下的长度，再挂上、统一校验（合幅点、路口退让都要按挂上以后的算）
-  if (under) {
-    const pre = new OverlayView(base, cs);
-    const trench = mainCrossTrench(pre, nid, near1.id);
-    if (trench) {
-      for (const [seg, end, key, far, descent] of [
-        [near1, 'end', 'endApproach', s1.start, L1 - firstBreak],
-        [near2, 'start', 'startApproach', s2.end, lastBreak - L1],
-      ] as const) {
-        const w = underWidening(pre, seg, end, trench, descent, sideSpeed);
-        if (w && 'problem' in w) notes.push(`路口到节点 ${far} 一侧的辅路不设进口道展宽：${w.problem}`);
-        else if (w) seg[key] = w;
+    // 远端节点改指新的远端一截；路口的两条臂换成辅路组合路段，车道变了，车道连接和信号恢复默认
+    const afterSeg = (id: SegmentId) => addedSegs.find((x) => x.id === id) ?? base.getSegment(id);
+    const rename = (node: NodeId, map: Map<SegmentId, SegmentId>, keep: boolean) => {
+      const before = cloneNode(base.getNode(node)! as RoadNode);
+      const after = cloneNode(before);
+      after.segments = after.segments.map((x) => map.get(x) ?? x).sort((a, b) => a - b);
+      carryJunctionSettings(before, after, keep ? map : new Map(), { base, after: afterSeg });
+      modifiedNodes.push({ before, after });
+    };
+    rename(s1.start, new Map([[s1.id, far1.id]]), true);
+    if (s2.end !== s1.start) rename(s2.end, new Map([[s2.id, far2.id]]), true);
+    rename(nid, new Map([[s1.id, near1.id], [s2.id, near2.id]]), false);
+    // 原来是信号路口时仍装信号灯（自动配时）：辅路等级低，按等级默认会变成无信号路口
+    if (signalBefore(base, nid)) modifiedNodes[modifiedNodes.length - 1]!.after.control = { kind: 'signal' };
+
+    const cs: Changeset = {
+      nodes: { added: addedNodes, removed: [], modified: modifiedNodes },
+      segments: { added: addedSegs, removed: [cloneSegment(s1), cloneSegment(s2)], modified: [] },
+      splits: [
+        { whole: s1.id, pieces: [far1.id, near1.id], at: [ua / L1] },
+        { whole: s2.id, pieces: [near2.id, far2.id], at: [(ub - L1) / L2] },
+      ],
+    };
+    const notes: string[] = under ? [] : approach ? [] : [`路口两侧辅路放不下进口道展宽${widening ? `（主路${way}段不够长）` : ''}`];
+    const arms = [
+      [near1, 'end', 'endApproach', s1.start],
+      [near2, 'start', 'startApproach', s2.end],
+    ] as const;
+    // 下穿时辅路的展宽按槽宽算（#267）：满宽段从路口端口起，渐变段接在满宽段上游、收在主路开始下坡处之前。先按不加展宽的变更集
+    // 求槽宽和放得下的长度，再挂上、统一校验（合幅点、路口退让都要按挂上以后的算）
+    if (under) {
+      const pre = new OverlayView(base, cs);
+      const trench = mainCrossTrench(pre, nid, near1.id);
+      if (trench) {
+        for (const [seg, end, key, far, descent] of [
+          [near1, 'end', 'endApproach', s1.start, L1 - firstBreak],
+          [near2, 'start', 'startApproach', s2.end, lastBreak - L1],
+        ] as const) {
+          const w = underWidening(pre, seg, end, trench, descent, sideSpeed);
+          if (w && 'problem' in w) notes.push(`路口到节点 ${far} 一侧的辅路不设进口道展宽：${w.problem}`);
+          else if (w) seg[key] = w;
+        }
       }
     }
+    // 自动设的展宽也要合法（如丁字路口一侧没有左转出口、路段放不下），不合法的那一臂不设
+    const view = new OverlayView(base, cs);
+    for (const [seg, end, key, far] of arms) {
+      const w = seg[key];
+      if (!w) continue;
+      const problems = approachProblems(view, seg, end, w);
+      if (problems.length === 0) continue;
+      delete seg[key];
+      notes.push(`路口到节点 ${far} 一侧的辅路不设进口道展宽：${problems[0]}`);
+    }
+
+    // 变更集后的路口退让：换成的组合路段臂的退让与规划前可能不同（横断面宽了，转角要留更多）
+    let deficit = 0;
+    if (under) {
+      const after = computeJunctionLayout(new OverlayView(base, cs), nid);
+      for (const [seg, sign] of [[near1, -1], [near2, 1]] as const) {
+        const k = after ? after.arms.findIndex((a) => a.segmentId === seg.id) : -1;
+        if (!after || k < 0) continue;
+        const s = L1 + sign * (after.cuts[k]!.cutback + COVER_PAST_PORTAL);
+        const q = at(s);
+        const p = add(q.point, scale(rightNormal(q.tangent), pieces.main.offset));
+        deficit = Math.max(deficit, COVER_MIN_DEPTH - (base.ground.heightAt(p.x, p.y) - zAt(s)));
+      }
+    }
+    return { result: finish(base, cs, [...mainIds, near1.id, near2.id, far1.id, far2.id], [A.id, B.id], notes), deficit };
+  };
+  let built = assemble(profile);
+  // 压低坡底后洞口处加深得比压低量小（坡底到接地点之间按坡度摊开），一次不够就再压低剩下的欠深，最多几轮
+  for (let round = 0; under && built.result.ok && built.deficit > 1e-6 && round < 6; round++) {
+    crossZ -= built.deficit;
+    const again = solve();
+    const p = again.profile;
+    if (!p || !p.ok) {
+      const end = p && !p.ok ? p.end : 'start';
+      const extra = p && !p.ok ? Math.ceil(p.extraLength) : 0;
+      return fail(shortMessage(end, extra));
+    }
+    approach = again.approach;
+    built = assemble(p);
   }
-  // 自动设的展宽也要合法（如丁字路口一侧没有左转出口、路段放不下），不合法的那一臂不设
-  const view = new OverlayView(base, cs);
-  for (const [seg, end, key, far] of arms) {
-    const w = seg[key];
-    if (!w) continue;
-    const problems = approachProblems(view, seg, end, w);
-    if (problems.length === 0) continue;
-    delete seg[key];
-    notes.push(`路口到节点 ${far} 一侧的辅路不设进口道展宽：${problems[0]}`);
-  }
-  return finish(base, cs, [...mainIds, near1.id, near2.id, far1.id, far2.id], [A.id, B.id], notes);
+  return built.result;
 }
 
 /** 路口 nid 现在生效的是不是信号灯（玩家设的，或按道路等级默认的）。 */

@@ -13,7 +13,6 @@ import {
   TAPER_MAX_ANGLE,
   TAPER_RATIO,
   UTURN_OPENING_HALF,
-  UTURN_ZONE_COVERED_NOSE,
   UTURN_ZONE_LENGTH,
   UTURN_ZONE_LENGTH_MIN,
   UTURN_ZONE_NEAR,
@@ -193,16 +192,15 @@ function withZones(view: NetworkView, layout: JunctionLayout, cores: CoreLayouts
   };
   const room = layout.arms.map((a, i): UturnZoneShape | null => {
     const cut = layout.cuts[i]!.cutback;
-    // 主路下穿处有槽的辅路臂：掉头段和它上游端的端头都要落在暗埋段顶上（不进敞开槽）。
+    // 主路下穿处有槽的辅路臂：掉头段和它上游端的端头都要落在暗埋段上（不进敞开槽）。
     // 暗埋段从端口起放不下先缩短掉头段（整数米，最短 10 m），10 m 也放不下才退回路口里掉头（#305）
     const covered = isCombinedSectionId(view.getSegment(a.segmentId)!.crossSectionId) && mainCrossTrench(view, layout.node.id, a.segmentId) !== null;
     if (covered) {
       const reach = mainCrossCoveredReach(view, a.segmentId, a.curve, a.end, cut);
       if (reach === null) return null;
-      const len = Math.min(length, Math.floor(reach - UTURN_ZONE_NEAR - UTURN_ZONE_COVERED_NOSE + 1e-9));
+      const len = Math.min(length, Math.floor(reach - UTURN_ZONE_NEAR + 1e-9));
       if (len < UTURN_ZONE_LENGTH_MIN) return null;
-      const z = roomFor(a, cut, len);
-      return z ? { ...z, nose: UTURN_ZONE_COVERED_NOSE } : null;
+      return roomFor(a, cut, len);
     }
     return roomFor(a, cut, length);
   });

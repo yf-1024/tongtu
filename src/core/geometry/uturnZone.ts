@@ -28,7 +28,7 @@ export interface UturnZoneShape {
   readonly lanes: ArmLanes;
   /**
    * 掉头段上游端的分隔带端头长度（米，小圆弧），不给时按半宽收口。
-   * 主路下穿暗埋段顶上的掉头段给出：暗埋段放不下半宽端头，按小圆弧收口（constants.ts 的 UTURN_ZONE_COVERED_NOSE）。
+   * 暗埋段盖住整个掉头段后不再给出（#337），留待 #338 删除。
    */
   readonly nose?: number;
 }

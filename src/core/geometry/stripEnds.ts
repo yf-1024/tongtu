@@ -9,7 +9,7 @@ import type { SegmentEnd, SegmentEndCap, StripEnd, SurfaceStrip } from './types'
 
 // 分隔带条带的收口（docs/modules/uturn-zone.md"分隔带端面"）：高出路面的分隔带端头一般是半圆（半径 = 宽 / 2），
 // 宽于 WIDE_STRIP 的组合路段幅间分隔带也不例外；后者在掉头段上游端沿掉头路径的内侧边（黄色导向线）伸进掉头段。
-// 主路下穿暗埋段顶上的掉头段上游端是例外：端头按 UTURN_ZONE_COVERED_NOSE 收成小圆弧，端头底边取最近的采样点。
+// 主路下穿暗埋段顶上的掉头段上游端也按宽分隔带规则沿掉头路径收口（#337）；小圆弧端头（`arc`、`uturnNose`）不再给出，留待 #338 删除。
 // 除后一种外尖端都在原来平端面的位置，端头往分隔带里收：开口长度、掉头路径的范围不变。
 // 收口位置：
 // - 掉头段上游端、掉头开口两端、没有掉头段的路口端口处的中央分隔带；
@@ -88,7 +88,7 @@ export function stripEndPlans(
       for (const e of central) {
         // 宽分隔带：掉头路径从它前面绕过，端头沿掉头路径的内侧边伸进掉头段
         if (cap.uturnInner && width(e, far) > WIDE_STRIP) out.push({ element: e, tip: far, base: far, outline: cap.uturnInner });
-        // 掉头段上游端：尖端朝掉头段；暗埋段顶上按小圆弧收口（uturnNose），其余按半宽收口
+        // 掉头段上游端：尖端朝掉头段；给了 uturnNose 的按小圆弧收口（已不再给出），其余按半宽收口
         else add(end, e, far, cap.uturnNose);
       }
     } else if (cap.openingEnd || endsHere(cap)) {

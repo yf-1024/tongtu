@@ -1,13 +1,14 @@
 import type { Ground } from '../../core/ground';
 import type { Vec2, Vec3 } from '../../core/math/types';
 import type { SegmentGeometry } from '../../core/geometry/types';
-import { COVER_MIN_DEPTH, TUNNEL_WALL_THICKNESS, profileRows, widenEdges } from '../../core/geometry/tunnel';
+import { COVER_MIN_DEPTH, TUNNEL_WALL_THICKNESS, insertRows, profileRows, widenEdges } from '../../core/geometry/tunnel';
 import type { MeshBuilder } from './MeshBuilder';
 import { addBarrierBody } from './barriers';
 import { COLORS } from './palette';
 
 // 隧道的网格（决策记录"下穿隧道"）：敞开段的 U 形槽挡墙和挖开地面的范围、洞门、暗埋段的内壁和顶板。暗埋段上方的地面不画任何标记。
-// 敞开段、暗埋段由路面离地高度推出，与 core 的 SegmentTunnel 同一套分界；挖开地面从离地 0 开始，不等到草地的高度：
+// 敞开段、暗埋段的分界取 core 的 SegmentTunnel.pieces（主路下穿链路盖住被下穿路口的端口线之间和线外 22.2 m，再往外深度再深也是敞开段）；
+// 挖开地面从离地 0 开始，不等到草地的高度：
 // 草地网格比地面低 5 cm（Ground.ts），从路面低于草地（−0.05 m）才挖时，挖开边缘正好与草地共面，斜看时草地从边缘透出来
 // （#283 里下坡起点的绿色条带）。从离地 0 开始挖，草地边缘退到路面仍高出地面 5 cm 处；多挖的一小段在路面下方，
 // 挡墙在这里高度为零、往下逐渐长高。
@@ -40,15 +41,22 @@ export function addTunnel(g: SegmentGeometry, ground: Ground, outerL: readonly V
   if (!g.tunnel) return;
   const groundAt = (p: Vec2): number => ground.heightAt(p.x, p.y);
   const hs = g.centerline.points.map((p) => p.z - groundAt(p));
-  const rows = profileRows(g.stations, hs, outerL, outerR, [0, -COVER_MIN_DEPTH]);
+  // 敞开与地面的分界取离地 0，敞开与暗埋的分界取路段几何的 pieces（主路下穿链路在端口线外 22.2 m 处，与深度分界不一致）
+  const rows = insertRows(
+    profileRows(g.stations, hs, outerL, outerR, [0, -COVER_MIN_DEPTH]),
+    g.tunnel.pieces.flatMap((p) => [p.from, p.to]),
+  );
   const wide = widenEdges(
     rows.map((r) => r.left),
     rows.map((r) => r.right),
     TUNNEL_WALL_THICKNESS,
   );
+  const pieces = g.tunnel.pieces;
   const kinds: Kind[] = rows.slice(1).map((r, k) => {
     const h = (rows[k]!.h + r.h) / 2;
-    return h <= -COVER_MIN_DEPTH ? 'covered' : h < 0 ? 'open' : null;
+    if (h >= 0) return null;
+    const midS = (rows[k]!.s + r.s) / 2;
+    return pieces.some((p) => p.kind === 'covered' && midS > p.from && midS < p.to) ? 'covered' : 'open';
   });
   /** 第 k 行处墙顶的高程：地面加上随深度收口的护栏高度。 */
   const parapetTop = (p: Vec2, k: number): number => {

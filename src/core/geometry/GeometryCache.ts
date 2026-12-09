@@ -24,6 +24,8 @@ import { type BorderSign, borderSigns } from './borderSigns';
 import { type SideOpeningSign, sideOpeningSigns } from './sideOpeningSigns';
 import { endLanes, segmentProfile } from '../network/segmentProfile';
 import { laneInfos } from '../network/crossSections';
+import { type CutbackOf, coverRanges, coverSlab } from '../network/coverRanges';
+import { mainSplitSite } from '../network/mainCrossSite';
 import { segmentVerticalCurves } from '../network/verticalCurve';
 import { terrainOf } from '../network/terrainSegment';
 import type { JunctionGeometry, LaneConnection, SegmentEnd, SegmentEndCap, SegmentGeometry } from './types';
@@ -301,6 +303,11 @@ export class GeometryCache {
         if (!done.has(far)) pending.push(far);
       }
     }
+    // 被下穿路口的退让变了，主路下穿链路盖多长跟着变（与 mainCrossNeighbors 方向相反的依赖）
+    for (const nid of done) {
+      const site = mainSplitSite(net, nid);
+      if (site) for (const sid of site.mainChain) dirtySegs.add(sid);
+    }
     const nodes = [...done].sort((a, b) => a - b);
     const layoutOf = (nid: NodeId) => this.layouts.get(nid);
     for (const sid of [...dirtySegs]) for (const other of chainNeighbors(net, sid, layoutOf)) dirtySegs.add(other);
@@ -395,6 +402,15 @@ export function computeSegmentGeometry(
   const resolve = (nid: NodeId) => layoutOf(nid) ?? computeJunctionLayout(view, nid) ?? undefined;
   const la = resolve(seg.start);
   const lb = resolve(seg.end);
+  // 主路下穿链路：暗埋段读到端口线外 22.2 m（洞口），退让取路口布局
+  const cutbackOf: CutbackOf = (node, id) => {
+    const l = resolve(node);
+    if (!l) return null;
+    const i = l.arms.findIndex((x) => x.segmentId === id);
+    return i >= 0 ? l.cuts[i]!.cutback : null;
+  };
+  const cover = coverRanges(view, sid, cutbackOf);
+  const slab = coverSlab(view, sid, cutbackOf);
   // 路口进口道的端口带上每条驶入车道的实际转向（导向箭头用），取自路口几何的车道连接
   const capAt = (layout: JunctionLayout | undefined, end: SegmentEnd): SegmentEndCap => {
     if (!layout) return FREE_END;
@@ -407,7 +423,7 @@ export function computeSegmentGeometry(
     const lanes = p?.approaches[end] ? endLanes(p, seg, end) : laneInfos(cs);
     const laneTurns = approachLaneTurns(j, lanes, sid, end);
     const rightYield = rightYieldLanes(j, sid, laneTurns).map((i) => lanes.find((l) => l.laneIndex === i)!.elementIndex);
-    // 暗埋段顶上的掉头段用小的圆弧端头收口（uturnNose），不沿掉头路径伸进掉头段
+    // 掉头段上游端沿掉头路径伸进掉头段；给了 uturnNose 的（小圆弧端头，暗埋段盖住整个掉头段后不再给出）不伸
     const inner = cap.uturnZone && cap.uturnNose === undefined ? zoneUturnInner(j.connections, lanes, sid) : null;
     return { ...cap, laneTurns, rightYieldLanes: rightYield, ...(inner ? { uturnInner: inner } : {}) };
   };
@@ -435,11 +451,12 @@ export function computeSegmentGeometry(
     ...(seg.partNoLaneChange ? { noLaneChangeElements: partElements(view, seg.crossSectionId, seg.partNoLaneChange) } : {}),
     speedLimitKmh: seg.speedLimitKmh,
     ground: view.ground,
+    cover,
     chains: segmentChains(view, sid, resolve, junctionOf),
     ...(hasAux ? { auxLanes: seg.auxLanes, profile: segmentProfile(view, seg), auxRoles: auxLaneRoles(view, seg), auxBasic: auxBasicLink(view, seg), startGoreLength } : {}),
     ...(!hasAux && (seg.startApproach || seg.endApproach) ? { profile: segmentProfile(view, seg) } : {}),
   });
-  const { hiddenStrips, coveredStrips, marginStrips } = mainCrossStripRanges(view, sid, geo);
+  const { hiddenStrips, coveredStrips, marginStrips } = mainCrossStripRanges(view, sid, geo, slab);
   if (hiddenStrips.length === 0 && coveredStrips.length === 0) return geo;
   return {
     ...geo,

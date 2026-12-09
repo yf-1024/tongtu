@@ -93,6 +93,11 @@ export interface SegmentGeometryInput {
   /** 路网的地面：桥墩按离地高度放。没有值时按平地。 */
   readonly ground?: Ground;
   /**
+   * 主路下穿链路的可盖弧长区间（network/coverRanges.ts）：暗埋段只在区间里，区间外深度再深也是敞开段。
+   * 没有值或 null 时不限制（普通隧道按深度推出）。
+   */
+  readonly cover?: readonly (readonly [number, number])[] | null;
+  /**
    * 两端所在的进口道链、渐变段链（approachChain.ts 的 segmentChains）：进口道实线、导向箭头、注意车道数变少标志和换道线
    * 跨过延续节点接续。没有值时只看本路段两端。
    */
@@ -534,7 +539,7 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
   }
   const chainLines = chainChangeLines(input.chains, spans, s0, s1);
   const ctx: MarkCtx = { curve, stations, frames, zs, point, zAt, s0, s1 };
-  const tunnelPart = terrain ? {} : tunnelOf(stations, centerline.points, surfaces, surfaceFrom, input.ground ?? FLAT_GROUND, isMainRoadSection(cs), speedKmh);
+  const tunnelPart = terrain ? {} : tunnelOf(stations, centerline.points, surfaces, surfaceFrom, input.ground ?? FLAT_GROUND, isMainRoadSection(cs), speedKmh, input.cover ?? null);
   const portalSolids = portalSolidRanges(tunnelPart.tunnel, L);
   const markings = buildMarkings(ctx, cs, spans, input, {
     portalSolids,
@@ -625,6 +630,7 @@ function tunnelOf(
   ground: Ground,
   mainOnly: boolean,
   speedKmh: number,
+  cover: readonly (readonly [number, number])[] | null,
 ): { tunnel?: SegmentTunnel; tunnelEdges?: { left: readonly Vec3[]; right: readonly Vec3[] } } {
   if (!center.some((q) => q.z - ground.heightAt(q.x, q.y) < -BELOW_GROUND_EPS)) return {};
   const left: (Vec3 | null)[] = [];
@@ -679,7 +685,7 @@ function tunnelOf(
     const rr = fill(laneEdge('right'));
     if (ll && rr) edges = widenEdges(ll, rr, laneClearance(speedKmh));
   }
-  const tunnel = segmentTunnel(stations, center, edges?.left ?? lf, edges?.right ?? rf, ground);
+  const tunnel = segmentTunnel(stations, center, edges?.left ?? lf, edges?.right ?? rf, ground, cover);
   return tunnel ? { tunnel, ...(edges ? { tunnelEdges: edges } : {}) } : {};
 }
 

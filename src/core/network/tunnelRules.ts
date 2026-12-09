@@ -2,6 +2,7 @@ import { heightAboveGround, nodeHeightAboveGround } from '../ground';
 import { nodeType } from '../geometry/nodeType';
 import { COVER_MIN_DEPTH, inTunnel } from '../geometry/tunnel';
 import { TUNNEL_GRADE_MIN_LENGTH } from './alignment';
+import { type CutbackOf, coverRanges, plannedCutbackOf } from './coverRanges';
 import { nodeOnTerrain } from './terrainSegment';
 import type { NodeId, SegmentId } from './types';
 import type { NetworkView, ReadonlyRoadSegment } from './view';
@@ -45,22 +46,51 @@ export function heights(view: NetworkView, seg: ReadonlyRoadSegment): { s: numbe
   return { s, h: c.points.map((p, i) => heightAboveGround(view, p, z0 + ((z1 - z0) * s[i]!) / L)) };
 }
 
-/** 离地高度低于 threshold 的长度（采样点之间线性插值）。 */
-function lengthBelow(prof: { s: readonly number[]; h: readonly number[] }, threshold: number): number {
-  let sum = 0;
-  for (let i = 0; i + 1 < prof.s.length; i++) {
+/** 离地高度低于 threshold 的弧长区间（采样点之间线性插值）。 */
+function rangesBelow(prof: { s: readonly number[]; h: readonly number[] }, threshold: number): [number, number][] {
+  const out: [number, number][] = [];
+  const crossing = (i: number): number => {
     const a = prof.h[i]! - threshold;
     const b = prof.h[i + 1]! - threshold;
-    const ds = prof.s[i + 1]! - prof.s[i]!;
-    if (a <= 0 && b <= 0) sum += ds;
-    else if (a < 0 || b < 0) sum += (ds * Math.max(-a, -b)) / Math.abs(a - b);
+    return prof.s[i]! + ((prof.s[i + 1]! - prof.s[i]!) * a) / (a - b);
+  };
+  let start: number | null = prof.h[0]! < threshold ? prof.s[0]! : null;
+  for (let i = 0; i + 1 < prof.s.length; i++) {
+    const inA = prof.h[i]! < threshold;
+    const inB = prof.h[i + 1]! < threshold;
+    if (inA === inB) continue;
+    if (inB) start = crossing(i);
+    else if (start !== null) {
+      out.push([start, crossing(i)]);
+      start = null;
+    }
   }
-  return sum;
+  if (start !== null) out.push([start, prof.s[prof.s.length - 1]!]);
+  return out;
+}
+
+/**
+ * 路段暗埋段的弧长区间：离地低于 −COVER_MIN_DEPTH，且在可盖范围内（主路下穿链路盖住被下穿路口两条辅路臂端口线之间和线外 22.2 m；
+ * 其他隧道 coverRanges 为 null，按深度推出）。
+ */
+export function coveredRanges(view: NetworkView, seg: ReadonlyRoadSegment, cutbackOf: CutbackOf): [number, number][] {
+  const below = rangesBelow(heights(view, seg), -COVER_MIN_DEPTH);
+  const cover = coverRanges(view, seg.id, cutbackOf);
+  if (cover === null) return below;
+  const out: [number, number][] = [];
+  for (const [a, b] of below) {
+    for (const [c, d] of cover) {
+      const lo = Math.max(a, c);
+      const hi = Math.min(b, d);
+      if (hi > lo) out.push([lo, hi]);
+    }
+  }
+  return out.sort((x, y) => x[0] - y[0]);
 }
 
 /** 路段的暗埋段长度。 */
 export function coveredLength(view: NetworkView, seg: ReadonlyRoadSegment): number {
-  return lengthBelow(heights(view, seg), -COVER_MIN_DEPTH);
+  return coveredRanges(view, seg, plannedCutbackOf(view)).reduce((sum, [a, b]) => sum + (b - a), 0);
 }
 
 /**

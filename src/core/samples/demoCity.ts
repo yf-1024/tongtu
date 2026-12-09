@@ -13,7 +13,7 @@ import { type SegmentTrafficPatch, planApproachWidening, planSetSegmentTraffic, 
 import { planAddMidCrossing } from '../network/midCrossings';
 import { findSnap, planAddRoad } from '../network/operations';
 import { planAddUturnOpening } from '../network/uturnOpenings';
-import type { MidCrossingControl, NodeId, PedestrianLevel, SegmentId, SignalPlan } from '../network/types';
+import type { MidCrossingControl, NodeId, PedestrianLevel, RoadNode, SegmentId, SignalPlan } from '../network/types';
 import { MAP_HALF_SIZE } from '../mapBounds';
 import { VEHICLE_BUS, VEHICLE_TRUCK } from '../vehicleTypes';
 import { distanceToSegment } from '../math/polygon';
@@ -23,6 +23,14 @@ import { findCrossing, planInterchange, type InterchangeForm } from '../network/
 import { networkBase } from '../network/planBase';
 import { planMakeMainSide } from '../network/mainSideEdit';
 import { planMainCross } from '../network/mainCross';
+import { mainSplitSite } from '../network/mainCrossSite';
+import { mainCrossTrench } from '../network/mainCrossTrench';
+import { computeJunctionLayout } from '../geometry/junctionLayout';
+import { COVER_MIN_DEPTH, COVER_PAST_PORTAL } from '../geometry/tunnel';
+import { frameAt } from '../math/curve';
+import { projectOnPolyline } from '../math/polyline';
+import { segmentElevationAt } from '../network/view';
+import { cloneNode } from '../commands/Changeset';
 import { isCombinedSectionId } from '../network/combinedSection';
 
 // 示例城市（布局理由见决策记录"环线放射式示例城市"）：用修路、双幅修路、立交模板和匝道操作搭出的固定路网。
@@ -261,6 +269,84 @@ function mainSideAndUnderpasses(net: RoadNetwork): void {
     const b = net.getNode(seg.end)!.position;
     applyEdit(net, `x = 0 放射线换成主辅路 (${Math.round(a.x)},${Math.round(a.y)})—(${Math.round(b.x)},${Math.round(b.y)})`, planMakeMainSide(net, sid));
   }
+  deepenUnderpassPortals(net);
+}
+
+/**
+ * 下穿之后才换 x = 0 的放射线，外环几个下穿路口两条辅路臂的退让变大、洞口跟着外移，洞口处离地可能不够 COVER_MIN_DEPTH。
+ * 把主幅坡底（离地最低的节点）压低一点：坡底在洞口以内，压深多少洞口就加深多少（按两端接地点不动算），坡度只变千分之几。
+ */
+function deepenUnderpassPortals(net: RoadNetwork): void {
+  const lowered = new Map<NodeId, number>();
+  for (const nid of net.nodeIds()) {
+    const site = mainSplitSite(net, nid);
+    if (!site) continue;
+    if (![site.inSeg, site.outSeg].some((sid) => mainCrossTrench(net, nid, sid) !== null)) continue;
+    const layout = computeJunctionLayout(net, nid);
+    if (!layout) continue;
+    const cutOf = (sid: SegmentId): number | null => {
+      const i = layout.arms.findIndex((a) => a.segmentId === sid);
+      return i >= 0 ? layout.cuts[i]!.cutback : null;
+    };
+    // 主幅链路的节点（按链的顺序）和坡底
+    const nodes: NodeId[] = [];
+    for (const sid of site.mainChain) {
+      const seg = net.getSegment(sid)!;
+      for (const n of [seg.start, seg.end]) if (!nodes.includes(n)) nodes.push(n);
+    }
+    const low = Math.min(...nodes.map((n) => net.getNode(n)!.elevation));
+    const bottom = nodes.filter((n) => net.getNode(n)!.elevation - low < 1e-6);
+    const bottomPos = net.getNode(bottom[0]!)!.position;
+    // 坡底到每侧接地点的平面距离（接地点是第一个离地不超过地面带的链上节点）
+    const groundNode = (from: number, step: number): NodeId | null => {
+      for (let k = from + step; k >= 0 && k < nodes.length; k += step) {
+        const n = net.getNode(nodes[k]!)!;
+        if (n.elevation - net.ground.heightAt(n.position.x, n.position.y) > -0.01) return nodes[k]!;
+      }
+      return null;
+    };
+    const groundDist = (n: NodeId | null): number => {
+      if (!n) return Infinity;
+      const p = net.getNode(n)!.position;
+      return Math.hypot(p.x - bottomPos.x, p.y - bottomPos.y);
+    };
+    const first = nodes.indexOf(bottom[0]!);
+    const leftGround = groundDist(groundNode(first, -1));
+    const rightGround = groundDist(groundNode(first, 1));
+    let drop = 0;
+    for (const [sid, ground] of [[site.inSeg, leftGround], [site.outSeg, rightGround]] as const) {
+      const cut = cutOf(sid);
+      if (cut === null || !Number.isFinite(ground)) continue;
+      const c = net.getCurve(sid)!;
+      const seg = net.getSegment(sid)!;
+      const s = seg.end === nid ? c.length - (cut + COVER_PAST_PORTAL) : cut + COVER_PAST_PORTAL;
+      const p = frameAt(c, s).point;
+      // 主幅上离洞口最近的点，取那里的路面高程
+      let best: { sid: SegmentId; s: number; d: number } | null = null;
+      for (const mid of site.mainChain) {
+        const pr = projectOnPolyline(net.getCurve(mid)!.points, net.getCurve(mid)!.stations, p);
+        if (!best || pr.distance < best.d) best = { sid: mid, s: pr.s, d: pr.distance };
+      }
+      if (!best) continue;
+      const z = segmentElevationAt(net, net.getSegment(best.sid)!, best.s, net.getCurve(best.sid)!.length);
+      const depth = net.ground.heightAt(p.x, p.y) - z;
+      const d = Math.hypot(p.x - bottomPos.x, p.y - bottomPos.y);
+      // 压低坡底时接地点不动，洞口处加深 drop × (1 − d / 接地点距离)
+      const gain = 1 - d / ground;
+      if (gain <= 0.05) continue;
+      drop = Math.max(drop, (COVER_MIN_DEPTH - depth) / gain);
+    }
+    if (drop <= 0.005) continue;
+    for (const n of bottom) lowered.set(n, (lowered.get(n) ?? 0) + drop);
+  }
+  if (lowered.size === 0) return;
+  const nodes = [...lowered].map(([id, dz]) => {
+    const before = cloneNode(net.getNode(id)! as RoadNode);
+    const after = cloneNode(before);
+    after.elevation -= dz;
+    return { before, after };
+  });
+  net.applyChangeset({ nodes: { added: [], removed: [], modified: nodes }, segments: { added: [], removed: [], modified: [] } }, 'forward');
 }
 
 /** 在 net 上搭建示例城市（net 应为空路网）。 */
