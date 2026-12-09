@@ -21,13 +21,13 @@ function indexOf(j: Junction, m: Movement): number {
 /** 进口道的名字，如"东进口"。 */
 export function approachName(j: Pick<ControlBasis, 'arms'>, s: SegmentId): string {
   const arm = j.arms.find((a) => a.segmentId === s);
-  return arm ? approachShortName(arm.angle) : `路段 ${s}`;
+  return arm ? approachShortName(arm.angle) : "这条路";
 }
 
 /** 流向的名字，如"东进口直行"。 */
 export function movementName(j: Junction, m: Movement): string {
   const jm = j.movements[indexOf(j, m)];
-  return `${approachName(j, m.from)}${jm ? TURN_NAMES[jm.turn] : `驶向路段 ${m.to}`}`;
+  return `${approachName(j, m.from)}${jm ? TURN_NAMES[jm.turn] : "驶向另一条路"}`;
 }
 
 /**
@@ -106,7 +106,7 @@ export function signalPlanProblems(j: Junction, plan: SignalPlan): string[] {
     for (const m of p.movements) {
       const jm = j.movements[indexOf(j, m)];
       if (!jm) {
-        errors.push(`第 ${i + 1} 个相位里的流向（路段 ${m.from} → ${m.to}）在这个路口不存在`);
+        errors.push(`第 ${i + 1} 个相位里的有流向在这个路口不存在`);
         continue;
       }
       if (jm.turn === 'right' && !right.has(m.from)) {

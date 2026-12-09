@@ -38,7 +38,7 @@ export function mainSideComboId(plain: CrossSection): string {
 export function makeMainSideProblem(network: RoadNetwork | PlanBase, segmentId: SegmentId): string | null {
   const base = toPlanBase(network);
   const seg = base.getSegment(segmentId);
-  if (!seg) return `路段 ${segmentId} 不存在`;
+  if (!seg) return `这条路不存在`;
   const cs = base.getCrossSection(seg.crossSectionId)!;
   if (isCombinedSectionId(cs.id)) return '这条路已经是主辅路';
   if (cs.roadClass === 'ramp') return '匝道不能换成主辅路';
@@ -71,7 +71,7 @@ function convertedPlain(base: PlanBase, segmentId: SegmentId): CrossSection | nu
 /** 这条路能不能换回原来的路型：能时返回 null，不能时返回原因。 */
 export function restorePlainProblem(network: RoadNetwork | PlanBase, segmentId: SegmentId): string | null {
   const base = toPlanBase(network);
-  if (!base.getSegment(segmentId)) return `路段 ${segmentId} 不存在`;
+  if (!base.getSegment(segmentId)) return `这条路不存在`;
   if (!convertedPlain(base, segmentId)) return '这条路不是用「换成主辅路」换出来的，没有原来的路型';
   return chainEndProblem(base, findRoadChain(base, segmentId)!, '还原原来的路型');
 }

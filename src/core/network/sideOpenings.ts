@@ -316,7 +316,7 @@ export function planAddSideOpening(net: RoadNetwork, segmentId: SegmentId, s: nu
   const seg = net.getSegment(segmentId);
   const cs = seg && net.getCrossSection(seg.crossSectionId);
   const c = net.getCurve(segmentId);
-  if (!seg || !cs || !c) return fail(`路段 ${segmentId} 不存在`);
+  if (!seg || !cs || !c) return fail(`这条路不存在`);
   const lookup = (id: string) => net.getCrossSection(id);
   const problem = sideOpeningSegmentProblem(seg, cs);
   if (problem) return fail(problem);

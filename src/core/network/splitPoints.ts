@@ -64,7 +64,7 @@ export function splitPointPlacementProblem(view: NetworkView, nodeId: NodeId): s
 export function planAddSplitPoint(net: RoadNetwork, segmentId: SegmentId, s: number): LaneEditResult {
   const seg = net.getSegment(segmentId);
   const c = net.getCurve(segmentId);
-  if (!seg || !c) return fail(`路段 ${segmentId} 不存在`);
+  if (!seg || !c) return fail(`这条路不存在`);
   if (seg.start === seg.end) return fail('首尾相接的环形路段上不能设分段点');
   if (isCombinedSectionId(seg.crossSectionId)) return fail('主辅路里不能设分段点');
   // 附加车道的渐变位置和端点偏移按整条路段记，切开后两段都带着不对应的数据

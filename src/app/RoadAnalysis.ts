@@ -103,7 +103,7 @@ export class RoadAnalysis {
         this.opts.push(
           junctionPanel(stats, (segment, direction) => {
             const g = geometry.getSegment(segment);
-            return g ? approachName(g.centerline.points, direction) : `路段 #${segment}`;
+            return g ? approachName(g.centerline.points, direction) : "这条路";
           }),
         );
         const node = network.getNode(stats.node);
