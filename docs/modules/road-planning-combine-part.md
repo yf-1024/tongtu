@@ -2,7 +2,7 @@
 
 [主辅路自动合幅](road-planning-combine.md)的子页：编辑模式选中一条主辅路的范围、圆盘里的幅选择，以及按幅改限速、限行、变道、横断面、分段换幅，分开和合成一条，把已有的一条普通路换成主辅路和还原。代码在 `src/core/network/mainSideRange.ts`、`src/core/network/partEdit.ts`、`src/core/network/mainSideEdit.ts`、`src/tools/RoadEditor.ts`。
 
-- **整条选中**（`mainSideRange.ts` 的 `wholeRoad`，`RoadEditor.chainOf`）：点一条路选中的整条路是它的路链，路链端点是合幅点（`dualSplitNode` 的主干是组合路段）时穿过合幅点，把组合路段和各幅的路链一起选上，到路口或断头为止。删除删整条。
+- **整条选中**（`mainSideRange.ts` 的 `wholeRoad`，`RoadEditorState.chainOf`（`roadEditorState.ts`））：点一条路选中的整条路是它的路链，路链端点是合幅点（`dualSplitNode` 的主干是组合路段）时穿过合幅点，把组合路段和各幅的路链一起选上，到路口或断头为止。删除删整条。
 - **幅选择**：选中范围里有组合路段时，圆盘中心一排"整条 | 各幅"（`partLabels`：主幅叫"主路"、其余叫"辅路"，同名时东西走向的路加北、南，其余加西、东，按地图位置从北到南或从西到东排）。默认"整条"；点击处那一幅预先用虚线框标出（`RoadEditor.partAtClick`：点在组合路段上按路面条带取，点在合幅点外的路上按它属于哪一幅）。选了一幅后地图上只高亮这一幅（`partPick.ts` 的 `partStrips`、`overlayGeometry.ts` 的 `stripsOverlayGeometry`），限速、限行、变道只改这一幅在选中范围里的各段（`partRange`：组合路段路链上的这一幅、合幅点另一侧这一幅的路链，再到下一个组合路段的同一幅；`partEdit.ts` 的 `planSetPartTraffic`），不显示高度、进口道实线和"除小客车外"限速。
 - **分开**（`planSplitRange`）：把选中范围里的组合路段拆回各自独立的路，一端是路口时在路口一侧留下 `junctionReach` 长的组合路段，一端是合幅点或断头时这一端整个拆开（`uncombineRange`）。幅数 ≥ 3 时各幅都分开。中间有接缝或拆开部分不到 `COMBINE_MIN_RUN` 时报错。
 - **合成一条**（`planJoinRange`）：选中范围里的普通路段能找到平行路组（`groupAt`）时，用 `combineRun` 在两端的合幅点或断头之间合成，两端是合幅点时和那一侧的组合路段接成一段。主辅之间只能有绿化带：合成时主路带人行道、非机动车道的横断面按 `combinedSection.ts` 的 `mainOnlyParts` 换成对应主路横断面（`collector-4`、`collector-3board-4`、`arterial-3board-6-barrier`、`arterial-4board-6`、`arterial-4board-8` 各有对应的主路预设，车道位置相同），各条路的中线位置不动、红线间距补回变窄的部分（`combineRun`）。组里没有单向辅路时不换；接长已有组合路段时与它的幅保持一致。其余横断面（支路、旧存档预设）保持原样；独立的平行路只在平交处局部合幅时（`combineForRoad`、`planParallelCombined`）不换：合幅点两侧这一幅的横断面要相同，换了路口生成不了（`combineRun` 的 `asMainSection` 只在合成一条时为 true）。

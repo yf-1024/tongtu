@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import type { AppApi } from '../app/AppApi';
 import { joinKindLabel } from '../core/network/joinMode';
-import type { EditPanelInfo } from '../tools/RoadEditor';
+import type { EditPanelInfo } from '../tools/editPanelInfo';
 import { JunctionEditPanel } from './JunctionEditPanel';
 import { SignalPanel } from './SignalPanel';
 import { SignalTimeline } from './SignalTimeline';

@@ -1,7 +1,7 @@
 import { Group, Mesh, type MeshBasicMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Changeset } from '../core/commands/Changeset';
-import { splitMiddle } from './RampPen';
+import { splitMiddle } from '../core/network/rampPath';
 import { computeJunctionLayout } from '../core/geometry/junctionLayout';
 import type { Vec2 } from '../core/math/types';
 import { buildNet } from '../core/network/rampTesting';

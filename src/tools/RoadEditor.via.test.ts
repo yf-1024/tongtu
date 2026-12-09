@@ -104,7 +104,7 @@ describe('点选编辑：加弯点（V 键）', () => {
     t.key('KeyV');
     t.tool.onPointerMove(t.ev(v(100, 0)));
     t.key('KeyV');
-    const vias = (t.tool as unknown as { vias: Vec2[] }).vias;
+    const vias = (t.tool as unknown as { s: { vias: Vec2[] } }).s.vias;
     expect(vias.map((p) => Math.round(p.x))).toEqual([100, 300]);
   });
 
