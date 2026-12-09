@@ -1636,7 +1636,7 @@ export class RampPen {
         }
       }
     }
-    if (this.clearance !== null && this.mode !== 'site') lines.push({ text: `净空 ${clearanceText(this.clearance)}` });
+    if (this.clearance !== null && this.mode !== 'site') lines.push({ text: `净空 ${clearanceText(this.clearance, MIN_CLEARANCE)}` });
     lines.push(...this.host.inputs().extraLines);
     this.editor.showLabel(p.x, p.y, lines);
   }

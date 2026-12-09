@@ -50,7 +50,7 @@ export function createEditorContext(p: EditorParts): EditorContext {
     setStatusReading: (reading) => p.setStatusReading(reading),
     notify: (text, tone) => p.notify(text, tone),
     pickRoad: (x, y) => pickRoad(p.renderer, p.roads, x, y),
-    showLabel: (x, y, lines) => p.label.show(x, y, lines),
+    showLabel: (x, y, lines, away) => p.label.show(x, y, lines, away),
     hideLabel: () => p.label.hide(),
     showProfile: (profile) => useUiStore.setState({ profile }),
     showWorldLabels: (labels) => p.worldLabels.set(labels),

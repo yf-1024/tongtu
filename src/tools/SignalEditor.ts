@@ -189,10 +189,13 @@ export class SignalEditor {
       } else if (c === 'none') control = { kind: 'unsignalized', signs: [] };
       else if (c === 'allYield') control = { kind: 'unsignalized', signs: allYieldSigns(net, id) };
       else if (c === 'priority') control = { kind: 'unsignalized', signs: priorityRoadSigns(net, j) };
+      // 手动设置过配时的信号灯改成别的控制方式，配时会丢掉
+      const lostPlan = j.control.kind === 'signal' && !j.control.autoPlan && c !== 'signal' ? j.control.plan.phases.length : 0;
       if (!this.run(CONTROL_LABELS[c], () => planSetJunctionControl(net, id, control))) return;
-      if (c === 'auto') this.notifyResult('已恢复自动', true);
+      const undo = lostPlan > 0 ? `，原来手动设置的信号配时（${lostPlan} 个相位）已丢掉，Ctrl+Z 可撤销` : '';
+      if (c === 'auto') this.notifyResult('已恢复自动', true, undo);
       else if (c === 'signal') this.notifyResult('已改为信号灯', false);
-      else this.editor.notify(`已${CONTROL_LABELS[c]}`, 'info');
+      else this.editor.notify(`已${CONTROL_LABELS[c]}${undo}`, lostPlan > 0 ? 'warn' : 'info');
       return;
     }
     // ?signals=off 下按无信号显示的自动灯也能编辑配时：面板上看不到相位表，这里不会走到
@@ -208,13 +211,13 @@ export class SignalEditor {
   }
 
   /** 状态栏里说一句修改的结果：信号灯时带相位数和周期；withKind 时先说现在是信号灯还是无信号。 */
-  private notifyResult(what: string, withKind: boolean): void {
+  private notifyResult(what: string, withKind: boolean, suffix = ''): void {
     const j = this.nodeId === null ? undefined : this.editor.geometry.getJunction(this.nodeId);
     const shown = j ? displayedControl(j, this.editor.autoSignals) : null;
     if (!shown) return;
     const plan = shown.kind === 'signal' ? `${shown.plan.phases.length} 个相位，周期 ${cycleLength(shown.plan)} s` : null;
     const now = withKind ? (plan ? `信号灯，${plan}` : '无信号') : plan;
-    this.editor.notify(now ? `${what}：${now}` : what, 'info');
+    this.editor.notify(`${now ? `${what}：${now}` : what}${suffix}`, suffix ? 'warn' : 'info');
   }
 
   // ---------- 内部 ----------

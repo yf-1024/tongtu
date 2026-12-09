@@ -49,7 +49,7 @@ import {
 } from "../render/roads/overlayGeometry";
 import { OverlayHighlight } from "./OverlayHighlight";
 import { DirectionOverlay, directionPath } from "./DirectionOverlay";
-import { ChainHandles, HANDLE_PICK_RADIUS, HEIGHT_HANDLE_BOTTOM, HEIGHT_HANDLE_PICK_RADIUS, HEIGHT_HANDLE_TOP, type Handle } from "./ChainHandles";
+import { ChainHandles, HANDLE_PICK_RADIUS, HEIGHT_HANDLE_BOTTOM, HEIGHT_HANDLE_PICK_RADIUS, HEIGHT_HANDLE_TOP, heightHandleScale, type Handle } from "./ChainHandles";
 import { segmentRevealPoints } from "./revealPoints";
 import type { EditorContext, LabelLine, ProfileUi } from "./EditorContext";
 import type { WheelDevice } from "./wheelInput";
@@ -189,6 +189,8 @@ export class RoadEditor implements XrayDemandSource {
   private entry: string | null = null;
   private pointer = { x: 0, y: 0 };
   private dirty = true;
+  /** 上次画高度把手用的宽度放大系数。 */
+  private heightScaleDrawn = 1;
   private lastRevision = -1;
   /** 自己提交后的 revision：不是它的变化（撤销、别的工具）会让弯点失效。 */
   private ownRevision = -1;
@@ -438,6 +440,22 @@ export class RoadEditor implements XrayDemandSource {
     this.dirty = true;
   }
 
+  /** 点在组合路段上时点中的是哪一幅（幅序）；不是组合路段或没点在路面上为 null。 */
+  private replacePart(segmentId: SegmentId, ground: Vec2 | null): number | null {
+    if (!ground) return null;
+    // 按点击处实际路面的元素判断是哪一幅（渐变段里元素会横移）；点没落在路面条带上时退回按静态幅偏移判断
+    const sg = this.editor.geometry.getSegment(segmentId);
+    const net = this.editor.network;
+    return (sg ? combinedPartAt(net, sg, segmentId, ground) : null) ?? partAt(net, segmentId, ground);
+  }
+
+  /** 替换工具点在 segmentId 的 ground 处会被替换的范围：组合路段只是点中的那一幅，其余是整条路。悬停高亮用它，与 replaceSection 一致。 */
+  replaceArea(segmentId: SegmentId, ground: Vec2 | null): { segmentId: SegmentId; part: number | null }[] {
+    const part = this.replacePart(segmentId, ground);
+    if (part !== null) return [{ segmentId, part }];
+    return this.chainOf(segmentId).map((id) => ({ segmentId: id, part: null }));
+  }
+
   /** 点地图上的路 segmentId 时把它所在的整条路换成横断面 id（建造菜单的"替换"工具）；规则同 changeCrossSection。 */
   replaceSection(segmentId: SegmentId, id: string, ground: Vec2 | null = null): void {
     if (this.drag) return;
@@ -445,10 +463,7 @@ export class RoadEditor implements XrayDemandSource {
       this.editor.notify("主辅路卡片不能用来替换：选中整条路后点圆盘的「换成主辅路」", "info");
       return;
     }
-    // 按点击处实际路面的元素判断是哪一幅（渐变段里元素会横移）；点没落在路面条带上时退回按静态幅偏移判断
-    const sg = this.editor.geometry.getSegment(segmentId);
-    const net = this.editor.network;
-    const part = ground ? ((sg ? combinedPartAt(net, sg, segmentId, ground) : null) ?? partAt(net, segmentId, ground)) : null;
+    const part = this.replacePart(segmentId, ground);
     if (part !== null) {
       // 组合路段：只换点击处的那一幅
       const r = planChangePartSection(this.editor.network, { segmentId, part, crossSectionId: id });
@@ -764,6 +779,7 @@ export class RoadEditor implements XrayDemandSource {
     const vias = [...this.vias];
     vias.splice(this.vias.filter((p) => projectOnPolyline(points, cum, p).s < s).length, 0, at);
     if (!this.redrawNow(vias, "新增弯点")) return true;
+    this.editor.notify("已加弯点，可拖动", "info");
     // 重画可能把路链方向反过来，弯点顺序跟着反了：按对象找回它的下标
     const index = this.vias.indexOf(at);
     if (index >= 0) this.selection = { kind: "via", index };
@@ -839,7 +855,7 @@ export class RoadEditor implements XrayDemandSource {
       const p = this.ctx?.pickGround(e.screenX, e.screenY, h.elevation + (tall ? (HEIGHT_HANDLE_BOTTOM + HEIGHT_HANDLE_TOP) / 2 : 0));
       if (!p) continue;
       const d = distance(p, h.position);
-      if (d > (tall ? HEIGHT_HANDLE_PICK_RADIUS : HANDLE_PICK_RADIUS)) continue;
+      if (d > (tall ? HEIGHT_HANDLE_PICK_RADIUS * this.heightScale(h.elevation) : HANDLE_PICK_RADIUS)) continue;
       // 同样近时弯点、交点、高度把手优先于节点、变速车道自由端
       const score = d + (h.kind === "node" || h.kind === "lane" ? 0.5 : 0);
       if (score < bestScore) {
@@ -1513,6 +1529,10 @@ export class RoadEditor implements XrayDemandSource {
       this.dirty = true;
     }
     if ((this.drag !== null) !== this.hintDragging) this.updateHint();
+    // 镜头缩放后高度把手的屏幕大小变了：画出来的放大系数与现在差 10% 以上就重画
+    if (!this.dirty && !this.drag && this.selection?.kind === "node") {
+      if (Math.abs(this.heightScale(this.nodeElevation(this.selection.id)) / this.heightScaleDrawn - 1) > 0.1) this.dirty = true;
+    }
     this.syncPanel();
     this.refreshSelectMeshes();
     this.publishProfile();
@@ -1533,10 +1553,19 @@ export class RoadEditor implements XrayDemandSource {
       return;
     }
     if (this.drag) this.refreshPreview();
+    const list = this.handleList(chain);
+    const tall = list.find((h) => h.kind === "height");
+    this.heightScaleDrawn = tall ? this.heightScale(tall.elevation) : 1;
     this.handles.set(
       this.group,
-      this.handleList(chain).map((h) => (handleKey(h) === this.hoverHandleKey ? { ...h, active: true } : h)),
+      list.map((h) => (handleKey(h) === this.hoverHandleKey ? { ...h, active: true } : h)),
+      this.heightScaleDrawn,
     );
+  }
+
+  /** 高度把手当前的宽度放大系数（按光标处的屏幕比例，保证箭头在屏幕上不小于 24 像素）。 */
+  private heightScale(elevation: number): number {
+    return heightHandleScale(this.metersPerPx(elevation + (HEIGHT_HANDLE_BOTTOM + HEIGHT_HANDLE_TOP) / 2));
   }
 
   /** 选中的路段画成蓝色高亮，选了一幅时只画这一幅；选中内容或路网变了才重画。方向指示跟着选中画在整条路段上，不按幅。 */

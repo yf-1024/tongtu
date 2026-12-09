@@ -40,8 +40,8 @@ router 筛过结果，属于已有任务的发回原来的 worker，新问题交
 
 **截图存成文件**（PR 配图、对话发图要文件）
 - DSH：`browser_take_screenshot` 传 `filename` 直接存文件（相对输出目录）；要画布原图、不含界面面板时用下面的接收器。
-- 终端先起接收器：`node scripts/shot-receiver.mjs <输出目录> 5199`（后台运行，收到的 POST 正文按 URL 的文件名写成 png）。
-- 页面脚本：`await fetch('http://localhost:5199/名称.png', { method: 'POST', body: tongtu.screenshot({ maxWidth: 1000 }) })`，返回 200 即已写入。`tongtu.screenshot({ maxWidth })` 在同一个同步段里先渲染再取图，返回 PNG data URL，只含 3D 画布、不含界面面板；不传 maxWidth 是画布原始像素。
+- 终端先起接收器：`node scripts/shot-receiver.mjs <输出目录>`（后台运行，收到的 POST 正文按 URL 的文件名写成 png）。端口由系统分配，启动时打印“监听端口 N”，几个会话同时截图互不冲突；也可传第二个参数指定端口，被占用时直接报错退出。
+- 页面脚本：`await fetch('http://localhost:N/名称.png', { method: 'POST', body: tongtu.screenshot({ maxWidth: 1000 }) })`，N 换成接收器打印的端口；返回 200 即已写入，响应正文是写入的文件路径，确认落在自己的输出目录。`tongtu.screenshot({ maxWidth })` 在同一个同步段里先渲染再取图，返回 PNG data URL，只含 3D 画布、不含界面面板；不传 maxWidth 是画布原始像素。
 - 先用 `fastForward`、`?camera=` 把画面调好再截。图在 `scripts/shot-receiver.mjs` 的输出目录里；Claude 用 `SendUserFile`、DSH 用 `present` 发给项目负责人，或用 `gh --attach` 传到 issue、PR（见根 `AGENTS.md`"配图"）。
 
 **选中**

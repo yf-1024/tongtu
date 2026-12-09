@@ -65,7 +65,8 @@ export interface EditorContext {
   /** 屏幕坐标（相对画布，CSS 像素）处的道路对象。 */
   pickRoad(screenX: number, screenY: number): RoadPick | null;
   /** 光标旁的浮动标签；lines 为空时隐藏。 */
-  showLabel(screenX: number, screenY: number, lines: readonly LabelLine[]): void;
+  /** away：屏幕上从光标指向正在画的曲线的方向（单位向量），标签放在背向它的一侧。 */
+  showLabel(screenX: number, screenY: number, lines: readonly LabelLine[], away?: { readonly x: number; readonly y: number } | null): void;
   hideLabel(): void;
   /** 屏幕下方的纵断面图；null 时隐藏。 */
   showProfile(profile: ProfileUi | null): void;

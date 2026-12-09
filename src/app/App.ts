@@ -211,12 +211,12 @@ export class App extends AppActions {
     };
     this.junctionTool = new TrafficTool(editor, (junctionEdit) => useUiStore.setState({ junctionEdit }), true);
     this.registerTool(new BrowseTool(editor), { label: '浏览' });
-    this.editTool = new EditTool(editor, this.roadEditor, this.junctionTool, (stage, x, y, join) => useUiStore.setState({ radial: { stage, x, y, join } }));
+    this.editTool = new EditTool(editor, this.roadEditor, this.junctionTool, (stage, x, y, join, away) => useUiStore.setState({ radial: { stage, x, y, join, away } }));
     this.registerTool(this.editTool, { label: '编辑' });
     this.registerTool(this.roadTool, { label: '道路' });
     this.interchangeTool = new InterchangeTool(editor, (interchange) => useUiStore.setState({ interchange }));
     this.registerTool(this.interchangeTool, { label: '立交', parent: 'road' });
-    this.registerTool(new ReplaceTool(editor, (sid, ground) => this.roadEditor.replaceSection(sid, this.roadTool.getSettings().crossSectionId, ground)), { label: '替换', parent: 'road' });
+    this.registerTool(new ReplaceTool(editor, (sid, ground) => this.roadEditor.replaceSection(sid, this.roadTool.getSettings().crossSectionId, ground), (sid, ground) => this.roadEditor.replaceArea(sid, ground)), { label: '替换', parent: 'road' });
     this.registerTool(new BulldozeTool(editor), { label: '拆除' });
     this.trafficTool = new TrafficTool(editor, (trafficEdit) => useUiStore.setState({ trafficEdit }));
     this.registerTool(this.trafficTool, { label: '交通' });

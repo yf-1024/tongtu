@@ -82,6 +82,11 @@ export class LaneLinkEditor {
 
   hint(): string {
     if (this.nodeId === null) return '点路口查看和编辑车道连接';
+    const dead = this.deadLanes();
+    if (dead.inbound + dead.outbound > 0 && !this.picked) {
+      const parts = [...(dead.inbound ? [`${dead.inbound} 条进口车道没有去向`] : []), ...(dead.outbound ? [`${dead.outbound} 条出口车道没有车驶入`] : [])];
+      return `${parts.join('、')}（红色）· 点进口连接点选中，再点出口连接点连上`;
+    }
     if (this.hover?.kind === 'link') return `${TURN_NAMES[this.hover.link.turn]}连线 · 点击删除`;
     if (this.picked) {
       return this.hover?.kind === 'out'
@@ -271,6 +276,13 @@ export class LaneLinkEditor {
     return best ? { kind: 'link', link: best, at: g } : null;
   }
 
+  /** 没有连线的进口车道（车开到停止线没有去处）和出口车道（没有车驶入）。 */
+  private deadLanes(): { inbound: number; outbound: number } {
+    const inbound = this.dots.inbound.filter((d) => !this.links.some((c) => sameLane(c.from, d.ref))).length;
+    const outbound = this.dots.outbound.filter((d) => !this.links.some((c) => sameLane(c.to, d.ref))).length;
+    return { inbound, outbound };
+  }
+
   private refresh(): void {
     const j = this.nodeId === null ? undefined : this.editor.geometry.getJunction(this.nodeId);
     if (!j) {
@@ -302,12 +314,28 @@ export class LaneLinkEditor {
       inbound: this.dots.inbound.map((d) => ({
         point: d.point,
         dir: d.dir,
-        look: picked && sameLane(d.ref, picked.ref) ? 'picked' : h?.kind === 'in' && sameLane(h.dot.ref, d.ref) ? 'hover' : undefined,
+        look:
+          picked && sameLane(d.ref, picked.ref)
+            ? 'picked'
+            : h?.kind === 'in' && sameLane(h.dot.ref, d.ref)
+              ? 'hover'
+              : this.links.some((c) => sameLane(c.from, d.ref))
+                ? undefined
+                : 'dead',
       })),
       outbound: this.dots.outbound.map((d) => ({
         point: d.point,
         dir: d.dir,
-        look: h?.kind === 'out' && sameLane(h.dot.ref, d.ref) ? 'hover' : picked ? (this.linked(picked, d) ? 'linked' : 'available') : undefined,
+        look:
+          h?.kind === 'out' && sameLane(h.dot.ref, d.ref)
+            ? 'hover'
+            : picked
+              ? this.linked(picked, d)
+                ? 'linked'
+                : 'available'
+              : this.links.some((c) => sameLane(c.to, d.ref))
+                ? undefined
+                : 'dead',
       })),
       cross: h?.kind === 'link' ? h.at : null,
     });
