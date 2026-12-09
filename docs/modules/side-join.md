@@ -11,16 +11,16 @@
 - **标线**：横路进口画减速让行线（`capControl` 给横路端帽 `sign`，默认 `yield`；驶离主辅路的单向横路没有进口道，不设让行标志），横路口画横穿横路的人行横道（含非机动车道，`crossings.ts` 只给横路臂横道带），主路和对侧辅路没有停止线、让行线和横道。弯道上没断开的车道线、分隔带分界照常，与断开元素相邻的分界线不画（开口路面里没有标线）。
 - **控制**（`junctionControlData`）：无信号，横路进口减速让行，玩家改过的让行标志保留；没有进口道的单向横路没有让行标志。
 - **车道连接**（`laneConnections.ts`）：这一侧辅路的直行、横路右进、这一侧辅路右出是连接边；横路只有右进右出，不生成左转和默认掉头。主路、对侧辅路的直行改成零长度直连（`SideJoinRoles`、`LaneConnectionInput.sideJoin`），车道对记在 `SideJoinGeometry.throughLinks`、`throughBikeLinks`，由节点结构生成，玩家保存的连接里没有它们也照常生成。
-- **车道连接编辑**：接入口照常可以增删连接，但只在开口这一侧辅路和横路之间：主路、对侧辅路的直通车道没有连接点（`laneLinkEdit.ts` 的 `junctionLaneDots`），横路连到主路、对侧辅路的连接不生成。想让横路左转进主路要先改回完整路口。
+- **车道连接编辑**：接入口照常可以增删连接，但只在开口这一侧辅路和横路之间：主路、对侧辅路的直通车道没有连接点（`laneLinkEdit.ts` 的 `junctionLaneDots`），横路连到主路、对侧辅路的连接不生成。想让横路左转进主路要先切到平交。
 - **车道图**（`nodePart.ts`）：直通车道对写成节点上的零长度直连（同延续节点），不生成连接边：主路、对侧辅路没有冲突点，也不进无信号路口的请求、让行和出口空位判定，车经过接入口不减速。这一侧辅路直行和横路右进驶入同一条出口车道，是合流冲突，横路进口的让行标志让辅路直行车。主路、对侧辅路的直行也计入路口统计（[vehicles](vehicles.md)"路段用车与路口统计"）。
 - **自行车**：只有这一侧辅路的直行、右进、右出和横路横道上的掉头；对侧辅路的自行车直行零长度直连，横路与对侧辅路之间不生成连接边。
 - **步行网络**（`walkPart.ts`）：横道只横穿横路；对侧人行道在节点处连续通过一条转角边，这一侧人行道在开口两侧各接横路一条转角边（[walk-network](walk-network.md)）。
 - **间距和重叠**（`src/core/network/sideJoinRules.ts`）：与相邻路口不到 `SIDE_JOIN_JUNCTION_SPACING`（150 m，CJJ 193-2012 第 9.2.3 条）、与同一条分隔带上的进出口不到 `SIDE_JOIN_OPENING_SPACING`（80 m，类比 GB 50647-2011 第 4.2.4 条第 3 款）时照建并给建议。进出口在接入口旁放置或拖动时按接入口的开口范围（两条组合臂的退让）拒绝重叠；接入口开在进出口旁时，进出口在这一端放不下开口退让就拒绝（`junctionShapeProblem`），接入口自己的退让放不下时按完整路口处理（见 `sideJoinPlan` 的退让上限）。
 - **存档**：`joinMode` 只接受 `'full'`、`'side'`（`RoadNetwork.fromJSON`），`'side'` 读入时丢掉、存回去没有，只有 `'full'` 会存；节点的臂变了清掉，恢复按默认（`controlLinkage.ts` 的 `carryJunctionSettings`）。旧存档里主路、对侧辅路幅上的连接（如掉头）在接入口上不合法，不生成。
-- **界面**（`EditTool` 的 `joinChoice`、`setJoinMode`，`AppActions.setJoinMode`，圆盘的 `joinSide`、`joinFull` 两项）：
-  - 现在是接入口时圆盘显示"完整路口"，现在是完整路口时显示"只接辅路"；能做接入口才显示（`junctionLayout.ts` 的 `sideJoinSwitchOf`：`sideJoinSite` 条件满足、开口画得出、退让不超过路段能给的极限）。
-  - 点一下经 `planSetJoinMode`（`src/core/network/joinMode.ts`）改 `joinMode`：切到仅辅路时清掉值（默认就是仅辅路），切到平交时写 `'full'`；同一变更集里清掉这个节点的车道连接、控制方式（含让行标志）、掉头方式、掉头段长度、路口人行横道设定，原来有这些设定时提示已恢复默认。目标接法排出的完整路口放不下或与旁边的路段重叠时拒绝并说明原因。进撤销栈，可撤销、重做。
-  - 接入口上主路和对侧辅路连续通过，圆盘不显示"主路下穿""主路上跨"。
+- **界面**（`src/core/network/joinMode.ts` 的 `currentJoinKind`、`joinTargetsOf`、`planSetJoinMode`，`EditTool.setJoinMode`，`AppActions.setJoinMode`，圆盘按 `radial.join` 生成四项）：
+  - 点主辅路路口，圆盘"路口"分组显示能切换过去的接法：仅辅路、平交、主路下穿、主路上跨，不显示当前接法。仅辅路要满足 `sideJoinSite` 条件、删掉这一端的进口道展宽后开口放得下，主路下穿、上跨按 `mainCrossSite` 判断；做不了的不显示。接入口也显示下穿、上跨。
+  - 每次切换是一个变更集：切到仅辅路清掉 `joinMode`、清节点设定、删两条组合臂在这一端的进口道展宽；切到平交写 `joinMode = 'full'`、清节点设定；切到下穿、上跨走 `planMainCross`；从下穿、上跨切回先 `planMainAtGrade`，下穿 ↔ 上跨也经它再重新分开，仍合成一个变更集。清节点设定沿用"切换时恢复默认"的清单，原来有设定时提示已恢复默认。目标接法放不下或与旁边的路段重叠时拒绝并说明原因。进撤销栈，可撤销、重做。
+  - 取消原来的"主路回到地面"一项，由"平交""仅辅路"代替。`joinMode` 只写 `'full'` 或清掉，不写 `'side'`。
 - **设定保护**：臂没变的规划（拖动节点、换横断面、拉长路段）让一个没有 `joinMode` 的节点从平交变成接入口时，节点上有玩家设定（车道连接、控制方式或让行标志、掉头方式、掉头段长度、路口人行横道设定）就在同一个变更集里写 `joinMode = 'full'`，保持平交（进口道展宽由生效条件排除，有展宽时本来就是平交）；没有设定就按默认变成接入口，状态栏提示"路口改为仅辅路，点路口可切换接法"。`checkPlannedChange` 比较规划前后的布局判断，臂变了（接上新路、拆掉一条臂）不在此列，按"存档"的规则清设定、按默认。
 - **条件失效**：拖动节点、换横断面等臂没变的规划后 `sideJoinSite` 不再满足时，`checkPlannedChange` 在变更集里清掉 `joinMode`（`'full'`）；原来是接入口的还清掉按接入口设的车道连接、控制方式、掉头、人行横道设定并提示"路口的辅路接入口已取消"，原来是平交的设定保留。接上新路等臂变化的操作由 `carryJunctionSettings` 清掉，不提示（见"存档"）。开口放不下（退让超过上限）不算失效，仍存着值，路段拉长后恢复接入口。
 - **修路预览**：新修、续画的横路接到主辅路上时，规划出的节点没有 `joinMode`，布局按默认画，预览里直接是接入口或完整路口。
@@ -28,4 +28,4 @@
 
 ## 测试入口
 
-`src/core/geometry/sideJoin.test.ts`（判断、默认和 `joinMode`、圆盘切换和撤销、切换时清设定、条件失效清值、间距和重叠、开口几何、标线和端帽、交角限制、存档、臂数变化、车道连接编辑器保存后直通不变）、`src/sim/graph/sideJoin.test.ts`（车道图的直通和连接边、混行横路不连对侧、步行网络、模拟进出横路和车身相交）、`src/core/samples/demoCity.test.ts`（示例城市外环南侧两处支路丁字和 8 处次干路丁字都是接入口）、场景 `sideJoin`（`src/core/testing/scenarios.ts`）。
+`src/core/geometry/sideJoin.test.ts`（判断、默认和 `joinMode`、圆盘切换和撤销、切换时清设定、条件失效清值、间距和重叠、开口几何、标线和端帽、交角限制、存档、臂数变化、车道连接编辑器保存后直通不变）、`src/core/network/joinMode.test.ts`（四种接法时圆盘显示哪几项、每种切换的变更集和撤销后逐位还原、下穿↔上跨一步撤销、目标放不下时拒绝）、`src/sim/graph/sideJoin.test.ts`（车道图的直通和连接边、混行横路不连对侧、步行网络、模拟进出横路和车身相交）、`src/core/samples/demoCity.test.ts`（示例城市外环南侧两处支路丁字和 8 处次干路丁字都是接入口）、场景 `sideJoin`（`src/core/testing/scenarios.ts`）。
