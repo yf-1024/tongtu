@@ -4,7 +4,7 @@ import type { Vec2 } from '../math/types';
 import { bezierDerivative } from '../math/bezier';
 import type { Bounds, SampledCurve } from '../math/curve';
 import { chunkBoxes, forEachNearSegmentPair, projectOnPolyline, segmentIntersection } from '../math/polyline';
-import { clipConvex, distanceToSegment, polygonsOverlap } from '../math/polygon';
+import { clipConvex, convexHull, distanceToSegment, polygonsOverlap } from '../math/polygon';
 import { distance, nearlyParallel, signedAngle, sub } from '../math/vec';
 import { type Changeset, type Modification, cloneNode } from '../commands/Changeset';
 import { hasJunctionSettings, resetJunctionSettings } from './controlLinkage';
@@ -52,6 +52,7 @@ import {
 import { isShiftedTransition } from './rampRules';
 import { type SegmentProfile, auxOnLeft, segmentProfile, sideExtentsAt } from './segmentProfile';
 import { sideJoinSpacingWarnings } from './sideJoinRules';
+import { type PlanBlocker, cutbackBlocker, edgeNormals, markBlocker, normalOf, overlapBlocker, separation } from './planBlocker';
 import type { CrossSection, CrossSectionElement, NodeId, RoadNode, RoadSegment, SegmentId } from './types';
 import { speedOf } from './segmentSpeed';
 import { type NetworkView, OverlayView, type ReadonlyRoadSegment } from './view';
@@ -377,6 +378,8 @@ export function checkPlannedChange(
   newSegmentIds: readonly SegmentId[],
   errors: string[],
   warnings: string[],
+  /** 被拒原因是"离某个对象太近"时，把最近的一处冲突记在这里（见 PlanBlocker）。 */
+  blockers?: PlanBlocker[],
 ): void {
   // 新节点不能低于该处地面：端点在规划前已查过，这里兜住切分已有路段时在路段中间新建的节点
   for (const n of changeset.nodes.added) {
@@ -537,7 +540,7 @@ export function checkPlannedChange(
     if (minAngle < MIN_ANGLE) {
       // 分合流节点的匝道与主线、分幅点的两幅与双向路近乎平行，不受最小夹角限制
       if (!passesThrough(nodeType(view, nid)?.kind)) {
-        errors.push(`与已有道路夹角太小（${fmt(deg(minAngle))}°，至少 ${fmt(deg(MIN_ANGLE), 0)}°）`);
+        errors.push(`与已有道路夹角太小（${fmt(deg(minAngle))}°，至少 ${fmt(deg(MIN_ANGLE), 0)}°，还差 ${fmt(deg(MIN_ANGLE - minAngle))}°）`);
       }
     }
   }
@@ -559,6 +562,7 @@ export function checkPlannedChange(
     const problem = layout ? (junctionShapeProblem(layout) ?? (step && !(stepBefore && laneStepProblem(stepBefore) === step) ? step : null)) : null;
     if (problem) {
       errors.push(problem);
+      noteCutback(blockers, layout);
       return;
     }
     // 隧道里只能分流、合流，不能有平面路口（三条臂以上的普通路口）
@@ -587,6 +591,7 @@ export function checkPlannedChange(
       const before = base.layout(nid);
       if (!before || junctionShapeProblem(before) !== problem) {
         errors.push(problem);
+        noteCutback(blockers, layout);
         return;
       }
     }
@@ -627,6 +632,7 @@ export function checkPlannedChange(
     const before = base.layout(nid);
     if (before && junctionShapeProblem(before) === problem) continue;
     errors.push(problem);
+    noteCutback(blockers, layout);
     return;
   }
   // 辅路接入口：与相邻路口、同侧进出口太近只建议（sideJoinRules.ts）
@@ -689,19 +695,28 @@ export function checkPlannedChange(
       if (clash) {
         if ((globalThis as any).__planDebug) console.log('clash', sid, oid, clash.kind, 'dz', 'dz' in clash ? clash.dz.toFixed(3) : '-');
         errors.push(clash.kind === 'trench' ? TRENCH_OVERLAP_MESSAGE : conflictMessage(clash.dz, '道路'));
+        blockers?.push(segmentBlocker(clash, sid, oid, newSegSet));
         return;
       }
     }
   }
   // 路口多边形（尤其是外侧圆角）会略微超出路面带：新路口 vs 旁边的路段、旁边的路口 vs 新路段
-  const jdz = junctionConflict(ctx, touched, [...checkSet].sort((a, b) => a - b), others, inBox);
-  if (jdz !== null) {
-    errors.push(conflictMessage(jdz, '路口'));
+  const jclash = junctionConflict(ctx, touched, [...checkSet].sort((a, b) => a - b), others, inBox, newSegSet);
+  if (jclash !== null) {
+    errors.push(conflictMessage(jclash.dz, '路口'));
+    blockers?.push(jclash.blocker);
     return;
   }
   // 附近高架的桥墩挪不开、门式墩也跨不过去：只警告，不拒绝（docs/modules/road-planning.md"校验"第 8 条）
   const lost = newMissingPiers(planPierWorld(base), planPierWorld(extendBase(base, changeset)), changeset);
   if (lost > 0) warnings.push(`桥墩无处落地（${lost} 处）`);
+}
+
+/** 路口放不下是退让被截断造成的：记下要加长多少、往哪挪。 */
+function noteCutback(blockers: PlanBlocker[] | undefined, layout: JunctionLayout | null | undefined): void {
+  if (!blockers || !layout) return;
+  const b = cutbackBlocker(layout);
+  if (b) blockers.push(b);
 }
 
 /** 路面带外扩的余量：两条同层道路之间至少留出这么宽的空隙，也覆盖路口圆角略微超出路面带的部分。 */
@@ -761,7 +776,9 @@ function isBarrier(e: CrossSectionElement | undefined): boolean {
 }
 
 /** 路面重叠的两种：同层靠得太近（高差小于净空）、地面道路压在主路下穿的敞开槽上方。 */
-type SurfaceClash = { readonly kind: 'clearance'; readonly dz: number } | { readonly kind: 'trench' };
+type SurfaceClash =
+  | { readonly kind: 'clearance'; readonly dz: number; readonly quadA: readonly Vec2[]; readonly quadB: readonly Vec2[]; readonly dirA: Vec2; readonly dirB: Vec2; readonly overlap: readonly Vec2[] }
+  | { readonly kind: 'trench'; readonly at: Vec2 };
 
 /** 主路下穿链路的敞开槽上方修地面道路、路口、路段人行横道或掉头开口时的拒绝说明（决策记录"主路下穿暗埋段盖住路口和掉头段"）。 */
 export const TRENCH_OVERLAP_MESSAGE = '与主路下穿的敞开槽重叠（槽上方不能修地面道路、路口、路段人行横道或掉头开口）';
@@ -884,12 +901,12 @@ function surfaceConflict(ctx: SurfaceContext, aId: SegmentId, bId: SegmentId): S
       if ((underCover(aId, ca, v) && atGround(bId, cb, v)) || (underCover(bId, cb, v) && atGround(aId, ca, v))) continue;
       // 同一层才算重叠：高差够净空的是立体交叉
       if (Math.abs(zA - zB) < MIN_CLEARANCE) {
-        result = { kind: 'clearance', dz: Math.abs(zA - zB) };
+        result = { kind: 'clearance', dz: Math.abs(zA - zB), quadA, quadB, dirA: sub(a1, a0), dirB: sub(b1, b0), overlap };
         return true;
       }
       // 主路下穿的敞开槽上方：深度够也没有暗埋段顶，地面道路、路口、路段人行横道、掉头开口压在上面就是重叠
       if ((overOpenTrench(aId, ca, v) && atGround(bId, cb, v)) || (overOpenTrench(bId, cb, v) && atGround(aId, ca, v))) {
-        result = { kind: 'trench' };
+        result = { kind: 'trench', at: v };
         return true;
       }
     }
@@ -955,9 +972,10 @@ function junctionConflict(
   changedSegs: readonly SegmentId[],
   others: ReadonlySet<SegmentId>,
   inBox: (b: Bounds) => SegmentId[],
-): number | null {
+  newSegs: ReadonlySet<SegmentId>,
+): { dz: number; blocker: PlanBlocker } | null {
   const view = ctx.view;
-  const check = (nid: NodeId, segsOrAll: readonly SegmentId[] | null): number | null => {
+  const check = (nid: NodeId, segsOrAll: readonly SegmentId[] | null): { dz: number; blocker: PlanBlocker } | null => {
     const node = view.getNode(nid);
     if (!node || node.segments.length < 2) return null;
     const layout = ctx.layoutOf(nid);
@@ -997,15 +1015,19 @@ function junctionConflict(
         if (Math.abs(zNear - node.elevation) >= MIN_CLEARANCE) continue;
         const ext = band.extentsOver(c.stations[i]!, c.stations[i + 1]!);
         const quad = bandQuad(a0, a1, ext.left + BAND_MARGIN, ext.right + BAND_MARGIN);
-        if (shapes.some((sh) => polygonsOverlap(quad, sh))) return Math.abs(zNear - node.elevation);
+        const hit = shapes.find((sh) => polygonsOverlap(quad, sh));
+        if (hit) {
+          const dz = Math.abs(zNear - node.elevation);
+          return { dz, blocker: junctionClashBlocker(node.position, node.id, sid, quad, hit, shapes, dz, newSegs.has(sid), sub(a1, a0)) };
+        }
       }
     }
     return null;
   };
   // 受影响的路口 vs 它附近的所有路段
   for (const nid of [...touched].sort((a, b) => a - b)) {
-    const dz = check(nid, null);
-    if (dz !== null) return dz;
+    const hit = check(nid, null);
+    if (hit !== null) return hit;
   }
   // 新路段附近的已有路口
   const nearby = new Set<NodeId>();
@@ -1016,10 +1038,73 @@ function junctionConflict(
     if (!touched.has(seg.end)) nearby.add(seg.end);
   }
   for (const nid of [...nearby].sort((a, b) => a - b)) {
-    const dz = check(nid, changedSegs);
-    if (dz !== null) return dz;
+    const hit = check(nid, changedSegs);
+    if (hit !== null) return hit;
   }
   return null;
+}
+
+function overlapBox(poly: readonly Vec2[]): { cx: number; cy: number; r: number } {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of poly) {
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x);
+    maxY = Math.max(maxY, p.y);
+  }
+  return { cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, r: Math.hypot(maxX - minX, maxY - minY) / 2 };
+}
+
+/** 两条路段路面重叠：圈出被撞的那一条（不是新修、被拖动的一方），能算出挪多远的写差值和方向。 */
+function segmentBlocker(clash: SurfaceClash, sid: SegmentId, oid: SegmentId, newSegs: ReadonlySet<SegmentId>): PlanBlocker {
+  // sid 是新修的一方就挪 sid，否则挪 oid；两边都不是新修的（路口退让变了牵连的旧路）按 sid 算
+  const moverIsA = newSegs.has(sid) || !newSegs.has(oid);
+  const fixedId = moverIsA ? oid : sid;
+  const object = { kind: 'segment', id: fixedId } as const;
+  if (clash.kind === 'trench') return markBlocker(object, clash.at, 6, TRENCH_OVERLAP_MESSAGE);
+  const box = overlapBox(clash.overlap);
+  const radius = Math.max(6, box.r + 3);
+  const at = { x: box.cx, y: box.cy };
+  if (clash.dz >= AT_GRADE_MAX_DZ) return markBlocker(object, at, radius, conflictMessage(clash.dz, '道路'));
+  const axes = [normalOf(clash.dirA), normalOf(clash.dirB)].filter((n): n is Vec2 => n !== null);
+  const sep = moverIsA ? separation(clash.quadA, clash.quadB, axes) : separation(clash.quadB, clash.quadA, axes);
+  if (!sep) return markBlocker(object, at, radius, conflictMessage(clash.dz, '道路'));
+  return overlapBlocker(object, '道路', clash.overlap, sep, radius);
+}
+
+/**
+ * 路口轮廓与路段路面重叠。路段是新修的一方时路口是被撞的对象（圈路口），否则路段是被撞的对象（圈重叠处）。
+ */
+function junctionClashBlocker(
+  junctionAt: Vec2,
+  nodeId: NodeId,
+  sid: SegmentId,
+  quad: readonly Vec2[],
+  shape: readonly Vec2[],
+  shapes: readonly (readonly Vec2[])[],
+  dz: number,
+  segmentMoves: boolean,
+  pieceDir: Vec2,
+): PlanBlocker {
+  const overlap = clipConvex(quad, convexHull([...shape]));
+  const box = overlap.length >= 3 ? overlapBox(overlap) : overlapBox(quad);
+  const at = { x: box.cx, y: box.cy };
+  let reach = 0;
+  for (const sh of shapes) for (const p of sh) reach = Math.max(reach, distance(p, junctionAt));
+  const object = segmentMoves ? ({ kind: 'node', id: nodeId } as const) : ({ kind: 'segment', id: sid } as const);
+  const position = segmentMoves ? junctionAt : at;
+  const radius = segmentMoves ? Math.max(8, reach + 2) : Math.max(6, box.r + 3);
+  const what = segmentMoves ? '路口' : '道路';
+  if (dz >= AT_GRADE_MAX_DZ) return markBlocker(object, position, radius, conflictMessage(dz, '路口'));
+  // 路段小段四边形只取垂直于路的轴；路口轮廓取凸包各边的轴
+  const pieceAxis = normalOf(pieceDir);
+  const axes = [...(pieceAxis ? [pieceAxis] : []), ...edgeNormals(shape)];
+  const sep = segmentMoves ? separation(quad, shape, axes) : separation(shape, quad, axes);
+  if (!sep) return markBlocker(object, position, radius, conflictMessage(dz, '路口'));
+  return overlapBlocker(object, what, overlap, sep, radius, position);
 }
 
 function conflictMessage(dz: number, what: string): string {

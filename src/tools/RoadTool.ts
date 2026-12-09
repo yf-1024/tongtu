@@ -72,6 +72,7 @@ import type { EditorContext, HintText, LabelLine, StatusReading, WorldLabel } fr
 import { GuideLineMaterial, type ScreenXY, curvedGuideWindow, guideWindow, isRayGuide } from './guideLine';
 import { angleText, bearingText, clearanceText, gradeText, lengthText, limitLine, radiusText, turnText, widthText } from './format';
 import { HEIGHT_KEYS, cancelKeys, resetNotice } from './hints';
+import { BlockerRing } from './BlockerRing';
 import { PreviewMeshes } from './PreviewMeshes';
 import { RampPen } from './RampPen';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
@@ -273,6 +274,7 @@ export class RoadTool implements Tool, XrayDemandSource {
   });
   private readonly preview = new PreviewMeshes(this.previewMaterial);
   private previewUnderground = false;
+  private readonly blockerRing = new BlockerRing();
   private readonly markerMaterial = new MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true });
   /** 吸附标记：节点为圆环，路段为圆点，格点为小十字，引导线交点为菱形，单条引导线和角度锁定为琥珀色圆点。 */
   private readonly markers: Readonly<Record<MarkerName, Object3D>>;
@@ -621,6 +623,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     for (const m of Object.values(this.markers)) m.removeFromParent();
     for (const m of this.alignDots) m.removeFromParent();
     this.crossingLabels = [];
+    this.blockerRing.hide();
     this.setGuides([], 0, null);
     this.preview.clear();
     this.editor.hideLabel();
@@ -708,7 +711,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     const path = this.alongPath ?? this.curvePieces();
     const result = this.planSingle(s, h);
     if (!result.ok) {
-      this.editor.notify(result.errors.join('；'), 'error');
+      this.editor.notify(result.blocker?.text ?? result.errors.join('；'), 'error');
       this.plan = result;
       this.planDirty = false;
       return;
@@ -1837,6 +1840,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     const h = this.hover;
     if (!p || !h) {
       this.editor.hideLabel();
+      this.blockerRing.hide();
       if (this.crossingLabels.length > 0) this.setCrossingLabels([]);
       return;
     }
@@ -1916,7 +1920,12 @@ export class RoadTool implements Tool, XrayDemandSource {
     if (this.alongSkipped) lines.push({ text: '自由曲线不沿已有路走（2 切回自动可沿线修）', tone: 'info' });
     const plan = this.plan;
     if (plan) {
-      if (!plan.ok) for (const e of plan.errors) lines.push({ text: e, tone: 'error' });
+      if (!plan.ok) {
+        // 有冲突对象时写差值和方向，地图上圈出对象；没有就写规划的原因
+        const blocker = 'blocker' in plan ? plan.blocker : undefined;
+        if (blocker) lines.push({ text: blocker.text, tone: 'error' });
+        else for (const e of plan.errors) lines.push({ text: e, tone: 'error' });
+      }
       for (const w of plan.warnings) {
         // 半径、平曲线长度的对照已经在上面按档位上了色，不再重复贴同一句规划警告；其它警告照常显示。
         // 平行时上面按笔线对照，规划按每条路判（内侧那条半径更小），句子要留着
@@ -1936,6 +1945,7 @@ export class RoadTool implements Tool, XrayDemandSource {
       if (this.crossingNone && this.plan) lines.push({ text: `交叉方式 ${CROSSING_MODE_NAMES[this.settings.crossing]}：这一笔没有要立体交叉的交点`, tone: 'info' });
       this.setCrossingLabels(crossings);
     }
+    this.blockerRing.show(this.ctx?.overlay ?? null, plan && !plan.ok && 'blocker' in plan ? plan.blocker : null, this.editor.network.ground);
     this.editor.showLabel(p.x, p.y, lines);
   }
 }

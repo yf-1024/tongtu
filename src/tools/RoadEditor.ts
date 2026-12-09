@@ -53,6 +53,8 @@ import { segmentRevealPoints } from "./revealPoints";
 import type { EditorContext, LabelLine, ProfileUi } from "./EditorContext";
 import type { WheelDevice } from "./wheelInput";
 import { cancelKeys, resetNotice } from "./hints";
+import { BlockerRing } from "./BlockerRing";
+import type { PlanBlocker } from "../core/network/planBlocker";
 import { PreviewMeshes } from "./PreviewMeshes";
 import type { ToolContext, ToolPointerEvent } from "./Tool";
 import { type SelectionLevel, clickSelection, type EditSelection, selectedSegments, selectionAfterCancel } from "./roadSelection";
@@ -146,7 +148,7 @@ type Outcome =
       candidateCount: number;
       label: string;
     }
-  | { ok: false; errors: string[] };
+  | { ok: false; errors: string[]; blocker?: PlanBlocker };
 
 export class RoadEditor implements XrayDemandSource {
   private ctx: ToolContext | null = null;
@@ -166,6 +168,7 @@ export class RoadEditor implements XrayDemandSource {
   });
   private readonly preview = new PreviewMeshes(this.okMaterial);
   private readonly group = new Group();
+  private readonly blockerRing = new BlockerRing();
 
   private vias: Vec2[] = [];
   private radius: number | undefined;
@@ -585,6 +588,7 @@ export class RoadEditor implements XrayDemandSource {
     this.selectMeshes.clear();
     this.direction.clear();
     this.group.removeFromParent();
+    this.blockerRing.hide();
     this.editor.hideLabel();
     this.drag = null;
     this.entry = null;
@@ -903,6 +907,7 @@ export class RoadEditor implements XrayDemandSource {
     this.drag = null;
     this.outcome = null;
     this.preview.clear();
+    this.blockerRing.hide();
     this.editor.hideLabel();
     this.dirty = true;
   }
@@ -994,6 +999,7 @@ export class RoadEditor implements XrayDemandSource {
     this.editor.hideLabel();
     this.outcome = null;
     this.preview.clear();
+    this.blockerRing.hide();
     if (d.kind === "height") {
       this.dirty = true;
       if (o) this.commitNow(o);
@@ -1017,7 +1023,8 @@ export class RoadEditor implements XrayDemandSource {
       return;
     }
     if (!o.ok) {
-      this.editor.notify(o.errors.join("；"), "error");
+      this.editor.notify(o.blocker?.text ?? o.errors.join("；"), "error");
+      this.blockerRing.hide();
       this.dirty = true;
       return;
     }
@@ -1071,7 +1078,7 @@ export class RoadEditor implements XrayDemandSource {
       const m = planMoveNode(net, { nodeId: d.id, elevation: d.elevation });
       return m.ok
         ? { ok: true, changeset: m.changeset, warnings: m.warnings, segmentIds: null, radius: null, candidateCount: 1, label: "改节点高度" }
-        : { ok: false, errors: m.errors };
+        : { ok: false, errors: m.errors, ...(m.blocker ? { blocker: m.blocker } : {}) };
     }
     if (d.kind === "vertex") {
       const r = planRedrawAny(net, { ...base, vias: [], vertex: d.position });
@@ -1085,7 +1092,7 @@ export class RoadEditor implements XrayDemandSource {
             candidateCount: 1,
             label: "拖动切线交点",
           }
-        : { ok: false, errors: r.errors };
+        : { ok: false, errors: r.errors, ...(r.blocker ? { blocker: r.blocker } : {}) };
     }
     if (d.kind === "via") {
       const r = planRedrawAny(net, { ...base, vias: d.vias });
@@ -1099,7 +1106,7 @@ export class RoadEditor implements XrayDemandSource {
             candidateCount: r.candidateCount,
             label: "重画道路",
           }
-        : { ok: false, errors: r.errors };
+        : { ok: false, errors: r.errors, ...(r.blocker ? { blocker: r.blocker } : {}) };
     }
     if (d.kind === "lane") {
       const r = planDragRampLane(net, d.id, d.point);
@@ -1138,7 +1145,7 @@ export class RoadEditor implements XrayDemandSource {
             candidateCount: r.candidateCount,
             label: "滑动分合流点",
           }
-        : { ok: false, errors: r.errors };
+        : { ok: false, errors: r.errors, ...(r.blocker ? { blocker: r.blocker } : {}) };
     }
     const m = planDragCombinePoint(net, d.id, d.position) ?? planMoveNode(net, { nodeId: d.id, position: d.position });
     return m.ok
@@ -1151,7 +1158,7 @@ export class RoadEditor implements XrayDemandSource {
           candidateCount: 1,
           label: "移动节点",
         }
-      : { ok: false, errors: m.errors };
+      : { ok: false, errors: m.errors, ...(m.blocker ? { blocker: m.blocker } : {}) };
   }
 
   /** 纵断面图的内容：view 是读取路段的视图（拖动预览时是"路网 + 变更集"）。 */
@@ -1252,7 +1259,7 @@ export class RoadEditor implements XrayDemandSource {
             candidateCount: 1,
             label: "改节点高度",
           }
-        : { ok: false, errors: m.errors },
+        : { ok: false, errors: m.errors, ...(m.blocker ? { blocker: m.blocker } : {}) },
     );
   }
 
@@ -1346,7 +1353,7 @@ export class RoadEditor implements XrayDemandSource {
             candidateCount: 1,
             label: "改节点高度",
           }
-        : { ok: false, errors: m.errors },
+        : { ok: false, errors: m.errors, ...(m.blocker ? { blocker: m.blocker } : {}) },
     );
     return true;
   }
@@ -1439,6 +1446,7 @@ export class RoadEditor implements XrayDemandSource {
       this.drag = null;
       this.outcome = null;
       this.preview.clear();
+      this.blockerRing.hide();
       this.editor.hideLabel();
       this.dirty = true;
       return true;
@@ -1577,8 +1585,11 @@ export class RoadEditor implements XrayDemandSource {
       for (const w of o.warnings) lines.push({ text: w, tone: "warn" });
     } else {
       this.preview.clear();
-      for (const m of o.errors) lines.push({ text: m, tone: "error" });
+      // 有冲突对象时写差值和方向，并在地图上圈出对象；没有就写规划的原因
+      if (o.blocker) lines.push({ text: o.blocker.text, tone: "error" });
+      else for (const m of o.errors) lines.push({ text: m, tone: "error" });
     }
+    this.blockerRing.show(this.group, o && !o.ok ? o.blocker : null, this.editor.network.ground);
     if (lines.length > 0)
       this.editor.showLabel(this.pointer.x, this.pointer.y, lines);
     else this.editor.hideLabel();

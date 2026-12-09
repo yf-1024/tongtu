@@ -1,3 +1,4 @@
+import type { PlanBlocker } from './planBlocker';
 import { type Changeset, cloneNode, cloneSegment, emptyChangeset } from '../commands/Changeset';
 import { type CubicBezier, bezierPoint, bezierTangent, reverseBezier } from '../math/bezier';
 import { buildSampledCurve } from '../math/curve';
@@ -48,7 +49,7 @@ export type RedrawResult =
       /** 各段圆弧的最小半径（米），直线为 Infinity。 */
       readonly radius: number;
     }
-  | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] };
+  | { readonly ok: false; readonly errors: string[]; readonly warnings: string[]; readonly blocker?: PlanBlocker };
 
 const fail = (error: string): RedrawResult => ({ ok: false, errors: [error], warnings: [] });
 
@@ -260,8 +261,9 @@ export function planRedrawChain(network: RoadNetwork | PlanBase, req: RedrawRequ
   };
   const errors: string[] = [];
   const warnings: string[] = [];
-  checkPlannedChange(base, changeset, ids, errors, warnings);
-  if (errors.length > 0) return { ok: false, errors, warnings };
+  const blockers: PlanBlocker[] = [];
+  checkPlannedChange(base, changeset, ids, errors, warnings, blockers);
+  if (errors.length > 0) return { ok: false, errors, warnings, ...(blockers[0] ? { blocker: blockers[0] } : {}) };
   warnings.push(...urbanRunWarnings(extendBase(base, changeset), ids));
   return { ok: true, changeset, warnings: [...new Set(warnings)], segmentIds: ids, pieces, candidateCount: solved.count, candidateIndex: solved.index, radius: solved.radius };
 }
