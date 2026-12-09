@@ -430,11 +430,14 @@ export function computeSegmentGeometry(
   const startCap = capAt(la, 'start');
   const endCap = capAt(lb, 'end');
   const hasAux = seg.auxLanes !== undefined && seg.auxLanes.length > 0;
-  // 入口：起点的附加车道接匝道时，粗实线长度按节点三角区的长度取
+  // 附加车道接节点的一端：匝道（入口）的粗实线长度按节点三角区的长度取；主辅路进出口的三角地带长度按开口的弯道几何取
   let startGoreLength: number | undefined;
-  if (hasAux && startCap.auxLink && la) {
-    const j = junctionOf(la.nodeId) ?? junctionGeometryFromLayout(la);
-    startGoreLength = j.gore?.mainClip;
+  let partGoreLength: number | undefined;
+  const auxLayout = hasAux ? (startCap.auxLink ? la : endCap.auxLink ? lb : undefined) : undefined;
+  if (auxLayout) {
+    const j = junctionOf(auxLayout.nodeId) ?? junctionGeometryFromLayout(auxLayout);
+    if (startCap.auxLink) startGoreLength = j.gore?.mainClip;
+    partGoreLength = j.bend?.sideGoreLength;
   }
   const geo = buildSegmentGeometry({
     segmentId: sid,
@@ -453,7 +456,7 @@ export function computeSegmentGeometry(
     ground: view.ground,
     cover,
     chains: segmentChains(view, sid, resolve, junctionOf),
-    ...(hasAux ? { auxLanes: seg.auxLanes, profile: segmentProfile(view, seg), auxRoles: auxLaneRoles(view, seg), auxBasic: auxBasicLink(view, seg), startGoreLength } : {}),
+    ...(hasAux ? { auxLanes: seg.auxLanes, profile: segmentProfile(view, seg), auxRoles: auxLaneRoles(view, seg), auxBasic: auxBasicLink(view, seg), startGoreLength, partGoreLength } : {}),
     ...(!hasAux && (seg.startApproach || seg.endApproach) ? { profile: segmentProfile(view, seg) } : {}),
   });
   const { hiddenStrips, coveredStrips, marginStrips } = mainCrossStripRanges(view, sid, geo, slab);
