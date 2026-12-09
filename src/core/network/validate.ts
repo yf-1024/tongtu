@@ -9,6 +9,7 @@ import { laneLinkProblems } from './laneLinks';
 import { rampProblems } from './rampRules';
 import { elementSpans, totalWidth } from './crossSections';
 import { midCrossingProblems } from './midCrossings';
+import { splitPointProblems } from './splitPoints';
 import { junctionDetailProblems } from './junctionDetail';
 import { sideOpeningProblems } from './sideOpenings';
 import { uturnOpeningProblems } from './uturnOpenings';
@@ -54,6 +55,7 @@ export function validateNetwork(net: RoadNetwork): string[] {
     if (n.uturnOpening) errors.push(...uturnOpeningProblems(net, id, n.uturnOpening));
     // 9. 路段人行横道（只查结构）
     if (n.midCrossing) errors.push(...midCrossingProblems(net, id));
+    if (n.splitPoint) errors.push(...splitPointProblems(net, id));
     // 主辅路进出口（只查结构；不生效时几何层按延续节点处理）
     if (n.sideOpening) errors.push(...sideOpeningProblems(net, id, n.sideOpening));
     // 10. 路口细项：掉头方式、掉头段长度、人行横道设定

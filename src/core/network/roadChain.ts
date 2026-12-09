@@ -4,7 +4,7 @@ import { dot, neg } from '../math/vec';
 import type { NodeId, SegmentId } from './types';
 import type { NetworkView } from './view';
 
-// 路链（docs/modules/road-planning.md"路链"）：度数为 2、两侧横断面相同、切向连续的连续路段。
+// 路链（docs/modules/road-planning.md"路链"）：度数为 2（不是分段点）、两侧横断面相同、切向连续的连续路段。
 // 重画、拖动都以路链为单位。
 
 /** 相邻两段在公共节点处切向夹角不超过它（弧度，约 3°）才算连续。 */
@@ -29,7 +29,8 @@ function leaving(view: NetworkView, sid: SegmentId, nid: NodeId): Vec2 {
 /** 从节点 nid 沿路段 sid 到达后，路链能否继续走 next（节点度数 2、横断面相同、切向连续）。 */
 function continues(view: NetworkView, nid: NodeId, sid: SegmentId, sameCrossSection: boolean): SegmentId | null {
   const node = view.getNode(nid);
-  if (!node || node.segments.length !== 2) return null;
+  // 分段点把一条路分成两条：路链到这里为止
+  if (!node || node.segments.length !== 2 || node.splitPoint) return null;
   const nextId = node.segments[0] === sid ? node.segments[1]! : node.segments[0]!;
   if (nextId === sid) return null;
   const a = view.getSegment(sid)!;

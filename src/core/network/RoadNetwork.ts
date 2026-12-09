@@ -67,6 +67,7 @@ export interface NetworkContentJSON {
     readonly sideOpening?: SideOpening;
     readonly pedestrianLevel?: StoredPedestrianLevel;
     readonly midCrossing?: MidCrossing;
+    readonly splitPoint?: true;
     readonly uturnMode?: UturnMode;
     readonly uturnZoneLength?: number;
     readonly crosswalkEdits?: readonly CrosswalkEdit[];
@@ -380,6 +381,7 @@ export class RoadNetwork implements NetworkView {
           ...(n.sideOpening ? { sideOpening: { from: n.sideOpening.from, to: n.sideOpening.to } } : {}),
           ...(n.pedestrianLevel ? { pedestrianLevel: n.pedestrianLevel } : {}),
           ...(n.midCrossing ? { midCrossing: { control: n.midCrossing.control } } : {}),
+          ...(n.splitPoint ? { splitPoint: true as const } : {}),
           ...(n.uturnMode ? { uturnMode: n.uturnMode } : {}),
           ...(n.uturnZoneLength !== undefined ? { uturnZoneLength: n.uturnZoneLength } : {}),
           ...(n.crosswalkEdits ? { crosswalkEdits: n.crosswalkEdits.map((e) => ({ ...e })) } : {}),
@@ -473,6 +475,10 @@ export class RoadNetwork implements NetworkView {
         const control = isObject(mid) ? (mid as Record<string, unknown>)['control'] : undefined;
         if (control !== 'zebra' && control !== 'button') fail(`节点 ${id} 的 midCrossing.control 只能是 zebra 或 button`);
         node.midCrossing = { control: control as MidCrossingControl };
+      }
+      if (nn['splitPoint'] !== undefined) {
+        if (nn['splitPoint'] !== true) fail(`节点 ${id} 的 splitPoint 只能是 true`);
+        node.splitPoint = true;
       }
       const join = nn['joinMode'];
       if (join !== undefined) {

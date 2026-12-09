@@ -21,7 +21,7 @@ export function done(changeset: Changeset, warnings: string[] = []): LaneEditRes
 }
 
 /** 中间节点上的标记字段，只有一项。 */
-export type MidMark = Pick<RoadNode, 'midCrossing' | 'uturnOpening' | 'sideOpening'>;
+export type MidMark = Pick<RoadNode, 'midCrossing' | 'uturnOpening' | 'sideOpening' | 'splitPoint'>;
 
 export interface SegmentSplit {
   readonly base: ReturnType<typeof networkBase>;

@@ -83,6 +83,8 @@ export function EditPanel({ app }: { app: AppApi }) {
       // 单行路放不下掉头开口
       ...(info.oneWay ? [] : [{ id: 'uturnOpen', label: '掉头开口' }]),
       { id: 'crossing', label: '人行横道' },
+      // 把这条路在点的位置分成两条，分别改横断面和限速
+      ...(info.parts ? [] : [{ id: 'splitPoint', label: '在此分段' }]),
       // 主辅路（组合路段）在分隔带上放进出口
       ...(info.parts ? [{ id: 'sideExit', label: '出口' }, { id: 'sideEntry', label: '入口' }] : []),
       ...(info.canSplit && info.part === null ? [{ id: 'split', label: '分开', act: () => app.splitRoad() }] : []),

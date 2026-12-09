@@ -22,6 +22,7 @@ export interface ReadonlyRoadNode {
   readonly sideOpening?: SideOpening;
   readonly pedestrianLevel?: StoredPedestrianLevel;
   readonly midCrossing?: MidCrossing;
+  readonly splitPoint?: true;
   readonly uturnMode?: UturnMode;
   readonly uturnZoneLength?: number;
   readonly crosswalkEdits?: readonly CrosswalkEdit[];

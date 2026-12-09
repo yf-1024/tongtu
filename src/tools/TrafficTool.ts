@@ -11,6 +11,7 @@ import { LaneLinkEditor } from './LaneLinkEditor';
 import { SegmentTrafficEditor, isSegmentMode } from './SegmentTrafficEditor';
 import { SignalEditor } from './SignalEditor';
 import { MidCrossingEditor } from './MidCrossingEditor';
+import { SplitPointEditor } from './SplitPointEditor';
 import { UturnOpeningEditor } from './UturnOpeningEditor';
 import { SideOpeningEditor } from './SideOpeningEditor';
 import type { SignalEditAction } from './signalEditTypes';
@@ -66,6 +67,7 @@ export class TrafficTool implements Tool {
   private readonly uturns: UturnOpeningEditor;
   private readonly crossings: MidCrossingEditor;
   private readonly sides: SideOpeningEditor;
+  private readonly splits: SplitPointEditor;
 
   /**
    * push：把子面板要显示的数据交给 app。
@@ -83,13 +85,19 @@ export class TrafficTool implements Tool {
     this.uturns = new UturnOpeningEditor(editor, () => this.changed(), (cs) => this.onNodeEdit(cs));
     this.crossings = new MidCrossingEditor(editor, () => this.changed(), (cs) => this.onNodeEdit(cs));
     this.sides = new SideOpeningEditor(editor, () => this.changed(), (cs) => this.onNodeEdit(cs));
+    this.splits = new SplitPointEditor(editor, () => this.changed(), (cs) => this.onNodeEdit(cs));
   }
 
   /** 掉头开口、路段人行横道改了路网（会拆合路段）：编辑模式据此让选中的路跟上新路段。 */
   onNodeEdit: (changeset: Changeset) => void = () => {};
 
   /** 编辑模式路段圆盘的"掉头开口""人行横道""出口""入口"：进入放置状态。 */
-  startPlacing(place: 'uturn' | 'crossing' | 'exit' | 'entry'): void {
+  startPlacing(place: 'uturn' | 'crossing' | 'exit' | 'entry' | 'split'): void {
+    if (place === 'split') {
+      this.setMode('split');
+      this.splits.setPlacing(true);
+      return;
+    }
     if (place === 'exit' || place === 'entry') {
       this.setMode('side');
       this.sides.setKind(place);
@@ -103,6 +111,7 @@ export class TrafficTool implements Tool {
   /** 放置状态下的光标样式；不在放置状态为 null。 */
   placeCursor(): 'pointer' | 'grab' | null {
     if (this.mode === 'side') return this.sides.cursor();
+    if (this.mode === 'split') return this.splits.cursor();
     return this.mode === 'uturn' ? this.uturns.cursor() : this.mode === 'crossing' ? this.crossings.cursor() : null;
   }
 
@@ -119,6 +128,7 @@ export class TrafficTool implements Tool {
     if (this.mode === 'uturn') return this.uturns.selected;
     if (this.mode === 'crossing') return this.crossings.selected;
     if (this.mode === 'side') return this.sides.selected;
+    if (this.mode === 'split') return this.splits.selected;
     return null;
   }
 
@@ -352,6 +362,8 @@ export class TrafficTool implements Tool {
         return this.crossings;
       case 'side':
         return this.sides;
+      case 'split':
+        return this.splits;
       default:
         return this.segments;
     }

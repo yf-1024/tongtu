@@ -15,6 +15,7 @@ import { laneBalanceProblem, laneReductionWarnings, mainRadiusWarnings, rampSpac
 import { speedChangeLength } from './rampConstants';
 import { speedOf } from './segmentSpeed';
 import { openingUturns } from './uturnOpenings';
+import { splitPointPlacementProblem } from './splitPoints';
 import { sideOpeningPlacementProblem, sideOpeningSpacingWarnings } from './sideOpenings';
 import { dualSplitNode, isShiftedTransition, rampFork, rampJunction, rampProblems } from './rampRules';
 import type { PlanBlocker } from './planBlocker';
@@ -97,7 +98,7 @@ function slideOf(base: PlanBase, nodeId: NodeId): Slide | null {
     const out = add(pts[0]!, scale(dir, SLIDE_EXTENSION / len));
     return { path: [...pts.reverse(), out], along: [trunk] };
   }
-  if (node.segments.length === 2 && (isShiftedTransition(base, nodeId) || node.uturnOpening || node.midCrossing || node.sideOpening)) {
+  if (node.segments.length === 2 && (isShiftedTransition(base, nodeId) || node.uturnOpening || node.midCrossing || node.sideOpening || node.splitPoint)) {
     return through(node.segments[0]!, node.segments[1]!);
   }
   return null;
@@ -155,6 +156,7 @@ function shortAuxWarnings(view: NetworkView, nodeId: NodeId): string[] {
 /** 掉头开口、路段人行横道、主辅路进出口拖到新位置后，与新建时同样的放置条件；不满足返回原因。 */
 function placementProblem(view: NetworkView, node: RoadNode): string | null {
   if (node.sideOpening) return sideOpeningPlacementProblem(view, node.id);
+  if (node.splitPoint) return splitPointPlacementProblem(view, node.id);
   if (!node.uturnOpening && !node.midCrossing) return null;
   const layout = computeJunctionLayout(view, node.id);
   if (node.midCrossing) {

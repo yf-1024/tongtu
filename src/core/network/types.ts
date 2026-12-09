@@ -70,6 +70,11 @@ export interface RoadNode {
    */
   midCrossing?: MidCrossing;
   /**
+   * 分段点（docs/design/road-rules.md"一条路"）：玩家在路上放的 2 条臂节点，把一条路分成两条，两侧分别选中、分别设置横断面和限速。
+   * 没有值时不是分段点。只对 2 条不同路段相接的节点有效；不会被接缝合并，去掉标记后两侧能无损合成一段时才合回去。
+   */
+  splitPoint?: true;
+  /**
    * 路口掉头方式（docs/modules/junction-detail.md）：'inside' = 路口内掉头（不设路段掉头段）、'none' = 禁止掉头；
    * 没有值 = 路段掉头段（放得下时）。只对路口有效。
    */

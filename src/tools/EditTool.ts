@@ -14,8 +14,8 @@ const JUNCTION_HINT = (d: WheelDevice): string => `点圆盘改信号、让行�
 /** Alt + 滚轮改节点高度：滚动量累计这么多像素算一格。 */
 const WHEEL_STEP_PX = 40;
 
-/** 路段圆盘上进入放置状态的分组：掉头开口、路段人行横道、主辅路出口和入口。 */
-const PLACE_GROUPS: Readonly<Record<string, 'uturn' | 'crossing' | 'exit' | 'entry'>> = { uturnOpen: 'uturn', crossing: 'crossing', sideExit: 'exit', sideEntry: 'entry' };
+/** 路段圆盘上进入放置状态的分组：掉头开口、路段人行横道、主辅路出口和入口、分段点。 */
+const PLACE_GROUPS: Readonly<Record<string, 'uturn' | 'crossing' | 'exit' | 'entry' | 'split'>> = { uturnOpen: 'uturn', crossing: 'crossing', sideExit: 'exit', sideEntry: 'entry', splitPoint: 'split' };
 
 /** 没有接法项时共用的空列表：同一引用，update() 才不会每帧当成变化推给界面。 */
 const NO_JOIN: JoinInfo | null = null;
@@ -23,7 +23,7 @@ const NO_JOIN: JoinInfo | null = null;
 /**
  * 圆盘菜单的阶段：null 没有选中；'menu' 在点击处弹出分组圆盘；'idle' 选中但圆盘已收起（只显示地图上的把手）；
  * 'small' 选中了掉头开口或路段人行横道（没有圆盘，直接显示它们的小面板）；其余是打开的分组 id，由界面决定显示什么
- * （值排、底部面板，或收起圆盘后在地图上操作）。路段的 'uturnOpen'、'crossing' 是放置状态（PLACE_GROUPS）。
+ * （值排、底部面板，或收起圆盘后在地图上操作）。路段的 'uturnOpen'、'crossing'、'splitPoint' 是放置状态（PLACE_GROUPS）。
  */
 export type RadialStage = string | null;
 
