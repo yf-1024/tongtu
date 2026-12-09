@@ -36,7 +36,7 @@ export function planAddUturnOpening(net: RoadNetwork, segmentId: SegmentId, s: n
   const seg = net.getSegment(segmentId);
   const cs = seg && net.getCrossSection(seg.crossSectionId);
   const c = net.getCurve(segmentId);
-  if (!seg || !cs || !c) return fail(`路段 ${segmentId} 不存在`);
+  if (!seg || !cs || !c) return fail(`这条路不存在`);
   if (seg.start === seg.end) return fail('首尾相接的环形路段上不能设掉头开口');
   const problem = openingArmProblem(seg, cs, segmentProfile(net, seg));
   if (problem) return fail(problem);

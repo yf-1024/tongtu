@@ -34,7 +34,7 @@ function blockerText(d: VehicleDetails): string | null {
 }
 
 function gatewayText(node: number, ring: string): string {
-  return node < 0 ? '路边' : `出入口 #${node}（${ring}）`;
+  return node < 0 ? '路边' : `出入口（${ring}）`;
 }
 
 /** 选中一辆车或一个行人时出现在画面左上角：车型（车辆）、速度、已用时间、剩余路程、状态和"跟随"开关。 */

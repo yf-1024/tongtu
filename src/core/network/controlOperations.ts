@@ -50,9 +50,9 @@ function nodeChange(net: NetworkView, nodeId: NodeId, control: JunctionControl |
 /** 路口的几何；节点不存在或不是路口（isIntersection）时给出原因。 */
 function junctionOf(net: NetworkView, nodeId: NodeId): JunctionGeometry | string {
   const node = net.getNode(nodeId);
-  if (!node) return `节点 ${nodeId} 不存在`;
+  if (!node) return `这个路口不存在`;
   const j = buildJunctionGeometry(net, nodeId);
-  if (!j || j.control === null) return `节点 ${nodeId} 不是路口（分合流点、分幅点和少于 3 条臂的节点都不是），不能设定路口控制`;
+  if (!j || j.control === null) return `这里不是路口（分合流点、分幅点和少于 3 条路相接的点都不是），不能设定路口控制`;
   return j;
 }
 
@@ -97,7 +97,7 @@ export function planSetApproachSign(
   const j = junctionOf(net, nodeId);
   if (typeof j === 'string') return fail(j);
   const arm = armMotorLanes(net, nodeId).find((a) => a.segmentId === approach);
-  if (!arm || arm.inbound.length === 0) return fail(`路段 ${approach} 没有驶入这个路口的机动车道`);
+  if (!arm || arm.inbound.length === 0) return fail(`这个方向没有驶入这个路口的机动车道`);
   const effective = j.control!;
   if (effective.kind === 'signal') return fail('信号灯路口不能设让行标志（先在面板顶上选让行、主路优先或无控制）');
   const before = sortedSigns(effective.signs);

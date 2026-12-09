@@ -79,7 +79,7 @@ function withoutTaper(lanes: AuxLane[] | undefined, taper: 'startTaper' | 'endTa
 export function planAddSplitPoint(net: RoadNetwork, segmentId: SegmentId, s: number): LaneEditResult {
   const seg = net.getSegment(segmentId);
   const c = net.getCurve(segmentId);
-  if (!seg || !c) return fail(`路段 ${segmentId} 不存在`);
+  if (!seg || !c) return fail('这条路不存在');
   const refusal = splitPointRefusal(net, segmentId);
   if (refusal) return fail(refusal);
   const gap = gapProblem(net, seg, c.length, s);

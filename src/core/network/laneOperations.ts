@@ -124,7 +124,7 @@ export function planSetLaneLinks(net: RoadNetwork, nodeId: NodeId, links: readon
     }
   }
   const data = junctionLaneData(net, nodeId);
-  if (!data) return fail(`节点 ${nodeId} 不是路口`);
+  if (!data) return fail(`这里不是路口`);
   for (const l of links) {
     if (l.from.segment !== l.to.segment) continue;
     const i = data.lanes.findIndex((a) => a.arm.segmentId === l.from.segment);
@@ -134,7 +134,7 @@ export function planSetLaneLinks(net: RoadNetwork, nodeId: NodeId, links: readon
     const s = laneEnd(arm, 'inbound', l.from.laneIndex)!;
     const d = laneEnd(arm, 'outbound', l.to.laneIndex)!;
     if (!uturnPath(s.point, arm.inDir, d.point, zone ? zone.polygon : data.polygon)) {
-      return fail(`路段 ${l.from.segment} 的车道 ${l.from.laneIndex} 掉头放不下（路口太小）`);
+      return fail(`这个方向的车道掉头放不下（路口太小）`);
     }
   }
   return done(nodeLinksChange(net, nodeId, normalize(net, nodeId, links)));
@@ -142,7 +142,7 @@ export function planSetLaneLinks(net: RoadNetwork, nodeId: NodeId, links: readon
 
 /** 恢复默认：清掉节点的 laneLinks。 */
 export function planResetLaneLinks(net: RoadNetwork, nodeId: NodeId): LaneEditResult {
-  if (!net.getNode(nodeId)) return fail(`节点 ${nodeId} 不存在`);
+  if (!net.getNode(nodeId)) return fail(`这个路口不存在`);
   return done(nodeLinksChange(net, nodeId, undefined));
 }
 
@@ -160,10 +160,10 @@ export function planSetTurnBan(
   banned: boolean,
 ): LaneEditResult {
   const node = net.getNode(nodeId);
-  if (!node) return fail(`节点 ${nodeId} 不存在`);
-  if (!isIntersectionNode(net, nodeId)) return fail(`节点 ${nodeId} 不是路口`);
+  if (!node) return fail(`这个路口不存在`);
+  if (!isIntersectionNode(net, nodeId)) return fail(`这里不是路口`);
   const approach = armMotorLanes(net, nodeId).find((a) => a.segmentId === approachSegment);
-  if (!approach || approach.inbound.length === 0) return fail(`路段 ${approachSegment} 没有驶入这个路口的机动车道`);
+  if (!approach || approach.inbound.length === 0) return fail(`这个方向没有驶入这个路口的机动车道`);
   const name = TURN_NAMES[turn];
   const current = motorConnections(net, nodeId);
   const isTarget = (c: LaneConnection) => c.from.segment === approachSegment && c.turn === turn;
@@ -179,7 +179,7 @@ export function planSetTurnBan(
       const k = s.lane.laneIndex;
       if (links.some((l) => l.from.segment === approachSegment && l.from.laneIndex === k)) continue;
       const to = nearestExit(data.lanes, src, s);
-      if (!to) return fail(`路段 ${approachSegment} 的车道 ${k} 禁止${name}后没有去向（这个进口道没有直行或右转出口）`);
+      if (!to) return fail(`这个方向有车道禁止${name}后没有去向（这个进口道没有直行或右转出口）`);
       links.push({ from: { segment: approachSegment, laneIndex: k }, to });
     }
   } else {
@@ -223,7 +223,7 @@ export type ApproachEditResult = Exclude<LaneEditResult, { readonly ok: true }> 
  */
 export function planApproachWidening(net: RoadNetwork, segmentId: SegmentId, end: SegmentEnd, w: ApproachWidening | null): ApproachEditResult {
   const seg = net.getSegment(segmentId);
-  if (!seg) return { ok: false, errors: [`路段 ${segmentId} 不存在`], warnings: [] };
+  if (!seg) return { ok: false, errors: [`这条路不存在`], warnings: [] };
   const base = toPlanBase(net);
   if (!isCombinedSectionId(seg.crossSectionId)) {
     const r = approachChange(base, segmentId, end, w);
@@ -348,7 +348,7 @@ export interface SegmentTrafficPatch {
 
 export function planSetSegmentTraffic(net: RoadNetwork, segmentId: SegmentId, patch: SegmentTrafficPatch): LaneEditResult {
   const seg = net.getSegment(segmentId);
-  if (!seg) return fail(`路段 ${segmentId} 不存在`);
+  if (!seg) return fail(`这条路不存在`);
   const before = cloneSegment(seg as RoadSegment);
   const after = cloneSegment(before);
   if (patch.speedLimitKmh === null) delete after.speedLimitKmh;
@@ -386,7 +386,7 @@ export function planSetSegmentTraffic(net: RoadNetwork, segmentId: SegmentId, pa
         const w = approachOf(planned, end);
         if (!w) continue;
         const approach = approachProblems(view, planned, end, w);
-        if (approach.length > 0) return fail(`改限速后路段 ${sid} 的进口道展宽放不下：${approach[0]}`);
+        if (approach.length > 0) return fail(`改限速后一条路的进口道展宽放不下：${approach[0]}`);
       }
     }
   }

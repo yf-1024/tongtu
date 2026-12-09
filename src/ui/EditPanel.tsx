@@ -99,7 +99,7 @@ export function EditPanel({ app }: { app: AppApi }) {
   } else {
     const signal = junction.signal;
     const nodeId = (signal ?? junction.junction ?? junction.marks)?.nodeId;
-    title = `路口${nodeId !== undefined ? ` #${nodeId}` : ''}`;
+    title = "路口";
     sub = delay && delay.node === nodeId && delay.seconds !== null ? `延误 ${Math.round(delay.seconds)} 秒/车` : '延误 —';
     groups = [
       { id: 'signal', label: '信号与让行' },

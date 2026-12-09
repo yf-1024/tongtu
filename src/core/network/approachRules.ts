@@ -289,7 +289,7 @@ export function approachFixes(view: NetworkView, nodeIds: Iterable<NodeId>): { c
         const entry = segs.get(sid) ?? { before: cloneSegment(seg as RoadSegment), after: cloneSegment(seg as RoadSegment) };
         delete entry.after[end === 'start' ? 'startApproach' : 'endApproach'];
         segs.set(sid, entry);
-        warnings.push(`路段 ${sid} 的进口道展宽已取消：${problems[0]}`);
+        warnings.push(`一条路的进口道展宽已取消：${problems[0]}`);
         // 起点一端的新车道没了，终点一端新车道的编号跟着变
         const linked = end === 'start' && seg.endApproach ? [nid, seg.end] : [nid];
         for (const id of linked) {

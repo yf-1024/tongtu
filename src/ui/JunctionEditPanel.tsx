@@ -15,12 +15,10 @@ export function JunctionEditPanel({
 }) {
   const page = edit.mode;
   if (page !== "uturn" && page !== "crossing" && page !== "side") return null;
-  const node = edit.uturn?.nodeId ?? edit.crossing?.nodeId ?? edit.side?.nodeId;
   return (
     <div className="tongtu-panel tongtu-subpanel tongtu-traffic">
       <div className="tongtu-edit-title">
         {page === "uturn" ? "掉头开口" : page === "side" ? (edit.side?.name ?? "出口、入口") : "路段人行横道"}
-        {node !== undefined && ` #${node}`}
       </div>
       <div className="tongtu-traffic-scroll">
         {page === "uturn" ? (
