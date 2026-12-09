@@ -11,6 +11,7 @@ import { controlResetBy } from './controlLinkage';
 import { totalWidth } from './crossSections';
 import { laneLinksResetBy } from './laneLinks';
 import { type SnapTarget, finishPlannedChange, planAddRoad } from './operations';
+import type { PlanBlocker } from './planBlocker';
 import type { ParallelLine, ParallelPlanResult, ParallelRequest, ParallelRoadResult } from './parallelRoad';
 import { type PlanBase, extendBase, urbanRunWarnings } from './planBase';
 import { AT_GRADE_MAX_DZ } from './rules';
@@ -182,7 +183,8 @@ export function planParallelCombined(base: PlanBase, req: ParallelRequest, lines
 
   const errors: string[] = [];
   const warnings: string[] = [];
-  const fail = (): ParallelPlanResult => ({ ok: false, errors: [...new Set(errors)], warnings: [...new Set(warnings)] });
+  let blocker: PlanBlocker | undefined;
+  const fail = (): ParallelPlanResult => ({ ok: false, errors: [...new Set(errors)], warnings: [...new Set(warnings)], ...(blocker ? { blocker } : {}) });
   const linePaths = lines.map((l) => buildPath(l.pieces));
   const comboParts = req.roads.map((r, i) => ({ crossSectionId: r.crossSectionId, reversed: lines[i]!.reversed }));
   const comboId = combinedSectionId(comboParts, gaps);
@@ -218,6 +220,7 @@ export function planParallelCombined(base: PlanBase, req: ParallelRequest, lines
       warnings.push(...res.warnings);
       if (!res.ok) {
         errors.push(...res.errors.map((e) => `${label}：${e}`));
+        blocker = res.blocker;
         return null;
       }
       changeset = changeset ? combineChangesets(changeset, res.changeset) : res.changeset;
@@ -297,6 +300,7 @@ export function planParallelCombined(base: PlanBase, req: ParallelRequest, lines
   warnings.push(...done.warnings);
   if (done.errors.length) {
     errors.push(...done.errors);
+    blocker = done.blocker;
     return fail();
   }
   const cs = done.changeset;

@@ -1618,7 +1618,7 @@ export class RoadTool implements Tool, XrayDemandSource {
   private confirmParallel(s: PlacedPoint, h: SnapResult): void {
     const result = this.planParallel(s, h);
     if (!result.ok) {
-      this.editor.notify(result.errors.join('；'), 'error');
+      this.editor.notify(result.blocker?.text ?? result.errors.join('；'), 'error');
       this.plan = result;
       this.planDirty = false;
       return;

@@ -5,6 +5,7 @@ import { planMoveNode } from './moveNode';
 import { straightBezier } from '../math/bezier';
 import { planAlongRoad } from '../snapping/alongRoad';
 import { planCrossingRoad } from './crossingRoad';
+import { layoutParallel, planParallelRoads } from './parallelRoad';
 
 function blockerOf(r: ReturnType<typeof planRoad>) {
   expect(r.ok).toBe(false);
@@ -101,5 +102,22 @@ describe('拒绝时带冲突对象、差值和方向', () => {
     addRoad(net, v(-300, 0), v(300, 0), { z0: 8, z1: 8 });
     const b = blockerOf(planRoad(net, v(-250, 0), v(250, 0), { z0: 8, z1: 8 }));
     expect(Math.abs(b!.elevation! - 8)).toBeLessThan(0.5);
+  });
+
+  it('平行路被拒时同样带冲突对象', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 10), v(300, 10));
+    const ids = ['collector-4', 'collector-4'];
+    const roads = layoutParallel(ids.map((id) => net.getCrossSection(id)!), 4).map((l, i) => ({ crossSectionId: ids[i]!, ...l }));
+    const r = planParallelRoads(net, { pieces: [straightBezier(v(0, 0), v(300, 0))], roads, startElevation: 0, endElevation: 0 });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.blocker).toMatchObject({ object: { kind: 'segment' } });
+  });
+
+  it('斜穿高架、净空不足：圈出被交的路段', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, -300), v(0, 300), { z0: 8, z1: 8 });
+    const b = blockerOf(planRoad(net, v(0, -100), v(0, 100), { z0: 0, z1: 8 }));
+    expect(b).toMatchObject({ object: { kind: 'segment' } });
   });
 });

@@ -642,7 +642,9 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
         continue;
       }
       if (dz >= AT_GRADE_MAX_DZ) {
-        errors.push(`净空不足：${clearanceShortText(dz)}；或降到高差不超过 ${AT_GRADE_MAX_DZ} m 改成平面交叉`);
+        const text = `净空不足：${clearanceShortText(dz)}；或降到高差不超过 ${AT_GRADE_MAX_DZ} m 改成平面交叉`;
+        errors.push(text);
+        blockers.push(markBlocker({ kind: 'segment', id: sid }, p, 8, text));
         continue;
       }
       const target = resolveOnSegment(base, sid, te, se, errors, fixes, blockers);
@@ -1166,11 +1168,12 @@ export function finishPlannedChange(
   base: PlanBase,
   changeset: Changeset,
   segmentIds: readonly SegmentId[],
-): { changeset: Changeset; segmentIds: SegmentId[]; errors: string[]; warnings: string[]; remap: (ids: readonly SegmentId[]) => SegmentId[] } {
+): { changeset: Changeset; segmentIds: SegmentId[]; errors: string[]; warnings: string[]; blocker?: PlanBlocker; remap: (ids: readonly SegmentId[]) => SegmentId[] } {
   const errors: string[] = [];
   const warnings: string[] = [];
-  const done = finishPlan(base, { changeset, segmentIds: [...segmentIds] }, errors, warnings);
-  return { changeset: done.changeset, segmentIds: done.segmentIds, errors: dedupe(errors), warnings: dedupe(warnings), remap: (ids) => remapSegments(ids, done.groups) };
+  const blockers: PlanBlocker[] = [];
+  const done = finishPlan(base, { changeset, segmentIds: [...segmentIds] }, errors, warnings, blockers);
+  return { changeset: done.changeset, segmentIds: done.segmentIds, errors: dedupe(errors), warnings: dedupe(warnings), ...(blockers[0] ? { blocker: blockers[0] } : {}), remap: (ids) => remapSegments(ids, done.groups) };
 }
 
 /** 重叠步长（米）：沿重叠区间每隔这么远比较一次两条路的高程。 */
