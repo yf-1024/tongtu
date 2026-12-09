@@ -161,8 +161,11 @@ export class EditTool implements Tool, XrayDemandSource {
         }
         return;
       }
+      // 在分组（车道连接、信号等）里点空白会取消选中；说一句，并告诉怎样只退回圆盘
+      const inGroup = this.stage !== null && this.stage !== 'menu' && this.stage !== 'idle' && this.stage !== 'small' && this.junction.selectedJunction !== null;
       this.junction.clearJunction();
       this.roads.onPointerDown(e);
+      if (inGroup && pick === null) this.editor.notify('已取消选中路口；按 Esc 或右键只退回圆盘', 'info');
       this.setStage(pick?.kind === 'segment' ? 'menu' : null, { x: e.screenX, y: e.screenY });
       return;
     }

@@ -766,6 +766,7 @@ export class RoadEditor implements XrayDemandSource {
     const vias = [...this.vias];
     vias.splice(this.vias.filter((p) => projectOnPolyline(points, cum, p).s < s).length, 0, at);
     if (!this.redrawNow(vias, "新增弯点")) return true;
+    this.editor.notify("已加弯点，可拖动", "info");
     // 重画可能把路链方向反过来，弯点顺序跟着反了：按对象找回它的下标
     const index = this.vias.indexOf(at);
     if (index >= 0) this.selection = { kind: "via", index };
