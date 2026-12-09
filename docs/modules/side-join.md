@@ -15,8 +15,8 @@
 - **车道图**（`nodePart.ts`）：直通车道对写成节点上的零长度直连（同延续节点），不生成连接边：主路和没有横路那一侧的辅路没有冲突点，也不进无信号路口的请求、让行和出口空位判定，车经过接入口不减速。有横路那一侧的辅路直行和这一侧横路右进驶入同一条出口车道，是合流冲突，横路进口的让行标志让辅路直行车（十字两侧都是这样）。十字两条横路之间没有连接边。主路和零长度直连的辅路直行也计入路口统计（[vehicles](vehicles.md)"路段用车与路口统计"）。
 - **自行车**：每侧按丁字规则：这一侧辅路的直行、右进、右出和横路横道上的掉头；没有横路那一侧辅路的自行车直行零长度直连（十字两侧都有横路，都按这一侧规则），横路与另一侧辅路之间不生成连接边；十字两条横路之间不生成连接边。
 - **步行网络**（`walkPart.ts`）：横道只横穿横路；辅路的人行道在开口两侧各接横路一条转角边，主路外侧和对侧人行道在节点处连续通过转角边；十字两侧的步行网络互不相连，不能经这个节点从一条横路走到另一条（[walk-network](walk-network.md)）。
-- **间距和重叠**（`src/core/network/sideJoinRules.ts`）：与相邻路口不到 `SIDE_JOIN_JUNCTION_SPACING`（150 m，CJJ 193-2012 第 9.2.3 条）、与同一条分隔带上的进出口不到 `SIDE_JOIN_OPENING_SPACING`（80 m，类比 GB 50647-2011 第 4.2.4 条第 3 款）时照建并给建议。
-- **两侧之间过不去**（`sideJoinCrossingWarnings`）：仅辅路节点沿主辅路两个方向到最近的完整路口（平交、主路下穿或上跨，丁字也算）或掉头开口都超过 `SIDE_JOIN_CROSSING_MAX`（1000 m，游戏取值）或到路的尽头都没有时，照建并建议车辆和行人要绕远；沿途的仅辅路节点穿过（主路直通），沿另一条组合臂继续量。进出口在接入口旁放置或拖动时按接入口的开口范围（两条组合臂的退让，十字取两侧较大值）拒绝重叠；接入口开在进出口旁时，进出口在这一端放不下开口退让就拒绝（`junctionShapeProblem`），接入口自己的退让放不下时按完整路口处理（见 `sideJoinPlan` 的退让上限）。
+- **间距和重叠**（`src/core/network/sideJoinRules.ts`）：与相邻路口不到 `SIDE_JOIN_JUNCTION_SPACING`（150 m，CJJ 193-2012 第 9.2.3 条）、与同一条分隔带上的进出口不到 `SIDE_JOIN_OPENING_SPACING`（80 m，类比 GB 50647-2011 第 4.2.4 条第 3 款）时照建并给建议。进出口在接入口旁放置或拖动时按接入口的开口范围（两条组合臂的退让，十字取两侧较大值）拒绝重叠；接入口开在进出口旁时，进出口在这一端放不下开口退让就拒绝（`junctionShapeProblem`），接入口自己的退让放不下时按完整路口处理（见 `sideJoinPlan` 的退让上限）。
+- **两侧之间过不去**（`src/core/network/sideJoinRules.ts` 的 `crossingWarnings`）：仅辅路节点沿主辅路两个方向到最近的完整路口（平交、下穿、上跨、丁字）或掉头开口都超过 `SIDE_JOIN_CROSSING_MAX`（1000 m）或到路尽头都没有时，照建并建议两侧之间要绕远；沿途穿过仅辅路节点、变宽点和下穿、上跨的合幅点继续量。
 - **存档**：`joinMode` 只接受 `'full'`、`'side'`（`RoadNetwork.fromJSON`），`'side'` 读入时丢掉、存回去没有，只有 `'full'` 会存；节点的臂变了清掉，恢复按默认（`controlLinkage.ts` 的 `carryJunctionSettings`）。旧存档里主路、辅路幅上的连接（如掉头、跨幅）和两条横路之间的连接（如直穿）在接入口上不合法，不生成；读档不因此判为损坏。
 - **界面**（`src/core/network/joinMode.ts` 的 `currentJoinKind`、`joinTargetsOf`、`planSetJoinMode`，`EditTool.setJoinMode`，`AppActions.setJoinMode`，圆盘按 `radial.join` 逐项生成，最多三项）：
   - 点主辅路路口，圆盘"路口"分组显示能切换过去的接法：仅辅路、平交、主路下穿、主路上跨，不显示当前接法。仅辅路要满足 `sideJoinSite` 条件、删掉这一端的进口道展宽后开口放得下，主路下穿、上跨按 `mainCrossSite` 判断；做不了的不显示。接入口也显示下穿、上跨。
