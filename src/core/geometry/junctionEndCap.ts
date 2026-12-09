@@ -28,7 +28,10 @@ export function endCapFor(layout: JunctionLayout, segmentId: SegmentId, end: Seg
   // 主辅路进出口：变速车道、辅路新增车道满宽接在这个节点上，由开口接到另一幅
   const side = layout.side;
   const speedChange = side?.speedChange?.arm === i || side?.sideLane?.arm === i ? { auxLink: true as const } : {};
-  return { ...cap, ...goreEndCap(layout.ramp ?? (layout.fork ? forkGoreRoles(layout.fork) : null), layout.gore, i, layout.ramp !== null), ...capControl(layout, segmentId), ...cornerEndCap(layout, i), ...opening, ...crossing, ...joined, ...speedChange };
+  // 带变速车道的进出口：与开口相邻的分隔带在两臂端口处是平头；分隔带在这一臂元素里的序号 = 分隔带在组合横断面里的序号，自己的附加车道在它前面时往后挪一格
+  const own = side?.speedChange?.arm === i ? side.slots?.main : side?.sideLane?.arm === i ? side.slots?.side : null;
+  const flatEnd = side?.speedChange && side.slots ? { sideOpeningStrip: side.slots.median + (own !== null && own !== undefined && own <= side.slots.median ? 1 : 0) } : {};
+  return { ...cap, ...goreEndCap(layout.ramp ?? (layout.fork ? forkGoreRoles(layout.fork) : null), layout.gore, i, layout.ramp !== null), ...capControl(layout, segmentId), ...cornerEndCap(layout, i), ...opening, ...crossing, ...joined, ...speedChange, ...flatEnd };
 }
 
 /**

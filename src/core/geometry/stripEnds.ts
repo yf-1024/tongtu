@@ -25,7 +25,12 @@ export interface StripEndPlan {
   readonly base: number;
   /** 宽分隔带在掉头段上游端：端头轮廓沿这条线（掉头路径的内侧边，世界坐标）伸进掉头段，tip、base 都是上游端。 */
   readonly outline?: readonly Vec2[];
+  /** 平头：端面垂直于路段，两个转角倒这个半径的圆角（主辅路进出口开口两头的分隔带）。没有时是半圆。 */
+  readonly corner?: number;
 }
+
+/** 主辅路进出口开口两头分隔带平头端面的转角圆角半径（米）。 */
+export const SIDE_OPENING_CORNER = 0.25;
 
 /** 宽于它（米）的分隔带（组合路段的幅间分隔带）：掉头路径画黄色导向线（按驶入、驶出车道之间两个方向的间隙量），在掉头段上游端端头沿这条线伸进掉头段。预设横断面的分隔带都不超过它。 */
 export const WIDE_STRIP = 6;
@@ -75,6 +80,12 @@ export function stripEndPlans(
   for (const end of ['start', 'end'] as const) {
     const cap = caps[end];
     const port = end === 'start' ? s0 : s1;
+    if (cap.sideOpeningStrip !== undefined) {
+      const e = cap.sideOpeningStrip;
+      const r = Math.min(SIDE_OPENING_CORNER, width(e, port) / 4, Math.abs(mid - port));
+      if (r >= MIN_NOSE_LENGTH) out.push({ element: e, tip: port, base: end === 'start' ? port + r : port - r, corner: r });
+      continue;
+    }
     const far = zoneFar[end];
     if (far !== null) {
       for (const e of central) {
@@ -147,11 +158,11 @@ export function buildStripEnds(
       const r = edge(p.element, 'right', s);
       const c = (l + r) / 2;
       const w = r - l;
-      const hw = halfWidth(w, length, d);
+      const hw = p.corner !== undefined ? cornerHalfWidth(w, p.corner, d) : halfWidth(w, length, d);
       const q: Vec2 = lateralPoint(frameAt(curve, s), c + side * hw, null);
       return { x: q.x, y: q.y, z: zAt(s) };
     };
-    const ds = noseOffsets(length);
+    const ds = p.corner !== undefined ? cornerOffsets(length) : noseOffsets(length);
     // 端头之外到 base 外侧采样点这一段是整宽，只需一个终点
     if (extent > length + 1e-6) ds.push(extent);
     else ds[ds.length - 1] = extent;
@@ -200,6 +211,18 @@ function outlineEnd(
   const pts = [ring[ring.length - 1]!, ...ring.slice(0, -1)].filter((q, k, a) => k === 0 || Math.hypot(q.x - a[k - 1]!.x, q.y - a[k - 1]!.y) > 1e-9);
   const polygon = signedArea(pts) >= 0 ? pts : [pts[1]!, pts[0]!, ...pts.slice(2).reverse()];
   return { strip, base: index(base), tip: index(tip), polygon };
+}
+
+/** 平头圆角：离端面 0 到 r 按圆心角均匀取点。 */
+function cornerOffsets(r: number): number[] {
+  const n = Math.ceil(90 / NOSE_MAX_ANGLE_DEG);
+  return Array.from({ length: n + 1 }, (_, k) => r * (1 - Math.cos(((Math.PI / 2) * k) / n)));
+}
+
+/** 平头端离端面 d 处的半宽：整宽减去半径 r 的圆角缺口。 */
+function cornerHalfWidth(w: number, r: number, d: number): number {
+  const x = r - Math.min(d, r);
+  return w / 2 - r + Math.sqrt(Math.max(0, r * r - x * x));
 }
 
 /** 离尖端 d 处端头的半宽：以尖端为顶点、长 length、宽 w 的半椭圆（length = w / 2 时是半圆）。 */

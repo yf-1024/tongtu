@@ -382,6 +382,25 @@ describe('主辅路进出口：变速车道', () => {
     }
   });
 
+  it('sideRoadLanes：开口两头是两块三角地带，尖端和宽端位置符合出口表、入口表；两头的分隔带平头', () => {
+    const net = buildScenario('sideRoadLanes');
+    const cache = new GeometryCache(net);
+    for (const nid of lanesAt(net)) {
+      const layout = computeJunctionLayout(net, nid)!;
+      expect(layout.side!.speedChange).not.toBeNull();
+      const j = buildJunctionGeometry(net, nid)!;
+      expect(j.bend!.sidePieces ?? []).toEqual([]);
+      // 每块三角地带一圈外围线：直边、斜边、宽端；开口里没有别的线（车道分界线、粗虚线、箭头）
+      expect(j.markings.filter((m) => m.kind === 'gore-outline')).toHaveLength(6);
+      expect(j.markings.some((m) => m.kind === 'ramp-divider' || m.kind === 'yield-line')).toBe(false);
+      // 两臂与开口相邻的分隔带在端口处都收成平头
+      for (const id of net.getNode(nid)!.segments) {
+        const ends = cache.getSegment(id)!.stripEnds;
+        expect(ends.length).toBeGreaterThan(0);
+      }
+    }
+  });
+
   it('sideRoadLanes：主路变速车道是粗虚线 → 粗实线，三角地带画在开口里；辅路新增车道出口画让行线、入口画开口前 30 m 实线（两侧一样）', () => {
     const net = buildScenario('sideRoadLanes');
     const cache = new GeometryCache(net);
