@@ -30,9 +30,15 @@ export function hasImage(text) {
   return IMAGE.test(text);
 }
 
-/** issue 正文出现"截图"时，PR 正文或评论里至少要有一张图 */
+/** issue 正文里 "## 期望" 一节（到下一个 "## " 标题为止），没有该节返回空串 */
+export function expectationSection(issueBody) {
+  const m = /^## 期望[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(issueBody);
+  return m ? m[1] : '';
+}
+
+/** issue 的"期望"一节出现"截图"时，PR 正文或评论里至少要有一张图（背景等其他节提到不算） */
 export function checkScreenshot(issueBody, prBody, commentBodies) {
-  if (!issueBody.includes('截图')) return { ok: true, message: 'issue 没有要求截图' };
+  if (!expectationSection(issueBody).includes('截图')) return { ok: true, message: 'issue 的期望一节没有要求截图' };
   if (hasImage(prBody)) return { ok: true, message: 'issue 要求截图，PR 正文里有图' };
   if (commentBodies.some(hasImage)) return { ok: true, message: 'issue 要求截图，PR 评论里有图' };
   return { ok: false, message: 'issue 要求截图，但 PR 正文和评论里都没有图（user-attachments 链接或 ![）；图必须放进 PR 正文' };

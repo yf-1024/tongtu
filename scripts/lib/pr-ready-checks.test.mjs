@@ -29,18 +29,26 @@ describe('Closes 第一行', () => {
 });
 
 describe('截图识别', () => {
+  it('只在背景出现不算要求', () => {
+    expect(checkScreenshot('## 背景\n- PR 缺截图被退回\n## 期望\n1. 新命令\n## 不做\n无', '', []).ok).toBe(true);
+  });
+  it('期望一节（含最后一节）出现才算要求', () => {
+    expect(checkScreenshot('## 背景\n无\n## 期望\n- 附截图\n## 不做\n无', '', []).ok).toBe(false);
+    expect(checkScreenshot('## 背景\n无\n## 期望\n- 附截图', '', []).ok).toBe(false);
+    expect(checkScreenshot('## 期望\n- 附截图\n## 不做\n无', '![a](https://x/user-attachments/assets/1)', []).ok).toBe(true);
+  });
   it('issue 没提截图不要求', () => {
-    expect(checkScreenshot('无', '', []).ok).toBe(true);
+    expect(checkScreenshot('## 期望\n无', '', []).ok).toBe(true);
   });
   it('正文或评论里有图', () => {
-    expect(checkScreenshot('需要截图', '![a](https://github.com/user-attachments/assets/1)', []).ok).toBe(true);
-    expect(checkScreenshot('需要截图', '', ['https://github.com/user-attachments/assets/1']).ok).toBe(true);
+    expect(checkScreenshot('## 期望\n需要截图', '![a](https://github.com/user-attachments/assets/1)', []).ok).toBe(true);
+    expect(checkScreenshot('## 期望\n需要截图', '', ['https://github.com/user-attachments/assets/1']).ok).toBe(true);
   });
   it('只在文字里提到字样不算图', () => {
-    expect(checkScreenshot('需要截图', '用 user-attachments 链接或 ![ 语法', []).ok).toBe(false);
+    expect(checkScreenshot('## 期望\n需要截图', '用 user-attachments 链接或 ![ 语法', []).ok).toBe(false);
   });
   it('都没有图', () => {
-    expect(checkScreenshot('需要截图', '文字', ['文字']).ok).toBe(false);
+    expect(checkScreenshot('## 期望\n需要截图', '文字', ['文字']).ok).toBe(false);
   });
 });
 
