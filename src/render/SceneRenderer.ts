@@ -13,6 +13,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
+import { AmbientOcclusion, parseAoScale } from './ambientOcclusion';
 import { CameraController } from './CameraController';
 import { setContactShadowsOn } from './contactShadow';
 import type { Ground as GroundHeight } from '../core/ground';
@@ -84,10 +85,15 @@ export class SceneRenderer {
   /** 调色开启时的天空球；关闭时没有，背景是纯色，和旧版一致。 */
   private readonly sky: Sky | null;
   private readonly resizeObserver: ResizeObserver;
+  /** ?ao=on / ?ao=half 时的环境光遮蔽流程；关闭时为 null，不创建任何后处理对象。 */
+  private readonly ao: AmbientOcclusion | null;
 
   constructor(private readonly container: HTMLElement) {
     // 模板缓冲：隧道敞开段挖开地面（RoadRenderer 的挖开层）
-    this.renderer = new WebGLRenderer({ antialias: true, stencil: true });
+    const aoScale = parseAoScale(window.location.search);
+    // 开环境光遮蔽时场景画进自带多重采样的离屏目标，画布本身不需要抗锯齿
+    this.renderer = new WebGLRenderer({ antialias: aoScale === null, stencil: true });
+    this.ao = aoScale === null ? null : new AmbientOcclusion(aoScale);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.shadows = parseShadowsOn(window.location.search);
     this.renderer.shadowMap.enabled = this.shadows;
@@ -213,7 +219,8 @@ export class SceneRenderer {
   }
 
   render(): void {
-    this.renderer.render(this.scene, this.camera);
+    if (this.ao) this.ao.render(this.renderer, this.scene, this.camera);
+    else this.renderer.render(this.scene, this.camera);
   }
 
   /**
@@ -237,6 +244,7 @@ export class SceneRenderer {
     this.resizeObserver.disconnect();
     this.ground.dispose();
     this.sky?.dispose();
+    this.ao?.dispose();
     this.xray.dispose();
     this.undergroundFloor.geometry.dispose();
     (this.undergroundFloor.material as MeshBasicMaterial).dispose();
