@@ -260,10 +260,6 @@ export function openingFrom(view: NetworkView, node: ReadonlyRoadNode, arms: rea
 export interface SideOpeningLaneSlot {
   /** 这条臂在 arms 里的序号。 */
   readonly arm: number;
-  /** 车道元素在这一臂 endElements 里的序号。 */
-  readonly element: number;
-  /** 被占用的分隔带在这一臂 endElements 里的序号。 */
-  readonly median: number;
 }
 
 /** 两臂统一后的元素槽位（组合横断面元素顺序）：主路一侧、辅路一侧的槽位，以及两者之间的分隔带；槽位没有车道时为 null。 */
@@ -305,6 +301,8 @@ export function sideOpeningFrom(view: NetworkView, node: ReadonlyRoadNode, arms:
   // 每条臂最多一条满宽的占用分隔带的附加车道；两条车道不能占同一幅
   const full = arms.map((x) => fullPartAux(x));
   if (full.some((x, i) => x !== null && arms[i]!.segment.auxLanes?.length !== 1)) return null;
+  // 这一端不满宽的附加车道不是进出口的车道，两臂元素个数对不上，弯道画不出来
+  if (arms.some((x, i) => full[i] === null && x.profile.firstAuxLane < x.profile.lanes.length)) return null;
   if (full[0] && full[1] && full[0].part === full[1]!.part) return null;
   if (!nodeOnTerrain(view, node) && !onSurfaceLevel(node.elevation - view.ground.heightAt(node.position.x, node.position.y))) return null;
   const lookup = (id: string) => view.getCrossSection(id);
@@ -327,17 +325,20 @@ export function sideOpeningFrom(view: NetworkView, node: ReadonlyRoadNode, arms:
     const profile = arms[i]!.profile;
     const lane = profile.lanes[profile.firstAuxLane];
     const anchor = partAuxAnchor(lookup, a.crossSection, aux.part!, left);
-    if (!lane || !anchor || profile.medianAt === undefined) return null;
-    found.push({ slot: { arm: i, element: lane.elementIndex, median: profile.medianAt }, lane, insertAt: anchor.insertAt, baseMedian: anchor.medianAt, main: isMain });
+    if (!lane || !anchor) return null;
+    found.push({ slot: { arm: i }, lane, insertAt: anchor.insertAt, baseMedian: anchor.medianAt, main: isMain });
   }
   // 两条车道占用同一条分隔带
   if (new Set(found.map((x) => x.baseMedian)).size > 1) return null;
   const sc = found.find((x) => x.main);
   const sl = found.find((x) => !x.main);
-  const slots: SideOpeningSlots | null =
-    found.length === 0 ? null : { median: found[0]!.baseMedian, main: sc?.insertAt ?? null, side: sl?.insertAt ?? null };
   // 出口从主路一侧的变速车道（没有时基本横断面的驶出车道）驶向辅路一侧的新增车道（没有时基本横断面的驶入车道）；入口反过来
   const exit = o.from === main;
+  // 变速车道和新增车道分别在开口的上游、下游：出口的变速车道在上游、新增车道在下游，入口反过来
+  if (sc && sc.slot.arm !== (exit ? upstream : 1 - upstream)) return null;
+  if (sl && sl.slot.arm !== (exit ? 1 - upstream : upstream)) return null;
+  const slots: SideOpeningSlots | null =
+    found.length === 0 ? null : { median: found[0]!.baseMedian, main: sc?.insertAt ?? null, side: sl?.insertAt ?? null };
   const from = exit ? (sc?.lane ?? base.from) : (sl?.lane ?? base.from);
   const to = exit ? (sl?.lane ?? base.to) : (sc?.lane ?? base.to);
   const length = Math.max(SIDE_OPENING_MIN_LENGTH, SIDE_OPENING_SLOPE * Math.abs(to.offset - from.offset));

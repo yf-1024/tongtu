@@ -142,12 +142,11 @@ export function sideOpeningShape(
       const b = d(o[e + 1]!);
       return [Math.min(a, b), Math.max(a, b)] as const;
     });
-  const spans = spansAt(up);
   const spansUp = spansAt(up);
   const spansDown = spansAt(down);
   // 上游端口处最靠驶出车道的分隔带边缘、下游端口处最靠驶入车道的边缘：两条长边离车道中线的距离
-  const near = Math.max(...spans.map((s) => s[0]), ...spansDown.map((s) => s[0]));
-  const far = Math.min(...spans.map((s) => s[1]), ...spansDown.map((s) => s[1]));
+  const near = Math.max(...spansUp.map((s) => s[0]), ...spansDown.map((s) => s[0]));
+  const far = Math.min(...spansUp.map((s) => s[1]), ...spansDown.map((s) => s[1]));
   const H = k * Math.min(Math.max(0, near), Math.max(0, lat - far));
   // 沿车辆行驶方向的纵向位置 t 换成从 arms[0] 量起的 x
   const toX = (t: number) => (side.forward ? t : length - t);
@@ -164,7 +163,7 @@ export function sideOpeningShape(
   opened.forEach((e, i) => {
     const [a0, b0] = spansUp[i]!;
     const [a1, b1] = spansDown[i]!;
-    const [a, b] = spans[i]!;
+    const [a, b] = spansUp[i]!;
     const r = Math.min(NOSE_RADIUS, (b - a) / 4);
     // 上游一块：端口 → 斜切端面；下游一块：斜切端面 → 端口。(t, d) 平面里按行驶方向列点，锐角在端面与分隔带边的交点
     const upNose: [[number, number], [number, number]] = [cross(b0, b1, 1), cross(a0, a1, 1)];

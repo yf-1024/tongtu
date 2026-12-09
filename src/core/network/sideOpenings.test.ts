@@ -390,6 +390,21 @@ describe('主辅路进出口：变速车道', () => {
     expect(net.segmentIds().filter((id) => net.getSegment(id)!.auxLanes)).toHaveLength(before);
   });
 
+  it('不要求附加车道时，反向一侧的普通开口不提示附加车道', () => {
+    const net = buildScenario('sideRoadLanes');
+    const r = ok(plan(net, 100, true, 'exit'));
+    expect(r.warnings.join('；')).not.toContain('附加车道');
+  });
+
+  it('离路段端点放不下新增车道时，仍建不带新增车道的开口并说明原因', () => {
+    const net = buildScenario('mainSideRoad');
+    const r = ok(plan(net, 555, false, 'exit'));
+    expect(r.warnings.join('；')).toContain('路段放不下');
+    expect(r.warnings.join('；')).toContain('已建不带新增车道的出口');
+    net.applyChangeset(r.changeset, 'forward');
+    expect(validateNetwork(net)).toEqual([]);
+  });
+
   it('去掉带变速车道的出口：车道一起去掉、路段合回去，撤销后原样恢复', () => {
     const lanes = buildScenario('sideRoadLanes');
     const clean = lanes.contentJSON();

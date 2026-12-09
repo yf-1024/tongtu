@@ -214,7 +214,7 @@ interface OpeningLanePlan {
  * 进出口两侧的附加车道：主路一侧的变速车道在 lane 给了时按规范长度取（玩家给的更短时照建并建议），
  * 辅路一侧的新增车道宽 SIDE_LANE_WIDTH、满宽 SIDE_LANE_FULL、渐变段按辅幅限速（不短于 AUX_TAPER_MIN）；
  * 分隔带扣掉两条车道后不足 MEDIAN_MIN_WIDTH 时不加辅路车道、给建议说明还差多少。
- * 主路一侧的变速车道放不下时返回原因（与以前一样拒绝，由调用方决定是否退回没有变速车道的开口）。
+ * 主路一侧的变速车道放不下时返回原因，由调用方决定是否退回没有变速车道的开口。
  */
 function openingLanePlan(
   net: RoadNetwork,
@@ -233,18 +233,20 @@ function openingLanePlan(
   const mainIdx = decel ? opening.from : opening.to;
   const sideIdx = decel ? opening.to : opening.from;
   const warnings: string[] = [];
+  const speeds = partSpeedsOf(net, seg)!;
   let main: OpeningLane | null = null;
   let side: OpeningLane | null = null;
+  const mainLeft = sideIdx < mainIdx;
+  const mainAnchor = lane ? partAuxAnchor(lookup, cs, mainIdx, mainLeft) : null;
   if (lane) {
     const edge = decel ? base.from : base.to;
-    const left = sideIdx < mainIdx;
-    const anchor = partAuxAnchor(lookup, cs, mainIdx, left);
-    if (!anchor) return `主幅在${left ? '左' : '右'}侧没有可占用的绿化分隔带，放不下${what}的变速车道`;
-    const median = cs.elements[anchor.medianAt]!;
+    if (!mainAnchor) return `主幅在${mainLeft ? '左' : '右'}侧没有可占用的绿化分隔带，放不下${what}的变速车道`;
+    if (mainAnchor.forward === false) return `主幅贴紧分隔带的车道与路段方向相反，放不下${what}的变速车道`;
+    const median = cs.elements[mainAnchor.medianAt]!;
     if (median.width - edge.width < MEDIAN_MIN_WIDTH - 1e-9) {
       return `分隔带宽 ${median.width.toFixed(2)} m，占去 ${edge.width} m 的变速车道后不足 ${MEDIAN_MIN_WIDTH} m，放不下${what}`;
     }
-    const speed = partSpeedsOf(net, seg)![mainIdx]!;
+    const speed = speeds[mainIdx]!;
     // 纵坡取开口旁一段标准长度上的平均坡度（行驶方向，上坡为正）
     const probe = Math.min(c.length - s, s, 200);
     const grade = (segmentElevationAt(net, seg, s + (decel ? 0 : probe), c.length) - segmentElevationAt(net, seg, s - (decel ? probe : 0), c.length)) / probe;
@@ -255,8 +257,8 @@ function openingLanePlan(
       width: edge.width,
       taper: decel ? length : Math.min(standard.taper, length - AUX_FULL_MIN),
       length,
-      center: edge.offset + (left ? -1 : 1) * edge.width,
-      left,
+      center: edge.offset + (mainLeft ? -1 : 1) * edge.width,
+      left: mainLeft,
     };
     if (length < standard.span - 0.5) {
       warnings.push(`变速车道长 ${length.toFixed(0)} m，短于规范建议的 ${standard.span.toFixed(0)} m（主幅 ${speed} km/h${Math.abs(grade) > 0.02 ? `、纵坡 ${(grade * 100).toFixed(1)}%` : ''}）`);
@@ -264,30 +266,44 @@ function openingLanePlan(
   }
   // 辅路一侧的新增车道：与变速车道占用同一条分隔带，宽度从分隔带里取
   const sideEdge = decel ? base.to : base.from;
-  const left = mainIdx < sideIdx;
-  const anchor = partAuxAnchor(lookup, cs, sideIdx, left);
-  const sameMedian = anchor !== null && (!lane || partAuxAnchor(lookup, cs, mainIdx, !left)?.medianAt === anchor.medianAt);
-  if (anchor && sameMedian) {
-    const median = cs.elements[anchor.medianAt]!;
+  const sideLeft = mainIdx < sideIdx;
+  const sideAnchor = partAuxAnchor(lookup, cs, sideIdx, sideLeft);
+  const sameMedian = sideAnchor !== null && (!lane || mainAnchor?.medianAt === sideAnchor.medianAt);
+  if (sideAnchor && sameMedian) {
+    const median = cs.elements[sideAnchor.medianAt]!;
     const rest = median.width - (main?.width ?? 0) - SIDE_LANE_WIDTH;
-    if (rest >= MEDIAN_MIN_WIDTH - 1e-9) {
+    if (sideAnchor.forward === false) {
+      warnings.push(`辅幅贴紧分隔带的车道与路段方向相反，放不下辅路一侧的新增车道，已建不带新增车道的${what}`);
+    } else if (rest >= MEDIAN_MIN_WIDTH - 1e-9) {
       const sideCs = lookup(parseCombinedSectionId(cs.id)!.parts[sideIdx]!.crossSectionId)!;
-      const speed = partSpeedsOf(net, seg)![sideIdx]!;
+      const speed = speeds[sideIdx]!;
       const taper = Math.max(AUX_TAPER_MIN, defaultTaper(sideCs.roadClass, speed));
       side = {
         width: SIDE_LANE_WIDTH,
         taper,
         length: SIDE_LANE_FULL + taper,
-        center: sideEdge.offset + (left ? -1 : 1) * (sideEdge.width / 2 + SIDE_LANE_WIDTH / 2),
-        left,
+        center: sideEdge.offset + (sideLeft ? -1 : 1) * (sideEdge.width / 2 + SIDE_LANE_WIDTH / 2),
+        left: sideLeft,
       };
     } else {
       warnings.push(`分隔带放不下辅路一侧的新增车道（还差 ${(MEDIAN_MIN_WIDTH - rest).toFixed(2)} m），已建不带新增车道的${what}`);
     }
   }
-  const fromCenter = decel ? (main?.center ?? base.from.offset) : (side?.center ?? base.from.offset);
-  const toCenter = decel ? (side?.center ?? base.to.offset) : (main?.center ?? base.to.offset);
-  const length = Math.max(SIDE_OPENING_MIN_LENGTH, SIDE_OPENING_SLOPE * Math.abs(toCenter - fromCenter));
+  const openingLength = () => {
+    const fromCenter = decel ? (main?.center ?? base.from.offset) : (side?.center ?? base.from.offset);
+    const toCenter = decel ? (side?.center ?? base.to.offset) : (main?.center ?? base.to.offset);
+    return Math.max(SIDE_OPENING_MIN_LENGTH, SIDE_OPENING_SLOPE * Math.abs(toCenter - fromCenter));
+  };
+  let length = openingLength();
+  if (side) {
+    // 新增车道远端切口到路段端点也要放得下渐变段；放不下时退回不带新增车道的开口
+    const at = decel ? s + length / 2 + side.length : s - length / 2 - side.length;
+    if (at < MIN_SEGMENT_LENGTH || c.length - at < MIN_SEGMENT_LENGTH) {
+      warnings.push(`路段放不下 ${side.length.toFixed(0)} m 的辅路新增车道（${decel ? '离路段终点' : '离路段起点'}至少要 ${(length / 2 + side.length + MIN_SEGMENT_LENGTH).toFixed(0)} m），已建不带新增车道的${what}`);
+      side = null;
+      length = openingLength();
+    }
+  }
   return { main, side, length, warnings };
 }
 
@@ -318,9 +334,10 @@ export function planAddSideOpening(net: RoadNetwork, segmentId: SegmentId, s: nu
   if (!base) return fail(`这两幅之间不能设${what}`);
   if (s < MIN_SEGMENT_LENGTH || c.length - s < MIN_SEGMENT_LENGTH) return fail(`离路段端点太近，放不下${what}`);
   if (base.from.direction !== 'forward') {
-    // 附加车道只支持与路段同向，反向一侧照建没有附加车道的开口，给建议
+    // 附加车道只支持与路段同向；玩家要求了附加车道时说明为什么没加
     const plain = plainOpening(net, seg, c, s, opening, what);
-    return plain.ok ? { ...plain, warnings: [`这一侧车辆行驶方向与路段方向相反，附加车道（变速车道和辅路新增车道）暂只支持与路段同向的一侧，已建没有附加车道的${what}`, ...plain.warnings] } : plain;
+    const advice = lane ? [`这一侧车辆行驶方向与路段方向相反，附加车道（变速车道和辅路新增车道）暂只支持与路段同向的一侧，已建没有附加车道的${what}`] : [];
+    return plain.ok ? { ...plain, warnings: [...advice, ...plain.warnings] } : plain;
   }
   const plan = openingLanePlan(net, seg, c, s, opening, kind, base, lane, what);
   if (typeof plan === 'string') return fail(plan);
@@ -342,13 +359,7 @@ export function planAddSideOpening(net: RoadNetwork, segmentId: SegmentId, s: nu
     cuts.push({ s: at });
   }
   cuts.push({ s, mark });
-  if (plan.side) {
-    const at = decel ? s + half + plan.side.length : s - half - plan.side.length;
-    if (at < MIN_SEGMENT_LENGTH || c.length - at < MIN_SEGMENT_LENGTH) {
-      return fail(`路段放不下 ${plan.side.length.toFixed(0)} m 的辅路新增车道：${decel ? '离路段终点' : '离路段起点'}至少要 ${(half + plan.side.length + MIN_SEGMENT_LENGTH).toFixed(0)} m`);
-    }
-    cuts.push({ s: at });
-  }
+  if (plan.side) cuts.push({ s: decel ? s + half + plan.side.length : s - half - plan.side.length });
   cuts.sort((a, b) => a.s - b.s);
   // 各车道所在的那一段：开口上游的一段是 1 号，下游的一段是 2 号（缺一条时顺延）
   const up = 1;
