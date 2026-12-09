@@ -207,9 +207,9 @@ function computeCrossings(layout: JunctionLayout): Computed {
   // 玩家删掉的臂不画；挪过的臂近边往路口里移（RoadNode.crosswalkEdits）
   const edit = (i: number) => layout.node.crosswalkEdits?.find((e) => e.segment === arms[i]!.segmentId);
   const shifts = arms.map((_, i) => edit(i)?.shift ?? 0);
-  // 辅路接入口只在横路上画人行横道，主路和对侧辅路连续通过、不画
+  // 辅路接入口只在横路上画人行横道，主路和两条辅路连续通过、不画
   const widths = arms.map((a, i) =>
-    (!sj || i === sj.cross) && !edit(i)?.removed && cornerHasSidewalk(arms, i) && cornerHasSidewalk(arms, (i + n - 1) % n)
+    (!sj || sj.sides.some((s) => s.cross === i)) && !edit(i)?.removed && cornerHasSidewalk(arms, i) && cornerHasSidewalk(arms, (i + n - 1) % n)
       ? crosswalkWidthFor(a.crossSection.roadClass)
       : 0,
   );

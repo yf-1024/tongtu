@@ -119,13 +119,18 @@ export function inboundMotorArms(arms: readonly { segmentId: SegmentId; end: Seg
   return out;
 }
 
-/** 辅路接入口横路进口的让行标志：玩家设过用玩家的，默认减速让行；驶离主辅路的单向横路没有进口道，不设。 */
-function sideJoinApproachSign(layout: JunctionLayout): ApproachSign | null {
-  const cross = layout.arms[layout.sideJoin!.cross]!.segmentId;
-  if (!inboundMotorArms(layout.arms).includes(cross)) return null;
+/** 辅路接入口各横路进口的让行标志：玩家设过用玩家的，默认减速让行；驶离主辅路的单向横路没有进口道，不设。 */
+function sideJoinApproachSigns(layout: JunctionLayout): ApproachSign[] {
+  const inbound = inboundMotorArms(layout.arms);
   const control = layout.node.control;
-  if (control?.kind === 'unsignalized') return control.signs.find((s) => s.approach === cross) ?? { approach: cross, sign: 'yield' };
-  return { approach: cross, sign: 'yield' };
+  const out: ApproachSign[] = [];
+  for (const s of layout.sideJoin!.sides) {
+    const cross = layout.arms[s.cross]!.segmentId;
+    if (!inbound.includes(cross)) continue;
+    const player = control?.kind === 'unsignalized' ? control.signs.find((x) => x.approach === cross) : undefined;
+    out.push(player ?? { approach: cross, sign: 'yield' });
+  }
+  return out;
 }
 
 /**
@@ -137,10 +142,10 @@ function sideJoinApproachSign(layout: JunctionLayout): ApproachSign | null {
 export function capControl(layout: JunctionLayout, segmentId: SegmentId): Pick<SegmentEndCap, 'sign' | 'noStopLine'> {
   if (layout.kind !== 'junction' || layout.arms.length < 3) return {};
   const control = layout.node.control;
-  // 辅路接入口：只有横路进口设减速让行，主路和对侧辅路是优先方向，不画停止线
+  // 辅路接入口：只有横路进口设减速让行，主路和两条辅路是优先方向，不画停止线
   if (layout.sideJoin) {
-    const sign = sideJoinApproachSign(layout);
-    return sign && segmentId === sign.approach ? { sign: sign.sign } : { noStopLine: true };
+    const sign = sideJoinApproachSigns(layout).find((s) => s.approach === segmentId);
+    return sign ? { sign: sign.sign } : { noStopLine: true };
   }
   let signs: readonly ApproachSign[];
   if (control?.kind === 'signal') return {};
@@ -363,12 +368,11 @@ export function junctionControlData(layout: JunctionLayout, connections: readonl
   const oppositePairs = findOppositePairs(arms);
   // 辅路接入口：无信号，横路进口减速让行（玩家改过时用玩家设的标志）
   if (layout.sideJoin) {
-    const sign = sideJoinApproachSign(layout);
     return {
       movements,
       movementConflicts: computeMovementConflicts(movements, connections),
       oppositePairs,
-      control: { kind: 'unsignalized', signs: sign ? [sign] : [], auto: layout.node.control === undefined },
+      control: { kind: 'unsignalized', signs: sideJoinApproachSigns(layout), auto: layout.node.control === undefined },
     };
   }
   const widenedLanes = new Map<SegmentId, readonly number[]>();

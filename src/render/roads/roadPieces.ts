@@ -810,10 +810,12 @@ function addJunctionEmbankment(j: JunctionGeometry): void {
     const strips = j.bend.surfaces;
     for (const s of strips) for (let k = 0; k + 1 < s.left.length; k++) cutoutB.quadUp(s.left[k]!, s.right[k]!, s.right[k + 1]!, s.left[k + 1]!, COLORS.asphalt);
     if (strips.length > 0) {
-      // 接入口断开的那一侧最外条带是车道边线，在开口里，不画边坡；外缘由开口、转角人行道接上
-      const exposed = j.sideJoin ? (j.sideJoin.side === 'right' ? 'left' : 'right') : null;
-      if (exposed !== 'right') addEmbankment(strips[0]!.left, 1, ground, surfaceB, cutoutB);
-      if (exposed !== 'left') addEmbankment(strips[strips.length - 1]!.right, -1, ground, surfaceB, cutoutB);
+      // 接入口断开的那些侧最外条带是车道边线，在开口里，不画边坡；外缘由开口、转角人行道接上
+      const sides = j.sideJoin?.sides ?? [];
+      const leftExposed = !sides.includes('left');
+      const rightExposed = !sides.includes('right');
+      if (leftExposed) addEmbankment(strips[0]!.left, 1, ground, surfaceB, cutoutB);
+      if (rightExposed) addEmbankment(strips[strips.length - 1]!.right, -1, ground, surfaceB, cutoutB);
     }
     // 开口路面和转角人行道的挖地范围开头已经填过，这里只补转角外缘的边坡
     if (j.sideJoin) for (const edge of j.cornerEdges) if (edge.length >= 2) addEmbankment(edge, -1, ground, surfaceB, cutoutB);

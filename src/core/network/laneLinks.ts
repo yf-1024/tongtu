@@ -106,6 +106,18 @@ export function laneLinkProblems(view: NetworkView, nodeId: NodeId, links: reado
   // 接入口的主路、对侧辅路在节点上直通，不算连接：这两条组合臂的进口车道不要求有连接（docs/modules/side-join.md）
   const layout = computeJunctionLayout(view, nodeId);
   const passArms = layout?.sideJoin ? new Set(layout.sideJoin.through.map((i) => layout.arms[i]!.segmentId)) : null;
+  // 十字接入口两侧的横路之间不能连：横路不能直穿主辅路（docs/modules/side-join.md）
+  const crossSegs =
+    layout?.sideJoin && layout.sideJoin.sides.length > 1
+      ? new Set(layout.sideJoin.sides.map((s) => layout.arms[s.cross]!.segmentId))
+      : null;
+  if (crossSegs) {
+    for (const l of links) {
+      if (crossSegs.has(l.from.segment) && crossSegs.has(l.to.segment)) {
+        errors.push(`节点 ${nodeId}：两条横路之间不能直接相连，横路不能直穿主辅路`);
+      }
+    }
+  }
   for (const a of arms.values()) {
     if (passArms?.has(a.segmentId)) continue;
     for (const k of a.inbound) {

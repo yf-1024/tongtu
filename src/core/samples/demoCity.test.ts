@@ -176,13 +176,18 @@ describe('示例城市', () => {
     expect(openings.map((id) => net.getNode(id)!.position)).toEqual([{ x: expect.closeTo(125, 6), y: expect.closeTo(620, 6) }]);
   });
 
-  it('路口情况：环线上的路口有信号、信号路口禁左、减速让行、支路十字先到先走', () => {
+  it('路口情况：环线上的路口有信号、信号路口禁左、减速让行、支路十字先到先走；主辅路十字默认仅辅路', () => {
     const at = (x: number, y: number) => cache.getJunction(nodeAt(x, y))!;
     expect(at(250, 620).approachBans.filter((b) => b.noLeft).length).toBe(2);
     expect(at(250, -800).control).toMatchObject({ kind: 'unsignalized', signs: [{ sign: 'yield' }] });
     expect(at(-125, -800).control).toMatchObject({ kind: 'unsignalized', signs: [] });
     expect(at(-125, -800).arms.length).toBe(4);
-    for (const [x, y] of [[0, 450], [0, -450], [0, 620], [250, 620]] as const) expect(at(x, y).control!.kind, `(${x}, ${y})`).toBe('signal');
+    for (const [x, y] of [[0, 620], [250, 620]] as const) expect(at(x, y).control!.kind, `(${x}, ${y})`).toBe('signal');
+    // 主辅路十字默认仅辅路（#347）：无信号，横路进口让行
+    for (const [x, y] of [[0, 450], [0, -450], [0, -620], [0, -800]] as const) {
+      expect(at(x, y).control!.kind, `(${x}, ${y})`).toBe('unsignalized');
+      expect(computeJunctionLayout(net, nodeAt(x, y))!.sideJoin?.sides, `(${x}, ${y})`).toHaveLength(2);
+    }
   });
 
   it('内环北侧 x = −120 的右进右出支路：只能右转和主路直行', () => {
@@ -316,7 +321,7 @@ describe('示例城市', () => {
     expect(net.getNode(nodeAt(250, 620))!.pedestrianLevel).toBe('low');
   });
 
-  it('外环南侧两处支路丁字、8 处次干路丁字都是辅路接入口', () => {
+  it('外环南侧两处支路丁字、8 处次干路丁字都是辅路接入口；4 处主辅路十字两侧各一个接入口', () => {
     for (const [x, y] of [
       [-440, -1000],
       [-360, -1000],
@@ -329,7 +334,14 @@ describe('示例城市', () => {
       [-1000, 280],
       [-1000, -280],
     ] as const) {
-      expect(computeJunctionLayout(net, nodeAt(x, y))!.sideJoin, `${x}, ${y}`).not.toBeNull();
+      const layout = computeJunctionLayout(net, nodeAt(x, y))!;
+      expect(layout.sideJoin, `${x}, ${y}`).not.toBeNull();
+      expect(layout.sideJoin!.sides, `${x}, ${y}`).toHaveLength(1);
+    }
+    for (const [x, y] of [[0, 450], [0, -450], [0, -620], [0, -800]] as const) {
+      const layout = computeJunctionLayout(net, nodeAt(x, y))!;
+      expect(layout.sideJoin, `${x}, ${y}`).not.toBeNull();
+      expect(layout.sideJoin!.sides, `${x}, ${y}`).toHaveLength(2);
     }
   });
 

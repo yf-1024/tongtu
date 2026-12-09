@@ -598,8 +598,8 @@ export function checkPlannedChange(
     const reset = resetJunctionSettings(entry.after);
     warnings.push(
       reset
-        ? '路口的辅路接入口已取消：横路丁字接主辅路的条件不再满足，车道连接、信号与让行、掉头、人行横道设定已恢复默认'
-        : '路口的辅路接入口已取消：横路丁字接主辅路的条件不再满足',
+        ? '路口的辅路接入口已取消：横路接主辅路的条件不再满足，车道连接、信号与让行、掉头、人行横道设定已恢复默认'
+        : '路口的辅路接入口已取消：横路接主辅路的条件不再满足',
     );
     cleared = true;
   }

@@ -125,7 +125,7 @@ describe('车道连接器的纯函数', () => {
       expect(dotSet.has(`${c}:${d}`)).toBe(false);
     }
     // 横路进口在这一侧（不经过主路），有连接点
-    const cross = computeJunctionLayout(net, node)!.sideJoin!.cross;
+    const cross = computeJunctionLayout(net, node)!.sideJoin!.sides[0]!.cross;
     const crossSeg = j.arms[cross]!.segmentId;
     expect(dots.inbound.some((d) => d.ref.segment === crossSeg)).toBe(true);
   });

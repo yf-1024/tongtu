@@ -42,8 +42,14 @@ function teeNet(
   return { net, node };
 }
 
-/** 直接改节点的 joinMode。 */
-function setJoinMode(net: RoadNetwork, node: NodeId, joinMode: RoadNode['joinMode']): void {
+/** 从 teeNet 的节点再往南修一条横路，横路穿过主辅路成十字。 */
+function crossNet(crossSection = 'local-2'): { net: RoadNetwork; node: NodeId } {
+  const { net, node } = teeNet(crossSection);
+  addRoad(net, v(0, -120), v(0, 0), { cs: crossSection });
+  return { net, node };
+}
+
+/** 直接改节点的 joinMode。 */function setJoinMode(net: RoadNetwork, node: NodeId, joinMode: RoadNode['joinMode']): void {
   const before = cloneNode(net.getNode(node)! as RoadNode);
   const after: RoadNode = { ...cloneNode(before), joinMode };
   if (joinMode === undefined) delete after.joinMode;
@@ -61,7 +67,7 @@ describe('辅路接入口', () => {
     const sj = layout.sideJoin!;
     expect(sj).not.toBeNull();
     // 横路在北侧：面向 start → end（向东）看是左侧
-    expect(sj.side).toBe('left');
+    expect(sj.sides[0]!.side).toBe('left');
     const j = buildJunctionGeometry(net, node)!;
     const cache = new GeometryCache(net);
     // 开口路面从这一侧最外机动车道边缘到组合横断面外缘、路缘为止，转角人行道各一块
@@ -104,7 +110,7 @@ describe('辅路接入口', () => {
       expect(edge[edge.length - 1]!.y).toBeCloseTo(to.y);
     });
     // 横路口画人行横道（横穿横路，含非机动车道），横路进口画减速让行线
-    const crossArm = layout.arms[sj.cross]!;
+    const crossArm = layout.arms[sj.sides[0]!.cross]!;
     expect(junctionCrossings(layout).bands.map((b) => b.segmentId)).toEqual([crossArm.segmentId]);
     expect(j.markings.some((m) => m.kind === 'crosswalk')).toBe(true);
     expect(endCapFor(layout, crossArm.segmentId, crossArm.end).sign).toBe('yield');
@@ -187,7 +193,7 @@ describe('辅路接入口', () => {
     const layout = computeJunctionLayout(net, node)!;
     const sj = layout.sideJoin!;
     expect(sj).not.toBeNull();
-    const crossArm = layout.arms[sj.cross]!;
+    const crossArm = layout.arms[sj.sides[0]!.cross]!;
     expect(endCapFor(layout, crossArm.segmentId, crossArm.end).sign).toBeUndefined();
     const j = buildJunctionGeometry(net, node)!;
     expect(j.control).toMatchObject({ kind: 'unsignalized', signs: [] });
@@ -415,6 +421,82 @@ describe('辅路接入口', () => {
   });
 });
 
+describe('辅路接入口：十字', () => {
+  it('两侧各一个接入口：主路、两侧辅路直通，两块开口、四块转角人行道，横路各一条横道', () => {
+    const { net, node } = crossNet();
+    expect(validateNetwork(net)).toEqual([]);
+    const layout = computeJunctionLayout(net, node)!;
+    const sj = layout.sideJoin!;
+    expect(sj.sides).toHaveLength(2);
+    expect(sj.sides.map((s) => s.side).sort()).toEqual(['left', 'right']);
+    const j = buildJunctionGeometry(net, node)!;
+    // 每侧两块转角人行道
+    expect(j.sidewalkCorners).toHaveLength(4);
+    // 每侧断开两个元素（非机动车道、人行道）
+    expect(sj.drop).toHaveLength(4);
+    const cache = new GeometryCache(net);
+    // 直通臂：不画停止线、让行线、导向箭头，分隔带在端口不收口
+    for (const i of sj.through) {
+      const arm = layout.arms[i]!;
+      const cap = endCapFor(layout, arm.segmentId, arm.end);
+      expect(cap.sideJoinPass).toBe(true);
+      expect(cap.noStopLine).toBe(true);
+      expect(cap.sign).toBeUndefined();
+      expect(cache.getSegment(arm.segmentId)!.laneArrows).toHaveLength(0);
+    }
+    // 两条横路进口各一个减速让行标志，各一条横穿横路的人行横道；主路、辅路上没有横道
+    const crossSegs = sj.sides.map((s) => layout.arms[s.cross]!.segmentId);
+    expect(junctionCrossings(layout).bands.map((b) => b.segmentId).sort()).toEqual([...crossSegs].sort());
+    for (const i of sj.sides.map((s) => s.cross)) {
+      const arm = layout.arms[i]!;
+      expect(endCapFor(layout, arm.segmentId, arm.end).sign).toBe('yield');
+    }
+    expect(j.control).toMatchObject({
+      kind: 'unsignalized',
+      auto: true,
+      signs: crossSegs.map((segmentId) => ({ approach: segmentId, sign: 'yield' })),
+    });
+    expect(checkGeometryInvariants(net, cache)).toEqual([]);
+  });
+
+  it('横路没有直行、左转、掉头，两侧横路之间没有连接', () => {
+    const { net, node } = crossNet();
+    const layout = computeJunctionLayout(net, node)!;
+    const sj = layout.sideJoin!;
+    const throughSegs = new Set(sj.through.map((i) => layout.arms[i]!.segmentId));
+    const crossSegs = new Set(sj.sides.map((s) => layout.arms[s.cross]!.segmentId));
+    const conns = motorConnections(net, node);
+    expect(conns.some((c) => crossSegs.has(c.from.segment) && crossSegs.has(c.to.segment))).toBe(false);
+    for (const c of conns) {
+      if (!crossSegs.has(c.from.segment)) continue;
+      expect(c.turn, `${c.from.segment}:${c.from.laneIndex}`).toBe('right');
+      expect(throughSegs.has(c.to.segment)).toBe(true);
+    }
+    expect(conns.some((c) => c.turn === 'uturn')).toBe(false);
+  });
+
+  it('两侧横路不要求共线：一条横路斜着接进来也是接入口', () => {
+    const { net, node } = teeNet();
+    addRoad(net, v(30, -120), v(0, 0), { cs: 'local-2' });
+    const layout = computeJunctionLayout(net, node)!;
+    expect(layout.sideJoin!.sides).toHaveLength(2);
+    expect(checkGeometryInvariants(net, new GeometryCache(net))).toEqual([]);
+  });
+
+  it('圆盘切换平交：十字也能切回完整路口，撤销后恢复仅辅路', () => {
+    const { net, node } = crossNet();
+    expect(sideJoinSwitchOf(net, node)?.chosen).toBe('side');
+    const undo = new UndoStack(net);
+    const r = planSetJoinMode(net, node, 'full');
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    undo.execute('完整路口', r.changeset);
+    expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+    expect(junctionCrossings(computeJunctionLayout(net, node)!).bands).toHaveLength(4);
+    undo.undo();
+    expect(computeJunctionLayout(net, node)!.sideJoin!.sides).toHaveLength(2);
+  });
+});
+
 describe('辅路接入口：条件表', () => {
   /** 在接入口的一个组合臂上改一处数据，看这一点不满足时是否退回平交。 */
   function patchArm(net: RoadNetwork, node: NodeId, f: (seg: RoadSegment) => RoadSegment): void {
@@ -427,11 +509,13 @@ describe('辅路接入口：条件表', () => {
     );
   }
 
-  it('4 条臂（十字）不是接入口', () => {
+  it('4 条臂（十字）：两侧各一个接入口', () => {
     const { net, node } = teeNet();
     addRoad(net, v(0, -120), v(0, 0), { cs: 'local-2' });
     expect(net.getNode(node)!.segments).toHaveLength(4);
-    expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+    const layout = computeJunctionLayout(net, node)!;
+    expect(layout.sideJoin).not.toBeNull();
+    expect(layout.sideJoin!.sides.map((s) => s.side).sort()).toEqual(['left', 'right']);
   });
 
   it('两条组合臂在节点处转弯时不接辅路', () => {
@@ -558,12 +642,17 @@ describe('辅路接入口：间距', () => {
     const cross = addRoad(net, v(70, -120), v(70, 120), { cs: 'local-2' });
     expect(cross.warnings.join('；')).toContain('与辅路接入口相距 70 m，建议不少于 150 m');
 
-    // 路口先有：再接一条支路成接入口
+    // 路口先有：先修一个完整路口（默认会是接入口，这里强制平交），再接一条支路成接入口
     const other = new RoadNetwork();
     const main = planMainSideRoad(other, v(-300, 0), v(300, 0), ['local-oneway-2', 'collector-4', 'local-oneway-2'], 0);
     if (!main.ok) throw new Error(main.errors.join('；'));
     other.applyChangeset(main.changeset, 'forward');
     addRoad(other, v(70, -120), v(70, 120), { cs: 'local-2' });
+    const near = other.nodeIds().find((id) => {
+      const p = other.getNode(id)!.position;
+      return Math.abs(p.x - 70) < 1e-6 && Math.abs(p.y) < 1e-6;
+    })!;
+    setJoinMode(other, near, 'full');
     const tee = addRoad(other, v(0, 120), v(0, 0), { cs: 'local-2' });
     expect(tee.warnings.join('；')).toContain('与相邻路口相距 70 m，建议不少于 150 m');
 

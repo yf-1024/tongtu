@@ -323,8 +323,8 @@ describe('主路下穿、上跨', () => {
           const s = net.getSegment(sid)!.end === nid ? c.length - cut + CROSSWALK_OFFSET : cut - CROSSWALK_OFFSET;
           const edge = frameAt(c, s).point;
           const nearest = Math.min(...portals.map((p) => Math.hypot(p.x - edge.x, p.y - edge.y)));
-          // 端口线按弧长插值、两条线在曲线上相交，和横道外缘差几毫米
-          expect(nearest).toBeCloseTo(CROSSWALK_OFFSET + COVER_PAST_PORTAL, 1);
+          // 端口线按弧长插值、主幅链和辅路臂是两条曲线，两点间直线距离和弧长差一两分米
+          expect(Math.abs(nearest - (CROSSWALK_OFFSET + COVER_PAST_PORTAL))).toBeLessThan(0.1);
         }
         // 洞口处路面离地不低于 COVER_MIN_DEPTH（示例城市由 demoCity 的加深后处理保证）
         for (const p of portals) {

@@ -23,9 +23,9 @@ function junctionLayoutAt(view: NetworkView, nodeId: NodeId): JunctionLayout | n
   return layout && isIntersection(layout) ? layout : null;
 }
 
-/** 接入口这一侧的幅序：最外一幅和它与相邻一幅之间的分隔带序号（面向路段 start → end）。 */
-function auxParts(n: number, sj: SideJoinPlan): { aux: number; median: number } {
-  const aux = sj.side === 'left' ? 0 : n - 1;
+/** 接入口某一侧的幅序：最外一幅和它与相邻一幅之间的分隔带序号（面向路段 start → end）。 */
+function auxParts(n: number, side: 'left' | 'right'): { aux: number; median: number } {
+  const aux = side === 'left' ? 0 : n - 1;
   return { aux, median: aux === 0 ? 0 : n - 2 };
 }
 
@@ -67,18 +67,20 @@ export function sideJoinSpacingWarnings(view: NetworkView, nodeId: NodeId): stri
   return [...new Set(out)];
 }
 
-/** 接入口与同一条分隔带上进出口的间距建议。 */
+/** 接入口与同一条分隔带上进出口的间距建议（两侧横路各看自己那一侧）。 */
 function openingWarnings(view: NetworkView, node: ReadonlyRoadNode, layout: JunctionLayout, sj: SideJoinPlan): string[] {
   const n = parseCombinedSectionId(layout.arms[sj.through[0]]!.crossSection.id)!.parts.length;
-  const { aux, median } = auxParts(n, sj);
   const out: string[] = [];
-  for (const i of sj.through) {
-    const arm = layout.arms[i]!;
-    const found = walkToSideOpening(view, node.id, arm.segment, arm.crossSection.id, n, median, SIDE_JOIN_OPENING_SPACING);
-    if (!found || found.distance >= SIDE_JOIN_OPENING_SPACING - 1e-6) continue;
-    // 驶入辅幅是入口，驶出辅幅是出口
-    const name = found.from === aux ? '入口' : '出口';
-    out.push(`与同侧的${name}相距 ${Math.round(found.distance)} m，建议不少于 ${SIDE_JOIN_OPENING_SPACING} m`);
+  for (const side of sj.sides) {
+    const { aux, median } = auxParts(n, side.side);
+    for (const i of sj.through) {
+      const arm = layout.arms[i]!;
+      const found = walkToSideOpening(view, node.id, arm.segment, arm.crossSection.id, n, median, SIDE_JOIN_OPENING_SPACING);
+      if (!found || found.distance >= SIDE_JOIN_OPENING_SPACING - 1e-6) continue;
+      // 驶入辅幅是入口，驶出辅幅是出口
+      const name = found.from === aux ? '入口' : '出口';
+      out.push(`与同侧的${name}相距 ${Math.round(found.distance)} m，建议不少于 ${SIDE_JOIN_OPENING_SPACING} m`);
+    }
   }
   return out;
 }
@@ -106,9 +108,12 @@ export function sideJoinNearOpeningWarnings(view: NetworkView, nodeId: NodeId): 
       ({ node: at, distance, reversed }) => {
         const sj = junctionLayoutAt(view, at.id)?.sideJoin;
         if (!sj) return;
-        const { median: joinMedian } = auxParts(n, sj);
-        const mapped = reversed ? n - 1 - joinMedian : joinMedian;
-        if (mapped !== median || distance >= SIDE_JOIN_OPENING_SPACING - 1e-6) return;
+        const hit = sj.sides.some((side) => {
+          const { median: joinMedian } = auxParts(n, side.side);
+          const mapped = reversed ? n - 1 - joinMedian : joinMedian;
+          return mapped === median;
+        });
+        if (!hit || distance >= SIDE_JOIN_OPENING_SPACING - 1e-6) return;
         out.push(`与同侧的辅路接入口相距 ${Math.round(distance)} m，建议不少于 ${SIDE_JOIN_OPENING_SPACING} m`);
         return true;
       },

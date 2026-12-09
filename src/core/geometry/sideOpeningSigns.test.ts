@@ -23,10 +23,10 @@ describe('快速路主路（sideRoadLanes）', () => {
   const signs = cache.sideOpeningSigns();
   const xs = (kind: SideOpeningSign['kind']) => signs.filter((s) => s.kind === kind).map((s) => Math.round(xOf(net, cache, s)));
 
-  it('带减速车道的出口：0 m 预告在渐变段起点，500 m 预告往上游 500 m，1000 m 起被路口挡住不立', () => {
+  it('带减速车道的出口：0 m 预告在渐变段起点，500 m 预告往上游 500 m，1000 m 预告在接入口附近仍立', () => {
     // 东行出口在 x = 450，减速车道从 x ≈ 327 的接缝处渐变出来
     const east = signs.filter((s) => s.kind === 'exitAdvance' && s.direction === 'forward');
-    expect(east.map((s) => s.distance)).toEqual([500, 0]);
+    expect(east.map((s) => s.distance)).toEqual([1000, 500, 0]);
     const zero = east.find((s) => s.distance === 0)!;
     expect(net.getSegment(zero.segmentId)!.auxLanes![0]!.startTaper).toBeGreaterThan(0);
     expect(zero.station).toBe(0);

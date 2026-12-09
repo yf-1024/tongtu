@@ -3,7 +3,7 @@ import { EDGE_CONNECTION, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_UTURN } fro
 import { RoadNetwork } from '../../core/network/RoadNetwork';
 import { addRoad, v } from '../../core/testing/scenarios';
 import { WALK_CROSSWALK } from './walkTypes';
-import { compileNetwork, compileScenario, junctionNode } from './testing';
+import { compileNetwork, compileScenario, compileScenarioFullJunctions, junctionNode } from './testing';
 import { isBikeRide } from './bikeRide';
 
 // 人行横道进车道图（docs/modules/pedestrians.md"车道图"）：横道的流量和长度、每条连接边穿过的横道。
@@ -89,7 +89,7 @@ describe('人行横道进车道图', () => {
   });
 
   it('主辅路组合断面：横穿它的横道按两串主辅分隔带和主幅中央分隔带拆成四段', () => {
-    const c = compileScenario('mainSideRoad');
+    const c = compileScenarioFullJunctions('mainSideRoad');
     const { net, g, cache } = c;
     // 主辅路组合臂的横道两侧有两条主辅分隔带，主幅自己还有一条实体中央分隔带，三个方框、四段
     const multi = net

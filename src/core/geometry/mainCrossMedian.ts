@@ -143,6 +143,7 @@ export function mainCrossCoveredReach(view: NetworkView, sid: SegmentId, curve: 
   const portZ = view.getNode(end === 'start' ? seg.start : seg.end)!.elevation;
   const n = curve.stations.length;
   let reach = 0;
+  let prev: { d: number; offset: number } | null = null;
   // 从端口往外走：start 端沿弧长增大，end 端沿弧长减小
   for (let j = 0; j < n; j++) {
     const k = end === 'start' ? j : n - 1 - j;
@@ -151,8 +152,17 @@ export function mainCrossCoveredReach(view: NetworkView, sid: SegmentId, curve: 
     if (d < -1e-6) continue;
     const near = nearestMain(samples, curve.points[k]!, width);
     const roadZ = Math.max(segmentElevationAt(view, seg, s, curve.length), portZ);
-    if (stateOf(near === null ? null : near.z - roadZ) !== 'covered') return reach;
+    const offset = near === null ? null : near.z - roadZ;
+    if (stateOf(offset) !== 'covered') {
+      // 暗埋段边界落在两个采样点之间：按高差线性插值出边界位置，不按采样点取整（掉头段长度会差一两米）
+      if (prev && offset !== null && offset > -COVER_MIN_DEPTH) {
+        const t = (-COVER_MIN_DEPTH - prev.offset) / (offset - prev.offset);
+        return prev.d + t * (d - prev.d);
+      }
+      return reach;
+    }
     reach = d;
+    prev = { d, offset: offset! };
   }
   return reach;
 }

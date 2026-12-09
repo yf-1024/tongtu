@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { type Changeset, cloneNode } from '../commands/Changeset';
 import { combinedElementLayout, mainPartFlags, parseCombinedSectionId } from '../network/combinedSection';
 import { isMotorUse, laneInfos } from '../network/crossSections';
 import { RoadNetwork } from '../network/RoadNetwork';
 import { endLanes, segmentProfileLenient } from '../network/segmentProfile';
-import type { SegmentId } from '../network/types';
+import type { RoadNode, SegmentId } from '../network/types';
 import { motorConnections as generatedMotorConnections, planSetLaneLinks } from '../network/laneOperations';
 import { validateNetwork } from '../network/validate';
 import { planMainSideRoad } from '../testing/combined';
 import { addRoad, buildScenario, v } from '../testing/scenarios';
 import { GeometryCache } from './GeometryCache';
 import { checkGeometryInvariants } from './invariants';
+import { computeJunctionLayout } from './junctionLayout';
 import { isIntersection, type JunctionGeometry, type LaneConnection, type SegmentEnd } from './types';
 
 // 主辅路路口的默认车道连接（docs/design/lanes.md"路口"）：其他臂不接主幅、横路右进右出、主幅只直行和掉头、
@@ -102,8 +104,20 @@ function junctions(net: RoadNetwork): JunctionGeometry[] {
 
 const isMainSide = (a: TestArm) => a.main.length > 0 || a.side.length > 0;
 
+/** 这段测试锁定完整路口的默认车道连接；主辅路十字默认是仅辅路（#347），先把有接入口的节点设成平交。 */
+function forceFull(net: RoadNetwork): void {
+  for (const id of net.nodeIds()) {
+    if (!computeJunctionLayout(net, id)?.sideJoin) continue;
+    const before = cloneNode(net.getNode(id)! as RoadNode);
+    const after: RoadNode = { ...cloneNode(before), joinMode: 'full' };
+    const cs: Changeset = { nodes: { added: [], removed: [], modified: [{ before, after }] }, segments: { added: [], removed: [], modified: [] } };
+    net.applyChangeset(cs, 'forward');
+  }
+}
+
 describe('主辅路路口默认连接', () => {
   const net = buildScenario('mainSideRoad');
+  forceFull(net);
   const js = junctions(net);
 
   it('四臂路口：两个路口都按主辅路限制，校验和几何不变量通过', () => {
@@ -275,6 +289,7 @@ describe('普通路口的默认连接不变', () => {
 describe('玩家改默认连接', () => {
   it('横路接到主幅的手动连接能存下、生成出来，校验通过', () => {
     const net = buildScenario('mainSideRoad');
+    forceFull(net);
     const first = junctions(net)[0]!;
     const links = generatedMotorConnections(net, first.nodeId).filter((c) => !c.alternate).map((c) => ({ from: c.from, to: c.to }));
     // 北臂（横路）的第 2 条驶入车道接到东臂主幅的驶出车道（默认规则下这条连接不存在）

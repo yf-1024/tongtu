@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RoadNetwork } from '../../../core/network/RoadNetwork';
-import { compileNetwork, compileScenario } from '../../graph/testing';
+import { compileNetwork, compileScenario, compileScenarioFullJunctions } from '../../graph/testing';
 import { EDGE_CONNECTION, EDGE_LANE, TURN_RIGHT } from '../../graph/types';
 import { WALK_CROSSWALK } from '../../graph/walkTypes';
 import { addRoad, v } from '../../../core/testing/scenarios';
@@ -102,7 +102,7 @@ describe('快照里的行人', () => {
 
   it('多段横道：步行出行的人走到第 3、4 段时快照段号不截断', () => {
     // 主辅路组合断面的横道有三个方框、四段；撞上截断（快照只留 2 位）时第 4 段读成 0，渲染按整条横道摆位
-    const { g } = compileScenario('mainSideRoad');
+    const { g } = compileScenarioFullJunctions('mainSideRoad');
     const sim = new Simulation(g, { demandPerMinute: 60, walkMultiplier: 1 }, 1);
     let seen = false;
     for (let k = 0; k < 3000 && !seen; k++) {

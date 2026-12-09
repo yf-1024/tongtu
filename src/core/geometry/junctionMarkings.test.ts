@@ -3,6 +3,7 @@ import { pointInPolygon } from '../math/polygon';
 import { RoadNetwork } from '../network/RoadNetwork';
 import type { CrossSection } from '../network/types';
 import { planMainSideRoad } from '../testing/combined';
+import { planSetJoinMode } from '../network/joinMode';
 import { addRoad, v } from '../testing/scenarios';
 import { GeometryCache } from './GeometryCache';
 import type { JunctionGeometry } from './types';
@@ -64,8 +65,12 @@ describe('掉头导向线的位置', () => {
     if (!plan.ok) throw new Error(`主辅路场景搭建失败：${plan.errors.join('；')}`);
     net.applyChangeset(plan.changeset, 'forward');
     addRoad(net, v(0, -250), v(0, 250), { cs: 'local-2' });
+    const id = net.nodeIds().find((n) => net.getNode(n)!.segments.length === 4)!;
+    // 掉头导向线只画在完整路口里：这个路口默认是十字辅路接入口，没有主路掉头
+    const set = planSetJoinMode(net, id, 'full');
+    if (!set.ok) throw new Error(set.errors.join('；'));
+    net.applyChangeset(set.changeset, 'forward');
     const cache = new GeometryCache(net);
-    const id = net.nodeIds().find((n) => cache.getJunction(n)?.arms.length === 4)!;
     const j = cache.getJunction(id)!;
     expect(j.connections.some((c) => c.turn === 'uturn' && c.uturnZone)).toBe(true);
     expect(yellow(j)).toHaveLength(0);

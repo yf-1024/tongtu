@@ -391,7 +391,7 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
     if (s2.end !== s1.start) rename(s2.end, new Map([[s2.id, far2.id]]), true);
     rename(nid, new Map([[s1.id, near1.id], [s2.id, near2.id]]), false);
     // 原来是信号路口时仍装信号灯（自动配时）：辅路等级低，按等级默认会变成无信号路口
-    if (signalBefore(base, nid)) modifiedNodes[modifiedNodes.length - 1]!.after.control = { kind: 'signal' };
+    const wantSignal = signalBefore(base, nid);
 
     const cs: Changeset = {
       nodes: { added: addedNodes, removed: [], modified: modifiedNodes },
@@ -446,7 +446,10 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
         deficit = Math.max(deficit, COVER_MIN_DEPTH - (base.ground.heightAt(p.x, p.y) - zAt(s)));
       }
     }
-    return { result: finish(base, cs, [...mainIds, near1.id, near2.id, far1.id, far2.id], [A.id, B.id], notes), deficit };
+    const result = finish(base, cs, [...mainIds, near1.id, near2.id, far1.id, far2.id], [A.id, B.id], notes);
+    // 校验时会按"接入口取消"重置玩家设定，信号灯要在校验之后写回
+    if (result.ok && wantSignal) cs.nodes.modified.find((m) => m.after.id === nid)!.after.control = { kind: 'signal' };
+    return { result, deficit };
   };
   let built = assemble(profile);
   // 压低坡底后洞口处加深得比压低量小（坡底到接地点之间按坡度摊开），一次不够就再压低剩下的欠深，最多几轮

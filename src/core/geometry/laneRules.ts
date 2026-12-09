@@ -45,7 +45,7 @@ export function junctionLaneRules(
           ...(layout.opening && openingPolygon ? { uturns: { from: layout.opening.from, polygon: openingPolygon } } : {}),
           zones: layout.zones,
           ...(node.uturnMode ? { uturnMode: node.uturnMode } : {}),
-          ...(layout.sideJoin ? { sideJoin: { through: layout.sideJoin.through, sidePart: layout.sideJoin.sidePart } } : {}),
+          ...(layout.sideJoin ? { sideJoin: { through: layout.sideJoin.through, sides: layout.sideJoin.sides.map((s) => ({ cross: s.cross, sidePart: s.sidePart })) } } : {}),
           ...(layout.side ? { side: { upstream: layout.side.upstream, fromLane: layout.side.from.laneIndex, toLane: layout.side.to.laneIndex } } : {}),
         });
   // 待行区从人行横道远边画起：路径走出人行横道的位置跟着连接一起交给控制、待行区和模拟

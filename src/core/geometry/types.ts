@@ -356,8 +356,8 @@ export interface JunctionGeometry {
    */
   readonly bend: BendGeometry | null;
   /**
-   * 辅路接入口（docs/modules/side-join.md）：横路只接一侧辅路的丁字路口。bend 是主路和对侧辅路穿过节点的条带，
-   * polygon 是开口路面（横路端口到组合路段最外机动车道边线），sidewalkCorners 是横路两侧的转角人行道。
+   * 辅路接入口（docs/modules/side-join.md）：横路只接一侧或两侧辅路的路口（丁字、十字）。bend 是主路和两侧辅路穿过节点的条带，
+   * polygon 是开口路面（丁字一块、十字两块加中间直通路面合成一个多边形），sidewalkCorners 是每侧横路两侧的转角人行道。
    * 其他节点没有这一项。
    */
   readonly sideJoin?: SideJoinGeometry;
@@ -370,8 +370,8 @@ export type ThroughLink = readonly [SegmentId, number, SegmentId, number];
 export interface SideJoinGeometry {
   /** 直通的两个组合路段，按行驶方向先后。 */
   readonly through: readonly [SegmentId, SegmentId];
-  /** 横路在组合路段自身坐标系（面向 start → end）的哪一侧。 */
-  readonly side: 'left' | 'right';
+  /** 每条横路在组合路段自身坐标系（面向 start → end）的哪一侧：丁字一条，十字两条。 */
+  readonly sides: readonly ('left' | 'right')[];
   /** 开口里断开、不画在弯道上的元素序号（组合横断面自身顺序）；它们的条带停在开口边缘。 */
   readonly drop: readonly number[];
   /** 主路、对侧辅路改成零长度直连的机动车车道对（车道号是普通车道号）。 */

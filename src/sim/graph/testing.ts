@@ -2,6 +2,7 @@ import { UndoStack } from '../../core/commands/UndoStack';
 import { GeometryCache } from '../../core/geometry/GeometryCache';
 import { isIntersection } from '../../core/geometry/types';
 import { planSetJunctionControl } from '../../core/network/controlOperations';
+import { planSetJoinMode } from '../../core/network/joinMode';
 import { RoadNetwork } from '../../core/network/RoadNetwork';
 import { planAddRoad } from '../../core/network/operations';
 import { isMotorUse } from '../../core/network/crossSections';
@@ -26,6 +27,17 @@ export function compileNetwork(net: RoadNetwork): Compiled {
 
 export function compileScenario(name: ScenarioName): Compiled {
   return compileNetwork(buildScenario(name));
+}
+
+/** 场景里能切接法的节点都改成完整路口（平交）再编译；测完整路口的车道图规则用（默认接法可能是辅路接入口）。 */
+export function compileScenarioFullJunctions(name: ScenarioName): Compiled {
+  const net = buildScenario(name);
+  for (const id of net.nodeIds()) {
+    if (net.getNode(id)!.segments.length < 3) continue;
+    const r = planSetJoinMode(net, id, 'full');
+    if (r.ok) net.applyChangeset(r.changeset, 'forward');
+  }
+  return compileNetwork(net);
 }
 
 /**
