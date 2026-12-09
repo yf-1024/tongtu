@@ -440,6 +440,22 @@ export class RoadEditor implements XrayDemandSource {
     this.dirty = true;
   }
 
+  /** 点在组合路段上时点中的是哪一幅（幅序）；不是组合路段或没点在路面上为 null。 */
+  private replacePart(segmentId: SegmentId, ground: Vec2 | null): number | null {
+    if (!ground) return null;
+    // 按点击处实际路面的元素判断是哪一幅（渐变段里元素会横移）；点没落在路面条带上时退回按静态幅偏移判断
+    const sg = this.editor.geometry.getSegment(segmentId);
+    const net = this.editor.network;
+    return (sg ? combinedPartAt(net, sg, segmentId, ground) : null) ?? partAt(net, segmentId, ground);
+  }
+
+  /** 替换工具点在 segmentId 的 ground 处会被替换的范围：组合路段只是点中的那一幅，其余是整条路。悬停高亮用它，与 replaceSection 一致。 */
+  replaceArea(segmentId: SegmentId, ground: Vec2 | null): { segmentId: SegmentId; part: number | null }[] {
+    const part = this.replacePart(segmentId, ground);
+    if (part !== null) return [{ segmentId, part }];
+    return this.chainOf(segmentId).map((id) => ({ segmentId: id, part: null }));
+  }
+
   /** 点地图上的路 segmentId 时把它所在的整条路换成横断面 id（建造菜单的"替换"工具）；规则同 changeCrossSection。 */
   replaceSection(segmentId: SegmentId, id: string, ground: Vec2 | null = null): void {
     if (this.drag) return;
@@ -447,10 +463,7 @@ export class RoadEditor implements XrayDemandSource {
       this.editor.notify("主辅路卡片不能用来替换：选中整条路后点圆盘的「换成主辅路」", "info");
       return;
     }
-    // 按点击处实际路面的元素判断是哪一幅（渐变段里元素会横移）；点没落在路面条带上时退回按静态幅偏移判断
-    const sg = this.editor.geometry.getSegment(segmentId);
-    const net = this.editor.network;
-    const part = ground ? ((sg ? combinedPartAt(net, sg, segmentId, ground) : null) ?? partAt(net, segmentId, ground)) : null;
+    const part = this.replacePart(segmentId, ground);
     if (part !== null) {
       // 组合路段：只换点击处的那一幅
       const r = planChangePartSection(this.editor.network, { segmentId, part, crossSectionId: id });
