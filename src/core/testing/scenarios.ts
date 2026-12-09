@@ -361,7 +361,7 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
   // 十字辅路接入口（#347）：东西向主辅路，一条支路从南北方向在 x = 0 穿过，两侧各一个接入口
   sideJoinCross: buildSideJoinCross,
   sideRoadOpening: buildSideRoadOpening,
-  // 主辅路进出口的变速车道（#137）：快速路主路加两侧单向辅路，分隔带 8 m；南侧（车辆向东）x = −450 一个带加速车道的入口、x = 450 一个带减速车道的出口，北侧（车辆向西）一个出口
+  // 主辅路进出口的变速车道（#137、#361）：快速路主路加两侧单向辅路，分隔带 6 m；南侧（车辆向东）x = −600 入口、x = 1100 出口，北侧（车辆向西）x = −1100 出口、x = 600 入口，都带变速车道和辅路新增车道
   sideRoadLanes: buildSideRoadLanes,
   // 快速路平交（#177）：东西向快速路主路加两侧单向辅路，修成一条组合路段（红线间距 3 m）；x = −200 处一条次干路、x = 300 处一条支路平面横穿，各成一个信号路口
   expresswayAtGrade: buildExpresswayAtGrade,

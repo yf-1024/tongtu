@@ -12,6 +12,7 @@ import type { LaneEditResult } from './laneOperations';
 import { planMoveNode } from './moveNode';
 import { planMainSideRoad } from '../testing/combined';
 import { RoadNetwork } from './RoadNetwork';
+import { planMakeMainSide } from './mainSideEdit';
 import { partAuxAnchor } from './segmentProfile';
 import { type SideOpeningKind, type SideOpeningLane, planAddSideOpening, planRemoveSideOpening, sideOpeningChoices, sideOpeningMedianOffset } from './sideOpenings';
 import type { CrossSectionElement, NodeId, SegmentId } from './types';
@@ -497,5 +498,37 @@ describe('主辅路进出口：变速车道', () => {
     undo.undo();
     undo.undo();
     expect(lanes.contentJSON()).toEqual(clean);
+  });
+});
+
+describe('普通路换成主辅路后放出口、入口（collector-4）', () => {
+  // 一条 2000 m 的 collector-4 整条换成主辅路，南北两侧各放一个出口和一个入口：都默认带变速车道和辅路新增车道，两侧的画法对称
+  const net = new RoadNetwork();
+  net.applyChangeset(ok(planRoad(net, v(-1000, 0), v(1000, 0), { cs: 'collector-4' })).changeset, 'forward');
+  net.applyChangeset(ok(planMakeMainSide(net, net.segmentIds()[0]!)).changeset, 'forward');
+  const warnings: string[] = [];
+  const put = (x: number, north: boolean, kind: SideOpeningKind): NodeId => {
+    const res = ok(planWith(net, x, north, kind, {}));
+    warnings.push(...res.warnings);
+    const known = new Set(net.nodeIds());
+    net.applyChangeset(res.changeset, 'forward');
+    return net.nodeIds().find((id) => !known.has(id) && net.getNode(id)!.sideOpening !== undefined)!;
+  };
+  const southEntry = put(-700, false, 'entry');
+  const southExit = put(300, false, 'exit');
+  const northExit = put(-300, true, 'exit');
+  const northEntry = put(700, true, 'entry');
+  const cache = new GeometryCache(net);
+
+  it('四个开口都建出变速车道和辅路新增车道，路网合法、几何不变式通过', () => {
+    expect(warnings).toEqual([]);
+    expect(net.segmentIds().filter((id) => net.getSegment(id)!.auxLanes)).toHaveLength(8);
+    expect(validateNetwork(net)).toEqual([]);
+    expect(checkGeometryInvariants(net, cache)).toEqual([]);
+  });
+
+  it('两侧的出口、入口画法一致：三角地带、粗虚线、粗实线和两条车道的尺寸、箭头对称', () => {
+    expect(openingSignature(net, cache, northExit)).toEqual(openingSignature(net, cache, southExit));
+    expect(openingSignature(net, cache, northEntry)).toEqual(openingSignature(net, cache, southEntry));
   });
 });
