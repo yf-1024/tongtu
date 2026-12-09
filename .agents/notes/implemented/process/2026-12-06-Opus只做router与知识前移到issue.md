@@ -12,7 +12,7 @@ worker 大多用 `deepseek-v4.1-flash`：执行力强，但领域知识弱（道
 
 ## 决定
 
-- **Opus 只用于 router 和设计会话。** 两者都要给出"怎样才算对"的知识：router 写 issue，设计会话写提案和设计文档。worker 和子代理（含回归试玩）都不用 Opus。worker 默认用 `claude-sonnet-5`、强度 medium（2026-12-07 由 `claude-sonnet-5-5` 改为 `claude-sonnet-5`，项目负责人指定）。2026-12-07 起不再用 `deepseek-v4.1-flash`：`start_session` 只认 Claude 模型，flash 要在会话开出后改模型、打断第一轮再让它从头做，每开一个 worker 都多几步，容易漏。
+- **Opus 只用于 router 和设计会话。** 两者都要给出"怎样才算对"的知识：router 写 issue，设计会话写提案和设计文档。worker 和子代理（含回归试玩）都不用 Opus。worker 默认用 `claude-sonnet-5-5`、强度 medium（项目负责人指定）。2026-12-07 起不再用 `deepseek-v4.1-flash`：`start_session` 只认 Claude 模型，flash 要在会话开出后改模型、打断第一轮再让它从头做，每开一个 worker 都多几步，容易漏。
 - **router 查规范交给 Sonnet 子代理。** 子代理只返回条文号、要点、取值和页码，router 只做取舍。规范原文和 OCR 文字很长，读进 router 的上下文会让它更早压缩，压缩后容易丢任务状态。
 - **代码审查对照 issue。** 审查子代理除了找代码缺陷，还逐条对照 issue 的期望、参照和关键取舍。worker 和审查子代理都是 Sonnet，只看 diff 容易漏掉同一类知识性错误（如 #253 对规范读法的误解）。审查只读代码，不跑测试、不试玩：测试由 CI 跑，试玩由单任务试玩子代理做，审查再做一遍只是重复花费。
 - **"怎样才算对"由 router 写进 issue。** 任务模板新增"参照"（规范条文号和取值、实景照片）、"关键取舍"（几种做法里选哪个）、"不做"三栏。"期望"要能检查：写数值和上下限、场景和看哪里，不写"接近""几十米"。仍不写实现做法。router 需要了解现状时派 Explore 子代理查结论，自己不读源码。
