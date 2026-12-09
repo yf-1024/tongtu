@@ -118,7 +118,7 @@ function crossings(view: NetworkView, seg: ReadonlyRoadSegment, depth: number): 
 
 /**
  * 洞口：暗埋段区间的端点。暗埋段 = 离地低于 −COVER_MIN_DEPTH 且落在可盖范围内（tunnelRules.coveredRanges），
- * 主路下穿链路只盖被下穿路口的端口线之间。区间落在路段端点上时不算洞口（相邻路段接着算）。
+ * 主路下穿链路的可盖范围是两条辅路臂端口线之间再各往外 COVER_PAST_PORTAL（22.2 m）。区间落在路段端点上时不算洞口（相邻路段接着算）。
  */
 function coverPortals(view: NetworkView, seg: ReadonlyRoadSegment, cutbackOf: CutbackOf): Portal[] {
   const out: Portal[] = [];

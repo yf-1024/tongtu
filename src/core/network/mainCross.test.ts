@@ -20,7 +20,9 @@ import { endLanes, segmentProfile } from './segmentProfile';
 import { segmentElevationAt } from './view';
 import { bezierPoint, tAtLength } from '../math/bezier';
 import { frameAt } from '../math/curve';
-import { CROSSWALK_OFFSET } from '../geometry/constants';
+import { CROSSWALK_OFFSET, UTURN_ZONE_FAR, UTURN_ZONE_LENGTH, UTURN_ZONE_NEAR } from '../geometry/constants';
+import { COVER_MIN_DEPTH, COVER_PAST_PORTAL } from '../geometry/tunnel';
+import { projectOnPolyline } from '../math/polyline';
 import { planAddRoad, planRemoveSegment } from './operations';
 import { layoutParallel, planParallelRoads } from './parallelRoad';
 import { RoadNetwork } from './RoadNetwork';
@@ -59,12 +61,12 @@ function setup(): { net: RoadNetwork; junction: NodeId } {
 
 const MAIN_SIDE = MAIN_SIDE_PRESETS.find((p) => p.id.includes('|arterial-main-6|'))!.id;
 
-/** 东西走向的主辅路（预设，一条组合路段）× x = 800 处南北向次干路。 */
-function setupPreset(): { net: RoadNetwork; junction: NodeId } {
+/** 东西走向的主辅路（预设，一条组合路段）× x = 800 处南北向次干路（默认；可换成别的横断面）。 */
+function setupPreset(cross = 'collector-4'): { net: RoadNetwork; junction: NodeId } {
   const net = new RoadNetwork();
   for (const [a, b, cs] of [
     [v(0, 300), v(1600, 300), MAIN_SIDE],
-    [v(800, 0), v(800, 600), 'collector-4'],
+    [v(800, 0), v(800, 600), cross],
   ] as const) {
     const r = planAddRoad(net, { start: { kind: 'point', position: a }, end: { kind: 'point', position: b }, crossSectionId: cs, startElevation: 0, endElevation: 0 });
     if (!r.ok) throw new Error(r.errors.join('；'));
@@ -211,10 +213,20 @@ describe('主路下穿、上跨', () => {
       const nearest = Math.min(...endLanes(p, seg, end).map((l) => Math.min(Math.abs(l.left), Math.abs(l.right))));
       expect(nearest).toBeCloseTo(14.75, 9);
       expect(nearest - (13.75 + 0.5)).toBeCloseTo(0.5, 9);
-      // 有槽的辅路臂：不设掉头段（槽上方没有暗埋段顶，掉头段会压在敞开槽上），掉头在路口里（决策记录"主路下穿暗埋段只盖路口"）
+      // 有槽的辅路臂：掉头段整段落在暗埋段上（洞口在端口线外 22.2 m，掉头段上游端在 21.2 m，留 1 m 给洞门端墙），
+      // 上游端端头按宽分隔带规则沿掉头路径收口，不是收在 far 后面的半圆弧（决策记录"主路下穿暗埋段盖住路口和掉头段"）
       expect(mainCrossTrench(net, junction, sid)).not.toBeNull();
       const g = new GeometryCache(net).getSegment(sid)!;
-      expect(g.uturnZones).toEqual([]);
+      expect(g.uturnZones).toHaveLength(1);
+      const zone = g.uturnZones[0]!;
+      expect(zone.end).toBe(end);
+      const portS = end === 'end' ? net.getCurve(sid)!.length - cut : cut;
+      expect(Math.abs(portS - g.stations[zone.near]!)).toBeCloseTo(UTURN_ZONE_NEAR, 1);
+      expect(Math.abs(portS - g.stations[zone.far]!)).toBeCloseTo(UTURN_ZONE_FAR, 1);
+      expect(Math.abs(g.stations[zone.far]! - g.stations[zone.near]!)).toBeCloseTo(UTURN_ZONE_LENGTH, 1);
+      const nose = g.stripEnds.find((e) => e.base === zone.far);
+      expect(nose).toBeDefined();
+      expect(nose!.tip).not.toBe(zone.far);
     }
     // 槽边按最外侧主路车道边缘取：单向 3 车道时两边都要离主幅中线 13.75 m，左边不能落到车道以内
     for (const id of site.mainChain) {
@@ -238,8 +250,8 @@ describe('主路下穿、上跨', () => {
     }
   });
 
-  it('有槽的辅路臂没有落在敞开槽上的掉头段和端头，掉头在路口里（#333）', () => {
-    // demo 外环的五个下穿路口：两侧辅路臂都贴着敞开槽，设不了掉头段，掉头回到路口里（defaultUturn）
+  it('示例城市有槽的辅路臂都有整段在暗埋段上的 20 m 掉头段（#337）', () => {
+    // demo 外环的五个下穿路口：两侧辅路臂都在盖板上设 20 m 掉头段，上游端端头沿掉头路径收口
     const net = buildScenario('demo');
     const cache = new GeometryCache(net);
     let arms = 0;
@@ -250,16 +262,29 @@ describe('主路下穿、上跨', () => {
         if (mainCrossTrench(net, nid, arm.segmentId) === null) continue;
         arms++;
         const g = cache.getSegment(arm.segmentId)!;
-        expect(g.uturnZones).toEqual([]);
-        // 槽上的辅路进口在路口里掉头：同一条臂上有掉头连接
+        const cut = layout.cuts[layout.arms.indexOf(arm)]!.cutback;
+        const c = net.getCurve(arm.segmentId)!;
+        const portS = arm.end === 'start' ? cut : c.length - cut;
+        const zone = g.uturnZones.find((z) => z.end === arm.end);
+        expect(zone).toBeDefined();
+        expect(Math.abs(portS - g.stations[zone!.near]!)).toBeCloseTo(UTURN_ZONE_NEAR, 1);
+        expect(Math.abs(portS - g.stations[zone!.far]!)).toBeCloseTo(UTURN_ZONE_FAR, 1);
+        expect(Math.abs(g.stations[zone!.far]! - g.stations[zone!.near]!)).toBeCloseTo(UTURN_ZONE_LENGTH, 1);
+        // 整段和端头都在洞口以内
+        expect(UTURN_ZONE_FAR).toBeLessThan(COVER_PAST_PORTAL);
+        const nose = g.stripEnds.find((e) => e.base === zone!.far);
+        expect(nose).toBeDefined();
+        expect(nose!.tip).not.toBe(zone!.far);
+        // 掉头段有掉头连接：同一条臂上有 uturn，连接带 uturnZone
         const uturns = cache.getJunction(nid)!.connections.filter((c) => c.turn === 'uturn' && c.from.segment === arm.segmentId && c.to.segment === arm.segmentId);
         expect(uturns.length).toBeGreaterThan(0);
+        expect(uturns.some((c) => c.uturnZone)).toBe(true);
       }
     }
     expect(arms).toBe(10);
   });
 
-  it('暗埋段只盖路口：两端在端口线上、离横道外缘 0.7 m（#337）', () => {
+  it('暗埋段盖住路口和掉头段：洞口在端口线外 22.2 m、离横道外缘 22.9 m（#337）', () => {
     for (const [scene, count] of [
       ['mainSideUnderpass', 1],
       ['demo', 5],
@@ -287,14 +312,11 @@ describe('主路下穿、上跨', () => {
           }
         }
         expect(covered).toBeGreaterThan(0);
-        // 暗埋段两端就在两条端口线上：总长 = 两条辅路臂的退让之和（示例城市的被交路更宽，退让跟着大）。
-        // 端口线按弧长插值，和退让差几毫米（主幅相对辅路中线略有偏移时两条线的交点不在同一弧长上）
+        // 暗埋段 = 两条辅路臂的退让 + 各自再往外 COVER_PAST_PORTAL（22.2 m）；弯道上的端口线按弧长插值，和退让差一两分米
         const layout = plannedLayout(net, nid)!;
         const cuts = new Map([site.inSeg, site.outSeg].map((sid) => [sid, layout.cuts[layout.arms.findIndex((a) => a.segmentId === sid)]!.cutback]));
-        expect(covered).toBeCloseTo([...cuts.values()].reduce((a, b) => a + b, 0), 1);
-        // #337 期望 1 的 50 m 只对 mainSideUnderpass（被交路宽 24 m）给；示例城市的宽路口按两端在横道外缘判断
-        if (scene === 'mainSideUnderpass') expect(covered).toBeLessThanOrEqual(50);
-        // 洞口离人行横道外缘 CROSSWALK_OFFSET
+        expect(covered).toBeCloseTo([...cuts.values()].reduce((a, b) => a + b, 0) + 2 * COVER_PAST_PORTAL, 0);
+        // 洞口离人行横道外缘 CROSSWALK_OFFSET + COVER_PAST_PORTAL
         for (const sid of [site.inSeg, site.outSeg]) {
           const c = net.getCurve(sid)!;
           const cut = cuts.get(sid)!;
@@ -302,21 +324,69 @@ describe('主路下穿、上跨', () => {
           const edge = frameAt(c, s).point;
           const nearest = Math.min(...portals.map((p) => Math.hypot(p.x - edge.x, p.y - edge.y)));
           // 端口线按弧长插值、两条线在曲线上相交，和横道外缘差几毫米
-          expect(nearest).toBeCloseTo(CROSSWALK_OFFSET, 2);
+          expect(nearest).toBeCloseTo(CROSSWALK_OFFSET + COVER_PAST_PORTAL, 1);
+        }
+        // 洞口处路面离地不低于 COVER_MIN_DEPTH（示例城市由 demoCity 的加深后处理保证）
+        for (const p of portals) {
+          let best: { z: number; d: number } | null = null;
+          for (const mid of site.mainChain) {
+            const mc = net.getCurve(mid)!;
+            const pr = projectOnPolyline(mc.points, mc.stations, p);
+            const z = segmentElevationAt(net, net.getSegment(mid)!, pr.s, mc.length);
+            if (!best || pr.distance < best.d) best = { z, d: pr.distance };
+          }
+          expect(net.ground.heightAt(p.x, p.y) - best!.z).toBeGreaterThanOrEqual(COVER_MIN_DEPTH - 1e-6);
         }
       }
       expect(found).toBe(count);
     }
   });
 
-  it('主路下穿链路的敞开槽上方不能修地面路（#337）', () => {
+  it('敞开槽上方不能修地面路，盖板范围内可以（#337）', () => {
     const net = buildScenario('mainSideUnderpass');
     const junction = net.nodeIds().find((id) => mainSplitSite(net, id))!;
     const jx = net.getNode(junction)!.position.x;
-    // 洞口外 22～38 m：主幅离地 5 m 以上，净空够，但上面是挖开的槽，不是暗埋段顶
-    const r = planRoad(net, v(jx - 38, 8), v(jx - 22, 8), { cs: 'local-2' });
+    // 洞口在 x = jx ± 40.9；再往外主幅离地 4.7～5.0 m，把新路抬高 0.4 m 让净空够，
+    // 验证拒绝的是敞开槽重叠（槽上方没有暗埋段顶），不是净空不足
+    const r = planRoad(net, v(jx - 50, 8), v(jx - 41, 8), { cs: 'local-2', z0: 0.4, z1: 0.4 });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors.join('；')).toMatch(/与主路下穿的敞开槽重叠/);
+    // 盖板顶上有暗埋段的顶板，地面路压在上面可以修
+    const over = planRoad(net, v(jx - 38, 8), v(jx - 22, 8), { cs: 'local-2' });
+    expect(over.ok).toBe(true);
+  });
+
+  it('新修主路下穿：被交路是 local-2 时洞口离地 ≥4.7 m、坡底一处变坡点、没有新的纵坡和 5.2.6 条警告（#337）', () => {
+    const { net, junction } = setupPreset('local-2');
+    const r = planMainCross(net, junction, 'under');
+    if (!r.ok) throw new Error(r.error);
+    net.applyChangeset(r.changeset, 'forward');
+    expectClean(net);
+    // 只要求没有新的纵坡和第 5.2.6 条警告：坡底两侧的凸形竖曲线半径低于一般值是纵断面的正常提示
+    expect(r.warnings.filter((w) => /纵坡|5\.2\.6/.test(w))).toEqual([]);
+    const site = mainSplitSite(net, junction)!;
+    // 坡底一个变坡点：链上节点高程先降到最低点再升回地面
+    const zs = site.mainNodes.map((id) => net.getNode(id)!.elevation);
+    const lowAt = zs.indexOf(Math.min(...zs));
+    for (let i = 0; i < lowAt; i++) expect(zs[i + 1]!).toBeLessThanOrEqual(zs[i]! + 1e-6);
+    for (let i = lowAt; i + 1 < zs.length; i++) expect(zs[i + 1]!).toBeGreaterThanOrEqual(zs[i]! - 1e-6);
+    expect(zs.filter((z) => z - Math.min(...zs) < 1e-6)).toHaveLength(1);
+    // 洞口处离地不低于 COVER_MIN_DEPTH
+    const layout = plannedLayout(net, junction)!;
+    for (const sid of [site.inSeg, site.outSeg]) {
+      const cut = layout.cuts[layout.arms.findIndex((a) => a.segmentId === sid)]!.cutback;
+      const c = net.getCurve(sid)!;
+      const s = net.getSegment(sid)!.end === junction ? c.length - (cut + COVER_PAST_PORTAL) : cut + COVER_PAST_PORTAL;
+      const p = frameAt(c, s).point;
+      let best: { z: number; d: number } | null = null;
+      for (const mid of site.mainChain) {
+        const mc = net.getCurve(mid)!;
+        const pr = projectOnPolyline(mc.points, mc.stations, p);
+        const z = segmentElevationAt(net, net.getSegment(mid)!, pr.s, mc.length);
+        if (!best || pr.distance < best.d) best = { z, d: pr.distance };
+      }
+      expect(net.ground.heightAt(p.x, p.y) - best!.z).toBeGreaterThanOrEqual(COVER_MIN_DEPTH - 1e-6);
+    }
   });
 
   it('丁字路口：没有左转出口的一侧辅路不设进口道展宽并提示', () => {

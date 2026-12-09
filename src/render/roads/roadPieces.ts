@@ -116,8 +116,8 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
     keepSet.add(i0);
     keepSet.add(i1);
   }
-  // 分隔带的不画、暗埋段范围起止点要保留：一条长四边形跨过洞口或接地点时，不画和照常画不能在一格里切换
-  for (const span of [...(g.hiddenStrips ?? []), ...(g.coveredStrips ?? [])]) {
+  // 分隔带不画的范围起止点要保留：一条长四边形跨过洞口或接地点时，不画和照常画不能在一格里切换
+  for (const span of g.hiddenStrips ?? []) {
     keepSet.add(span.from);
     keepSet.add(span.to);
   }
@@ -165,11 +165,9 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
     // 分隔带收口（半圆端头）：base 到 tip 之间不按原样画，端头另画
     const hides = (g.hiddenStrips ?? []).filter((h) => h.strip === index);
     const hiddenAt = (i: number) => hides.some((h) => i >= h.from && i < h.to);
-    const covers = (g.coveredStrips ?? []).filter((c) => c.strip === index);
-    const coveredAt = (i: number) => covers.some((c) => i >= c.from && i < c.to);
-    // 这两种范围里没有高出的分隔带：不画（露出主幅或槽）或按路面画
-    const notRaisedAt = (i: number) => hiddenAt(i) || coveredAt(i);
-    // 端头只能落在画出来的范围里：落在不画的范围（敞开段、槽口上方）和暗埋段的端头不立（#291、#329）
+    // 暗埋段顶上照常按绿化分隔带画，端头照常立
+    const notRaisedAt = (i: number) => hiddenAt(i);
+    // 端头只能落在画出来的范围里：落在不画的范围（敞开段、槽口上方）的端头不立（#291）
     const overNotRaised = (e: (typeof g.stripEnds)[number]): boolean => {
       const lo = Math.min(e.base, e.tip);
       const hi = Math.max(e.base, e.tip);
@@ -178,8 +176,7 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
     };
     const ends = g.stripEnds.filter((e) => e.strip === index && !overNotRaised(e));
     const endAt = (i: number) => ends.find((e) => i >= Math.min(e.base, e.tip) && i < Math.max(e.base, e.tip));
-    // 主路单独下穿、上跨：主幅与辅路同层的范围里分隔带不画，露出主幅；主幅在暗埋段时分隔带下面是隧道结构，
-    // 顶上不画绿化带，按路面画（#329）
+    // 主路单独下穿、上跨：主幅与辅路同层的范围里分隔带不画，露出主幅；盖板顶上的分隔带照常画成绿化分隔带
     // 下穿段（路面低于地面）里的绿化分隔带没有土，画成实体分隔带；高架、地面的段落照旧
     const tunnelAt = (i: number) => g.tunnel !== undefined && (g.tunnel.layers[i] === 'open' || g.tunnel.layers[i] === 'covered');
     const solidMedian = strip.element.kind === 'median' && strip.element.style === 'green';
@@ -196,8 +193,8 @@ export function buildSegmentPiece(g: SegmentGeometry, ground: Ground, neighbors?
         flatBy.push('open');
         continue;
       }
-      // 暗埋段顶上没有绿化带：按车道同高、同色的路面画，不画立缘石
-      const flat = coveredAt(at) || zone !== null || end !== undefined;
+      // 掉头段、收口处压平：没有立缘石
+      const flat = zone !== null || end !== undefined;
       flatBy.push(flat ? 'open' : null);
       // 压平的部分是路肩路面，其余照常
       if (flat) flatQuad(L[k]!, R[k]!, R[k + 1]!, L[k + 1]!);

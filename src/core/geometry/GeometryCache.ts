@@ -402,7 +402,7 @@ export function computeSegmentGeometry(
   const resolve = (nid: NodeId) => layoutOf(nid) ?? computeJunctionLayout(view, nid) ?? undefined;
   const la = resolve(seg.start);
   const lb = resolve(seg.end);
-  // 主路下穿链路：暗埋段只到被下穿路口的端口线，退让取路口布局
+  // 主路下穿链路：暗埋段读到端口线外 22.2 m（洞口），退让取路口布局
   const cutbackOf: CutbackOf = (node, id) => {
     const l = resolve(node);
     if (!l) return null;
@@ -423,7 +423,7 @@ export function computeSegmentGeometry(
     const lanes = p?.approaches[end] ? endLanes(p, seg, end) : laneInfos(cs);
     const laneTurns = approachLaneTurns(j, lanes, sid, end);
     const rightYield = rightYieldLanes(j, sid, laneTurns).map((i) => lanes.find((l) => l.laneIndex === i)!.elementIndex);
-    // 暗埋段顶上的掉头段用小的圆弧端头收口（uturnNose），不沿掉头路径伸进掉头段
+    // 掉头段上游端沿掉头路径伸进掉头段；给了 uturnNose 的（小圆弧端头，暗埋段盖住整个掉头段后不再给出）不伸
     const inner = cap.uturnZone && cap.uturnNose === undefined ? zoneUturnInner(j.connections, lanes, sid) : null;
     return { ...cap, laneTurns, rightYieldLanes: rightYield, ...(inner ? { uturnInner: inner } : {}) };
   };

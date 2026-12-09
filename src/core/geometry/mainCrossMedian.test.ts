@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GeometryCache } from './GeometryCache';
-import { LAYER_DZ, TUNNEL_WALL_THICKNESS } from './tunnel';
+import { COVER_MIN_DEPTH, LAYER_DZ, TUNNEL_WALL_THICKNESS } from './tunnel';
 import { isCombinedSectionId, parseCombinedSectionId } from '../network/combinedSection';
+import { coverSlab, plannedCutbackOf } from '../network/coverRanges';
 import { totalWidth } from '../network/crossSections';
 import { mainSplitSite, type MainSplitSite } from '../network/mainCrossSite';
 import { mainCrossTrench } from '../network/mainCrossTrench';
@@ -9,7 +10,7 @@ import { buildScenario } from '../testing/scenarios';
 import type { RoadNetwork } from '../network/RoadNetwork';
 import type { SegmentId } from '../network/types';
 
-// 主辅路组合路段的分隔带处理：主幅同层（地面、敞开段）不画，暗埋段顶上按路面画，上跨照常。
+// 主辅路组合路段的分隔带处理：主幅同层（地面、敞开段）不画，暗埋段顶上照常画绿化分隔带，上跨照常。
 
 /** 场景里两侧辅路合成、中间夹着主幅的组合路段（2 幅、中间有一段间距）。 */
 function combinedSegments(net: RoadNetwork): SegmentId[] {
@@ -54,22 +55,44 @@ describe('主辅路组合路段的分隔带处理', () => {
     // 路口一端的组合路段首点落在进口道展宽里（分隔带比主幅窄），原来按首点宽度筛条带会整条漏掉
     expect((inSeg.hiddenStrips ?? []).length).toBeGreaterThan(0);
     expect((outSeg.hiddenStrips ?? []).length).toBeGreaterThan(0);
-    // 暗埋段只盖端口线以内（路口下面），组合路段画出来的部分都在敞开槽旁，没有按路面画的暗埋段顶（#333）
-    expect(outSeg.coveredStrips).toBeUndefined();
+    // 暗埋段盖住端口线外 22.2 m：靠路口一端的掉头段上方照常画绿化分隔带
+    for (const [g, end] of [
+      [inSeg, 'end'],
+      [outSeg, 'start'],
+    ] as const) {
+      const covered = g.coveredStrips ?? [];
+      expect(covered.length).toBeGreaterThan(0);
+      const n = g.centerline.points.length - 1;
+      if (end === 'end') expect(covered.some((s) => s.to === n)).toBe(true);
+      else expect(covered.some((s) => s.from === 0)).toBe(true);
+    }
   });
 
-  it('不画的范围覆盖主幅在地面、敞开段和暗埋段两侧的敞开槽，两者不重叠', () => {
+  it('不画的范围覆盖主幅在地面、敞开段和洞口外的敞开槽，盖板顶上照常画，两者不重叠', () => {
     for (const sid of segments) {
       const g = cache.getSegment(sid)!;
       const offsets = mainOffsets(net, cache, site, sid);
       const hidden = g.hiddenStrips ?? [];
-      // 深度够了但出了端口线的位置是敞开槽，同样不画；整条组合路段上没有暗埋段顶
-      expect(g.coveredStrips).toBeUndefined();
+      const covered = g.coveredStrips ?? [];
+      // 不画和暗埋段顶上的范围不重叠
+      for (const c of covered) expect(hidden.every((h) => h.strip !== c.strip || c.to <= h.from || c.from >= h.to)).toBe(true);
+      // 深度够的采样点：在可盖范围里画盖板顶上的分隔带，出了可盖范围是敞开槽（不画）
+      const slab = coverSlab(net, sid, plannedCutbackOf(net))!;
+      expect(slab).not.toBeNull();
+      const inCover = g.centerline.points.map((p) => slab.contains(p));
       for (let i = 0; i < offsets.length; i++) {
         const dz = offsets[i]!;
         // 采样点离边界太近的不判：洞口、接地点落在两个采样点之间
         if (Math.abs(Math.abs(dz) - LAYER_DZ) < 0.1) continue;
-        if (Math.abs(dz) < LAYER_DZ) expect(inside(hidden, i)).toBe(true);
+        if (Math.abs(dz) < LAYER_DZ) {
+          expect(inside(hidden, i)).toBe(true);
+          continue;
+        }
+        if (dz > -COVER_MIN_DEPTH) continue;
+        // 可盖范围的端点落在两个采样点之间时两端各让一格
+        if (inCover.slice(Math.max(0, i - 1), i + 2).some((v) => v !== inCover[i])) continue;
+        if (inCover[i]) expect(inside(covered, i)).toBe(true);
+        else expect(inside(hidden, i)).toBe(true);
       }
     }
   });
@@ -99,7 +122,7 @@ describe('主辅路组合路段的分隔带处理', () => {
       const trench = mainCrossTrench(net, junction, sid);
       expect(trench).not.toBeNull();
       for (const m of g.marginStrips ?? []) {
-        // 窄条只铺在不画的范围里；暗埋段顶上的整块按路面画，不需要窄条
+        // 窄条只铺在不画的范围里；暗埋段顶上照常画整块绿化分隔带，不需要窄条
         expect(hidden.some((h) => h.strip === m.strip && m.from >= h.from && m.to <= h.to)).toBe(true);
         expect(m.to - m.from).toBeGreaterThan(0);
         expect(m.left).toHaveLength(m.to - m.from + 1);

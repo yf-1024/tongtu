@@ -7,7 +7,7 @@ import { addBarrierBody } from './barriers';
 import { COLORS } from './palette';
 
 // 隧道的网格（决策记录"下穿隧道"）：敞开段的 U 形槽挡墙和挖开地面的范围、洞门、暗埋段的内壁和顶板。暗埋段上方的地面不画任何标记。
-// 敞开段、暗埋段的分界取 core 的 SegmentTunnel.pieces（主路下穿链路只盖被下穿路口的端口线之间，出了端口线深度再深也是敞开段）；
+// 敞开段、暗埋段的分界取 core 的 SegmentTunnel.pieces（主路下穿链路盖住被下穿路口的端口线之间和线外 22.2 m，再往外深度再深也是敞开段）；
 // 挖开地面从离地 0 开始，不等到草地的高度：
 // 草地网格比地面低 5 cm（Ground.ts），从路面低于草地（−0.05 m）才挖时，挖开边缘正好与草地共面，斜看时草地从边缘透出来
 // （#283 里下坡起点的绿色条带）。从离地 0 开始挖，草地边缘退到路面仍高出地面 5 cm 处；多挖的一小段在路面下方，
@@ -41,7 +41,7 @@ export function addTunnel(g: SegmentGeometry, ground: Ground, outerL: readonly V
   if (!g.tunnel) return;
   const groundAt = (p: Vec2): number => ground.heightAt(p.x, p.y);
   const hs = g.centerline.points.map((p) => p.z - groundAt(p));
-  // 敞开与地面的分界取离地 0，敞开与暗埋的分界取路段几何的 pieces（主路下穿链路只盖路口，与深度分界不一致）
+  // 敞开与地面的分界取离地 0，敞开与暗埋的分界取路段几何的 pieces（主路下穿链路在端口线外 22.2 m 处，与深度分界不一致）
   const rows = insertRows(
     profileRows(g.stations, hs, outerL, outerR, [0, -COVER_MIN_DEPTH]),
     g.tunnel.pieces.flatMap((p) => [p.from, p.to]),

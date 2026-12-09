@@ -49,10 +49,10 @@
 - **进口道链**：进口道实线、导向箭头、车道数变少标志、换道线沿延续节点跨到上游路段的范围。见 [geometry](modules/geometry.md)。
 - **桥墩**：高架路段的支撑；理想位置由几何层给出，实际立墩由 `GeometryCache` 的桥墩层按"只立在路外或实体分隔带里"决定。见 [geometry](modules/geometry.md)。
 - **隧道**：路面离地高度低于 −0.5 m 的路段部分，分敞开段和暗埋段，不存数据，由离地高度推出（`src/core/geometry/tunnel.ts`）；主路下穿链路的暗埋段另按可盖范围判定。别名：下穿、地道。见 [geometry](modules/geometry.md)。
-- **敞开段**：隧道里离地 −0.5 m 到 −4.7 m 的部分，以及主路下穿链路出了端口线、深度更深的敞开槽：地面挖开，两侧挡墙（U 形槽），上面不能有地面道路、路口、路段人行横道或掉头开口。主路单独下穿时槽只容主路机动车道和中央分隔带，槽内缘离最外侧车道边缘一个侧向净宽，两侧绿化带留在地面给辅路加车道。别名：U 形槽、引道。见 [geometry](modules/geometry.md)、[下穿槽](modules/road-planning-combine-main-cross.md#下穿槽)。
-- **暗埋段**：隧道里离地 −4.7 m 以下的部分：上面有顶板，地面照常，地面道路可以从上面跨过。主路下穿链路（主辅路的主幅从被交路口下面穿过）还要在被下穿路口两条辅路臂的端口线之间，出了端口线深度再深也是敞开槽。见 [geometry](modules/geometry.md)。
-- **洞口**：敞开段与暗埋段的分界，画洞门：普通隧道在离地 −4.7 m 处，主路下穿链路在两条辅路臂的端口线上。见 [geometry](modules/geometry.md)。
-- **端口线**：路口在一条臂上的退让处垂直于路段的横线，人行横道画在它靠路口一侧；主路下穿链路的暗埋段以被下穿路口两条辅路臂的端口线为界。见 [road-planning-combine-main-cross](modules/road-planning-combine-main-cross.md)。
+- **敞开段**：隧道里离地 −0.5 m 到 −4.7 m 的部分，以及主路下穿链路出了洞口的敞开槽：地面挖开，两侧挡墙（U 形槽），上面不能有地面道路、路口、路段人行横道或掉头开口。主路单独下穿时槽只容主路机动车道和中央分隔带，槽内缘离最外侧车道边缘一个侧向净宽，两侧绿化带留在地面给辅路加车道。别名：U 形槽、引道。见 [geometry](modules/geometry.md)、[下穿槽](modules/road-planning-combine-main-cross.md#下穿槽)。
+- **暗埋段**：隧道里离地 −4.7 m 以下的部分：上面有顶板，地面照常，地面道路可以从上面跨过。主路下穿链路（主辅路的主幅从被交路口下面穿过）还要在被下穿路口两条辅路臂的端口线之间、各自再往外 22.2 m 的范围内（盖住路口和两侧 20 m 掉头段），再往外深度再深也是敞开槽。见 [geometry](modules/geometry.md)。
+- **洞口**：敞开段与暗埋段的分界，画洞门：普通隧道在离地 −4.7 m 处，主路下穿链路在端口线外 22.2 m 处（离人行横道外缘 22.9 m）。见 [geometry](modules/geometry.md)。
+- **端口线**：路口在一条臂上的退让处垂直于路段的横线，人行横道画在它靠路口一侧；主路下穿链路的暗埋段从端口线起再往外 22.2 m 为界（洞口）。见 [road-planning-combine-main-cross](modules/road-planning-combine-main-cross.md)。
 - **接地点**：隧道与地面道路的分界（离地 −0.5 m 处），敞开段从这里开始挖开。见 [geometry](modules/geometry.md)。
 - **绿化窄条**：主路下穿处不画分隔带的范围里，主幅绿化带边缘（主幅在地下时是槽墙外缘）到辅路车道内缘之间的绿化面，免得露出地形草地。见 [显示](modules/road-planning-combine-main-cross.md#显示)。
 - **交叉方式**：修路时一笔与已有道路交点的处理方式：平交、下穿、上跨；下穿、上跨时自动改这一笔的纵断面。见 [crossing-road](modules/crossing-road.md)、[roads](design/roads.md)。

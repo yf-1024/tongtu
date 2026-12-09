@@ -12,11 +12,11 @@ import { COVER_MIN_DEPTH, LAYER_DZ, TUNNEL_WALL_THICKNESS } from './tunnel';
 import type { SegmentEnd, SegmentGeometry, StripMargin, StripSpan, SurfaceStrip } from './types';
 
 // 主路单独下穿、上跨（docs/modules/road-planning-combine-main-cross.md）：主幅从两侧辅路合成的组合路段的分隔带位置穿过。
-// 分隔带按主幅的层分三种处理：主幅在地面或敞开段（高差不到 LAYER_DZ）不画，露出主幅或 U 形槽；主幅在暗埋段（顶上是地面）
-// 的范围记下来，渲染时按路面画、不画绿化带（#329）；主幅上跨时照常画绿化带。不画的范围里主幅外缘到辅路车道内缘可能有余宽，
+// 分隔带按主幅的层分三种处理：主幅在地面或敞开段（高差不到 LAYER_DZ）不画，露出主幅或 U 形槽；主幅在暗埋段（盖板顶上是地面）
+// 的范围照常画绿化分隔带，记下来供不种树、标志退回用；主幅上跨时也照常画。不画的范围里主幅外缘到辅路车道内缘可能有余宽，
 // 补一条绿化窄条，免得露出地形草地（#291）。
 
-/** 组合路段的分隔带处理：不画的范围、暗埋段顶上的范围、以及不画范围里的绿化窄条（都是 surfaces 里的条带、stations 序号）。 */
+/** 组合路段的分隔带处理：不画的范围、盖板顶上（暗埋段上方）的范围、以及不画范围里的绿化窄条（都是 surfaces 里的条带、stations 序号）。 */
 export interface MainCrossStripRanges {
   readonly hiddenStrips: readonly StripSpan[];
   readonly coveredStrips: readonly StripSpan[];
@@ -157,7 +157,7 @@ export function mainCrossCoveredReach(view: NetworkView, sid: SegmentId, curve: 
   return reach;
 }
 
-/** 采样点的状态：主幅在地面或敞开段（含接近地面、出了可盖范围的深段）= 不画，暗埋段 = 顶上按路面画，其余（上跨、不在主幅下面）= 照常。 */
+/** 采样点的状态：主幅在地面或敞开段（含接近地面、出了可盖范围的深段）= 不画，暗埋段 = 记下盖板顶上的范围，其余（上跨、不在主幅下面）= 照常。 */
 type StripState = 'hidden' | 'covered' | 'green';
 
 function stateOf(offset: number | null, inCover = true): StripState {
@@ -172,7 +172,7 @@ function quadStates(samples: readonly (MainSample | null)[]): StripState[] {
   for (let i = 0; i + 1 < samples.length; i++) {
     const a = samples[i]!;
     const b = samples[i + 1]!;
-    // 可盖范围只有两端都在里面才算：界外哪怕一格也按敞开槽画，不铺暗埋段顶的路面
+    // 可盖范围只有两端都在里面才算：界外哪怕一格也按敞开槽画，不画盖板顶上的分隔带
     if (a === null || b === null) {
       const one = a ?? b;
       out.push(stateOf(one === null ? null : one.z, one?.inCover ?? true));

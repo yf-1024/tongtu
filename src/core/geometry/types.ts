@@ -144,7 +144,7 @@ export interface SegmentEndCap {
   readonly uturnZoneLength?: number;
   /**
    * 掉头段上游端的分隔带端头长度上限（米，小圆弧），不给时按半宽收口。
-   * 主路下穿暗埋段顶上的掉头段给出（UturnZoneShape.nose）：暗埋段放不下半宽端头。
+   * 暗埋段盖住整个掉头段后不再给出（#337），留待 #338 删除。
    */
   readonly uturnNose?: number;
   /** 掉头段里最短一条掉头路径内侧、沿黄色导向线的线（世界坐标，junctionMarkings.ts 的 zoneUturnInner）：宽分隔带在掉头段上游端的端头沿它画。取自路口的车道连接，没有时不给。 */
@@ -582,7 +582,7 @@ export interface SegmentGeometry {
   readonly portalSolids?: readonly (readonly [number, number])[];
   /** 不画的分隔带：主路单独下穿、上跨时主幅与这条辅路组合路段同层（地面、敞开段）的范围（mainCrossMedian.ts）；没有时没有这个字段。 */
   readonly hiddenStrips?: readonly StripSpan[];
-  /** 暗埋段上方的分隔带：主幅在暗埋段里、分隔带下面是隧道结构的范围（mainCrossMedian.ts）；没有时没有这个字段。 */
+  /** 盖板顶上的分隔带：主幅在暗埋段里、分隔带下面是隧道结构的范围（mainCrossMedian.ts）。照常画绿化分隔带，不种乔木、灌木；没有时没有这个字段。 */
   readonly coveredStrips?: readonly StripSpan[];
   /**
    * 不画的分隔带范围里，内缘到辅路车道内缘的绿化窄条：主幅在地下时内缘是槽墙外缘，到地面及以上时是主幅外缘（#291）。

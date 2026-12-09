@@ -1,6 +1,7 @@
 import type { Ground } from '../ground';
 import type { Vec3 } from '../math/types';
 import { MIN_CLEARANCE } from '../network/rules';
+import { UTURN_ZONE_FAR } from './constants';
 
 // 隧道（决策记录"下穿隧道"）：离地高度为负的路。敞开段、暗埋段不存数据，由路面离地高度推出。
 
@@ -29,6 +30,12 @@ export function laneClearance(speedKmh: number): number {
  * 把接地点外侧那段地面路段也拉低到地面以下（3.5% 的坡约 0.4 m、6% 以上超过 0.5 m），渲染要从这里开始挖开地面，不然路面被草地盖住。
  */
 export const BELOW_GROUND_EPS = 0.01;
+
+/**
+ * 主路下穿链路在端口线外还盖住的长度（米）：默认长度掉头段的上游端（UTURN_ZONE_FAR）再加洞门端墙和墙顶护栏 1 m。
+ * 洞口离横道外缘 = CROSSWALK_OFFSET + 它。
+ */
+export const COVER_PAST_PORTAL = UTURN_ZONE_FAR + TUNNEL_WALL_THICKNESS + 0.5;
 
 /** 路面所在的层：高架、地面、敞开段、暗埋段。 */
 export type SurfaceLayer = 'elevated' | 'ground' | 'open' | 'covered';

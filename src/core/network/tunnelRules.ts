@@ -70,7 +70,7 @@ function rangesBelow(prof: { s: readonly number[]; h: readonly number[] }, thres
 }
 
 /**
- * 路段暗埋段的弧长区间：离地低于 −COVER_MIN_DEPTH，且在可盖范围内（主路下穿链路只盖被下穿路口的端口线之间；
+ * 路段暗埋段的弧长区间：离地低于 −COVER_MIN_DEPTH，且在可盖范围内（主路下穿链路盖住被下穿路口两条辅路臂端口线之间和线外 22.2 m；
  * 其他隧道 coverRanges 为 null，按深度推出）。
  */
 export function coveredRanges(view: NetworkView, seg: ReadonlyRoadSegment, cutbackOf: CutbackOf): [number, number][] {
