@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { AppApi } from "../app/AppApi";
 import type { ProfileData } from "../core/network/longitudinalProfile";
+import { MIN_CLEARANCE, belowLimitText } from "../core/network/rules";
 import type { NodeId } from "../core/network/types";
 import { useUiStore } from "./store";
 
@@ -160,7 +161,7 @@ export function ProfilePanel({ app }: { app: AppApi }) {
   for (const c of data.crossings)
     if (c.insufficient)
       notes.push({
-        text: `净空不足：${c.clearance.toFixed(1)} m（至少 5 m）`,
+        text: `净空不足：${belowLimitText(c.clearance, MIN_CLEARANCE)} m（至少 ${MIN_CLEARANCE} m）`,
         tone: "bad",
       });
   for (const w of data.warnings) notes.push({ text: w, tone: "bad" });
@@ -282,7 +283,7 @@ export function ProfilePanel({ app }: { app: AppApi }) {
                 y2={y(c.other)}
               />
               <text x={x(c.s) + 4} y={(y(c.road) + y(c.other)) / 2 + 4}>
-                {c.clearance.toFixed(1)} m
+                {c.insufficient ? belowLimitText(c.clearance, MIN_CLEARANCE) : c.clearance.toFixed(1)} m
               </text>
             </g>
           ))}

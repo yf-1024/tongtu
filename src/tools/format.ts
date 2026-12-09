@@ -1,4 +1,5 @@
 import { type CurveLimit, type RampDirection, type RampGradeLimit, limitLevel } from '../core/network/alignment';
+import { belowLimitText } from '../core/network/rules';
 import { INTERCHANGE_LAND, type Interchange } from '../core/network/interchangeFootprint';
 import { CELL_SIZE } from '../core/units';
 import type { LabelLine, StatusReading } from './EditorContext';
@@ -58,9 +59,10 @@ export function gradeText(percent: number): string {
   return `${percent.toFixed(1)}%`;
 }
 
-/** 净空（米）→ "6.0 m"。 */
-export function clearanceText(meters: number): string {
-  return `${trim(meters, 1)} m`;
+/** 净空（米）→ "6.0 m"。低于 limits 里某个界限的值，显示精度要能看出比它小（见 belowLimitText）。 */
+export function clearanceText(meters: number, ...limits: number[]): string {
+  const limit = limits.find((l) => meters < l && Number(meters.toFixed(1)) >= l);
+  return limit === undefined ? `${trim(meters, 1)} m` : `${belowLimitText(meters, limit)} m`;
 }
 
 /**

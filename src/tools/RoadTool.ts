@@ -1491,7 +1491,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     this.crossingLabels = crossings.map((c) => ({
       position: c.position,
       elevation: Math.max(c.newElevation, c.otherElevation),
-      text: `${name} 本路 ${c.newElevation.toFixed(1)} m · 对方 ${c.otherElevation.toFixed(1)} m · ${clearanceText(c.clearance)}${c.clearance < MIN_CLEARANCE ? '（不足）' : c.clearance < STANDARD_CLEARANCE ? '（低于规范）' : ''}`,
+      text: `${name} 本路 ${c.newElevation.toFixed(1)} m · 对方 ${c.otherElevation.toFixed(1)} m · ${clearanceText(c.clearance, MIN_CLEARANCE, STANDARD_CLEARANCE)}${c.clearance < MIN_CLEARANCE ? '（不足）' : c.clearance < STANDARD_CLEARANCE ? '（低于规范）' : ''}`,
     }));
     this.flushWorldLabels();
   }
@@ -1904,7 +1904,7 @@ export class RoadTool implements Tool, XrayDemandSource {
       const gradeWarn = cs && cs.roadClass !== 'ramp' ? urbanMaxGrade(this.penSpeed(cs)).general : GRADE_WARN * 100;
       const gradeTone = Math.abs(m.grade) / 100 > GRADE_MAX ? 'error' : Math.abs(m.grade) > gradeWarn ? 'warn' : undefined;
       lines.push({ text: `坡度 ${gradeText(m.grade)}`, tone: gradeTone });
-      if (m.clearance !== null) lines.push({ text: `净空 ${clearanceText(m.clearance)}` });
+      if (m.clearance !== null) lines.push({ text: `净空 ${clearanceText(m.clearance, MIN_CLEARANCE, STANDARD_CLEARANCE)}` });
       crossings = m.crossings;
     }
     lines.push(...this.entryLines(role === 'end'));
