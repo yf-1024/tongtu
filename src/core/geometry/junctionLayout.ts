@@ -78,7 +78,7 @@ export interface JunctionLayout {
   readonly side: SideOpeningLayout | null;
   /** 生效的路段人行横道（见 crossingFrom）：kind 是 2 条臂的 'junction'，横道带居中，两条臂各退让 CROSSWALK_OFFSET + 横道宽 / 2；其他节点为 null。 */
   readonly crossing: CrossingLayout | null;
-  /** 生效的辅路接入口（见 sideJoin.ts）：kind 是 3 条臂的 'junction'，主路和对侧辅路从节点上直通；其他节点为 null。 */
+  /** 生效的辅路接入口（见 sideJoin.ts）：kind 是 3 或 4 条臂的 'junction'，主路和没有横路那一侧的辅路从节点上直通；其他节点为 null。 */
   readonly sideJoin: SideJoinPlan | null;
   /**
    * ≥ 3 条臂的路口每条臂放得下的掉头段（uturnZone.ts 的 uturnZoneShape），与 arms 对应，放不下为 null；其他节点为空数组。
@@ -170,7 +170,7 @@ export function computeJunctionLayout(view: NetworkView, nodeId: NodeId, cores?:
   // 路面高程（竖曲线）只在完整布局里算：竖曲线的可用长度要读相邻路口的退让，核心布局里算会互相递归
   if (layout.kind === 'continuation' || layout.kind === 'transition') return { ...layout, surfaceZ: nodeSurfaceElevation(view, layout.node, layout.kind) };
   if (layout.kind !== 'junction' || layout.arms.length < 3) return layout;
-  // 接入口没有掉头段：主路、对侧辅路从节点上直通
+  // 接入口没有掉头段：主路和没有横路那一侧的辅路从节点上直通
   if (layout.sideJoin) return layout;
   return withZones(view, layout, cores);
 }
@@ -419,7 +419,7 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
   return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, curbs };
 }
 
-/** 接入口的开口放得下：画得出、两条组合臂和横路的退让都不超过各自的路段能给的极限（斜交时一侧组合臂可以完全不被横路覆盖，退让为 0）。 */
+/** 接入口的开口放得下：画得出、两条组合臂和每条横路的退让都不超过各自的路段能给的极限（斜交时一侧组合臂可以完全不被横路覆盖，退让为 0）。 */
 function sideJoinFit(
   view: NetworkView,
   nodeId: NodeId,
@@ -429,7 +429,11 @@ function sideJoinFit(
 ): { readonly plan: SideJoinPlan; readonly need: readonly number[] } | null {
   const plan = sideJoinPlan(node, arms, site);
   if (!plan) return null;
-  const need = arms.map((_, i) => (i === site.through[0] ? plan.clip[0] : i === site.through[1] ? plan.clip[1] : i === site.cross ? plan.port : 0));
+  const need = arms.map((_, i) => {
+    if (i === site.through[0]) return plan.clip[0];
+    if (i === site.through[1]) return plan.clip[1];
+    return plan.sides.find((s) => s.cross === i)!.port;
+  });
   const limits = arms.map((a) => cutbackLimit(view, nodeId, a));
   return need.every((d, i) => d <= limits[i]!) ? { plan, need } : null;
 }
@@ -443,8 +447,8 @@ export interface SideJoinSwitch {
 /** 这个节点能不能做接入口、现在选的是哪一种：能时返回站位和 'side'（接入口）或 'full'（平交），不能时返回 null。 */
 export function sideJoinSwitchOf(view: NetworkView, nodeId: NodeId): SideJoinSwitch | null {
   const node = view.getNode(nodeId);
-  // 3 条臂最多来自 3 条路段，路段更多的节点不可能做接入口，先便宜地排除
-  if (!node || node.segments.length > 3) return null;
+  // 接入口最多 4 条臂、来自 4 条路段，路段更多的节点不可能做接入口，先便宜地排除
+  if (!node || node.segments.length > 4) return null;
   const arms = collectArms(view, node);
   const site = sideJoinSite(view, node, arms);
   if (!site || !sideJoinFit(view, nodeId, node, arms, site)) return null;

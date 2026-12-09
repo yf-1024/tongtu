@@ -97,7 +97,7 @@ describe('主辅路进出口：放置', () => {
     expect(back.nodeIds().filter((id) => back.getNode(id)!.sideOpening)).toHaveLength(4);
   });
 
-  it('不是主辅路、与路口进口道重叠、离别的开口太近被拒绝', () => {
+  it('不是主辅路、离路口太近、离别的开口太近被拒绝', () => {
     const plain = new RoadNetwork();
     addRoad(plain, v(-200, 0), v(200, 0), { cs: 'arterial-4board-6' });
     const r = planAddSideOpening(plain, plain.segmentIds()[0]!, 200, { from: 0, to: 1 });
@@ -105,7 +105,8 @@ describe('主辅路进出口：放置', () => {
 
     const net = buildScenario('mainSideRoad');
     const near = plan(net, -150, true, 'exit');
-    expect(near.ok ? '' : near.errors.join('；')).toContain('与路口进口道重叠');
+    // 路口默认是辅路接入口，没有展宽进口道；开口自己的退让被 50 m 的路段截断
+    expect(near.ok ? '' : near.errors.join('；')).toContain('放不下进出口');
 
     place(net, 50, true, 'exit');
     expect(plan(net, 100, false, 'entry').ok).toBe(false);

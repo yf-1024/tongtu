@@ -127,7 +127,7 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
       ? {
           sideJoin: {
             through: [arms[layout.sideJoin.through[0]]!.segmentId, arms[layout.sideJoin.through[1]]!.segmentId] as const,
-            side: layout.sideJoin.side,
+            sides: layout.sideJoin.sides.map((s) => s.side),
             drop: layout.sideJoin.drop,
             throughLinks: rules.throughLinks,
             throughBikeLinks: rules.throughBikeLinks,
@@ -146,10 +146,10 @@ function sideJoinCornerEdges(layout: JunctionLayout, arms: readonly JunctionArm[
   const n = layout.arms.length;
   const out: (readonly Vec3[])[] = layout.arms.map(() => []);
   const dist2 = (p: Vec2, q: Vec2) => (p.x - q.x) ** 2 + (p.y - q.y) ** 2;
-  sj.outerEdges.forEach((edge, k) => {
-    if (!edge || edge.length < 2) return;
-    const a = sj.through[k]!;
-    const c = sj.cross;
+  for (const { through, cross, edge } of sj.outerEdges) {
+    if (edge.length < 2) continue;
+    const a = through;
+    const c = cross;
     const corner = (a + 1) % n === c ? a : (c + 1) % n === a ? c : a;
     const from = arms[corner]!.sidewalkStartLeft.outer;
     const next = arms[(corner + 1) % n]!.sidewalkStartRight.outer;
@@ -157,7 +157,7 @@ function sideJoinCornerEdges(layout: JunctionLayout, arms: readonly JunctionArm[
     const tail = edge[edge.length - 1]!;
     const ordered = dist2(head, next) + dist2(tail, from) < dist2(head, from) + dist2(tail, next) ? [...edge].reverse() : edge;
     out[corner] = ordered.map((v) => withZ(v, z));
-  });
+  }
   return out;
 }
 

@@ -16,7 +16,7 @@ import { laneRoadClass, laneRoadClassesOf } from '../network/segmentSpeed';
 import { type LaneInfo, isExpresswayOrHighway, isMotorUse } from '../network/crossSections';
 import type { RoadNetwork } from '../network/RoadNetwork';
 import { innerPart, mainUnderChains } from '../network/mainCrossSite';
-import { segmentProfile } from '../network/segmentProfile';
+import { endWidths, segmentProfile, segmentProfileLenient } from '../network/segmentProfile';
 import type { CrossSectionElement, NodeId, SegmentId } from '../network/types';
 import type { GeometryCache } from './GeometryCache';
 import { WAITING_ZONE_MIN_LENGTH } from './constants';
@@ -432,9 +432,24 @@ function checkJunction(net: RoadNetwork, cache: GeometryCache, j: JunctionGeomet
     const corners = j.sidewalkCorners.map((cc) => cc.map(xy));
     // 辅路接入口的直通臂由路口里的弯道接过去：断开的元素停在开口边缘（查多边形），其余元素接着画在弯道上（查弯道条带端点）
     const sj = j.sideJoin && j.sideJoin.through.includes(arm.segmentId) ? j.sideJoin : null;
+    // 路段表面的元素序号按有效横断面排；进口道展宽在另一端添的车道在这一端宽度为 0、没有端口，
+    // 弯道和 drop 按这一端有效的元素排（与 endElements 一致），序号要换算过去
+    const seg = net.getSegment(arm.segmentId);
+    const profile = seg ? segmentProfileLenient(net, seg) : null;
+    const widths = profile ? endWidths(profile, arm.end) : [];
+    const junctionIndex = (e: number): number => {
+      let k = 0;
+      for (let i = 0; i < widths.length; i++) {
+        if (i === e) return widths[i]! <= 1e-9 ? -1 : k;
+        if (widths[i]! > 1e-9) k++;
+      }
+      return e;
+    };
     for (const s of g.surfaces) {
-      if (sj && !sj.drop.includes(s.elementIndex)) {
-        const strip = j.bend?.surfaces.find((b) => b.elementIndex === s.elementIndex);
+      const e = junctionIndex(s.elementIndex);
+      if (e < 0) continue;
+      if (sj && !sj.drop.includes(e)) {
+        const strip = j.bend?.surfaces.find((b) => b.elementIndex === e);
         const bendEnd = sj.through[0] === arm.segmentId ? 0 : (strip ? strip.left.length - 1 : 0);
         const seam = strip ? [strip.left[bendEnd]!, strip.right[bendEnd]!] : [];
         const k = arm.end === 'start' ? 0 : s.left.length - 1;
@@ -504,7 +519,7 @@ function checkJunction(net: RoadNetwork, cache: GeometryCache, j: JunctionGeomet
     }
   }
   // 每条进口机动车道至少一个去向；每个有出口机动车道的路段至少有一条连接进入
-  // 接入口的主路、对侧辅路零长度直连（sideJoin.ts 的 throughLinks），不进路口的连接
+  // 接入口的主路和没有横路那一侧的辅路零长度直连（sideJoin.ts 的 throughLinks），不进路口的连接
   const throughIn = new Set<string>();
   const throughOut = new Set<string>();
   for (const [a, b, c, d] of j.sideJoin?.throughLinks ?? []) {

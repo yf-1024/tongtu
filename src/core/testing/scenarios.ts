@@ -182,6 +182,7 @@ export type ScenarioName =
   | 'combinedCross'
   | 'mainSideRoad'
   | 'sideJoin'
+  | 'sideJoinCross'
   | 'sideRoadOpening'
   | 'sideRoadLanes'
   | 'expresswayAtGrade'
@@ -357,6 +358,8 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
   mainSideRoad: buildMainSideRoad,
   // 辅路接入口（#296）：东西向主辅路，北侧一条支路在 x = 0 丁字接上来，只接这一侧辅路
   sideJoin: buildSideJoin,
+  // 十字辅路接入口（#347）：东西向主辅路，一条支路从南北方向在 x = 0 穿过，两侧各一个接入口
+  sideJoinCross: buildSideJoinCross,
   sideRoadOpening: buildSideRoadOpening,
   // 主辅路进出口的变速车道（#137）：快速路主路加两侧单向辅路，分隔带 8 m；南侧（车辆向东）x = −450 一个带加速车道的入口、x = 450 一个带减速车道的出口，北侧（车辆向西）一个出口
   sideRoadLanes: buildSideRoadLanes,
@@ -448,6 +451,14 @@ function buildSideJoin(net: RoadNetwork): void {
   net.applyChangeset(plan.changeset, 'forward');
   // 北侧的支路，从 x = 0 往北走 240 m 到地图边界
   addRoad(net, v(0, 240), v(0, 0), { cs: 'local-2' });
+}
+
+function buildSideJoinCross(net: RoadNetwork): void {
+  const plan = planMainSideRoad(net, v(-600, 0), v(600, 0), ['local-oneway-2', 'arterial-main-6', 'local-oneway-2'], 0);
+  if (!plan.ok) throw new Error(`场景主辅路规划失败：${plan.errors.join('；')}`);
+  net.applyChangeset(plan.changeset, 'forward');
+  // 南北方向的支路在 x = 0 整条穿过主辅路，和主路成一个 4 条臂的路口
+  addRoad(net, v(0, -240), v(0, 240), { cs: 'local-2' });
 }
 
 function buildMainSideRoad(net: RoadNetwork): void {

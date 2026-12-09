@@ -82,7 +82,7 @@ describe.each(ALL)('%s', (name) => {
             if (g.edgeKind[s] === EDGE_CONNECTION) expect(g.edgeInLane[s]).toBe(e);
             else if (g.edgeUturnZone[s] === 1) expect([g.edgeSegment[s], g.edgeLane[s]]).toEqual([g.edgeSegment[e], g.edgeLane[e]]);
             else {
-              // 辅路接入口的主路、对侧辅路也是零长度直连（side-join.md）：后继必须是声明的直通车道对
+              // 辅路接入口零长度直连的车道（主路；丁字还有没有横路那一侧辅路）也是（side-join.md）：后继必须是声明的直通车道对
               const j = cache.getJunction(g.edgeToNode[e]!)!;
               if (j.kind === 'junction') {
                 expect(j.sideJoin, g.keys[e]).toBeDefined();

@@ -14,7 +14,7 @@ export function endCapFor(layout: JunctionLayout, segmentId: SegmentId, end: Seg
   const cap: SegmentEndCap = { cutback: layout.cuts[i]!.cutback, kind: layout.kind, armCount: layout.arms.length, miter: layout.miters[i]! };
   const t = layout.transition;
   if (t) return { ...cap, transition: transitionCap(t, i) };
-  // 辅路接入口：主路、对侧辅路的条带接到路口里的弯道上，不画停止线、进口道实线和导向箭头
+  // 辅路接入口：主路和辅路的条带接到路口里的弯道上，不画停止线、进口道实线和导向箭头
   const sj = layout.sideJoin;
   const joined = sj
     ? sj.through.includes(i)

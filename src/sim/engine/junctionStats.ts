@@ -12,7 +12,7 @@ const MIN_SPEED = 0.5;
 const OBSERVED_FLOW = 1;
 
 /**
- * 车道边的后继全是另一路段的车道边：车到达节点只能直行（接入口主路、对侧辅路的零长度直连）。
+ * 车道边的后继全是另一路段的车道边：车到达节点只能直行（接入口的零长度直连）。
  * 同一路段的掉头段切分前后两段也是车道边直连，但不在节点上过路口，不能算直行。
  */
 function straightOnly(g: LaneGraph, e: number): boolean {
@@ -37,7 +37,7 @@ export interface ApproachStats {
   readonly queueLength: number;
   /** 平均延误（秒/车，估算）：各进口车道边 L / 平均车速 − L / 限速，按流量加权，不小于 0；没有观测时为 null。 */
   readonly delay: number | null;
-  /** 各转向的流量（辆/小时）：该进口的连接边流量按转向求和；接入口主路、对侧辅路的零长度直连直行流量计入 straight。 */
+  /** 各转向的流量（辆/小时）：该进口的连接边流量按转向求和；接入口零长度直连的直行流量计入 straight。 */
   readonly left: number;
   readonly straight: number;
   readonly right: number;
@@ -59,7 +59,7 @@ export function junctionStats(st: EngineState, node: number): JunctionStats {
     delaySum: number;
     flowSum: number;
     turns: [number, number, number, number];
-    /** 只能直行通过节点的车道边的流量（接入口主路、对侧辅路的零长度直连）。 */
+    /** 只能直行通过节点的车道边的流量（接入口的零长度直连）。 */
     through: number;
   };
   const byKey = new Map<number, Acc>();

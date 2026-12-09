@@ -103,7 +103,8 @@ export function laneLinkProblems(view: NetworkView, nodeId: NodeId, links: reado
     seen.add(key);
     linked.add(laneRefKey(l.from));
   }
-  // 接入口的主路、对侧辅路在节点上直通，不算连接：这两条组合臂的进口车道不要求有连接（docs/modules/side-join.md）
+  // 接入口的两条组合臂由节点结构生成直行，玩家保存的连接里不需要覆盖它们的进口车道（docs/modules/side-join.md）
+  // 横路之间的连接只在编辑时拒绝（planSetLaneLinks）：旧存档里留下这类连接时读档不判为损坏，几何层按规则不生成
   const layout = computeJunctionLayout(view, nodeId);
   const passArms = layout?.sideJoin ? new Set(layout.sideJoin.through.map((i) => layout.arms[i]!.segmentId)) : null;
   for (const a of arms.values()) {

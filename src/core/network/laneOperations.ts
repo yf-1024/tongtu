@@ -1,6 +1,7 @@
 import { distance } from '../math/vec';
 import { type Changeset, cloneLaneLinks, combineChangesets, cloneNode, cloneSegment, emptyChangeset, isEmptyChangeset, sameLaneLinks, sameNode, sameSegment } from '../commands/Changeset';
 import { buildJunctionGeometry, junctionLaneData } from '../geometry/junction';
+import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { type ArmLanes, type LaneEnd, turnBetween } from '../geometry/laneConnections';
 import type { LaneConnection, TurnType } from '../geometry/types';
 import { uturnPath } from '../geometry/uturn';
@@ -113,6 +114,15 @@ function laneEnd(arm: ArmLanes, list: 'inbound' | 'outbound', laneIndex: number)
 export function planSetLaneLinks(net: RoadNetwork, nodeId: NodeId, links: readonly LaneLink[]): LaneEditResult {
   const problems = laneLinkProblems(net, nodeId, links);
   if (problems.length) return fail(...problems);
+  // 十字接入口的横路之间、同一条横路的掉头在编辑器里不能连：横路不能直穿主辅路（docs/modules/side-join.md）
+  const layout = computeJunctionLayout(net, nodeId);
+  if (layout?.sideJoin && layout.sideJoin.sides.length > 1) {
+    const crossSegs = new Set(layout.sideJoin.sides.map((s) => layout.arms[s.cross]!.segmentId));
+    for (const l of links) {
+      if (!crossSegs.has(l.from.segment) || !crossSegs.has(l.to.segment)) continue;
+      return fail(l.from.segment === l.to.segment ? '接入口的横路不能掉头，要掉头先切到平交' : '两条横路之间不能直接相连，横路不能直穿主辅路');
+    }
+  }
   const data = junctionLaneData(net, nodeId);
   if (!data) return fail(`节点 ${nodeId} 不是路口`);
   for (const l of links) {

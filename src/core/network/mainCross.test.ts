@@ -103,6 +103,13 @@ describe('主路下穿、上跨', () => {
       // 合幅点上主幅和辅路都接得上，路口上辅路与横路之间有车道连接
       const cache = new GeometryCache(net);
       for (const id of [site.a, site.b, junction]) expect(cache.getJunction(id)!.connections.length).toBeGreaterThan(0);
+      // 路口仍是平交，横路能直穿；下穿、上跨的辅路组合路段两侧幅同等级，不满足仅辅路条件
+      expect(cache.getJunction(junction)!.sideJoin).toBeUndefined();
+      expect(
+        cache
+          .getJunction(junction)!
+          .connections.some((c) => c.turn === 'straight' && c.from.segment !== site.inSeg && c.from.segment !== site.outSeg && c.to.segment !== site.inSeg && c.to.segment !== site.outSeg),
+      ).toBe(true);
       // 桥下掉头：辅路两条臂都有默认掉头，从一侧辅路横穿分隔带回到另一侧辅路
       const uturns = cache.getJunction(junction)!.connections.filter((c) => c.turn === 'uturn');
       for (const arm of [site.inSeg, site.outSeg]) expect(uturns.some((c) => c.from.segment === arm && c.to.segment === arm)).toBe(true);
@@ -323,8 +330,8 @@ describe('主路下穿、上跨', () => {
           const s = net.getSegment(sid)!.end === nid ? c.length - cut + CROSSWALK_OFFSET : cut - CROSSWALK_OFFSET;
           const edge = frameAt(c, s).point;
           const nearest = Math.min(...portals.map((p) => Math.hypot(p.x - edge.x, p.y - edge.y)));
-          // 端口线按弧长插值、两条线在曲线上相交，和横道外缘差几毫米
-          expect(nearest).toBeCloseTo(CROSSWALK_OFFSET + COVER_PAST_PORTAL, 1);
+          // 端口线按弧长插值、主幅链和辅路臂是两条曲线，两点间直线距离和弧长差一两分米
+          expect(Math.abs(nearest - (CROSSWALK_OFFSET + COVER_PAST_PORTAL))).toBeLessThan(0.1);
         }
         // 洞口处路面离地不低于 COVER_MIN_DEPTH（示例城市由 demoCity 的加深后处理保证）
         for (const p of portals) {
