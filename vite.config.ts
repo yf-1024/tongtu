@@ -83,7 +83,7 @@ export default defineConfig(({ mode }) => {
     preview: { headers: isolationHeaders },
     test: {
       environment: 'node',
-      include: perf ? [PERF_TESTS] : ['src/**/*.test.ts'],
+      include: perf ? [PERF_TESTS] : ['src/**/*.test.ts', 'scripts/**/*.test.mjs'],
       exclude: perf ? configDefaults.exclude : [...configDefaults.exclude, PERF_TESTS],
       fileParallelism: !perf,
       // 日常、验收档只开逻辑核数一半的工作进程（MacBook Pro M4 上 5、i7-8700K 上 6）。默认的"核数 − 1"在 M4 上
