@@ -66,8 +66,8 @@ function plainProfile(cs: CrossSection): SegmentProfile {
   return p;
 }
 
-function auxElement(aux: AuxLane): CrossSectionElement {
-  return { kind: 'lane', direction: 'forward', use: 'car', width: aux.width };
+function auxElement(aux: AuxLane, direction: 'forward' | 'backward'): CrossSectionElement {
+  return { kind: 'lane', direction, use: 'car', width: aux.width };
 }
 
 /** 最后一条机动车道的元素序号；没有机动车道时为 -1。右侧附加车道加在它的右边。 */
@@ -171,6 +171,8 @@ export function segmentProfile(view: NetworkView, seg: ReadonlyRoadSegment): Seg
   if (!anchor) throw new Error(`路段 ${seg.id} 没有机动车道（或这一幅这一侧没有分隔带），不能加附加车道`);
   const { insertAt, medianAt } = anchor;
   const inMedian = aux[0]!.part !== undefined;
+  // 占用分隔带的变速车道与它贴着的最外侧机动车道同向：贴着反向车道（路段方向相反的一幅）时车辆从终点驶向起点
+  const auxDirection = inMedian && anchor.forward === false ? 'backward' : 'forward';
   let auxTotal = 0;
   for (const a of aux) auxTotal += a.width;
   // 附加车道 k（从内到外）在 elements 里的序号：右侧从左往右排，左侧从右往左排
@@ -199,7 +201,7 @@ export function segmentProfile(view: NetworkView, seg: ReadonlyRoadSegment): Seg
   let x = onLeft ? baseSpans[insertAt]!.left - auxTotal : baseSpans[insertAt - 1]!.right;
   for (let j = 0; j < aux.length; j++) {
     const a = aux[onLeft ? aux.length - 1 - j : j]!;
-    const element = auxElement(a);
+    const element = auxElement(a, auxDirection);
     spans.push({ elementIndex: elements.length, element, left: x, right: x + a.width });
     elements.push(element);
     x += a.width;
@@ -227,7 +229,7 @@ export function segmentProfile(view: NetworkView, seg: ReadonlyRoadSegment): Seg
     lanes.push({
       laneIndex: baseLanes.length + k,
       elementIndex: auxElementAt(k),
-      direction: 'forward',
+      direction: auxDirection,
       use: 'car',
       width: a.width,
       offset: (sp.left + sp.right) / 2,

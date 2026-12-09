@@ -361,7 +361,7 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
   // 十字辅路接入口（#347）：东西向主辅路，一条支路从南北方向在 x = 0 穿过，两侧各一个接入口
   sideJoinCross: buildSideJoinCross,
   sideRoadOpening: buildSideRoadOpening,
-  // 主辅路进出口的变速车道（#137）：快速路主路加两侧单向辅路，分隔带 8 m；南侧（车辆向东）x = −450 一个带加速车道的入口、x = 450 一个带减速车道的出口，北侧（车辆向西）一个出口
+  // 主辅路进出口的变速车道（#137、#361）：快速路主路加两侧单向辅路，分隔带 6 m；南侧（车辆向东）x = −600 入口、x = 1100 出口，北侧（车辆向西）x = −1100 出口、x = 600 入口，都带变速车道和辅路新增车道
   sideRoadLanes: buildSideRoadLanes,
   // 快速路平交（#177）：东西向快速路主路加两侧单向辅路，修成一条组合路段（红线间距 3 m）；x = −200 处一条次干路、x = 300 处一条支路平面横穿，各成一个信号路口
   expresswayAtGrade: buildExpresswayAtGrade,
@@ -483,14 +483,17 @@ function buildSideRoadOpening(net: RoadNetwork): void {
 }
 
 function buildSideRoadLanes(net: RoadNetwork): void {
-  const plan = planMainSideRoad(net, v(-900, 0), v(900, 0), ['local-oneway-2', 'expressway-main-6', 'local-oneway-2'], 8);
+  const plan = planMainSideRoad(net, v(-1500, 0), v(1500, 0), ['local-oneway-2', 'expressway-main-6', 'local-oneway-2'], 0);
   if (!plan.ok) throw new Error(`场景主辅路变速车道规划失败：${plan.errors.join('；')}`);
   net.applyChangeset(plan.changeset, 'forward');
-  addRoad(net, v(-700, -250), v(-700, 250), { cs: 'arterial-4board-6' });
-  addRoad(net, v(700, -250), v(700, 250), { cs: 'local-2' });
-  addSideOpeningAt(net, -450, false, 'entry', {});
-  addSideOpeningAt(net, 450, false, 'exit', {});
-  addSideOpeningAt(net, -100, true, 'exit', {});
+  addRoad(net, v(-1300, -250), v(-1300, 250), { cs: 'local-2' });
+  addRoad(net, v(1300, -250), v(1300, 250), { cs: 'local-2' });
+  // 南侧（车辆向东）：入口在 x = −600、出口在 x = 1100；北侧（车辆向西）：出口在 x = −1100、入口在 x = 600。
+  // 出口都紧挨着前方路口，入口都在路口之后；附加车道把一段路段占住，同一段上不能再放别的进出口，所以四处错开。
+  addSideOpeningAt(net, -600, false, 'entry', {});
+  addSideOpeningAt(net, 1100, false, 'exit', {});
+  addSideOpeningAt(net, -1100, true, 'exit', {});
+  addSideOpeningAt(net, 600, true, 'entry', {});
 }
 
 /** 在东西向主辅路 x 处、北侧或南侧分隔带上放进出口；lane 给了就带变速车道。 */

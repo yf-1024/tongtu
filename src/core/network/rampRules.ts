@@ -477,7 +477,7 @@ function auxEndProblem(view: NetworkView, seg: ReadonlyRoadSegment, end: Segment
   return null;
 }
 
-/** 占用分隔带的变速车道（AuxLane.part）自己的约束：只有 1 条、在组合横断面里找得到位置、这一幅同向、剩下的分隔带不窄于 MEDIAN_MIN_WIDTH。 */
+/** 占用分隔带的变速车道（AuxLane.part）自己的约束：只有 1 条、在组合横断面里找得到位置、剩下的分隔带不窄于 MEDIAN_MIN_WIDTH。 */
 function partAuxProblems(view: NetworkView, seg: ReadonlyRoadSegment): string[] {
   const at = `路段 ${seg.id}`;
   const aux = seg.auxLanes!;
@@ -488,7 +488,6 @@ function partAuxProblems(view: NetworkView, seg: ReadonlyRoadSegment): string[] 
   if (a.part === undefined) return [`${at}：占用分隔带的变速车道和普通附加车道不能混用`];
   const anchor = partAuxAnchor((id) => view.getCrossSection(id), cs, a.part, a.left === true);
   if (!anchor) return [`${at}：第 ${a.part + 1} 幅在${a.left ? '左' : '右'}侧没有可占用的绿化分隔带`];
-  if (anchor.forward === false) return [`${at}：变速车道只能加在与路段同向的一幅上`];
   const median = cs.elements[anchor.medianAt]!;
   if (!(median.width - a.width >= MEDIAN_MIN_WIDTH - 1e-9)) return [`${at}：变速车道占用后分隔带只剩 ${(median.width - a.width).toFixed(2)} m，至少 ${MEDIAN_MIN_WIDTH} m`];
   return [];

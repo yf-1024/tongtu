@@ -6,7 +6,7 @@ import { planAddRoad } from '../network/operations';
 import { planAddSideOpening, sideOpeningChoices, sideOpeningKind } from '../network/sideOpenings';
 import { buildScenario } from '../testing/scenarios';
 import { GeometryCache } from './GeometryCache';
-import { LEFT_MERGE_SPACING, SIDE_SIGN_GAP, type SideOpeningSign } from './sideOpeningSigns';
+import { LEFT_MERGE_SPACING, type SideOpeningSign } from './sideOpeningSigns';
 
 // 主辅路进出口标志的位置（docs/modules/junction-signs.md"主辅路进出口标志"）：玩家靠这些标志看出哪里能进出主路。
 
@@ -25,44 +25,49 @@ describe('快速路主路（sideRoadLanes）', () => {
   const xs = (kind: SideOpeningSign['kind']) => signs.filter((s) => s.kind === kind).map((s) => Math.round(xOf(net, cache, s)));
 
   it('带减速车道的出口：0 m 预告在渐变段起点，500 m 预告往上游 500 m，1000 m 预告在接入口附近仍立', () => {
-    // 东行出口在 x = 450，减速车道从 x ≈ 327 的接缝处渐变出来
+    // 东行出口在 x = 1100，减速车道从开口上游渐变出来；2000 m 预告落在上游更远处
     const east = signs.filter((s) => s.kind === 'exitAdvance' && s.direction === 'forward');
-    expect(east.map((s) => s.distance)).toEqual([1000, 500, 0]);
+    expect(east.map((s) => s.distance)).toEqual([2000, 1000, 500, 0]);
     const zero = east.find((s) => s.distance === 0)!;
     expect(net.getSegment(zero.segmentId)!.auxLanes![0]!.startTaper).toBeGreaterThan(0);
     expect(zero.station).toBe(0);
-    const [x500, x0] = east.map((s) => xOf(net, cache, s));
+    const [x500, x0] = east.slice(-2).map((s) => xOf(net, cache, s));
     expect(x0! - x500!).toBeCloseTo(500, 6);
   });
 
-  it('不带减速车道的出口：0 m 预告在开口上游端外 2 m；出口标志在开口下游端外 2 m；不立"辅路"', () => {
+  it('反向一侧的出口与正向对称：西行出口在 x = -1100，标志位置、距离与东行镜像', () => {
+    const east = signs.filter((s) => s.direction === 'forward');
     const west = signs.filter((s) => s.direction === 'backward');
-    const node = net.nodeIds().find((id) => net.getNode(id)!.sideOpening && Math.round(net.getNode(id)!.position.x) === -100)!;
-    const layout = computeJunctionLayout(net, node)!;
-    const up = layout.side!.upstream;
-    const cutUp = layout.cuts[up]!.cutback;
-    const cutDown = layout.cuts[1 - up]!.cutback;
-    const zero = west.find((s) => s.kind === 'exitAdvance' && s.distance === 0)!;
-    expect(xOf(net, cache, zero) - net.getNode(node)!.position.x).toBeCloseTo(cutUp + SIDE_SIGN_GAP, 6);
-    const exit = west.find((s) => s.kind === 'exit')!;
-    expect(net.getNode(node)!.position.x - xOf(net, cache, exit)).toBeCloseTo(cutDown + SIDE_SIGN_GAP, 6);
+    expect(west.map((s) => [s.kind, s.distance])).toEqual(east.filter((s) => s.kind !== 'merge').map((s) => [s.kind, s.distance]).concat([['merge', 0]]));
+    const mirror = (kind: string, distance: number) => {
+      const a = east.find((s) => s.kind === kind && s.distance === distance)!;
+      const b = west.find((s) => s.kind === kind && s.distance === distance)!;
+      return [xOf(net, cache, a), xOf(net, cache, b)] as const;
+    };
+    for (const [kind, distance] of [['exitAdvance', 0], ['exitAdvance', 1000], ['exit', 0]] as const) {
+      const [a, b] = mirror(kind, distance);
+      expect(a + b).toBeCloseTo(0, 6);
+    }
     expect(xs('sideRoad')).toEqual([]);
     expect(xs('exit')).toHaveLength(2);
   });
 
   it('入口：注意合流在开口上游端再往上游 100 m（主幅 ≥ 60 km/h）', () => {
     const merge = signs.filter((s) => s.kind === 'merge');
-    expect(merge).toHaveLength(1);
-    const node = net.nodeIds().find((id) => net.getNode(id)!.sideOpening && Math.round(net.getNode(id)!.position.x) === -450)!;
+    // 两侧各一个入口：东行入口在 x = -600，西行入口在 x = 600
+    expect(merge).toHaveLength(2);
+    const node = net.nodeIds().find((id) => net.getNode(id)!.sideOpening && Math.round(net.getNode(id)!.position.x) === -600)!;
     const layout = computeJunctionLayout(net, node)!;
     const cut = layout.cuts[layout.side!.upstream]!.cutback;
-    expect(-450 - xOf(net, cache, merge[0]!)).toBeCloseTo(cut + 100, 6);
+    const east = merge.find((s) => s.direction === 'forward')!;
+    expect(-600 - xOf(net, cache, east)).toBeCloseTo(cut + 100, 6);
+    const west = merge.find((s) => s.direction === 'backward')!;
+    expect(xOf(net, cache, west)).toBeCloseTo(-xOf(net, cache, east), 6);
   });
 
   it('立柱在主幅与辅幅之间的绿化分隔带里，靠辅路一侧', () => {
-    // 北侧分隔带在 y > 0（向东路段的左侧，横向位置为负），辅路车道最内一条中线 |offset| = 28.75，分隔带辅路一侧边缘 27.0；
-    // 辅路侧新增车道从这一侧占 3.25 m 时剩下的边缘 23.75，立柱内移 0.75；没有新增车道的开口仍立在 26.25
-    for (const s of signs) expect(Math.abs(s.offset)).toBeCloseTo(s.direction === 'backward' ? 26.25 : 23, 1);
+    // 分隔带宽 6 m：立柱离主幅最内车道边 3.25 + 辅路新增车道占去的宽度；出口标志（0 m 之后）在新增车道范围内，再内移一条车道宽
+    for (const s of signs) expect(Math.abs(s.offset)).toBeCloseTo(s.kind === 'exit' ? 15 : 18.25, 1);
   });
 });
 

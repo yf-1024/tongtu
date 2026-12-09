@@ -88,10 +88,14 @@ function signsAt(view: NetworkView, nodeId: NodeId, layout: JunctionLayout, layo
   const sideOnLeft = direction === 'forward' ? sideLane.offset < mainLane.offset : sideLane.offset > mainLane.offset;
   const parsed = parseCombinedSectionId(cs.id)!;
   const expressway = isExpresswayOrHighway(lookup(parsed.parts[main]!.crossSectionId)!.roadClass);
-  const offset = postOffset(lookup, cs, parsed, main, exit ? opening.to : opening.from, side.speedChange ? mainLane.width : 0, side.sideLane !== null);
+  // 立柱横向位置：变速车道在开口上游（出口）或下游（入口）、新增车道在另一侧，同一处分隔带只被其中一条占着；
+  // 标志立在新增车道的纵向范围里时避开它，其余位置分隔带是整条的
+  const sidePart = exit ? opening.to : opening.from;
+  const free = postOffset(lookup, cs, parsed, main, sidePart, 0);
+  const besideSideLane = postOffset(lookup, cs, parsed, main, sidePart, side.sideLane ? SIDE_LANE_WIDTH : 0);
   // 主幅和辅幅之间没有绿化分隔带（两侧护栏、间距 0）时没有地方立柱
-  if (offset === null) return [];
-  const base = { offset, sideOnLeft, expressway };
+  if (free === null || besideSideLane === null) return [];
+  const base = { offset: free, sideOnLeft, expressway };
 
   const upCut = layout.cuts[side.upstream]!.cutback;
   const path = upstreamPath(view, up.segmentId, up.end, cs, layoutOf);
@@ -99,7 +103,8 @@ function signsAt(view: NetworkView, nodeId: NodeId, layout: JunctionLayout, layo
   const out: SideOpeningSign[] = [];
   const push = (kind: SideOpeningSignKind, distance: number, d: number) => {
     const p = at(d);
-    if (p) out.push({ kind, distance, ...p, ...base });
+    // 入口上游的新增车道占满上游一臂整条路段（从开口节点起）
+    if (p) out.push({ kind, distance, ...p, ...base, ...(!exit && side.sideLane !== null && d <= path[0]!.length ? { offset: besideSideLane } : {}) });
   };
 
   if (!exit) {
@@ -134,13 +139,13 @@ function signsAt(view: NetworkView, nodeId: NodeId, layout: JunctionLayout, layo
   const downLen = view.getCurve(down.segmentId)!.length;
   const s = layout.cuts[1 - side.upstream]!.cutback + SIDE_SIGN_GAP;
   const farCut = cutAt(view, layoutOf, down.segmentId, down.end === 'start' ? 'end' : 'start');
-  if (s <= downLen - farCut) out.push({ kind: 'exit', distance: 0, segmentId: down.segmentId, station: down.end === 'start' ? s : downLen - s, direction, ...base });
+  if (s <= downLen - farCut) out.push({ kind: 'exit', distance: 0, segmentId: down.segmentId, station: down.end === 'start' ? s : downLen - s, direction, ...base, offset: besideSideLane });
   return out;
 }
 
 /**
  * 立柱的横向位置：主幅与辅幅交界处的绿化分隔带里，离辅路一侧边缘 SIDE_SIGN_INSET；
- * 分隔带被主路一侧的变速车道、辅路一侧的新增车道占去后，立在这条分隔带剩下的部分里。
+ * 分隔带被辅路一侧的新增车道占去 sideWidth 后，立在这条分隔带剩下的部分里。
  * 两幅之间没有绿化分隔带时为 null。
  */
 function postOffset(
@@ -149,8 +154,7 @@ function postOffset(
   parsed: { parts: CombinedPart[]; gaps: number[] },
   main: number,
   sidePart: number,
-  mainLaneWidth: number,
-  sideLane: boolean,
+  sideWidth: number,
 ): number | null {
   // 两幅交界处：靠左一幅的右边缘再加半个间距。分隔带由两幅的边缘元素和间距合成，一定盖住这个位置
   const k = Math.min(main, sidePart);
@@ -160,11 +164,10 @@ function postOffset(
     (s) => s.element.kind === 'median' && s.element.style === 'green' && s.left <= boundary + 1e-6 && s.right >= boundary - 1e-6,
   );
   if (!median) return null;
-  // 主幅在分隔带左侧时，变速车道从左边占、辅路新增车道从右边占；主幅在右侧时反过来
+  // 主幅在分隔带左侧时，辅路新增车道从右边占；主幅在右侧时从左边占
   const mainLeft = sidePart > main;
-  const sideWidth = sideLane ? SIDE_LANE_WIDTH : 0;
-  const lo = median.left + (mainLeft ? mainLaneWidth : sideWidth);
-  const hi = median.right - (mainLeft ? sideWidth : mainLaneWidth);
+  const lo = median.left + (mainLeft ? 0 : sideWidth);
+  const hi = median.right - (mainLeft ? sideWidth : 0);
   const inset = Math.min(SIDE_SIGN_INSET, Math.max(0, hi - lo) / 2);
   return mainLeft ? hi - inset : lo + inset;
 }
