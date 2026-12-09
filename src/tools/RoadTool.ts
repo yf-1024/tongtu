@@ -1946,7 +1946,30 @@ export class RoadTool implements Tool, XrayDemandSource {
       this.setCrossingLabels(crossings);
     }
     this.blockerRing.show(this.ctx?.overlay ?? null, plan && !plan.ok && 'blocker' in plan ? plan.blocker : null, this.editor.network.ground);
-    this.editor.showLabel(p.x, p.y, lines);
+    this.editor.showLabel(p.x, p.y, lines, s ? this.screenDirectionTo(p, s.position, h.elevation) : null);
+  }
+
+  /** 屏幕上从光标 p 指向地面点 target 的方向（单位向量）：用光标处屏幕右、下各 40 像素在地面上的位移换算；取不到地面点时为 null。 */
+  private screenDirectionTo(p: { x: number; y: number }, target: Vec2, elevation: number): { x: number; y: number } | null {
+    const pick = this.ctx?.pickGround.bind(this.ctx);
+    if (!pick) return null;
+    const o = pick(p.x, p.y, elevation);
+    const ex = pick(p.x + 40, p.y, elevation);
+    const ey = pick(p.x, p.y + 40, elevation);
+    if (!o || !ex || !ey) return null;
+    // 解 d = a * (ex - o) + b * (ey - o)，(a, b) 就是屏幕方向（右、下为正）
+    const ax = ex.x - o.x;
+    const ay = ex.y - o.y;
+    const bx = ey.x - o.x;
+    const by = ey.y - o.y;
+    const det = ax * by - ay * bx;
+    if (Math.abs(det) < 1e-9) return null;
+    const dx = target.x - o.x;
+    const dy = target.y - o.y;
+    const a = (dx * by - dy * bx) / det;
+    const b = (ax * dy - ay * dx) / det;
+    const len = Math.hypot(a, b);
+    return len < 1e-9 ? null : { x: a / len, y: b / len };
   }
 }
 
