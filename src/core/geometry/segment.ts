@@ -90,6 +90,11 @@ export interface SegmentGeometryInput {
   readonly auxBasic?: AuxBasicLink | null;
   /** 起点的附加车道接匝道（入口）时，三角区沿主线的长度（米）：入口粗实线的长度按它取，没有值按 0。 */
   readonly startGoreLength?: number;
+  /**
+   * 占用分隔带的变速车道接主辅路进出口时，三角地带沿车流方向的长度（米）：出入口的粗实线长度按它取，
+   * 三角地带 + 粗实线 = 出入口段总长的 1/3。没有值时是匝道。
+   */
+  readonly partGoreLength?: number;
   /** 路网的地面：桥墩按离地高度放。没有值时按平地。 */
   readonly ground?: Ground;
   /**
@@ -418,15 +423,11 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
 
   // 附加车道的出入口标线分段、变道窗口、车道尽头（路段弧长）
   const auxLayouts = (auxLanes ?? []).map((a, k) => {
-    // 主辅路进出口的变速车道（part）接开口、没有三角区：接节点的一端按贯通画，与主线之间整段是可跨越的虚线（GB 5768.3-2025 第 6.12 条）
-    const kind = (end: 'start' | 'end', link: boolean | undefined) => {
-      const k0 = auxEndKind(a, end, link);
-      return a.part !== undefined && k0 === 'link' ? 'through' : k0;
-    };
-    const startKind = kind('start', startCap.auxLink);
-    const endKind = kind('end', endCap.auxLink);
+    // 接开口的一端按 link 画出入口标线（粗实线 + 三角地带，GB 51038-2015 第 12.11.2 条），变道窗口随之收在粗虚线里
+    const startKind = auxEndKind(a, 'start', startCap.auxLink);
+    const endKind = auxEndKind(a, 'end', endCap.auxLink);
     const basic = k === 0 ? (input.auxBasic ?? undefined) : undefined;
-    const layout = auxLayoutOnSegment({ aux: a, length: L, s0, s1, startKind, endKind, startGoreLength: input.startGoreLength, outer: k > 0, basic });
+    const layout = auxLayoutOnSegment({ aux: a, length: L, s0, s1, startKind, endKind, startGoreLength: input.startGoreLength, partGoreLength: input.partGoreLength, outer: k > 0, basic });
     return { startKind, endKind, layout };
   });
   const aux: AuxLaneGeometry[] = auxLayouts.map(({ startKind, endKind, layout }, k) => {

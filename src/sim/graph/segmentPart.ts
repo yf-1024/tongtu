@@ -343,7 +343,12 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
   }
   const speedKmh = speedOf(network, seg);
   const laneSpeeds = partSpeedsOf(network, seg);
-  const edgeKmh = Array.from(lane, (l) => (laneSpeeds && partOf![l] !== undefined ? laneSpeeds[partOf![l]!]! : speedKmh));
+  // 组合路段按幅取限速：车道不在基本横断面里（展宽、附加车道）时取元素位置最近的基本车道所在的幅，
+  // 否则主辅路上分隔带里的变速车道会按整条横断面最低的限速（辅路）算，主路车到 80 km/h 时换不进去
+  const edgeKmh = Array.from(lane, (l, i) => {
+    const p = partOfEdge(i);
+    return laneSpeeds && p !== undefined ? laneSpeeds[p]! : speedKmh;
+  });
   // 组合路段里快速路、高速公路、主路幅上的车道不走自行车，其余幅（辅路）按自己的等级走
   const partSections = isCombinedSectionId(seg.crossSectionId)
     ? parseCombinedSectionId(seg.crossSectionId)!.parts.map((p) => network.getCrossSection(p.crossSectionId)!)

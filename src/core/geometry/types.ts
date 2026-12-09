@@ -389,6 +389,8 @@ export interface BendGeometry {
   readonly sidePieces?: readonly { readonly element: CrossSectionElement; readonly polygon: readonly Vec3[] }[];
   /** 主辅路进出口：驶出车道、驶入车道靠分隔带一侧的两条边界之间的范围；点选时只有点在这里面才算点中开口，其余是主路、辅路。 */
   readonly sideArea?: readonly Vec2[];
+  /** 主辅路进出口：变速车道与主路最外侧车道之间三角地带的长度（沿车流方向，米）；没有变速车道时没有。 */
+  readonly sideGoreLength?: number;
 }
 
 /**
