@@ -34,7 +34,7 @@ export function endCapFor(layout: JunctionLayout, segmentId: SegmentId, end: Seg
  * 普通路口的转角路缘弧起点在端口外时，路段这一侧的人行道从弧起点开始，路段在离节点最远的弧起点以内保持节点高程
  *（坡度 0 的平坡段），与水平的路口路面接平。左右换算到路段自身坐标系。
  */
-function cornerEndCap(layout: JunctionLayout, i: number): Pick<SegmentEndCap, 'sidewalkClip' | 'flat' | 'uturnZone' | 'uturnZoneLength' | 'uturnNose'> {
+function cornerEndCap(layout: JunctionLayout, i: number): Pick<SegmentEndCap, 'sidewalkClip' | 'flat' | 'uturnZone' | 'uturnZoneLength'> {
   if (layout.kind !== 'junction' || layout.arms.length < 3) return {};
   const cut = layout.cuts[i]!.cutback;
   const st = sidewalkStarts(layout)[i]!;
@@ -46,12 +46,10 @@ function cornerEndCap(layout: JunctionLayout, i: number): Pick<SegmentEndCap, 's
     flat?: { length: number; grade: number };
     uturnZone?: true;
     uturnZoneLength?: number;
-    uturnNose?: number;
   } = {};
   if (z) {
     out.uturnZone = true;
     out.uturnZoneLength = z.length;
-    if (z.nose !== undefined) out.uturnNose = z.nose;
   }
   if (st.left <= cut && st.right <= cut) {
     if (zone > 0) out.flat = { length: zone, grade: 0 };

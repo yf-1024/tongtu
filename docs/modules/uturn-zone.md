@@ -5,7 +5,7 @@
 ## 几何
 
 - **范围与长度**：沿路段从端口外 `UTURN_ZONE_NEAR`（停止线上游边，1.2 m）到 `UTURN_ZONE_FAR`（21.2 m），长 `UTURN_ZONE_LENGTH`（20 m）；`RoadNode.uturnZoneLength`（10～40 m，默认 20），上游端 `uturnZoneFar(长度)`，最短路段 `uturnZoneMinSegment(长度)`，长度存进 `UturnZoneShape.length` 和 `SegmentEndCap.uturnZoneLength`。节点 `uturnMode` 有值（路口内掉头、禁止掉头）时不用掉头段。设置见[路口设定](junction-detail.md)。
-- **哪些臂有**（`src/core/geometry/uturnZone.ts` 的 `uturnZoneShape`）：≥ 3 条臂的路口；这条臂能掉头（`armAllowsUturn`：节点有 `laneLinks` 时看有没有掉回本路段的连接，否则非快速路且 `uturnSetting` 打开；组合路段看最左驶入、驶出车道所在幅的等级）；路段扣掉两端退让后不短于 `UTURN_ZONE_MIN_SEGMENT`（2 × 21.2 + 5 m），另一端是变宽点或进口道展宽时再扣渐变段；没有附加车道和端点偏移；两个方向都有机动车道；掉头路径放得下。主路下穿处有槽的辅路臂：掉头段整个落在暗埋段上（洞口在端口线外 `COVER_PAST_PORTAL` 22.2 m），`withZones` 用 `mainCrossCoveredReach` 算端口起的暗埋段长度，放不下默认长度时先缩短（整数米，最短 `UTURN_ZONE_LENGTH_MIN` 10 m），10 m 也放不下才退回路口里掉头（`defaultUturn`，跟随本进口直行或左转的灯）；上游端端头按宽分隔带规则沿掉头路径收口，不用小圆弧（决策记录"主路下穿暗埋段盖住路口和掉头段"）。另一端的退让、渐变段或主幅路段变了，这个路口重算（`junctionLayout.ts` 的 `farReserve`、`sameTransitionInputs`，`mainCrossMedian.ts` 的 `mainCrossNeighbors`）。
+- **哪些臂有**（`src/core/geometry/uturnZone.ts` 的 `uturnZoneShape`）：≥ 3 条臂的路口；这条臂能掉头（`armAllowsUturn`：节点有 `laneLinks` 时看有没有掉回本路段的连接，否则非快速路且 `uturnSetting` 打开；组合路段看最左驶入、驶出车道所在幅的等级）；路段扣掉两端退让后不短于 `UTURN_ZONE_MIN_SEGMENT`（2 × 21.2 + 5 m），另一端是变宽点或进口道展宽时再扣渐变段；没有附加车道和端点偏移；两个方向都有机动车道；掉头路径放得下。主路下穿处有槽的辅路臂：掉头段整个落在暗埋段上（洞口在端口线外 `COVER_PAST_PORTAL` 22.2 m），`withZones` 用 `mainCrossCoveredReach` 算端口起的暗埋段长度，放不下默认长度时先缩短（整数米，最短 `UTURN_ZONE_LENGTH_MIN` 10 m），10 m 也放不下才退回路口里掉头（`defaultUturn`，跟随本进口直行或左转的灯）；上游端端头按宽分隔带规则沿掉头路径收口（[主路下穿暗埋段盖住路口和掉头段](../../.agents/notes/implemented/feature/2026-12-08-主路下穿暗埋段盖住路口和掉头段.md)）。另一端的退让、渐变段或主幅路段变了，这个路口重算（`junctionLayout.ts` 的 `farReserve`、`sameTransitionInputs`，`mainCrossMedian.ts` 的 `mainCrossNeighbors`）。
 - **布局字段**：`JunctionLayout.zoneRoom` 是放得下的掉头段（不论能不能掉头，车道连接编辑按它判断），`zones` 是生效的。
 - **进口道展宽**：这一端有展宽时掉头段整个落在满宽的展宽段里（展宽段不短于 30 m），车道位置取端部布置（`endLanes`），最左进口车道是新车道；压缩后的中央分隔带照样打开。
 - **掉头路径**（`defaultZoneUturn`）：从最左进口机动车道在掉头段上游端的点出发，回到**同一幅**里转弯半径最大的驶出机动车道，路径横跨沿途的同向车道；组合路段只掉回同一幅，不越过幅间分隔带。放得下的范围是掉头段里最左进口车道外侧边到驶出方向最外车道的多边形。连接带 `LaneConnection.uturnZone`。
@@ -39,7 +39,7 @@
 分隔带条带的收口（`src/core/geometry/stripEnds.ts`，结果是 `SegmentGeometry.stripEnds`、`StripEnd`）：
 
 - 高出路面的分隔带（`style` 不是 `paint`）端头一律是半圆，半径 = 宽 / 2（CJJ 193-2012 第 5.5.4 条；CJJ 152-2010 第 4.2.11 条第 2 款"分隔带端部宜为半圆形"），宽于 `WIDE_STRIP`（6 m，只有组合路段的幅间分隔带）的也不例外。不做 JTG D20-2017 第 6.3.3 条第 4 款的弹头形。
-- 掉头段上游端、掉头开口两端：中央分隔带。宽于 `WIDE_STRIP` 的在掉头段上游端沿掉头路径伸进掉头段：轮廓离最短一条掉头连接的导向线 0.25 m，两端 3 m 内收回导向线（`zoneUturnInner` → `SegmentEndCap.uturnInner` → `outlineEnd`）；没有车道连接时退回半圆端头。轮廓是过尖端和分隔带两端点的圆弧，两侧从尖端起就是弧，没有半椭圆那种直一小截再转弯的肩部。
+- 掉头段上游端、掉头开口两端：中央分隔带。宽于 `WIDE_STRIP` 的在掉头段上游端沿掉头路径伸进掉头段：轮廓离最短一条掉头连接的导向线 0.25 m，两端 3 m 内收回导向线（`zoneUturnInner` → `SegmentEndCap.uturnInner` → `outlineEnd`）；没有车道连接时退回半圆端头。
 - 路口端口、尽头路端口、不画成弯道的 2 条臂路口端口（`SegmentEndCap.stripsContinue` 为空）处：机非分隔带；没有掉头段的中央分隔带，包括不能掉头的进口道（禁止掉头、快速路）。中央分隔带不伸进路口，人行横道连续（GB 51038-2015 第 12.9.5 条图 86(a)），偏离 CJJ 152-2010 第 4.5.4 条第 2 款；不设实体安全岛，长横道在分隔带位置画线方框。路段人行横道的端口同样给机非分隔带收口。
 - 画成弯道的 2 条臂路口、延续节点、分合流节点、变宽点里分隔带接着画下去，不收口；变宽点渐变段里收窄到 0 的分隔带是楔形，不做端头。
 - 除伸进掉头段的宽分隔带端头外，尖端都在原来平端面的位置，端头往分隔带里收：开口长度、掉头段和掉头路径不变。端头底边不加进采样点，轮廓画到底边外侧最近的采样点。两端端头会相接（底边越过中点）时缩短成半椭圆；短于 0.1 m 的不做。

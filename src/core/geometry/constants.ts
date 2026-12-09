@@ -122,11 +122,6 @@ export const UTURN_ZONE_MIN_SEGMENT = 2 * UTURN_ZONE_FAR + 5;
 /** 玩家可设的掉头段长度范围（米）。 */
 export const UTURN_ZONE_LENGTH_MIN = 10;
 export const UTURN_ZONE_LENGTH_MAX = 40;
-/**
- * 主路下穿处掉头段上游端的分隔带端头长度上限（米，小圆弧）：暗埋段盖住整个掉头段以前用它收口（#305）。
- * 暗埋段从端口线外 22.2 m 起盖住 20 m 掉头段后（#337），端头改按宽分隔带规则沿掉头路径收口，这个常量不再使用，留待 #338 删除。
- */
-export const UTURN_ZONE_COVERED_NOSE = 2;
 /** 掉头段长度为 length 时，上游端离端口的距离。 */
 export const uturnZoneFar = (length: number): number => UTURN_ZONE_NEAR + length;
 /** 掉头段长度为 length 时，路段两端退让之后至少要有的长度。 */

@@ -26,11 +26,6 @@ export interface UturnZoneShape {
   readonly polygon: readonly Vec2[];
   /** 掉头段上游端处的车道端点和进出方向。 */
   readonly lanes: ArmLanes;
-  /**
-   * 掉头段上游端的分隔带端头长度（米，小圆弧），不给时按半宽收口。
-   * 暗埋段盖住整个掉头段后不再给出（#337），留待 #338 删除。
-   */
-  readonly nose?: number;
 }
 
 /**
