@@ -11,6 +11,7 @@ import { toPlanBase } from '../core/network/planBase';
 import type { NodeId, SegmentId } from '../core/network/types';
 import { OverlayView, type ReadonlyRoadNode } from '../core/network/view';
 import { junctionOverlayGeometry } from '../render/roads/overlayGeometry';
+import type { RoadPick } from '../render/roads/RoadRenderer';
 import type { EditorContext, LabelLine } from './EditorContext';
 import { OverlayHighlight } from './OverlayHighlight';
 import { BlockerRing } from './BlockerRing';
@@ -45,6 +46,18 @@ export interface SegmentNodeText {
 
 /** 放不下时的红色虚影：横跨路面的一道，沿路的宽度（米）。 */
 const BAD_GHOST_WIDTH = 4;
+
+/** 横跨路面的一块：中心 at，沿路方向 tangent，沿路 length 米、横向半宽 half 米，高程 z。 */
+export function crossBand(at: { x: number; y: number }, tangent: { x: number; y: number }, z: number, half: number, length: number): BufferGeometry {
+  const f = tangent;
+  const w = length / 2;
+  const corner = (a: number, b: number) => toThreeComponents(at.x + f.x * a - f.y * b, at.y + f.y * a + f.x * b, z, new Vector3()).toArray();
+  const geom = new BufferGeometry();
+  geom.setAttribute('position', new BufferAttribute(new Float32Array([...corner(-w, -half), ...corner(w, -half), ...corner(w, half), ...corner(-w, half)]), 3));
+  geom.setIndex([0, 1, 2, 0, 2, 3]);
+  geom.computeBoundingSphere();
+  return geom;
+}
 
 export abstract class SegmentNodeEditor {
   protected abstract readonly text: SegmentNodeText;
@@ -124,7 +137,7 @@ export abstract class SegmentNodeEditor {
     if (this.drag) return 'grab';
     const p = this.pointer;
     const pick = p ? this.editor.pickRoad(p.x, p.y) : null;
-    if (pick?.kind === 'junction' && this.isMineAt(pick.id)) return 'grab';
+    if (p && this.mineAt(pick, p.ground) !== null) return 'grab';
     return pick?.kind === 'segment' ? 'pointer' : null;
   }
 
@@ -198,11 +211,14 @@ export abstract class SegmentNodeEditor {
   onPointerDown(e: ToolPointerEvent): void {
     if (e.button !== 0) return;
     const pick = this.editor.pickRoad(e.screenX, e.screenY);
+    const mine = this.mineAt(pick, e.ground);
+    if (mine !== null) {
+      if (!this.placing) this.select(mine);
+      this.drag = { id: mine, target: this.editor.network.getNode(mine)!.position, screen: { x: e.screenX, y: e.screenY }, moved: false };
+      return;
+    }
     if (pick?.kind === 'junction') {
-      if (this.isMineAt(pick.id)) {
-        if (!this.placing) this.select(pick.id);
-        this.drag = { id: pick.id, target: this.editor.network.getNode(pick.id)!.position, screen: { x: e.screenX, y: e.screenY }, moved: false };
-      } else this.editor.notify(this.text.notInJunction, 'info');
+      this.editor.notify(this.text.notInJunction, 'info');
       return;
     }
     if (pick?.kind !== 'segment' || !e.ground) return;
@@ -263,6 +279,11 @@ export abstract class SegmentNodeEditor {
     return true;
   }
 
+  /** 光标下的本类节点：默认是拾取到的路口（它们有自己的路口几何）；没有路口几何的节点由子类按地面位置找。 */
+  protected mineAt(pick: RoadPick | null, _ground: { x: number; y: number } | null): NodeId | null {
+    return pick?.kind === 'junction' && this.isMineAt(pick.id) ? pick.id : null;
+  }
+
   private isMineAt(id: NodeId): boolean {
     const node = this.editor.network.getNode(id);
     return node !== undefined && this.isMine(node);
@@ -272,10 +293,11 @@ export abstract class SegmentNodeEditor {
   private showHover(): void {
     const p = this.pointer;
     const pick = p ? this.editor.pickRoad(p.x, p.y) : null;
-    if (pick?.kind === 'junction' && pick.id !== this.nodeId && this.isMineAt(pick.id)) {
+    const mine = p ? this.mineAt(pick, p.ground) : null;
+    if (mine !== null && mine !== this.nodeId) {
       this.badMark.clear();
       this.ghostMark.clear();
-      this.hoverMark.set(this.ctx!.overlay, `j${pick.id}`, () => this.junctionMesh(pick.id));
+      this.hoverMark.set(this.ctx!.overlay, `j${mine}`, () => this.junctionMesh(mine));
       if (this.placing && p) this.editor.showLabel(p.x, p.y, [{ text: this.text.hoverExisting, tone: 'ok' }]);
       else this.editor.hideLabel();
       return;
@@ -314,18 +336,10 @@ export abstract class SegmentNodeEditor {
     const pts = g.centerline.points;
     const at = pointAtLength(pts, g.stations, Math.min(Math.max(s, g.stations[0]!), g.stations[g.stations.length - 1]!));
     const z = Math.max(pts[at.index]!.z, pts[at.index + 1]!.z) + 0.3;
-    const h = totalWidth(cs) / 2;
-    const f = at.tangent;
-    const w = BAD_GHOST_WIDTH / 2;
-    const corner = (a: number, b: number) => toThreeComponents(at.point.x + f.x * a - f.y * b, at.point.y + f.y * a + f.x * b, z, new Vector3()).toArray();
-    const geom = new BufferGeometry();
-    geom.setAttribute('position', new BufferAttribute(new Float32Array([...corner(-w, -h), ...corner(w, -h), ...corner(w, h), ...corner(-w, h)]), 3));
-    geom.setIndex([0, 1, 2, 0, 2, 3]);
-    geom.computeBoundingSphere();
-    return geom;
+    return crossBand(at.point, at.tangent, z, totalWidth(cs) / 2, BAD_GHOST_WIDTH);
   }
 
-  private previewGeometry(nodeId: NodeId | null, changeset: Changeset): BufferGeometry | null {
+  protected previewGeometry(nodeId: NodeId | null, changeset: Changeset): BufferGeometry | null {
     if (nodeId === null) return null;
     const j = buildJunctionGeometry(new OverlayView(this.editor.network, changeset), nodeId);
     return j ? this.ghostGeometry(j) : null;
@@ -348,7 +362,7 @@ export abstract class SegmentNodeEditor {
     this.selectMark.set(this.ctx!.overlay, id === null ? null : String(id), () => this.junctionMesh(id!), true);
   }
 
-  private junctionMesh(id: NodeId): BufferGeometry | null {
+  protected junctionMesh(id: NodeId): BufferGeometry | null {
     const j = this.editor.geometry.getJunction(id);
     return j ? junctionOverlayGeometry(j, this.editor.network.ground) : null;
   }

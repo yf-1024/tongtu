@@ -7,7 +7,7 @@ import type { SignalEditInfo } from './signalEditTypes';
 // 交通工具推给交通子面板的数据（docs/modules/traffic-edit.md）。
 
 /** 交通子面板的模式，决定地图上的点击做什么。 */
-export type TrafficMode = 'stats' | 'links' | 'marks' | 'signal' | 'widen' | 'uturn' | 'crossing' | 'side';
+export type TrafficMode = 'stats' | 'links' | 'marks' | 'signal' | 'widen' | 'uturn' | 'crossing' | 'side' | 'split';
 
 export interface JunctionEditInfo {
   readonly nodeId: NodeId;

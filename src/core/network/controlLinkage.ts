@@ -87,6 +87,9 @@ export function carryJunctionSettings(
   // 路段横道不引用路段：仍是 2 条臂就保留，臂数变了（接上新路、删掉一侧）清掉
   if (before.midCrossing && after.segments.length === 2) after.midCrossing = { control: before.midCrossing.control };
   else delete after.midCrossing;
+  // 分段点不引用路段：仍是 2 条臂就保留
+  if (before.splitPoint && after.segments.length === 2) after.splitPoint = true;
+  else delete after.splitPoint;
   // 进出口按幅序记，不引用路段：仍是 2 条臂就保留
   if (before.sideOpening && after.segments.length === 2) after.sideOpening = { from: before.sideOpening.from, to: before.sideOpening.to };
   else delete after.sideOpening;

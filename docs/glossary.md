@@ -16,7 +16,7 @@
 - **接缝**：只连两段路的节点；拆路、续画时跨接缝合成一段，路段 id 会变，由变更集的 `splits`、`merges` 记录去向。见 [network](modules/network.md)。
 - **车道连接**：路口里进口车道到出口车道的对应关系；节点上的 `laneLinks` 是玩家的覆盖，没有覆盖时自动生成。别名：车道链接、流向。见 [geometry](modules/geometry.md)、[network](modules/network.md)。
 - **路链**：度数为 2、横断面相同、切向连续的连续路段，重画和拖动以它为单位。见 [plan-blocker](modules/plan-blocker.md)。
-- **一条路、分段点**：玩家眼里的一条路是两个路口（含断头、分合流点、合幅点、分幅点）之间横断面一致的一串路段，点一下选中整条；分段点是玩家在路上放的 2 臂节点，把一条路分成两条分别设置。见 [road-rules](design/road-rules.md)。
+- **一条路、分段点**：玩家眼里的一条路是两个路口（含断头、分合流点、合幅点、分幅点、分段点）之间横断面一致的一串路段，点一下选中整条；分段点是玩家在路上放的 2 臂节点（`RoadNode.splitPoint`），把一条路分成两条分别设置。见 [road-rules](design/road-rules.md)、[split-point](modules/split-point.md)。
 - **弯点**：重画路链时玩家在路链中间指定的经过点，相邻弯点之间按相切圆弧求线形。见 [road-planning](modules/road-planning.md)、[tools](modules/tools.md)。
 - **线形数据**：修路、修匝道时浮动标签给出的长度、方向、转角、圆心角、最小半径、坡度、净空；普通路由 `measureRoad` 算，匝道由 `planRamp` 结果的 `shape` 给出。见 [snapping](modules/snapping.md)、[tools](modules/tools.md)。
 - **规范对照**：线形数据与国内规范的一般值、极限值比较的档位（不低于一般值、低于一般值、低于极限值）和提示句子，阈值只有 `alignment.ts` 一份，规划与标签共用。见 [network](modules/network.md)。

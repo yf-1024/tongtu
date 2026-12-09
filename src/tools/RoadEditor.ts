@@ -16,6 +16,7 @@ import { planSectionBatch, type SectionBatchOp } from "../core/network/sectionBa
 import { segmentOverlayGeometry as segmentGeo, stripsOverlayGeometry } from "../render/roads/overlayGeometry";
 import { buildProfile } from "../core/network/longitudinalProfile";
 import { planMergeSpeedStep, isSpeedStepNode } from "../core/network/mergeSpeedStep";
+import { planRemoveSplitPoint } from "../core/network/splitPoints";
 import { partAt, planChangePartSection, planJoinRange, planSetPartTraffic, planSplitRange } from "../core/network/partEdit";
 import { makeMainSideProblem, planMakeMainSide, planRestorePlain, restorePlainProblem } from "../core/network/mainSideEdit";
 import { type PartLabel, type PartPiece, partLabels, partRange, wholeRoad } from "../core/network/mainSideRange";
@@ -1314,6 +1315,16 @@ export class RoadEditor implements XrayDemandSource {
         m.ok
           ? { ok: true, changeset: m.changeset, warnings: m.warnings, segmentIds: [m.segmentId], radius: null, candidateCount: 1, label: "删除限速点" }
           : { ok: false, errors: m.errors },
+      );
+      return true;
+    }
+    if ((e.code === "Delete" || e.code === "Backspace") && this.selection?.kind === "node" && this.editor.network.getNode(this.selection.id)?.splitPoint) {
+      const r = planRemoveSplitPoint(this.editor.network, this.selection.id);
+      this.selection = null;
+      this.commitNow(
+        r.ok
+          ? { ok: true, changeset: r.changeset, warnings: r.warnings, segmentIds: r.changeset.segments.added.map((x) => x.id), radius: null, candidateCount: 1, label: "删除分段点" }
+          : { ok: false, errors: r.errors },
       );
       return true;
     }
