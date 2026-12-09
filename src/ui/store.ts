@@ -348,6 +348,8 @@ export interface UiState {
     readonly x: number;
     readonly y: number;
     readonly join: JoinInfo | null;
+    /** 圆盘往屏幕哪个方向挪开（单位向量），免得盖住选中的路和把手；null 不挪。 */
+    readonly away: { readonly x: number; readonly y: number } | null;
   };
   /** 立交工具选的形式和规格档。 */
   readonly interchange: InterchangePanelInfo;
@@ -538,7 +540,7 @@ export const useUiStore = create<UiState>()(() => ({
   roadAnalysis: null,
   trafficEdit: EMPTY_TRAFFIC_EDIT,
   junctionEdit: EMPTY_TRAFFIC_EDIT,
-  radial: { stage: null, x: 0, y: 0, join: null },
+  radial: { stage: null, x: 0, y: 0, join: null, away: null },
   interchange: { form: 'diamond', tier: 'standard' },
   signalCursor: null,
   crosswalkReadings: null,

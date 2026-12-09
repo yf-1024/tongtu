@@ -1,6 +1,8 @@
 import { isIntersection } from '../core/geometry/types';
 import { type JoinInfo, type JoinKind, joinInfoOf, joinKindLabel, planSetJoinMode } from '../core/network/joinMode';
+import { pointAtLength, projectOnPolyline } from '../core/math/polyline';
 import type { EditorContext } from './EditorContext';
+import { type ScreenDir, screenDirection } from './screenDirection';
 import { cancelKeys } from './hints';
 import type { RoadEditor } from './RoadEditor';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
@@ -16,6 +18,9 @@ const WHEEL_STEP_PX = 40;
 
 /** 路段圆盘上进入放置状态的分组：掉头开口、路段人行横道、主辅路出口和入口、分段点。 */
 const PLACE_GROUPS: Readonly<Record<string, 'uturn' | 'crossing' | 'exit' | 'entry' | 'split'>> = { uturnOpen: 'uturn', crossing: 'crossing', sideExit: 'exit', sideEntry: 'entry', splitPoint: 'split' };
+
+/** 圆盘往屏幕上方挪开。 */
+const UP: ScreenDir = { x: 0, y: -1 };
 
 /** 没有接法项时共用的空列表：同一引用，update() 才不会每帧当成变化推给界面。 */
 const NO_JOIN: JoinInfo | null = null;
@@ -41,7 +46,7 @@ export class EditTool implements Tool, XrayDemandSource {
     private readonly roads: RoadEditor,
     private readonly junction: TrafficTool,
     /** 阶段或圆盘位置（相对画布的 CSS 像素）变了：推给界面。 */
-    private readonly onStage: (stage: RadialStage, x: number, y: number, join: JoinInfo | null) => void = () => {},
+    private readonly onStage: (stage: RadialStage, x: number, y: number, join: JoinInfo | null, away: ScreenDir | null) => void = () => {},
   ) {
     junction.onNodeEdit = (cs) => roads.followChangeset(cs);
   }
@@ -49,16 +54,20 @@ export class EditTool implements Tool, XrayDemandSource {
   private stage: RadialStage = null;
   private wheelSum = 0;
   private at = { x: 0, y: 0 };
+  /** 圆盘往屏幕哪个方向挪开，免得盖住选中的路和把手；null 不挪。 */
+  private away: ScreenDir | null = null;
+  private ctx: ToolContext | null = null;
   private lastJoin: JoinInfo | null = NO_JOIN;
   /** 圆盘接法项的缓存，按路网版本号和路口 id 失效：撤销、重做、换地形都算一次版本。 */
   private joinCache: { key: string; info: JoinInfo | null } = { key: '', info: NO_JOIN };
 
-  private setStage(stage: RadialStage, at = this.at): void {
+  private setStage(stage: RadialStage, at = this.at, away: ScreenDir | null = this.away): void {
     this.stage = stage;
     this.at = at;
+    this.away = away;
     // 圆盘只在 menu 阶段画，切换接法、打开分组时不用再算一遍
     this.lastJoin = stage === 'menu' ? this.joinTargets() : NO_JOIN;
-    this.onStage(stage, at.x, at.y, this.lastJoin);
+    this.onStage(stage, at.x, at.y, this.lastJoin, away);
   }
 
   private joinTargets(): JoinInfo | null {
@@ -103,6 +112,7 @@ export class EditTool implements Tool, XrayDemandSource {
   }
 
   activate(ctx: ToolContext): void {
+    this.ctx = ctx;
     this.roads.activate(ctx);
     this.junction.activate(ctx);
   }
@@ -143,7 +153,7 @@ export class EditTool implements Tool, XrayDemandSource {
           }
           this.junction.pickJunction(e);
           this.junction.switchJunctionPage('signal');
-          this.setStage('menu', at);
+          this.setStage('menu', at, UP);
           this.editor.setHint(JUNCTION_HINT);
         } else if (node?.uturnOpening !== undefined) {
           this.junction.pickSmallNode('uturn', e);
@@ -166,10 +176,26 @@ export class EditTool implements Tool, XrayDemandSource {
       this.junction.clearJunction();
       this.roads.onPointerDown(e);
       if (inGroup && pick === null) this.editor.notify('已取消选中路口；按 Esc 或右键只退回圆盘', 'info');
-      this.setStage(pick?.kind === 'segment' ? 'menu' : null, { x: e.screenX, y: e.screenY });
+      this.setStage(pick?.kind === 'segment' ? 'menu' : null, { x: e.screenX, y: e.screenY }, pick?.kind === 'segment' ? this.awayFromRoad(pick.id, e) : null);
       return;
     }
     this.roads.onPointerDown(e);
+  }
+
+  /** 圆盘弹出时往路的一侧（屏幕上偏上的那侧）挪开：点击处路的屏幕方向转 90°；方向算不出时直接往上。 */
+  private awayFromRoad(id: number, e: ToolPointerEvent): ScreenDir {
+    const net = this.editor.network;
+    const seg = net.getSegment(id);
+    const curve = net.getCurve(id);
+    if (!seg || !curve || !e.ground) return UP;
+    const z = (net.getNode(seg.start)!.elevation + net.getNode(seg.end)!.elevation) / 2;
+    const s = projectOnPolyline(curve.points, curve.stations, e.ground).s;
+    const t = pointAtLength(curve.points, curve.stations, s).tangent;
+    const dir = screenDirection(this.ctx, { x: e.screenX, y: e.screenY }, z, t.x, t.y);
+    if (!dir) return UP;
+    // 垂直于路的两个方向里取朝上的
+    const n = { x: -dir.y, y: dir.x };
+    return n.y > 0 ? { x: -n.x, y: -n.y } : n;
   }
 
   onPointerMove(e: ToolPointerEvent): void {
@@ -220,7 +246,7 @@ export class EditTool implements Tool, XrayDemandSource {
     const join = this.joinTargets();
     if (join === this.lastJoin) return;
     this.lastJoin = join;
-    this.onStage(this.stage, this.at.x, this.at.y, join);
+    this.onStage(this.stage, this.at.x, this.at.y, join, this.away);
   }
 
   xrayDemand(): XrayDemand | null {
