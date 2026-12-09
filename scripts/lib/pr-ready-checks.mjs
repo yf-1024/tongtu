@@ -23,7 +23,8 @@ export function checkClosesLine(title, body) {
   return { ok: true, message: `正文第一行 Closes #${fromBody}，与标题一致` };
 }
 
-const IMAGE = /user-attachments|!\[/;
+// 要求完整的链接或图片语法，避免正文里写到这些字样时被当成图
+const IMAGE = /user-attachments\/(assets|files)\/|!\[[^\]]*\]\(/;
 
 export function hasImage(text) {
   return IMAGE.test(text);

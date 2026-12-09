@@ -36,6 +36,9 @@ describe('截图识别', () => {
     expect(checkScreenshot('需要截图', '![a](https://github.com/user-attachments/assets/1)', []).ok).toBe(true);
     expect(checkScreenshot('需要截图', '', ['https://github.com/user-attachments/assets/1']).ok).toBe(true);
   });
+  it('只在文字里提到字样不算图', () => {
+    expect(checkScreenshot('需要截图', '用 user-attachments 链接或 ![ 语法', []).ok).toBe(false);
+  });
   it('都没有图', () => {
     expect(checkScreenshot('需要截图', '文字', ['文字']).ok).toBe(false);
   });
