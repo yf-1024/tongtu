@@ -242,7 +242,7 @@ function openingLanePlan(
     // 纵坡取开口旁一段标准长度上的平均坡度（行驶方向，上坡为正）
     const probe = Math.min(c.length - s, s, 200);
     const sign = forward ? 1 : -1;
-    const grade = (segmentElevationAt(net, seg, s + sign * (decel ? 0 : probe), c.length) - segmentElevationAt(net, seg, s - sign * (decel ? probe : 0), c.length)) / (sign * probe);
+    const grade = (segmentElevationAt(net, seg, s + sign * (decel ? 0 : probe), c.length) - segmentElevationAt(net, seg, s - sign * (decel ? probe : 0), c.length)) / probe;
     const standard = rampLaneLengths(decel ? 'exit' : 'entry', speed, grade);
     const length = lane.length ?? standard.span;
     if (!(length >= AUX_TAPER_MIN + AUX_FULL_MIN) && !(decel && length >= AUX_TAPER_MIN)) return `变速车道长 ${length.toFixed(0)} m，至少 ${AUX_TAPER_MIN + AUX_FULL_MIN} m`;
