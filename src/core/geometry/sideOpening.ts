@@ -116,7 +116,6 @@ export interface SideOpeningShape {
  * 一条直边在 y = edgeY 上从 tipT 到 wideT；宽端在 t = wideT，从 edgeY 到 farY；斜边连接尖端 (tipT, edgeY) 与 (wideT, farY)。
  */
 export interface SideGore {
-  readonly main: boolean;
   readonly tipT: number;
   readonly wideT: number;
   readonly edgeY: number;
@@ -254,12 +253,12 @@ function parallelGores(
   const tOther = exit ? length : 0;
   const gores: SideGore[] = [
     // 主路一侧：尖端在变速车道端口，宽端在另一端口，宽到那里的分隔带远侧边
-    { main: true, tipT: tSpeed, wideT: tOther, edgeY: yOf(mainEdge), farY: yOf(otherMedian[1]) },
+    { tipT: tSpeed, wideT: tOther, edgeY: yOf(mainEdge), farY: yOf(otherMedian[1]) },
   ];
   const sideLane = (exit ? side.toElement : side.fromElement) !== undefined;
   if (sideLane) {
     const farEdge = range(otherPort, other)[1];
-    gores.push({ main: false, tipT: tOther, wideT: tSpeed, edgeY: yOf(farEdge), farY: yOf(speedMedian[0]) });
+    gores.push({ tipT: tOther, wideT: tSpeed, edgeY: yOf(farEdge), farY: yOf(speedMedian[0]) });
   }
   return gores;
 }

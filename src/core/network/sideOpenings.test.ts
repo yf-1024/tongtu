@@ -390,7 +390,7 @@ describe('主辅路进出口：变速车道', () => {
       expect(layout.side!.speedChange).not.toBeNull();
       const j = buildJunctionGeometry(net, nid)!;
       expect(j.bend!.sidePieces ?? []).toEqual([]);
-      // 每块三角地带一圈外围线：直边、斜边、宽端；开口里没有别的线（车道分界线、粗虚线、箭头）
+      // 每块三角地带一圈外围线：直边、斜边、宽端；开口里没有粗实线和让行线
       expect(j.markings.filter((m) => m.kind === 'gore-outline')).toHaveLength(6);
       expect(j.markings.some((m) => m.kind === 'ramp-divider' || m.kind === 'yield-line')).toBe(false);
       // 两臂与开口相邻的分隔带在端口处都收成平头
