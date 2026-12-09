@@ -328,7 +328,8 @@ function assemble(
     ...(openedMedians.length ? { openedMedians } : {}),
     ...(sideShape ? { sidePieces: sideShape.pieces } : {}),
     ...(sideArea ? { sideArea } : {}),
-    ...(sideShape?.gore ? { sideGoreLength: sideShape.gore.to - sideShape.gore.from } : {}),
+    // 三角地带长按开口长（弯道长）算：路段上的粗实线长 = 出入口段的 1/3 − 开口长（#388；开口两头的形状由后续任务改）
+    ...(sideShape?.gore ? { sideGoreLength: stationLengths(stations).at(-1)! } : {}),
   };
 }
 

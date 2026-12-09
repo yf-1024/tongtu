@@ -116,7 +116,8 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
   const cs = seg && network.getCrossSection(seg.crossSectionId);
   const geom = cache.getSegment(sid);
   if (!seg || !cs || !geom) throw new Error(`路段 ${sid} 缺少横断面或几何`);
-  const infos = segmentProfile(network, seg).lanes;
+  const profile = segmentProfile(network, seg);
+  const infos = profile.lanes;
   const motor = geom.lanes.filter((l) => isMotorUse(l.use));
   const n = motor.length;
   // 掉头段（几何层 SegmentUturnZone）：进口车道在上游端切成两段，驶出车道不截短。
@@ -325,8 +326,18 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
     if (!aux) return !noChangeOf(from);
     return from === outer ? aux.role !== 'decel' : aux.role !== 'accel';
   };
+  // 占用分隔带的变速车道与主线车道之间隔着 0.5 m 路缘带（paint 分隔带），两条车道仍然相邻
+  const partAux = seg.auxLanes?.[0]?.part !== undefined;
+  const stripBetween = (element: number) => {
+    const e = profile.elements[element + 1];
+    return e !== undefined && e.kind === 'median' && e.style === 'paint';
+  };
   for (const [element, i] of byElement) {
-    const next = byElement.get(element + 1);
+    let next = byElement.get(element + 1);
+    if (next === undefined && partAux && stripBetween(element)) {
+      const over = byElement.get(element + 2);
+      if (over !== undefined && (auxOf.has(lane[i]!) || auxOf.has(lane[over]!))) next = over;
+    }
     if (next === undefined || direction[next] !== direction[i]) continue;
     // 元素从左到右排列；forward 车道的行驶方向与之相同，backward 相反
     const forward = direction[i] === DIR_FORWARD;

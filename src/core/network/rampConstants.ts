@@ -181,6 +181,29 @@ export const END_STOP_FRACTION = 0.25;
  */
 export const DECEL_ENTRY_FROM = 0.5;
 
+// ---- 主辅路进出口主路一侧的变速车道：CJJ 129-2009 第 7.3.1 条、表 7.3.1-1、表 7.3.1-2（PDF 第 14 页）----
+
+/** 主路一侧变速车道的宽度（米）：CJJ 129-2009 第 7.3.1 条第 2 款"采用 3.5 m"。 */
+export const SIDE_SPEED_LANE_WIDTH = 3.5;
+
+/** 表 7.3.1-1 的单车道值：减速车道长、加速车道长、渐变段长（米），按主线设计速度 100 / 80 / 60 km/h。 */
+const SIDE_SPEED_CHANGE: Readonly<Record<60 | 80 | 100, { readonly decel: number; readonly accel: number; readonly taper: number }>> = {
+  100: { decel: 90, accel: 180, taper: 60 },
+  80: { decel: 80, accel: 160, taper: 50 },
+  60: { decel: 70, accel: 120, taper: 45 },
+};
+
+/**
+ * 主辅路进出口的变速车道长度：表 7.3.1-1 单车道值，减速车道或加速车道长度乘表 7.3.1-2 的纵坡修正系数（speedChangeGradeFactor，
+ * 数值与表相同），渐变段不修正。限速介于两档之间按低一档，低于 60 km/h 按 60 km/h，高于 100 km/h 按 100 km/h。
+ * 返回渐变段长 taper 和变速车道总长 span（平行段 + 渐变段）。
+ */
+export function sideSpeedChangeLengths(kind: 'exit' | 'entry', mainSpeedKmh: number, grade: number): { readonly taper: number; readonly span: number } {
+  const row = SIDE_SPEED_CHANGE[mainSpeedKmh >= 100 ? 100 : mainSpeedKmh >= 80 ? 80 : 60];
+  const decel = kind === 'exit';
+  return { taper: row.taper, span: (decel ? row.decel : row.accel) * speedChangeGradeFactor(decel ? 'decel' : 'accel', grade) + row.taper };
+}
+
 // ---- 主辅路进出口辅路一侧的新增车道（#352）----
 
 /** 辅路一侧新增车道的宽度（米）：CJJ 152-2010 第 4.2.9 条的城市道路最小车行道宽度。 */

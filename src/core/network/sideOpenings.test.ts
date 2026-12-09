@@ -13,6 +13,7 @@ import { planMoveNode } from './moveNode';
 import { planMainSideRoad } from '../testing/combined';
 import { RoadNetwork } from './RoadNetwork';
 import { planMakeMainSide } from './mainSideEdit';
+import { sideSpeedChangeLengths } from './rampConstants';
 import { partAuxAnchor } from './segmentProfile';
 import { type SideOpeningKind, type SideOpeningLane, planAddSideOpening, planRemoveSideOpening, sideOpeningChoices, sideOpeningMedianOffset } from './sideOpenings';
 import type { CrossSectionElement, NodeId, SegmentId } from './types';
@@ -293,7 +294,8 @@ describe('主辅路进出口：几何', () => {
 
 /** 进出口节点 x 处的几何摘要（北侧是南侧绕原点转 180° 的镜像）：用来比较对称放置的两侧。 */
 function openingSignature(net: RoadNetwork, cache: GeometryCache, nid: NodeId) {
-  const round = (x: number) => Math.round(x * 10) / 10;
+  // 加 1e-6：开口长正好是 26.25 m 时，两侧的浮点误差不能把四舍五入推到两边
+  const round = (x: number) => Math.round(x * 10 + 1e-6) / 10;
   const lengthOf = (m: { points: readonly { x: number; y: number }[] }) => {
     let sum = 0;
     for (let i = 1; i < m.points.length; i++) sum += Math.hypot(m.points[i]!.x - m.points[i - 1]!.x, m.points[i]!.y - m.points[i - 1]!.y);
@@ -327,7 +329,8 @@ function openingSignature(net: RoadNetwork, cache: GeometryCache, nid: NodeId) {
       };
     })
     .sort((a, b) => Number(a.main) - Number(b.main));
-  return { gore: round(j.bend?.sideGoreLength ?? 0), junction: markings(j.markings), pieces };
+  // 三角地带长是开口长（弯道长），两侧可差 1 mm 级的浮点误差，取整比较
+  return { gore: Math.round(j.bend?.sideGoreLength ?? 0), junction: markings(j.markings), pieces };
 }
 
 describe('主辅路进出口：变速车道', () => {
@@ -430,6 +433,72 @@ describe('主辅路进出口：变速车道', () => {
         expect(sg.markings.filter((m) => m.kind === 'lane-divider' && lengthOf(m) > 10)).toHaveLength(2);
       }
     }
+  });
+
+  it('变速车道长度按 CJJ 129-2009 表 7.3.1-1、7.3.1-2：主路 60 / 80 / 100 km/h 单车道，限速介于两档按低一档', () => {
+    // 渐变段 + 减速段（出口）或加速段（入口）
+    expect(sideSpeedChangeLengths('exit', 100, 0)).toEqual({ taper: 60, span: 90 + 60 });
+    expect(sideSpeedChangeLengths('exit', 80, 0)).toEqual({ taper: 50, span: 80 + 50 });
+    expect(sideSpeedChangeLengths('exit', 60, 0)).toEqual({ taper: 45, span: 70 + 45 });
+    expect(sideSpeedChangeLengths('entry', 100, 0)).toEqual({ taper: 60, span: 180 + 60 });
+    expect(sideSpeedChangeLengths('entry', 80, 0)).toEqual({ taper: 50, span: 160 + 50 });
+    expect(sideSpeedChangeLengths('entry', 60, 0)).toEqual({ taper: 45, span: 120 + 45 });
+    // 介于两档按低一档，低于 60 按 60，高于 100 按 100
+    expect(sideSpeedChangeLengths('exit', 90, 0)).toEqual(sideSpeedChangeLengths('exit', 80, 0));
+    expect(sideSpeedChangeLengths('exit', 70, 0)).toEqual(sideSpeedChangeLengths('exit', 60, 0));
+    expect(sideSpeedChangeLengths('entry', 40, 0)).toEqual(sideSpeedChangeLengths('entry', 60, 0));
+    expect(sideSpeedChangeLengths('entry', 120, 0)).toEqual(sideSpeedChangeLengths('entry', 100, 0));
+    // 纵坡修正只乘减速段、加速段：下坡的减速车道、上坡的加速车道加长，渐变段不变
+    expect(sideSpeedChangeLengths('exit', 80, -0.025).span).toBeCloseTo(80 * 1.1 + 50, 9);
+    expect(sideSpeedChangeLengths('exit', 80, -0.05).span).toBeCloseTo(80 * 1.3 + 50, 9);
+    expect(sideSpeedChangeLengths('entry', 80, 0.035).span).toBeCloseTo(160 * 1.3 + 50, 9);
+    expect(sideSpeedChangeLengths('entry', 80, 0.05).span).toBeCloseTo(160 * 1.4 + 50, 9);
+    expect(sideSpeedChangeLengths('exit', 80, 0.05).span).toBe(130);
+    expect(sideSpeedChangeLengths('entry', 80, -0.05).span).toBe(210);
+  });
+
+  it('sideRoadLanes：变速车道平行式，宽 3.5 m 贴路缘带占用分隔带；渐变段 50 m，出口减速段 80 m、入口加速段 160 m；粗虚线、粗实线画在路缘带里', () => {
+    const net = buildScenario('sideRoadLanes');
+    const cache = new GeometryCache(net);
+    const lengthOf = (m: { points: readonly { x: number; y: number }[] }) => {
+      let sum = 0;
+      for (let i = 1; i < m.points.length; i++) sum += Math.hypot(m.points[i]!.x - m.points[i - 1]!.x, m.points[i]!.y - m.points[i - 1]!.y);
+      return sum;
+    };
+    let exits = 0;
+    let entries = 0;
+    for (const nid of lanesAt(net)) {
+      const id = net.getNode(nid)!.segments.find((x) => net.getSegment(x)!.auxLanes?.[0]?.part === 1)!;
+      const seg = net.getSegment(id)!;
+      const aux = seg.auxLanes![0]!;
+      const g = cache.getSegment(id)!;
+      const lane = g.aux[0]!;
+      const decel = lane.role === 'decel';
+      expect(aux.width).toBe(3.5);
+      // 渐变段在远离开口的一端，满宽一端接开口（开口两臂各退让一半，开口长 20 m）
+      expect(aux.startTaper ?? aux.endTaper).toBe(50);
+      expect(aux.startTaper === undefined || aux.endTaper === undefined).toBe(true);
+      expect(g.length - g.startCutback - g.endCutback).toBeCloseTo(decel ? 130 : 210, 6);
+      const dividers = g.markings.filter((m) => m.kind === 'ramp-divider');
+      const solids = dividers.filter((m) => lengthOf(m) > 3.01);
+      expect(solids).toHaveLength(1);
+      // 出口粗实线 30 m；入口 57 m（出入口段的 1/3 减开口 20 m）
+      expect(lengthOf(solids[0]!)).toBeCloseTo(decel ? 30 : 56.67, 1);
+      // 标线在主路最外侧车道外 0.5 m 路缘带的中线上（横向 ±12.75 m），不在车道分界上
+      for (const m of dividers) for (const p of m.points) expect(Math.abs(Math.abs(p.y) - 12.75)).toBeLessThan(1e-6);
+      // 变道窗口与粗虚线段一致：出口从渐变段起点到粗实线起点，入口从粗实线终点到渐变段终点
+      const end = g.lanes.find((l) => l.laneIndex === lane.laneIndex)!.path.lengths.at(-1)!;
+      if (decel) {
+        exits++;
+        expect(lane.changeFrom).toBeCloseTo(0, 6);
+        expect(lane.changeTo).toBeCloseTo(end - 30, 0);
+      } else {
+        entries++;
+        expect(lane.changeFrom).toBeCloseTo(56.67, 1);
+        expect(lane.changeTo).toBeCloseTo(end, 6);
+      }
+    }
+    expect([exits, entries]).toEqual([2, 2]);
   });
 
   it('分隔带只扣新增车道自己的宽度：6 m 分隔带放得下 3.25 m 新增车道，出口同时有变速车道和新增车道', () => {

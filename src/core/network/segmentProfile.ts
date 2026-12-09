@@ -88,7 +88,7 @@ function firstMotorLane(cs: CrossSection): number {
 /** 分隔带被占用后至少要剩的宽度（米）：CJJ 193-2012 表 5.3.4 的最小分隔带宽度。 */
 export const MEDIAN_MIN_WIDTH = 1.5;
 
-/** 占用分隔带的变速车道在基本横断面里的位置：插入点（右侧为最后一条机动车道之后、左侧为第一条之前）和被占用的分隔带序号。 */
+/** 占用分隔带的变速车道在基本横断面里的位置：插入点（右侧为被占用分隔带之前、左侧为它之后，即贴着分隔带，主线车道与路缘带不动）和被占用的分隔带序号。 */
 export interface PartAuxAnchor {
   readonly insertAt: number;
   readonly medianAt: number;
@@ -126,10 +126,10 @@ export function partAuxAnchor(lookup: (id: string) => CrossSection | undefined, 
   if (first < 0) return null;
   const isGreen = (e: CrossSectionElement) => e.kind === 'median' && e.style === 'green';
   if (left) {
-    for (let i = first - 1; i >= 0 && cs.elements[i]!.kind !== 'lane'; i--) if (isGreen(cs.elements[i]!)) return { insertAt: first, medianAt: i, forward: firstForward };
+    for (let i = first - 1; i >= 0 && cs.elements[i]!.kind !== 'lane'; i--) if (isGreen(cs.elements[i]!)) return { insertAt: i + 1, medianAt: i, forward: firstForward };
     return null;
   }
-  for (let i = last + 1; i < cs.elements.length && cs.elements[i]!.kind !== 'lane'; i++) if (isGreen(cs.elements[i]!)) return { insertAt: last + 1, medianAt: i, forward: lastForward };
+  for (let i = last + 1; i < cs.elements.length && cs.elements[i]!.kind !== 'lane'; i++) if (isGreen(cs.elements[i]!)) return { insertAt: i, medianAt: i, forward: lastForward };
   return null;
 }
 
