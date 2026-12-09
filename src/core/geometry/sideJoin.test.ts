@@ -8,7 +8,7 @@ import { motorConnections, planSetLaneLinks, toLink } from '../network/laneOpera
 import { checkPlannedChange, toPlanBase } from '../network/planBase';
 import { RoadNetwork } from '../network/RoadNetwork';
 import { splitSegmentWithNode } from '../network/segmentNodeEdit';
-import type { NodeId, RoadNode } from '../network/types';
+import type { NodeId, RoadNode, RoadSegment } from '../network/types';
 import { validateNetwork } from '../network/validate';
 import { planMainSideRoad } from '../testing/combined';
 import { addRoad, v } from '../testing/scenarios';
@@ -22,9 +22,12 @@ import { junctionCrossings } from './crossings';
 // 辅路接入口（docs/modules/side-join.md）：支路从一侧丁字接到主辅路上时只接这一侧辅路，主路、对侧辅路和分隔带连续通过。
 
 /** 东西向主辅路（主干路 + 两侧单行辅路），北侧一条横路在 (0, 0) 丁字接上来。 */
-function teeNet(crossSection = 'local-2'): { net: RoadNetwork; node: NodeId } {
+function teeNet(
+  crossSection = 'local-2',
+  parts: readonly string[] = ['local-oneway-2', 'collector-4', 'local-oneway-2'],
+): { net: RoadNetwork; node: NodeId } {
   const net = new RoadNetwork();
-  const r = planMainSideRoad(net, v(-300, 0), v(300, 0), ['local-oneway-2', 'collector-4', 'local-oneway-2'], 0);
+  const r = planMainSideRoad(net, v(-300, 0), v(300, 0), parts, 0);
   if (!r.ok) throw new Error(r.errors.join('；'));
   net.applyChangeset(r.changeset, 'forward');
   addRoad(net, v(0, 120), v(0, 0), { cs: crossSection });
@@ -134,34 +137,37 @@ describe('辅路接入口', () => {
     expect(after.sideJoin).not.toBeNull();
   });
 
-  it('次干路丁字仍然是完整路口，主路保留默认掉头；joinMode 可以强制两种接法', () => {
-    const collector = teeNet('collector-4');
-    const full = computeJunctionLayout(collector.net, collector.node)!;
-    expect(full.sideJoin).toBeNull();
-    expect(junctionCrossings(full).bands).toHaveLength(3);
-    expect(motorConnections(collector.net, collector.node).some((c) => c.turn === 'uturn')).toBe(true);
-
-    setJoinMode(collector.net, collector.node, 'side');
-    expect(computeJunctionLayout(collector.net, collector.node)!.sideJoin).not.toBeNull();
-
-    const local = teeNet();
-    setJoinMode(local.net, local.node, 'full');
-    const forced = computeJunctionLayout(local.net, local.node)!;
-    expect(forced.sideJoin).toBeNull();
-    expect(junctionCrossings(forced).bands).toHaveLength(3);
+  it('次干路、主干路丁字默认也是接入口；joinMode = full 强制完整路口，主路保留默认掉头', () => {
+    for (const cs of ['collector-4', 'arterial-4board-6']) {
+      const { net, node } = teeNet(cs);
+      expect(computeJunctionLayout(net, node)!.sideJoin, cs).not.toBeNull();
+      setJoinMode(net, node, 'full');
+      const full = computeJunctionLayout(net, node)!;
+      expect(full.sideJoin, cs).toBeNull();
+      expect(junctionCrossings(full).bands, cs).toHaveLength(3);
+      expect(motorConnections(net, node).some((c) => c.turn === 'uturn'), cs).toBe(true);
+      setJoinMode(net, node, undefined);
+    }
   });
 
-  it('横路与主辅路交角小于 70° 时不做接入口', () => {
-    const net = new RoadNetwork();
-    const r = planMainSideRoad(net, v(-300, 0), v(300, 0), ['local-oneway-2', 'collector-4', 'local-oneway-2'], 0);
-    if (!r.ok) throw new Error(r.errors.join('；'));
-    net.applyChangeset(r.changeset, 'forward');
-    addRoad(net, v(60, 120), v(0, 0), { cs: 'local-2' });
-    const node = net.nodeIds().find((id) => {
-      const n = net.getNode(id)!;
-      return n.segments.length === 3 && Math.hypot(n.position.x, n.position.y) < 1e-6;
-    })!;
-    expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+  it('交角 50° 是接入口，40° 是平交', () => {
+    const buildAt = (deg: number) => {
+      const net = new RoadNetwork();
+      const r = planMainSideRoad(net, v(-300, 0), v(300, 0), ['local-oneway-2', 'collector-4', 'local-oneway-2'], 0);
+      if (!r.ok) throw new Error(r.errors.join('；'));
+      net.applyChangeset(r.changeset, 'forward');
+      const rad = (deg * Math.PI) / 180;
+      addRoad(net, v(160 * Math.cos(rad), 160 * Math.sin(rad)), v(0, 0), { cs: 'local-2' });
+      const node = net.nodeIds().find((id) => {
+        const n = net.getNode(id)!;
+        return n.segments.length === 3 && Math.hypot(n.position.x, n.position.y) < 1e-6;
+      })!;
+      return { net, node, layout: computeJunctionLayout(net, node)! };
+    };
+    const near = buildAt(50);
+    expect(near.layout.sideJoin).not.toBeNull();
+    expect(checkGeometryInvariants(near.net, new GeometryCache(near.net))).toEqual([]);
+    expect(buildAt(40).layout.sideJoin).toBeNull();
   });
 
   it('驶离主辅路的单向横路没有进口道，不设让行标志', () => {
@@ -222,18 +228,19 @@ describe('辅路接入口', () => {
     undo.redo();
     expect(net.getNode(node)!.joinMode).toBe('full');
 
-    // 次干路丁字切到接入口；再切回完整路口是按等级的默认，不存值
+    // 次干路丁字默认也是接入口；切到完整路口存值，切回接入口清值
     const collector = teeNet('collector-4');
-    expect(sideJoinSwitchOf(collector.net, collector.node)?.chosen).toBe('full');
-    const toSide = planSetJoinMode(collector.net, collector.node, 'side');
-    if (!toSide.ok) throw new Error(toSide.errors.join('；'));
-    collector.net.applyChangeset(toSide.changeset, 'forward');
-    expect(computeJunctionLayout(collector.net, collector.node)!.sideJoin).not.toBeNull();
-    const backToFull = planSetJoinMode(collector.net, collector.node, 'full');
-    if (!backToFull.ok) throw new Error(backToFull.errors.join('；'));
-    collector.net.applyChangeset(backToFull.changeset, 'forward');
-    expect(collector.net.getNode(collector.node)!.joinMode).toBeUndefined();
+    expect(sideJoinSwitchOf(collector.net, collector.node)?.chosen).toBe('side');
+    const toFull = planSetJoinMode(collector.net, collector.node, 'full');
+    if (!toFull.ok) throw new Error(toFull.errors.join('；'));
+    collector.net.applyChangeset(toFull.changeset, 'forward');
+    expect(collector.net.getNode(collector.node)!.joinMode).toBe('full');
     expect(computeJunctionLayout(collector.net, collector.node)!.sideJoin).toBeNull();
+    const backToSide = planSetJoinMode(collector.net, collector.node, 'side');
+    if (!backToSide.ok) throw new Error(backToSide.errors.join('；'));
+    collector.net.applyChangeset(backToSide.changeset, 'forward');
+    expect(collector.net.getNode(collector.node)!.joinMode).toBeUndefined();
+    expect(computeJunctionLayout(collector.net, collector.node)!.sideJoin).not.toBeNull();
   });
 
   it('切换接法时车道连接、控制方式和掉头设置恢复默认', () => {
@@ -259,16 +266,68 @@ describe('辅路接入口', () => {
     expect(n.joinMode).toBe('full');
   });
 
-  it('条件失效时清掉 joinMode 和路口设定并提示', () => {
+  it('规划把平交变成接入口：有玩家设定保持平交并写 full，没有设定变成仅辅路并提示', () => {
+    // 交角 40° 的横路（平交），把节点端的控制点挪到 50°（接入口）
+    const plan = (withControl: boolean) => {
+      const net = new RoadNetwork();
+      const r = planMainSideRoad(net, v(-300, 0), v(300, 0), ['local-oneway-2', 'collector-4', 'local-oneway-2'], 0);
+      if (!r.ok) throw new Error(r.errors.join('；'));
+      net.applyChangeset(r.changeset, 'forward');
+      const rad = (40 * Math.PI) / 180;
+      addRoad(net, v(160 * Math.cos(rad), 160 * Math.sin(rad)), v(0, 0), { cs: 'local-2' });
+      const node = net.nodeIds().find((id) => {
+        const n = net.getNode(id)!;
+        return n.segments.length === 3 && Math.hypot(n.position.x, n.position.y) < 1e-6;
+      })!;
+      expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+      if (withControl) {
+        const before = cloneNode(net.getNode(node)! as RoadNode);
+        const after: RoadNode = { ...cloneNode(before), control: { kind: 'signal' } };
+        net.applyChangeset(
+          { nodes: { added: [], removed: [], modified: [{ before, after }] }, segments: { added: [], removed: [], modified: [] } },
+          'forward',
+        );
+      }
+      const cross = net.getNode(node)!.segments.find((sid) => net.getSegment(sid)!.crossSectionId === 'local-2')!;
+      const seg = net.getSegment(cross)!;
+      const radNear = (50 * Math.PI) / 180;
+      const near = v(60 * Math.cos(radNear), 60 * Math.sin(radNear));
+      // 靠近节点的控制点决定节点处的切向，交角从这里读
+      const after = seg.end === node ? { ...seg, c2: near } : { ...seg, c1: near };
+      const cs = {
+        nodes: { added: [], removed: [], modified: [] },
+        segments: { added: [], removed: [], modified: [{ before: seg, after }] },
+      };
+      const errors: string[] = [];
+      const warnings: string[] = [];
+      checkPlannedChange(toPlanBase(net), cs, [], errors, warnings);
+      expect(errors).toEqual([]);
+      return { net, node, cs, warnings };
+    };
+    const kept = plan(true);
+    expect(kept.warnings.join('；')).not.toContain('路口改为仅辅路');
+    kept.net.applyChangeset(kept.cs, 'forward');
+    expect(kept.net.getNode(kept.node)!.joinMode).toBe('full');
+    expect(computeJunctionLayout(kept.net, kept.node)!.sideJoin).toBeNull();
+    expect(kept.net.getNode(kept.node)!.control).toBeDefined();
+
+    const changed = plan(false);
+    expect(changed.warnings.join('；')).toContain('路口改为仅辅路，点路口可切换接法');
+    changed.net.applyChangeset(changed.cs, 'forward');
+    expect(changed.net.getNode(changed.node)!.joinMode).toBeUndefined();
+    expect(computeJunctionLayout(changed.net, changed.node)!.sideJoin).not.toBeNull();
+  });
+
+  it('条件失效时清掉 joinMode；原本是平交的设定保留', () => {
     const { net, node } = teeNet();
-    setJoinMode(net, node, 'side');
+    setJoinMode(net, node, 'full');
     const before = cloneNode(net.getNode(node)! as RoadNode);
     const withSettings: RoadNode = { ...cloneNode(before), control: { kind: 'signal' }, uturnMode: 'inside' };
     net.applyChangeset(
       { nodes: { added: [], removed: [], modified: [{ before, after: withSettings }] }, segments: { added: [], removed: [], modified: [] } },
       'forward',
     );
-    // 把横路的末端控制点挪斜，路口处交角小于 70°，不再是横路丁字接主辅路
+    // 把横路的末端控制点挪斜，路口处交角小于 45°，不再是横路丁字接主辅路
     const cross = net.getNode(node)!.segments.find((sid) => net.getSegment(sid)!.crossSectionId === 'local-2')!;
     const seg = net.getSegment(cross)!;
     const after = { ...seg, c2: v(60, 40) };
@@ -280,26 +339,67 @@ describe('辅路接入口', () => {
     const warnings: string[] = [];
     checkPlannedChange(toPlanBase(net), cs, [], errors, warnings);
     expect(errors).toEqual([]);
-    expect(warnings.join('；')).toContain('辅路接入口已取消');
-    expect(warnings.join('；')).toContain('恢复默认');
+    expect(warnings.join('；')).not.toContain('辅路接入口已取消');
     net.applyChangeset(cs, 'forward');
     expect(net.getNode(node)!.joinMode).toBeUndefined();
-    expect(net.getNode(node)!.control).toBeUndefined();
-    expect(net.getNode(node)!.uturnMode).toBeUndefined();
+    expect(net.getNode(node)!.control).toBeDefined();
+    expect(net.getNode(node)!.uturnMode).toBe('inside');
     expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
   });
 
-  it('存档往返一致，只接受 full、side；臂数变了清掉', () => {
+  it('接入口上存过车道连接后条件失效：清掉连接并提示', () => {
     const { net, node } = teeNet();
-    setJoinMode(net, node, 'side');
-    const back = RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON())));
-    expect(back.contentJSON()).toEqual(net.contentJSON());
-    expect(back.getNode(node)!.joinMode).toBe('side');
+    // 接入口上车道连接编辑器可以保存这一侧辅路和横路的连接：取当前连接，把一条改到同一出口的另一条车道，得到非默认的连接
+    const links = motorConnections(net, node).map(toLink);
+    const outLanes = new Map<number, number[]>();
+    for (const l of links) {
+      const lanes = outLanes.get(l.to.segment) ?? [];
+      if (!lanes.includes(l.to.laneIndex)) lanes.push(l.to.laneIndex);
+      outLanes.set(l.to.segment, lanes);
+    }
+    const i = links.findIndex((l) => outLanes.get(l.to.segment)!.length > 1);
+    const to = links[i]!.to;
+    links[i] = { ...links[i]!, to: { segment: to.segment, laneIndex: outLanes.get(to.segment)!.find((k) => k !== to.laneIndex)! } };
+    const saved = planSetLaneLinks(net, node, links);
+    if (!saved.ok) throw new Error(saved.errors.join('；'));
+    net.applyChangeset(saved.changeset, 'forward');
+    expect(net.getNode(node)!.laneLinks).toBeDefined();
+    // 把横路的末端控制点挪斜，路口处交角小于 45°，不再是横路丁字接主辅路
+    const seg = net.getNode(node)!.segments.map((sid) => net.getSegment(sid)!).find((s) => s.crossSectionId === 'local-2')!;
+    const after = { ...seg, c2: v(60, 40) };
+    const cs = {
+      nodes: { added: [], removed: [], modified: [] },
+      segments: { added: [], removed: [], modified: [{ before: seg, after }] },
+    };
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    checkPlannedChange(toPlanBase(net), cs, [], errors, warnings);
+    expect(errors).toEqual([]);
+    expect(warnings.join('；')).toContain('路口的辅路接入口已取消');
+    net.applyChangeset(cs, 'forward');
+    expect(net.getNode(node)!.laneLinks).toBeUndefined();
+    expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+  });
+
+  it('存档只写 full；side 读入丢掉；臂数变了清掉', () => {
+    const { net, node } = teeNet();
+    // 没有 joinMode 的节点存回去没有这个字段
+    const plain = JSON.parse(JSON.stringify(net.toJSON()));
+    const storedPlain = (plain.nodes as { id: number; joinMode?: string }[]).find((n) => n.id === node)!;
+    expect(storedPlain.joinMode).toBeUndefined();
+    // 旧存档里的 'side' 与没有值相同，读入时丢掉，存回去不再有
+    storedPlain.joinMode = 'side';
+    const back = RoadNetwork.fromJSON(plain);
+    expect(back.getNode(node)!.joinMode).toBeUndefined();
+    expect((JSON.parse(JSON.stringify(back.toJSON())).nodes as { id: number; joinMode?: string }[]).find((n) => n.id === node)!.joinMode).toBeUndefined();
 
     const bad = JSON.parse(JSON.stringify(net.toJSON()));
     const stored = (bad.nodes as { id: number; joinMode?: string }[]).find((n) => n.id === node)!;
     stored.joinMode = 'both';
     expect(() => RoadNetwork.fromJSON(bad)).toThrow(/joinMode/);
+
+    setJoinMode(net, node, 'full');
+    expect(RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON()))).getNode(node)!.joinMode).toBe('full');
 
     const before = cloneNode(net.getNode(node)! as RoadNode);
     const four: RoadNode = { ...cloneNode(before), segments: [...before.segments, 999] };
@@ -307,7 +407,143 @@ describe('辅路接入口', () => {
     expect(four.joinMode).toBeUndefined();
     const same: RoadNode = { ...cloneNode(before) };
     carryJunctionSettings(before, same, new Map(), { base: net, after: () => undefined });
-    expect(same.joinMode).toBe('side');
+    expect(same.joinMode).toBe('full');
+  });
+});
+
+describe('辅路接入口：条件表', () => {
+  /** 在接入口的一个组合臂上改一处数据，看这一点不满足时是否退回平交。 */
+  function patchArm(net: RoadNetwork, node: NodeId, f: (seg: RoadSegment) => RoadSegment): void {
+    const layout = computeJunctionLayout(net, node)!;
+    const arm = layout.arms[layout.sideJoin!.through[0]]!;
+    const seg = net.getSegment(arm.segmentId)!;
+    net.applyChangeset(
+      { nodes: { added: [], removed: [], modified: [] }, segments: { added: [], removed: [], modified: [{ before: seg, after: f(seg) }] } },
+      'forward',
+    );
+  }
+
+  it('4 条臂（十字）不是接入口', () => {
+    const { net, node } = teeNet();
+    addRoad(net, v(0, -120), v(0, 0), { cs: 'local-2' });
+    expect(net.getNode(node)!.segments).toHaveLength(4);
+    expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+  });
+
+  it('两条组合臂在节点处转弯时不接辅路', () => {
+    const net = new RoadNetwork();
+    const r = planMainSideRoad(net, v(-300, 0), v(0, 0), ['local-oneway-2', 'collector-4', 'local-oneway-2'], 0);
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    const cs = net.getSegment(net.segmentIds()[0]!)!.crossSectionId;
+    addRoad(net, v(0, 0), v(150, 150), { cs });
+    addRoad(net, v(0, 120), v(0, 0), { cs: 'local-2' });
+    const node = net.nodeIds().find((id) => {
+      const n = net.getNode(id)!;
+      return n.segments.length === 3 && Math.hypot(n.position.x, n.position.y) < 1e-6;
+    })!;
+    expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+  });
+
+  it('横路是快速路时不接辅路', () => {
+    const { net, node } = teeNet('expressway-6');
+    expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+  });
+
+  it('横路是组合路段、匝道、高速公路时不接辅路', () => {
+    for (const kind of ['combo', 'ramp-1', 'highway-1way-3']) {
+      const { net, node } = teeNet();
+      const arms = net.getNode(node)!.segments.map((sid) => net.getSegment(sid)!);
+      const cross = arms.find((s) => s.crossSectionId === 'local-2')!;
+      const cs = kind === 'combo' ? arms.find((s) => s.crossSectionId.startsWith('combo:'))!.crossSectionId : kind;
+      net.applyChangeset(
+        { nodes: { added: [], removed: [], modified: [] }, segments: { added: [], removed: [], modified: [{ before: cross, after: { ...cross, crossSectionId: cs } }] } },
+        'forward',
+      );
+      expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+    }
+  });
+
+  it('两条组合臂不是同一个组合横断面时不接辅路', () => {
+    const { net, node } = teeNet();
+    // 同一路网里另建一条中间幅不同的主辅路，把它作为其中一条组合臂的横断面
+    const other = planMainSideRoad(net, v(-300, 300), v(300, 300), ['local-oneway-2', 'arterial-main-6', 'local-oneway-2'], 0);
+    if (!other.ok) throw new Error(other.errors.join('；'));
+    net.applyChangeset(other.changeset, 'forward');
+    const otherCombo = net.segmentIds().map((sid) => net.getSegment(sid)!).find((s) => s.crossSectionId.startsWith('combo:') && s.crossSectionId.includes('arterial-main-6'))!.crossSectionId;
+    const layout = computeJunctionLayout(net, node)!;
+    const arm = layout.arms[layout.sideJoin!.through[0]]!;
+    const seg = net.getSegment(arm.segmentId)!;
+    net.applyChangeset(
+      { nodes: { added: [], removed: [], modified: [] }, segments: { added: [], removed: [], modified: [{ before: seg, after: { ...seg, crossSectionId: otherCombo } }] } },
+      'forward',
+    );
+    expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+  });
+
+  it('节点不在路面上（桥上、隧道里）时不接辅路', () => {
+    const { net, node } = teeNet();
+    const before = cloneNode(net.getNode(node)! as RoadNode);
+    const after: RoadNode = { ...cloneNode(before), elevation: 8 };
+    net.applyChangeset(
+      { nodes: { added: [], removed: [], modified: [{ before, after }] }, segments: { added: [], removed: [], modified: [] } },
+      'forward',
+    );
+    expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+  });
+
+  it('这一侧最外一幅不是单向辅幅时不接辅路', () => {
+    // 两侧换成双向次干路：最外一幅是主幅，没有辅路可接
+    const { net, node } = teeNet('local-2', ['collector-4', 'local-oneway-2', 'collector-4']);
+    expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+  });
+
+  it('组合臂有附加车道、端点偏移、进口道展宽时不接辅路', () => {
+    for (const f of [
+      (s: RoadSegment): RoadSegment => ({ ...s, auxLanes: [{ width: 3.5 }] }),
+      (s: RoadSegment): RoadSegment => ({ ...s, endShift: 2 }),
+      (s: RoadSegment): RoadSegment => ({ ...s, endApproach: { turn: 'left', length: 40, taper: 20 } }),
+    ]) {
+      const { net, node } = teeNet();
+      patchArm(net, node, f);
+      expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+    }
+  });
+
+  it('开口退让超过路段能给的极限时按平交处理，拉长后恢复接入口', () => {
+    const { net, node } = teeNet();
+    // 长路段上是接入口；把一条组合臂截短到 6 m 后开口放不下，暂时按平交
+    const layout = computeJunctionLayout(net, node)!;
+    expect(layout.sideJoin).not.toBeNull();
+    const arm = layout.arms[layout.sideJoin!.through[1]]!;
+    const seg = net.getSegment(arm.segmentId)!;
+    const far = seg.start === node ? seg.end : seg.start;
+    const beforeNode = cloneNode(net.getNode(far)! as RoadNode);
+    const moved: RoadNode = { ...cloneNode(beforeNode), position: { x: Math.sign(beforeNode.position.x) * 6, y: 0 } };
+    const p0 = seg.start === node ? net.getNode(node)!.position : moved.position;
+    const p3 = seg.start === node ? moved.position : net.getNode(node)!.position;
+    const afterSeg = {
+      ...seg,
+      c1: v(p0.x + (p3.x - p0.x) / 3, 0),
+      c2: v(p0.x + ((p3.x - p0.x) * 2) / 3, 0),
+    };
+    net.applyChangeset(
+      {
+        nodes: { added: [], removed: [], modified: [{ before: beforeNode, after: moved }] },
+        segments: { added: [], removed: [], modified: [{ before: seg, after: afterSeg }] },
+      },
+      'forward',
+    );
+    expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
+    // 拉回原长后恢复接入口
+    net.applyChangeset(
+      {
+        nodes: { added: [], removed: [], modified: [{ before: moved, after: beforeNode }] },
+        segments: { added: [], removed: [], modified: [{ before: afterSeg, after: seg }] },
+      },
+      'forward',
+    );
+    expect(computeJunctionLayout(net, node)!.sideJoin).not.toBeNull();
   });
 });
 

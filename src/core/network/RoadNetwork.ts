@@ -477,7 +477,8 @@ export class RoadNetwork implements NetworkView {
       const join = nn['joinMode'];
       if (join !== undefined) {
         if (join !== 'full' && join !== 'side') fail(`节点 ${id} 的 joinMode 只能是 full 或 side`);
-        node.joinMode = join as JoinMode;
+        // 'side' 与没有值相同（旧存档）：默认就是仅辅路，读入时丢掉，存回去不再有
+        if (join === 'full') node.joinMode = 'full';
       }
       net.nodes.set(id, node);
       if (id >= net.nextNodeId) net.nextNodeId = id + 1;

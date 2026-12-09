@@ -10,7 +10,7 @@
 | `RoadNode.control` | `JunctionControl`：信号灯（可带 `SignalPlan`）或无信号（带进口道的让行标志） | 按道路等级自动决定，信号灯自动配时 |
 | `RoadNode.uturnOpening` | 掉头开口：`from` 是允许掉头的驶入路段（这个节点的臂，1～2 个，升序），见下面"掉头开口" | 不是开口 |
 | `RoadNode.pedestrianLevel` | 行人过街档位 `'low'` 或 `'high'`（[路口设计](../design/junctions.md#行人过街流量)），读档只接受这两个值 | "中"，横道按默认流量 |
-| `RoadNode.joinMode` | 横路丁字接主辅路口的接法（[辅路接入口](side-join.md)） | 按横路等级 |
+| `RoadNode.joinMode` | 横路丁字接主辅路口的接法（[辅路接入口](side-join.md)） | 能做仅辅路就做，做不了是平交；`'side'` 与没有值相同 |
 | `RoadSegment.speedLimitKmh` | 单独设定的限速 | 横断面预设的限速 |
 | `RoadSegment.approachSolidLength` | 进口道实线长度，两端都适用 | 30 m |
 | `RoadSegment.noLaneChange` | 整段禁止变道 | 允许变道 |

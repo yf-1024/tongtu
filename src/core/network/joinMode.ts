@@ -10,7 +10,7 @@ import type { JoinMode, NodeId } from './types';
 
 const fail = (...errors: string[]): ControlEditResult => ({ ok: false, errors, warnings: [] });
 
-/** 切换横路丁字接主辅路的路口的接法；按横路等级的默认接法存为没有值，同掉头方式等设定。 */
+/** 切换横路丁字接主辅路的路口的接法；默认接入口没有值，同掉头方式等设定。 */
 export function planSetJoinMode(net: RoadNetwork, nodeId: NodeId, mode: JoinMode): ControlEditResult {
   const node = net.getNode(nodeId);
   if (!node) return fail(`节点 ${nodeId} 不存在`);
@@ -18,10 +18,9 @@ export function planSetJoinMode(net: RoadNetwork, nodeId: NodeId, mode: JoinMode
   if (!sw) return fail('这个路口不是能做辅路接入口的横路丁字，不能切换接法');
   // 圆盘在撤销后不刷新，可能点到和当前生效接法相同的一项：什么也不做，别把撤销回来的设定又清掉
   if (sw.chosen === mode) return { ok: true, changeset: emptyChangeset(), warnings: [] };
-  const byDefault: JoinMode = sw.site.crossClass === 'local' ? 'side' : 'full';
   let reset = false;
   const result = nodeEdit(net, nodeId, (after) => {
-    if (mode === byDefault) delete after.joinMode;
+    if (mode === 'side') delete after.joinMode;
     else after.joinMode = mode;
     reset = resetJunctionSettings(after);
   });
