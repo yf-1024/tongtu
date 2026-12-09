@@ -16,7 +16,7 @@ import { planSectionBatch, type SectionBatchOp } from "../core/network/sectionBa
 import { segmentOverlayGeometry as segmentGeo, stripsOverlayGeometry } from "../render/roads/overlayGeometry";
 import { buildProfile } from "../core/network/longitudinalProfile";
 import { planMergeSpeedStep, isSpeedStepNode } from "../core/network/mergeSpeedStep";
-import { planRemoveSplitPoint } from "../core/network/splitPoints";
+import { planRemoveSplitPoint, splitPointRefusal } from "../core/network/splitPoints";
 import { partAt, planChangePartSection, planJoinRange, planSetPartTraffic, planSplitRange } from "../core/network/partEdit";
 import { makeMainSideProblem, planMakeMainSide, planRestorePlain, restorePlainProblem } from "../core/network/mainSideEdit";
 import { type PartLabel, type PartPiece, partLabels, partRange, wholeRoad } from "../core/network/mainSideRange";
@@ -113,6 +113,8 @@ export interface EditPanelInfo {
   readonly part: number | null;
   /** 点击处那一幅：幅选择里预先高亮。 */
   readonly hintPart: number | null;
+  /** 选中的路段都放不下分段点（环形路段）时的原因，圆盘"在此分段"灰掉并写出；能放为 null。 */
+  readonly splitReason: string | null;
   /** 选中的路里有组合路段：能"分开"。 */
   readonly canSplit: boolean;
   /** 选中的路里有能合成组合路段的平行路：能"合成一条"。 */
@@ -121,6 +123,12 @@ export interface EditPanelInfo {
   readonly canMakeMainSide: boolean;
   /** 选中的这条路是用"换成主辅路"换出来的：能"还原原来的路型"。 */
   readonly canRestorePlain: boolean;
+}
+
+/** 选中的路段全放不下分段点时取第一条的原因。 */
+function splitReasonOf(view: NetworkView, ids: readonly SegmentId[]): string | null {
+  const reasons = ids.map((id) => splitPointRefusal(view, id));
+  return reasons.every((x) => x !== null) ? (reasons[0] ?? null) : null;
 }
 
 function roadClassOf(sections: readonly CrossSection[]): RoadClass | null {
@@ -304,6 +312,7 @@ export class RoadEditor implements XrayDemandSource {
         parts: ref === null ? null : partLabels(net, ref),
         part: ref === null ? null : this.part,
         hintPart: ref === null ? null : this.hintPart,
+        splitReason: splitReasonOf(net, ids),
         canSplit: ref !== null,
         canJoin: this.canJoin(ids),
         canMakeMainSide: seedOf !== null && makeMainSideProblem(net, seedOf) === null,
