@@ -8,7 +8,7 @@ import type { SnapSettings } from '../core/snapping/types';
 import { EMPTY_TRAFFIC_EDIT, type TrafficEditInfo } from '../tools/trafficEditTypes';
 import type { ScrollMode, WheelDevice } from '../tools/wheelInput';
 import type { ProfileUi, StatusReading } from '../tools/EditorContext';
-import type { EditPanelInfo } from '../tools/RoadEditor';
+import type { EditPanelInfo } from '../tools/editPanelInfo';
 import type { JoinInfo } from '../core/network/joinMode';
 import type { InterchangePanelInfo } from '../tools/InterchangeTool';
 import type { SnapshotEntry } from '../app/snapshotStore';

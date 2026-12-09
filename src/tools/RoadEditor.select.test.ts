@@ -13,7 +13,8 @@ import { VEHICLE_TRUCK } from '../core/vehicleTypes';
 import { addRoad, v } from '../core/testing/scenarios';
 import { DIRECTION_COLOR } from './DirectionOverlay';
 import type { EditorContext } from './EditorContext';
-import { type EditPanelInfo, RoadEditor } from './RoadEditor';
+import type { EditPanelInfo } from './editPanelInfo';
+import { RoadEditor } from './RoadEditor';
 import type { ToolPointerEvent } from './Tool';
 
 // 点选编辑：点选两级、Shift 多选、面板改横断面 / 限速 / 方向、删除、右键逐级退回。

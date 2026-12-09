@@ -4,7 +4,7 @@
 
 ## 整条主辅路
 
-`planAddRoad` 的横断面是组合横断面 id，走普通修路流程，与已有道路平交处是普通路口；没有合幅点，不在路口前后另外拆开。修路工具选主辅路卡片时平行开关不生效（`RoadTool.parallelOn`），交叉方式"下穿""上跨"先按平交规划再交给 `withMainCrossings`（[主路单独下穿、上跨](road-planning-combine-main-cross.md)）。场景和测试搭非预设的主辅路用 `src/core/testing/combined.ts` 的 `planMainSideRoad`（横断面按平行布局拼出）。
+`planAddRoad` 的横断面是组合横断面 id，走普通修路流程，与已有道路平交处是普通路口；没有合幅点，不在路口前后另外拆开。修路工具选主辅路卡片时平行开关不生效（`parallelOn`（`roadPenQueries.ts`）），交叉方式"下穿""上跨"先按平交规划再交给 `withMainCrossings`（[主路单独下穿、上跨](road-planning-combine-main-cross.md)）。场景和测试搭非预设的主辅路用 `src/core/testing/combined.ts` 的 `planMainSideRoad`（横断面按平行布局拼出）。
 
 - **续画**：单条修路笔从组合路段断头续画，`planAddRoad` 合并接缝，接成一段。`findParallelGroup` 在组合路段断头上返回 null，平行开关不从它续画。
 - **拆路不拆回**：`fitTrunk` 对两端都是路口的组合路段，沿路口另一侧同方向的组合路段走（`reachesFuse`），走得到合幅点才按路口缩短或拆回；走不到（两头是断头）的是整条主辅路，不拆。一端路口一端断头、两端断头本来就不拆。
