@@ -111,19 +111,19 @@
 | `PierLayer` | 类 | 688 | 桥墩层：每个高架对象（有理想桥墩的路段、路口）一份实际桥墩，按空间索引增量重算 |
 | `newMissingPiers` | 函数 | 800 | 一次规划会不会产生新的"桥墩无处落地"：数出变化附近的高架（变化前后的路面 PIER_REACH 范围内）规划后缺墩的数目， 减去同一批对象规划前就缺的数目（只报这次修改新产生的问题） |
 
-## `src/core/geometry/segment.ts`（1468 行）
+## `src/core/geometry/segment.ts`（1457 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `SegmentGeometryInput` | 接口 | 64 |  |
-| `FREE_END` | 常量 | 118 |  |
-| `ElevationFlats` | 接口 | 121 | 分合流节点一端的平坡段（SegmentEndCap.flat）：离节点 length 米以内，高程 = 节点高程 + grade × 离节点的弧长 |
-| `profileElevation` | 函数 | 134 | 路面高程剖面：在裁剪区间 [s0, s1] 内从 z0 线性过渡到 z1，区间外（路口内）等于节点高程 |
-| `sampleStations` | 函数 | 168 | 区间 [s0, s1] 内的采样弧长：在 breaks（渐变段端点、三角区裁剪点、平坡段端点）处分段采样， 这些位置本身就是采样点，宽度和高程的折点、条带的起止都落在采样点上 |
-| `buildSegmentGeometry` | 函数 | 200 | 路段几何：在两端退让之间裁剪中心线，生成车道路径、表面条带、标线、理想桥墩（实际立墩见 piers.ts） |
-| `shoulderWidth` | 函数 | 904 | 路肩加宽 w 在离节点 d 米处的加宽量 |
-| `shoulderElements` | 函数 | 914 | 两侧加宽的路肩元素：车行道外侧、从外往里第一个不是护栏的元素（护栏贴在它外面） |
-| `edgeColor` | 函数 | 1405 | 车行道边缘线的颜色：车道在行车方向左侧的边缘线黄色，右侧白色（GB 5768.3-2025 第 5.4.3 条） |
+| `SegmentGeometryInput` | 接口 | 60 |  |
+| `FREE_END` | 常量 | 114 |  |
+| `ElevationFlats` | 接口 | 117 | 分合流节点一端的平坡段（SegmentEndCap.flat）：离节点 length 米以内，高程 = 节点高程 + grade × 离节点的弧长 |
+| `profileElevation` | 函数 | 130 | 路面高程剖面：在裁剪区间 [s0, s1] 内从 z0 线性过渡到 z1，区间外（路口内）等于节点高程 |
+| `sampleStations` | 函数 | 164 | 区间 [s0, s1] 内的采样弧长：在 breaks（渐变段端点、三角区裁剪点、平坡段端点）处分段采样， 这些位置本身就是采样点，宽度和高程的折点、条带的起止都落在采样点上 |
+| `buildSegmentGeometry` | 函数 | 196 | 路段几何：在两端退让之间裁剪中心线，生成车道路径、表面条带、标线、理想桥墩（实际立墩见 piers.ts） |
+| `shoulderWidth` | 函数 | 900 | 路肩加宽 w 在离节点 d 米处的加宽量 |
+| `shoulderElements` | 函数 | 910 | 两侧加宽的路肩元素：车行道外侧、从外往里第一个不是护栏的元素（护栏贴在它外面） |
+| `edgeColor` | 函数 | 1394 | 车行道边缘线的颜色：车道在行车方向左侧的边缘线黄色，右侧白色（GB 5768.3-2025 第 5.4.3 条） |
 
 ## `src/core/geometry/types.ts`（753 行）
 

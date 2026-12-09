@@ -210,8 +210,21 @@ export function sideSpeedChangeLengths(kind: 'exit' | 'entry', mainSpeedKmh: num
 export const SIDE_LANE_WIDTH = 3.25;
 /** 新增车道的满宽段长度（米）：游戏取值。 */
 export const SIDE_LANE_FULL = 50;
-/** 入口的新增车道在开口前这一段是实线（米）：游戏取值，与路口进口道实线段一致。 */
-export const SIDE_LANE_ENTRY_SOLID = 30;
+/** 入口的新增车道在三角地带尖端前这一段是实线（米）：游戏取值。 */
+export const SIDE_LANE_ENTRY_SOLID = 20;
+/** 出口的新增车道在开口后这一段是实线（米）：游戏取值，让刚进辅路的车先进入新增车道。 */
+export const SIDE_LANE_EXIT_SOLID = 20;
+/** 入口的新增车道渐变段长度（米）：GB 5768.3-2025 第 7.1.2 条，宽度增加取 20～30 m 的上限。 */
+export const SIDE_LANE_ENTRY_TAPER = 30;
+
+/**
+ * 出口的新增车道渐变段长度（米）：GB 5768.3-2025 第 7.1.2 条宽度缩减，V ≤ 60 km/h 时 L = V²W/155，V > 60 km/h 时 L = V·W，
+ * 不短于表 4（40 km/h 为 30 m，取 AUX_TAPER_MIN），取到 0.5 m。
+ */
+export function sideLaneExitTaper(speedKmh: number, width: number): number {
+  const l = speedKmh <= 60 ? (speedKmh * speedKmh * width) / 155 : speedKmh * width;
+  return Math.max(AUX_TAPER_MIN, Math.round(l * 2) / 2);
+}
 
 // ---- 出入口间距（只警告）：摘要 3.3 节，按主线设计速度分档 ----
 

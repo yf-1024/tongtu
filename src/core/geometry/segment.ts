@@ -13,10 +13,6 @@ import {
   CENTER_DASH,
   type DashPattern,
   DOUBLE_LINE_HALF_SPACING,
-  GIVE_WAY_DASH,
-  GIVE_WAY_DASH_GAP,
-  GIVE_WAY_LINE_GAP,
-  GIVE_WAY_LINE_WIDTH,
   MARKING_WIDTH,
   SOLID_APPROACH_LENGTH,
   STOP_LINE_SETBACK,
@@ -1173,13 +1169,6 @@ function buildMarkings(ctx: MarkCtx, cs: CrossSection, spans: readonly ElementSp
       add('lane-divider', 'white', MARKING_WIDTH, mx.rampDivider.plainSolid, boundary);
       // 主线车道数增减：其余部分是同向车行道分界线
       add('lane-divider', 'white', MARKING_WIDTH, mx.rampDivider.plain.flatMap(([x, y]) => dashRanges(laneDash(cs.speedLimitKmh), s0, x, y)), boundary);
-      // 辅路新增车道并入原辅路车道：并入段画减速让行线
-      const gw = (GIVE_WAY_LINE_WIDTH + GIVE_WAY_LINE_GAP) / 2;
-      for (const [a, b] of mx.rampDivider.yieldLines) {
-        for (const dy of [-gw, gw]) {
-          add('yield-line', 'white', GIVE_WAY_LINE_WIDTH, dashRanges({ length: GIVE_WAY_DASH, gap: GIVE_WAY_DASH_GAP }, a, a, b), (s) => boundary(s) + dy);
-        }
-      }
       continue;
     }
     if (mx.auxInsertAt >= 0 && k + 1 > mx.auxInsertAt && k + 1 < mx.auxInsertAt + mx.auxCount) {

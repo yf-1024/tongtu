@@ -205,15 +205,15 @@ describe('主辅路进出口：几何', () => {
     const net = buildScenario('sideRoadOpening');
     const cache = new GeometryCache(net);
     expect(checkGeometryInvariants(net, cache)).toEqual([]);
+    let withYield = 0;
     for (const id of net.nodeIds().filter((n) => net.getNode(n)!.sideOpening)) {
       const j = buildJunctionGeometry(net, id)!;
       expect(j.bend!.sidePieces!.length).toBeGreaterThan(0);
-      // 出口带辅路侧新增车道时，让行线移到新增车道的渐变段里，画在路段上，不在路口里
-      const onLane = net
-        .getNode(id)!
-        .segments.some((sid) => net.getSegment(sid)!.auxLanes !== undefined && cache.getSegment(sid)!.markings.some((m) => m.kind === 'yield-line'));
-      expect(j.markings.some((m) => m.kind === 'yield-line') || onLane).toBe(true);
+      // 新增车道上不画让行线（车道数减少由渐变段表达）；没有变速车道的开口仍在开口末端画
+      for (const sid of net.getNode(id)!.segments) expect(cache.getSegment(sid)!.markings.some((m) => m.kind === 'yield-line')).toBe(false);
+      if (j.markings.some((m) => m.kind === 'yield-line')) withYield++;
     }
+    expect(withYield).toBeGreaterThan(0);
   });
 
   it('点选：开口里的点算开口，开口以外（组合路段中线处的中央分隔带）算较近一端的路段', () => {
@@ -401,7 +401,7 @@ describe('主辅路进出口：变速车道', () => {
     }
   });
 
-  it('sideRoadLanes：主路变速车道是粗虚线 → 粗实线，三角地带画在开口里；辅路新增车道出口画让行线、入口画开口前 30 m 实线（两侧一样）', () => {
+  it('sideRoadLanes：主路变速车道是粗虚线 → 粗实线，三角地带画在开口里；辅路新增车道出口开口后 20 m 实线、入口三角地带尖端前 20 m 实线，都不画让行线（两侧一样）', () => {
     const net = buildScenario('sideRoadLanes');
     const cache = new GeometryCache(net);
     const lengthOf = (m: { points: readonly { x: number; y: number }[] }) =>
@@ -436,21 +436,69 @@ describe('主辅路进出口：变速车道', () => {
       const segLen = g.length - g.startCutback - g.endCutback;
       expect(gore + solid).toBeCloseTo((segLen + gore) / 3, 1);
 
-      // 辅路侧新增车道：出口在并入段画让行线，入口在开口前 30 m 画普通白实线
+      // 辅路侧新增车道：出口开口后 20 m 白实线、之后可跨越虚线，入口三角地带尖端前 20 m 白实线、之前可跨越虚线；都不画让行线
       const sideSeg = net.getNode(nid)!.segments.find((s) => net.getSegment(s)!.auxLanes?.[0]?.part !== 1)!;
       const sg = cache.getSegment(sideSeg)!;
       const side = sg.aux[0]!;
+      const sideAux = net.getSegment(sideSeg)!.auxLanes![0]!;
       expect(side.role).toBe(aux.role === 'decel' ? 'accel' : 'decel');
-      expect(net.getSegment(sideSeg)!.auxLanes![0]!.width).toBeCloseTo(3.25, 6);
+      expect(sideAux.width).toBeCloseTo(3.25, 6);
+      expect(sg.markings.some((m) => m.kind === 'yield-line')).toBe(false);
+      const longLines = sg.markings.filter((m) => m.kind === 'lane-divider' && lengthOf(m) > 10);
+      expect(longLines).toHaveLength(1);
+      expect(lengthOf(longLines[0]!)).toBeCloseTo(20, 0);
+      expect(sg.markings.some((m) => m.kind === 'ramp-divider')).toBe(false);
+      expect(side.changeTo).toBeGreaterThan(side.changeFrom);
       if (side.role === 'accel') {
+        // 出口：渐变段 GB 5768.3-2025 式（1）40 km/h、3.25 m 为 33.5 m
+        expect(Math.max(sideAux.startTaper ?? 0, sideAux.endTaper ?? 0)).toBeCloseTo(33.5, 6);
         expect(side.endStop).not.toBeNull();
-        expect(sg.markings.some((m) => m.kind === 'yield-line')).toBe(true);
       } else {
+        expect(Math.max(sideAux.startTaper ?? 0, sideAux.endTaper ?? 0)).toBe(30);
         expect(side.endStop).toBeNull();
-        expect(side.changeTo).toBeGreaterThan(side.changeFrom);
-        // 渐变段 + 开口前 30 m 是白实线
-        expect(sg.markings.filter((m) => m.kind === 'lane-divider' && lengthOf(m) > 10)).toHaveLength(2);
       }
+    }
+  });
+
+  it('sideRoadLanes：新增车道满宽段中线到分界线和到分隔带边缘等距（误差 < 0.05 m），车身不骑线', () => {
+    const net = buildScenario('sideRoadLanes');
+    const cache = new GeometryCache(net);
+    type P = { x: number; y: number };
+    const distToLine = (p: P, line: readonly P[]) => {
+      let best = Infinity;
+      for (let i = 1; i < line.length; i++) {
+        const a = line[i - 1]!;
+        const b = line[i]!;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+        best = Math.min(best, Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy)));
+      }
+      return best;
+    };
+    for (const nid of lanesAt(net)) {
+      const sideSeg = net.getNode(nid)!.segments.find((s) => net.getSegment(s)!.auxLanes?.[0]?.part !== 1)!;
+      const g = cache.getSegment(sideSeg)!;
+      const lane = g.lanes.find((l) => l.laneIndex === g.aux[0]!.laneIndex)!;
+      const pts = lane.path.points;
+      // 满宽段在开口一侧：取路径靠开口端 25 m 处（满宽段 50 m 的中段）的点
+      const total = lane.path.lengths[lane.path.lengths.length - 1]!;
+      const forward = g.aux[0]!.role === 'decel';
+      const want = forward ? total - 25 : 25;
+      const probe = (reversed: boolean) => {
+        const target = reversed ? total - want : want;
+        let k = 0;
+        while (k < pts.length - 1 && lane.path.lengths[k]! < target) k++;
+        return pts[k]!;
+      };
+      // 路径按行驶方向排列；开口在路段起点还是终点取决于车辆方向，两种取法都试，取靠近开口的那个
+      const nodePos = net.getNode(nid)!.position;
+      const p = [probe(false), probe(true)].sort((a, b) => Math.hypot(a.x - nodePos.x, a.y - nodePos.y) - Math.hypot(b.x - nodePos.x, b.y - nodePos.y))[0]!;
+      const strip = g.surfaces
+        .map((sf) => ({ dl: distToLine(p, sf.left), dr: distToLine(p, sf.right) }))
+        .sort((a, b) => a.dl + a.dr - (b.dl + b.dr))[0]!;
+      expect(strip.dl + strip.dr).toBeCloseTo(3.25, 1);
+      expect(Math.abs(strip.dl - strip.dr)).toBeLessThan(0.05);
     }
   });
 

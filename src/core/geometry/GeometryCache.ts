@@ -431,7 +431,7 @@ export function computeSegmentGeometry(
   const endCap = capAt(lb, 'end');
   const hasAux = seg.auxLanes !== undefined && seg.auxLanes.length > 0;
   // 附加车道接节点的一端：匝道（入口）的粗实线长度按节点三角区的长度取；主辅路进出口的三角地带长度按开口的弯道几何取，
-  // 辅路一侧的新增车道按自己的并入段或开口前实线段画
+  // 辅路一侧的新增车道按自己的开口后、开口前实线段和可跨越虚线段画
   let startGoreLength: number | undefined;
   let partGoreLength: number | undefined;
   let sideOpeningEnd: SegmentEnd | undefined;

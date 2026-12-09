@@ -7,6 +7,7 @@ import {
   RAMP_DASH_GAP,
   RAMP_SOLID_MIN,
   SIDE_LANE_ENTRY_SOLID,
+  SIDE_LANE_EXIT_SOLID,
   laneDropMarkingLength,
 } from '../network/rampConstants';
 import { auxTaperAt, rampJunction } from '../network/rampRules';
@@ -138,10 +139,8 @@ export interface AuxLayoutOnSegment {
   readonly dashes: readonly Range[];
   /** 改画同向车行道分界线（普通车道虚线）的范围：主线车道数增减时附加车道与主线之间的标线。 */
   readonly plain: readonly Range[];
-  /** 普通宽度的白实线（辅路新增车道的渐变段、开口前的实线段）。 */
+  /** 普通宽度的白实线（辅路新增车道出口开口后、入口三角地带尖端前的实线段）。 */
   readonly plainSolid: readonly Range[];
-  /** 减速让行线（辅路新增车道并入原辅路车道的渐变段）。 */
-  readonly yieldLines: readonly Range[];
   readonly changeFrom: number;
   readonly changeTo: number;
   readonly endStop: number | null;
@@ -189,7 +188,6 @@ function mirrorLayout(o: AuxMarkingInput, m: AuxLayoutOnSegment): AuxLayoutOnSeg
     dashes: ranges(m.dashes),
     plain: ranges(m.plain),
     plainSolid: ranges(m.plainSolid),
-    yieldLines: ranges(m.yieldLines),
     changeFrom: flip(m.changeFrom),
     changeTo: flip(m.changeTo),
     endStop: m.endStop === null ? null : flip(m.endStop),
@@ -256,45 +254,41 @@ function auxLayoutForward(o: AuxMarkingInput): AuxLayoutOnSegment {
     const t = auxTaperAt(aux, 'end');
     endStop = Math.max(s0, Math.min(s1, length - t + (o.outer ? 0 : END_STOP_FRACTION) * t));
   }
-  return { solids, dashes, plain, plainSolid: [], yieldLines: [], changeFrom, changeTo, endStop };
+  return { solids, dashes, plain, plainSolid: [], changeFrom, changeTo, endStop };
 }
 
 /**
- * 辅路一侧新增车道的标线（#352）：它与原辅路车道之间的分界。开口在路段起点（出口）时，车道从开口起满宽、末端渐变并入
- * 原辅路车道，并入段画减速让行线、变道窗口到并入段起点为止、车道尽头在并入段里；开口在路段终点（入口）时，起点渐变分出，
- * 中间是可跨越虚线，开口前 SIDE_LANE_ENTRY_SOLID 米是普通白实线。
+ * 辅路一侧新增车道的标线：它与原辅路车道之间只有一条分界线（GB 5768.3-2025 第 5.2 节、第 7.1.2 条；
+ * 记录"主辅路进出口按规范重画"）。开口在路段起点（出口）时，车道从开口起满宽、末端渐变并入原辅路车道：
+ * 开口后 SIDE_LANE_EXIT_SOLID 米是白实线，之后是可跨越的车行道分界虚线一直到渐变段终点，不画减速让行线；
+ * 开口在路段终点（入口）时，起点渐变分出：从渐变段起点起是可跨越虚线，三角地带尖端前 SIDE_LANE_ENTRY_SOLID 米是白实线。
+ * 变道窗口与可跨越段一致。
  */
 function sideLaneLayout(o: AuxMarkingInput): AuxLayoutOnSegment {
   const { aux, s0, s1 } = o;
-  const empty: AuxLayoutOnSegment = { solids: [], dashes: [], plain: [], plainSolid: [], yieldLines: [], changeFrom: s0, changeTo: s1, endStop: null };
+  const empty: AuxLayoutOnSegment = { solids: [], dashes: [], plain: [], plainSolid: [], changeFrom: s0, changeTo: s1, endStop: null };
   if (s1 - s0 <= 1e-6) return empty;
   if (o.sideOpening === 'start') {
     const t = Math.min(s1 - s0, auxTaperAt(aux, 'end'));
-    const from = Math.max(s0, s1 - t);
+    const solidEnd = Math.min(s1, s0 + SIDE_LANE_EXIT_SOLID);
     return {
       ...empty,
-      dashes: from > s0 + 0.5 ? [[s0, from]] : [],
-      yieldLines: t > 0 ? [[from, s1]] : [],
-      changeFrom: s0,
-      changeTo: from,
-      endStop: t > 0 ? from + END_STOP_FRACTION * t : null,
+      plainSolid: [[s0, solidEnd]],
+      plain: s1 - solidEnd > 0.5 ? [[solidEnd, s1]] : [],
+      changeFrom: solidEnd,
+      changeTo: s1,
+      endStop: t > 0 ? s1 - t + END_STOP_FRACTION * t : null,
     };
   }
-  const t = Math.min(s1 - s0, auxTaperAt(aux, 'start'));
-  const taperEnd = Math.min(s1, s0 + t);
-  const solidStart = Math.max(taperEnd, s1 - SIDE_LANE_ENTRY_SOLID);
-  const plainSolid: Range[] = [];
-  if (t > 0) plainSolid.push([s0, taperEnd]);
-  if (s1 - solidStart > 1e-6) plainSolid.push([solidStart, s1]);
+  const solidStart = Math.max(s0, s1 - SIDE_LANE_ENTRY_SOLID);
   return {
     ...empty,
-    plainSolid,
-    dashes: solidStart - taperEnd > 0.5 ? [[taperEnd, solidStart]] : [],
-    changeFrom: taperEnd,
+    plain: solidStart - s0 > 0.5 ? [[s0, solidStart]] : [],
+    plainSolid: s1 - solidStart > 1e-6 ? [[solidStart, s1]] : [],
+    changeFrom: s0,
     changeTo: solidStart,
   };
 }
-
 
 /** 从 phase 起按 线段 RAMP_DASH、周期 period 排列的虚线，裁到 [lo, hi]；不足 0.5 m 的碎段不画。 */
 function dashRanges(phase: number, period: number, lo: number, hi: number): Range[] {
