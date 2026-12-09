@@ -4,6 +4,7 @@ import { sideJoinAt } from '../geometry/sideJoin';
 import { type MainCrossResult, mainCrossSite, planMainAtGrade, planMainCross } from './mainCross';
 import { mainSplitSite, mainUnderpass, throughPair } from './mainCrossSite';
 import { hasJunctionSettings, resetJunctionSettings } from './controlLinkage';
+import { SIDE_JOIN_CROSSING_WARNING } from './sideJoinRules';
 import { planRemoveApproach } from './laneOperations';
 import { type ControlEditResult, nodeEdit } from './controlOperations';
 import { type PlanBase, SIDE_JOIN_DEFAULT_WARNING, checkPlannedChange, extendBase, toPlanBase } from './planBase';
@@ -73,8 +74,8 @@ function planJoin(net: RoadNetwork, nodeId: NodeId, current: JoinKind, target: J
   if (current === 'under' || current === 'over') {
     const r = planMainAtGrade(base, nodeId);
     if (!r.ok) return { ok: false, error: r.error };
-    // 中间态按默认变成仅辅路的提示不适用于玩家显式选择的接法
-    warnings.push(...r.warnings.filter((w) => w !== SIDE_JOIN_DEFAULT_WARNING));
+    // 中间态按默认变成仅辅路的提示不适用于玩家显式选择的接法；切回仅辅路时两侧之间过不去的提示照留
+    warnings.push(...r.warnings.filter((w) => w !== SIDE_JOIN_DEFAULT_WARNING && (target === 'side' || w !== SIDE_JOIN_CROSSING_WARNING)));
     atGradeCs = r.changeset;
     base = extendBase(base, atGradeCs);
   }

@@ -18,6 +18,7 @@ import { totalWidth } from './crossSections';
 import { mainParts } from './mainSideRange';
 import { type PlanBase, checkPlannedChange, extendBase, toPlanBase } from './planBase';
 import { rampProblems } from './rampRules';
+import { SIDE_JOIN_CROSSING_WARNING } from './sideJoinRules';
 import { mainSplitSite, throughPair } from './mainCrossSite';
 import { type MainCrossTrench, inboundSide, mainCrossTrench, newLaneCount } from './mainCrossTrench';
 import { plannedLayout } from './planLayouts';
@@ -587,7 +588,8 @@ export function withMainCrossings<T extends { readonly changeset: Changeset; rea
     touched.add(s.start);
     touched.add(s.end);
   }
-  const warnings = [...plan.warnings];
+  // 中间态按平交规划时新路口是仅辅路，两侧之间过不去的提示不适用于最终的下穿、上跨
+  const warnings = plan.warnings.filter((w) => w !== SIDE_JOIN_CROSSING_WARNING);
   for (const nid of [...touched].sort((a, b) => a - b)) {
     if (!mainCrossSite(view, nid)) continue;
     const r = planMainCross(view, nid, kind, (id) => !base.getNode(id));
