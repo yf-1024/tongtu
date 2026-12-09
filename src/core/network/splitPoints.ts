@@ -59,7 +59,7 @@ export function splitPointPlacementProblem(view: NetworkView, nodeId: NodeId): s
 
 /**
  * 在路段弧长 s 处放一个分段点。
- * 环形路段、主辅路的组合路段、离端点不到 SPLIT_POINT_END_GAP、桥上、隧道里、两端路口放不下时拒绝。
+ * 环形路段、主辅路的组合路段、带变速车道或端点偏移的路段、离端点不到 SPLIT_POINT_END_GAP、桥上、隧道里、两端路口放不下时拒绝。
  */
 export function planAddSplitPoint(net: RoadNetwork, segmentId: SegmentId, s: number): LaneEditResult {
   const seg = net.getSegment(segmentId);
@@ -67,6 +67,9 @@ export function planAddSplitPoint(net: RoadNetwork, segmentId: SegmentId, s: num
   if (!seg || !c) return fail(`路段 ${segmentId} 不存在`);
   if (seg.start === seg.end) return fail('首尾相接的环形路段上不能设分段点');
   if (isCombinedSectionId(seg.crossSectionId)) return fail('主辅路里不能设分段点');
+  // 附加车道的渐变位置和端点偏移按整条路段记，切开后两段都带着不对应的数据
+  if (seg.auxLanes?.length) return fail('带变速车道的路段上不能设分段点');
+  if (seg.startShift !== undefined || seg.endShift !== undefined) return fail('接在匝道或变宽点上的路段不能设分段点');
   const gap = gapProblem(net, seg, c.length, s);
   if (gap) return fail(gap);
   const split = splitSegmentWithNode(net, seg, c, s, () => ({ splitPoint: true }), '分段点');

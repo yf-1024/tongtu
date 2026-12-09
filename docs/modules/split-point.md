@@ -9,7 +9,7 @@
 - `RoadNode.splitPoint = true`。放置 = 在点击处切分路段（`segmentNodeEdit.ts` 的 `splitSegmentWithNode`），两段沿用原路段的全部属性；不是接缝（`seamMerge.ts` 的 `isSeam` 为假），修路和换横断面不会把它合掉。
 - 路链（`roadChain.ts` 的 `findRoadChain`）在分段点处停下，所以点一侧只选中这一侧，替换工具和圆盘"限速"只改这一侧；另一侧的横断面和限速不变。两侧横断面不同时，分段点是普通的变宽点，渐变段按 [变宽点](ramp-geometry.md#变宽点) 的规则画。
 - 规划在 `src/core/network/splitPoints.ts`：`planAddSplitPoint(net, segmentId, s)`、`planRemoveSplitPoint(net, nodeId)`。去掉分段点走 `removeMidMark`：两侧横断面、限速等相同、能无损合成一段时合回一条路，合不成时留下没有标记的普通接缝。放置和删除各是一条撤销记录。
-- 拒绝条件：环形路段、主辅路的组合路段、桥上、隧道里；离路口、断头或另一个分段点不到 `SPLIT_POINT_END_GAP`（30 m，沿路量到节点中心），提示写离什么、现在多远、还差多少米；`checkPlannedChange` 不通过。
+- 拒绝条件：环形路段、主辅路的组合路段、带变速车道或端点偏移的路段、桥上、隧道里；离路口、断头或另一个分段点不到 `SPLIT_POINT_END_GAP`（30 m，沿路量到节点中心），提示写离什么、现在多远、还差多少米；`checkPlannedChange` 不通过。
 - 拖动：`planMoveNode` 沿两侧的路滑动（`moveNode.ts` 的 `slideOf`），落点按 `splitPointPlacementProblem` 检查，两侧路段都要不短于 `SPLIT_POINT_END_GAP`。
 - 存档读写、变更集克隆和比较、`carryJunctionSettings`（仍是 2 条臂就保留）、`validateNetwork`（要正好是 2 条不同路段的臂）与路段人行横道同处理。
 
