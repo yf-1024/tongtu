@@ -14,6 +14,7 @@ import { VEHICLE_BIKE, VEHICLE_SPECS, VEHICLE_TYPE_COUNT } from '../../core/vehi
 import { headingToThreeYaw, toThreeComponents } from '../coords';
 import { createPaintMaterial } from '../instancePaint';
 import { POSE_FLOATS, VehicleInterpolator } from './interpolate';
+import { parseCarShadow } from '../sunShadow';
 import { createShadowGeometry, createShadowMaterial } from './shadowModel';
 import { createVehicleGeometry, writePaint } from './vehicleModel';
 import type { VehicleSnapshot } from './VehicleSnapshot';
@@ -288,7 +289,7 @@ export class VehicleRenderer {
     mesh.instanceColor.setUsage(DynamicDrawUsage);
     // 车辆一直在动，整体的包围球不会跟着更新
     mesh.frustumCulled = false;
-    mesh.castShadow = false;
+    mesh.castShadow = CAR_SUN_SHADOW;
     mesh.receiveShadow = false;
     mesh.renderOrder = BODY_RENDER_ORDER;
     mesh.count = 0;
@@ -313,6 +314,9 @@ export class VehicleRenderer {
     return mesh;
   }
 }
+
+/** ?carshadow=on：车身投太阳阴影（试验）。 */
+const CAR_SUN_SHADOW = typeof window !== 'undefined' && parseCarShadow(window.location.search);
 
 /** 只上传前 count 个数，车辆少于容量时不传整块数组。 */
 function markRange(attr: InstancedBufferAttribute, count: number): void {

@@ -17,6 +17,7 @@ import {
 import type { Unsubscribe } from '../../core/events';
 import type { GeometryCache, GeometryChangeEvent } from '../../core/geometry/GeometryCache';
 import { PIER_COLUMN_RADIUS } from '../../core/geometry/piers';
+import { GRADED_SUN_SHADOW, createLowCasterDepthMaterial, parseCurbShadow } from '../sunShadow';
 import { FLAT_GROUND, type Ground } from '../../core/ground';
 import type { NodeId, SegmentId } from '../../core/network/types';
 import {
@@ -66,8 +67,26 @@ export interface RoadRenderStats {
   readonly lastChunks: number;
 }
 
-type ChunkLayer = 'surface' | 'structure' | 'markings' | 'cutout';
-const LAYERS: readonly ChunkLayer[] = ['surface', 'structure', 'markings', 'cutout'];
+type ChunkLayer = 'surface' | 'structure' | 'markings' | 'cutout' | 'curbShadow';
+/** curbShadow 只在 ?curbshadow=on 时才有：路面层里竖直墙面的副本，只往太阳阴影图里画。 */
+const BASE_LAYERS: readonly ChunkLayer[] = ['surface', 'structure', 'markings', 'cutout'];
+const CURB_LAYERS: readonly ChunkLayer[] = [...BASE_LAYERS, 'curbShadow'];
+/** 法向竖直分量小于它的三角形算墙面（路缘、分隔带、人行道侧面）。 */
+const WALL_MAX_NORMAL_Y = 0.5;
+
+/** 从拼好的路面数据里挑出墙面三角形，返回只含位置的几何；没有墙面时返回 null。 */
+function wallShadowGeometry(m: { position: Float32Array; normal: Float32Array; count: number }): BufferGeometry | null {
+  const kept: number[] = [];
+  for (let v = 0; v + 2 < m.count; v += 3) {
+    if (Math.abs(m.normal[v * 3 + 1]!) >= WALL_MAX_NORMAL_Y) continue;
+    for (let k = 0; k < 9; k++) kept.push(m.position[v * 3 + k]!);
+  }
+  if (kept.length === 0) return null;
+  const geom = new BufferGeometry();
+  geom.setAttribute('position', new BufferAttribute(new Float32Array(kept), 3));
+  geom.computeBoundingSphere();
+  return geom;
+}
 
 interface CachedPiece {
   readonly chunk: string;
@@ -107,13 +126,18 @@ export class RoadRenderer {
   private stats: RoadRenderStats = { chunks: 0, triangles: 0, lastFlushMs: 0, lastPieces: 0, lastChunks: 0 };
 
   readonly materials: Record<ChunkLayer, Material>;
+  private readonly layerList: readonly ChunkLayer[];
+  private curbDepthMaterial: Material | null = null;
 
   constructor(
     private readonly layers: SceneLayers,
     private readonly xray: XrayView,
     /** 开启调色（?look=off 时为 false）：同一次开关，关掉时路面和标线不加程序生成的细节。 */
     detailed: boolean,
+    /** ?curbshadow=on：路缘等墙面投太阳阴影。 */
+    curbShadow = parseCurbShadow(typeof window === 'undefined' ? '' : window.location.search),
   ) {
+    this.layerList = curbShadow ? CURB_LAYERS : BASE_LAYERS;
     // 地面道路的路面在地面高度上（草地网格下移了 5 cm，见 Ground.ts），再靠 polygonOffset 让路面赢得深度测试；标线再往前拉一档
     const surface = new MeshLambertMaterial({
       vertexColors: true,
@@ -150,7 +174,9 @@ export class RoadRenderer {
     patchXray(surface, xray);
     patchXray(structure, xray);
     patchXray(markings, xray);
-    this.materials = { surface, structure, markings, cutout };
+    // 只进阴影通道：主通道里不写颜色和深度
+    const curbShadowMaterial = new MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false });
+    this.materials = { surface, structure, markings, cutout, curbShadow: curbShadowMaterial };
   }
 
   /** 绑定几何缓存并全量构建；之前绑定的缓存先解绑。ground 是这个路网的地面（桥面、桥墩按离地高度画）。 */
@@ -169,7 +195,7 @@ export class RoadRenderer {
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.cache = null;
-    for (const chunk of this.chunks.values()) for (const l of LAYERS) this.setChunkMesh(chunk, l, null);
+    for (const chunk of this.chunks.values()) for (const l of this.layerList) this.setChunkMesh(chunk, l, null);
     this.chunks.clear();
     this.pieces.clear();
     this.dirtyObjects.clear();
@@ -201,7 +227,7 @@ export class RoadRenderer {
     }
     let triangles = 0;
     for (const c of this.chunks.values()) {
-      for (const l of LAYERS) triangles += (c.meshes[l]?.geometry.getAttribute('position').count ?? 0) / 3;
+      for (const l of this.layerList) if (l !== 'curbShadow') triangles += (c.meshes[l]?.geometry.getAttribute('position').count ?? 0) / 3;
     }
     this.stats = {
       chunks: this.chunks.size,
@@ -360,7 +386,7 @@ export class RoadRenderer {
     this.pieces.set(oid, { chunk: key, piece });
     let chunk = this.chunks.get(key);
     if (!chunk) {
-      chunk = { key, objects: new Set(), meshes: { surface: null, structure: null, markings: null, cutout: null } };
+      chunk = { key, objects: new Set(), meshes: { surface: null, structure: null, markings: null, cutout: null, curbShadow: null } };
       this.chunks.set(key, chunk);
     }
     chunk.objects.add(oid);
@@ -371,17 +397,18 @@ export class RoadRenderer {
     const chunk = this.chunks.get(key);
     if (!chunk) return;
     if (chunk.objects.size === 0) {
-      for (const l of LAYERS) this.setChunkMesh(chunk, l, null);
+      for (const l of this.layerList) this.setChunkMesh(chunk, l, null);
       this.chunks.delete(key);
       return;
     }
     // 按 id 排序拼接：同样的路网总是得到同样的顶点顺序
     const ids = [...chunk.objects].sort((a, b) => a - b);
-    for (const l of LAYERS) {
+    for (const l of this.layerList) {
       const parts: MeshData[] = [];
       const partIds: number[] = [];
+      const source = l === 'curbShadow' ? 'surface' : l;
       for (const oid of ids) {
-        const d = this.pieces.get(oid)!.piece[l];
+        const d = this.pieces.get(oid)!.piece[source];
         if (d.count === 0) continue;
         parts.push(d);
         partIds.push(oid);
@@ -391,6 +418,10 @@ export class RoadRenderer {
         continue;
       }
       const m = concatMeshData(parts, partIds);
+      if (l === 'curbShadow') {
+        this.setChunkMesh(chunk, l, wallShadowGeometry(m));
+        continue;
+      }
       const geom = new BufferGeometry();
       geom.setAttribute('position', new BufferAttribute(m.position, 3));
       geom.setAttribute('normal', new BufferAttribute(m.normal, 3));
@@ -472,7 +503,12 @@ export class RoadRenderer {
     m.matrixAutoUpdate = false;
     m.receiveShadow = true;
     // 只有高架结构投射阴影：地面路面投影到地面上看不见，还会让阴影通道的绘制调用翻倍
-    m.castShadow = layer === 'structure';
+    m.castShadow = layer === 'structure' || layer === 'curbShadow';
+    if (layer === 'curbShadow') {
+      m.receiveShadow = false;
+      m.raycast = () => {};
+      m.customDepthMaterial = this.curbDepthMaterial ??= createLowCasterDepthMaterial(GRADED_SUN_SHADOW.bias);
+    }
     if (layer === 'cutout') {
       m.receiveShadow = false;
       m.renderOrder = -1;
