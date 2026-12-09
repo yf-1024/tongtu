@@ -562,6 +562,7 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
     startClip: startClip ?? s0,
     endClip: endClip ?? s1,
     rampDividerAt: shape ? (shape.left ? shape.insertAt + shape.lanes.length - 1 : shape.insertAt - 1) : -1,
+    rampStrip: shape ? rampStripOf(spans, shape) : -1,
     auxInsertAt: shape ? shape.insertAt : -1,
     auxCount: shape ? shape.lanes.length : 0,
     rampDivider: auxLayouts[0]?.layout ?? null,
@@ -1072,6 +1073,11 @@ interface MarkAux {
   readonly endClip: number;
   /** 出入口纵向标线所在的分界 k（元素 k 与 k + 1 之间：主线最右车道与右侧附加车道，或左侧附加车道与主线最左车道）；没有附加车道时为 -1。 */
   readonly rampDividerAt: number;
+  /**
+   * 主线车道与占用分隔带的变速车道之间的 0.5 m 路缘带（元素序号）：出入口纵向标线画在它的中线上，路缘带两侧不画边缘线（CJJ 129-2009 图 7.3.1-2、GB 5768.3-2025 图 C.5）；
+   * 变速车道紧贴主线车道（没有路缘带）时为 -1，标线仍画在两条车道的分界上。
+   */
+  readonly rampStrip: number;
   /** 附加车道这一块在 spans 里的第一个序号；没有附加车道时为 -1。 */
   readonly auxInsertAt: number;
   readonly auxCount: number;
@@ -1135,6 +1141,16 @@ function buildMarkings(ctx: MarkCtx, cs: CrossSection, spans: readonly ElementSp
     const eb = spans[k + 1]!.element;
     const noChange = input.noLaneChange === true || (input.noLaneChangeElements?.has(ea) === true && input.noLaneChangeElements.has(eb));
     const boundary = (s: number) => mx.edge(k, 'right', s);
+    if (mx.rampStrip >= 0 && (k + 1 === mx.rampStrip || k === mx.rampStrip)) {
+      // 主线车道与变速车道之间的路缘带：出入口标线画在它的中线上（两条边界都不画边缘线），只画一次
+      if (k + 1 === mx.rampStrip && mx.rampDivider) {
+        const strip = mx.rampStrip;
+        const center = (s: number) => (mx.edge(strip, 'left', s) + mx.edge(strip, 'right', s)) / 2;
+        add('ramp-divider', 'white', RAMP_DIVIDER_WIDTH, mx.rampDivider.solids, center);
+        add('ramp-divider', 'white', RAMP_DIVIDER_WIDTH, mx.rampDivider.dashes, center);
+      }
+      continue;
+    }
     if (isEdgePair(ea, eb) || isEdgePair(eb, ea)) {
       const lane = ea.kind === 'lane' ? ea : eb;
       const dir = lane.kind === 'lane' ? lane.direction : 'forward';
@@ -1391,6 +1407,13 @@ export function edgeColor(direction: LaneDirection, side: 'left' | 'right'): Mar
 }
 
 /** 机动车道紧挨着路肩 / 路缘带。 */
+/** 主线车道与第一条附加车道之间的路缘带（paint 分隔带）的元素序号；两者紧贴时为 -1。 */
+function rampStripOf(spans: readonly ElementSpan[], shape: AuxShape): number {
+  const strip = shape.left ? shape.insertAt + shape.lanes.length : shape.insertAt - 1;
+  const e = spans[strip]?.element;
+  return e && e.kind === 'median' && e.style === 'paint' ? strip : -1;
+}
+
 function isEdgePair(a: CrossSectionElement, b: CrossSectionElement): boolean {
   return a.kind === 'lane' && isMotorUse(a.use) && b.kind === 'median' && b.style === 'paint';
 }

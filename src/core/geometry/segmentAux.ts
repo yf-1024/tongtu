@@ -155,7 +155,7 @@ export interface AuxLayoutOnSegment {
  * - 占用分隔带的变速车道接主辅路进出口（partGoreLength 给了）时，出口也按同样的 1/3 规则，总长取裁剪后的路段长加三角区；
  *   匝道出口仍是 RAMP_SOLID_MIN。
  * - 渐变端、贯通端：虚线一直画到端口。
- * 变道窗口：起点是渐变时从 DECEL_ENTRY_FROM 处起（渐变段前半太窄），起点接匝道时从实线末端起；终点接匝道时到实线起点为止，
+ * 变道窗口：起点是渐变时从 DECEL_ENTRY_FROM 处起（渐变段前半太窄；主辅路进出口的变速车道从渐变段起点起，与粗虚线一致），起点接匝道时从实线末端起；终点接匝道时到实线起点为止，
  * 否则到端口为止。终点渐变时车道尽头在渐变段起点 + END_STOP_FRACTION × 渐变段长；
  * 外侧一条（outer）的车道尽头在渐变段起点，让它在内侧那条收窄之前并入。
  * 主线车道数增减（basic，GB 51038-2015 第 12.11.4 条）：入口的附加车道延伸成新增车道时，粗实线之后改画同向车行道分界线；
@@ -246,7 +246,8 @@ function auxLayoutForward(o: AuxMarkingInput): AuxLayoutOnSegment {
   if (exitSolidStart !== null && exitSolidStart < s1) solids.push([exitSolidStart, s1]);
 
   let changeFrom = s0;
-  if (o.startKind === 'taper') changeFrom = Math.max(s0, Math.min(s1, auxTaperAt(aux, 'start') * DECEL_ENTRY_FROM));
+  // 主辅路进出口的变速车道：变道窗口与粗虚线一致，从渐变段起点起（粗虚线从渐变段起点开始，GB 5768.3-2025 图 C.5）
+  if (o.startKind === 'taper') changeFrom = o.partGoreLength !== undefined ? s0 : Math.max(s0, Math.min(s1, auxTaperAt(aux, 'start') * DECEL_ENTRY_FROM));
   else if (entrySolidEnd !== null) changeFrom = entrySolidEnd;
   let changeTo = exitSolidStart ?? s1;
   if (changeTo < changeFrom) changeTo = changeFrom;

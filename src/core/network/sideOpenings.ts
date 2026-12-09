@@ -3,14 +3,13 @@ import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { junctionShapeProblem } from '../geometry/junctionProblems';
 import { SIDE_OPENING_MIN_LENGTH, SIDE_OPENING_SLOPE, type SideOpeningLanes, sideOpeningLanes } from '../geometry/sideOpening';
 import { mainPart, parseCombinedSectionId, partOffsets } from './combinedSection';
-import { isExpresswayOrHighway, totalWidth } from './crossSections';
+import { elementSpans, isExpresswayOrHighway, totalWidth } from './crossSections';
 import type { LaneEditResult } from './laneOperations';
 import type { RoadNetwork } from './RoadNetwork';
 import { MIN_SEGMENT_LENGTH } from './rules';
 import { type Changeset, cloneNode, cloneSegment, combineChangesets, isEmptyChangeset } from '../commands/Changeset';
-import { AUX_FULL_MIN, AUX_TAPER_MIN, SIDE_LANE_FULL, SIDE_LANE_WIDTH } from './rampConstants';
+import { AUX_FULL_MIN, AUX_TAPER_MIN, SIDE_LANE_FULL, SIDE_LANE_WIDTH, SIDE_SPEED_LANE_WIDTH, sideSpeedChangeLengths } from './rampConstants';
 import { defaultTaper } from './approachRules';
-import { rampLaneLengths } from './rampStage';
 import { type SplitCut, done, fail, removeMidMark, splitSegmentAt, splitSegmentWithNode } from './segmentNodeEdit';
 import { checkPlannedChange, extendBase, networkBase } from './planBase';
 import { walkToSideOpening } from './alongRoad';
@@ -179,6 +178,12 @@ export function sideOpeningSpacingWarnings(view: NetworkView, nodeId: NodeId): s
   return out;
 }
 
+/** 占用分隔带 medianAt 的附加车道（贴着分隔带靠它所在幅的一侧，宽 width）的中线横向位置；left 为车道在所在幅的左侧。 */
+function auxCenter(cs: CrossSection, medianAt: number, left: boolean, width: number): number {
+  const median = elementSpans(cs)[medianAt]!;
+  return left ? median.right - width / 2 : median.left + width / 2;
+}
+
 /** 开口旁一条附加车道：宽度、渐变段、总长、中线横向位置、在它所在幅的哪一侧。 */
 interface OpeningLane {
   readonly width: number;
@@ -231,26 +236,25 @@ function openingLanePlan(
   const mainLeft = sideIdx < mainIdx;
   const mainAnchor = lane ? partAuxAnchor(lookup, cs, mainIdx, mainLeft) : null;
   if (lane) {
-    const edge = decel ? base.from : base.to;
     if (!mainAnchor) return `主幅在${mainLeft ? '左' : '右'}侧没有可占用的绿化分隔带，放不下${what}的变速车道`;
     if ((mainAnchor.forward !== false) !== forward) return `主幅贴紧分隔带的车道与开口的行驶方向不一致，放不下${what}的变速车道`;
     const median = cs.elements[mainAnchor.medianAt]!;
-    if (median.width - edge.width < MEDIAN_MIN_WIDTH - 1e-9) {
-      return `分隔带宽 ${median.width.toFixed(2)} m，占去 ${edge.width} m 的变速车道后不足 ${MEDIAN_MIN_WIDTH} m，放不下${what}`;
+    if (median.width - SIDE_SPEED_LANE_WIDTH < MEDIAN_MIN_WIDTH - 1e-9) {
+      return `分隔带宽 ${median.width.toFixed(2)} m，占去 ${SIDE_SPEED_LANE_WIDTH} m 的变速车道后不足 ${MEDIAN_MIN_WIDTH} m，放不下${what}`;
     }
     const speed = speeds[mainIdx]!;
     // 纵坡取开口旁一段标准长度上的平均坡度（行驶方向，上坡为正）
     const probe = Math.min(c.length - s, s, 200);
     const sign = forward ? 1 : -1;
     const grade = (segmentElevationAt(net, seg, s + sign * (decel ? 0 : probe), c.length) - segmentElevationAt(net, seg, s - sign * (decel ? probe : 0), c.length)) / probe;
-    const standard = rampLaneLengths(decel ? 'exit' : 'entry', speed, grade);
+    const standard = sideSpeedChangeLengths(kind, speed, grade);
     const length = lane.length ?? standard.span;
-    if (!(length >= AUX_TAPER_MIN + AUX_FULL_MIN) && !(decel && length >= AUX_TAPER_MIN)) return `变速车道长 ${length.toFixed(0)} m，至少 ${AUX_TAPER_MIN + AUX_FULL_MIN} m`;
+    if (!(length >= AUX_TAPER_MIN + AUX_FULL_MIN)) return `变速车道长 ${length.toFixed(0)} m，至少 ${AUX_TAPER_MIN + AUX_FULL_MIN} m`;
     main = {
-      width: edge.width,
-      taper: decel ? length : Math.min(standard.taper, length - AUX_FULL_MIN),
+      width: SIDE_SPEED_LANE_WIDTH,
+      taper: Math.min(standard.taper, length - AUX_FULL_MIN),
       length,
-      center: edge.offset + (mainLeft ? -1 : 1) * edge.width,
+      center: auxCenter(cs, mainAnchor.medianAt, mainLeft, SIDE_SPEED_LANE_WIDTH),
       left: mainLeft,
     };
     if (length < standard.span - 0.5) {
@@ -258,7 +262,6 @@ function openingLanePlan(
     }
   }
   // 辅路一侧的新增车道：出口在开口下游、入口在开口上游，与变速车道在纵向上错开，分隔带同一处只放一条，宽度只扣它自己
-  const sideEdge = decel ? base.to : base.from;
   const sideLeft = mainIdx < sideIdx;
   const sideAnchor = partAuxAnchor(lookup, cs, sideIdx, sideLeft);
   const sameMedian = sideAnchor !== null && (!lane || mainAnchor?.medianAt === sideAnchor.medianAt);
@@ -275,7 +278,7 @@ function openingLanePlan(
         width: SIDE_LANE_WIDTH,
         taper,
         length: SIDE_LANE_FULL + taper,
-        center: sideEdge.offset + (sideLeft ? -1 : 1) * (sideEdge.width / 2 + SIDE_LANE_WIDTH / 2),
+        center: auxCenter(cs, sideAnchor.medianAt, sideLeft, SIDE_LANE_WIDTH),
         left: sideLeft,
       };
     } else {
