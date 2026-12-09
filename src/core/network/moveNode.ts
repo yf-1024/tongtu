@@ -17,6 +17,7 @@ import { speedOf } from './segmentSpeed';
 import { openingUturns } from './uturnOpenings';
 import { sideOpeningPlacementProblem, sideOpeningSpacingWarnings } from './sideOpenings';
 import { dualSplitNode, isShiftedTransition, rampFork, rampJunction, rampProblems } from './rampRules';
+import type { PlanBlocker } from './planBlocker';
 import type { RoadNetwork } from './RoadNetwork';
 import type { AuxLane, NodeId, RoadNode, RoadSegment, SegmentId } from './types';
 import { type NetworkView, OverlayView } from './view';
@@ -34,7 +35,7 @@ export interface MoveNodeRequest {
 
 export type MoveNodeResult =
   | { readonly ok: true; readonly changeset: Changeset; readonly warnings: string[]; readonly segmentIds: SegmentId[] }
-  | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] };
+  | { readonly ok: false; readonly errors: string[]; readonly warnings: string[]; readonly blocker?: PlanBlocker };
 
 /** 与 sid 贴合成双幅的另一幅：同一个单幅横断面、反向、中线间距等于单幅宽（护栏贴护栏）。 */
 export function pairedCarriageway(base: PlanBase, sid: SegmentId): SegmentId | null {
@@ -205,8 +206,9 @@ export function planMoveNode(network: RoadNetwork | PlanBase, req: MoveNodeReque
   followAuxTapers(base, changeset);
   const errors: string[] = [];
   const warnings: string[] = [];
-  checkPlannedChange(base, changeset, ids, errors, warnings);
-  if (errors.length > 0) return { ok: false, errors, warnings };
+  const blockers: PlanBlocker[] = [];
+  checkPlannedChange(base, changeset, ids, errors, warnings, blockers);
+  if (errors.length > 0) return { ok: false, errors, warnings, ...(blockers[0] ? { blocker: blockers[0] } : {}) };
   // 展宽、掉头开口放不下：拒绝，不悄悄清掉玩家的设定
   const view = new OverlayView(base, changeset);
   const touched = new Set<NodeId>([node.id]);

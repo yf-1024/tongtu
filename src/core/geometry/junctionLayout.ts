@@ -39,6 +39,8 @@ export interface ArmCut {
   readonly cutback: number;
   readonly required: number;
   readonly capped: boolean;
+  /** capped 时：这条臂的路段至少还要加长多少米才放得下（往远离本节点的方向）；没截断时不设。 */
+  readonly grow?: number;
 }
 
 export interface JunctionLayout {
@@ -142,6 +144,18 @@ function cutbackLimit(view: NetworkView, nodeId: NodeId, arm: ArmContext): numbe
   if (!far || far.kind === 'junction') return shared;
   const miterBack = arm.halfWidth * Math.tan(far.bend / 2);
   return Math.max(shared, L - CUTBACK_FREE_END_MARGIN - miterBack);
+}
+
+/** 路段要加长到退让上限不小于 need，需要多加多少米（cutbackLimit 的反算）。 */
+function growToFit(view: NetworkView, nodeId: NodeId, arm: ArmContext, need: number): number {
+  const L = arm.curve.length;
+  const seg = arm.segment;
+  const farId = arm.end === 'start' ? seg.end : seg.start;
+  const sharedL = need / CUTBACK_MAX_FRACTION;
+  const far = farId === nodeId ? null : nodeType(view, farId);
+  if (!far || far.kind === 'junction') return Math.max(0, sharedL - L);
+  const freeL = need + CUTBACK_FREE_END_MARGIN + arm.halfWidth * Math.tan(far.bend / 2);
+  return Math.max(0, Math.min(sharedL, freeL) - L);
 }
 
 /**
@@ -267,7 +281,8 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
     // 两条臂各退让半个开口长；放不下时截断并标记，规划时按 junctionShapeProblem 拒绝
     const cuts = arms.map((a) => {
       const limit = cutbackLimit(view, nodeId, a);
-      return { cutback: Math.min(UTURN_OPENING_HALF, limit), required: UTURN_OPENING_HALF, capped: limit < UTURN_OPENING_HALF };
+      const capped = limit < UTURN_OPENING_HALF;
+      return { cutback: Math.min(UTURN_OPENING_HALF, limit), required: UTURN_OPENING_HALF, capped, ...(capped ? { grow: growToFit(view, nodeId, a, UTURN_OPENING_HALF) } : {}) };
     });
     return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, opening: { from: opening } };
   }
@@ -276,7 +291,8 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
     const half = side.length / 2;
     const cuts = arms.map((a) => {
       const limit = cutbackLimit(view, nodeId, a);
-      return { cutback: Math.min(half, limit), required: half, capped: limit < half };
+      const capped = limit < half;
+      return { cutback: Math.min(half, limit), required: half, capped, ...(capped ? { grow: growToFit(view, nodeId, a, half) } : {}) };
     });
     const padded = padSideArms(arms, side);
     return { nodeId, node, kind: 'junction', bend: 0, arms: padded, cuts, miters: arms.map(() => null), ...none, side };
@@ -286,7 +302,8 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
     const half = CROSSWALK_OFFSET + width / 2;
     const cuts = arms.map((a) => {
       const limit = cutbackLimit(view, nodeId, a);
-      return { cutback: Math.min(half, limit), required: half, capped: limit < half };
+      const capped = limit < half;
+      return { cutback: Math.min(half, limit), required: half, capped, ...(capped ? { grow: growToFit(view, nodeId, a, half) } : {}) };
     });
     return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, crossing: { control: node.midCrossing!.control, width } };
   }
@@ -394,10 +411,10 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
     }
   }
   if (!crossing) {
-    const cuts = arms.map((_, i) => {
+    const cuts = arms.map((a, i) => {
       const limit = limits[i]!;
       const capped = need[i]! > limit;
-      return { cutback: Math.min(Math.max(want[i]!, need[i]!), limit), required: Math.max(want[i]!, need[i]!), capped };
+      return { cutback: Math.min(Math.max(want[i]!, need[i]!), limit), required: Math.max(want[i]!, need[i]!), capped, ...(capped ? { grow: growToFit(view, nodeId, a, need[i]!) } : {}) };
     });
     return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none };
   }
@@ -407,13 +424,15 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
   const portOf = (i: number, setback: number) => Math.max(want[i]!, need[i]!, crosswalkPort(arms, i, setback));
   const drawn = arms.map((_, i) => cornerHasSidewalk(arms, i) && cornerHasSidewalk(arms, (i + n - 1) % n));
   const setbacks = widenCorners(arms, crosswalkSetbacks(arms, limits, curbs, edgeOf), curbs, portOf, drawn);
-  const cuts = arms.map((_, i) => {
+  const cuts = arms.map((a, i) => {
     const limit = limits[i]!;
     const port = portOf(i, setbacks[i]!);
     const before = curbs[(i + n - 1) % n];
     const after = curbs[i];
     const curbReach = Math.max(after?.from ?? 0, before?.to ?? 0);
-    return { cutback: Math.min(port, limit), required: Math.max(port, curbReach), capped: Math.max(need[i]!, curbReach) > limit };
+    const need2 = Math.max(need[i]!, curbReach);
+    const capped = need2 > limit;
+    return { cutback: Math.min(port, limit), required: Math.max(port, curbReach), capped, ...(capped ? { grow: growToFit(view, nodeId, a, need2) } : {}) };
   });
   return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, curbs };
 }

@@ -15,7 +15,7 @@
 - **规划函数**：读路网、返回变更集或错误的纯函数（`planAddRoad` 等），不改路网。见 [network](modules/network.md)。
 - **接缝**：只连两段路的节点；拆路、续画时跨接缝合成一段，路段 id 会变，由变更集的 `splits`、`merges` 记录去向。见 [network](modules/network.md)。
 - **车道连接**：路口里进口车道到出口车道的对应关系；节点上的 `laneLinks` 是玩家的覆盖，没有覆盖时自动生成。别名：车道链接、流向。见 [geometry](modules/geometry.md)、[network](modules/network.md)。
-- **路链**：度数为 2、横断面相同、切向连续的连续路段，重画和拖动以它为单位。见 [road-planning](modules/road-planning.md)。
+- **路链**：度数为 2、横断面相同、切向连续的连续路段，重画和拖动以它为单位。见 [plan-blocker](modules/plan-blocker.md)。
 - **一条路、分段点**：玩家眼里的一条路是两个路口（含断头、分合流点、合幅点、分幅点）之间横断面一致的一串路段，点一下选中整条；分段点是玩家在路上放的 2 臂节点，把一条路分成两条分别设置。见 [road-rules](design/road-rules.md)。
 - **弯点**：重画路链时玩家在路链中间指定的经过点，相邻弯点之间按相切圆弧求线形。见 [road-planning](modules/road-planning.md)、[tools](modules/tools.md)。
 - **线形数据**：修路、修匝道时浮动标签给出的长度、方向、转角、圆心角、最小半径、坡度、净空；普通路由 `measureRoad` 算，匝道由 `planRamp` 结果的 `shape` 给出。见 [snapping](modules/snapping.md)、[tools](modules/tools.md)。
@@ -139,6 +139,7 @@
 - **混行惩罚**：自行车寻路时在混行车道上多算的代价，按混行车道长度的 0.5 倍折成时间。见 [bikes](modules/bikes.md#自行车出行)。
 - **相邻车道**：同一路段内紧挨着、同方向的两条机动车道，关系可以是单向的（加速车道只能并入主线）。见 [sim/graph](modules/sim-graph.md)。
 - **变道窗口**：附加车道等处允许变道的弧长范围，实线段以外。进口道实线区内禁止变道。见 [sim/graph](modules/sim-graph.md)。
+- **冲突对象**：规划被拒时挡住它的那个路口或路段（`PlanBlocker`），带差多少米和往哪挪；预览在地图上用红圈标出。见 [plan-blocker](modules/plan-blocker.md)。
 - **冲突点**：同一路口两条连接边的轨迹交汇处。见 [sim/graph](modules/sim-graph.md)。
 - **优先方**：冲突点上先走的一方，按固定规则排序决定（掉头 → 让行标志 → 道路等级 → 转向 → 右方来车 → 边编号）。见 [sim/graph](modules/sim-graph.md)。
 - **增量编译**：车道图按路段和按节点缓存中间结果，只重算几何变更事件涉及的部分。见 [sim/graph](modules/sim-graph.md)。

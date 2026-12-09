@@ -13,6 +13,7 @@ import { OverlayView, type ReadonlyRoadNode } from '../core/network/view';
 import { junctionOverlayGeometry } from '../render/roads/overlayGeometry';
 import type { EditorContext, LabelLine } from './EditorContext';
 import { OverlayHighlight } from './OverlayHighlight';
+import { BlockerRing } from './BlockerRing';
 import { PreviewMeshes } from './PreviewMeshes';
 import type { ToolContext, ToolPointerEvent } from './Tool';
 
@@ -67,6 +68,7 @@ export abstract class SegmentNodeEditor {
 
   protected ctx: ToolContext | null = null;
   protected nodeId: NodeId | null = null;
+  private readonly blockerRing = new BlockerRing();
   private readonly marks = new PreviewMeshes(
     new MeshBasicMaterial({
       color: 0xf39c12,
@@ -127,6 +129,7 @@ export abstract class SegmentNodeEditor {
   }
 
   leave(): void {
+    this.blockerRing.hide();
     this.placing = false;
     this.marks.clear();
     this.hoverMark.clear();
@@ -152,8 +155,13 @@ export abstract class SegmentNodeEditor {
     if (this.drag?.moved && e.ground) {
       this.drag.target = slideTarget(toPlanBase(this.editor.network), this.drag.id, e.ground);
       const r = planMoveNode(this.editor.network, { nodeId: this.drag.id, position: this.drag.target });
-      if (r.ok) this.editor.hideLabel();
-      else this.editor.showLabel(e.screenX, e.screenY, [{ text: r.errors.join('；'), tone: 'error' }]);
+      if (r.ok) {
+        this.editor.hideLabel();
+        this.blockerRing.hide();
+      } else {
+        this.editor.showLabel(e.screenX, e.screenY, [{ text: r.blocker?.text ?? r.errors.join('；'), tone: 'error' }]);
+        this.blockerRing.show(this.ctx?.overlay ?? null, r.blocker, this.editor.network.ground);
+      }
     }
   }
 
@@ -161,6 +169,7 @@ export abstract class SegmentNodeEditor {
     const d = this.drag;
     this.drag = null;
     this.editor.hideLabel();
+    this.blockerRing.hide();
     if (!d) return;
     const node = this.editor.network.getNode(d.id);
     if (!node) return;
@@ -172,7 +181,7 @@ export abstract class SegmentNodeEditor {
     if (Math.hypot(d.target.x - node.position.x, d.target.y - node.position.y) < 0.5) return;
     const r = planMoveNode(this.editor.network, { nodeId: d.id, position: d.target });
     if (!r.ok) {
-      this.editor.notify(r.errors.join('；'), 'error');
+      this.editor.notify(r.blocker?.text ?? r.errors.join('；'), 'error');
       return;
     }
     this.editor.execute(this.text.moveAction, r.changeset);
@@ -183,6 +192,7 @@ export abstract class SegmentNodeEditor {
   onPointerCancel(): void {
     this.drag = null;
     this.editor.hideLabel();
+    this.blockerRing.hide();
   }
 
   onPointerDown(e: ToolPointerEvent): void {

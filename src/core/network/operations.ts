@@ -29,6 +29,7 @@ import { defaultOtherSpeedLimit, totalWidth } from './crossSections';
 import { completeArmChanges } from './armChange';
 import { type ArmChange, carryJunctionSettings, controlResetBy } from './controlLinkage';
 import { laneLinksResetBy } from './laneLinks';
+import { type PlanBlocker, ceilTenth, compassName } from './planBlocker';
 import { OUTSIDE_MAP_MESSAGE, type PlanBase, checkPlannedChange, extendBase, surfaceProfile, toPlanBase, urbanRunWarnings } from './planBase';
 import { speedStepGroup } from './rampChain';
 import { dualSplitNode, isShiftedTransition } from './rampRules';
@@ -169,7 +170,7 @@ export type PlanResult =
       /** 臂变了、路口控制被恢复默认的节点（controlResetBy），升序。 */
       readonly controlReset: NodeId[];
     }
-  | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] };
+  | { readonly ok: false; readonly errors: string[]; readonly warnings: string[]; readonly blocker?: PlanBlocker };
 
 export type RemovePlanResult =
   | {
@@ -337,6 +338,7 @@ function resolveOnSegment(
   s: number,
   errors: string[],
   fixes: SeamFixes,
+  blockers: PlanBlocker[],
 ): Stop['target'] | null {
   const seg = net.getSegment(sid)!;
   const c = net.getCurve(sid)!;
@@ -353,6 +355,8 @@ function resolveOnSegment(
     const problem = fixes.accept(ends);
     if (problem) {
       errors.push(problem);
+      const nearNode = net.getNode(near);
+      if (nearNode) blockers.push(nodeGapBlocker(nearNode, bezierPoint(c.bezier, t), MIN_SEGMENT_LENGTH - d));
       return null;
     }
   }
@@ -399,7 +403,8 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
   const base = toPlanBase(network);
   const errors: string[] = [];
   const warnings: string[] = [];
-  const fail = (): PlanResult => ({ ok: false, errors: dedupe(errors), warnings: dedupe(warnings) });
+  const blockers: PlanBlocker[] = [];
+  const fail = (): PlanResult => ({ ok: false, errors: dedupe(errors), warnings: dedupe(warnings), ...(blockers[0] ? { blocker: blockers[0] } : {}) });
 
   const cs = base.getCrossSection(req.crossSectionId);
   if (!cs) {
@@ -538,7 +543,7 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
       // 内层只校验了新路本身：组合路段和各幅靠外的一截也要与周围的路比较
       const after = extendBase(base, changeset);
       const ids = changeset.segments.added.map((s) => s.id).filter((id) => after.getSegment(id));
-      checkPlannedChange(base, changeset, ids, errors, warnings);
+      checkPlannedChange(base, changeset, ids, errors, warnings, blockers);
       if (errors.length) return fail();
     }
     return { ...inner, changeset, warnings: dedupe([...inner.warnings, ...warnings]), laneLinksReset: laneLinksResetBy(changeset), controlReset: controlResetBy(changeset) };
@@ -558,7 +563,7 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
     if (ref.kind === 'node') target = { kind: 'node', nodeId: ref.nodeId };
     else if (ref.kind === 'free') target = { kind: 'free' };
     else {
-      const r = resolveOnSegment(base, ref.segmentId, ref.t, ref.s, errors, fixes);
+      const r = resolveOnSegment(base, ref.segmentId, ref.t, ref.s, errors, fixes, blockers);
       if (!r) return null;
       target = r;
       if (r.kind === 'node') {
@@ -638,7 +643,7 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
         errors.push(`净空不足：${clearanceShortText(dz)}；或降到高差不超过 ${AT_GRADE_MAX_DZ} m 改成平面交叉`);
         continue;
       }
-      const target = resolveOnSegment(base, sid, te, se, errors, fixes);
+      const target = resolveOnSegment(base, sid, te, se, errors, fixes, blockers);
       if (!target) continue;
       let position = p;
       let elevation = ze;
@@ -690,6 +695,8 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
       continue;
     }
     errors.push(`离已有路口太近（${fmt(st.s - prev.s)} m）`);
+    const near = stopGapBlocker(base, prev, st, st.s - prev.s, NODE_REUSE_DISTANCE);
+    if (near) blockers.push(near);
   }
   if (errors.length) return fail();
   if (merged.length < 2) {
@@ -700,6 +707,8 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
     const gap = merged[i]!.s - merged[i - 1]!.s;
     if (gap < MIN_SEGMENT_LENGTH) {
       const bothEnds = merged[i]!.role !== 'cross' && merged[i - 1]!.role !== 'cross';
+      const near = stopGapBlocker(base, merged[i - 1]!, merged[i]!, gap, MIN_SEGMENT_LENGTH);
+      if (near) blockers.push(near);
       errors.push(
         bothEnds
           ? `道路太短（${fmt(gap)} m，至少 ${MIN_SEGMENT_LENGTH} m）`
@@ -767,6 +776,18 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
     const gaps = [...(dropFirst ? [] : [at[0]!]), ...at.slice(1).map((x, k) => x - at[k]!), ...(dropLast ? [] : [c.length - at[at.length - 1]!])];
     for (const gap of gaps) {
       if (gap < MIN_SEGMENT_LENGTH) errors.push(`离已有路口太近（被分割的路段只剩 ${fmt(gap)} m）`);
+    }
+    // 被分割的路段靠近端点的那一截太短：圈出那个端点的路口，往远离它的方向挪
+    const nearStart = !dropFirst && at[0]! < MIN_SEGMENT_LENGTH;
+    const nearEnd = !dropLast && c.length - at[at.length - 1]! < MIN_SEGMENT_LENGTH;
+    if (nearStart || nearEnd) {
+      const nodeId = nearStart ? seg.start : seg.end;
+      const node = base.getNode(nodeId);
+      const cut = bezierPoint(c.bezier, nearStart ? splits[0]!.t : splits[splits.length - 1]!.t);
+      if (node) {
+        const shortBy = MIN_SEGMENT_LENGTH - (nearStart ? at[0]! : c.length - at[at.length - 1]!);
+        blockers.push(nodeGapBlocker(node, cut, shortBy));
+      }
     }
     const pieces = splitBezierMulti(
       c.bezier,
@@ -943,13 +964,14 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
     if (joined) attempts.push(joined);
   }
   attempts.push({ changeset: plain, segmentIds: newSegmentIds });
-  let failed: { errors: string[]; warnings: string[] } | null = null;
+  let failed: { errors: string[]; warnings: string[]; blocker?: PlanBlocker } | null = null;
   for (const a of attempts) {
     const e: string[] = [];
     const w = [...warnings];
-    let done = finishPlan(base, a, e, w);
+    const bl: PlanBlocker[] = [];
+    let done = finishPlan(base, a, e, w, bl);
     if (e.length) {
-      failed ??= { errors: e, warnings: w };
+      failed ??= { errors: e, warnings: w, blocker: bl[0] };
       continue;
     }
     // 高速公路接限速低得多的路：衔接点上游切出逐级限速过渡段；切完通不过校验时不切
@@ -977,7 +999,50 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
       controlReset: controlResetBy(done.changeset),
     };
   }
-  return { ok: false, errors: dedupe(failed!.errors), warnings: dedupe(failed!.warnings) };
+  return { ok: false, errors: dedupe(failed!.errors), warnings: dedupe(failed!.warnings), ...(failed!.blocker ? { blocker: failed!.blocker } : {}) };
+}
+
+/**
+ * 新路上相邻两个落点离得太近（gap < need）：圈出其中已有的那个路口或路段，写还差多少。
+ * 另一个落点是空地上的端点时，端点往远离已有对象的方向挪；其余情况挪不出唯一方向，只写差值。
+ * 两个落点都是空地端点（没有已有对象）时返回 undefined。
+ */
+function stopGapBlocker(base: PlanBase, a: Stop, b: Stop, gap: number, need: number): PlanBlocker | undefined {
+  const anchor = [b, a].find((x) => x.role === 'cross' && x.target.kind !== 'free') ?? [b, a].find((x) => x.target.kind !== 'free');
+  if (!anchor) return undefined;
+  const other = anchor === a ? b : a;
+  const t = anchor.target;
+  if (t.kind === 'free') return undefined;
+  const object = t.kind === 'node' ? ({ kind: 'node', id: t.nodeId } as const) : ({ kind: 'segment', id: t.segmentId } as const);
+  const what = t.kind === 'node' ? ((base.getNode(t.nodeId)?.segments.length ?? 0) >= 3 ? '路口' : '路的端头') : '已有道路';
+  const amount = Math.max(0.1, Number(ceilTenth(need - gap)));
+  let direction: Vec2 | null = null;
+  if (other.target.kind === 'free') {
+    const d = sub(other.position, anchor.position);
+    const len = Math.hypot(d.x, d.y);
+    if (len > 1e-6) direction = { x: d.x / len, y: d.y / len };
+  }
+  const head = `离${what}太近（${fmt(gap)} m），还差 ${amount.toFixed(1)} m`;
+  const text = direction ? `${head}：往${compassName(direction)}挪远 ${amount.toFixed(1)} m 以上` : `${head}：把新路换个位置，两处至少隔 ${need} m`;
+  return { object, position: anchor.position, radius: 8, amount, direction, text };
+}
+
+/** 被新路分割的已有路段靠近端点的一截太短：圈出那个端点，往远离它的方向挪切点。 */
+function nodeGapBlocker(node: { readonly id: NodeId; readonly position: Vec2; readonly segments: readonly SegmentId[] }, cut: Vec2, shortBy: number): PlanBlocker {
+  const d = sub(cut, node.position);
+  const len = Math.hypot(d.x, d.y);
+  const direction = len > 1e-6 ? { x: d.x / len, y: d.y / len } : null;
+  const amount = Math.max(0.1, Number(ceilTenth(shortBy)));
+  const what = node.segments.length >= 3 ? '路口' : '路的端头';
+  const head = `离${what}太近，还差 ${amount.toFixed(1)} m`;
+  return {
+    object: { kind: 'node', id: node.id },
+    position: node.position,
+    radius: 8,
+    amount,
+    direction,
+    text: direction ? `${head}：往${compassName(direction)}挪远 ${amount.toFixed(1)} m 以上` : head,
+  };
 }
 
 /** 规划到一半的结果：变更集和新路占用的路段（按 start → end）。 */
@@ -1020,7 +1085,7 @@ function joinAtEnds(base: PlanBase, cs: Changeset, segmentIds: readonly SegmentI
  * 要看的变宽点：变更集里新增、修改的路段的端点，以及这些端点上的路段另一端（另一端路口的退让变了，可用长度跟着变）；
  * 后一种只管这次修改新产生的问题。
  */
-function finishPlan(base: PlanBase, planned: Planned, errors: string[], warnings: string[]): Planned & { readonly groups: MergeGroup[] } {
+function finishPlan(base: PlanBase, planned: Planned, errors: string[], warnings: string[], blockers?: PlanBlocker[]): Planned & { readonly groups: MergeGroup[] } {
   let cs = planned.changeset;
   let ids = planned.segmentIds;
   const groups: MergeGroup[] = [];
@@ -1065,7 +1130,7 @@ function finishPlan(base: PlanBase, planned: Planned, errors: string[], warnings
     cs = combineChangesets(cs, fix.changeset);
     warnings.push(...fix.warnings);
   }
-  checkPlannedChange(base, cs, ids, errors, warnings);
+  checkPlannedChange(base, cs, ids, errors, warnings, blockers);
   return { changeset: cs, segmentIds: ids, groups };
 }
 

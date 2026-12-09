@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { addRoad, planRoad, v } from '../testing/scenarios';
+import { RoadNetwork } from './RoadNetwork';
+import { planMoveNode } from './moveNode';
+
+function blockerOf(r: ReturnType<typeof planRoad>) {
+  expect(r.ok).toBe(false);
+  if (r.ok) throw new Error('应被拒绝');
+  return r.blocker;
+}
+
+describe('拒绝时带冲突对象、差值和方向', () => {
+  it('新路离已有路口太近：圈出路口，写差多少、往哪挪', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(200, 0));
+    addRoad(net, v(0, 0), v(-200, 0));
+    addRoad(net, v(0, 0), v(0, -100));
+    const b = blockerOf(planRoad(net, v(5, -100), v(5, 100)));
+    expect(b).toMatchObject({ object: { kind: 'node' }, amount: 3 });
+    expect(b!.direction!.x).toBeGreaterThan(0.99);
+    expect(b!.text).toBe('离路口太近，还差 3.0 m：往东挪远 3.0 m 以上');
+  });
+
+  it('路口退让放不下：圈出路口，写路段还要加长多少', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-100, 0), v(100, 0), { cs: 'arterial-3board-6' });
+    addRoad(net, v(0, 0), v(0, 100), { cs: 'arterial-3board-6' });
+    const b = blockerOf(planRoad(net, v(30, 0), v(30, -100), { cs: 'arterial-3board-6' }));
+    expect(b).toMatchObject({ object: { kind: 'node' } });
+    expect(b!.amount!).toBeGreaterThan(0);
+    expect(b!.text).toMatch(/侧路段太短，路口放不下：还差 \d+\.\d m，往.+挪远 \d+\.\d m 以上/);
+  });
+
+  it('路面与已有路段重叠：圈出被压的路段，往远离它的方向挪够重叠的距离', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(200, 0));
+    const b = blockerOf(planRoad(net, v(0, 15), v(200, 15)));
+    expect(b).toMatchObject({ object: { kind: 'segment' }, amount: 10 });
+    expect(b!.direction!.y).toBeGreaterThan(0.99);
+    expect(b!.text).toBe('与南侧的道路路面重叠 10.0 m：往北挪 10.0 m 以上，或改成上跨 / 下穿');
+  });
+
+  it('拖动节点被拒时同样带冲突对象', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(200, 0));
+    const r = addRoad(net, v(0, 60), v(200, 60));
+    const m = planMoveNode(net, { nodeId: r.startNodeId, position: v(0, 15) });
+    expect(m.ok).toBe(false);
+    if (!m.ok) expect(m.blocker).toMatchObject({ object: { kind: 'segment' } });
+  });
+});
