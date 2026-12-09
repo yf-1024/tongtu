@@ -183,4 +183,25 @@ describe('主辅路进出口：带变速车道的车道图和模拟', () => {
       expect(throughExit).toBe(true);
     });
   }
+
+  for (const o of exits) {
+    it(`${o.name}：进新增车道的车在可跨越虚线段并入辅路原车道，不在车道末端停等`, () => {
+      const sim = new Simulation(g, { demandPerMinute: 0, pedestrians: false }, 1);
+      const store = sim.engine.store;
+      const lane = g.edgeOutLane[o.side]!;
+      expect(g.edgeAux[lane]).toBe(1);
+      const id = sim.insertVehicle(lane, 2, 8, o.dest);
+      expect(id).toBeGreaterThanOrEqual(0);
+      let merged = false;
+      let minSpeed = Infinity;
+      for (let k = 0; k < 600 && store.alive[id] === 1 && !merged; k++) {
+        sim.step();
+        const e = store.edge[id]!;
+        if (e < g.laneEdgeCount && g.edgeAux[e] === 0 && g.edgeSegment[e] === g.edgeSegment[lane]) merged = true;
+        if (k > 20) minSpeed = Math.min(minSpeed, store.v[id]!);
+      }
+      expect(merged).toBe(true);
+      expect(minSpeed).toBeGreaterThan(1);
+    });
+  }
 });

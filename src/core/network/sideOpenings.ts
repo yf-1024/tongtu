@@ -8,8 +8,7 @@ import type { LaneEditResult } from './laneOperations';
 import type { RoadNetwork } from './RoadNetwork';
 import { MIN_SEGMENT_LENGTH } from './rules';
 import { type Changeset, cloneNode, cloneSegment, combineChangesets, isEmptyChangeset } from '../commands/Changeset';
-import { AUX_FULL_MIN, AUX_TAPER_MIN, SIDE_LANE_FULL, SIDE_LANE_WIDTH, SIDE_SPEED_LANE_WIDTH, sideSpeedChangeLengths } from './rampConstants';
-import { defaultTaper } from './approachRules';
+import { AUX_FULL_MIN, AUX_TAPER_MIN, SIDE_LANE_ENTRY_TAPER, SIDE_LANE_FULL, SIDE_LANE_WIDTH, SIDE_SPEED_LANE_WIDTH, sideLaneExitTaper, sideSpeedChangeLengths } from './rampConstants';
 import { type SplitCut, done, fail, removeMidMark, splitSegmentAt, splitSegmentWithNode } from './segmentNodeEdit';
 import { checkPlannedChange, extendBase, networkBase } from './planBase';
 import { walkToSideOpening } from './alongRoad';
@@ -207,7 +206,7 @@ interface OpeningLanePlan {
 
 /**
  * 进出口两侧的附加车道：主路一侧的变速车道在 lane 给了时按规范长度取（玩家给的更短时照建并建议），
- * 辅路一侧的新增车道宽 SIDE_LANE_WIDTH、满宽 SIDE_LANE_FULL、渐变段按辅幅限速（不短于 AUX_TAPER_MIN）；
+ * 辅路一侧的新增车道宽 SIDE_LANE_WIDTH、满宽 SIDE_LANE_FULL、出口渐变段按辅幅限速取 GB 5768.3-2025 式（1）（sideLaneExitTaper）、入口 SIDE_LANE_ENTRY_TAPER；
  * 分隔带扣掉两条车道后不足 MEDIAN_MIN_WIDTH 时不加辅路车道、给建议说明还差多少。
  * 主路一侧的变速车道放不下时返回原因，由调用方决定是否退回没有变速车道的开口。
  */
@@ -271,9 +270,8 @@ function openingLanePlan(
     if ((sideAnchor.forward !== false) !== forward) {
       warnings.push(`辅幅贴紧分隔带的车道与开口的行驶方向不一致，放不下辅路一侧的新增车道，已建不带新增车道的${what}`);
     } else if (rest >= MEDIAN_MIN_WIDTH - 1e-9) {
-      const sideCs = lookup(parseCombinedSectionId(cs.id)!.parts[sideIdx]!.crossSectionId)!;
       const speed = speeds[sideIdx]!;
-      const taper = Math.max(AUX_TAPER_MIN, defaultTaper(sideCs.roadClass, speed));
+      const taper = decel ? sideLaneExitTaper(speed, SIDE_LANE_WIDTH) : SIDE_LANE_ENTRY_TAPER;
       side = {
         width: SIDE_LANE_WIDTH,
         taper,
