@@ -60,7 +60,7 @@
   - 多进程并行：默认核数减 2 个子进程（`--jobs N`），输出与串行逐位一致。全量（`--demand 60,300`）一份约 12 s（M4 空闲）；`--scenes` 只算相关的。
   - 只算几何和车道图（`--no-sim`，约 2 s）：改动文件全部在 `src/render/`、`src/ui/`、`src/app/`、`src/tools/` 下，或只改文档、脚本、测试，并且验收条件不涉及车流。
   - 必须跑完整模拟：改动碰了 `src/sim/` 或 `src/core/` 下任何文件（含只改注释以外的重构），或验收条件要求车流、统计、路口行为逐位不变。拿不准时跑完整的。
-- `scripts/measure.mjs`：每行一个 JSON：`stats()` 加不变量、车身相交、急刹；`--what arms,connections` 是臂、连接的几何量；`--what trace --vehicles 23 --from 300 --to 420` 每辆指定车每秒一行（位置、速度、所在边、等待原因和挡路对象、剩余路线和路程，字段见脚本文件头），排查单车停住、走错车道用它；`--fields bikeBlock` 见 [bikes](modules/bikes.md#统计)；`--checkpoint-*` 从检查点续跑（逐位相同）。
+- `scripts/measure.mjs`：每行一个 JSON：`stats()` 加不变量、车身相交、急刹；`--what arms,connections` 是臂、连接的几何量；`--what trace --vehicles 23 --from 300 --to 420` 每辆指定车每秒一行（字段见脚本文件头），排查单车用它；`--fields` 见 [bikes](modules/bikes.md#统计)；`--checkpoint-*` 从检查点续跑（逐位相同）；`--probe 文件.ts` 运行自己写的探针函数，一次性读值、自定义统计用它，不写临时测试（示例 `src/sim/probes/`，用法见脚本文件头）。
 - `scripts/measure-load.mjs`、`measure-sim.mjs`：载入、编辑的分步耗时；1 万辆车每步耗时；`--profile N`、`--total N` 按自身、含子调用耗时采样。
 - `scripts/compare-modes.mjs`：示例城市关闭、只步行、只自行车、全开的完成数、延误、兜底对比。
 

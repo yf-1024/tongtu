@@ -1,6 +1,6 @@
 /**
  * 测量：给定路网、种子、模拟时长、出行率，每次模拟输出一行 JSON 车流统计，或每个路口每条臂、每条连接一行几何量，
- * 或按秒追踪指定的车辆。worker 读车流统计、几何量、追踪单车用它，不另写临时测试文件。测量逻辑在 src/sim/measure.ts；本脚本只解析参数、
+ * 或按秒追踪指定的车辆，或运行自己写的探针函数（--probe）。worker 读车流统计、几何量、追踪单车、一次性读值和自定义统计用它，不另写临时测试文件。测量逻辑在 src/sim/measure.ts；本脚本只解析参数、
  * 用 Vite 打包各份代码（scripts/bundle-src.mjs）、在新 Node 子进程里运行、打印。
  *
  * 用法（在仓库根目录运行；<目录> 是一份代码的仓库根目录，默认当前目录）：
@@ -55,7 +55,15 @@
  *                        stateHash 只在这里点名时输出：模拟完整状态的哈希（检查点存的全部内容，不含本脚本的统计），比较续跑与不中断是否逐位相同；
  *                          每输出一行都复制一遍全部状态，大场景配小的 --every 会明显变慢
  *     --no-checks        不检查不变量、路口里车身相交、停止线附近急刹（大场景省时间）
- *     --checkpoint-save 文件@分钟   跑到这一分钟时把完整模拟状态存进文件（检查点，gzip 压缩），然后接着跑到 --minutes
+ *     --probe 文件.ts     探针：文件默认导出 (ctx) => 可 JSON 序列化的值，每个 场景 × 种子 × 出行率 调用一次、输出一行
+                        {scene, seed, demand, signals, value}；与 --scene/--roads/--save、--seeds、--demand、--minutes、--signals、--bikes、--config 等配合，
+                        不支持 --what、--fields、--every、--sum 和检查点。探针文件可放在仓库外，用 '@src/core/...' 引用被测代码的 src/
+                        （给多份代码时各指向各自的 src/），也可以用相对路径 import；类型见 src/sim/measureProbe.ts 的 ProbeContext：
+                        scene、seed、demand、signals、steps、args、network（RoadNetwork）、cache（GeometryCache）、graph（车道图）、
+                        sim（Simulation，首次读取才创建；只读几何的探针不跑模拟，几秒出结果）、run(onStep)（推进到 --minutes，每步 0.1 s 调一次 onStep(sim, 步数)）
+     --probe-args k=v,...  传给探针的 ctx.args（值是字符串）
+                        示例：src/sim/probes/crossSection.ts（读路段横断面几何）、src/sim/probes/laneChanges.ts（统计每条车道上的变道次数）
+     --checkpoint-save 文件@分钟   跑到这一分钟时把完整模拟状态存进文件（检查点，gzip 压缩），然后接着跑到 --minutes
  *     --checkpoint-load 文件        从检查点接着跑到 --minutes（要大于检查点的分钟）；同时给 --checkpoint-save 可以再存一个更晚的
  *                        用检查点时只能跑一次模拟（场景、种子、出行率各一个，--signals 不能是 both），只能给一份代码。
  *                        检查点记下存档哈希、决定模拟结果的参数和代码版本（git 提交）：存档或参数（场景、--roads、种子、出行率、
@@ -125,6 +133,16 @@ if (raw['checkpoint-save'] !== undefined || raw['checkpoint-load'] !== undefined
     }
   }
 }
+// 探针文件：路径转成绝对路径，由入口文件 import；探针里用 '@src/...' 引用被测代码的 src/（对每份代码指向各自的 src/）
+let probeFile = null;
+if (typeof raw.probe === 'string') {
+  probeFile = resolve(raw.probe);
+  if (!existsSync(probeFile)) {
+    console.error(`--probe 读不了文件：${probeFile}`);
+    process.exit(2);
+  }
+  raw.probe = probeFile;
+}
 // 存档内容约 80 KB，放进命令行参数会超过 Windows 的长度上限，所以只传绝对路径，由子进程读文件
 if (typeof raw.save === 'string') {
   raw.save = resolve(raw.save);
@@ -135,6 +153,7 @@ if (typeof raw.save === 'string') {
 }
 
 function entrySource(root) {
+  if (probeFile !== null) return probeEntrySource(root);
   return `
 import { readFileSync, writeFileSync } from 'node:fs';
 import { deserialize, serialize } from 'node:v8';
@@ -169,9 +188,38 @@ try {
 `;
 }
 
+/** --probe：入口文件加载探针，每个 场景 × 种子 × 出行率 调用一次，输出一行。 */
+function probeEntrySource(root) {
+  return `
+import { readFileSync } from 'node:fs';
+import { measureProbe } from ${srcPath(root, 'sim/measureProbe')};
+import { normalizeOptions } from ${srcPath(root, 'sim/measure')};
+import probe from ${JSON.stringify(probeFile.replaceAll('\\', '/'))};
+let opt;
+try {
+  const raw = JSON.parse(process.argv[2]);
+  if (typeof raw.save === 'string') raw.save = readFileSync(raw.save, 'utf8');
+  opt = normalizeOptions(raw);
+} catch (e) {
+  process.stderr.write(e.message + '\\n');
+  process.exit(2);
+}
+if (typeof probe !== 'function') {
+  process.stderr.write('探针文件要默认导出一个函数：export default (ctx) => 可 JSON 序列化的值\\n');
+  process.exit(2);
+}
+try {
+  measureProbe(opt, probe, opt.probeArgs, (row) => process.stdout.write(JSON.stringify(row) + '\\n'));
+} catch (e) {
+  process.stderr.write((/[\\u4e00-\\u9fff]/.test(e.message) ? e.message : e.stack) + '\\n');
+  process.exit(2);
+}
+`;
+}
+
 let outputs;
 try {
-  outputs = await runEach(roots, entrySource, JSON.stringify(raw), 'measure');
+  outputs = await runEach(roots, entrySource, JSON.stringify(raw), 'measure', (root) => ({ '@src': join(root, 'src') }));
 } catch (e) {
   console.error(e.message);
   process.exit(2);
