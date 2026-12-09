@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { AppApi } from '../app/AppApi';
 import { joinKindLabel } from '../core/network/joinMode';
 import type { EditPanelInfo } from '../tools/RoadEditor';
@@ -23,6 +23,12 @@ interface Group {
   readonly label: string;
   /** 点了立刻执行，不打开分组（圆盘随之收起）。 */
   readonly act?: () => void;
+  /** 接法项：当前接法，高亮，点了不变。 */
+  readonly current?: boolean;
+  /** 接法项：灰掉不能点，悬停写原因。 */
+  readonly disabled?: boolean;
+  /** 悬停时在圆盘中心显示的说明。 */
+  readonly hint?: string;
 }
 
 /** 按钮点完就放掉焦点，否则空格（暂停 / 继续）会再按一次这个按钮。 */
@@ -43,6 +49,7 @@ export function EditPanel({ app }: { app: AppApi }) {
   const info = useUiStore((s) => s.edit);
   const junction = useUiStore((s) => s.junctionEdit);
   const delay = useUiStore((s) => s.junctionDelay);
+  const [hint, setHint] = useState<string | null>(null);
   if (toolId !== 'edit' || radial.stage === null) return null;
   const stage = radial.stage;
   const hasJunction = junction.signal !== null || junction.junction !== null || junction.marks !== null;
@@ -60,6 +67,7 @@ export function EditPanel({ app }: { app: AppApi }) {
   let groups: Group[];
   let title: string;
   let sub: string;
+  let reason: string | null = null;
   let values: ReactNode = null;
   if (kind === 'segment' && info) {
     title = info.itemCount > 1 ? `已选 ${info.itemCount} 处` : info.level === 'road' ? '整条路' : '一段路';
@@ -96,25 +104,39 @@ export function EditPanel({ app }: { app: AppApi }) {
       { id: 'zone', label: '待转区' },
       { id: 'crosswalk', label: '人行横道' },
       { id: 'uturn', label: '掉头' },
-      // 主辅路路口：显示能切换过去的那几种接法，不显示当前接法
-      ...radial.join.map((kind) => ({ id: `join-${kind}`, label: joinKindLabel(kind), act: () => app.setJoinMode(kind) })),
+      // 主辅路路口：四种接法都列出，当前项高亮，不能切的灰掉
+      ...(radial.join?.options.map((o) => ({
+        id: `join-${o.kind}`,
+        label: joinKindLabel(o.kind),
+        act: () => app.setJoinMode(o.kind),
+        current: o.current,
+        disabled: !o.enabled && !o.current,
+        hint: o.current ? radial.join!.reason : (o.reason ?? o.cost),
+      })) ?? []),
     ];
+    if (radial.join) {
+      title += ` · ${joinKindLabel(radial.join.current)}`;
+      reason = radial.join.reason;
+    }
   }
 
   const bottom = bottomPanel(app, stage, junction);
   const circleOpen = stage === 'menu' || groups.some((g) => g.id === stage && g.act === undefined && values !== null);
   const parts = kind === 'segment' && info ? info.parts : null;
-  const rx = parts ? RADIUS_PARTS.x : RADIUS;
-  const ry = parts ? RADIUS_PARTS.y : RADIUS;
+  // 中心放宽（选幅、接法说明）时，按钮排成更大的椭圆，不压到中心
+  const wide = parts !== null || reason !== null;
+  const rx = wide ? RADIUS_PARTS.x : RADIUS;
+  const ry = wide ? RADIUS_PARTS.y : RADIUS;
   const cx = Math.min(Math.max(radial.x, rx + 46), Math.max(rx + 46, window.innerWidth - rx - 46));
   const cy = Math.min(Math.max(radial.y, ry + 46), Math.max(ry + 46, window.innerHeight - ry - 46));
   return (
     <>
       {circleOpen && (
         <div className="tongtu-radial" style={{ left: cx, top: cy }}>
-          <div className={parts ? 'tongtu-radial-center parts' : 'tongtu-radial-center'}>
+          <div className={parts ? 'tongtu-radial-center parts' : reason !== null ? 'tongtu-radial-center wide' : 'tongtu-radial-center'}>
             <b>{title}</b>
             <span>{sub}</span>
+            {reason !== null && <span className="tongtu-radial-reason">{hint ?? reason}</span>}
             {parts && info && (
               <div className="tongtu-radial-parts">
                 <button type="button" className={info.part === null ? 'active' : ''} onClick={blurAfter(() => app.selectRoadPart(null))}>
@@ -142,9 +164,14 @@ export function EditPanel({ app }: { app: AppApi }) {
               <button
                 key={g.id}
                 type="button"
-                className={open ? 'tongtu-radial-item active' : 'tongtu-radial-item'}
+                className={['tongtu-radial-item', open || g.current ? 'active' : '', g.disabled ? 'disabled' : ''].join(' ').trim()}
                 style={{ left: x, top: y }}
+                aria-disabled={g.disabled || undefined}
+                onMouseEnter={() => g.hint !== undefined && setHint(g.hint)}
+                onMouseLeave={() => setHint(null)}
                 onClick={blurAfter(() => {
+                  setHint(null);
+                  if (g.disabled || g.current) return;
                   if (g.act) {
                     g.act();
                     done();

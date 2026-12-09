@@ -3,7 +3,7 @@ import { type Changeset, cloneNode } from '../commands/Changeset';
 import { UndoStack } from '../commands/UndoStack';
 import { overlapArea } from '../math/polygon';
 import { carryJunctionSettings } from '../network/controlLinkage';
-import { currentJoinKind, joinTargetsOf, planSetJoinMode } from '../network/joinMode';
+import { currentJoinKind, joinInfoOf, joinTargetsOf, planSetJoinMode } from '../network/joinMode';
 import { armMotorLanes } from '../network/laneLinks';
 import { motorConnections, planApproachWidening, planSetLaneLinks, toLink } from '../network/laneOperations';
 import { checkPlannedChange, toPlanBase } from '../network/planBase';
@@ -914,6 +914,9 @@ describe('主辅路路口圆盘：切换的变更集', () => {
     })!;
     expect(currentJoinKind(net, node)).toBe('full');
     expect(joinTargetsOf(net, node)).not.toContain('side');
+    const info = joinInfoOf(net, node)!;
+    expect(info.reason).toContain('做不了仅辅路');
+    expect(info.options[0]!.reason).toContain('做不了仅辅路');
     const before = JSON.stringify(net.contentJSON());
     const res = planSetJoinMode(net, node, 'side');
     expect(res.ok).toBe(false);
