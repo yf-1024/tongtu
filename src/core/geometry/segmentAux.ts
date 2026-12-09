@@ -144,7 +144,7 @@ export interface AuxLayoutOnSegment {
  *   出入口段总长 = 三角区长 + 本路段长。实线之后隔一个间隔起画 3 m/3 m 粗虚线。
  * - 终点接匝道（出口，鼻端在节点下游）：节点前 RAMP_SOLID_MIN 画粗实线，虚线按实线对齐（实线前恰好是一个间隔）。
  * - 占用分隔带的变速车道接主辅路进出口（partGoreLength 给了）时，出口也按同样的 1/3 规则，总长取裁剪后的路段长加三角区；
- *   匝道出入口不改。
+ *   匝道出口仍是 RAMP_SOLID_MIN。
  * - 渐变端、贯通端：虚线一直画到端口。
  * 变道窗口：起点是渐变时从 DECEL_ENTRY_FROM 处起（渐变段前半太窄），起点接匝道时从实线末端起；终点接匝道时到实线起点为止，
  * 否则到端口为止。终点渐变时车道尽头在渐变段起点 + END_STOP_FRACTION × 渐变段长；
@@ -155,6 +155,9 @@ export interface AuxLayoutOnSegment {
 export function auxLayoutOnSegment(o: AuxMarkingInput): AuxLayoutOnSegment {
   const { s0, s1, length, aux } = o;
   const period = RAMP_DASH + RAMP_DASH_GAP;
+  // 三角区长度和出入口段总长：占用分隔带的变速车道按裁剪后的路段长算，匝道按整条曲线长算
+  const gore = Math.max(0, o.partGoreLength ?? o.startGoreLength ?? 0);
+  const total = gore + (o.partGoreLength === undefined ? length : s1 - s0);
   const solids: Range[] = [];
   let dashFrom = s0;
   let dashTo = s1;
@@ -162,14 +165,12 @@ export function auxLayoutOnSegment(o: AuxMarkingInput): AuxLayoutOnSegment {
   let entrySolidEnd: number | null = null;
   let exitSolidStart: number | null = null;
   if (o.startKind === 'link') {
-    const { gore, total } = linkExtent(o, s0, s1, length);
     const solid = Math.max(RAMP_SOLID_MIN, ENTRY_SOLID_FRACTION * total - gore);
     entrySolidEnd = Math.min(s1, s0 + solid);
     dashFrom = entrySolidEnd;
     phase = entrySolidEnd + RAMP_DASH_GAP;
   }
   if (o.endKind === 'link') {
-    const { gore, total } = linkExtent(o, s0, s1, length);
     const solid = o.partGoreLength === undefined ? RAMP_SOLID_MIN : Math.max(RAMP_SOLID_MIN, ENTRY_SOLID_FRACTION * total - gore);
     exitSolidStart = Math.max(entrySolidEnd ?? s0, s1 - solid);
     dashTo = exitSolidStart;
@@ -212,15 +213,6 @@ export function auxLayoutOnSegment(o: AuxMarkingInput): AuxLayoutOnSegment {
   return { solids, dashes, plain, changeFrom, changeTo, endStop };
 }
 
-/**
- * 接开口的一端（link）的出入口段总长和三角区长度：匝道按整条曲线长算，占用分隔带的变速车道按裁剪后的路段长算
- *（渐变段在这一端的远端，裁剪后的路段就是出入口段）。
- */
-function linkExtent(o: AuxMarkingInput, s0: number, s1: number, length: number): { gore: number; total: number } {
-  if (o.partGoreLength !== undefined) return { gore: Math.max(0, o.partGoreLength), total: s1 - s0 + o.partGoreLength };
-  const gore = Math.max(0, o.startGoreLength ?? 0);
-  return { gore, total: gore + length };
-}
 
 /** 从 phase 起按 线段 RAMP_DASH、周期 period 排列的虚线，裁到 [lo, hi]；不足 0.5 m 的碎段不画。 */
 function dashRanges(phase: number, period: number, lo: number, hi: number): Range[] {

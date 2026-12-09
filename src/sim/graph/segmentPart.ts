@@ -279,11 +279,12 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
   // （几何层在两者之间画换道线）。新增的车道两个方向都能变道，换入从 changeFrom 起。
   // 进口道展宽的新车道是转弯专用车道：只能从旁边车道换入（不受整段禁止变道影响，几何层画分界线），换入从 changeFrom 起
   const partOf = isCombinedSectionId(seg.crossSectionId) ? partOfLane(network, seg)! : null;
-  // 组合路段按幅取：车道不在基本横断面里（展宽、附加车道）时取元素位置最近的基本车道所在的幅
+  // 组合路段按幅取：附加车道取它自己写的幅（AuxLane.part），其余不在基本横断面里的车道（展宽）取元素位置最近的基本车道所在的幅
   const partOfEdge = (i: number): number | undefined => {
     if (!partOf) return undefined;
     const own = partOf[lane[i]!];
-    if (own !== undefined || i >= n) return own;
+    if (own !== undefined) return own;
+    if (lane[i]! >= infos.length) return seg.auxLanes?.[lane[i]! - infos.length]?.part;
     let best: number | undefined;
     let d = Infinity;
     for (let j = 0; j < n; j++) {

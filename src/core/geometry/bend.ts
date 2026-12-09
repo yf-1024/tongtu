@@ -2,7 +2,7 @@ import type { CurveFrame } from '../math/curve';
 import type { Vec2, Vec3 } from '../math/types';
 import { cross, dot, leftNormal, neg, rightNormal, rotate, signedAngle, sub, withZ } from '../math/vec';
 import { type ElementSpan, isMotorUse, mirroredElements, openedMedianRuns } from '../network/crossSections';
-import { GORE_OUTLINE_WIDTH } from '../network/rampConstants';
+import { GORE_OUTLINE_WIDTH, RAMP_DIVIDER_WIDTH, RAMP_SOLID_MIN } from '../network/rampConstants';
 import type { CrossSectionElement } from '../network/types';
 import {
   CENTER_DASH,
@@ -385,6 +385,8 @@ function bendMarkings(
   drop?: ReadonlySet<number>,
 ): Marking[] {
   const out: Marking[] = [];
+  const along = stationLengths(stations);
+  const length = along[along.length - 1]!;
   const line = (o: number) =>
     polyline3(
       stations.map((st) => {
@@ -416,10 +418,10 @@ function bendMarkings(
   const openedEdges = new Set(opening ? runs.flatMap((r) => [r.first - 1, r.last]) : []);
   // 主辅路进出口：驶出车道、驶入车道靠分隔带一侧的边界（offsets 序号）在开口里另画
   const sideEdges = side ? sideBoundaries(elements, offsets, side.side) : null;
-  // 变速车道与主路最外侧车道之间的边界也是另画：开口里是白色实线，靠变速车道的一段是三角地带
-  const auxSide = side && sideEdges && side.side.auxAtFrom !== undefined ? (side.side.auxAtFrom ? sideEdges.from : sideEdges.to) : -1;
+  // 变速车道一侧的边界（开口里是白色实线，靠变速车道的一段是三角地带）
+  const auxBoundary = side && sideEdges && side.side.auxAtFrom !== undefined ? (side.side.auxAtFrom ? sideEdges.from : sideEdges.to) : -1;
   const auxElement = side?.side.auxElement ?? -1;
-  const mainSide = auxSide >= 0 && auxElement >= 0 ? (auxSide === auxElement ? auxElement + 1 : auxElement) : -1;
+  const mainSide = auxBoundary >= 0 && auxElement >= 0 ? (auxBoundary === auxElement ? auxElement + 1 : auxElement) : -1;
   for (let k = 0; k + 1 < elements.length; k++) {
     // 断开的元素与相邻元素之间不画线：断开的一侧已经是开口路面，画了会横贯开口（非机动车道分界线）
     if (drop && (drop.has(k) || drop.has(k + 1))) continue;
@@ -464,10 +466,6 @@ function bendMarkings(
   }
   if (side && sideEdges) {
     // 开口外照常画车行道边缘线（车道紧挨路缘带时）；开口里驶出一侧画白色虚线边缘线，驶入一侧画减速让行线（GB 51038-2015 第 12.11.5 条）
-    const total = line(0).lengths;
-    const length = total[total.length - 1]!;
-    const auxBoundary = side.side.auxAtFrom === undefined ? -1 : side.side.auxAtFrom ? sideEdges.from : sideEdges.to;
-    const along = stationLengths(stations);
     for (const b of [sideEdges.from, sideEdges.to]) {
       const o = offsets[b]!;
       // 变速车道一侧的边缘线随变速车道渐变，沿整个开口画
@@ -494,8 +492,14 @@ function bendMarkings(
               }),
             )
           : line(o + dy);
-      if (b === sideEdges.from) out.push(...dashedMarkings(edge(0), x0, x1, laneDash(speedKmh).length, laneDash(speedKmh).gap, 'edge-line', MARKING_WIDTH, 'white'));
-      else {
+      if (b === sideEdges.from) {
+        // 没有变速车道的开口没有可与车道并排的三角地带，只按 1/3 的比例在驶出一侧的末端画粗实线做保护
+        const solidLen = side.side.auxAtFrom === undefined ? Math.max(RAMP_SOLID_MIN, (x1 - x0) / 3) : 0;
+        const dashFrom = side.side.forward ? x0 : x0 + solidLen;
+        const dashTo = side.side.forward ? x1 - solidLen : x1;
+        if (dashTo - dashFrom > 0.1) out.push(...dashedMarkings(edge(0), dashFrom, dashTo, laneDash(speedKmh).length, laneDash(speedKmh).gap, 'edge-line', MARKING_WIDTH, 'white'));
+        if (solidLen > 0) out.push({ kind: 'ramp-divider', color: 'white', width: RAMP_DIVIDER_WIDTH, points: sliceLine(edge(0), side.side.forward ? x1 - solidLen : x0, side.side.forward ? x1 : x0 + solidLen) });
+      } else {
         const h = (GIVE_WAY_LINE_WIDTH + GIVE_WAY_LINE_GAP) / 2;
         for (const dy of [-h, h]) out.push(...dashedMarkings(edge(dy), x0, x1, GIVE_WAY_DASH, GIVE_WAY_DASH_GAP, 'yield-line', GIVE_WAY_LINE_WIDTH, 'white'));
       }
@@ -504,10 +508,8 @@ function bendMarkings(
   if (side && sideEdges && mainSide >= 0) {
     // 主路最外侧车道与变速车道之间：全程白色实线（三角地带以外是车行道边缘线，三角地带里是它的北边缘），
     // 三角地带（GB 51038-2015 第 12.11.2 条、GB 5768.3-2025 图 94）：外围 20 cm 白实线，内部 V 形线 45 cm、间距 1 m、与边缘成 45°
-    const along = stationLengths(stations);
-    const length = along[along.length - 1]!;
     const o = offsets[mainSide]!;
-    out.push({ kind: 'edge-line', color: 'white', width: MARKING_WIDTH, points: line(o).points });
+    const edgeLine = line(o);
     const g = side.shape.gore;
     const kf = side.side.auxElement!;
     if (g && length > 1e-6) {
@@ -534,11 +536,15 @@ function bendMarkings(
       };
       const lo = Math.min(xa, xn);
       const hi = Math.max(xa, xn);
-      const xs = [lo, ...along.filter((x) => x > lo + 1e-6 && x < hi - 1e-6), hi];
-      const south = xs.map((x) => at(x, southY(x)));
-      if (south.length >= 2) out.push({ kind: 'gore-outline', color: 'white', width: GORE_OUTLINE_WIDTH, points: south });
       const yb = southY(xn);
-      if (Math.abs(yb - o) > 0.1) {
+      if (hi - lo > 1e-6 && Math.abs(yb - o) > 0.1) {
+        const xs = [lo, ...along.filter((x) => x > lo + 1e-6 && x < hi - 1e-6), hi];
+        out.push({ kind: 'gore-outline', color: 'white', width: GORE_OUTLINE_WIDTH, points: xs.map((x) => at(x, southY(x))) });
+        // 三角地带以外是车行道边缘线，靠主路的一边在三角地带里是它的外围线（宽 20 cm）
+        for (const [a, b] of [[0, lo], [hi, length]] as const) {
+          if (b - a > 0.1) out.push({ kind: 'edge-line', color: 'white', width: MARKING_WIDTH, points: sliceLine(edgeLine, a, b) });
+        }
+        out.push({ kind: 'gore-outline', color: 'white', width: GORE_OUTLINE_WIDTH, points: sliceLine(edgeLine, lo, hi) });
         out.push({ kind: 'gore-outline', color: 'white', width: GORE_OUTLINE_WIDTH, points: [at(xn, o), at(xn, yb)] });
         // V 形线：u 从尖端量到宽端，V 尖朝尖端（出口朝上游、入口朝下游）
         const U = hi - lo;
@@ -552,8 +558,8 @@ function bendMarkings(
             toWorld: (u, v) => at(xa + ((xn - xa) * u) / U, o + vSign * v),
           }),
         );
-      }
-    }
+      } else out.push({ kind: 'edge-line', color: 'white', width: MARKING_WIDTH, points: edgeLine.points });
+    } else out.push({ kind: 'edge-line', color: 'white', width: MARKING_WIDTH, points: edgeLine.points });
   }
   if (opening) {
     // 开口里实体分隔带换成了路面：两侧各画一条黄色左侧车行道边缘线（GB 5768.3-2025 第 5.4.3 条），

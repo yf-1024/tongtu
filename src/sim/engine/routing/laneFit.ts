@@ -96,20 +96,15 @@ export class LaneFit {
     }
     this.openingDs = new Uint8Array(rg.count);
     // 按"上游有向路段 → 驶入的有向路段"汇总直行、横移两种连接。带变速车道时直行走主路车道、横移从变速车道出发，
-    // 两种连接不在同一条车道边上，必须按同一条上游有向路段合起来看，否则出口的横移认不出来，车不会主动驶入减速车道。
-    const turns = new Map<number, number>();
-    for (let e = 0; e < g.laneEdgeCount; e++) {
-      const up = rg.edgeDs[e]!;
-      for (let k = g.succStart[e]!; k < g.succStart[e + 1]!; k++) {
-        const n = g.succ[k]!;
-        if (g.edgeKind[n] === EDGE_LANE) continue;
-        const turn = g.edgeTurn[n]!;
-        if (turn !== TURN_STRAIGHT && turn !== TURN_LEFT && turn !== TURN_RIGHT) continue;
-        const key = up * rg.count + rg.edgeDs[g.edgeOutLane[n]!]!;
-        turns.set(key, (turns.get(key) ?? 0) | (turn === TURN_STRAIGHT ? 1 : 2));
+    // 两种连接不在同一条车道边上，RouteGraph 已按有向路段把同一条 lane 边的转向位掩码合起来，所以一条边就能判断。
+    const straight = 1 << TURN_STRAIGHT;
+    const side = (1 << TURN_LEFT) | (1 << TURN_RIGHT);
+    for (let u = 0; u < rg.count; u++) {
+      for (let k = rg.succStart[u]!; k < rg.succStart[u + 1]!; k++) {
+        const mask = rg.succTurns[k]!;
+        if (mask & straight && mask & side) this.openingDs[rg.succ[k]!] = 1;
       }
     }
-    for (const [key, mask] of turns) if (mask === 3) this.openingDs[key % rg.count] = 1;
     this.shortfallBase = new Int32Array(mandatory ? rg.succ.length : 0).fill(-1);
     let total = 0;
     for (let kpu = 0; kpu < this.shortfallBase.length; kpu++) {

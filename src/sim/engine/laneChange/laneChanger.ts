@@ -377,6 +377,7 @@ export class LaneChanger {
     // 已承诺驶入路口：只在换进减速车道时继续判定。减速车道单向、换进去不会再换回来；
     // 高速主路上变道窗口的起点可能已在承诺距离之内，一律不许变道会错过减速车道。
     const committed = store.junctionState[v] === J_COMMIT;
+    if (committed && g.edgeAux[left] !== 1 && g.edgeAux[right] !== 1) return;
     const special = this.special[e] === 1;
     if (special && s < g.edgeChangeFrom[e]!) return;
 
@@ -421,8 +422,8 @@ export class LaneChanger {
       deadline = nav.aheadDeadline;
     }
     if (committed) {
-      const target = need < 0 ? left : need > 0 ? right : -1;
-      if ((need !== 1 && need !== -1) || target === -1 || g.edgeAux[target] !== 1) return;
+      const target = need === 1 ? right : need === -1 ? left : -1;
+      if (target === -1 || g.edgeAux[target] !== 1) return;
     }
     // 快速路主线上分流前要换到另一条主线车道：主动减速不低于 exitYieldMinSpeed；目标是附加车道时有排队就按排队车尾起算
     let main = false;
