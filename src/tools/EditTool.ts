@@ -1,9 +1,5 @@
 import { isIntersection } from '../core/geometry/types';
-import { sideJoinSwitchOf } from '../core/geometry/junctionLayout';
-import { planSetJoinMode } from '../core/network/joinMode';
-import { mainCrossSite, planMainAtGrade, planMainCross } from '../core/network/mainCross';
-import { mainSplitSite } from '../core/network/mainCrossSite';
-import type { JoinMode } from '../core/network/types';
+import { type JoinKind, joinKindLabel, joinTargetsOf, planSetJoinMode } from '../core/network/joinMode';
 import type { EditorContext } from './EditorContext';
 import type { RoadEditor } from './RoadEditor';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
@@ -23,14 +19,6 @@ const PLACE_GROUPS: Readonly<Record<string, 'uturn' | 'crossing' | 'exit' | 'ent
  */
 export type RadialStage = string | null;
 
-/** 选中路口上主路单独下穿、上跨能做什么：'cross' 能下穿或上跨，'atGrade' 已经分开、能回到地面，null 都不能。 */
-export type MainCrossChoice = 'cross' | 'atGrade' | null;
-
-/**
- * 选中路口的接法切换项：'side' 现在是辅路接入口（能切回完整路口），'full' 现在是完整路口（能做接入口），
- * null 不能切换。
- */
-export type JoinChoice = JoinMode | null;
 
 /**
  * 道路编辑模式（底栏"编辑"按钮、快捷键 E）：点路就是编辑它（点选编辑，由 RoadEditor 处理）。
@@ -45,7 +33,7 @@ export class EditTool implements Tool, XrayDemandSource {
     private readonly roads: RoadEditor,
     private readonly junction: TrafficTool,
     /** 阶段或圆盘位置（相对画布的 CSS 像素）变了：推给界面。 */
-    private readonly onStage: (stage: RadialStage, x: number, y: number, mainCross: MainCrossChoice, join: JoinChoice) => void = () => {},
+    private readonly onStage: (stage: RadialStage, x: number, y: number, joinTargets: readonly JoinKind[]) => void = () => {},
   ) {
     junction.onNodeEdit = (cs) => roads.followChangeset(cs);
   }
@@ -53,58 +41,37 @@ export class EditTool implements Tool, XrayDemandSource {
   private stage: RadialStage = null;
   private wheelSum = 0;
   private at = { x: 0, y: 0 };
-  private lastMainCross: MainCrossChoice = null;
-  private lastJoin: JoinChoice = null;
+  private lastJoin: readonly JoinKind[] = [];
+  /** 圆盘接法项的缓存：路网结构、这个节点的值没变时不重算（撤销、重做靠它刷新）。 */
+  private joinCache: { key: string; targets: readonly JoinKind[] } = { key: '', targets: [] };
 
   private setStage(stage: RadialStage, at = this.at): void {
     this.stage = stage;
     this.at = at;
-    this.lastMainCross = this.mainCrossChoice();
-    this.lastJoin = this.joinChoice();
-    this.onStage(stage, at.x, at.y, this.lastMainCross, this.lastJoin);
+    this.lastJoin = this.joinTargets();
+    this.onStage(stage, at.x, at.y, this.lastJoin);
   }
 
-  private mainCrossChoice(): MainCrossChoice {
+  private joinTargets(): readonly JoinKind[] {
     const nid = this.junction.selectedJunction;
-    // 接入口的主路和对侧辅路连续通过，没有可以单独分开的主路
-    if (this.stage === null || nid === null || this.joinChoice() === 'side') return null;
+    if (this.stage === null || nid === null) return [];
     const net = this.editor.network;
-    return mainSplitSite(net, nid) ? 'atGrade' : mainCrossSite(net, nid) ? 'cross' : null;
+    const node = net.getNode(nid);
+    const key = `${nid}|${node?.joinMode ?? ''}|${node?.segments.join(',') ?? ''}|${net.peekNextNodeId()}|${net.peekNextSegmentId()}`;
+    if (key !== this.joinCache.key) this.joinCache = { key, targets: joinTargetsOf(net, nid) };
+    return this.joinCache.targets;
   }
 
-  private joinChoice(): JoinChoice {
-    const nid = this.junction.selectedJunction;
-    if (this.stage === null || nid === null) return null;
-    if (this.editor.geometry.getJunction(nid)?.sideJoin) return 'side';
-    return sideJoinSwitchOf(this.editor.network, nid)?.chosen ?? null;
-  }
-
-  /** 选中路口的接法切换（路口圆盘"只接辅路""完整路口"）。 */
-  setJoinMode(mode: JoinMode): void {
+  /** 选中路口切换接法（路口圆盘"仅辅路""平交""主路下穿""主路上跨"）。 */
+  setJoinMode(target: JoinKind): void {
     const nid = this.junction.selectedJunction;
     if (nid === null) return;
-    const r = planSetJoinMode(this.editor.network, nid, mode);
+    const r = planSetJoinMode(this.editor.network, nid, target);
     if (!r.ok) {
       for (const e of r.errors) this.editor.notify(e, 'error');
       return;
     }
-    this.editor.execute(mode === 'side' ? '只接辅路' : '完整路口', r.changeset);
-    for (const w of r.warnings) this.editor.notify(w, 'warn');
-    this.roads.followChangeset(r.changeset);
-    this.setStage('idle');
-  }
-
-  /** 选中路口的主路单独下穿、上跨，或回到地面（路口圆盘"主路下穿""主路上跨""主路回到地面"）。 */
-  mainCross(kind: 'under' | 'over' | 'atGrade'): void {
-    const nid = this.junction.selectedJunction;
-    if (nid === null) return;
-    const net = this.editor.network;
-    const r = kind === 'atGrade' ? planMainAtGrade(net, nid) : planMainCross(net, nid, kind);
-    if (!r.ok) {
-      this.editor.notify(r.error, 'error');
-      return;
-    }
-    this.editor.execute(kind === 'under' ? '主路下穿' : kind === 'over' ? '主路上跨' : '主路回到地面', r.changeset);
+    this.editor.execute(joinKindLabel(target), r.changeset);
     for (const w of r.warnings) this.editor.notify(w, 'warn');
     this.roads.followChangeset(r.changeset);
     this.setStage('idle');
@@ -236,14 +203,12 @@ export class EditTool implements Tool, XrayDemandSource {
   update(): void {
     this.roads.update();
     this.junction.update();
-    // 撤销、重做不经过工具操作，圆盘开着时重新算一次接法和主路下穿的项
+    // 撤销、重做不经过工具操作，圆盘开着时重新算一次接法项
     if (this.stage !== 'menu') return;
-    const mainCross = this.mainCrossChoice();
-    const join = this.joinChoice();
-    if (mainCross === this.lastMainCross && join === this.lastJoin) return;
-    this.lastMainCross = mainCross;
+    const join = this.joinTargets();
+    if (join === this.lastJoin) return;
     this.lastJoin = join;
-    this.onStage(this.stage, this.at.x, this.at.y, mainCross, join);
+    this.onStage(this.stage, this.at.x, this.at.y, join);
   }
 
   xrayDemand(): XrayDemand | null {
