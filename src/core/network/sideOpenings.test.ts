@@ -300,8 +300,8 @@ function openingSignature(net: RoadNetwork, cache: GeometryCache, nid: NodeId) {
     return sum;
   };
   const j = buildJunctionGeometry(net, nid)!;
-  // 只比进出口自己的标线：三角地带、粗虚线粗实线、减速让行线；车行道分界线、边线随两侧辅路横断面朝向而分段不同
-  const own = new Set(['gore-outline', 'gore-chevron', 'ramp-divider', 'yield-line']);
+  // 只比进出口自己的标线：三角地带、粗虚线粗实线、减速让行线、开口里的对向分界线（同向的两幅之间不该有）；车行道分界线、边线随两侧辅路横断面朝向而分段不同
+  const own = new Set(['gore-outline', 'gore-chevron', 'ramp-divider', 'yield-line', 'center-line']);
   const markings = (list: readonly { kind: string; points: readonly { x: number; y: number }[] }[]) => {
     const by = new Map<string, number[]>();
     for (const m of list.filter((x) => own.has(x.kind))) by.set(m.kind, [...(by.get(m.kind) ?? []), round(lengthOf(m))]);

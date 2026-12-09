@@ -58,7 +58,10 @@ export const PAD_LANE_WIDTH = 1e-3;
  * 总宽不变。只给弯道画进出口用，车道连接不看它。
  */
 export function padArm(arm: ArmContext, at: number, medianAt: number): ArmContext {
-  const els: CrossSectionElement[] = arm.endElements.flatMap((e, i) => (i === at ? [{ kind: 'lane', direction: 'forward', use: 'car', width: PAD_LANE_WIDTH } as CrossSectionElement, e] : [e]));
+  // 补入车道的方向与它贴着的那一幅的车道一致（反向一侧的幅是 backward），否则与邻车道之间会画出对向的黄线
+  const next = [arm.endElements[at - 1], arm.endElements[at]].find((e) => e?.kind === 'lane');
+  const direction = next?.kind === 'lane' ? next.direction : 'forward';
+  const els: CrossSectionElement[] = arm.endElements.flatMap((e, i) => (i === at ? [{ kind: 'lane', direction, use: 'car', width: PAD_LANE_WIDTH } as CrossSectionElement, e] : [e]));
   const narrowed = els.map((e, i) => (i === medianAt ? { ...e, width: e.width - PAD_LANE_WIDTH } : e));
   return { ...arm, endElements: narrowed, spans: spansFrom(narrowed, arm.spans[0]!.left) };
 }
