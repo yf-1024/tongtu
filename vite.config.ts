@@ -1,8 +1,9 @@
 import { configDefaults, defineConfig } from 'vitest/config';
+import type { Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { availableParallelism } from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 
 // 跨源隔离头：以后模拟 Worker 要用 SharedArrayBuffer
 const isolationHeaders = {
@@ -44,6 +45,21 @@ function buildInfo() {
   return { version, commit, time };
 }
 
+// 开发服务器上 /__shot-receiver 返回 scripts/shot-receiver.mjs 写下的端口，tongtu.saveShot 用它找到接收器；没开接收器时 404
+function shotReceiverPort(): Plugin {
+  const portFile = new URL('./.shot-receiver.json', import.meta.url);
+  return {
+    name: 'tongtu-shot-receiver-port',
+    configureServer(server) {
+      server.middlewares.use('/__shot-receiver', (_req, res) => {
+        if (!existsSync(portFile)) return void res.writeHead(404).end();
+        res.setHeader('Content-Type', 'application/json');
+        res.end(readFileSync(portFile, 'utf8'));
+      });
+    },
+  };
+}
+
 const info = buildInfo();
 const buildDefine = {
   __APP_VERSION__: JSON.stringify(info.version),
@@ -54,7 +70,7 @@ const buildDefine = {
 export default defineConfig(({ mode }) => {
   const perf = mode === 'perf';
   return {
-    plugins: [react()],
+    plugins: [react(), shotReceiverPort()],
     define: buildDefine,
     server: {
       port: 5173,

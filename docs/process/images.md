@@ -6,7 +6,7 @@
 
 | 图 | 怎么做 |
 |---|---|
-| 现象截图 | 游戏画面用 `tongtu.screenshot()`（Claude 在浏览器面板执行，DSH 用 `browser_evaluate`），见 [playtest.md](playtest.md)"页面脚本速查"，标出问题位置 |
+| 现象截图 | 游戏画面用 `tongtu.saveShot()`（Claude 在浏览器面板执行，DSH 用 `browser_evaluate`），见 [playtest.md](playtest.md)"页面脚本速查"，标出问题位置 |
 | 示意图（车道、标线、相位、路线、几何） | 手写 SVG，渲染成 PNG 上传；不用 Mermaid |
 | 逻辑流程图（状态、先后、互相等待） | Mermaid，写在正文里 |
 

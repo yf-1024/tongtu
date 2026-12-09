@@ -16,16 +16,28 @@ router 筛过结果，属于已有任务的发回原来的 worker，新问题交
 
 ## 页面脚本速查
 
-开发服务器页面的控制台有 `window.tongtu`（`src/main.tsx`，只在开发模式有）。脚本用 `javascript_tool`（Claude）或 `browser_evaluate`（DSH）执行；游戏坐标 (x, y)：x 向东、y 向北；Three.js 坐标是 (x, z, -y)，即游戏 (x, y) 对应 Three.js 的 x = x、z = -y。
+开发服务器页面的控制台有 `window.tongtu`（`src/main.tsx`，只在开发模式有）。脚本用 `javascript_tool`（Claude）或 `browser_evaluate`（DSH）执行；游戏坐标 (x, y)：x 向东、y 向北；Three.js 坐标是 (x, z, -y)。下面的开发方法在 `src/app/devApi.ts`，参数都是游戏坐标，参数错误直接抛错。
 
 **打开场景**（场景名见 [catalog](../generated/catalog.md)）
-- `?scene=cross&seed=1&demand=300`：场景、随机种子、初始出行率（不写存档）；可加 `&signals=off`（自动装的信号灯不生效）、`&junction=priority`（无信号路口主干路优先）。`&camera=x,y,r` 开局把镜头放到游戏坐标 (x, y)，画面放得下边长 2r 米的方块（r 默认 60；朝北斜俯视）。例：`?scene=cross&camera=0,-60,40`。
+- `?scene=cross&seed=1&demand=300`：场景、随机种子、初始出行率（不写存档）；可加 `&signals=off`（自动装的信号灯不生效）、`&junction=priority`（无信号路口主干路优先）。`&camera=x,y,r` 开局把镜头放到游戏 (x, y)，画面放得下边长 2r 米的方块（r 默认 60；朝北斜俯视）。例：`?scene=cross&camera=0,-60,40`。
 
-**定位镜头**（`const cc = tongtu.renderer.cameraController`）
-- `cc.frameGroundRect(x - r, -y - r, x + r, -y + r, true)`：镜头到游戏 (x, y)、看得到边长 2r 的方块、朝北斜俯视；`true` 立即到位。想要特定距离只能用它调 r（距离没有直接的设置接口）。
-- `cc.moveTargetTo(new (cc.target.constructor)(x, 0, -y))`：只平移，保持当前距离、朝向，高度落到地面；不用 import Three.js，借 `cc.target.constructor` 取 `Vector3`。
-- 读当前镜头：`cc.target.toArray()`（Three.js 坐标）、`cc.distance`、`cc.yaw`、`cc.pitch`。
-- 屏幕坐标：`new V(x, 0, -y).project(tongtu.renderer.camera)` 得归一化坐标 p，CSS 像素 = `[left + (p.x + 1) / 2 * width, top + (1 - p.y) / 2 * height]`（`left`、`top`、`width`、`height` 取自 `tongtu.renderer.renderer.domElement.getBoundingClientRect()`），再乘 `截图坐标系宽度 / innerWidth`（脚本里读 `innerWidth`，截图返回的 coordinate frame 宽度如 800）才是点击要的坐标：Claude 的 `computer`、DSH 的 `browser_run_code_unsafe` 里 `page.mouse.click(x, y)`。
+**查路网**
+- `tongtu.find.nodes({ degree?, near?: [x, y, 半径] })`：节点，每项有 `id`、`x`、`y`、`z`（高程）、`degree`（相连路段数）、`segments`（相连路段 id）；`degree` 是等于；给了 `near` 时多一个 `distance`，只留半径内的并按距离从近到远排。
+- `tongtu.find.segments({ crossSection?, roadClass?, near? })`：路段，每项有 `id`、`start`、`mid`、`end`（游戏坐标 `{x, y}`）、`startNode`、`endNode`、`crossSection`、`roadClass`、`neighbors`（两端相连的其他路段数）；`near` 按中心线到圆心的最短距离过滤、排序。
+- 例：`tongtu.find.nodes({ degree: 4 })[0]` 是 `cross` 场景的中心路口。
+
+**定位镜头、坐标换算**
+- `tongtu.lookAt(x, y, 半径, { yaw?, pitch? }?)`：与 `?camera=x,y,半径` 同效果，立即到位；给 `yaw`、`pitch`（度，yaw 0 是北朝上）时再转到该朝向，距离不变。
+- `tongtu.toScreen(x, y, z?)`：游戏坐标 → 画布 CSS 像素 `{ x, y, visible }`，z 缺省取地面高程；在画面外或相机背后 `visible: false`。要点屏幕时再乘截图坐标系宽度 / `innerWidth`，并加上画布 `getBoundingClientRect()` 的 left、top（`toScreen` 是画布内坐标）。
+- 读当前镜头：`tongtu.renderer.cameraController` 的 `target`（Three.js 坐标）、`distance`、`yaw`、`pitch`。
+
+**操作画布**（派发 pointermove / pointerdown / pointerup，走真实的工具输入通路；每步之间等一帧；点不在画面内时抛错，先 `lookAt`）
+- `await tongtu.click(x, y)`：按下再松开左键。修路工具（直线模式）是点两下：先 `setActiveTool('road')`、`setRoadCrossSection('local-2')`，再 `click(起点)`、`click(终点)`。
+- `await tongtu.drag([[x, y], ...], { steps? })`：左键在第一个点按下、经过各点拖动、在最后一个点松开，相邻点之间插 `steps` 次移动（默认 4）。用在"按住拖出方向"的操作：曲线·自动模式（`setRoadMode('curve')`）`click(起点)` 后 `drag([终点, 终点方向上的一点])`；框选、拖手柄等。
+- 被测的选中、点选等交互仍要用真实点击；这两个方法用来准备画面。
+
+**修路**
+- `tongtu.addRoad([x0, y0], [x1, y1], 横断面 id, { elevation? }?)`：直接走变更集修一条直路，同玩家修的路，可 `tongtu.undo()` 撤销；返回新路段 id 数组；规划失败抛错（错误原文在 message 里）。`elevation` 是两端离地高度（米，默认 0）。
 
 **调模拟**（`tongtu.traffic`）
 - `setSpeed(0|1|2|4|6)`：暂停和倍速（打开游戏默认 4）；`setDemandRate(n)`：出行率（次/分）；`setVehicleMix([a,b,c,d])`：四种车型比例，只影响之后生成的出行。
@@ -40,9 +52,9 @@ router 筛过结果，属于已有任务的发回原来的 worker，新问题交
 
 **截图存成文件**（PR 配图、对话发图要文件）
 - DSH：`browser_take_screenshot` 传 `filename` 直接存文件（相对输出目录）；要画布原图、不含界面面板时用下面的接收器。
-- 终端先起接收器：`node scripts/shot-receiver.mjs <输出目录>`（后台运行，收到的 POST 正文按 URL 的文件名写成 png）。端口由系统分配，启动时打印“监听端口 N”，几个会话同时截图互不冲突；也可传第二个参数指定端口，被占用时直接报错退出。
-- 页面脚本：`await fetch('http://localhost:N/名称.png', { method: 'POST', body: tongtu.screenshot({ maxWidth: 1000 }) })`，N 换成接收器打印的端口；返回 200 即已写入，响应正文是写入的文件路径，确认落在自己的输出目录。`tongtu.screenshot({ maxWidth })` 在同一个同步段里先渲染再取图，返回 PNG data URL，只含 3D 画布、不含界面面板；不传 maxWidth 是画布原始像素。
-- 先用 `fastForward`、`?camera=` 把画面调好再截。图在 `scripts/shot-receiver.mjs` 的输出目录里；Claude 用 `SendUserFile`、DSH 用 `present` 发给项目负责人，或用 `gh --attach` 传到 issue、PR（见根 `AGENTS.md`"配图"）。
+- 终端在 worktree 根目录后台起接收器：`node scripts/shot-receiver.mjs <输出目录>`。端口由系统分配并打印，同时写进根目录的 `.shot-receiver.json`（不提交，接收器退出时删除）；开发服务器的 `/__shot-receiver` 读它，所以页面脚本不用写端口，同一台机器上几个会话（各在自己的 worktree）互不冲突。也可传第二个参数指定端口，被占用时直接报错退出。
+- 页面脚本：`await tongtu.saveShot('名称', { maxWidth: 1000 })`，返回写入的文件路径；接收器没开时抛错并说明怎么开。只含 3D 画布、不含界面面板；不传 maxWidth 是画布原始像素。底层是 `tongtu.screenshot({ maxWidth })`（同步渲染一帧再取图，返回 PNG data URL）。
+- 先用 `fastForward`、`lookAt` 把画面调好再截。图在输出目录里；Claude 用 `SendUserFile`、DSH 用 `present` 发给项目负责人，或用 `gh --attach` 传到 issue、PR（见根 `AGENTS.md`"配图"）。
 
 **选中**
 - 车：`tongtu.selection.select(id)`（TypeScript 里是受保护成员，运行时能调；面板和路线与真实点击相同）；`tongtu.selection.clear()` 取消。
