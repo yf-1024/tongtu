@@ -9,6 +9,8 @@
 - 调色开启（默认）：阴影图 4096，PCF 采样半径按相机距离在 1～6 纹素之间缩放（覆盖范围随距离缩放的中段取 4 纹素），半影约三四像素宽；`bias` −0.0005、`normalBias` 0.05。
 - 关闭调色（`?look=off`）：阴影图 2048、采样半径 1 纹素、目标点按世界 x/z 轴对齐，画面与改动前逐像素相同。
 - `?shadows=off`：太阳不投射阴影；车辆的贴地阴影是另一层，不受影响（见 [vehicle-render](vehicle-render.md)）。
+- 试验开关（默认关，不带参数时画面和阴影通道与不加这两项时一致）：`?curbshadow=on` 让路面层里竖直的墙面三角形（路缘、分隔带、抬高的人行道侧面，法向竖直分量 < 0.5）投影，`RoadRenderer` 按块多建一个只进阴影通道的 `curbShadow` 网格（主通道不写颜色和深度）；`?carshadow=on` 让车身实例网格投影，贴地阴影照旧。解析函数 `parseCurbShadow`、`parseCarShadow` 在 `sunShadow.ts`。
+- 路缘只高 15 cm，全局 `bias` −0.0005 把受光面往光源方向推了约 1.5 m，影子会被整个吃掉；`curbShadow` 网格用自己的阴影深度材质（`createLowCasterDepthMaterial`）把深度同样往光源方向推，不改全局 `bias`/`normalBias`，树和高架不变。帧率、效果和结论见[路缘和车辆投太阳阴影试验](../../.agents/notes/proposed/feature/2026-12-09-路缘和车辆太阳阴影试验.md)。
 - 机制的理由、放弃的做法和像素级验证见[柔和太阳阴影](../../.agents/notes/implemented/feature/2026-12-05-柔和太阳阴影.md)。
 
 ## 开销

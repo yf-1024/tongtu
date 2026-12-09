@@ -1,4 +1,4 @@
-import { MathUtils, Vector3 } from 'three';
+import { MathUtils, MeshDepthMaterial, RGBADepthPacking, Vector3 } from 'three';
 import { toThree } from './coords';
 
 /** 太阳方向（core 坐标：从西南偏南高处照下来），从目标点指向太阳，只用于决定方向光位置。 */
@@ -85,4 +85,35 @@ export function snapSunTarget(target: Vector3, half: number, mapSize: number, ou
 export function snapSunTargetWorld(target: Vector3, half: number, mapSize: number, out: Vector3): Vector3 {
   const texel = (2 * half) / mapSize;
   return out.set(Math.round(target.x / texel) * texel, target.y, Math.round(target.z / texel) * texel);
+}
+
+/** URL 参数 ?curbshadow=on：路缘、分隔带、人行道侧面等墙面投太阳阴影（试验，默认关）。 */
+export function parseCurbShadow(search: string): boolean {
+  return new URLSearchParams(search).get('curbshadow') === 'on';
+}
+
+/** URL 参数 ?carshadow=on：车辆投太阳阴影，贴地阴影照旧（试验，默认关）。 */
+export function parseCarShadow(search: string): boolean {
+  return new URLSearchParams(search).get('carshadow') === 'on';
+}
+
+/** 近光源方向多推的深度余量（0..1 的深度单位），保证被推过的投影体比受光面近。 */
+const CASTER_PUSH_MARGIN = 0.0003;
+
+/**
+ * 低矮投影体（路缘墙面）用的阴影深度材质。全局 bias 是负数，会把受光面往光源方向推（约 1.5 m），
+ * 比路缘高得多，路缘的影子被整个吃掉；这里把投影体的深度同样往光源方向推，推的量只作用在这些物体上，
+ * 不改全局 bias，树和高架的阴影不变。推动沿光线方向，影子在光源空间的位置不变。
+ */
+export function createLowCasterDepthMaterial(bias: number): MeshDepthMaterial {
+  const material = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+  // 阴影相机是正交的，gl_Position.z 的范围 −1..1，对应深度 0..1，所以乘 2
+  const push = (2 * (Math.max(0, -bias) + CASTER_PUSH_MARGIN)).toFixed(6);
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>\n  gl_Position.z -= ${push};`,
+    );
+  };
+  return material;
 }
