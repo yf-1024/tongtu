@@ -227,7 +227,7 @@ export class RoadRenderer {
     }
     let triangles = 0;
     for (const c of this.chunks.values()) {
-      for (const l of this.layerList) triangles += (c.meshes[l]?.geometry.getAttribute('position').count ?? 0) / 3;
+      for (const l of this.layerList) if (l !== 'curbShadow') triangles += (c.meshes[l]?.geometry.getAttribute('position').count ?? 0) / 3;
     }
     this.stats = {
       chunks: this.chunks.size,
