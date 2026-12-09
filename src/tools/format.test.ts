@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bearingText, interchangeReading, lengthText, turnText } from './format';
+import { bearingText, clearanceText, interchangeReading, lengthText, turnText } from './format';
 
 describe('浮动标签数值写法', () => {
   it('长度同时写米和格', () => {
@@ -34,5 +34,15 @@ describe('interchangeReading', () => {
     expect(interchangeReading(ic(70_000, 'general'))).toMatchObject({ text: '立交占地 7.0 hm²（一般立交宜 6～8 hm²）', tone: 'info' });
     expect(interchangeReading(ic(90_000, 'general')).tone).toBe('info');
     expect(interchangeReading(ic(80_400, 'general'))).toMatchObject({ text: '立交占地 8.0 hm²（一般立交宜 6～8 hm²）', tone: 'info' });
+  });
+});
+
+describe('clearanceText', () => {
+  it('四舍五入后不小于界限的不足值多写一位，看得出比界限小', () => {
+    expect(clearanceText(4.96, 5)).toBe('4.96 m');
+    expect(clearanceText(4.9, 5)).toBe('4.9 m');
+    expect(clearanceText(5, 5)).toBe('5 m');
+    expect(clearanceText(5.2, 5, 5.5)).toBe('5.2 m');
+    expect(clearanceText(5.46, 5, 5.5)).toBe('5.46 m');
   });
 });

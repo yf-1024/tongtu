@@ -52,14 +52,22 @@ export const EXPRESSWAY_AT_GRADE_MESSAGE = '高速公路不能与其他道路平
 export const EXPRESSWAY_AT_GRADE_ADVICE = '快速路在这里平交，主路车要停车等灯，通行能力明显下降；做下穿或上跨可避免';
 
 const oneDecimal = (x: number): string => x.toFixed(1);
+/**
+ * 低于 limit 的数值的显示：保留一位小数，但四舍五入后不小于 limit 时改保留两位（向下取），
+ * 免得写出"4.5 m，低于 4.5 m"。
+ */
+export function belowLimitText(x: number, limit: number): string {
+  const one = x.toFixed(1);
+  return x < limit && Number(one) >= limit ? (Math.floor(x * 100 + 1e-9) / 100).toFixed(2) : one;
+}
 /** 差值向上取到 0.1，避免显示"还差 0.0 m"。 */
 const shortText = (x: number): string => (Math.ceil(x * 10 - 1e-9) / 10).toFixed(1);
 /** 立体交叉净空不够车辆通过时的拒绝文字：写差值和往哪挪。dz 是两条路路面的高差。 */
 export function clearanceShortText(dz: number): string {
   const lack = MIN_CLEARANCE - dz;
-  return `路面高差 ${oneDecimal(dz)} m，大货车（高 4 m）加桥面厚 1 m 至少要 ${MIN_CLEARANCE} m，还差 ${shortText(lack)} m：上面的路抬高或下面的路降低，合计 ${shortText(lack)} m`;
+  return `路面高差 ${belowLimitText(dz, MIN_CLEARANCE)} m，大货车（高 4 m）加桥面厚 1 m 至少要 ${MIN_CLEARANCE} m，还差 ${shortText(lack)} m：上面的路抬高或下面的路降低，合计 ${shortText(lack)} m`;
 }
 /** 立体交叉净空够车辆通过、但低于规范时的建议文字：写净高和差值。 */
 export function clearanceBelowStandardText(dz: number): string {
-  return `立体交叉净高约 ${oneDecimal(dz - 1)} m，低于规范的 ${oneDecimal(STANDARD_CLEARANCE - 1)} m（差 ${shortText(STANDARD_CLEARANCE - dz)} m），大货车刚能通过`;
+  return `立体交叉净高约 ${belowLimitText(dz - 1, STANDARD_CLEARANCE - 1)} m，低于规范的 ${oneDecimal(STANDARD_CLEARANCE - 1)} m（差 ${shortText(STANDARD_CLEARANCE - dz)} m），大货车刚能通过`;
 }

@@ -38,7 +38,11 @@ export class FloatingLabel {
     container.appendChild(this.el);
   }
 
-  show(x: number, y: number, lines: readonly LabelLine[]): void {
+  /**
+   * away：屏幕上从光标指向正在画的曲线的方向（单位向量）；给了就把标签放在背向曲线的那一侧，不盖住预览。
+   * 放不下（靠边）时仍翻到另一侧。
+   */
+  show(x: number, y: number, lines: readonly LabelLine[], away?: { readonly x: number; readonly y: number } | null): void {
     if (lines.length === 0) return this.hide();
     if (window.innerWidth <= NARROW_WIDTH) {
       const full = lines.filter((l) => l.tone === 'error' && firstSentence(l.text) !== l.text).map((l) => l.text);
@@ -63,10 +67,17 @@ export class FloatingLabel {
     const w = this.el.offsetWidth;
     const h = this.el.offsetHeight;
     const right = this.rightLimit(x, y - 18 - h, y + 18 + h);
-    let left = x + 18 + w > right ? x - 18 - w : x + 18;
+    // 偏好的一侧：默认右下；曲线在右边就放左边，曲线在下边就放上边
+    const toLeft = !!away && away.x > 0.2;
+    const toTop = !!away && away.y > 0.2;
+    const leftSide = x - 18 - w;
+    const rightSide = x + 18;
+    let left = toLeft ? (leftSide < EDGE_MARGIN ? rightSide : leftSide) : rightSide + w > right ? leftSide : rightSide;
     left = Math.max(EDGE_MARGIN, Math.min(left, right - w));
     const bottom = this.bottomLimit(left, left + w);
-    let top = y + 18 + h > bottom ? y - 18 - h : y + 18;
+    const aboveSide = y - 18 - h;
+    const belowSide = y + 18;
+    let top = toTop ? (aboveSide < EDGE_MARGIN ? belowSide : aboveSide) : belowSide + h > bottom ? aboveSide : belowSide;
     top = Math.max(EDGE_MARGIN, Math.min(top, bottom - h));
     this.el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
     this.rect = {

@@ -130,8 +130,11 @@ export function EditPanel({ app }: { app: AppApi }) {
   const wide = parts !== null || reason !== null;
   const rx = wide ? RADIUS_PARTS.x : RADIUS;
   const ry = wide ? RADIUS_PARTS.y : RADIUS;
-  const cx = Math.min(Math.max(radial.x, rx + 46), Math.max(rx + 46, window.innerWidth - rx - 46));
-  const cy = Math.min(Math.max(radial.y, ry + 46), Math.max(ry + 46, window.innerHeight - ry - 46));
+  // 圆盘往选中的路旁边挪开（挪出按钮圈的半径加一点余量），不盖住选中的路和把手
+  const px = radial.x + (radial.away ? radial.away.x * (rx + 30) : 0);
+  const py = radial.y + (radial.away ? radial.away.y * (ry + 30) : 0);
+  const cx = Math.min(Math.max(px, rx + 46), Math.max(rx + 46, window.innerWidth - rx - 46));
+  const cy = Math.min(Math.max(py, ry + 46), Math.max(ry + 46, window.innerHeight - ry - 46));
   return (
     <>
       {circleOpen && (

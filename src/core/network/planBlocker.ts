@@ -156,6 +156,12 @@ export function cutbackBlocker(layout: JunctionLayout): PlanBlocker | null {
   };
 }
 
+/** 路口形状无法生成（道路宽度或角度差异太大）：退让没被截断，算不出差多少米，只圈出路口并写原因。 */
+export function shapeBlocker(layout: JunctionLayout, text: string): PlanBlocker {
+  const reach = Math.max(0, ...layout.cuts.map((c) => c.cutback));
+  return markBlocker({ kind: 'node', id: layout.nodeId }, layout.node.position, Math.max(8, reach + 4), text);
+}
+
 /** 补上冲突对象所在处的路面高程（已有 elevation 的不改）：节点取节点高程，路段取 position 在中心线上投影处的高程。 */
 export function withElevation(view: NetworkView, b: PlanBlocker): PlanBlocker {
   if (b.elevation !== undefined) return b;

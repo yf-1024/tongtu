@@ -32,6 +32,7 @@ const LIFT = 0.25;
 export const LINK_DOT_HALF = 0.8;
 const HOVER = 0xffd23f;
 const AVAILABLE = 0x3ccf6e;
+const DEAD = 0xff3b30;
 
 export interface LaneLinkCurve {
   readonly points: readonly Vec3[];
@@ -47,9 +48,10 @@ export interface LaneLinkDot {
   /**
    * 'hover'：光标在上面（黄色）；'picked'：选中的进口车道（黄色外圈）；
    * 'linked'：这条出口车道已经和选中的进口连着（实心）；'available'：选中进口后可接的出口（绿框）。
+   * 'dead'：没有连线的车道（进口没有去向、出口没有车驶入），红色。
    * 不设是普通样式。
    */
-  readonly look?: 'hover' | 'picked' | 'linked' | 'available';
+  readonly look?: 'hover' | 'picked' | 'linked' | 'available' | 'dead';
 }
 
 export interface LaneLinkScene {
@@ -85,6 +87,7 @@ export class LaneLinkOverlay {
     dotIn: overlayMaterial(0x3d8bf0, 1),
     dotOut: overlayMaterial(0xffffff, 0.95),
     available: overlayMaterial(AVAILABLE, 1),
+    dead: overlayMaterial(DEAD, 1),
     back: overlayMaterial(0x1b2733, 0.7),
     hover: overlayMaterial(HOVER, 1),
   };
@@ -111,16 +114,21 @@ export class LaneLinkOverlay {
     const dotOut = new FlatShapes(z + 0.02);
     const available = new FlatShapes(z + 0.02);
     const hover = new FlatShapes(z + 0.03);
+    const dead = new FlatShapes(z + 0.04);
     for (const d of s.inbound ?? []) {
       back.square(d.point, d.dir, LINK_DOT_HALF + 0.2);
-      if (d.look === 'picked') {
+      if (d.look === 'dead') {
+        dead.square(d.point, d.dir, LINK_DOT_HALF);
+        dead.squareFrame(d.point, d.dir, LINK_DOT_HALF + 0.5, 0.25);
+      } else if (d.look === 'picked') {
         hover.squareFrame(d.point, d.dir, LINK_DOT_HALF + 0.25, 0.25);
         dotIn.square(d.point, d.dir, LINK_DOT_HALF);
       } else (d.look === 'hover' ? hover : dotIn).square(d.point, d.dir, LINK_DOT_HALF);
     }
     for (const d of s.outbound ?? []) {
       back.square(d.point, d.dir, LINK_DOT_HALF + 0.2);
-      if (d.look === 'hover') hover.square(d.point, d.dir, LINK_DOT_HALF);
+      if (d.look === 'dead') dead.squareFrame(d.point, d.dir, LINK_DOT_HALF + 0.3, 0.45);
+      else if (d.look === 'hover') hover.square(d.point, d.dir, LINK_DOT_HALF);
       else if (d.look === 'linked') dotOut.square(d.point, d.dir, LINK_DOT_HALF);
       else if (d.look === 'available') available.squareFrame(d.point, d.dir, LINK_DOT_HALF, 0.3);
       else dotOut.squareFrame(d.point, d.dir, LINK_DOT_HALF, 0.3);
@@ -135,6 +143,7 @@ export class LaneLinkOverlay {
       [dotOut, this.materials.dotOut, 10],
       [available, this.materials.available, 10],
       [hover, this.materials.hover, 11],
+      [dead, this.materials.dead, 12],
     ] as const) {
       if (!f.empty) this.add(f.build(), m, order);
     }

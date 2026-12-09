@@ -52,7 +52,7 @@ import {
 import { isShiftedTransition } from './rampRules';
 import { type SegmentProfile, auxOnLeft, segmentProfile, sideExtentsAt } from './segmentProfile';
 import { sideJoinSpacingWarnings } from './sideJoinRules';
-import { type PlanBlocker, cutbackBlocker, edgeNormals, markBlocker, normalOf, overlapBlocker, separation, withElevation } from './planBlocker';
+import { type PlanBlocker, cutbackBlocker, edgeNormals, shapeBlocker, markBlocker, normalOf, overlapBlocker, separation, withElevation } from './planBlocker';
 import type { CrossSection, CrossSectionElement, NodeId, RoadNode, RoadSegment, SegmentId } from './types';
 import { speedOf } from './segmentSpeed';
 import { type NetworkView, OverlayView, type ReadonlyRoadSegment } from './view';
@@ -577,7 +577,7 @@ function checkPlannedChangeInner(
     const problem = layout ? (junctionShapeProblem(layout) ?? (step && !(stepBefore && laneStepProblem(stepBefore) === step) ? step : null)) : null;
     if (problem) {
       errors.push(problem);
-      noteCutback(blockers, layout);
+      noteCutback(blockers, layout, problem);
       return;
     }
     // 隧道里只能分流、合流，不能有平面路口（三条臂以上的普通路口）
@@ -606,7 +606,7 @@ function checkPlannedChangeInner(
       const before = base.layout(nid);
       if (!before || junctionShapeProblem(before) !== problem) {
         errors.push(problem);
-        noteCutback(blockers, layout);
+        noteCutback(blockers, layout, problem);
         return;
       }
     }
@@ -647,7 +647,7 @@ function checkPlannedChangeInner(
     const before = base.layout(nid);
     if (before && junctionShapeProblem(before) === problem) continue;
     errors.push(problem);
-    noteCutback(blockers, layout);
+    noteCutback(blockers, layout, problem);
     return;
   }
   // 辅路接入口：与相邻路口、同侧进出口太近只建议（sideJoinRules.ts）
@@ -727,11 +727,11 @@ function checkPlannedChangeInner(
   if (lost > 0) warnings.push(`桥墩无处落地（${lost} 处）`);
 }
 
-/** 路口放不下是退让被截断造成的：记下要加长多少、往哪挪。 */
-function noteCutback(blockers: PlanBlocker[] | undefined, layout: JunctionLayout | null | undefined): void {
+/** 路口放不下：退让被截断时记下要加长多少、往哪挪；形状退化（没有退让被截断）这类算不出差值的，只圈出路口并写原因。 */
+function noteCutback(blockers: PlanBlocker[] | undefined, layout: JunctionLayout | null | undefined, problem: string): void {
   if (!blockers || !layout) return;
-  const b = cutbackBlocker(layout);
-  if (b) blockers.push(b);
+  const b = cutbackBlocker(layout) ?? shapeBlocker(layout, problem);
+  blockers.push(b);
 }
 
 /** 路面带外扩的余量：两条同层道路之间至少留出这么宽的空隙，也覆盖路口圆角略微超出路面带的部分。 */

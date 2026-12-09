@@ -24,6 +24,16 @@ export const HANDLE_PICK_RADIUS = 6;
 export const HEIGHT_HANDLE_BOTTOM = 1;
 export const HEIGHT_HANDLE_TOP = 12;
 export const HEIGHT_HANDLE_PICK_RADIUS = 4;
+/** 高度把手箭头的最小屏幕宽度（像素）：太小抓不到，抓空还会取消选中。箭头的世界宽度（米）是下面这个值乘以米/像素。 */
+export const HEIGHT_HANDLE_MIN_PX = 24;
+/** 箭头底面直径（米）：放大系数 1 时。 */
+export const HEIGHT_HANDLE_ARROW_WIDTH = 3.2;
+
+/** 高度把手的宽度放大系数：屏幕上箭头至少 HEIGHT_HANDLE_MIN_PX 像素宽，近处看不小于 1。 */
+export function heightHandleScale(metersPerPx: number): number {
+  // 上限：光标在视线接近地平线处量到很大的米/像素时，箭头不至于大到遮住整条路
+  return Math.min(6, Math.max(1, (HEIGHT_HANDLE_MIN_PX * metersPerPx) / HEIGHT_HANDLE_ARROW_WIDTH));
+}
 
 const COLORS = { node: 0xffffff, via: 0xf0a830, vertex: 0x7ad7c8, lane: 0xff7ab8, height: 0xffffff, active: 0x3ccf6e } as const;
 
@@ -41,11 +51,11 @@ export class ChainHandles {
   }
 
   /** 整组替换。 */
-  set(parent: Group, handles: readonly Handle[]): void {
+  set(parent: Group, handles: readonly Handle[], heightScale = 1): void {
     this.clear();
     for (const h of handles) {
       if (h.kind === 'height') {
-        this.addHeight(parent, h);
+        this.addHeight(parent, h, heightScale);
         continue;
       }
       // 四段的圆（环）起角 45° 是正方形，起角 90° 是菱形；radius 是半对角线
@@ -66,14 +76,14 @@ export class ChainHandles {
   }
 
   /** 竖杆加上下两个箭头，三维里竖直立着（Three.js 的 y 轴向上，几何体默认就是竖的）。 */
-  private addHeight(parent: Group, h: Handle): void {
+  private addHeight(parent: Group, h: Handle, scale: number): void {
     const material = this.material(h.active ? 'active' : 'height');
     const length = HEIGHT_HANDLE_TOP - HEIGHT_HANDLE_BOTTOM;
     const tip = 2.6;
     const parts: [Mesh['geometry'], number, boolean][] = [
-      [new CylinderGeometry(0.6, 0.6, length - 2 * tip, 8), HEIGHT_HANDLE_BOTTOM + length / 2, false],
-      [new ConeGeometry(1.6, tip, 12), HEIGHT_HANDLE_TOP - tip / 2, false],
-      [new ConeGeometry(1.6, tip, 12), HEIGHT_HANDLE_BOTTOM + tip / 2, true],
+      [new CylinderGeometry(0.6 * scale, 0.6 * scale, length - 2 * tip, 8), HEIGHT_HANDLE_BOTTOM + length / 2, false],
+      [new ConeGeometry((HEIGHT_HANDLE_ARROW_WIDTH / 2) * scale, tip, 12), HEIGHT_HANDLE_TOP - tip / 2, false],
+      [new ConeGeometry((HEIGHT_HANDLE_ARROW_WIDTH / 2) * scale, tip, 12), HEIGHT_HANDLE_BOTTOM + tip / 2, true],
     ];
     for (const [geometry, z, down] of parts) {
       const mesh = new Mesh(geometry, material);
