@@ -31,7 +31,8 @@ export const HEIGHT_HANDLE_ARROW_WIDTH = 3.2;
 
 /** 高度把手的宽度放大系数：屏幕上箭头至少 HEIGHT_HANDLE_MIN_PX 像素宽，近处看不小于 1。 */
 export function heightHandleScale(metersPerPx: number): number {
-  return Math.max(1, (HEIGHT_HANDLE_MIN_PX * metersPerPx) / HEIGHT_HANDLE_ARROW_WIDTH);
+  // 上限：光标在视线接近地平线处量到很大的米/像素时，箭头不至于大到遮住整条路
+  return Math.min(6, Math.max(1, (HEIGHT_HANDLE_MIN_PX * metersPerPx) / HEIGHT_HANDLE_ARROW_WIDTH));
 }
 
 const COLORS = { node: 0xffffff, via: 0xf0a830, vertex: 0x7ad7c8, lane: 0xff7ab8, height: 0xffffff, active: 0x3ccf6e } as const;
