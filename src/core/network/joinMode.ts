@@ -42,7 +42,7 @@ export function joinTargetsOf(net: RoadNetwork, nodeId: NodeId): JoinKind[] {
   return out;
 }
 
-/** 现在的主辅路路口能不能做下穿或上跨：已经分开的照表都显示，平交、仅辅路看有没有穿过的主辅路。 */
+/** 现在的主辅路路口能不能做下穿或上跨：已经分开时两种都能切，平交、仅辅路看有没有穿过的主辅路。 */
 function canCross(net: RoadNetwork, nodeId: NodeId, current: JoinKind): boolean {
   if (current === 'under' || current === 'over') return true;
   return mainCrossSite(net, nodeId) !== null;
@@ -65,19 +65,19 @@ export function planSetJoinMode(net: RoadNetwork, nodeId: NodeId, target: JoinKi
 function planJoin(net: RoadNetwork, nodeId: NodeId, current: JoinKind, target: JoinKind, validate = true): MainCrossResult {
   const warnings: string[] = [];
   let base: PlanBase = toPlanBase(net);
-  let first = emptyChangeset();
+  let atGradeCs = emptyChangeset();
   // 先回到地面；下穿、上跨之间切换也经过这一层，合成一个变更集
   if (current === 'under' || current === 'over') {
     const r = planMainAtGrade(base, nodeId);
     if (!r.ok) return { ok: false, error: r.error };
     warnings.push(...r.warnings);
-    first = r.changeset;
-    base = extendBase(base, first);
+    atGradeCs = r.changeset;
+    base = extendBase(base, atGradeCs);
   }
   if (target === 'under' || target === 'over') {
     const r = planMainCross(base, nodeId, target);
     if (!r.ok) return { ok: false, error: r.error };
-    return { ok: true, changeset: combineChangesets(first, r.changeset), warnings: [...warnings, ...r.warnings] };
+    return { ok: true, changeset: combineChangesets(atGradeCs, r.changeset), warnings: [...warnings, ...r.warnings] };
   }
   // 平交、仅辅路：改节点、清设定，目标仅辅路时删两条组合臂在这一端的进口道展宽
   let reset = false;
@@ -87,10 +87,10 @@ function planJoin(net: RoadNetwork, nodeId: NodeId, current: JoinKind, target: J
     reset = resetJunctionSettings(after);
   });
   if (!node.ok) return { ok: false, error: node.errors[0]! };
-  const second = target === 'side' ? combineChangesets(node.changeset, clearNodeWidening(base, nodeId)) : node.changeset;
-  const all = combineChangesets(first, second);
+  const nodeCs = target === 'side' ? combineChangesets(node.changeset, clearNodeWidening(base, nodeId)) : node.changeset;
+  const all = combineChangesets(atGradeCs, nodeCs);
   if (target === 'side') {
-    const view = extendBase(base, second);
+    const view = extendBase(base, nodeCs);
     if (!sideJoinSwitchOf(view, nodeId)) {
       const site = sideJoinAt(view, nodeId);
       return {

@@ -17,10 +17,10 @@
 - **步行网络**（`walkPart.ts`）：横道只横穿横路；对侧人行道在节点处连续通过一条转角边，这一侧人行道在开口两侧各接横路一条转角边（[walk-network](walk-network.md)）。
 - **间距和重叠**（`src/core/network/sideJoinRules.ts`）：与相邻路口不到 `SIDE_JOIN_JUNCTION_SPACING`（150 m，CJJ 193-2012 第 9.2.3 条）、与同一条分隔带上的进出口不到 `SIDE_JOIN_OPENING_SPACING`（80 m，类比 GB 50647-2011 第 4.2.4 条第 3 款）时照建并给建议。进出口在接入口旁放置或拖动时按接入口的开口范围（两条组合臂的退让）拒绝重叠；接入口开在进出口旁时，进出口在这一端放不下开口退让就拒绝（`junctionShapeProblem`），接入口自己的退让放不下时按完整路口处理（见 `sideJoinPlan` 的退让上限）。
 - **存档**：`joinMode` 只接受 `'full'`、`'side'`（`RoadNetwork.fromJSON`），`'side'` 读入时丢掉、存回去没有，只有 `'full'` 会存；节点的臂变了清掉，恢复按默认（`controlLinkage.ts` 的 `carryJunctionSettings`）。旧存档里主路、对侧辅路幅上的连接（如掉头）在接入口上不合法，不生成。
-- **界面**（`src/core/network/joinMode.ts` 的 `currentJoinKind`、`joinTargetsOf`、`planSetJoinMode`，`EditTool.setJoinMode`，`AppActions.setJoinMode`，圆盘按 `radial.join` 生成四项）：
+- **界面**（`src/core/network/joinMode.ts` 的 `currentJoinKind`、`joinTargetsOf`、`planSetJoinMode`，`EditTool.setJoinMode`，`AppActions.setJoinMode`，圆盘按 `radial.join` 逐项生成，最多三项）：
   - 点主辅路路口，圆盘"路口"分组显示能切换过去的接法：仅辅路、平交、主路下穿、主路上跨，不显示当前接法。仅辅路要满足 `sideJoinSite` 条件、删掉这一端的进口道展宽后开口放得下，主路下穿、上跨按 `mainCrossSite` 判断；做不了的不显示。接入口也显示下穿、上跨。
-  - 每次切换是一个变更集：切到仅辅路清掉 `joinMode`、清节点设定、删两条组合臂在这一端的进口道展宽；切到平交写 `joinMode = 'full'`、清节点设定；切到下穿、上跨走 `planMainCross`；从下穿、上跨切回先 `planMainAtGrade`，下穿 ↔ 上跨也经它再重新分开，仍合成一个变更集。清节点设定沿用"切换时恢复默认"的清单，原来有设定时提示已恢复默认。目标接法放不下或与旁边的路段重叠时拒绝并说明原因。进撤销栈，可撤销、重做。
-  - 取消原来的"主路回到地面"一项，由"平交""仅辅路"代替。`joinMode` 只写 `'full'` 或清掉，不写 `'side'`。
+  - 每次切换是一个变更集：切到仅辅路清掉 `joinMode`、清节点设定、删两条组合臂在这一端的进口道展宽；切到平交写 `joinMode = 'full'`、清节点设定；切到下穿、上跨走 `planMainCross`；从下穿、上跨切回先 `planMainAtGrade`，下穿 ↔ 上跨也经它再重新分开，仍合成一个变更集。清节点设定包括车道连接、控制方式（含让行标志）、掉头方式、掉头段长度、路口人行横道设定，原来有设定时提示已恢复默认。目标接法放不下或与旁边的路段重叠时拒绝并说明原因。进撤销栈，可撤销、重做。
+  - `joinMode` 只写 `'full'` 或清掉，不写 `'side'`。
 - **设定保护**：臂没变的规划（拖动节点、换横断面、拉长路段）让一个没有 `joinMode` 的节点从平交变成接入口时，节点上有玩家设定（车道连接、控制方式或让行标志、掉头方式、掉头段长度、路口人行横道设定）就在同一个变更集里写 `joinMode = 'full'`，保持平交（进口道展宽由生效条件排除，有展宽时本来就是平交）；没有设定就按默认变成接入口，状态栏提示"路口改为仅辅路，点路口可切换接法"。`checkPlannedChange` 比较规划前后的布局判断，臂变了（接上新路、拆掉一条臂）不在此列，按"存档"的规则清设定、按默认。
 - **条件失效**：拖动节点、换横断面等臂没变的规划后 `sideJoinSite` 不再满足时，`checkPlannedChange` 在变更集里清掉 `joinMode`（`'full'`）；原来是接入口的还清掉按接入口设的车道连接、控制方式、掉头、人行横道设定并提示"路口的辅路接入口已取消"，原来是平交的设定保留。接上新路等臂变化的操作由 `carryJunctionSettings` 清掉，不提示（见"存档"）。开口放不下（退让超过上限）不算失效，仍存着值，路段拉长后恢复接入口。
 - **修路预览**：新修、续画的横路接到主辅路上时，规划出的节点没有 `joinMode`，布局按默认画，预览里直接是接入口或完整路口。
@@ -28,4 +28,4 @@
 
 ## 测试入口
 
-`src/core/geometry/sideJoin.test.ts`（判断、默认和 `joinMode`、圆盘切换和撤销、切换时清设定、条件失效清值、间距和重叠、开口几何、标线和端帽、交角限制、存档、臂数变化、车道连接编辑器保存后直通不变）、`src/core/network/joinMode.test.ts`（四种接法时圆盘显示哪几项、每种切换的变更集和撤销后逐位还原、下穿↔上跨一步撤销、目标放不下时拒绝）、`src/sim/graph/sideJoin.test.ts`（车道图的直通和连接边、混行横路不连对侧、步行网络、模拟进出横路和车身相交）、`src/core/samples/demoCity.test.ts`（示例城市外环南侧两处支路丁字和 8 处次干路丁字都是接入口）、场景 `sideJoin`（`src/core/testing/scenarios.ts`）。
+`src/core/geometry/sideJoin.test.ts`（判断、默认和 `joinMode`、圆盘切换和撤销、切换时清设定、条件失效清值、间距和重叠、开口几何、标线和端帽、交角限制、存档、臂数变化、车道连接编辑器保存后直通不变）、`src/sim/graph/sideJoin.test.ts`（车道图的直通和连接边、混行横路不连对侧、步行网络、模拟进出横路和车身相交）、`src/core/samples/demoCity.test.ts`（示例城市外环南侧两处支路丁字和 8 处次干路丁字都是接入口）、场景 `sideJoin`（`src/core/testing/scenarios.ts`）。
