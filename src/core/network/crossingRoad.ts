@@ -10,7 +10,7 @@ import { totalWidth } from './crossSections';
 import { type CrossingConstraint, type CrossingKind, crossingProfile } from './crossingProfile';
 import type { PlanResult } from './operations';
 import { type PlanBase, toPlanBase } from './planBase';
-import { markBlocker, withElevation } from './planBlocker';
+import { type PlanBlocker, markBlocker, withElevation } from './planBlocker';
 import type { RoadNetwork } from './RoadNetwork';
 import { EXPRESSWAY_AT_GRADE_MESSAGE, GRADE_MAX, MIN_ANGLE, MIN_CLEARANCE, NODE_REUSE_DISTANCE } from './rules';
 import type { SegmentId } from './types';
@@ -225,3 +225,9 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
   return { ...res, marks: marksOf(profile.at) };
 }
 
+
+/** 平交被拒的结果：错误文字和冲突对象的文字都补上交叉方式建议。 */
+export function withCrossingHintResult<T extends { readonly errors: string[]; readonly blocker?: PlanBlocker }>(r: T): T {
+  const hinted = withCrossingHint(r.blocker ? [r.blocker.text] : [])[0];
+  return { ...r, errors: withCrossingHint(r.errors), ...(r.blocker && hinted !== undefined ? { blocker: { ...r.blocker, text: hinted } } : {}) };
+}

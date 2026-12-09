@@ -42,7 +42,7 @@ import {
 import type { Changeset } from '../core/commands/Changeset';
 import { rampPreviewGeometry } from '../core/network/rampSite';
 import { withMainCrossings } from '../core/network/mainCross';
-import { CROSSING_MODE_NAMES, type CrossingMark, type CrossingMode, planCrossingRoad, withCrossingHint } from '../core/network/crossingRoad';
+import { CROSSING_MODE_NAMES, type CrossingMark, type CrossingMode, planCrossingRoad, withCrossingHintResult } from '../core/network/crossingRoad';
 import { type AddRoadRequest, type PlanResult, alignedEndPoint, computeRoadPreview, findSnap, planAddRoad } from '../core/network/operations';
 import { RADIUS_TOLERANCE, rampCurveRadius, urbanCurveLength, urbanCurveRadius, urbanMaxGrade } from '../core/network/alignment';
 import { rampCodeOf, targetSegments } from '../core/network/rampCode';
@@ -1273,10 +1273,10 @@ export class RoadTool implements Tool, XrayDemandSource {
     const hint = mode === 'level' && !this.alongPath && !this.isRamp();
     if (!path) {
       const plain = planAddRoad(this.editor.network, this.request(s, h));
-      return plain.ok || !hint ? plain : { ...plain, errors: withCrossingHint(plain.errors) };
+      return plain.ok || !hint ? plain : withCrossingHintResult(plain);
     }
     const along = this.planAlong(s, h, path);
-    return along.ok || !hint ? along : { ...along, errors: withCrossingHint(along.errors) };
+    return along.ok || !hint ? along : withCrossingHintResult(along);
   }
 
   private planAlong(s: PlacedPoint, h: SnapResult, path: readonly CubicBezier[]): PlanResult {
