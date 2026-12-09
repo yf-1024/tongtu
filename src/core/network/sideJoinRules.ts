@@ -5,9 +5,9 @@ import { walkAlongRoad, walkToSideOpening } from './alongRoad';
 import { parseCombinedSectionId } from './combinedSection';
 import { plannedLayout } from './planLayouts';
 import type { NodeId } from './types';
-import type { NetworkView, ReadonlyRoadNode } from './view';
+import type { NetworkView, ReadonlyRoadNode, ReadonlyRoadSegment } from './view';
 
-// 辅路接入口的间距（docs/modules/side-join.md）：与相邻路口、同侧进出口太近只建议，不拒绝。
+// 辅路接入口的间距和连不通建议（docs/modules/side-join.md）：都只建议，不拒绝。
 // 数值依据：CJJ 193-2012 第 9.2.3 条（平面交叉口间距不宜小于 150 m）；
 // GB 50647-2011 第 4.2.4 条第 3 款（入口段在交叉口出口道渐变段下游不宜小于 80 m，类比同侧进出口的间距）。
 
@@ -16,6 +16,12 @@ export const SIDE_JOIN_JUNCTION_SPACING = 150;
 
 /** 接入口与同侧进出口的建议最小间距（米）。 */
 export const SIDE_JOIN_OPENING_SPACING = 80;
+
+/** 仅辅路节点沿主辅路两个方向到最近能过主辅路的节点的上限（米）；1000 m 是游戏取值，不来自规范。 */
+export const SIDE_JOIN_CROSSING_MAX = 1000;
+
+/** 两侧之间过不去时的建议。 */
+export const SIDE_JOIN_CROSSING_WARNING = '这段主辅路两侧之间没有可以掉头或过街的路口，车辆和行人要绕远';
 
 /** 3 条臂以上的平面路口布局；其他节点（进出口、掉头开口、分合流点等）返回 null。 */
 function junctionLayoutAt(view: NetworkView, nodeId: NodeId): JunctionLayout | null {
@@ -44,9 +50,62 @@ function nearestJunction(view: NetworkView, from: NodeId, segId: number): { layo
   return found;
 }
 
+/** 主辅路两侧之间能过去的地方：完整路口（平交、主路下穿或上跨，丁字也算）或掉头开口。接入口不能过。 */
+function canCrossMainRoad(view: NetworkView, nodeId: NodeId): boolean {
+  if (view.getNode(nodeId)?.uturnOpening) return true;
+  const layout = junctionLayoutAt(view, nodeId);
+  return layout !== null && layout.sideJoin === null;
+}
+
+/**
+ * 从仅辅路节点沿一条组合臂走，到最近能过主辅路的节点的沿路距离；`SIDE_JOIN_CROSSING_MAX` 内没有时为 null。
+ * 中间的 2 条臂节点照常经过，仅辅路节点也穿过（主路和两侧辅路在接入口直通），沿它的另一条组合臂继续走。
+ */
+function nearestCrossing(view: NetworkView, from: NodeId, seg: ReadonlyRoadSegment, csId: string): number | null {
+  let distance = 0;
+  let at = from;
+  let cur = seg;
+  for (;;) {
+    distance += view.getCurve(cur.id)!.length;
+    if (distance > SIDE_JOIN_CROSSING_MAX) return null;
+    const next = cur.start === at ? cur.end : cur.start;
+    if (next === from) return null;
+    if (canCrossMainRoad(view, next)) return distance;
+    const node = view.getNode(next)!;
+    let other: ReadonlyRoadSegment | undefined;
+    if (node.segments.length === 2 && node.segments[0] !== node.segments[1]) {
+      other = view.getSegment(node.segments[0] === cur.id ? node.segments[1]! : node.segments[0]!);
+    } else {
+      const layout = junctionLayoutAt(view, next);
+      const through = layout?.sideJoin?.through;
+      if (!through) return null;
+      const arm = layout!.arms[through[0]]!.segmentId === cur.id ? layout!.arms[through[1]]! : layout!.arms[through[0]]!;
+      other = arm.segment;
+    }
+    if (!other || other.crossSectionId !== csId) return null;
+    at = next;
+    cur = other;
+  }
+}
+
+/**
+ * 仅辅路节点沿主辅路两个方向到最近的能过主辅路的节点都超过 `SIDE_JOIN_CROSSING_MAX`（或一直到路的尽头都没有）时
+ * 给建议：这段主辅路两侧之间过不去，车辆和行人要绕远。照建，不拒绝。
+ */
+export function sideJoinCrossingWarnings(view: NetworkView, nodeId: NodeId): string[] {
+  const layout = junctionLayoutAt(view, nodeId);
+  const sj = layout?.sideJoin;
+  if (!layout || !sj) return [];
+  for (const i of sj.through) {
+    const arm = layout.arms[i]!;
+    if (nearestCrossing(view, nodeId, arm.segment, arm.crossSection.id) !== null) return [];
+  }
+  return [SIDE_JOIN_CROSSING_WARNING];
+}
+
 /**
  * 节点是接入口或普通路口时，与相邻路口、同侧进出口的间距建议。这个节点是接入口，或最近的路口是接入口时报；
- * 两个普通路口之间的间距不在这里管。
+ * 两个普通路口之间的间距不在这里管。接入口还报两侧之间过不去（`sideJoinCrossingWarnings`）。
  */
 export function sideJoinSpacingWarnings(view: NetworkView, nodeId: NodeId): string[] {
   const node = view.getNode(nodeId);
@@ -63,7 +122,10 @@ export function sideJoinSpacingWarnings(view: NetworkView, nodeId: NodeId): stri
     out.push(`与${name}相距 ${Math.round(near.distance)} m，建议不少于 ${SIDE_JOIN_JUNCTION_SPACING} m`);
   }
   const sj = layout.sideJoin;
-  if (sj) out.push(...openingWarnings(view, node, layout, sj));
+  if (sj) {
+    out.push(...openingWarnings(view, node, layout, sj));
+    out.push(...sideJoinCrossingWarnings(view, nodeId));
+  }
   return [...new Set(out)];
 }
 
