@@ -73,6 +73,10 @@ export interface MeasureOptions {
   readonly checkpointSave: { readonly file: string; readonly minute: number } | null;
   /** 从这个检查点文件接着跑；没给为 null。 */
   readonly checkpointLoad: string | null;
+  /** --probe 探针文件的路径（只用来校验参数组合；脚本负责加载）；没给为 null。 */
+  readonly probe: string | null;
+  /** --probe-args 的 键=值，传给探针。 */
+  readonly probeArgs: Readonly<Record<string, string>>;
   /** 代码版本（git 提交，有未提交改动时带 +dirty），记进检查点；读入时不同只警告。 */
   readonly codeVersion: string;
 }
@@ -122,7 +126,7 @@ export function sceneNames(): string[] {
 
 /** 校验并转换脚本传来的参数；写错时抛中文错误。 */
 export function normalizeOptions(raw: RawOptions): MeasureOptions {
-  const known = new Set(['scene', 'roads', 'save', 'seeds', 'demand', 'minutes', 'signals', 'junction', 'config', 'what', 'no-checks', 'every', 'sum', 'fields', 'nodes', 'pedestrians', 'bikes', 'walk', 'bike', 'vehicles', 'from', 'to', 'checkpoint-save', 'checkpoint-load', 'code-version']);
+  const known = new Set(['scene', 'roads', 'save', 'seeds', 'demand', 'minutes', 'signals', 'junction', 'config', 'what', 'no-checks', 'every', 'sum', 'fields', 'nodes', 'pedestrians', 'bikes', 'walk', 'bike', 'vehicles', 'from', 'to', 'checkpoint-save', 'checkpoint-load', 'code-version', 'probe', 'probe-args']);
   for (const k of Object.keys(raw)) if (!known.has(k)) throw new Error(`未知参数 --${k}`);
   const roads = list(typeof raw.roads === 'string' ? raw.roads.replaceAll(';', ',') : undefined);
   if (roads.length % 5 !== 0) throw new Error('--roads 每条路要写 x0,y0,x1,y1,横断面，路之间用分号隔开');
@@ -216,6 +220,15 @@ export function normalizeOptions(raw: RawOptions): MeasureOptions {
     checkpointSave = { file: s.slice(0, at), minute };
   }
   const checkpointLoad = typeof raw['checkpoint-load'] === 'string' ? raw['checkpoint-load'] : null;
+  const probe = typeof raw.probe === 'string' ? raw.probe : null;
+  const probeArgs: Record<string, string> = {};
+  for (const item of list(raw['probe-args'])) {
+    const eq = item.indexOf('=');
+    if (eq <= 0) throw new Error(`--probe-args 要写成 键=值，"${item}" 不是`);
+    probeArgs[item.slice(0, eq).trim()] = item.slice(eq + 1).trim();
+  }
+  if (probe === null && raw['probe-args'] !== undefined) throw new Error('--probe-args 要配合 --probe');
+  if (probe !== null && (checkpointSave !== null || checkpointLoad !== null)) throw new Error('--probe 不能与检查点同用');
   return {
     scenes,
     roads: parsedRoads,
@@ -238,6 +251,8 @@ export function normalizeOptions(raw: RawOptions): MeasureOptions {
     nodes: numbers(raw.nodes, 'nodes'),
     checkpointSave,
     checkpointLoad,
+    probe,
+    probeArgs,
     codeVersion: typeof raw['code-version'] === 'string' ? raw['code-version'] : '未知',
   };
 }

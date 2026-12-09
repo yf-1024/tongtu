@@ -29,7 +29,7 @@ export function srcPath(root, p) {
  * 打包一份代码，返回子进程入口文件。source 是入口文件内容。
  * withDeps：把 node_modules 里的依赖（three 等）也打进去；临时目录里的产物解析不到仓库的 node_modules。
  */
-async function bundle(root, dir, source, withDeps = false) {
+async function bundle(root, dir, source, withDeps = false, alias = {}) {
   const { build } = await import(viteEntryFor(root));
   mkdirSync(dir, { recursive: true });
   const entry = join(dir, 'entry.ts');
@@ -39,6 +39,7 @@ async function bundle(root, dir, source, withDeps = false) {
     configFile: false,
     root,
     logLevel: 'silent',
+    resolve: { alias },
     ...(withDeps ? { ssr: { noExternal: true } } : {}),
     build: {
       ssr: entry,
@@ -70,14 +71,15 @@ export async function bundleAll(roots, entrySource, tag, withDeps = false) {
 
 /**
  * 每份代码打包一次、运行一次，按 roots 的顺序返回子进程的标准输出。
+ * alias(root) 给出这份代码打包时的路径别名（对象）。
  * entrySource(root) 给出入口文件内容；arg 原样作为子进程的第一个参数。
  */
-export async function runEach(roots, entrySource, arg, tag) {
+export async function runEach(roots, entrySource, arg, tag, alias = () => ({})) {
   const work = mkdtempSync(join(tmpdir(), `tongtu-${tag}-`));
   try {
     const outputs = [];
     for (const [i, root] of roots.entries()) {
-      const file = await bundle(root, join(work, String(i)), entrySource(root));
+      const file = await bundle(root, join(work, String(i)), entrySource(root), false, alias(root));
       const r = spawnSync(process.execPath, [file, arg], { encoding: 'utf8', maxBuffer: 1 << 30 });
       if (r.status !== 0) throw new Error(`${root} 运行失败：${r.stderr}`);
       // 成功时的标准错误是提示和警告（如 measure 的检查点），照样转给用户
