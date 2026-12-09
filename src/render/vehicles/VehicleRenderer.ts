@@ -315,7 +315,7 @@ export class VehicleRenderer {
   }
 }
 
-/** ?carshadow=on：车身投太阳阴影（试验）。 */
+/** 车身投太阳阴影；?carshadow=off 关闭。 */
 const CAR_SUN_SHADOW = typeof window !== 'undefined' && parseCarShadow(window.location.search);
 
 /** 只上传前 count 个数，车辆少于容量时不传整块数组。 */

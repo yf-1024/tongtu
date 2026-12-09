@@ -87,14 +87,14 @@ export function snapSunTargetWorld(target: Vector3, half: number, mapSize: numbe
   return out.set(Math.round(target.x / texel) * texel, target.y, Math.round(target.z / texel) * texel);
 }
 
-/** URL 参数 ?curbshadow=on：路缘、分隔带、人行道侧面等墙面投太阳阴影（试验，默认关）。 */
+/** URL 参数 ?curbshadow=off 关闭路缘、分隔带、人行道侧面等墙面的太阳阴影；默认开启。 */
 export function parseCurbShadow(search: string): boolean {
-  return new URLSearchParams(search).get('curbshadow') === 'on';
+  return new URLSearchParams(search).get('curbshadow') !== 'off';
 }
 
-/** URL 参数 ?carshadow=on：车辆投太阳阴影，贴地阴影照旧（试验，默认关）。 */
+/** URL 参数 ?carshadow=off 关闭车辆的太阳阴影（贴地阴影照旧）；默认开启。 */
 export function parseCarShadow(search: string): boolean {
-  return new URLSearchParams(search).get('carshadow') === 'on';
+  return new URLSearchParams(search).get('carshadow') !== 'off';
 }
 
 /**
