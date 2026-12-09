@@ -1875,6 +1875,22 @@ kbd {
   font-size: 11px;
 }
 
+/* 主辅路路口：中心多一行接法的原因或悬停说明 */
+.tongtu-radial-center.wide {
+  left: -100px;
+  top: -44px;
+  width: 200px;
+  height: 88px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border-radius: 36px;
+}
+
+.tongtu-radial-center.wide .tongtu-radial-reason {
+  color: var(--tongtu-text);
+  line-height: 1.25;
+}
+
 /* 有幅选择时中心放大，底下一排幅按钮可点 */
 .tongtu-radial-center.parts {
   left: -116px;
@@ -1938,6 +1954,17 @@ kbd {
 
 .tongtu-radial-item.active {
   background: var(--tongtu-accent);
+}
+
+/* 不能切的接法：灰掉但仍收鼠标事件，悬停时中心写原因 */
+.tongtu-radial-item.disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tongtu-radial-item.disabled:hover {
+  background: var(--tongtu-bg-strong);
+  border-color: var(--tongtu-line);
 }
 
 .tongtu-radial-values {

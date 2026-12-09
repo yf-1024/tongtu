@@ -32,16 +32,63 @@ export function currentJoinKind(net: RoadNetwork, nodeId: NodeId): JoinKind | nu
   return mainCrossSite(net, nodeId) ? 'full' : null;
 }
 
-/** 圆盘显示的接法：不显示当前接法；做不了的也不显示。 */
-export function joinTargetsOf(net: RoadNetwork, nodeId: NodeId): JoinKind[] {
+/** 圆盘里一种接法的显示数据。 */
+export interface JoinOption {
+  readonly kind: JoinKind;
+  /** 是不是路口现在的接法：高亮，点了不变。 */
+  readonly current: boolean;
+  /** 能不能切过去；当前项为 false。 */
+  readonly enabled: boolean;
+  /** 不能切时的原因；能切或当前项时为 null。 */
+  readonly reason: string | null;
+  /** 悬停时显示的这种接法的代价。 */
+  readonly cost: string;
+}
+
+/** 圆盘中心和接法项的显示数据：当前接法、一句原因、四种接法的状态。 */
+export interface JoinInfo {
+  readonly current: JoinKind;
+  readonly reason: string;
+  readonly options: readonly JoinOption[];
+}
+
+const COSTS: Readonly<Record<JoinKind, string>> = {
+  side: '横路车只能右进右出，要左转或直行得绕行；主路车不受影响',
+  full: '主路车要停车等灯，横路车可以左转、直行',
+  under: '要挖槽，占地变长；主路车不停车，横路车在地面平交',
+  over: '要架桥，占地变长；主路车不停车，横路车在地面平交',
+};
+
+const NO_CROSS = '主路没有从这里穿过，不能分开';
+
+function currentReason(kind: JoinKind, sideError: string | null): string {
+  if (kind === 'side') return '默认只接辅路，横路右进右出';
+  if (kind === 'full') return sideError ?? '玩家选的平交';
+  return `主路${kind === 'under' ? '下穿' : '上跨'}，横路在地面平交`;
+}
+
+/** 路口 nid 圆盘要显示的接法信息；不是主辅路路口时为 null。 */
+export function joinInfoOf(net: RoadNetwork, nodeId: NodeId): JoinInfo | null {
   const current = currentJoinKind(net, nodeId);
-  if (!current) return [];
-  const out: JoinKind[] = [];
-  if (current !== 'side' && planJoin(net, nodeId, current, 'side', false).ok) out.push('side');
-  if (current !== 'full') out.push('full');
-  if (current !== 'under' && canCross(net, nodeId, current)) out.push('under');
-  if (current !== 'over' && canCross(net, nodeId, current)) out.push('over');
-  return out;
+  if (!current) return null;
+  const sideStep = current === 'side' ? null : planJoin(net, nodeId, current, 'side', false);
+  const sideError = sideStep && !sideStep.ok ? sideStep.error : null;
+  const crossOk = canCross(net, nodeId, current);
+  const options = (['side', 'full', 'under', 'over'] as const).map((kind): JoinOption => {
+    const isCurrent = kind === current;
+    let reason: string | null = null;
+    if (!isCurrent) {
+      if (kind === 'side') reason = sideError;
+      else if (kind !== 'full' && !crossOk) reason = NO_CROSS;
+    }
+    return { kind, current: isCurrent, enabled: !isCurrent && reason === null, reason, cost: COSTS[kind] };
+  });
+  return { current, reason: currentReason(current, sideError), options };
+}
+
+/** 能切换过去的接法（不含当前接法）。 */
+export function joinTargetsOf(net: RoadNetwork, nodeId: NodeId): JoinKind[] {
+  return joinInfoOf(net, nodeId)?.options.filter((o) => o.enabled).map((o) => o.kind) ?? [];
 }
 
 /** 现在的主辅路路口能不能做下穿或上跨：已经分开时两种都能切，平交、仅辅路看有没有穿过的主辅路。 */
