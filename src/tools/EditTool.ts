@@ -1,10 +1,15 @@
 import { isIntersection } from '../core/geometry/types';
 import { type JoinInfo, type JoinKind, joinInfoOf, joinKindLabel, planSetJoinMode } from '../core/network/joinMode';
 import type { EditorContext } from './EditorContext';
+import { cancelKeys } from './hints';
 import type { RoadEditor } from './RoadEditor';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
 import type { TrafficTool } from './TrafficTool';
+import type { WheelDevice } from './wheelInput';
 import type { XrayDemand, XrayDemandSource } from './xrayDemand';
+
+/** 选中路口：状态栏只写当前能做的操作。 */
+const JUNCTION_HINT = (d: WheelDevice): string => `点圆盘改信号、让行、车道连接 · 点路口外或 ${cancelKeys(d)} 取消选中`;
 
 /** Alt + 滚轮改节点高度：滚动量累计这么多像素算一格。 */
 const WHEEL_STEP_PX = 40;
@@ -133,11 +138,13 @@ export class EditTool implements Tool, XrayDemandSource {
           if (this.stage === 'menu' && this.junction.selectedJunction === pick.id) {
             this.junction.clearJunction();
             this.setStage(null);
+            this.roads.select(null);
             return;
           }
           this.junction.pickJunction(e);
           this.junction.switchJunctionPage('signal');
           this.setStage('menu', at);
+          this.editor.setHint(JUNCTION_HINT);
         } else if (node?.uturnOpening !== undefined) {
           this.junction.pickSmallNode('uturn', e);
           this.setStage('small', at);

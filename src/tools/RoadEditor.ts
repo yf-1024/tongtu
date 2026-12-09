@@ -74,12 +74,14 @@ const HEIGHT_STEP = 1;
 /** 高度把手离节点的水平距离（米），在节点手柄的拾取范围外。 */
 const HEIGHT_HANDLE_SIDE = 8;
 
+// 状态栏一行放不下时末尾被截断（800 px 宽约 50 个汉字）：只写当前状态最常用的操作，完整按键在菜单"快捷键说明"。
 const idleHint = (d: WheelDevice): string =>
-  `点车查看路线，点道路选中整条路，再点缩到一段，Shift 点多选 · ${cancelKeys(d)} 取消选中`;
+  `点道路选中整条路，再点缩到一段 · Shift 点多选 · ${cancelKeys(d)} 取消选中`;
 const selectedHint = (d: WheelDevice): string =>
-  `在右侧面板改限速、限行、禁止变道 · 拖实心方块重画，V 在光标处加弯点，拖菱形（切线交点）改半径 · Delete 删弯点 · R 半径 · 拖动中 Tab 换线形 · 选中节点后上下拖旁边的箭头、PageUp/PageDown 或 Alt+滚轮改节点高度 · ${cancelKeys(d)} 退回一级`;
+  `拖方块重画 · 点圆盘改限速、限行 · V 加弯点 · Delete 删除 · ${cancelKeys(d)} 退回一级`;
 const multiHint = (d: WheelDevice): string =>
-  `已多选：在右侧面板一起改限速、限行、禁止变道、方向 · Shift 点增减 · Delete 删除 · ${cancelKeys(d)} 取消选中`;
+  `已多选：点圆盘一起改限速、限行 · Shift 点增减 · Delete 删除 · ${cancelKeys(d)} 取消`;
+const dragHint = (d: WheelDevice): string => `松开确认 · Tab 换线形 · ${cancelKeys(d)} 放弃这次拖动`;
 
 /** 点选编辑选中的内容：右侧编辑面板据此显示。 */
 export interface EditPanelInfo {
@@ -219,6 +221,8 @@ export class RoadEditor implements XrayDemandSource {
   private part: number | null = null;
   /** 点击处那一幅（参考组合路段上的幅序）。 */
   private hintPart: number | null = null;
+  /** 状态栏当前显示的是不是拖动提示；拖动开始和结束的路径很多，每帧对比后切换。 */
+  private hintDragging = false;
   /** 能不能"合成一条"要找平行路，按路网版本和选中内容缓存。 */
   private joinCache = { key: "", value: false };
 
@@ -599,13 +603,15 @@ export class RoadEditor implements XrayDemandSource {
   }
 
   private updateHint(): void {
-    if (this.sel === null) this.editor.setHint(idleHint);
+    this.hintDragging = this.drag !== null;
+    if (this.drag !== null) this.editor.setHint(dragHint);
+    else if (this.sel === null) this.editor.setHint(idleHint);
     else if (this.seed === null) this.editor.setHint(multiHint);
     else if (this.radius === undefined) this.editor.setHint(selectedHint);
     else {
       const r = this.radius;
       this.editor.setHint(
-        (d) => `半径已锁定 ${r} m（R 后直接 Enter 取消）· ${selectedHint(d)}`,
+        (d) => `半径已锁定 ${r} m（R 后 Enter 取消）· 拖方块重画 · ${cancelKeys(d)} 退回`,
       );
     }
   }
@@ -1486,6 +1492,7 @@ export class RoadEditor implements XrayDemandSource {
       this.updateHint();
       this.dirty = true;
     }
+    if ((this.drag !== null) !== this.hintDragging) this.updateHint();
     this.syncPanel();
     this.refreshSelectMeshes();
     this.publishProfile();
