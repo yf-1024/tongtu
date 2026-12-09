@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileScenario } from '../../graph/testing';
-import { EDGE_CONNECTION, RULE_TURN, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT } from '../../graph/types';
+import { EDGE_CONNECTION, EDGE_LANE, RULE_TURN, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT } from '../../graph/types';
 import { Simulation } from '../Simulation';
 import { OverlapCensus } from '../testing';
 
@@ -17,8 +17,9 @@ describe('主辅路进出口：车道图和模拟', () => {
     return out;
   };
 
-  it('每个开口有一条横移连接边，与直行冲突时让直行', () => {
+  it('每个开口有一条横移连接边；与直行路径相交时让直行，驶入新增车道的不相交', () => {
     expect(openings).toHaveLength(4);
+    let crossed = 0;
     for (const node of openings) {
       const side = edgesAt(node, [TURN_LEFT, TURN_RIGHT]);
       const straights = edgesAt(node, [TURN_STRAIGHT]);
@@ -33,8 +34,15 @@ describe('主辅路进出口：车道图和模拟', () => {
         expect(g.conflictWinner[c] === 0 ? g.conflictA[c] : g.conflictB[c]).toBe(other);
         yields++;
       }
-      expect(yields).toBeGreaterThan(0);
+      if (yields > 0) {
+        crossed++;
+        continue;
+      }
+      // 出口从最外侧主路车道转进开口旁新增的辅路车道，路径不穿过任何直行车流，路口里不用让行；
+      // 新增车道满宽接开口，汇入辅路时按加速车道处理
+      expect(g.edgeAux[g.edgeOutLane[e]!]).toBe(1);
     }
+    expect(crossed).toBeGreaterThan(0);
   });
 
   it('5 分钟里有车经出口、入口横移，车身不相交、不卡死', () => {
@@ -103,18 +111,33 @@ describe('主辅路进出口：带变速车道的车道图和模拟', () => {
     const sim = new Simulation(g, { demandPerMinute: 120, debugInvariants: true, pedestrians: false }, 1);
     const census = new OverlapCensus();
     const store = sim.engine.store;
+    const st = sim.engine;
     const used = new Set<number>();
+    // 附加车道（新增车道、减速车道）上本车道前车远、车速接近 0 的车·步：等并线
+    let mergeStops = 0;
     // 辅路一直通到东端、路口也能转弯，寻路不会主动选进出口：在开口处放车，让它们必须横移。
     // 入口（x = −450）直接放在入口连接上，驶入后只能在粗虚线段汇入主路；
     // 出口（x = 450）放在减速车道旁的主路最外侧车道上，去东南出入口的车要在下一个路口右转，只能经减速车道驶出。
     // 主路最外侧车道上的车要去东南出入口：按再下一个转向，目标车道是减速车道，不是直行。
     // 减速车道和直行分属不同的车道边（变速车道把它俩拆开了），openingDs 要按同一条上游有向路段合起来认。
-    const dsAfter = sim.engine.rg.edgeDs[g.edgeOutLane[side.get(exit)!]!]!;
-    const afterSeg = g.edgeSegment[g.edgeOutLane[side.get(exit)!]!]!;
+    // 新增车道在开口下游，车道的另一端又切了一刀，转向在再下一条有向路段上：先沿新增车道汇进辅路，再按辅路到路口。
+    const sideLane = g.edgeOutLane[side.get(exit)!]!;
+    const ds16 = sim.engine.rg.edgeDs[sideLane]!;
+    // 新增车道满宽接开口，之后汇入辅路（右侧相邻车道），沿辅路零长度直连到下一个路口
+    let toJunction = g.edgeRight[sideLane]!;
+    for (let i = 0; i < 4; i++) {
+      const k = g.succStart[toJunction]!;
+      if (g.succStart[toJunction + 1]! - k !== 1) break;
+      const n = g.succ[k]!;
+      if (g.edgeKind[n] !== EDGE_LANE) break;
+      toJunction = n;
+    }
+    const ds17 = sim.engine.rg.edgeDs[toJunction]!;
     const dsSouth = (() => {
-      // 开口下游路段的辅路车道在下一个路口右转向南
+      // 辅路汇入后那一段的辅路车道在下一个路口右转向南
+      const seg = g.edgeSegment[toJunction];
       for (let e = 0; e < g.laneEdgeCount; e++) {
-        if (g.edgeSegment[e] !== afterSeg) continue;
+        if (g.edgeSegment[e] !== seg) continue;
         for (let k = g.succStart[e]!; k < g.succStart[e + 1]!; k++) {
           const n = g.succ[k]!;
           if (n >= g.laneEdgeCount && g.edgeTurn[n] === TURN_RIGHT) return sim.engine.rg.edgeDs[g.edgeOutLane[n]!]!;
@@ -123,7 +146,9 @@ describe('主辅路进出口：带变速车道的车道图和模拟', () => {
       return -1;
     })();
     expect(dsSouth).toBeGreaterThanOrEqual(0);
-    expect(sim.engine.nav.targetNeed(mainEast, dsAfter, dsSouth)).toBe(1);
+    expect(sim.engine.nav.targetNeed(mainEast, ds16, ds17, dsSouth)).toBe(1);
+    // 新增车道的车道边在路段中间渐变结束、没有后继：从它出发的寻路要按并线方向找到路线，否则车辆在新增车道上重新寻路时会被当作不可达移除
+    expect(st.search.search(ds16, st.gateways.inDs[st.gateways.byNode.get(east)!]!, st.edgeStats, 1, sideLane, 0)).toBe(true);
     for (let k = 1; k <= 3000; k++) {
       if (k % 300 === 0) expect(sim.insertVehicle(side.get(entry)!, 0.5, 8, east)).toBeGreaterThanOrEqual(0);
       if (k % 300 === 100) expect(sim.insertVehicle(mainEast, 2, 8, southEast)).toBeGreaterThanOrEqual(0);
@@ -133,10 +158,16 @@ describe('主辅路进出口：带变速车道的车道图和模拟', () => {
         if (store.alive[v] !== 1) continue;
         if (store.edge[v] === side.get(entry)) used.add(entry);
         if (store.edge[v] === side.get(exit)) used.add(exit);
+        if (store.v[v]! >= 1) continue;
+        const e = store.edge[v]!;
+        if (e >= g.laneEdgeCount || g.edgeAux[e] !== 1) continue;
+        st.leader.find(v, e, store.s[v]!, store.cursor[v]!, st.leaderRange(v), store.ahead[v]!);
+        if (st.leader.gap > st.config.idmMinGap + 6 && store.acc[v]! < 0.5) mergeStops++;
       }
     }
     // 南侧的入口和出口都有车走
     expect(used).toEqual(new Set([entry, exit]));
+    expect(mergeStops).toBe(0);
     const s = sim.stats();
     expect(s.unroutable).toBe(0);
     expect(s.lostVehicles).toBe(0);

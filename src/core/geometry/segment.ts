@@ -13,6 +13,10 @@ import {
   CENTER_DASH,
   type DashPattern,
   DOUBLE_LINE_HALF_SPACING,
+  GIVE_WAY_DASH,
+  GIVE_WAY_DASH_GAP,
+  GIVE_WAY_LINE_GAP,
+  GIVE_WAY_LINE_WIDTH,
   MARKING_WIDTH,
   SOLID_APPROACH_LENGTH,
   STOP_LINE_SETBACK,
@@ -95,6 +99,8 @@ export interface SegmentGeometryInput {
    * 三角地带 + 粗实线 = 出入口段总长的 1/3。没有值时是匝道。
    */
   readonly partGoreLength?: number;
+  /** 辅路一侧的新增车道（主辅路进出口）：满宽接开口在路段的哪一端。 */
+  readonly sideOpeningEnd?: SegmentEnd;
   /** 路网的地面：桥墩按离地高度放。没有值时按平地。 */
   readonly ground?: Ground;
   /**
@@ -427,7 +433,7 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
     const startKind = auxEndKind(a, 'start', startCap.auxLink);
     const endKind = auxEndKind(a, 'end', endCap.auxLink);
     const basic = k === 0 ? (input.auxBasic ?? undefined) : undefined;
-    const layout = auxLayoutOnSegment({ aux: a, length: L, s0, s1, startKind, endKind, startGoreLength: input.startGoreLength, partGoreLength: input.partGoreLength, outer: k > 0, basic });
+    const layout = auxLayoutOnSegment({ aux: a, length: L, s0, s1, startKind, endKind, startGoreLength: input.startGoreLength, partGoreLength: input.partGoreLength, outer: k > 0, basic, sideOpening: input.sideOpeningEnd });
     return { startKind, endKind, layout };
   });
   const aux: AuxLaneGeometry[] = auxLayouts.map(({ startKind, endKind, layout }, k) => {
@@ -1135,11 +1141,19 @@ function buildMarkings(ctx: MarkCtx, cs: CrossSection, spans: readonly ElementSp
     }
     if (ea.kind !== 'lane' || eb.kind !== 'lane') continue;
     if (k === mx.rampDividerAt && mx.rampDivider) {
-      // 主线车道与附加车道之间：出入口纵向标线（粗实线、粗虚线）
+      // 主线车道与附加车道之间：出入口纵向标线（粗实线、粗虚线），以及辅路新增车道的普通白实线
       add('ramp-divider', 'white', RAMP_DIVIDER_WIDTH, mx.rampDivider.solids, boundary);
       add('ramp-divider', 'white', RAMP_DIVIDER_WIDTH, mx.rampDivider.dashes, boundary);
+      add('lane-divider', 'white', MARKING_WIDTH, mx.rampDivider.plainSolid, boundary);
       // 主线车道数增减：其余部分是同向车行道分界线
       add('lane-divider', 'white', MARKING_WIDTH, mx.rampDivider.plain.flatMap(([x, y]) => dashRanges(laneDash(cs.speedLimitKmh), s0, x, y)), boundary);
+      // 辅路新增车道并入原辅路车道：并入段画减速让行线
+      const gw = (GIVE_WAY_LINE_WIDTH + GIVE_WAY_LINE_GAP) / 2;
+      for (const [a, b] of mx.rampDivider.yieldLines) {
+        for (const dy of [-gw, gw]) {
+          add('yield-line', 'white', GIVE_WAY_LINE_WIDTH, dashRanges({ length: GIVE_WAY_DASH, gap: GIVE_WAY_DASH_GAP }, a, a, b), (s) => boundary(s) + dy);
+        }
+      }
       continue;
     }
     if (mx.auxInsertAt >= 0 && k + 1 > mx.auxInsertAt && k + 1 < mx.auxInsertAt + mx.auxCount) {

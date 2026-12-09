@@ -6,6 +6,7 @@ import {
   RAMP_DASH,
   RAMP_DASH_GAP,
   RAMP_SOLID_MIN,
+  SIDE_LANE_ENTRY_SOLID,
   laneDropMarkingLength,
 } from '../network/rampConstants';
 import { auxTaperAt, rampJunction } from '../network/rampRules';
@@ -125,6 +126,8 @@ export interface AuxMarkingInput {
   readonly outer?: boolean;
   /** 整条车道一端在变宽点接基本车道（主线车道数增减，auxBasicLink）；没有值时是普通的变速车道或辅助车道。 */
   readonly basic?: AuxBasicLink;
+  /** 辅路一侧的新增车道（主辅路进出口）：开口在路段的哪一端；满宽接开口，另一端渐变并入或分出原辅路车道。 */
+  readonly sideOpening?: SegmentEnd;
 }
 
 /** 附加车道与主线车道之间的出入口纵向标线（粗实线、粗虚线），以及与之一致的变道窗口、车道尽头（都是路段弧长）。 */
@@ -133,6 +136,10 @@ export interface AuxLayoutOnSegment {
   readonly dashes: readonly Range[];
   /** 改画同向车行道分界线（普通车道虚线）的范围：主线车道数增减时附加车道与主线之间的标线。 */
   readonly plain: readonly Range[];
+  /** 普通宽度的白实线（辅路新增车道的渐变段、开口前的实线段）。 */
+  readonly plainSolid: readonly Range[];
+  /** 减速让行线（辅路新增车道并入原辅路车道的渐变段）。 */
+  readonly yieldLines: readonly Range[];
   readonly changeFrom: number;
   readonly changeTo: number;
   readonly endStop: number | null;
@@ -153,6 +160,7 @@ export interface AuxLayoutOnSegment {
  * 收掉的车道延续成减速车道时，只在出口前 laneDropMarkingLength 米内画粗虚线，之外是同向车行道分界线。变道窗口不变。
  */
 export function auxLayoutOnSegment(o: AuxMarkingInput): AuxLayoutOnSegment {
+  if (o.sideOpening !== undefined) return sideLaneLayout(o);
   const { s0, s1, length, aux } = o;
   const period = RAMP_DASH + RAMP_DASH_GAP;
   // 三角区长度和出入口段总长：占用分隔带的变速车道按裁剪后的路段长算，匝道按整条曲线长算
@@ -210,7 +218,43 @@ export function auxLayoutOnSegment(o: AuxMarkingInput): AuxLayoutOnSegment {
     const t = auxTaperAt(aux, 'end');
     endStop = Math.max(s0, Math.min(s1, length - t + (o.outer ? 0 : END_STOP_FRACTION) * t));
   }
-  return { solids, dashes, plain, changeFrom, changeTo, endStop };
+  return { solids, dashes, plain, plainSolid: [], yieldLines: [], changeFrom, changeTo, endStop };
+}
+
+/**
+ * 辅路一侧新增车道的标线（#352）：它与原辅路车道之间的分界。开口在路段起点（出口）时，车道从开口起满宽、末端渐变并入
+ * 原辅路车道，并入段画减速让行线、变道窗口到并入段起点为止、车道尽头在并入段里；开口在路段终点（入口）时，起点渐变分出，
+ * 中间是可跨越虚线，开口前 SIDE_LANE_ENTRY_SOLID 米是普通白实线。
+ */
+function sideLaneLayout(o: AuxMarkingInput): AuxLayoutOnSegment {
+  const { aux, s0, s1 } = o;
+  const empty: AuxLayoutOnSegment = { solids: [], dashes: [], plain: [], plainSolid: [], yieldLines: [], changeFrom: s0, changeTo: s1, endStop: null };
+  if (s1 - s0 <= 1e-6) return empty;
+  if (o.sideOpening === 'start') {
+    const t = Math.min(s1 - s0, auxTaperAt(aux, 'end'));
+    const from = Math.max(s0, s1 - t);
+    return {
+      ...empty,
+      dashes: from > s0 + 0.5 ? [[s0, from]] : [],
+      yieldLines: t > 0 ? [[from, s1]] : [],
+      changeFrom: s0,
+      changeTo: from,
+      endStop: t > 0 ? from + END_STOP_FRACTION * t : null,
+    };
+  }
+  const t = Math.min(s1 - s0, auxTaperAt(aux, 'start'));
+  const taperEnd = Math.min(s1, s0 + t);
+  const solidStart = Math.max(taperEnd, s1 - SIDE_LANE_ENTRY_SOLID);
+  const plainSolid: Range[] = [];
+  if (t > 0) plainSolid.push([s0, taperEnd]);
+  if (s1 - solidStart > 1e-6) plainSolid.push([solidStart, s1]);
+  return {
+    ...empty,
+    plainSolid,
+    dashes: solidStart - taperEnd > 0.5 ? [[taperEnd, solidStart]] : [],
+    changeFrom: taperEnd,
+    changeTo: solidStart,
+  };
 }
 
 

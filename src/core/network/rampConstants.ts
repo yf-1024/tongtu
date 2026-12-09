@@ -181,6 +181,15 @@ export const END_STOP_FRACTION = 0.25;
  */
 export const DECEL_ENTRY_FROM = 0.5;
 
+// ---- 主辅路进出口辅路一侧的新增车道（#352）----
+
+/** 辅路一侧新增车道的宽度（米）：CJJ 152-2010 第 4.2.9 条的城市道路最小车行道宽度。 */
+export const SIDE_LANE_WIDTH = 3.25;
+/** 新增车道的满宽段长度（米）：游戏取值。 */
+export const SIDE_LANE_FULL = 50;
+/** 入口的新增车道在开口前这一段是实线（米）：游戏取值，与路口进口道实线段一致。 */
+export const SIDE_LANE_ENTRY_SOLID = 30;
+
 // ---- 出入口间距（只警告）：摘要 3.3 节，按主线设计速度分档 ----
 
 /** 主线出入口间距的一般值、最小值（米）。 */

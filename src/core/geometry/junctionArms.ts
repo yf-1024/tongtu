@@ -143,9 +143,14 @@ export function bendBetween(a: ArmContext, b: ArmContext): number {
 }
 
 /** 两条臂穿过节点的折角；横断面接不上时为 null。elementsA 默认是 a 这一端的元素。 */
-export function throughBend(a: ArmContext, b: ArmContext, elementsA: readonly CrossSectionElement[] = a.endElements): number | null {
+export function throughBend(
+  a: ArmContext,
+  b: ArmContext,
+  elementsA: readonly CrossSectionElement[] = a.endElements,
+  elementsB: readonly CrossSectionElement[] = b.endElements,
+): number | null {
   // 穿过节点时，a 的"向内看"横断面要与 b 的"向外看"横断面一致
-  if (!sameElements(mirroredElements(outwardElements(a, elementsA)), outwardElements(b))) return null;
+  if (!sameElements(mirroredElements(outwardElements(a, elementsA)), outwardElements(b, elementsB))) return null;
   return bendBetween(a, b);
 }
 

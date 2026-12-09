@@ -56,7 +56,7 @@ function planWith(net: RoadNetwork, x: number, north: boolean, kind: SideOpening
 function place(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKind, lane?: SideOpeningLane): NodeId {
   const before = new Set(net.nodeIds());
   net.applyChangeset(ok(planWith(net, x, north, kind, lane)).changeset, 'forward');
-  return net.nodeIds().find((id) => !before.has(id))!;
+  return net.nodeIds().find((id) => !before.has(id) && net.getNode(id)!.sideOpening !== undefined)!;
 }
 
 /** 和 mainSideRoad 一样的主辅路（不带横路），主幅外侧绿化带只有 1 m（中央分隔带 7 m）：主辅路之间的分隔带 4 m，放不下 3.5 m 的变速车道。 */
@@ -77,16 +77,18 @@ function narrowSideRoad(): RoadNetwork {
 }
 
 describe('主辅路进出口：放置', () => {
-  it('切成两段，新节点是带 sideOpening 的路口，开口长度 = 横移距离 × 6', () => {
+  it('切成两段再加辅路侧新增车道的一端，新节点是带 sideOpening 的路口，开口长度 = 横移距离 × 6', () => {
     const net = buildScenario('mainSideRoad');
     const segs = net.segmentIds().length;
-    const node = place(net, 50, true, 'exit');
-    expect(net.segmentIds()).toHaveLength(segs + 1);
+    // 南侧（与路段同向）才能加辅路侧新增车道
+    const node = place(net, 50, false, 'exit');
+    // 开口一个断点，新增车道另一端一个断点
+    expect(net.segmentIds()).toHaveLength(segs + 2);
     expect(net.getNode(node)!.position.x).toBeCloseTo(50, 6);
     expect(nodeType(net, node)?.kind).toBe('junction');
     const layout = computeJunctionLayout(net, node)!;
-    // 主幅外侧车道中线到辅路车道中线横向 9.5 m：半条车道 1.75 + 路缘带 0.5 + 分隔带 5.5 + 半条车道 1.75
-    expect(layout.side!.length).toBeCloseTo(9.5 * SIDE_OPENING_SLOPE, 6);
+    // 主幅外侧车道中线到辅路车道中线横向 9.5 m，新增车道在辅路一侧占 3.25 m：横移 6.125 m
+    expect(layout.side!.length).toBeCloseTo(6.125 * SIDE_OPENING_SLOPE, 6);
     expect(validateNetwork(net)).toEqual([]);
   });
 
@@ -202,7 +204,11 @@ describe('主辅路进出口：几何', () => {
     for (const id of net.nodeIds().filter((n) => net.getNode(n)!.sideOpening)) {
       const j = buildJunctionGeometry(net, id)!;
       expect(j.bend!.sidePieces!.length).toBeGreaterThan(0);
-      expect(j.markings.some((m) => m.kind === 'yield-line')).toBe(true);
+      // 出口带辅路侧新增车道时，让行线移到新增车道的渐变段里，画在路段上，不在路口里
+      const onLane = net
+        .getNode(id)!
+        .segments.some((sid) => net.getSegment(sid)!.auxLanes !== undefined && cache.getSegment(sid)!.markings.some((m) => m.kind === 'yield-line'));
+      expect(j.markings.some((m) => m.kind === 'yield-line') || onLane).toBe(true);
     }
   });
 
@@ -226,8 +232,12 @@ describe('主辅路进出口：几何', () => {
   const median: CrossSectionElement = { kind: 'median', style: 'green', width: 3 };
   const shape = sideOpeningShape([lane, median, lane], [0, 3.5, 6.5, 10], { fromY: 1.75, toY: 8.25, forward: true }, 39, (x, y) => ({ x, y, z: 0 }))!;
 
-  it('没有变速车道的开口：驶出一侧末端画粗实线，不画三角地带', () => {
-    const net = buildScenario('sideRoadOpening');
+  it('没有附加车道的开口：驶出一侧末端画粗实线，不画三角地带', () => {
+    // 分隔带放不下辅路侧新增车道，只建普通开口并说明差多少
+    const net = narrowSideRoad();
+    const plan = ok(planWith(net, 100, false, 'exit'));
+    expect(plan.warnings.join('；')).toContain('放不下辅路一侧的新增车道');
+    net.applyChangeset(plan.changeset, 'forward')
     const lengthOf = (m: { points: readonly { x: number; y: number }[] }) =>
       Math.hypot(m.points[m.points.length - 1]!.x - m.points[0]!.x, m.points[m.points.length - 1]!.y - m.points[0]!.y);
     let n = 0;
@@ -279,25 +289,33 @@ describe('主辅路进出口：几何', () => {
 });
 
 describe('主辅路进出口：变速车道', () => {
-  it('sideRoadLanes：入口、出口的变速车道只在开口旁一段，校验和几何不变量通过', () => {
+  it('sideRoadLanes：入口、出口各加主路变速车道和辅路侧新增车道，只铺在开口旁一段，校验和几何不变量通过', () => {
     const net = buildScenario('sideRoadLanes');
     expect(validateNetwork(net)).toEqual([]);
-    const withLane = net.segmentIds().filter((id) => net.getSegment(id)!.auxLanes);
-    expect(withLane).toHaveLength(2);
-    for (const id of withLane) {
-      const aux = net.getSegment(id)!.auxLanes![0]!;
-      expect(aux.part).toBe(1);
-      const length = net.getCurve(id)!.length;
-      expect(Math.max(aux.startTaper ?? 0, aux.endTaper ?? 0)).toBeLessThanOrEqual(length + 1e-6);
+    const openings = net.nodeIds().filter((n) => net.getNode(n)!.sideOpening && net.getNode(n)!.segments.some((s) => net.getSegment(s)!.auxLanes));
+    expect(openings).toHaveLength(2);
+    expect(net.segmentIds().filter((id) => net.getSegment(id)!.auxLanes)).toHaveLength(4);
+    for (const nid of openings) {
+      const lanes = net.getNode(nid)!.segments.flatMap((s) => net.getSegment(s)!.auxLanes ?? []);
+      expect(lanes.map((l) => l.part).sort()).toEqual([1, 2]);
+      const side = lanes.find((l) => l.part === 2)!;
+      expect(side.width).toBe(3.25);
+      expect(Math.max(side.startTaper ?? 0, side.endTaper ?? 0)).toBeGreaterThanOrEqual(30);
+      for (const id of net.getNode(nid)!.segments) {
+        const aux = net.getSegment(id)!.auxLanes?.[0];
+        if (!aux) continue;
+        const length = net.getCurve(id)!.length;
+        expect(Math.max(aux.startTaper ?? 0, aux.endTaper ?? 0)).toBeLessThanOrEqual(length + 1e-6);
+      }
+      const layout = computeJunctionLayout(net, nid)!;
+      expect(layout.side!.speedChange).not.toBeNull();
+      expect(layout.side!.sideLane).not.toBeNull();
     }
     const cache = new GeometryCache(net);
     expect(checkGeometryInvariants(net, cache)).toEqual([]);
-    for (const id of net.nodeIds().filter((n) => net.getNode(n)!.sideOpening && net.getNode(n)!.segments.some((s) => net.getSegment(s)!.auxLanes))) {
-      expect(computeJunctionLayout(net, id)!.side!.speedChange).not.toBeNull();
-    }
   });
 
-  it('sideRoadLanes：变速车道与主线之间是粗虚线 → 粗实线，三角地带画在开口里；粗实线和三角地带段不变道', () => {
+  it('sideRoadLanes：主路变速车道是粗虚线 → 粗实线，三角地带画在开口里；辅路新增车道出口画让行线、入口画开口前 30 m 实线', () => {
     const net = buildScenario('sideRoadLanes');
     const cache = new GeometryCache(net);
     const lengthOf = (m: { points: readonly { x: number; y: number }[] }) =>
@@ -311,8 +329,8 @@ describe('主辅路进出口：变速车道', () => {
       expect(gore).toBeGreaterThan(5);
       expect(j.markings.filter((m) => m.kind === 'gore-outline').length).toBeGreaterThan(0);
       expect(j.markings.filter((m) => m.kind === 'gore-chevron').length).toBeGreaterThan(0);
-      const arm = net.getNode(nid)!.segments.find((s) => net.getSegment(s)!.auxLanes)!;
-      const g = cache.getSegment(arm)!;
+      const mainSeg = net.getNode(nid)!.segments.find((s) => net.getSegment(s)!.auxLanes?.[0]?.part === 1)!;
+      const g = cache.getSegment(mainSeg)!;
       const aux = g.aux[0]!;
       const lane = g.lanes.find((l) => l.laneIndex === aux.laneIndex)!;
       const end = lane.path.lengths[lane.path.lengths.length - 1]!;
@@ -331,6 +349,22 @@ describe('主辅路进出口：变速车道', () => {
       }
       const segLen = g.length - g.startCutback - g.endCutback;
       expect(gore + solid).toBeCloseTo((segLen + gore) / 3, 1);
+
+      // 辅路侧新增车道：出口在并入段画让行线，入口在开口前 30 m 画普通白实线
+      const sideSeg = net.getNode(nid)!.segments.find((s) => net.getSegment(s)!.auxLanes?.[0]?.part === 2)!;
+      const sg = cache.getSegment(sideSeg)!;
+      const side = sg.aux[0]!;
+      expect(side.role).toBe(aux.role === 'decel' ? 'accel' : 'decel');
+      expect(net.getSegment(sideSeg)!.auxLanes![0]!.width).toBeCloseTo(3.25, 6);
+      if (side.role === 'accel') {
+        expect(side.endStop).not.toBeNull();
+        expect(sg.markings.some((m) => m.kind === 'yield-line')).toBe(true);
+      } else {
+        expect(side.endStop).toBeNull();
+        expect(side.changeTo).toBeGreaterThan(side.changeFrom);
+        // 渐变段 + 开口前 30 m 是白实线
+        expect(sg.markings.filter((m) => m.kind === 'lane-divider' && lengthOf(m) > 10)).toHaveLength(2);
+      }
     }
   });
 
@@ -366,10 +400,10 @@ describe('主辅路进出口：变速车道', () => {
       undo.execute('加出口', ok(planWith(lanes, 200, false, 'exit', {})).changeset);
       return lanes.nodeIds().find((id) => !before.has(id) && lanes.getNode(id)!.sideOpening)!;
     })();
-    expect(lanes.segmentIds().filter((id) => lanes.getSegment(id)!.auxLanes)).toHaveLength(3);
+    expect(lanes.segmentIds().filter((id) => lanes.getSegment(id)!.auxLanes)).toHaveLength(6);
     undo.execute('去掉出口', ok(planRemoveSideOpening(lanes, node)).changeset);
     expect(lanes.segmentIds()).toHaveLength(segments);
-    expect(lanes.segmentIds().filter((id) => lanes.getSegment(id)!.auxLanes)).toHaveLength(2);
+    expect(lanes.segmentIds().filter((id) => lanes.getSegment(id)!.auxLanes)).toHaveLength(4);
     expect(validateNetwork(lanes)).toEqual([]);
     undo.undo();
     undo.undo();
