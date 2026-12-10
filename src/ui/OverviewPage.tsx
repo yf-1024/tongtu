@@ -1,14 +1,9 @@
 import type { AppApi } from '../app/AppApi';
-import { CONGESTION_BANDS } from '../app/trafficLayer';
+import { congestionBand } from '../app/trafficLayer';
 import type { BusiestJunctionRow } from '../app/overviewWatch';
 import { Card, GroupTitle, ListRow } from './components';
 import { useUiStore } from './store';
 import { RATIO_FLAT, SPEED_FLAT, TRIP_FLAT, type Trend, commuteText, trendOf } from './trafficFormat';
-
-/** 整体车速比所在的路况档；没有车时为 null。 */
-export function congestionBand(speedRatio: number | null): (typeof CONGESTION_BANDS)[number] | null {
-  return speedRatio === null ? null : CONGESTION_BANDS.find((b) => speedRatio > b.above)!;
-}
 
 function hex(color: number): string {
   return `#${color.toString(16).padStart(6, '0')}`;

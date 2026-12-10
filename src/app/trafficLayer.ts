@@ -47,6 +47,11 @@ export const TRAFFIC_LAYER_LEGENDS: Record<TrafficLayerKind, TrafficLayerLegend>
   flow: { title: '流量（辆/小时/车道）', bands: FLOW_BANDS },
 };
 
+/** 整体车速比所在的路况档（信息面板概览页和右上路况条共用）；没有车（null）时为 null。 */
+export function congestionBand(speedRatio: number | null): (typeof CONGESTION_BANDS)[number] | null {
+  return speedRatio === null ? null : CONGESTION_BANDS.find((b) => speedRatio > b.above)!;
+}
+
 /** 没有观测到的车道（车速比为 NaN）按畅通画，图例只有五档。 */
 export function congestionColor(speedRatio: number): number {
   if (Number.isNaN(speedRatio)) return CONGESTION_BANDS[0]!.color;
