@@ -19,7 +19,7 @@ worker 大多用 `deepseek-v4.1-flash`：执行力强，但领域知识弱（道
 - **worker 照 issue 做。** 任务说明抄下参照和取舍，验收逐条对应期望。issue 没覆盖的玩法、画面、规范读法取舍，以及 issue 和代码现状、规范原文对不上的，先问再做。
 - **行为依赖的任务对，后开的那个交付前跑一次 `test:full`。**
 
-规则本体在 router 技能"Issue""模型"两节、worker 技能第 2、3 条、[worker 交付流程](../../../../docs/process/worker-delivery.md)第 2 条"审查"和 `.github/ISSUE_TEMPLATE/task.md`。
+规则本体在 router 技能"Issue""模型"两节、worker 技能第 1、2 条、[worker 交付流程](../../../../docs/process/worker-delivery.md)第 2 条"审查"和 `.github/ISSUE_TEMPLATE/task.md`。
 
 ## 曾考虑的替代方案
 
