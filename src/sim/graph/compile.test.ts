@@ -24,6 +24,8 @@ const EXPECTED_CONNECTIONS: Partial<Record<ScenarioName, number>> = {
   continuation: 0,
   // 丘陵上一条路，没有路口
   hills: 0,
+  // 水乡平原上隔河相对的两条路，没有路口
+  river: 0,
   // 只有跨线和隧道延续节点，没有路口
   underpassSite: 0,
   cross: 20,
@@ -94,6 +96,8 @@ const EXPECTED_CONNECTIONS: Partial<Record<ScenarioName, number>> = {
   mainSideConvert: 50,
   // 立交模板选址（M5-P192）：只有跨线，没有路口
   interchangeSites: 0,
+  // 环岛：4 个 T 形路口，连接边共 12 条
+  roundabout: 12,
   // 下穿隧道：地面十字路口同 cross，隧道的延续节点不生成连接边
   underpass: 20,
 };

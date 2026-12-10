@@ -361,6 +361,23 @@ export const BUILTIN_CROSS_SECTIONS: readonly CrossSection[] = [
     speedLimitKmh: 40,
     elements: [barrier(0.5), paint(1.5), lane('forward', 4), paint(1.5), barrier(0.5)],
   },
+  // 环岛环道（docs/modules/roundabout.md）：单向，左侧紧贴中心岛（路缘 0.3 m，没有人行道：CJJ 152 第 4.6.3 条第 5 款），
+  // 右侧人行道不小于相邻臂的（同条第 5 款，臂的人行道 2~3 m）。车道宽 = 3.5 m + 加宽 0.7 m（CJJ 152 表 4.6.3，中心岛半径 15~20 m 的小型车）；
+  // 非机动车在最外侧车道和机动车混行（JTG/T 3322-2026 第 5.9.3 条）。宽度是半格的整数倍（allowsHalfCell）
+  {
+    id: 'ring-1',
+    roadClass: 'local',
+    name: '环道 1 车道',
+    speedLimitKmh: 30,
+    elements: [green(0.3), lane('forward', 4.5), sidewalk(3.2)],
+  },
+  {
+    id: 'ring-2',
+    roadClass: 'local',
+    name: '环道 2 车道',
+    speedLimitKmh: 30,
+    elements: [green(0.3), ...repeat(2, lane('forward', 4.2)), sidewalk(3.3)],
+  },
   // 32 m 单幅次干路，与 24 m 的 collector-4 用途重复，已下架：多出的宽度做成人行道和非机动车道之间的绿化带（路侧带，不算机非分隔）
   {
     id: 'collector-4-32m',
@@ -436,9 +453,16 @@ export const LEGACY_CROSS_SECTION_IDS: ReadonlySet<string> = new Set([
   'arterial-3board-6',
 ]);
 
+/** 环岛环道的横断面：只由环岛工具使用（roundabout.ts），修路面板不显示。 */
+export const RING_CROSS_SECTION_IDS: ReadonlySet<string> = new Set(['ring-1', 'ring-2']);
+
+export function isRingSection(crossSectionId: string): boolean {
+  return RING_CROSS_SECTION_IDS.has(crossSectionId);
+}
+
 /** 修路面板显示的预设，顺序同 BUILTIN_CROSS_SECTIONS。 */
 export const PANEL_CROSS_SECTIONS: readonly CrossSection[] = BUILTIN_CROSS_SECTIONS.filter(
-  (c) => !LEGACY_CROSS_SECTION_IDS.has(c.id),
+  (c) => !LEGACY_CROSS_SECTION_IDS.has(c.id) && !RING_CROSS_SECTION_IDS.has(c.id),
 );
 
 /** 集散车道的横断面：匝道等级，修路笔在同一主线同侧点两点时修集散车道（collectorLane.ts）。 */
@@ -520,9 +544,9 @@ export function isValidWidth(cs: CrossSection): boolean {
   return allowsHalfCell(cs) ? isMultipleOf(w, HALF_CELL) : isWholeCells(w);
 }
 
-/** 允许半格宽度的横断面：单幅快速路、匝道。 */
+/** 允许半格宽度的横断面：单幅快速路、匝道、环岛环道。 */
 export function allowsHalfCell(cs: CrossSection): boolean {
-  return cs.roadClass === 'ramp' || isSingleCarriageway(cs);
+  return cs.roadClass === 'ramp' || isSingleCarriageway(cs) || isRingSection(cs.id);
 }
 
 export function totalWidth(cs: CrossSection): number {

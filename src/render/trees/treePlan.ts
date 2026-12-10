@@ -254,6 +254,8 @@ export function treesIn(x0: number, y0: number, x1: number, y1: number, ground: 
       const y = (j + 0.1 + 0.8 * hash01(i, j, SEED + 4)) * TREE_CELL;
       if (x < x0 || x >= x1 || y < y0 || y >= y1) continue;
       if (clearance.blocked(x, y)) continue;
+      // 树不长在水里
+      if ((ground.waterLevelAt?.(x, y) ?? -Infinity) > -Infinity) continue;
       const keepFar = hash01(i, j, SEED + 5) < FAR_KEEP;
       const tree: Tree = {
         x,

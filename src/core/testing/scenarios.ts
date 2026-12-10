@@ -6,6 +6,7 @@ import { RoadNetwork } from '../network/RoadNetwork';
 import type { CrossSection, NodeId } from '../network/types';
 import type { TransitionAlign } from '../geometry/transition';
 import { type AddRoadRequest, type PlanResult, type SnapTarget, findSnap, planAddRoad } from '../network/operations';
+import { planAddRoundabout } from '../network/roundabout';
 import { type DualCarriagewayResult, layoutParallel, planDualCarriageway, planParallelRoads } from '../network/parallelRoad';
 import { planMainSideRoad } from './combined';
 import { planMakeMainSide } from '../network/mainSideEdit';
@@ -191,9 +192,11 @@ export type ScenarioName =
   | 'mainSideUnderpass'
   | 'mainSideConvert'
   | 'interchangeSites'
+  | 'roundabout'
   | 'underpassSite'
   | 'demo'
-  | 'hills';
+  | 'hills'
+  | 'river';
 
 /** 测试场景。 */
 export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
@@ -207,6 +210,14 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
   cross: (net) => {
     addRoad(net, v(-100, 0), v(100, 0));
     addRoad(net, v(0, -100), v(0, 100));
+  },
+  // 环岛：两条次干路十字相交处建 2 车道环岛（中心岛半径 20 m），4 条臂进口让行
+  roundabout: (net) => {
+    addRoad(net, v(-150, 0), v(150, 0), { cs: 'local-2' });
+    addRoad(net, v(0, -150), v(0, 150), { cs: 'local-2' });
+    const r = planAddRoundabout(net, { center: v(0, 0), islandRadius: 20, lanes: 2 });
+    if (!r.ok) throw new Error(`环岛场景失败：${r.errors.join('；')}`);
+    net.applyChangeset(r.changeset, 'forward');
   },
   // T 形：支路接入主干路中间
   tee: (net) => {
@@ -390,11 +401,25 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
     const b = v(60, 0);
     addRoad(net, a, b, { z0: net.ground.heightAt(a.x, a.y), z1: net.ground.heightAt(b.x, b.y), profile: 'terrain' });
   },
+  // 水乡平原上的一条河：沿 y = 0 从左岸、右岸各修一条贴地的路，停在离岸 40 m 处，两条路之间隔着河
+  river: (net) => {
+    const wet = (x: number): boolean => (net.ground.waterLevelAt?.(x, 0) ?? -Infinity) > -Infinity;
+    let left = -400;
+    while (!wet(left + 5) && left < 400) left += 5;
+    let right = left + 5;
+    while (wet(right) && right < 2000) right += 5;
+    const hug = (a: Vec2, b: Vec2): void => {
+      addRoad(net, a, b, { z0: net.ground.heightAt(a.x, a.y), z1: net.ground.heightAt(b.x, b.y), profile: 'terrain' });
+    };
+    hug(v(left - 400, 0), v(left - 40, 0));
+    hug(v(right + 40, 0), v(right + 400, 0));
+  },
 };
 
 /** 带地形的场景：buildScenario 建出的路网用这里的地形；不在表里的场景是平地。 */
 export const SCENARIO_TERRAIN: Partial<Record<ScenarioName, TerrainJSON>> = {
   hills: { source: 'generated', preset: 'hills', seed: 1, generator: 1 },
+  river: { source: 'generated', preset: 'riverside', seed: 1, generator: 4 },
 };
 
 /**

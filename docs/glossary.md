@@ -18,6 +18,7 @@
 - **横断面**：路段垂直于行车方向的元素列表（车道、路肩、分隔带等），从左到右（面向 start → end）排列。别名：断面、剖面。见 [network](modules/network.md)。
 - **默认道路**：修路面板列出的内置横断面预设（`PANEL_CROSS_SECTIONS`），每个预设对应一种修路需求。别名：内置预设。见 [road-presets](design/road-presets.md)。
 - **红线宽度**：横断面总宽度，必须是格（`CELL_SIZE` = 8 m）的整数倍；单幅快速路、高速公路和匝道可以是半格。别名：路幅宽。见 [network](modules/network.md)。
+- **自定义横断面**：玩家自己组合的横断面，id 为 `custom-N`，注册后内容不变，只存在当前存档里；只能是支路、次干路、主干路。别名：我的预设。见 [cross-sections](modules/cross-sections.md#自定义横断面)。
 - **格**：规划长度单位，8 m（`src/core/units.ts` 的 `CELL_SIZE`）。别名：格子、网格单位。
 - **有效横断面**：基本横断面加附加车道和进口道展宽的新车道，路段的车道、条带、宽度一律用它（`segmentProfile`）。见 [network](modules/network.md)。
 - **变更集**：对路网的一次修改，由新增、删除、修改三部分组成，可求逆；路网只能通过它修改。别名：Changeset、命令。见 [network](modules/network.md)、[architecture.md §6](architecture.md#6-修改与撤销规则)。
@@ -26,6 +27,7 @@
 - **车道连接**：路口里进口车道到出口车道的对应关系；节点上的 `laneLinks` 是玩家的覆盖，没有覆盖时自动生成。别名：车道链接、流向。见 [geometry](modules/geometry.md)、[network](modules/network.md)。
 - **路链**：度数为 2、横断面相同、切向连续的连续路段，重画和拖动以它为单位。见 [plan-blocker](modules/plan-blocker.md)。
 - **一条路、分段点**：玩家眼里的一条路是两个路口（含断头、分合流点、合幅点、分幅点、分段点）之间横断面一致的一串路段，点一下选中整条；分段点是玩家在路上放的 2 臂节点（`RoadNode.splitPoint`），把一条路分成两条分别设置。见 [road-rules](design/road-rules.md)、[split-point](modules/split-point.md)。
+- **环岛、环道**：平面无信号环岛由一圈单向环道路段组成，路段带 `RoadSegment.ring`，臂在环上接成 T 形路口、进口让行；环岛 id 是第一条环道路段的 id。见 [roundabout](modules/roundabout.md)。
 - **弯点**：重画路链时玩家在路链中间指定的经过点，相邻弯点之间按相切圆弧求线形。见 [road-planning](modules/road-planning.md)、[tools](modules/tools.md)。
 - **线形数据**：修路、修匝道时浮动标签给出的长度、方向、转角、圆心角、最小半径、坡度、净空；普通路由 `measureRoad` 算，匝道由 `planRamp` 结果的 `shape` 给出。见 [snapping](modules/snapping.md)、[tools](modules/tools.md)。
 - **规范对照**：线形数据与国内规范的一般值、极限值比较的档位（不低于一般值、低于一般值、低于极限值）和提示句子，阈值只有 `alignment.ts` 一份，规划与标签共用。见 [network](modules/network.md)。
@@ -72,6 +74,9 @@
 - **地形字段**：存档里路网 JSON 的 `terrain`，记录地形来源、类型、种子和生成器版本；没有它就是平地。见 [network](modules/network.md)。
 - **贴地路段**：纵断面方式为贴地（`profile: 'terrain'`）、两端节点都在地面带内（离地高度绝对值 ≤ 0.5 m）的路段，路面沿平顺后的原始地形起伏，一律算地面道路。见 [terrain](design/terrain.md)。
 - **路基边坡**：地面道路、路口与原始地形的高差画成的 1 : 1.5 土坡，由几何推出、不存数据。别名：边坡。见 [terrain](design/terrain.md)。
+- **河床**：水体下面的地面。水系里 `Ground.heightAt` 在水中返回河床 / 湖底的高度，离地高度、桥墩、隧道覆土都从它算。见 [terrain](design/terrain.md)。
+- **水面**：水体的高程，`Ground.waterLevelAt` 返回，没有水为 `-Infinity`；桥下净空从它算。别名：水位。见 [terrain](design/terrain.md)。
+- **水乡平原**：新建地图的地形类型，整张图是缓坡平原，开局就有河和湖。见 [terrain](design/terrain.md)。
 
 - **横道带**：路口一条臂上人行横道占的一条区域，画在端口内侧。见 [junction-markings](modules/junction-markings.md)。
 - **主连接**：路口里按默认规则或玩家的 `laneLinks` 生成的车道连接，每条都是完整的连接；流向、冲突、配时只按主连接算，`laneLinks` 只存主连接。见 [junction-control](modules/junction-control.md)。

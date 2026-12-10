@@ -25,12 +25,13 @@ import {
   isValidWidth,
   totalWidth,
 } from './crossSections';
+import { crossSectionProblems, isCustomSectionId, nextCustomSectionId, rejectProblems } from './customSection';
 import { combineSections, isCombinedSectionId, isMainSideSectionId, mainSideSection, parseCombinedSectionId, parseMainSideSectionId } from './combinedSection';
 import { parseControl } from './controlJSON';
 import { cloneControl } from './signals';
 import { SPEED_LIMIT_MAX_KMH, SPEED_LIMIT_MIN_KMH } from './rules';
 import { SpatialGrid } from './SpatialGrid';
-import type { ApproachDegrade, ApproachWidening, AuxLane, CrossSection, CrossSectionElement, CrosswalkEdit, JoinMode, JunctionControl, LaneLink, MidCrossing, MidCrossingControl, NodeId, RoadClass, RoadNode, RoadSegment, SegmentId, SideOpening, StoredPedestrianLevel, UturnMode, UturnOpening } from './types';
+import type { ApproachDegrade, ApproachWidening, AuxLane, CrossSection, CrossSectionElement, CrosswalkEdit, JoinMode, JunctionControl, LaneLink, MidCrossing, MidCrossingControl, NodeId, RoadClass, RoadNode, RingInfo, RoadSegment, SegmentId, SideOpening, StoredPedestrianLevel, UturnMode, UturnOpening } from './types';
 import { type NetworkView, type ReadonlyRoadNode, type ReadonlyRoadSegment, segmentBezier } from './view';
 
 /** 路网变更事件：只携带 id，接收方自己查最新数据。id 都是升序。 */
@@ -95,6 +96,7 @@ export interface NetworkContentJSON {
     readonly endShift?: number;
     readonly startApproach?: ApproachWidening;
     readonly endApproach?: ApproachWidening;
+    readonly ring?: RingInfo;
   }[];
 }
 
@@ -168,6 +170,11 @@ export class RoadNetwork implements NetworkView {
     return built;
   }
 
+  /** 下一个没用过的自定义横断面 id（`custom-N`）。 */
+  nextCustomSectionId(): string {
+    return nextCustomSectionId(this.crossSections.keys());
+  }
+
   /** 全部横断面（内置在前，按注册顺序）。 */
   listCrossSections(): CrossSection[] {
     return [...this.crossSections.values()];
@@ -224,6 +231,13 @@ export class RoadNetwork implements NetworkView {
    */
   registerCrossSection(cs: CrossSection): void {
     if (BUILTIN_CROSS_SECTION_IDS.has(cs.id)) throw new Error(`不能覆盖内置横断面 ${cs.id}`);
+    if (isCustomSectionId(cs.id)) {
+      if (this.crossSections.has(cs.id)) throw new Error(`自定义横断面 ${cs.id} 已存在，内容不能改，请存成新的一份`);
+      const rejects = rejectProblems(crossSectionProblems(cs));
+      if (rejects.length > 0) throw new Error(`横断面 ${cs.id} 不合格：${rejects.map((p) => p.message).join('；')}`);
+      this.crossSections.set(cs.id, cs);
+      return;
+    }
     if (!isCombinedSectionId(cs.id) && !isValidWidth(cs)) {
       const w = totalWidth(cs);
       throw new Error(
@@ -572,6 +586,7 @@ export class RoadNetwork implements NetworkView {
       if (ss['endShift'] !== undefined) seg.endShift = num(ss['endShift'], 'segment.endShift', fail);
       if (ss['startApproach'] !== undefined) seg.startApproach = parseApproach(ss['startApproach'], fail);
       if (ss['endApproach'] !== undefined) seg.endApproach = parseApproach(ss['endApproach'], fail);
+      if (ss['ring'] !== undefined) seg.ring = parseRing(ss['ring'], id, fail);
       net.segments.set(id, seg);
       if (id >= net.nextSegmentId) net.nextSegmentId = id + 1;
     }
@@ -592,6 +607,13 @@ function isObject(x: unknown): x is Record<string, unknown> {
 function num(x: unknown, what: string, fail: (m: string) => never): number {
   if (typeof x !== 'number' || !Number.isFinite(x)) return fail(`${what} 不是有限数字`);
   return x;
+}
+
+function parseRing(x: unknown, segmentId: SegmentId, fail: (m: string) => never): RingInfo {
+  if (!isObject(x)) return fail(`路段 ${segmentId} 的 ring 不是对象`);
+  const r = x as Record<string, unknown>;
+  const center = vec(r['center'], 'ring.center', fail);
+  return { id: num(r['id'], 'ring.id', fail), center: { x: center.x, y: center.y }, islandRadius: num(r['islandRadius'], 'ring.islandRadius', fail) };
 }
 
 function parseLaneLink(x: unknown, fail: (m: string) => never): LaneLink {

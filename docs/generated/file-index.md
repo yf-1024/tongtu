@@ -2,7 +2,7 @@
 
 本文由 `node scripts/gen-file-index.mjs` 从代码生成，不要手改；`npm run verify-file-index` 检查它与代码一致（行号变化也算不一致）。改了下列源文件后重新运行该命令并一起提交。
 
-覆盖 `src/` 下超过 600 行的非测试源文件，共 27 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
+覆盖 `src/` 下超过 600 行的非测试源文件，共 28 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
 
 ## `src/app/TrafficSim.ts`（678 行）
 
@@ -208,41 +208,43 @@
 | `growTrunk` | 函数 | 1037 | 把组合路段 trunk 在 end 一端对面的合幅点往外推 by 米（接长组合路段） |
 | `splitBackAfter` | 函数 | 1054 | 变更集里臂变少的节点上的组合路段按路口重新定长度：没有路口的拆回，路口少了的缩短（拆路、拆路后合接缝之后调用） |
 
-## `src/core/network/crossSections.ts`（662 行）
+## `src/core/network/crossSections.ts`（686 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
 | `BUILTIN_CROSS_SECTIONS` | 常量 | 28 |  |
-| `OLD_CROSS_SECTION_IDS` | 常量 | 408 | 旧存档里的预设 id → 现在的 id |
-| `BUILTIN_CROSS_SECTION_IDS` | 常量 | 419 |  |
-| `LEGACY_CROSS_SECTION_IDS` | 常量 | 429 | 只为读旧存档保留的预设：仍在注册表里（旧路段照常显示和模拟），修路面板不显示 |
-| `PANEL_CROSS_SECTIONS` | 常量 | 440 | 修路面板显示的预设，顺序同 BUILTIN_CROSS_SECTIONS |
-| `COLLECTOR_CROSS_SECTION_IDS` | 常量 | 445 | 集散车道的横断面：匝道等级，修路笔在同一主线同侧点两点时修集散车道（collectorLane.ts） |
-| `isCollectorSection` | 函数 | 447 |  |
-| `HALF_CELL` | 常量 | 452 | 半格（米）：单幅快速路、匝道的宽度单位 |
-| `widthCells` | 函数 | 455 | 红线宽度占几格：整格宽度是整数，半格宽度（单幅快速路、匝道）是 x.5 |
-| `isWholeCells` | 函数 | 460 | 总宽度是否为格子边长的正整数倍（容许浮点误差） |
-| `isHalfCellWidth` | 函数 | 465 | 总宽度是否为半格的奇数倍（例如 12 m、20 m）：红线只有一侧能落在格线上 |
-| `isExpresswayOrHighway` | 函数 | 475 | 快速路或高速公路：不设掉头，在规则上按同一类处理 |
-| `MAIN_SIDE_PREFIX` | 常量 | 480 | 「换成主辅路」派生的主幅横断面 id 的前缀：`mainside:<原横断面>`（combinedSection.ts 生成和解析它） |
-| `isMainSection` | 函数 | 486 | 主路横断面：主路预设（id 为 `分类-main-车道数`，中央护栏的加 `-barrier`），或「换成主辅路」派生的主幅 （`mainside:*`） |
-| `HIGHWAY_OTHER_SPEED_KMH` | 常量 | 491 | 高速公路"除小客车外"的默认限速（km/h，《道路交通安全法实施条例》第七十八条）：修路时写进路段的 otherSpeedLimitKmh |
-| `defaultOtherSpeedLimit` | 函数 | 494 | 修路时写进新路段的"除小客车外"限速 |
-| `isSingleCarriageway` | 函数 | 502 | 单幅快速路：快速路或高速公路、全部车道同向（双幅的一个行车方向） |
-| `isOneWay` | 函数 | 509 | 机动车道全部同向（单行道、单幅快速路、匝道、单向辅幅） |
-| `isValidWidth` | 函数 | 518 | 横断面的总宽度（红线宽度）是否合规：单幅快速路和匝道是半格（4 m）的整数倍，其他是整格的整数倍 |
-| `allowsHalfCell` | 函数 | 524 | 允许半格宽度的横断面：单幅快速路、匝道 |
-| `totalWidth` | 函数 | 528 |  |
-| `ElementSpan` | 接口 | 538 | 横向偏移约定（全项目通用）：offset 以中心线为 0，向右为正（右侧法向 = (d.y, -d.x)）， 所以从左到右排列的元素偏移单调递增，范围 [-总宽/2, +总宽/2] |
-| `elementSpans` | 函数 | 547 |  |
-| `LaneInfo` | 接口 | 561 |  |
-| `laneInfos` | 函数 | 574 |  |
-| `isMotorUse` | 函数 | 594 | 机动车道（含公交道） |
-| `sameElements` | 函数 | 599 | 两个横断面元素序列是否完全相同 |
-| `sameElement` | 函数 | 605 |  |
-| `mirroredElements` | 函数 | 613 | 掉头看（面向 end → start）时的横断面：顺序反转、方向互换 |
-| `openedMedianRuns` | 函数 | 624 | 对向机动车道之间连续的一串分隔带：两侧最近的车道是方向相反的机动车道，其中至少一条是实体（绿化带、护栏）， 两侧的路缘带也算在内 |
-| `solidSeparatorRuns` | 函数 | 646 | 两侧都是机动车道、连续的一串实体分隔带（绿化带、护栏），不管两侧车道方向是否相反：行人在横道上可以站上去过街 |
+| `OLD_CROSS_SECTION_IDS` | 常量 | 425 | 旧存档里的预设 id → 现在的 id |
+| `BUILTIN_CROSS_SECTION_IDS` | 常量 | 436 |  |
+| `LEGACY_CROSS_SECTION_IDS` | 常量 | 446 | 只为读旧存档保留的预设：仍在注册表里（旧路段照常显示和模拟），修路面板不显示 |
+| `RING_CROSS_SECTION_IDS` | 常量 | 457 | 环岛环道的横断面：只由环岛工具使用（roundabout.ts），修路面板不显示 |
+| `isRingSection` | 函数 | 459 |  |
+| `PANEL_CROSS_SECTIONS` | 常量 | 464 | 修路面板显示的预设，顺序同 BUILTIN_CROSS_SECTIONS |
+| `COLLECTOR_CROSS_SECTION_IDS` | 常量 | 469 | 集散车道的横断面：匝道等级，修路笔在同一主线同侧点两点时修集散车道（collectorLane.ts） |
+| `isCollectorSection` | 函数 | 471 |  |
+| `HALF_CELL` | 常量 | 476 | 半格（米）：单幅快速路、匝道的宽度单位 |
+| `widthCells` | 函数 | 479 | 红线宽度占几格：整格宽度是整数，半格宽度（单幅快速路、匝道）是 x.5 |
+| `isWholeCells` | 函数 | 484 | 总宽度是否为格子边长的正整数倍（容许浮点误差） |
+| `isHalfCellWidth` | 函数 | 489 | 总宽度是否为半格的奇数倍（例如 12 m、20 m）：红线只有一侧能落在格线上 |
+| `isExpresswayOrHighway` | 函数 | 499 | 快速路或高速公路：不设掉头，在规则上按同一类处理 |
+| `MAIN_SIDE_PREFIX` | 常量 | 504 | 「换成主辅路」派生的主幅横断面 id 的前缀：`mainside:<原横断面>`（combinedSection.ts 生成和解析它） |
+| `isMainSection` | 函数 | 510 | 主路横断面：主路预设（id 为 `分类-main-车道数`，中央护栏的加 `-barrier`），或「换成主辅路」派生的主幅 （`mainside:*`） |
+| `HIGHWAY_OTHER_SPEED_KMH` | 常量 | 515 | 高速公路"除小客车外"的默认限速（km/h，《道路交通安全法实施条例》第七十八条）：修路时写进路段的 otherSpeedLimitKmh |
+| `defaultOtherSpeedLimit` | 函数 | 518 | 修路时写进新路段的"除小客车外"限速 |
+| `isSingleCarriageway` | 函数 | 526 | 单幅快速路：快速路或高速公路、全部车道同向（双幅的一个行车方向） |
+| `isOneWay` | 函数 | 533 | 机动车道全部同向（单行道、单幅快速路、匝道、单向辅幅） |
+| `isValidWidth` | 函数 | 542 | 横断面的总宽度（红线宽度）是否合规：单幅快速路和匝道是半格（4 m）的整数倍，其他是整格的整数倍 |
+| `allowsHalfCell` | 函数 | 548 | 允许半格宽度的横断面：单幅快速路、匝道、环岛环道 |
+| `totalWidth` | 函数 | 552 |  |
+| `ElementSpan` | 接口 | 562 | 横向偏移约定（全项目通用）：offset 以中心线为 0，向右为正（右侧法向 = (d.y, -d.x)）， 所以从左到右排列的元素偏移单调递增，范围 [-总宽/2, +总宽/2] |
+| `elementSpans` | 函数 | 571 |  |
+| `LaneInfo` | 接口 | 585 |  |
+| `laneInfos` | 函数 | 598 |  |
+| `isMotorUse` | 函数 | 618 | 机动车道（含公交道） |
+| `sameElements` | 函数 | 623 | 两个横断面元素序列是否完全相同 |
+| `sameElement` | 函数 | 629 |  |
+| `mirroredElements` | 函数 | 637 | 掉头看（面向 end → start）时的横断面：顺序反转、方向互换 |
+| `openedMedianRuns` | 函数 | 648 | 对向机动车道之间连续的一串分隔带：两侧最近的车道是方向相反的机动车道，其中至少一条是实体（绿化带、护栏）， 两侧的路缘带也算在内 |
+| `solidSeparatorRuns` | 函数 | 670 | 两侧都是机动车道、连续的一串实体分隔带（绿化带、护栏），不管两侧车道方向是否相反：行人在横道上可以站上去过街 |
 
 ## `src/core/network/interchangeTemplate.ts`（1065 行）
 
@@ -347,16 +349,41 @@
 | `mainDraft` | 函数 | 505 | 主线草稿：合掉渐变段内的接缝、在分合流点和附加车道另一端切开主线、加附加车道 |
 | `laneSeams` | 函数 | 604 | 新附加车道范围 (r0, r1) 里的延续节点，贯通时再加上另一个匝道的变速车道伸出范围、去掉附加车道的那部分的节点： 这些接缝合掉后路段划分与修的顺序无关 |
 
-## `src/core/network/RoadNetwork.ts`（703 行）
+## `src/core/network/RoadNetwork.ts`（725 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `NetworkChangeEvent` | 接口 | 37 | 路网变更事件：只携带 id，接收方自己查最新数据 |
-| `NetworkEvents` | 接口 | 45 |  |
-| `NETWORK_JSON_VERSION` | 常量 | 49 |  |
-| `NetworkContentJSON` | 接口 | 52 | 路网内容：节点、路段、横断面（不含 id 计数器） |
-| `NetworkJSON` | 接口 | 106 | 存档格式：路网内容 + id 计数器 |
-| `RoadNetwork` | 类 | 115 | 路网：权威数据的唯一持有者 |
+| `NetworkChangeEvent` | 接口 | 38 | 路网变更事件：只携带 id，接收方自己查最新数据 |
+| `NetworkEvents` | 接口 | 46 |  |
+| `NETWORK_JSON_VERSION` | 常量 | 50 |  |
+| `NetworkContentJSON` | 接口 | 53 | 路网内容：节点、路段、横断面（不含 id 计数器） |
+| `NetworkJSON` | 接口 | 108 | 存档格式：路网内容 + id 计数器 |
+| `RoadNetwork` | 类 | 117 | 路网：权威数据的唯一持有者 |
+
+## `src/core/network/roundabout.ts`（655 行）
+
+| 名称 | 种类 | 行号 | 说明 |
+|---|---|---|---|
+| `ROUNDABOUT_MIN_ISLAND_RADIUS` | 常量 | 20 | 中心岛半径下限（米）：再小环道放不下路口，也不是环岛 |
+| `ROUNDABOUT_ADVISED_RADIUS_MIN` | 常量 | 22 | GB 50647-2011 第 4.4.1 条：中心岛半径宜为 15～20 m |
+| `ROUNDABOUT_ADVISED_RADIUS_MAX` | 常量 | 23 |  |
+| `ROUNDABOUT_MAX_ARMS` | 常量 | 25 | 新建环岛的臂数上限（JTG/T 3322-2026 第 5.1.3 条：新建不宜多于 4，改建不宜多于 5 |
+| `ROUNDABOUT_ADVISED_ARMS` | 常量 | 27 | 臂数超过此值给警告 |
+| `ringSpeedKmh` | 函数 | 48 | 中心岛半径能支持的环道设计速度（km/h）：表里中心岛最小半径不超过它的最大速度 |
+| `minWeavingLength` | 函数 | 55 | 环道设计速度对应的最小交织长度（米） |
+| `RingLanes` | 类型 | 59 |  |
+| `RingLayout` | 接口 | 61 |  |
+| `ringLayout` | 函数 | 71 |  |
+| `RoundaboutRequest` | 接口 | 78 |  |
+| `RoundaboutPlanResult` | 类型 | 87 |  |
+| `RoundaboutRemovePlan` | 类型 | 105 |  |
+| `RoundaboutInfo` | 接口 | 112 | 路网里的环岛：圆心、半径、环道路段和臂接环处的节点 |
+| `roundaboutIdOf` | 函数 | 124 | 路段所属环岛的 id |
+| `findRoundabout` | 函数 | 129 | 读环岛 id 对应的环岛 |
+| `planAddRoundabout` | 函数 | 220 |  |
+| `planRemoveRoundabout` | 函数 | 588 | 拆掉环岛的环道：环道路段和只连环道的分段点删掉，臂接环处的节点留下，变成断头（原来的臂保持原样） |
+| `RoundaboutChange` | 接口 | 622 |  |
+| `planChangeRoundabout` | 函数 | 629 | 改中心岛半径、车道数：先拆环道，再按新参数在同一个圆心重建 |
 
 ## `src/core/snapping/snap.ts`（953 行）
 
@@ -372,32 +399,32 @@
 | `gridPoint` | 函数 | 915 | 按新路宽度吸附到格点上的中心点 |
 | `alignHalfCellStart` | 函数 | 937 | 单独修一幅半格宽的路、起点吸在格点上（gridPoint 不知道方向）时：画线方向定下来后， 起点横向挪半格，让外侧红线落在格线上 |
 
-## `src/core/testing/scenarios.ts`（825 行）
+## `src/core/testing/scenarios.ts`（850 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `RoadOpts` | 接口 | 29 |  |
-| `targetAt` | 函数 | 43 | 坐标附近 0.5 m 内有节点 / 路段就吸附上去，否则是空地 |
-| `roadRequest` | 函数 | 48 |  |
-| `planRoad` | 函数 | 64 |  |
-| `addRoad` | 函数 | 69 | 规划并应用 |
-| `v` | 函数 | 76 |  |
-| `DualOpts` | 接口 | 78 |  |
-| `addDualRoad` | 函数 | 88 | 规划并应用一条双幅快速路（右幅沿 a → b） |
-| `RampOpts` | 接口 | 109 |  |
-| `addRampAt` | 函数 | 122 | 在单幅快速路上 at 处（2 m 内）修出口（far 是匝道终点）或入口（far 是匝道起点），用匝道操作，直接应用 |
-| `ScenarioName` | 类型 | 147 |  |
-| `SCENARIOS` | 常量 | 199 | 测试场景 |
-| `SCENARIO_TERRAIN` | 常量 | 396 | 带地形的场景：buildScenario 建出的路网用这里的地形 |
-| `RAMP_SCENARIOS` | 常量 | 403 | 有匝道（附加车道、端点偏移、分合流节点）的场景，M5-T9 加入 |
-| `CORRIDOR_ARTERIAL` | 常量 | 406 | corridor 场景的主干路横断面：内置预设里没有 4 车道主干路，场景自己注册一个（红线 32 m） |
-| `CORRIDOR_SPACING` | 常量 | 425 | corridor 场景的路口间距（米）和路口数 |
-| `CORRIDOR_JUNCTIONS` | 常量 | 426 |  |
-| `mainSideOverpass` | 函数 | 562 | mainSideUnderpass 改成主路上跨（只给测试用）：上跨、下穿都按腾出的宽度自动展宽（两条新车道、两条出口道展宽 |
-| `buildUnderpassSite` | 函数 | 660 | 东西向双幅快速路下穿南北向地面主干路：地面 → 降到 −7 m（280 m）→ 平 840 m → 升回地面，每段一次修路笔 |
-| `pointOnRamp` | 函数 | 752 | 匝道路段串（行车方向）上离起点 s 米处的中心线点 |
-| `buildScenario` | 函数 | 784 |  |
-| `buildGrid` | 函数 | 795 | n × n 的网格（间距 spacing），先修全部横向路，再修纵向路（每条纵向路穿过所有横向路） |
+| `RoadOpts` | 接口 | 30 |  |
+| `targetAt` | 函数 | 44 | 坐标附近 0.5 m 内有节点 / 路段就吸附上去，否则是空地 |
+| `roadRequest` | 函数 | 49 |  |
+| `planRoad` | 函数 | 65 |  |
+| `addRoad` | 函数 | 70 | 规划并应用 |
+| `v` | 函数 | 77 |  |
+| `DualOpts` | 接口 | 79 |  |
+| `addDualRoad` | 函数 | 89 | 规划并应用一条双幅快速路（右幅沿 a → b） |
+| `RampOpts` | 接口 | 110 |  |
+| `addRampAt` | 函数 | 123 | 在单幅快速路上 at 处（2 m 内）修出口（far 是匝道终点）或入口（far 是匝道起点），用匝道操作，直接应用 |
+| `ScenarioName` | 类型 | 148 |  |
+| `SCENARIOS` | 常量 | 202 | 测试场景 |
+| `SCENARIO_TERRAIN` | 常量 | 420 | 带地形的场景：buildScenario 建出的路网用这里的地形 |
+| `RAMP_SCENARIOS` | 常量 | 428 | 有匝道（附加车道、端点偏移、分合流节点）的场景，M5-T9 加入 |
+| `CORRIDOR_ARTERIAL` | 常量 | 431 | corridor 场景的主干路横断面：内置预设里没有 4 车道主干路，场景自己注册一个（红线 32 m） |
+| `CORRIDOR_SPACING` | 常量 | 450 | corridor 场景的路口间距（米）和路口数 |
+| `CORRIDOR_JUNCTIONS` | 常量 | 451 |  |
+| `mainSideOverpass` | 函数 | 587 | mainSideUnderpass 改成主路上跨（只给测试用）：上跨、下穿都按腾出的宽度自动展宽（两条新车道、两条出口道展宽 |
+| `buildUnderpassSite` | 函数 | 685 | 东西向双幅快速路下穿南北向地面主干路：地面 → 降到 −7 m（280 m）→ 平 840 m → 升回地面，每段一次修路笔 |
+| `pointOnRamp` | 函数 | 777 | 匝道路段串（行车方向）上离起点 s 米处的中心线点 |
+| `buildScenario` | 函数 | 809 |  |
+| `buildGrid` | 函数 | 820 | n × n 的网格（间距 spacing），先修全部横向路，再修纵向路（每条纵向路穿过所有横向路） |
 
 ## `src/render/roads/roadPieces.ts`（1178 行）
 

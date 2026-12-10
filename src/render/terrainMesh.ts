@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry } from 'three';
 import type { Ground } from '../core/ground';
+import { NO_WATER } from '../core/terrain/water';
 import { HeightmapGround, TERRAIN_CELL, TERRAIN_CELLS, TERRAIN_ORIGIN, TERRAIN_SIZE } from '../core/terrain/heightmap';
 
 // 起伏地形的网格：按高度图的格子建，每个格子沿"左下—右上"对角线分成两个三角形，与 HeightmapGround.heightAt 的插值一致，
@@ -30,7 +31,17 @@ export function terrainHeights(ground: Ground): Float32Array {
   return heights;
 }
 
+/** 地面的水面高程图（只有带水系的高度图地面有）。 */
+export function terrainWater(ground: Ground): Float32Array | null {
+  return ground instanceof HeightmapGround ? ground.water : null;
+}
+
+/** 水深（米）达到这个值，河床着色按"全湿"处理。 */
+const WET_FULL_DEPTH = 1.5;
+
 export interface TerrainGeometryOptions {
+  /** 水面高程图；给了就按顶点写 `aWet`（河床着色用），没给全为 0。 */
+  readonly water?: Float32Array | null;
   /** 起始格（高度图下标）。 */
   readonly i0: number;
   readonly j0: number;
@@ -74,6 +85,7 @@ export function terrainGeometry(heights: Float32Array, o: TerrainGeometryOptions
   const count = gridCount + skirtCount;
   const position = new Float32Array(count * 3);
   // 裙边顶点标 1，其余 0：地下视图里裙边整体丢掉
+  const wet = new Float32Array(count);
   const skirtMark = new Float32Array(count);
   skirtMark.fill(1, gridCount);
   const normal = o.normals ? new Float32Array(count * 3) : null;
@@ -84,6 +96,10 @@ export function terrainGeometry(heights: Float32Array, o: TerrainGeometryOptions
     position[3 * k] = TERRAIN_ORIGIN + i * TERRAIN_CELL;
     position[3 * k + 1] = h - drop;
     position[3 * k + 2] = -(TERRAIN_ORIGIN + j * TERRAIN_CELL);
+    if (o.water && drop === 0) {
+      const depth = at(o.water, i, j) - at(heights, i, j);
+      wet[k] = depth <= 0 ? 0 : Math.min(depth / WET_FULL_DEPTH, 1);
+    }
     if (normal) {
       const dx = (at(heights, i + 1, j) - at(heights, i - 1, j)) / step;
       const dy = (at(heights, i, j + 1) - at(heights, i, j - 1)) / step;
@@ -128,7 +144,63 @@ export function terrainGeometry(heights: Float32Array, o: TerrainGeometryOptions
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(position, 3));
   geometry.setAttribute('aSkirt', new BufferAttribute(skirtMark, 1));
+  geometry.setAttribute('aWet', new BufferAttribute(wet, 1));
   if (normal) geometry.setAttribute('normal', new BufferAttribute(normal, 3));
+  geometry.setIndex(index);
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+/** 该块（含右、上边界的顶点）里有没有水：任一顶点水面高于河床。 */
+export function chunkHasWater(heights: Float32Array, water: Float32Array, ci: number, cj: number): boolean {
+  const i0 = ci * CHUNK_CELLS;
+  const j0 = cj * CHUNK_CELLS;
+  for (let j = j0; j <= Math.min(j0 + CHUNK_CELLS, TERRAIN_CELLS); j++) {
+    for (let i = i0; i <= Math.min(i0 + CHUNK_CELLS, TERRAIN_CELLS); i++) {
+      const k = j * TERRAIN_SIZE + i;
+      if (water[k]! > heights[k]!) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 水面网格（Three.js 坐标）：与高度图同样的格距和对角线，只含至少一个顶点有水的格子。
+ * 顶点高度是水面高程，岸上的顶点水面低于地面，被地形盖住，岸线由深度测试画出；`aDepth` 是顶点处的水深（岸上为 0）。
+ * 水面图在水体之外是 NO_WATER，这样的顶点（只会出现在含水格子的边缘之外，不会进入三角形）放到河床下。
+ */
+export function waterGeometry(heights: Float32Array, water: Float32Array, ci: number, cj: number): BufferGeometry {
+  const n = CHUNK_CELLS;
+  const side = n + 1;
+  const position = new Float32Array(side * side * 3);
+  const normal = new Float32Array(side * side * 3);
+  const depth = new Float32Array(side * side);
+  const i0 = ci * CHUNK_CELLS;
+  const j0 = cj * CHUNK_CELLS;
+  for (let b = 0; b < side; b++) {
+    for (let a = 0; a < side; a++) {
+      const k = b * side + a;
+      const h = at(heights, i0 + a, j0 + b);
+      const w = at(water, i0 + a, j0 + b);
+      position[3 * k] = TERRAIN_ORIGIN + (i0 + a) * TERRAIN_CELL;
+      position[3 * k + 1] = w > NO_WATER / 2 ? w : h - 1;
+      position[3 * k + 2] = -(TERRAIN_ORIGIN + (j0 + b) * TERRAIN_CELL);
+      normal[3 * k + 1] = 1;
+      depth[k] = Math.max(w - h, 0);
+    }
+  }
+  const index: number[] = [];
+  for (let b = 0; b < n; b++) {
+    for (let a = 0; a < n; a++) {
+      const k00 = b * side + a;
+      if (!(depth[k00]! > 0 || depth[k00 + 1]! > 0 || depth[k00 + side]! > 0 || depth[k00 + side + 1]! > 0)) continue;
+      index.push(k00, k00 + 1, k00 + side + 1, k00, k00 + side + 1, k00 + side);
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(position, 3));
+  geometry.setAttribute('normal', new BufferAttribute(normal, 3));
+  geometry.setAttribute('aDepth', new BufferAttribute(depth, 1));
   geometry.setIndex(index);
   geometry.computeBoundingSphere();
   return geometry;
