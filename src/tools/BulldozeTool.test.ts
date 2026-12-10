@@ -29,7 +29,7 @@ function setup() {
   const overlay = new Group();
   tool.activate({ overlay, pickGround: (x, y) => ({ x, y }), pickAboveGround: (x, y) => ({ x, y }) });
   const meshCount = () => overlay.children.filter((o) => o instanceof Mesh).length;
-  const event = { screenX: 0, screenY: 0, ground: { x: 0, y: 0 }, button: 0, shiftKey: false, ctrlKey: false, altKey: false };
+  const event = { screenX: 0, screenY: 0, ground: { x: 0, y: 0 }, button: 0, shiftKey: false, altKey: false };
   return {
     net,
     meshCount,

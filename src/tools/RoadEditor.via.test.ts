@@ -45,7 +45,7 @@ function setup() {
   tool.activate({ overlay: new Group(), pickGround: (x, y) => ({ x, y }), pickAboveGround: (x, y) => ({ x, y }) });
   tool.select(seed);
   const ev = (p: Vec2) =>
-    ({ button: 0, screenX: p.x, screenY: p.y, ground: null, shiftKey: false, ctrlKey: false, altKey: false }) as ToolPointerEvent;
+    ({ button: 0, screenX: p.x, screenY: p.y, ground: null, shiftKey: false, altKey: false }) as ToolPointerEvent;
   const key = (code: string, mods: Partial<Pick<KeyboardEvent, 'ctrlKey' | 'metaKey' | 'altKey' | 'repeat'>> = {}) =>
     tool.onKeyDown({ code, key: code, ctrlKey: false, metaKey: false, altKey: false, repeat: false, ...mods } as KeyboardEvent);
   const drag = (from: Vec2, to: Vec2) => {
