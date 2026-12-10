@@ -149,7 +149,7 @@ describe('换成主辅路：整条路两侧各一条辅路', () => {
     if (!conv.ok) throw new Error(conv.errors.join('；'));
     net.applyChangeset(conv.changeset, 'forward');
     // 离路段起点只有 90 m：辅路新增车道放不下，建的是没有附加车道的开口（带附加车道的路不能还原）
-    const add = planAddSideOpening(net, mid, 90, { from: 1, to: 0 });
+    const add = planAddSideOpening(net, mid, 100, { from: 1, to: 0 }, null);
     if (!add.ok) throw new Error(add.errors.join('；'));
     net.applyChangeset(add.changeset, 'forward');
     const combo = net.segmentIds().find((id) => isCombinedSectionId(net.getSegment(id)!.crossSectionId))!;

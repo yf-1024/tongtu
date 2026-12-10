@@ -393,6 +393,8 @@ export interface BendGeometry {
   readonly sideArea?: readonly Vec2[];
   /** 主辅路进出口：变速车道与主路最外侧车道之间三角地带的长度（沿车流方向，米）；没有变速车道时没有。 */
   readonly sideGoreLength?: number;
+  /** 主辅路进出口：两侧都没有附加车道的加长开口，出口还是入口；模拟据此让辅路直行车让出主路的车（出口）。 */
+  readonly sideChannel?: 'exit' | 'entry';
 }
 
 /**

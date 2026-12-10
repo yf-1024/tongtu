@@ -1,7 +1,8 @@
 import { pointInPolygon, signedArea } from '../math/polygon';
 import type { Vec2, Vec3 } from '../math/types';
 import { parseCombinedSectionId, partOffsets } from '../network/combinedSection';
-import { type LaneInfo, isMotorUse, laneInfos, totalWidth } from '../network/crossSections';
+import { type LaneInfo, elementSpans, isMotorUse, laneInfos, totalWidth } from '../network/crossSections';
+import { SIDE_CHANNEL_WIDTH, sideChannelLength } from '../network/rampConstants';
 import type { CrossSection, CrossSectionElement, SegmentId, SideOpening } from '../network/types';
 import type { JunctionGeometry } from './types';
 
@@ -22,12 +23,23 @@ const NOSE_RADIUS = 0.25;
 /** 圆角每段最大圆心角（弧度）。 */
 const NOSE_ARC_STEP = (10 * Math.PI) / 180;
 
+/** 带变速车道或新增车道的开口长度（米）：两条车道中线的横向距离 × SIDE_OPENING_SLOPE，至少 SIDE_OPENING_MIN_LENGTH。 */
+export function sideOpeningLaneLength(fromOffset: number, toOffset: number): number {
+  return Math.max(SIDE_OPENING_MIN_LENGTH, SIDE_OPENING_SLOPE * Math.abs(toOffset - fromOffset));
+}
+
 /** 开口两侧的车道：驶出幅最靠这条分隔带的机动车道、驶入幅最靠这条分隔带的同向机动车道；横向位置在臂路段自身坐标系里。 */
 export interface SideOpeningLanes {
   readonly from: LaneInfo;
   readonly to: LaneInfo;
-  /** 开口长度（米）。 */
+  /** 开口长度（米）：带变速车道、新增车道时按它们中线重算（nodeType.ts）；两条都没有时是加长开口的长度（sideChannelLength）。 */
   readonly length: number;
+  /** 驶出车道、驶入车道之间的净距（车道边到车道边，含路缘带，米）：加长开口按它算。 */
+  readonly gap: number;
+  /** 两车道之间绿化带、护栏等实体分隔带的总宽（米）：按它分档（变速车道、新增车道至少要 SIDE_LANES_MIN_MEDIAN）。 */
+  readonly medianWidth: number;
+  /** 实体分隔带在组合横断面里的元素序号（宽度最大的一条）。 */
+  readonly medianAt: number;
 }
 
 /**
@@ -58,8 +70,14 @@ export function sideOpeningLanes(lookup: (id: string) => CrossSection | undefine
     !right,
   );
   if (!into) return null;
-  const length = Math.max(SIDE_OPENING_MIN_LENGTH, SIDE_OPENING_SLOPE * Math.abs(into.offset - out.offset));
-  return { from: out, to: into, length };
+  const gap = Math.abs(into.offset - out.offset) - (out.width + into.width) / 2;
+  const lo = Math.min(out.offset, into.offset);
+  const hi = Math.max(out.offset, into.offset);
+  const medians = elementSpans(cs).filter((sp) => sp.element.kind === 'median' && sp.element.style !== 'paint' && sp.left > lo && sp.right < hi);
+  if (medians.length === 0) return null;
+  const medianWidth = medians.reduce((sum, sp) => sum + (sp.right - sp.left), 0);
+  const widest = medians.reduce((a, b) => (b.right - b.left > a.right - a.left ? b : a));
+  return { from: out, to: into, length: sideChannelLength(gap), gap, medianWidth, medianAt: widest.elementIndex };
 }
 
 /** 开口在弯道条带坐标系里的描述（bend.ts）：横向向右为正，纵向从 arms[0] 的端口量起。 */
@@ -74,6 +92,8 @@ export interface BendSide {
   readonly toElement?: number;
   /** 主路一侧有变速车道时：变速车道在驶出一侧（出口）还是驶入一侧（入口）；没有时为 undefined。 */
   readonly auxAtFrom?: boolean;
+  /** 两侧都没有附加车道的加长开口：出口还是入口；有附加车道时为 undefined。 */
+  readonly channel?: 'exit' | 'entry';
 }
 
 /** 开口上游端口、下游端口处的元素边界横向位置；带变速车道时两端不同（变速车道在一端满宽、另一端宽度为零）。 */
@@ -109,6 +129,24 @@ export interface SideOpeningShape {
    * 没有变速车道时为空，开口两头沿用斜切的分隔带块（pieces）。
    */
   readonly gores: readonly SideGore[];
+  /** 加长开口（两侧都没有附加车道）的通道；有附加车道时为 null。 */
+  readonly channel: SideChannel | null;
+}
+
+/**
+ * 加长开口里的斜向通道：宽 SIDE_CHANNEL_WIDTH、斜率 1:SIDE_CHANNEL_SLOPE，从主路一侧车道边横移到辅路一侧车道边。
+ * u 是离主路一侧车道边向辅路的距离，0 到 gap；yAt(u) 是弯道坐标系的横向位置。
+ * 出口：通道辅路一侧的斜边在 t = 0 离主路一侧车道边 0、到 t = lg 到达辅路一侧车道边；主路一侧的斜边晚 tail 到达。入口时间上镜像。
+ * 两块三角地带的尖端在 t = lg（上游一块）和 t = tail（下游一块）。
+ */
+export interface SideChannel {
+  readonly exit: boolean;
+  readonly gap: number;
+  /** 上游三角地带的长度（米）：gap × 斜率比。 */
+  readonly lg: number;
+  /** 通道主路一侧斜边与辅路一侧斜边到达同一条车道边的纵向间隔（米）：通道宽 × 斜率比。 */
+  readonly tail: number;
+  readonly yAt: (u: number) => number;
 }
 
 /**
@@ -168,6 +206,7 @@ export function sideOpeningShape(
   // 沿车辆行驶方向的纵向位置 t 换成从 arms[0] 量起的 x
   const toX = (t: number) => (side.forward ? t : length - t);
   const point = (t: number, dd: number) => toPoint(toX(t), side.fromY + sgn * dd);
+  const channel = side.channel !== undefined ? sideChannel(side, length, sgn, kf, kt, offsets) : null;
   const pieces: SideStripPiece[] = [];
   // 分隔带两条长边在 (t, d) 平面里是上游端口到下游端口的直线；端面（斜率 k）与它们的交点按这两条直线求，没有变速车道时就是水平线
   const cross = (e0: number, e1: number, sign: 1 | -1) => {
@@ -178,7 +217,7 @@ export function sideOpeningShape(
   let beforeNose = Number.NEGATIVE_INFINITY;
   let afterNose = Number.POSITIVE_INFINITY;
   const parallel = side.auxAtFrom !== undefined && ends !== undefined;
-  if (!parallel) opened.forEach((e, i) => {
+  if (!parallel && !channel) opened.forEach((e, i) => {
     const [a0, b0] = spansUp[i]!;
     const [a1, b1] = spansDown[i]!;
     const [a, b] = spansUp[i]!;
@@ -208,16 +247,18 @@ export function sideOpeningShape(
     return [Math.min(x0, x1), Math.max(x0, x1)];
   };
   // 变速车道在驶出侧（出口）时满宽在行驶方向上游端，三角地带从上游端口到分隔带端头；在驶入侧（入口）时反过来
-  const gores = parallel ? parallelGores(side, length, kf, kt, sgn, ends!) : [];
+  const gores = parallel ? parallelGores(side, length, kf, kt, sgn, ends!) : channel ? channelGores(channel, length) : [];
   const gore =
     parallel
       ? { from: 0, to: length }
+      : channel
+        ? null
       : side.auxAtFrom === true
       ? { from: 0, to: afterNose }
       : side.auxAtFrom === false
         ? { from: beforeNose, to: length }
         : null;
-  return { opened, pieces, rangeAt, nearY: side.fromY + sgn * near, farY: side.fromY + sgn * far, gore, gores };
+  return { opened, pieces, rangeAt, nearY: side.fromY + sgn * near, farY: side.fromY + sgn * far, gore, gores, channel };
 }
 
 /**
@@ -261,6 +302,42 @@ function parallelGores(
     gores.push({ tipT: tOther, wideT: tSpeed, edgeY: yOf(farEdge), farY: yOf(speedMedian[0]) });
   }
   return gores;
+}
+
+function sideChannel(side: BendSide, length: number, sgn: 1 | -1, kf: number, kt: number, offsets: readonly number[]): SideChannel {
+  const exit = side.channel === 'exit';
+  // 驶出车道、驶入车道靠分隔带一侧的车道边（d 是离驶出车道中线向驶入车道的距离）
+  const d = (y: number) => (y - side.fromY) * sgn;
+  const edgeOf = (k: number, facing: 'left' | 'right') => offsets[facing === 'left' ? k : k + 1]!;
+  const dFrom = d(edgeOf(kf, sgn > 0 ? 'right' : 'left'));
+  const dTo = d(edgeOf(kt, sgn > 0 ? 'left' : 'right'));
+  const gap = dTo - dFrom;
+  const total = gap + SIDE_CHANNEL_WIDTH;
+  return {
+    exit,
+    gap,
+    lg: (length * gap) / total,
+    tail: (length * SIDE_CHANNEL_WIDTH) / total,
+    yAt: (u) => side.fromY + sgn * (exit ? dFrom + u : dTo - u),
+  };
+}
+
+/**
+ * 加长开口两头的两块导流线三角（决策记录"主辅路进出口按规范重画"的"分隔带窄时"）：宽端都在端口处接分隔带端面。
+ * 出口：上游一块直边在辅路一侧车道边、尖端在 t = lg；下游一块直边在主路一侧车道边、尖端在 t = tail；两条斜边平行，夹出通道。入口时间上镜像，直边对调。
+ */
+function channelGores(c: SideChannel, length: number): SideGore[] {
+  const main = c.yAt(0);
+  const sideRoad = c.yAt(c.gap);
+  return c.exit
+    ? [
+        { tipT: c.lg, wideT: 0, edgeY: sideRoad, farY: main },
+        { tipT: c.tail, wideT: length, edgeY: main, farY: sideRoad },
+      ]
+    : [
+        { tipT: c.lg, wideT: 0, edgeY: main, farY: sideRoad },
+        { tipT: c.tail, wideT: length, edgeY: sideRoad, farY: main },
+      ];
 }
 
 /**

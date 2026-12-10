@@ -185,6 +185,8 @@ export type ScenarioName =
   | 'sideJoinCross'
   | 'sideRoadOpening'
   | 'sideRoadLanes'
+  | 'sideRoadMedian45'
+  | 'sideRoadMedian20'
   | 'expresswayAtGrade'
   | 'mainSideUnderpass'
   | 'mainSideConvert'
@@ -363,6 +365,10 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
   sideRoadOpening: buildSideRoadOpening,
   // 主辅路进出口的变速车道（#137、#361）：快速路主路加两侧单向辅路，分隔带 6 m；南侧（车辆向东）x = −600 入口、x = 1100 出口，北侧（车辆向西）x = −1100 出口、x = 600 入口，都带变速车道和辅路新增车道
   sideRoadLanes: buildSideRoadLanes,
+  // 窄分隔带的进出口（#387）：位置同 sideRoadLanes。45：绿化带 4.5 m（加 0.5 m 路缘带），变速车道和新增车道照完整做法，车道旁剩余不到 1.5 m 处画导流线；
+  // 20：主路车道边到辅路车道边 2.0 m，不带车道，加长开口加两块导流线夹出斜向通道，减速让行
+  sideRoadMedian45: (net) => buildSideRoadMedian(net, 1.5, 3, {}),
+  sideRoadMedian20: (net) => buildSideRoadMedian(net, 1, 0.5, null),
   // 快速路平交（#177）：东西向快速路主路加两侧单向辅路，修成一条组合路段（红线间距 3 m）；x = −200 处一条次干路、x = 300 处一条支路平面横穿，各成一个信号路口
   expresswayAtGrade: buildExpresswayAtGrade,
   // 主路下穿辅路平交（#179）：东西向主干路加两侧单向辅路一条组合路段，x = 150 处一条次干路横穿；
@@ -394,7 +400,7 @@ export const SCENARIO_TERRAIN: Partial<Record<ScenarioName, TerrainJSON>> = {
 /**
  * 有匝道（附加车道、端点偏移、分合流节点）的场景，M5-T9 加入。针对"旧场景、旧存档没有这些新东西"的测试要排除它们。
  */
-export const RAMP_SCENARIOS: ReadonlySet<ScenarioName> = new Set<ScenarioName>(['rampPair', 'leftRamp', 'weave', 'laneBalance', 'dualExpressway', 'rampLoop', 'rampBranch', 'rampDouble', 'rampFork', 'cloverleafCD', 'turbine', 'directionalY', 'spui', 'parcloA', 'combinedCross', 'mainSideRoad', 'sideRoadOpening', 'sideRoadLanes', 'expresswayAtGrade', 'mainSideUnderpass', 'demo']);
+export const RAMP_SCENARIOS: ReadonlySet<ScenarioName> = new Set<ScenarioName>(['rampPair', 'leftRamp', 'weave', 'laneBalance', 'dualExpressway', 'rampLoop', 'rampBranch', 'rampDouble', 'rampFork', 'cloverleafCD', 'turbine', 'directionalY', 'spui', 'parcloA', 'combinedCross', 'mainSideRoad', 'sideRoadOpening', 'sideRoadLanes', 'sideRoadMedian45', 'sideRoadMedian20', 'expresswayAtGrade', 'mainSideUnderpass', 'demo']);
 
 /** corridor 场景的主干路横断面：内置预设里没有 4 车道主干路，场景自己注册一个（红线 32 m）。 */
 export const CORRIDOR_ARTERIAL: CrossSection = {
@@ -496,8 +502,34 @@ function buildSideRoadLanes(net: RoadNetwork): void {
   addSideOpeningAt(net, 600, true, 'entry', {});
 }
 
-/** 在东西向主辅路 x 处、北侧或南侧分隔带上放进出口；lane 给了就带变速车道。 */
-function addSideOpeningAt(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKind, lane?: SideOpeningLane): void {
+/**
+ * 窄分隔带的主辅路进出口场景：主路和辅路各登记一个只改了靠分隔带一侧宽度的横断面，主路绿化边缘 mainGreen、辅路人行道 sideWalk，
+ * 分隔带绿化宽 = mainGreen + sideWalk；进出口位置同 sideRoadLanes，lane 为 null 时都不带车道。
+ */
+function buildSideRoadMedian(net: RoadNetwork, mainGreen: number, sideWalk: number, lane: SideOpeningLane | null): void {
+  const base = (id: string) => net.getCrossSection(id)!;
+  const main = base('expressway-main-6');
+  const side = base('local-oneway-2');
+  const mainId = `scenario-main-${mainGreen}`;
+  const sideId = `scenario-side-${sideWalk}`;
+  // 红线宽度要保持整格：主路两侧绿化带减掉的宽度加到中央隔离墩，辅路减掉的人行道宽度加到另一侧人行道
+  const mainElements = main.elements.map((e) => (e.kind === 'median' && e.style === 'green' ? { ...e, width: mainGreen } : e.kind === 'median' && e.style === 'barrier' ? { ...e, width: e.width + 2 * (3 - mainGreen) } : e));
+  const sideElements = side.elements.map((e, i) => (e.kind === 'sidewalk' ? { ...e, width: i === 0 ? sideWalk : 6 - sideWalk } : e));
+  if (!net.getCrossSection(mainId)) net.registerCrossSection({ ...main, id: mainId, elements: mainElements });
+  if (!net.getCrossSection(sideId)) net.registerCrossSection({ ...side, id: sideId, elements: sideElements });
+  const plan = planMainSideRoad(net, v(-1500, 0), v(1500, 0), [sideId, mainId, sideId], 0);
+  if (!plan.ok) throw new Error(`场景窄分隔带主辅路规划失败：${plan.errors.join('；')}`);
+  net.applyChangeset(plan.changeset, 'forward');
+  addRoad(net, v(-1300, -250), v(-1300, 250), { cs: 'local-2' });
+  addRoad(net, v(1300, -250), v(1300, 250), { cs: 'local-2' });
+  addSideOpeningAt(net, -600, false, 'entry', lane);
+  addSideOpeningAt(net, 1100, false, 'exit', lane);
+  addSideOpeningAt(net, -1100, true, 'exit', lane);
+  addSideOpeningAt(net, 600, true, 'entry', lane);
+}
+
+/** 在东西向主辅路 x 处、北侧或南侧分隔带上放进出口；lane 给了就带变速车道，为 null 时都不带车道。 */
+function addSideOpeningAt(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKind, lane?: SideOpeningLane | null): void {
   const lookup = (id: string) => net.getCrossSection(id);
   for (const sid of net.segmentIds()) {
     const seg = net.getSegment(sid)!;

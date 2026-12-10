@@ -4,7 +4,7 @@
 
 ## 测试场景（`?scene=<名称>`）
 
-出处：`src/core/testing/scenarios.ts` 的 `SCENARIOS`、`RAMP_SCENARIOS`，分档见 `src/core/testing/tier.ts`。共 47 个。
+出处：`src/core/testing/scenarios.ts` 的 `SCENARIOS`、`RAMP_SCENARIOS`，分档见 `src/core/testing/tier.ts`。共 49 个。
 
 | 名称 | 说明 | 标记 |
 |---|---|---|
@@ -48,6 +48,8 @@
 | `sideJoinCross` | 十字辅路接入口（#347）：东西向主辅路，一条支路从南北方向在 x = 0 穿过，两侧各一个接入口 |  |
 | `sideRoadOpening` |  | 匝道 |
 | `sideRoadLanes` | 主辅路进出口的变速车道（#137、#361）：快速路主路加两侧单向辅路，分隔带 6 m | 匝道 |
+| `sideRoadMedian45` | 窄分隔带的进出口（#387）：位置同 sideRoadLanes | 匝道 |
+| `sideRoadMedian20` |  | 匝道 |
 | `expresswayAtGrade` | 快速路平交（#177）：东西向快速路主路加两侧单向辅路，修成一条组合路段（红线间距 3 m） | 匝道 |
 | `mainSideUnderpass` | 主路下穿辅路平交（#179）：东西向主干路加两侧单向辅路一条组合路段，x = 150 处一条次干路横穿 | 匝道 |
 | `mainSideConvert` | 已有路换成主辅路（#245）：东西向主干路（6 车道）在两个次干路路口之间整条换成两侧主辅路，主路车道不动，两端路口一起重建 |  |

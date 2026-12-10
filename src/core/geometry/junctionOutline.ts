@@ -197,6 +197,7 @@ function bendShape(layout: JunctionLayout, ports: readonly Port[]): BendShape | 
       ...(fromSide ? { fromElement: fromSide.element } : {}),
       ...(toSide ? { toElement: toSide.element } : {}),
       ...(sc ? { auxAtFrom: sc.arm === sd.upstream } : {}),
+      ...(!sc && !sd.sideLane ? { channel: sd.exit ? ('exit' as const) : ('entry' as const) } : {}),
     };
   }
   const shape = buildBend([a, b], [ports[0]!.frame, ports[1]!.frame], layout.surfaceZ, opening, gap, side);
