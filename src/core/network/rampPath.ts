@@ -198,7 +198,7 @@ export function rampPath(input: RampPathInput): RampPathResult {
   return { ok: true, pieces };
 }
 
-/** 已放下的笔（每一笔都带终点）末端的位置和方向：匝道工具接着画下一笔时用。 */
+/** 已放下的笔（每一笔都带终点）末端的位置和方向，供测试场景（`testing/scenarios.ts`）和测试用。 */
 export function rampPathEnd(
   start: Vec2,
   direction: Vec2,
