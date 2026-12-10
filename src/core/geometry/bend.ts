@@ -2,7 +2,7 @@ import type { CurveFrame } from '../math/curve';
 import type { Vec2, Vec3 } from '../math/types';
 import { cross, dot, leftNormal, neg, rightNormal, rotate, signedAngle, sub, withZ } from '../math/vec';
 import { type ElementSpan, isMotorUse, mirroredElements, openedMedianRuns } from '../network/crossSections';
-import { GORE_OUTLINE_WIDTH, RAMP_DIVIDER_WIDTH, RAMP_SOLID_MIN, SIDE_CHANNEL_WIDTH } from '../network/rampConstants';
+import { GORE_OUTLINE_WIDTH, RAMP_DIVIDER_WIDTH, RAMP_SOLID_MIN, SIDE_CHANNEL_WIDTH, SIDE_GREEN_MIN_REST } from '../network/rampConstants';
 import type { CrossSectionElement } from '../network/types';
 import {
   CENTER_DASH,
@@ -18,7 +18,7 @@ import {
 } from './constants';
 import { dashedMarkings, giveWayMarkings, sliceLine } from './controlMarkings';
 import { lateralPoint, polyline3 } from './frames';
-import { goreChevrons } from './gore';
+import { goreChevrons } from './goreChevrons';
 import { edgeColor } from './segment';
 import type { ArmContext } from './junctionArms';
 import { type BendSide, type SideChannel, type SideGore, type SideOpeningShape, type SideStripPiece, sideOpeningShape } from './sideOpening';
@@ -369,7 +369,8 @@ function parallelGoreMarkings(
     const wall = (t: number) => ({ kind: 'gore-outline' as const, color: 'white' as const, width: GORE_OUTLINE_WIDTH, points: [at(t, g.edgeY), at(t, g.farY)] });
     out.push({ kind: 'gore-outline', color: 'white', width: GORE_OUTLINE_WIDTH, points: polyline(() => g.edgeY) });
     out.push({ kind: 'gore-outline', color: 'white', width: GORE_OUTLINE_WIDTH, points: polyline((t) => g.edgeY + sy * width(t)) });
-    out.push(wall(g.wideT));
+    // 宽端窄于 SIDE_GREEN_MIN_REST 时，相邻路段的分隔带是画线分隔的条带，同一块导流线区接着画，宽端不封口
+    if (W >= SIDE_GREEN_MIN_REST) out.push(wall(g.wideT));
     // V 形线：u 沿行驶方向，v 离直边；尖端朝上游
     out.push(
       ...goreChevrons({

@@ -29,6 +29,7 @@ import { type ChainRef, type SegmentChains, type TaperChain, inboundLanes } from
 import { giveWayMarkings, hasYieldTriangles, stopMarkingHalfDepth } from './controlMarkings';
 import { buildStripEnds, stripEndPlans } from './stripEnds';
 import { endStation, lateralPoint, polyline3 } from './frames';
+import { stripChevrons } from './goreChevrons';
 import { buildLaneArrows } from './laneArrows';
 import { type MainArrowLane, buildRampArrows } from './rampArrows';
 import { CHANGE_LINE_DASH } from './transition';
@@ -344,7 +345,7 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
 
   const surfaces: SurfaceStrip[] = [];
   /** 画线分隔的分隔带条带用到的采样点序号（连续一段），标线在条带两侧画白实线。 */
-  const paintedGores: number[][] = [];
+  const paintedGores: { idx: number[]; closeStart: boolean; closeEnd: boolean }[] = [];
   /** 每条条带第一个点的采样点序号，与 surfaces 对应（被三角区截短的条带不从 0 起）。 */
   const surfaceFrom: number[] = [];
   for (const sp of spans) {
@@ -380,7 +381,8 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
           left: idx.map((i) => point(i, edge(e, 'left', stations[i]!))),
           right: idx.map((i) => point(i, edge(e, 'right', stations[i]!))),
         });
-        if (paint) paintedGores.push(idx);
+        // 轮廓在路段两端不封口：端点是节点时，接着的是开口的三角地带，同一块导流线区不画横线
+        if (paint) paintedGores.push({ idx, closeStart: a > 0, closeEnd: b < last });
       }
       continue;
     }
@@ -602,10 +604,16 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
     laneRanges,
     diversions,
   });
-  for (const idx of paintedGores) {
+  for (const { idx, closeStart, closeEnd } of paintedGores) {
     const l = idx.map((i) => point(i, edge(shape!.medianAt!, 'left', stations[i]!)));
     const r = idx.map((i) => point(i, edge(shape!.medianAt!, 'right', stations[i]!)));
-    markings.push({ kind: 'gore-outline', color: 'white', width: GORE_OUTLINE_WIDTH, points: [...l, ...r.reverse(), l[0]!] });
+    const line = (points: Vec3[]): Marking => ({ kind: 'gore-outline', color: 'white', width: GORE_OUTLINE_WIDTH, points });
+    markings.push(line(l), line(r));
+    if (closeStart) markings.push(line([l[0]!, r[0]!]));
+    if (closeEnd) markings.push(line([l[l.length - 1]!, r[r.length - 1]!]));
+    // 车流方向取附加车道的方向
+    const aux = spans[shape!.insertAt]!.element;
+    markings.push(...stripChevrons(l, r, idx.map((i) => stations[i]!), aux.kind !== 'lane' || aux.direction === 'forward'));
   }
   const piers = terrain ? { piers: [], span: null } : idealSegmentPiers(curve, s0, s1, zAt, totalWidth(cs), input.ground ?? FLAT_GROUND);
   const opened = openedMedianStrips(spans, surfaces);
