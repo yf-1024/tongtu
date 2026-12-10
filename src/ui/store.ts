@@ -13,6 +13,7 @@ import type { JoinInfo } from '../core/network/joinMode';
 import type { InterchangePanelInfo } from '../tools/InterchangeTool';
 import type { SnapshotEntry } from '../app/snapshotStore';
 import type { JunctionDelay } from '../app/JunctionDelayWatch';
+import type { OverviewInfo } from '../app/overviewWatch';
 import type { RoadAnalysisPanel } from '../app/roadAnalysisPanel';
 import type { TrafficLayerBy, TrafficLayerKind } from '../app/trafficLayer';
 
@@ -367,6 +368,8 @@ export interface UiState {
   readonly crosswalkReadings: CrosswalkReadings | null;
   /** 编辑模式选中路口的平均延误；没有选中为 null。 */
   readonly junctionDelay: JunctionDelay | null;
+  /** 信息面板概览页：整体车速比、最堵的路口、5 分钟前的对比；还没有数据为 null。 */
+  readonly overview: OverviewInfo | null;
   /** 指北针：世界的北在画面里的方向，从屏幕正上方起顺时针的角度（弧度）。朝向变化超过约 0.5° 才更新。 */
   readonly northAngle: number;
   /** 本地存储里的快照列表，新的在前。 */
@@ -579,6 +582,7 @@ export const useUiStore = create<UiState>()(() => ({
   signalCursor: null,
   crosswalkReadings: null,
   junctionDelay: null,
+  overview: null,
   northAngle: 0,
   snapshots: [],
 }));

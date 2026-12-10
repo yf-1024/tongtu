@@ -56,6 +56,9 @@ export function createSimHost(post: Post): (message: ToWorker) => void {
         case 'inspectJunction':
           post({ type: 'junctionStats', stats: requireSim(sim).junctionStats(msg.node) }, []);
           return;
+        case 'inspectOverview':
+          post({ type: 'overview', overview: requireSim(sim).overview(msg.limit) }, []);
+          return;
         case 'advance': {
           const s = requireSim(sim);
           const r0 = s.routeMs;

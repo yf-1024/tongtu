@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { demandText, distanceText, hourMinSecText, minSecText, nearestStep } from './trafficFormat';
+import { commuteText, demandText, distanceText, hourMinSecText, minSecText, nearestStep, trendOf } from './trafficFormat';
 
 describe('交通面板的数字格式', () => {
   it('出行率', () => {
@@ -23,5 +23,21 @@ describe('交通面板的数字格式', () => {
   it('最近的档位', () => {
     expect(nearestStep([0, 15, 30, 60], 60)).toBe(3);
     expect(nearestStep([0, 15, 30, 60], 40)).toBe(2);
+  });
+});
+
+describe('概览页的数字格式', () => {
+  it('通勤时间', () => {
+    expect(commuteText(45)).toBe('45 秒');
+    expect(commuteText(130)).toBe('2 分 10 秒');
+    expect(commuteText(120)).toBe('2 分钟');
+    expect(commuteText(850)).toBe('14 分钟');
+  });
+
+  it('和 5 分钟前相比：变化在阈值内算差不多；通勤时间变大是变差，车速变大是好转', () => {
+    expect(trendOf(0.5, 1, true)).toEqual({ tone: 'flat', arrow: '—' });
+    expect(trendOf(5, 1, true)).toEqual({ tone: 'good', arrow: '▲' });
+    expect(trendOf(5, 1, false)).toEqual({ tone: 'bad', arrow: '▲' });
+    expect(trendOf(-5, 1, false)).toEqual({ tone: 'good', arrow: '▼' });
   });
 });
