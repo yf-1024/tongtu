@@ -1,5 +1,6 @@
 import { CELL_SIZE } from '../units';
 import { isMotorUse, isWholeCells, totalWidth } from './crossSections';
+import { SPEED_LIMIT_MAX_KMH, SPEED_LIMIT_MIN_KMH } from './rules';
 import type { CrossSection, RoadClass } from './types';
 
 // 玩家自定义横断面的编号和检查（docs/modules/cross-sections.md"自定义横断面"）。检查分档见 docs/design/road-rules.md。
@@ -64,6 +65,9 @@ export function crossSectionProblems(cs: CrossSection): SectionProblem[] {
   const hint = (message: string, elementIndex?: number) => advise.push({ level: 'advise', message, elementIndex });
 
   if (!CUSTOM_ROAD_CLASSES.includes(cs.roadClass)) no('自定义横断面只能是支路、次干路或主干路');
+  if (!(cs.speedLimitKmh >= SPEED_LIMIT_MIN_KMH && cs.speedLimitKmh <= SPEED_LIMIT_MAX_KMH)) {
+    no(`限速 ${cs.speedLimitKmh} km/h 超出 ${SPEED_LIMIT_MIN_KMH}～${SPEED_LIMIT_MAX_KMH} km/h`);
+  }
   if (!els.some((e) => e.kind === 'lane' && isMotorUse(e.use))) no('至少要有一条机动车道');
 
   els.forEach((e, i) => {
@@ -86,7 +90,8 @@ export function crossSectionProblems(cs: CrossSection): SectionProblem[] {
   if (!isWholeCells(total)) {
     const below = Math.floor(total / CELL_SIZE + 1e-9) * CELL_SIZE;
     const up = below + CELL_SIZE;
-    no(`红线宽度 ${fmt(total)} m 不是 ${CELL_SIZE} m 的整数倍：再加 ${fmt(up - total)} m 到 ${fmt(up / CELL_SIZE)} 格，或减 ${fmt(total - below)} m 到 ${fmt(below / CELL_SIZE)} 格`);
+    const reduce = below > 0 ? `，或减 ${fmt(total - below)} m 到 ${fmt(below / CELL_SIZE)} 格` : '';
+    no(`红线宽度 ${fmt(total)} m 不是 ${CELL_SIZE} m 的整数倍：再加 ${fmt(up - total)} m 到 ${fmt(up / CELL_SIZE)} 格${reduce}`);
   }
 
   const motorMin = minMotorLaneWidth(cs.speedLimitKmh);

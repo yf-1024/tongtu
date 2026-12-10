@@ -29,11 +29,16 @@ describe('自定义横断面检查', () => {
     expect(messages(cs, 'reject')).toEqual(['红线宽度 15.5 m 不是 8 m 的整数倍：再加 0.5 m 到 2 格，或减 7.5 m 到 1 格']);
   });
 
+  it('红线不到一格时只写加多少', () => {
+    expect(messages(section([lane('forward'), side(1.5)]), 'reject')).toEqual(['红线宽度 5 m 不是 8 m 的整数倍：再加 3 m 到 1 格']);
+  });
+
   it('拒绝：没有机动车道、方向交错、人行道不在最外侧、车道过窄、快速路等级', () => {
     expect(messages(section([side(4), lane('forward', 3.5, 'bike'), side(4)], { roadClass: 'local' }), 'reject')).toContain('至少要有一条机动车道');
     expect(messages(section([lane('forward'), lane('backward'), lane('forward'), lane('backward')]), 'reject')).toContain('反向车道必须都在正向车道的左边（面向起点到终点看）');
     expect(messages(section([side(2), lane('forward'), side(2), lane('forward'), side(2)]), 'reject')).toContain('人行道只能在横断面最外侧');
     expect(messages(section([lane('forward', 2.5), lane('forward', 3.5, 'bike'), side(2)], { roadClass: 'local' }), 'reject')).toContain('机动车道 2.5 m 放不下大型车，至少 2.75 m');
+    expect(messages(section(local16, { speedLimitKmh: 0 }), 'reject')).toEqual(['限速 0 km/h 超出 10～120 km/h']);
     expect(messages(section(local16, { roadClass: 'expressway' }), 'reject')).toContain('自定义横断面只能是支路、次干路或主干路');
   });
 
