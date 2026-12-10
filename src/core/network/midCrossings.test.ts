@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { UndoStack } from '../commands/UndoStack';
 import { addRoad, v } from '../testing/scenarios';
 import { type LaneEditResult, planSetSegmentTraffic } from './laneOperations';
-import { planChangeCrossSection } from './changeSection';
 import { planAddMidCrossing, planRemoveMidCrossing, planSetMidCrossingControl } from './midCrossings';
 import { RoadNetwork } from './RoadNetwork';
+import { planSectionBatch } from './sectionBatch';
 import { isSeam } from './seamMerge';
 import { validateNetwork } from './validate';
 
@@ -100,7 +100,7 @@ describe('路段人行横道：联动', () => {
   it('一侧路段改成单向横断面后横道清掉', () => {
     const { net, node } = withCrossing();
     const side = net.getNode(node)!.segments[0]!;
-    const r = planChangeCrossSection(net, { segmentId: side, crossSectionId: 'local-oneway-2' });
+    const r = planSectionBatch(net, [side], { kind: 'section', crossSectionId: 'local-oneway-2' }).result!;
     expect(r.ok).toBe(true);
     if (r.ok) net.applyChangeset(r.changeset, 'forward');
     expect(net.getNode(node)?.midCrossing).toBeUndefined();
