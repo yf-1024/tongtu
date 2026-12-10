@@ -23,14 +23,14 @@ export interface TrafficLayerLegend {
 
 /**
  * 拥堵分档：车速比（平均车速 ÷ 限速）大于 above 的第一档，即下限不含、上限含。
- * 五档分界和颜色按 GB/T 33171-2016 表 2、附录 D。末档用 -Infinity，让车速比为 0 也能落到严重拥堵。
+ * 五档分界按 GB/T 33171-2016 表 2，颜色用 docs/design/ui-style.md 的路况色。末档用 -Infinity，让车速比为 0 也能落到严重拥堵。
  */
 export const CONGESTION_BANDS: readonly (LegendBand & { readonly above: number })[] = [
-  { above: 0.7, label: '畅通', color: 0x008000 },
-  { above: 0.5, label: '基本畅通', color: 0x99cc00 },
-  { above: 0.4, label: '轻度拥堵', color: 0xffff00 },
-  { above: 0.3, label: '中度拥堵', color: 0xff9900 },
-  { above: Number.NEGATIVE_INFINITY, label: '严重拥堵', color: 0xff0000 },
+  { above: 0.7, label: '畅通', color: 0x3fb950 },
+  { above: 0.5, label: '基本畅通', color: 0xa3c93a },
+  { above: 0.4, label: '轻度拥堵', color: 0xf2b631 },
+  { above: 0.3, label: '中度拥堵', color: 0xf27a2e },
+  { above: Number.NEGATIVE_INFINITY, label: '严重拥堵', color: 0xe5484d },
 ];
 
 /** 流量分档（辆/小时/车道）：不低于 min 的第一档；1400 约为一条车道的设计通行能力（CJJ 37 表 4.3.2）。 */
