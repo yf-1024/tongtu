@@ -15,7 +15,7 @@ import { RoadNetwork } from './RoadNetwork';
 import { planMakeMainSide } from './mainSideEdit';
 import { sideSpeedChangeLengths } from './rampConstants';
 import { partAuxAnchor } from './segmentProfile';
-import { type SideOpeningKind, type SideOpeningLane, planAddSideOpening, planRemoveSideOpening, sideOpeningChoices, sideOpeningMedianOffset } from './sideOpenings';
+import { type SideOpeningKind, type SideOpeningLane, planAddSideOpening, planAddSideOpeningAuto, planRemoveSideOpening, sideOpeningChoices, sideOpeningDegrades, sideOpeningMedianOffset } from './sideOpenings';
 import type { CrossSectionElement, NodeId, SegmentId } from './types';
 import { validateNetwork } from './validate';
 
@@ -48,15 +48,15 @@ function plan(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKind
   return planAddSideOpening(net, seg, s, choice.opening);
 }
 
-function planWith(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKind, lane?: SideOpeningLane | null): LaneEditResult {
+function planWith(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKind, lane?: SideOpeningLane | null | 'auto'): LaneEditResult {
   const { seg, s, east } = at(net, x);
   const lookup = (id: string) => net.getCrossSection(id);
   const cs = net.getCrossSection(net.getSegment(seg)!.crossSectionId)!;
   const choice = sideOpeningChoices(lookup, cs).find((c) => c.kind === kind && sideOpeningMedianOffset(lookup, cs, c.opening) < 0 === (north === east))!;
-  return planAddSideOpening(net, seg, s, choice.opening, lane);
+  return lane === 'auto' ? planAddSideOpeningAuto(net, seg, s, choice.opening) : planAddSideOpening(net, seg, s, choice.opening, lane);
 }
 
-function place(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKind, lane?: SideOpeningLane | null): NodeId {
+function place(net: RoadNetwork, x: number, north: boolean, kind: SideOpeningKind, lane?: SideOpeningLane | null | 'auto'): NodeId {
   const before = new Set(net.nodeIds());
   net.applyChangeset(ok(planWith(net, x, north, kind, lane)).changeset, 'forward');
   return net.nodeIds().find((id) => !before.has(id) && net.getNode(id)!.sideOpening !== undefined)!;
@@ -697,5 +697,33 @@ describe('主辅路进出口：分隔带窄（#387）', () => {
     expect(text).toContain('分隔带窄，主路没有变速车道');
     expect(text).toMatch(/差 \d+\.\d+ m/);
     expect(text).toContain('已按加长开口加导流线建出口');
+  });
+
+  it('降级说明带类型和差值：主路变速车道因分隔带窄退到加长开口，差值与分隔带宽相符，建成后选中能重算出同样的说明', () => {
+    const net = buildScenario('sideRoadMedian20');
+    const r = ok(planWith(net, 200, false, 'exit', 'auto'));
+    const main = r.degrades!.find((d) => d.part === 'main')!;
+    expect(main.code).toBe('median-narrow');
+    expect(main.gap).toBeGreaterThan(0);
+    expect(main.text).toContain(`差 ${main.gap!.toFixed(2)} m`);
+    expect(main.footprint!.s1 - main.footprint!.s0).toBeGreaterThan(20);
+    expect(r.warnings).toContain(main.text);
+    const id = place(net, 200, false, 'exit', 'auto');
+    const built = sideOpeningDegrades(net, id);
+    expect(built.map((d) => [d.code, d.part, d.gap, d.text])).toEqual(r.degrades!.map((d) => [d.code, d.part, d.gap, d.text]));
+  });
+
+  it('降级说明：新增车道因路段太短放不下，类型是 segment-short 并给差值', () => {
+    const net = buildScenario('mainSideRoad');
+    const r = ok(plan(net, 555, false, 'exit'));
+    const side = r.degrades!.find((d) => d.part === 'side')!;
+    expect(side.code).toBe('segment-short');
+    expect(side.gap).toBeGreaterThan(0);
+    expect(side.footprint).toBeDefined();
+  });
+
+  it('带着车道建成的进出口没有降级说明', () => {
+    const net = buildScenario('sideRoadLanes');
+    for (const id of net.nodeIds().filter((n) => net.getNode(n)!.sideOpening)) expect(sideOpeningDegrades(net, id)).toEqual([]);
   });
 });

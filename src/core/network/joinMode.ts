@@ -1,7 +1,7 @@
 import { combineChangesets, emptyChangeset } from '../commands/Changeset';
 import { sideJoinSwitchOf } from '../geometry/junctionLayout';
 import { sideJoinAt } from '../geometry/sideJoin';
-import { type MainCrossResult, mainCrossSite, planMainAtGrade, planMainCross } from './mainCross';
+import { type MainCrossResult, approachDegradeTexts, mainCrossSite, planMainAtGrade, planMainCross } from './mainCross';
 import { mainSplitSite, mainUnderpass, throughPair } from './mainCrossSite';
 import { hasJunctionSettings, resetJunctionSettings } from './controlLinkage';
 import { SIDE_JOIN_CROSSING_WARNING } from './sideJoinRules';
@@ -83,7 +83,8 @@ export function joinInfoOf(net: RoadNetwork, nodeId: NodeId): JoinInfo | null {
     }
     return { kind, current: isCurrent, enabled: !isCurrent && reason === null, reason, cost: COSTS[kind] };
   });
-  return { current, reason: currentReason(current, sideError), options };
+  const notes = approachDegradeTexts(net, nodeId);
+  return { current, reason: [currentReason(current, sideError), ...notes].join('；'), options };
 }
 
 /** 现在的主辅路路口能不能做下穿或上跨：已经分开时两种都能切，平交、仅辅路看有没有穿过的主辅路。 */

@@ -1,5 +1,6 @@
 import { splitBezierMulti, tAtLength } from '../math/bezier';
 import type { SampledCurve } from '../math/curve';
+import type { Degrade } from './degrades';
 import { type Changeset, cloneNode, cloneSegment, combineChangesets, isEmptyChangeset } from '../commands/Changeset';
 import { onSurfaceLevel } from '../geometry/nodeType';
 import { isTerrainSegment } from './terrainSegment';
@@ -16,8 +17,8 @@ import { OverlayView, type ReadonlyRoadSegment, segmentElevationAt } from './vie
 
 export const fail = (...errors: string[]): LaneEditResult => ({ ok: false, errors, warnings: [] });
 
-export function done(changeset: Changeset, warnings: string[] = []): LaneEditResult {
-  return { ok: true, changeset, warnings, laneLinksReset: laneLinksResetBy(changeset), controlReset: controlResetBy(changeset) };
+export function done(changeset: Changeset, warnings: string[] = [], degrades: readonly Degrade[] = []): LaneEditResult {
+  return { ok: true, changeset, warnings, laneLinksReset: laneLinksResetBy(changeset), controlReset: controlResetBy(changeset), ...(degrades.length ? { degrades } : {}) };
 }
 
 /** 中间节点上的标记字段，只有一项。 */

@@ -93,6 +93,8 @@ export interface MidCrossingInfo {
 export interface SideOpeningInfo {
   readonly nodeId: NodeId;
   readonly name: string;
+  /** 建成的简化版缺了什么、为什么；带着完整车道时为空。 */
+  readonly degrades: readonly { readonly text: string; readonly fix: string }[];
 }
 
 export interface TrafficEditInfo {

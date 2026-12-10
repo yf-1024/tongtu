@@ -266,6 +266,7 @@ export function cloneNode(n: RoadNode): RoadNode {
   if (n.uturnZoneLength !== undefined) out.uturnZoneLength = n.uturnZoneLength;
   if (n.crosswalkEdits) out.crosswalkEdits = n.crosswalkEdits.map((e) => ({ ...e }));
   if (n.joinMode) out.joinMode = n.joinMode;
+  if (n.approachDegrades) out.approachDegrades = n.approachDegrades.map((d) => ({ ...d }));
   return out;
 }
 
@@ -337,6 +338,7 @@ export function sameNode(a: RoadNode, b: RoadNode): boolean {
     a.uturnMode === b.uturnMode &&
     a.uturnZoneLength === b.uturnZoneLength &&
     a.joinMode === b.joinMode &&
+    sameList(a.approachDegrades, b.approachDegrades, (x, y) => x.segment === y.segment && x.text === y.text) &&
     sameCrosswalkEdits(a.crosswalkEdits, b.crosswalkEdits)
   );
 }
