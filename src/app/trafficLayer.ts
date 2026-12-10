@@ -16,6 +16,15 @@ export interface LegendBand {
   readonly color: number;
 }
 
+/** 路况五档的名称和颜色（docs/design/ui-style.md 路况色）。路段按车速比、路口按延误各自分档，共用这套名称和颜色。 */
+export const TRAFFIC_LEVELS: readonly LegendBand[] = [
+  { label: '畅通', color: 0x3fb950 },
+  { label: '基本畅通', color: 0xa3c93a },
+  { label: '轻度拥堵', color: 0xf2b631 },
+  { label: '中度拥堵', color: 0xf27a2e },
+  { label: '严重拥堵', color: 0xe5484d },
+];
+
 export interface TrafficLayerLegend {
   readonly title: string;
   readonly bands: readonly LegendBand[];
@@ -26,11 +35,11 @@ export interface TrafficLayerLegend {
  * 五档分界按 GB/T 33171-2016 表 2，颜色用 docs/design/ui-style.md 的路况色。末档用 -Infinity，让车速比为 0 也能落到严重拥堵。
  */
 export const CONGESTION_BANDS: readonly (LegendBand & { readonly above: number })[] = [
-  { above: 0.7, label: '畅通', color: 0x3fb950 },
-  { above: 0.5, label: '基本畅通', color: 0xa3c93a },
-  { above: 0.4, label: '轻度拥堵', color: 0xf2b631 },
-  { above: 0.3, label: '中度拥堵', color: 0xf27a2e },
-  { above: Number.NEGATIVE_INFINITY, label: '严重拥堵', color: 0xe5484d },
+  { above: 0.7, ...TRAFFIC_LEVELS[0]! },
+  { above: 0.5, ...TRAFFIC_LEVELS[1]! },
+  { above: 0.4, ...TRAFFIC_LEVELS[2]! },
+  { above: 0.3, ...TRAFFIC_LEVELS[3]! },
+  { above: Number.NEGATIVE_INFINITY, ...TRAFFIC_LEVELS[4]! },
 ];
 
 /** 流量分档（辆/小时/车道）：不低于 min 的第一档；1400 约为一条车道的设计通行能力（CJJ 37 表 4.3.2）。 */

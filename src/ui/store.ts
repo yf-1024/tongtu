@@ -11,6 +11,7 @@ import type { ProfileUi, StatusReading } from '../tools/EditorContext';
 import type { EditPanelInfo } from '../tools/editPanelInfo';
 import type { JoinInfo } from '../core/network/joinMode';
 import type { InterchangePanelInfo } from '../tools/InterchangeTool';
+import type { RoundaboutPanelInfo } from '../tools/RoundaboutTool';
 import type { SnapshotEntry } from '../app/snapshotStore';
 import type { JunctionDelay } from '../app/JunctionDelayWatch';
 import type { OverviewInfo } from '../app/overviewWatch';
@@ -364,6 +365,8 @@ export interface UiState {
   };
   /** 立交工具选的形式和规格档。 */
   readonly interchange: InterchangePanelInfo;
+  /** 环岛工具的中心岛半径和环道车道数。 */
+  readonly roundabout: RoundaboutPanelInfo;
   /** 信号模式选中的信号路口现在走到周期的第几秒（时间条的竖线）；没有时为 null。随帧数据节流推送。 */
   readonly signalCursor: number | null;
   /** 信号模式选中路口的横道行人统计（模拟实测，约每 0.5 s 查一次）；没有选中、不考虑行人或还没有模拟时为 null。 */
@@ -582,6 +585,7 @@ export const useUiStore = create<UiState>()(() => ({
   junctionEdit: EMPTY_TRAFFIC_EDIT,
   radial: { stage: null, x: 0, y: 0, join: null, away: null },
   interchange: { form: 'diamond', tier: 'standard' },
+  roundabout: { radius: 20, lanes: 2 },
   signalCursor: null,
   crosswalkReadings: null,
   junctionDelay: null,

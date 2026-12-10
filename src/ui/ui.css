@@ -947,3 +947,12 @@ kbd {
   font-size: 12px;
   white-space: nowrap;
 }
+
+/* 环岛模式的步骤说明 */
+.tongtu-hint-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ui-text-dim, inherit);
+  white-space: nowrap;
+}
