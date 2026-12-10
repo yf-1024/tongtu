@@ -7,7 +7,9 @@
 .ov-blocks { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--ui-gap-3); }
 .ov-blocks .ui-card { padding: var(--ui-gap-4); min-width: 0; }
 .ov-label { font-size: var(--ui-fs-small); color: var(--ui-text-2); }
-.ov-number { margin-top: var(--ui-gap-1); font-size: var(--ui-fs-number); font-weight: var(--ui-fw-strong); line-height: 1.2; white-space: nowrap; }
+.ov-number { margin-top: var(--ui-gap-1); font-size: var(--ui-fs-number); font-weight: var(--ui-fw-strong); line-height: 1.2; overflow-wrap: anywhere; }
+.ov-commute { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px; }
+.ov-commute-part { white-space: nowrap; }
 .ov-unit { font-size: var(--ui-fs-small); font-weight: var(--ui-fw-normal); color: var(--ui-text-2); }
 .ov-congestion { display: flex; align-items: center; gap: var(--ui-gap-2); margin-top: var(--ui-gap-2); min-height: 34px; }
 .ov-congestion-text { font-size: var(--ui-fs-title); font-weight: var(--ui-fw-strong); }

@@ -4,7 +4,7 @@ import { congestionBand } from '../app/trafficLayer';
 import type { BusiestJunctionRow } from '../app/overviewWatch';
 import { Card, GroupTitle, ListRow } from './components';
 import { useUiStore } from './store';
-import { RATIO_FLAT, SPEED_FLAT, TRIP_FLAT, type Trend, commuteText, hexColor, trendOf } from './trafficFormat';
+import { RATIO_FLAT, SPEED_FLAT, TRIP_FLAT, type Trend, commuteParts, hexColor, trendOf } from './trafficFormat';
 
 /** 信息面板概览页：先给结论（路况、通勤、车速，各和 5 分钟前比），再给最堵的路口和出行方式；明细在"更多数据"里。 */
 export function OverviewPage({ app }: { app: AppApi }) {
@@ -38,7 +38,7 @@ export function OverviewPage({ app }: { app: AppApi }) {
         </Card>
         <Card>
           <div className="ov-label">平均通勤</div>
-          <div className="ov-number">{tripTime === null ? '—' : commuteText(tripTime)}</div>
+          <CommuteValue seconds={tripTime} />
           <TrendLine trend={tripTrend} good="变短" bad="变长" flat="差不多" />
         </Card>
         <Card>
@@ -64,6 +64,21 @@ function TrendLine({ trend, good, bad, flat }: { trend: Trend | null; good: stri
   return (
     <div className={`ov-trend ov-trend--${trend.tone}`}>
       {trend.arrow} {text}
+    </div>
+  );
+}
+
+/** 通勤时间的数字写大字、分和秒写小字；值再长也只在卡片内换行。 */
+function CommuteValue({ seconds }: { seconds: number | null }) {
+  if (seconds === null) return <div className="ov-number">—</div>;
+  return (
+    <div className="ov-number ov-commute">
+      {commuteParts(seconds).map((part, i) => (
+        <span key={i} className="ov-commute-part">
+          {part.value}
+          <span className="ov-unit">{' '}{part.unit}</span>
+        </span>
+      ))}
     </div>
   );
 }
