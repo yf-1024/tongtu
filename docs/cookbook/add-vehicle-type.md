@@ -14,7 +14,7 @@
 | 渲染 | 每种车型一个 `InstancedMesh` 和阴影网格，模型在 `createVehicleGeometry`，颜色表在 `PAINTS` | `src/render/vehicles/` |
 | 界面 | 车辆面板的"车型"行、交通面板的"交通组成"滑块（按 `VEHICLE_SPECS` 逐行生成） | `src/ui/VehiclePanel.tsx`、`TrafficSubPanel.tsx` |
 
-不分车型的参数：舒适减速度、最小间距、车头时距、路口冲突里的车宽（`junctionBodyWidth`）。要分车型时，把读 `config.idmDecel`、`config.idmMinGap`、`config.junctionBodyWidth` 的地方改成读逐车数据，范围大，先开设计会话。
+不分车型的参数：舒适减速度、最小间距、车头时距。路口冲突里的车宽、车长按 `VEHICLE_SPECS` 自动取（新车型尺寸与已有车型都不同时多一类，见 junction-yield.md"车身宽度"）。要分车型时，把读 `config.idmDecel`、`config.idmMinGap` 的地方改成读逐车数据，范围大，先开设计会话。
 
 ## 步骤
 

@@ -170,8 +170,8 @@
 | `junctionSignMaxWait` | `90` | 让行一方等待超过此时间（秒，计法同 junctionSignTurnWait）时，优先一方不慢也交替一辆：主路转弯车流比 junctionSlowSpeed 稍快且连续不断时，支路车找不到空档又等不到交替 |
 | `junctionBikeWait` | `30` | 无信号路口里机动车为冲突在停止线前累计等待超过此时间（秒）后，不再避让还没承诺的自行车，只避让已承诺的（M5-124）： 自行车流连续时先到先走下机动车找不到空档 |
 | `junctionBikeHold` | `10` | 同一进口车道上有车等满 junctionBikeWait 后，这条车道的车在此时间内（秒）也要求自行车让行，让排队的车一起通过 |
-| `junctionBodyWidth` | `1.8` | 交叉冲突点在每条路径上的占用范围前后各加 (车宽/2)(1 + \|cos θ\|) / sin θ（junction/bodyWidth.ts）：车宽（米）和 sin θ 的下限 |
-| `junctionMinSin` | `0.3` | 交叉冲突点在每条路径上的占用范围前后各加 (车宽/2)(1 + \|cos θ\|) / sin θ（junction/bodyWidth.ts）：车宽（米）和 sin θ 的下限 |
+| `junctionBodyWidth` | `1.8` | 变道时车身横向余量用的车宽（米，laneChanger.ts，不分车型） |
+| `junctionMinSin` | `0.3` | 交叉冲突点占用范围 (wo/2 + (ws/2)\|cos θ\|) / sin θ（junction/bodyWidth.ts）里 sin θ 的下限 |
 | `mobilPoliteness` | `0.2` | 自由变道（MOBIL）：礼让系数、加速度增益阈值（m/s²）、安全减速度（m/s²） |
 | `mobilThreshold` | `0.1` | 自由变道（MOBIL）：礼让系数、加速度增益阈值（m/s²）、安全减速度（m/s²） |
 | `mobilSafeDecel` | `4` | 自由变道（MOBIL）：礼让系数、加速度增益阈值（m/s²）、安全减速度（m/s²） |

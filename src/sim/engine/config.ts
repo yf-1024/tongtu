@@ -170,8 +170,9 @@ export interface SimConfig {
   readonly junctionBikeWait: number;
   /** 同一进口车道上有车等满 junctionBikeWait 后，这条车道的车在此时间内（秒）也要求自行车让行，让排队的车一起通过。 */
   readonly junctionBikeHold: number;
-  /** 交叉冲突点在每条路径上的占用范围前后各加 (车宽/2)(1 + |cos θ|) / sin θ（junction/bodyWidth.ts）：车宽（米）和 sin θ 的下限。 */
+  /** 变道时车身横向余量用的车宽（米，laneChanger.ts，不分车型）。路口冲突范围按各车型自己的车宽，不读它。 */
   readonly junctionBodyWidth: number;
+  /** 交叉冲突点占用范围 (wo/2 + (ws/2)|cos θ|) / sin θ（junction/bodyWidth.ts）里 sin θ 的下限。 */
   readonly junctionMinSin: number;
   /** 自由变道（MOBIL）：礼让系数、加速度增益阈值（m/s²）、安全减速度（m/s²）。 */
   readonly mobilPoliteness: number;
