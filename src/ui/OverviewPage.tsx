@@ -101,6 +101,7 @@ export function ModeBar({ cars, walkers, riders }: { cars: number; walkers: numb
   const counts = [cars, walkers, riders];
   const total = counts[0]! + counts[1]! + counts[2]!;
   if (total === 0) return <div className="ov-empty">路网上还没有出行</div>;
+  const percents = percentShares(counts);
   return (
     <div>
       <div className="ov-bar" role="img" aria-label="出行方式占比">
@@ -110,10 +111,24 @@ export function ModeBar({ cars, walkers, riders }: { cars: number; walkers: numb
         {MODES.map((m, i) => (
           <span key={m.key}>
             <span className="ov-dot" style={{ background: m.color }} />
-            {m.label} {counts[i]!.toLocaleString('en-US')}（{Math.round((counts[i]! / total) * 100)}%）
+            {m.label} {counts[i]!.toLocaleString('en-US')}（{percents[i]}%）
           </span>
         ))}
       </div>
     </div>
   );
+}
+
+/** 各份占比（整数百分数），合计恰好 100：按最大余数法分配。 */
+export function percentShares(counts: readonly number[]): number[] {
+  const total = counts.reduce((a, b) => a + b, 0);
+  const exact = counts.map((c) => (c / total) * 100);
+  const result = exact.map(Math.floor);
+  let rest = 100 - result.reduce((a, b) => a + b, 0);
+  const order = exact.map((x, i) => [x - Math.floor(x), i] as const).sort((a, b) => b[0] - a[0]);
+  for (const [, i] of order) {
+    if (rest-- <= 0) break;
+    result[i]!++;
+  }
+  return result;
 }

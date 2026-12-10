@@ -15,6 +15,8 @@ export const BUSIEST_COUNT = 3;
 export const BUSY_DELAY = 20;
 const OPEN_INTERVAL = 2;
 const CLOSED_INTERVAL = 10;
+/** 查询等这么久（真实秒）还没结果就重发。 */
+const RETRY_AFTER = 5;
 
 export interface BusiestJunctionRow {
   readonly node: NodeId;
@@ -55,7 +57,9 @@ export function busiestRows(busy: readonly BusyJunction[], network: RoadNetwork)
 export class OverviewWatch {
   private readonly history = new TrendHistory();
   private timer = 0;
-  private pending = false;
+  /** 已发出、还没收到结果的查询已等待的真实时间（秒）；null 表示没有在等。换地图后旧请求的回调不会再来，等太久就重发。 */
+  private waited: number | null = null;
+  private serial = 0;
 
   constructor(
     private readonly traffic: TrafficSim,
@@ -68,11 +72,18 @@ export class OverviewWatch {
   /** 每帧调用：realDt 是真实时间（秒）；open 为概览页是否打开。 */
   frame(open: boolean, realDt: number): void {
     this.timer -= realDt;
-    if (this.timer > 0 || this.pending) return;
+    if (this.waited !== null) {
+      this.waited += realDt;
+      if (this.waited < RETRY_AFTER) return;
+    }
+    if (this.timer > 0 && this.waited === null) return;
     this.timer = open ? OPEN_INTERVAL : CLOSED_INTERVAL;
-    this.pending = true;
+    this.waited = 0;
+    const serial = ++this.serial;
     this.traffic.inspectOverview(BUSIEST_COUNT, (overview) => {
-      this.pending = false;
+      // 重发后旧请求的回调晚到时丢弃
+      if (serial !== this.serial) return;
+      this.waited = null;
       const info = this.latest();
       if (!overview || !info) {
         this.push(null);

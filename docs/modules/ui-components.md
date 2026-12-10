@@ -13,7 +13,15 @@
 
 开发服务器打开 `/ui-kit.html`（`ui-kit.html` → `src/ui/components/kit/`）。页上每个组件列出默认、悬停、选中、禁用四种状态；悬停行用 `forceHover` 属性（加 `is-hover` 类，样式与 `:hover` 相同）固定显示。颜色色块的值读自 CSS 变量，字号字重和圆角读自实际渲染，改变量后规范页自动跟着变。`ui-kit.html` 不进生产构建。
 
+## 信息面板概览页
+
+`OverviewPage.tsx`：三个结论块（整体路况、平均通勤、平均车速，箭头是和 5 分钟前比）、最堵的路口列表（点一行调 `AppApi.focusJunction`，镜头平滑飞到路口上方，距离不超过 120 m，朝向不变，不改选中）、出行方式分段条；下面"更多数据"收起原来的明细（`TrafficStats.tsx` 的 `StatsMode`）。
+
+- 数据：`OverviewWatch`（`src/app/overviewWatch.ts`）每帧调用，概览页打开时每 2 s、关着时每 10 s（让 5 分钟对比一直有数据）发 Worker 消息 `inspectOverview`，结果推到 store 的 `overview`。Worker 侧 `Simulation.overview` → `junctionStats.ts` 的 `trafficOverview`：整体车速比和延误前 N 名路口（一遍遍历机动车边，路口延误口径与 `junctionStats` 相同）。
+- 对比：`TrendHistory`（`src/app/trendHistory.ts`）按模拟时间每 10 s 记一份，模拟时间倒退（换图）时清空。
+- 阈值和取舍见[决策记录](../../.agents/notes/proposed/feature/2026-12-10-界面风格和组件库.md)。
+
 ## 限制
 
-- 现有面板还没有迁移，仍用 `ui.css`。
+- 信息面板（`InfoViewPanel.tsx`、`OverviewPage.tsx`、`infoview.css`）已迁移；其余面板还没有迁移，仍用 `ui.css`。
 - 面板内布局（路口、信息面板等）不在组件库里，由各面板自己拼。

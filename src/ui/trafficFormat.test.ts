@@ -41,3 +41,11 @@ describe('概览页的数字格式', () => {
     expect(trendOf(-5, 1, false)).toEqual({ tone: 'good', arrow: '▼' });
   });
 });
+
+describe('出行方式占比', () => {
+  it('合计恰好 100', async () => {
+    const { percentShares } = await import('./OverviewPage');
+    expect(percentShares([148, 861, 6])).toEqual([14, 85, 1]);
+    expect(percentShares([1, 1, 1]).reduce((a, b) => a + b, 0)).toBe(100);
+  });
+});
