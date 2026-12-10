@@ -71,11 +71,11 @@ export class SideOpeningEditor extends SegmentNodeEditor {
     const pick = choices.reduce((a, b) =>
       Math.abs(sideOpeningMedianOffset(lookup, cs, b.opening) - lateral) < Math.abs(sideOpeningMedianOffset(lookup, cs, a.opening) - lateral) ? b : a,
     );
-    // 开口默认带主路变速车道；带不了（放不下、分隔带太窄）时放不带车道的开口并说明原因
+    // 开口默认带主路变速车道；带不了（放不下、分隔带太窄）时退回加长开口加导流线并说明原因
     const withLane = planAddSideOpening(net, segmentId, s, pick.opening, {});
     if (withLane.ok) return withLane;
-    const plain = planAddSideOpening(net, segmentId, s, pick.opening);
-    return plain.ok ? { ...plain, warnings: [`没有加变速车道：${withLane.errors.join('；')}`, ...plain.warnings] } : plain;
+    const plain = planAddSideOpening(net, segmentId, s, pick.opening, null);
+    return plain.ok ? { ...plain, warnings: [withLane.errors.join('；'), ...plain.warnings] } : plain;
   }
 
   protected hoverWarnings(r: LaneEditResult & { ok: true }): LabelLine[] {

@@ -140,7 +140,9 @@ export function buildStripEnds(
   };
   const out: StripEnd[] = [];
   for (const p of plans) {
-    const strip = surfaces.findIndex((sf) => sf.elementIndex === p.element);
+    // 画线分隔把一个元素拆成几条条带：靠起点的端头接第一条，靠终点的接最后一条
+    const nearStart = Math.abs(p.tip - stations[0]!) <= Math.abs(p.tip - stations[stations.length - 1]!);
+    const strip = nearStart ? surfaces.findIndex((sf) => sf.elementIndex === p.element) : surfaces.findLastIndex((sf) => sf.elementIndex === p.element);
     if (strip < 0) continue;
     if (p.outline) {
       out.push(outlineEnd(p.element, p.base, p.outline, strip, curve, stations, edge, zAt, index));

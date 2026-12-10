@@ -2,7 +2,7 @@ import type { CurveFrame } from '../math/curve';
 import type { Vec2, Vec3 } from '../math/types';
 import { cross, dot, leftNormal, neg, rightNormal, rotate, signedAngle, sub, withZ } from '../math/vec';
 import { type ElementSpan, isMotorUse, mirroredElements, openedMedianRuns } from '../network/crossSections';
-import { GORE_OUTLINE_WIDTH, RAMP_DIVIDER_WIDTH, RAMP_SOLID_MIN } from '../network/rampConstants';
+import { GORE_OUTLINE_WIDTH, RAMP_DIVIDER_WIDTH, RAMP_SOLID_MIN, SIDE_CHANNEL_WIDTH } from '../network/rampConstants';
 import type { CrossSectionElement } from '../network/types';
 import {
   CENTER_DASH,
@@ -16,12 +16,12 @@ import {
   MARKING_WIDTH,
   laneDash,
 } from './constants';
-import { dashedMarkings, sliceLine } from './controlMarkings';
+import { dashedMarkings, giveWayMarkings, sliceLine } from './controlMarkings';
 import { lateralPoint, polyline3 } from './frames';
 import { goreChevrons } from './gore';
 import { edgeColor } from './segment';
 import type { ArmContext } from './junctionArms';
-import { type BendSide, type SideGore, type SideOpeningShape, type SideStripPiece, sideOpeningShape } from './sideOpening';
+import { type BendSide, type SideChannel, type SideGore, type SideOpeningShape, type SideStripPiece, sideOpeningShape } from './sideOpening';
 import type { Marking, MarkingColor, MarkingKind, SurfaceStrip } from './types';
 
 // 同一条路的转弯（决策记录"同一条路的转弯按弯道画"）：2 条臂、横断面接得上、折角 ≥ 10° 的路口不画成一整块沥青，
@@ -54,6 +54,8 @@ export interface BendShape {
   readonly sideArea?: readonly Vec2[];
   /** 主辅路进出口：变速车道与主路最外侧车道之间三角地带的长度（沿车流方向，米）；没有变速车道时没有。 */
   readonly sideGoreLength?: number;
+  /** 主辅路进出口：两侧都没有附加车道的加长开口（分隔带窄或放不下车道）：出口还是入口。 */
+  readonly sideChannel?: 'exit' | 'entry';
 }
 
 export interface OpenedMedian {
@@ -330,6 +332,7 @@ function assemble(
     ...(sideArea ? { sideArea } : {}),
     // 三角地带长 = 开口长（弯道长）：路段上的粗实线长 = 出入口段的 1/3 − 开口长
     ...(sideShape?.gore ? { sideGoreLength: stationLengths(stations).at(-1)! } : {}),
+    ...(sideShape?.channel ? { sideChannel: sideShape.channel.exit ? ('exit' as const) : ('entry' as const) } : {}),
   };
 }
 
@@ -376,6 +379,61 @@ function parallelGoreMarkings(
         toWorld: (u, v) => at(lo + u, g.edgeY + sy * v),
       }),
     );
+  }
+  return out;
+}
+
+/**
+ * 加长开口里通道的标线：主路一侧车道边在通道跨过的一段改画白色虚线（其余段是三角地带的直边）；
+ * 减速让行线（GB 5768.3-2025 第 6.2.3、6.2.4 条）：出口画在辅路最靠分隔带的车道上、通道接入点上游，垂直于辅路方向，辅路车让出主路的车；
+ * 入口画在通道里靠主路一端，垂直于通道方向，进主路的车让主路车。都只覆盖需要让行的那条车道，带倒三角。
+ */
+function channelMarkings(
+  channel: SideChannel,
+  side: BendSide,
+  sideEdges: { from: number; to: number },
+  elements: readonly CrossSectionElement[],
+  offsets: readonly number[],
+  stations: readonly Station[],
+  along: readonly number[],
+  z: number,
+  speedKmh: number,
+): Marking[] {
+  const out: Marking[] = [];
+  const length = along[along.length - 1]!;
+  const toX = (t: number) => (side.forward ? t : length - t);
+  const world = (t: number, y: number): Vec3 => {
+    const st = stationAt(stations, along, toX(t));
+    const rn = rightNormal(st.tangent);
+    return { x: st.point.x + rn.x * y, y: st.point.y + rn.y * y, z };
+  };
+  // 主路一侧车道边：出口在 t ∈ [0, tail]、入口在 t ∈ [length − tail, length] 跨过通道
+  const mainBoundary = channel.exit ? sideEdges.from : sideEdges.to;
+  const [t0, t1] = channel.exit ? [0, channel.tail] : [length - channel.tail, length];
+  const ts = [t0, ...along.map((x) => (side.forward ? x : length - x)).filter((t) => t > t0 + 1e-6 && t < t1 - 1e-6).sort((a, b) => a - b), t1];
+  const edge = polyline3(ts.map((t) => world(t, offsets[mainBoundary]!)));
+  const dash = laneDash(speedKmh);
+  out.push(...dashedMarkings(edge, 0, edge.lengths[edge.lengths.length - 1]!, dash.length, dash.gap, 'edge-line', MARKING_WIDTH, 'white'));
+
+  // 让行线：局部 (t, y) 平面里按通道走向取 cdir、垂直方向 perp，再换到路面点
+  const slope = (side.toY > side.fromY ? 1 : -1) * (channel.gap / channel.lg);
+  const norm = Math.hypot(1, slope);
+  const cdir: [number, number] = [1 / norm, slope / norm];
+  const perp: [number, number] = [-slope / norm, 1 / norm];
+  const place = (centre: [number, number]) => (offset: number, ds: number): Vec3 =>
+    world(centre[0] + cdir[0] * ds + perp[0] * offset, centre[1] + cdir[1] * ds + perp[1] * offset);
+  if (channel.exit) {
+    // 垂直于辅路：局部坐标系取路段方向，覆盖驶入车道（辅路最靠分隔带的机动车道）的宽度
+    const k = elements.findIndex((e, i) => e.kind === 'lane' && offsets[i]! < side.toY && offsets[i + 1]! > side.toY);
+    if (k >= 0) {
+      const at = (offset: number, ds: number) => world(channel.lg + ds, offset);
+      out.push(...giveWayMarkings('yield', at, offsets[k]!, offsets[k + 1]!, { lanes: [[offsets[k]!, offsets[k + 1]!]], up: -1, room: channel.lg }));
+    }
+  } else {
+    // 垂直于通道：横跨通道宽度，位置在通道中线离主路车道边 SIDE_CHANNEL_WIDTH / 2 处（通道一侧斜边刚好碰到主路车道边）
+    const half = (SIDE_CHANNEL_WIDTH / 2) * (1 / norm);
+    const centre: [number, number] = [channel.lg, channel.yAt(SIDE_CHANNEL_WIDTH / 2)];
+    out.push(...giveWayMarkings('yield', place(centre), -half, half, { lanes: [[-half, half]], up: -1, room: channel.lg }));
   }
   return out;
 }
@@ -533,7 +591,7 @@ function bendMarkings(
     if (noLaneChange) solid('lane-divider', 'white', o);
     else dashed('lane-divider', 'white', o, laneDash(speedKmh));
   }
-  if (side && sideEdges) {
+  if (side && sideEdges && !side.shape.channel) {
     // 开口外照常画车行道边缘线（车道紧挨路缘带时）；开口里驶出一侧画白色虚线边缘线，驶入一侧画减速让行线（GB 51038-2015 第 12.11.5 条）
     for (const b of [sideEdges.from, sideEdges.to]) {
       if (parallel && (b === auxBoundary || sideLaneElement !== undefined)) continue;
@@ -578,7 +636,10 @@ function bendMarkings(
       }
     }
   }
-  if (side && parallel && mainSide >= 0) {
+  if (side && side.shape.channel && sideEdges) {
+    out.push(...parallelGoreMarkings(side.shape.gores, side.side.forward, length, along, stations, z));
+    out.push(...channelMarkings(side.shape.channel, side.side, sideEdges, elements, offsets, stations, along, z, speedKmh));
+  } else if (side && parallel && mainSide >= 0) {
     out.push(...parallelGoreMarkings(side.shape.gores, side.side.forward, length, along, stations, z));
   } else if (side && sideEdges && mainSide >= 0) {
     // 主路最外侧车道与变速车道之间：全程白色实线（三角地带以外是车行道边缘线，三角地带里是它的北边缘），

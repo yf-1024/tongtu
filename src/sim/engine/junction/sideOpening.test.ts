@@ -241,3 +241,63 @@ describe('主辅路进出口：带变速车道的车道图和模拟', () => {
     });
   }
 });
+
+describe('主辅路进出口：加长开口（分隔带窄、没有变速车道，#387）', () => {
+  const { net, g } = compileScenario('sideRoadMedian20');
+  const at = (x: number) => net.nodeIds().find((id) => Math.abs(net.getNode(id)!.position.x - x) < 0.5)!;
+  const exits = [at(1100), at(-1100)];
+  const entries = [at(-600), at(600)];
+  const lateral = (node: number) => {
+    for (let e = g.laneEdgeCount; e < g.bikeEdgeStart; e++) {
+      if (g.edgeKind[e] === EDGE_CONNECTION && g.edgeFromNode[e] === node && (g.edgeTurn[e] === TURN_LEFT || g.edgeTurn[e] === TURN_RIGHT)) return e;
+    }
+    throw new Error(`节点 ${node} 没有横移连接边`);
+  };
+  /** 横移连接边与辅路直行连接边交叉时，优先的一方是不是横移的。 */
+  const lateralWins = (node: number): boolean[] => {
+    const e = lateral(node);
+    const out: boolean[] = [];
+    for (let k = g.edgeConflictStart[e]!; k < g.edgeConflictStart[e + 1]!; k++) {
+      const c = g.edgeConflicts[k]!;
+      const other = g.conflictA[c] === e ? g.conflictB[c]! : g.conflictA[c]!;
+      if (g.edgeTurn[other] !== TURN_STRAIGHT) continue;
+      out.push((g.conflictWinner[c] === 0 ? g.conflictA[c] : g.conflictB[c]) === e);
+    }
+    return out;
+  };
+
+  it('出口：辅路直行车让驶出的车；入口：驶入主路的车让主路直行车', () => {
+    for (const n of exits) {
+      const r = lateralWins(n);
+      expect(r.length).toBeGreaterThan(0);
+      expect(r.every(Boolean)).toBe(true);
+    }
+    for (const n of entries) {
+      const r = lateralWins(n);
+      expect(r.length).toBeGreaterThan(0);
+      expect(r.some(Boolean)).toBe(false);
+    }
+  });
+
+  it('5 分钟里四个开口都有车横移，不丢车、车身不相交、不卡死', () => {
+    const sim = new Simulation(g, { demandPerMinute: 0, debugInvariants: true, pedestrians: false }, 1);
+    const census = new OverlapCensus();
+    const store = sim.engine.store;
+    const nodeAt = (x: number, y: number) => net.nodeIds().find((id) => Math.abs(net.getNode(id)!.position.x - x) < 0.5 && Math.abs(net.getNode(id)!.position.y - y) < 0.5)!;
+    const dests = [[exits[0]!, nodeAt(1300, -250)], [exits[1]!, nodeAt(-1300, 250)], [entries[0]!, nodeAt(1500, 0)], [entries[1]!, nodeAt(-1500, 0)]] as const;
+    const sides = new Map<number, number>(dests.map(([n, d]) => [lateral(n), d]));
+    const used = new Set<number>();
+    for (let k = 1; k <= 3000; k++) {
+      if (k % 150 === 0) for (const [e, dest] of sides) expect(sim.insertVehicle(e, 0.5, 8, dest)).toBeGreaterThanOrEqual(0);
+      sim.step();
+      if (k % 5 === 0) census.update(sim);
+      for (let v = 0; v < store.highWater; v++) if (store.alive[v] === 1 && sides.has(store.edge[v]!)) used.add(store.edge[v]!);
+    }
+    const s = sim.stats();
+    expect(used).toEqual(new Set(sides.keys()));
+    expect(s.lostVehicles).toBe(0);
+    expect(census.total('路口内').hits + census.total('路口-车道').hits, census.examples.join('\n')).toBe(0);
+    expect(s.antiOverlap).toBe(0);
+    expect(s.deadlockBreaks).toBe(0);
+  });
+});

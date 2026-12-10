@@ -111,6 +111,7 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
           ...(bend.sidePieces ? { sidePieces: bend.sidePieces.map((p) => ({ element: p.element, polygon: p.polygon })) } : {}),
           ...(bend.sideArea ? { sideArea: bend.sideArea } : {}),
           ...(bend.sideGoreLength !== undefined ? { sideGoreLength: bend.sideGoreLength } : {}),
+          ...(bend.sideChannel ? { sideChannel: bend.sideChannel } : {}),
         }
       : null,
     gore: gore

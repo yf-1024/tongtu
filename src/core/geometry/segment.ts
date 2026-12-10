@@ -5,7 +5,7 @@ import { type CurveFrame, type SampledCurve, frameAt, stationsIn } from '../math
 import { withZ } from '../math/vec';
 import { type ElementSpan, type LaneInfo, elementSpans, isMainSection, isMotorUse, laneInfos, openedMedianRuns, totalWidth } from '../network/crossSections';
 import { parseCombinedSectionId } from '../network/combinedSection';
-import { DECEL_ENTRY_FROM, END_STOP_FRACTION, RAMP_DIVIDER_WIDTH } from '../network/rampConstants';
+import { DECEL_ENTRY_FROM, END_STOP_FRACTION, GORE_OUTLINE_WIDTH, RAMP_DIVIDER_WIDTH, SIDE_GREEN_MIN_REST, SIDE_GREEN_MIN_RUN } from '../network/rampConstants';
 import { auxTaperAt } from '../network/rampRules';
 import { type SegmentProfile, auxWidthAt, endLanes, endSpans } from '../network/segmentProfile';
 import type { ApproachSignKind, AuxLane, CrossSection, CrossSectionElement, LaneDirection, SegmentId } from '../network/types';
@@ -343,11 +343,47 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
   };
 
   const surfaces: SurfaceStrip[] = [];
+  /** 画线分隔的分隔带条带用到的采样点序号（连续一段），标线在条带两侧画白实线。 */
+  const paintedGores: number[][] = [];
   /** 每条条带第一个点的采样点序号，与 surfaces 对应（被三角区截短的条带不从 0 起）。 */
   const surfaceFrom: number[] = [];
   for (const sp of spans) {
     const e = sp.elementIndex;
     const [i0, i1] = stripRange(e);
+    // 附加车道占用分隔带后剩余不足 SIDE_GREEN_MIN_REST 的一段不留绿化带，改画白实线分隔
+    if (shape && shape.medianAt === e && sp.element.kind === 'median' && sp.element.style === 'green') {
+      const narrow = (i: number) => edge(e, 'right', stations[i]!) - edge(e, 'left', stations[i]!) < SIDE_GREEN_MIN_REST;
+      // 区间 [i, i + 1] 任一端剩余不足就整段画线；夹在画线段之间太短的绿化带不留
+      const runs: { a: number; b: number; paint: boolean }[] = [];
+      for (let a = i0; a < i1; ) {
+        const paint = narrow(a) || narrow(a + 1);
+        let b = a + 1;
+        while (b < i1 && (narrow(b) || narrow(b + 1)) === paint) b++;
+        runs.push({ a, b, paint });
+        a = b;
+      }
+      runs.forEach((r, k) => {
+        if (!r.paint && stations[r.b]! - stations[r.a]! < SIDE_GREEN_MIN_RUN && (runs[k - 1]?.paint || runs[k + 1]?.paint)) r.paint = true;
+      });
+      const merged: typeof runs = [];
+      for (const r of runs) {
+        const last = merged[merged.length - 1];
+        if (last && last.paint === r.paint) last.b = r.b;
+        else merged.push({ ...r });
+      }
+      for (const { a, b, paint } of merged) {
+        const idx = range(a, b);
+        surfaceFrom.push(a);
+        surfaces.push({
+          elementIndex: e,
+          element: paint ? { ...sp.element, style: 'paint' } : sp.element,
+          left: idx.map((i) => point(i, edge(e, 'left', stations[i]!))),
+          right: idx.map((i) => point(i, edge(e, 'right', stations[i]!))),
+        });
+        if (paint) paintedGores.push(idx);
+      }
+      continue;
+    }
     if (i0 === 0 && i1 === last) {
       surfaceFrom.push(0);
       surfaces.push({
@@ -566,6 +602,11 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
     laneRanges,
     diversions,
   });
+  for (const idx of paintedGores) {
+    const l = idx.map((i) => point(i, edge(shape!.medianAt!, 'left', stations[i]!)));
+    const r = idx.map((i) => point(i, edge(shape!.medianAt!, 'right', stations[i]!)));
+    markings.push({ kind: 'gore-outline', color: 'white', width: GORE_OUTLINE_WIDTH, points: [...l, ...r.reverse(), l[0]!] });
+  }
   const piers = terrain ? { piers: [], span: null } : idealSegmentPiers(curve, s0, s1, zAt, totalWidth(cs), input.ground ?? FLAT_GROUND);
   const opened = openedMedianStrips(spans, surfaces);
   const uturnZones: SegmentUturnZone[] = zoneEnds.map((z) => {

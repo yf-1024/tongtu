@@ -330,7 +330,8 @@ export function buildNodePart(cache: GeometryCache, nid: NodeId, partOf: Segment
     for (let k = count; k < total; k++) bikeSign[k - count] = signOf.get(refs[k * 4]!) ?? SIGN_NONE;
   }
   const signAt = (k: number) => (k < count ? control.edgeSign[k]! : bikeSign[k - count]!);
-  const conflicts = control.signal === null ? withSigns(found, signAt) : found;
+  const signed = control.signal === null ? withSigns(found, signAt) : found;
+  const conflicts = junction.bend?.sideChannel === 'exit' ? channelExitFirst(signed, (k) => turn[k]!) : signed;
   // 骑车过横道的车与别的连接冲突时它优先：机动车像让行人一样让它，它自己只等行人灯，不等横道上的人（规则在引擎的 signalRules.ts 的 rideHeld）
   const rideSet = new Set(rideAt.map((i) => count + i));
   const rideWinner = (d: ConflictDraft): number => {
@@ -466,6 +467,15 @@ function buildCrosswalkPart(
     crossingLo: Float64Array.from(flat, (x) => x.lo),
     crossingHi: Float64Array.from(flat, (x) => x.hi),
   };
+}
+
+/** 加长开口的出口（辅路上画了让行线）：辅路直行车让从主路驶出、横移进辅路的车，横移的车优先于直行；其余冲突不变。 */
+function channelExitFirst(conflicts: ConflictDraft[], turnOf: (k: number) => number): ConflictDraft[] {
+  return conflicts.map((d) => {
+    const sa = turnOf(d.a) === TURN_STRAIGHT;
+    const sb = turnOf(d.b) === TURN_STRAIGHT;
+    return sa === sb ? d : { ...d, winner: sa ? 1 : 0, rule: RULE_SIGN };
+  });
 }
 
 /** 有让行标志的进口让没有标志的进口的所有冲突车流，不论道路等级、转向（docs/modules/junction-conflicts.md"优先方（无信号路口）"）；其余冲突不变。 */

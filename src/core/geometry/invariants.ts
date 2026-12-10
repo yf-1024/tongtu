@@ -448,6 +448,9 @@ function checkJunction(net: RoadNetwork, cache: GeometryCache, j: JunctionGeomet
     for (const s of g.surfaces) {
       const e = junctionIndex(s.elementIndex);
       if (e < 0) continue;
+      // 画线分隔把一个元素拆成几条条带：只有靠这一端的那一条接着端口
+      const same = g.surfaces.filter((x) => x.elementIndex === s.elementIndex);
+      if (same.length > 1 && s !== (arm.end === 'start' ? same[0] : same[same.length - 1])) continue;
       if (sj && !sj.drop.includes(e)) {
         const strip = j.bend?.surfaces.find((b) => b.elementIndex === e);
         const bendEnd = sj.through[0] === arm.segmentId ? 0 : (strip ? strip.left.length - 1 : 0);
