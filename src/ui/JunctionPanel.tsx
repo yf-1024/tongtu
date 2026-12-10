@@ -1,4 +1,5 @@
 import type { AppApi } from '../app/AppApi';
+import { levelStyle } from '../app/junctionLevels';
 import type { JunctionPanel as JunctionStatsPanel } from '../app/roadAnalysisPanel';
 import { joinKindLabel } from '../core/network/joinMode';
 import type { ControlMode } from '../tools/signalEditTypes';
@@ -7,7 +8,7 @@ import { PedestrianRow, SignsEditor } from './SignalPanel';
 import { SignalPlanEditor } from './SignalPlanEditor';
 import { blurAfter } from './signalWidgets';
 import { useUiStore } from './store';
-import { distanceText } from './trafficFormat';
+import { distanceText, hexColor } from './trafficFormat';
 import { junctionVerdict } from './junctionVerdict';
 import './junction-panel.css';
 
@@ -45,6 +46,7 @@ export function JunctionPanel({ app }: { app: AppApi }) {
   const stats = analysis?.kind === 'junction' && analysis.node === nodeId ? analysis : null;
   const seconds = delay && delay.node === nodeId ? delay.seconds : null;
   const verdict = junctionVerdict(stats?.approaches ?? [], seconds);
+  const level = levelStyle(verdict.level);
   const count = stats?.approaches.length ?? signal?.approaches.length;
   const kind = signal === null ? '路口' : signal.mode === 'signal' ? '信号路口' : '无信号路口';
   const subtitle = [kind, count === undefined ? null : `${count} 个进口`, join ? joinKindLabel(join.current) : null].filter(Boolean).join(' · ');
@@ -55,7 +57,7 @@ export function JunctionPanel({ app }: { app: AppApi }) {
       <Panel title="路口" subtitle={subtitle} onClose={() => app.closeEditSelection()}>
         <Card>
           <div className="jp-verdict">
-            <span className="jp-dot" data-level={verdict.level} />
+            <span className="jp-dot" style={level ? { background: hexColor(level.color) } : undefined} />
             <span className="jp-verdict-text">{verdict.text}</span>
           </div>
           {verdict.wait && <div className="jp-wait">{verdict.wait}</div>}

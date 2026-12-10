@@ -17,10 +17,6 @@
 .jp-note { font-size: var(--ui-fs-small); color: var(--ui-text-2); }
 
 .jp-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ui-text-2); }
-.jp-dot[data-level='free'] { background: var(--ui-success); }
-.jp-dot[data-level='light'] { background: var(--ui-warning); }
-.jp-dot[data-level='medium'] { background: var(--ui-warning); }
-.jp-dot[data-level='heavy'] { background: var(--ui-error); }
 
 .jp-queues { display: flex; flex-direction: column; gap: var(--ui-gap-4); }
 .jp-queue { display: grid; grid-template-columns: 56px 1fr 84px; align-items: center; gap: var(--ui-gap-4); font-size: var(--ui-fs-small); }
