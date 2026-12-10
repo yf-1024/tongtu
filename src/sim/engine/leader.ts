@@ -61,8 +61,13 @@ export class LeaderFinder {
   private readonly feeders = new Map<number, number[]>();
   /** 驶出车道是否在 feeders 里（找前车每辆车每步都查，不用 Map）。 */
   private readonly hasFeeder: Uint8Array;
-  /** 汇入驶出车道的掉头连接 → 它横跨或汇入的全部驶出车道（目标车道和它同向的相邻车道）。 */
+  /** 汇入驶出车道的掉头连接 → 它横跨或汇入的驶出车道（目标车道，和路径离中线不到 MERGE_CLEAR_DISTANCE 的同向车道）。 */
   private readonly crossed = new Map<number, number[]>();
+  /** 掉头连接 c 汇入时路径压到的驶出车道（含目标车道）。 */
+  crossedLanes(c: number): readonly number[] {
+    return this.crossed.get(c)!;
+  }
+
   /** 汇入驶出车道的掉头连接：让行点的弧长（MERGE_CLEAR_DISTANCE）。 */
   readonly mergeStop: Float64Array;
 
@@ -95,14 +100,17 @@ export class LeaderFinder {
           if (n !== o && g.edgeUturnZone[n] !== 1 && g.edgeSegment[n] === g.edgeSegment[o] && g.edgeFromNode[n] === g.edgeFromNode[o] && g.edgeToNode[n] === g.edgeToNode[o]) lanes.push(n);
         }
       }
-      this.crossed.set(e, lanes);
-      for (const l of lanes) {
+      // 同向车道里只有掉头路径真压到的才让：路径止于目标车道，目标车道外侧的车道离路径一个车道宽以上，那里的车不挡掉头车
+      const target = lanes[0]!;
+      const crossed = lanes.filter((l) => l === target || pathReaches(g, e, l));
+      this.crossed.set(e, crossed);
+      for (const l of crossed) {
         const list = this.feeders.get(l);
         if (list) list.push(e);
         else this.feeders.set(l, [e]);
         this.hasFeeder[l] = 1;
       }
-      this.mergeStop[e] = clearPoint(g, e, lanes);
+      this.mergeStop[e] = clearPoint(g, e, crossed);
     }
     for (let z = 0; z < g.laneEdgeCount; z++) {
       if (g.edgeUturnZone[z] !== 1) continue;
@@ -405,26 +413,36 @@ export class LeaderFinder {
 
 /** 汇入驶出车道的连接边 c 上，从终点往回数第一个离驶出车道路径不到 MERGE_CLEAR_DISTANCE 的点之后的那个点的弧长；路径从头到尾都在范围外时为终点弧长。 */
 function clearPoint(g: LaneGraph, c: number, lanes: readonly number[]): number {
-  const dist = (x: number, y: number): number => {
-    let best = Infinity;
-    for (const out of lanes) {
-      for (let k = g.pointStart[out]!; k < g.pointStart[out + 1]! - 1; k++) {
-        const ax = g.points[k * 3]!;
-        const ay = g.points[k * 3 + 1]!;
-        const dx = g.points[k * 3 + 3]! - ax;
-        const dy = g.points[k * 3 + 4]! - ay;
-        const len2 = dx * dx + dy * dy;
-        const t = len2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / len2)) : 0;
-        best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t));
-      }
-    }
-    return best;
-  };
   const p0 = g.pointStart[c]!;
   for (let i = g.pointStart[c + 1]! - 1; i >= p0; i--) {
-    if (dist(g.points[i * 3]!, g.points[i * 3 + 1]!) >= MERGE_CLEAR_DISTANCE) return g.pointS[i]!;
+    const x = g.points[i * 3]!;
+    const y = g.points[i * 3 + 1]!;
+    if (lanes.every((l) => distanceToLane(g, x, y, l) >= MERGE_CLEAR_DISTANCE)) return g.pointS[i]!;
   }
   return 0;
+}
+
+/** 点 (x, y) 到车道边 lane 中线折线的最短距离。 */
+function distanceToLane(g: LaneGraph, x: number, y: number, lane: number): number {
+  let best = Infinity;
+  for (let k = g.pointStart[lane]!; k < g.pointStart[lane + 1]! - 1; k++) {
+    const ax = g.points[k * 3]!;
+    const ay = g.points[k * 3 + 1]!;
+    const dx = g.points[k * 3 + 3]! - ax;
+    const dy = g.points[k * 3 + 4]! - ay;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 > 0 ? Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / len2)) : 0;
+    best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t));
+  }
+  return best;
+}
+
+/** 掉头连接 c 的路径上有点离车道 lane 中线不到 MERGE_CLEAR_DISTANCE：车身压到这条车道。 */
+function pathReaches(g: LaneGraph, c: number, lane: number): boolean {
+  for (let i = g.pointStart[c]!; i < g.pointStart[c + 1]!; i++) {
+    if (distanceToLane(g, g.points[i * 3]!, g.points[i * 3 + 1]!, lane) < MERGE_CLEAR_DISTANCE) return true;
+  }
+  return false;
 }
 
 /** 掉头路径离进口车道中线的横向距离小于这个值时，车身还压在进口车道上（米）：半个车道宽加半个车宽。 */
