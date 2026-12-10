@@ -16,7 +16,7 @@ import type { JunctionDelay } from '../app/JunctionDelayWatch';
 import type { RoadAnalysisPanel } from '../app/roadAnalysisPanel';
 import type { TrafficLayerBy, TrafficLayerKind } from '../app/trafficLayer';
 
-/** 信息视图的分页：概览是交通统计和出行率，流量和拥堵各开一个分析图层，路线说明怎么看车的路线。 */
+/** 信息视图的分页：概览是交通统计和出行率，流量和拥堵各开一个分析图层，路线说明怎么看车的路线，性能显示 App.perf() 的当前值。 */
 export type InfoPage = 'overview' | 'flow' | 'congestion' | 'routes' | 'perf';
 
 /** 右上角菜单的页。 */
