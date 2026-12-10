@@ -19,6 +19,7 @@ function rgb(hex: number): Rgb {
 export const COLORS = {
   asphalt: rgb(0x55595f),
   bike: rgb(0x9c5f4f),
+  busLane: rgb(0xb83c35),
   sidewalk: rgb(0xcdc9c0),
   curb: rgb(0xb3afa6),
   green: rgb(0x7fae5a),
@@ -45,7 +46,7 @@ export const PAVEMENT = {
   asphalt: 1,
   /** 沥青车行道，带车道坐标：加轮迹和修补块。 */
   lane: 2,
-  /** 非机动车道（红色沥青）：带车道坐标，画磨损和褪色。 */
+  /** 非机动车道、公交专用道（红色沥青）：带车道坐标，画磨损和褪色。 */
   bike: 3,
   /** 人行道铺装：画砖缝和砖间色差。 */
   sidewalk: 4,
@@ -77,9 +78,10 @@ export interface ElementLook {
 export function elementLook(e: CrossSectionElement): ElementLook {
   switch (e.kind) {
     case 'lane':
-      return e.use === 'bike'
-        ? { color: COLORS.bike, height: 0, detail: PAVEMENT.bike }
-        : { color: COLORS.asphalt, height: 0, detail: PAVEMENT.lane };
+      if (e.use === 'bike') return { color: COLORS.bike, height: 0, detail: PAVEMENT.bike };
+      // 公交专用道铺红色彩色路面，只改画面，是否限行由车道用途以外的规则决定
+      if (e.use === 'bus') return { color: COLORS.busLane, height: 0, detail: PAVEMENT.bike };
+      return { color: COLORS.asphalt, height: 0, detail: PAVEMENT.lane };
     case 'sidewalk':
       return { color: COLORS.sidewalk, height: SIDEWALK_HEIGHT, detail: PAVEMENT.sidewalk };
     case 'median':
