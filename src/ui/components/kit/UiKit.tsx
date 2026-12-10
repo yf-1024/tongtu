@@ -21,6 +21,7 @@ const COLORS: { name: string; use: string }[] = [
   { name: '--ui-accent-hover', use: '主要按钮悬停' },
   { name: '--ui-accent-press', use: '主要按钮按下' },
   { name: '--ui-accent-text', use: '深色底上的蓝色文字' },
+  { name: '--ui-on-accent', use: '主色底上的文字' },
   { name: '--ui-selected', use: '选中的卡片、次要按钮、小标签的底' },
   { name: '--ui-selected-line', use: '选中的描边' },
   { name: '--ui-selected-text', use: '选中的次要按钮、小标签文字' },

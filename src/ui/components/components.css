@@ -23,7 +23,8 @@
   font-size: var(--ui-fs-body); font-weight: var(--ui-fw-medium); white-space: nowrap;
   transition: background 0.12s, color 0.12s;
 }
-.ui-btn--primary { background: var(--ui-accent); color: #fff; }
+.ui-btn--icon { width: 32px; padding: 0; }
+.ui-btn--primary { background: var(--ui-accent); color: var(--ui-on-accent); }
 .ui-btn--primary:is(:hover, .is-hover):not(:disabled) { background: var(--ui-accent-hover); }
 .ui-btn--primary:is(:active, .is-selected):not(:disabled) { background: var(--ui-accent-press); }
 .ui-btn--secondary { background: var(--ui-control); color: var(--ui-text); }
@@ -34,19 +35,19 @@
 .ui-btn--text.is-selected { color: var(--ui-accent-text); }
 .ui-btn--danger { color: var(--ui-error-text); }
 .ui-btn--danger:is(:hover, .is-hover):not(:disabled) { background: var(--ui-error-soft); }
-.ui-btn--danger.is-selected { background: var(--ui-error); color: #fff; }
+.ui-btn--danger.is-selected { background: var(--ui-error); color: var(--ui-on-accent); }
 
 /* 分页 */
 .ui-tabs { display: flex; gap: 2px; }
 .ui-tab { height: 30px; padding: 0 var(--ui-gap-4); border-radius: var(--ui-r-control); color: var(--ui-text-2); font-size: var(--ui-fs-body); font-weight: var(--ui-fw-medium); }
 .ui-tab:is(:hover, .is-hover):not(:disabled) { background: var(--ui-hover); color: var(--ui-text); }
-.ui-tab.is-selected { background: var(--ui-tab-selected); color: #fff; font-weight: var(--ui-fw-strong); }
+.ui-tab.is-selected { background: var(--ui-tab-selected); color: var(--ui-on-accent); font-weight: var(--ui-fw-strong); }
 
 /* 分段选择 */
 .ui-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: calc(var(--ui-r-control) + 2px); background: var(--ui-sunken); }
 .ui-seg-item { display: inline-flex; align-items: center; gap: var(--ui-gap-1); height: 28px; padding: 0 var(--ui-gap-5); border-radius: var(--ui-r-control); color: var(--ui-text-2); font-size: var(--ui-fs-body); font-weight: var(--ui-fw-medium); white-space: nowrap; }
 .ui-seg-item:is(:hover, .is-hover):not(:disabled) { background: var(--ui-hover); color: var(--ui-text); }
-.ui-seg-item.is-selected { background: var(--ui-accent); color: #fff; font-weight: var(--ui-fw-strong); }
+.ui-seg-item.is-selected { background: var(--ui-accent); color: var(--ui-on-accent); font-weight: var(--ui-fw-strong); }
 
 /* 小标签 */
 .ui-chip { height: 28px; padding: 0 var(--ui-gap-5); border-radius: var(--ui-r-pill); background: var(--ui-control); color: var(--ui-text-2); font-size: var(--ui-fs-body); font-weight: var(--ui-fw-medium); }
@@ -58,10 +59,12 @@
 .ui-switch-track { position: relative; width: 32px; height: 18px; border-radius: 9px; background: var(--ui-control-hover); transition: background 0.12s; flex: none; }
 .ui-switch-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--ui-knob); transition: left 0.12s, background 0.12s; }
 .ui-switch.is-on .ui-switch-track { background: var(--ui-accent); }
-.ui-switch.is-on .ui-switch-track::after { left: 16px; background: #fff; }
+.ui-switch.is-on .ui-switch-track::after { left: 16px; background: var(--ui-on-accent); }
 
 /* 加减 */
 .ui-stepper { display: inline-flex; align-items: center; height: 32px; border-radius: var(--ui-r-control); background: var(--ui-control); }
+.ui-stepper.is-disabled { opacity: var(--ui-disabled-opacity); }
+.ui-stepper.is-disabled .ui-stepper-btn:disabled { opacity: 1; }
 .ui-stepper-btn { width: 28px; height: 32px; border-radius: var(--ui-r-control); color: var(--ui-text-2); font-size: 16px; }
 .ui-stepper-btn:is(:hover, .is-hover):not(:disabled) { background: var(--ui-hover); color: var(--ui-text); }
 .ui-stepper-value { min-width: 40px; text-align: center; font-weight: var(--ui-fw-strong); }
@@ -96,11 +99,11 @@
 
 /* 快捷键标记 */
 .ui-kbd { min-width: 16px; padding: 0 4px; border-radius: 4px; font-size: var(--ui-fs-key); font-weight: var(--ui-fw-normal); line-height: 16px; text-align: center; background: var(--ui-kbd); color: var(--ui-text-2); }
-.is-selected > .ui-kbd { background: rgba(0, 0, 0, 0.18); color: inherit; }
+.is-selected > .ui-kbd { background: var(--ui-kbd-on-accent); color: inherit; }
 
 /* 工具条和工具条按钮 */
 .ui-toolbar { display: inline-flex; align-items: center; gap: var(--ui-gap-1); padding: var(--ui-gap-2) var(--ui-gap-3); border-radius: var(--ui-r-toolbar); }
 .ui-toolbar-sep { width: 1px; height: 32px; margin: 0 var(--ui-gap-1); background: var(--ui-line); }
 .ui-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 56px; height: 48px; padding: 0 var(--ui-gap-3); border-radius: var(--ui-r-control); color: var(--ui-text); font-size: var(--ui-fs-small); font-weight: var(--ui-fw-medium); }
 .ui-tool:is(:hover, .is-hover):not(:disabled) { background: var(--ui-hover); }
-.ui-tool.is-selected { background: var(--ui-accent); color: #fff; }
+.ui-tool.is-selected { background: var(--ui-accent); color: var(--ui-on-accent); }

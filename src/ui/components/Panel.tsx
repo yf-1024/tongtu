@@ -28,7 +28,7 @@ export function Panel({
             {subtitle && <div className="ui-panel-sub">{subtitle}</div>}
           </div>
         )}
-        {onClose && <Button kind="text" aria-label="关闭" icon={<CloseIcon />} onClick={onClose} style={{ width: 32, padding: 0 }} />}
+        {onClose && <Button kind="text" aria-label="关闭" iconOnly icon={<CloseIcon />} onClick={onClose} />}
       </header>
       <div className="ui-panel-body">{children}</div>
     </section>

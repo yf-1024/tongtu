@@ -21,6 +21,8 @@
 | `--ui-accent` | `#3d8bf0` | 主色：选中的工具、分段、开关，主要按钮 |
 | `--ui-accent-hover` / `--ui-accent-press` | `#5299f2` / `#2f78d6` | 主要按钮悬停 / 按下 |
 | `--ui-accent-text` | `#6aa8f5` | 深色底上的蓝色文字链接（"更多数据"） |
+| `--ui-on-accent` | `#fff` | 主色底、错误色底上的文字和开关圆点 |
+| `--ui-kbd-on-accent` | 黑 18% | 主色底上快捷键标记的底 |
 | `--ui-selected` | 主色 20% | 选中的卡片、次要按钮、小标签的底，加 1 px 主色 55% 描边 |
 | `--ui-selected-text` | `#cfe2fb` | 选中的次要按钮、小标签的浅蓝字 |
 | `--ui-knob` | `#cfd6de` | 关闭的开关圆点（打开时白色） |

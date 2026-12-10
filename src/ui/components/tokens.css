@@ -20,6 +20,8 @@
   --ui-accent-hover: #5299f2;
   --ui-accent-press: #2f78d6;
   --ui-accent-text: #6aa8f5;
+  --ui-on-accent: #fff;
+  --ui-kbd-on-accent: rgba(0, 0, 0, 0.18);
   --ui-selected: rgba(61, 139, 240, 0.2);
   --ui-selected-line: rgba(61, 139, 240, 0.55);
   --ui-selected-text: #cfe2fb;

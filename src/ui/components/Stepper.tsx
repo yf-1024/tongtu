@@ -20,7 +20,7 @@ export function Stepper({
   forceHover?: boolean;
 }) {
   return (
-    <div className="ui-stepper" title={title}>
+    <div className={disabled ? 'ui-stepper is-disabled' : 'ui-stepper'} title={title}>
       <button type="button" className={`ui-stepper-btn${forceHover ? ' is-hover' : ''}`} aria-label="减少" disabled={disabled || minusDisabled} onClick={onMinus}>
         −
       </button>

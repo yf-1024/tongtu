@@ -9,12 +9,14 @@ export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   /** 规范页用：固定显示悬停样式 */
   forceHover?: boolean;
   icon?: ReactNode;
+  /** 只有图标、宽等于高（关闭等） */
+  iconOnly?: boolean;
 }
 
-export function Button({ kind = 'secondary', selected, forceHover, icon, children, ...rest }: ButtonProps) {
-  const classes = ['ui-btn', `ui-btn--${kind}`, selected ? 'is-selected' : '', forceHover ? 'is-hover' : ''].filter(Boolean).join(' ');
+export function Button({ kind = 'secondary', selected, forceHover, icon, iconOnly, children, ...rest }: ButtonProps) {
+  const classes = ['ui-btn', `ui-btn--${kind}`, selected ? 'is-selected' : '', forceHover ? 'is-hover' : '', iconOnly ? 'ui-btn--icon' : ''].filter(Boolean).join(' ');
   return (
-    <button type="button" className={classes} aria-pressed={selected} {...rest}>
+    <button type="button" className={classes} aria-pressed={kind === 'secondary' || kind === 'text' ? selected : undefined} {...rest}>
       {icon}
       {children}
     </button>
