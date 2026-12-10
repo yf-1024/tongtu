@@ -1,5 +1,5 @@
 import { FLAT_GROUND, type Ground } from '../ground';
-import { CURRENT_GENERATOR, GENERATED_PRESETS, type GeneratedPreset, generateHeights, isKnownGenerator } from './generate';
+import { CURRENT_GENERATOR, GENERATED_PRESETS, type GeneratedPreset, generateTerrain, isKnownGenerator, presetExistsIn } from './generate';
 import { HeightmapGround } from './heightmap';
 
 // 存档里的 terrain 字段（docs/design/terrain.md）。按 source 区分来源：现在只有 generated（由参数生成），
@@ -33,6 +33,7 @@ export function parseTerrain(data: unknown): TerrainJSON {
   if (typeof seed !== 'number' || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) throw new Error('地形存档格式错误：seed 不是 32 位无符号整数');
   const generator = t['generator'];
   if (typeof generator !== 'number' || !isKnownGenerator(generator)) throw new Error(`地形存档格式错误：不认识的生成器版本 ${String(generator)}`);
+  if (!presetExistsIn(preset as GeneratedPreset, generator)) throw new Error(`地形存档格式错误：地形类型 ${String(preset)} 需要生成器版本 4 以上`);
   return { source, preset: preset as GeneratedPreset, seed, generator };
 }
 
@@ -46,7 +47,8 @@ export function groundFromTerrain(terrain: TerrainJSON): Ground {
   const key = `${terrain.preset}:${terrain.seed}:${terrain.generator}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const ground = new HeightmapGround(generateHeights(terrain.preset, terrain.seed, terrain.generator));
+  const { heights, water } = generateTerrain(terrain.preset, terrain.seed, terrain.generator);
+  const ground = new HeightmapGround(heights, water);
   if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!);
   cache.set(key, ground);
   return ground;

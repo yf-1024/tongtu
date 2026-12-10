@@ -24,6 +24,8 @@ const EXPECTED_CONNECTIONS: Partial<Record<ScenarioName, number>> = {
   continuation: 0,
   // 丘陵上一条路，没有路口
   hills: 0,
+  // 水乡平原上隔河相对的两条路，没有路口
+  river: 0,
   // 只有跨线和隧道延续节点，没有路口
   underpassSite: 0,
   cross: 20,
