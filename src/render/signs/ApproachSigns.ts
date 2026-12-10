@@ -281,7 +281,7 @@ export class ApproachSigns {
   private readonly shadowGeometry = createContactShadowGeometry(POST_SHADOW_LENGTH, POST_SHADOW_WIDTH, SMALL_OBJECT_SHADOW_LEAN);
   private readonly shadowMaterial = createContactShadowMaterial();
   /** top、height：这块牌上边离最上面的距离和牌高（以正方形牌的边长为 1）。 */
-  private readonly faces: Record<string, FaceItem[]> = {};
+  private readonly faces: Partial<Record<ApproachFace, FaceItem[]>> = {};
   /** 每种牌面一个实例化网格（始终朝向镜头的公告牌），一次绘制调用。 */
   private readonly faceMeshes = new Map<ApproachFace, InstancedMesh>();
   private readonly faceGeometry = new PlaneGeometry(1, 1);
@@ -452,7 +452,7 @@ export class ApproachSigns {
     for (const m of this.faceMeshes.values()) m.dispose();
     this.faceMeshes.clear();
     this.posts.length = 0;
-    for (const k of Object.keys(this.faces)) delete this.faces[k];
+    for (const k of Object.keys(this.faces) as ApproachFace[]) delete this.faces[k];
     this.shadowBases.length = 0;
     this.shadowMesh?.dispose();
     this.shadowMesh = null;
