@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, InstancedMesh, Mesh, MeshLambertMaterial, Sprite, SpriteMaterial, Vector3 } from 'three';
+import { BoxGeometry, DoubleSide, Group, InstancedMesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, type Texture, Vector3 } from 'three';
 import type { GeometryCache } from '../../core/geometry/GeometryCache';
 import type { JunctionArm, JunctionGeometry, LaneConnection, SegmentGeometry } from '../../core/geometry/types';
 import type { Vec3 } from '../../core/math/types';
@@ -93,6 +93,31 @@ const BORDER_FACES: readonly (readonly [ApproachFace, MapSide, boolean])[] = MAP
 ]);
 
 const _pos = new Vector3();
+
+interface FaceItem {
+  readonly base: Vec3;
+  readonly top: number;
+  readonly height: number;
+  readonly aspect: number;
+}
+
+/**
+ * 公告牌材质：与 three 的 Sprite 画法相同（位置取实例矩阵的平移，大小取矩阵 x、y 轴的长度，加在相机空间里，
+ * 牌面始终正对镜头，随距离近大远小），但可以用实例化网格一次画完同一种牌面的全部标志。
+ */
+function billboardMaterial(map: Texture): MeshBasicMaterial {
+  const material = new MeshBasicMaterial({ map, alphaTest: 0.5, transparent: true, side: DoubleSide });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `vec4 mvPosition = modelViewMatrix * vec4( instanceMatrix[ 3 ].xyz, 1.0 );
+       mvPosition.xy += position.xy * vec2( length( instanceMatrix[ 0 ].xyz ), length( instanceMatrix[ 1 ].xyz ) );
+       gl_Position = projectionMatrix * mvPosition;`,
+    );
+  };
+  material.customProgramCacheKey = () => 'sign-billboard';
+  return material;
+}
 
 /** 标志牌高度（以正方形牌的边长为 1）：辅助标志是一半，其余是 1。 */
 const FACE_HEIGHT: Partial<Record<ApproachFace, number>> = { pedestrianAux: 0.5 };
@@ -246,8 +271,9 @@ export class ApproachSigns {
     const h = postHeight(TURN_BAN_SIGN_SIZE, 1);
     return layFlat(new BoxGeometry(POST_WIDTH, POST_WIDTH, h).translate(0, 0, h / 2));
   })();
-  /** span：牌面总高度（以正方形牌的边长为 1）。 */
-  private readonly posts: { mesh: Mesh; span: number }[] = [];
+  /** span：牌面总高度（以正方形牌的边长为 1）。全部立柱是一个实例化网格，一次绘制调用。 */
+  private readonly posts: { base: Vec3; span: number }[] = [];
+  private postMesh: InstancedMesh | null = null;
   /** 每根立柱的落地位置，重建时给接触阴影用。 */
   private readonly shadowBases: Vec3[] = [];
   private shadowMesh: InstancedMesh | null = null;
@@ -255,35 +281,38 @@ export class ApproachSigns {
   private readonly shadowGeometry = createContactShadowGeometry(POST_SHADOW_LENGTH, POST_SHADOW_WIDTH, SMALL_OBJECT_SHADOW_LEAN);
   private readonly shadowMaterial = createContactShadowMaterial();
   /** top、height：这块牌上边离最上面的距离和牌高（以正方形牌的边长为 1）。 */
-  private readonly faces: { sprite: Sprite; base: Vec3; top: number; height: number; aspect: number }[] = [];
+  private readonly faces: Record<string, FaceItem[]> = {};
+  /** 每种牌面一个实例化网格（始终朝向镜头的公告牌），一次绘制调用。 */
+  private readonly faceMeshes = new Map<ApproachFace, InstancedMesh>();
+  private readonly faceGeometry = new PlaneGeometry(1, 1);
   /** 当前的标志牌大小。 */
   private size = TURN_BAN_SIGN_SIZE;
   private readonly postMaterial = new MeshLambertMaterial({ color: 0x9aa0a6 });
   // 标志牌以外的角是透明的；用 alphaTest 裁掉而不是半透明混合，免得和其他透明物体排序出错
-  private readonly materials: Readonly<Record<ApproachFace, SpriteMaterial>> = {
-    yield: new SpriteMaterial({ map: yieldSignTexture(), alphaTest: 0.5 }),
-    pedestrianAux: new SpriteMaterial({ map: pedestrianAuxTexture(), alphaTest: 0.5 }),
-    stop: new SpriteMaterial({ map: stopSignTexture(), alphaTest: 0.5 }),
-    noLeft: new SpriteMaterial({ map: noLeftTurnTexture(), alphaTest: 0.5 }),
-    noUturn: new SpriteMaterial({ map: noUturnTexture(), alphaTest: 0.5 }),
-    reduceRight: new SpriteMaterial({ map: laneReductionTexture('right', false), alphaTest: 0.5 }),
-    reduceLeft: new SpriteMaterial({ map: laneReductionTexture('left', false), alphaTest: 0.5 }),
-    reduceRightExpressway: new SpriteMaterial({ map: laneReductionTexture('right', true), alphaTest: 0.5 }),
-    reduceLeftExpressway: new SpriteMaterial({ map: laneReductionTexture('left', true), alphaTest: 0.5 }),
-    exit2000: new SpriteMaterial({ map: exitSignTexture(2000), alphaTest: 0.5 }),
-    exit1000: new SpriteMaterial({ map: exitSignTexture(1000), alphaTest: 0.5 }),
-    exit500: new SpriteMaterial({ map: exitSignTexture(500), alphaTest: 0.5 }),
-    exit0: new SpriteMaterial({ map: exitSignTexture(0), alphaTest: 0.5 }),
-    exit0Left: new SpriteMaterial({ map: exitSignTexture(0, true), alphaTest: 0.5 }),
-    merge: new SpriteMaterial({ map: mergeWarningTexture(), alphaTest: 0.5 }),
-    mergeLeft: new SpriteMaterial({ map: mergeWarningTexture(true), alphaTest: 0.5 }),
-    sideRoad: new SpriteMaterial({ map: guideArrowTexture('辅路', false, false, false), alphaTest: 0.5 }),
-    sideRoadLeft: new SpriteMaterial({ map: guideArrowTexture('辅路', false, false, true), alphaTest: 0.5 }),
-    sideExit: new SpriteMaterial({ map: guideArrowTexture('出口', true, true, false), alphaTest: 0.5 }),
-    sideExitLeft: new SpriteMaterial({ map: guideArrowTexture('出口', true, true, true), alphaTest: 0.5 }),
+  private readonly materials: Readonly<Record<ApproachFace, MeshBasicMaterial>> = {
+    yield: billboardMaterial(yieldSignTexture()),
+    pedestrianAux: billboardMaterial(pedestrianAuxTexture()),
+    stop: billboardMaterial(stopSignTexture()),
+    noLeft: billboardMaterial(noLeftTurnTexture()),
+    noUturn: billboardMaterial(noUturnTexture()),
+    reduceRight: billboardMaterial(laneReductionTexture('right', false)),
+    reduceLeft: billboardMaterial(laneReductionTexture('left', false)),
+    reduceRightExpressway: billboardMaterial(laneReductionTexture('right', true)),
+    reduceLeftExpressway: billboardMaterial(laneReductionTexture('left', true)),
+    exit2000: billboardMaterial(exitSignTexture(2000)),
+    exit1000: billboardMaterial(exitSignTexture(1000)),
+    exit500: billboardMaterial(exitSignTexture(500)),
+    exit0: billboardMaterial(exitSignTexture(0)),
+    exit0Left: billboardMaterial(exitSignTexture(0, true)),
+    merge: billboardMaterial(mergeWarningTexture()),
+    mergeLeft: billboardMaterial(mergeWarningTexture(true)),
+    sideRoad: billboardMaterial(guideArrowTexture('辅路', false, false, false)),
+    sideRoadLeft: billboardMaterial(guideArrowTexture('辅路', false, false, true)),
+    sideExit: billboardMaterial(guideArrowTexture('出口', true, true, false)),
+    sideExitLeft: billboardMaterial(guideArrowTexture('出口', true, true, true)),
     ...(Object.fromEntries(
-      BORDER_FACES.map(([face, side, green]) => [face, new SpriteMaterial({ map: borderSignTexture(MAP_SIDE_TEXT[side], green), alphaTest: 0.5 })]),
-    ) as Record<`border-${MapSide}` | `border-${MapSide}-green`, SpriteMaterial>),
+      BORDER_FACES.map(([face, side, green]) => [face, billboardMaterial(borderSignTexture(MAP_SIDE_TEXT[side], green))]),
+    ) as Record<`border-${MapSide}` | `border-${MapSide}-green`, MeshBasicMaterial>),
   };
 
   constructor(parent: Group) {
@@ -296,8 +325,7 @@ export class ApproachSigns {
     const size = turnBanSignSize(distance);
     if (Math.abs(size - this.size) < this.size * 0.01) return;
     this.size = size;
-    for (const p of this.posts) this.layoutPost(p.mesh, p.span);
-    for (const f of this.faces) this.layoutFace(f);
+    this.layoutAll();
   }
 
   update(geometry: GeometryCache): void {
@@ -331,6 +359,7 @@ export class ApproachSigns {
       const green = sign.roadClass === 'highway' || sign.roadClass === 'expressway';
       this.addPost({ base, faces: [green ? `border-${sign.side}-green` : `border-${sign.side}`] });
     }
+    this.buildMeshes();
     this.buildShadows();
   }
 
@@ -363,38 +392,67 @@ export class ApproachSigns {
     for (const face of faces) {
       const height = FACE_HEIGHT[face] ?? 1;
       const aspect = FACE_ASPECT[face] ?? 1;
-      const f = { sprite: new Sprite(this.materials[face]), base: p.base, top, height, aspect };
-      this.layoutFace(f);
-      this.faces.push(f);
-      this.group.add(f.sprite);
+      (this.faces[face] ??= []).push({ base: p.base, top, height, aspect });
       top += height;
     }
-    const post = new Mesh(this.postGeometry, this.postMaterial);
-    toThreeComponents(p.base.x, p.base.y, p.base.z, post.position);
-    this.layoutPost(post, top);
-    this.posts.push({ mesh: post, span: top });
-    // 立柱画在接触阴影之后：柱脚盖住阴影压过来的部分
-    post.renderOrder = SHADOWED_BODY_RENDER_ORDER;
+    this.posts.push({ base: p.base, span: top });
     this.shadowBases.push(p.base);
-    this.group.add(post);
   }
 
-  /** 立柱几何按默认大小建，只沿竖直方向（Three.js 的 y）缩放到当前大小对应的高度。 */
-  private layoutPost(post: Mesh, span: number): void {
-    post.scale.y = postHeight(this.size, span) / postHeight(TURN_BAN_SIGN_SIZE, 1);
+  /** 按当前收集到的立柱和牌面建实例化网格：立柱一个，每种牌面一个。 */
+  private buildMeshes(): void {
+    if (this.posts.length > 0) {
+      const mesh = new InstancedMesh(this.postGeometry, this.postMaterial, this.posts.length);
+      mesh.name = 'sign-posts';
+      // 立柱画在接触阴影之后：柱脚盖住阴影压过来的部分
+      mesh.renderOrder = SHADOWED_BODY_RENDER_ORDER;
+      mesh.frustumCulled = false;
+      mesh.raycast = () => {};
+      this.group.add(mesh);
+      this.postMesh = mesh;
+    }
+    for (const [face, items] of Object.entries(this.faces) as [ApproachFace, FaceItem[]][]) {
+      const mesh = new InstancedMesh(this.faceGeometry, this.materials[face], items.length);
+      mesh.name = `sign-faces-${face}`;
+      mesh.frustumCulled = false;
+      mesh.raycast = () => {};
+      this.group.add(mesh);
+      this.faceMeshes.set(face, mesh);
+    }
+    this.layoutAll();
   }
 
-  /** 牌面宽 = 正方形牌边长 × 高度 × 宽高比。 */
-  private layoutFace(f: { sprite: Sprite; base: Vec3; top: number; height: number; aspect: number }): void {
-    const h = this.size * f.height;
-    f.sprite.scale.set(h * f.aspect, h, 1);
-    toThreeComponents(f.base.x, f.base.y, f.base.z + SIGN_TOP - this.size * f.top - h / 2, f.sprite.position);
+  /** 按当前牌面大小写全部实例矩阵。 */
+  private layoutAll(): void {
+    const base = postHeight(TURN_BAN_SIGN_SIZE, 1);
+    if (this.postMesh) {
+      const m = this.postMesh.instanceMatrix.array as Float32Array;
+      this.posts.forEach((p, i) => {
+        toThreeComponents(p.base.x, p.base.y, p.base.z, _pos);
+        m.set([1, 0, 0, 0, 0, postHeight(this.size, p.span) / base, 0, 0, 0, 0, 1, 0, _pos.x, _pos.y, _pos.z, 1], i * 16);
+      });
+      this.postMesh.instanceMatrix.needsUpdate = true;
+    }
+    for (const [face, mesh] of this.faceMeshes) {
+      const m = mesh.instanceMatrix.array as Float32Array;
+      this.faces[face]!.forEach((f, i) => {
+        // 牌面宽 = 正方形牌边长 × 高度 × 宽高比
+        const h = this.size * f.height;
+        toThreeComponents(f.base.x, f.base.y, f.base.z + SIGN_TOP - this.size * f.top - h / 2, _pos);
+        m.set([h * f.aspect, 0, 0, 0, 0, h, 0, 0, 0, 0, 1, 0, _pos.x, _pos.y, _pos.z, 1], i * 16);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   private clear(): void {
     this.group.clear();
+    this.postMesh?.dispose();
+    this.postMesh = null;
+    for (const m of this.faceMeshes.values()) m.dispose();
+    this.faceMeshes.clear();
     this.posts.length = 0;
-    this.faces.length = 0;
+    for (const k of Object.keys(this.faces)) delete this.faces[k];
     this.shadowBases.length = 0;
     this.shadowMesh?.dispose();
     this.shadowMesh = null;
@@ -405,6 +463,7 @@ export class ApproachSigns {
     this.group.removeFromParent();
     this.postGeometry.dispose();
     this.postMaterial.dispose();
+    this.faceGeometry.dispose();
     this.shadowGeometry.dispose();
     this.shadowMaterial.dispose();
     for (const m of Object.values(this.materials)) {
