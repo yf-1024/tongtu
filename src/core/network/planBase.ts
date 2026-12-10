@@ -24,6 +24,7 @@ import { FREE_END, profileElevation } from '../geometry/segment';
 import { terrainSurface } from '../geometry/terrainProfile';
 import { terrainMaxGrade, terrainOf } from './terrainSegment';
 import { approachGradeWarnings, terrainSegmentErrors } from './terrainRules';
+import { planWaterErrors } from './waterRules';
 import { curvesOffsetAt, hasVerticalCurve, segmentVerticalCurves, verticalCurveWarnings } from './verticalCurve';
 import { urbanGradeWarnings } from './alignment';
 import type { JunctionKind } from '../geometry/types';
@@ -428,6 +429,12 @@ function checkPlannedChangeInner(
   }
   warnings.push(...tunnels.warnings);
   for (const run of tunnels.runs) warnings.push(...portalWarnings(view, run));
+  // 水上：路不能压在水里，桥底净空、隧道覆土、离岸线（waterRules.ts）
+  const waterErrors = planWaterErrors(base, view, changeset, newSegmentIds);
+  if (waterErrors.length) {
+    errors.push(...waterErrors);
+    return;
+  }
   // 变更集里不是新修的贴地路段（被新路切开的旧路各段、挪动节点后改变的路段）：路面按各自的新长度重新平顺，路基高度和坡度要重新检查
   for (const sid of [...changeset.segments.added.map((x) => x.id), ...changeset.segments.modified.map((m) => m.after.id)]) {
     if (newSegSet.has(sid)) continue;

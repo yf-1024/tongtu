@@ -4,6 +4,7 @@ import { type Bounds, type SampledCurve, frameAt } from '../math/curve';
 import { distanceToPolygonBoundary, pointInPolygon, signedArea, triangulate } from '../math/polygon';
 import type { Vec2, Vec3 } from '../math/types';
 import { rightNormal } from '../math/vec';
+import { hasWater, pierBlockedByWater } from '../water';
 import { totalWidth } from '../network/crossSections';
 import { SpatialGrid } from '../network/SpatialGrid';
 import type { CrossSectionElement, NodeId, SegmentId } from '../network/types';
@@ -286,6 +287,7 @@ class Obstacles {
 
   /** 柱子立在 c、桥面底部在 top 时，周围 CLEAR_RADIUS 内没有比 top 低的、别的对象的不能立路面。 */
   clear(owner: Owner, c: Vec2, top: number): boolean {
+    if (pierBlockedByWater(this.world.view.ground, c.x, c.y)) return false;
     const r = CLEAR_RADIUS;
     const pad = r + JUNCTION_PAD;
     const sids = this.world.querySegments({ minX: c.x - pad, minY: c.y - pad, maxX: c.x + pad, maxY: c.y + pad });
@@ -345,6 +347,7 @@ class Obstacles {
         if (!(owner.kind === 'junction' && owner.id === nid)) scan(this.ofJunction(nid));
       }
     }
+    out.push(...waterBlocked(this.world.view.ground, o, n, uMin, uMax));
     out.sort((p, q) => p[0] - q[0]);
     const merged: [number, number][] = [];
     for (const iv of out) {
@@ -364,6 +367,42 @@ class Obstacles {
     const j = this.world.junction(id);
     return j ? junctionObstaclesOf(j) : NO_OBSTACLES;
   }
+}
+
+/** 水里柱子立不了的步长（米）：沿横向线逐点查，边界再二分细化。 */
+const WATER_STEP = 1;
+
+/**
+ * 横向线 o + n·u 上 [uMin, uMax] 内被水挡住的区间（水太深或在通航孔里）。区间端点是边界处能立的一侧，
+ * 与路面的不能立区间一样是开区间。没有水系的地面直接返回空。
+ */
+function waterBlocked(ground: Ground, o: Vec2, n: Vec2, uMin: number, uMax: number): [number, number][] {
+  if (!hasWater(ground)) return [];
+  const blockedAt = (u: number) => pierBlockedByWater(ground, o.x + n.x * u, o.y + n.y * u);
+  // 边界在 free（能立）和 blocked（不能立）之间：二分到 1.6 cm，返回能立一侧的点
+  const edge = (free: number, blocked: number): number => {
+    for (let i = 0; i < 6; i++) {
+      const mid = (free + blocked) / 2;
+      if (blockedAt(mid)) blocked = mid;
+      else free = mid;
+    }
+    return free;
+  };
+  const out: [number, number][] = [];
+  let runStart: number | null = null;
+  let prev = uMin;
+  for (let u = uMin; ; u = Math.min(u + WATER_STEP, uMax)) {
+    const b = blockedAt(u);
+    if (b && runStart === null) runStart = u === uMin ? uMin - WATER_STEP : edge(prev, u);
+    if (!b && runStart !== null) {
+      out.push([runStart, edge(u, prev)]);
+      runStart = null;
+    }
+    prev = u;
+    if (u >= uMax) break;
+  }
+  if (runStart !== null) out.push([runStart, uMax + WATER_STEP]);
+  return out;
 }
 
 function segmentObstaclesOf(g: SegmentGeometry): ObjectObstacles {
