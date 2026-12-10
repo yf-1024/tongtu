@@ -23,7 +23,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 - 一个任务一个 issue，issue 号就是任务编号。标题把问题或需求说清楚，不写阶段，正文按 `.github/ISSUE_TEMPLATE/task.md` 写全（各栏要求见模板注释），末行 `依赖：<#号 | 无>`。不写实现做法；"期望"要能检查（数值、上下限、看哪里），"参照"（规范条文和取值、实景）、"关键取舍"由你写定。要知道现状怎么算时派 `Explore` 子代理查结论。查规范条文时派 `general-purpose` 子代理（`model: sonnet`），提示词写要查的问题，要它从 `docs/standards/`（先看 `摘要/`）只返回编号和条文号、要点、一般值和极限值、PDF 页码，不贴大段原文；用哪条、取哪个值由你定。能配图的配图（根 `AGENTS.md`"配图"，`gh issue create --attach`）。
 - 遗留另开新 issue，正文写来源（如"#51 的遗留"），可挂成子 issue：`gh api repos/yf-1024/tongtu/issues/<原号>/sub_issues -F sub_issue_id=$(gh api repos/yf-1024/tongtu/issues/<新号> --jq .id)`。
-- 标签：状态 `排队` / `进行中` / `等负责人` 三选一（等 CI、待合并算 `进行中`），档位 `小任务` / `大任务`；另有 `想法`。不挂里程碑，不加别的标签。
+- 标签：状态 `排队` / `进行中` / `等负责人` 三选一（等 CI、等自动合并算 `进行中`），档位 `小任务` / `大任务`；另有 `想法`。不挂里程碑，不加别的标签。
 - 会话名、分支、模型、中途交接、验收失败写成评论：`gh issue comment <n> -b "<一句话>"`。
 - 等项目负责人决定、不属于某任务的事项：按 `decision.md` 写问题、做法和推荐，标题 `待定：<一句话>`，只加 `等负责人`。零散想法（含 worker 交付说明里"不在范围"的）：按 `idea.md`，标题 `想法：<短标题>`，只加 `想法`；决定做时改标题，换成 `排队` 加档位。
 - 没有 PR 就结束的任务、项目负责人对 `等负责人` 的答复，由你写成评论。关闭后不再更新。
@@ -72,22 +72,21 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 ## 收汇报
 
-worker 的消息有两条路：`SendMessage` 直接发来（待合并、等你回答、受阻、退回、无需处理），先处理它再回项目负责人；系统转来的每轮总结只用来补漏。以 issue 为准，处理过的不重复处理。第一句是状态：
+worker 的消息有两条路：`SendMessage` 直接发来（已合并、等你回答、受阻、退回、无需处理），先处理它再回项目负责人；系统转来的每轮总结只用来补漏。以 issue 为准，处理过的不重复处理。第一句是状态：
 
 - **等你回答**：原样转给项目负责人，说清任务；issue 标签换 `等负责人`，有答复换回。不替项目负责人回答，不改写问题。
 - **受阻**：转达阻塞和它需要的东西。
 - **退回**：把 worker 给的原话和理由转给项目负责人，确认后按"接任务"另开任务。
 - **已查清**（查原因任务）：按 [task-split.md](../../../docs/process/task-split.md) 处理。
 - **无需处理**：用一句话告诉项目负责人，`gh issue close <n> -r "not planned" -c "<理由>"`，归档 worktree 和会话。
-- **待合并**：按"合并"处理。
+- **已合并**：按"合并之后"处理。
 - **进展**：不记 issue，不打扰项目负责人。
 
-## 合并
+## 合并之后
 
 不跑测试、不读 diff。
 
-1. **核对**：`gh pr view <PR> --json headRefOid,statusCheckRollup,mergeable`，最新提交的 `check` 通过；CI 没跑完的等，失败的发回 worker。
-2. **squash 合并**：`gh pr merge <PR> --squash --match-head-commit <headRefOid> --subject "<PR 标题> (#<PR>)" --body-file <PR 正文> --author-email 10936195+yf-1024@users.noreply.github.com`。不开自动合并（`--auto`）。
-3. **善后**：`git push origin --delete <分支>`；主目录 `git pull --ff-only origin main`（有未提交改动时不动，告诉项目负责人）；`gh issue view <n>` 核对已关闭，漏写 `Closes` 的手动 `gh issue close <n> -c "#<PR> 已合并"`。再去掉状态标签：`gh issue edit <n> --remove-label 进行中`。
-4. **通知项目负责人试玩**：说明这次合并更新了什么，附线上地址加场景参数的链接；没要求不开 5173。
-5. **归档**：先结束 worker 工作目录里的 node 进程（命令见 worker 技能第 6 条），再对 worker 调用 `archive_session`，不用问项目负责人。不归档 router 自己。
+1. **核对**：`gh pr view <PR> --json state,mergeCommit`，状态是 `MERGED`。worker 登记自动合并被拦下报"受阻"时，你核对 `check` 通过后执行 `gh pr merge <PR> --squash --match-head-commit <headRefOid> --subject "<PR 标题> (#<PR>)" --body-file <PR 正文> --author-email 10936195+yf-1024@users.noreply.github.com`。
+2. **善后**：主目录 `git pull --ff-only origin main`（有未提交改动时不动，告诉项目负责人）；`gh issue view <n>` 核对已关闭，漏写 `Closes` 的手动 `gh issue close <n> -c "#<PR> 已合并"`。再去掉状态标签：`gh issue edit <n> --remove-label 进行中`。
+3. **通知项目负责人试玩**：说明这次合并更新了什么，附线上地址加场景参数的链接；没要求不开 5173。
+4. **归档**：先结束 worker 工作目录里的 node 进程（命令见 worker 技能第 6 条），再对 worker 调用 `archive_session`，不用问项目负责人。不归档 router 自己。

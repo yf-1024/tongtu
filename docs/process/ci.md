@@ -1,6 +1,6 @@
 # CI（GitHub Actions）
 
-配置在 `.github/workflows/ci.yml`，运行环境 `ubuntu-latest`，Node 24，开启 npm 缓存。所有改动经 PR 进 `main`，交付和合并的步骤见[worker 交付流程](worker-delivery.md)和 [router 技能](../../.agents/skills/router/SKILL.md)的"合并"一节。
+配置在 `.github/workflows/ci.yml`，运行环境 `ubuntu-latest`，Node 24，开启 npm 缓存。所有改动经 PR 进 `main`，交付和合并的步骤见[worker 交付流程](worker-delivery.md)和 [router 技能](../../.agents/skills/router/SKILL.md)的"合并之后"一节。
 
 ## check
 

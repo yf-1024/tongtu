@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // worker 交付前自查，只读 GitHub 状态，不改 PR。
-// 用法：node scripts/pr-ready.mjs <PR 号>（适合 run_in_background；每项完成打印一行，全过退出 0）
-// 检查：1 正文第一行 Closes 与标题一致；2 分支已含最新 origin/main；3 issue 要求截图时 PR 里有图；4 CI：先等检查记录出现（最多 3 分钟），再等全部结束，check 作业通过。
+// 用法：node scripts/pr-ready.mjs <PR 号> [--before-ci]（适合 run_in_background；每项完成打印一行，全过退出 0）
+// 检查：1 正文第一行 Closes 与标题一致；2 分支已含最新 origin/main；3 issue 要求截图时 PR 里有图；
+// 4 CI：先等检查记录出现（最多 3 分钟），再等全部结束，check 作业通过；5 PR 已登记自动合并，等到合并完成（最多 5 分钟）。
+// --before-ci 只做 1 到 3，用在登记自动合并之前。
 import { spawnSync } from 'node:child_process';
 import {
   allFinished,
@@ -13,11 +15,13 @@ import {
 } from './lib/pr-ready-checks.mjs';
 
 const pr = process.argv[2];
-if (!/^\d+$/.test(pr ?? '')) {
-  console.error('用法：node scripts/pr-ready.mjs <PR 号>');
+const beforeCi = process.argv[3] === '--before-ci';
+if (!/^\d+$/.test(pr ?? '') || (process.argv[3] !== undefined && !beforeCi)) {
+  console.error('用法：node scripts/pr-ready.mjs <PR 号> [--before-ci]');
   process.exit(2);
 }
 const APPEAR_TIMEOUT_MS = 3 * 60 * 1000;
+const MERGE_TIMEOUT_MS = 5 * 60 * 1000;
 const POLL_MS = 15 * 1000;
 
 function run(cmd, args) {
@@ -58,6 +62,11 @@ if (issueNumber === null) {
   report('截图', checkScreenshot(issue.body, info.body, info.comments.map((c) => c.body)));
 }
 
+if (beforeCi) {
+  console.log(failures === 0 ? '前三项通过，可以登记自动合并' : `${failures} 项失败`);
+  process.exit(failures === 0 ? 0 : 1);
+}
+
 // 刚开 PR 时 CI 还没登记，gh pr checks 会报 "no checks reported"，不能当成已结束
 async function readChecks() {
   const r = run('gh', ['pr', 'checks', pr, '--json', 'name,bucket,link']);
@@ -83,5 +92,18 @@ if (checks.length === 0) {
   for (const id of runIds) console.log(`  看失败日志：gh run view ${id} --log-failed`);
 }
 
-console.log(failures === 0 ? '全部通过，可以通知 router' : `${failures} 项失败`);
+// CI 通过后 GitHub 才执行自动合并，合并状态要再等一会儿
+if (failures === 0) {
+  const mergeStart = Date.now();
+  let state = gh(['pr', 'view', pr, '--json', 'state,autoMergeRequest']);
+  while (state.state === 'OPEN' && state.autoMergeRequest && Date.now() - mergeStart < MERGE_TIMEOUT_MS) {
+    await sleep(POLL_MS);
+    state = gh(['pr', 'view', pr, '--json', 'state,autoMergeRequest']);
+  }
+  if (state.state === 'MERGED') report('合并', { ok: true, message: '已自动合并' });
+  else if (state.state === 'OPEN' && !state.autoMergeRequest) report('合并', { ok: false, message: 'PR 没有登记自动合并，按交付流程执行 gh pr merge --auto' });
+  else report('合并', { ok: false, message: `PR 状态 ${state.state}，等了 5 分钟仍未合并，用 gh pr view ${pr} 查看原因` });
+}
+
+console.log(failures === 0 ? '全部通过，已合并，可以通知 router' : `${failures} 项失败`);
 process.exit(failures === 0 ? 0 : 1);

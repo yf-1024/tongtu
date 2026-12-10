@@ -2,7 +2,7 @@
 
 worker 交付前读完本页并照做；开工时不用读。规则总览在 [worker 技能](../../.agents/skills/worker/SKILL.md)。CI 的组成见 [ci.md](ci.md)。
 
-交付 = 开 PR、等 CI 通过、告诉 router。合并由 router 做，worker 不合并、不推送 `main`、不改仓库设置。
+交付 = 开 PR、登记自动合并、等合并、告诉 router。worker 不推送 `main`、不改仓库设置。
 
 1. **合入最新 main**：`git fetch origin main && git merge origin/main`，自己解决冲突。
 2. **试玩和审查**：
@@ -12,9 +12,10 @@ worker 交付前读完本页并照做；开工时不用读。规则总览在 [wo
 4. **检查**：`npm run check:quick` 通过（见 [testing.md](../testing.md)）。`scenario-hash` 去掉 `--scenes` 全量跑一次（需要时）。`test:accept`、`test:perf` 只在简报写明时跑。本机不跑完整的 `npm test`，由 CI 跑。
 5. **提交并推送**（审查的问题处理完才做）：最后一次提交的说明写交付说明；文档按根 `AGENTS.md` 和 [docs/AGENTS.md](../AGENTS.md) 处理。issue 里得出的结论（原因、项目负责人的决定、数值）要落进 `docs/` 或决策记录。`git push -u origin HEAD`。
 6. **开 PR**：`gh pr create --base main`，标题 `#<issue 号> <短标题>`；正文第一行写 `Closes #<issue 号>`，其余是交付说明，能用图说明的配图（根 `AGENTS.md`"配图"）；issue 要求截图的，图必须放进 PR 正文：完成了什么、查到的原因、改了哪些文件和入口函数、偏差及理由、试玩发现了什么、怎么处理的、已知问题和没做完的、没验证过的。合并后它们就是 `main` 上的提交说明。
-7. **等 CI 并自查**：用 `run_in_background` 运行 `node scripts/pr-ready.mjs <PR 号>`（只读 GitHub 状态），留在本轮等通知，不轮询、不用 `sleep`、不单独用 `gh pr checks --watch`。每项完成打一行，查 `Closes`、是否含最新 `origin/main`、截图、CI（检查项见脚本文件头）。
-   - 失败：按打印的原因修（CI 失败读 `gh run view <运行 id> --log-failed`），推送后再运行；正文有误用 `gh pr edit --body-file` 改。
-   - 全部通过：用 `SendMessage` 给 router 发"#<issue 号> PR 可以合并：<链接>"，结束这一轮，状态"待合并"。
+7. **登记自动合并**：`node scripts/pr-ready.mjs <PR 号> --before-ci` 查 `Closes`、合入 main、截图，失败修好再跑。通过后 `gh pr merge <PR 号> --squash --auto --subject "<PR 标题> (#<PR 号>)" --body-file <PR 正文文件> --author-email 10936195+yf-1024@users.noreply.github.com`；之后改了正文要重新登记。
+8. **等合并**：用 `run_in_background` 运行 `node scripts/pr-ready.mjs <PR 号>`，留在本轮等通知，不轮询、不用 `sleep`。
+   - 失败：按原因修，推送后再运行。
+   - 打印"已合并"：`SendMessage` 给 router 发"#<issue 号> 已合并：<PR 链接>"，结束这一轮，状态"已合并"。
    - 打印"受阻"，或 `gh` 被权限拦下：不换办法绕，状态"受阻"，告诉 router。
-8. **合并之后**：router 合并后，同一任务的返工从最新 `main` 开新分支、新 PR，标题仍以 `#<issue 号>` 开头。
-9. **删 worktree 前先拆 `node_modules` 联接**：worktree 里的 `node_modules` 是指向主目录的目录联接（junction），Windows 上 `git worktree remove --force` 会顺着它删掉主目录的包。删 worktree 或其中的目录前，先用 `cmd /c rmdir <worktree>\node_modules` 只拆联接本身，不要用 `rm -rf` 或 `Remove-Item -Recurse` 删它；再删 worktree，不加 `--force`。
+9. **合并之后**：同一任务的返工从最新 `main` 开新分支、新 PR，标题仍以 `#<issue 号>` 开头。
+10. **删 worktree 前先拆 `node_modules` 联接**：worktree 里的 `node_modules` 是指向主目录的目录联接（junction），Windows 上 `git worktree remove --force` 会顺着它删掉主目录的包。删 worktree 或其中的目录前，先用 `cmd /c rmdir <worktree>\node_modules` 只拆联接本身，不要用 `rm -rf` 或 `Remove-Item -Recurse` 删它；再删 worktree，不加 `--force`。
