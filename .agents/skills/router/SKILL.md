@@ -76,7 +76,7 @@ worker 的消息有两条路：状态不是进展的，worker 会用 `SendMessag
 - **受阻**：转达阻塞和它需要的东西。
 - **退回**：把 worker 给的原话和理由转给项目负责人，确认后按"接任务"另开任务。
 - **已查清**（查原因任务）：按 [task-split.md](../../../docs/process/task-split.md) 处理。
-- **无需处理**：用一句话告诉项目负责人，`gh issue close <n> -r "not planned" -c "<理由>"`，归档 worktree 和会话。
+- **无需处理**：用一句话告诉项目负责人，`gh issue close <n> -r "not planned" -c "<理由>"`，归档会话，按"已合并"第 4 步删 worktree 和本地分支。
 - **已合并**：按"合并之后"处理。
 - **进展**：不记 issue，不打扰项目负责人。
 
@@ -89,3 +89,4 @@ worker 登记自动合并被拦下报"受阻"时，你核对 `check` 通过后�
 1. **善后**：主目录 `git pull --ff-only origin main`（有未提交改动时不动，告诉项目负责人）；`gh issue edit <n> --remove-label 进行中`。
 2. **通知项目负责人试玩**：说明这次合并更新了什么，附线上地址加场景参数的链接；没要求不开 5173。
 3. **归档**：先结束 worker 工作目录里的 node 进程（命令见 [playtest.md](../../../docs/process/playtest.md)"怎么玩"），再对 worker 调用 `archive_session`，不用问项目负责人。不归档 router 自己。
+4. **删 worktree 和本地分支**：归档后在主目录执行 `git worktree remove <worker 目录>`（不加 `--force`；有未提交改动时不删，告诉项目负责人；Windows 先按 [worker 交付流程](../../../docs/process/worker-delivery.md)第 9 步拆 `node_modules` 联接）、`git branch -D <worker 分支>`、`git worktree prune`。远程分支由 GitHub 合并后自动删。
