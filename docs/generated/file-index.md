@@ -53,7 +53,7 @@
 | `PierSource` | 接口 | 595 | 要检查的桥墩：默认是几何缓存的桥墩层 |
 | `checkPierPlacement` | 函数 | 607 | 桥墩不在不能立的地方：每根柱子（半径 + 安全带）不碰到别的对象比桥面底部低的车道、人行道、画线分隔带、路口多边形、三角区 |
 
-## `src/core/geometry/laneConnections.ts`（826 行）
+## `src/core/geometry/laneConnections.ts`（907 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -76,10 +76,10 @@
 | `connectionPath` | 函数 | 207 | 路口里（非掉头）连接路径的采样点 |
 | `mainSideArm` | 函数 | 274 | 臂是主辅路时返回主幅、辅幅的幅序 |
 | `lanePart` | 函数 | 295 | 车道的横向位置落在主辅路臂的哪一幅 |
-| `SideJoinRoles` | 接口 | 323 | 辅路接入口：直通的两条组合臂，以及每条横路和它接的这一侧辅幅（面向组合路段 start → end） |
-| `LaneConnectionInput` | 接口 | 565 |  |
-| `LaneConnectionResult` | 接口 | 593 |  |
-| `buildLaneConnections` | 函数 | 602 |  |
+| `SideJoinRoles` | 接口 | 322 | 辅路接入口：直通的两条组合臂，以及每条横路和它接的这一侧辅幅（面向组合路段 start → end） |
+| `LaneConnectionInput` | 接口 | 646 |  |
+| `LaneConnectionResult` | 接口 | 674 |  |
+| `buildLaneConnections` | 函数 | 683 |  |
 
 ## `src/core/geometry/piers.ts`（884 行）
 
@@ -460,15 +460,15 @@
 | `Pedestrians` | 类 | 144 |  |
 | `personLook` | 函数 | 669 | 步行出行的人的外观编号：人的编号的散列，过街前后（人行道记录和横道记录里）相同 |
 
-## `src/sim/graph/nodePart.ts`（707 行）
+## `src/sim/graph/nodePart.ts`（709 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `CONNECTION_LATERAL_ACCEL` | 常量 | 27 | 连接边限速公式里的侧向加速度上限（m/s²）：v = √(a × 最小半径) |
-| `NodePart` | 接口 | 42 | 一个节点的连接边（几何层的连接顺序）和它们之间的冲突，打包时整段写进车道图 |
-| `CrosswalkPart` | 接口 | 89 | 节点的人行横道和每条连接边穿过的横道（LaneGraph 的 crosswalk*、crossing*） |
-| `SegmentPartOf` | 类型 | 110 | 路段 id → 路段的车道边数据 |
-| `buildNodePart` | 函数 | 112 |  |
+| `CONNECTION_LATERAL_ACCEL` | 常量 | 28 | 连接边限速公式里的侧向加速度上限（m/s²）：v = √(a × 最小半径) |
+| `NodePart` | 接口 | 43 | 一个节点的连接边（几何层的连接顺序）和它们之间的冲突，打包时整段写进车道图 |
+| `CrosswalkPart` | 接口 | 90 | 节点的人行横道和每条连接边穿过的横道（LaneGraph 的 crosswalk*、crossing*） |
+| `SegmentPartOf` | 类型 | 111 | 路段 id → 路段的车道边数据 |
+| `buildNodePart` | 函数 | 113 |  |
 
 ## `src/sim/measure.ts`（1568 行）
 

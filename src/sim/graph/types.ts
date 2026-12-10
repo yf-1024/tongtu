@@ -33,6 +33,8 @@ export const RULE_RIGHT_SIDE = 3;
 export const RULE_FALLBACK = 4;
 /** 一方掉头：掉头让所有其他方向，先于道路等级判定。 */
 export const RULE_UTURN = 5;
+/** 对向两条左转交叉（正对面的两个进口）：路径长的（弧线大的）让路径短的。 */
+export const RULE_LEFT_ARC = 7;
 /** 无信号路口一方的进口有让行标志、另一方没有：有标志的一方让行，先于其他规则（docs/modules/junction-conflicts.md"优先方（无信号路口）"）。 */
 export const RULE_SIGN = 6;
 

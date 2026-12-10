@@ -14,8 +14,8 @@ import { checkGeometryInvariants } from './invariants';
 import { computeJunctionLayout } from './junctionLayout';
 import { isIntersection, type JunctionGeometry, type LaneConnection, type SegmentEnd } from './types';
 
-// 主辅路路口的默认车道连接（docs/design/lanes.md"路口"）：其他臂不接主幅、横路右进右出、主幅只直行和掉头、
-// 辅幅直行和右转。默认连接改了以后玩家仍能在车道连接编辑器里改，编辑器只校验车道存在，见 laneLinks.ts。
+// 主辅路平交的默认车道连接（docs/design/lanes.md"路口"）：主幅可左转、直行，辅幅可右转、直行，横路左右转进主幅或辅幅，
+// 主辅交叉直行。默认连接改了以后玩家仍能在车道连接编辑器里改，编辑器只校验车道存在，见 laneLinks.ts。
 
 /** 组合横断面第 i 幅是不是单向辅路（全部机动车道同向）。 */
 function oneWayPart(net: RoadNetwork, parsed: NonNullable<ReturnType<typeof parseCombinedSectionId>>, i: number): boolean {
@@ -114,7 +114,7 @@ function forceFull(net: RoadNetwork): void {
   }
 }
 
-describe('主辅路路口默认连接', () => {
+describe('主辅路平交默认连接', () => {
   const net = buildScenario('mainSideRoad');
   forceFull(net);
   const js = junctions(net);
@@ -130,99 +130,107 @@ describe('主辅路路口默认连接', () => {
     }
   });
 
-  it('其他臂不接主幅：横路驶入的车道不连到主幅的驶出车道', () => {
-    for (const j of js) {
-      const arms = junctionArms(net, j);
-      for (const c of motorConnections(net, j)) {
-        const from = arms.find((a) => a.segmentId === c.from.segment)!;
-        if (isMainSide(from)) continue;
-        const to = arms.find((a) => a.segmentId === c.to.segment)!;
-        expect(to.main, `节点 ${j.nodeId}：普通臂 ${c.from.segment}:${c.from.laneIndex} 接到了主幅 ${c.to.segment}:${c.to.laneIndex}`).not.toContain(c.to.laneIndex);
-      }
-    }
-  });
+  /** 车道离路中线的距离（组合横断面关于中线对称，越小越靠内）。 */
+  const inner = (segmentId: SegmentId, laneIndex: number): number => {
+    const seg = net.getSegment(segmentId)!;
+    const lane = endLanes(segmentProfileLenient(net, seg), seg, 'end').find((l) => l.laneIndex === laneIndex)!;
+    return Math.abs(lane.offset);
+  };
+  const motorLane = (segmentId: SegmentId, laneIndex: number): boolean =>
+    laneInfos(net.getCrossSection(net.getSegment(segmentId)!.crossSectionId)!).some((l) => l.laneIndex === laneIndex && isMotorUse(l.use));
+  const extreme = (segmentId: SegmentId, lanes: readonly number[], pick: 'inner' | 'outer'): number => {
+    const sorted = [...lanes].sort((p, q) => inner(segmentId, p) - inner(segmentId, q));
+    return pick === 'inner' ? sorted[0]! : sorted[sorted.length - 1]!;
+  };
 
-  it('横路只接辅路：没有左转，右转进辅幅，直行到对面的横路臂，每条进口车道有去向', () => {
+  it('横路：只有最左一条车道左转，落点是主幅、辅幅各最内侧一条；右转落点是主幅、辅幅各最外侧一条', () => {
     for (const j of js) {
       const arms = junctionArms(net, j);
       for (const a of arms) {
         if (isMainSide(a)) continue;
-        const conns = motorConnections(net, j).filter((c) => c.from.segment === a.segmentId);
-        expect(conns.some((c) => c.turn === 'left'), `节点 ${j.nodeId}：横路 ${a.segmentId} 有左转`).toBe(false);
-        for (const c of conns) {
-          const to = arms.find((x) => x.segmentId === c.to.segment)!;
-          if (c.turn === 'right') expect(to.side, `节点 ${j.nodeId}：横路 ${a.segmentId} 的右转没进辅幅`).toContain(c.to.laneIndex);
-          if (c.turn === 'straight') expect(isMainSide(to), `节点 ${j.nodeId}：横路的直行去了一条主辅路臂`).toBe(false);
+        const conns = motorConnections(net, j).filter((c) => c.from.segment === a.segmentId && c.turn !== 'uturn');
+        const lefts = conns.filter((c) => c.turn === 'left');
+        expect(new Set(lefts.map((c) => c.from.laneIndex)).size, `节点 ${j.nodeId}：横路 ${a.segmentId} 左转车道数`).toBe(1);
+        const rights = conns.filter((c) => c.turn === 'right');
+        for (const [turn, list, pick] of [['left', lefts, 'inner'], ['right', rights, 'outer']] as const) {
+          for (const target of new Set(list.map((c) => c.to.segment))) {
+            const to = arms.find((x) => x.segmentId === target)!;
+            const landed = list.filter((c) => c.to.segment === target).map((c) => c.to.laneIndex).sort();
+            const out = (lanes: readonly number[]) => lanes.filter((l) => !to.inbound.includes(l) && motorLane(target, l));
+            const want = [extreme(target, out(to.main), pick), extreme(target, out(to.side), pick)].sort();
+            expect(landed, `节点 ${j.nodeId}：横路 ${a.segmentId} ${turn} 转进 ${target} 的落点`).toEqual(want);
+          }
         }
+        for (const c of conns.filter((x) => x.turn === 'straight')) expect(isMainSide(arms.find((x) => x.segmentId === c.to.segment)!), `节点 ${j.nodeId}：横路直行进了主辅路臂`).toBe(false);
         for (const lane of a.inbound) expect(conns.some((c) => c.from.laneIndex === lane), `节点 ${j.nodeId}：横路 ${a.segmentId} 的进口车道 ${lane} 没有去向`).toBe(true);
       }
     }
   });
 
-  it('主幅只直行到对面主幅和掉头，没有左转出、没有右转', () => {
+  it('主幅：最内侧一条车道左转进横路并兼掉头，没有右转；直行进对面主幅，最外侧一条另进对面辅幅', () => {
     for (const j of js) {
       const arms = junctionArms(net, j);
       for (const a of arms) {
         if (a.main.length === 0) continue;
         const inbound = a.inbound.filter((lane) => a.main.includes(lane));
         const conns = motorConnections(net, j).filter((c) => c.from.segment === a.segmentId && inbound.includes(c.from.laneIndex));
-        for (const c of conns) {
-          expect(['straight', 'uturn'], `节点 ${j.nodeId}：主幅 ${a.segmentId}:${c.from.laneIndex} 有 ${c.turn} 连接`).toContain(c.turn);
-          if (c.turn === 'straight') {
-            const to = arms.find((x) => x.segmentId === c.to.segment)!;
+        expect(conns.some((c) => c.turn === 'right'), `节点 ${j.nodeId}：主幅 ${a.segmentId} 有右转`).toBe(false);
+        const innerLane = extreme(a.segmentId, inbound, 'inner');
+        const outerLane = extreme(a.segmentId, inbound, 'outer');
+        expect(conns.filter((c) => c.turn === 'left').every((c) => c.from.laneIndex === innerLane)).toBe(true);
+        expect(conns.filter((c) => c.turn === 'left')).not.toHaveLength(0);
+        const uturns = conns.filter((c) => c.turn === 'uturn');
+        expect(uturns).toHaveLength(1);
+        // 掉头段里的掉头只回同一幅：主幅越过幅间分隔带掉到辅幅车开不过去（#314）
+        expect(uturns[0]!.uturnZone, `节点 ${j.nodeId}：主幅 ${a.segmentId} 的掉头不在掉头段里`).toBe(true);
+        expect(a.main, `节点 ${j.nodeId}：主幅 ${a.segmentId} 的掉头落到了辅幅车道`).toContain(uturns[0]!.to.laneIndex);
+        expect(uturns[0]!.from.laneIndex).toBe(innerLane);
+        const straights = conns.filter((c) => c.turn === 'straight');
+        expect(straights.some((c) => c.from.laneIndex === innerLane), `节点 ${j.nodeId}：主幅最内侧车道还在直行`).toBe(false);
+        for (const c of straights) {
+          const to = arms.find((x) => x.segmentId === c.to.segment)!;
+          if (to.side.includes(c.to.laneIndex)) {
+            expect(c.from.laneIndex, `节点 ${j.nodeId}：主幅进对面辅幅的不是最外侧直行车道`).toBe(outerLane);
+            expect(c.to.laneIndex).toBe(extreme(c.to.segment, to.side.filter((l) => !to.inbound.includes(l) && motorLane(c.to.segment, l)), 'inner'));
+          } else {
             expect(to.main, `节点 ${j.nodeId}：主幅直行没接到对面的主幅`).toContain(c.to.laneIndex);
           }
-          if (c.turn === 'uturn') {
-            // 掉头段里的掉头只回同一幅：主幅越过幅间分隔带掉到辅幅车开不过去（#314）
-            expect(c.uturnZone, `节点 ${j.nodeId}：主幅 ${a.segmentId} 的掉头不在掉头段里`).toBe(true);
-            expect(a.main, `节点 ${j.nodeId}：主幅 ${a.segmentId}:${c.from.laneIndex} 的掉头落到了辅幅车道 ${c.to.laneIndex}`).toContain(c.to.laneIndex);
-          }
         }
-        expect(conns.filter((c) => c.turn === 'straight'), `节点 ${j.nodeId}：主幅 ${a.segmentId} 直行条数`).toHaveLength(inbound.length);
-        expect(conns.filter((c) => c.turn === 'uturn')).toHaveLength(1);
+        expect(straights.some((c) => c.from.laneIndex === outerLane && arms.find((x) => x.segmentId === c.to.segment)!.side.includes(c.to.laneIndex))).toBe(true);
       }
     }
   });
 
-  it('辅幅直行到对面辅幅、右转到横路，不左转', () => {
+  it('辅幅：不左转，右转进横路，直行进对面辅幅，最内侧直行车道另进对面主幅（主辅交叉）', () => {
     for (const j of js) {
       const arms = junctionArms(net, j);
       for (const a of arms) {
         if (a.side.length === 0) continue;
         const lanes = a.inbound.filter((lane) => a.side.includes(lane));
         const conns = motorConnections(net, j).filter((c) => c.from.segment === a.segmentId && lanes.includes(c.from.laneIndex));
-        for (const c of conns) {
-          expect(c.turn, `节点 ${j.nodeId}：辅幅 ${a.segmentId}:${c.from.laneIndex} 有 ${c.turn} 连接`).not.toBe('left');
-          const to = arms.find((x) => x.segmentId === c.to.segment)!;
-          if (c.turn === 'straight') expect(to.side, `节点 ${j.nodeId}：辅幅直行没接到对面的辅幅`).toContain(c.to.laneIndex);
-          if (c.turn === 'right') expect(isMainSide(to)).toBe(false);
-        }
-        expect(conns.some((c) => c.turn === 'straight')).toBe(true);
+        expect(conns.some((c) => c.turn === 'left'), `节点 ${j.nodeId}：辅幅 ${a.segmentId} 有左转`).toBe(false);
         expect(conns.some((c) => c.turn === 'right')).toBe(true);
+        for (const c of conns.filter((x) => x.turn === 'right')) expect(isMainSide(arms.find((x) => x.segmentId === c.to.segment)!)).toBe(false);
+        const intoMain = conns.filter((c) => c.turn === 'straight' && arms.find((x) => x.segmentId === c.to.segment)!.main.includes(c.to.laneIndex));
+        expect(intoMain.map((c) => c.from.laneIndex), `节点 ${j.nodeId}：辅幅 ${a.segmentId} 进对面主幅的车道`).toEqual([extreme(a.segmentId, lanes, 'inner')]);
+        for (const c of conns.filter((x) => x.turn === 'straight' && !intoMain.includes(x))) {
+          expect(arms.find((x) => x.segmentId === c.to.segment)!.side, `节点 ${j.nodeId}：辅幅直行没接到对面的辅幅`).toContain(c.to.laneIndex);
+        }
       }
     }
   });
 
-  it('一条臂一条停止线、一套信号：没有左转流向，辅幅右转不受灯控，主幅和辅幅直行在同一批相位里', () => {
+  it('信号：主幅有左转流向；辅幅车道不计入进口车道数，主幅 3 条车道选两相位；右转不受灯控', () => {
     for (const j of js) {
       expect(j.control?.kind).toBe('signal');
       const plan = j.control!.kind === 'signal' ? j.control!.plan : null;
       expect(plan).not.toBeNull();
-      // 整条组合臂（主幅、辅幅）都没有左转流向，按有左转流向的进口算车道数时不算它，自动配时选两相位
       expect(plan!.phases).toHaveLength(2);
-      const movements = j.movements;
-      expect(movements.some((m) => m.turn === 'left')).toBe(false);
       const arms = junctionArms(net, j);
-      for (const m of movements.filter((x) => x.turn === 'right')) {
+      for (const a of arms.filter(isMainSide)) expect(j.movements.some((m) => m.from === a.segmentId && m.turn === 'left')).toBe(true);
+      for (const m of j.movements.filter((x) => x.turn === 'right')) {
         const lit = plan!.phases.some((p) => p.movements.some((x) => x.from === m.from && x.to === m.to));
         expect(lit, `节点 ${j.nodeId}：右转 ${m.from}>${m.to} 被灯控了`).toBe(false);
-      }
-      for (const m of movements.filter((x) => x.turn === 'straight')) {
-        const from = arms.find((a) => a.segmentId === m.from)!;
-        if (!isMainSide(from)) continue;
-        // 主幅和辅幅的直行归在同一个流向里（同一批相位）
-        expect(m.fromLanes.some((lane) => from.main.includes(lane))).toBe(true);
-        expect(m.fromLanes.some((lane) => from.side.includes(lane))).toBe(true);
       }
     }
   });
@@ -291,8 +299,8 @@ describe('玩家改默认连接', () => {
     forceFull(net);
     const first = junctions(net)[0]!;
     const links = generatedMotorConnections(net, first.nodeId).filter((c) => !c.alternate).map((c) => ({ from: c.from, to: c.to }));
-    // 北臂（横路）的第 2 条驶入车道接到东臂主幅的驶出车道（默认规则下这条连接不存在）
-    const added = { from: { segment: 5, laneIndex: 2 }, to: { segment: 6, laneIndex: 6 } };
+    // 北臂（横路）的第 1 条驶入车道（默认只右转和直行）接到东臂主幅中间的驶出车道（默认规则下这条连接不存在）
+    const added = { from: { segment: 5, laneIndex: 1 }, to: { segment: 6, laneIndex: 7 } };
     expect(links.some((l) => l.from.segment === added.from.segment && l.from.laneIndex === added.from.laneIndex && l.to.segment === added.to.segment && l.to.laneIndex === added.to.laneIndex)).toBe(false);
     const r = planSetLaneLinks(net, first.nodeId, [...links, added]);
     expect(r.ok).toBe(true);
@@ -300,6 +308,6 @@ describe('玩家改默认连接', () => {
     net.applyChangeset(r.changeset, 'forward');
     expect(validateNetwork(net)).toEqual([]);
     const j = junctions(net).find((x) => x.nodeId === first.nodeId)!;
-    expect(motorConnections(net, j).some((c) => c.from.segment === 5 && c.from.laneIndex === 2 && c.to.segment === 6 && c.to.laneIndex === 6)).toBe(true);
+    expect(motorConnections(net, j).some((c) => c.from.segment === 5 && c.from.laneIndex === 1 && c.to.segment === 6 && c.to.laneIndex === 7)).toBe(true);
   });
 });

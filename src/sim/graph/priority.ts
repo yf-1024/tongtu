@@ -1,5 +1,5 @@
 import type { JunctionConnection } from './drafts';
-import { RULE_FALLBACK, RULE_RIGHT_SIDE, RULE_ROAD_CLASS, RULE_TURN, RULE_UTURN, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_UTURN } from './types';
+import { RULE_FALLBACK, RULE_LEFT_ARC, RULE_RIGHT_SIDE, RULE_ROAD_CLASS, RULE_TURN, RULE_UTURN, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_UTURN } from './types';
 
 // 无信号路口的优先权（中国交规）：掉头让所有其他方向 → 道路等级 → 转向（直行 > 左转 > 右转）→ 右方来车优先。
 // 让行标志先于这些规则，在 nodePart.ts 的 withSigns 里改写。
@@ -14,6 +14,15 @@ export const OPPOSITE_TOLERANCE = (10 * Math.PI) / 180;
 const SAME_ARM_TOLERANCE = 1e-6;
 
 const TWO_PI = Math.PI * 2;
+
+/** 两条左转路径长度差小于此值（米）视为一样长，按兜底规则。 */
+const LEFT_ARC_TOLERANCE = 1;
+
+/** 正对面两个进口的左转交叉：路径长的让路径短的（左转进外侧车道的大弧线让进内侧车道的）。返回优先方；分不出为 null。 */
+function leftArcWinner(a: JunctionConnection, b: JunctionConnection): 0 | 1 | null {
+  if (a.turn !== TURN_LEFT || b.turn !== TURN_LEFT || Math.abs(a.length - b.length) < LEFT_ARC_TOLERANCE) return null;
+  return a.length < b.length ? 0 : 1;
+}
 
 /**
  * 转向的优先级，越大越优先。依据《道路交通安全法实施条例》第五十二条：
@@ -38,6 +47,8 @@ export function decidePriority(a: JunctionConnection, b: JunctionConnection): Pr
   if (ta !== tb) return { winner: ta > tb ? 0 : 1, rule: RULE_TURN };
   const side = rightSide(a, b);
   if (side !== 0) return { winner: side > 0 ? 1 : 0, rule: RULE_RIGHT_SIDE };
+  const arc = leftArcWinner(a, b);
+  if (arc !== null) return { winner: arc, rule: RULE_LEFT_ARC };
   return { winner: a.edge < b.edge ? 0 : 1, rule: RULE_FALLBACK };
 }
 
@@ -75,5 +86,7 @@ export function decideSignalPriority(a: JunctionConnection, b: JunctionConnectio
   if (ta !== tb) return ta > tb ? 0 : 1;
   const side = rightSide(a, b);
   if (side !== 0) return side > 0 ? 1 : 0;
+  const arc = leftArcWinner(a, b);
+  if (arc !== null) return arc;
   return a.edge < b.edge ? 0 : 1;
 }

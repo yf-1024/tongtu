@@ -12,7 +12,7 @@
 
 ## 路口的接法
 
-主辅路与横路平交处默认是一个普通路口：组合横断面是一条臂，主幅、辅幅的车道都算这条臂的进口道，一条停止线、一套信号，人行横道横跨整条臂（[车道与标线](../design/lanes.md)）。横路从一侧丁字接上来、满足条件时默认是[辅路接入口](side-join.md)，不看横路等级。默认车道连接按幅分配（`laneConnections.ts` 的 `mainSideArm`、`sideAllows`，规则见 [junction-control](junction-control.md#默认规则)）：其他臂只接辅幅，主幅只直行和掉头。玩家在车道连接编辑器里增删的 `laneLinks` 不受这条默认限制，可以手动把横路接到主幅。
+主辅路与横路平交处默认是一个普通路口：组合横断面是一条臂，主幅、辅幅的车道都算这条臂的进口道，一条停止线、一套信号，人行横道横跨整条臂（[车道与标线](../design/lanes.md)）。横路从一侧丁字接上来、满足条件时默认是[辅路接入口](side-join.md)，不看横路等级。默认车道连接按幅分配（`laneConnections.ts` 的 `mainSideArm`、`defaultPairs`，规则见 [junction-control](junction-control.md#默认规则)）：主幅可左转，横路左右转可进主幅或辅幅。玩家在车道连接编辑器里增删的 `laneLinks` 不受这条默认限制，可以手动把横路接到主幅。
 
 平交按[修路规则](road-planning.md)第 4 条：主干路的主辅路照建；有快速路幅时只给建议（`expresswayAtGradeProblem`）；高速公路拒绝。主路不想被横路打断时用[主路单独下穿、上跨](road-planning-combine-main-cross.md)，地面路口只剩两侧辅路。
 

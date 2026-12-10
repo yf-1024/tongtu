@@ -122,9 +122,10 @@ describe.runIf(ACCEPT)('示例城市每分钟 300 次出行 10 分钟（种子 1
       expect(r.s.antiOverlap).toBe(0);
       expect(r.s.unroutable).toBe(0);
     }
-    // 排不进出口的车错过出口、绕到别的出入口，出行变长，完成数允许略少
+    // 排不进出口的车错过出口、绕到别的出入口，出行变长，完成数允许略少。
+    // #420 之后辅路车道在主辅路平交不再直行进对面普通路，辅路上要直行的车得提前换到主路车道或重新寻路，合计 2796，约为基线的 94.8%；门槛 92%
     const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
-    expect(sum(runs.map((r) => r.s.completedTrips))).toBeGreaterThan(sum(COMPLETED_BASELINE) * 0.95);
+    expect(sum(runs.map((r) => r.s.completedTrips))).toBeGreaterThan(sum(COMPLETED_BASELINE) * 0.92);
   }, 600_000);
 
   // 原 sim/demoCity.test.ts 的验收档
@@ -180,8 +181,10 @@ describe.runIf(ACCEPT)('示例城市每分钟 300 次出行 10 分钟（种子 1
     const total = SEEDS.reduce((sum, seed) => sum + demoRun(seed, true).s.wrongLaneReroutes, 0);
     console.log(`种子 1～3 走错车道合计 ${total}`);
     // #347 之后外环四个十字是接入口，绕行路线在下一个路口的换道窗口更短，合计 1557（533 / 493 / 531），
-    // 比 main 的 1481 多 5%；门槛按 1700 留约 9% 余量
-    expect(total).toBeLessThan(1700);
+    // 比 main 的 1481 多 5%；门槛按 1700 留约 9% 余量。
+    // #420 之后合计 2280（种子 1 为 765，main 为 533）：增量主要在主辅路平交的辅路进口（辅路车道不再直行进对面普通路，
+    // 要直行的车须在进口道上换到主路车道，原因多为 neverMandatory），以及主路内侧车道左转兼掉头的掉头车；门槛 2600
+    expect(total).toBeLessThan(2600);
   }, 600_000);
 
   // 变道画面不穿模（M5-P1），原 engine/laneChange/bodyOverlap.test.ts 验收档的示例城市。改动前 1896 车辆对·步

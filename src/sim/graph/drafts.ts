@@ -33,4 +33,6 @@ export interface JunctionConnection {
   readonly inDir: Vec2;
   /** 路径起点。 */
   readonly start: Vec2;
+  /** 路径长度（米）。 */
+  readonly length: number;
 }
