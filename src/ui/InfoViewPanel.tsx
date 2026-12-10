@@ -2,9 +2,10 @@ import { useState } from 'react';
 import type { AppApi } from '../app/AppApi';
 import { TRAFFIC_LAYER_LEGENDS, type TrafficLayerBy, type TrafficLayerKind } from '../app/trafficLayer';
 import { type InfoPage, useUiStore } from './store';
-import { Button, Panel, Tabs } from './components';
+import { Button, Panel, Segmented, Tabs } from './components';
 import { OverviewPage } from './OverviewPage';
 import './infoview.css';
+import './panels.css';
 import { PerfPage } from './PerfPage';
 import { StatsMode } from './TrafficStats';
 
@@ -16,9 +17,9 @@ const PAGES: readonly (readonly [InfoPage, string])[] = [
   ['perf', '性能'],
 ];
 
-const LAYER_BY_ITEMS: readonly (readonly [TrafficLayerBy, string, string])[] = [
-  ['road', '按道路', '每个行驶方向画成一整条色带，取各车道里最拥堵的'],
-  ['lane', '按车道', '每条车道画一条窄色带，能看出转向车道排队'],
+const LAYER_BY_ITEMS: { value: TrafficLayerBy; label: string; title: string }[] = [
+  { value: 'road', label: '按道路', title: '每个行驶方向画成一整条色带，取各车道里最拥堵的' },
+  { value: 'lane', label: '按车道', title: '每条车道画一条窄色带，能看出转向车道排队' },
 ];
 
 /** 点"信息视图"后出现在左下角：按分页看全城的交通数据；流量、拥堵页同时在地图上画对应图层。 */
@@ -31,7 +32,7 @@ export function InfoViewPanel({ app }: { app: AppApi }) {
   const [mixOpen, setMixOpen] = useState(false);
   if (page === null) return null;
   return (
-    <div className="ui-scope tongtu-infoview" aria-label="信息视图">
+    <div className="ui-scope info-view" aria-label="信息视图">
       <Panel
         tabs={<Tabs items={PAGES.filter(([id]) => devMode || id !== 'perf').map(([value, label]) => ({ value, label }))} value={page} onChange={(id) => app.setInfoPage(id)} />}
         onClose={() => app.setInfoPage(null)}
@@ -50,10 +51,10 @@ export function InfoViewPanel({ app }: { app: AppApi }) {
         {(page === 'flow' || page === 'congestion') && <LayerPage app={app} kind={page === 'flow' ? 'flow' : 'congestion'} />}
         {page === 'perf' && devMode && <PerfPage app={app} />}
         {page === 'routes' && (
-          <div className="tongtu-infoview-note">
-            <div>点地图上的车：看它的起终点、路线和速度，车辆信息面板里可以让镜头跟随。</div>
-            <div>点路口：看各进口的排队、延误和转向流量。</div>
-            <div>要看哪些路上车多，切到“交通流量”或“拥堵”页。</div>
+          <div className="panel-stack">
+            <div className="panel-note">点地图上的车：看它的起终点、路线和速度，车辆信息面板里可以让镜头跟随。</div>
+            <div className="panel-note">点路口：看各进口的排队、延误和转向流量。</div>
+            <div className="panel-note">要看哪些路上车多，切到“交通流量”或“拥堵”页。</div>
           </div>
         )}
       </Panel>
@@ -66,18 +67,12 @@ function LayerPage({ app, kind }: { app: AppApi; kind: TrafficLayerKind }) {
   const legend = TRAFFIC_LAYER_LEGENDS[kind];
   return (
     <>
-      <div className="tongtu-segmented" role="group" aria-label="着色单位">
-        {LAYER_BY_ITEMS.map(([id, label, title]) => (
-          <button key={id} type="button" title={title} className={by === id ? 'active' : ''} onClick={() => app.setTrafficLayerBy(id)}>
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="tongtu-layer-legend" aria-label="图例">
-        <div className="tongtu-layer-legend-title">{legend.title}</div>
+      <Segmented items={LAYER_BY_ITEMS} value={by} onChange={(id) => app.setTrafficLayerBy(id)} />
+      <div className="layer-legend" aria-label="图例">
+        <div className="layer-legend-title">{legend.title}</div>
         {legend.bands.map((b) => (
-          <div key={b.label} className="tongtu-layer-legend-row">
-            <span className="tongtu-layer-legend-swatch" style={{ background: `#${b.color.toString(16).padStart(6, '0')}` }} />
+          <div key={b.label} className="layer-legend-row">
+            <span className="layer-legend-swatch" style={{ background: `#${b.color.toString(16).padStart(6, '0')}` }} />
             {b.label}
           </div>
         ))}

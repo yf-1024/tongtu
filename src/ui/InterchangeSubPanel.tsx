@@ -8,6 +8,8 @@ import {
   TIERED_FORMS,
 } from '../core/network/interchangeTemplate';
 import type { InterchangePanelInfo } from '../tools/InterchangeTool';
+import { Segmented } from './components';
+import './panels.css';
 
 // 道路面板"立交"模式的内容：卡片区放立交形式卡片，选项栏放规格。面板框架、模式按钮由 RoadSubPanel 提供，三种模式下位置和大小相同。
 
@@ -96,13 +98,13 @@ export function InterchangeCards({ app, info, shown }: { app: AppApi; info: Inte
 export function InterchangeOptions({ app, info }: { app: AppApi; info: InterchangePanelInfo }) {
   if (!TIERED_FORMS.has(info.form)) return null;
   return (
-    <div className="tongtu-segmented">
-      <span className="tongtu-segmented-label">规格</span>
-      {TIERS.map((t) => (
-        <button key={t} type="button" title={TIER_TITLES[t]} className={info.tier === t ? 'active' : ''} onClick={() => app.setInterchangeTier(t)}>
-          {INTERCHANGE_TIER_NAMES[t]}
-        </button>
-      ))}
+    <div className="panel-row">
+      <span className="row-label">规格</span>
+      <Segmented
+        items={TIERS.map((t) => ({ value: t, label: INTERCHANGE_TIER_NAMES[t], title: TIER_TITLES[t] }))}
+        value={info.tier}
+        onChange={(t) => app.setInterchangeTier(t)}
+      />
     </div>
   );
 }

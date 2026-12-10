@@ -1,120 +1,33 @@
 import type { AppApi } from '../app/AppApi';
 import type { ApproachSignKind, NodeId } from '../core/network/types';
-import { CONTROL_COLORS } from '../render/signals/JunctionControlOverlay';
-import { type CrosswalkInfo, type PedestrianInfo, type ControlMode, type SignalEditInfo } from '../tools/signalEditTypes';
-import type { GreenWaveInfo } from '../tools/greenWaveInfo';
-import { GreenWavePanel } from './GreenWavePanel';
-import { SignalPlanEditor } from './SignalPlanEditor';
-import { GatedButton, blurAfter } from './signalWidgets';
+import type { CrosswalkInfo, PedestrianInfo, SignalEditInfo } from '../tools/signalEditTypes';
+import { GroupTitle, Segmented } from './components';
 import { type CrosswalkReadingInfo, type CrosswalkReadings, useUiStore } from './store';
 import './signal.css';
+import './panels.css';
 
-// 交通面板的"信号与让行"页（docs/modules/traffic-edit.md"信号与让行页"）：控制方式、无信号时的让行标志、信号灯时的配时编辑器。
-// 没有选中路口时是图例；"绿波"页（绿波工具）也在信号模式里，这时整个换成绿波面板。
+// 信号与让行页的部件（docs/modules/traffic-edit.md"信号与让行页"）：无信号时的让行标志、行人过街。
+// 控制方式和配时编辑器在 JunctionPanel 里，工具栏"交通"下的信号页只用来放绿波。
 
-const SIGN_OPTIONS: readonly { readonly value: ApproachSignKind | null; readonly label: string }[] = [
-  { value: null, label: '无' },
+const SIGN_ITEMS: readonly { readonly value: 'none' | ApproachSignKind; readonly label: string }[] = [
+  { value: 'none', label: '无' },
   { value: 'yield', label: '减速让行' },
   { value: 'stop', label: '停车让行' },
 ];
 
-const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
-
-/** 地图着色的图例，颜色与 JunctionControlOverlay 相同。 */
-function Legend() {
-  const items: [keyof typeof CONTROL_COLORS, string][] = [
-    ['signal', '信号灯'],
-    ['signs', '有让行标志'],
-    ['none', '无信号'],
-  ];
-  return (
-    <div className="tongtu-traffic-legend">
-      {items.map(([k, label]) => (
-        <span key={k}>
-          <i className="swatch" style={{ background: hex(CONTROL_COLORS[k].set) }} />
-          <i className="swatch" style={{ background: hex(CONTROL_COLORS[k].auto) }} />
-          {label}
-        </span>
-      ))}
-      <span>深色：手动设置 · 浅色：自动</span>
-    </div>
-  );
-}
-
-export function SignalPanel({ app, signal, wave }: { app: AppApi; signal: SignalEditInfo | null; wave: GreenWaveInfo | null }) {
-  if (wave) return <GreenWavePanel app={app} wave={wave} />;
-  if (!signal) {
-    return (
-      <div className="tongtu-traffic-edit">
-        <Legend />
-        <div className="tongtu-traffic-empty">点击一个路口，设定信号灯或让行标志</div>
-      </div>
-    );
-  }
-  const choices: { id: ControlMode; label: string; title: string }[] = [
-    { id: 'signal', label: '信号', title: '装信号灯，按相位放行' },
-    { id: 'allYield', label: '让行', title: '每个进口都设减速让行标志' },
-    { id: 'priority', label: '主路优先', title: '主路进口不设标志，其余进口减速让行' },
-    { id: 'none', label: '无控制', title: '不设标志，先到先走' },
-  ];
-  return (
-    <div className="tongtu-traffic-edit tongtu-signal">
-      <div className="tongtu-traffic-row">
-        <span className="tongtu-segmented">
-          {choices.map((c) => (
-            <GatedButton
-              key={c.id}
-              className={signal.mode === c.id ? 'active' : ''}
-              title={c.title}
-              pressed={signal.mode === c.id}
-              blocked={c.id === 'signal' && signal.mode !== 'signal' ? signal.signalProblem : null}
-              onClick={() => app.editSignal({ kind: 'control', choice: c.id })}
-            >
-              {c.label}
-            </GatedButton>
-          ))}
-        </span>
-        {signal.auto ? (
-          <span className="tongtu-traffic-note" title="次干路及以上的道路相交时装信号灯并自动配时">自动</span>
-        ) : (
-          <button type="button" className="tongtu-btn tongtu-btn-small" onClick={blurAfter(() => app.editSignal({ kind: 'control', choice: 'auto' }))}>
-            恢复自动
-          </button>
-        )}
-      </div>
-      {signal.pedestrians ? <PedestrianRow info={signal.pedestrians} nodeId={signal.nodeId} /> : null}
-      {signal.plan ? (
-        <SignalPlanEditor app={app} signal={signal} plan={signal.plan} />
-      ) : (
-        <SignsEditor app={app} signal={signal} />
-      )}
-    </div>
-  );
-}
-
 export function SignsEditor({ app, signal }: { app: AppApi; signal: SignalEditInfo }) {
   return (
     <>
-      <div className="tongtu-traffic-note">
-        {signal.signsBlocked ?? '没有标志的进口先到先走；有标志的进口让其他进口的车先走'}
-      </div>
-      <div className="tongtu-signs">
+      <div className="panel-note">{signal.signsBlocked ?? '没有标志的进口先到先走；有标志的进口让其他进口的车先走'}</div>
+      <div className="panel-stack">
         {signal.approaches.map((a) => (
-          <div key={a.segmentId} className="tongtu-approach">
-            <span className="tongtu-approach-name">{a.name}</span>
-            <div className="tongtu-segmented">
-              {SIGN_OPTIONS.map((o) => (
-                <button
-                  key={o.label}
-                  type="button"
-                  className={a.sign === o.value ? 'active' : ''}
-                  disabled={!!signal.signsBlocked}
-                  onClick={blurAfter(() => app.editSignal({ kind: 'sign', approach: a.segmentId, sign: o.value }))}
-                >
-                  {o.label}
-                </button>
-              ))}
-            </div>
+          <div key={a.segmentId} className="panel-row">
+            <span className="row-label">{a.name}</span>
+            <Segmented
+              value={a.sign ?? 'none'}
+              onChange={(v) => app.editSignal({ kind: 'sign', approach: a.segmentId, sign: v === 'none' ? null : v })}
+              items={SIGN_ITEMS.map((o) => ({ ...o, disabled: !!signal.signsBlocked }))}
+            />
           </div>
         ))}
       </div>
@@ -128,13 +41,11 @@ export function PedestrianRow({ info, nodeId }: { info: PedestrianInfo; nodeId: 
   const walk = useUiStore((s) => s.walkMultiplier);
   const readings = all?.node === nodeId ? all : null;
   return (
-    <div className="tongtu-pedestrians">
-      <span className="tongtu-signal-control">
-        <span>行人过街</span>
-      </span>
-      <div className="tongtu-crosswalks">
+    <div className="pedestrians">
+      <GroupTitle>行人过街</GroupTitle>
+      <div className="crosswalks">
         {info.crosswalks.map((c) => (
-          <span key={`${c.segmentId}:${c.end}`} className="tongtu-traffic-note">
+          <span key={`${c.segmentId}:${c.end}`} className="panel-note">
             {c.name} {c.length} m{walk === 0 ? ` · 估计 ${c.flow} 人/h` : ''}
             {readingText(reading(readings, c))}
           </span>

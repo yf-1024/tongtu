@@ -1,4 +1,5 @@
 import type { GreenWaveDiagram as Diagram } from '../tools/greenWaveInfo';
+import './signal.css';
 
 // 绿波的时距图（docs/modules/green-wave.md"时距图"）：横轴是两个周期内的时间，纵轴是沿线距离（第一个路口在下），
 // 每个路口一行，绿色线段是沿协调方向直行的绿灯；斜的浅绿带是按车速推进的绿波带。
@@ -49,9 +50,9 @@ export function GreenWaveDiagram({ diagram }: { diagram: Diagram }) {
   for (let t = 0; t <= window + 1e-9; t += step) ticks.push(t);
 
   return (
-    <svg className="tongtu-wave-diagram" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="绿波时距图">
+    <svg className="wave-diagram" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="绿波时距图">
       <defs>
-        <clipPath id="tongtu-wave-clip">
+        <clipPath id="wave-clip">
           <rect x={LEFT} y={0} width={plotW} height={H} />
         </clipPath>
       </defs>
@@ -66,7 +67,7 @@ export function GreenWaveDiagram({ diagram }: { diagram: Diagram }) {
       <text className="tick" x={W - RIGHT} y={H - 6} textAnchor="end">
         s
       </text>
-      <g clipPath="url(#tongtu-wave-clip)">
+      <g clipPath="url(#wave-clip)">
         {bands.map((p, i) => (
           <polygon key={i} className="band" points={p} />
         ))}

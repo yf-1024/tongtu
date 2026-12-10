@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import type { AppApi } from '../app/AppApi';
 import type { PerfReport } from '../app/perfReport';
 import { LONG_FRAME_MS } from '../app/framePerf';
+import { GroupTitle } from './components';
+import './panels.css';
 
 /** 读 App.perf() 的间隔（真实时间，毫秒）。窗口写满时一次读取约 2 ms（docs/performance.md），所以不高于 1 Hz。 */
 const REFRESH_MS = 1000;
@@ -17,7 +19,7 @@ export function PerfPage({ app }: { app: AppApi }) {
   const load = sim.load;
   const loadMs = report.loadMs;
   return (
-    <div className="tongtu-perf">
+    <div className="perf-page">
       <Group title="加载（距页面导航开始）">
         <Row label="首帧" value={ms(loadMs['首帧'], 0)} />
         <Row label="首份快照" value={ms(loadMs['首份快照'], 0)} />
@@ -54,20 +56,20 @@ function ms(value: number | undefined, digits = 1): string {
   return value === undefined ? '—' : `${value.toFixed(digits)} ms`;
 }
 
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
+function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="tongtu-perf-group">
-      <h4>{title}</h4>
-      {children}
-    </section>
+    <div className="perf-group">
+      <GroupTitle>{title}</GroupTitle>
+      <dl className="stat-grid single">{children}</dl>
+    </div>
   );
 }
 
 function Row({ label, value, bad }: { label: string; value: string; bad?: boolean }) {
   return (
-    <div className="tongtu-perf-row">
-      <span>{label}</span>
-      <span className={bad ? 'tongtu-perf-value bad' : 'tongtu-perf-value'}>{value}</span>
+    <div>
+      <dt title={label}>{label}</dt>
+      <dd className={bad ? 'bad' : undefined}>{value}</dd>
     </div>
   );
 }

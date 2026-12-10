@@ -127,14 +127,14 @@ export function JunctionPanel({ app }: { app: AppApi }) {
         {signal && !signal.plan && (
           <>
             <GroupTitle>各进口让行标志</GroupTitle>
-            <div className="tongtu-traffic-edit tongtu-signal">
+            <div className="tongtu-traffic-edit">
               {signal.pedestrians && <PedestrianRow info={signal.pedestrians} nodeId={signal.nodeId} />}
               <SignsEditor app={app} signal={signal} />
             </div>
           </>
         )}
         {stage === 'signal' && signal?.plan && (
-          <div className="tongtu-traffic-edit tongtu-signal">
+          <div className="tongtu-traffic-edit">
             {signal.pedestrians && <PedestrianRow info={signal.pedestrians} nodeId={signal.nodeId} />}
             <SignalPlanEditor app={app} signal={signal} plan={signal.plan} />
           </div>

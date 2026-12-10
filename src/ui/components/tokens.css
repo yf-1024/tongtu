@@ -47,6 +47,11 @@
   --ui-mode-walk: #5dbb6a;
   --ui-mode-bike: #e3b341;
 
+  /* 相位表里的流向箭头，取地图转向路线的同一组值（src/render/LaneLinkOverlay.ts 的 TURN_COLORS）；两处各一份，改色要同时改 */
+  --ui-move-left: #ff9f1c;
+  --ui-move-straight: #ffffff;
+  --ui-move-right: #2ad4e0;
+
   --ui-font: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
   --ui-fs-number: 28px;
   --ui-fs-title: 16px;

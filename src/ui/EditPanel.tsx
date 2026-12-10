@@ -8,6 +8,7 @@ import { ROAD_CLASS_NAMES } from './roadClassNames';
 import { JunctionMarkPanel, LaneLinksPanel } from './TrafficEditPanels';
 import { useUiStore } from './store';
 import { BANNABLE_TYPES, SPEED_OPTIONS, otherSpeedOptions, setBan } from './vehicleRuleOptions';
+import './signal.css';
 
 /** 实线长度每步（米）和上限。 */
 const SOLID_STEP = 10;
@@ -57,7 +58,7 @@ export function EditPanel({ app }: { app: AppApi }) {
     return (
       <>
         <JunctionPanel app={app} />
-        {bottom && <div className="tongtu-panel tongtu-subpanel tongtu-traffic tongtu-radial-bottom signal">{bottom}</div>}
+        {bottom && <div className="tongtu-panel tongtu-subpanel tongtu-traffic tongtu-radial-bottom">{bottom}</div>}
         {stage === 'signal' && junction.signal?.plan && (
           <div className="tongtu-panel tongtu-timeline-bar">
             <SignalTimeline app={app} plan={junction.signal.plan} selected={junction.signal.phase} />

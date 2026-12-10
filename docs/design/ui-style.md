@@ -47,6 +47,8 @@
 
 出行方式的分段条：开车 `#4f8ff0`、步行 `#5dbb6a`、骑车 `#e3b341`。
 
+相位表里的流向箭头和地图上的转向路线同色：左转 `#ff9f1c`、直行 `#ffffff`、右转 `#2ad4e0`（地图值在 `src/render/LaneLinkOverlay.ts` 的 `TURN_COLORS`，界面值在 `--ui-move-*`，两边各一份，改色要同时改）。
+
 ## 字号和字重
 
 字体 `system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif`；数字用等宽数字（`font-variant-numeric: tabular-nums`）。

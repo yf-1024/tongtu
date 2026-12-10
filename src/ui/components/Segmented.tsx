@@ -21,10 +21,13 @@ export function Segmented<T extends string>({ items, value, onChange }: { items:
           type="button"
           role="radio"
           aria-checked={item.value === value}
+          aria-disabled={item.disabled ? true : undefined}
           className={['ui-seg-item', item.value === value ? 'is-selected' : '', item.forceHover ? 'is-hover' : ''].filter(Boolean).join(' ')}
-          disabled={item.disabled}
           title={item.title}
-          onClick={() => onChange(item.value)}
+          onClick={(e) => {
+            e.currentTarget.blur();
+            if (!item.disabled) onChange(item.value);
+          }}
         >
           {item.label}
           {item.keyHint && <kbd className="ui-kbd">{item.keyHint}</kbd>}

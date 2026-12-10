@@ -1,7 +1,9 @@
 import { vehicleTypeName } from '../core/vehicleTypes';
 import type { AppApi } from '../app/AppApi';
+import { Panel, Switch } from './components';
 import { type VehicleDetails, useUiStore } from './store';
 import { distanceText, minSecText } from './trafficFormat';
+import './panels.css';
 
 const STATUS_TEXT = {
   driving: '行驶中',
@@ -54,37 +56,22 @@ export function VehiclePanel({ app }: { app: AppApi }) {
         ...detailRows(v.details),
       ];
   return (
-    <div className="tongtu-panel tongtu-vehicle">
-      <div className="tongtu-vehicle-head">
-        <span>{person ? '行人' : '车辆'} #{v.id}</span>
-        <button type="button" className="tongtu-vehicle-close" aria-label="关闭" onClick={() => app.closeVehiclePanel()}>
-          ×
-        </button>
-      </div>
-      <dl className="tongtu-traffic-stats tongtu-vehicle-stats">
-        {rows.map(([k, val]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd>{val}</dd>
-          </div>
-        ))}
-      </dl>
-      {!gone && (
-        <div className="tongtu-toggles">
-          <button
-            type="button"
-            className={v.follow ? 'tongtu-toggle on' : 'tongtu-toggle'}
-            aria-pressed={v.follow}
-            onClick={(e) => {
-              // 不保留键盘焦点，否则空格（暂停 / 继续）会再次触发这个按钮
-              e.currentTarget.blur();
-              app.setVehicleFollow(!v.follow);
-            }}
-          >
+    <div className="ui-scope vehicle-panel">
+      <Panel title={`${person ? '行人' : '车辆'} #${v.id}`} onClose={() => app.closeVehiclePanel()}>
+        <dl className="stat-grid single">
+          {rows.map(([k, val]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd>{val}</dd>
+            </div>
+          ))}
+        </dl>
+        {!gone && (
+          <Switch on={v.follow} onChange={(on) => app.setVehicleFollow(on)} title="镜头跟着这辆车走">
             跟随
-          </button>
-        </div>
-      )}
+          </Switch>
+        )}
+      </Panel>
     </div>
   );
 }
