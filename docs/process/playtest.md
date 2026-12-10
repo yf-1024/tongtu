@@ -44,6 +44,10 @@
 - `switchDemandAt(vehicles, thenDemand)`：车辆数达到 vehicles 后把出行率改成 thenDemand，只触发一次。
 - `await tongtu.traffic.fastForward(seconds)`：不按真实时间限速地快进模拟，返回快进后的模拟时间；每帧推进最多 4 s（约 240 倍速）；结束后恢复原倍速，暂停时也能快进。靠帧循环驱动，页面在后台不出帧时不推进；同时只能一个。
 
+**读性能**（指标定义和基线见 [performance.md](../performance.md)）
+- `tongtu.perf()`：帧间隔、分项耗时、绘制统计、模拟负载、堆、规模；`tongtu.perfReset()` 清空帧统计。
+- `await tongtu.perfMeasure({ seconds, warmupSeconds?, sampleSeconds? })`：先快进模拟，再清零统计，真实时间过 `seconds` 秒后返回 `{ report, samples }`；`samples` 是每 `sampleSeconds` 秒（默认 10）一次的堆、几何体、贴图、车辆数。页面要在前台。
+
 **读数据**
 - `tongtu.traffic.info()`：车辆数、平均车速、完成出行数、`simTime`、`dev` 里的各类计数。
 - `const snap = tongtu.traffic.latestSnapshot()`：`snap.time`、`snap.count`，第 k 辆车的 `snap.id(k)`、`x(k)`、`y(k)`、`speed(k)`（游戏坐标）；`snap.stats()` 是同一份统计。

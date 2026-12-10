@@ -7,6 +7,7 @@ import type { NodeId, RoadClass, SegmentId } from '../core/network/types';
 import { segmentBezier } from '../core/network/view';
 import { toThree } from '../render/coords';
 import type { App } from './App';
+import type { PerfReport } from './perfReport';
 import { frameCamera } from './worldSource';
 
 // 开发用的页面方法（window.tongtu 上的 find、toScreen、click、drag、lookAt、saveShot、addRoad），
@@ -185,6 +186,26 @@ export interface DevApi {
   saveShot(name: string, opts?: { maxWidth?: number }): Promise<string>;
   /** 走变更集修一条直路（可撤销，同玩家修的路），返回新路段 id。elevation 是离地高度（米，默认 0）。 */
   addRoad(a: readonly [number, number], b: readonly [number, number], crossSectionId: string, opts?: { elevation?: number }): SegmentId[];
+  /**
+   * 量基线用：先把模拟快进 warmupSeconds（模拟秒，让车辆数到稳态），再清空帧统计，真实时间过 seconds 秒，
+   * 其间每 sampleSeconds 秒记一次堆和 GPU 资源数。页面要在前台（后台不出帧）。
+   */
+  perfMeasure(opts: { seconds: number; warmupSeconds?: number; sampleSeconds?: number }): Promise<PerfMeasure>;
+}
+
+export interface PerfSample {
+  /** 距测量开始的秒数。 */
+  readonly t: number;
+  readonly heapMB: number | null;
+  readonly geometries: number;
+  readonly textures: number;
+  readonly vehicles: number;
+}
+
+export interface PerfMeasure {
+  /** 测量结束时的 perf()，统计窗口为测量期间的帧。 */
+  readonly report: PerfReport;
+  readonly samples: readonly PerfSample[];
 }
 
 export type DevApp = App & DevApi;
@@ -268,6 +289,22 @@ export function createDevApi(app: App): DevApi {
       const sent = await fetch(`http://localhost:${port}/${encodeURIComponent(file)}`, { method: 'POST', body: app.screenshot(opts) }).catch(() => null);
       if (!sent?.ok) throw new Error(noReceiver);
       return sent.text();
+    },
+    async perfMeasure({ seconds, warmupSeconds = 0, sampleSeconds = 10 }) {
+      if (warmupSeconds > 0) await app.traffic.fastForward(warmupSeconds);
+      app.perfReset();
+      const samples: PerfSample[] = [];
+      const start = performance.now();
+      const sample = (): void => {
+        const r = app.perf();
+        samples.push({ t: (performance.now() - start) / 1000, heapMB: r.heapMB, geometries: r.render.geometries, textures: r.render.textures, vehicles: r.scale.vehicles });
+      };
+      sample();
+      while (performance.now() - start < seconds * 1000) {
+        await new Promise((resolve) => setTimeout(resolve, Math.min(sampleSeconds * 1000, seconds * 1000 - (performance.now() - start) + 1)));
+        sample();
+      }
+      return { report: app.perf(), samples };
     },
     addRoad(a, b, crossSectionId, opts) {
       const plan = planDevRoad(app.network, a, b, crossSectionId, opts);

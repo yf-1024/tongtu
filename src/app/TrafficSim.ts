@@ -271,6 +271,11 @@ export class TrafficSim {
     return this.client?.latest() ?? null;
   }
 
+  /** 模拟客户端；还没有模拟时为 null。性能采集读快照大小、传输耗时、接收耗时。 */
+  get simClient(): SimClient | null {
+    return this.client;
+  }
+
   /** 路网修改后调用：只做标记，下一帧统一重新编译，同一帧内的多次修改只编译一次。 */
   markDirty(): void {
     this.dirty = true;
@@ -572,6 +577,12 @@ export class TrafficSim {
     this.worker?.terminate();
     this.worker = null;
     this.client = null;
+  }
+
+  /** 最近一帧车辆、行人实例更新的耗时（毫秒）。 */
+  get instanceMs(): number {
+    const n = this.renderSampleCount;
+    return n === 0 ? 0 : this.renderSamples[(this.renderSampleNext + RENDER_SAMPLES - 1) % RENDER_SAMPLES]!;
   }
 
   private renderMedian(): number {

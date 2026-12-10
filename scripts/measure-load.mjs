@@ -58,7 +58,7 @@ import { LaneGraphCompiler } from ${src('sim/graph/compile')};
 import { buildNodePart } from ${src('sim/graph/nodePart')};
 import { packLaneGraph } from ${src('sim/graph/pack')};
 import { findBorderNodes } from ${src('sim/graph/border')};
-import { buildSegmentPart } from ${src('sim/graph/segmentPart')};
+import { DEFAULT_COMPILE_OPTIONS, buildSegmentPart } from ${src('sim/graph/segmentPart')};
 import { Simulation } from ${src('sim/engine/Simulation')};
 import { STRESS_SIZE, STRESS_SPACING, STRESS_STUB } from ${src('sim/stressScene')};
 import { RoadRenderer } from ${src('render/roads/RoadRenderer')};
@@ -116,7 +116,7 @@ const nodeParts = new Map();
 const segmentIds = net.segmentIds();
 const nodeIds = net.nodeIds();
 await step('车道图：路段', () => {
-  for (const sid of segmentIds) segmentParts.set(sid, buildSegmentPart(net, cache, sid));
+  for (const sid of segmentIds) segmentParts.set(sid, buildSegmentPart(net, cache, sid, DEFAULT_COMPILE_OPTIONS));
 });
 await step('车道图：节点', () => {
   for (const nid of nodeIds) nodeParts.set(nid, buildNodePart(cache, nid, (sid) => segmentParts.get(sid)));

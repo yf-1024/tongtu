@@ -74,6 +74,8 @@ export class SceneRenderer {
     // 开环境光遮蔽时场景画进自带多重采样的离屏目标，画布本身不需要抗锯齿
     this.renderer = new WebGLRenderer({ antialias: aoScale === null, stencil: true });
     this.ao = aoScale === null ? null : new AmbientOcclusion(aoScale);
+    // 环境光遮蔽会在一帧里画多次；每帧在 render() 开头手动清零，才能读到整帧的绘制调用和三角形数
+    this.renderer.info.autoReset = false;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
@@ -189,8 +191,15 @@ export class SceneRenderer {
   }
 
   render(): void {
+    this.renderer.info.reset();
     if (this.ao) this.ao.render(this.renderer, this.scene, this.camera);
     else this.renderer.render(this.scene, this.camera);
+  }
+
+  /** 最近一次 render() 的绘制调用数、三角形数，以及当前 GPU 上的几何体和贴图数量（WebGLRenderer.info）。 */
+  stats(): { readonly drawCalls: number; readonly triangles: number; readonly geometries: number; readonly textures: number } {
+    const { render, memory } = this.renderer.info;
+    return { drawCalls: render.calls, triangles: render.triangles, geometries: memory.geometries, textures: memory.textures };
   }
 
   /**
