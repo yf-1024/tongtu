@@ -1,5 +1,10 @@
 // 交通子面板里的数字格式。
 
+/** 数字颜色（0xRRGGBB）写成 CSS 的 #rrggbb。 */
+export function hexColor(color: number): string {
+  return `#${color.toString(16).padStart(6, '0')}`;
+}
+
 /** 出行率："每分钟 60 次"；0 是"不生成新车"。 */
 export function demandText(perMinute: number): string {
   return perMinute === 0 ? '不生成新车' : `每分钟 ${perMinute.toLocaleString('en-US')} 次`;
