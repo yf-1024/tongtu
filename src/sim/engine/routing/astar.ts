@@ -1,7 +1,7 @@
 import { EDGE_LANE, type LaneGraph, TURN_LEFT, TURN_NONE, TURN_RIGHT, TURN_STRAIGHT, TURN_UTURN } from '../../graph/types';
 import { BucketQueue } from './bucketQueue';
 import { type CostClock, GoalBounds } from './goalBounds';
-import type { LaneFit } from './laneFit';
+import { type LaneFit, NO_TARGET_PENALTY } from './laneFit';
 import type { RouteGraph } from './routeGraph';
 
 // A* 寻路（docs/modules/routing.md"代价与 A*"）。缓冲区在构造时按顶点数分配，每次查找只用查找编号区分新旧数据，不清零、不分配。
@@ -39,14 +39,25 @@ export function directedSegmentKey(rg: RouteGraph, d: number): number {
 }
 
 /** RouteSearch.nodes 里每个顶点的字段。查找编号用 Float64 存，2^53 次查找内不会重复，不需要清零。 */
-const NODE_FIELDS = 4;
+const NODE_FIELDS = 5;
 const SEEN = 0;
 const CLOSED = 1;
 const COST = 2;
 /** 父顶点的记法：到达这个顶点的那条边在 rg.succ 里的下标（succFrom 给出边的起点）；起点为 -1。 */
 const PARENT = 3;
+/** 到达这个顶点的路线能在它的哪几组车道上（LaneFit.groupTrans 的位掩码），只在路网有被分隔带分成几组的有向路段时用。 */
+const GROUPS = 4;
 
 const EMPTY_CACHE = new Int8Array(0);
+const EMPTY_GROUPS = new Uint8Array(0);
+
+/** 路线经转向 ke（rg.succ 的下标）从上游的 groups 组车道驶入下游，能落在下游的哪几组（位掩码）。 */
+function groupNext(trans: Uint8Array, ke: number, groups: number): number {
+  let m = 0;
+  const base = ke * 8;
+  for (let i = 0; groups >> i !== 0; i++) if ((groups >> i) & 1) m |= trans[base + i]!;
+  return m;
+}
 
 /**
  * 寻路用的通行时间（EdgeStats）。进入有向路段 w 的代价里有 dsTime[w]，经转向 k（rg.succ 的下标）离开 u 时再加 turnExtra[k]。
@@ -255,6 +266,12 @@ export class RouteSearch {
     nodes[src * NODE_FIELDS + SEEN] = stamp;
     nodes[src * NODE_FIELDS + COST] = 0;
     nodes[src * NODE_FIELDS + PARENT] = -1;
+    const fit = this.fit;
+    const groupTrans = fit !== null ? fit.groupTrans : EMPTY_GROUPS;
+    const grouped = groupTrans.length > 0;
+    const shortLane = this.shortLane;
+    // 起点所在的组：车辆已定车道时是那条车道的组，否则哪一组都可能
+    if (grouped) nodes[src * NODE_FIELDS + GROUPS] = firstLane >= 0 ? 1 << fit!.groupOf[firstLane]! : (1 << fit!.groupCount[src]!) - 1;
     this.queue.push(src, 0);
     const firstCount = firstLane >= 0 ? this.collectFirstHop(src, firstLane) : -1;
     const succStart = rg.succStart;
@@ -264,10 +281,8 @@ export class RouteSearch {
     const typeBit = 1 << vehicleType;
     const penalty = this.penaltyByMask;
     const succDelay = this.succDelay;
-    const fit = this.fit;
     const fitCache = fit !== null ? fit.shortfallCache : EMPTY_CACHE;
     const chainCache = fit !== null ? fit.chainCache : EMPTY_CACHE;
-    const shortLane = this.shortLane;
     const travelTime = times.dsTime;
     const turnExtra = times.turnExtra;
 
@@ -312,6 +327,15 @@ export class RouteSearch {
           }
           cost += shortLane * s;
         }
+        let wGroups = 0;
+        if (grouped) {
+          wGroups = groupNext(groupTrans, restricted ? this.firstEdge[k]! : k, nodes[ub + GROUPS]!);
+          // 上游驶入的那几组车道都接不上 w（辅路车道不能换到主路去直行）：这条路线走不通，按走错车道算，之后哪一组都可能
+          if (wGroups === 0) {
+            cost += NO_TARGET_PENALTY * shortLane;
+            wGroups = groupNext(groupTrans, restricted ? this.firstEdge[k]! : k, (1 << fit!.groupCount[u]!) - 1) || (1 << fit!.groupCount[w]!) - 1;
+          }
+        }
         if (nodes[wb + SEEN] === stamp && cost >= nodes[wb + COST]!) continue;
         let est: number;
         if (bound !== null) {
@@ -330,6 +354,7 @@ export class RouteSearch {
         nodes[wb + SEEN] = stamp;
         nodes[wb + COST] = cost;
         nodes[wb + PARENT] = restricted ? this.firstEdge[k]! : k;
+        if (grouped) nodes[wb + GROUPS] = wGroups;
         this.queue.push(w, key);
       }
     }
@@ -455,6 +480,9 @@ export class RouteSearch {
     // 驶入 u 的边、驶入 u 的父顶点的边（rg.succ 的下标），与 findPath 里的 PARENT 一致
     let pe = -1;
     let pe2 = -1;
+    const fit = this.fit;
+    const groupTrans = fit !== null ? fit.groupTrans : EMPTY_GROUPS;
+    let groups = groupTrans.length > 0 ? (firstLane >= 0 ? 1 << fit!.groupOf[firstLane]! : (1 << fit!.groupCount[path[0]!]!) - 1) : 0;
     for (let i = 0; i + 1 < length; i++) {
       const u = path[i]!;
       const w = path[i + 1]!;
@@ -477,10 +505,25 @@ export class RouteSearch {
       if ((types & typeBit) === 0) return Infinity;
       cost += times.dsTime[w]! * routeCostFactor(seed, this.dsKey[w]!, this.factorMin, this.factorMax) + this.penaltyByMask[mask]! + wait + extra;
       if (pe >= 0 && this.fit !== null) cost += this.shortLane * this.shortfallAlong(pe2, pe, u, w, k);
+      if (groupTrans.length > 0) {
+        const ke = i === 0 && firstCount >= 0 ? this.firstEdge[this.firstIndex(w)]! : k;
+        groups = groupNext(groupTrans, ke, groups);
+        if (groups === 0) {
+          cost += NO_TARGET_PENALTY * this.shortLane;
+          groups = groupNext(groupTrans, ke, (1 << fit!.groupCount[u]!) - 1) || (1 << fit!.groupCount[w]!) - 1;
+        }
+      }
       pe2 = pe;
       pe = k;
     }
     return cost;
+  }
+
+  /** pathCost 用：受限第一步里去有向路段 w 的是第几项。 */
+  private firstIndex(w: number): number {
+    let j = 0;
+    while (this.firstDs[j] !== w) j++;
+    return j;
   }
 
   /** pathCost 用：经边 pe2、pe 到达 u 再驶入 w（经 rg.succ 的第 k 条）时的 shortfall，与 findPath 里的算法相同。 */

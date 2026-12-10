@@ -11,7 +11,7 @@ import type { RouteGraph } from './routeGraph';
 /** lanesToTarget 的结果：沿相邻车道（不跨分隔带）到不了任何目标车道。 */
 export const NO_TARGET = 0x7fff;
 /** shortfall 里"从任何车道都接不上下一条有向路段"的惩罚（按车道数计，乘上 shortLane 秒）。 */
-const NO_TARGET_PENALTY = 20;
+export const NO_TARGET_PENALTY = 20;
 
 /** 车道边 e 上变道窗口的终点：实线区起点和车道尽头的较小者（加速车道的实线区起点在车道尽头之后）。 */
 export function windowEnd(g: LaneGraph, e: number): number {
@@ -66,6 +66,20 @@ export class LaneFit {
    * 分隔带两侧不能变道，只看"能不能进入这条有向路段"选不出该走直行还是横移，所以按再下一个转向选车道（同短进口道的两级判断）。
    */
   readonly openingDs: Uint8Array;
+  /**
+   * 按有向路段：末端接路口的车道被分隔带分成互不相邻的几组（主辅路的辅路车道和主路车道）时为 1。组与组之间不能变道，
+   * 选了哪一组就只能走那一组接得上的转向，所以要在上游相邻车道还能换的地方，按再下一个转向选好组（同短进口道的两级判断，要深一层）。
+   */
+  readonly splitDs: Uint8Array;
+  /** 有向路段被分成了几组（至多 8，多出的并入最后一组）；没有被分隔带分开的为 1。 */
+  readonly groupCount: Uint8Array;
+  /** 按车道边：所在的组，只对车道边（不含掉头段车道边）有意义。 */
+  readonly groupOf: Uint8Array;
+  /**
+   * 路线图每个后继 k（u → w）的组转移：groupTrans[k * 8 + gu] 是 u 的第 gu 组的车道经本转向能驶入的 w 的组（位掩码）。
+   * 路线从上游有向路段经哪几组驶入，决定了在分成几组的有向路段里能走哪几组，寻路按它给走不通的路线加惩罚（astar.ts）。没有被分开的有向路段时为空。
+   */
+  readonly groupTrans: Uint8Array;
   /** shortfall 的调用次数（缓存未命中才会调用），性能回归测试用。 */
   shortfallCalls = 0;
   /** chainShortfall 缓存未命中的计算次数，性能回归测试用。 */
@@ -105,6 +119,38 @@ export class LaneFit {
         if (mask & straight && mask & side) this.openingDs[rg.succ[k]!] = 1;
       }
     }
+    this.splitDs = new Uint8Array(mandatory ? rg.count : 0);
+    this.groupCount = new Uint8Array(rg.count).fill(1);
+    this.groupOf = new Uint8Array(g.laneEdgeCount);
+    let anySplit = false;
+    for (let d = 0; d < rg.count; d++) {
+      const first = rg.dsLaneStart[d]!;
+      const end = rg.dsLaneStart[d + 1]!;
+      if (end - first < 2) continue;
+      // 沿相邻车道把车道边分组
+      const mark = new Map<number, number>();
+      let groups = 0;
+      for (let k = first; k < end; k++) {
+        const e = rg.dsLanes[k]!;
+        if (mark.has(e)) continue;
+        const id = Math.min(groups++, 7);
+        const stack = [e];
+        while (stack.length > 0) {
+          const x = stack.pop()!;
+          if (x === -1 || mark.has(x)) continue;
+          mark.set(x, id);
+          stack.push(g.edgeLeft[x]!, g.edgeRight[x]!);
+        }
+      }
+      for (const [e, id] of mark) this.groupOf[e] = id;
+      if (groups > 1) {
+        this.groupCount[d] = Math.min(groups, 8);
+        if (mandatory) this.splitDs[d] = 1;
+        anySplit = true;
+      }
+    }
+    this.groupTrans = new Uint8Array(anySplit ? rg.succ.length * 8 : 0);
+    if (anySplit) this.buildGroupTrans();
     this.shortfallBase = new Int32Array(mandatory ? rg.succ.length : 0).fill(-1);
     let total = 0;
     for (let kpu = 0; kpu < this.shortfallBase.length; kpu++) {
@@ -132,6 +178,32 @@ export class LaneFit {
   /** 有向路段 ds 是不是短进口道。 */
   isShort(ds: number): boolean {
     return this.dsWindow[ds]! < this.shortWindow;
+  }
+
+  /** 填 groupTrans：沿每条车道边的后继（掉头段车道边接的连接算在前一段车道的这一组上）记下组到组的转移。 */
+  private buildGroupTrans(): void {
+    const { g, rg } = this;
+    const visit = (from: number, gu: number, u: number): void => {
+      for (let k = g.succStart[from]!; k < g.succStart[from + 1]!; k++) {
+        const n = g.succ[k]!;
+        if (g.edgeUturnZone[n] === 1) {
+          visit(n, gu, u);
+          continue;
+        }
+        const to = g.edgeKind[n] === EDGE_LANE ? n : g.edgeOutLane[n]!;
+        const w = rg.edgeDs[to]!;
+        let j = rg.succStart[u]!;
+        while (j < rg.succStart[u + 1]! && rg.succ[j] !== w) j++;
+        if (j === rg.succStart[u + 1]) continue;
+        this.groupTrans[j * 8 + gu]! |= 1 << this.groupOf[to]!;
+      }
+    };
+    for (let u = 0; u < rg.count; u++) {
+      for (let i = rg.dsLaneStart[u]!; i < rg.dsLaneStart[u + 1]!; i++) {
+        const e = rg.dsLanes[i]!;
+        visit(e, this.groupOf[e]!, u);
+      }
+    }
   }
 
   /** 车道边 lane 的某个后继能否进入有向路段 ds。 */
@@ -184,7 +256,7 @@ export class LaneFit {
    */
   targetNeed(lane: number, ds1: number, ds2: number, ds3 = -1, deep = false): number {
     const base = this.lanesToTarget(lane, ds1);
-    const opening = this.openingDs[ds1] === 1;
+    const opening = this.openingDs[ds1] === 1 || this.splitDs[ds1] === 1;
     if (ds2 < 0 || base === NO_TARGET || !(deep || this.dsWindow[ds1]! < this.shortWindow || opening)) return base;
     const count = this.rg.count;
     const k1 = lane * count + ds1;
