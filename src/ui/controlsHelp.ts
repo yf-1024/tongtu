@@ -47,6 +47,7 @@ export function shortcutRows(device: WheelDevice): readonly HelpRow[] {
     ['拖节点旁箭头 / Alt+滚轮', '改节点高度（编辑时选中节点；PageUp / PageDown 同样）'],
     ['U', '地下视图：整个画面透视，看隧道（修隧道、选中隧道时光标周围或沿线自动透视）'],
     ['空格', '暂停 / 继续'],
+    ['?', '打开 / 关闭这份快捷键清单'],
     ['1 / 2', '直线 / 曲线（修路时）'],
     ['3', '交叉方式：平交 / 下穿 / 上跨（修路时）'],
     ['4', '出入口单车道 / 双车道（选双车道匝道时）'],
@@ -60,5 +61,5 @@ export function shortcutRows(device: WheelDevice): readonly HelpRow[] {
   ];
 }
 
-/** 浏览工具的状态栏提示：只写这个工具独有的操作，相机和其他快捷键在菜单“快捷键说明”里。 */
-export const BROWSE_HINT = '左键点车查看路线 · E 进入道路编辑 · 快捷键见菜单';
+/** 浏览工具的操作提示：只写这个工具独有的操作，相机和其他快捷键在快捷键清单（按 ?）里。 */
+export const BROWSE_HINT = '左键点车查看路线 · 按 E 进入道路编辑';

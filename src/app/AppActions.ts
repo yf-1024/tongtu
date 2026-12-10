@@ -513,18 +513,22 @@ export abstract class AppActions implements AppApi {
     if (!on && useUiStore.getState().infoPage === 'perf') this.setInfoPage('overview');
   }
 
-  /** 状态栏左侧的操作提示。 */
+  /** 工具条上方的操作提示。 */
   setHint(text: HintText): void {
     this.status.setHint(text);
   }
 
-  /** 状态栏中间的通知，6 秒后自动消失；新通知替换旧通知。 */
+  /** 屏幕顶部的通知；新通知替换旧通知，info 几秒后自动消失，warn 和 error 留到玩家关掉。 */
   notify(text: string, tone: NoticeTone = 'warn'): void {
     this.status.notify(text, tone);
   }
 
-  /** 全局快捷键：E 进出道路编辑，B 切到拆除工具，U 地下视图，空格暂停 / 继续。 */
+  /** 全局快捷键：E 进出道路编辑，B 切到拆除工具，U 地下视图，空格暂停 / 继续，? 打开快捷键清单。 */
   protected onShortcut(e: KeyboardEvent): boolean {
+    if (e.key === '?') {
+      if (!e.repeat) useUiStore.setState({ menu: useUiStore.getState().menu === 'shortcuts' ? 'closed' : 'shortcuts' });
+      return true;
+    }
     if (e.code === 'Space') {
       if (!e.repeat) this.togglePause();
       return true;
