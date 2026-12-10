@@ -11,13 +11,14 @@ import { planSetApproachSign, planSetJunctionControl, planSetPedestrianLevel } f
 import { defaultTaper, lengthRange } from '../network/approachRules';
 import { type SegmentTrafficPatch, planApproachWidening, planSetSegmentTraffic, planSetTurnBan } from '../network/laneOperations';
 import { planAddMidCrossing } from '../network/midCrossings';
-import { findSnap, planAddRoad } from '../network/operations';
+import { findSnap } from '../network/operations';
 import { planAddUturnOpening } from '../network/uturnOpenings';
 import type { MidCrossingControl, NodeId, PedestrianLevel, RoadNode, SegmentId, SignalPlan } from '../network/types';
 import { MAP_HALF_SIZE } from '../mapBounds';
 import { VEHICLE_BUS, VEHICLE_TRUCK } from '../vehicleTypes';
 import { distanceToSegment } from '../math/polygon';
 import { addCollector, addConnect } from '../testing/interchanges';
+import { addRoad, v } from '../testing/scenarios';
 
 import { findCrossing, planInterchange, type InterchangeForm } from '../network/interchangeTemplate';
 import { networkBase } from '../network/planBase';
@@ -86,36 +87,6 @@ const OUTER_RAMP = { speed: 50, shape: 'bypass' } as const;
 /** 单幅中心线离快速路中心线的距离（单幅 16 m 宽，两幅护栏贴合）。 */
 const CARRIAGEWAY = 8;
 
-const v = (x: number, y: number): Vec2 => ({ x, y });
-
-interface RoadOpts {
-  readonly cs: string;
-  readonly z0?: number;
-  readonly z1?: number;
-  readonly control?: Vec2;
-}
-
-/** 端点 0.5 m 内有同层的节点或路段就接上去，否则是空地。 */
-function target(net: RoadNetwork, p: Vec2, z: number) {
-  return findSnap(net, p, 0.5, z)?.target ?? { kind: 'point' as const, position: p };
-}
-
-/** 规划并应用一条路。规划失败时抛错。 */
-function road(net: RoadNetwork, a: Vec2, b: Vec2, opts: RoadOpts): void {
-  const z0 = opts.z0 ?? 0;
-  const z1 = opts.z1 ?? z0;
-  const r = planAddRoad(net, {
-    start: target(net, a, z0),
-    end: target(net, b, z1),
-    control: opts.control ?? null,
-    crossSectionId: opts.cs,
-    startElevation: z0,
-    endElevation: z1,
-  });
-  if (!r.ok) throw new Error(`示例城市修路失败 (${a.x},${a.y})→(${b.x},${b.y})：${r.errors.join('；')}`);
-  net.applyChangeset(r.changeset, 'forward');
-}
-
 /** 规划并应用一段双幅快速路（右幅沿 a → b）；from 是上一段的终点端头（成对续画）。返回终点端头。 */
 function dualRoad(net: RoadNetwork, a: Vec2, b: Vec2, z0: number, z1: number, from?: readonly [NodeId, NodeId], cs = 'expressway-1way-3'): readonly [NodeId, NodeId] {
   const r = planDualCarriageway(net, {
@@ -157,14 +128,14 @@ function highwayFrom(net: RoadNetwork, pair: readonly [NodeId, NodeId], end: Vec
 /** 圆角方形环线：四条直边加四个圆角，首尾在同一个节点相接。 */
 function ring(net: RoadNetwork, half: number, leg: number, cs: string): void {
   const a = half - leg;
-  road(net, v(-a, -half), v(a, -half), { cs });
-  road(net, v(a, -half), v(half, -a), { cs, control: v(half, -half) });
-  road(net, v(half, -a), v(half, a), { cs });
-  road(net, v(half, a), v(a, half), { cs, control: v(half, half) });
-  road(net, v(a, half), v(-a, half), { cs });
-  road(net, v(-a, half), v(-half, a), { cs, control: v(-half, half) });
-  road(net, v(-half, a), v(-half, -a), { cs });
-  road(net, v(-half, -a), v(-a, -half), { cs, control: v(-half, -half) });
+  addRoad(net, v(-a, -half), v(a, -half), { cs });
+  addRoad(net, v(a, -half), v(half, -a), { cs, control: v(half, -half) });
+  addRoad(net, v(half, -a), v(half, a), { cs });
+  addRoad(net, v(half, a), v(a, half), { cs, control: v(half, half) });
+  addRoad(net, v(a, half), v(-a, half), { cs });
+  addRoad(net, v(-a, half), v(-half, a), { cs, control: v(-half, half) });
+  addRoad(net, v(-half, a), v(-half, -a), { cs });
+  addRoad(net, v(-half, -a), v(-a, -half), { cs, control: v(-half, -half) });
 }
 
 /** 圆角顶点沿对角线的坐标（二次曲线中点：half − leg / 4）。 */
@@ -354,11 +325,11 @@ export function buildDemoCity(net: RoadNetwork): void {
   // 环线
   for (const r of Object.values(RINGS)) ring(net, r.half, r.leg, r.cs);
   // 放射线：南北向主干路，北侧在中环下穿
-  road(net, v(0, -STUB), v(0, TUNNEL.down), { cs: 'arterial-3board-6-barrier' });
-  road(net, v(0, TUNNEL.down), v(0, TUNNEL.bottom0), { cs: 'arterial-3board-6-barrier', z1: TUNNEL.depth });
-  road(net, v(0, TUNNEL.bottom0), v(0, TUNNEL.bottom1), { cs: 'arterial-3board-6-barrier', z0: TUNNEL.depth });
-  road(net, v(0, TUNNEL.bottom1), v(0, TUNNEL.up), { cs: 'arterial-3board-6-barrier', z0: TUNNEL.depth, z1: 0 });
-  road(net, v(0, TUNNEL.up), v(0, STUB), { cs: 'arterial-3board-6-barrier' });
+  addRoad(net, v(0, -STUB), v(0, TUNNEL.down), { cs: 'arterial-3board-6-barrier' });
+  addRoad(net, v(0, TUNNEL.down), v(0, TUNNEL.bottom0), { cs: 'arterial-3board-6-barrier', z1: TUNNEL.depth });
+  addRoad(net, v(0, TUNNEL.bottom0), v(0, TUNNEL.bottom1), { cs: 'arterial-3board-6-barrier', z0: TUNNEL.depth });
+  addRoad(net, v(0, TUNNEL.bottom1), v(0, TUNNEL.up), { cs: 'arterial-3board-6-barrier', z0: TUNNEL.depth, z1: 0 });
+  addRoad(net, v(0, TUNNEL.up), v(0, STUB), { cs: 'arterial-3board-6-barrier' });
   // 斜向放射线：从内环圆角顶点向外
   const a0 = apex(RINGS.inner);
   for (const [sx, sy, cs] of [
@@ -367,7 +338,7 @@ export function buildDemoCity(net: RoadNetwork): void {
     [-1, 1, 'collector-3board-4'],
     [1, -1, 'collector-3board-4'],
   ] as const) {
-    road(net, v(sx * a0, sy * a0), v(sx * DIAG_STUB, sy * DIAG_STUB), { cs });
+    addRoad(net, v(sx * a0, sy * a0), v(sx * DIAG_STUB, sy * DIAG_STUB), { cs });
   }
 
   // 双幅快速路：西端从地图边界起在地面，坡道爬上高架跨过所有环线，东端落地后接高速公路通到地图边界
@@ -392,23 +363,23 @@ export function buildDemoCity(net: RoadNetwork): void {
 
   // 街区：次干路格网（环线之间的联络线）和支路
   const collector = { cs: 'collector-3board-4' };
-  for (const y of [-280, 280]) road(net, v(-1000, y), v(1000, y), collector);
+  for (const y of [-280, 280]) addRoad(net, v(-1000, y), v(1000, y), collector);
   for (const x of [-250, 250]) {
-    road(net, v(x, -1000), v(x, -450), collector);
-    road(net, v(x, 450), v(x, 1000), collector);
+    addRoad(net, v(x, -1000), v(x, -450), collector);
+    addRoad(net, v(x, 450), v(x, 1000), collector);
   }
   // 内环里南侧的支路
-  for (const x of [-125, 125]) road(net, v(x, -450), v(x, -280), { cs: 'local-2' });
+  for (const x of [-125, 125]) addRoad(net, v(x, -450), v(x, -280), { cs: 'local-2' });
   // 南侧街区：y = −800 支路与 x = −125 支路成十字（无信号、先到先走），与两条次干路成丁字。
   // x = −125 支路只挂在中环南侧，南端在外环北侧 120 m 处断头：外环 (0, −1000) 路口的主路下穿要占用外环两侧约 183 m，
   // 原来接到外环上的位置离路口 125 m，放不下。
-  road(net, v(-250, -800), v(250, -800), { cs: 'local-2' });
-  road(net, v(-125, -880), v(-125, -620), { cs: 'local-2' });
+  addRoad(net, v(-250, -800), v(250, -800), { cs: 'local-2' });
+  addRoad(net, v(-125, -880), v(-125, -620), { cs: 'local-2' });
   // 单行道：一对相反方向的单行支路
-  road(net, v(-440, -620), v(-440, -1000), { cs: 'local-oneway-2' });
-  road(net, v(-360, -1000), v(-360, -620), { cs: 'local-oneway-2' });
+  addRoad(net, v(-440, -620), v(-440, -1000), { cs: 'local-oneway-2' });
+  addRoad(net, v(-360, -1000), v(-360, -620), { cs: 'local-oneway-2' });
   // 右进右出支路：内环北侧，断头在 y = 540
-  road(net, v(-120, 450), v(-120, 540), { cs: 'local-2' });
+  addRoad(net, v(-120, 450), v(-120, 540), { cs: 'local-2' });
   rightInRightOut(net, v(-120, 450));
 
   // 掉头开口：次干路环北侧 (0, 620)—(250, 620) 之间，没有中央分隔带
