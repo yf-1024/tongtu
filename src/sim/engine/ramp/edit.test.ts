@@ -52,7 +52,7 @@ describe('修改路网时附加车道和匝道上的车', () => {
   it('在加速车道所在路段中间切开主线：所有车保留，加速车道上的车留在切出的加速车道上', () => {
     const { net, sim, entry, arrivals } = setup();
     const accelSeg = entry.auxSegments[0]!;
-    const accel = auxEdge(sim.graph, accelSeg);
+    const accel = auxEdge(sim.engine.g, accelSeg);
     const before = positions(sim);
     const onAccel = [...before].filter(([, p]) => p.seg === accelSeg && p.lane === 3).map(([id]) => id);
     expect(onAccel.length).toBeGreaterThan(0);

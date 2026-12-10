@@ -53,7 +53,7 @@ function walk(root: object, externals: ReadonlyMap<object, string>, visit: (x: o
     if (Array.isArray(x)) x.forEach((y, i) => go(y, () => `${p}[${i}]`));
     else if (x instanceof Map) for (const [k, v] of x) {
       go(k, () => `${p}.<key>`);
-      go(v, () => `${p}.get(${isObject(k) ? '<对象>' : isObject(k) ? '<对象>' : String(k)})`);
+      go(v, () => `${p}.get(${isObject(k) ? '<对象>' : String(k)})`);
     }
     else if (x instanceof Set) for (const v of x) go(v, () => `${p}.<item>`);
     else for (const k of Object.keys(x)) go((x as Obj)[k], () => `${p}.${k}`);
