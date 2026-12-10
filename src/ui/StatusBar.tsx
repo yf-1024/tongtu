@@ -10,6 +10,7 @@ import { type SimLoadInfo, type SimSpeedUi, useUiStore } from './store';
  */
 export function StatusBar({ app }: { app: AppApi }) {
   const cursor = useUiStore((s) => s.cursor);
+  const waterDepth = useUiStore((s) => s.cursorWaterDepth);
   const fps = useUiStore((s) => s.fps);
   const simLoad = useUiStore((s) => s.simLoad);
   const hint = useUiStore((s) => s.hint);
@@ -52,6 +53,7 @@ export function StatusBar({ app }: { app: AppApi }) {
         )}
       </div>
       <div className="tongtu-status-info">
+        {waterDepth !== null && <span className="tongtu-status-water">水深 {waterDepth.toFixed(1)} m</span>}
         <span className="tongtu-status-coord">{coord}</span>
         <span className={fps > 0 && fps < LOW_FPS ? 'tongtu-status-fps low' : 'tongtu-status-fps'}>{fps} FPS</span>
         <SimLoadText speed={speed} load={simLoad} />

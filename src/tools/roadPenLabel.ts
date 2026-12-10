@@ -10,11 +10,14 @@ import type { ParallelPlanResult } from '../core/network/parallelRoad';
 import { GRADE_MAX, GRADE_WARN, MIN_CLEARANCE, STANDARD_CLEARANCE } from '../core/network/rules';
 import { ALIGN_NOTES, measureRoad } from '../core/snapping/snap';
 import type { PlacedPoint, RoadCrossing, SnapResult } from '../core/snapping/types';
-import { heightAboveGround } from '../core/ground';
+import { GROUND_BAND } from '../core/geometry/tunnel';
+import { DECK_THICKNESS } from '../core/geometry/constants';
+import { TUNNEL_BELOW_BED } from '../core/water';
+import { heightAboveGround, waterDepthAt } from '../core/ground';
 import type { LabelLine } from './EditorContext';
 import { angleText, bearingText, clearanceText, gradeText, lengthText, limitLine, radiusText, turnText } from './format';
 import { type CrossingNotes } from './roadPenPlan';
-import { curvePieces, freeOn, innerLimit, parallelOn, parallelRoads, parallelTotalWidth, penRole, penSpeed, rampPenOn } from './roadPenQueries';
+import { curvePieces, freeOn, innerLimit, parallelOn, parallelRoads, parallelTotalWidth, penRole, penSpeed, penWaterSpans, rampPenOn } from './roadPenQueries';
 import { MIN_PICK_DISTANCE, type PenState } from './roadPenTypes';
 import { startDirection } from './roadCurveSolve';
 
@@ -70,6 +73,37 @@ function freeLines(p: PenState, s: PlacedPoint, c: TangentCandidate): LabelLine[
     out.push({ text: `控制点离起点、终点各至少 ${(need * half).toFixed(0)} m 才能达到${parallel ? '最内侧路的' : ''}一般值 ${inner.limit.general} m`, tone });
   }
   if (fold) out.push(fold);
+  return out;
+}
+
+/**
+ * 笔线过水的提示：水段长度、最大水深，以及按两端高程连直线算的桥底净空（桥）或隧道覆土；不够写红色并写差多少。
+ * 用了桥 / 隧道快捷按钮时纵断面由规划定，只提示按什么算。length 是笔线弧长。
+ */
+function waterLines(p: PenState, s: PlacedPoint, h: SnapResult, length: number): LabelLine[] {
+  const spans = penWaterSpans(p, s, h);
+  if (spans.length === 0) return [];
+  const out: LabelLine[] = [];
+  const wetLength = spans.reduce((a, x) => a + (x.s1 - x.s0), 0);
+  out.push({ text: `过水 ${wetLength.toFixed(0)} m · 最大水深 ${Math.max(...spans.map((x) => x.maxDepth)).toFixed(1)} m`, tone: 'info' });
+  const quick = p.settings.waterCrossing;
+  if (quick) {
+    out.push({ text: quick === 'bridge' ? '桥：过水段按最低净空抬高，两岸之间自动起坡' : '隧道：过水段按最低覆土压低，两岸之间自动下坡', tone: 'info' });
+    return out;
+  }
+  const zAt = (x: number) => s.elevation + ((h.elevation - s.elevation) * x) / Math.max(length, 1e-9);
+  for (const span of spans) {
+    const zLow = Math.min(zAt(span.s0), zAt(span.s1));
+    const zHigh = Math.max(zAt(span.s0), zAt(span.s1));
+    if (zHigh < span.minBed - GROUND_BAND) {
+      const cover = span.minBed - zHigh;
+      out.push(cover >= TUNNEL_BELOW_BED ? { text: `隧道路面低于河床 ${cover.toFixed(1)} m`, tone: 'info' } : { text: `隧道路面低于河床 ${cover.toFixed(1)} m，要 ≥ ${TUNNEL_BELOW_BED} m，还差 ${(TUNNEL_BELOW_BED - cover).toFixed(1)} m`, tone: 'error' });
+      continue;
+    }
+    const gap = zLow - DECK_THICKNESS - span.maxLevel;
+    if (gap >= span.clearance) out.push({ text: `桥底离水面 ${gap.toFixed(1)} m`, tone: 'info' });
+    else out.push({ text: `${gap >= 0 ? `桥底离水面 ${gap.toFixed(1)} m` : `桥底在水面下 ${(-gap).toFixed(1)} m`}，要 ≥ ${span.clearance} m，还差 ${(span.clearance - gap).toFixed(1)} m`, tone: 'error' });
+  }
   return out;
 }
 
@@ -143,12 +177,15 @@ export function penLabel(p: PenState, h: SnapResult, plan: PlanResult | Parallel
     const gradeTone = Math.abs(m.grade) / 100 > GRADE_MAX ? 'error' : Math.abs(m.grade) > gradeWarn ? 'warn' : undefined;
     lines.push({ text: `坡度 ${gradeText(m.grade)}`, tone: gradeTone });
     if (m.clearance !== null) lines.push({ text: `净空 ${clearanceText(m.clearance, MIN_CLEARANCE, STANDARD_CLEARANCE)}` });
+    lines.push(...waterLines(p, s, h, m.length));
     crossings = m.crossings;
   }
   lines.push(...entryLines(p, role === 'end'));
   const attached = h.target.kind !== 'point';
   const above = heightAboveGround(p.editor.network, h.position, h.elevation);
   lines.push({ text: `离地 ${above.toFixed(1)} m${attached ? '（吸附）' : ''}` });
+  const depth = waterDepthAt(p.editor.network.ground, h.position.x, h.position.y);
+  if (depth > 0) lines.push({ text: `此处水深 ${depth.toFixed(1)} m`, tone: 'info' });
   if (s && s !== p.start) lines.push({ text: '从路端延长', tone: 'info' });
   if (s?.align && role !== 'start') lines.push({ text: `起点${ALIGN_NOTES[s.align]}`, tone: 'info' });
   for (const t of tapers) lines.push({ text: `渐变段 ${t.toFixed(0)} m`, tone: 'info' });

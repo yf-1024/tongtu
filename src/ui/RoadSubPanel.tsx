@@ -190,6 +190,25 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                         onClick={() => app.setRoadProfile(mode)}
                       />
                     ))}
+                    {(road.overWater || road.waterCrossing) && (
+                      <>
+                        <span className="tongtu-icon-row-sep" />
+                        <IconButton
+                          label="桥"
+                          title="桥：过水段按最低净空抬高，两岸之间自动起坡（快捷方式，修完一笔后复位）"
+                          active={road.waterCrossing === 'bridge'}
+                          disabled={rampSelected || parallelOn}
+                          onClick={() => app.setRoadWaterCrossing('bridge')}
+                        />
+                        <IconButton
+                          label="隧道"
+                          title="隧道：过水段按最低覆土压低，两岸之间自动下坡（快捷方式，修完一笔后复位）"
+                          active={road.waterCrossing === 'tunnel'}
+                          disabled={rampSelected || parallelOn}
+                          onClick={() => app.setRoadWaterCrossing('tunnel')}
+                        />
+                      </>
+                    )}
                   </div>
                 </div>
                 <div className={rampSelected ? 'tongtu-options-layer' : 'tongtu-options-layer inactive'} aria-hidden={!rampSelected}>
