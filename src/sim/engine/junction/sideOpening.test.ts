@@ -98,6 +98,42 @@ describe('主辅路进出口：车道图和模拟', () => {
   });
 });
 
+describe('主辅路进出口：下游堵住时直行车跟着前车开进开口（#419）', () => {
+  const { net, g } = compileScenario('sideRoadOpening');
+  const openings = net.nodeIds().filter((id) => net.getNode(id)!.sideOpening);
+  const at = (x: number, y: number) => net.nodeIds().find((id) => net.getNode(id)!.position.x === x && net.getNode(id)!.position.y === y)!;
+  const dests = [at(-500, 0), at(600, 0)];
+
+  it('每个开口的直行连接上都有排队停下的车，不在停止线前空等出口空位', () => {
+    for (const node of openings) {
+      const straights: number[] = [];
+      for (let e = g.laneEdgeCount; e < g.bikeEdgeStart; e++) {
+        if (g.edgeKind[e] === EDGE_CONNECTION && g.edgeFromNode[e] === node && g.edgeTurn[e] === TURN_STRAIGHT) straights.push(e);
+      }
+      expect(straights.length).toBeGreaterThan(0);
+      const sim = new Simulation(g, { demandPerMinute: 0, pedestrians: false }, 1);
+      const store = sim.engine.store;
+      // 每条直行连接的出口车道离入口 15 m 处放静止障碍，进口车道上每隔一段放一辆车
+      for (const e of straights) sim.setObstacle(g.edgeOutLane[e]!, 15);
+      let queuedInside = 0;
+      for (let k = 1; k <= 1200; k++) {
+        if (k % 20 === 0) {
+          for (const e of straights) {
+            const lane = g.edgeInLane[e]!;
+            // 只有一个方向的出入口走得通
+            for (const dest of dests) if (sim.insertVehicle(lane, Math.max(1, g.edgeLength[lane]! - 5), 5, dest) >= 0) break;
+          }
+        }
+        sim.step();
+      }
+      for (let v = 0; v < store.highWater; v++) {
+        if (store.alive[v] === 1 && straights.includes(store.edge[v]!) && store.v[v]! < 0.5) queuedInside++;
+      }
+      expect(queuedInside, `节点 ${node}`).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe('主辅路进出口：带变速车道的车道图和模拟', () => {
   const { net, g } = compileScenario('sideRoadLanes');
   const at = (x: number, y: number) => net.nodeIds().find((id) => Math.abs(net.getNode(id)!.position.x - x) < 0.5 && Math.abs(net.getNode(id)!.position.y - y) < 0.5)!;

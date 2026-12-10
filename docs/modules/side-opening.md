@@ -20,6 +20,7 @@
 - **开口两头（带变速车道时）**：斜向单车道夹在两块三角地带的斜边（20 cm 白实线）之间，不画分界线。与开口相邻的分隔带在端口处平头、转角 0.25 m 圆角（`stripEnds.ts`、`SegmentEndCap.sideOpeningStrip`），端面与三角地带底边对齐。三角地带 `SideGore`（`parallelGores`）：主路一侧的直边在变速车道主路侧边界、尖端在变速车道端口；辅路一侧（有新增车道时）的直边在新增车道远侧边界、尖端在新增车道端口；宽端接另一端口的分隔带端面；V 形线尖端朝上游（`parallelGoreMarkings`）。点选范围 `sideArea` 从变速车道主路侧边界到新增车道远侧边界。没有变速车道的开口按下条斜切。
 - **几何**：2 条臂的 `junction`（`JunctionLayout.side`，[geometry](geometry.md)"节点类型"）。两端口之间按直线的元素条带画，驶出车道和驶入车道之间高出路面的分隔带换成路面，开口是顺着连接边的平行四边形（`geometry/sideOpening.ts` 的 `sideOpeningShape`）：没有变速车道时分隔带两端按 1/6 斜切、小尖角倒圆角，剩下的块记在 `BendGeometry.sidePieces`（`roadPieces.ts` 画出），是[分隔带端头一律半圆](../../.agents/notes/implemented/feature/2026-11-24-分隔带端头一律半圆.md)的例外；开口里驶出一侧画白色虚线车行道边缘线（有车道接开口时不再按 1/3 画粗实线），驶入一侧画减速让行线（GB 51038-2015 第 12.11.5 条；有辅路新增车道时不画），两者的纵向范围按分隔带缺口在这条边界上的实际范围取（`SideOpeningShape` 的 `nearY`、`farY` 和 `rangeAt`，`bend.ts` 的 `bendMarkings`）。
 - **标志**：出口预告、出口标志、"辅路"地点方向标志、注意合流，立在主辅分隔带里，见 [junction-signs](junction-signs.md#主辅路进出口标志)。
+- **排队**：sim 里进出口节点（`junction/control.ts` 构造函数：2 条臂、同时有直行和左右转连接）和掉头开口一样记 `openingThrough`，直行连接免出口空位检查，下游堵住时排队的车跟着前车开进开口，开口前后车队连续；横移连接仍按转向让直行车。
 - **车道图**：直通车道直连，另加一条连接边（`laneConnections.ts` 的 `side`）：向右横移算右转、向左算左转，按转向让直行车。主路和辅路同属一个有向路段，车辆按再下一个转向提前选直行还是横移（[routing](routing.md)"车道适配与短进口道"的 `openingDs`）；辅路一侧新增车道的远端并入点把路段再切出一段，转向在更后一条有向路段上，经进出口驶入的选道因此多看一层（`targetNeed` 的 `deep`）。
 
 ## 测试入口

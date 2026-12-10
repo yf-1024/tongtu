@@ -1,4 +1,4 @@
-import { EDGE_CONNECTION, TURN_STRAIGHT, TURN_UTURN, type LaneGraph } from '../../graph/types';
+import { EDGE_CONNECTION, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_UTURN, type LaneGraph } from '../../graph/types';
 import { VEHICLE_BIKE } from '../../../core/vehicleTypes';
 import type { EngineState } from '../state';
 import {
@@ -112,9 +112,12 @@ export class JunctionControl extends JunctionStats {
       this.junctionOf[e] = j;
     }
     this.junctionCount = byNode.size;
-    // 图里没有节点种类：开口节点是只有两条臂、有从进口线（entryS = 0）出发的掉头连接的路口（多臂路口允许掉头时同样有这种连接）
+    // 图里没有节点种类：开口节点是只有两条臂、有从进口线（entryS = 0）出发的掉头连接的路口（多臂路口允许掉头时同样有这种连接），
+    // 或主辅路进出口：只有两条臂、同时有直行和左右转（横移）连接（普通两臂节点只有直行）
     const arms = new Map<number, Set<number>>();
     const uturnAtLine = new Set<number>();
+    const hasStraight = new Set<number>();
+    const hasSideMove = new Set<number>();
     for (let e = 0; e < g.edgeCount; e++) {
       if (g.edgeKind[e] !== EDGE_CONNECTION) continue;
       const node = g.edgeFromNode[e]!;
@@ -122,9 +125,12 @@ export class JunctionControl extends JunctionStats {
       if (!set) arms.set(node, (set = new Set()));
       set.add(g.edgeSegment[g.edgeInLane[e]!]!);
       if (g.edgeTurn[e] === TURN_UTURN && g.edgeEntryS[e] === 0) uturnAtLine.add(node);
+      if (g.edgeTurn[e] === TURN_STRAIGHT) hasStraight.add(node);
+      else if (g.edgeTurn[e] === TURN_LEFT || g.edgeTurn[e] === TURN_RIGHT) hasSideMove.add(node);
     }
     const openings = new Set<number>();
     for (const node of uturnAtLine) if (arms.get(node)!.size === 2) openings.add(node);
+    for (const node of hasSideMove) if (hasStraight.has(node) && arms.get(node)!.size === 2) openings.add(node);
     this.openingThrough = new Uint8Array(g.edgeCount);
     this.forceAt = new Float64Array(g.edgeCount).fill(-Infinity);
     this.bikeYieldAt = new Float64Array(g.edgeCount).fill(-Infinity);
