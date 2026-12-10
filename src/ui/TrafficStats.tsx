@@ -34,10 +34,12 @@ export function StatsMode(props: {
   const mix = useUiStore((s) => s.vehicleMixPercent);
   const walk = useUiStore((s) => s.walkMultiplier);
   const bike = useUiStore((s) => s.bikeMultiplier);
+  const devMode = useUiStore((s) => s.devMode);
   const step = nearestStep(DEMAND_STEPS, demand);
 
   return (
     <>
+      {devMode && (
       <div className="tongtu-traffic-demand">
         <span>出行率</span>
         <input
@@ -53,10 +55,11 @@ export function StatsMode(props: {
         />
         <span className="tongtu-traffic-demand-value">{demandText(demand)}</span>
       </div>
-      {walk !== null && (
+      )}
+      {devMode && walk !== null && (
         <MultiplierSlider label="步行倍数" title="步行出行率 = 步行倍数 × 出行率；为 0 时横道上的行人按估计的过街流量随机到达" value={walk} onChange={(v) => app.setWalkMultiplier(v)} />
       )}
-      {bike !== null && (
+      {devMode && bike !== null && (
         <MultiplierSlider label="自行车倍数" title="自行车出行率 = 自行车倍数 × 出行率" value={bike} onChange={(v) => app.setBikeMultiplier(v)} />
       )}
       {info?.demandDisabledReason && (

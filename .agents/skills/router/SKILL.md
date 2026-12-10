@@ -45,7 +45,7 @@ description: 让本会话担任 通途的 router：接项目负责人的任务�
 
 1. **拆分和档位**：先按 [task-split.md](../../../docs/process/task-split.md) 判断要不要拆、是否先开查原因任务。档位标准见 worker 技能"任务分两档"。拿不准按大任务。
 2. **开 issue**（见"Issue"）。
-3. **并行还是先后**：会改同一批文件的、一个会改变另一个所依赖的行为的，排先后，在 issue"依赖"一行写明。行为依赖的一对，后开的简报写跑 `test:accept`。同时在做的 worker 不超过 4 个，其中改 `src/sim/` 的不超过 2 个，超出的排队并告诉项目负责人排在谁后面。
+3. **并行还是先后**：会改同一批文件的、一个会改变另一个所依赖的行为的，排先后，在 issue"依赖"一行写明。行为依赖的一对，后开的简报写跑 `test:accept`。同时在做的 worker 不限个数，和在做的任务不冲突就开；其中改 `src/sim/` 的不超过 2 个，超出的排队并告诉项目负责人排在谁后面。
 4. **开 worker**：`start_session`，`initiation: "user_asked"`，`context: "fresh"`，`use_worktree: true`，`source_branch: "main"`，`branch_name` 用 `issue-<号>-<短标题>`（几个英文小写单词），`name` 用 `issue-<号>`，`model`、`effort` 见下。简报（`prompt`）：
 
    ```
