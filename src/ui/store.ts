@@ -307,6 +307,8 @@ export interface UiState {
   readonly snap: SnapSettings;
   /** 菜单里的“滚动操作”：滚轮事件按哪种设备解释。 */
   readonly scrollMode: ScrollMode;
+  /** 开发者模式：状态栏的坐标、帧率、模拟耗时、版本号，信息面板的性能页和出行率、步行倍数、自行车倍数滑杆，只在它打开时显示。 */
+  readonly devMode: boolean;
   /** 自动识别最近一次判断出的滚轮来源；还没有滚动过时为 null。 */
   readonly detectedWheel: WheelDevice | null;
   readonly simSpeed: SimSpeedUi;
@@ -412,6 +414,30 @@ export function saveScrollMode(mode: ScrollMode): void {
   } catch {
     /* 记不住也不影响本次使用 */
   }
+}
+
+const DEV_MODE_KEY = 'tongtu.devMode';
+
+/** 开发者模式记在本机；本地存储不可用时默认关。 */
+export function loadDevMode(): boolean {
+  try {
+    return localStorage.getItem(DEV_MODE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveDevMode(on: boolean): void {
+  try {
+    localStorage.setItem(DEV_MODE_KEY, on ? '1' : '0');
+  } catch {
+    /* 记不住也不影响本次使用 */
+  }
+}
+
+/** URL 参数 ?dev=1 打开开发者模式（并记在本机）；没有该参数时不改变现状。 */
+export function readDevParam(search: string): boolean {
+  return new URLSearchParams(search).get('dev') === '1';
 }
 
 /** 交通子面板滑块的出行率档位（每分钟出行次数）。 */
@@ -522,6 +548,7 @@ export const useUiStore = create<UiState>()(() => ({
   profile: null,
   snap: loadSnapSettings(),
   scrollMode: loadScrollMode(),
+  devMode: loadDevMode(),
   detectedWheel: null,
   simSpeed: 4,
   demandPerMinute: 60,
