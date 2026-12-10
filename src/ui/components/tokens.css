@@ -47,6 +47,11 @@
   --ui-mode-walk: #5dbb6a;
   --ui-mode-bike: #e3b341;
 
+  /* 相位表里的流向箭头，与地图上的路线颜色一致 */
+  --ui-move-left: #ffb44d;
+  --ui-move-straight: #ffffff;
+  --ui-move-right: #5ce4ee;
+
   --ui-font: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
   --ui-fs-number: 28px;
   --ui-fs-title: 16px;

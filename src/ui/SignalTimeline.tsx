@@ -100,15 +100,15 @@ export function SignalTimeline({ app, plan, selected }: { app: AppApi; plan: Sig
   const period = plan.actuated ? `最长周期 ${cycle} s（感应控制按来车缩短）` : `周期 ${cycle} s`;
   const beyond = cycle < span && <i className="beyond" style={{ left: pct(cycle, span), width: pct(span - cycle, span) }} />;
   return (
-    <div className="tongtu-timeline">
-      <div className="tongtu-timeline-caption">
+    <div className="timeline">
+      <div className="timeline-caption">
         {kind} · {period} · 黄灯 {yellow} s · 全红 {allRed} s
         {plan.autoPlan && '（改动后存为自定义方案）'}
-        <span className="tongtu-timeline-tip">拖绿灯末端改绿灯，拖黄色、红色块改黄灯、全红，拖条尾改周期</span>
+        <span className="timeline-tip">拖绿灯末端改绿灯，拖黄色、红色块改黄灯、全红，拖条尾改周期</span>
       </div>
-      <div className="tongtu-timeline-row">
-        <span className="tongtu-timeline-label">相位</span>
-        <div className="tongtu-timeline-track phases" ref={track}>
+      <div className="timeline-row">
+        <span className="timeline-label">相位</span>
+        <div className="timeline-track phases" ref={track}>
           {plan.phases.map((_, i) => {
             const g = greens[i]!;
             const s0 = starts[i]!;
@@ -125,20 +125,20 @@ export function SignalTimeline({ app, plan, selected }: { app: AppApi; plan: Sig
                 <i className="yellow" style={{ left: pct(s0 + g, span), width: pct(yellow, span) }} />
                 <i className="allred" style={{ left: pct(s0 + g + yellow, span), width: pct(allRed, span) }} />
                 <b
-                  className="tongtu-timeline-grip"
+                  className="timeline-grip"
                   style={{ left: pct(s0 + g + yellow / 2, span), width: pct(yellow, span) }}
                   title={`黄灯 ${yellow} s（各相位共用）· 左右拖动改黄灯`}
                   onPointerDown={startDrag({ kind: 'yellow', delta: 0 })}
                 />
                 <b
-                  className="tongtu-timeline-grip"
+                  className="timeline-grip"
                   style={{ left: pct(s0 + g + yellow + allRed / 2, span), width: pct(allRed, span) }}
                   title={`全红 ${allRed} s（各相位共用）· 左右拖动改全红`}
                   onPointerDown={startDrag({ kind: 'allRed', delta: 0 })}
                 />
                 {i < plan.phases.length - 1 && (
                   <b
-                    className="tongtu-timeline-divider"
+                    className="timeline-divider"
                     style={{ left: pct(s0 + g, span) }}
                     title="拖动改相位绿灯，周期不变"
                     onPointerDown={startDrag({ kind: 'shift', index: i, delta: 0 })}
@@ -148,16 +148,16 @@ export function SignalTimeline({ app, plan, selected }: { app: AppApi; plan: Sig
             );
           })}
           {beyond}
-          <b className="tongtu-timeline-end" style={{ left: pct(cycle, span) }} title="拖动改周期，各相位绿灯按比例变" onPointerDown={startDrag({ kind: 'cycle', delta: 0 })} />
-          {cursorLeft && <b className="tongtu-timeline-cursor" style={{ left: cursorLeft }} />}
+          <b className="timeline-end" style={{ left: pct(cycle, span) }} title="拖动改周期，各相位绿灯按比例变" onPointerDown={startDrag({ kind: 'cycle', delta: 0 })} />
+          {cursorLeft && <b className="timeline-cursor" style={{ left: cursorLeft }} />}
         </div>
       </div>
       {plan.timeline.map((row) => (
-        <div key={row.name} className="tongtu-timeline-row">
-          <span className="tongtu-timeline-label" title={row.name}>
+        <div key={row.name} className="timeline-row">
+          <span className="timeline-label" title={row.name}>
             {TURN_GLYPHS[row.turn]} {row.name}
           </span>
-          <div className="tongtu-timeline-track movement">
+          <div className="timeline-track movement">
             {row.phases.map((i) => (
               <span key={i}>
                 <i className="green" style={{ left: pct(starts[i]!, span), width: pct(greens[i]!, span) }} />
@@ -166,7 +166,7 @@ export function SignalTimeline({ app, plan, selected }: { app: AppApi; plan: Sig
             ))}
             {row.phases.length === 0 && <em>没有绿灯</em>}
             {beyond}
-            {cursorLeft && <b className="tongtu-timeline-cursor" style={{ left: cursorLeft }} />}
+            {cursorLeft && <b className="timeline-cursor" style={{ left: cursorLeft }} />}
           </div>
         </div>
       ))}
@@ -174,9 +174,9 @@ export function SignalTimeline({ app, plan, selected }: { app: AppApi; plan: Sig
       <div style={{ display: 'contents', visibility: drag ? 'hidden' : undefined }}>
         {plan.pedestrians.map((row) => <PedestrianTrack key={row.name} row={row} cycle={plan.cycle} cursorLeft={cursorLeft} />)}
       </div>
-      <div className="tongtu-timeline-row tongtu-timeline-scale">
-        <span className="tongtu-timeline-label" />
-        <div className="tongtu-timeline-track scale">
+      <div className="timeline-row timeline-scale">
+        <span className="timeline-label" />
+        <div className="timeline-track scale">
           <span>0</span>
           <span>{cycle} s</span>
         </div>
@@ -198,11 +198,11 @@ function wrapped(start: number, len: number, cycle: number): [number, number][] 
 function PedestrianTrack({ row, cycle, cursorLeft }: { row: SignalPedestrianRow; cycle: number; cursorLeft: string | null }) {
   const note = [row.short, row.longRed].filter((x) => x !== null).join('；');
   return (
-    <div className={row.short ? 'tongtu-timeline-row short' : 'tongtu-timeline-row'} title={note || undefined}>
-      <span className="tongtu-timeline-label" title={`行人 ${row.name}：过街要 ${row.need} s`}>
+    <div className={row.short ? 'timeline-row short' : 'timeline-row'} title={note || undefined}>
+      <span className="timeline-label" title={`行人 ${row.name}：过街要 ${row.need} s`}>
         行人 {row.name} {row.need}s
       </span>
-      <div className="tongtu-timeline-track movement walk">
+      <div className="timeline-track movement walk">
         {row.windows.map((w, k) => (
           <span key={k}>
             {wrapped(w.start, w.green, cycle).map(([a, len], i) => (
@@ -214,7 +214,7 @@ function PedestrianTrack({ row, cycle, cursorLeft }: { row: SignalPedestrianRow;
           </span>
         ))}
         {row.windows.length === 0 && <em>没有绿灯</em>}
-        {cursorLeft && <b className="tongtu-timeline-cursor" style={{ left: cursorLeft }} />}
+        {cursorLeft && <b className="timeline-cursor" style={{ left: cursorLeft }} />}
       </div>
     </div>
   );

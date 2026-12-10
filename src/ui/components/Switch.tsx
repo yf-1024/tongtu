@@ -6,12 +6,15 @@ export function Switch({
   onChange,
   disabled,
   title,
+  blocked,
   children,
 }: {
   on: boolean;
   onChange: (on: boolean) => void;
   disabled?: boolean;
   title?: string;
+  /** 不能点的原因：用 aria-disabled 保留悬停，title 才能显示 */
+  blocked?: string;
   children?: ReactNode;
 }) {
   return (
@@ -21,8 +24,12 @@ export function Switch({
       aria-checked={on}
       className={on ? 'ui-switch is-on' : 'ui-switch'}
       disabled={disabled}
-      title={title}
-      onClick={() => onChange(!on)}
+      aria-disabled={blocked ? true : undefined}
+      title={blocked ?? title}
+      onClick={(e) => {
+        e.currentTarget.blur();
+        if (!blocked) onChange(!on);
+      }}
     >
       <span className="ui-switch-track" />
       {children}

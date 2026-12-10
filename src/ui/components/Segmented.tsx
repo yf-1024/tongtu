@@ -24,7 +24,10 @@ export function Segmented<T extends string>({ items, value, onChange }: { items:
           className={['ui-seg-item', item.value === value ? 'is-selected' : '', item.forceHover ? 'is-hover' : ''].filter(Boolean).join(' ')}
           disabled={item.disabled}
           title={item.title}
-          onClick={() => onChange(item.value)}
+          onClick={(e) => {
+            e.currentTarget.blur();
+            onChange(item.value);
+          }}
         >
           {item.label}
           {item.keyHint && <kbd className="ui-kbd">{item.keyHint}</kbd>}

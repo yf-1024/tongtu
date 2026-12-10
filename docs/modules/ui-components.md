@@ -23,12 +23,12 @@
 
 ## 限制
 
-- 面板逐个迁移中，已迁移：信息面板（`InfoViewPanel.tsx`、`OverviewPage.tsx`、`infoview.css`）、修路面板右侧选项（`RoadSubPanel.tsx`）、工具条、操作提示条、顶部通知、路况条（`ActionBar.tsx`、`StatusBar.tsx` 的 `HintBar`/`NoticeBar`/`StatusInfo`、`TrafficBar.tsx`），其余仍用 `ui.css`。游戏界面根元素 `#ui`（`index.html`）带 `ui-scope` 类。
+- 面板逐个迁移中，已迁移：信息面板（`InfoViewPanel.tsx`、`OverviewPage.tsx`、`PerfPage.tsx`、`TrafficStats.tsx`、`infoview.css`）、修路面板右侧选项（`RoadSubPanel.tsx`）、工具条、操作提示条、顶部通知、路况条（`ActionBar.tsx`、`StatusBar.tsx` 的 `HintBar`/`NoticeBar`/`StatusInfo`、`TrafficBar.tsx`）、车辆面板（`VehiclePanel.tsx`）、路段统计（`RoadAnalysisPanel.tsx`）、交通面板（`TrafficSubPanel.tsx`、`JunctionEditPanel.tsx`、`TrafficEditPanels.tsx`、`SignalPanel.tsx`、`SignalPlanEditor.tsx`、`SignalTimeline.tsx`、`GreenWavePanel.tsx`、`signal.css`）、菜单和快捷键（`MenuButton.tsx`）、快照（`SnapshotPanel.tsx`）、纵断面（`ProfilePanel.tsx`）、指北针（`Compass.tsx`）；`RoadSubPanel.tsx` 的道路卡片、`EditPanel.tsx`、`SectionEditor.tsx` 仍用 `ui.css`。游戏界面根元素 `#ui`（`index.html`）带 `ui-scope` 类。
 - 面板内布局（路口、信息面板等）不在组件库里，由各面板自己拼。
 
 ## 路口面板
 
-编辑模式选中路口后的右侧面板（`src/ui/JunctionPanel.tsx`、`junction-panel.css`）。管制方式、让行标志、配时编辑器沿用 `SignalPanel.tsx` 导出的部件（旧样式类）。
+编辑模式选中路口后的右侧面板（`src/ui/JunctionPanel.tsx`、`junction-panel.css`）。管制方式、让行标志、配时编辑器用 `SignalPanel.tsx`、`SignalPlanEditor.tsx` 导出的部件，已换成组件库。
 
 - 结论：`junctionVerdict.ts`，按平均延误分级：不超过 20 秒/车畅通、35 秒轻度、55 秒中度，更高严重；点出 `junctionPanel` 标的排队最长进口；没有延误数据写"暂无统计"。平均延误来自 `JunctionDelayWatch`（`junctionDelay`）。
 - 各进口排队来自 `roadAnalysis`：浏览模式点路口由 `vehicles.pickAt` 填，编辑模式由 `App.syncJunctionAnalysis` 按选中的路口填；编辑模式下 `RoadAnalysisPanel` 不重复显示。

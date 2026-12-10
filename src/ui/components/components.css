@@ -3,7 +3,9 @@
 .ui-scope { font-family: var(--ui-font); font-size: var(--ui-fs-body); color: var(--ui-text); font-variant-numeric: tabular-nums; }
 :where(.ui-scope) button { font: inherit; color: inherit; border: none; background: none; padding: 0; cursor: pointer; }
 :where(.ui-scope) button:disabled { cursor: default; }
-.ui-scope button:disabled { opacity: var(--ui-disabled-opacity); }
+.ui-scope button:disabled,
+.ui-scope button[aria-disabled='true'] { opacity: var(--ui-disabled-opacity); }
+.ui-scope button[aria-disabled='true'] { cursor: default; }
 :where(.ui-scope) *, :where(.ui-scope) *::before, :where(.ui-scope) *::after { box-sizing: border-box; }
 .ui-icon { flex: none; }
 
@@ -25,33 +27,33 @@
 }
 .ui-btn--icon { width: 32px; padding: 0; }
 .ui-btn--primary { background: var(--ui-accent); color: var(--ui-on-accent); }
-.ui-btn--primary:is(:hover, .is-hover):not(:disabled) { background: var(--ui-accent-hover); }
-.ui-btn--primary:is(:active, .is-selected):not(:disabled) { background: var(--ui-accent-press); }
+.ui-btn--primary:is(:hover, .is-hover):not(:disabled):not([aria-disabled="true"]) { background: var(--ui-accent-hover); }
+.ui-btn--primary:is(:active, .is-selected):not(:disabled):not([aria-disabled="true"]) { background: var(--ui-accent-press); }
 .ui-btn--secondary { background: var(--ui-control); color: var(--ui-text); }
-.ui-btn--secondary:is(:hover, .is-hover):not(:disabled) { background: var(--ui-control-hover); }
+.ui-btn--secondary:is(:hover, .is-hover):not(:disabled):not([aria-disabled="true"]) { background: var(--ui-control-hover); }
 .ui-btn--secondary.is-selected { background: var(--ui-selected); color: var(--ui-selected-text); box-shadow: inset 0 0 0 1px var(--ui-selected-line); }
 .ui-btn--text { color: var(--ui-text-2); }
-.ui-btn--text:is(:hover, .is-hover):not(:disabled) { background: var(--ui-hover); color: var(--ui-text); }
+.ui-btn--text:is(:hover, .is-hover):not(:disabled):not([aria-disabled="true"]) { background: var(--ui-hover); color: var(--ui-text); }
 .ui-btn--text.is-selected { color: var(--ui-accent-text); }
 .ui-btn--danger { color: var(--ui-error-text); }
-.ui-btn--danger:is(:hover, .is-hover):not(:disabled) { background: var(--ui-error-soft); }
+.ui-btn--danger:is(:hover, .is-hover):not(:disabled):not([aria-disabled="true"]) { background: var(--ui-error-soft); }
 .ui-btn--danger.is-selected { background: var(--ui-error); color: var(--ui-on-accent); }
 
 /* 分页 */
 .ui-tabs { display: flex; gap: 2px; }
 .ui-tab { height: 30px; padding: 0 var(--ui-gap-4); border-radius: var(--ui-r-control); color: var(--ui-text-2); font-size: var(--ui-fs-body); font-weight: var(--ui-fw-medium); }
-.ui-tab:is(:hover, .is-hover):not(:disabled) { background: var(--ui-hover); color: var(--ui-text); }
+.ui-tab:is(:hover, .is-hover):not(:disabled):not([aria-disabled="true"]) { background: var(--ui-hover); color: var(--ui-text); }
 .ui-tab.is-selected { background: var(--ui-tab-selected); color: var(--ui-on-accent); font-weight: var(--ui-fw-strong); }
 
 /* 分段选择 */
 .ui-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: calc(var(--ui-r-control) + 2px); background: var(--ui-sunken); }
 .ui-seg-item { display: inline-flex; align-items: center; gap: var(--ui-gap-1); height: 28px; padding: 0 var(--ui-gap-5); border-radius: var(--ui-r-control); color: var(--ui-text-2); font-size: var(--ui-fs-body); font-weight: var(--ui-fw-medium); white-space: nowrap; }
-.ui-seg-item:is(:hover, .is-hover):not(:disabled) { background: var(--ui-hover); color: var(--ui-text); }
+.ui-seg-item:is(:hover, .is-hover):not(:disabled):not([aria-disabled="true"]) { background: var(--ui-hover); color: var(--ui-text); }
 .ui-seg-item.is-selected { background: var(--ui-accent); color: var(--ui-on-accent); font-weight: var(--ui-fw-strong); }
 
 /* 小标签 */
 .ui-chip { height: 28px; padding: 0 var(--ui-gap-5); border-radius: var(--ui-r-pill); background: var(--ui-control); color: var(--ui-text-2); font-size: var(--ui-fs-body); font-weight: var(--ui-fw-medium); }
-.ui-chip:is(:hover, .is-hover):not(:disabled) { background: var(--ui-control-hover); color: var(--ui-text); }
+.ui-chip:is(:hover, .is-hover):not(:disabled):not([aria-disabled="true"]) { background: var(--ui-control-hover); color: var(--ui-text); }
 .ui-chip.is-selected { background: var(--ui-selected); color: var(--ui-selected-text); box-shadow: inset 0 0 0 1px var(--ui-selected-line); }
 
 /* 开关 */
@@ -66,12 +68,12 @@
 .ui-stepper.is-disabled { opacity: var(--ui-disabled-opacity); }
 .ui-stepper.is-disabled .ui-stepper-btn:disabled { opacity: 1; }
 .ui-stepper-btn { width: 28px; height: 32px; border-radius: var(--ui-r-control); color: var(--ui-text-2); font-size: 16px; }
-.ui-stepper-btn:is(:hover, .is-hover):not(:disabled) { background: var(--ui-hover); color: var(--ui-text); }
+.ui-stepper-btn:is(:hover, .is-hover):not(:disabled):not([aria-disabled="true"]) { background: var(--ui-hover); color: var(--ui-text); }
 .ui-stepper-value { min-width: 40px; text-align: center; font-weight: var(--ui-fw-strong); }
 
 /* 列表行 */
 .ui-row { display: flex; align-items: center; gap: var(--ui-gap-4); width: 100%; height: 40px; padding: 0 var(--ui-gap-4) 0 var(--ui-gap-5); border-radius: var(--ui-r-control); background: var(--ui-row); text-align: left; transition: background 0.12s; }
-.ui-row:is(:hover, .is-hover):not(:disabled) { background: var(--ui-row-hover); }
+.ui-row:is(:hover, .is-hover):not(:disabled):not([aria-disabled="true"]) { background: var(--ui-row-hover); }
 .ui-row-main { flex: 1; font-weight: var(--ui-fw-medium); }
 .ui-row-meta { color: var(--ui-text-2); font-size: var(--ui-fs-small); }
 .ui-row-arrow { color: var(--ui-text-3); }
@@ -106,5 +108,5 @@
 .ui-toolbar { display: inline-flex; align-items: center; gap: var(--ui-gap-1); padding: var(--ui-gap-2) var(--ui-gap-3); border-radius: var(--ui-r-toolbar); }
 .ui-toolbar-sep { width: 1px; height: 32px; margin: 0 var(--ui-gap-1); background: var(--ui-line); }
 .ui-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 56px; height: 48px; padding: 0 var(--ui-gap-3); border-radius: var(--ui-r-control); color: var(--ui-text); font-size: var(--ui-fs-small); font-weight: var(--ui-fw-medium); }
-.ui-tool:is(:hover, .is-hover):not(:disabled) { background: var(--ui-hover); }
+.ui-tool:is(:hover, .is-hover):not(:disabled):not([aria-disabled="true"]) { background: var(--ui-hover); }
 .ui-tool.is-selected { background: var(--ui-accent); color: var(--ui-on-accent); }

@@ -21,7 +21,16 @@ export function ListRow({
   children: ReactNode;
 }) {
   return (
-    <button type="button" className={`ui-row${forceHover ? ' is-hover' : ''}`} disabled={disabled} title={title} onClick={onClick}>
+    <button
+      type="button"
+      className={`ui-row${forceHover ? ' is-hover' : ''}`}
+      disabled={disabled}
+      title={title}
+      onClick={(e) => {
+        e.currentTarget.blur();
+        onClick?.();
+      }}
+    >
       {leading}
       <span className="ui-row-main">{children}</span>
       {meta && <span className="ui-row-meta">{meta}</span>}

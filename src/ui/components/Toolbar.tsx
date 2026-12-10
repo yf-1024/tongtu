@@ -35,7 +35,10 @@ export function ToolButton({
       className={['ui-tool', selected ? 'is-selected' : '', forceHover ? 'is-hover' : ''].filter(Boolean).join(' ')}
       disabled={disabled}
       title={title}
-      onClick={onClick}
+      onClick={(e) => {
+        e.currentTarget.blur();
+        onClick?.();
+      }}
     >
       {icon}
       {label}

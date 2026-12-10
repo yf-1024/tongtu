@@ -24,7 +24,10 @@ export function Chip({
       className={['ui-chip', selected ? 'is-selected' : '', forceHover ? 'is-hover' : ''].filter(Boolean).join(' ')}
       disabled={disabled}
       title={title}
-      onClick={() => onChange(!selected)}
+      onClick={(e) => {
+        e.currentTarget.blur();
+        onChange(!selected);
+      }}
     >
       {children}
     </button>

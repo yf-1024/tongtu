@@ -47,6 +47,8 @@
 
 出行方式的分段条：开车 `#4f8ff0`、步行 `#5dbb6a`、骑车 `#e3b341`。
 
+相位表里的流向箭头和地图上的路线用同一组颜色：左转 `#ffb44d`、直行 `#ffffff`、右转 `#5ce4ee`。
+
 ## 字号和字重
 
 字体 `system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif`；数字用等宽数字（`font-variant-numeric: tabular-nums`）。

@@ -3,7 +3,9 @@ import type { AppApi } from "../app/AppApi";
 import type { ProfileData } from "../core/network/longitudinalProfile";
 import { MIN_CLEARANCE, belowLimitText } from "../core/network/rules";
 import type { NodeId } from "../core/network/types";
+import { Button } from "./components";
 import { useUiStore } from "./store";
+import "./panels.css";
 
 // 纵断面图（决策记录"隧道建造与地下视图"）：横轴沿路距离，竖轴高程（竖向放大，标尺是真实米数）。
 // 地面线、路面线（按坡度对规范的档位着色）、变坡点、交点净空、洞口、分层底色；调整工具里能竖直拖变坡点。
@@ -105,10 +107,8 @@ export function ProfilePanel({ app }: { app: AppApi }) {
   const { data } = profile;
   if (collapsed) {
     return (
-      <div className="tongtu-profile collapsed tongtu-panel">
-        <button type="button" onClick={() => toggle(false)}>
-          纵断面图 ▴
-        </button>
+      <div className="profile is-collapsed ui-glass">
+        <Button onClick={() => toggle(false)}>纵断面图 ▴</Button>
       </div>
     );
   }
@@ -201,19 +201,19 @@ export function ProfilePanel({ app }: { app: AppApi }) {
   };
 
   return (
-    <div className="tongtu-profile tongtu-panel">
-      <div className="tongtu-profile-head">
+    <div className="profile ui-glass">
+      <div className="profile-head">
         <span>
           纵断面图 · 全长 {Math.round(data.length)} m（横轴、竖轴单位：米）
           {profile.editable ? " · 竖直拖变坡点改高程" : "（只读）"}
         </span>
-        <button type="button" title="收起纵断面图" onClick={() => toggle(true)}>
+        <Button kind="text" title="收起纵断面图" onClick={() => toggle(true)}>
           收起 ▾
-        </button>
+        </Button>
       </div>
       <svg
         ref={svgRef}
-        className="tongtu-profile-svg"
+        className="profile-svg"
         viewBox={`0 0 ${W} ${H}`}
         role="img"
         aria-label="纵断面图"
@@ -340,7 +340,7 @@ export function ProfilePanel({ app }: { app: AppApi }) {
         })}
       </svg>
       {notes.length > 0 && (
-        <ul className="tongtu-profile-notes">
+        <ul className="profile-notes">
           {notes.map((n, i) => (
             <li key={i} className={n.tone}>
               {n.text}

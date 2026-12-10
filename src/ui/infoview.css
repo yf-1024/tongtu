@@ -1,13 +1,13 @@
 /* 信息面板（InfoViewPanel）外壳和概览页；数值全部取自 components/tokens.css */
-.tongtu-infoview { position: absolute; left: 16px; bottom: 8px; width: 380px; max-height: calc(100% - 16px); display: flex; flex-direction: column; pointer-events: auto; }
-.tongtu-infoview > .ui-panel { min-height: 0; flex: 1 1 auto; }
-.tongtu-infoview .ui-panel-body { min-height: 0; overflow-y: auto; overflow-anchor: none; }
-.tongtu-infoview .ui-panel-body > * { flex-shrink: 0; }
+.info-view { position: absolute; left: 16px; bottom: 8px; width: 380px; max-height: calc(100% - 16px); display: flex; flex-direction: column; pointer-events: auto; }
+.info-view > .ui-panel { min-height: 0; flex: 1 1 auto; }
+.info-view .ui-panel-body { min-height: 0; overflow-y: auto; overflow-anchor: none; }
+.info-view .ui-panel-body > * { flex-shrink: 0; }
 
 .ov-blocks { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--ui-gap-3); }
 .ov-blocks .ui-card { padding: var(--ui-gap-4); min-width: 0; }
 .ov-label { font-size: var(--ui-fs-small); color: var(--ui-text-2); }
-.ov-number { margin-top: var(--ui-gap-1); font-size: var(--ui-fs-number); font-weight: var(--ui-fw-strong); line-height: 1.2; white-space: nowrap; }
+.ov-number { margin-top: var(--ui-gap-1); font-size: var(--ui-fs-number); font-weight: var(--ui-fw-strong); line-height: 1.2; overflow-wrap: anywhere; }
 .ov-unit { font-size: var(--ui-fs-small); font-weight: var(--ui-fw-normal); color: var(--ui-text-2); }
 .ov-congestion { display: flex; align-items: center; gap: var(--ui-gap-2); margin-top: var(--ui-gap-2); min-height: 34px; }
 .ov-congestion-text { font-size: var(--ui-fs-title); font-weight: var(--ui-fw-strong); }
@@ -28,3 +28,9 @@
 .ov-legend { display: flex; flex-wrap: wrap; gap: var(--ui-gap-1) var(--ui-gap-5); margin-top: var(--ui-gap-3); font-size: var(--ui-fs-small); color: var(--ui-text-2); }
 
 .ov-more { align-self: flex-start; }
+
+/* 流量、拥堵页的图例 */
+.layer-legend { display: flex; flex-direction: column; gap: 2px; font-size: var(--ui-fs-small); }
+.layer-legend-title { color: var(--ui-text-2); }
+.layer-legend-row { display: flex; align-items: center; gap: var(--ui-gap-2); }
+.layer-legend-swatch { flex: none; width: 14px; height: 10px; border-radius: 2px; }

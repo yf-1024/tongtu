@@ -1,582 +1,131 @@
-/* ---------- 交通子面板：信号模式（配时编辑器、让行标志、绿波） ---------- */
+/* 交通面板：信号配时、让行标志、绿波、时间条；颜色和字号全部取 components/tokens.css 的变量。
+   面板内容的通用排布（.panel-stack、.panel-row 等）在 panels.css。 */
 
-.tongtu-traffic.signal > .tongtu-traffic-edit {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  /* 内容变化（生成绿波、改相位）时不要让浏览器为了"保持锚点"自己滚动 */
-  overflow-anchor: none;
-  gap: 6px;
-  padding-right: 2px;
-}
-
-.tongtu-btn.tongtu-btn-small {
-  padding: 3px 10px;
-  font-size: 12px;
-}
-
-.tongtu-traffic-note.warn {
-  color: var(--tongtu-amber);
-}
-
-.tongtu-traffic-legend .swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  margin-right: -2px;
-}
-
-.tongtu-signal-control {
+/* 右侧的交通面板：所有页同一宽度，内容在面板内滚动 */
+.traffic-panel {
+  width: 400px;
+  max-width: 100%;
+  max-height: 100%;
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  pointer-events: auto;
 }
+.traffic-panel > .ui-panel { min-height: 0; }
+.traffic-panel .ui-panel-body { min-height: 0; overflow-y: auto; overflow-anchor: none; gap: var(--ui-gap-4); }
 
-.tongtu-pedestrians {
+/* ---------- 信号与让行 ---------- */
+
+.signal-editor { display: flex; flex-direction: column; gap: var(--ui-gap-4); }
+.signs { display: flex; flex-direction: column; gap: var(--ui-gap-2); }
+.sign-row { display: flex; align-items: center; gap: var(--ui-gap-4); }
+.sign-name { min-width: 5em; font-size: var(--ui-fs-body); }
+.pedestrians { display: flex; flex-direction: column; gap: var(--ui-gap-1); }
+.crosswalks { display: flex; flex-direction: column; gap: 2px; }
+
+/* 配时编辑器 */
+.signal-templates { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap-2); }
+.phases { display: flex; flex-direction: column; gap: var(--ui-gap-2); }
+.phase {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
+  gap: var(--ui-gap-2) var(--ui-gap-3);
+  padding: var(--ui-gap-2) var(--ui-gap-3);
+  border-radius: var(--ui-r-control);
+  background: var(--ui-row);
 }
-
-.tongtu-crosswalks {
-  display: flex;
-  flex-direction: column;
-}
-
-.tongtu-pedestrians .tongtu-segmented button {
-  padding: 3px 8px;
-  font-size: 12px;
-}
-
-.tongtu-signs {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-/* 进口名和三个按钮挨着排，宽面板里不被拉到两头 */
-.tongtu-signs .tongtu-approach {
-  justify-content: flex-start;
-  gap: 12px;
-}
-
-.tongtu-signs .tongtu-approach-name {
-  min-width: 5em;
-}
-
-.tongtu-signs .tongtu-segmented button {
-  padding: 3px 8px;
-  font-size: 12px;
-}
-
-.tongtu-signal-templates {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-}
-
-.tongtu-signal-templates .tongtu-speed-option {
-  padding: 3px 8px;
-  font-size: 12px;
-}
-
-/* 不可用（原因在浮动提示里）的按钮：没有用 disabled，免得收不到悬停 */
-#ui button.blocked {
-  opacity: 0.32;
-  cursor: help;
-}
-
-#ui .tongtu-speed-option.blocked:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-/* ---------- 浮动提示（挂在 #ui 下，见 signalWidgets.tsx） ---------- */
-
-.tongtu-tip {
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 50;
-  /* 量好尺寸、摆好位置之前不显示 */
-  visibility: hidden;
-  max-width: 300px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  background: rgba(14, 18, 24, 0.96);
-  border: 1px solid var(--tongtu-line);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
-  font-size: 12px;
-  line-height: 17px;
-  color: var(--tongtu-text);
-  pointer-events: none;
-}
-
-.tongtu-tip.warn {
-  color: var(--tongtu-amber);
-}
-
-/* ---------- 相位表：一个相位一行 ---------- */
-
-.tongtu-phases {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.tongtu-phase {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  padding: 3px 5px;
-  border-radius: 7px;
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.tongtu-phase .tongtu-step {
-  width: 22px;
-  padding: 2px 0;
-  font-size: 12px;
-}
-
-.tongtu-phase .tongtu-elev-row {
-  gap: 3px;
-}
-
-.tongtu-phase .tongtu-elev {
-  min-width: 34px;
-  font-size: 12px;
-}
-
-.tongtu-phase-greens {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.tongtu-phase-no {
+.phase-no {
   flex: none;
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: #2f9e57;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 600;
+  background: var(--ui-success);
+  color: var(--ui-on-accent);
+  font-size: var(--ui-fs-key);
+  font-weight: var(--ui-fw-strong);
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
+.phase-greens { display: inline-flex; align-items: center; gap: var(--ui-gap-1); }
+.phase-walk { flex: none; font-size: var(--ui-fs-key); color: var(--ui-text-2); }
+.phase-moves { display: flex; flex-wrap: wrap; gap: 2px var(--ui-gap-4); }
+.phase-approach { display: inline-flex; align-items: center; gap: 2px; }
+.phase-approach-name { margin-right: 1px; font-size: var(--ui-fs-small); color: var(--ui-text-2); }
+.phase-tools { margin-left: auto; display: flex; gap: 2px; }
 
-.tongtu-phase-moves {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-}
-
-.tongtu-phase-tools {
-  margin-left: auto;
-  display: flex;
-  gap: 2px;
-}
-
-.tongtu-phase-approach {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.tongtu-phase-approach-name {
-  color: var(--tongtu-muted);
-  font-size: 12px;
-  margin-right: 1px;
-}
-
-.tongtu-arrow {
+/* 相位里的流向箭头：亮灯时按左、直、右用地图路线色 */
+.phase-arrow {
   width: 22px;
   height: 20px;
   padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  border: 1px solid var(--ui-line);
   border-radius: 5px;
   background: transparent;
-  cursor: pointer;
+  color: var(--ui-text-3);
   font-size: 13px;
   line-height: 1;
 }
+.phase-arrow:hover:not(.blocked) { background: var(--ui-hover); color: var(--ui-text); }
+.phase-arrow.on { background: color-mix(in srgb, var(--ui-success) 28%, transparent); border-color: var(--ui-success); }
+.phase-arrow.on.left { color: var(--ui-move-left); }
+.phase-arrow.on.straight { color: var(--ui-move-straight); }
+.phase-arrow.on.right { color: var(--ui-move-right); }
+.phase-arrow.blocked { opacity: var(--ui-disabled-opacity); cursor: default; }
 
-.tongtu-arrow:hover {
-  background: var(--tongtu-hover);
-}
+.signal-extra { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap-4); }
+.ped-notes { margin: 0; padding-left: var(--ui-pad-panel); font-size: var(--ui-fs-small); color: var(--ui-error-text); }
 
-/* 亮绿灯的流向：绿底，箭头颜色与车道连接的转向颜色一致 */
-.tongtu-arrow.on {
-  background: rgba(46, 204, 113, 0.28);
-  border-color: #2ecc71;
-}
-
-.tongtu-arrow.on.left { color: #ffb44d; }
-.tongtu-arrow.on.straight { color: #ffffff; }
-.tongtu-arrow.on.right { color: #5ce4ee; }
-
-.tongtu-signal-extra {
-  justify-content: flex-start;
-  gap: 20px;
-}
-
-.tongtu-phase-foot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.tongtu-phase-foot .tongtu-btn {
-  flex: none;
-}
-
-/* ---------- 进口设置：一行一个进口，一列开关 ---------- */
-
-.tongtu-approach-table {
+/* 进口设置：一行一个进口，一列开关 */
+.approach-table {
   display: grid;
   grid-template-columns: repeat(2, auto);
   justify-content: start;
-  gap: 2px 28px;
   align-items: center;
-  font-size: 12px;
+  gap: var(--ui-gap-1) var(--ui-gap-5);
+  font-size: var(--ui-fs-small);
 }
-
-.tongtu-approach-table > div {
-  display: contents;
-}
-
-.tongtu-approach-table .head > span {
-  color: var(--tongtu-muted);
-}
-
-/* 开关：小的滑块，开时蓝色 */
-.tongtu-switch {
-  width: 30px;
-  height: 17px;
-  padding: 2px;
-  border: none;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.14);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-}
-
-.tongtu-switch i {
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  background: #cfd8e2;
-  transition: transform 0.12s ease-out;
-}
-
-.tongtu-switch.on {
-  background: var(--tongtu-accent);
-}
-
-.tongtu-switch.on i {
-  background: #fff;
-  transform: translateX(13px);
-}
+.approach-table > div { display: contents; }
+.approach-table .head > span { color: var(--ui-text-2); }
 
 /* ---------- 时间条 ---------- */
 
-.tongtu-timeline {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 11px;
-}
-
-.tongtu-timeline-caption {
-  font-size: 12px;
-  color: var(--tongtu-muted);
-  margin-bottom: 2px;
-}
-
-.tongtu-timeline-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.tongtu-timeline-label {
-  flex: 0 0 96px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--tongtu-muted);
-  line-height: 11px;
-}
-
-.tongtu-timeline-track {
-  position: relative;
-  flex: 1 1 auto;
-  height: 14px;
-  border-radius: 3px;
-  background: rgba(214, 69, 65, 0.35);
-}
-
-.tongtu-timeline-track.movement {
-  height: 8px;
-}
-
-/* 相位行：高一点，相位段可点，分界线可拖 */
-.tongtu-timeline-track.phases {
-  height: 22px;
-}
-
-.tongtu-timeline-track.phases i {
-  line-height: 22px;
-}
-
-.tongtu-timeline-track i.pick {
-  cursor: pointer;
-}
-
-.tongtu-timeline-track i.pick.selected {
-  outline: 2px solid #ffd23f;
-  outline-offset: -2px;
-}
-
-.tongtu-timeline-divider {
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
-  width: 9px;
-  margin-left: -4px;
-  cursor: ew-resize;
-  touch-action: none;
-}
-
-.tongtu-timeline-divider::after {
-  content: '';
-  position: absolute;
-  left: 3px;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  border-radius: 2px;
-  background: #fff;
-  opacity: 0.85;
-}
-
-.tongtu-timeline-track i {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  font-style: normal;
-  color: #fff;
-  text-align: center;
-  line-height: 14px;
-  overflow: hidden;
-}
-
-.tongtu-timeline-track i.green { background: #2f9e57; }
-.tongtu-timeline-track i.yellow { background: #e9b52f; }
-.tongtu-timeline-track i.allred { background: #b03a35; }
+.timeline { display: flex; flex-direction: column; gap: 2px; font-size: var(--ui-fs-key); }
+.timeline-caption { margin-bottom: 2px; font-size: var(--ui-fs-small); color: var(--ui-text-2); }
+.timeline-row { display: flex; align-items: center; gap: var(--ui-gap-2); }
+.timeline-label { flex: 0 0 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text-2); line-height: 11px; }
+.timeline-track { position: relative; flex: 1 1 auto; height: 14px; border-radius: 3px; background: color-mix(in srgb, var(--ui-error) 35%, transparent); }
+.timeline-track.movement { height: 8px; }
+.timeline-track.phases { height: 22px; }
+.timeline-track.phases i { line-height: 22px; }
+.timeline-track i.pick { cursor: pointer; }
+.timeline-track i.pick.selected { outline: 2px solid var(--ui-warning); outline-offset: -2px; }
+.timeline-divider { position: absolute; top: -3px; bottom: -3px; width: 9px; margin-left: -4px; cursor: ew-resize; touch-action: none; z-index: 2; }
+.timeline-divider::after { content: ''; position: absolute; left: 3px; top: 0; bottom: 0; width: 3px; border-radius: 2px; background: var(--ui-text); opacity: 0.85; }
+.timeline-track i { position: absolute; top: 0; bottom: 0; font-style: normal; color: var(--ui-on-accent); text-align: center; line-height: 14px; overflow: hidden; }
+.timeline-track i.green { background: var(--ui-success); }
+.timeline-track i.yellow { background: var(--ui-warning); }
+.timeline-track i.allred { background: var(--ui-error); }
 /* 行人绿闪：绿色和深色相间的斜纹，与常亮的绿灯区分 */
-.tongtu-timeline-track i.flash {
-  background: repeating-linear-gradient(90deg, #2f9e57 0 3px, rgba(47, 158, 87, 0.25) 3px 6px);
-}
+.timeline-track i.flash { background: repeating-linear-gradient(90deg, var(--ui-success) 0 3px, color-mix(in srgb, var(--ui-success) 25%, transparent) 3px 6px); }
 /* 行人绿灯不足：整行标红 */
-.tongtu-timeline-row.short .tongtu-timeline-label { color: #ff6b63; }
-.tongtu-timeline-row.short .tongtu-timeline-track { outline: 1px solid #ff6b63; }
-
-.tongtu-ped-notes {
-  margin: 2px 0 0;
-  padding-left: 16px;
-  font-size: 11px;
-  color: #ff8a80;
-}
-
-.tongtu-phase-walk {
-  flex: none;
-  font-size: 11px;
-  color: var(--tongtu-muted);
-}
-
-.tongtu-timeline-track em {
-  position: absolute;
-  left: 4px;
-  top: -3px;
-  font-style: normal;
-  color: var(--tongtu-amber);
-}
-
-.tongtu-timeline-cursor {
-  position: absolute;
-  top: -2px;
-  bottom: -2px;
-  width: 2px;
-  margin-left: -1px;
-  background: #fff;
-  box-shadow: 0 0 2px rgba(0, 0, 0, 0.8);
-}
-
-.tongtu-timeline-track.scale {
-  height: auto;
-  background: none;
-  display: flex;
-  justify-content: space-between;
-  color: var(--tongtu-muted);
-}
-
-/* ---------- 绿波工具：标题行固定，其余内容滚动 ---------- */
-
-.tongtu-traffic.signal > .tongtu-traffic-edit.tongtu-wave {
-  overflow: hidden;
-}
-
-.tongtu-wave-head {
-  flex: none;
-}
-
-.tongtu-wave-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-anchor: none;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.tongtu-wave-body > * {
-  flex-shrink: 0;
-}
-
-.tongtu-wave-actions {
-  display: flex;
-  gap: 6px;
-}
-
-.tongtu-wave-stops {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 16px;
-}
-
-.tongtu-wave-stop {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.tongtu-wave-stop .tongtu-wave-where {
-  flex: 1 1 auto;
-  white-space: nowrap;
-}
-
-.tongtu-btn.primary {
-  background: #2f9e57;
-  color: #fff;
-}
-
-.tongtu-btn.primary:hover {
-  background: #36b064;
-}
-
-.tongtu-wave-diagram {
-  width: 100%;
-  height: auto;
-  display: block;
-}
-
-.tongtu-wave-diagram .grid { stroke: rgba(255, 255, 255, 0.08); stroke-width: 1; }
-.tongtu-wave-diagram .tick,
-.tongtu-wave-diagram .label { fill: var(--tongtu-muted); font-size: 11px; }
-.tongtu-wave-diagram .red { fill: rgba(214, 69, 65, 0.45); }
-.tongtu-wave-diagram .green { fill: #2f9e57; }
-.tongtu-wave-diagram .band { fill: rgba(120, 220, 140, 0.22); stroke: rgba(120, 220, 140, 0.55); stroke-width: 1; }
-
-.tongtu-wave-legend {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  color: var(--tongtu-muted);
-}
-
-.tongtu-wave-legend .swatch {
-  width: 14px;
-  height: 8px;
-  border-radius: 2px;
-}
-
-.tongtu-wave-legend .swatch.green { background: #2f9e57; }
-.tongtu-wave-legend .swatch.band { background: rgba(120, 220, 140, 0.35); margin-left: 8px; }
-
-@media (max-width: 560px) {
-  .tongtu-wave-stops {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* ---------- 时间条：黄灯、全红块和条尾可拖 ---------- */
+.timeline-row.short .timeline-label { color: var(--ui-error-text); }
+.timeline-row.short .timeline-track { outline: 1px solid var(--ui-error); }
+.timeline-track em { position: absolute; left: 4px; top: -3px; font-style: normal; color: var(--ui-warning-text); }
+.timeline-cursor { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--ui-text); }
+.timeline-track.scale { height: auto; background: none; display: flex; justify-content: space-between; color: var(--ui-text-2); }
 
 /* 黄灯、全红块上的拖动区：至少 10 px 宽，全红为 0 s 时也拖得到 */
-.tongtu-timeline-grip {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  min-width: 10px;
-  transform: translateX(-50%);
-  cursor: ew-resize;
-  touch-action: none;
-  z-index: 1;
-}
-
-.tongtu-timeline-grip:hover {
-  box-shadow: inset 0 0 0 2px #fff;
-  border-radius: 2px;
-}
-
-.tongtu-timeline-divider {
-  z-index: 2;
-}
-
+.timeline-grip { position: absolute; top: 0; bottom: 0; min-width: 10px; transform: translateX(-50%); cursor: ew-resize; touch-action: none; z-index: 1; }
+.timeline-grip:hover { border-radius: 2px; box-shadow: inset 0 0 0 2px var(--ui-text); }
 /* 条尾：改周期 */
-.tongtu-timeline-end {
-  position: absolute;
-  top: -4px;
-  bottom: -4px;
-  width: 12px;
-  margin-left: -2px;
-  border-radius: 0 4px 4px 0;
-  background: #dfe8f2;
-  cursor: ew-resize;
-  touch-action: none;
-  z-index: 2;
-}
-
-.tongtu-timeline-end::after {
-  content: '';
-  position: absolute;
-  left: 4px;
-  top: 6px;
-  bottom: 6px;
-  width: 4px;
-  border-left: 1px solid #44546a;
-  border-right: 1px solid #44546a;
-}
-
+.timeline-end { position: absolute; top: -4px; bottom: -4px; width: 12px; margin-left: -2px; border-radius: 0 4px 4px 0; background: var(--ui-text); cursor: ew-resize; touch-action: none; z-index: 2; }
+.timeline-end::after { content: ''; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 4px; border-left: 1px solid var(--ui-text-2); border-right: 1px solid var(--ui-text-2); }
 /* 拖短周期时，原周期里多出的部分 */
-.tongtu-timeline-track i.beyond {
-  background: rgba(20, 28, 38, 0.85);
-}
+.timeline-track i.beyond { background: var(--ui-sunken); }
+.timeline-tip { margin-left: var(--ui-gap-5); opacity: 0.8; }
 
-.tongtu-timeline-tip {
-  margin-left: 12px;
-  opacity: 0.8;
-}
-
-/* 编辑模式选"信号与让行"：时间条单独一条在屏幕下方，配时面板在右侧 */
+/* 编辑模式选"信号与让行"：时间条单独一条在屏幕下方（外壳由 EditPanel 给出） */
 .tongtu-timeline-bar {
   position: fixed;
   left: 50%;
@@ -585,16 +134,29 @@
   width: min(920px, 94vw);
   max-height: 36vh;
   overflow: auto;
-  padding: 8px 18px 8px 10px;
+  padding: var(--ui-gap-3) var(--ui-pad-panel) var(--ui-gap-3) var(--ui-gap-4);
   z-index: 15;
 }
 
-.tongtu-panel.tongtu-radial-side {
-  position: fixed;
-  right: 12px;
-  top: 64px;
-  width: min(440px, 46vw);
-  max-height: calc(100vh - 64px - 36vh - 120px);
-  overflow: auto;
-  z-index: 15;
+/* ---------- 绿波工具 ---------- */
+
+.wave-body { display: flex; flex-direction: column; gap: var(--ui-gap-2); }
+.wave-actions { display: flex; flex-wrap: wrap; gap: var(--ui-gap-2); }
+.wave-stops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px var(--ui-gap-5); }
+.wave-stop { display: flex; align-items: center; gap: var(--ui-gap-2); }
+.wave-where { flex: 1 1 auto; white-space: nowrap; }
+.wave-diagram { width: 100%; height: auto; display: block; }
+.wave-diagram .grid { stroke: var(--ui-line); stroke-width: 1; }
+.wave-diagram .tick,
+.wave-diagram .label { fill: var(--ui-text-2); font-size: 11px; }
+.wave-diagram .red { fill: color-mix(in srgb, var(--ui-error) 45%, transparent); }
+.wave-diagram .green { fill: var(--ui-success); }
+.wave-diagram .band { fill: color-mix(in srgb, var(--ui-success) 22%, transparent); stroke: color-mix(in srgb, var(--ui-success) 55%, transparent); stroke-width: 1; }
+.wave-legend { display: flex; align-items: center; gap: var(--ui-gap-2); font-size: var(--ui-fs-key); color: var(--ui-text-2); }
+.wave-legend .swatch { width: 14px; height: 8px; border-radius: 2px; }
+.wave-legend .swatch.green { background: var(--ui-success); }
+.wave-legend .swatch.band { margin-left: var(--ui-gap-3); background: color-mix(in srgb, var(--ui-success) 35%, transparent); }
+
+@media (max-width: 560px) {
+  .wave-stops { grid-template-columns: minmax(0, 1fr); }
 }

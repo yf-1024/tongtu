@@ -21,7 +21,10 @@ export function Tabs<T extends string>({ items, value, onChange }: { items: TabI
           className={['ui-tab', item.value === value ? 'is-selected' : '', item.forceHover ? 'is-hover' : ''].filter(Boolean).join(' ')}
           disabled={item.disabled}
           title={item.title}
-          onClick={() => onChange(item.value)}
+          onClick={(e) => {
+            e.currentTarget.blur();
+            onChange(item.value);
+          }}
         >
           {item.label}
         </button>

@@ -80,305 +80,6 @@ kbd {
 
 /* 底栏的一区：左 时间和查看，中 建造，右 修改工具 */
 /* 时间控制：上排倍速按钮，下排车辆数、平均车速、保存状态 */
-/* ---------- 菜单 ---------- */
-
-.tongtu-menu-wrap {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 3;
-  pointer-events: none;
-}
-
-.tongtu-menu-button {
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  color: var(--tongtu-text);
-}
-
-.tongtu-menu-button:hover,
-.tongtu-menu-button.active {
-  background: var(--tongtu-bg-strong);
-  border-color: rgba(255, 255, 255, 0.22);
-}
-
-/* 指北针旁的看地下按钮 */
-.tongtu-xray-button {
-  position: absolute;
-  top: 12px;
-  left: 84px;
-  height: 40px;
-  padding: 0 10px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  cursor: pointer;
-  font-size: 12px;
-  color: var(--tongtu-text);
-}
-
-.tongtu-xray-button:hover {
-  background: var(--tongtu-bg-strong);
-}
-
-.tongtu-xray-button.active {
-  background: var(--tongtu-accent);
-  color: #fff;
-}
-
-.tongtu-menu {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 8px);
-  z-index: 2;
-  min-width: 180px;
-  padding: 6px;
-  background: var(--tongtu-bg-strong);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.tongtu-menu-item {
-  text-align: left;
-  padding: 8px 10px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.tongtu-menu-item:hover {
-  background: var(--tongtu-hover);
-}
-
-.tongtu-menu-item.active {
-  background: var(--tongtu-hover);
-  font-weight: 600;
-}
-
-/* 信息视图：左下角，在底部面板上方 */
-.tongtu-infoview-note {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  color: var(--tongtu-muted);
-  line-height: 1.5;
-}
-
-.tongtu-traffic-idle {
-  color: var(--tongtu-muted);
-  line-height: 1.5;
-}
-
-/* 分析图层的图例：信息视图的流量、拥堵页里 */
-.tongtu-layer-legend {
-  padding: 2px 2px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.tongtu-layer-legend-title {
-  font-weight: 600;
-  margin-bottom: 2px;
-}
-
-.tongtu-layer-legend-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.tongtu-layer-legend-swatch {
-  width: 18px;
-  height: 8px;
-  border-radius: 2px;
-}
-
-.tongtu-menu-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 6px 4px 4px 10px;
-  white-space: nowrap;
-}
-
-.tongtu-menu-confirm {
-  padding: 6px 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  color: var(--tongtu-amber);
-  white-space: nowrap;
-}
-
-.tongtu-seed-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.tongtu-seed-row label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 1;
-}
-
-.tongtu-seed-row input {
-  flex: 1;
-  min-width: 0;
-  width: 110px;
-  padding: 5px 8px;
-  border: 1px solid var(--tongtu-line);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.06);
-  color: inherit;
-  font: inherit;
-  user-select: text;
-}
-
-.tongtu-seed-row input[aria-invalid='true'] {
-  border-color: var(--tongtu-amber);
-}
-
-.tongtu-menu-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.tongtu-btn {
-  padding: 5px 12px;
-  border: none;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.1);
-  cursor: pointer;
-}
-
-.tongtu-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
-}
-
-.tongtu-btn.danger {
-  background: #c8443a;
-  color: #fff;
-}
-
-.tongtu-shortcuts {
-  padding: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  align-items: flex-start;
-}
-
-.tongtu-shortcuts-note {
-  font-size: 12px;
-  color: var(--tongtu-muted);
-}
-
-.tongtu-shortcuts table {
-  border-collapse: collapse;
-  font-size: 12px;
-}
-
-.tongtu-shortcuts td {
-  padding: 3px 6px;
-  white-space: nowrap;
-}
-
-.tongtu-shortcuts td:first-child {
-  text-align: right;
-}
-
-.tongtu-shortcuts kbd {
-  font-size: 12px;
-  opacity: 1;
-  color: var(--tongtu-muted);
-}
-
-.tongtu-snapshots {
-  width: 360px;
-  max-width: calc(100vw - 40px);
-  padding: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.tongtu-snapshot-save {
-  display: flex;
-  gap: 6px;
-}
-
-.tongtu-snapshot-save input {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 8px;
-  border: 1px solid var(--tongtu-line);
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.06);
-  color: inherit;
-  font: inherit;
-  user-select: text;
-}
-
-.tongtu-snapshot-empty {
-  padding: 6px 4px;
-  color: var(--tongtu-muted);
-}
-
-.tongtu-snapshot-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-height: 260px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.tongtu-snapshot-list li {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.tongtu-snapshot-list .tongtu-btn {
-  padding: 4px 8px;
-}
-
-.tongtu-snapshot-info {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.tongtu-snapshot-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.tongtu-snapshot-meta {
-  font-size: 11px;
-  color: var(--tongtu-muted);
-  white-space: nowrap;
-}
-
 /* ---------- 道路子面板 ---------- */
 
 .tongtu-subpanel {
@@ -530,8 +231,7 @@ kbd {
   border-left: 1px solid var(--tongtu-line);
 }
 
-.tongtu-segmented,
-.tongtu-toggles {
+.tongtu-segmented {
   display: flex;
   background: rgba(255, 255, 255, 0.06);
   border-radius: 7px;
@@ -539,8 +239,7 @@ kbd {
   gap: 2px;
 }
 
-.tongtu-segmented button,
-.tongtu-toggle {
+.tongtu-segmented button {
   flex: 1;
   border: none;
   border-radius: 6px;
@@ -550,16 +249,7 @@ kbd {
   white-space: nowrap;
 }
 
-/* 分段按钮组前的说明文字（如"设计速度"），不可点 */
-.tongtu-segmented-label {
-  align-self: center;
-  padding: 0 6px;
-  white-space: nowrap;
-  opacity: 0.7;
-}
-
-.tongtu-segmented button:hover:not(:disabled),
-.tongtu-toggle:hover {
+.tongtu-segmented button:hover:not(:disabled) {
   background: var(--tongtu-hover);
 }
 
@@ -568,40 +258,9 @@ kbd {
   cursor: default;
 }
 
-.tongtu-segmented button.active,
-.tongtu-toggle.on {
+.tongtu-segmented button.active {
   background: var(--tongtu-accent);
   color: #fff;
-}
-
-.tongtu-toggle:not(.on) {
-  color: var(--tongtu-muted);
-}
-
-.tongtu-elev-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.tongtu-step {
-  width: 26px;
-  padding: 3px 0;
-  border: none;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.08);
-  cursor: pointer;
-}
-
-.tongtu-step:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.tongtu-elev {
-  min-width: 40px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- 状态栏 ---------- */
@@ -723,11 +382,9 @@ kbd {
   color: #9cc6ff;
 }
 
-/* ---------- 状态栏的时间控制 ---------- */
-
 /* ---------- 交通子面板 ---------- */
 
-/* 所有页同一宽度、贴右上角，切页时位置不变；分组和页签固定在顶部，下面的内容在面板内滚动 */
+/* 编辑模式底部的信号时间条面板：固定宽度，内容在面板内滚动 */
 .tongtu-traffic {
   width: 400px;
   max-width: 100%;
@@ -740,180 +397,10 @@ kbd {
   flex-shrink: 0;
 }
 
-.tongtu-traffic > .tongtu-traffic-scroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-anchor: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.tongtu-traffic-scroll > * {
-  flex-shrink: 0;
-}
-
-.tongtu-traffic-toggles {
-  display: flex;
-  /* 交通组成收起时的说明较长，放不下时"开发者数据"换到下一行 */
-  flex-wrap: wrap;
-  gap: 2px 16px;
-  min-width: 0;
-}
-
-.tongtu-traffic-toggles > .tongtu-traffic-dev-toggle {
-  padding: 0 4px;
-  white-space: nowrap;
-}
-
-.tongtu-traffic-summary {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 16px;
-  align-items: start;
-}
-
-.tongtu-traffic-borders {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.tongtu-traffic-stats.single {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.tongtu-traffic-demand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.tongtu-traffic-demand input {
-  flex: 1 1 auto;
-  min-width: 0;
-  accent-color: var(--tongtu-accent);
-}
-
-.tongtu-traffic-demand-value {
-  min-width: 8.5em;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.tongtu-traffic-mix {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.tongtu-traffic-mix-title {
-  font-size: 12px;
-  opacity: 0.7;
-}
-
-/* 步行出行一组：服务水平叠加层的开关和组标题同一行，不多占一行 */
-.tongtu-traffic-walk-title {
-  display: flex;
-  white-space: nowrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-}
-
-.tongtu-traffic-mix-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.tongtu-traffic-mix-row > span:first-child {
-  min-width: 3.5em;
-}
-
-.tongtu-traffic-mix-row input {
-  flex: 1 1 auto;
-  min-width: 0;
-  accent-color: var(--tongtu-accent);
-}
-
-.tongtu-traffic-mix-value {
-  min-width: 3em;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.tongtu-traffic-warn {
-  color: var(--tongtu-amber);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.tongtu-traffic-stats {
-  margin: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 16px;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.tongtu-traffic-stats > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.tongtu-traffic-stats dt {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--tongtu-muted);
-}
-
-.tongtu-traffic-stats dd {
-  margin: 0;
-  flex: none;
-  white-space: nowrap;
-  text-align: right;
-}
-
-.tongtu-traffic-dev-toggle {
-  align-self: flex-start;
-  padding: 2px 4px;
-  border: none;
-  background: transparent;
-  color: var(--tongtu-muted);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.tongtu-traffic-dev-toggle:hover {
-  color: var(--tongtu-text);
-}
-
-.tongtu-traffic-walk-toggle {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  font-size: 12px;
-  color: var(--tongtu-muted);
-}
-
 /* ---------- 交通子面板：车道连接、实线、限速 ---------- */
 
 .tongtu-traffic > .tongtu-tabs {
   padding-bottom: 4px;
-}
-
-.tongtu-traffic-empty {
-  color: var(--tongtu-muted);
-  font-size: 12px;
-  padding: 2px 2px 4px;
 }
 
 .tongtu-traffic-edit {
@@ -923,260 +410,11 @@ kbd {
   min-height: 0;
 }
 
-.tongtu-traffic-note {
-  color: var(--tongtu-muted);
-  font-size: 12px;
-}
-
-.tongtu-traffic-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  font-size: 12px;
-  color: var(--tongtu-muted);
-}
-
-.tongtu-traffic-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  white-space: nowrap;
-}
-
-.tongtu-traffic-legend .dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-}
-
-.tongtu-traffic-legend .bar {
-  width: 14px;
-  height: 3px;
-  border-radius: 2px;
-}
-
-/* 颜色与 src/render/LaneLinkOverlay.ts 的连接点和曲线一致 */
-.tongtu-traffic-legend .dot.in { background: #3d8bf0; }
-.tongtu-traffic-legend .dot.out { background: #2ecc71; }
-.tongtu-traffic-legend .bar.straight { background: #ffffff; }
-.tongtu-traffic-legend .bar.left { background: #ff9f1c; }
-.tongtu-traffic-legend .bar.right { background: #2ad4e0; }
-.tongtu-traffic-legend .bar.uturn { background: #b36bff; }
-
-/* 五路以上的路口进口道多，列表在自己的区域里滚动，恢复默认按钮始终可见 */
-.tongtu-approaches {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 4px 16px;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.tongtu-approach {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.tongtu-approach-name {
-  white-space: nowrap;
-}
-
-.tongtu-approach .tongtu-toggle {
-  padding: 3px 7px;
-  font-size: 12px;
-}
-
-.tongtu-toggle:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.tongtu-toggle:disabled:hover {
-  background: transparent;
-}
-
-.tongtu-traffic-actions,
-.tongtu-traffic-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.tongtu-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.tongtu-solid-value {
-  min-width: 6.5em;
-}
-
-.tongtu-speed-option {
-  min-width: 40px;
-  padding: 4px 8px;
-  border: none;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.08);
-  cursor: pointer;
-  font-variant-numeric: tabular-nums;
-}
-
-.tongtu-speed-option:hover {
-  background: rgba(255, 255, 255, 0.16);
-}
-
-.tongtu-speed-option.active {
-  background: var(--tongtu-accent);
-  color: #fff;
-}
-
-@media (max-width: 520px) {
-  .tongtu-approaches {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* ---------- 指北针（左上角） ---------- */
-
-.tongtu-compass {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  width: 64px;
-  height: 64px;
-  padding: 0;
-  border-radius: 50%;
-  cursor: pointer;
-}
-
-.tongtu-compass:hover {
-  background: var(--tongtu-bg-strong);
-  border-color: rgba(255, 255, 255, 0.22);
-}
-
-.tongtu-compass-needle {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 26px;
-  height: 26px;
-  margin: -13px 0 0 -13px;
-}
-
-/* 方向字的位置由组件按朝向算出，字本身不旋转 */
-.tongtu-compass-letter {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  font-size: 11px;
-  line-height: 1;
-  color: var(--tongtu-muted);
-}
-
-.tongtu-compass-letter.north {
-  color: #ff6a5e;
-  font-weight: 600;
-}
-
-/* ---------- 车辆信息面板（左上角，指北针下方） ---------- */
-
-.tongtu-vehicle {
-  position: absolute;
-  /* 指北针下方：12 + 64 + 8 */
-  top: 84px;
-  left: 12px;
-  width: 200px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.tongtu-vehicle-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-weight: 600;
-}
-
-.tongtu-vehicle-close {
-  border: none;
-  background: transparent;
-  color: var(--tongtu-muted);
-  font-size: 16px;
-  line-height: 1;
-  padding: 0 2px;
-  cursor: pointer;
-}
-
-.tongtu-vehicle-close:hover {
-  color: var(--tongtu-text);
-}
-
-.tongtu-traffic-stats.tongtu-vehicle-stats {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-/* ---------- 路段用车、路口统计面板（左上角，与车辆信息面板同位置） ---------- */
-
-.tongtu-road-analysis {
-  position: absolute;
-  top: 84px;
-  left: 12px;
-  width: 260px;
-  max-height: calc(100vh - 220px);
-  overflow-y: auto;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.tongtu-road-analysis-block {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding-left: 6px;
-  border-left: 3px solid transparent;
-}
-
-.tongtu-road-analysis-block.worst {
-  border-left-color: #ff3b30;
-}
-
-.tongtu-road-analysis-title {
-  font-weight: 600;
-}
-
-.tongtu-road-analysis-note {
-  color: var(--tongtu-muted);
-}
-
-.tongtu-road-analysis-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.tongtu-road-analysis-count {
-  margin-left: auto;
-  color: var(--tongtu-muted);
-}
-
-.tongtu-road-analysis-swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 2px;
-  flex: none;
-}
 
 /* ---------- 窄窗口：报错全文、工具条 ---------- */
 
 @media (max-width: 640px) {
-  .tongtu-infoview {
+  .info-view {
     width: calc(100% - 32px);
     /* 不盖住左上角的指北针和地下按钮（12 + 64 + 8 px） */
     max-height: min(34vh, calc(100% - 84px));
@@ -1211,12 +449,6 @@ kbd {
   visibility: hidden;
 }
 
-.tongtu-widening {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-width: 420px;
-}
 
 /* ---------- 道路面板：立交模式 ---------- */
 
@@ -1283,88 +515,16 @@ kbd {
   color: var(--tongtu-text);
 }
 
-/* 手机宽度：交通面板放到指北针下面并限制高度（内容在面板内滚动），不挡住地图中央；
-   "交通组成"一行较长，允许换行而不是撑出横向滚动条 */
+/* 手机宽度：交通面板放到指北针下面并限制高度（内容在面板内滚动），不挡住地图中央 */
 @media (max-width: 640px) {
-  .tongtu-side:has(.tongtu-traffic:not(.tongtu-infoview)) {
+  .tongtu-side:has(.traffic-panel) {
     padding-top: 84px;
   }
-  .tongtu-traffic {
+  .traffic-panel {
     max-height: min(100%, 34vh);
   }
-  .tongtu-traffic-toggles > .tongtu-traffic-dev-toggle {
-    white-space: normal;
-    text-align: left;
-    max-width: 100%;
-  }
 }
 
-/* ---------- 纵断面图 ---------- */
-
-.tongtu-profile {
-  box-sizing: border-box;
-  width: min(760px, 100%);
-  padding: 6px 8px;
-  pointer-events: auto;
-  flex: none;
-}
-
-.tongtu-profile.collapsed {
-  width: auto;
-  padding: 2px 6px;
-}
-
-.tongtu-profile button {
-  background: none;
-  border: none;
-  color: var(--tongtu-muted);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.tongtu-profile button:hover { color: var(--tongtu-text); }
-
-.tongtu-profile-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 12px;
-  color: var(--tongtu-muted);
-}
-
-.tongtu-profile-svg { width: 100%; height: auto; display: block; touch-action: none; }
-.tongtu-profile-svg .grid { stroke: rgba(255, 255, 255, 0.08); stroke-width: 1; }
-.tongtu-profile-svg .tick { fill: var(--tongtu-muted); font-size: 10px; }
-.tongtu-profile-svg .earth { fill: rgba(120, 140, 90, 0.16); }
-.tongtu-profile-svg .ground { fill: none; stroke: #7fb26b; stroke-width: 1.5; }
-.tongtu-profile-svg .road { fill: none; stroke-width: 2.5; }
-.tongtu-profile-svg .road.ok { stroke: #8ecbff; }
-.tongtu-profile-svg .road.warn { stroke: var(--tongtu-amber); }
-.tongtu-profile-svg .road.bad { stroke: var(--tongtu-red); }
-.tongtu-profile-svg .grade { font-size: 10px; fill: var(--tongtu-muted); }
-.tongtu-profile-svg .grade.warn { fill: var(--tongtu-amber); }
-.tongtu-profile-svg .grade.bad { fill: var(--tongtu-red); }
-.tongtu-profile-svg .vcurve { fill: rgba(255, 255, 255, 0.05); }
-.tongtu-profile-svg .vcurve.bad { fill: rgba(255, 123, 112, 0.18); }
-.tongtu-profile-svg .crossing line { stroke: var(--tongtu-muted); stroke-dasharray: 3 3; }
-.tongtu-profile-svg .crossing line.other { stroke: #d0d8e0; stroke-dasharray: none; stroke-width: 3; }
-.tongtu-profile-svg .crossing text { fill: var(--tongtu-text); font-size: 10px; }
-.tongtu-profile-svg .crossing.bad line { stroke: var(--tongtu-red); }
-.tongtu-profile-svg .crossing.bad text { fill: var(--tongtu-red); }
-.tongtu-profile-svg .portal { stroke: var(--tongtu-amber); stroke-dasharray: 4 3; opacity: 0.7; }
-.tongtu-profile-svg .portal.bad { stroke: var(--tongtu-red); }
-.tongtu-profile-svg .node { fill: #fff; stroke: #3d8bf0; stroke-width: 2; }
-.tongtu-profile-svg .node.editable { cursor: ns-resize; }
-.tongtu-profile-svg .node.selected { fill: var(--tongtu-accent); stroke: #fff; }
-
-.tongtu-profile-notes { margin: 4px 0 0; padding: 0; list-style: none; font-size: 11px; }
-.tongtu-profile-notes li.warn { color: var(--tongtu-amber); }
-.tongtu-profile-notes li.bad { color: var(--tongtu-red); }
-
-.tongtu-edit-title {
-  font-weight: 600;
-}
 
 /* ---------- 道路面板：图标选项 ---------- */
 
@@ -1380,12 +540,6 @@ kbd {
   padding-left: 12px;
 }
 
-.tongtu-icon-row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: 30px;
-}
 
 .tongtu-icon-button {
   height: 28px;
@@ -1422,19 +576,6 @@ kbd {
   cursor: default;
 }
 
-.tongtu-icon-row-sep {
-  width: 1px;
-  height: 18px;
-  margin: 0 3px;
-  background: var(--tongtu-line);
-}
-
-.tongtu-height-kind {
-  display: inline-flex;
-  width: 30px;
-  justify-content: center;
-  color: var(--tongtu-muted);
-}
 
 /* 平行路设置：浮在道路面板上方右侧，不占面板的高度 */
 .tongtu-parallel-pop {
@@ -1467,7 +608,7 @@ kbd {
 
 /* 中等宽度：信息视图收窄，不盖住右侧 400 px 的交通管理面板 */
 @media (max-width: 900px) {
-  .tongtu-infoview {
+  .info-view {
     width: 340px;
   }
 }
@@ -1655,33 +796,6 @@ kbd {
   max-height: 40vh;
   overflow: auto;
   z-index: 15;
-}
-
-/* ---------- 信息视图"性能"页 ---------- */
-
-.tongtu-perf {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  font-variant-numeric: tabular-nums;
-}
-.tongtu-perf-group h4 {
-  margin: 0 0 4px;
-  font-size: 12px;
-  color: var(--tongtu-muted);
-  font-weight: 600;
-}
-.tongtu-perf-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  line-height: 1.6;
-}
-.tongtu-perf-value {
-  white-space: nowrap;
-}
-.tongtu-perf-value.bad {
-  color: var(--tongtu-red);
 }
 
 /* ---------- 工具条、操作提示条、顶部通知、路况条、右下角信息 ---------- */

@@ -2,7 +2,9 @@ import { useRef, useState } from 'react';
 import type { AppApi } from '../app/AppApi';
 import { type Snapshot, defaultSnapshotName } from '../app/snapshot';
 import type { SnapshotEntry } from '../app/snapshotStore';
+import { Button } from './components';
 import { useUiStore } from './store';
+import './panels.css';
 
 /** 正在二次确认的操作：载入、删除本地的一份，或用导入的文件替换当前地图。 */
 type Confirm =
@@ -31,15 +33,13 @@ export function SnapshotPanel(props: { app: AppApi; onBack: () => void; onDone: 
       if (confirm.kind !== 'delete') props.onDone();
     };
     return (
-      <div className="tongtu-menu-confirm">
+      <div className="menu-confirm">
         <div>{text}</div>
-        <div className="tongtu-menu-actions">
-          <button type="button" className="tongtu-btn" onClick={() => setConfirm(null)}>
-            取消
-          </button>
-          <button type="button" className="tongtu-btn danger" onClick={run}>
+        <div className="menu-actions">
+          <Button onClick={() => setConfirm(null)}>取消</Button>
+          <Button kind="danger" selected onClick={run}>
             {confirm.kind === 'delete' ? '删除' : '替换'}
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -51,9 +51,10 @@ export function SnapshotPanel(props: { app: AppApi; onBack: () => void; onDone: 
   };
 
   return (
-    <div className="tongtu-snapshots">
-      <div className="tongtu-snapshot-save">
+    <div className="snapshots">
+      <div className="snapshot-save">
         <input
+          className="text-input"
           type="text"
           value={name}
           maxLength={60}
@@ -63,47 +64,33 @@ export function SnapshotPanel(props: { app: AppApi; onBack: () => void; onDone: 
             if (e.key === 'Enter') app.saveSnapshot(name);
           }}
         />
-        <button type="button" className="tongtu-btn" onClick={() => app.saveSnapshot(name)}>
-          存快照
-        </button>
+        <Button onClick={() => app.saveSnapshot(name)}>存快照</Button>
       </div>
       {snapshots.length === 0 ? (
-        <div className="tongtu-snapshot-empty">还没有快照</div>
+        <div className="snapshot-empty">还没有快照</div>
       ) : (
-        <ul className="tongtu-snapshot-list">
+        <ul className="snapshot-list">
           {snapshots.map((e) => (
-            <li key={e.id}>
-              <div className="tongtu-snapshot-info">
-                <span className="tongtu-snapshot-name" title={e.name}>
+            <li key={e.id} className="snapshot-row">
+              <div className="snapshot-info">
+                <span className="snapshot-name" title={e.name}>
                   {e.name}
                 </span>
-                <span className="tongtu-snapshot-meta">
+                <span className="snapshot-meta">
                   {new Date(e.savedAt).toLocaleString('zh-CN', { hour12: false })} · {e.segments} 条路段
                 </span>
               </div>
-              <button type="button" className="tongtu-btn" onClick={() => setConfirm({ kind: 'load', entry: e })}>
-                载入
-              </button>
-              <button type="button" className="tongtu-btn" onClick={() => app.exportSnapshot(e.id)}>
-                导出
-              </button>
-              <button type="button" className="tongtu-btn" onClick={() => setConfirm({ kind: 'delete', entry: e })}>
-                删除
-              </button>
+              <Button onClick={() => setConfirm({ kind: 'load', entry: e })}>载入</Button>
+              <Button onClick={() => app.exportSnapshot(e.id)}>导出</Button>
+              <Button onClick={() => setConfirm({ kind: 'delete', entry: e })}>删除</Button>
             </li>
           ))}
         </ul>
       )}
-      <div className="tongtu-menu-actions">
-        <button type="button" className="tongtu-btn" onClick={() => app.exportSnapshot(null)}>
-          导出当前地图
-        </button>
-        <button type="button" className="tongtu-btn" onClick={() => fileInput.current?.click()}>
-          从文件导入…
-        </button>
-        <button type="button" className="tongtu-btn" onClick={props.onBack}>
-          返回
-        </button>
+      <div className="menu-actions">
+        <Button onClick={() => app.exportSnapshot(null)}>导出当前地图</Button>
+        <Button onClick={() => fileInput.current?.click()}>从文件导入…</Button>
+        <Button onClick={props.onBack}>返回</Button>
       </div>
       <input
         ref={fileInput}

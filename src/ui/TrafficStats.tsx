@@ -2,6 +2,7 @@ import { pedestrianSetting } from '../core/geometry/constants';
 import { MOTOR_TYPE_COUNT, VEHICLE_SPECS } from '../core/vehicleTypes';
 import type { AppApi } from '../app/AppApi';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
+import { Button, Switch } from './components';
 import { type BikeTrafficInfo, type BorderTrafficRow, DEMAND_STEPS, MULTIPLIER_STEPS, type TrafficDevStats, type TrafficInfo, type WalkTrafficInfo, useUiStore } from './store';
 import { demandText, hourMinSecText, minSecText, nearestStep } from './trafficFormat';
 
@@ -13,10 +14,14 @@ function WalkOverlayToggle({ app }: { app: AppApi }) {
   const on = useUiStore((s) => s.walkOverlay);
   const enabled = pedestrianSetting.enabled;
   return (
-    <label className="tongtu-traffic-walk-toggle" title="颜色区分互相走不到的步行区域，红点是走不通的尽头">
-      <input type="checkbox" checked={on && enabled} disabled={!enabled} onChange={(e) => app.setWalkOverlay(e.currentTarget.checked)} />
-      {enabled ? '显示步行网络（颜色区分互相走不到的区域，红点是尽头）' : '步行网络（已关闭行人，不可用）'}
-    </label>
+    <Switch
+      on={on && enabled}
+      blocked={enabled ? undefined : '已关闭行人（?pedestrians=off），车道图里没有步行网络'}
+      title="颜色区分互相走不到的步行区域，红点是走不通的尽头"
+      onChange={(v) => app.setWalkOverlay(v)}
+    >
+      显示步行网络（颜色区分互相走不到的区域，红点是尽头）
+    </Switch>
   );
 }
 
@@ -40,21 +45,21 @@ export function StatsMode(props: {
   return (
     <>
       {devMode && (
-      <div className="tongtu-traffic-demand">
-        <span>出行率</span>
-        <input
-          type="range"
-          min={0}
-          max={DEMAND_STEPS.length - 1}
-          step={1}
-          value={step}
-          aria-label="出行率"
-          onChange={(e) => app.setDemandRate(DEMAND_STEPS[Number(e.currentTarget.value)]!)}
-          // 不保留键盘焦点，否则空格（暂停 / 继续）会被滑块吞掉
-          onPointerUp={(e) => e.currentTarget.blur()}
-        />
-        <span className="tongtu-traffic-demand-value">{demandText(demand)}</span>
-      </div>
+        <div className="rate-row">
+          <span className="row-label">出行率</span>
+          <input
+            type="range"
+            min={0}
+            max={DEMAND_STEPS.length - 1}
+            step={1}
+            value={step}
+            aria-label="出行率"
+            onChange={(e) => app.setDemandRate(DEMAND_STEPS[Number(e.currentTarget.value)]!)}
+            // 不保留键盘焦点，否则空格（暂停 / 继续）会被滑块吞掉
+            onPointerUp={(e) => e.currentTarget.blur()}
+          />
+          <span className="rate-value">{demandText(demand)}</span>
+        </div>
       )}
       {devMode && walk !== null && (
         <MultiplierSlider label="步行倍数" title="步行出行率 = 步行倍数 × 出行率；为 0 时横道上的行人按估计的过街流量随机到达" value={walk} onChange={(v) => app.setWalkMultiplier(v)} />
@@ -62,38 +67,24 @@ export function StatsMode(props: {
       {devMode && bike !== null && (
         <MultiplierSlider label="自行车倍数" title="自行车出行率 = 自行车倍数 × 出行率" value={bike} onChange={(v) => app.setBikeMultiplier(v)} />
       )}
-      <div className="tongtu-traffic-summary">
+      <div className="traffic-summary">
         <Stats info={info} />
         {info && info.borders.length > 0 && <BorderStats rows={info.borders} />}
         {info?.walk && <WalkStats app={app} walk={info.walk} />}
         {info?.bike && <BikeStats bike={info.bike} />}
       </div>
-      <div className="tongtu-traffic-toggles">
-        <button
-          type="button"
-          className="tongtu-traffic-dev-toggle"
-          onClick={(e) => {
-            e.currentTarget.blur();
-            setMixOpen(!mixOpen);
-          }}
-        >
-          {mixOpen ? '▾ 交通组成' : `▸ 交通组成：${MOTOR_SPECS.map((spec, i) => `${spec.name} ${mix[i]}%`).join(' · ')}`}
-        </button>
-        <button
-          type="button"
-          className="tongtu-traffic-dev-toggle"
-          onClick={(e) => {
-            e.currentTarget.blur();
-            setDevOpen(!devOpen);
-          }}
-        >
-          {devOpen ? '▾' : '▸'} 开发者数据
-        </button>
+      <div className="panel-actions">
+        <Button kind="text" selected={mixOpen} onClick={() => setMixOpen(!mixOpen)}>
+          交通组成{mixOpen ? '' : `：${MOTOR_SPECS.map((spec, i) => `${spec.name} ${mix[i]}%`).join(' · ')}`}
+        </Button>
+        <Button kind="text" selected={devOpen} onClick={() => setDevOpen(!devOpen)}>
+          开发者数据
+        </Button>
       </div>
       {mixOpen && (
-        <div className="tongtu-traffic-mix">
+        <div className="mix-list">
           {MOTOR_SPECS.map((spec, i) => (
-            <div key={spec.name} className="tongtu-traffic-mix-row">
+            <div key={spec.name} className="mix-row">
               <span>{spec.name}</span>
               <input
                 type="range"
@@ -105,7 +96,7 @@ export function StatsMode(props: {
                 onChange={(e) => app.setVehicleMixShare(i, Number(e.currentTarget.value))}
                 onPointerUp={(e) => e.currentTarget.blur()}
               />
-              <span className="tongtu-traffic-mix-value">{mix[i]}%</span>
+              <span className="mix-value">{mix[i]}%</span>
             </div>
           ))}
         </div>
@@ -120,7 +111,7 @@ function Stats({ info }: { info: TrafficInfo | null }) {
   const rows: [string, string][] = info
     ? [
         ['路上的汽车', fmt(info.vehicles)],
-                ['进出城的路口', fmt(info.gateways)],
+        ['进出城的路口', fmt(info.gateways)],
         ['排队等着进城的出行', fmt(info.queued)],
         // 出入口排队满（出行率超过路网能放进去的）时出行被丢弃：不显示的话出行率拉高后车辆稀疏却没有任何解释
         ...(info.dev.droppedTrips > 0 ? ([['放弃的出行（进城口排队已满）', fmt(info.dev.droppedTrips)]] as [string, string][]) : []),
@@ -135,10 +126,9 @@ function Stats({ info }: { info: TrafficInfo | null }) {
 /** 对外出入口（地图边界上的断头）的累计进出车数。 */
 function BorderStats({ rows }: { rows: readonly BorderTrafficRow[] }) {
   return (
-    <div className="tongtu-traffic-borders">
-      <div className="tongtu-traffic-mix-title tongtu-traffic-walk-title" title="地图边界上的断头：累计进城车数 / 出城车数">
-        进出城的路口
-        <span>进 / 出</span>
+    <div className="stat-block">
+      <div className="stat-title" title="地图边界上的断头：累计进城车数 / 出城车数">
+        进出城的路口<span>进 / 出</span>
       </div>
       <Grid rows={rows.map((r): [string, string] => [r.label, `${fmt(r.departed)} / ${fmt(r.arrived)}`])} single />
     </div>
@@ -161,13 +151,14 @@ function WalkStats({ app, walk }: { app: AppApi; walk: WalkTrafficInfo }) {
   // 长度占比只在打开叠加层时显示，和地图上的颜色对照；一直显示时这一列在 1024×768 的窗口里超出面板高度
   if (levelOn) rows.push(['人行道各级', lv === null ? '—' : `${lv.map((x) => (x * 100).toFixed(0)).join('/')}%`]);
   return (
-    <div className="tongtu-traffic-borders">
-      <div className="tongtu-traffic-mix-title tongtu-traffic-walk-title" title="人行道各级：服务水平一至四级的人行道长度占比">
-        步行出行
-        <label className="tongtu-traffic-walk-toggle" title="按近 1 分钟的人均面积着色（CJJ 37 表 4.5.2）：绿一级、黄绿二级、橙三级、红四级，横道灰色">
-          <input type="checkbox" checked={levelOn} onChange={(e) => app.setWalkLevelOverlay(e.currentTarget.checked)} />
+    <div className="stat-block">
+      <div className="stat-title-row">
+        <span className="stat-title" title="人行道各级：服务水平一至四级的人行道长度占比">
+          步行出行
+        </span>
+        <Switch on={levelOn} title="按近 1 分钟的人均面积着色（CJJ 37 表 4.5.2）：绿一级、黄绿二级、橙三级、红四级，横道灰色" onChange={(v) => app.setWalkLevelOverlay(v)}>
           服务水平
-        </label>
+        </Switch>
       </div>
       <Grid rows={rows} single />
     </div>
@@ -187,8 +178,8 @@ function BikeStats({ bike }: { bike: BikeTrafficInfo }) {
     ['混行里程占比', bike.mixedShare === null ? '—' : `${(bike.mixedShare * 100).toFixed(0)}%`],
   ];
   return (
-    <div className="tongtu-traffic-borders">
-      <div className="tongtu-traffic-mix-title">自行车出行</div>
+    <div className="stat-block">
+      <div className="stat-title">自行车出行</div>
       <Grid rows={rows} single />
     </div>
   );
@@ -223,12 +214,12 @@ function DevStats({ dev, walk }: { dev: TrafficDevStats; walk: WalkTrafficInfo |
           ['横道绿灯没放完', `${fmt(walk.crosswalkLeftovers)} 次`],
         ] as [string, string][])),
   ];
-  return <Grid rows={rows} dev />;
+  return <Grid rows={rows} />;
 }
 
-function Grid({ rows, dev, single }: { rows: [string, string][]; dev?: boolean; single?: boolean }) {
+function Grid({ rows, single }: { rows: [string, string][]; single?: boolean }) {
   return (
-    <dl className={`tongtu-traffic-stats${dev ? ' dev' : ''}${single ? ' single' : ''}`}>
+    <dl className={single ? 'stat-grid single' : 'stat-grid'}>
       {rows.map(([k, v]) => (
         <div key={k}>
           <dt title={k}>{k}</dt>
@@ -246,8 +237,8 @@ function fmt(n: number): string {
 /** 步行倍数、自行车倍数共用的档位滑块。 */
 function MultiplierSlider({ label, title, value, onChange }: { label: string; title: string; value: number; onChange: (multiplier: number) => void }) {
   return (
-    <div className="tongtu-traffic-demand" title={title}>
-      <span>{label}</span>
+    <div className="rate-row" title={title}>
+      <span className="row-label">{label}</span>
       <input
         type="range"
         min={0}
@@ -258,7 +249,7 @@ function MultiplierSlider({ label, title, value, onChange }: { label: string; ti
         onChange={(e) => onChange(MULTIPLIER_STEPS[Number(e.currentTarget.value)]!)}
         onPointerUp={(e) => e.currentTarget.blur()}
       />
-      <span className="tongtu-traffic-demand-value">{value} 倍</span>
+      <span className="rate-value">{value} 倍</span>
     </div>
   );
 }

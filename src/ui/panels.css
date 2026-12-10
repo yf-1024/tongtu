@@ -1,0 +1,255 @@
+/* 浮动面板（车辆、路段统计、菜单、纵断面等）的布局；颜色、字号、圆角全部取 components/tokens.css 的变量。
+   通用控件在 components/components.css，这里只写各面板自己的排布。 */
+
+/* 左上角的车辆信息面板，指北针下方（12 + 64 + 8） */
+.vehicle-panel {
+  position: absolute;
+  top: 84px;
+  left: 12px;
+  width: 200px;
+  max-height: calc(100% - 96px);
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+}
+.vehicle-panel > .ui-panel { min-height: 0; }
+.vehicle-panel .ui-panel-body { min-height: 0; overflow-y: auto; gap: var(--ui-gap-3); }
+
+/* 两列的定义列表：左侧标签、右侧数值 */
+.stats-list {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  font-size: var(--ui-fs-small);
+}
+.stats-list > div { display: flex; justify-content: space-between; gap: var(--ui-gap-3); }
+.stats-list dt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text-2); }
+.stats-list dd { margin: 0; flex: none; white-space: nowrap; text-align: right; }
+.stats-list dd.bad { color: var(--ui-error-text); }
+
+/* 信息面板的性能页：一组一张定义列表 */
+.perf-page { display: flex; flex-direction: column; gap: var(--ui-gap-4); }
+.perf-group { display: flex; flex-direction: column; gap: 2px; }
+.perf-group > .ui-group-title { margin-top: 0; }
+
+/* 信息面板的统计页：几组数据并排，组标题在上，明细一行一条 */
+.traffic-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-gap-4) var(--ui-gap-5); align-items: start; }
+.stat-block { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.stat-title { font-size: var(--ui-fs-small); color: var(--ui-text-2); }
+.stat-title-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-gap-2); }
+.stat-title-row .ui-switch { font-size: var(--ui-fs-small); }
+.stat-grid {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px var(--ui-gap-5);
+  font-size: var(--ui-fs-small);
+  font-variant-numeric: tabular-nums;
+}
+.stat-grid.single { grid-template-columns: minmax(0, 1fr); }
+.stat-grid > div { display: flex; justify-content: space-between; gap: var(--ui-gap-2); }
+.stat-grid dt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text-2); }
+.stat-grid dd { margin: 0; flex: none; white-space: nowrap; text-align: right; }
+.rate-row { display: flex; align-items: center; gap: var(--ui-gap-3); }
+.rate-row input { flex: 1 1 auto; min-width: 0; accent-color: var(--ui-accent); }
+.rate-value { min-width: 8.5em; text-align: right; font-variant-numeric: tabular-nums; }
+.mix-list { display: flex; flex-direction: column; gap: var(--ui-gap-1); }
+.mix-row { display: flex; align-items: center; gap: var(--ui-gap-3); }
+.mix-row > span:first-child { min-width: 3.5em; }
+.mix-row input { flex: 1 1 auto; min-width: 0; accent-color: var(--ui-accent); }
+.mix-value { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* 路段用车、路口统计面板，位置同车辆信息面板 */
+.road-analysis-panel {
+  position: absolute;
+  top: 84px;
+  left: 12px;
+  width: 260px;
+  max-height: calc(100% - 96px);
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+}
+.road-analysis-panel > .ui-panel { min-height: 0; }
+.road-analysis-panel .ui-panel-body { min-height: 0; overflow-y: auto; gap: var(--ui-gap-4); }
+
+.ra-block { display: flex; flex-direction: column; gap: var(--ui-gap-2); }
+.ra-title { font-size: var(--ui-fs-body); font-weight: var(--ui-fw-strong); }
+.ra-worst { display: inline-block; width: 8px; height: 8px; margin-right: var(--ui-gap-2); border-radius: 50%; background: var(--ui-error); }
+.ra-row { display: flex; align-items: center; gap: var(--ui-gap-3); font-size: var(--ui-fs-small); }
+.ra-count { margin-left: auto; color: var(--ui-text-2); }
+.ra-swatch { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+
+/* 面板内容的一列、一行 */
+.panel-stack { display: flex; flex-direction: column; gap: var(--ui-gap-4); }
+.panel-row { display: flex; align-items: center; gap: var(--ui-gap-3); flex-wrap: wrap; }
+.panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap-2); }
+.row-label { flex: none; min-width: 5em; font-size: var(--ui-fs-small); color: var(--ui-text-2); }
+
+/* 面板里的说明文字 */
+.panel-note { font-size: var(--ui-fs-small); color: var(--ui-text-2); }
+.panel-warn { font-size: var(--ui-fs-small); color: var(--ui-warning-text); }
+
+/* 左下角的指北针和它右边的看地下按钮 */
+.compass {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--ui-text);
+  pointer-events: auto;
+}
+.compass:hover { filter: brightness(1.15); }
+.compass-needle { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; }
+/* 方向字的位置由组件按朝向算出，字本身不旋转 */
+.compass-letter { position: absolute; left: 50%; top: 50%; font-size: var(--ui-fs-key); line-height: 1; color: var(--ui-text-2); }
+.compass-letter.north { color: var(--ui-error-text); font-weight: var(--ui-fw-strong); }
+
+.xray-button {
+  position: absolute;
+  top: 12px;
+  left: 84px;
+  height: 40px;
+  padding: 0 var(--ui-gap-4);
+  display: flex;
+  align-items: center;
+  gap: var(--ui-gap-1);
+  border-radius: var(--ui-r-control);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-small);
+  font-weight: var(--ui-fw-medium);
+  pointer-events: auto;
+}
+.xray-button:hover { filter: brightness(1.2); }
+.xray-button.is-on { background: var(--ui-accent); color: var(--ui-on-accent); }
+
+/* 右上角的菜单按钮和弹出的菜单 */
+.menu-wrap { position: absolute; top: 12px; right: 12px; z-index: 3; pointer-events: none; }
+.menu-button {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--ui-r-control);
+  color: var(--ui-text);
+  pointer-events: auto;
+}
+.menu-button:hover,
+.menu-button.is-open { filter: brightness(1.2); }
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 2;
+  min-width: 200px;
+  padding: var(--ui-gap-2);
+  border-radius: var(--ui-r-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  pointer-events: auto;
+}
+.menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-gap-4);
+  padding: var(--ui-gap-1) var(--ui-gap-3);
+  font-size: var(--ui-fs-body);
+  white-space: nowrap;
+}
+.menu-confirm { padding: var(--ui-gap-2); display: flex; flex-direction: column; gap: var(--ui-gap-4); color: var(--ui-warning-text); white-space: nowrap; }
+.menu-actions { display: flex; justify-content: flex-end; gap: var(--ui-gap-2); }
+.seed-row { display: flex; align-items: center; gap: var(--ui-gap-2); }
+.seed-row label { display: flex; align-items: center; gap: var(--ui-gap-2); flex: 1; }
+.text-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 var(--ui-gap-3);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-r-control);
+  background: var(--ui-control);
+  color: var(--ui-text);
+  font: inherit;
+  user-select: text;
+}
+.text-input:focus { outline: 1px solid var(--ui-selected-line); }
+.text-input[aria-invalid='true'] { border-color: var(--ui-warning); }
+
+.shortcuts {
+  padding: var(--ui-gap-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap-3);
+  align-items: flex-start;
+  max-height: min(70vh, 640px);
+  overflow-y: auto;
+}
+.shortcuts-note { font-size: var(--ui-fs-small); color: var(--ui-text-2); }
+.shortcuts table { border-collapse: collapse; font-size: var(--ui-fs-small); }
+.shortcuts td { padding: 3px 6px; white-space: nowrap; }
+.shortcuts td:first-child { text-align: right; }
+
+/* 菜单里的快照页 */
+.snapshots {
+  width: 360px;
+  max-width: calc(100vw - 40px);
+  padding: var(--ui-gap-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap-3);
+}
+.snapshot-save { display: flex; gap: var(--ui-gap-2); }
+.snapshot-row { display: flex; align-items: center; gap: var(--ui-gap-1); }
+.snapshot-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.snapshot-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snapshot-meta { font-size: var(--ui-fs-small); color: var(--ui-text-2); white-space: nowrap; }
+.snapshot-list { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--ui-gap-1); }
+.snapshot-empty { padding: var(--ui-gap-2) var(--ui-gap-3); color: var(--ui-text-2); }
+
+/* 屏幕下方、工具条上方的纵断面图 */
+.profile {
+  box-sizing: border-box;
+  width: min(760px, 100%);
+  padding: var(--ui-gap-2) var(--ui-gap-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap-1);
+  pointer-events: auto;
+  flex: none;
+}
+.profile.is-collapsed { width: auto; padding: var(--ui-gap-1) var(--ui-gap-2); }
+.profile-head { display: flex; justify-content: space-between; align-items: center; gap: var(--ui-gap-4); font-size: var(--ui-fs-small); color: var(--ui-text-2); }
+.profile-svg { width: 100%; height: auto; display: block; touch-action: none; }
+.profile-svg .grid { stroke: var(--ui-line); stroke-width: 1; }
+.profile-svg .tick { fill: var(--ui-text-2); font-size: 10px; }
+.profile-svg .earth { fill: color-mix(in srgb, var(--ui-success) 16%, transparent); }
+.profile-svg .ground { fill: none; stroke: var(--ui-success); stroke-width: 1.5; }
+.profile-svg .road { fill: none; stroke-width: 2.5; }
+.profile-svg .road.ok { stroke: var(--ui-accent-text); }
+.profile-svg .road.warn { stroke: var(--ui-warning); }
+.profile-svg .road.bad { stroke: var(--ui-error); }
+.profile-svg .grade { font-size: 10px; fill: var(--ui-text-2); }
+.profile-svg .grade.warn { fill: var(--ui-warning); }
+.profile-svg .grade.bad { fill: var(--ui-error); }
+.profile-svg .vcurve { fill: var(--ui-card); }
+.profile-svg .vcurve.bad { fill: color-mix(in srgb, var(--ui-error) 18%, transparent); }
+.profile-svg .crossing line { stroke: var(--ui-text-2); stroke-dasharray: 3 3; }
+.profile-svg .crossing line.other { stroke: var(--ui-text); stroke-dasharray: none; stroke-width: 3; }
+.profile-svg .crossing text { fill: var(--ui-text); font-size: 10px; }
+.profile-svg .crossing.bad line { stroke: var(--ui-error); }
+.profile-svg .crossing.bad text { fill: var(--ui-error-text); }
+.profile-svg .portal { stroke: var(--ui-warning); stroke-dasharray: 4 3; opacity: 0.7; }
+.profile-svg .portal.bad { stroke: var(--ui-error); }
+.profile-svg .node { fill: var(--ui-on-accent); stroke: var(--ui-accent); stroke-width: 2; }
+.profile-svg .node.editable { cursor: ns-resize; }
+.profile-svg .node.selected { fill: var(--ui-accent); stroke: var(--ui-on-accent); }
+.profile-notes { margin: var(--ui-gap-1) 0 0; padding: 0; list-style: none; font-size: var(--ui-fs-key); }
+.profile-notes li.warn { color: var(--ui-warning-text); }
+.profile-notes li.bad { color: var(--ui-error-text); }

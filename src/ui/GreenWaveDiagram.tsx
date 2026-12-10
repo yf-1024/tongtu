@@ -49,9 +49,9 @@ export function GreenWaveDiagram({ diagram }: { diagram: Diagram }) {
   for (let t = 0; t <= window + 1e-9; t += step) ticks.push(t);
 
   return (
-    <svg className="tongtu-wave-diagram" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="绿波时距图">
+    <svg className="wave-diagram" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="绿波时距图">
       <defs>
-        <clipPath id="tongtu-wave-clip">
+        <clipPath id="wave-clip">
           <rect x={LEFT} y={0} width={plotW} height={H} />
         </clipPath>
       </defs>
@@ -66,7 +66,7 @@ export function GreenWaveDiagram({ diagram }: { diagram: Diagram }) {
       <text className="tick" x={W - RIGHT} y={H - 6} textAnchor="end">
         s
       </text>
-      <g clipPath="url(#tongtu-wave-clip)">
+      <g clipPath="url(#wave-clip)">
         {bands.map((p, i) => (
           <polygon key={i} className="band" points={p} />
         ))}
