@@ -17,3 +17,11 @@
 
 - 现有面板还没有迁移，仍用 `ui.css`。
 - 面板内布局（路口、信息面板等）不在组件库里，由各面板自己拼。
+
+## 路口面板
+
+编辑模式选中路口后的右侧面板（`src/ui/JunctionPanel.tsx`、`junction-panel.css`）。管制方式、让行标志、配时编辑器沿用 `SignalPanel.tsx` 导出的部件（旧样式类）。
+
+- 结论：`junctionVerdict.ts`，按平均延误分级：不超过 20 秒/车畅通、35 秒轻度、55 秒中度，更高严重；点出 `junctionPanel` 标的排队最长进口；没有延误数据写"暂无统计"。平均延误来自 `JunctionDelayWatch`（`junctionDelay`）。
+- 各进口排队来自 `roadAnalysis`：浏览模式点路口由 `vehicles.pickAt` 填，编辑模式由 `App.syncJunctionAnalysis` 按选中的路口填；编辑模式下 `RoadAnalysisPanel` 不重复显示。
+- 打开车道连接、人行横道等分组时 `TrafficTool` 不在信号页，`junctionEdit.signal` 为 null，面板不显示管制方式；`EditTool.openGroup(null)` 回顶层时切回信号页。关闭按钮走 `AppApi.closeEditSelection`。

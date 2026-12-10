@@ -14,7 +14,7 @@ const FREE_MARGIN = 16;
 /** 挡住画面的底部界面：道路子面板、操作栏（含菜单）和状态栏。左上角的车辆面板很小，不算。 */
 const BOTTOM_SELECTOR = '.tongtu-dock .tongtu-panel, .tongtu-statusbar';
 /** 挡住画面的右侧界面：交通面板。 */
-const SIDE_SELECTOR = '.tongtu-side .tongtu-panel';
+const SIDE_SELECTOR = '.tongtu-side .tongtu-panel, .tongtu-side .ui-panel';
 
 export class ViewReveal {
   private pending: { points: Vector3[]; frames: number } | null = null;

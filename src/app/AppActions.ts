@@ -454,6 +454,10 @@ export abstract class AppActions implements AppApi {
     this.editTool.openGroup(group);
   }
 
+  closeEditSelection(): void {
+    this.editTool.closeSelection();
+  }
+
   setTrafficMode(mode: TrafficMode): void {
     this.trafficTool.setMode(mode);
   }

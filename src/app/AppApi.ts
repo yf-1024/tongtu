@@ -127,6 +127,8 @@ export interface AppApi {
   setJoinMode(target: JoinKind): void;
   /** 选中路口的面板换页（信号与让行、车道功能），保持选中的路口。 */
   setRadialGroup(group: string | null): void;
+  /** 编辑模式：关闭选中路口的右侧面板（取消选中）。 */
+  closeEditSelection(): void;
   /** 选中路口的某个进口道禁止或恢复左转 / 掉头。 */
   /** 选中路口的车道连接恢复默认。 */
   resetLaneLinks(): void;
