@@ -9,6 +9,7 @@ import {
   CORNER_STRAIGHT_ANGLE,
   CROSSWALK_OFFSET,
   CROSSWALK_SETBACK,
+  RING_CROSSWALK_SETBACK,
   CROSSWALK_SETBACK_MAX_EXTRA,
   CROSSWALK_SETBACK_STEP,
   crosswalkWidthFor,
@@ -210,11 +211,15 @@ export function crosswalkSetbacks(
   limits: readonly number[],
   curbs: readonly (CornerCurb | null)[],
   edgeOf: EdgeLineOf = edgeLine,
+  ringEdges?: (number | null)[],
 ): number[] {
   const n = arms.length;
   return arms.map((a, i) => {
     const own = (['left', 'right'] as const).map((s) => edgeOf(a, carriageOffset(a, s), limits[i]!));
-    let far = -Infinity;
+    // 每个相交道路给出的位置 = 路缘石延长线交点 + 后退距离；环道的后退距离是 RING_CROSSWALK_SETBACK
+    let reach = -Infinity;
+    // 环道路缘石延长线的交点离节点的距离（环岛进口臂用来画分向岛导流线）
+    let ringFar = -Infinity;
     for (const [k, side, gapOf] of [
       [(i + 1) % n, 'right', (o: ArmContext) => normalizeAngle(o.angle - a.angle)],
       [(i + n - 1) % n, 'left', (o: ArmContext) => normalizeAngle(a.angle - o.angle)],
@@ -224,10 +229,16 @@ export function crosswalkSetbacks(
       const gap = gapOf(o);
       if (gap <= 1e-6 || gap >= Math.PI - CORNER_STRAIGHT_ANGLE) continue;
       const curb = straightLine(edgeOf(o, carriageOffset(o, side), limits[k]!));
-      for (const e of own) for (const h of allHits(e, curb)) far = Math.max(far, h.da);
+      const ring = o.segment.ring !== undefined && a.segment.ring === undefined;
+      for (const e of own) {
+        for (const h of allHits(e, curb)) {
+          reach = Math.max(reach, h.da + (ring ? RING_CROSSWALK_SETBACK : CROSSWALK_SETBACK));
+          if (ring) ringFar = Math.max(ringFar, h.da);
+        }
+      }
     }
-    if (!Number.isFinite(far)) return 0;
-    let reach = far + CROSSWALK_SETBACK;
+    if (!Number.isFinite(reach)) return 0;
+    if (ringEdges) ringEdges[i] = Number.isFinite(ringFar) ? ringFar : null;
     const base = armPoint(a, 0, 0);
     for (const c of [i, (i + n - 1) % n]) {
       const curb = curbs[c];

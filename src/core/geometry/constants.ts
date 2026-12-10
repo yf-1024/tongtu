@@ -207,6 +207,8 @@ export const CROSSWALK_WIDTH_LOCAL = 3;
  * 右转车易与行人冲突时 3～4 m，游戏不模拟行人，判断不了，不取）。
  */
 export const CROSSWALK_SETBACK = 2;
+/** 环岛进口臂：人行横道靠环道一侧的边离环道车行道边缘（路缘石延长线）至少这么远，一辆小客车停在横道与环道之间不压环道（项目负责人 2026-12-10 定）。 */
+export const RING_CROSSWALK_SETBACK = 6;
 
 /** 人行横道宽度按道路等级（快速路按主干路，平面路口里的快速路本来就没有人行道）。 */
 export function crosswalkWidthFor(c: RoadClass): number {
@@ -228,3 +230,10 @@ export const CROSSWALK_LINE_GAP = 0.6;
 export const CROSSING_MIN_LINE_LENGTH = 0.5;
 /** 截断后人行横道近边两端离路缘的允许误差：超过就不能把两侧人行道连起来。 */
 export const CROSSING_NEAR_TOLERANCE = 0.2;
+
+/** 环岛分向岛导流线（第一版只画标线，不做实体岛）：三角形，尖端靠人行横道，底边靠环道边缘；底边宽、尖端离人行横道远边、底边离环道边缘、最长长度（米）。 */
+export const RING_ISLAND_WIDTH = 3;
+export const RING_ISLAND_TIP_GAP = 0.8;
+export const RING_ISLAND_BASE_GAP = 0.3;
+export const RING_ISLAND_MAX_LENGTH = 8;
+export const RING_ISLAND_MIN_LENGTH = 2.5;

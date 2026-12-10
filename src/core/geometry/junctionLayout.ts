@@ -89,6 +89,11 @@ export interface JunctionLayout {
   readonly zoneRoom: readonly (UturnZoneShape | null)[];
   /** 生效的掉头段：放得下、这条臂能掉头（armAllowsUturn）；与 arms 对应，没有为 null；其他节点为空数组。 */
   readonly zones: readonly (UturnZoneShape | null)[];
+  /**
+   * 环岛进口臂：环道车行道边缘（路缘石延长线）与臂边缘交点离节点的最大距离，与 arms 对应；不是环岛进口臂时为 null，
+   * 其他节点为空数组。分向岛导流线（junctionMarkings.ts）按它定位。
+   */
+  readonly ringEdges: readonly (number | null)[];
 }
 
 /** 生效的掉头开口：kind 是 2 条臂的 'junction'，两条臂各退让 UTURN_OPENING_HALF。 */
@@ -274,6 +279,7 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
     sideJoin: null,
     zoneRoom: [] as readonly (UturnZoneShape | null)[],
     zones: [] as readonly (UturnZoneShape | null)[],
+    ringEdges: [] as readonly (number | null)[],
   };
   const zeroCuts = () => arms.map(() => ({ cutback: 0, required: 0, capped: false }));
   // 每条臂退让 half；放不下时截断并标记，规划时按 junctionShapeProblem 拒绝
@@ -417,7 +423,8 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
   const curbs = cornerCurbs(arms, limits, edgeOf);
   const portOf = (i: number, setback: number) => Math.max(want[i]!, need[i]!, crosswalkPort(arms, i, setback));
   const drawn = arms.map((_, i) => cornerHasSidewalk(arms, i) && cornerHasSidewalk(arms, (i + n - 1) % n));
-  const setbacks = widenCorners(arms, crosswalkSetbacks(arms, limits, curbs, edgeOf), curbs, portOf, drawn);
+  const ringEdges: (number | null)[] = arms.map(() => null);
+  const setbacks = widenCorners(arms, crosswalkSetbacks(arms, limits, curbs, edgeOf, ringEdges), curbs, portOf, drawn);
   const cuts = arms.map((a, i) => {
     const limit = limits[i]!;
     const port = portOf(i, setbacks[i]!);
@@ -428,7 +435,7 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
     const capped = need2 > limit;
     return { cutback: Math.min(port, limit), required: Math.max(port, curbReach), capped, ...(capped ? { grow: growToFit(view, nodeId, a, need2) } : {}) };
   });
-  return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, curbs };
+  return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, curbs, ringEdges };
 }
 
 /**

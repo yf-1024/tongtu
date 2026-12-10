@@ -11,6 +11,7 @@ import { junctionCornerShapes, sidewalkStarts } from './junctionCorners';
 import { type JunctionLayout, computeJunctionLayout } from './junctionLayout';
 import { crosswalkMarkings } from './crossings';
 import { junctionMarkings } from './junctionMarkings';
+import { ringIslandStrip } from './ringIsland';
 import { junctionOutlines, makePort } from './junctionOutline';
 import { idealJunctionPier } from './piers';
 import { junctionLaneRules } from './laneRules';
@@ -76,6 +77,8 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
       : null;
 
 
+  const islandStrip = kind === 'junction' && !bend ? ringIslandStrip(layout) : null;
+
   return {
     nodeId: node.id,
     kind,
@@ -89,6 +92,7 @@ export function junctionGeometryFromLayout(layout: JunctionLayout, withMarkings 
         : kind === 'junction' && !bend
           ? junctionCornerShapes(layout).map((c) => c.outer.map((v) => withZ(v, z)))
           : [],
+    ...(islandStrip ? { islandStrip } : {}),
     connections: rules.connections,
     degraded: outlines.degraded,
     pier,
