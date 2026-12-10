@@ -17,6 +17,7 @@ import type { Snapshot } from './snapshot';
 import type { TrafficLayerBy, TrafficLayerKind } from './trafficLayer';
 import type { SectionDraft } from '../ui/sectionDraft';
 import type { InfoPage, JunctionLanesUi, RoadModeUi, SimSpeedUi } from '../ui/store';
+import type { SectionApplyInfo, SectionApplyKind } from '../tools/roadEditActions';
 
 export type NewMapKind = 'empty' | 'demo';
 
@@ -44,6 +45,12 @@ export interface AppApi {
   newSectionDraft(baseId: string): SectionDraft | null;
   /** 把草稿存成新的自定义横断面（只存当前存档）、选为修路用的横断面，返回新 id；不合格时提示原因并返回 null。 */
   saveCustomSection(draft: SectionDraft): string | null;
+  /** 点选编辑：打开横断面编辑器，起点是选中那条路现在的横断面（存成新的一份再套用）。 */
+  editRoadSection(): void;
+  /** 预览把 targetId 套用到选中路的某个范围；没有选中或范围不适用时为 null。 */
+  planSectionApply(targetId: string, kind: SectionApplyKind): SectionApplyInfo | null;
+  /** 把 targetId 套用到选中路的某个范围，一次变更集、一步撤销。 */
+  applySection(targetId: string, kind: SectionApplyKind): void;
   /** 把交通属性设到点选编辑选中的路段（限速、限行、禁止变道、实线长度）；label 是撤销记录的名字。 */
   setRoadTraffic(patch: SegmentTrafficPatch, label: string): void;
   /** 点选编辑：反转选中的单向路的方向。 */

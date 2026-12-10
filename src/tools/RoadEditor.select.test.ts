@@ -191,6 +191,19 @@ describe('RoadEditor 面板修改', () => {
     expect(t.section(t.a2)).toBe('local-2');
   });
 
+  it('套用范围：整条路、只这一段、所有用了同一横断面的路，都合成一条撤销记录', () => {
+    const t = setup();
+    t.click(t.a1);
+    expect(t.tool.planApplySection('local-oneway-2', 'segment')).toBeNull();
+    expect(t.tool.planApplySection('local-oneway-2', 'road')).toMatchObject({ changed: 2, ok: true });
+    t.click(t.a1);
+    expect(t.tool.planApplySection('local-oneway-2', 'segment')).toMatchObject({ changed: 1, ok: true });
+    expect(t.tool.planApplySection('local-oneway-2', 'sameSection')).toMatchObject({ changed: 3, ok: true });
+    expect(t.tool.applySection('local-oneway-2', 'sameSection')).toBe(true);
+    expect([t.section(t.a1), t.section(t.a2), t.section(t.b)]).toEqual(['local-oneway-2', 'local-oneway-2', 'local-oneway-2']);
+    expect(t.labels).toEqual(['改横断面']);
+  });
+
   it('多选一起改限速，选中的限速不一致时面板为 null，改完一致', () => {
     const t = setup();
     t.click(t.a1);

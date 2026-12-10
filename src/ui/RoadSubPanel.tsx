@@ -249,7 +249,7 @@ function NewPresetCard({ base }: { base: string | null }) {
       className="tongtu-card tongtu-card-new"
       disabled={base === null}
       title="从当前选中的路型改起，存成自己的预设（只存当前存档）"
-      onClick={() => base && useUiStore.setState({ sectionEditor: { seed: Date.now(), baseId: base } })}
+      onClick={() => base && useUiStore.setState({ sectionEditor: { seed: Date.now(), baseId: base, apply: false } })}
     >
       <div className="tongtu-card-new-title">+ 新建预设</div>
       <div className="tongtu-card-meta">从选中的路型改起</div>
