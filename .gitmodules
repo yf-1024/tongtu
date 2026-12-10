@@ -1,0 +1,3 @@
+[submodule "docs/standards/原文"]
+	path = docs/standards/原文
+	url = https://github.com/yf-1024/tongtu-standards.git

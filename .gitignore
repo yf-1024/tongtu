@@ -5,11 +5,6 @@ dist/
 *.log
 .DS_Store
 
-# 规范原件只放本机，git 里只有索引和文字（docs/standards/README.md）
-docs/standards/**/*.pdf
-docs/standards/**/*.doc
-docs/standards/**/*.docx
-
 # 个人配置，不提交
 .claude/settings.local.json
 
