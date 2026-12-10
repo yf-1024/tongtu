@@ -23,5 +23,5 @@
 
 ## 限制
 
-- 信息面板（`InfoViewPanel.tsx`、`OverviewPage.tsx`、`infoview.css`）已迁移；其余面板还没有迁移，仍用 `ui.css`。
+- 面板逐个迁移中，已迁移信息面板（`InfoViewPanel.tsx`、`OverviewPage.tsx`、`infoview.css`）和修路面板右侧选项（`RoadSubPanel.tsx`），其余仍用 `ui.css`。
 - 面板内布局（路口、信息面板等）不在组件库里，由各面板自己拼。
