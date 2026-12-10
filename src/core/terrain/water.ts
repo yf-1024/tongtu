@@ -49,9 +49,16 @@ interface Lake {
   readonly depth: number;
 }
 
+/** 一条河的中心线（供规则判断通航孔和大河、小河）：width 是整条河的宽度（最大半宽的两倍）。 */
+export interface RiverLine {
+  readonly points: readonly Point[];
+  readonly width: number;
+}
+
 export interface WaterResult {
   readonly heights: Float32Array;
   readonly water: Float32Array;
+  readonly rivers: readonly RiverLine[];
 }
 
 /** 双线性采样高度图，只用来给路径定向，与 HeightmapGround 的三角形插值不必一致。 */
@@ -380,5 +387,6 @@ export function addWater(base: Float32Array, seed: number): WaterResult {
   carveRiver(base, main, heights, water, touched);
   if (branch) carveRiver(base, branch, heights, water, touched);
   for (const lake of lakes(base, (s ^ 0x3c6ef372) >>> 0, rivers)) carveLake(base, lake, heights, water, touched);
-  return { heights, water };
+  const lines = rivers.map((r) => ({ points: r.points, width: 2 * Math.max(...r.halfWidth) }));
+  return { heights, water, rivers: lines };
 }

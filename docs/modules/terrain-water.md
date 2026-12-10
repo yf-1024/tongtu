@@ -2,7 +2,7 @@
 
 [terrain](terrain.md) 的子页：河湖的生成、水面查询、画面。
 
-玩法见 [terrain 设计](../design/terrain.md)"水系"。第一步只做了地形里有水、能查水面、能画出来；路网规则还不认水。
+玩法见 [terrain 设计](../design/terrain.md)"水系"。路网规则（落水检查、桥下净空、桥墩入水、隧道覆土）见本页"修路规则"。
 
 - **数据**：`Ground.waterLevelAt?(x, y)` 返回水面高程，没有水时为 `-Infinity`；没有这个方法的地面（平地、版本 1～3、测试替身）处处无水。`waterDepthAt(ground, x, y)`（`ground.ts`）是水面减河床，没有水为 0。`heightAt` 仍是河床或湖底。`HeightmapGround` 多一个同尺寸的水面高程图 `water`，没有水的格子是 `NO_WATER`（−1000）；水体周围一圈岸坡里的格子也写水面高程（岸上地面高于它），所以三角形插值后"水面高于地面"的部分就是水。
 - **生成**（`water.ts` 的 `addWater`，生成器版本 4）：在版本 3 的地形（水乡平原用 `riversideBase`：6～14 m 的低频缓坡）上加水，河湖之外的格子与版本 3 逐位相同；存档只多存版本号和类型，水由参数重算。只用整数哈希、加减乘除和 `Math.sqrt`。
@@ -13,6 +13,21 @@
   - 生成约 40～110 ms。
 - **画面**（`src/render/terrainMesh.ts`、`Ground.ts`）：含水的分块（约 30 块）多一个水面网格（`waterGeometry`，16 m 格距，只含至少一个顶点有水的格子，顶点高度是水面，岸线靠深度测试），材质半透明（深 → 浅渐变），`aDepth` 是顶点水深；水下地面按顶点 `aWet` 偏沙土色；含水分块的地形精度上限为 4 格（64 m）。树不种在水里（`treePlan.ts` 的 `treesIn`）。
 - 新建地图类型"水乡平原"（`preset: 'riverside'`，要求生成器版本 ≥ 4，`parseTerrain` 对版本 < 4 报错）；测试场景 `river`（水乡平原种子 1，沿 y = 0 的河两岸各一条停在离岸 40 m 的贴地路）。
+- **中心线**：`generateTerrain` 同时返回河的中心线（`RiverLine`：折线加整条河的宽度，宽度取最大半宽的两倍；湖没有）。`HeightmapGround.riverAt(x, y)` 返回到最近中心线的距离和那条河的宽度，只给规则判断大河小河和通航孔；没有 `riverAt` 的地面里的水都当大河、没有通航孔。
 - 测试：`src/core/terrain/water.test.ts`。
+
+## 修路规则
+
+取值和地面查询在 `src/core/water.ts`（`BIG_RIVER_WIDTH` 60 m、`CLEARANCE_BIG` 10 m、`CLEARANCE_SMALL` 2 m、`CHANNEL_HALF_WIDTH` 25 m、`PIER_MAX_WATER_DEPTH` 8 m、`TUNNEL_BELOW_BED` 8 m、`SHORE_MARGIN` 10 m）。**都是游戏取值，待按 CJJ 11-2011、GB 50139 核对**（`docs/standards/` 里还没有这两份原文）。
+
+- **路面在水里**（`src/core/network/waterRules.ts` 的 `segmentWaterProblems`，规划时由 `planWaterErrors` 在 `checkPlannedChange` 里调用）：沿路每 4 m 取点，横向取中线和两侧路缘；有水的点按路面离河床高度 h 分三种：
+  - 隧道（h < −0.5 m）：路面低于河床要 ≥ 8 m，否则写还差多少；
+  - 贴地或路面不高于水面：拒绝，提示改桥或改隧道；
+  - 高架：桥底（路面减桥面厚 1 m）离水面要 ≥ 10 m（大河，湖按大河）或 ≥ 2 m（小河）。
+- **离岸线**：没有水的点，路面离地高度在 −4.7～3 m（地面路、浅路堤、隧道敞开段）时，两侧路缘向外 10 m 内不能有水；断头沿路方向同样；路口四周按占地半径 12 m 加 10 m 查。边坡脚用这 10 m 余量覆盖，不单独算。
+- **水下隧道**：节点有掉头开口、路段人行横道且在水下隧道里时拒绝；隧道里的平面路口原有规则已拒绝。
+- 切开或改动后的已有路段、节点也查；规划前就不合格的不因相邻编辑被拦。没有水系的地面（`waterLevelAt` 缺省）直接跳过。
+- **桥墩**（`src/core/geometry/piers.ts`）：柱子中心立在水深 > 8 m 或大河通航孔（离中心线 < 25 m）里算被挡住（`pierBlockedByWater`），`Obstacles.clear` 和横向找柱位的 `blocked` 都按它处理，复用挪墩、门式墩、缺墩流程；跨径上限仍是 `PIER_MAX_SPAN`。缺墩只给"桥墩无处落地"警告，不拒绝。
+- 测试：`src/core/network/waterRules.test.ts`（直河地面 `riverGround`，见 `src/core/testing/grounds.ts`）。
 
 已知限制：山地和丘陵外围的河（尤其支流）水面逐点单调降低，遇到上坡会把河谷切深；河湖暂无涨落、波浪和反射；地下视图的透视范围里水面和草地一样整块丢掉。
