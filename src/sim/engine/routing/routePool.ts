@@ -71,6 +71,7 @@ export class RoutePool {
       this.live[c]! += length;
     }
     store.routeLength[slot] = length;
+    store.routeVersion[slot]!++;
     store.cursor[slot] = 0;
   }
 

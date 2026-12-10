@@ -62,6 +62,8 @@ export class VehicleStore {
   /** 路线在路线池里的偏移、长度（有向路段的个数）。 */
   routeStart!: Int32Array;
   routeLength!: Int32Array;
+  /** 每次 RoutePool.assign 改写路线时加一（导航的下一条边缓存按它判断路线没变）。 */
+  routeVersion!: Int32Array;
   /** 路线游标：车辆所在车道边（或所在连接边的出口车道）属于 route[cursor]。 */
   cursor!: Int32Array;
   /** 距离下一次允许变道的时间（秒）。 */
@@ -166,6 +168,7 @@ export class VehicleStore {
     this.routeSeed[slot] = 0;
     this.routeStart[slot] = 0;
     this.routeLength[slot] = 0;
+    this.routeVersion[slot]!++;
     this.cursor[slot] = 0;
     this.laneChangeCooldown[slot] = 0;
     this.lateralOffset[slot] = 0;
@@ -235,6 +238,7 @@ export class VehicleStore {
     this.routeSeed = i32(this.routeSeed);
     this.routeStart = i32(this.routeStart);
     this.routeLength = i32(this.routeLength);
+    this.routeVersion = i32(this.routeVersion);
     this.cursor = i32(this.cursor);
     this.laneChangeCooldown = f64(this.laneChangeCooldown);
     this.lateralOffset = f64(this.lateralOffset);

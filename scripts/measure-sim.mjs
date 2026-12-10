@@ -85,6 +85,7 @@ for (let k = 0; k < 600; k++) {
   waitingSum += sim.routeWaiting;
 }
 let top = [];
+let incTop = [];
 if (session) {
   const p = (await session.post('Profiler.stop')).profile;
   const byId = new Map(p.nodes.map((nd) => [nd.id, nd]));
@@ -97,6 +98,27 @@ if (session) {
     acc.set(key, (acc.get(key) ?? 0) + p.timeDeltas[i] / 1000 / 600);
   }
   top = [...acc].sort((a, b) => b[1] - a[1]).slice(0, profile);
+  // 累计耗时（含被调用的函数）：按调用栈上出现过的函数各计一次
+  const parent = new Map();
+  for (const nd of p.nodes) for (const c of nd.children ?? []) parent.set(c, nd.id);
+  const keyOf = (nd) => {
+    const f = nd.callFrame;
+    const at = f.url.includes('/out/') ? f.url.slice(f.url.indexOf('/out/') + 5) : f.url.split('/').pop();
+    return (f.functionName || '(匿名)') + '  ' + at + (f.url ? ':' + (f.lineNumber + 1) : '');
+  };
+  const inc = new Map();
+  for (let i = 0; i < p.samples.length; i++) {
+    const seen = new Set();
+    for (let id = p.samples[i]; id !== undefined; id = parent.get(id)) {
+      const nd = byId.get(id);
+      if (nd.callFrame.url.startsWith('node:') || !nd.callFrame.url) continue;
+      const k = keyOf(nd);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      inc.set(k, (inc.get(k) ?? 0) + p.timeDeltas[i] / 1000 / 600);
+    }
+  }
+  incTop = [...inc].sort((a, b) => b[1] - a[1]).slice(0, profile * 2);
 }
 const s1 = sim.stats();
 const o1 = sim.opCounts();
@@ -121,7 +143,7 @@ const rows = {
   '测量期防死锁': s1.deadlockBreaks - s0.deadlockBreaks,
   '累计防重叠': s1.antiOverlap,
 };
-process.stdout.write(JSON.stringify({ rows, top }));
+process.stdout.write(JSON.stringify({ rows, top, incTop }));
 `;
 }
 
@@ -157,6 +179,8 @@ try {
       const res = run(f, options.profile);
       console.log(`\n${names[i]} 的 CPU 采样（测量阶段每步自身耗时，ms）`);
       for (const [k, ms] of res.top) console.log(`  ${ms.toFixed(2)}\t${k}`);
+      console.log(`\n${names[i]} 的累计耗时（含被调用的函数，每步 ms）`);
+      for (const [k, ms] of res.incTop) console.log(`  ${ms.toFixed(2)}\t${k}`);
     }
   }
   console.log(`平均负载（结束时）：${loadavg().map((x) => x.toFixed(1)).join(' / ')}`);
