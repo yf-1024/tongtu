@@ -70,6 +70,8 @@ export interface SegmentGeometryInput {
   readonly endCap: SegmentEndCap;
   /** 进口道实线长度（米）；没有值时 SOLID_APPROACH_LENGTH。 */
   readonly approachSolidLength?: number;
+  /** 环岛的环道路段：进口道实线和导向箭头都不画（环上同向车道分界一律虚线，环道里没有"进口车道"）。 */
+  readonly ring?: boolean;
   /** 整段禁止变道：同向机动车道之间全程实线。 */
   readonly noLaneChange?: boolean;
   /** 组合路段里整段禁止变道的幅的元素（基本横断面里的元素对象）：两侧车道都在里面时全程实线。 */
@@ -647,7 +649,7 @@ export function buildSegmentGeometry(input: SegmentGeometryInput): SegmentGeomet
     aux,
     tapers,
     transitionLanes,
-    laneArrows: buildLaneArrows({
+    laneArrows: (input.ring ? () => [] : buildLaneArrows)({
       curve,
       crossSection: cs,
       s0,
@@ -1162,6 +1164,7 @@ function buildMarkings(ctx: MarkCtx, cs: CrossSection, spans: readonly ElementSp
   const hi = (inbound: boolean) => (inbound && endStop ? endStop.cut : s1);
   /** 进口道实线：从停止线（没有停止线时从端口）往上游 solidLength。 */
   const approachSolid = (dir: 'forward' | 'backward', a: number, b: number): Range | null => {
+    if (input.ring) return null;
     const linked = linkedSolid(input.chains?.[dir === 'forward' ? 'end' : 'start']);
     if (linked !== null) return dir === 'forward' ? [Math.max(a, b - linked), b] : [a, Math.min(b, a + linked)];
     if (solidLength <= 0) return null;

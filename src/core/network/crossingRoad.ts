@@ -1,5 +1,5 @@
 import { type CubicBezier, splitBezierMulti, tAtLength } from '../math/bezier';
-import { type SampledCurve, buildSampledCurve } from '../math/curve';
+import { buildSampledCurve } from '../math/curve';
 import { polylineIntersections } from '../math/polyline';
 import type { Vec2 } from '../math/types';
 import { TUNNEL_WALL_THICKNESS } from '../geometry/tunnel';
@@ -7,7 +7,10 @@ import { TERRAIN_END_BAND, smoothedTerrainLine, terrainSurface, terrainWindow } 
 import { type AlongRoadRequest, planAlongRoad } from '../snapping/alongRoad';
 import { rampMaxGrade, tunnelMaxGrade, urbanMaxGrade, verticalCurveLimit } from './alignment';
 import { totalWidth } from './crossSections';
-import { type CrossingConstraint, type CrossingKind, crossingProfile } from './crossingProfile';
+import { DECK_THICKNESS } from '../geometry/constants';
+import { TUNNEL_BELOW_BED } from '../water';
+import { CROSSING_CLEARANCE, type CrossingConstraint, type CrossingKind, crossingProfile } from './crossingProfile';
+import { WATER_SPAN_MARGIN, mergeCurves, waterSpans } from './waterCrossing';
 import type { PlanResult } from './operations';
 import { type PlanBase, toPlanBase } from './planBase';
 import { type PlanBlocker, markBlocker, withElevation } from './planBlocker';
@@ -37,6 +40,11 @@ export type CrossingPlanResult = PlanResult & { readonly marks: readonly Crossin
 
 export interface CrossingRoadRequest extends Omit<AlongRoadRequest, 'elevations' | 'startAlign' | 'endAlign'> {
   readonly kind: CrossingKind;
+  /**
+   * 过水快捷方式（桥 / 隧道按钮）：笔线过水的每一段按最低净空（桥，上跨）或最低覆土（隧道，下穿）定高程，
+   * 两岸之间的变坡点由包络求；给了就用它的方向代替 kind。笔线不过水时不起作用。
+   */
+  readonly water?: 'bridge' | 'tunnel';
   /** 玩家用 G 输入过的坡度（小数，绝对值）；给了就用它代替设计速度下的一般值。 */
   readonly grade?: number;
 }
@@ -47,20 +55,16 @@ export function withCrossingHint(errors: readonly string[]): string[] {
   return errors.map((e) => (e.startsWith('净空不足') || e === EXPRESSWAY_AT_GRADE_MESSAGE || e.includes('与已有道路重叠，净空不足') ? e + CROSSING_HINT : e));
 }
 
-/** 各段曲线的采样拼成一条折线，弧长接成整条笔线的坐标。 */
-function mergeCurves(curves: readonly SampledCurve[]): { points: Vec2[]; stations: number[] } {
-  const points: Vec2[] = [];
-  const stations: number[] = [];
-  let acc = 0;
-  for (const c of curves) {
-    for (let i = 0; i < c.points.length; i++) {
-      if (i === 0 && points.length > 0) continue;
-      points.push(c.points[i]!);
-      stations.push(acc + c.stations[i]!);
-    }
-    acc += c.length;
-  }
-  return { points, stations };
+/** 水段约束比要求的高程多留（米），避开浮点取整恰好差一点。 */
+const WATER_EPS = 0.05;
+
+function positionAt(points: readonly Vec2[], stations: readonly number[], s: number): Vec2 {
+  let i = 0;
+  while (i + 2 < points.length && stations[i + 1]! <= s) i++;
+  const a = points[i]!;
+  const b = points[i + 1]!;
+  const t = Math.min(1, Math.max(0, (s - stations[i]!) / (stations[i + 1]! - stations[i]! || 1)));
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
 }
 
 function directionAt(points: readonly Vec2[], stations: readonly number[], s: number): Vec2 {
@@ -114,6 +118,7 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
   const cs = base.getCrossSection(req.crossSectionId);
   if (!cs) return null;
   const curves = req.path.map((bz) => buildSampledCurve(bz));
+  const kind: CrossingKind = req.water ? (req.water === 'bridge' ? 'over' : 'under') : req.kind;
   const L = curves.reduce((sum, c) => sum + c.length, 0);
   const { points, stations } = mergeCurves(curves);
   if (L <= 0 || points.length < 2) return null;
@@ -133,7 +138,7 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
     : (s: number) => req.startElevation + ((req.endElevation - req.startElevation) * s) / L;
   const hw = totalWidth(cs) / 2;
   const ramp = cs.roadClass === 'ramp';
-  const { grade, tangent, vertexTangent } = crossingDesign(req.kind, ramp, speed, req.grade);
+  const { grade, tangent, vertexTangent } = crossingDesign(kind, ramp, speed, req.grade);
 
   // 笔线两端接上的路段不算交点
   const own = new Set<number>();
@@ -148,8 +153,8 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
     box.maxX = Math.max(box.maxX, p.x);
     box.maxY = Math.max(box.maxY, p.y);
   }
-  const constraints: (CrossingConstraint & { position: Vec2; segmentId: SegmentId })[] = [];
-  const lateral = hw + (req.kind === 'under' ? TUNNEL_WALL_THICKNESS + 0.5 : 0);
+  const constraints: (CrossingConstraint & { position: Vec2; segmentId?: SegmentId })[] = [];
+  const lateral = hw + (kind === 'under' ? TUNNEL_WALL_THICKNESS + 0.5 : 0);
   for (const sid of base.querySegments({ minX: box.minX - 1, minY: box.minY - 1, maxX: box.maxX + 1, maxY: box.maxY + 1 })) {
     if (own.has(sid)) continue;
     const seg = base.getSegment(sid)!;
@@ -170,14 +175,29 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
       constraints.push({ s: x.sa, half, elevation: ze, position: x.point, segmentId: sid });
     }
   }
+  if (req.water) {
+    // 水段：桥面（路面）要高于最高水面加净空加桥面厚，隧道路面要低于最深河床 TUNNEL_BELOW_BED；
+    // 约束的"被交路高程"按 crossingProfile 的净高 CROSSING_CLEARANCE 反推
+    for (const span of waterSpans(base.ground, points, stations, hw)) {
+      const required = req.water === 'bridge' ? span.maxLevel + span.clearance + DECK_THICKNESS + WATER_EPS : span.minBed - TUNNEL_BELOW_BED - WATER_EPS;
+      const mid = (span.s0 + span.s1) / 2;
+      const p = positionAt(points, stations, mid);
+      constraints.push({
+        s: mid,
+        half: (span.s1 - span.s0) / 2 + WATER_SPAN_MARGIN,
+        elevation: req.water === 'bridge' ? required - CROSSING_CLEARANCE : required + CROSSING_CLEARANCE,
+        position: p,
+      });
+    }
+  }
   if (constraints.length === 0) return null;
   constraints.sort((a, b) => a.s - b.s);
 
   const marksOf = (at: (s: number) => number): CrossingMark[] =>
-    constraints.map((c) => ({ position: c.position, kind: req.kind, newElevation: at(c.s), otherElevation: c.elevation }));
+    constraints.filter((c) => c.segmentId !== undefined).map((c) => ({ position: c.position, kind, newElevation: at(c.s), otherElevation: c.elevation }));
   // 笔线太短放不下下穿的深度时报错
   const profile = crossingProfile({
-    kind: req.kind,
+    kind,
     length: L,
     startElevation: req.startElevation,
     endElevation: req.endElevation,
@@ -190,8 +210,9 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
   if (!profile.ok) {
     const c = constraints[profile.constraint]!;
     const where = profile.end === 'start' ? `起点（交点在笔线 ${c.s.toFixed(0)} m 处）` : `终点（交点距终点 ${(L - c.s).toFixed(0)} m）`;
-    const way = req.kind === 'under' ? '下穿' : '上跨';
-    const msg = `${way}放不下：到${where}路面还${req.kind === 'under' ? '低' : '高'}于端点 ${profile.deficit.toFixed(1)} m，按 ${(grade * 100).toFixed(1)}% 的坡度这一端至少还要延长 ${Math.ceil(profile.extraLength)} m；也可以不用这个快捷方式，改用 PageUp/PageDown 逐点定高度修`;
+    const way = c.segmentId === undefined ? (kind === 'under' ? '隧道' : '桥') : kind === 'under' ? '下穿' : '上跨';
+    const msg = `${way}放不下：到${where}路面还${kind === 'under' ? '低' : '高'}于端点 ${profile.deficit.toFixed(1)} m，按 ${(grade * 100).toFixed(1)}% 的坡度这一端至少还要延长 ${Math.ceil(profile.extraLength)} m；也可以不用这个快捷方式，改用 PageUp/PageDown 逐点定高度修`;
+    if (c.segmentId === undefined) return { ok: false, errors: [msg], warnings: [], marks: marksOf(zBase) };
     const blocker = withElevation(base, markBlocker({ kind: 'segment', id: c.segmentId }, c.position, Math.max(8, c.half + 2), msg));
     return { ok: false, errors: [msg], warnings: [], blocker, marks: marksOf(zBase) };
   }

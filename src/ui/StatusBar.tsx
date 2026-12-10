@@ -10,7 +10,9 @@ import { type SimLoadInfo, type SimSpeedUi, useUiStore } from './store';
  */
 export function StatusBar({ app }: { app: AppApi }) {
   const cursor = useUiStore((s) => s.cursor);
+  const waterDepth = useUiStore((s) => s.cursorWaterDepth);
   const fps = useUiStore((s) => s.fps);
+  const devMode = useUiStore((s) => s.devMode);
   const simLoad = useUiStore((s) => s.simLoad);
   const hint = useUiStore((s) => s.hint);
   const reading = useUiStore((s) => s.statusReading);
@@ -52,12 +54,17 @@ export function StatusBar({ app }: { app: AppApi }) {
         )}
       </div>
       <div className="tongtu-status-info">
-        <span className="tongtu-status-coord">{coord}</span>
-        <span className={fps > 0 && fps < LOW_FPS ? 'tongtu-status-fps low' : 'tongtu-status-fps'}>{fps} FPS</span>
-        <SimLoadText speed={speed} load={simLoad} />
-        <span className="tongtu-status-version" title="版本 · 提交 · 编译时间（北京时间）">
-          v{__APP_VERSION__} · {__APP_COMMIT__} · {__APP_BUILD_TIME__}
-        </span>
+        {waterDepth !== null && <span className="tongtu-status-water">水深 {waterDepth.toFixed(1)} m</span>}
+        {devMode && (
+          <>
+            <span className="tongtu-status-coord">{coord}</span>
+            <span className={fps > 0 && fps < LOW_FPS ? 'tongtu-status-fps low' : 'tongtu-status-fps'}>{fps} FPS</span>
+            <SimLoadText speed={speed} load={simLoad} />
+            <span className="tongtu-status-version" title="版本 · 提交 · 编译时间（北京时间）">
+              v{__APP_VERSION__} · {__APP_COMMIT__} · {__APP_BUILD_TIME__}
+            </span>
+          </>
+        )}
       </div>
     </div>
   );

@@ -2,13 +2,13 @@ import type { ReactNode } from 'react';
 
 // 操作栏图标：线条风格，颜色跟随文字。
 
-function Svg({ children }: { children: ReactNode }) {
+function Svg({ children, size = 20 }: { children: ReactNode; size?: number }) {
   return (
     <svg
       className="tongtu-icon"
       viewBox="0 0 24 24"
-      width="20"
-      height="20"
+      width={size}
+      height={size}
       fill="none"
       stroke="currentColor"
       strokeWidth="1.8"
@@ -223,6 +223,49 @@ export function InterchangeIcon() {
   return (
     <Svg>
       <path d="M3 9h18M3 15h18M9 3v18M15 3v18" />
+    </Svg>
+  );
+}
+
+/** 以下图标带尺寸参数：规范里按钮、提示条 18 px，分段选择和列表行箭头 16 px，见 docs/design/ui-style.md。 */
+export function ChevronRightIcon({ size = 16 }: { size?: number }) {
+  return (
+    <Svg size={size}>
+      <path d="m9 5 7 7-7 7" />
+    </Svg>
+  );
+}
+
+export function CloseIcon({ size = 18 }: { size?: number }) {
+  return (
+    <Svg size={size}>
+      <path d="M6 6l12 12M18 6 6 18" />
+    </Svg>
+  );
+}
+
+export function CheckCircleIcon({ size = 18 }: { size?: number }) {
+  return (
+    <Svg size={size}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m8 12.5 2.8 2.8L16 9.5" />
+    </Svg>
+  );
+}
+
+export function WarningIcon({ size = 18 }: { size?: number }) {
+  return (
+    <Svg size={size}>
+      <path d="M12 4 3 20h18L12 4zM12 10v5M12 17.5v.5" />
+    </Svg>
+  );
+}
+
+export function ErrorIcon({ size = 18 }: { size?: number }) {
+  return (
+    <Svg size={size}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.5v5.5M12 16v.5" />
     </Svg>
   );
 }

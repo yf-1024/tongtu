@@ -80,10 +80,13 @@ export interface AppApi {
   setRoadCrossing(mode: CrossingMode): void;
   /** 修路的纵断面方式：贴地（路面沿地形起伏）、直线（两端高程连直线，跨谷的桥用它）。 */
   setRoadProfile(profile: 'terrain' | 'straight'): void;
+  setRoadWaterCrossing(mode: 'bridge' | 'tunnel'): void;
   /** 吸附开关（格点 / 对齐 / 角度）；会记在本地存储里。 */
   setSnapSetting(key: keyof SnapSettings, value: boolean): void;
   /** 菜单里的“滚动操作”（自动 / 鼠标 / 触控板）；会记在本地存储里。 */
   setScrollMode(mode: ScrollMode): void;
+  /** 开发者模式开关，记在本机；关闭时若信息面板停在性能页，退回概览页。 */
+  setDevMode(on: boolean): void;
   /** 模拟速度档位，0 为暂停。 */
   setSimSpeed(speed: SimSpeedUi): void;
   /** 暂停 / 继续；继续时回到暂停前的档位。 */

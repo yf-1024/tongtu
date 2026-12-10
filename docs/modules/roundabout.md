@@ -1,7 +1,6 @@
 # 环岛
 
-[junction-settings](junction-settings.md) 的子页，涉及 [network](network.md)、[junction-yield](junction-yield.md)。平面无信号环岛的数据和规划（`src/core/network/roundabout.ts`）：圆心 + 中心岛半径 + 车道数，变成一圈单向环道路段，每条臂在环上接成普通 T 形路口，进口让行。几何绘制、建造工具不在本页范围。规范依据见[决策记录](../../.agents/notes/implemented/feature/2026-12-10-环岛的数据模型.md)。
-
+[junction-settings](junction-settings.md) 的子页，涉及 [network](network.md)、[junction-yield](junction-yield.md)。平面无信号环岛的数据和规划（`src/core/network/roundabout.ts`）：圆心 + 中心岛半径 + 车道数，变成一圈单向环道路段，每条臂在环上接成普通 T 形路口，进口让行。画面见[环岛的画面](roundabout-render.md)；模拟适配见下文，建造工具不在本页范围。规范依据见[决策记录](../../.agents/notes/implemented/feature/2026-12-10-环岛的数据模型.md)。
 ## 数据
 
 - 环岛没有独立实体。环道路段带 `RoadSegment.ring`（`RingInfo`：环岛 id、圆心、中心岛半径），同一个环岛的所有环道路段记录相同；环岛 id 是第一条环道路段的 id，环道路段 id 连续（`ringSegmentIdsOf`）。臂和臂接环处的 T 形路口都是普通的路段和节点。

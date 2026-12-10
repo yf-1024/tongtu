@@ -88,6 +88,10 @@ export interface RoadPanelInfo {
   readonly crossing: CrossingMode;
   /** 纵断面方式：贴地、直线。 */
   readonly profile: 'terrain' | 'straight';
+  /** 过水快捷方式：桥、隧道，null 为不用。 */
+  readonly waterCrossing: 'bridge' | 'tunnel' | null;
+  /** 预览的笔线过水（桥 / 隧道按钮只在过水时出现）。 */
+  readonly overWater: boolean;
 }
 
 export type JunctionLanesUi = 'single' | 'double';
@@ -288,6 +292,8 @@ export interface UiState {
   readonly simLoad: SimLoadInfo | null;
   /** 光标处地面坐标（core，米）；光标不在画布上时为 null */
   readonly cursor: Vec2 | null;
+  /** 光标处的水深（米）；光标不在水面上时为 null。给玩家看的，不属于开发者坐标读数。 */
+  readonly cursorWaterDepth: number | null;
   /** 状态栏左侧的操作提示：当前工具的用法，工具启用期间常驻。 */
   readonly hint: string;
   /** 状态栏操作提示左侧的读数（如修匝道时本座立交的占地）；没有时为 null。 */
@@ -307,6 +313,8 @@ export interface UiState {
   readonly snap: SnapSettings;
   /** 菜单里的“滚动操作”：滚轮事件按哪种设备解释。 */
   readonly scrollMode: ScrollMode;
+  /** 开发者模式：状态栏的坐标、帧率、模拟耗时、版本号，信息面板的性能页和出行率、步行倍数、自行车倍数滑杆，只在它打开时显示。 */
+  readonly devMode: boolean;
   /** 自动识别最近一次判断出的滚轮来源；还没有滚动过时为 null。 */
   readonly detectedWheel: WheelDevice | null;
   readonly simSpeed: SimSpeedUi;
@@ -414,6 +422,30 @@ export function saveScrollMode(mode: ScrollMode): void {
   }
 }
 
+const DEV_MODE_KEY = 'tongtu.devMode';
+
+/** 开发者模式记在本机；本地存储不可用时默认关。 */
+export function loadDevMode(): boolean {
+  try {
+    return localStorage.getItem(DEV_MODE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function saveDevMode(on: boolean): void {
+  try {
+    localStorage.setItem(DEV_MODE_KEY, on ? '1' : '0');
+  } catch {
+    /* 记不住也不影响本次使用 */
+  }
+}
+
+/** URL 参数 ?dev=1 打开开发者模式（并记在本机）；没有该参数时不改变现状。 */
+export function readDevParam(search: string): boolean {
+  return new URLSearchParams(search).get('dev') === '1';
+}
+
 /** 交通子面板滑块的出行率档位（每分钟出行次数）。 */
 export const DEMAND_STEPS: readonly number[] = [0, 15, 30, 60, 120, 250, 500, 1000, 2000, 3000];
 export const DEFAULT_DEMAND = 120;
@@ -510,6 +542,7 @@ export const useUiStore = create<UiState>()(() => ({
   fps: 0,
   simLoad: null,
   cursor: null,
+  cursorWaterDepth: null,
   hint: '',
   statusReading: null,
   notice: null,
@@ -517,11 +550,12 @@ export const useUiStore = create<UiState>()(() => ({
   saveStatus: 'saved',
   history: { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null },
   crossSections: [],
-  road: { crossSectionId: 'collector-4', parallel: false, parallelGap: 0, parallelSections: [null, null], mode: 'straight', curveFree: false, junctionLanes: 'double', rampSpeedKmh: null, height: 0, crossing: 'level', profile: 'terrain' },
+  road: { crossSectionId: 'collector-4', parallel: false, parallelGap: 0, parallelSections: [null, null], mode: 'straight', curveFree: false, junctionLanes: 'double', rampSpeedKmh: null, height: 0, crossing: 'level', profile: 'terrain', waterCrossing: null, overWater: false },
   edit: null,
   profile: null,
   snap: loadSnapSettings(),
   scrollMode: loadScrollMode(),
+  devMode: loadDevMode(),
   detectedWheel: null,
   simSpeed: 4,
   demandPerMinute: 60,

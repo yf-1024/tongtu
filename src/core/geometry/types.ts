@@ -297,6 +297,14 @@ export interface StraightZoneIssueEntry {
   readonly issue: StraightZoneIssue;
 }
 
+/** 中心岛边缘绿化带在一个路口里的一段。 */
+export interface RingIslandStrip {
+  /** 逆时针：外弧（半径 islandRadius + 0.3）从驶入环道端口到驶出环道端口，再沿内弧（半径 islandRadius）折回。 */
+  readonly polygon: readonly Vec3[];
+  /** 两条径向边（与环道路段的绿化带相接，不画立面）在 polygon 里的下标，边 k 是 polygon[k] → polygon[k + 1]。 */
+  readonly radialEdges: readonly [number, number];
+}
+
 export interface JunctionGeometry {
   readonly nodeId: NodeId;
   readonly kind: JunctionKind;
@@ -313,6 +321,8 @@ export interface JunctionGeometry {
    * 到臂 c+1 的 sidewalkStartRight.outer，含两端。其他节点为空数组。
    */
   readonly cornerEdges: readonly (readonly Vec3[])[];
+  /** 环岛环道穿过的路口：补上中心岛边缘的绿化带（见 ringIslandStrip）；其他路口没有这个字段。 */
+  readonly islandStrip?: RingIslandStrip;
   readonly connections: readonly LaneConnection[];
   /**
    * 圆角形状不合法，退化成了直线转角或凸包。规划会拒绝产生这种情况的修路，

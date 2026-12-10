@@ -19,6 +19,7 @@ import { type CrossingBand, crosswalkMarkings, junctionCrossings } from './cross
 import { polyline3 } from './frames';
 import { WIDE_STRIP } from './stripEnds';
 import { goreMarkings } from './gore';
+import { ringIslandMarkings } from './ringIsland';
 import type { JunctionLayout } from './junctionLayout';
 import { armLaneTable } from './laneConnections';
 import type { LaneConnection, Marking, MarkingColor, Polyline3 } from './types';
@@ -279,5 +280,6 @@ export function junctionMarkings(layout: JunctionLayout, connections: readonly L
     }
   }
   out.push(...guideLines(connections, lanesOf, crossings.bands));
+  out.push(...ringIslandMarkings(layout));
   return out;
 }

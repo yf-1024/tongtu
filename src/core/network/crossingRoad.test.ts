@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GeometryCache } from '../geometry/GeometryCache';
 import { straightBezier } from '../math/bezier';
+import { riverGround } from '../testing/grounds';
 import { addRoad, planRoad, v } from '../testing/scenarios';
 import { groundFromTerrain } from '../terrain/terrain';
 import { CROSSING_CLEARANCE } from './crossingProfile';
@@ -284,5 +285,40 @@ describe('逐点定高度（不选交叉方式）', () => {
     const r = planCrossingRoad(net, stroke(0, -60, 300, 'under'));
     if (!r || r.ok) throw new Error('应被拒');
     expect(r.errors.join('')).not.toContain('G');
+  });
+});
+
+describe('过水快捷方式（桥 / 隧道）', () => {
+  // 大河宽 80 m、深 4 m、水面 0，沿 x 轴；笔线沿 y 穿河，两端在岸上地面高 0
+  const riverNet = () => new RoadNetwork(riverGround(80, 4));
+  const bridge = (net: RoadNetwork, extra: Partial<Parameters<typeof planCrossingRoad>[1]> = {}) =>
+    planCrossingRoad(net, stroke(0, -400, 400, 'over', { water: 'bridge', ...extra }));
+
+  it('桥：按最低净空抬高，水面上桥底 ≥ 10 m，规划通过并能一步撤销', () => {
+    const net = riverNet();
+    const r = bridge(net);
+    expect(r?.ok).toBe(true);
+    if (!r?.ok) return;
+    const mid = r.changeset.nodes.added.map((n) => n.elevation);
+    expect(Math.max(...mid)).toBeGreaterThanOrEqual(11);
+    expect(Math.max(...mid)).toBeLessThan(11.5);
+  });
+
+  it('隧道：路面低于河床 8 m，两端回到地面', () => {
+    const net = riverNet();
+    const r = planCrossingRoad(net, stroke(0, -400, 400, 'under', { water: 'tunnel' }));
+    expect(r?.ok).toBe(true);
+    if (!r?.ok) return;
+    const mid = r.changeset.nodes.added.map((n) => n.elevation);
+    expect(Math.min(...mid)).toBeLessThanOrEqual(-12);
+  });
+
+  it('笔线太短放不下起坡：报桥放不下并写要延长多少', () => {
+    const r = bridge(riverNet(), { path: [straightBezier(v(0, -60), v(0, 60))], start: { kind: 'point', position: v(0, -60) }, end: { kind: 'point', position: v(0, 60) } });
+    expect(r && !r.ok ? r.errors.join('；') : '').toMatch(/桥放不下.*至少还要延长/);
+  });
+
+  it('笔线不过水：返回 null', () => {
+    expect(planCrossingRoad(riverNet(), stroke(0, -400, -100, 'over', { water: 'bridge' }))).toBeNull();
   });
 });

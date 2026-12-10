@@ -34,6 +34,13 @@ export interface RoadToolSettings {
   readonly crossing: CrossingMode;
   /** 纵断面方式：贴地（默认，两端在地面上时路面沿平顺后的地形起伏）或直线（两端高程连直线，跨谷的桥用它）。 */
   readonly profile: 'terrain' | 'straight';
+  /**
+   * 过水快捷方式：桥（按最低净空抬高）或隧道（按最低覆土压低），null 为不用。笔线不过水时不生效；
+   * 修完一笔或换工具后复位，只是快捷方式，不是默认。
+   */
+  readonly waterCrossing: 'bridge' | 'tunnel' | null;
+  /** 预览的笔线是否过水（由预览算出，面板据此显示桥 / 隧道按钮）。 */
+  readonly overWater: boolean;
 }
 
 /** 绘制离地高度的上限（米）。 */

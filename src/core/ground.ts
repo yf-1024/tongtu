@@ -82,9 +82,14 @@ export function rayGroundHit(origin: Vec3, direction: Vec3, ground: Ground, heig
     const p = at(t);
     return { x: p.x, y: p.y, z };
   }
+  // 离地高度 0 的拾取：光标在水面上时取水面（看到的是水面，不是河床）；抬高的拾取（画桥面等）仍按河床算
+  const surface = (x: number, y: number): number => {
+    const bed = ground.heightAt(x, y);
+    return height === 0 && ground.waterLevelAt ? Math.max(bed, ground.waterLevelAt(x, y)) : bed + height;
+  };
   const gap = (t: number): number => {
     const p = at(t);
-    return p.z - (ground.heightAt(p.x, p.y) + height);
+    return p.z - surface(p.x, p.y);
   };
   if (gap(0) <= 0) return null;
   let t0 = 0;
@@ -99,7 +104,7 @@ export function rayGroundHit(origin: Vec3, direction: Vec3, ground: Ground, heig
         else hi = mid;
       }
       const p = at(hi);
-      return { x: p.x, y: p.y, z: ground.heightAt(p.x, p.y) + height };
+      return { x: p.x, y: p.y, z: surface(p.x, p.y) };
     }
     t0 = t1;
   }

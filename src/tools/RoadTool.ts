@@ -22,7 +22,7 @@ import type { RefLineCache } from './roadCurveSolve';
 import { type CrossingNotes, planParallel, planSingle, roadPreview } from './roadPenPlan';
 import { PenEntry, type EntryHost } from './roadPenEntry';
 import { entryLines, penLabel } from './roadPenLabel';
-import { curvePieces, freeChosen, freeOn, isMainSide, isRamp, parallelOn, penPieces, penRole, radiusPresets, rampPenOn } from './roadPenQueries';
+import { curvePieces, freeChosen, freeOn, isMainSide, isRamp, parallelOn, penPieces, penRole, penWaterSpans, radiusPresets, rampPenOn } from './roadPenQueries';
 import { MAX_DRAW_HEIGHT, MIN_PICK_DISTANCE, type CurveSolve, type DragEnd, type PenState, type PointerState, type RoadMode, type RoadToolSettings } from './roadPenTypes';
 import { changesetPreview, plannedPreview, planProfile } from './roadPlanPreview';
 import {
@@ -55,6 +55,8 @@ export class RoadTool implements Tool, XrayDemandSource {
     height: 0,
     crossing: 'level',
     profile: 'terrain',
+    waterCrossing: null,
+    overWater: false,
   };
   private ctx: ToolContext | null = null;
 
@@ -213,6 +215,11 @@ export class RoadTool implements Tool, XrayDemandSource {
   setProfile(profile: 'terrain' | 'straight'): void {
     if (profile === this.settings.profile) return;
     this.updateSettings({ profile });
+  }
+
+  /** 过水快捷方式：再点一次同一个按钮取消。 */
+  setWaterCrossing(mode: 'bridge' | 'tunnel' | null): void {
+    this.updateSettings({ waterCrossing: mode === this.settings.waterCrossing ? null : mode });
   }
 
   setJunctionLanes(junctionLanes: JunctionLanes): void {
@@ -398,6 +405,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     } else if (reset) {
       this.editor.notify(reset, 'info');
     }
+    this.patchSettings({ waterCrossing: null });
     this.start = this.continueFrom(result.endNodeId, h);
     // 终点在已有道路正上方：新节点不与下层相连，接着画时仍从下层的这一点沿路走
     this.startAlong = this.start ? (h.along ?? null) : null;
@@ -569,6 +577,13 @@ export class RoadTool implements Tool, XrayDemandSource {
     this.markDirty();
   }
 
+  /** 改设置并通知面板，但不触发重新规划（用于复位和预览算出的状态）。 */
+  private patchSettings(patch: Partial<RoadToolSettings>): void {
+    if ((Object.keys(patch) as (keyof RoadToolSettings)[]).every((k) => this.settings[k] === patch[k])) return;
+    this.settings = { ...this.settings, ...patch };
+    this.onSettingsChange(this.settings);
+  }
+
   private markDirty(): void {
     this.inputDirty = true;
     this.planDirty = true;
@@ -601,6 +616,7 @@ export class RoadTool implements Tool, XrayDemandSource {
   }
 
   private reset(): void {
+    this.patchSettings({ waterCrossing: null });
     this.ramp.reset();
     this.editor.setHint(this.idleHint());
     this.start = null;
@@ -717,6 +733,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     const h = this.hover;
     const s = this.actualStart;
     if (!s || !h || penRole(this.pen) !== 'end' || distance(s.position, h.position) < MIN_PICK_DISTANCE) {
+      this.patchSettings({ overWater: false });
       this.plan = null;
       this.taperLengths = [];
       this.overlay.setTone('info');
@@ -726,6 +743,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     const t0 = performance.now();
     this.plan = parallelOn(this.pen) ? planParallel(this.pen, s, h) : planSingle(this.pen, this.crossingNotes, s, h);
     this.lastPlanMs = performance.now() - t0;
+    this.patchSettings({ overWater: penWaterSpans(this.pen, s, h).length > 0 });
     this.publishProfile();
     const tone = !this.plan.ok ? 'error' : this.plan.warnings.length > 0 ? 'warn' : 'ok';
     this.overlay.setTone(tone);

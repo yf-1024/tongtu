@@ -19,7 +19,7 @@ import { InterchangeTool } from '../tools/InterchangeTool';
 import { ToolManager } from '../tools/ToolManager';
 import { BROWSE_HINT } from '../ui/controlsHelp';
 import { UiRoot } from '../ui/UiRoot';
-import { BIKE_KEY, DEFAULT_BIKE_MULTIPLIER, DEFAULT_WALK_MULTIPLIER, WALK_KEY, type ToolInfo, type UiState, loadDemandRate, loadVehicleMix, loadMultiplier, mixFromPercents, useUiStore, wheelDeviceForHints } from '../ui/store';
+import { BIKE_KEY, DEFAULT_BIKE_MULTIPLIER, DEFAULT_WALK_MULTIPLIER, WALK_KEY, type ToolInfo, type UiState, loadDemandRate, loadVehicleMix, loadMultiplier, mixFromPercents, readDevParam, useUiStore, wheelDeviceForHints } from '../ui/store';
 import { AppActions } from './AppActions';
 import { AutoSave } from './AutoSave';
 import { panelCardInfos } from './crossSectionInfo';
@@ -29,6 +29,7 @@ import { FrameLoop, UiPushTimer } from './frameLoop';
 import { FramePerf } from './framePerf';
 import { buildPerfReport, type PerfReport } from './perfReport';
 import { showsGroundGrid } from './groundGrid';
+import { waterDepthAt } from '../core/ground';
 import { markLoad } from './loadMarks';
 import { NorthAnglePush } from './northAngle';
 import { SignalDisplay } from './SignalDisplay';
@@ -131,6 +132,7 @@ export class App extends AppActions {
     );
 
     const trafficParams = readTrafficParams(location.search);
+    if (readDevParam(location.search)) this.setDevMode(true);
     // 几何缓存不随这个开关失效，要在下面创建 World（GeometryCache）之前设好
     pedestrianSetting.enabled = trafficParams.pedestrians;
     const demand = trafficParams.demand ?? loadDemandRate();
@@ -360,9 +362,18 @@ export class App extends AppActions {
     perf.end(rawDt, this.traffic.simClient?.takeReceiveMs() ?? 0, stats.drawCalls, stats.triangles);
   }
 
+  /** 光标在水面上时的水深；不在水面上为 null。 */
+  private cursorWaterDepth(): number | null {
+    const c = this.tools.cursorGround;
+    if (!c) return null;
+    const depth = waterDepthAt(this.world.network.ground, c.x, c.y);
+    return depth > 0 ? depth : null;
+  }
+
   private pushUi(fps: number | null): void {
     const patch: { -readonly [K in keyof UiState]?: UiState[K] } = {
       cursor: this.tools.cursorGround,
+      cursorWaterDepth: this.cursorWaterDepth(),
       traffic: this.traffic.info(),
       signalCursor: this.signalDisplay.cursorOf((this.trafficTool.signalNode ?? this.junctionTool.signalNode)),
       // 压力场景会自动改出行率

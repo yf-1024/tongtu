@@ -1,0 +1,76 @@
+/* 界面变量表：数值见 docs/design/ui-style.md。组件只读这些变量，不写死数值 */
+:root {
+  --ui-panel: rgba(22, 27, 34, 0.8);
+  --ui-card: rgba(255, 255, 255, 0.05);
+  --ui-row: rgba(255, 255, 255, 0.04);
+  --ui-row-hover: rgba(255, 255, 255, 0.09);
+  --ui-control: rgba(255, 255, 255, 0.07);
+  --ui-control-hover: rgba(255, 255, 255, 0.14);
+  --ui-hover: rgba(255, 255, 255, 0.08);
+  --ui-sunken: rgba(0, 0, 0, 0.25);
+  --ui-line: rgba(255, 255, 255, 0.09);
+  --ui-border: rgba(255, 255, 255, 0.08);
+  --ui-tab-selected: rgba(255, 255, 255, 0.1);
+
+  --ui-text: #eef2f6;
+  --ui-text-2: #9aa7b5;
+  --ui-text-3: #6b7886;
+
+  --ui-accent: #3d8bf0;
+  --ui-accent-hover: #5299f2;
+  --ui-accent-press: #2f78d6;
+  --ui-accent-text: #6aa8f5;
+  --ui-on-accent: #fff;
+  --ui-kbd-on-accent: rgba(0, 0, 0, 0.18);
+  --ui-selected: rgba(61, 139, 240, 0.2);
+  --ui-selected-line: rgba(61, 139, 240, 0.55);
+  --ui-selected-text: #cfe2fb;
+  --ui-knob: #cfd6de;
+  --ui-kbd: rgba(255, 255, 255, 0.1);
+
+  --ui-success: #3fb950;
+  --ui-success-text: #5fd07a;
+  --ui-warning: #f2b631;
+  --ui-warning-text: #ffd47a;
+  --ui-warning-bg: rgba(60, 42, 10, 0.92);
+  --ui-error: #e5484d;
+  --ui-error-text: #ff7b70;
+  --ui-error-bg: rgba(70, 18, 20, 0.92);
+  --ui-error-soft: rgba(229, 72, 77, 0.16);
+
+  --ui-traffic-1: #3fb950;
+  --ui-traffic-2: #a3c93a;
+  --ui-traffic-3: #f2b631;
+  --ui-traffic-4: #f27a2e;
+  --ui-traffic-5: #e5484d;
+  --ui-mode-car: #4f8ff0;
+  --ui-mode-walk: #5dbb6a;
+  --ui-mode-bike: #e3b341;
+
+  --ui-font: system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  --ui-fs-number: 28px;
+  --ui-fs-title: 16px;
+  --ui-fs-body: 13px;
+  --ui-fs-small: 12px;
+  --ui-fs-key: 11px;
+  --ui-fw-strong: 600;
+  --ui-fw-medium: 500;
+  --ui-fw-normal: 400;
+
+  --ui-gap-1: 4px;
+  --ui-gap-2: 6px;
+  --ui-gap-3: 8px;
+  --ui-gap-4: 10px;
+  --ui-gap-5: 12px;
+  --ui-pad-panel: 16px;
+
+  --ui-r-panel: 12px;
+  --ui-r-toolbar: 14px;
+  --ui-r-card: 10px;
+  --ui-r-control: 7px;
+  --ui-r-pill: 20px;
+
+  --ui-blur: blur(14px) saturate(1.2);
+  --ui-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+  --ui-disabled-opacity: 0.38;
+}

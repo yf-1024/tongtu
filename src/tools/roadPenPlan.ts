@@ -64,7 +64,8 @@ export function planSingle(p: PenState, notes: CrossingNotes, s: PlacedPoint, h:
     if (crossed.ok && crossed.changeset === plan.changeset) notes.none = true;
     return crossed;
   }
-  if (mode !== 'level' && !p.alongPath && !s.align && !h.align && !isRamp(p)) {
+  const water = p.settings.waterCrossing;
+  if ((mode !== 'level' || water) && !p.alongPath && !s.align && !h.align && !isRamp(p)) {
     const crossed = planCrossingRoad(net, {
       start: s.target,
       end: h.target,
@@ -73,7 +74,8 @@ export function planSingle(p: PenState, notes: CrossingNotes, s: PlacedPoint, h:
       startElevation: s.elevation,
       endElevation: h.elevation,
       ...(p.gradePercent !== null ? { grade: Math.abs(p.gradePercent) / 100 } : {}),
-      kind: mode,
+      kind: mode === 'level' ? 'over' : mode,
+      ...(water ? { water } : {}),
       ...profileField(p, s, h),
       ...rampSpeedField(p),
     });
@@ -81,7 +83,7 @@ export function planSingle(p: PenState, notes: CrossingNotes, s: PlacedPoint, h:
       notes.marks = crossed.marks;
       return crossed;
     }
-    notes.none = true;
+    if (mode !== 'level') notes.none = true;
   }
   const hint = mode === 'level' && !p.alongPath && !isRamp(p);
   if (!path) {

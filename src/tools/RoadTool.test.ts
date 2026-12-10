@@ -10,7 +10,7 @@ import { distance, scale, signedAngle } from '../core/math/vec';
 import { nodeType } from '../core/geometry/nodeType';
 import { totalWidth } from '../core/network/crossSections';
 import { RoadNetwork } from '../core/network/RoadNetwork';
-import { tiltedGround } from '../core/testing/grounds';
+import { riverGround, tiltedGround } from '../core/testing/grounds';
 import { fromThree } from '../render/coords';
 import { addRoad, targetAt, v } from '../core/testing/scenarios';
 import { BulldozeTool } from './BulldozeTool';
@@ -1592,5 +1592,33 @@ describe('修路工具：起点、终点吸在同一条偏移线上（P27）', (
     // 终点落在点击处吸附到的那条路中心线上（终点换成切出的路段后位置不变）
     const ends = t.net.nodeIds().map((id) => t.net.getNode(id)!.position);
     expect(ends.some((p) => Math.abs(p.y - 120) < 0.5 && Math.abs(p.x - 0.71 * 300) < 3)).toBe(true);
+  });
+});
+
+describe('修路工具：过水辅助', () => {
+  const across = () => {
+    const t = setup(new RoadNetwork(riverGround(80, 4)));
+    t.move(0, -300);
+    t.click(0, -300);
+    t.move(0, 300);
+    return t;
+  };
+
+  it('笔线两端在岸上、中间过水：纵断面自动直线，标签写水段和桥底净空，面板标记过水', () => {
+    const t = across();
+    expect(t.tool.getSettings().overWater).toBe(true);
+    const text = t.label().join("\n");
+    expect(text).toMatch(/过水 \d+ m · 最大水深 4\.0 m/);
+    expect(text).toMatch(/桥底在水面下 1\.0 m，要 ≥ 10 m，还差 11\.0 m/);
+  });
+
+  it('点桥按钮：按最低净空建桥，修完一笔后按钮复位', () => {
+    const t = across();
+    t.tool.setWaterCrossing('bridge');
+    t.click(0, 300);
+    expect(t.executed.length).toBe(1);
+    const top = Math.max(...[...t.net.nodeIds()].map((id) => t.net.getNode(id)!.elevation));
+    expect(top).toBeGreaterThanOrEqual(11);
+    expect(t.tool.getSettings().waterCrossing).toBeNull();
   });
 });

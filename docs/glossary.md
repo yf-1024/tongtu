@@ -27,7 +27,8 @@
 - **车道连接**：路口里进口车道到出口车道的对应关系；节点上的 `laneLinks` 是玩家的覆盖，没有覆盖时自动生成。别名：车道链接、流向。见 [geometry](modules/geometry.md)、[network](modules/network.md)。
 - **路链**：度数为 2、横断面相同、切向连续的连续路段，重画和拖动以它为单位。见 [plan-blocker](modules/plan-blocker.md)。
 - **一条路、分段点**：玩家眼里的一条路是两个路口（含断头、分合流点、合幅点、分幅点、分段点）之间横断面一致的一串路段，点一下选中整条；分段点是玩家在路上放的 2 臂节点（`RoadNode.splitPoint`），把一条路分成两条分别设置。见 [road-rules](design/road-rules.md)、[split-point](modules/split-point.md)。
-- **环岛、环道**：平面无信号环岛由一圈单向环道路段组成，路段带 `RoadSegment.ring`，臂在环上接成 T 形路口、进口让行；环岛 id 是第一条环道路段的 id。见 [roundabout](modules/roundabout.md)。
+- **环岛、环道**：平面无信号环岛由一圈单向环道路段组成，路段带 `RoadSegment.ring`，臂在环上接成 T 形路口、进口让行；环岛 id 是第一条环道路段的 id。画面（中心岛、导流线、横道位置）见 [roundabout-render](modules/roundabout-render.md)。数据和规划见 [roundabout](modules/roundabout.md)。
+- **分向岛导流线**：环岛进口臂上两个方向车道之间的三角形标线区（边缘线加 V 形线），第一版代替实体分向岛。见 [roundabout-render](modules/roundabout-render.md)。
 - **弯点**：重画路链时玩家在路链中间指定的经过点，相邻弯点之间按相切圆弧求线形。见 [road-planning](modules/road-planning.md)、[tools](modules/tools.md)。
 - **线形数据**：修路、修匝道时浮动标签给出的长度、方向、转角、圆心角、最小半径、坡度、净空；普通路由 `measureRoad` 算，匝道由 `planRamp` 结果的 `shape` 给出。见 [snapping](modules/snapping.md)、[tools](modules/tools.md)。
 - **规范对照**：线形数据与国内规范的一般值、极限值比较的档位（不低于一般值、低于一般值、低于极限值）和提示句子，阈值只有 `alignment.ts` 一份，规划与标签共用。见 [network](modules/network.md)。
@@ -197,7 +198,7 @@
 - **地下视图**：把透视范围里离地 −0.5 m 以上的草地、路面、标线、桥体改成稀疏网点、露出隧道的显示方式。范围是光标圆、选中隧道路链的沿线，或手动打开时整个画面；快捷键 U。见 [render](modules/render.md)。
 - **开发者模式**：菜单开关或 URL 加 `?dev=1` 打开，只在这个模式里显示坐标、帧率、模拟耗时、版本号、性能页和调参滑杆。见 [ui-components](design/ui-components.md#开发者模式)。
 - **路况色**：面板里的路况圆点、排队条和地图拥堵着色共用的五档颜色（畅通到严重拥堵）。见 [ui-style](design/ui-style.md#路况色)。
-- **规范页**：组件库自带的 `ui-kit.html`，在开发服务器上展示全部界面组件和状态，界面规范以它为准。见 [ui-components](design/ui-components.md)。
+- **规范页**：组件库自带的 `ui-kit.html`，在开发服务器上展示全部界面组件和状态，界面规范以它为准。见 [ui-components](design/ui-components.md)、[界面组件库](modules/ui-components.md)。
 
 ## 渲染
 

@@ -10,7 +10,7 @@ import { totalWidth } from './crossSections';
 import type { NodeId, SegmentId } from './types';
 import { type NetworkView, type ReadonlyRoadSegment, segmentElevationAt } from './view';
 
-// 水上修路规则（决策记录"水上修路规则"，取值在 core/water.ts，待按 CJJ 11、GB 50139 核对）：
+// 水上修路规则（决策记录"水上修路规则"，取值在 core/water.ts，已按 GB 50139、CJJ 11 核对）：
 // 路面在水里按离河床的高度分三种：贴地（压在水里，拒绝）、高架（桥，桥底离水面要够）、隧道（路面低于河床要够）；
 // 水面以外，地面路、隧道敞开段、路口离岸线要 ≥ 10 m。都是拒绝，提示写差多少。
 // 沿路按 SAMPLE_STEP 取点，横向取中线和两侧路缘；离岸线用 1 m 步长沿横向找水，所以是近似值（路基边坡脚按这 10 m 余量覆盖）。
@@ -49,7 +49,7 @@ function checkWet(worst: Worst, ground: Ground, x: number, y: number, z: number)
   const bed = ground.heightAt(x, y);
   const h = z - bed;
   if (h < -GROUND_BAND) {
-    if (h > -TUNNEL_BELOW_BED) worst.add('cover', TUNNEL_BELOW_BED + h, (lack) => `水下隧道路面只低于河床 ${fmt(-h)} m，要 ≥ ${TUNNEL_BELOW_BED} m（暗埋段深度加 3 m 覆土），还差 ${short(lack)} m：再往下压`);
+    if (h > -TUNNEL_BELOW_BED) worst.add('cover', TUNNEL_BELOW_BED + h, (lack) => `水下隧道路面只低于河床 ${fmt(-h)} m，要 ≥ ${TUNNEL_BELOW_BED} m（暗埋段深度加 2 m 覆土），还差 ${short(lack)} m：再往下压`);
   } else if (h <= GROUND_BAND || z <= level) {
     // 贴着河床的路，或路面低于水面（没有桥底可言）：路在水里
     worst.add('inWater', level - bed, (depth) => `路面压在水里（水深 ${fmt(depth)} m），${WATER_ADVICE}：桥底离水面 ≥ ${CLEARANCE_BIG} m（小河 ≥ ${CLEARANCE_SMALL} m），隧道路面低于河床 ≥ ${TUNNEL_BELOW_BED} m`);
