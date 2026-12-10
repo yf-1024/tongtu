@@ -1,7 +1,7 @@
 /* 规范页自己的布局，组件样式全在 ../components.css */
-.kit { min-height: 100vh; padding: 32px 40px 48px; background: radial-gradient(ellipse at 20% 10%, #4a6350 0%, #33443a 45%, #26322b 100%); }
-.kit h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600; color: #fff; }
-.kit-lead { margin: 0 0 20px; font-size: 13px; color: rgba(255, 255, 255, 0.75); }
+.kit { min-height: 100vh; padding: 32px 40px 48px; background: url(./bg-game.jpg) center top / cover fixed; }
+.kit h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600; color: #fff; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
+.kit-lead { margin: 0 0 20px; font-size: 13px; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
 .kit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 20px; align-items: start; }
 .kit-card { padding: 16px 20px 20px; border-radius: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 .kit-card h2 { margin: 0; font-size: 16px; font-weight: 600; }
@@ -20,3 +20,4 @@
 .kit-sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; font-size: 12px; color: var(--ui-text-2); }
 .kit-toasts { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .kit-wide { grid-column: 1 / -1; }
+.kit-none { font-size: 12px; color: var(--ui-text-3); }

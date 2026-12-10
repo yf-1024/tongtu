@@ -22,6 +22,9 @@
   --ui-accent-text: #6aa8f5;
   --ui-selected: rgba(61, 139, 240, 0.2);
   --ui-selected-line: rgba(61, 139, 240, 0.55);
+  --ui-selected-text: #cfe2fb;
+  --ui-knob: #cfd6de;
+  --ui-kbd: rgba(255, 255, 255, 0.1);
 
   --ui-success: #3fb950;
   --ui-success-text: #5fd07a;
@@ -32,7 +35,6 @@
   --ui-error-text: #ff7b70;
   --ui-error-bg: rgba(70, 18, 20, 0.92);
   --ui-error-soft: rgba(229, 72, 77, 0.16);
-  --ui-success-bg: rgba(14, 50, 24, 0.92);
 
   --ui-traffic-1: #3fb950;
   --ui-traffic-2: #a3c93a;

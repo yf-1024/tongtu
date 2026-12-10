@@ -6,15 +6,12 @@ export function Switch({
   onChange,
   disabled,
   title,
-  forceHover,
   children,
 }: {
   on: boolean;
   onChange: (on: boolean) => void;
   disabled?: boolean;
   title?: string;
-  /** 规范页用：固定显示悬停样式 */
-  forceHover?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -22,7 +19,7 @@ export function Switch({
       type="button"
       role="switch"
       aria-checked={on}
-      className={['ui-switch', on ? 'is-on' : '', forceHover ? 'is-hover' : ''].filter(Boolean).join(' ')}
+      className={on ? 'ui-switch is-on' : 'ui-switch'}
       disabled={disabled}
       title={title}
       onClick={() => onChange(!on)}

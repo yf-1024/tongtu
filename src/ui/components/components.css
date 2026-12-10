@@ -28,7 +28,7 @@
 .ui-btn--primary:is(:active, .is-selected):not(:disabled) { background: var(--ui-accent-press); }
 .ui-btn--secondary { background: var(--ui-control); color: var(--ui-text); }
 .ui-btn--secondary:is(:hover, .is-hover):not(:disabled) { background: var(--ui-control-hover); }
-.ui-btn--secondary.is-selected { background: var(--ui-selected); color: var(--ui-accent-text); box-shadow: inset 0 0 0 1px var(--ui-selected-line); }
+.ui-btn--secondary.is-selected { background: var(--ui-selected); color: var(--ui-selected-text); box-shadow: inset 0 0 0 1px var(--ui-selected-line); }
 .ui-btn--text { color: var(--ui-text-2); }
 .ui-btn--text:is(:hover, .is-hover):not(:disabled) { background: var(--ui-hover); color: var(--ui-text); }
 .ui-btn--text.is-selected { color: var(--ui-accent-text); }
@@ -51,15 +51,14 @@
 /* 小标签 */
 .ui-chip { height: 28px; padding: 0 var(--ui-gap-5); border-radius: var(--ui-r-pill); background: var(--ui-control); color: var(--ui-text-2); font-size: var(--ui-fs-body); font-weight: var(--ui-fw-medium); }
 .ui-chip:is(:hover, .is-hover):not(:disabled) { background: var(--ui-control-hover); color: var(--ui-text); }
-.ui-chip.is-selected { background: var(--ui-selected); color: var(--ui-accent-text); box-shadow: inset 0 0 0 1px var(--ui-selected-line); }
+.ui-chip.is-selected { background: var(--ui-selected); color: var(--ui-selected-text); box-shadow: inset 0 0 0 1px var(--ui-selected-line); }
 
 /* 开关 */
 .ui-switch { display: inline-flex; align-items: center; gap: var(--ui-gap-3); color: var(--ui-text-2); font-size: var(--ui-fs-body); }
 .ui-switch-track { position: relative; width: 32px; height: 18px; border-radius: 9px; background: var(--ui-control-hover); transition: background 0.12s; flex: none; }
-.ui-switch-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--ui-text-2); transition: left 0.12s, background 0.12s; }
+.ui-switch-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--ui-knob); transition: left 0.12s, background 0.12s; }
 .ui-switch.is-on .ui-switch-track { background: var(--ui-accent); }
 .ui-switch.is-on .ui-switch-track::after { left: 16px; background: #fff; }
-.ui-switch:is(:hover, .is-hover):not(:disabled) { color: var(--ui-text); }
 
 /* 加减 */
 .ui-stepper { display: inline-flex; align-items: center; height: 32px; border-radius: var(--ui-r-control); background: var(--ui-control); }
@@ -87,14 +86,16 @@
 
 /* 提示条（顶部通知）和操作提示条 */
 .ui-toast { display: inline-flex; align-items: center; gap: var(--ui-gap-3); min-height: 36px; padding: var(--ui-gap-3) var(--ui-pad-panel) var(--ui-gap-3) var(--ui-gap-5); border-radius: var(--ui-r-control); font-size: var(--ui-fs-body); font-weight: var(--ui-fw-medium); box-shadow: var(--ui-shadow); }
-.ui-toast--success { background: var(--ui-success-bg); color: var(--ui-success-text); }
+.ui-toast--success { background: var(--ui-panel); color: var(--ui-success-text); }
 .ui-toast--warning { background: var(--ui-warning-bg); color: var(--ui-warning-text); }
 .ui-toast--error { background: var(--ui-error-bg); color: var(--ui-error-text); }
 .ui-toast-close { margin-left: var(--ui-gap-3); opacity: 0.8; }
 .ui-hint { display: inline-flex; align-items: center; gap: var(--ui-gap-5); height: 32px; padding: 0 var(--ui-pad-panel); border-radius: var(--ui-r-pill); background: var(--ui-panel); backdrop-filter: var(--ui-blur); -webkit-backdrop-filter: var(--ui-blur); box-shadow: var(--ui-shadow); font-size: var(--ui-fs-body); font-weight: var(--ui-fw-medium); }
+.ui-hint-sep { width: 1px; height: 14px; background: var(--ui-line); }
+.ui-hint-help { display: inline-flex; align-items: center; gap: var(--ui-gap-1); color: var(--ui-text-2); font-weight: var(--ui-fw-normal); }
 
 /* 快捷键标记 */
-.ui-kbd { min-width: 16px; padding: 0 4px; border-radius: 4px; font-size: var(--ui-fs-key); font-weight: var(--ui-fw-normal); line-height: 16px; text-align: center; background: var(--ui-control); color: var(--ui-text-2); }
+.ui-kbd { min-width: 16px; padding: 0 4px; border-radius: 4px; font-size: var(--ui-fs-key); font-weight: var(--ui-fw-normal); line-height: 16px; text-align: center; background: var(--ui-kbd); color: var(--ui-text-2); }
 .is-selected > .ui-kbd { background: rgba(0, 0, 0, 0.18); color: inherit; }
 
 /* 工具条和工具条按钮 */

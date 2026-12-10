@@ -23,6 +23,8 @@ const COLORS: { name: string; use: string }[] = [
   { name: '--ui-accent-text', use: '深色底上的蓝色文字' },
   { name: '--ui-selected', use: '选中的卡片、次要按钮、小标签的底' },
   { name: '--ui-selected-line', use: '选中的描边' },
+  { name: '--ui-selected-text', use: '选中的次要按钮、小标签文字' },
+  { name: '--ui-knob', use: '开关关闭时的圆点' },
   { name: '--ui-success', use: '成功' },
   { name: '--ui-success-text', use: '成功文字' },
   { name: '--ui-warning', use: '警告' },
@@ -110,7 +112,7 @@ function RadiusRow({ name, use }: { name: string; use: string }) {
 }
 
 /** 一个组件四种状态各一行：默认、悬停（固定显示）、选中、禁用 */
-function States({ children }: { children: (state: 'default' | 'hover' | 'selected' | 'disabled') => ReactNode }) {
+function States({ none = [], children }: { none?: ('hover' | 'selected')[]; children: (state: 'default' | 'hover' | 'selected' | 'disabled') => ReactNode }) {
   const rows: ['default' | 'hover' | 'selected' | 'disabled', string][] = [
     ['default', '默认'],
     ['hover', '悬停'],
@@ -122,7 +124,7 @@ function States({ children }: { children: (state: 'default' | 'hover' | 'selecte
       {rows.map(([state, name]) => (
         <div key={state} style={{ display: 'contents' }}>
           <span className="kit-state">{name}</span>
-          <div className="kit-cell">{children(state)}</div>
+          <div className="kit-cell">{none.includes(state as 'hover' | 'selected') ? <span className="kit-none">无此状态</span> : children(state)}</div>
         </div>
       ))}
     </div>
@@ -229,9 +231,9 @@ export function UiKit() {
         </Card2>
 
         <Card2 title="开关">
-          <States>
+          <States none={['hover']}>
             {(s) => (
-              <Switch on={s === 'selected'} onChange={noop} forceHover={s === 'hover'} disabled={s === 'disabled'}>
+              <Switch on={s === 'selected'} onChange={noop} disabled={s === 'disabled'}>
                 允许掉头
               </Switch>
             )}
@@ -242,14 +244,14 @@ export function UiKit() {
         </Card2>
 
         <Card2 title="加减">
-          <States>
+          <States none={['selected']}>
             {(s) => <Stepper text="12 秒" onMinus={noop} onPlus={noop} forceHover={s === 'hover'} disabled={s === 'disabled'} />}
           </States>
           <Stepper text={`${value} 秒`} onMinus={() => setValue(value - 1)} onPlus={() => setValue(value + 1)} />
         </Card2>
 
         <Card2 title="列表行">
-          <States>
+          <States none={['selected']}>
             {(s) => (
               <div style={{ width: 300 }}>
                 <ListRow
@@ -289,10 +291,7 @@ export function UiKit() {
             <Toast kind="success">已保存</Toast>
             <Toast kind="warning" onClose={noop}>这里太陡：坡度 9%，次干路最大 6%</Toast>
             <Toast kind="error" onClose={noop}>保存失败：存储空间不足</Toast>
-            <Hint>
-              <span>点选起点，再点选终点</span>
-              <span style={{ color: 'var(--ui-text-2)' }}>按 ? 看快捷键</span>
-            </Hint>
+            <Hint>点地图放下起点</Hint>
           </div>
         </Card2>
 

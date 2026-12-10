@@ -21,7 +21,15 @@ export function Toast({ kind, onClose, children }: { kind: ToastKind; onClose?: 
   );
 }
 
-/** 工具条上方的操作提示条：只说当前这一步要做什么 */
+/** 工具条上方的操作提示条：只说当前这一步要做什么，后面固定跟"按 ? 看快捷键" */
 export function Hint({ children }: { children: ReactNode }) {
-  return <div className="ui-hint">{children}</div>;
+  return (
+    <div className="ui-hint">
+      <span>{children}</span>
+      <span className="ui-hint-sep" />
+      <span className="ui-hint-help">
+        按 <kbd className="ui-kbd">?</kbd> 看快捷键
+      </span>
+    </div>
+  );
 }
