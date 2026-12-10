@@ -35,13 +35,17 @@ const trim = (x: number) => String(Number(x.toFixed(2)));
 export function SectionEditor({ app }: { app: AppApi }) {
   const editor = useUiStore((s) => s.sectionEditor);
   const toolId = useUiStore((s) => s.activeToolId);
-  if (!editor || (toolId !== 'road' && toolId !== 'replace')) return null;
-  return <Editing key={editor.seed} app={app} baseId={editor.baseId} />;
+  if (!editor || (toolId !== 'road' && toolId !== 'replace' && toolId !== 'edit')) return null;
+  return <Editing key={editor.seed} app={app} baseId={editor.baseId} apply={editor.apply} />;
 }
 
-function Editing({ app, baseId }: { app: AppApi; baseId: string }) {
+function Editing({ app, baseId, apply }: { app: AppApi; baseId: string; apply: boolean }) {
   const [draft, setDraft] = useState<SectionDraft | null>(() => app.newSectionDraft(baseId));
   const [selected, setSelected] = useState<number | null>(null);
+  const toolId = useUiStore((s) => s.activeToolId);
+  const panel = useUiStore((s) => s.edit);
+  // 从圆盘打开、且仍然选着路时，底部多一个"保存并套用到选中的路"
+  const applyMode = apply && toolId === 'edit' && panel !== null && panel.itemCount === 1;
   const close = () => useUiStore.setState({ sectionEditor: null });
   const cs = useMemo(() => (draft ? toCrossSection(draft, 'draft') : null), [draft]);
   const info = useMemo(() => (cs ? crossSectionInfo(cs) : null), [cs]);
@@ -59,16 +63,20 @@ function Editing({ app, baseId }: { app: AppApi; baseId: string }) {
     const at = selected === null ? draft.elements.length : selected + 1;
     edit(insertPart(draft, at, kind), at);
   };
-  const save = () => {
-    if (app.saveCustomSection(draft) !== null) close();
+  // 保存会重做卡片列表并关掉编辑器；apply 为真时接着打开"套用到已建道路"确认框
+  const save = (apply: boolean) => {
+    const id = app.saveCustomSection(draft);
+    if (id !== null && apply) useUiStore.setState({ sectionApply: { targetId: id } });
   };
 
   return (
     <div className="tongtu-panel tongtu-section-editor ui-scope" role="dialog" aria-label="横断面编辑器">
       <div className="tongtu-se-head">
         <div>
-          <div className="tongtu-se-title">新建预设</div>
-          <div className="tongtu-se-sub">从选中的路型改起，存成新的一份；已有的预设不会被改</div>
+          <div className="tongtu-se-title">{applyMode ? '改横断面' : '新建预设'}</div>
+          <div className="tongtu-se-sub">
+            {applyMode ? '从这条路现在的横断面改起，存成新的一份再套用；原来的预设不会被改' : '从选中的路型改起，存成新的一份；已有的预设不会被改'}
+          </div>
         </div>
         <Button kind="text" aria-label="关闭" onClick={close}>关闭</Button>
       </div>
@@ -209,9 +217,14 @@ function Editing({ app, baseId }: { app: AppApi; baseId: string }) {
           {rejects.length > 0 ? `有 ${rejects.length} 处必须改才能保存` : problems.length > 0 ? '黄色的只是提醒，不影响保存' : '检查通过'}
         </span>
         <Button onClick={close}>取消</Button>
-        <Button kind="primary" disabled={rejects.length > 0} onClick={save} title={rejects.length > 0 ? '先改掉红色的问题' : '存成新的预设，只在当前存档里'}>
+        <Button kind={applyMode ? 'secondary' : 'primary'} disabled={rejects.length > 0} onClick={() => save(false)} title={rejects.length > 0 ? '先改掉红色的问题' : '存成新的预设，只在当前存档里'}>
           保存预设
         </Button>
+        {applyMode && (
+          <Button kind="primary" disabled={rejects.length > 0} onClick={() => save(true)} title={rejects.length > 0 ? '先改掉红色的问题' : '存成新的预设，选好范围后套用到选中的路'}>
+            保存并套用到选中的路
+          </Button>
+        )}
       </div>
     </div>
   );

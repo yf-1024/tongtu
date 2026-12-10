@@ -307,8 +307,10 @@ export interface UiState {
   readonly saveStatus: SaveStatus;
   readonly history: HistoryInfo;
   readonly crossSections: readonly CrossSectionInfo[];
-  /** 打开着的横断面编辑器：base 是编辑的起点（已有横断面 id）；seed 每次打开加 1，让编辑器重新取草稿。没打开时为 null。 */
-  readonly sectionEditor: { readonly seed: number; readonly baseId: string } | null;
+  /** 打开着的横断面编辑器：base 是编辑的起点（已有横断面 id）；apply 表示从编辑模式的圆盘打开、要套用到选中的路；seed 每次打开加 1，让编辑器重新取草稿。没打开时为 null。 */
+  readonly sectionEditor: { readonly seed: number; readonly baseId: string; readonly apply: boolean } | null;
+  /** 打开着的"应用到已建道路"确认框：targetId 是套用的横断面。没打开时为 null。 */
+  readonly sectionApply: { readonly targetId: string } | null;
   readonly road: RoadPanelInfo;
   /** 点选编辑选中的道路；没有选中时为 null。 */
   readonly edit: EditPanelInfo | null;
@@ -559,6 +561,7 @@ export const useUiStore = create<UiState>()(() => ({
   history: { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null },
   crossSections: [],
   sectionEditor: null,
+  sectionApply: null,
   road: { crossSectionId: 'collector-4', parallel: false, parallelGap: 0, parallelSections: [null, null], mode: 'straight', curveFree: false, junctionLanes: 'double', rampSpeedKmh: null, height: 0, crossing: 'level', profile: 'terrain', waterCrossing: null, overWater: false },
   edit: null,
   profile: null,

@@ -1,5 +1,6 @@
 import { CELL_SIZE } from '../units';
-import { isMotorUse, isWholeCells, totalWidth } from './crossSections';
+import { isCombinedSectionId } from './combinedSection';
+import { MAIN_SIDE_PREFIX, RING_CROSS_SECTION_IDS, isMotorUse, isWholeCells, totalWidth } from './crossSections';
 import { SPEED_LIMIT_MAX_KMH, SPEED_LIMIT_MIN_KMH } from './rules';
 import type { CrossSection, RoadClass } from './types';
 
@@ -9,6 +10,15 @@ export const CUSTOM_SECTION_PREFIX = 'custom-';
 
 /** 自定义横断面能用的道路等级：快速路、高速公路、匝道依赖固定预设（单幅、变速车道、匝道接入），不开放。 */
 export const CUSTOM_ROAD_CLASSES: readonly RoadClass[] = ['local', 'collector', 'arterial'];
+
+/** 编辑模式里这条路的横断面能不能换成自定义横断面；能改返回 null，否则返回原因。环道读档时要求用环道横断面，主辅路的主幅要还原成原来的路型，都不开放。 */
+export function sectionEditProblem(cs: CrossSection): string | null {
+  if (isCombinedSectionId(cs.id)) return '主辅路不能直接改横断面，先「分开」';
+  if (RING_CROSS_SECTION_IDS.has(cs.id)) return '环道的横断面不能改';
+  if (cs.id.startsWith(MAIN_SIDE_PREFIX)) return '主辅路的主幅不能直接改横断面，先「分开」';
+  if (!CUSTOM_ROAD_CLASSES.includes(cs.roadClass)) return '快速路、高速和匝道不能改横断面';
+  return null;
+}
 
 export function isCustomSectionId(id: string): boolean {
   return id.startsWith(CUSTOM_SECTION_PREFIX);

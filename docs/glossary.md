@@ -20,6 +20,7 @@
 - **红线宽度**：横断面总宽度，必须是格（`CELL_SIZE` = 8 m）的整数倍；单幅快速路、高速公路和匝道可以是半格。别名：路幅宽。见 [network](modules/network.md)。
 - **自定义横断面**：玩家自己组合的横断面，id 为 `custom-N`，注册后内容不变，只存在当前存档里；只能是支路、次干路、主干路。别名：我的预设。见 [cross-sections](modules/cross-sections.md#自定义横断面)、[横断面编辑器](modules/section-editor.md)。
 - **格**：规划长度单位，8 m（`src/core/units.ts` 的 `CELL_SIZE`）。别名：格子、网格单位。
+- **改横断面、套用**：编辑模式选中一条路后把一份横断面（通常是存好的自定义预设）换到已建道路上；范围可选整条路、只这一段、所有用了同一横断面的路，预览后一次变更集、一步撤销。见 [横断面编辑器](modules/section-editor.md#套用到已建道路)。
 - **有效横断面**：基本横断面加附加车道和进口道展宽的新车道，路段的车道、条带、宽度一律用它（`segmentProfile`）。见 [network](modules/network.md)。
 - **变更集**：对路网的一次修改，由新增、删除、修改三部分组成，可求逆；路网只能通过它修改。别名：Changeset、命令。见 [network](modules/network.md)、[architecture.md §6](architecture.md#6-修改与撤销规则)。
 - **规划函数**：读路网、返回变更集或错误的纯函数（`planAddRoad` 等），不改路网。见 [network](modules/network.md)。

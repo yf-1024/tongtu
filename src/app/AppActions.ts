@@ -45,9 +45,10 @@ import {
   type InfoPage,
 } from '../ui/store';
 import type { AppApi, NewMapKind } from './AppApi';
+import type { SectionApplyKind } from '../tools/roadEditActions';
 import { type GeneratedTerrainJSON, groundFromTerrain } from '../core/terrain/terrain';
 import { isCombinedSectionId } from '../core/network/combinedSection';
-import { CUSTOM_ROAD_CLASSES, CUSTOM_SECTION_PREFIX } from '../core/network/customSection';
+import { CUSTOM_ROAD_CLASSES, CUSTOM_SECTION_PREFIX, sectionEditProblem } from '../core/network/customSection';
 import { type SectionDraft, toCrossSection } from '../ui/sectionDraft';
 import { panelCardInfos } from './crossSectionInfo';
 import type { AutoSave } from './AutoSave';
@@ -280,15 +281,39 @@ export abstract class AppActions implements AppApi {
     // 注册不进变更集，也要写进存档
     this.save.schedule();
     this.roadTool.setCrossSection(cs.id);
-    this.notify(`已存预设"${cs.name}"：修路直接用，已建的路用"替换"工具换上`, 'info');
+    this.notify(`已存预设"${cs.name}"；已建的路在编辑模式点"改横断面"套用`, 'info');
     return cs.id;
+  }
+
+  editRoadSection(): void {
+    const seed = this.roadEditor.selectedSeed;
+    const seg = seed === null ? undefined : this.network.getSegment(seed);
+    const cs = seg && this.network.getCrossSection(seg.crossSectionId);
+    if (!cs) {
+      this.notify('先选中一条支路、次干路或主干路', 'info');
+      return;
+    }
+    const problem = sectionEditProblem(cs);
+    if (problem !== null) {
+      this.notify(problem, 'info');
+      return;
+    }
+    useUiStore.setState({ sectionEditor: { seed: Date.now(), baseId: cs.id, apply: true } });
+  }
+
+  planSectionApply(targetId: string, kind: SectionApplyKind) {
+    return this.roadEditor.planApplySection(targetId, kind);
+  }
+
+  applySection(targetId: string, kind: SectionApplyKind): void {
+    if (this.roadEditor.applySection(targetId, kind)) useUiStore.setState({ sectionApply: null });
   }
 
   /** 路网换了或注册了新横断面后，重做修路面板的卡片列表；修路笔选的横断面不在新路网里时退回默认。 */
   refreshCrossSections(): void {
     const net = this.network;
-    // 编辑器的起点来自旧路网，换了路网就关掉
-    useUiStore.setState({ crossSections: panelCardInfos((id) => net.getCrossSection(id), net.listCrossSections()), sectionEditor: null });
+    // 编辑器的起点和确认框里的规划都来自旧路网，换了路网就关掉
+    useUiStore.setState({ crossSections: panelCardInfos((id) => net.getCrossSection(id), net.listCrossSections()), sectionEditor: null, sectionApply: null });
     if (this.roadTool && !net.getCrossSection(useUiStore.getState().road.crossSectionId)) this.roadTool.setCrossSection('collector-4');
   }
 

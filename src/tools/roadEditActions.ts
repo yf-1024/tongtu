@@ -6,10 +6,30 @@ import type { SegmentTrafficPatch } from "../core/network/laneOperations";
 import { planMakeMainSide, planRestorePlain } from "../core/network/mainSideEdit";
 import { partAt, planChangePartSection, planJoinRange, planSetPartTraffic, planSplitRange } from "../core/network/partEdit";
 import { planRemoveRoads } from "../core/network/operations";
-import { planSectionBatch, type SectionBatchOp } from "../core/network/sectionBatch";
+import { planSectionApply, planSectionBatch, pathsUsingSection, type SectionBatchOp } from "../core/network/sectionBatch";
 import type { SegmentId } from "../core/network/types";
 import { resetNotice } from "./hints";
 import type { RoadEditorState } from "./roadEditorState";
+
+/** 把横断面套用到已建道路的范围：整条路、只选中的一段、所有用了同一横断面（选中那条路现在的）的路。 */
+export type SectionApplyKind = "road" | "segment" | "sameSection";
+
+/** 确认框用的规划结果：只有数字和文字，不含变更集。 */
+export interface SectionApplyInfo {
+  /** 选中那条路现在用的横断面，确认框里"改动前"的示意条和"所有用了「X」的路"都用它。 */
+  readonly sourceId: string;
+  readonly changed: number;
+  readonly unchanged: number;
+  readonly skipped: number;
+  readonly skippedText: string | null;
+  readonly ok: boolean;
+  readonly errors: readonly string[];
+  readonly warnings: readonly string[];
+  /** 车道连接被恢复默认的路口数。 */
+  readonly laneLinksReset: number;
+  /** 配时被重新整理的路口数。 */
+  readonly controlReset: number;
+}
 
 /** 选中路段的批量修改：横断面、限速和限行、方向、分开与合并、主辅路互换、删除；每次修改是一条撤销记录。 */
 export class RoadEditActions {
@@ -105,6 +125,84 @@ export class RoadEditActions {
     const notes = [skipped, ...r.warnings, resetNotice(r)].filter((x): x is string => x !== null);
     if (notes.length > 0) this.s.editor.notify(notes.join("；"), skipped ? "warn" : "info");
     this.s.dirty = true;
+  }
+
+  /** 预览把 targetId 套用到选中路的 kind 范围：改几段、跳过、拒绝项。没有选中或范围不适用时为 null。 */
+  planApplySection(targetId: string, kind: SectionApplyKind): SectionApplyInfo | null {
+    const sourceId = this.sourceSectionId();
+    const paths = this.applyPaths(kind);
+    if (sourceId === null || paths === null) return null;
+    const p = planSectionApply(this.s.editor.network, targetId, paths);
+    const r = p.result;
+    return {
+      sourceId,
+      changed: p.changed.length,
+      unchanged: p.unchanged.length,
+      skipped: p.skipped.length,
+      skippedText: skipText(p),
+      ok: r === null || r.ok,
+      errors: r !== null && !r.ok ? r.errors : [],
+      warnings: r?.warnings ?? [],
+      laneLinksReset: r?.ok ? r.laneLinksReset.length : 0,
+      controlReset: r?.ok ? r.controlReset.length : 0,
+    };
+  }
+
+  /** 把 targetId 套用到选中路的 kind 范围，一次变更集、一步撤销；返回是否改了路网。警告和失败原因照常提示。 */
+  applySection(targetId: string, kind: SectionApplyKind): boolean {
+    const paths = this.applyPaths(kind);
+    if (paths === null) return false;
+    const p = planSectionApply(this.s.editor.network, targetId, paths);
+    const r = p.result;
+    if (r === null) {
+      const skipped = skipText(p);
+      this.s.editor.notify(skipped ?? "已经是这种横断面", skipped ? "warn" : "info");
+      return false;
+    }
+    if (!r.ok) {
+      this.s.editor.notify(r.errors.join("；"), "error");
+      return false;
+    }
+    // 横断面变了，路链可能接长或变短，旧弯点对不上
+    this.s.vias = [];
+    this.s.selection = null;
+    this.s.editor.execute("改横断面", r.changeset);
+    this.s.ownRevision = this.s.editor.revision;
+    this.s.keepSelectionAfterEdit(r.segmentIds);
+    this.s.resetEditState();
+    this.s.dirty = true;
+    const notes = [...r.warnings, resetNotice(r)].filter((x): x is string => x !== null);
+    if (notes.length > 0) this.s.editor.notify(notes.join("；"), "info");
+    return true;
+  }
+
+  /** kind 范围覆盖的路径（每条按道路方向排列）；没有选中或范围不适用时为 null。 */
+  private applyPaths(kind: SectionApplyKind): SegmentId[][] | null {
+    if (!this.s.sel || this.s.drag) return null;
+    if (kind === "segment") {
+      // 点一次选整条路，再点缩到一段；"只这一段"只在这一级出现
+      return this.s.sel.level === "segment" ? this.s.sel.seeds.map((id) => [id]) : null;
+    }
+    if (kind === "road") {
+      const paths: SegmentId[][] = [];
+      const seen = new Set<SegmentId>();
+      for (const seed of this.s.sel.seeds) {
+        const chain = [...this.s.chainOf(seed)];
+        if (chain.every((id) => seen.has(id))) continue;
+        for (const id of chain) seen.add(id);
+        paths.push(chain);
+      }
+      return paths.length > 0 ? paths : null;
+    }
+    const source = this.sourceSectionId();
+    return source === null ? null : pathsUsingSection(this.s.editor.network, source);
+  }
+
+  /** 选中路现在用的横断面；多选时取第一项。 */
+  private sourceSectionId(): string | null {
+    const seed = this.s.seed ?? this.s.sel?.seeds[0];
+    if (seed === undefined) return null;
+    return this.s.editor.network.getSegment(seed)?.crossSectionId ?? null;
   }
 
   /** 点在组合路段上时点中的是哪一幅（幅序）；不是组合路段或没点在路面上为 null。 */
