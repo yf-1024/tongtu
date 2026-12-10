@@ -12,6 +12,7 @@
     "test": "node scripts/test-queue.mjs run",
     "test:accept": "node scripts/test-queue.mjs run --mode accept",
     "test:perf": "node scripts/test-queue.mjs run --mode perf",
+    "perf:check": "node scripts/perf-check.mjs",
     "test:watch": "vitest",
     "duplication": "jscpd",
     "verify-notes": "node scripts/verify-notes.mjs",

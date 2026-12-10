@@ -1,0 +1,58 @@
+{
+  "说明": "docs/performance.md 基线表的机器可读版。每个指标记两次测量（每次重新加载页面）的值，门槛由 scripts/perf-check.mjs 按两次的差距算出。更新基线：node scripts/perf-check.mjs --runs 2 --record，再把新数值同步进 docs/performance.md。",
+  "机器": "Mac16,1（Apple M4，10 核），Google Chrome 158.0.8127.108，窗口内部 1280x713，devicePixelRatio 2；量时 1 分钟平均负载 3.9～8.0",
+  "场景": {
+    "demo": {
+      "query": "scene=demo&demand=300",
+      "steps": [
+        { "name": "全景", "camera": [0, 0, 4000], "warmupSeconds": 600, "seconds": 60, "sampleSeconds": 15 },
+        { "name": "近景", "camera": [-620, -280, 400], "seconds": 60, "sampleSeconds": 15 }
+      ],
+      "指标": {
+        "全景": {
+          "drawCalls": [1180, 1180], "triangles": [2550000, 2550000], "geometries": [351, 351], "textures": [14, 14],
+          "longFramePercent": [0.0, 0.0], "insideMs": [2.91, 4.03], "intervalP95": [16.7, 16.7], "stepMs": [6.0, 4.5], "heapMB": [431, 437]
+        },
+        "近景": {
+          "drawCalls": [685, 685], "triangles": [2570000, 2570000], "geometries": [351, 351], "textures": [14, 14],
+          "longFramePercent": [0.0, 0.0], "insideMs": [2.53, 3.47], "intervalP95": [17.5, 16.7], "stepMs": [5.9, 4.9], "heapMB": [410, 410]
+        }
+      },
+      "加载": { "首帧": [1635, 1453], "首份快照": [2686, 2522] }
+    },
+    "grid": {
+      "query": "stress=grid",
+      "steps": [
+        { "name": "全景", "camera": [0, 0, 2100], "seconds": 60, "sampleSeconds": 15 },
+        { "name": "近景", "camera": [0, 0, 400], "seconds": 60, "sampleSeconds": 15 }
+      ],
+      "指标": {
+        "全景": {
+          "drawCalls": [15472, 15472], "triangles": [4550000, 4540000], "geometries": [675, 675], "textures": [7, 7],
+          "longFramePercent": [95.1, 52.4], "insideMs": [53.85, 34.06], "intervalP95": [66.9, 65.9], "stepMs": [3.8, 2.7], "heapMB": [1554, 1573]
+        },
+        "近景": {
+          "drawCalls": [3183, 3183], "triangles": [3310000, 3310000], "geometries": [675, 675], "textures": [7, 7],
+          "longFramePercent": [4.7, 0.0], "insideMs": [16.89, 11.76], "intervalP95": [17.6, 16.7], "stepMs": [6.6, 4.4], "heapMB": [1407, 1403]
+        }
+      }
+    },
+    "traffic": {
+      "query": "stress=traffic",
+      "steps": [
+        { "name": "全景", "camera": [0, 0, 2100], "warmupSeconds": 300, "seconds": 60, "sampleSeconds": 15 },
+        { "name": "近景", "camera": [0, 0, 400], "seconds": 60, "sampleSeconds": 15 }
+      ],
+      "指标": {
+        "全景": {
+          "drawCalls": [16038, 16038], "triangles": [8830000, 8900000], "geometries": [674, 674], "textures": [6, 6],
+          "longFramePercent": [100.0, 100.0], "insideMs": [57.65, 64.13], "intervalP95": [67.6, 75.0], "heapMB": [1482, 1473]
+        },
+        "近景": {
+          "drawCalls": [3195, 3195], "triangles": [7940000, 8050000], "geometries": [674, 674], "textures": [6, 6],
+          "longFramePercent": [0.1, 0.1], "insideMs": [14.66, 14.22], "intervalP95": [24.5, 17.5], "heapMB": [1460, 1442]
+        }
+      }
+    }
+  }
+}
