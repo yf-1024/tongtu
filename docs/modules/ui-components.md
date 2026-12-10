@@ -6,7 +6,7 @@
 
 - 用组件的地方 `import { Button, … } from './components'`（`index.ts`），它同时加载 `tokens.css` 和 `components.css`。组件所在的根元素加 `ui-scope` 类（字体、字号、按钮复位）。
 - `tokens.css`：全部 CSS 变量（`--ui-*`），数值与 ui-style 一一对应；`components.css`：组件样式，只读变量，不写死数值。
-- 组件：`Button`（主要、次要、文字、危险）、`Tabs`、`Segmented`、`Chip`、`Switch`、`Stepper`、`ListRow`、`Panel`（含 `GroupTitle`、`Card`）、`Toast`、`Hint`、`Toolbar`、`ToolbarSeparator`、`ToolButton`。禁用整体 38% 不透明度；组件不收 `className`，样式变化只通过属性。
+- 组件：`Button`（主要、次要、文字、危险）、`Tabs`、`Segmented`、`Chip`、`Switch`、`Stepper`、`ListRow`、`Panel`（含 `GroupTitle`、`Card`）、`Toast`（`info`、`success`、`warning`、`error` 四种，`info` 无图标）、`Hint`、`Toolbar`、`ToolbarSeparator`、`ToolButton`。禁用整体 38% 不透明度；组件不收 `className`，样式变化只通过属性。
 - 图标尺寸参数：`src/ui/icons.tsx` 的 `ChevronRightIcon`、`CloseIcon`、`CheckCircleIcon`、`WarningIcon`、`ErrorIcon` 带 `size`。
 
 ## 规范页
@@ -15,7 +15,7 @@
 
 ## 限制
 
-- 面板逐个迁移中，已迁移修路面板右侧选项（`RoadSubPanel.tsx`），其余仍用 `ui.css`。
+- 面板逐个迁移中，已迁移：修路面板右侧选项（`RoadSubPanel.tsx`）、工具条、操作提示条、顶部通知、路况条（`ActionBar.tsx`、`StatusBar.tsx` 的 `HintBar`/`NoticeBar`/`StatusInfo`、`TrafficBar.tsx`），其余仍用 `ui.css`。游戏界面根元素 `#ui`（`index.html`）带 `ui-scope` 类。
 - 面板内布局（路口、信息面板等）不在组件库里，由各面板自己拼。
 
 ## 路口面板

@@ -3,8 +3,8 @@ import type { ScreenRect } from './labelPlacement';
 
 /** 标签离窗口边缘、底部界面的最小距离（像素）。 */
 const EDGE_MARGIN = 4;
-/** 底部的界面：子面板（修路面板等）、操作栏（含菜单）和状态栏（与 ViewReveal 相同）。 */
-const BLOCKER_SELECTOR = '.tongtu-dock .tongtu-panel, .tongtu-statusbar';
+/** 底部的界面：子面板（修路面板等）、操作提示条和工具条（与 ViewReveal 相同）。 */
+const BLOCKER_SELECTOR = '.tongtu-dock .tongtu-panel, .tongtu-dock .ui-toolbar, .tongtu-dock .ui-hint';
 /** 右侧的界面：交通面板（与 ViewReveal 相同）。 */
 const SIDE_SELECTOR = '.tongtu-side .tongtu-panel';
 
@@ -63,7 +63,7 @@ export class FloatingLabel {
       );
     }
     // 靠近窗口右 / 下边缘时翻到光标另一侧，免得被裁掉；再夹在窗口里。
-    // 宽度由 CSS 限制（长报错自动换行）。底部的面板、操作栏和状态栏也算下边缘、右侧的交通面板也算右边缘：标签不压住它们（M5-P9）
+    // 宽度由 CSS 限制（长报错自动换行）。底部的面板、提示条和工具条也算下边缘、右侧的交通面板也算右边缘：标签不压住它们（M5-P9）
     const w = this.el.offsetWidth;
     const h = this.el.offsetHeight;
     const right = this.rightLimit(x, y - 18 - h, y + 18 + h);

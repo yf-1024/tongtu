@@ -89,6 +89,7 @@
 
 /* 提示条（顶部通知）和操作提示条 */
 .ui-toast { display: inline-flex; align-items: center; gap: var(--ui-gap-3); min-height: 36px; padding: var(--ui-gap-3) var(--ui-pad-panel) var(--ui-gap-3) var(--ui-gap-5); border-radius: var(--ui-r-control); font-size: var(--ui-fs-body); font-weight: var(--ui-fw-medium); box-shadow: var(--ui-shadow); }
+.ui-toast--info { background: var(--ui-panel); color: var(--ui-text); }
 .ui-toast--success { background: var(--ui-panel); color: var(--ui-success-text); }
 .ui-toast--warning { background: var(--ui-warning-bg); color: var(--ui-warning-text); }
 .ui-toast--error { background: var(--ui-error-bg); color: var(--ui-error-text); }

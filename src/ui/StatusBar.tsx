@@ -1,71 +1,76 @@
 import { useEffect, useState } from 'react';
-import type { AppApi } from '../app/AppApi';
 import { coordText } from './coordText';
-import { type SimLoadInfo, type SimSpeedUi, useUiStore } from './store';
+import { Hint, Toast } from './components';
+import { type NoticeTone, type SimLoadInfo, type SimSpeedUi, useUiStore } from './store';
+
+/** 工具条上方的操作提示条：只说当前这一步，读数（如立交占地）放在提示前面。 */
+export function HintBar() {
+  const hint = useUiStore((s) => s.hint);
+  const reading = useUiStore((s) => s.statusReading);
+  return (
+    <Hint>
+      {reading && (
+        <span className={`tongtu-hint-reading tone-${reading.tone}`} title={reading.title}>
+          {reading.text}
+        </span>
+      )}
+      <span title={hint}>{hint}</span>
+    </Hint>
+  );
+}
+
+const TOAST_KIND = { info: 'info', warn: 'warning', error: 'error' } as const satisfies Record<NoticeTone, string>;
 
 /**
- * 最底部的通栏状态栏，三个区域各占各的位置、互不覆盖：
- * 左侧操作提示（常驻）、中间通知（自动消失）、右侧坐标 / 帧率（时间控制、车辆数、保存状态在底栏左区）。
- * 提示和通知都只占一行，放不下时截断，悬停看全文（布局规则在 ui.css）。
+ * 屏幕顶部居中的通知。提示类几秒后自动消失；警告和错误留到玩家点 × 关掉或被新通知替换。
+ * 窄窗口里标签只留了报错的第一句，完整文字放在这里（压过普通通知），点一下展开、再点收起。
  */
-export function StatusBar({ app }: { app: AppApi }) {
+export function NoticeBar() {
+  const notice = useUiStore((s) => s.notice);
+  const detail = useUiStore((s) => s.labelDetail);
+  const [expanded, setExpanded] = useState(false);
+  // 报错换了或消失后收起，下一条不会一出现就撑得很高
+  useEffect(() => setExpanded(false), [detail]);
+  if (!detail && !notice) return null;
+  return (
+    <div className="tongtu-notice-bar">
+      {detail ? (
+        <div className={expanded ? 'tongtu-notice-detail expanded' : 'tongtu-notice-detail'} title={detail} onClick={() => setExpanded(!expanded)}>
+          <Toast kind="error">{detail}</Toast>
+        </div>
+      ) : (
+        notice && (
+          <Toast key={notice.id} kind={TOAST_KIND[notice.tone]} onClose={notice.tone === 'info' ? undefined : () => useUiStore.setState({ notice: null })}>
+            {notice.text}
+          </Toast>
+        )
+      )}
+    </div>
+  );
+}
+
+/** 右下角的小字：水深；开发者模式下加坐标、帧率、模拟耗时、版本号。 */
+export function StatusInfo() {
   const cursor = useUiStore((s) => s.cursor);
   const waterDepth = useUiStore((s) => s.cursorWaterDepth);
   const fps = useUiStore((s) => s.fps);
   const devMode = useUiStore((s) => s.devMode);
   const simLoad = useUiStore((s) => s.simLoad);
-  const hint = useUiStore((s) => s.hint);
-  const reading = useUiStore((s) => s.statusReading);
-  const notice = useUiStore((s) => s.notice);
-  const detail = useUiStore((s) => s.labelDetail);
-  const [expanded, setExpanded] = useState(false);
-  // 报错换了或消失后收起，下一条不会一出现就撑高状态栏
-  useEffect(() => setExpanded(false), [detail]);
   const speed = useUiStore((s) => s.simSpeed);
-  const coord = coordText(cursor);
+  if (waterDepth === null && !devMode) return null;
   return (
-    <div className="tongtu-statusbar">
-      {reading && (
-        <span className={`tongtu-status-reading tone-${reading.tone}`} title={reading.title}>
-          {reading.text}
-        </span>
+    <div className="tongtu-status-info">
+      {waterDepth !== null && <span className="tongtu-status-water">水深 {waterDepth.toFixed(1)} m</span>}
+      {devMode && (
+        <>
+          <span className="tongtu-status-coord">{coordText(cursor)}</span>
+          <span className={fps > 0 && fps < LOW_FPS ? 'tongtu-status-fps low' : 'tongtu-status-fps'}>{fps} FPS</span>
+          <SimLoadText speed={speed} load={simLoad} />
+          <span className="tongtu-status-version" title="版本 · 提交 · 编译时间（北京时间）">
+            v{__APP_VERSION__} · {__APP_COMMIT__} · {__APP_BUILD_TIME__}
+          </span>
+        </>
       )}
-      <div className="tongtu-status-hint" title={hint}>
-        {hint}
-      </div>
-      <div className="tongtu-status-notice">
-        {detail ? (
-          // 窄窗口里标签只留了报错的第一句：完整文字在这里（压过普通通知），点一下展开、再点收起
-          <button
-            type="button"
-            className={expanded ? 'tongtu-notice tongtu-notice-detail tone-error expanded' : 'tongtu-notice tongtu-notice-detail tone-error'}
-            title={detail}
-            aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
-          >
-            {detail}
-          </button>
-        ) : (
-          notice && (
-            <span key={notice.id} className={`tongtu-notice tone-${notice.tone}`} title={notice.text}>
-              {notice.text}
-            </span>
-          )
-        )}
-      </div>
-      <div className="tongtu-status-info">
-        {waterDepth !== null && <span className="tongtu-status-water">水深 {waterDepth.toFixed(1)} m</span>}
-        {devMode && (
-          <>
-            <span className="tongtu-status-coord">{coord}</span>
-            <span className={fps > 0 && fps < LOW_FPS ? 'tongtu-status-fps low' : 'tongtu-status-fps'}>{fps} FPS</span>
-            <SimLoadText speed={speed} load={simLoad} />
-            <span className="tongtu-status-version" title="版本 · 提交 · 编译时间（北京时间）">
-              v{__APP_VERSION__} · {__APP_COMMIT__} · {__APP_BUILD_TIME__}
-            </span>
-          </>
-        )}
-      </div>
     </div>
   );
 }
