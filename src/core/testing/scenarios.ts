@@ -6,6 +6,7 @@ import { RoadNetwork } from '../network/RoadNetwork';
 import type { CrossSection, NodeId } from '../network/types';
 import type { TransitionAlign } from '../geometry/transition';
 import { type AddRoadRequest, type PlanResult, type SnapTarget, findSnap, planAddRoad } from '../network/operations';
+import { planAddRoundabout } from '../network/roundabout';
 import { type DualCarriagewayResult, layoutParallel, planDualCarriageway, planParallelRoads } from '../network/parallelRoad';
 import { planMainSideRoad } from './combined';
 import { planMakeMainSide } from '../network/mainSideEdit';
@@ -191,6 +192,7 @@ export type ScenarioName =
   | 'mainSideUnderpass'
   | 'mainSideConvert'
   | 'interchangeSites'
+  | 'roundabout'
   | 'underpassSite'
   | 'demo'
   | 'hills';
@@ -207,6 +209,14 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
   cross: (net) => {
     addRoad(net, v(-100, 0), v(100, 0));
     addRoad(net, v(0, -100), v(0, 100));
+  },
+  // 环岛：两条次干路十字相交处建 2 车道环岛（中心岛半径 20 m），4 条臂进口让行
+  roundabout: (net) => {
+    addRoad(net, v(-150, 0), v(150, 0), { cs: 'local-2' });
+    addRoad(net, v(0, -150), v(0, 150), { cs: 'local-2' });
+    const r = planAddRoundabout(net, { center: v(0, 0), islandRadius: 20, lanes: 2 });
+    if (!r.ok) throw new Error(`环岛场景失败：${r.errors.join('；')}`);
+    net.applyChangeset(r.changeset, 'forward');
   },
   // T 形：支路接入主干路中间
   tee: (net) => {

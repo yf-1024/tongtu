@@ -300,6 +300,7 @@ export function cloneSegment(s: RoadSegment): RoadSegment {
   if (s.endShift !== undefined) out.endShift = s.endShift;
   if (s.startApproach !== undefined) out.startApproach = { ...s.startApproach };
   if (s.endApproach !== undefined) out.endApproach = { ...s.endApproach };
+  if (s.ring !== undefined) out.ring = { id: s.ring.id, center: { x: s.ring.center.x, y: s.ring.center.y }, islandRadius: s.ring.islandRadius };
   return out;
 }
 
@@ -387,8 +388,14 @@ export function sameSegment(a: RoadSegment, b: RoadSegment): boolean {
     a.endShift === b.endShift &&
     sameAuxLanes(a.auxLanes, b.auxLanes) &&
     sameApproach(a.startApproach, b.startApproach) &&
-    sameApproach(a.endApproach, b.endApproach)
+    sameApproach(a.endApproach, b.endApproach) &&
+    sameRing(a.ring, b.ring)
   );
+}
+
+function sameRing(a: RoadSegment['ring'], b: RoadSegment['ring']): boolean {
+  if (!a || !b) return a === b;
+  return a.id === b.id && a.center.x === b.center.x && a.center.y === b.center.y && a.islandRadius === b.islandRadius;
 }
 
 /** 分幅限速相同（都没有值或逐幅相等）。 */
