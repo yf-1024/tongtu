@@ -204,6 +204,26 @@ export function sideSpeedChangeLengths(kind: 'exit' | 'entry', mainSpeedKmh: num
   return { taper: row.taper, span: (decel ? row.decel : row.accel) * speedChangeGradeFactor(decel ? 'decel' : 'accel', grade) + row.taper };
 }
 
+// ---- 主辅路进出口按分隔带宽度分档（决策记录"主辅路进出口按规范重画"的"分隔带窄时"）----
+
+/** 车道旁导流线的最小宽度（米）：决策记录"分隔带窄时"取 0.5 m。 */
+export const SIDE_GORE_MIN_WIDTH = 0.5;
+/** 分隔带至少这么宽才带变速车道和新增车道（米）：变速车道 3.5 m 加最窄的导流线。窄于它是加长开口加导流线。 */
+export const SIDE_LANES_MIN_MEDIAN = SIDE_SPEED_LANE_WIDTH + SIDE_GORE_MIN_WIDTH;
+/** 车道旁剩余宽度不到这个值（米）不留绿化带和缘石，改画白实线围成的导流线：CJJ 193-2012 表 5.3.4 的最小分隔带宽度。 */
+export const SIDE_GREEN_MIN_REST = 1.5;
+/** 画线分隔段之间的绿化带短于这个长度（m）时不留（几米的一块绿化带无法养护，画面上也是碎片）。 */
+export const SIDE_GREEN_MIN_RUN = 10;
+/** 加长开口里斜向通道的宽度（米）：一条车道宽。 */
+export const SIDE_CHANNEL_WIDTH = 3.5;
+/** 加长开口里通道的斜率 1:N：GB 5768.3-2025 导流线与车道的渐变率，取 1:9。 */
+export const SIDE_CHANNEL_SLOPE = 9;
+
+/** 加长开口的长度（米）：两条路车道边之间的距离 gap，通道横移 gap + 通道宽，斜率 1:SIDE_CHANNEL_SLOPE。 */
+export function sideChannelLength(gap: number): number {
+  return SIDE_CHANNEL_SLOPE * (gap + SIDE_CHANNEL_WIDTH);
+}
+
 // ---- 主辅路进出口辅路一侧的新增车道（#352）----
 
 /** 辅路一侧新增车道的宽度（米）：CJJ 152-2010 第 4.2.9 条的城市道路最小车行道宽度。 */

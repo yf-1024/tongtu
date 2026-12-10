@@ -5,7 +5,7 @@ import { nodeOnTerrain } from '../network/terrainSegment';
 import type { CrossSection, NodeId } from '../network/types';
 import type { NetworkView, ReadonlyRoadNode, ReadonlyRoadSegment } from '../network/view';
 import { CONTINUATION_MAX_DEVIATION, PIER_MIN_ELEVATION } from './constants';
-import { SIDE_OPENING_MIN_LENGTH, SIDE_OPENING_SLOPE, type SideOpeningLanes, sideOpeningLanes } from './sideOpening';
+import { type SideOpeningLanes, sideOpeningLaneLength, sideOpeningLanes } from './sideOpening';
 import { inTunnel } from './tunnel';
 import { endFrame } from './frames';
 import { type ArmContext, bendBetween, collectArms, fullPartAux, throughBend } from './junctionArms';
@@ -273,6 +273,8 @@ export interface SideOpeningSlots {
 export interface SideOpeningLayout extends SideOpeningLanes {
   /** 上游一臂（车辆从这条臂驶入开口）在 arms 里的序号。 */
   readonly upstream: number;
+  /** 出口（从主幅驶向辅幅）；false 是入口。 */
+  readonly exit: boolean;
   /**
    * 主路一侧的变速车道（满宽接开口）：在 arms 里的序号、车道和分隔带在这一臂 endElements 里的序号。
    * 出口在上游一臂、入口在下游一臂。没有时为 null。
@@ -341,8 +343,8 @@ export function sideOpeningFrom(view: NetworkView, node: ReadonlyRoadNode, arms:
     found.length === 0 ? null : { median: found[0]!.baseMedian, main: sc?.insertAt ?? null, side: sl?.insertAt ?? null };
   const from = exit ? (sc?.lane ?? base.from) : (sl?.lane ?? base.from);
   const to = exit ? (sl?.lane ?? base.to) : (sc?.lane ?? base.to);
-  const length = Math.max(SIDE_OPENING_MIN_LENGTH, SIDE_OPENING_SLOPE * Math.abs(to.offset - from.offset));
-  return { from, to, length, upstream, speedChange: sc?.slot ?? null, sideLane: sl?.slot ?? null, slots };
+  const length = found.length === 0 ? base.length : sideOpeningLaneLength(from.offset, to.offset);
+  return { ...base, from, to, length, upstream, exit, speedChange: sc?.slot ?? null, sideLane: sl?.slot ?? null, slots };
 }
 
 /**

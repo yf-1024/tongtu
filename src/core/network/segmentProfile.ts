@@ -85,9 +85,6 @@ function firstMotorLane(cs: CrossSection): number {
   return cs.elements.findIndex((e) => e.kind === 'lane' && isMotorUse(e.use));
 }
 
-/** 分隔带被占用后至少要剩的宽度（米）：CJJ 193-2012 表 5.3.4 的最小分隔带宽度。 */
-export const MEDIAN_MIN_WIDTH = 1.5;
-
 /** 占用分隔带的变速车道在基本横断面里的位置：插入点（右侧为被占用分隔带之前、左侧为它之后，即贴着分隔带，主线车道与路缘带不动）和被占用的分隔带序号。 */
 export interface PartAuxAnchor {
   readonly insertAt: number;
