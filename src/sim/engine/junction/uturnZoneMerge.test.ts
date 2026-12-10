@@ -195,4 +195,16 @@ describe('掉头段里的掉头汇入让行', () => {
     }
     expect(tested).toBeGreaterThan(0);
   });
+
+  it('主路下穿槽口的掉头：只让路径压到的车道，目标车道外侧够不到的车道不让', () => {
+    // 辅路同向 4 条车道，槽口掉头路径止于目标车道（里侧一条），外侧三条离路径 3.6 m 以上，那里的车不挡掉头车（#421）；
+    // 另一侧辅路只有 2 条同向车道，路径横跨其中的两条
+    const { g } = compileScenario('mainSideUnderpass');
+    const sim = new Simulation(g, { autoSignals: false, demandPerMinute: 0 }, 1);
+    const crossed = new Map<number, number>();
+    for (let c = g.laneEdgeCount; c < g.edgeCount; c++) {
+      if (g.edgeKind[c] === EDGE_CONNECTION && g.edgeEntryS[c]! > 0) crossed.set(c, sim.engine.leader.crossedLanes(c).length);
+    }
+    expect([...crossed.values()].sort()).toEqual([1, 1, 2, 2]);
+  });
 });
