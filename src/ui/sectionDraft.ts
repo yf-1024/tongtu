@@ -114,5 +114,5 @@ export function padTarget(draft: SectionDraft): number {
 }
 
 export function toCrossSection(draft: SectionDraft, id: string): CrossSection {
-  return { id, name: draft.name.trim() || id, roadClass: draft.roadClass, speedLimitKmh: draft.speedLimitKmh, elements: draft.elements };
+  return { id, name: draft.name.trim() || '未命名预设', roadClass: draft.roadClass, speedLimitKmh: draft.speedLimitKmh, elements: draft.elements };
 }

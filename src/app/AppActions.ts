@@ -280,7 +280,8 @@ export abstract class AppActions implements AppApi {
   /** 路网换了或注册了新横断面后，重做修路面板的卡片列表；修路笔选的横断面不在新路网里时退回默认。 */
   refreshCrossSections(): void {
     const net = this.network;
-    useUiStore.setState({ crossSections: panelCardInfos((id) => net.getCrossSection(id), net.listCrossSections()) });
+    // 编辑器的起点来自旧路网，换了路网就关掉
+    useUiStore.setState({ crossSections: panelCardInfos((id) => net.getCrossSection(id), net.listCrossSections()), sectionEditor: null });
     if (this.roadTool && !net.getCrossSection(useUiStore.getState().road.crossSectionId)) this.roadTool.setCrossSection('collector-4');
   }
 

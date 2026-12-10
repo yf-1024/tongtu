@@ -20,6 +20,7 @@ import {
   patchElement,
   removeElement,
   stepWidth,
+  toCrossSection,
 } from './sectionDraft';
 import { useUiStore } from './store';
 import './sectionEditor.css';
@@ -42,7 +43,7 @@ function Editing({ app, baseId }: { app: AppApi; baseId: string }) {
   const [draft, setDraft] = useState<SectionDraft | null>(() => app.newSectionDraft(baseId));
   const [selected, setSelected] = useState<number | null>(null);
   const close = () => useUiStore.setState({ sectionEditor: null });
-  const cs = useMemo(() => (draft ? { ...draft, id: 'draft', name: draft.name.trim() || '未命名' } : null), [draft]);
+  const cs = useMemo(() => (draft ? toCrossSection(draft, 'draft') : null), [draft]);
   const info = useMemo(() => (cs ? crossSectionInfo(cs) : null), [cs]);
   const problems = useMemo(() => (cs ? crossSectionProblems(cs) : []), [cs]);
   if (!draft || !cs || !info) return null;
@@ -185,8 +186,8 @@ function Editing({ app, baseId }: { app: AppApi; baseId: string }) {
           title="限速（km/h），一次 10"
           minusDisabled={draft.speedLimitKmh <= SPEED_LIMIT_MIN_KMH}
           plusDisabled={draft.speedLimitKmh >= SPEED_LIMIT_MAX_KMH}
-          onMinus={() => edit({ ...draft, speedLimitKmh: draft.speedLimitKmh - 10 })}
-          onPlus={() => edit({ ...draft, speedLimitKmh: draft.speedLimitKmh + 10 })}
+          onMinus={() => edit({ ...draft, speedLimitKmh: Math.max(SPEED_LIMIT_MIN_KMH, draft.speedLimitKmh - 10) })}
+          onPlus={() => edit({ ...draft, speedLimitKmh: Math.min(SPEED_LIMIT_MAX_KMH, draft.speedLimitKmh + 10) })}
         />
       </div>
 
