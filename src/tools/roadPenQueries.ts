@@ -66,12 +66,17 @@ export function profileField(p: PenState, s: PlacedPoint, h: SnapResult): { prof
   return canHugTerrain(p.editor.network.ground, [s, h]) && penWaterSpans(p, s, h).length === 0 ? { profile: 'terrain' } : {};
 }
 
-/** 这一笔笔线上路面带里的水段（没有水系时为空）。 */
+/** 这一笔笔线上路面带里的水段（没有水系时为空）；笔下的多条路按最外侧那条的半宽算，外侧的路过水也算。 */
 export function penWaterSpans(p: PenState, s: PlacedPoint, h: SnapResult): WaterSpan[] {
   const ground = p.editor.network.ground;
   if (!ground.waterLevelAt) return [];
-  const cs = p.editor.network.getCrossSection(p.settings.crossSectionId);
-  return pathWaterSpans(ground, penPieces(p, s, h), cs ? totalWidth(cs) / 2 : 0);
+  const net = p.editor.network;
+  let half = 0;
+  for (const road of penRoads(p)) {
+    const cs = net.getCrossSection(road.crossSectionId);
+    if (cs) half = Math.max(half, Math.abs(road.offset) + totalWidth(cs) / 2);
+  }
+  return pathWaterSpans(ground, penPieces(p, s, h), half);
 }
 
 /** 匝道类横断面按选的设计速度修时写进路段的限速。 */

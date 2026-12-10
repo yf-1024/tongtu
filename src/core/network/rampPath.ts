@@ -276,9 +276,8 @@ export function rampRadiusSpans(
 /**
  * 连接匝道在中间切成出口、入口两半：取最接近一半长度的分段接点；那个接点使短的一半不到总长的 SPLIT_MIN_SHARE 时
  * （例如长圆弧接短直线），改在含一半长度的那段内部按弧长切开，免得一侧太短放不下变速车道、三角区或车道数过渡。
- * ratio 是前一半占总长的比例。
- */
-export function splitMiddle(pieces: readonly CubicBezier[]): { first: CubicBezier[]; second: CubicBezier[]; ratio: number } {
+ * ratio 是前一半占总长的比例，at 是切点的弧长。 */
+export function splitMiddle(pieces: readonly CubicBezier[]): { first: CubicBezier[]; second: CubicBezier[]; ratio: number; at: number } {
   const curves = pieces.map((b) => buildSampledCurve(b));
   const lens = curves.map((c) => c.length);
   const total = lens.reduce((x, y) => x + y, 0);
@@ -296,7 +295,7 @@ export function splitMiddle(pieces: readonly CubicBezier[]): { first: CubicBezie
   if (k > 0) {
     const used = lens.slice(0, k).reduce((x, y) => x + y, 0);
     const ratio = used / total;
-    if (Math.min(ratio, 1 - ratio) >= SPLIT_MIN_SHARE) return { first: pieces.slice(0, k), second: pieces.slice(k), ratio };
+    if (Math.min(ratio, 1 - ratio) >= SPLIT_MIN_SHARE) return { first: pieces.slice(0, k), second: pieces.slice(k), ratio, at: used };
   }
   // 在含一半长度的那段内部切开
   let before = 0;
@@ -304,5 +303,5 @@ export function splitMiddle(pieces: readonly CubicBezier[]): { first: CubicBezie
   while (i < pieces.length - 1 && before + lens[i]! < total / 2) before += lens[i++]!;
   const t = tAtLength(curves[i]!.table, total / 2 - before);
   const [a, b] = splitBezier(pieces[i]!, t);
-  return { first: [...pieces.slice(0, i), a], second: [b, ...pieces.slice(i + 1)], ratio: 0.5 };
+  return { first: [...pieces.slice(0, i), a], second: [b, ...pieces.slice(i + 1)], ratio: 0.5, at: total / 2 };
 }

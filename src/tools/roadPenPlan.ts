@@ -104,10 +104,12 @@ export function planParallel(p: PenState, s: PlacedPoint, h: SnapResult): Parall
     junctionLanes: p.settings.junctionLanes,
     ...(p.settings.rampSpeedKmh !== null ? { rampSpeedKmh: p.settings.rampSpeedKmh } : {}),
     ...profileField(p, s, h),
+    // 过水快捷方式：每条平行路按自己的水段求纵断面
+    ...(p.settings.waterCrossing ? { water: p.settings.waterCrossing } : {}),
   });
-  // 交叉方式只作用于主幅：整组平交，新成的主辅路路口做主路下穿或上跨
+  // 交叉方式只作用于主幅：整组平交，新成的主辅路路口做主路下穿或上跨。过水时纵断面由过水快捷方式定，不再叠加
   const crossing = p.settings.crossing;
-  return plan.ok && crossing !== 'level' ? withMainCrossings(p.editor.network, plan, crossing) : plan;
+  return plan.ok && crossing !== 'level' && !p.settings.waterCrossing ? withMainCrossings(p.editor.network, plan, crossing) : plan;
 }
 
 /** 沿已有道路正上方的新路虚影：每段一个，高程与 planAlongRoad 相同（贴地时中间节点落在地面上）。 */

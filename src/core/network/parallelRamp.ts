@@ -30,9 +30,11 @@ export interface ParallelRampInput {
   /** 行车方向起点、终点的高程。 */
   readonly startElevation: number;
   readonly endElevation: number;
-  /** 行车方向的起点或终点接在已有节点上（从一组路端续画）：这一端不判断，修成匝道时远端就是这个节点。 */
+  /** 行车方向起点、终点接在已有节点上（从一组路端续画）：这一端不判断，修成匝道时远端就是这个节点。 */
   readonly startNodeId?: NodeId;
   readonly endNodeId?: NodeId;
+  /** 过水快捷方式，含义同 RampRequest.water；集散车道不支持。 */
+  readonly water?: 'bridge' | 'tunnel';
 }
 
 export type ParallelRampResult =
@@ -120,6 +122,8 @@ export function planParallelRamp(origin: PlanBase, current: PlanBase, input: Par
     siteA && siteB && (siteA.segmentId === siteB.segmentId || (collector && walkChain(origin, siteA.segmentId, COLLECTOR_MAX_LENGTH).pieces.some((p) => p.seg.id === siteB.segmentId)));
   if (sameMain) {
     if (!collector) return fail(['两端落在同一条主线的同一侧：要修集散车道，请选匝道 → 集散车道横断面']);
+    // 集散车道按主线偏移线一次修成，没有按水段重求纵断面的入口
+    if (input.water) return fail(['集散车道不支持过水快捷方式：改画出口和入口，或用 PageUp/PageDown 逐点定高度']);
     const exit = relocate(siteA);
     const entry = relocate(siteB);
     if (!exit || !entry) return fail(['找不到分合流点所在的主线']);
@@ -149,7 +153,7 @@ export function planParallelRamp(origin: PlanBase, current: PlanBase, input: Par
     return pick ? [...pick.pieces] : null;
   };
   const noPath = '分合流处与另一端接不上（两端太近或方向相背）';
-  const extra = { ...(jl ? { junctionLanes: jl } : {}), ...(input.designSpeedKmh !== undefined ? { designSpeedKmh: input.designSpeedKmh } : {}) };
+  const extra = { ...(jl ? { junctionLanes: jl } : {}), ...(input.designSpeedKmh !== undefined ? { designSpeedKmh: input.designSpeedKmh } : {}), ...(input.water ? { water: input.water } : {}) };
 
   if (siteA && siteB) {
     const ex = locate(siteA, 'exit');

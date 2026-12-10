@@ -1623,4 +1623,21 @@ describe('修路工具：过水辅助', () => {
     expect(top).toBeGreaterThanOrEqual(CLEARANCE_BIG + DECK_THICKNESS);
     expect(t.tool.getSettings().waterCrossing).toBeNull();
   });
+
+  it('平行路：两条都过水时一次建两座桥，修完按钮复位', () => {
+    const t = setup(new RoadNetwork(riverGround(80, 4)));
+    t.tool.setCrossSection('collector-4');
+    t.tool.setParallel({ parallel: true, parallelGap: 0, parallelSections: [null, null] });
+    t.move(0, -300);
+    t.click(0, -300);
+    t.move(0, 300);
+    expect(t.tool.getSettings().overWater).toBe(true);
+    t.tool.setWaterCrossing('bridge');
+    t.click(0, 300);
+    expect(t.executed.length).toBe(1);
+    // 两条路都抬起来了（净空的具体数值在 parallelRoad.test.ts 锁）
+    const wet = [...t.net.nodeIds()].map((id) => t.net.getNode(id)!).filter((n) => Math.abs(n.position.y) <= 100);
+    expect(wet.filter((n) => n.elevation > 0).length).toBeGreaterThan(0);
+    expect(t.tool.getSettings().waterCrossing).toBeNull();
+  });
 });

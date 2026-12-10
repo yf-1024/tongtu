@@ -1,9 +1,12 @@
 import { type Changeset, combineChangesets } from '../commands/Changeset';
 import { type CubicBezier, reverseBezier } from '../math/bezier';
 import type { Vec2 } from '../math/types';
+import { totalWidth } from './crossSections';
 import { type PlanBase, extendBase, toPlanBase } from './planBase';
+import { rampCodeOf } from './rampCode';
 import { type RampStroke, splitMiddle } from './rampPath';
 import { planRamp } from './rampPlan';
+import { waterProfileAt } from './rampWater';
 import { findRampSite } from './rampSite';
 import type { JunctionLanes, RampLaneSetting, RampPlanResult, RampSide } from './rampTypes';
 import type { RoadNetwork } from './RoadNetwork';
@@ -35,6 +38,8 @@ export interface ConnectRampRequest {
   /** 出口、入口一端的变速车道设定。 */
   readonly exitLane?: RampLaneSetting;
   readonly entryLane?: RampLaneSetting;
+  /** 过水快捷方式，含义同 RampRequest.water：两半各自按水段求纵断面。 */
+  readonly water?: 'bridge' | 'tunnel';
 }
 
 type OkRamp = Extract<RampPlanResult, { ok: true }>;
@@ -46,11 +51,30 @@ export type ConnectRampResult =
 /** 规划连接匝道：先修出口（分流点到中间节点），在它的变更集之上修入口（合流点到同一个节点），合成一个变更集。 */
 export function planConnectRamp(network: RoadNetwork | PlanBase, req: ConnectRampRequest): ConnectRampResult {
   const base = toPlanBase(network);
-  const { first, second, ratio } = splitMiddle(req.pieces);
+  const { first, second, ratio, at } = splitMiddle(req.pieces);
   const mid = first[first.length - 1]!.p3;
-  const z = req.startElevation + (req.endElevation - req.startElevation) * ratio;
-  // 出口一半的远端是空地：按合流处的主线一起判定用哪本规范，与入口一半（远端节点连着出口一半）一致
   const entryMain = findRampSite(base, req.entryPosition, 0.5);
+  let z = req.startElevation + (req.endElevation - req.startElevation) * ratio;
+  // 中点过水时按整条线的过水纵断面取高程，两半才能在桥面或隧道里接上
+  const cs = base.getCrossSection(req.crossSectionId);
+  if (req.water && cs) {
+    const code = rampCodeOf(base, [req.exitSegmentId, ...(entryMain ? [entryMain.segmentId] : [])]);
+    const whole = waterProfileAt(
+      base.ground,
+      req.pieces.map((bezier) => ({ bezier, z0: req.startElevation, z1: req.endElevation, stroke: 0 })),
+      totalWidth(cs) / 2,
+      req.water,
+      req.startElevation,
+      req.endElevation,
+      req.designSpeedKmh ?? cs.speedLimitKmh,
+      'exit',
+      code,
+      at,
+    );
+    if (!whole.ok) return { ok: false, errors: [whole.error], warnings: [] };
+    if (whole.elevation !== null) z = whole.elevation;
+  }
+  // 出口一半的远端是空地：按合流处的主线一起判定用哪本规范，与入口一半（远端节点连着出口一半）一致
   const r1 = planRamp(base, {
     kind: 'exit',
     segmentId: req.exitSegmentId,
@@ -64,6 +88,7 @@ export function planConnectRamp(network: RoadNetwork | PlanBase, req: ConnectRam
     ...(req.designSpeedKmh !== undefined ? { designSpeedKmh: req.designSpeedKmh } : {}),
     ...(req.exitSide ? { side: req.exitSide } : {}),
     ...(req.exitLane ? { lane: req.exitLane } : {}),
+    ...(req.water ? { water: req.water } : {}),
   });
   if (!r1.ok) return { ok: false, errors: r1.errors.map((e) => `出口一侧：${e}`), warnings: r1.warnings };
   // 出口把主线切开后，合流点所在路段的编号和弧长可能变了：在出口之后的路网上按位置重新找
@@ -82,6 +107,7 @@ export function planConnectRamp(network: RoadNetwork | PlanBase, req: ConnectRam
     ...(req.designSpeedKmh !== undefined ? { designSpeedKmh: req.designSpeedKmh } : {}),
     ...(req.entrySide ? { side: req.entrySide } : {}),
     ...(req.entryLane ? { lane: req.entryLane } : {}),
+    ...(req.water ? { water: req.water } : {}),
   });
   if (!r2.ok) return { ok: false, errors: r2.errors.map((e) => `入口一侧：${e}`), warnings: [...r1.warnings, ...r2.warnings] };
   return { ok: true, changeset: combineChangesets(r1.changeset, r2.changeset), warnings: [...new Set([...r1.warnings, ...r2.warnings])], first: r1, second: r2 };
