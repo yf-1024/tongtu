@@ -30,8 +30,4 @@ export class Emitter<Events extends { [K in keyof Events]: unknown }> {
   clear(): void {
     this.handlers.clear();
   }
-
-  listenerCount<K extends keyof Events>(type: K): number {
-    return this.handlers.get(type)?.size ?? 0;
-  }
 }

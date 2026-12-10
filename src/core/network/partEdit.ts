@@ -10,7 +10,7 @@ import { type PlanBase, extendBase, toPlanBase } from './planBase';
 import { dualSplitNode } from './rampRules';
 import type { RoadNetwork } from './RoadNetwork';
 import { findRoadChain } from './roadChain';
-import { type PartPiece, partRange } from './mainSideRange';
+import type { PartPiece } from './mainSideRange';
 import { partBansOf, partNoLaneChangeOf, partSpeedsOf, storePartBans, storePartNoLaneChange } from './segmentSpeed';
 import { segmentTrafficProblems } from './validate';
 import type { NodeId, RoadSegment, SegmentId } from './types';
@@ -88,16 +88,6 @@ export function planSetPartTraffic(network: RoadNetwork | PlanBase, pieces: read
     changeset: { nodes: { added: [], removed: [], modified: [] }, segments: { added: [], removed: [], modified } },
     segmentIds: modified.map((m) => m.after.id),
   };
-}
-
-/** 把组合路段 segmentId 第 part 幅的限速改成 kmh：同一幅在整条路上的各段一起改（partRange）。 */
-export function planSetPartSpeed(network: RoadNetwork | PlanBase, req: { readonly segmentId: SegmentId; readonly part: number; readonly kmh: number }): PartEditResult {
-  const base = toPlanBase(network);
-  const seed = base.getSegment(req.segmentId);
-  if (!seed || !isCombinedSectionId(seed.crossSectionId)) return fail('不是组合路段');
-  if (req.part < 0 || req.part >= parseCombinedSectionId(seed.crossSectionId)!.parts.length) return fail('没有这一幅');
-  const r = planSetPartTraffic(base, partRange(base, req.segmentId, req.part), { speedLimitKmh: req.kmh });
-  return r.ok ? r : r.errors[0] === '没有变化' ? fail('已经是这个限速') : r;
 }
 
 /**

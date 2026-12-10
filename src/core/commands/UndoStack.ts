@@ -30,17 +30,14 @@ export class UndoStack {
   private readonly done: UndoEntry[] = [];
   private readonly undone: UndoEntry[] = [];
 
-  constructor(
-    private readonly network: RoadNetwork,
-    private readonly limit = UNDO_LIMIT,
-  ) {}
+  constructor(private readonly network: RoadNetwork) {}
 
   /** 执行一次修改并入栈；清空重做栈。空变更集不入栈。 */
   execute(label: string, changeset: Changeset): void {
     if (isEmptyChangeset(changeset)) return;
     this.network.applyChangeset(changeset, 'forward');
     this.done.push({ label, changeset });
-    if (this.done.length > this.limit) this.done.splice(0, this.done.length - this.limit);
+    if (this.done.length > UNDO_LIMIT) this.done.splice(0, this.done.length - UNDO_LIMIT);
     this.undone.length = 0;
     this.notify();
   }
@@ -76,14 +73,6 @@ export class UndoStack {
 
   get canRedo(): boolean {
     return this.undone.length > 0;
-  }
-
-  get undoCount(): number {
-    return this.done.length;
-  }
-
-  get redoCount(): number {
-    return this.undone.length;
   }
 
   state(): UndoStackState {
