@@ -1836,3 +1836,19 @@ kbd {
   flex: none;
   white-space: nowrap;
 }
+
+/* 修路面板右侧选项：一行一组，组名在左 */
+.tongtu-option-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+
+.tongtu-option-label {
+  flex: none;
+  width: 4.5em;
+  color: var(--tongtu-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}

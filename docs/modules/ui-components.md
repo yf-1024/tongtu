@@ -15,5 +15,5 @@
 
 ## 限制
 
-- 迁移进行中：工具条、操作提示条、顶部通知、路况条已用组件库（`ActionBar.tsx`、`StatusBar.tsx` 的 `HintBar`/`NoticeBar`/`StatusInfo`、`TrafficBar.tsx`）；其余面板仍用 `ui.css`。游戏界面根元素 `#ui`（`index.html`）带 `ui-scope` 类。
+- 面板逐个迁移中，已迁移：修路面板右侧选项（`RoadSubPanel.tsx`）、工具条、操作提示条、顶部通知、路况条（`ActionBar.tsx`、`StatusBar.tsx` 的 `HintBar`/`NoticeBar`/`StatusInfo`、`TrafficBar.tsx`），其余仍用 `ui.css`。游戏界面根元素 `#ui`（`index.html`）带 `ui-scope` 类。
 - 面板内布局（路口、信息面板等）不在组件库里，由各面板自己拼。
