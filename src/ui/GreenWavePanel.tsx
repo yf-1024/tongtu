@@ -2,6 +2,8 @@ import type { AppApi } from '../app/AppApi';
 import type { GreenWaveInfo } from '../tools/greenWaveInfo';
 import { Button, Stepper } from './components';
 import { GreenWaveDiagram } from './GreenWaveDiagram';
+import './panels.css';
+import './signal.css';
 
 // 信号模式里的绿波工具（docs/modules/green-wave.md"绿波工具"）。标题和外框由 TrafficSubPanel 给，
 // 这里只有内容：车速和操作、说明、时距图在前，矮窗口里不用滚动就看得到完整的时距图，各路口的相位差在最后。

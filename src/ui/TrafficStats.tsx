@@ -5,6 +5,7 @@ import { ROAD_CLASS_NAMES } from './roadClassNames';
 import { Button, Switch } from './components';
 import { type BikeTrafficInfo, type BorderTrafficRow, DEMAND_STEPS, MULTIPLIER_STEPS, type TrafficDevStats, type TrafficInfo, type WalkTrafficInfo, useUiStore } from './store';
 import { demandText, hourMinSecText, minSecText, nearestStep } from './trafficFormat';
+import './panels.css';
 
 /** 交通组成只分机动车。 */
 const MOTOR_SPECS = VEHICLE_SPECS.slice(0, MOTOR_TYPE_COUNT);

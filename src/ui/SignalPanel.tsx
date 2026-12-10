@@ -3,6 +3,8 @@ import type { ApproachSignKind, NodeId } from '../core/network/types';
 import type { CrosswalkInfo, PedestrianInfo, SignalEditInfo } from '../tools/signalEditTypes';
 import { GroupTitle, Segmented } from './components';
 import { type CrosswalkReadingInfo, type CrosswalkReadings, useUiStore } from './store';
+import './signal.css';
+import './panels.css';
 
 // 信号与让行页的部件（docs/modules/traffic-edit.md"信号与让行页"）：无信号时的让行标志、行人过街。
 // 控制方式和配时编辑器在 JunctionPanel 里，工具栏"交通"下的信号页只用来放绿波。

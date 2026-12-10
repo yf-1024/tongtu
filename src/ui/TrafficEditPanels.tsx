@@ -2,6 +2,7 @@ import type { AppApi } from '../app/AppApi';
 import type { JunctionMarkInfo, JunctionEditInfo, SegmentEditInfo, MidCrossingInfo, SideOpeningInfo, UturnOpeningInfo, WideningEndInfo } from '../tools/trafficEditTypes';
 import { Button, Segmented, Stepper, Switch } from './components';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
+import './panels.css';
 
 // 交通子面板里车道连接、实线、限速、限行、掉头开口模式的内容（docs/modules/traffic-edit.md）；信号模式在 SignalPanel.tsx。
 

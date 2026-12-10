@@ -5,6 +5,7 @@ import { type InfoPage, useUiStore } from './store';
 import { Button, Panel, Segmented, Tabs } from './components';
 import { OverviewPage } from './OverviewPage';
 import './infoview.css';
+import './panels.css';
 import { PerfPage } from './PerfPage';
 import { StatsMode } from './TrafficStats';
 

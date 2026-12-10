@@ -4,6 +4,7 @@ import { GreenWavePanel } from './GreenWavePanel';
 import { WideningPanel } from './TrafficEditPanels';
 import { useUiStore } from './store';
 import './signal.css';
+import './panels.css';
 
 /**
  * 选中"交通"时出现在屏幕右侧：只放不针对单个对象的功能，现在是绿波、进口道加车道。

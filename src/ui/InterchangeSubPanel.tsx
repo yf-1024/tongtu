@@ -9,6 +9,7 @@ import {
 } from '../core/network/interchangeTemplate';
 import type { InterchangePanelInfo } from '../tools/InterchangeTool';
 import { Segmented } from './components';
+import './panels.css';
 
 // 道路面板"立交"模式的内容：卡片区放立交形式卡片，选项栏放规格。面板框架、模式按钮由 RoadSubPanel 提供，三种模式下位置和大小相同。
 

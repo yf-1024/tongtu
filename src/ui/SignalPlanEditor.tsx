@@ -3,6 +3,8 @@ import { SIGNAL_GREEN_MAX, SIGNAL_GREEN_MIN } from '../core/network/signals';
 import type { SignalEditInfo, SignalPhaseRow, SignalPlanInfo } from '../tools/signalEditTypes';
 import { Button, Stepper, Switch } from './components';
 import { GatedButton, TURN_GLYPHS } from './signalWidgets';
+import './panels.css';
+import './signal.css';
 
 // 信号灯的配时编辑器（docs/modules/traffic-edit.md"信号与让行页"）：模板、相位表、进口设置、感应控制和相位差。
 // 时间条（周期、黄灯、全红在条上拖）不在这里，单独放在屏幕下方（SignalTimeline）。

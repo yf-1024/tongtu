@@ -3,6 +3,7 @@ import type { AppApi } from '../app/AppApi';
 import type { PerfReport } from '../app/perfReport';
 import { LONG_FRAME_MS } from '../app/framePerf';
 import { GroupTitle } from './components';
+import './panels.css';
 
 /** 读 App.perf() 的间隔（真实时间，毫秒）。窗口写满时一次读取约 2 ms（docs/performance.md），所以不高于 1 Hz。 */
 const REFRESH_MS = 1000;

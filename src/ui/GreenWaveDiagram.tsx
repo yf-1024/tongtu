@@ -1,4 +1,5 @@
 import type { GreenWaveDiagram as Diagram } from '../tools/greenWaveInfo';
+import './signal.css';
 
 // 绿波的时距图（docs/modules/green-wave.md"时距图"）：横轴是两个周期内的时间，纵轴是沿线距离（第一个路口在下），
 // 每个路口一行，绿色线段是沿协调方向直行的绿灯；斜的浅绿带是按车速推进的绿波带。
