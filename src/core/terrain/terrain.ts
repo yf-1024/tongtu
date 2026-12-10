@@ -47,8 +47,8 @@ export function groundFromTerrain(terrain: TerrainJSON): Ground {
   const key = `${terrain.preset}:${terrain.seed}:${terrain.generator}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const { heights, water } = generateTerrain(terrain.preset, terrain.seed, terrain.generator);
-  const ground = new HeightmapGround(heights, water);
+  const { heights, water, rivers } = generateTerrain(terrain.preset, terrain.seed, terrain.generator);
+  const ground = new HeightmapGround(heights, water, rivers);
   if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!);
   cache.set(key, ground);
   return ground;

@@ -15,6 +15,18 @@ export interface Ground {
    * 离地高度、桥墩、隧道深度都从它算；桥下净空从水面算。没有这个方法的地面（平地、测试替身）处处无水。
    */
   readonly waterLevelAt?: (x: number, y: number) => number;
+  /**
+   * (x, y) 到最近一条河中心线的距离和那条河的宽度；没有河（没有水系、只有湖）时为 null。湖没有中心线。
+   * 没有这个方法的地面里的水都当大河、没有通航孔（见 water.ts）。
+   */
+  readonly riverAt?: (x: number, y: number) => RiverInfo | null;
+}
+
+export interface RiverInfo {
+  /** 到中心线的水平距离（米）。 */
+  readonly distance: number;
+  /** 整条河的宽度（米）。 */
+  readonly width: number;
 }
 
 /** 水深（米）：水面减河床，没有水为 0。 */

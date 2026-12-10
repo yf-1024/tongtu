@@ -1,6 +1,6 @@
 import { TERRAIN_CELL, TERRAIN_SIZE } from './heightmap';
 import { valueNoise } from './noise';
-import { addWater } from './water';
+import { type RiverLine, addWater } from './water';
 
 // 地形生成器。同样的 (preset, seed, generator) 在任何浏览器上得到逐位相同的高度图：
 // 只用整数哈希、加减乘除、Math.floor 和 Float32 存储，不用 Math.sin / exp / pow 这类各引擎精度可能不同的函数。
@@ -160,6 +160,8 @@ export interface GeneratedTerrainData {
   readonly heights: Float32Array;
   /** 水面高程图（与高度图同尺寸），没有水的格子是 NO_WATER；版本 1～3 没有水，为 null。 */
   readonly water: Float32Array | null;
+  /** 河的中心线；版本 1～3 没有水，为空。 */
+  readonly rivers: readonly RiverLine[];
 }
 
 function generateV4(preset: HeightPreset, seed: number): GeneratedTerrainData {
@@ -187,7 +189,7 @@ export function generateTerrain(preset: HeightPreset, seed: number, generator: n
   if (generator === 4) return generateV4(preset, seed);
   const gen = CLASSIC_GENERATORS[generator];
   if (!gen) throw new Error(`不认识的地形生成器版本 ${generator}`);
-  return { heights: gen(preset as ClassicPreset, seed), water: null };
+  return { heights: gen(preset as ClassicPreset, seed), water: null, rivers: [] };
 }
 
 /** 只要高度图的调用方（版本 4 的高度图已含河床）。 */
