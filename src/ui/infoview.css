@@ -3,6 +3,8 @@
 .info-view > .ui-panel { min-height: 0; flex: 1 1 auto; }
 .info-view .ui-panel-body { min-height: 0; overflow-y: auto; overflow-anchor: none; }
 .info-view .ui-panel-body > * { flex-shrink: 0; }
+/* 交通组成按钮的文字很长，面板窄时换行，不撑出横向滚动 */
+.info-view .panel-actions .ui-btn { white-space: normal; text-align: left; min-width: 0; }
 
 .ov-blocks { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--ui-gap-3); }
 .ov-blocks .ui-card { padding: var(--ui-gap-4); min-width: 0; }

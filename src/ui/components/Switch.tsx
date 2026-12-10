@@ -7,6 +7,7 @@ export function Switch({
   disabled,
   title,
   blocked,
+  'aria-label': ariaLabel,
   children,
 }: {
   on: boolean;
@@ -15,6 +16,8 @@ export function Switch({
   title?: string;
   /** 不能点的原因：用 aria-disabled 保留悬停，title 才能显示 */
   blocked?: string;
+  /** 没有文字说明的开关用它区分是哪一个 */
+  'aria-label'?: string;
   children?: ReactNode;
 }) {
   return (
@@ -22,6 +25,7 @@ export function Switch({
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label={ariaLabel}
       className={on ? 'ui-switch is-on' : 'ui-switch'}
       disabled={disabled}
       aria-disabled={blocked ? true : undefined}

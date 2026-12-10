@@ -56,7 +56,7 @@ export function EditPanel({ app }: { app: AppApi }) {
     return (
       <>
         <JunctionPanel app={app} />
-        {bottom && <div className="tongtu-panel tongtu-subpanel tongtu-traffic tongtu-radial-bottom signal">{bottom}</div>}
+        {bottom && <div className="tongtu-panel tongtu-subpanel tongtu-traffic tongtu-radial-bottom">{bottom}</div>}
         {stage === 'signal' && junction.signal?.plan && (
           <div className="tongtu-panel tongtu-timeline-bar">
             <SignalTimeline app={app} plan={junction.signal.plan} selected={junction.signal.phase} />

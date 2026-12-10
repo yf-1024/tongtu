@@ -116,7 +116,7 @@
 .xray-button.is-on { background: var(--ui-accent); color: var(--ui-on-accent); }
 
 /* 右上角的菜单按钮和弹出的菜单 */
-.menu-wrap { position: absolute; top: 12px; right: 12px; z-index: 3; pointer-events: none; }
+.menu-wrap { position: absolute; top: 12px; right: 12px; z-index: 20; pointer-events: none; }
 .menu-button {
   width: 40px;
   height: 40px;
@@ -178,8 +178,10 @@
   gap: var(--ui-gap-3);
   align-items: flex-start;
   max-height: min(70vh, 640px);
-  overflow-y: auto;
+  min-height: 0;
 }
+.shortcuts-scroll { min-height: 0; overflow-y: auto; }
+.shortcuts > .shortcuts-note, .shortcuts > .ui-btn { flex: none; }
 .shortcuts-note { font-size: var(--ui-fs-small); color: var(--ui-text-2); }
 .shortcuts table { border-collapse: collapse; font-size: var(--ui-fs-small); }
 .shortcuts td { padding: 3px 6px; white-space: nowrap; }

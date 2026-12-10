@@ -21,7 +21,7 @@ function WalkOverlayToggle({ app }: { app: AppApi }) {
       title="颜色区分互相走不到的步行区域，红点是走不通的尽头"
       onChange={(v) => app.setWalkOverlay(v)}
     >
-      显示步行网络（颜色区分互相走不到的区域，红点是尽头）
+      {enabled ? '显示步行网络（颜色区分互相走不到的区域，红点是尽头）' : '显示步行网络（已关闭行人，不可用）'}
     </Switch>
   );
 }

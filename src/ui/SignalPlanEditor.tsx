@@ -96,6 +96,7 @@ function ApproachTable({ app, signal }: { app: AppApi; signal: SignalEditInfo })
             <Switch
               on={a.controlledRight}
               blocked={a.rightProblem ?? undefined}
+              aria-label={`${a.name}右转受灯控`}
               title="打开后右转跟随灯色；关闭时红灯也能右转，让行通过"
               onChange={(on) => edit({ kind: 'controlledRight', approach: a.segmentId, on })}
             />

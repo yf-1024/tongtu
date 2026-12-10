@@ -119,18 +119,21 @@ export function MenuButton({ app }: { app: AppApi }) {
                 {hintDevice === 'mouse' ? '鼠标' : '触控板'}操作
                 {scrollMode === 'auto' ? '（自动识别，按最近一次滚动的设备显示）' : '（在菜单的“滚动操作”里切换）'}
               </div>
-              <table>
-                <tbody>
-                  {shortcutRows(hintDevice).map(([k, v]) => (
-                    <tr key={k}>
-                      <td>
-                        <kbd className="ui-kbd">{k}</kbd>
-                      </td>
-                      <td>{v}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {/* 表格单独滚动，"返回"按钮固定留在菜单底部 */}
+              <div className="shortcuts-scroll">
+                <table>
+                  <tbody>
+                    {shortcutRows(hintDevice).map(([k, v]) => (
+                      <tr key={k}>
+                        <td>
+                          <kbd className="ui-kbd">{k}</kbd>
+                        </td>
+                        <td>{v}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
               <Button onClick={() => setMenu('main')}>返回</Button>
             </div>
           )}

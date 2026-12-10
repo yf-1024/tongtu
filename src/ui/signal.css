@@ -12,6 +12,7 @@
 }
 .traffic-panel > .ui-panel { min-height: 0; }
 .traffic-panel .ui-panel-body { min-height: 0; overflow-y: auto; overflow-anchor: none; gap: var(--ui-gap-4); }
+.traffic-panel .ui-panel-body > * { flex-shrink: 0; }
 
 /* ---------- 信号与让行 ---------- */
 
@@ -136,7 +137,7 @@
 /* ---------- 绿波工具 ---------- */
 
 .wave-body { display: flex; flex-direction: column; gap: var(--ui-gap-2); }
-.wave-stops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px var(--ui-gap-5); }
+.wave-stops { display: flex; flex-direction: column; gap: 2px; }
 .wave-stop { display: flex; align-items: center; gap: var(--ui-gap-2); }
 .wave-where { flex: 1 1 auto; white-space: nowrap; }
 .wave-diagram { width: 100%; height: auto; display: block; }
@@ -151,6 +152,3 @@
 .wave-legend .swatch.green { background: var(--ui-success); }
 .wave-legend .swatch.band { margin-left: var(--ui-gap-3); background: color-mix(in srgb, var(--ui-success) 35%, transparent); }
 
-@media (max-width: 560px) {
-  .wave-stops { grid-template-columns: minmax(0, 1fr); }
-}
