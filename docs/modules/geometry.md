@@ -28,7 +28,7 @@
 | `signalPlanProblems`、`reconcilePlan` | `signalPlanCheck.ts` | 配时方案相对路口几何是否合法；修改拒绝不合法方案，界面同函数置灰 |
 | `fixedTimeState`、`movementLight` | `signalState.ts` | 某时刻的灯态和各流向灯色；模拟与渲染共用 |
 
-调用方：`src/render/`、`src/sim/graph/`（车道图编译）、`src/tools/`、`src/core/network/`（规划校验）、`src/core/blocks/`（街坊边界）。
+调用方：`src/render/`、`src/sim/graph/`（车道图编译）、`src/tools/`、`src/core/network/`（规划校验）。
 
 ## 语义
 

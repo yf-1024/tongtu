@@ -19,7 +19,6 @@
 - 写入：`AddRoadRequest.profile`（修路工具选"贴地"且两端离地 ≤ 0.5 m 时给；平地不写）；`planAlongRoad` 在贴地时把中间节点放在该处地面上；切分继承原路段的 `profile`。接缝合并要求两段 `profile` 相同。
 - 节点连着贴地路段时不算隧道（`nodeOnTerrain`）：掉头开口、横道、平面路口按地面判断。
 - 并行路和匝道：`ParallelRequest.profile`、匝道（`rampPlan`、`rampFork`、`RampPen`）在两端和中间点都离地 ≤ 0.5 m（`canHugTerrain`、`rampHugsTerrain`）时写 `terrain`，中间节点取地面高程；主线是贴地路段时匝道也按贴地。任一端抬高（跨线桥一类）按直线。
-- 街坊识别的"地面道路"用 `isGroundRoad`（`blocks/groundRoad.ts`）：贴地路段，或两端节点离地 ≤ 0.5 m。
 - 切分后检查：`checkPlannedChange` 对被切开或改动的已有贴地路段重新跑 `terrainSegmentErrors`，不满足时拒绝整个改动。
 - 约定：规划区间（0..长度）与几何区间（路口裁剪后的 s0..s1）不同，这是全项目对所有路段的约定。贴地路段在路口附近两者的路面高程差约为"路段坡度 × 路口裁剪距离"，丘陵（坡度 ≤ 8%）下不超过数十厘米，不单独处理。
 - 下穿、上跨：这一笔用贴地纵断面且两端在地面带内时，纵断面基线取沿笔线平顺的地形（`smoothedTerrainLine`、`terrainSurface`，与建成后的贴地路段同一个公式），包络跟着基线的地面一侧各段写 `profile: 'terrain'`，下穿 / 上跨段仍按包络直线；净空、坡度、放不下的检查不变。直线纵断面仍按两端高程连线，平地上逐位不变。
@@ -29,7 +28,7 @@
 ## 测试
 
 `src/core/terrain/terrain.test.ts`：锁定若干格点高度、高差和坡度分布、插值、存档往返、不认识的来源报错、没有 `terrain` 字段读成平地。贴地路段的测试在 `src/core/network/terrainProfile.test.ts`：贴地与直线对比、端点高程、平地不写字段、存档往返、坡度和路基高度拒绝、坡上路口的进口道纵坡。
-并行路、匝道贴地和街坊识别在 `network/terrainLimits.test.ts`、`blocks/blocks.test.ts`。
+并行路、匝道贴地在 `network/terrainLimits.test.ts`。
 
 ## 渲染
 

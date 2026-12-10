@@ -24,7 +24,7 @@
 | 车辆：实例化网格、插值、贴地阴影、拾取、路线 | `src/render/vehicles/` |
 | 横道上过街的人 | `src/render/pedestrians/`（见 [pedestrians](pedestrians.md#画面)） |
 | 信号灯、行人灯、信息牌、信号模式下路口着色 | `src/render/signals/` |
-| 进口道标志、变宽点标志、出入口标志、限速标志 | `src/render/signs/` |
+| 进口道标志、变宽点标志、出入口标志 | `src/render/signs/` |
 | 工具覆盖层：车道连接曲线 | `src/render/LaneLinkOverlay.ts` |
 | 调试叠加层：步行网络（TrafficSim 持有，放在 overlay 层） | `src/render/WalkNetworkOverlay.ts` |
 | 地下视图：着色器网格透视补丁、透视范围（光标圆、选中路链隧道沿线、整片）、沿线采样、地下底面 | `src/render/xray.ts`（`XrayView`、`patchXray`、`corridorOf`）；底面在 `SceneRenderer.ts`；开关与自动规则在 `src/app/App.ts` 的 `updateXray`，工具需求接口 `src/tools/xrayDemand.ts` |

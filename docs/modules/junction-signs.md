@@ -4,10 +4,9 @@
 
 ## 共同规则
 
-- **大小随镜头距离放大**（`signScale.ts`），只影响画面；布置和重叠检查按实物尺寸算。镜头距离是相机到地面目标点的距离，由 app 每帧传入；限速标志由工具创建，从渲染用的相机推出（`orbitDistanceOf`）。
+- **大小随镜头距离放大**（`signScale.ts`），只影响画面；布置和重叠检查按实物尺寸算。镜头距离是相机到地面目标点的距离，由 app 每帧传入。
   - 禁行、让行、车道数变少的圆牌和三角牌（`turnBanSignSize`）：距离 ≥ `SIGN_FULL_DISTANCE`（400 m）时直径 `TURN_BAN_SIGN_SIZE`（2.6 m），更近时按距离的平方根缩小，下限 `TURN_BAN_SIGN_MIN`（0.9 m，接近实物）。
   - 信号灯头（`signalLampSize`）是圆牌直径 × `SIGNAL_LAMP_RATIO`。
-  - 限速标志（`speedLimitScreenSize`）：400 m 及更远时屏幕上固定大小，`SPEED_LIMIT_NEAR`（60 m）及更近时与禁行圆牌一样大，中间按距离的幂次过渡、两端接上。
 - 标志贴图用 canvas 现画（`signTextures.ts`），样式按 GB 5768.2。
 - 路网每变一次，标志、信号灯、路口着色由调用方整体重建。
 - 信号灯杆、让行和禁行标志的立柱不落在路口里的横道带上（`src/render/roads/crossingClearance.test.ts`，横道带见[路口标线](junction-markings.md#横道带)）。

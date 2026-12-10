@@ -23,7 +23,6 @@ import { Ground } from './Ground';
 import { HORIZON_COLOR, Sky } from './Sky';
 import { elevationToThreeY, layFlat } from './coords';
 import { CHUNK_CELLS, CHUNK_COUNT, terrainGeometry, terrainHeights } from './terrainMesh';
-import { recordOrbitDistance } from './signs/signScale';
 import { GRADED_SUN_SHADOW, LEGACY_SUN_SHADOW, SUN_DISTANCE, SUN_DIRECTION, type SunShadowSettings, shadowHalf, shadowRadius, snapSunTarget, snapSunTargetWorld } from './sunShadow';
 import { XrayView } from './xray';
 
@@ -193,7 +192,6 @@ export class SceneRenderer {
   syncToCamera(): void {
     const target = this.cameraController.target;
     const distance = this.cameraController.distance;
-    recordOrbitDistance(this.camera, distance);
 
     // 阴影范围跟随目标点，并按距离缩放；按光源相机的纹素网格对齐，平移时阴影边缘不闪烁
     const half = shadowHalf(distance);
