@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AppApi } from '../app/AppApi';
 import { TRAFFIC_LAYER_LEGENDS, type TrafficLayerBy, type TrafficLayerKind } from '../app/trafficLayer';
 import { type InfoPage, useUiStore } from './store';
+import { PerfPage } from './PerfPage';
 import { StatsMode } from './TrafficStats';
 
 const PAGES: readonly (readonly [InfoPage, string])[] = [
@@ -9,6 +10,7 @@ const PAGES: readonly (readonly [InfoPage, string])[] = [
   ['flow', '交通流量'],
   ['congestion', '拥堵'],
   ['routes', '路线'],
+  ['perf', '性能'],
 ];
 
 const LAYER_BY_ITEMS: readonly (readonly [TrafficLayerBy, string, string])[] = [
@@ -50,6 +52,7 @@ export function InfoViewPanel({ app }: { app: AppApi }) {
       <div className="tongtu-traffic-scroll">
         {page === 'overview' && <StatsMode app={app} devOpen={devOpen} setDevOpen={setDevOpen} mixOpen={mixOpen} setMixOpen={setMixOpen} />}
         {(page === 'flow' || page === 'congestion') && <LayerPage app={app} kind={page === 'flow' ? 'flow' : 'congestion'} />}
+        {page === 'perf' && <PerfPage app={app} />}
         {page === 'routes' && (
           <div className="tongtu-infoview-note">
             <div>点地图上的车：看它的起终点、路线和速度，车辆信息面板里可以让镜头跟随。</div>
