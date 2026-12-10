@@ -184,7 +184,6 @@ export function presetExistsIn(preset: GeneratedPreset, generator: number): bool
 
 /** 生成高度图和水面；preset 为 flat 时调用方不该来这里（直接用 FLAT_GROUND）。 */
 export function generateTerrain(preset: HeightPreset, seed: number, generator: number): GeneratedTerrainData {
-  if (!presetExistsIn(preset, generator)) throw new Error(`地形类型 ${preset} 需要生成器版本 4 以上`);
   if (generator === 4) return generateV4(preset, seed);
   const gen = CLASSIC_GENERATORS[generator];
   if (!gen) throw new Error(`不认识的地形生成器版本 ${generator}`);

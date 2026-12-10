@@ -31,6 +31,19 @@ describe('水系生成', () => {
     expect(deepest).toBeLessThan(10);
   });
 
+  it('主河从地图一侧进、另一侧出：至少两条边上有水', () => {
+    const { heights, water } = generateTerrain('riverside', 1, 4);
+    const last = TERRAIN_SIZE - 1;
+    const wetAt = (i: number, j: number): boolean => water![j * TERRAIN_SIZE + i]! > heights[j * TERRAIN_SIZE + i]!;
+    let edges = 0;
+    for (const side of [(t: number) => wetAt(0, t), (t: number) => wetAt(last, t), (t: number) => wetAt(t, 0), (t: number) => wetAt(t, last)]) {
+      let any = false;
+      for (let t = 0; t <= last; t++) any ||= side(t);
+      if (any) edges++;
+    }
+    expect(edges).toBeGreaterThanOrEqual(2);
+  });
+
   it('河湖之外的格子与版本 3 逐位相同（种子不变）', () => {
     const v3 = generateHeights('hills', 2, 3);
     const { heights, water } = generateTerrain('hills', 2, 4);
