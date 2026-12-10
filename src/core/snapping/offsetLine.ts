@@ -275,11 +275,6 @@ export function sliceLine(line: PathLine, s0: number, s1: number): LineSlice | n
   };
 }
 
-/** 把两个点各自定位到线上，截取之间的一段（从 a 到 b）。 */
-export function sliceLineBetween(line: PathLine, a: Vec2, b: Vec2): LineSlice | null {
-  return sliceLine(line, locateOnLine(line, a).s, locateOnLine(line, b).s);
-}
-
 /** ref 所指的偏移线：路段所在道路向两端各串 maxDist 米后偏移；偏移线折叠时为 null。 */
 export function parallelRefLine(view: NetworkView, ref: ParallelRef, maxDist = CHAIN_MAX_DIST): PathLine | null {
   if (!view.getSegment(ref.segmentId)) return null;
