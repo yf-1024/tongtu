@@ -41,10 +41,10 @@ describe('地面路不能压在水里', () => {
 });
 
 describe('桥下净空从水面算', () => {
-  it('大河：桥面 12 m（桥底离水面 11 m）通过，10 m（桥底 9 m）拒绝并写还差 1 m', () => {
-    expect(planRoad(big(), v(0, -200), v(0, 200), { z0: 12 }).ok).toBe(true);
-    const r = planRoad(big(), v(0, -200), v(0, 200), { z0: 10 });
-    expect(errorsOf(r)).toMatch(/桥底离水面 9\.0 m，大河要 ≥ 10 m，还差 1\.0 m/);
+  it('大河：桥面 10 m（桥底离水面 9 m）通过，8 m（桥底 7 m）拒绝并写还差 1 m', () => {
+    expect(planRoad(big(), v(0, -200), v(0, 200), { z0: 10 }).ok).toBe(true);
+    const r = planRoad(big(), v(0, -200), v(0, 200), { z0: 8 });
+    expect(errorsOf(r)).toMatch(/桥底离水面 7\.0 m，大河要 ≥ 8 m，还差 1\.0 m/);
   });
 
   it('小河只要 2 m：桥面 3.5 m 通过，2.5 m 拒绝', () => {
@@ -54,10 +54,10 @@ describe('桥下净空从水面算', () => {
 });
 
 describe('越江隧道从河床算', () => {
-  it('路面低于河床 8 m 才行：中心河床 −4 m，路面要 ≤ −12 m', () => {
+  it('路面低于河床 6.7 m 才行：中心河床 −4 m，路面要 ≤ −10.7 m', () => {
     const shallow = planRoad(big(), v(0, -200), v(0, 200), { z0: -10 });
-    expect(errorsOf(shallow)).toMatch(/只低于河床 6\.0 m，要 ≥ 8 m.*还差 2\.0 m/);
-    expect(planRoad(big(), v(0, -200), v(0, 200), { z0: -12.5 }).ok).toBe(true);
+    expect(errorsOf(shallow)).toMatch(/只低于河床 6\.0 m，要 ≥ 6\.7 m.*还差 0\.7 m/);
+    expect(planRoad(big(), v(0, -200), v(0, 200), { z0: -11 }).ok).toBe(true);
   });
 });
 
