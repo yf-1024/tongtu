@@ -17,7 +17,7 @@ import type { RoadAnalysisPanel } from '../app/roadAnalysisPanel';
 import type { TrafficLayerBy, TrafficLayerKind } from '../app/trafficLayer';
 
 /** 信息视图的分页：概览是交通统计和出行率，流量和拥堵各开一个分析图层，路线说明怎么看车的路线。 */
-export type InfoPage = 'overview' | 'flow' | 'congestion' | 'routes';
+export type InfoPage = 'overview' | 'flow' | 'congestion' | 'routes' | 'perf';
 
 /** 右上角菜单的页。 */
 export type MenuView = 'closed' | 'main' | 'confirm-empty' | 'confirm-demo' | 'snapshots' | 'shortcuts';

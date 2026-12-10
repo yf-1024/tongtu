@@ -45,6 +45,7 @@ import type { AppApi, NewMapKind } from './AppApi';
 import { type GeneratedTerrainJSON, groundFromTerrain } from '../core/terrain/terrain';
 import type { AutoSave } from './AutoSave';
 import { loadDemoCity } from './savedWorld';
+import type { PerfReport } from './perfReport';
 import { type Snapshot, type SnapshotTraffic, defaultSnapshotName, parseSnapshot, snapshotFileName, snapshotJSON } from './snapshot';
 import { addSnapshot, listSnapshots, readSnapshot, removeSnapshot, snapshotText } from './snapshotStore';
 import { StatusText } from './StatusText';
@@ -69,6 +70,7 @@ export interface HistoryHandlers {
 
 /** 给界面和工具的操作（AppApi 的实现）：多数转给工具、模拟和状态栏。App（App.ts）继承它并负责创建这些对象。 */
 export abstract class AppActions implements AppApi {
+  abstract perf(): PerfReport;
   abstract readonly renderer: SceneRenderer;
   abstract readonly tools: ToolManager;
   abstract readonly roadTool: RoadTool;
