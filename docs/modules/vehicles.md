@@ -19,7 +19,7 @@
 - 限行：路段的 `bannedVehicleTypes` 进车道图的车型掩码 `edgeVehicleTypes`（[sim/graph](sim-graph.md)），寻路和路口选连接跳过；起点路段禁止本车型的出行不放车，计入 `unroutable`（`spawning.ts`）。路网修改后路线经过新被禁转向的车，换图时路线作废（`routeRemap.ts` 检查转向的车型掩码）。已在被禁路段上的车照常驶离；路线作废时沿本车道的默认去向不看车型。
 - 货车（`isTruck`：小货车、大货车）自由变道用更大的靠右偏好 `truckKeepRightBias`（[变道](lane-change.md)"靠右行驶"）。
 - 最大加速度按真实车辆标定（小客车 0→100 km/h 约 12.6 s）。IDM 的加速度随车速按 (v/期望速度)⁴ 下降，期望速度低于车型最高车速时（限速低的路段）加速度下降得更早。
-- 舒适减速度（2.0 m/s²）、最小间距、车头时距不分车型；路口冲突判定的车宽用全局的 `junctionBodyWidth`。
+- 舒适减速度（2.0 m/s²）、最小间距、车头时距不分车型；路口冲突判定的车宽、车长按各车车型（`VEHICLE_SPECS`，junction-yield.md"车身宽度"）。
 - 交通组成 `vehicleMix`（只含机动车，长度 `MOTOR_TYPE_COUNT`）按比例在出行生成时抽车型（见[出行生成与出入口](demand.md)）。模拟默认只有小客车；游戏里由 app 传入玩家设置的组成（初始值 `DEFAULT_VEHICLE_MIX`）。
 
 ## 跟车
