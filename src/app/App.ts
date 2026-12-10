@@ -16,6 +16,7 @@ import { RoadTool } from '../tools/RoadTool';
 import { ReplaceTool } from '../tools/ReplaceTool';
 import { TrafficTool } from '../tools/TrafficTool';
 import { InterchangeTool } from '../tools/InterchangeTool';
+import { RoundaboutTool } from '../tools/RoundaboutTool';
 import { ToolManager } from '../tools/ToolManager';
 import { BROWSE_HINT } from '../ui/controlsHelp';
 import { UiRoot } from '../ui/UiRoot';
@@ -72,11 +73,14 @@ export class App extends AppActions {
   readonly junctionTool: TrafficTool;
   readonly editTool: EditTool;
   readonly interchangeTool: InterchangeTool;
+  readonly roundaboutTool: RoundaboutTool;
   readonly traffic: TrafficSim;
   protected readonly selection: VehicleSelection;
   protected readonly analysis: RoadAnalysis;
   private readonly crosswalkWatch: CrosswalkWatch;
   private readonly delayWatch: JunctionDelayWatch;
+  /** 编辑模式选中的路口已交给路口统计（roadAnalysis）查询；null 为没有。 */
+  private analysisNode: number | null = null;
   private readonly overviewWatch: OverviewWatch;
   /** 信号灯的显示和"取信号状态"的实现；?signals=off 的开关也在这里（autoSignals）。 */
   readonly signalDisplay: SignalDisplay;
@@ -227,6 +231,8 @@ export class App extends AppActions {
     this.registerTool(this.roadTool, { label: '道路' });
     this.interchangeTool = new InterchangeTool(editor, (interchange) => useUiStore.setState({ interchange }));
     this.registerTool(this.interchangeTool, { label: '立交', parent: 'road' });
+    this.roundaboutTool = new RoundaboutTool(editor, (roundabout) => useUiStore.setState({ roundabout }));
+    this.registerTool(this.roundaboutTool, { label: '环岛', parent: 'road' });
     this.registerTool(new ReplaceTool(editor, (sid, ground) => this.roadEditor.replaceSection(sid, this.roadTool.getSettings().crossSectionId, ground), (sid, ground) => this.roadEditor.replaceArea(sid, ground)), { label: '替换', parent: 'road' });
     this.registerTool(new BulldozeTool(editor), { label: '拆除' });
     this.trafficTool = new TrafficTool(editor, (trafficEdit) => useUiStore.setState({ trafficEdit }));
@@ -301,6 +307,15 @@ export class App extends AppActions {
     this.renderer.dispose();
   }
 
+  /** 编辑模式选中路口时查路口统计，推给右侧路口面板；浏览模式的点选仍由 vehicles.pickAt 负责。 */
+  private syncJunctionAnalysis(): void {
+    const node = this.tools.activeToolId === 'edit' ? this.junctionTool.selectedJunction : null;
+    if (node === this.analysisNode) return;
+    this.analysisNode = node;
+    if (node === null) this.analysis.clear();
+    else this.analysis.select({ kind: 'junction', id: node });
+  }
+
   /** 地下视图：手动打开时整片透视；否则按当前工具的需求自动打开光标圆或选中路链的隧道沿线。 */
   private updateXray(): void {
     const demand = xrayDemandOf(this.tools.activeTool);
@@ -342,6 +357,7 @@ export class App extends AppActions {
     // 修路等其他工具下，右侧编辑面板仍要跟着路网变化（撤销、重做）
     if (this.tools.activeToolId !== 'edit') this.roadEditor.syncPanel();
     this.crosswalkWatch.frame((this.trafficTool.signalNode ?? this.junctionTool.signalNode), rawDt);
+    this.syncJunctionAnalysis();
     this.delayWatch.frame(this.tools.activeToolId === 'edit' ? this.junctionTool.selectedJunction : null, rawDt);
     this.overviewWatch.frame(useUiStore.getState().infoPage === 'overview', rawDt);
     this.reveal.frame();

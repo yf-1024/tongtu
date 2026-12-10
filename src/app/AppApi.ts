@@ -10,12 +10,14 @@ import type { SignalEditAction } from '../tools/signalEditTypes';
 import type { UturnChoice } from '../core/network/junctionDetail';
 import type { TrafficMode, WideningChange } from '../tools/trafficEditTypes';
 import type { InterchangeForm, InterchangeTier } from '../core/network/interchangeTemplate';
+import type { RingLanes } from '../core/network/roundabout';
 import type { ScrollMode } from '../tools/wheelInput';
 import type { PerfReport } from './perfReport';
 import type { Snapshot } from './snapshot';
 import type { TrafficLayerBy, TrafficLayerKind } from './trafficLayer';
 import type { SectionDraft } from '../ui/sectionDraft';
 import type { InfoPage, JunctionLanesUi, RoadModeUi, SimSpeedUi } from '../ui/store';
+import type { SectionApplyInfo, SectionApplyKind } from '../tools/roadEditActions';
 
 export type NewMapKind = 'empty' | 'demo';
 
@@ -43,6 +45,12 @@ export interface AppApi {
   newSectionDraft(baseId: string): SectionDraft | null;
   /** 把草稿存成新的自定义横断面（只存当前存档）、选为修路用的横断面，返回新 id；不合格时提示原因并返回 null。 */
   saveCustomSection(draft: SectionDraft): string | null;
+  /** 点选编辑：打开横断面编辑器，起点是选中那条路现在的横断面（存成新的一份再套用）。 */
+  editRoadSection(): void;
+  /** 预览把 targetId 套用到选中路的某个范围；没有选中或范围不适用时为 null。 */
+  planSectionApply(targetId: string, kind: SectionApplyKind): SectionApplyInfo | null;
+  /** 把 targetId 套用到选中路的某个范围，一次变更集、一步撤销。 */
+  applySection(targetId: string, kind: SectionApplyKind): void;
   /** 把交通属性设到点选编辑选中的路段（限速、限行、禁止变道、实线长度）；label 是撤销记录的名字。 */
   setRoadTraffic(patch: SegmentTrafficPatch, label: string): void;
   /** 点选编辑：反转选中的单向路的方向。 */
@@ -83,6 +91,8 @@ export interface AppApi {
   cancelProfileDrag(): void;
   /** 修路的交叉方式：平交、下穿、上跨。 */
   setRoadCrossing(mode: CrossingMode): void;
+  setRoundaboutRadius(radius: number): void;
+  setRoundaboutLanes(lanes: RingLanes): void;
   /** 修路的纵断面方式：贴地（路面沿地形起伏）、直线（两端高程连直线，跨谷的桥用它）。 */
   setRoadProfile(profile: 'terrain' | 'straight'): void;
   setRoadWaterCrossing(mode: 'bridge' | 'tunnel'): void;
@@ -133,7 +143,11 @@ export interface AppApi {
   /** 编辑模式选中的主辅路路口：切换接法（仅辅路、平交、主路下穿、主路上跨）。 */
   setJoinMode(target: JoinKind): void;
   /** 选中路口的面板换页（信号与让行、车道功能），保持选中的路口。 */
+  /** 选中路口改建为环岛，半径和车道数取环岛工具的设置。 */
+  convertToRoundabout(): void;
   setRadialGroup(group: string | null): void;
+  /** 编辑模式：关闭选中路口的右侧面板（取消选中）。 */
+  closeEditSelection(): void;
   /** 选中路口的某个进口道禁止或恢复左转 / 掉头。 */
   /** 选中路口的车道连接恢复默认。 */
   resetLaneLinks(): void;

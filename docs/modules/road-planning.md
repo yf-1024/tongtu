@@ -67,7 +67,7 @@
 - **匝道重画**（`rampRedraw.ts` 的 `planRedrawAny`）：匝道路链先拆掉（不合并主线接缝），再按新位置重新 `planRamp`（与 `RampPen` 同法）；分合流点位置给 `sites`，用 `findRampSite` 沿主线滑动，变速车道和三角区由 `planRamp` 重算。分岔、分幅点上的匝道、两端同为出口或入口的不支持。限制：主线上拆除留下的接缝节点不再合并；非复用路段上的车辆被移除。
 - **拖节点**（`moveNode.ts` 的 `planMoveNode`）：只改位置和高程，关联路段的 c1、c2 跟着平移（端点切向不变，匝道仍与主线相切），id 不变，用 `checkPlannedChange` 和匝道规则（`rampProblems`）校验；只有连着组合路段的拒绝。分合流点、变宽点、分幅点、分岔节点、掉头开口、路段人行横道、分段点只能沿路拖：沿路的路段手柄长度按两端点距离缩放，直路拖后仍是直的；`slidePath` 给拖动路径（两侧主线，分幅点和分岔点沿主干并向另一侧沿切向外推），`slideTarget` 把光标位置落到路径上，`planMoveNode` 自己也落一次。渐变段占满整条路段的变速车道随路段变长变短（`followAuxTapers`），渐变段只占一部分的保持长度、放不下由匝道规则拒绝；变速车道短于规范只建议；展宽或掉头开口、路段人行横道还要满足新建时的放置条件（`placementProblem`），否则拒绝。
 - **逐级限速点**：两侧限速不同的延续节点（`isSpeedStepNode`）在点选编辑里画手柄，可拖；选中后 Delete 调 `mergeSpeedStep.ts` 的 `planMergeSpeedStep`，两段合成一段、限速取较低的（曲线容差放宽到 6 m，拖过的两段不再是同一条三次曲线）。
-- **改横断面、反转**（`changeSection.ts`）：换横断面和反转单向路都走 `sectionBatch.ts` 的 `planSectionBatch`（`sectionGroup` 同组才能换，改单行时反向段一起反；反转时分合流、分岔、分幅点、附加车道、偏移、双幅成对的段跳过）。id 不变；`finishSectionEdit` 在车道变了的端点清车道连接、展宽，整理配时，再查规则。点选编辑按选中的路段批量改；批量改限速：`editSelection.ts`。
+- **改横断面、反转**（`changeSection.ts`）：走 `sectionBatch.ts` 的 `planSectionBatch`（同组才能换；改单行时反向段一起反；反转时跳过合流、分岔、分幅点、附加车道、偏移和双幅成对的段）。id 不变；`finishSectionEdit` 在车道变了的端点清车道连接、展宽和配时，再查规则。点选编辑按选中路段批量改；批量改限速：`editSelection.ts`。多条互不相连的路一起改：`planSectionApply`。
 - 每次重画、拖动、改横断面、反转是一个变更集，即一条撤销记录。预览每帧重算（示例城市中位数约 3.5 ms），超过 16 ms 时降到约 10 次/秒。
 
 ## 测试入口

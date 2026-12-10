@@ -1,13 +1,10 @@
 import type { AppApi } from '../app/AppApi';
+import { levelStyle } from '../app/junctionLevels';
 import { congestionBand } from '../app/trafficLayer';
 import type { BusiestJunctionRow } from '../app/overviewWatch';
 import { Card, GroupTitle, ListRow } from './components';
 import { useUiStore } from './store';
-import { RATIO_FLAT, SPEED_FLAT, TRIP_FLAT, type Trend, commuteText, trendOf } from './trafficFormat';
-
-function hex(color: number): string {
-  return `#${color.toString(16).padStart(6, '0')}`;
-}
+import { RATIO_FLAT, SPEED_FLAT, TRIP_FLAT, type Trend, commuteParts, hexColor, trendOf } from './trafficFormat';
 
 /** 信息面板概览页：先给结论（路况、通勤、车速，各和 5 分钟前比），再给最堵的路口和出行方式；明细在"更多数据"里。 */
 export function OverviewPage({ app }: { app: AppApi }) {
@@ -34,14 +31,14 @@ export function OverviewPage({ app }: { app: AppApi }) {
         <Card>
           <div className="ov-label">整体路况</div>
           <div className="ov-congestion">
-            {band && <span className="ov-dot" style={{ background: hex(band.color) }} />}
+            {band && <span className="ov-dot" style={{ background: hexColor(band.color) }} />}
             <span className="ov-congestion-text">{band ? band.label : '没有车'}</span>
           </div>
           <TrendLine trend={congestionTrend} good="好转" bad="变堵" flat="差不多" />
         </Card>
         <Card>
           <div className="ov-label">平均通勤</div>
-          <div className="ov-number">{tripTime === null ? '—' : commuteText(tripTime)}</div>
+          <CommuteValue seconds={tripTime} />
           <TrendLine trend={tripTrend} good="变短" bad="变长" flat="差不多" />
         </Card>
         <Card>
@@ -71,16 +68,35 @@ function TrendLine({ trend, good, bad, flat }: { trend: Trend | null; good: stri
   );
 }
 
+/** 通勤时间的数字写大字、分和秒写小字；值再长也只在卡片内换行。 */
+function CommuteValue({ seconds }: { seconds: number | null }) {
+  if (seconds === null) return <div className="ov-number">—</div>;
+  return (
+    <div className="ov-number ov-commute">
+      {commuteParts(seconds).map((part, i) => (
+        <span key={i} className="ov-commute-part">
+          {part.value}
+          <span className="ov-unit">{' '}{part.unit}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function BusiestList({ app, rows }: { app: AppApi; rows: readonly BusiestJunctionRow[] }) {
   if (rows.length === 0) return <div className="ov-empty">现在没有明显拥堵的路口</div>;
   return (
     <div className="ov-list">
-      {rows.map((r, i) => (
-        <ListRow key={r.node} title="点一下，镜头飞到这个路口" meta={`平均等 ${Math.round(r.delay)} 秒`} onClick={() => app.focusJunction(r.node)}>
-          <span className="ov-rank">{i + 1}</span>
-          {r.name}
-        </ListRow>
-      ))}
+      {rows.map((r, i) => {
+        const level = levelStyle(r.level)!;
+        return (
+          <ListRow key={r.node} title="点一下，镜头飞到这个路口" meta={`${level.label} · 平均等 ${Math.round(r.delay)} 秒`} onClick={() => app.focusJunction(r.node)}>
+            <span className="ov-rank">{i + 1}</span>
+            <span className="ov-dot" style={{ background: hexColor(level.color) }} />
+            {r.name}
+          </ListRow>
+        );
+      })}
     </div>
   );
 }

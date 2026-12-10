@@ -3,6 +3,7 @@ import type { NodeId, RoadClass } from '../core/network/types';
 import { ROAD_CLASS_NAMES } from '../ui/roadClassNames';
 import { ROAD_CLASS_RANK } from '../sim/graph/types';
 import type { BusyJunction } from '../sim/engine/junctionStats';
+import { isBusyLevel, levelOfDelay, type JunctionLevel } from './junctionLevels';
 import { type TrendValues, TrendHistory } from './trendHistory';
 import type { TrafficSim } from './TrafficSim';
 
@@ -11,8 +12,6 @@ import type { TrafficSim } from './TrafficSim';
 
 /** 最堵路口列几个。 */
 export const BUSIEST_COUNT = 3;
-/** 路口平均延误低于它（秒/车）不算堵，不进列表：HCM 信号路口服务水平 A、B 级的延误上限。 */
-export const BUSY_DELAY = 20;
 const OPEN_INTERVAL = 2;
 const CLOSED_INTERVAL = 10;
 /** 查询等这么久（真实秒）还没结果就重发。 */
@@ -25,6 +24,8 @@ export interface BusiestJunctionRow {
   readonly delay: number;
   /** 排队最长的进口的排队长度（米）。 */
   readonly queueLength: number;
+  /** 按平均延误分的档，名称和颜色与路段路况色同一套（junctionLevels.ts）。 */
+  readonly level: JunctionLevel;
 }
 
 export interface OverviewInfo {
@@ -48,10 +49,13 @@ export function junctionName(network: RoadNetwork, node: NodeId): string {
   return `${ROAD_CLASS_NAMES[classes[0]!]} × ${ROAD_CLASS_NAMES[classes[1]!]}`;
 }
 
+/** 只列轻度拥堵及以上（平均延误超过 20 秒/车）的路口，门槛和颜色由 junctionLevels.ts 决定。 */
 export function busiestRows(busy: readonly BusyJunction[], network: RoadNetwork): BusiestJunctionRow[] {
-  return busy
-    .filter((b) => b.delay >= BUSY_DELAY && network.getNode(b.node))
-    .map((b) => ({ node: b.node, name: junctionName(network, b.node), delay: b.delay, queueLength: b.queueLength }));
+  return busy.flatMap((b) => {
+    const level = levelOfDelay(b.delay);
+    if (!isBusyLevel(level) || !network.getNode(b.node)) return [];
+    return [{ node: b.node, name: junctionName(network, b.node), delay: b.delay, queueLength: b.queueLength, level }];
+  });
 }
 
 export class OverviewWatch {
