@@ -304,7 +304,6 @@ export abstract class SegmentNodeEditor {
     if (mine !== null && mine !== this.nodeId) {
       this.badMark.clear();
       this.degradeMark.clear();
-    this.degradeMark.clear();
       this.ghostMark.clear();
       this.hoverMark.set(this.ctx!.overlay, `j${mine}`, () => this.junctionMesh(mine));
       if (this.placing && p) this.editor.showLabel(p.x, p.y, [{ text: this.text.hoverExisting, tone: 'ok' }]);
@@ -315,7 +314,6 @@ export abstract class SegmentNodeEditor {
       this.hoverMark.clear();
       this.badMark.clear();
       this.degradeMark.clear();
-    this.degradeMark.clear();
       this.ghostMark.clear();
       this.editor.hideLabel();
       return;
@@ -325,6 +323,7 @@ export abstract class SegmentNodeEditor {
     if (!r.ok) {
       this.hoverMark.clear();
       this.ghostMark.clear();
+      this.degradeMark.clear();
       this.badMark.set(this.ctx!.overlay, `s${pick.id}@${s.toFixed(1)}`, () => this.badGhost(pick.id, s), true);
       this.editor.showLabel(p.x, p.y, [{ text: r.errors.join('；'), tone: 'error' }]);
       return;
