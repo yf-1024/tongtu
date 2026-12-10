@@ -10,6 +10,17 @@ export interface Ground {
   heightAt(x: number, y: number): number;
   /** 处处等高。为 true 时拾取直接与水平面求交，不必沿射线逐步查找。 */
   readonly flat: boolean;
+  /**
+   * (x, y) 处的水面高程（米）；该点没有水（地面高于水面）时为 -Infinity。heightAt 始终是河床 / 湖底的高度，
+   * 离地高度、桥墩、隧道深度都从它算；桥下净空从水面算。没有这个方法的地面（平地、测试替身）处处无水。
+   */
+  readonly waterLevelAt?: (x: number, y: number) => number;
+}
+
+/** 水深（米）：水面减河床，没有水为 0。 */
+export function waterDepthAt(ground: Ground, x: number, y: number): number {
+  const level = ground.waterLevelAt?.(x, y) ?? -Infinity;
+  return level === -Infinity ? 0 : Math.max(0, level - ground.heightAt(x, y));
 }
 
 /** 平地：处处为 0。 */

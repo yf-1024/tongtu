@@ -15,18 +15,37 @@ export const TERRAIN_ORIGIN = -(TERRAIN_CELLS * TERRAIN_CELL) / 2;
 export class HeightmapGround implements Ground {
   readonly flat = false;
 
-  /** heights[j * TERRAIN_SIZE + i] 是 x = ORIGIN + i·CELL、y = ORIGIN + j·CELL 处的高度。 */
-  constructor(readonly heights: Float32Array) {}
+  /**
+   * heights[j * TERRAIN_SIZE + i] 是 x = ORIGIN + i·CELL、y = ORIGIN + j·CELL 处的高度（河床 / 湖底）。
+   * water 是同尺寸的水面高程图，没有水的格子是 NO_WATER（-1000）；没有水系的地形为 null。
+   * 水面图在水体周围一圈（岸坡范围）也写水面高程，岸上的地面高于它，所以插值后取"水面高于地面"的部分就是水。
+   */
+  constructor(
+    readonly heights: Float32Array,
+    readonly water: Float32Array | null = null,
+  ) {
+    if (water) this.waterLevelAt = (x, y) => this.waterLevel(water, x, y);
+  }
+
+  readonly waterLevelAt?: (x: number, y: number) => number;
+
+  private waterLevel(water: Float32Array, x: number, y: number): number {
+    const level = this.interpolate(water, x, y);
+    return level > this.heightAt(x, y) ? level : -Infinity;
+  }
 
   /** 网格之外取最近边缘的高度。 */
   heightAt(x: number, y: number): number {
+    return this.interpolate(this.heights, x, y);
+  }
+
+  private interpolate(h: Float32Array, x: number, y: number): number {
     const gx = clamp((x - TERRAIN_ORIGIN) / TERRAIN_CELL, 0, TERRAIN_CELLS);
     const gy = clamp((y - TERRAIN_ORIGIN) / TERRAIN_CELL, 0, TERRAIN_CELLS);
     const i = Math.min(Math.floor(gx), TERRAIN_CELLS - 1);
     const j = Math.min(Math.floor(gy), TERRAIN_CELLS - 1);
     const fx = gx - i;
     const fy = gy - j;
-    const h = this.heights;
     const k = j * TERRAIN_SIZE + i;
     const h00 = h[k]!;
     const h10 = h[k + 1]!;

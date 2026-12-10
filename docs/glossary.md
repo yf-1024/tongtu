@@ -72,6 +72,9 @@
 - **地形字段**：存档里路网 JSON 的 `terrain`，记录地形来源、类型、种子和生成器版本；没有它就是平地。见 [network](modules/network.md)。
 - **贴地路段**：纵断面方式为贴地（`profile: 'terrain'`）、两端节点都在地面带内（离地高度绝对值 ≤ 0.5 m）的路段，路面沿平顺后的原始地形起伏，一律算地面道路。见 [terrain](design/terrain.md)。
 - **路基边坡**：地面道路、路口与原始地形的高差画成的 1 : 1.5 土坡，由几何推出、不存数据。别名：边坡。见 [terrain](design/terrain.md)。
+- **河床**：水体下面的地面。水系里 `Ground.heightAt` 在水中返回河床 / 湖底的高度，离地高度、桥墩、隧道覆土都从它算。见 [terrain](design/terrain.md)。
+- **水面**：水体的高程，`Ground.waterLevelAt` 返回，没有水为 `-Infinity`；桥下净空从它算。别名：水位。见 [terrain](design/terrain.md)。
+- **水乡平原**：新建地图的地形类型，整张图是缓坡平原，开局就有河和湖。见 [terrain](design/terrain.md)。
 
 - **横道带**：路口一条臂上人行横道占的一条区域，画在端口内侧。见 [junction-markings](modules/junction-markings.md)。
 - **主连接**：路口里按默认规则或玩家的 `laneLinks` 生成的车道连接，每条都是完整的连接；流向、冲突、配时只按主连接算，`laneLinks` 只存主连接。见 [junction-control](modules/junction-control.md)。

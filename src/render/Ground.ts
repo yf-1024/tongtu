@@ -4,7 +4,7 @@ import { MAP_SIZE } from '../core/mapBounds';
 import { CELL_SIZE } from '../core/units';
 import { TERRAIN_CELL, TERRAIN_ORIGIN } from '../core/terrain/heightmap';
 import { elevationToThreeY, layFlat, toThreeXY } from './coords';
-import { CHUNK_CELLS, CHUNK_COUNT, terrainGeometry, terrainHeights } from './terrainMesh';
+import { CHUNK_CELLS, CHUNK_COUNT, chunkHasWater, terrainGeometry, terrainHeights, terrainWater, waterGeometry } from './terrainMesh';
 import { XrayView, patchXray } from './xray';
 
 
@@ -21,6 +21,12 @@ const GRID_COLOR = 0x4f7038;
 const GROUND_RENDER_OFFSET = -0.05;
 /** 起伏地面分块的精度：到相机的距离（米）不超过 LOD_DISTANCES[k] 的块，网格格子含 2^k 个高度图格子（16 m × 2^k）。 */
 const LOD_DISTANCES = [600, 1200, 2400, 4800, Infinity];
+/** 含水的块精度上限（格子含 2^2 = 4 个高度图格子，64 m）：再粗的网格（取 3 × 3 点最小值）会把河谷和岸线抹掉。 */
+const WATER_CHUNK_MAX_LOD = 2;
+/** 河床（水下的地面）着色：水深 1.5 m 以上的顶点取这个色，渐变到草地色。 */
+const BED_COLOR = 'vec3(0.36, 0.31, 0.2)';
+const WATER_SHALLOW_COLOR = 0x6fb4cc;
+const WATER_DEEP_COLOR = 0x1f5c8c;
 /**
  * 平地的细分（每边格数）：草地明暗按顶点给，格距 8 km / 128 = 62.5 m，
  * 比明暗的波长短得多，插值看不出直线；2 个三角形的话顶点色没法表达低频变化。
@@ -33,6 +39,8 @@ interface Chunk {
   readonly mesh: Mesh;
   /** 块中心（Three.js 坐标，y 取中心点的地面高度）。 */
   readonly center: Vector3;
+  /** 块里有水：精度不超过 WATER_CHUNK_MAX_LOD。 */
+  readonly hasWater: boolean;
   /** 各精度的网格，用到时才建。 */
   readonly geometries: (BufferGeometry | null)[];
   lod: number;
@@ -50,6 +58,9 @@ export class Ground {
   private heights: Float32Array | null = null;
   private readonly cameraPosition = new Vector3(0, 1000, 0);
   private readonly material: MeshLambertMaterial;
+  /** 水面材质：按水深从浅到深渐变并从透明到较实；水面网格是 root 的子节点（clear 时一起释放几何）。 */
+  private readonly waterMaterial: MeshLambertMaterial;
+  private water: Float32Array | null = null;
   private readonly uniforms = {
     uCameraDistance: { value: 400 },
     /** 相机位置（Three.js 坐标）：网格线和草地明暗按到它的水平距离淡出。 */
@@ -82,6 +93,22 @@ export class Ground {
     // 草地本身永远在地面上：透视范围里整块丢掉（含裙边）
     patchXray(material, xray, true);
     this.material = material;
+    const waterMaterial = new MeshLambertMaterial({ color: WATER_DEEP_COLOR, transparent: true, depthWrite: false });
+    waterMaterial.onBeforeCompile = (shader) => {
+      shader.uniforms.uWaterShallow = { value: new Color(WATER_SHALLOW_COLOR) };
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aDepth;\nvarying float vDepth;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDepth = aDepth;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 uWaterShallow;\nvarying float vDepth;')
+        .replace(
+          '#include <color_fragment>',
+          '#include <color_fragment>\ndiffuseColor.rgb = mix(uWaterShallow, diffuseColor.rgb, smoothstep(0.0, 4.0, vDepth));\ndiffuseColor.a = mix(0.25, 0.85, smoothstep(0.0, 2.0, vDepth));',
+        );
+    };
+    waterMaterial.customProgramCacheKey = () => 'tongtu-water';
+    patchXray(waterMaterial, xray, true);
+    this.waterMaterial = waterMaterial;
     this.root = new Group();
     this.root.name = 'ground';
     toThreeXY({ x: 0, y: 0 }, GROUND_RENDER_OFFSET, this.root.position);
@@ -112,7 +139,10 @@ export class Ground {
   private updateLod(): void {
     for (const c of this.chunks) {
       const d = this.cameraPosition.distanceTo(c.center);
-      const lod = LOD_DISTANCES.findIndex((limit) => d <= limit);
+      const lod = Math.min(
+        LOD_DISTANCES.findIndex((limit) => d <= limit),
+        c.hasWater ? WATER_CHUNK_MAX_LOD : LOD_DISTANCES.length,
+      );
       if (lod === c.lod) continue;
       c.lod = lod;
       c.mesh.geometry = c.geometries[lod] ?? (c.geometries[lod] = this.chunkGeometry(c, lod));
@@ -122,11 +152,13 @@ export class Ground {
   dispose(): void {
     this.clear();
     this.material.dispose();
+    this.waterMaterial.dispose();
   }
 
   private build(ground: GroundHeight): void {
     // 分块网格的裙边朝向不定，起伏地面两面都画；平地保持单面
     this.material.side = ground.flat ? FrontSide : DoubleSide;
+    this.water = null;
     if (ground.flat) {
       this.heights = null;
       // 平地：一块覆盖地图的平面，高度取地面高度（抬高的平地也可能 flat）。
@@ -134,6 +166,7 @@ export class Ground {
       const geometry = layFlat(new PlaneGeometry(MAP_SIZE, MAP_SIZE, FLAT_GRASS_SEGMENTS, FLAT_GRASS_SEGMENTS));
       geometry.translate(0, elevationToThreeY(ground.heightAt(0, 0)), 0);
       paintGrassTint(geometry);
+      geometry.setAttribute('aWet', new BufferAttribute(new Float32Array(geometry.getAttribute('position').count), 1));
       const mesh = new Mesh(geometry, this.material);
       mesh.receiveShadow = true;
       this.root.add(mesh);
@@ -141,6 +174,7 @@ export class Ground {
     }
     const heights = terrainHeights(ground);
     this.heights = heights;
+    this.water = terrainWater(ground);
     for (let cj = 0; cj < CHUNK_COUNT; cj++) {
       for (let ci = 0; ci < CHUNK_COUNT; ci++) {
         const x = TERRAIN_ORIGIN + (ci + 0.5) * CHUNK_CELLS * TERRAIN_CELL;
@@ -148,6 +182,7 @@ export class Ground {
         const chunk: Chunk = {
           mesh: new Mesh(undefined, this.material),
           center: new Vector3(x, ground.heightAt(x, y), -y),
+          hasWater: this.water !== null && chunkHasWater(heights, this.water, ci, cj),
           geometries: [],
           lod: -1,
         };
@@ -155,6 +190,11 @@ export class Ground {
         chunk.mesh.userData.chunk = [ci, cj];
         this.root.add(chunk.mesh);
         this.chunks.push(chunk);
+        if (chunk.hasWater) {
+          const water = new Mesh(waterGeometry(heights, this.water!, ci, cj), this.waterMaterial);
+          water.renderOrder = 1;
+          this.root.add(water);
+        }
       }
     }
     this.updateLod();
@@ -169,6 +209,7 @@ export class Ground {
       stride: 2 ** lod,
       skirt: true,
       normals: true,
+      water: this.water,
     });
     paintGrassTint(geometry);
     return geometry;
@@ -188,10 +229,13 @@ const VERTEX_DECL = /* glsl */ `
 varying vec3 vGridPos;
 attribute vec3 aGrassTint;
 varying vec3 vGrassTint;
+attribute float aWet;
+varying float vWet;
 `;
 const VERTEX_APPLY = /* glsl */ `
 vGridPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vGrassTint = aGrassTint;
+vWet = aWet;
 `;
 
 const GRID_LINE_DECL = /* glsl */ `
@@ -219,6 +263,7 @@ const FRAGMENT_DECL = /* glsl */ `
 ${GRID_LINE_DECL}
 uniform float uGridOpacity;
 varying vec3 vGrassTint;
+varying float vWet;
 `;
 
 const FRAGMENT_APPLY = /* glsl */ `
@@ -234,6 +279,9 @@ const FRAGMENT_APPLY = /* glsl */ `
   // 草地明暗：近处铺开，很远时收回成单色，避免地平线附近细小的明暗闪动
   float tintFade = 1.0 - smoothstep(4000.0, 7000.0, far);
   diffuseColor.rgb *= mix(vec3(1.0), vGrassTint, tintFade);
+
+  // 水下的地面（河床、湖底）：偏沙土色，透过半透明的水面看到
+  diffuseColor.rgb = mix(diffuseColor.rgb, ${BED_COLOR}, vWet * 0.85);
 }
 `;
 

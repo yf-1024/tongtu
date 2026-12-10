@@ -4,7 +4,7 @@
 
 ## 测试场景（`?scene=<名称>`）
 
-出处：`src/core/testing/scenarios.ts` 的 `SCENARIOS`、`RAMP_SCENARIOS`，分档见 `src/core/testing/tier.ts`。共 49 个。
+出处：`src/core/testing/scenarios.ts` 的 `SCENARIOS`、`RAMP_SCENARIOS`，分档见 `src/core/testing/tier.ts`。共 50 个。
 
 | 名称 | 说明 | 标记 |
 |---|---|---|
@@ -57,6 +57,7 @@
 | `underpassSite` | 下穿式立交的选址（M5.7-T6）：东西向双幅快速路在 x = −700 起以约 2.5% 降到 −7 m、从 x = 0 的地面主干路下面穿过、在 x = 700 升回地面 |  |
 | `demo` | 示例城市（开局默认的路网）：读仓库里的快照文件，不逐条修路 | 匝道、验收档 |
 | `hills` | 丘陵地形上的一条贴地路：两端按各自位置的地面高度 |  |
+| `river` | 水乡平原上的一条河：沿 y = 0 从左岸、右岸各修一条贴地的路，停在离岸 40 m 处，两条路之间隔着河 |  |
 
 ## 内置横断面预设
 
