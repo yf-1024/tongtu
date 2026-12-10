@@ -826,6 +826,10 @@ kbd {
   white-space: nowrap;
 }
 
+.tongtu-status-fps.low {
+  color: var(--tongtu-red);
+}
+
 .tongtu-status-load.slow {
   color: var(--tongtu-amber);
 }
@@ -1911,4 +1915,31 @@ kbd {
   max-height: 40vh;
   overflow: auto;
   z-index: 15;
+}
+
+/* ---------- 信息视图"性能"页 ---------- */
+
+.tongtu-perf {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.tongtu-perf-group h4 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--tongtu-muted);
+  font-weight: 600;
+}
+.tongtu-perf-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  line-height: 1.6;
+}
+.tongtu-perf-value {
+  white-space: nowrap;
+}
+.tongtu-perf-value.bad {
+  color: var(--tongtu-red);
 }
