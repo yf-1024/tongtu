@@ -19,13 +19,13 @@ jobs:
   changes:
     name: changes
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     outputs:
       docs_only: ${{ steps.plan.outputs.docs_only }}
       test_scope: ${{ steps.plan.outputs.test_scope }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: plan
@@ -34,11 +34,11 @@ jobs:
   static:
     name: typecheck-build-docs
     needs: changes
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -57,18 +57,18 @@ jobs:
 
   # 完整日常档：PR 改了配置文件、src/ 下的数据文件
   test-daily:
-    name: test daily (${{ matrix.shard }}/3)
+    name: test daily
     needs: changes
     if: needs.changes.outputs.test_scope == 'daily'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -78,20 +78,20 @@ jobs:
   # 只跑受本次 src/ 改动影响的日常档测试；没有受影响的测试时算通过
   # 改的是被很多文件引用的核心模块时，受影响的测试可达全部测试的大半，一路要跑 7 分钟以上，所以也分 3 路
   test-related:
-    name: test (related ${{ matrix.shard }}/3)
+    name: test related
     needs: changes
     if: needs.changes.outputs.test_scope == 'related'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -108,7 +108,7 @@ jobs:
     name: check
     needs: [changes, static, test-daily, test-related]
     if: always() && github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     steps:
       - run: |
@@ -130,12 +130,12 @@ jobs:
   nightly-gate:
     name: nightly-gate
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     outputs:
       run: ${{ steps.gate.outputs.run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: gate
@@ -151,14 +151,14 @@ jobs:
     name: nightly
     needs: nightly-gate
     if: needs.nightly-gate.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     env:
       # 验收档有把全部场景同时留在内存里的测试，runner 默认堆上限约 2 GB 会内存不足退出
       NODE_OPTIONS: --max-old-space-size=4096
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm

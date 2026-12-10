@@ -88,8 +88,9 @@ export default defineConfig(({ mode }) => {
       fileParallelism: !perf,
       // 日常、验收档只开逻辑核数一半的工作进程（MacBook Pro M4 上 5、i7-8700K 上 6）。默认的"核数 − 1"在 M4 上
       // 实测不比 5 个快（都约 18 s），CPU 时间却多约五分之一；机器上还有游戏、浏览器和别的 worker 时，进程多于核数
-      // 只会让慢测试互相拖到超时。npm test 等命令另外在整台机器上排队，见 scripts/test-queue.mjs
-      maxWorkers: perf ? undefined : Math.max(2, Math.ceil(availableParallelism() / 2)),
+      // 只会让慢测试互相拖到超时。npm test 等命令另外在整台机器上排队，见 scripts/test-queue.mjs。
+      // CI 机器（环境变量 CI）只跑测试，用满全部核数
+      maxWorkers: perf ? undefined : process.env.CI ? availableParallelism() : Math.max(2, Math.ceil(availableParallelism() / 2)),
       // 日常、验收档的测试文件复用工作进程，不为每个文件重新加载模块：省掉每个文件约 0.3～1.3 s 的启动，
       // 已加载的代码也不用每个文件重新预热，日常检查快约三分之一。测试没有 vi.mock、全局替身，源码的模块级状态
       // 只有按对象作键的缓存，文件之间不互相影响（打乱文件顺序跑过）。性能测试仍然每个文件单独加载，计时不受前面的文件影响

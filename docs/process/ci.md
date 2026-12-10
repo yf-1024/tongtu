@@ -1,6 +1,6 @@
 # CI（GitHub Actions）
 
-配置在 `.github/workflows/ci.yml`，运行环境 `ubuntu-latest`，Node 24，开启 npm 缓存。所有改动经 PR 进 `main`，交付和合并的步骤见[worker 交付流程](worker-delivery.md)和 [router 技能](../../.agents/skills/router/SKILL.md)的"合并之后"一节。
+配置在 `.github/workflows/ci.yml`，运行环境 `ubuntu-24.04-arm`（4 个物理核、16 GB，公开仓库免费），Node 24，开启 npm 缓存。所有改动经 PR 进 `main`，交付和合并的步骤见[worker 交付流程](worker-delivery.md)和 [router 技能](../../.agents/skills/router/SKILL.md)的"合并之后"一节。
 
 ## check
 
@@ -10,8 +10,8 @@
 |---|---|
 | `changes` | PR 上用 [scripts/ci-changes.mjs](../../scripts/ci-changes.mjs) 算出两个值：是否只改了文档范围内的文件（[scripts/lib/docs-files.mjs](../../scripts/lib/docs-files.mjs)）；测试范围 `daily`（改了配置文件或 `src/` 下的数据文件，见 [scripts/lib/test-scope.mjs](../../scripts/lib/test-scope.mjs)）、`related`（改了 `src/` 下的 `.ts/.tsx` 文件）、`none`（其余，例如只改文档、`.gitignore`、issue 模板；两路测试作业都不启动） |
 | `typecheck-build-docs` | `npm run typecheck`、`npx vite build` 和 `npm run duplication`（只改文档的 PR 都跳过）加 `npm run check:docs` |
-| `test daily (1/3)`～`test daily (3/3)` | 测试范围是 `daily` 时运行：`npm test -- --shard=<n>/3`，三路并行。`--shard` 经 [scripts/test-queue.mjs](../../scripts/test-queue.mjs) 原样传给 vitest |
-| `test (related 1/3)`～`test (related 3/3)` | 测试范围是 `related` 时运行：对相对 PR 基准提交改动的 `src/**/*.ts(x)` 文件跑 `vitest related --run --shard=<n>/3`，三路并行；没有受影响的测试时算通过 |
+| `test daily (1)`～`test daily (3)` | 测试范围是 `daily` 时运行：`npm test -- --shard=<n>/3`，三路并行。`--shard` 经 [scripts/test-queue.mjs](../../scripts/test-queue.mjs) 原样传给 vitest |
+| `test related (1)`～`test related (3)` | 测试范围是 `related` 时运行：对相对 PR 基准提交改动的 `src/**/*.ts(x)` 文件跑 `vitest related --run --shard=<n>/3`，三路并行；没有受影响的测试时算通过 |
 | `check` | 汇总，分支保护只认它。`changes`、`typecheck-build-docs` 必须成功；测试范围对应的那一路必须成功，另一路必须是跳过。分路方式改动时不用改保护规则 |
 
 测试在不同时机的范围：
