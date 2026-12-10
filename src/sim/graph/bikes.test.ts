@@ -36,6 +36,7 @@ const PER_EDGE = [
   'edgeUturnZone',
   'edgeEntryS',
   'edgeAlternate',
+  'edgeRing',
   'edgeSignal',
   'edgeMovement',
   'edgeSign',

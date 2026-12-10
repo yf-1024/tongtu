@@ -148,6 +148,11 @@ export interface LaneGraph {
    */
   readonly edgeAlternate: Uint8Array;
   /**
+   * 环岛（docs/modules/roundabout.md）：位对应"边的起点在环道路段上"（1）、"终点在环道路段上"（2）。
+   * 环道路段的车道边为 3；连接边按进口车道、出口车道所在的路段：臂进环为 2，环上通过为 3，环出到臂为 1；其余为 0。
+   */
+  readonly edgeRing: Uint8Array;
+  /**
    * 非机动车道切成多列（docs/modules/bikes-columns.md）时同一条车道第 0 列的车道边，各列编号相连、列号 = e − edgeFirstColumn[e]；
    * 相邻列互为 edgeLeft、edgeRight。其余边是自己。自行车的路线只记第 0 列。
    */
