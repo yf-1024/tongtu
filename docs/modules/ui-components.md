@@ -1,0 +1,19 @@
+# 界面组件库
+
+`src/ui/components/`：深色毛玻璃风格的 React 组件，数值规范见 [ui-style](../design/ui-style.md)，状态和用法见 [ui-components](../design/ui-components.md)。
+
+## 入口
+
+- 用组件的地方 `import { Button, … } from './components'`（`index.ts`），它同时加载 `tokens.css` 和 `components.css`。组件所在的根元素加 `ui-scope` 类（字体、字号、按钮复位）。
+- `tokens.css`：全部 CSS 变量（`--ui-*`），数值与 ui-style 一一对应；`components.css`：组件样式，只读变量，不写死数值。
+- 组件：`Button`（主要、次要、文字、危险）、`Tabs`、`Segmented`、`Chip`、`Switch`、`Stepper`、`ListRow`、`Panel`（含 `GroupTitle`、`Card`）、`Toast`、`Hint`、`Toolbar`、`ToolbarSeparator`、`ToolButton`。禁用整体 38% 不透明度；组件不收 `className`，样式变化只通过属性。
+- 图标尺寸参数：`src/ui/icons.tsx` 的 `ChevronRightIcon`、`CloseIcon`、`CheckCircleIcon`、`WarningIcon`、`ErrorIcon` 带 `size`。
+
+## 规范页
+
+开发服务器打开 `/ui-kit.html`（`ui-kit.html` → `src/ui/components/kit/`）。页上每个组件列出默认、悬停、选中、禁用四种状态；悬停行用 `forceHover` 属性（加 `is-hover` 类，样式与 `:hover` 相同）固定显示。颜色色块的值读自 CSS 变量，字号字重和圆角读自实际渲染，改变量后规范页自动跟着变。`ui-kit.html` 不进生产构建。
+
+## 限制
+
+- 现有面板还没有迁移，仍用 `ui.css`。
+- 面板内布局（路口、信息面板等）不在组件库里，由各面板自己拼。

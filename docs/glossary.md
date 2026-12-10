@@ -197,7 +197,7 @@
 - **地下视图**：把透视范围里离地 −0.5 m 以上的草地、路面、标线、桥体改成稀疏网点、露出隧道的显示方式。范围是光标圆、选中隧道路链的沿线，或手动打开时整个画面；快捷键 U。见 [render](modules/render.md)。
 - **开发者模式**：菜单开关或 URL 加 `?dev=1` 打开，只在这个模式里显示坐标、帧率、模拟耗时、版本号、性能页和调参滑杆。见 [ui-components](design/ui-components.md#开发者模式)。
 - **路况色**：面板里的路况圆点、排队条和地图拥堵着色共用的五档颜色（畅通到严重拥堵）。见 [ui-style](design/ui-style.md#路况色)。
-- **规范页**：组件库自带的 `ui-kit.html`，在开发服务器上展示全部界面组件和状态，界面规范以它为准。见 [ui-components](design/ui-components.md)。
+- **规范页**：组件库自带的 `ui-kit.html`，在开发服务器上展示全部界面组件和状态，界面规范以它为准。见 [ui-components](design/ui-components.md)、[界面组件库](modules/ui-components.md)。
 
 ## 渲染
 

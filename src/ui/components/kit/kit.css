@@ -1,0 +1,22 @@
+/* 规范页自己的布局，组件样式全在 ../components.css */
+.kit { min-height: 100vh; padding: 32px 40px 48px; background: radial-gradient(ellipse at 20% 10%, #4a6350 0%, #33443a 45%, #26322b 100%); }
+.kit h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600; color: #fff; }
+.kit-lead { margin: 0 0 20px; font-size: 13px; color: rgba(255, 255, 255, 0.75); }
+.kit-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 20px; align-items: start; }
+.kit-card { padding: 16px 20px 20px; border-radius: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.kit-card h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.kit-rows { display: grid; grid-template-columns: 48px 1fr; gap: 10px 12px; align-items: center; }
+.kit-state { font-size: 12px; color: var(--ui-text-3); }
+.kit-cell { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kit-swatches { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 16px; }
+.kit-swatch { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ui-text-2); }
+.kit-swatch i { width: 28px; height: 28px; border-radius: 6px; flex: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); background-image: linear-gradient(45deg, #555 25%, #777 25% 50%, #555 50% 75%, #777 75%); background-size: 8px 8px; position: relative; overflow: hidden; }
+.kit-swatch i b { position: absolute; inset: 0; background: var(--c); }
+.kit-swatch code { display: block; color: var(--ui-text); }
+.kit-swatch span { display: block; font-size: 11px; }
+.kit-type { display: flex; flex-direction: column; gap: 8px; }
+.kit-type > div { display: flex; align-items: baseline; gap: 12px; }
+.kit-type small { width: 190px; flex: none; font-size: 11px; color: var(--ui-text-3); }
+.kit-sizes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; font-size: 12px; color: var(--ui-text-2); }
+.kit-toasts { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.kit-wide { grid-column: 1 / -1; }
