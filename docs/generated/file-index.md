@@ -365,16 +365,16 @@
 | `mainDraft` | 函数 | 505 | 主线草稿：合掉渐变段内的接缝、在分合流点和附加车道另一端切开主线、加附加车道 |
 | `laneSeams` | 函数 | 604 | 新附加车道范围 (r0, r1) 里的延续节点，贯通时再加上另一个匝道的变速车道伸出范围、去掉附加车道的那部分的节点： 这些接缝合掉后路段划分与修的顺序无关 |
 
-## `src/core/network/RoadNetwork.ts`（703 行）
+## `src/core/network/RoadNetwork.ts`（716 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `NetworkChangeEvent` | 接口 | 37 | 路网变更事件：只携带 id，接收方自己查最新数据 |
-| `NetworkEvents` | 接口 | 45 |  |
-| `NETWORK_JSON_VERSION` | 常量 | 49 |  |
-| `NetworkContentJSON` | 接口 | 52 | 路网内容：节点、路段、横断面（不含 id 计数器） |
-| `NetworkJSON` | 接口 | 106 | 存档格式：路网内容 + id 计数器 |
-| `RoadNetwork` | 类 | 115 | 路网：权威数据的唯一持有者 |
+| `NetworkChangeEvent` | 接口 | 38 | 路网变更事件：只携带 id，接收方自己查最新数据 |
+| `NetworkEvents` | 接口 | 46 |  |
+| `NETWORK_JSON_VERSION` | 常量 | 50 |  |
+| `NetworkContentJSON` | 接口 | 53 | 路网内容：节点、路段、横断面（不含 id 计数器） |
+| `NetworkJSON` | 接口 | 107 | 存档格式：路网内容 + id 计数器 |
+| `RoadNetwork` | 类 | 116 | 路网：权威数据的唯一持有者 |
 
 ## `src/core/snapping/snap.ts`（953 行）
 
