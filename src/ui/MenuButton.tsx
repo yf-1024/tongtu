@@ -24,6 +24,7 @@ const NEW_MAP_CONFIRM: Record<NewMapKind, { text: string; action: string }> = {
 export function MenuButton({ app }: { app: AppApi }) {
   const menu = useUiStore((s) => s.menu);
   const scrollMode = useUiStore((s) => s.scrollMode);
+  const devMode = useUiStore((s) => s.devMode);
   const hintDevice = useUiStore(wheelDeviceForHints);
   const root = useRef<HTMLDivElement>(null);
   const setMenu = (m: typeof menu) => useUiStore.setState({ menu: m });
@@ -84,6 +85,16 @@ export function MenuButton({ app }: { app: AppApi }) {
                 <div className="tongtu-segmented">
                   {SCROLL_MODES.map(([mode, label]) => (
                     <button key={mode} type="button" className={scrollMode === mode ? 'active' : ''} onClick={() => app.setScrollMode(mode)}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="tongtu-menu-row">
+                <span title="显示坐标、帧率、模拟耗时、版本号、性能页和出行率等调试滑杆">开发者模式</span>
+                <div className="tongtu-segmented">
+                  {([[false, '关'], [true, '开']] as const).map(([on, label]) => (
+                    <button key={label} type="button" className={devMode === on ? 'active' : ''} onClick={() => app.setDevMode(on)}>
                       {label}
                     </button>
                   ))}
