@@ -120,6 +120,11 @@ if (session) {
   }
   incTop = [...inc].sort((a, b) => b[1] - a[1]).slice(0, profile * 2);
 }
+const snapBytes = sim.snapshotBytes();
+const snapBuf = new ArrayBuffer(snapBytes);
+const w0 = cpuNow();
+for (let k = 0; k < 50; k++) sim.writeSnapshot(snapBuf);
+const snapMs = (cpuNow() - w0) / 50;
 const s1 = sim.stats();
 const o1 = sim.opCounts();
 const sorted = [...times].sort((a, b) => a - b);
@@ -142,6 +147,8 @@ const rows = {
   '测量期不可达': s1.unroutable - s0.unroutable,
   '测量期防死锁': s1.deadlockBreaks - s0.deadlockBreaks,
   '累计防重叠': s1.antiOverlap,
+  '快照字节': snapBytes,
+  '写一份快照 ms': snapMs,
 };
 process.stdout.write(JSON.stringify({ rows, top, incTop }));
 `;
@@ -174,6 +181,7 @@ try {
   for (const key of Object.keys(results[0][0].rows)) {
     console.log([key, ...results.map((rs) => fmt(median(rs.map((x) => x.rows[key]))))].join('\t'));
   }
+  console.log(['每步 CPU 中位数 ms（各轮最小，负载高时比中位数稳）', ...results.map((rs) => fmt(Math.min(...rs.map((x) => x.rows['每步 CPU 中位数 ms']))))].join('\t'));
   if (options.profile > 0) {
     for (const [i, f] of files.entries()) {
       const res = run(f, options.profile);

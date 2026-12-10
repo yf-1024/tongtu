@@ -75,6 +75,10 @@ export interface Walker {
 export interface CrosswalkPeople {
   readonly walking: Walker[];
   readonly waiting: Walker[];
+  /** walking 里最早走完的时刻的下界（比它早时这一步没有人走完，不用逐个检查）；没有人在走为 Infinity。 */
+  walkEnd: number;
+  /** 上次更新 walkEnd 时 walking 的人数；人数不同说明有人被直接加进了 walking（测试里这样布置），要重新检查。 */
+  walkCount: number;
   /**
    * 两个方向下一个人到达的时刻。泊松到达时是下一次到达；步行出行时是 incoming 里最早的时刻，没有为 Infinity。
    * 车辆让行按它预判马上要到的人（occupied）。
@@ -170,6 +174,10 @@ export class Pedestrians {
   private readonly idleQueue = new ArrivalQueue();
   private readonly due: number[] = [];
   private scanAll = true;
+  /** updateCrosswalk 起步判定用的临时数组（两个方向），复用以免每步分配。 */
+  private readonly rowTmp = [0, 0];
+  private readonly wentTmp = [0, 0];
+  private readonly blockedTmp = [false, false];
   /** 本步走完横道的步行出行的人：每两个数一组，人的编号、走完的时刻。由步行出行取走后清空。 */
   readonly finished: number[] = [];
 
@@ -232,6 +240,7 @@ export class Pedestrians {
       if (prev) {
         if (prev.stats.flow !== flow) prev.stats = newStats(flow);
         // 放车阶段、车辆报告和横道编号、连接边编号都属于旧图；路口改成信号控制后也不再是斑马线
+        prev.walkEnd = -Infinity;
         prev.giveWay = false;
         prev.waits.clear();
         prev.group = [];
@@ -241,6 +250,8 @@ export class Pedestrians {
       return {
         walking: [],
         waiting: [],
+        walkEnd: Infinity,
+        walkCount: 0,
         next: poisson ? [NaN, NaN] : [Infinity, Infinity],
         incoming: [[], []],
         stats: newStats(flow),
@@ -372,6 +383,8 @@ export class Pedestrians {
   /** 步行出行的人 person（步速 speed）在 time 到达横道 w 的 dir 方向起点，排进在等的人。他登记的到达由调用方先撤掉（forget）。 */
   arrive(w: number, dir: 0 | 1, time: number, person: number, speed: number): void {
     this.people[w]!.waiting.push({ dir, arrive: time, start: Infinity, person, speed });
+    // 泊松到达时更新名单只含有人和到点的横道，从外面加人后下一次逐条检查
+    this.scanAll = true;
   }
 
   /** 步行出行的人预计在 time 到达横道 w 的 dir 方向起点：车辆让行按它预判（next）。 */
@@ -475,17 +488,20 @@ export class Pedestrians {
       // 起步额度和按排起步：有步行出行时才限。步行网络里没有对应横道边的横道额度为 0，泊松阶段留在那里的人要能走完，不限
       const limit = !this.poisson && this.allowRate[w]! > 0;
       const left = limit ? this.startAllowance(p, w, t) : Infinity;
-      const row = [0, 0];
+      const row = this.rowTmp;
+    row[0] = row[1] = 0;
       if (limit) for (let d = 0; d < 2; d++) row[d] = t >= p.rowAt[d]! - 1e-9 ? this.allowMax[w]! : 0;
       else row[0] = row[1] = Infinity;
-      const went = [0, 0];
+      const went = this.wentTmp;
+    went[0] = went[1] = 0;
       let kept = 0;
-      const blocked = [false, false];
+      const blocked = this.blockedTmp;
+    blocked[0] = blocked[1] = false;
       for (const x of p.waiting) {
         // 同一方向前面的人被车挡住或这一排满了，后面的人也等；额度用完时两个方向都等
         const free = !blocked[x.dir] && row[x.dir]! > 0 && went[0]! + went[1]! + 1 <= left ? this.vehicleBlocks(st, w, p, x) : BLOCKED;
         if (free !== BLOCKED) {
-          this.begin(p, x, t);
+          this.begin(p, x, t, w);
           if (free === AROUND) this.aroundParked++;
           went[x.dir]!++;
           row[x.dir]!--;
@@ -515,15 +531,23 @@ export class Pedestrians {
     // 不能起步或没人等时不查车，"连续挡住"从下一次能起步时重新计
     if (!open) p.parkedSince[0] = p.parkedSince[1] = NaN;
     // 各人步速不同，先起步的不一定先走完：逐个检查，走完的移出
-    const len = g.crosswalkLength[w]!;
-    let alive = 0;
-    for (const x of p.walking) {
-      const end = x.start + len / x.speed;
-      if (end <= t) {
-        if (x.person >= 0) this.finished.push(x.person, end);
-      } else p.walking[alive++] = x;
+    if (p.walkEnd <= t || p.walking.length !== p.walkCount) {
+      const len = g.crosswalkLength[w]!;
+      let alive = 0;
+      let earliest = Infinity;
+      for (const x of p.walking) {
+        const end = x.start + len / x.speed;
+        if (end <= t) {
+          if (x.person >= 0) this.finished.push(x.person, end);
+        } else {
+          p.walking[alive++] = x;
+          if (end < earliest) earliest = end;
+        }
+      }
+      p.walking.length = alive;
+      p.walkEnd = earliest;
+      p.walkCount = alive;
     }
-    p.walking.length = alive;
     signals.setPedestrianWaiting(w, p.waiting.length > 0);
   }
 
@@ -600,9 +624,11 @@ export class Pedestrians {
     return this.signals.walkOpen(w, WALK_SPEED, STEP_SECONDS) || (!this.poisson && this.signals.walkGreenNow(w));
   }
 
-  private begin(p: CrosswalkPeople, x: Walker, t: number): void {
+  private begin(p: CrosswalkPeople, x: Walker, t: number, w: number): void {
     x.start = t;
+    p.walkEnd = Math.min(p.walkEnd, t + this.g.crosswalkLength[w]! / x.speed);
     p.walking.push(x);
+    p.walkCount = p.walking.length;
     this.crossings++;
     this.waitSum += t - x.arrive;
     p.stats.crossed++;

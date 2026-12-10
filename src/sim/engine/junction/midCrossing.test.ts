@@ -52,7 +52,7 @@ describe('路段斑马线：车让行人', () => {
     const phases: number[] = [];
     for (let i = 0; i < 1200; i++) {
       // 前 30 s 没人；30 s 时有一个人到达横道在等
-      if (i === 300) people.waiting.push({ dir: 0, arrive: st.time, start: Infinity, person: -1, speed: WALK_SPEED });
+      if (i === 300) st.pedestrians!.arrive(w, 0, st.time, -1, WALK_SPEED);
       sim.step();
       const ph = st.signals.phase[k]!;
       if (phases[phases.length - 1] !== ph) phases.push(ph);
