@@ -564,10 +564,6 @@ kbd {
   letter-spacing: 2px;
 }
 
-.tongtu-card.tongtu-tool-card {
-  width: 120px;
-}
-
 .tongtu-card {
   flex: none;
   width: 184px;
@@ -815,17 +811,11 @@ kbd {
   text-align: right;
 }
 
-.tongtu-status-save,
 .tongtu-status-version,
 .tongtu-status-fps,
 .tongtu-status-load {
   color: var(--tongtu-muted);
 }
-
-.tongtu-status-save.save-error {
-  color: var(--tongtu-red);
-}
-
 .tongtu-status-fps {
   min-width: 4.5em;
   text-align: right;
@@ -962,10 +952,6 @@ kbd {
   color: #fff;
   background: var(--tongtu-accent-soft);
   box-shadow: inset 0 0 0 1px var(--tongtu-accent);
-}
-
-.tongtu-status-vehicles {
-  min-width: 6.5em;
 }
 
 /* ---------- 交通子面板 ---------- */
@@ -1153,13 +1139,6 @@ kbd {
   padding-bottom: 4px;
 }
 
-/* 组里的页：路段设置有六页，一行放不下时换行，不横向滚动 */
-.tongtu-traffic > .tongtu-subtabs {
-  flex-wrap: wrap;
-  row-gap: 2px;
-  overflow-x: visible;
-}
-
 .tongtu-traffic-empty {
   color: var(--tongtu-muted);
   font-size: 12px;
@@ -1262,12 +1241,6 @@ kbd {
 
 .tongtu-solid-value {
   min-width: 6.5em;
-}
-
-.tongtu-speed-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
 }
 
 .tongtu-speed-option {
@@ -1645,82 +1618,9 @@ kbd {
 .tongtu-profile-notes li.warn { color: var(--tongtu-amber); }
 .tongtu-profile-notes li.bad { color: var(--tongtu-red); }
 
-/* ---------- 点选编辑：右侧编辑面板和点击处的快捷按钮 ---------- */
-
-.tongtu-edit-panel {
-  width: 280px;
-  max-height: 100%;
-  display: flex;
-  flex-direction: column;
-  padding: 8px;
-  gap: 6px;
-}
-
 .tongtu-edit-title {
   font-weight: 600;
 }
-
-.tongtu-edit-body {
-  min-height: 0;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.tongtu-edit-label {
-  font-size: 12px;
-  color: var(--tongtu-muted);
-  margin-bottom: 4px;
-}
-
-.tongtu-edit-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.tongtu-edit-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.tongtu-edit-group .tongtu-card {
-  width: 100%;
-}
-
-.tongtu-card-group-title-row {
-  font-size: 11px;
-  color: var(--tongtu-muted);
-  margin-top: 4px;
-}
-
-.tongtu-edit-note {
-  font-size: 12px;
-  color: var(--tongtu-muted);
-}
-
-.tongtu-edit-speeds,
-.tongtu-edit-panel .tongtu-toggles {
-  flex-wrap: wrap;
-}
-
-.tongtu-edit-actions {
-  display: flex;
-  gap: 6px;
-}
-
-.tongtu-edit-actions .tongtu-toggle {
-  flex: 1;
-  color: inherit;
-  background: rgba(255, 255, 255, 0.07);
-}
-
-.tongtu-edit-delete {
-  color: #ff6b5e !important;
-}
-
 
 /* ---------- 道路面板：图标选项 ---------- */
 
@@ -1826,20 +1726,6 @@ kbd {
   .tongtu-traffic.tongtu-infoview {
     width: 300px;
   }
-}
-
-/* ---------- 路口编辑面板里的统计（默认收起） ---------- */
-
-.tongtu-junction-stats {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 30vh;
-  overflow-y: auto;
-}
-
-.tongtu-junction-stats > button {
-  align-self: flex-start;
 }
 
 /* ---------- 编辑模式的圆盘菜单：以点击处为中心；样式先简单做 ---------- */
@@ -2012,11 +1898,6 @@ kbd {
   align-items: center;
   gap: 4px;
   font-size: 11px;
-  color: var(--tongtu-muted);
-}
-
-.tongtu-radial-note {
-  font-size: 12px;
   color: var(--tongtu-muted);
 }
 
