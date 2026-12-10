@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GeometryCache } from '../geometry/GeometryCache';
 import { straightBezier } from '../math/bezier';
+import { DECK_THICKNESS } from '../geometry/constants';
+import { CLEARANCE_BIG, TUNNEL_BELOW_BED } from '../water';
 import { riverGround } from '../testing/grounds';
 import { addRoad, planRoad, v } from '../testing/scenarios';
 import { groundFromTerrain } from '../terrain/terrain';
@@ -300,8 +302,8 @@ describe('过水快捷方式（桥 / 隧道）', () => {
     expect(r?.ok).toBe(true);
     if (!r?.ok) return;
     const mid = r.changeset.nodes.added.map((n) => n.elevation);
-    expect(Math.max(...mid)).toBeGreaterThanOrEqual(11);
-    expect(Math.max(...mid)).toBeLessThan(11.5);
+    expect(Math.max(...mid)).toBeGreaterThanOrEqual(CLEARANCE_BIG + DECK_THICKNESS);
+    expect(Math.max(...mid)).toBeLessThan(CLEARANCE_BIG + DECK_THICKNESS + 0.5);
   });
 
   it('隧道：路面低于河床 8 m，两端回到地面', () => {
@@ -310,7 +312,7 @@ describe('过水快捷方式（桥 / 隧道）', () => {
     expect(r?.ok).toBe(true);
     if (!r?.ok) return;
     const mid = r.changeset.nodes.added.map((n) => n.elevation);
-    expect(Math.min(...mid)).toBeLessThanOrEqual(-12);
+    expect(Math.min(...mid)).toBeLessThanOrEqual(-4 - TUNNEL_BELOW_BED);
   });
 
   it('笔线太短放不下起坡：报桥放不下并写要延长多少', () => {
