@@ -34,8 +34,18 @@
 
 - `OLD_CROSS_SECTION_IDS`：只改了名、横断面不变的旧 id → 现在的 id，读档时换名，所以旧 id 不能再分配给新预设。
 - `LEGACY_CROSS_SECTION_IDS`：只为读旧存档保留的预设，仍在注册表里（旧路段照常显示和模拟），修路面板不显示；面板用 `PANEL_CROSS_SECTIONS`。包括双向快速路 `expressway-6`，`expressway-1way-2`、`expressway-1way-4`、`ramp-2`、`ramp-1`（车道 4 m），下架的 32 m 单幅次干路 `collector-4-32m`、没有中央分隔的 40 m 主干路 `arterial-3board-6`（机非分隔带同样拆出了路缘带，车道位置不变）。测试夹具场景（`src/core/testing/scenarios.ts`、`src/sim/graph/testing.ts`、`src/sim/engine/ramp/testing.ts` 等）仍用 `ramp-1`、`arterial-3board-6`。压力场景和多数测试夹具用面板里的 24 m 次干路 `collector-4`。
-- 自定义的横断面经 `RoadNetwork.registerCrossSection()` 注册：不能覆盖内置预设，宽度不满足 `isValidWidth` 时拒绝；只有非内置的进存档。
+- 自定义的横断面经 `RoadNetwork.registerCrossSection()` 注册：不能覆盖内置预设，宽度不满足 `isValidWidth` 时拒绝；只有非内置的进存档。玩家自己的预设见下一节。
 - 组合横断面（[ramp-data](ramp-data.md#合法性规则)）不经玩家注册：`getCrossSection` 遇到没注册的 `combo:` id 时按 id 生成并注册，规划用的叠加视图和 `applyChangeset` 都查得到；免查整格（间距不一定是整格）。存档只写被路段引用的组合横断面，按 id 排在其他自定义横断面之后，不再引用的不写（等于注销）；读档按存档里的元素注册。
+
+## 自定义横断面
+
+`customSection.ts`，玩家自己组合的横断面（issue #449；编辑器界面和应用到已建道路另有任务）。
+
+- **id**：`custom-N`，N 是已有最大号加 1（`RoadNetwork.nextCustomSectionId`）；没有删除，号不复用；存档沿用 `crossSections`。
+- **不可变**：同 id 再注册抛错，改一份就存成新 id（已建道路、撤销栈只引用 id）。
+- **范围**：只能是支路、次干路、主干路；快速路、高速公路、匝道依赖固定预设，不开放。
+- **检查**：`crossSectionProblems` 返回拒绝和建议（档位见[修路规则](../design/road-rules.md)），`registerCrossSection` 只拦拒绝档。机动车道最小宽按表 5.3.2（设计速度大于 60 km/h 取 3.75 m，否则 3.5 m），路缘带按表 5.3.5，非机动车道按第 5.3.3 条。
+- **公交专用道**：`use: 'bus'` 可以放，模拟和渲染当普通机动车道。
 
 ## 派生主幅横断面
 

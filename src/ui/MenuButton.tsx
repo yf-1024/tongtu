@@ -135,6 +135,7 @@ const TERRAIN_PRESETS: readonly (readonly [GeneratedPreset, string])[] = [
   ['flat', '平地'],
   ['hills', '丘陵'],
   ['mountains', '山地'],
+  ['riverside', '水乡平原'],
 ];
 
 const MAX_SEED = 0xffffffff;

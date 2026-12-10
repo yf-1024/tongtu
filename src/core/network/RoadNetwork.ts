@@ -25,6 +25,7 @@ import {
   isValidWidth,
   totalWidth,
 } from './crossSections';
+import { crossSectionProblems, isCustomSectionId, nextCustomSectionId, rejectProblems } from './customSection';
 import { combineSections, isCombinedSectionId, isMainSideSectionId, mainSideSection, parseCombinedSectionId, parseMainSideSectionId } from './combinedSection';
 import { parseControl } from './controlJSON';
 import { cloneControl } from './signals';
@@ -169,6 +170,11 @@ export class RoadNetwork implements NetworkView {
     return built;
   }
 
+  /** 下一个没用过的自定义横断面 id（`custom-N`）。 */
+  nextCustomSectionId(): string {
+    return nextCustomSectionId(this.crossSections.keys());
+  }
+
   /** 全部横断面（内置在前，按注册顺序）。 */
   listCrossSections(): CrossSection[] {
     return [...this.crossSections.values()];
@@ -225,6 +231,13 @@ export class RoadNetwork implements NetworkView {
    */
   registerCrossSection(cs: CrossSection): void {
     if (BUILTIN_CROSS_SECTION_IDS.has(cs.id)) throw new Error(`不能覆盖内置横断面 ${cs.id}`);
+    if (isCustomSectionId(cs.id)) {
+      if (this.crossSections.has(cs.id)) throw new Error(`自定义横断面 ${cs.id} 已存在，内容不能改，请存成新的一份`);
+      const rejects = rejectProblems(crossSectionProblems(cs));
+      if (rejects.length > 0) throw new Error(`横断面 ${cs.id} 不合格：${rejects.map((p) => p.message).join('；')}`);
+      this.crossSections.set(cs.id, cs);
+      return;
+    }
     if (!isCombinedSectionId(cs.id) && !isValidWidth(cs)) {
       const w = totalWidth(cs);
       throw new Error(
