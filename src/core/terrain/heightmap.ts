@@ -1,4 +1,5 @@
-import type { Ground } from '../ground';
+import type { Ground, RiverInfo } from '../ground';
+import type { RiverLine } from './water';
 
 // 高度图地面：规则网格，格距 16 m，覆盖以原点为中心的方形区域。
 // 每个格子沿"左下—右上"对角线分成两个三角形，在三角形上线性插值；渲染网格用同样的划分，拾取的点才落在画出来的地面上。
@@ -23,11 +24,14 @@ export class HeightmapGround implements Ground {
   constructor(
     readonly heights: Float32Array,
     readonly water: Float32Array | null = null,
+    readonly rivers: readonly RiverLine[] = [],
   ) {
     if (water) this.waterLevelAt = (x, y) => this.waterLevel(water, x, y);
+    if (rivers.length > 0) this.riverAt = (x, y) => nearestRiver(rivers, x, y);
   }
 
   readonly waterLevelAt?: (x: number, y: number) => number;
+  readonly riverAt?: (x: number, y: number) => RiverInfo | null;
 
   private waterLevel(water: Float32Array, x: number, y: number): number {
     const level = this.interpolate(water, x, y);
@@ -58,4 +62,24 @@ export class HeightmapGround implements Ground {
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
+}
+
+/** 点到各条河中心线折线的最近距离（只在点已经在水里、要判断通航孔和大河小河时才查）；离最近的河超过一个河宽时为 null。 */
+function nearestRiver(rivers: readonly RiverLine[], x: number, y: number): RiverInfo | null {
+  let best: RiverInfo | null = null;
+  for (const r of rivers) {
+    const pts = r.points;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len2 = dx * dx + dy * dy;
+      const t = len2 > 0 ? clamp(((x - a.x) * dx + (y - a.y) * dy) / len2, 0, 1) : 0;
+      const d = Math.hypot(x - (a.x + dx * t), y - (a.y + dy * t));
+      if (!best || d < best.distance) best = { distance: d, width: r.width };
+    }
+  }
+  // 离中心线超过一整个河宽的水不是这条河的（如湖），按湖处理
+  return best && best.distance <= best.width ? best : null;
 }

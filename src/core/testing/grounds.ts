@@ -17,3 +17,21 @@ export function hillyGround(amplitude: number, wavelength: number): Ground {
   const k = (2 * Math.PI) / wavelength;
   return { heightAt: (x, y) => amplitude * Math.sin(k * x) * Math.cos(k * y), flat: false };
 }
+
+/**
+ * 一条沿 x 轴的直河：宽 width、河床中心比水面低 depth（抛物线剖面），水面高程 0，岸上地面高 0。
+ * 有 waterLevelAt 和 riverAt（中心线是 y = 0）。
+ */
+export function riverGround(width: number, depth: number): Ground {
+  const half = width / 2;
+  const heightAt = (_x: number, y: number): number => {
+    const t = Math.min(1, Math.abs(y) / half);
+    return -depth * (1 - t * t);
+  };
+  return {
+    heightAt,
+    flat: false,
+    waterLevelAt: (x, y) => (heightAt(x, y) < 0 ? 0 : -Infinity),
+    riverAt: (_x, y) => ({ distance: Math.abs(y), width }),
+  };
+}
