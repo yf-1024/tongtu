@@ -38,9 +38,18 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** 没有 perfAuto 参数时什么也不做。 */
 export async function runPerfAuto(app: App, dev: DevApi, search: string): Promise<void> {
-  const params = new URLSearchParams(search);
-  const port = params.get('perfAuto');
+  const port = new URLSearchParams(search).get('perfAuto');
   if (!port) return;
+  try {
+    await runPlan(app, dev, search, port);
+  } catch (e) {
+    // 量不下去时把原因交给 perf-run.mjs，免得它干等到超时
+    await fetch(`http://127.0.0.1:${port}/`, { method: 'POST', body: JSON.stringify({ error: String(e) }) });
+  }
+}
+
+async function runPlan(app: App, dev: DevApi, search: string, port: string): Promise<void> {
+  const params = new URLSearchParams(search);
   const plan = JSON.parse(params.get('perfPlan') ?? '[]') as PerfStep[];
   // 等首份快照，开局阶段的时间点才齐
   while (app.traffic.latestSnapshot() === null) await sleep(200);

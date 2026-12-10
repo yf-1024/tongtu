@@ -15,7 +15,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { acquire } from './lib/queue-lock.mjs';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+// 默认是 macOS 的路径；别的系统用 CHROME_PATH 指定
+const CHROME = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const BUSY_LOAD_RATIO = 0.5;
 
 const opts = { query: '', steps: '[]', out: '', port: '5173', size: '1280x800' };
@@ -64,7 +65,9 @@ const result = await new Promise((done, fail) => {
     req.on('data', (c) => chunks.push(c));
     req.on('end', () => {
       res.writeHead(200).end('ok');
-      done(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (body.error) fail(new Error(`页面里测量失败：${body.error}`));
+      else done(body);
     });
   });
   server.listen(0, '127.0.0.1', () => {
