@@ -8,11 +8,34 @@
       html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1f24; }
       #viewport { position: fixed; inset: 0; }
       #ui { position: fixed; inset: 0; pointer-events: none; }
+      #loading {
+        position: fixed; inset: 0; z-index: 10; pointer-events: none;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+        background: #1b1f24; color: #e6e9ed; font-family: system-ui, sans-serif;
+        transition: opacity 0.4s ease;
+      }
+      #loading.done { opacity: 0; }
+      #loading-title { font-size: 32px; letter-spacing: 0.3em; text-indent: 0.3em; }
+      #loading-status { font-size: 14px; color: #8b939c; }
+      #loading.failed #loading-status { color: #e07a7a; }
     </style>
   </head>
   <body>
     <div id="viewport"></div>
     <div id="ui"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <div id="loading"><div id="loading-title">通途</div><div id="loading-status">正在下载…</div></div>
+    <script>
+      // 主程序下载或运行出错时，加载画面还在就改成失败提示；首帧后加载画面已移除，这里什么也不做
+      function loadingFailed() {
+        var box = document.getElementById('loading');
+        var status = document.getElementById('loading-status');
+        if (!box || !status || box.className.indexOf('done') >= 0) return;
+        box.className = 'failed';
+        status.textContent = '加载失败，请刷新重试';
+      }
+      window.addEventListener('error', loadingFailed);
+      window.addEventListener('unhandledrejection', loadingFailed);
+    </script>
+    <script type="module" src="/src/main.tsx" onerror="loadingFailed()"></script>
   </body>
 </html>
