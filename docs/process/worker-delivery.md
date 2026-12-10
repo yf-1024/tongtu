@@ -8,7 +8,7 @@
 4. **检查**：按 worker 技能第 4 条，`check:quick` 通过，需要时 `scenario-hash` 全量跑一次。
 5. **提交并推送**：最后一次提交的说明写交付说明；文档按根 `AGENTS.md` 和 [docs/AGENTS.md](../AGENTS.md) 处理。issue 里得出的结论（原因、项目负责人的决定、数值）要落进 `docs/` 或决策记录。`git push -u origin HEAD`。
 6. **开 PR**：`gh pr create --base main`，标题 `#<issue 号> <短标题>`；正文第一行写 `Closes #<issue 号>`，其余是交付说明：完成了什么、查到的原因、改了哪些文件和入口函数、偏差及理由、试玩发现了什么、怎么处理的、已知问题和没做完的、没验证过的。能用图说明的配图（根 `AGENTS.md`"配图"）；issue 要求截图的，图必须放进 PR 正文。
-7. **登记自动合并**：`node scripts/pr-ready.mjs <PR 号> --before-ci` 查 `Closes`、合入 main、截图，失败修好再跑。通过后 `gh pr merge <PR 号> --squash --auto --subject "<PR 标题> (#<PR 号>)" --body-file <PR 正文文件> --author-email 10936195+yf-1024@users.noreply.github.com`；之后改了正文要重新登记。
+7. **登记自动合并**：`node scripts/pr-ready.mjs <PR 号> --before-ci` 查 `Closes`、合入 main、截图，失败修好再跑。通过后 `gh pr merge <PR 号> --squash --auto --subject "<PR 标题> (#<PR 号>)" --body-file <PR 正文文件>`，不带 `--author-email`；之后改了正文要重新登记。
 8. **等合并**：用 `run_in_background` 运行 `node scripts/pr-ready.mjs <PR 号>`，留在本轮等通知。
    - 失败：按原因修，推送后再运行。
    - 打印"已合并"：`SendMessage` 给 router 发"#<issue 号> 已合并：<PR 链接>"，结束这一轮，状态"已合并"。
