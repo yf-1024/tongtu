@@ -10,6 +10,7 @@ import type { SignalEditAction } from '../tools/signalEditTypes';
 import type { UturnChoice } from '../core/network/junctionDetail';
 import type { TrafficMode, WideningChange } from '../tools/trafficEditTypes';
 import type { InterchangeForm, InterchangeTier } from '../core/network/interchangeTemplate';
+import type { RingLanes } from '../core/network/roundabout';
 import type { ScrollMode } from '../tools/wheelInput';
 import type { PerfReport } from './perfReport';
 import type { Snapshot } from './snapshot';
@@ -78,6 +79,8 @@ export interface AppApi {
   cancelProfileDrag(): void;
   /** 修路的交叉方式：平交、下穿、上跨。 */
   setRoadCrossing(mode: CrossingMode): void;
+  setRoundaboutRadius(radius: number): void;
+  setRoundaboutLanes(lanes: RingLanes): void;
   /** 修路的纵断面方式：贴地（路面沿地形起伏）、直线（两端高程连直线，跨谷的桥用它）。 */
   setRoadProfile(profile: 'terrain' | 'straight'): void;
   setRoadWaterCrossing(mode: 'bridge' | 'tunnel'): void;

@@ -19,6 +19,8 @@ import type { TrafficMode, WideningChange } from '../tools/trafficEditTypes';
 import { setMixShare } from '../core/vehicleTypes';
 import type { TrafficTool } from '../tools/TrafficTool';
 import type { InterchangeTool } from '../tools/InterchangeTool';
+import type { RoundaboutTool } from '../tools/RoundaboutTool';
+import type { RingLanes } from '../core/network/roundabout';
 import type { InterchangeForm, InterchangeTier } from '../core/network/interchangeTemplate';
 import type { ScrollMode } from '../tools/wheelInput';
 import {
@@ -80,6 +82,7 @@ export abstract class AppActions implements AppApi {
   abstract readonly junctionTool: TrafficTool;
   abstract readonly editTool: EditTool;
   abstract readonly interchangeTool: InterchangeTool;
+  abstract readonly roundaboutTool: RoundaboutTool;
   abstract readonly traffic: TrafficSim;
   abstract readonly network: RoadNetwork;
   protected abstract readonly selection: VehicleSelection;
@@ -304,6 +307,14 @@ export abstract class AppActions implements AppApi {
 
   setInterchangeTier(tier: InterchangeTier): void {
     this.interchangeTool.setTier(tier);
+  }
+
+  setRoundaboutRadius(radius: number): void {
+    this.roundaboutTool.setRadius(radius);
+  }
+
+  setRoundaboutLanes(lanes: RingLanes): void {
+    this.roundaboutTool.setLanes(lanes);
   }
 
   setRoadMode(mode: RoadModeUi): void {
