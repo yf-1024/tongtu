@@ -1,5 +1,5 @@
 import { ShapeUtils, Vector2 } from 'three';
-import type { BendGeometry, GoreGeometry, JunctionArm, JunctionGeometry, JunctionKind, LaneArrow, Marking, Pier, SegmentGeometry } from '../../core/geometry/types';
+import type { BendGeometry, GoreGeometry, JunctionArm, JunctionGeometry, JunctionKind, LaneArrow, Marking, Pier, RingIslandStrip, SegmentGeometry } from '../../core/geometry/types';
 import type { SegmentId } from '../../core/network/types';
 import { FLAT_GROUND, type Ground } from '../../core/ground';
 import type { Vec2, Vec3 } from '../../core/math/types';
@@ -792,10 +792,24 @@ export function buildJunctionPiece(j: JunctionGeometry, ground: Ground, piers: r
     const toNode = { x: -p.direction.x, y: -p.direction.y };
     out.wall(lift(p.outer, SIDEWALK_HEIGHT), lift(p.inner, SIDEWALK_HEIGHT), p.outer.z, p.inner.z, COLORS.curb, toNode);
   }
+  if (j.islandStrip) addIslandStrip(j.islandStrip, out);
   // 路口里的人行横道、待行区
   for (const m of j.markings) addMarking(m);
   for (const p of piers) addPier(p);
   return finish();
+}
+
+/** 环岛路口里的中心岛边缘绿化带：外观同环道路段的绿化带（绿色、高出路面，周边立缘石），两条径向边与路段的绿化带相接，不画立面。 */
+function addIslandStrip(strip: RingIslandStrip, out: MeshBuilder): void {
+  const look = elementLook({ kind: 'median', style: 'green', width: 0 });
+  const ring = strip.polygon;
+  const h = look.height;
+  fillPolygon(ring, h, look.color, out, look.detail);
+  const radial = strip.radialEdges.map((k) => [ring[k]!, ring[(k + 1) % ring.length]!] as const);
+  polygonWalls(ring, (a, b, outward) => {
+    if (radial.some(([p, q]) => a === p && b === q)) return;
+    out.wall(lift(a, h), lift(b, h), a.z, b.z, COLORS.curb, outward);
+  });
 }
 
 /**

@@ -457,6 +457,7 @@ export function computeSegmentGeometry(
     startCap,
     endCap,
     approachSolidLength: seg.approachSolidLength,
+    ...(seg.ring ? { ring: true } : {}),
     noLaneChange: seg.noLaneChange,
     ...(seg.partNoLaneChange ? { noLaneChangeElements: partElements(view, seg.crossSectionId, seg.partNoLaneChange) } : {}),
     speedLimitKmh: seg.speedLimitKmh,
