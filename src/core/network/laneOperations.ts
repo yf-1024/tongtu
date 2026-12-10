@@ -17,6 +17,7 @@ import { type PlanBase, extendBase, toPlanBase } from './planBase';
 import type { SegmentEnd } from '../geometry/types';
 import type { ApproachWidening, LaneLink, NodeId, RoadNode, RoadSegment, SegmentId } from './types';
 import { segmentTrafficProblems } from './validate';
+import type { Degrade } from './degrades';
 import { speedOf } from './segmentSpeed';
 import { type NetworkView, OverlayView } from './view';
 
@@ -33,8 +34,10 @@ export type LaneEditResult =
       readonly laneLinksReset: NodeId[];
       /** 路口控制被清掉或配时恢复自动的节点（controlResetBy），升序。 */
       readonly controlReset: NodeId[];
+      /** 照建的简化版缺了什么、为什么（预览标签和建成后圆盘中心显示）；没有降级时没有。 */
+      readonly degrades?: readonly Degrade[];
     }
-  | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] };
+  | { readonly ok: false; readonly errors: string[]; readonly warnings: string[]; readonly degrades?: readonly Degrade[] };
 
 const fail = (...errors: string[]): LaneEditResult => ({ ok: false, errors, warnings: [] });
 

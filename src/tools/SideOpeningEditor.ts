@@ -5,17 +5,20 @@ import type { LaneEditResult } from '../core/network/laneOperations';
 import {
   SIDE_OPENING_NAMES,
   type SideOpeningKind,
-  planAddSideOpening,
+  planAddSideOpeningAuto,
   planRemoveSideOpening,
   sideOpeningChoices,
+  sideOpeningDegrades,
   sideOpeningKind,
   sideOpeningMedianOffset,
   sideOpeningSegmentProblem,
 } from '../core/network/sideOpenings';
+import { DEGRADE_FIX } from '../core/network/degrades';
 import type { NodeId, SegmentId } from '../core/network/types';
 import type { ReadonlyRoadNode } from '../core/network/view';
 import { toThreeComponents } from '../render/coords';
 import { junctionOverlayGeometry } from '../render/roads/overlayGeometry';
+import { footprintOutline, openingAreaGeometry } from './degradeGhost';
 import type { LabelLine } from './EditorContext';
 import { SegmentNodeEditor, type SegmentNodeText } from './SegmentNodeEditor';
 import type { SideOpeningInfo } from './trafficEditTypes';
@@ -71,24 +74,29 @@ export class SideOpeningEditor extends SegmentNodeEditor {
     const pick = choices.reduce((a, b) =>
       Math.abs(sideOpeningMedianOffset(lookup, cs, b.opening) - lateral) < Math.abs(sideOpeningMedianOffset(lookup, cs, a.opening) - lateral) ? b : a,
     );
-    // 开口默认带主路变速车道；带不了（放不下、分隔带太窄）时退回加长开口加导流线并说明原因
-    const withLane = planAddSideOpening(net, segmentId, s, pick.opening, {});
-    if (withLane.ok) return withLane;
-    const plain = planAddSideOpening(net, segmentId, s, pick.opening, null);
-    return plain.ok ? { ...plain, warnings: [withLane.errors.join('；'), ...plain.warnings] } : plain;
+    // 开口默认带主路变速车道；带不了（放不下、分隔带太窄）时退回加长开口加导流线，结果的 degrades 写明缺了什么
+    return planAddSideOpeningAuto(net, segmentId, s, pick.opening);
+  }
+
+  /** 缺的变速车道、新增车道画成虚线轮廓。 */
+  protected degradeGhost(segmentId: SegmentId, s: number, r: LaneEditResult & { ok: true }): BufferGeometry | null {
+    const footprints = (r.degrades ?? []).flatMap((d) => (d.footprint ? [d.footprint] : []));
+    return footprintOutline(this.editor.network, segmentId, s, footprints);
   }
 
   protected hoverWarnings(r: LaneEditResult & { ok: true }): LabelLine[] {
-    return r.warnings.map((text) => ({ text, tone: 'warn' }));
+    const fixes = (r.degrades ?? []).map((d): LabelLine => ({ text: `改法：${DEGRADE_FIX[d.code]}`, tone: 'warn' }));
+    return [...r.warnings.map((text): LabelLine => ({ text, tone: 'warn' })), ...fixes];
   }
 
   protected planRemove(nodeId: NodeId): LaneEditResult {
     return planRemoveSideOpening(this.editor.network, nodeId);
   }
 
-  /** 虚影：开口范围加一支沿连接边的箭头，标出从哪幅驶向哪幅。 */
+  /** 虚影：只盖开口所在的一侧（驶出、驶入车道靠分隔带一侧的边界之间），加一支沿连接边的箭头，标出从哪幅驶向哪幅。 */
   protected ghostGeometry(j: JunctionGeometry): BufferGeometry {
-    const base = junctionOverlayGeometry(j, this.editor.network.ground);
+    const area = j.bend?.sideArea;
+    const base = (area && openingAreaGeometry(area, j.position.z + ARROW_LIFT / 2)) || junctionOverlayGeometry(j, this.editor.network.ground);
     const link = j.connections.find((c) => c.turn !== 'straight');
     if (!link) return base;
     return concat(base, arrowGeometry(link.path.points));
@@ -100,7 +108,7 @@ export class SideOpeningEditor extends SegmentNodeEditor {
     const net = this.editor.network;
     const seg = net.getSegment(node.segments[0]!)!;
     const kind = sideOpeningKind((id) => net.getCrossSection(id), net.getCrossSection(seg.crossSectionId)!, node.sideOpening);
-    return { nodeId: node.id, name: SIDE_OPENING_NAMES[kind] };
+    return { nodeId: node.id, name: SIDE_OPENING_NAMES[kind], degrades: sideOpeningDegrades(net, node.id).map((d) => ({ text: d.text, fix: DEGRADE_FIX[d.code] })) };
   }
 }
 

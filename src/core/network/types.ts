@@ -88,10 +88,21 @@ export interface RoadNode {
    * 'side' 与没有值相同，只为读旧存档保留，读入时丢弃。只对 3 或 4 条臂、两条组合臂直通的路口有意义（几何层 sideJoin.ts）。
    */
   joinMode?: JoinMode;
+  /**
+   * 主路下穿后路口某一侧辅路没能设进口道展宽时，建成时记下的原因（只读展示，不影响几何）。segment 是没设展宽的那条辅路组合路段；
+   * 该路段已不存在、已设了展宽时说明失效，界面不显示。
+   */
+  approachDegrades?: ApproachDegrade[];
 }
 
 /** 路口的接法：辅路接入口或完整路口。 */
 export type JoinMode = 'full' | 'side';
+
+/** 主路下穿后路口一侧辅路没设进口道展宽的原因（RoadNode.approachDegrades）。 */
+export interface ApproachDegrade {
+  readonly segment: SegmentId;
+  readonly text: string;
+}
 
 export type UturnMode = 'inside' | 'none';
 

@@ -30,7 +30,7 @@ import { parseControl } from './controlJSON';
 import { cloneControl } from './signals';
 import { SPEED_LIMIT_MAX_KMH, SPEED_LIMIT_MIN_KMH } from './rules';
 import { SpatialGrid } from './SpatialGrid';
-import type { ApproachWidening, AuxLane, CrossSection, CrossSectionElement, CrosswalkEdit, JoinMode, JunctionControl, LaneLink, MidCrossing, MidCrossingControl, NodeId, RoadClass, RoadNode, RoadSegment, SegmentId, SideOpening, StoredPedestrianLevel, UturnMode, UturnOpening } from './types';
+import type { ApproachDegrade, ApproachWidening, AuxLane, CrossSection, CrossSectionElement, CrosswalkEdit, JoinMode, JunctionControl, LaneLink, MidCrossing, MidCrossingControl, NodeId, RoadClass, RoadNode, RoadSegment, SegmentId, SideOpening, StoredPedestrianLevel, UturnMode, UturnOpening } from './types';
 import { type NetworkView, type ReadonlyRoadNode, type ReadonlyRoadSegment, segmentBezier } from './view';
 
 /** 路网变更事件：只携带 id，接收方自己查最新数据。id 都是升序。 */
@@ -72,6 +72,7 @@ export interface NetworkContentJSON {
     readonly uturnZoneLength?: number;
     readonly crosswalkEdits?: readonly CrosswalkEdit[];
     readonly joinMode?: JoinMode;
+    readonly approachDegrades?: readonly ApproachDegrade[];
   }[];
   readonly segments: readonly {
     readonly id: SegmentId;
@@ -386,6 +387,7 @@ export class RoadNetwork implements NetworkView {
           ...(n.uturnZoneLength !== undefined ? { uturnZoneLength: n.uturnZoneLength } : {}),
           ...(n.crosswalkEdits ? { crosswalkEdits: n.crosswalkEdits.map((e) => ({ ...e })) } : {}),
           ...(n.joinMode ? { joinMode: n.joinMode } : {}),
+          ...(n.approachDegrades ? { approachDegrades: n.approachDegrades.map((d) => ({ ...d })) } : {}),
         };
         return out;
       }),
@@ -485,6 +487,16 @@ export class RoadNetwork implements NetworkView {
         if (join !== 'full' && join !== 'side') fail(`节点 ${id} 的 joinMode 只能是 full 或 side`);
         // 'side' 与没有值相同（旧存档）：默认就是仅辅路，读入时丢掉，存回去不再有
         if (join === 'full') node.joinMode = 'full';
+      }
+      const degrades = nn['approachDegrades'];
+      if (degrades !== undefined) {
+        if (!Array.isArray(degrades)) fail(`节点 ${id} 的 approachDegrades 不是数组`);
+        node.approachDegrades = (degrades as unknown[]).map((d) => {
+          if (!isObject(d)) return fail(`节点 ${id} 的 approachDegrades 元素不是对象`);
+          const r = d as Record<string, unknown>;
+          if (typeof r['text'] !== 'string') fail(`节点 ${id} 的 approachDegrades.text 不是字符串`);
+          return { segment: num(r['segment'], 'approachDegrades.segment', fail), text: r['text'] as string };
+        });
       }
       net.nodes.set(id, node);
       if (id >= net.nextNodeId) net.nextNodeId = id + 1;

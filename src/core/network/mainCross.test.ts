@@ -1,3 +1,4 @@
+import { joinInfoOf } from './joinMode';
 import { describe, expect, it } from 'vitest';
 import { invertChangeset } from '../commands/Changeset';
 import { GeometryCache } from '../geometry/GeometryCache';
@@ -415,6 +416,12 @@ describe('主路下穿、上跨', () => {
     const approaches = arms.map((s) => (s.end === junction ? s.endApproach : s.startApproach));
     expect(approaches.filter((w) => w !== undefined)).toHaveLength(1);
     expect(r.warnings.some((w) => w.includes('不设进口道展宽'))).toBe(true);
+    // 降级带类型和哪一臂，并记在路口节点上：建成后选中路口还能查到
+    expect(r.degrades).toHaveLength(1);
+    expect(r.degrades![0]).toMatchObject({ code: 'approach-widening', part: 'approach' });
+    const noWidening = arms.find((s) => (s.end === junction ? s.endApproach : s.startApproach) === undefined)!;
+    expect(net.getNode(junction)!.approachDegrades).toEqual([{ segment: noWidening.id, text: r.degrades![0]!.text }]);
+    expect(joinInfoOf(net, junction)!.reason).toContain(r.degrades![0]!.text);
   });
 
   it('分开段里有进出口时拒绝，写明那里是进出口', () => {

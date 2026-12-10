@@ -229,6 +229,11 @@ export function SideOpeningPanel({ app, side }: { app: AppApi; side: SideOpening
   return (
     <div className="tongtu-traffic-edit">
       <div className="tongtu-traffic-actions">
+        {side.degrades.map((d) => (
+          <span key={d.text} className="tongtu-traffic-note tongtu-traffic-warn">
+            {d.text}；改法：{d.fix}
+          </span>
+        ))}
         <span className="tongtu-traffic-note">{side.name === '出口' ? '主路车辆经开口驶入辅路，让辅路直行车' : '辅路车辆经开口驶入主路，让主路直行车'}</span>
         <button type="button" className="tongtu-btn" onClick={blurAfter(() => app.removeSideOpening())}>
           删除{side.name}

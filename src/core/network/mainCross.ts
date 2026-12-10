@@ -1,3 +1,4 @@
+import type { Degrade } from './degrades';
 import { type Changeset, cloneNode, cloneSegment, combineChangesets } from '../commands/Changeset';
 import { bezierPoint, bezierTangent, subBezier, tAtLength } from '../math/bezier';
 import type { Vec2 } from '../math/types';
@@ -45,11 +46,23 @@ export interface MainCrossSite {
 }
 
 export type MainCrossResult =
-  | { readonly ok: true; readonly changeset: Changeset; readonly warnings: string[] }
+  | { readonly ok: true; readonly changeset: Changeset; readonly warnings: string[]; readonly degrades?: readonly Degrade[] }
   | { readonly ok: false; readonly error: string };
 
 const fail = (error: string): MainCrossResult => ({ ok: false, error });
 const fmt = (x: number) => x.toFixed(0);
+
+/** 路口 nid 建成时记下的、仍然有效的"辅路没设进口道展宽"说明：那条路段还在路口上，并且这一端仍没有展宽。 */
+export function approachDegradeTexts(view: NetworkView, nid: NodeId): string[] {
+  const node = view.getNode(nid);
+  const out: string[] = [];
+  for (const d of node?.approachDegrades ?? []) {
+    const seg = view.getSegment(d.segment);
+    if (!seg || !node!.segments.includes(d.segment)) continue;
+    if ((seg.end === nid ? seg.endApproach : seg.startApproach) === undefined) out.push(d.text);
+  }
+  return out;
+}
 
 /** 路口 nid 能做主路下穿、上跨时返回它；不是路口、没有穿过的主辅路、主幅在最外侧时返回 null。 */
 export function mainCrossSite(view: NetworkView, nid: NodeId): MainCrossSite | null {
@@ -402,7 +415,17 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
         { whole: s2.id, pieces: [near2.id, far2.id], at: [(ub - L1) / L2] },
       ],
     };
-    const notes: string[] = under ? [] : approach ? [] : [`路口两侧辅路放不下进口道展宽${widening ? `（主路${way}段不够长）` : ''}`];
+    const notes: Degrade[] = [];
+    // 某一臂没能设展宽的原因：preview 标签、建成后圆盘中心都写它；segment 记在路口节点上（RoadNode.approachDegrades）
+    const noWidening: { segment: SegmentId; degrade: Degrade }[] = [];
+    const skip = (seg: RoadSegment, text: string) => {
+      const degrade: Degrade = { code: 'approach-widening', part: 'approach', text: `路口一侧的辅路不设进口道展宽：${text}` };
+      notes.push(degrade);
+      noWidening.push({ segment: seg.id, degrade });
+    };
+    if (!under && !approach) {
+      for (const seg of [near1, near2]) skip(seg, `路段放不下进口道展宽${widening ? `（主路${way}段不够长）` : ''}`);
+    }
     const arms = [
       [near1, 'end', 'endApproach'],
       [near2, 'start', 'startApproach'],
@@ -418,7 +441,7 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
           [near2, 'start', 'startApproach', lastBreak - L1],
         ] as const) {
           const w = underWidening(pre, seg, end, trench, descent, sideSpeed);
-          if (w && 'problem' in w) notes.push(`路口一侧的辅路不设进口道展宽：${w.problem}`);
+          if (w && 'problem' in w) skip(seg, w.problem);
           else if (w) seg[key] = w;
         }
       }
@@ -431,7 +454,7 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
       const problems = approachProblems(view, seg, end, w);
       if (problems.length === 0) continue;
       delete seg[key];
-      notes.push(`路口一侧的辅路不设进口道展宽：${problems[0]}`);
+      skip(seg, problems[0]!);
     }
 
     // 变更集后的路口退让：换成的组合路段臂的退让与规划前可能不同（横断面宽了，转角要留更多）
@@ -448,8 +471,12 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
       }
     }
     const result = finish(base, cs, [...mainIds, near1.id, near2.id, far1.id, far2.id], [A.id, B.id], notes);
-    // 校验时会按"接入口取消"重置玩家设定，信号灯要在校验之后写回
-    if (result.ok && wantSignal) cs.nodes.modified.find((m) => m.after.id === nid)!.after.control = { kind: 'signal' };
+    if (result.ok) {
+      const junction = cs.nodes.modified.find((m) => m.after.id === nid)!.after;
+      // 校验时会按"接入口取消"重置玩家设定，信号灯要在校验之后写回
+      if (wantSignal) junction.control = { kind: 'signal' };
+      if (noWidening.length) junction.approachDegrades = noWidening.map((x) => ({ segment: x.segment, text: x.degrade.text }));
+    }
     return { result, deficit };
   };
   let built = assemble(profile);
@@ -479,13 +506,13 @@ function signalBefore(base: PlanBase, nid: NodeId): boolean {
 }
 
 /** 校验变更集：修路的检查（隧道、坡度、重叠、净空、路口形状）加合幅点的规则。 */
-function finish(base: PlanBase, cs: Changeset, segIds: readonly SegmentId[], nodeIds: readonly NodeId[], extra: string[]): MainCrossResult {
+function finish(base: PlanBase, cs: Changeset, segIds: readonly SegmentId[], nodeIds: readonly NodeId[], degrades: readonly Degrade[] = []): MainCrossResult {
   const errors: string[] = [];
-  const warnings: string[] = [...extra];
+  const warnings: string[] = degrades.map((d) => d.text);
   checkPlannedChange(base, cs, segIds, errors, warnings);
   if (errors.length === 0) errors.push(...rampProblems(new OverlayView(base, cs), segIds, nodeIds));
   if (errors.length) return fail(errors[0]!);
-  return { ok: true, changeset: cs, warnings };
+  return { ok: true, changeset: cs, warnings, ...(degrades.length ? { degrades } : {}) };
 }
 
 /**
@@ -552,6 +579,7 @@ export function planMainAtGrade(network: RoadNetwork | PlanBase, nid: NodeId): M
     const after = cloneNode(before);
     after.segments = after.segments.filter((x) => !drop.includes(x)).map((x) => map.get(x) ?? x).sort((a, b) => a - b);
     carryJunctionSettings(before, after, keep ? map : new Map(), { base, after: afterSeg });
+    delete after.approachDegrades;
     modifiedNodes.push({ before, after });
   };
   edit(site.a, new Map([[site.inSeg, newIn.id]]), [site.mainChain[0]!], true);
@@ -578,7 +606,7 @@ export function withMainCrossings<T extends { readonly changeset: Changeset; rea
   network: RoadNetwork | PlanBase,
   plan: T,
   kind: CrossingKind,
-): (T & { readonly ok: true }) | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] } {
+): (T & { readonly ok: true; readonly degrades?: readonly Degrade[] }) | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] } {
   const base = toPlanBase(network);
   let cs = plan.changeset;
   let view = extendBase(base, cs);
@@ -590,13 +618,15 @@ export function withMainCrossings<T extends { readonly changeset: Changeset; rea
   }
   // 中间态按平交规划时新路口是仅辅路，两侧之间过不去的提示不适用于最终的下穿、上跨
   const warnings = plan.warnings.filter((w) => w !== SIDE_JOIN_CROSSING_WARNING);
+  const degrades: Degrade[] = [];
   for (const nid of [...touched].sort((a, b) => a - b)) {
     if (!mainCrossSite(view, nid)) continue;
     const r = planMainCross(view, nid, kind, (id) => !base.getNode(id));
     if (!r.ok) return { ok: false, errors: [r.error], warnings };
     cs = combineChangesets(cs, r.changeset);
     warnings.push(...r.warnings);
+    degrades.push(...(r.degrades ?? []));
     view = extendBase(base, cs);
   }
-  return { ...plan, ok: true, changeset: cs, warnings };
+  return { ...plan, ok: true, changeset: cs, warnings, ...(degrades.length ? { degrades } : {}) };
 }
