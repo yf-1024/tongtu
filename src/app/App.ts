@@ -26,6 +26,8 @@ import { panelCardInfos } from './crossSectionInfo';
 import { createEditorContext } from './editorContext';
 import { FloatingLabel } from './FloatingLabel';
 import { FrameLoop, UiPushTimer } from './frameLoop';
+import { FramePerf } from './framePerf';
+import { buildPerfReport, type PerfReport } from './perfReport';
 import { showsGroundGrid } from './groundGrid';
 import { markLoad } from './loadMarks';
 import { NorthAnglePush } from './northAngle';
@@ -91,6 +93,7 @@ export class App extends AppActions {
   private lastActiveTool: string | null = null;
   private readonly loop = new FrameLoop((dt, rawDt) => this.frame(dt, rawDt));
   private readonly uiPush = new UiPushTimer();
+  private readonly framePerf = new FramePerf();
   private readonly northAnglePush = new NorthAnglePush();
   private xrayCorridorKey = '';
   private xrayCorridor: Corridor | null = null;
@@ -260,6 +263,16 @@ export class App extends AppActions {
     return this.renderer.screenshot(opts);
   }
 
+  /** 性能指标（定义见 docs/performance.md）：最近约 2 分钟的帧时间和分项耗时、绘制统计、模拟负载、内存、规模。 */
+  perf(): PerfReport {
+    return buildPerfReport(this.framePerf, this.renderer.stats(), this.traffic, this.network.segmentCount);
+  }
+
+  /** 清空帧统计，从现在起重新统计（量基线、对比前后用）。 */
+  perfReset(): void {
+    this.framePerf.reset();
+  }
+
   dispose(): void {
     this.stop();
     this.save.dispose();
@@ -301,6 +314,8 @@ export class App extends AppActions {
 
   private frame(dt: number, rawDt: number): void {
     // 编辑发生在两帧之间的指针事件里；先把网格更新好，工具这一帧的拾取才不会读到旧网格
+    const perf = this.framePerf;
+    perf.begin();
     markLoad('首帧开始');
     if (this.roads.flush()) markLoad('道路网格');
     if (this.signsRevision !== this.world.revision) {
@@ -308,8 +323,11 @@ export class App extends AppActions {
       this.signs.update(this.geometry);
       this.signalDisplay.rebuild();
     }
+    perf.lap('roads');
     // 路网修改后的重新编译放在网格更新之后、推进模拟之前，同一帧内的多次修改只编译一次
     this.traffic.frame(dt);
+    perf.lap('sim');
+    perf.move('sim', 'instances', this.traffic.instanceMs);
     this.selection.frame(dt);
     this.analysis.frame(rawDt);
     this.tools.update(dt);
@@ -328,12 +346,21 @@ export class App extends AppActions {
     this.updateXray();
     this.renderer.syncToCamera();
     this.trees.update(this.renderer.camera.position);
+    perf.lap('tools');
     this.renderer.render();
+    perf.lap('render');
     markLoad('首帧');
     this.worldLabels.update(this.renderer.camera, this.renderer.renderer.domElement, this.label.area);
+    perf.lap('labels');
 
     const push = this.uiPush.frame(rawDt);
-    if (!push.push) return;
+    if (push.push) this.pushUi(push.fps);
+    perf.lap('ui');
+    const stats = this.renderer.stats();
+    perf.end(rawDt, this.traffic.simClient?.takeReceiveMs() ?? 0, stats.drawCalls, stats.triangles);
+  }
+
+  private pushUi(fps: number | null): void {
     const patch: { -readonly [K in keyof UiState]?: UiState[K] } = {
       cursor: this.tools.cursorGround,
       traffic: this.traffic.info(),
@@ -341,8 +368,8 @@ export class App extends AppActions {
       // 压力场景会自动改出行率
       demandPerMinute: this.traffic.demandPerMinute,
     };
-    if (push.fps !== null) {
-      patch.fps = push.fps;
+    if (fps !== null) {
+      patch.fps = fps;
       patch.simLoad = this.traffic.loadInfo();
     }
     useUiStore.setState(patch);

@@ -14,6 +14,7 @@ import type { BorderTraffic } from './engine/Simulation';
 import { type PeopleView, SnapshotView, snapshotBytes } from './snapshot';
 import type { WalkerInfo } from './engine/walking/walkerSnapshot';
 import type { FromWorker, SimPort } from './worker/protocol';
+import { Ring } from './ring';
 
 // 主线程上的模拟客户端（docs/modules/sim-engine.md"SimClient 与 Worker"）。主线程每帧调用 tick：上一次推进的结果回来之前不发新请求，
 // 期间的时间累计到下一次请求里；每次最多推进 MAX_STEPS_PER_REQUEST 步，模拟跟不上时变慢而不是积压。
@@ -27,6 +28,7 @@ export const MAX_STEPS_PER_REQUEST = 40;
 /** 初始缓冲区默认按这么多辆车分配。 */
 const INITIAL_VEHICLES = 1024;
 const BUFFER_COUNT = 3;
+const REQUEST_SAMPLES = 600;
 /** 发给 Worker 的人行道行人范围比镜头看到的地面矩形四边各多这么多米：镜头小幅移动时不用请求新快照。 */
 const VIEW_MARGIN = 30;
 
@@ -66,6 +68,16 @@ export class SimClient {
   bike: BikeTripStats | null = null;
   /** Worker 报告的最近一个错误；没有为 null。 */
   lastError: string | null = null;
+  /** 最近一次推进请求发出的时刻（performance.now）。 */
+  private sentAt = 0;
+  /** 自上次 takeReceiveMs 起，主线程在 receive 里花的毫秒数。 */
+  private receiveMsSum = 0;
+  /** 最近一份快照的字节数。 */
+  snapshotBytesLast = 0;
+  /** 最近 REQUEST_SAMPLES 次推进请求从发出到收到结果的耗时（毫秒），含 Worker 计算、排队和线程间传递。 */
+  readonly roundTripMs = new Ring(REQUEST_SAMPLES);
+  /** 其中扣掉 Worker 里推进耗时（advanceMs）后的部分：传递和排队，含主线程忙时回调被推迟的时间。 */
+  readonly transferMs = new Ring(REQUEST_SAMPLES);
 
   constructor(
     private readonly port: SimPort,
@@ -183,6 +195,7 @@ export class SimClient {
     this.sentView = view;
     this.port.postMessage({ type: 'advance', seconds: this.pendingSeconds, maxSteps: MAX_STEPS_PER_REQUEST, buffer, view }, [buffer]);
     this.requests++;
+    this.sentAt = performance.now();
     this.inFlight = true;
     this.pendingSeconds = 0;
     this.refresh = false;
@@ -201,6 +214,13 @@ export class SimClient {
   /** 模拟时间早于 latest() 的最近一份快照，渲染层在它和 latest() 之间插值；没有时为 null。 */
   previous(): SnapshotView | null {
     return this.previousView;
+  }
+
+  /** 取走并清零自上次调用起接收快照花的毫秒数。 */
+  takeReceiveMs(): number {
+    const ms = this.receiveMsSum;
+    this.receiveMsSum = 0;
+    return ms;
   }
 
   private receive(msg: FromWorker): void {
@@ -247,7 +267,11 @@ export class SimClient {
       this.inspectCallbacks.shift()?.(msg.info);
       return;
     }
+    const t0 = performance.now();
     this.inFlight = false;
+    this.roundTripMs.push(t0 - this.sentAt);
+    this.transferMs.push(t0 - this.sentAt - msg.advanceMs);
+    this.snapshotBytesLast = msg.buffer.byteLength;
     this.loadMeter.record(performance.now(), msg.steps, msg.advanceMs, msg.routeMs);
     this.routeWaiting = msg.routeWaiting;
     this.borderTraffic = msg.borderTraffic;
@@ -263,5 +287,6 @@ export class SimClient {
       this.previousView = this.latestView;
     }
     this.latestView = view;
+    this.receiveMsSum += performance.now() - t0;
   }
 }
