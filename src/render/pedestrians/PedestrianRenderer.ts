@@ -12,16 +12,14 @@ import type { JunctionGeometry, SegmentEnd } from '../../core/geometry/types';
 import {
   CONTACT_SHADOW_RENDER_ORDER,
   SHADOWED_BODY_RENDER_ORDER,
-  contactShadowsOn,
   createContactShadowGeometry,
   createContactShadowMaterial,
 } from '../contactShadow';
 import { headingToThreeYaw, toThreeComponents } from '../coords';
 import { SIDEWALK_HEIGHT } from '../roads/palette';
 import { type CrosswalkFrame, PERSON_POSE_FLOATS, type PeopleSource, type WalkerSource, crosswalkFrames, placePeople, placeWalkers } from './peoplePlacement';
-import { createPaintMaterial } from '../instancePaint';
 import { PERSON_GAIT_FLOATS } from './gait';
-import { PERSON_HEIGHT, createLegacyPersonGeometry, createPersonGeometry, writeShirt } from './personModel';
+import { PERSON_HEIGHT, createPersonGeometry, writeShirt } from './personModel';
 import { createPersonMaterial } from './personMaterial';
 
 const INITIAL_CAPACITY = 256;
@@ -47,17 +45,13 @@ export type PersonSource = PeopleSource & WalkerSource;
 /**
  * 横道上过街的人（docs/modules/pedestrians.md"画面"）和人行道上走的人（docs/modules/walk-trips.md"画面"）：
  * 一个 InstancedMesh，容量不够时按两倍重建。每帧由 app 传入最近一份快照和显示时间，位置由 placePeople 算；
- * 实例矩阵和每人的步态直接写进数组。调色开启时（?look=off 之外）另有一个只平移的接触阴影网格。
+ * 实例矩阵和每人的步态直接写进数组。另有一个只平移的接触阴影网格。
  */
 export class PedestrianRenderer {
-  /** 调色开启时腿拆开、按步态摆动，脚下有接触阴影；?look=off（与接触阴影同一个开关）保持改动前的整块模型和画面。 */
-  private readonly animated = contactShadowsOn();
-  private readonly geometry: BufferGeometry = this.animated ? createPersonGeometry() : createLegacyPersonGeometry();
-  private readonly material = this.animated
-    ? createPersonMaterial(PERSON_HEIGHT, MIN_PIXELS, MAX_SCALE)
-    : createPaintMaterial({ height: PERSON_HEIGHT, minPixels: MIN_PIXELS, maxScale: MAX_SCALE });
-  private readonly shadowGeometry: BufferGeometry | null = this.animated ? createContactShadowGeometry(SHADOW_LENGTH, SHADOW_WIDTH) : null;
-  private readonly shadowMaterial = this.animated ? createContactShadowMaterial() : null;
+  private readonly geometry: BufferGeometry = createPersonGeometry();
+  private readonly material = createPersonMaterial(PERSON_HEIGHT, MIN_PIXELS, MAX_SCALE);
+  private readonly shadowGeometry: BufferGeometry = createContactShadowGeometry(SHADOW_LENGTH, SHADOW_WIDTH);
+  private readonly shadowMaterial = createContactShadowMaterial();
   private mesh: InstancedMesh;
   private shadows: InstancedMesh | null = null;
   /** 每人的步态（相位、摆幅），作为实例属性挂在几何上（见 personMaterial）。 */
@@ -205,8 +199,8 @@ export class PedestrianRenderer {
     this.removeMeshes();
     this.geometry.dispose();
     this.material.dispose();
-    this.shadowGeometry?.dispose();
-    this.shadowMaterial?.dispose();
+    this.shadowGeometry.dispose();
+    this.shadowMaterial.dispose();
   }
 
   private frameOf(cache: GeometryCache, node: number, segment: number, end: SegmentEnd, leg: number): CrosswalkFrame | undefined {
@@ -259,12 +253,10 @@ export class PedestrianRenderer {
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
     mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
     mesh.instanceColor.setUsage(DynamicDrawUsage);
-    if (this.animated) {
-      // 每人的相位、摆幅：和 instanceMatrix 一样按帧写一段（personMaterial.ts 在顶点着色器里摆腿）
-      this.gait = new InstancedBufferAttribute(this.gaits, PERSON_GAIT_FLOATS);
-      this.gait.setUsage(DynamicDrawUsage);
-      this.geometry.setAttribute('gait', this.gait);
-    }
+    // 每人的相位、摆幅：和 instanceMatrix 一样按帧写一段（personMaterial.ts 在顶点着色器里摆腿）
+    this.gait = new InstancedBufferAttribute(this.gaits, PERSON_GAIT_FLOATS);
+    this.gait.setUsage(DynamicDrawUsage);
+    this.geometry.setAttribute('gait', this.gait);
     // 人一直在动，整体包围球不会跟着更新；不参与拾取
     mesh.frustumCulled = false;
     mesh.castShadow = false;
@@ -276,11 +268,10 @@ export class PedestrianRenderer {
     return mesh;
   }
 
-  /** 每人脚下一块接触阴影（?look=off 时不建）：一个实例化网格，实例矩阵只平移。 */
+  /** 每人脚下一块接触阴影：一个实例化网格，实例矩阵只平移。 */
   private addShadows(capacity: number): void {
     const geometry = this.shadowGeometry;
     const material = this.shadowMaterial;
-    if (!geometry || !material) return;
     const mesh = new InstancedMesh(geometry, material, capacity);
     mesh.name = 'pedestrian-shadows';
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);

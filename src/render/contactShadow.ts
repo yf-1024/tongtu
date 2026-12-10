@@ -49,18 +49,6 @@ const FADE_START = 140;
 /** 到相机超过这个距离（米）完全透明；整块的阴影都在这个距离以外时干脆不画。 */
 export const CONTACT_SHADOW_FADE_END = 260;
 
-/** 调色关闭（?look=off）时是否画接触阴影：SceneRenderer 构造时按 ?look 设置。 */
-let enabled = true;
-
-/** 调色关闭时不画接触阴影，画面与改动前一致。 */
-export function setContactShadowsOn(on: boolean): void {
-  enabled = on;
-}
-
-export function contactShadowsOn(): boolean {
-  return enabled;
-}
-
 /** 不透明队列里的绘制顺序：接触阴影排在路面、标线（0）之后，有阴影的物体之前。 */
 export const CONTACT_SHADOW_RENDER_ORDER = 1;
 /** 有接触阴影的物体：画在阴影之后，物体底部的形状照常盖住阴影。 */

@@ -15,7 +15,6 @@ import {
 } from 'three';
 import { AmbientOcclusion, parseAoScale } from './ambientOcclusion';
 import { CameraController } from './CameraController';
-import { setContactShadowsOn } from './contactShadow';
 import type { Ground as GroundHeight } from '../core/ground';
 import { MAP_HALF_SIZE, MAP_SIZE } from '../core/mapBounds';
 import { MIN_HEIGHT_ABOVE_GROUND } from '../core/network/rules';
@@ -23,7 +22,7 @@ import { Ground } from './Ground';
 import { HORIZON_COLOR, Sky } from './Sky';
 import { elevationToThreeY, layFlat } from './coords';
 import { CHUNK_CELLS, CHUNK_COUNT, terrainGeometry, terrainHeights } from './terrainMesh';
-import { GRADED_SUN_SHADOW, LEGACY_SUN_SHADOW, SUN_DISTANCE, SUN_DIRECTION, type SunShadowSettings, shadowHalf, shadowRadius, snapSunTarget, snapSunTargetWorld } from './sunShadow';
+import { SUN_DISTANCE, SUN_DIRECTION, SUN_SHADOW, shadowHalf, shadowRadius, snapSunTarget } from './sunShadow';
 import { XrayView } from './xray';
 
 /** 地下视图的底面：比允许的最深路面再深几米，颜色接近深色土层。 */
@@ -32,19 +31,6 @@ const UNDERGROUND_FLOOR_MARGIN = 5;
 
 /** 起伏地面上底面网格的精度：每个格子含这么多个高度图格子。 */
 const FLOOR_STRIDE = 4;
-
-/** 调色关闭时的背景色（?look=off）：画面与旧版一致，天空就是一个颜色。 */
-const SKY_COLOR = 0xbcd9f0;
-
-/** URL 参数 ?look=off 关闭调色（色调映射和光照），画面与旧版一致；默认开启。 */
-export function parseLookOn(search: string): boolean {
-  return new URLSearchParams(search).get('look') !== 'off';
-}
-
-/** URL 参数 ?shadows=off 关闭太阳阴影（车辆贴地阴影不受影响）；默认开启。 */
-export function parseShadowsOn(search: string): boolean {
-  return new URLSearchParams(search).get('shadows') !== 'off';
-}
 
 /** 镜头目标点可超出地图边界的距离（米）：目标点只到边界时边界停在画面中线，会被下半屏的修路、交通面板挡住。 */
 const CAMERA_OUTSIDE_MAP = 1000;
@@ -77,12 +63,7 @@ export class SceneRenderer {
   readonly xray = new XrayView();
   private readonly undergroundFloor: Mesh;
   private readonly sun: DirectionalLight;
-  private readonly shadowSettings: SunShadowSettings;
-  private readonly shadows: boolean;
-  /** 是否开启调色（?look=off 时为 false）；道路材质是否加程序生成的细节跟着它走。 */
-  readonly graded: boolean;
-  /** 调色开启时的天空球；关闭时没有，背景是纯色，和旧版一致。 */
-  private readonly sky: Sky | null;
+  private readonly sky: Sky;
   private readonly resizeObserver: ResizeObserver;
   /** ?ao=on / ?ao=half 时的环境光遮蔽流程；关闭时为 null，不创建任何后处理对象。 */
   private readonly ao: AmbientOcclusion | null;
@@ -94,8 +75,7 @@ export class SceneRenderer {
     this.renderer = new WebGLRenderer({ antialias: aoScale === null, stencil: true });
     this.ao = aoScale === null ? null : new AmbientOcclusion(aoScale);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.shadows = parseShadowsOn(window.location.search);
-    this.renderer.shadowMap.enabled = this.shadows;
+    this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
@@ -104,18 +84,12 @@ export class SceneRenderer {
     this.renderer.domElement.style.touchAction = 'none';
     container.appendChild(this.renderer.domElement);
 
-    this.graded = parseLookOn(window.location.search);
-    this.shadowSettings = this.graded ? GRADED_SUN_SHADOW : LEGACY_SUN_SHADOW;
-    // 关闭调色（?look=off）时画面与改动前一致：接触阴影整层不建
-    setContactShadowsOn(this.graded);
-    if (this.graded) {
-      this.renderer.toneMapping = NeutralToneMapping;
-      this.renderer.toneMappingExposure = 1.05;
-    }
-    // 关调色时背景是纯色；开调色时天空球盖满画面，背景色取地平线色兜底
-    this.scene.background = new Color(this.graded ? HORIZON_COLOR : SKY_COLOR);
-    this.sky = this.graded ? new Sky() : null;
-    if (this.sky) this.scene.add(this.sky.root);
+    this.renderer.toneMapping = NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    // 天空球盖满画面，背景色取地平线色兜底
+    this.scene.background = new Color(HORIZON_COLOR);
+    this.sky = new Sky();
+    this.scene.add(this.sky.root);
 
     this.camera = new PerspectiveCamera(45, 1, 0.5, 30000);
     this.cameraController = new CameraController(this.camera, MAP_HALF_SIZE + CAMERA_OUTSIDE_MAP);
@@ -135,7 +109,7 @@ export class SceneRenderer {
       overlay: makeGroup('overlay'),
     };
 
-    this.ground = new Ground(undefined, this.graded, this.xray);
+    this.ground = new Ground(undefined, this.xray);
     this.layers.ground.add(this.ground.root);
     this.undergroundFloor = new Mesh(layFlat(new PlaneGeometry(MAP_SIZE, MAP_SIZE)), new MeshBasicMaterial({ color: UNDERGROUND_FLOOR_COLOR }));
     this.undergroundFloor.position.y = elevationToThreeY(MIN_HEIGHT_ABOVE_GROUND - UNDERGROUND_FLOOR_MARGIN);
@@ -143,15 +117,15 @@ export class SceneRenderer {
     this.undergroundFloor.visible = false;
     this.layers.ground.add(this.undergroundFloor);
 
-    const hemi = new HemisphereLight(0xeaf4ff, 0x6f8a52, this.graded ? 1.2 : 1.6);
+    const hemi = new HemisphereLight(0xeaf4ff, 0x6f8a52, 1.2);
     this.scene.add(hemi);
 
-    this.sun = new DirectionalLight(0xfff3e0, this.graded ? 3.0 : 2.2);
-    this.sun.castShadow = this.shadows;
-    this.sun.shadow.mapSize.set(this.shadowSettings.mapSize, this.shadowSettings.mapSize);
-    this.sun.shadow.radius = shadowRadius(this.cameraController.distance, this.graded);
-    this.sun.shadow.bias = this.shadowSettings.bias;
-    this.sun.shadow.normalBias = this.shadowSettings.normalBias;
+    this.sun = new DirectionalLight(0xfff3e0, 3.0);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(SUN_SHADOW.mapSize, SUN_SHADOW.mapSize);
+    this.sun.shadow.radius = shadowRadius(this.cameraController.distance);
+    this.sun.shadow.bias = SUN_SHADOW.bias;
+    this.sun.shadow.normalBias = SUN_SHADOW.normalBias;
     this.sun.shadow.camera.near = 1;
     this.sun.shadow.camera.far = SUN_DISTANCE * 2;
     this.scene.add(this.sun);
@@ -203,16 +177,14 @@ export class SceneRenderer {
       shadowCam.bottom = -half;
       shadowCam.updateProjectionMatrix();
     }
-    this.sun.shadow.radius = shadowRadius(distance, this.graded);
-    const snapped = this.shadowSettings.snapToLight
-      ? snapSunTarget(target, half, this.shadowSettings.mapSize, _snap)
-      : snapSunTargetWorld(target, half, this.shadowSettings.mapSize, _snap);
+    this.sun.shadow.radius = shadowRadius(distance);
+    const snapped = snapSunTarget(target, half, SUN_SHADOW.mapSize, _snap);
     this.sun.target.position.copy(snapped);
     this.sun.position.copy(snapped).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
     this.sun.target.updateMatrixWorld();
 
     this.ground.syncToCamera(this.camera.position, distance);
-    this.sky?.syncToCamera(this.camera.position);
+    this.sky.syncToCamera(this.camera.position);
     this.undergroundFloor.visible = this.xray.active;
   }
 
@@ -241,7 +213,7 @@ export class SceneRenderer {
   dispose(): void {
     this.resizeObserver.disconnect();
     this.ground.dispose();
-    this.sky?.dispose();
+    this.sky.dispose();
     this.ao?.dispose();
     this.xray.dispose();
     this.undergroundFloor.geometry.dispose();
