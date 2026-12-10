@@ -19,7 +19,7 @@ import { InterchangeTool } from '../tools/InterchangeTool';
 import { ToolManager } from '../tools/ToolManager';
 import { BROWSE_HINT } from '../ui/controlsHelp';
 import { UiRoot } from '../ui/UiRoot';
-import { BIKE_KEY, DEFAULT_BIKE_MULTIPLIER, DEFAULT_WALK_MULTIPLIER, WALK_KEY, type ToolInfo, type UiState, loadDemandRate, loadVehicleMix, loadMultiplier, mixFromPercents, useUiStore, wheelDeviceForHints } from '../ui/store';
+import { BIKE_KEY, DEFAULT_BIKE_MULTIPLIER, DEFAULT_WALK_MULTIPLIER, WALK_KEY, type ToolInfo, type UiState, loadDemandRate, loadVehicleMix, loadMultiplier, mixFromPercents, readDevParam, useUiStore, wheelDeviceForHints } from '../ui/store';
 import { AppActions } from './AppActions';
 import { AutoSave } from './AutoSave';
 import { panelCardInfos } from './crossSectionInfo';
@@ -132,6 +132,7 @@ export class App extends AppActions {
     );
 
     const trafficParams = readTrafficParams(location.search);
+    if (readDevParam(location.search)) this.setDevMode(true);
     // 几何缓存不随这个开关失效，要在下面创建 World（GeometryCache）之前设好
     pedestrianSetting.enabled = trafficParams.pedestrians;
     const demand = trafficParams.demand ?? loadDemandRate();

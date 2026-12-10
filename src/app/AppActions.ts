@@ -37,6 +37,7 @@ import {
   WALK_KEY,
   BIKE_KEY,
   saveScrollMode,
+  saveDevMode,
   saveSnapSettings,
   useUiStore,
   type InfoPage,
@@ -504,6 +505,12 @@ export abstract class AppActions implements AppApi {
   setScrollMode(mode: ScrollMode): void {
     useUiStore.setState({ scrollMode: mode });
     saveScrollMode(mode);
+  }
+
+  setDevMode(on: boolean): void {
+    useUiStore.setState({ devMode: on });
+    saveDevMode(on);
+    if (!on && useUiStore.getState().infoPage === 'perf') this.setInfoPage('overview');
   }
 
   /** 状态栏左侧的操作提示。 */
