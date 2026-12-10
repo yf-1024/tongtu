@@ -1,6 +1,5 @@
 import { EDGE_CONNECTION, EDGE_LANE, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_UTURN } from '../graph/types';
 import type { LaneGraph } from '../graph/types';
-import { VEHICLE_BIKE } from '../../core/vehicleTypes';
 import type { EngineState } from './state';
 
 // 路口各进口的排队、延误和转向流量（docs/modules/sim-engine.md"路段用车与路口统计"）。只读引擎状态，不改变模拟。
@@ -9,7 +8,7 @@ import type { EngineState } from './state';
 const QUEUE_SPEED = 1;
 /** 计算延误时平均车速的下限（m/s），避免车速接近 0 时延误趋于无穷。 */
 const MIN_SPEED = 0.5;
-/** 进口的总流量低于它（辆/小时）时没有观测，延误为 null。 */
+/** 流量低于它（辆/小时）且边上没有车时没有观测：进口延误为 null，整体车速比不统计这条边。 */
 const OBSERVED_FLOW = 1;
 
 /**
@@ -158,23 +157,33 @@ export interface BusyJunction {
 }
 
 export interface TrafficOverview {
-  /** 整体车速比：机动车当前车速之和 ÷ 各车所在车道限速之和；路网上没有机动车时为 null。 */
+  /** 整体车速比：有观测的车道边按边长加权平均的车速比；路网上没有有观测的路段时为 null。 */
   readonly speedRatio: number | null;
   /** 平均延误最大的路口，从大到小。 */
   readonly busiest: readonly BusyJunction[];
 }
 
-export function trafficOverview(st: EngineState, limit: number): TrafficOverview {
-  const { store, g } = st;
-  let speedSum = 0;
-  let limitSum = 0;
-  for (let v = 0; v < store.highWater; v++) {
-    const e = store.edge[v]!;
-    if (store.alive[v] !== 1 || store.type[v] === VEHICLE_BIKE || e < 0) continue;
-    speedSum += store.v[v]!;
-    limitSum += g.edgeSpeed[e]!;
+/**
+ * 整体车速比：有观测的车道边按边长加权平均。
+ * GB/T 33171-2016 第 8.1 条按路段评价运行状况，附录 A 的路网指标按严重拥堵里程比例（长度）统计；
+ * 不用每辆车瞬时车速的算术平均，避免路口排队等灯的车按辆各算一份、把全城比值压低。
+ */
+function overallSpeedRatio(st: EngineState): number | null {
+  const { g, edgeStats, lists } = st;
+  let sum = 0;
+  let total = 0;
+  for (let e = 0; e < g.bikeEdgeStart; e++) {
+    if (g.edgeKind[e] !== EDGE_LANE) continue;
+    if (edgeStats.flow[e]! < OBSERVED_FLOW && lists.count[e] === 0) continue;
+    const length = g.edgeLength[e]!;
+    sum += length * (edgeStats.speed[e]! / g.edgeSpeed[e]!);
+    total += length;
   }
-  return { speedRatio: limitSum > 0 ? speedSum / limitSum : null, busiest: busiestJunctions(st, limit) };
+  return total > 0 ? sum / total : null;
+}
+
+export function trafficOverview(st: EngineState, limit: number): TrafficOverview {
+  return { speedRatio: overallSpeedRatio(st), busiest: busiestJunctions(st, limit) };
 }
 
 /** 平均延误最大的 limit 个路口，从大到小；只列有连接边的路口，没有观测或延误为 0 的不列。 */
