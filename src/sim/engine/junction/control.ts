@@ -365,7 +365,7 @@ export class JunctionControl extends JunctionStats {
       this.wait(v, lane, J_WAIT_CONFLICT, dt);
       return;
     }
-    const room = uturn ? !this.st.leader.mergeQueued(conn) : this.openingThrough[conn] === 1 || exitHasRoom(this.st, this.outClaims, this.hasMerge, v, conn, pos, granted, this.arrival.exitReserved(v, out)) && !this.ringEntryBusy(conn, out, granted);
+    const room = uturn ? !this.st.leader.mergeQueued(conn) : this.openingThrough[conn] === 1 || (exitHasRoom(this.st, this.outClaims, this.hasMerge, v, conn, pos, granted, this.arrival.exitReserved(v, out)) && !this.ringEntryBusy(conn, out, granted));
     const result = room ? conflictsClear(this.st, this.claims, this.turns, this.reach, this.arrival, v, conn, pos, forced) : CLEAR;
     this.arrival.setReady(v, result === BLOCKED_BY_LATER);
     if ((!room || result !== CLEAR) && g.edgeTurn[conn] === TURN_UTURN && !uturn && store.junctionWait[v]! >= c.uturnForceWait) this.forceAt[conn] = this.st.time;

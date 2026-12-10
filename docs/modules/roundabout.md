@@ -1,6 +1,6 @@
 # 环岛
 
-[junction-settings](junction-settings.md) 的子页，涉及 [network](network.md)、[junction-yield](junction-yield.md)。平面无信号环岛的数据和规划（`src/core/network/roundabout.ts`）：圆心 + 中心岛半径 + 车道数，变成一圈单向环道路段，每条臂在环上接成普通 T 形路口，进口让行。几何绘制、模拟适配、建造工具不在本页范围。规范依据见[决策记录](../../.agents/notes/implemented/feature/2026-12-10-环岛的数据模型.md)。
+[junction-settings](junction-settings.md) 的子页，涉及 [network](network.md)、[junction-yield](junction-yield.md)。平面无信号环岛的数据和规划（`src/core/network/roundabout.ts`）：圆心 + 中心岛半径 + 车道数，变成一圈单向环道路段，每条臂在环上接成普通 T 形路口，进口让行。几何绘制、建造工具不在本页范围。规范依据见[决策记录](../../.agents/notes/implemented/feature/2026-12-10-环岛的数据模型.md)。
 
 ## 数据
 
@@ -28,14 +28,15 @@
 - 拒绝：中心岛半径小于 10 m；环内的路段没有穿出圆周；已是环道、带匝道偏移或变速车道、主辅路的路段；桥上或隧道里；接快速路、高速公路；与现有道路的重叠、路口形状等 `checkPlannedChange` 的检查。
 - 警告：半径小于 15 m（GB 50647-2011 第 4.4.1 条）；小于环道设计速度对应的最小半径（CJJ 152 表 4.6.2-1，`ringSpeedKmh`）；相邻两臂之间的环道短于最小交织长度（表 4.6.2-2，`minWeavingLength`）；臂间夹角差别大；接主干路；进口车道数多于环道车道数；纵坡不小于 3%。
 
-## 已知问题
+## 模拟适配
 
-模拟层目前不能让环岛正常通行（`src/sim/engine/junction/roundabout.test.ts` 用 `it.fails` 复现，由"模拟适配"部分处理）：
+环道每段的车道边只有 11～14 m（其余在 T 形路口范围内），模拟层做了两处适配（[决策](../../.agents/notes/implemented/feature/2026-12-10-环岛的模拟适配.md)）：
 
-- **1 车道环岛环满锁死**：环道每段的车道边只有 12～14 m（其余在 T 形路口范围内），容纳车辆很少。每分钟 40 次出行起整圈停住，防死锁兜底每次移除停了 120 s 的车；每分钟 20 次通畅。
-- **2 车道环岛内侧车道的车绕圈**：车道边太短，出环前来不及变道，被判为走错车道重新寻路，再绕一圈。没有锁死。
-- T 形路口的右转路缘半径进出口相同，没有"出口大于进口"。
+- **入环限制**：臂驶入环道（`LaneGraph.edgeRing` 为 2 的连接边）时，环道出口车道上已有别的车获准或承诺、还没驶上来就等待（`JunctionControl.ringEntryBusy`），否则环一满整圈停住（1 车道环岛每分钟 30 次出行起会锁死）。
+- **环上继续走每条车道都有连接**：环道在路口里的转角超过直行阈值，归为左转，默认规则只给最左车道；2 车道环道里从臂进环落在最外侧车道的车因此换不到内侧车道、走错车道重新寻路再绕一圈。环道进口按 `ringRoles` 分工：每条车道都能在环上继续走，出环只从最外侧车道。
+- 环道限速由规划按中心岛半径定（`ringSpeedKmh`，20～40 km/h），写在环道路段的 `speedLimitKmh`，模拟直接用；臂进口默认减速让行、接环处节点 `uturnMode` 为 `'none'` 没有掉头，都在规划里设好。
+- 局限：T 形路口的右转路缘半径进出口相同，没有"出口大于进口"。
 
 ## 测试
 
-`src/core/network/roundabout.test.ts`（规划、拆除、改半径、存档往返、撤销）；测试场景 `roundabout`（`src/core/testing/scenarios.ts`，两条支路十字相交处建 2 车道环岛）；`src/sim/engine/junction/roundabout.test.ts`（通行和已知问题）。
+`src/core/network/roundabout.test.ts`（规划、拆除、改半径、存档往返、撤销）；测试场景 `roundabout`（`src/core/testing/scenarios.ts`，两条支路十字相交处建 2 车道环岛）；`src/sim/engine/junction/roundabout.test.ts`（车道图、通行量、不锁死、不走错车道）；测试场景 `roundabout1` 是同样的环岛、环道 1 车道（`scripts/measure.mjs --scene roundabout1` 读通行量）。

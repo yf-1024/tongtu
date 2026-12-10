@@ -8,7 +8,7 @@ import { EDGE_CONNECTION, TURN_UTURN } from '../../graph/types';
 import { Simulation } from '../Simulation';
 
 // 环岛（docs/modules/roundabout.md）：环道是单向弧段，臂进口让行。
-// 环道每段车道边只有十几米：入环要求环道出口车道基本空着（ringEntryReserve），环上继续走的连接每条车道都有（laneConnections.ts 的 ringRoles）。
+// 环道每段车道边只有十几米：入环要求环道出口车道基本空着（ringEntryBusy），环上继续走的连接每条车道都有（laneConnections.ts 的 ringRoles）。
 
 function run(lanes: 1 | 2, ratePerMinute: number, minutes: number) {
   const net = new RoadNetwork();

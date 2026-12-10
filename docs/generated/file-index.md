@@ -35,7 +35,7 @@
 | `PierSource` | 接口 | 598 | 要检查的桥墩：默认是几何缓存的桥墩层 |
 | `checkPierPlacement` | 函数 | 610 | 桥墩不在不能立的地方：每根柱子（半径 + 安全带）不碰到别的对象比桥面底部低的车道、人行道、画线分隔带、路口多边形、三角区 |
 
-## `src/core/geometry/laneConnections.ts`（907 行）
+## `src/core/geometry/laneConnections.ts`（915 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -59,9 +59,9 @@
 | `mainSideArm` | 函数 | 274 | 臂是主辅路时返回主幅、辅幅的幅序 |
 | `lanePart` | 函数 | 295 | 车道的横向位置落在主辅路臂的哪一幅 |
 | `SideJoinRoles` | 接口 | 322 | 辅路接入口：直通的两条组合臂，以及每条横路和它接的这一侧辅幅（面向组合路段 start → end） |
-| `LaneConnectionInput` | 接口 | 646 |  |
-| `LaneConnectionResult` | 接口 | 674 |  |
-| `buildLaneConnections` | 函数 | 683 |  |
+| `LaneConnectionInput` | 接口 | 654 |  |
+| `LaneConnectionResult` | 接口 | 682 |  |
+| `buildLaneConnections` | 函数 | 691 |  |
 
 ## `src/core/geometry/piers.ts`（923 行）
 
@@ -399,7 +399,7 @@
 | `gridPoint` | 函数 | 915 | 按新路宽度吸附到格点上的中心点 |
 | `alignHalfCellStart` | 函数 | 937 | 单独修一幅半格宽的路、起点吸在格点上（gridPoint 不知道方向）时：画线方向定下来后， 起点横向挪半格，让外侧红线落在格线上 |
 
-## `src/core/testing/scenarios.ts`（850 行）
+## `src/core/testing/scenarios.ts`（859 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -414,17 +414,17 @@
 | `RampOpts` | 接口 | 110 |  |
 | `addRampAt` | 函数 | 123 | 在单幅快速路上 at 处（2 m 内）修出口（far 是匝道终点）或入口（far 是匝道起点），用匝道操作，直接应用 |
 | `ScenarioName` | 类型 | 148 |  |
-| `SCENARIOS` | 常量 | 202 | 测试场景 |
-| `SCENARIO_TERRAIN` | 常量 | 420 | 带地形的场景：buildScenario 建出的路网用这里的地形 |
-| `RAMP_SCENARIOS` | 常量 | 428 | 有匝道（附加车道、端点偏移、分合流节点）的场景，M5-T9 加入 |
-| `CORRIDOR_ARTERIAL` | 常量 | 431 | corridor 场景的主干路横断面：内置预设里没有 4 车道主干路，场景自己注册一个（红线 32 m） |
-| `CORRIDOR_SPACING` | 常量 | 450 | corridor 场景的路口间距（米）和路口数 |
-| `CORRIDOR_JUNCTIONS` | 常量 | 451 |  |
-| `mainSideOverpass` | 函数 | 587 | mainSideUnderpass 改成主路上跨（只给测试用）：上跨、下穿都按腾出的宽度自动展宽（两条新车道、两条出口道展宽 |
-| `buildUnderpassSite` | 函数 | 685 | 东西向双幅快速路下穿南北向地面主干路：地面 → 降到 −7 m（280 m）→ 平 840 m → 升回地面，每段一次修路笔 |
-| `pointOnRamp` | 函数 | 777 | 匝道路段串（行车方向）上离起点 s 米处的中心线点 |
-| `buildScenario` | 函数 | 809 |  |
-| `buildGrid` | 函数 | 820 | n × n 的网格（间距 spacing），先修全部横向路，再修纵向路（每条纵向路穿过所有横向路） |
+| `SCENARIOS` | 常量 | 203 | 测试场景 |
+| `SCENARIO_TERRAIN` | 常量 | 429 | 带地形的场景：buildScenario 建出的路网用这里的地形 |
+| `RAMP_SCENARIOS` | 常量 | 437 | 有匝道（附加车道、端点偏移、分合流节点）的场景，M5-T9 加入 |
+| `CORRIDOR_ARTERIAL` | 常量 | 440 | corridor 场景的主干路横断面：内置预设里没有 4 车道主干路，场景自己注册一个（红线 32 m） |
+| `CORRIDOR_SPACING` | 常量 | 459 | corridor 场景的路口间距（米）和路口数 |
+| `CORRIDOR_JUNCTIONS` | 常量 | 460 |  |
+| `mainSideOverpass` | 函数 | 596 | mainSideUnderpass 改成主路上跨（只给测试用）：上跨、下穿都按腾出的宽度自动展宽（两条新车道、两条出口道展宽 |
+| `buildUnderpassSite` | 函数 | 694 | 东西向双幅快速路下穿南北向地面主干路：地面 → 降到 −7 m（280 m）→ 平 840 m → 升回地面，每段一次修路笔 |
+| `pointOnRamp` | 函数 | 786 | 匝道路段串（行车方向）上离起点 s 米处的中心线点 |
+| `buildScenario` | 函数 | 818 |  |
+| `buildGrid` | 函数 | 829 | n × n 的网格（间距 spacing），先修全部横向路，再修纵向路（每条纵向路穿过所有横向路） |
 
 ## `src/render/roads/roadPieces.ts`（1178 行）
 
