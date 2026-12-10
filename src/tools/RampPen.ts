@@ -99,6 +99,10 @@ export class RampPen {
     return this.pen.crossingList;
   }
 
+  /** 预览的匝道过水：面板据此显示桥 / 隧道按钮。 */
+  get overWater(): boolean {
+    return this.pen.waterSpans.length > 0;
+  }
   /** 状态栏的立交占地：本笔规划通过时含预览中的匝道，否则是起点或光标处主线附近的那座；没有时 null。 */
   get statusReading(): StatusReading | null {
     return this.pen.reading;

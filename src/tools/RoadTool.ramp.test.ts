@@ -5,8 +5,10 @@ import { splitMiddle } from '../core/network/rampPath';
 import { computeJunctionLayout } from '../core/geometry/junctionLayout';
 import type { Vec2 } from '../core/math/types';
 import { buildNet } from '../core/network/rampTesting';
+import { addRoad } from '../core/testing/scenarios';
+import { riverGround } from '../core/testing/grounds';
 import { LEFT_RAMP_WARNING } from '../core/network/rampTypes';
-import type { RoadNetwork } from '../core/network/RoadNetwork';
+import { RoadNetwork } from '../core/network/RoadNetwork';
 import type { EditorContext, HintText, LabelLine, StatusReading } from './EditorContext';
 import { RoadTool } from './RoadTool';
 import type { ToolPointerEvent } from './Tool';
@@ -819,5 +821,31 @@ describe('修路笔选匝道：主线上方或下方的点按高差判断（M5-P
     height(t, false, true);
     t.move(300, -495);
     expect(pen(t).mode).toBe('connect');
+  });
+});
+
+describe('修路笔选匝道：过水快捷方式', () => {
+  it('出口匝道过河：面板标记过水、点桥后高程按匝道纵坡求，修完复位', () => {
+    const net = new RoadNetwork(riverGround(80, 4));
+    addRoad(net, v(-500, 200), v(500, 200), { cs: 'expressway-1way-3' });
+    const t = setup(net);
+    // 点在南侧车道：主线向东，南侧是行车方向右侧
+    t.move(0, 195);
+    expect(pen(t).mode).toBe('site');
+    t.click(0, 195);
+    t.move(400, -200);
+    expect(t.tool.getSettings().overWater).toBe(true);
+    expect(t.label().join('\n')).toMatch(/过水 \d+ m · 最大水深 4\.0 m/);
+    // 不用桥时路面压在水里，规划被拒；点桥后按最低净空求纵断面
+    expect(pen(t).lastPlan?.ok).toBe(false);
+    t.tool.setWaterCrossing('bridge');
+    t.tool.update();
+    expect(pen(t).lastPlan?.ok).toBe(true);
+    t.dbl(400, -200);
+    expect(t.executed.map((e) => e.label)).toEqual(['修出口']);
+    expect(t.tool.getSettings().waterCrossing).toBeNull();
+    // 匝道在河上抬起来了（净空和坡度的具体数值在 rampWater.test.ts 锁）
+    const wet = [...t.net.nodeIds()].map((id) => t.net.getNode(id)!).filter((n) => Math.abs(n.position.y) <= 90);
+    expect(wet.filter((n) => n.elevation > 0).length).toBeGreaterThan(0);
   });
 });

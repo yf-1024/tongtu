@@ -12,6 +12,7 @@ import { findInterchanges, interchangeNear, interchangeWith } from '../core/netw
 import { OverlayView } from '../core/network/view';
 import { type RampLaneStrip, type RampSite, rampDrawStart, rampPreviewGeometry, rampSiteRanges } from '../core/network/rampSite';
 import { type RampKind, type RampPlanResult, SINGLE_LANE_RAMP } from '../core/network/rampTypes';
+import { pathWaterSpans } from '../core/network/waterCrossing';
 import { MIN_RADIUS_MARGIN } from '../core/network/rules';
 import { measureRoad } from '../core/snapping/measure';
 import type { RoadCrossing, SnapResult } from '../core/snapping/types';
@@ -81,6 +82,7 @@ export function clearVisuals(pen: RampPenState): void {
   for (const m of pen.viaMarkers) m.visible = false;
   pen.crossingList = [];
   pen.clearance = null;
+  pen.waterSpans = [];
   pen.plan = null;
   pen.connectPlan = null;
   pen.forkPlan = null;
@@ -127,6 +129,7 @@ export function runPlan(pen: RampPenState): void {
   // 本帧没量交叉点的模式（集散车道、规划失败等）不能留着上一帧的结果
   pen.crossingList = [];
   pen.clearance = null;
+  pen.waterSpans = [];
   switch (pen.mode) {
     case 'none':
       return;
@@ -245,6 +248,10 @@ export function runConnectPlan(pen: RampPenState): void {
   if (site) runSiteCheck(pen, site, 'entry');
   pen.lastPlanMs = planMs;
   pen.plan = null;
+  // 过水时规划本来就会被水规则拒绝，水段要按线形先算，面板才出桥 / 隧道按钮
+  const req = connectRequest(pen);
+  const solved = pen.solve;
+  if (req && solved?.ok) computeCrossings(pen, pathPieces(pen, [...pen.strokes, path(pen, solved.cand.pieces)], req.end, 'exit'));
   if (!plan.ok) {
     setTone(pen, 'error');
     clearPreview(pen);
@@ -253,9 +260,6 @@ export function runConnectPlan(pen: RampPenState): void {
   setTone(pen, plan.warnings.length > 0 ? 'warn' : 'ok');
   showPreviewOf(pen, plan.changeset);
   showRadiusSpans(pen, [...plan.first.shape.radiusSpans, ...plan.second.shape.radiusSpans]);
-  const req = connectRequest(pen);
-  const solved = pen.solve;
-  if (req && solved?.ok) computeCrossings(pen, pathPieces(pen, [...pen.strokes, path(pen, solved.cand.pieces)], req.end, 'exit'));
 }
 
 export function runForkPlan(pen: RampPenState): void {
@@ -263,6 +267,9 @@ export function runForkPlan(pen: RampPenState): void {
   const ready = solveToCursor(pen, (failed) => (pen.forkPlan = failed));
   if (!ready) return;
   const { far, z, strokes } = ready;
+  // 分岔的预览线形也过水：面板的桥 / 隧道按钮按它显示
+  const preview = pathPieces(pen, strokes, { position: far.position, elevation: z }, 'exit');
+  if (preview?.ok) computeCrossings(pen, preview);
   const req = forkRequest(pen, far.target, z, strokes)!;
   const t0 = performance.now();
   const plan = planRampFork(pen.editor.network, req);
@@ -343,7 +350,13 @@ export function pathPieces(pen: RampPenState, strokes: readonly RampStroke[], fa
 export function computeCrossings(pen: RampPenState, path: ReturnType<typeof pathPieces>): void {
   pen.crossingList = [];
   pen.clearance = null;
+  pen.waterSpans = [];
   if (!path?.ok) return;
+  // 预览线形的水段：面板据此显示桥 / 隧道按钮。匝道笔用自己规划的线形，不按 RoadTool 放下的起点算
+  const cs = pen.editor.network.getCrossSection(pen.fork ? SINGLE_LANE_RAMP : pen.cs());
+  if (cs) {
+    pen.waterSpans = pathWaterSpans(pen.editor.network.ground, path.pieces.map((p) => p.bezier), totalWidth(cs) / 2);
+  }
   const byStroke = new Map<number, RampPathPiece[]>();
   for (const piece of path.pieces) {
     const list = byStroke.get(piece.stroke) ?? [];

@@ -2,7 +2,9 @@ import type { CubicBezier } from '../math/bezier';
 import { type SampledCurve, buildSampledCurve } from '../math/curve';
 import type { Ground } from '../ground';
 import type { Vec2 } from '../math/types';
-import { SHORE_MARGIN, clearanceAt, waterLevelOf } from '../water';
+import { DECK_THICKNESS } from '../geometry/constants';
+import { SHORE_MARGIN, TUNNEL_BELOW_BED, clearanceAt, waterLevelOf } from '../water';
+import { CROSSING_CLEARANCE } from './crossingProfile';
 
 // 笔线过水的判断：沿笔线取点，路面带（中线和两侧路缘）里有水的连续一段是一个水段。
 // 桥 / 隧道快捷按钮（crossingRoad.ts）按水段求纵断面；预览标签按水段显示水深和桥底净空。
@@ -78,6 +80,38 @@ export function waterSpans(ground: Ground, points: readonly Vec2[], stations: re
   }
   if (cur) spans.push(cur);
   return spans;
+}
+
+/** 水段约束比要求的高程多留（米），避开浮点取整恰好差一点。 */
+const WATER_EPS = 0.05;
+
+/** 一个水段按桥或隧道折成的纵断面约束（弧长、半长、被交路高程），与 crossingProfile 的约束含义相同。 */
+export interface WaterCrossingConstraint {
+  readonly s: number;
+  readonly half: number;
+  readonly elevation: number;
+}
+
+/**
+ * 每个水段折成一个 crossingProfile 约束：桥取最高水面 + 净空 + 桥面厚，隧道取最深河床 − TUNNEL_BELOW_BED；
+ * elevation 按 CROSSING_CLEARANCE 反推，使 crossingProfile 求出的路面正好落在要求的高程上。
+ * 区间两头各多出 WATER_SPAN_MARGIN，起坡在离岸线 10 m 之内就完成。
+ */
+export function waterCrossingConstraints(
+  ground: Ground,
+  points: readonly Vec2[],
+  stations: readonly number[],
+  halfWidth: number,
+  water: 'bridge' | 'tunnel',
+): WaterCrossingConstraint[] {
+  return waterSpans(ground, points, stations, halfWidth).map((span) => {
+    const required = water === 'bridge' ? span.maxLevel + span.clearance + DECK_THICKNESS + WATER_EPS : span.minBed - TUNNEL_BELOW_BED - WATER_EPS;
+    return {
+      s: (span.s0 + span.s1) / 2,
+      half: (span.s1 - span.s0) / 2 + WATER_SPAN_MARGIN,
+      elevation: water === 'bridge' ? required - CROSSING_CLEARANCE : required + CROSSING_CLEARANCE,
+    };
+  });
 }
 
 /** 各段曲线的采样拼成一条折线，弧长接成整条笔线的坐标。 */

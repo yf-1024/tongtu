@@ -4,6 +4,7 @@ import type { TangentCandidate } from '../core/math/tangentPath';
 import type { Vec2 } from '../core/math/types';
 import { BUILTIN_CROSS_SECTIONS, isCollectorSection, isMotorUse, laneInfos } from '../core/network/crossSections';
 import type { ConnectRampResult } from '../core/network/rampConnect';
+import type { WaterSpan } from '../core/network/waterCrossing';
 import type { RampRadiusSpan, RampStroke } from '../core/network/rampPath';
 import type { ForkSide, RampForkBranch, RampForkResult, RampForkSite } from '../core/network/rampFork';
 import type { Interchange } from '../core/network/interchangeFootprint';
@@ -59,6 +60,8 @@ export interface RampPenInputs {
   readonly height: number;
   readonly lockedRadius: number | null;
   readonly gradePercent: number | null;
+  /** 过水快捷方式（桥 / 隧道）；null 为不用。 */
+  readonly waterCrossing: 'bridge' | 'tunnel' | null;
   readonly snap: SnapSettings;
   /** 浮动标签末尾追加的行（R、G 键入框的提示）。 */
   readonly extraLines: readonly LabelLine[];
@@ -157,6 +160,8 @@ export class RampPenState {
 
   /** 预览线形与已有道路立体交叉处的最小净空（米）。 */
   clearance: number | null = null;
+  /** 预览线形经过的水段；面板据它显示桥 / 隧道按钮，标签写水段和最大水深。 */
+  waterSpans: readonly WaterSpan[] = [];
 
   readonly previewMaterial = new MeshBasicMaterial({
     color: TONE_COLORS.info,

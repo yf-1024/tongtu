@@ -34,8 +34,10 @@
 
 - **自动直线**：笔线路面带里有水时，`profileField`（`src/tools/roadPenQueries.ts`）不写贴地，纵断面按两端高程连直线；水段由 `pathWaterSpans`（`src/core/network/waterCrossing.ts`）沿笔线每 2 m 取中线和两侧路缘求出。
 - **预览提示**：`penLabel` 的 `waterLines` 写"过水 x m · 最大水深 x m"，按直线算桥底离水面（隧道写路面低于河床），不够写红色和差多少；光标点在水里再写"此处水深"。
-- **桥 / 隧道按钮**（`RoadSubPanel.tsx` 纵断面一行，设置 `waterCrossing`，预览过水时才出现，修完一笔复位）：`planCrossingRoad` 的 `water` 参数把每个水段当成一个约束区间，桥按最高水面 + 净空 + 桥面厚（上跨），隧道按最深河床 − `TUNNEL_BELOW_BED`（6.7 m，下穿），区间两头各多留 13 m（离岸线 10 m 加 3 m），变坡点由 `crossingProfile` 的包络求；笔线太短放不下起坡时报"桥放不下"并写要延长多少。
+- **桥 / 隧道按钮**（`RoadSubPanel.tsx` 纵断面一行，设置 `waterCrossing`，预览过水时才出现，修完一笔复位）：`planCrossingRoad` 的 `water` 参数把每个水段当成一个约束区间，桥按最高水面 + 净空 + 桥面厚（上跨），隧道按最深河床 − `TUNNEL_BELOW_BED`（6.7 m，下穿），区间两头各多留 13 m（离岸线 10 m 加 3 m），变坡点由 `crossingProfile` 的包络求；笔线太短放不下起坡时报"桥放不下"并写要延长多少。水段的约束由 `waterCrossingConstraints`（`waterCrossing.ts`）统一给出，普通路和匝道共用。
+- **平行路**：`planParallelRoads` 的 `water` 参数让每条普通平行路各自调用 `planCrossingRoad`，各按自己的水段求纵断面、各自满足净空或覆土，不和主线共用一条桥面；与已有道路的交点也按这个方向做上跨 / 下穿。匝道类的平行路走 `planParallelRamp`（`ParallelRampInput.water`），修成出口、入口、连接匝道时各自按水段求；集散车道不支持，报错提示改画出口和入口。
+- **匝道**（匝道笔面板"过水"一行，预览过水或已打开时出现，修完一条匝道复位）：`waterAdjustedPath`（`rampWater.ts`）沿中心线求水段，坡度取匝道最大纵坡（`rampMaxGrade`，上下坡限值不同时取小的那个）、竖曲线取匝道一般值（`verticalCurveLimit`），变坡点由 `crossingProfile` 求，再在变坡点把线形切开逐段修；出口、入口、连接匝道、分岔和不接主线的多笔都走它，连接匝道两半各自求，中点落在水上时中点高程取整条线水段纵断面在该处的高程（`waterProfileAt`）。变坡点离按转角切出的段分界不到 8 m 时丢掉（理由见决策记录"水上修路规则"）。连接匝道另一端是集散车道时，带快捷方式直接报错说明。
 - **拾取**：`rayGroundHit`（`ground.ts`）离地高度 0 时取水面；状态栏在光标处有水时显示"水深"（`cursorWaterDepth`，玩家可见，不属于坐标读数）。
-- 测试：`crossingRoad.test.ts`、`RoadTool.test.ts`（过水辅助）、`ground.test.ts`。
+- 测试：`crossingRoad.test.ts`、`parallelRoad.test.ts`、`rampWater.test.ts`、`RoadTool.test.ts`（过水辅助）、`RoadTool.ramp.test.ts`（过水快捷方式）、`ground.test.ts`。
 
 已知限制：山地和丘陵外围的河（尤其支流）水面逐点单调降低，遇到上坡会把河谷切深；河湖暂无涨落、波浪和反射；地下视图的透视范围里水面和草地一样整块丢掉。

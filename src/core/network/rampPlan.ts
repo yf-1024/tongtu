@@ -16,6 +16,7 @@ import { type PlanBase, checkPlannedChange, extendBase, toPlanBase } from './pla
 import { RAMP_WIDENING_TAPER, narrowingTaperLength } from '../geometry/transition';
 import { CUTBACK_FREE_END_MARGIN, GORE_END_MARGIN } from '../geometry/constants';
 import { rampJunction, rampProblems } from './rampRules';
+import { waterAdjustedPath } from './rampWater';
 import type { RoadNetwork } from './RoadNetwork';
 import { GROUND_TOLERANCE, MIN_HEIGHT_ABOVE_GROUND, MIN_RADIUS_MARGIN, MIN_SEGMENT_LENGTH, NODE_REUSE_DISTANCE, tooDeepMessage } from './rules';
 import { mergeSeams } from './seamCleanup';
@@ -290,7 +291,12 @@ function planOnce(
     exit,
   });
   if (!path.ok) throw new PlanError(path.error);
-  const pieces = drivingPieces(path.pieces, exit);
+  const waterSpeed = req.designSpeedKmh ?? designCs.speedLimitKmh;
+  const water = req.water ? waterAdjustedPath(base.ground, path.pieces, hw, req.water, zN, far.elevation, waterSpeed, req.kind, code) : null;
+  if (water && !water.ok) throw new PlanError(water.error);
+  const pathPieces = water ? water.pieces : path.pieces;
+  const waterApplied = water?.applied ?? false;
+  const pieces = drivingPieces(pathPieces, exit);
   const curves = pieces.map((p) => buildSampledCurve(p.bez));
   for (const curve of curves) {
     if (curve.maxCurvature > 0 && 1 / curve.maxCurvature < hw + MIN_RADIUS_MARGIN) {
@@ -306,7 +312,7 @@ function planOnce(
     throw new PlanError(`匝道太短，放不下双车道与单车道的过渡（离${exit ? '分流' : '合流'}点至少 ${fmt(transition.at + (exit ? RAMP_WIDENING_TAPER : 0) + MIN_SEGMENT_LENGTH)} m）`);
   }
   const n = pieces.length;
-  const drawLengths = path.pieces.map((_, k) => curves[exit ? k : n - 1 - k]!.length);
+  const drawLengths = pathPieces.map((_, k) => curves[exit ? k : n - 1 - k]!.length);
   const need = transition ? transitionNeed(nearCs, transition.far) : 0;
   const spot = transition ? transitionSpot(drawLengths, transition.at, need) : null;
   if (spot && 'fallback' in spot && n > 1) {
@@ -347,7 +353,7 @@ function planOnce(
   }
   if (steps) parts = splitForSpeedSteps(parts, steps, exit);
   // 贴地：主线贴地或在地面上，远端和中间点在地面上时，中间节点落在地面上，各段写 profile
-  const hug = rampHugsTerrain(base, req.segmentId, { position: P, elevation: zN }, { target: req.far, position: F, elevation: far.elevation }, (req.strokes ?? []).flatMap((st) => (st.end ? [st.end] : [])));
+  const hug = !waterApplied && rampHugsTerrain(base, req.segmentId, { position: P, elevation: zN }, { target: req.far, position: F, elevation: far.elevation }, (req.strokes ?? []).flatMap((st) => (st.end ? [st.end] : [])));
   const joints = parts.slice(1).map((p) => draft.newNode(p.bez.p0, hug ? base.ground.heightAt(p.bez.p0.x, p.bez.p0.y) : p.za));
   const rampSegmentIds: SegmentId[] = [];
   const nodes = [exit ? nodeId : far.nodeId, ...joints, exit ? far.nodeId : nodeId];
