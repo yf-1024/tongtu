@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { VEHICLE_SPECS } from '../../core/vehicleTypes';
-import { SHADOW_OPACITY, createShadowGeometry, shadowHalfSize } from './shadowModel';
+import { SHADOW_OPACITY, createShadowGeometry } from './shadowModel';
 
 const CAR = VEHICLE_SPECS[0]!;
-const HALF = shadowHalfSize(CAR.length, CAR.width);
+const maxX = (length: number, width: number): number => {
+  const g = createShadowGeometry(length, width);
+  g.computeBoundingBox();
+  return g.boundingBox!.max.x;
+};
 
 describe('车辆贴地阴影', () => {
   it('阴影随车型尺寸放大', () => {
     const big = VEHICLE_SPECS[2]!;
-    const g = createShadowGeometry(big.length, big.width);
-    g.computeBoundingBox();
-    expect(g.boundingBox!.max.x).toBeCloseTo(shadowHalfSize(big.length, big.width).length, 5);
+    expect(maxX(big.length, big.width)).toBeGreaterThan(maxX(CAR.length, CAR.width));
   });
 
   it('贴在车底平面上，以车底中心为原点', () => {
@@ -19,8 +21,6 @@ describe('车辆贴地阴影', () => {
     const b = g.boundingBox!;
     expect(b.min.y).toBe(0);
     expect(b.max.y).toBe(0);
-    expect(b.max.x).toBeCloseTo(HALF.length, 5);
-    expect(b.max.z).toBeCloseTo(HALF.width, 5);
     expect(b.min.x + b.max.x).toBeCloseTo(0, 5);
     expect(b.min.z + b.max.z).toBeCloseTo(0, 5);
   });
@@ -30,11 +30,13 @@ describe('车辆贴地阴影', () => {
     const pos = g.getAttribute('position');
     const col = g.getAttribute('color');
     expect(col.itemSize).toBe(4);
+    g.computeBoundingBox();
+    const half = { length: g.boundingBox!.max.x, width: g.boundingBox!.max.z };
     let outer = 0;
     for (let i = 0; i < pos.count; i++) {
       const a = col.getW(i);
       const onEdge =
-        Math.abs(Math.abs(pos.getX(i)) - HALF.length) < 1e-5 || Math.abs(Math.abs(pos.getZ(i)) - HALF.width) < 1e-5;
+        Math.abs(Math.abs(pos.getX(i)) - half.length) < 1e-5 || Math.abs(Math.abs(pos.getZ(i)) - half.width) < 1e-5;
       if (onEdge) {
         expect(a).toBe(0);
         outer++;

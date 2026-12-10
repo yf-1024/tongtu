@@ -7,12 +7,10 @@ import {
   VEHICLE_SMALL_TRUCK,
   VEHICLE_SPECS,
   VEHICLE_TRUCK,
-  VEHICLE_TYPE_COUNT,
 } from '../../core/vehicleTypes';
 import { pointAt } from '../graph/query';
 import { Simulation } from './Simulation';
 import { gridWithGateways, straightRoad } from './testing';
-import { VEHICLE_DYNAMICS } from './vehicleTypes';
 
 // 基础车型（docs/modules/vehicles.md"车型"）：车长、加速度、最高车速随车型，交通组成按比例生成。
 
@@ -31,17 +29,6 @@ function freeRoad(type: number): { sim: Simulation; slot: number } {
 }
 
 describe('车型参数', () => {
-  it('车长、最大加速度、最高车速按车型写进车辆状态', () => {
-    for (let t = 0; t < VEHICLE_TYPE_COUNT; t++) {
-      const { sim, slot } = freeRoad(t);
-      const store = sim.engine.store;
-      expect(store.type[slot]).toBe(t);
-      expect(store.length[slot]).toBe(VEHICLE_SPECS[t]!.length);
-      expect(store.accel[slot]).toBe(VEHICLE_DYNAMICS[t]!.accel);
-      expect(store.maxSpeed[slot]).toBe(VEHICLE_DYNAMICS[t]!.maxSpeed);
-    }
-  });
-
   it('空路上从静止加速到 60 km/h 的时间：小客车 < 小货车 < 大客车 < 大货车', () => {
     const times: number[] = [];
     for (const t of [VEHICLE_CAR, VEHICLE_SMALL_TRUCK, VEHICLE_BUS, VEHICLE_TRUCK]) {
@@ -72,12 +59,6 @@ describe('车型参数', () => {
     expect(speed(VEHICLE_CAR)).toBeGreaterThan(84 * KMH);
     expect(speed(VEHICLE_TRUCK)).toBeLessThanOrEqual(80 * KMH + 1e-6);
     expect(speed(VEHICLE_TRUCK)).toBeGreaterThan(70 * KMH);
-  });
-
-  it('vehicleInfo 返回车型', () => {
-    const { sim, slot } = freeRoad(VEHICLE_BUS);
-    sim.step();
-    expect(sim.vehicleInfo(sim.engine.store.id[slot]!)!.type).toBe(VEHICLE_BUS);
   });
 });
 

@@ -184,11 +184,6 @@ export class Walking {
     return this.people.size;
   }
 
-  /** 寻路次数和弹出的顶点数（性能统计）。 */
-  get searchCounts(): { readonly searches: number; readonly expanded: number } {
-    return { searches: this.search.searches, expanded: this.search.expanded };
-  }
-
   /** 推进到模拟时刻 t：接回走完横道的人，生成到 t 为止到达的出行，处理到 t 为止走到边末端的人。在 Pedestrians.update 之前调用。 */
   update(t: number): void {
     this.time = t;

@@ -19,9 +19,6 @@ export function routeItem(edge: number, rev: number): number {
 export class WalkSearch {
   /** 最近一次成功寻路的路线（routeItem）：第一项是起点所在的边，最后一项是终点所在的边。 */
   route: number[] = [];
-  /** 累计寻路次数和弹出的顶点数（性能统计）。 */
-  searches = 0;
-  expanded = 0;
   private readonly cost: Float64Array;
   /** 到达顶点的边（routeItem）；起点所在的边上直接走到的顶点为 -2 - routeItem。 */
   private readonly parent: Int32Array;
@@ -57,7 +54,6 @@ export class WalkSearch {
   /** 从边 e0 弧长 s0 到边 e1 弧长 s1 的最小代价路线，写进 route；不可达时返回 false。 */
   search(e0: number, s0: number, e1: number, s1: number, speed: number, seed: number): boolean {
     const w = this.walk;
-    this.searches++;
     const stamp = ++this.stamp;
     const { cost, parent, seen, closed, queue, goal } = this;
     queue.clear();
@@ -98,7 +94,6 @@ export class WalkSearch {
         this.build(goal);
         return true;
       }
-      this.expanded++;
       const cu = cost[u]!;
       // 终点所在的边：从它的一端走到终点
       if (u === from1) {

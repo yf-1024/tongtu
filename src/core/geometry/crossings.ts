@@ -238,7 +238,7 @@ function computeCrossings(layout: JunctionLayout): Computed {
   resolveConflicts(
     shapes,
     widths,
-    (i) => CLASS_RANK[arms[i]!.crossSection.roadClass] ?? 0,
+    (i) => CLASS_RANK[arms[i]!.crossSection.roadClass],
     (i) => shapeOf(frames[i]!, widths[i]!, shifts[i]!),
   );
   const bands: CrossingBand[] = [];

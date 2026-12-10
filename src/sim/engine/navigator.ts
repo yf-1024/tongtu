@@ -408,7 +408,7 @@ export class Navigator {
       if (this.rg.edgeDs[to] !== target) continue;
       if (after < 0) return n;
       // after 经主辅路进出口驶入时，驶入 target 的哪条车道还要看再下一个转向（laneFit.ts 的 openingDs）
-      const cost = Math.abs(third !== -1 && this.fit.openingDs[after] === 1 ? this.targetNeed(to, after, third) : this.lanesToTarget(to, after));
+      const cost = Math.abs(third !== -1 && (this.fit.openingDs[after] === 1 || this.fit.splitDs[after] === 1) ? this.targetNeed(to, after, third) : this.lanesToTarget(to, after));
       if (cost === 0) return n;
       if (cost < bestCost) {
         bestCost = cost;

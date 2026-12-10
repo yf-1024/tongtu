@@ -7,7 +7,6 @@ import {
   CONTACT_SHADOW_RENDER_ORDER,
   SHADOWED_BODY_RENDER_ORDER,
   SMALL_OBJECT_SHADOW_LEAN,
-  contactShadowsOn,
   createContactShadowGeometry,
   createContactShadowMaterial,
 } from '../contactShadow';
@@ -63,11 +62,9 @@ export class PedestrianLights {
   private meshes: InstancedMesh[] = [];
   private red: InstancedMesh | null = null;
   private green: InstancedMesh | null = null;
-  /** 灯杆的接触阴影（?look=off 时不建）。 */
-  private readonly shadowGeometry: BufferGeometry | null = contactShadowsOn()
-    ? createContactShadowGeometry(POLE_SHADOW_LENGTH, POLE_SHADOW_WIDTH, SMALL_OBJECT_SHADOW_LEAN)
-    : null;
-  private readonly shadowMaterial: Material | null = contactShadowsOn() ? createContactShadowMaterial() : null;
+  /** 灯杆的接触阴影。 */
+  private readonly shadowGeometry: BufferGeometry = createContactShadowGeometry(POLE_SHADOW_LENGTH, POLE_SHADOW_WIDTH, SMALL_OBJECT_SHADOW_LEAN);
+  private readonly shadowMaterial: Material = createContactShadowMaterial();
   private junctions: JunctionHeads[] = [];
   /** 灯头总数（性能记录用）。 */
   heads = 0;
@@ -147,15 +144,14 @@ export class PedestrianLights {
     this.group.removeFromParent();
     for (const g of [this.poleGeometry, this.housingGeometry, this.redGeometry, this.greenGeometry]) g.dispose();
     for (const m of [this.poleMaterial, this.housingMaterial, this.lampMaterial]) m.dispose();
-    this.shadowGeometry?.dispose();
-    this.shadowMaterial?.dispose();
+    this.shadowGeometry.dispose();
+    this.shadowMaterial.dispose();
   }
 
   /** 灯杆落地处的接触阴影：单独一份只平移的实例矩阵（灯杆矩阵带朝向，会把烘在几何里的阴影方向转歪）。 */
   private addShadows(heads: readonly PedestrianHeadPlacement[]): void {
     const geometry = this.shadowGeometry;
     const material = this.shadowMaterial;
-    if (!geometry || !material) return;
     const pole = this.meshes[0]!;
     // 灯杆画在接触阴影之后：杆脚盖住阴影压过来的部分
     pole.renderOrder = SHADOWED_BODY_RENDER_ORDER;

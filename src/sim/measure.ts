@@ -73,8 +73,6 @@ export interface MeasureOptions {
   readonly checkpointSave: { readonly file: string; readonly minute: number } | null;
   /** 从这个检查点文件接着跑；没给为 null。 */
   readonly checkpointLoad: string | null;
-  /** --probe 探针文件的路径（只用来校验参数组合；脚本负责加载）；没给为 null。 */
-  readonly probe: string | null;
   /** --probe-args 的 键=值，传给探针。 */
   readonly probeArgs: Readonly<Record<string, string>>;
   /** 代码版本（git 提交，有未提交改动时带 +dirty），记进检查点；读入时不同只警告。 */
@@ -251,7 +249,6 @@ export function normalizeOptions(raw: RawOptions): MeasureOptions {
     nodes: numbers(raw.nodes, 'nodes'),
     checkpointSave,
     checkpointLoad,
-    probe,
     probeArgs,
     codeVersion: typeof raw['code-version'] === 'string' ? raw['code-version'] : '未知',
   };

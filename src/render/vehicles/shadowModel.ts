@@ -35,11 +35,6 @@ const FALLOFF: readonly (readonly [number, number])[] = [
   [1, 0],
 ];
 
-/** 车长 length、车宽 width 的车的阴影外沿的半长、半宽（米），测试和决策记录核对尺寸用。 */
-export function shadowHalfSize(length: number, width: number): { readonly length: number; readonly width: number } {
-  return { length: length / 2 + CORE_MARGIN + FEATHER, width: width / 2 + CORE_MARGIN + FEATHER };
-}
-
 /**
  * 阴影网格：中心点 + 几圈圆角矩形轮廓（不透明部分的轮廓往外按 FALLOFF 偏移），颜色属性是 RGBA，
  * 透明度按顶点插值出模糊的边缘，不用贴图。

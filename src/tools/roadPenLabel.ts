@@ -12,7 +12,7 @@ import { ALIGN_NOTES, measureRoad } from '../core/snapping/snap';
 import type { PlacedPoint, RoadCrossing, SnapResult } from '../core/snapping/types';
 import { heightAboveGround } from '../core/ground';
 import type { LabelLine } from './EditorContext';
-import { angleText, bearingText, clearanceText, gradeText, lengthText, limitLine, radiusText, turnText, widthText } from './format';
+import { angleText, bearingText, clearanceText, gradeText, lengthText, limitLine, radiusText, turnText } from './format';
 import { type CrossingNotes } from './roadPenPlan';
 import { curvePieces, freeOn, innerLimit, parallelOn, parallelRoads, parallelTotalWidth, penRole, penSpeed, rampPenOn } from './roadPenQueries';
 import { MIN_PICK_DISTANCE, type PenState } from './roadPenTypes';
@@ -107,7 +107,7 @@ export function penLabel(p: PenState, h: SnapResult, plan: PlanResult | Parallel
     lines.push({ text: `${isCurve ? '弧长' : '长度'} ${lengthText(m.length)}` });
     const cs = p.editor.network.getCrossSection(p.settings.crossSectionId);
     // 平行时红线宽度是整组的总宽
-    if (cs) lines.push({ text: `宽度 ${widthText(parallelOn(p) ? parallelTotalWidth(p) : totalWidth(cs))}` });
+    if (cs) lines.push({ text: `宽度 ${lengthText(parallelOn(p) ? parallelTotalWidth(p) : totalWidth(cs))}` });
     const dir = curve || path
       ? `${bearingText(m.startBearing)} → ${bearingText(m.endBearing)}`
       : bearingText(m.startBearing);

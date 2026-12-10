@@ -195,7 +195,7 @@ export type ScenarioName =
   | 'demo'
   | 'hills';
 
-/** M1.md A9 列出的测试场景（外加几个补充场景）。 */
+/** 测试场景。 */
 export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
   // 直线延续：两条相同横断面的路段首尾相接（带 5° 折角，检查斜接）
   continuation: (net) => {

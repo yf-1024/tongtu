@@ -11,7 +11,6 @@ import {
   CONTACT_SHADOW_RENDER_ORDER,
   SHADOWED_BODY_RENDER_ORDER,
   SMALL_OBJECT_SHADOW_LEAN,
-  contactShadowsOn,
   createContactShadowGeometry,
   createContactShadowMaterial,
 } from '../contactShadow';
@@ -252,11 +251,9 @@ export class ApproachSigns {
   /** 每根立柱的落地位置，重建时给接触阴影用。 */
   private readonly shadowBases: Vec3[] = [];
   private shadowMesh: InstancedMesh | null = null;
-  /** 立柱的接触阴影（?look=off 时不建）。 */
-  private readonly shadowGeometry = contactShadowsOn()
-    ? createContactShadowGeometry(POST_SHADOW_LENGTH, POST_SHADOW_WIDTH, SMALL_OBJECT_SHADOW_LEAN)
-    : null;
-  private readonly shadowMaterial = contactShadowsOn() ? createContactShadowMaterial() : null;
+  /** 立柱的接触阴影。 */
+  private readonly shadowGeometry = createContactShadowGeometry(POST_SHADOW_LENGTH, POST_SHADOW_WIDTH, SMALL_OBJECT_SHADOW_LEAN);
+  private readonly shadowMaterial = createContactShadowMaterial();
   /** top、height：这块牌上边离最上面的距离和牌高（以正方形牌的边长为 1）。 */
   private readonly faces: { sprite: Sprite; base: Vec3; top: number; height: number; aspect: number }[] = [];
   /** 当前的标志牌大小。 */
@@ -341,7 +338,7 @@ export class ApproachSigns {
   private buildShadows(): void {
     const geometry = this.shadowGeometry;
     const material = this.shadowMaterial;
-    if (!geometry || !material || this.shadowBases.length === 0) return;
+    if (this.shadowBases.length === 0) return;
     const mesh = new InstancedMesh(geometry, material, this.shadowBases.length);
     mesh.name = 'sign-post-shadows';
     const matrices = mesh.instanceMatrix.array as Float32Array;
@@ -376,11 +373,9 @@ export class ApproachSigns {
     toThreeComponents(p.base.x, p.base.y, p.base.z, post.position);
     this.layoutPost(post, top);
     this.posts.push({ mesh: post, span: top });
-    if (this.shadowGeometry) {
-      // 立柱画在接触阴影之后：柱脚盖住阴影压过来的部分
-      post.renderOrder = SHADOWED_BODY_RENDER_ORDER;
-      this.shadowBases.push(p.base);
-    }
+    // 立柱画在接触阴影之后：柱脚盖住阴影压过来的部分
+    post.renderOrder = SHADOWED_BODY_RENDER_ORDER;
+    this.shadowBases.push(p.base);
     this.group.add(post);
   }
 
@@ -410,8 +405,8 @@ export class ApproachSigns {
     this.group.removeFromParent();
     this.postGeometry.dispose();
     this.postMaterial.dispose();
-    this.shadowGeometry?.dispose();
-    this.shadowMaterial?.dispose();
+    this.shadowGeometry.dispose();
+    this.shadowMaterial.dispose();
     for (const m of Object.values(this.materials)) {
       m.map?.dispose();
       m.dispose();

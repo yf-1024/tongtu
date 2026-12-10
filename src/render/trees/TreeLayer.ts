@@ -8,7 +8,6 @@ import {
   CONTACT_SHADOW_FADE_END,
   CONTACT_SHADOW_RENDER_ORDER,
   SHADOWED_BODY_RENDER_ORDER,
-  contactShadowsOn,
   createContactShadowGeometry,
   createContactShadowMaterial,
 } from '../contactShadow';
@@ -18,11 +17,6 @@ import { createTreeMaterial } from './treeMaterial';
 import { shrubModel, streetFar, streetMid, streetNear, treeFar, treeMid, treeNear } from './treeModel';
 import { streetPlantingFor } from './streetTreePlan';
 import { type Tree, RoadClearance, addJunctionFootprint, addSegmentFootprint, treesIn } from './treePlan';
-
-/** URL 参数 ?trees=off 关闭树木；默认开启。 */
-export function parseTreesOn(search: string): boolean {
-  return new URLSearchParams(search).get('trees') !== 'off';
-}
 
 const TILE = 512;
 /** 树铺到地图边界外这么远（米），相机目标点可以超出边界。 */
@@ -90,13 +84,11 @@ export class TreeLayer {
   /** 每条路段的行道树、灌木及其范围（minX, minY, maxX, maxY）。 */
   private readonly street = new Map<number, { trees: Tree[]; shrubs: Tree[]; bounds: [number, number, number, number] }>();
   private readonly material: MeshLambertMaterial;
-  /** 每帧推进风动的时间；?look=off 时是空操作。 */
+  /** 每帧推进风动的时间。 */
   private readonly setWindTime: (seconds: number) => void;
-  /** 接触阴影的几何、材质（?look=off 时为 null，不建）。 */
-  private readonly shadowGeometry: BufferGeometry | null = contactShadowsOn()
-    ? createContactShadowGeometry(TREE_SHADOW_LENGTH, TREE_SHADOW_WIDTH)
-    : null;
-  private readonly shadowMaterial: MeshBasicMaterial | null = contactShadowsOn() ? createContactShadowMaterial() : null;
+  /** 接触阴影的几何、材质。 */
+  private readonly shadowGeometry: BufferGeometry = createContactShadowGeometry(TREE_SHADOW_LENGTH, TREE_SHADOW_WIDTH);
+  private readonly shadowMaterial: MeshBasicMaterial = createContactShadowMaterial();
   private readonly ownerBounds = new Map<number, [number, number, number, number]>();
   private cache: GeometryCache | null = null;
   private ground: Ground | null = null;
@@ -105,11 +97,9 @@ export class TreeLayer {
   constructor(
     parent: Group,
     private readonly xray: XrayView,
-    private readonly enabled: boolean,
-    graded: boolean,
   ) {
     // 字段初始化时还读不到构造参数的属性，材质在构造函数体里建
-    const { material, setTime } = createTreeMaterial(graded);
+    const { material, setTime } = createTreeMaterial();
     this.material = material;
     this.setWindTime = setTime;
     this.root.name = 'trees';
@@ -117,7 +107,6 @@ export class TreeLayer {
   }
 
   attach(cache: GeometryCache, ground: Ground): void {
-    if (!this.enabled) return;
     this.unsubscribe?.();
     this.clearTiles();
     this.clearance.clear();
@@ -135,7 +124,7 @@ export class TreeLayer {
 
   /** 每帧在相机更新后调用：建块（有预算）、换精度、隐藏过远的块。 */
   update(cameraPosition: Vector3): void {
-    if (!this.enabled || !this.ground) return;
+    if (!this.ground) return;
     this.setWindTime(performance.now() * 0.001);
     this.root.visible = !this.xray.active;
     if (!this.root.visible) return;
@@ -168,8 +157,8 @@ export class TreeLayer {
     this.clearTiles();
     for (const set of this.geometries) for (const g of set) g.dispose();
     this.material.dispose();
-    this.shadowGeometry?.dispose();
-    this.shadowMaterial?.dispose();
+    this.shadowGeometry.dispose();
+    this.shadowMaterial.dispose();
     this.root.removeFromParent();
   }
 
@@ -256,7 +245,7 @@ export class TreeLayer {
     const geometry = this.shadowGeometry;
     const material = this.shadowMaterial;
     const total = scatter.length + street.length + shrubs.length;
-    if (!geometry || !material || total === 0) return;
+    if (total === 0) return;
     const mesh = new InstancedMesh(geometry, material, total);
     const matrix = new Matrix4();
     const position = new Vector3();
@@ -311,7 +300,7 @@ export class TreeLayer {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.receiveShadow = true;
     // 画在接触阴影之后：树干底部的形状盖住阴影压过来的部分
-    if (this.shadowGeometry) mesh.renderOrder = SHADOWED_BODY_RENDER_ORDER;
+    mesh.renderOrder = SHADOWED_BODY_RENDER_ORDER;
     mesh.computeBoundingSphere();
     this.root.add(mesh);
     layer.mesh = mesh;

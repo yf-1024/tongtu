@@ -5,7 +5,7 @@ import { distance } from '../math/vec';
 import { RoadNetwork } from '../network/RoadNetwork';
 import { addRoad, v } from '../testing/scenarios';
 import { alongRoadPath, planAlongRoad } from './alongRoad';
-import { buildPathLine, locateOnLine, mergeShortPieces, offsetPathLine, pointAtLength, roadChainPieces, sliceLine, sliceLineBetween } from './offsetLine';
+import { buildPathLine, locateOnLine, mergeShortPieces, offsetPathLine, pointAtLength, roadChainPieces, sliceLine } from './offsetLine';
 
 // 平行偏移求解（docs/modules/snapping.md"平行偏移求解"）。
 
@@ -109,9 +109,9 @@ describe('locateOnLine / sliceLine', () => {
     expect(o).not.toBeNull();
   });
 
-  it('长度为 0 返回 null；两点截取按点定位', () => {
+  it('长度为 0 返回 null；按点定位后截取', () => {
     expect(sliceLine(line, 50, 50)).toBeNull();
-    const s = sliceLineBetween(line, v(20, 5), v(60, -5))!;
+    const s = sliceLine(line, locateOnLine(line, v(20, 5)).s, locateOnLine(line, v(60, -5)).s)!;
     expect(s.length).toBeCloseTo(40, 4);
   });
 });
@@ -158,7 +158,7 @@ describe('roadChainPieces 与偏移', () => {
     const ids = net.segmentIds();
     const base = buildPathLine(roadChainPieces(net, ids[1]!));
     const o = offsetPathLine(base, 30)!;
-    const slice = sliceLineBetween(o, v(40, -30), v(260, -10))!;
+    const slice = sliceLine(o, locateOnLine(o, v(40, -30)).s, locateOnLine(o, v(260, -10)).s)!;
     const r = planAlongRoad(net, {
       start: { kind: 'point', position: slice.start.point },
       end: { kind: 'point', position: slice.end.point },

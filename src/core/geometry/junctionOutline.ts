@@ -1,6 +1,6 @@
 import type { Vec2 } from '../math/types';
 import type { CurveFrame } from '../math/curve';
-import { convexHull, isSelfIntersecting, signedArea } from '../math/polygon';
+import { closeRing, convexHull, isSelfIntersecting, pushDistinct, signedArea } from '../math/polygon';
 import { neg } from '../math/vec';
 import { type BendShape, armElementCentre, buildBend, travelIndex } from './bend';
 import type { BendSide } from './sideOpening';
@@ -31,22 +31,6 @@ export function makePort(arm: ArmContext, cutback: number, miter: Miter | null):
     carriageLeft: lateralPoint(frame, arm.carriageLeftOffset, miter),
     carriageRight: lateralPoint(frame, arm.carriageRightOffset, miter),
   };
-}
-
-function pushDistinct(out: Vec2[], p: Vec2): void {
-  const last = out[out.length - 1];
-  if (last && Math.abs(last.x - p.x) < 1e-9 && Math.abs(last.y - p.y) < 1e-9) return;
-  out.push(p);
-}
-
-function closeRing(ring: Vec2[]): Vec2[] {
-  while (ring.length > 1) {
-    const a = ring[0]!;
-    const b = ring[ring.length - 1]!;
-    if (Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9) ring.pop();
-    else break;
-  }
-  return ring;
 }
 
 interface Outlines {

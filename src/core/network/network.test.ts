@@ -518,10 +518,13 @@ describe('撤销 / 重做', () => {
       if (!r.ok) throw new Error(r.errors.join());
       undo.execute(`修路 ${i}`, r.changeset);
     }
-    expect(undo.undoCount).toBe(UNDO_LIMIT);
     expect(undo.state().undoLabel).toBe(`修路 ${UNDO_LIMIT + 4}`);
     undo.undo();
     expect(states[states.length - 1]).toMatchObject({ canUndo: true, canRedo: true, undoLabel: `修路 ${UNDO_LIMIT + 3}` });
     expect(undo.state().redoLabel).toBe(`修路 ${UNDO_LIMIT + 4}`);
+    // 栈只留最近 UNDO_LIMIT 条：已撤销 1 条，再撤销到底
+    let steps = 1;
+    while (undo.undo()) steps++;
+    expect(steps).toBe(UNDO_LIMIT);
   });
 });

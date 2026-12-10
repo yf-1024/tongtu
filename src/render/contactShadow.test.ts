@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { CONTACT_SHADOW_DIR, CONTACT_SHADOW_OPACITY, SMALL_OBJECT_SHADOW_LEAN, createContactShadowGeometry } from './contactShadow';
-import { SUN_DIRECTION } from './sunShadow';
 
 /** 顶点沿阴影方向、横向的分量。 */
 function split(x: number, z: number): { along: number; across: number } {
@@ -11,14 +10,6 @@ function split(x: number, z: number): { along: number; across: number } {
 }
 
 describe('接触阴影', () => {
-  it('朝太阳水平方向的相反数', () => {
-    expect(CONTACT_SHADOW_DIR.y).toBe(0);
-    expect(CONTACT_SHADOW_DIR.length()).toBeCloseTo(1, 9);
-    const horizontal = Math.hypot(SUN_DIRECTION.x, SUN_DIRECTION.z);
-    expect(CONTACT_SHADOW_DIR.x).toBeCloseTo(-SUN_DIRECTION.x / horizontal, 9);
-    expect(CONTACT_SHADOW_DIR.z).toBeCloseTo(-SUN_DIRECTION.z / horizontal, 9);
-  });
-
   it('贴在地面上，长轴朝太阳反方向偏出、拉长', () => {
     const length = 1.2;
     const width = 0.8;

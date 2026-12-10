@@ -1,20 +1,36 @@
-import { isIntersection } from '../core/geometry/types';
+import { type JunctionGeometry, type JunctionKind, isIntersection } from '../core/geometry/types';
 import type { NodeId } from '../core/network/types';
 import { junctionOverlayGeometry } from '../render/roads/overlayGeometry';
 import type { EditorContext } from './EditorContext';
 import { OverlayHighlight } from './OverlayHighlight';
 import { junctionRevealPoints } from './revealPoints';
-import { notJunctionText } from './SignalEditor';
 import type { ToolContext, ToolPointerEvent } from './Tool';
 
 // 点选路口：选中、悬停高亮、选中的路口被撤销删掉后清空。车道连接和路口标记两个子编辑器共用。
+
+/** 点到的节点不是路口时的提示。分合流点、分幅点是车流直通的节点，没有冲突车流，单独说明。 */
+export function notJunctionText(kind: JunctionKind | undefined, what: string): string {
+  if (kind === 'diverge' || kind === 'merge') return `分合流点不是路口，不能${what}`;
+  if (kind === 'dual-split') return `分幅点不是路口，不能${what}`;
+  if (kind === 'ramp-fork') return `匝道分岔节点不是路口，不能${what}`;
+  if (kind === 'transition') return `变宽点不是路口，不能${what}`;
+  return `这里不是路口（至少 3 条路相交才能${what}）`;
+}
+
+/** 悬停和选中的高亮：颜色、不透明度。 */
+export interface PickStyle {
+  readonly hover: readonly [color: number, opacity: number];
+  readonly select: readonly [color: number, opacity: number];
+}
+
+const DEFAULT_STYLE: PickStyle = { hover: [0x9cc6ff, 0.3], select: [0x3d8bf0, 0.18] };
 
 export class JunctionPick {
   /** 选中的路口。 */
   nodeId: NodeId | null = null;
   private ctx: ToolContext | null = null;
-  private readonly hoverMark = new OverlayHighlight(0x9cc6ff, 0.3);
-  private readonly selectMark = new OverlayHighlight(0x3d8bf0, 0.18);
+  private readonly hoverMark: OverlayHighlight;
+  private readonly selectMark: OverlayHighlight;
   private pointer: { x: number; y: number } | null = null;
   private hoverDirty = false;
   private lastRevision = -1;
@@ -22,12 +38,18 @@ export class JunctionPick {
   /**
    * action：点到不是路口的节点时提示用，如"编辑车道连接"。
    * onSelect：选中的路口变了（含取消选中、路口被删）。
+   * style：高亮样式；accept：除"是路口"外对路口的附加要求（不满足的路口不能选，点到时提示不是路口）。
    */
   constructor(
     private readonly editor: EditorContext,
     private readonly action: string,
     private readonly onSelect: () => void,
-  ) {}
+    style: PickStyle = DEFAULT_STYLE,
+    private readonly accept: (j: JunctionGeometry) => boolean = () => true,
+  ) {
+    this.hoverMark = new OverlayHighlight(...style.hover);
+    this.selectMark = new OverlayHighlight(...style.select);
+  }
 
   start(ctx: ToolContext): void {
     this.ctx = ctx;
@@ -103,7 +125,7 @@ export class JunctionPick {
 
   isJunction(id: NodeId): boolean {
     const j = this.editor.geometry.getJunction(id);
-    return !!j && isIntersection(j);
+    return !!j && isIntersection(j) && this.accept(j);
   }
 
   private junctionMesh(id: NodeId) {

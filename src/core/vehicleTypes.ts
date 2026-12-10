@@ -70,9 +70,9 @@ export function isTruck(type: number): boolean {
   return ((TRUCK_TYPES >> type) & 1) === 1;
 }
 
-/** 车型名称；编号越界时为"未知"。 */
+/** 车型名称。 */
 export function vehicleTypeName(type: number): string {
-  return VEHICLE_SPECS[type]?.name ?? '未知';
+  return VEHICLE_SPECS[type]!.name;
 }
 
 /**

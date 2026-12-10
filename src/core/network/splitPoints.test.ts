@@ -9,7 +9,7 @@ import { planMainSideRoad } from '../testing/combined';
 import { isCombinedSectionId } from './combinedSection';
 import { wholeRoad } from './mainSideRange';
 import { addRoad, v } from '../testing/scenarios';
-import { planChangeCrossSection } from './changeSection';
+import { planSectionBatch } from './sectionBatch';
 import { planSetSegmentTraffic } from './laneOperations';
 import { planMoveNode } from './moveNode';
 import { findRoadChain } from './roadChain';
@@ -47,7 +47,7 @@ describe('分段点', () => {
   it('改一侧的横断面和限速，另一侧不变；横断面不同时分段点处是过渡段', () => {
     const { net, node, west, east } = splitRoad();
     const eastBefore = net.getSegment(east)!.crossSectionId;
-    apply(net, planChangeCrossSection(net, { segmentId: west, crossSectionId: 'arterial-4board-6' }));
+    apply(net, planSectionBatch(net, [west], { kind: 'section', crossSectionId: 'arterial-4board-6' }).result!);
     expect(net.getSegment(west)!.crossSectionId).toBe('arterial-4board-6');
     expect(net.getSegment(east)!.crossSectionId).toBe(eastBefore);
     expect(net.getNode(node)!.splitPoint).toBe(true);
@@ -77,7 +77,7 @@ describe('分段点', () => {
 
   it('删掉分段点：两侧横断面不同时留下普通接缝', () => {
     const { net, node, west } = splitRoad();
-    apply(net, planChangeCrossSection(net, { segmentId: west, crossSectionId: 'arterial-4board-6' }));
+    apply(net, planSectionBatch(net, [west], { kind: 'section', crossSectionId: 'arterial-4board-6' }).result!);
     apply(net, planRemoveSplitPoint(net, node));
     expect(net.segmentIds()).toHaveLength(2);
     expect(net.getNode(node)!.splitPoint).toBeUndefined();

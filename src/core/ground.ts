@@ -12,7 +12,7 @@ export interface Ground {
   readonly flat: boolean;
 }
 
-/** 平地：处处为 0。地形数据以后再定存法，现在所有路网都用它。 */
+/** 平地：处处为 0。 */
 export const FLAT_GROUND: Ground = Object.freeze({ heightAt: () => 0, flat: true });
 
 /** 带地面的对象（NetworkView 和测试里的替身都满足）。 */

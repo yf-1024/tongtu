@@ -32,7 +32,6 @@ describe('车型表', () => {
     expect(bus!.height).toBeLessThanOrEqual(4.0);
     expect(small!.length).toBe(6);
     expect(vehicleTypeName(2)).toBe('大货车');
-    expect(vehicleTypeName(9)).toBe('未知');
   });
 
   it('默认组成和为 1，小客车最多', () => {

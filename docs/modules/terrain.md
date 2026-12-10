@@ -19,7 +19,6 @@
 - 写入：`AddRoadRequest.profile`（修路工具选"贴地"且两端离地 ≤ 0.5 m 时给；平地不写）；`planAlongRoad` 在贴地时把中间节点放在该处地面上；切分继承原路段的 `profile`。接缝合并要求两段 `profile` 相同。
 - 节点连着贴地路段时不算隧道（`nodeOnTerrain`）：掉头开口、横道、平面路口按地面判断。
 - 并行路和匝道：`ParallelRequest.profile`、匝道（`rampPlan`、`rampFork`、`RampPen`）在两端和中间点都离地 ≤ 0.5 m（`canHugTerrain`、`rampHugsTerrain`）时写 `terrain`，中间节点取地面高程；主线是贴地路段时匝道也按贴地。任一端抬高（跨线桥一类）按直线。
-- 街坊识别的"地面道路"用 `isGroundRoad`（`blocks/groundRoad.ts`）：贴地路段，或两端节点离地 ≤ 0.5 m。
 - 切分后检查：`checkPlannedChange` 对被切开或改动的已有贴地路段重新跑 `terrainSegmentErrors`，不满足时拒绝整个改动。
 - 约定：规划区间（0..长度）与几何区间（路口裁剪后的 s0..s1）不同，这是全项目对所有路段的约定。贴地路段在路口附近两者的路面高程差约为"路段坡度 × 路口裁剪距离"，丘陵（坡度 ≤ 8%）下不超过数十厘米，不单独处理。
 - 下穿、上跨：这一笔用贴地纵断面且两端在地面带内时，纵断面基线取沿笔线平顺的地形（`smoothedTerrainLine`、`terrainSurface`，与建成后的贴地路段同一个公式），包络跟着基线的地面一侧各段写 `profile: 'terrain'`，下穿 / 上跨段仍按包络直线；净空、坡度、放不下的检查不变。直线纵断面仍按两端高程连线，平地上逐位不变。
@@ -29,15 +28,15 @@
 ## 测试
 
 `src/core/terrain/terrain.test.ts`：锁定若干格点高度、高差和坡度分布、插值、存档往返、不认识的来源报错、没有 `terrain` 字段读成平地。贴地路段的测试在 `src/core/network/terrainProfile.test.ts`：贴地与直线对比、端点高程、平地不写字段、存档往返、坡度和路基高度拒绝、坡上路口的进口道纵坡。
-并行路、匝道贴地和街坊识别在 `network/terrainLimits.test.ts`、`blocks/blocks.test.ts`。
+并行路、匝道贴地在 `network/terrainLimits.test.ts`。
 
 ## 渲染
 
 起伏地面（`Ground.flat` 为假）的画法和路基边坡（贴地路段、地面路口的 1 : 1.5 斜坡与挖开层）见 [render](render.md)：`src/render/terrainMesh.ts` 按同样的对角线划分建分块网格（每块 32 格 = 512 m，按到相机的距离取 1/2/4/8/16 格的精度，块边加向下 30 m 的裙边盖缝，法线按高度图中心差分）；最细精度的顶点高度等于 `heightAt`。不是 `HeightmapGround` 的起伏地面（测试替身）由 `terrainHeights` 按 `heightAt` 采样成同样大小的数组。
 
 - **草地画法**（`Ground.ts`）：起伏地面和平地同一种草地色，光照用地形网格的真实法线，不做高度着色、法线放大和陡坡岩石色（#103、#106 试过，近看发糊、像脏色斑，#110 去掉）。
-- **草地明暗和网格线**（`Ground.ts`）：调色开启（`?look=off` 关闭）时草地按顶点叠一层低频明暗：平地细分成 128 × 128，起伏地面的每个分块网格也按顶点写同一份 `aGrassTint`（线性 RGB 乘在草地色上）。明暗是两个波长的确定性值噪声（1700 m、530 m），暗处偏冷、亮处偏黄，幅度约 ±10%；按顶点给而不用逐片元噪声，远处不会闪。网格线照旧按像素宽画、格子小于几个像素时按 `fwidth` 淡出；粗线另外按到相机的水平距离 3000～6000 m 渐隐，不再一直画到地平线。天空（`Sky.ts`）的地平线渐变见 [render](render.md)。
-- **地面网格只在建造工具下显示**（`src/app/groundGrid.ts` 的 `showsGroundGrid`：道路、立交、替换）：默认隐藏；`App.onToolsChanged` 调 `Ground.setGridVisible`，只改草地材质里网格线混色系数上的 float uniform `uGridOpacity`（0 或 1），不重编译材质、不加绘制调用和三角形。`?look=off` 的旧画面不接这个开关，网格仍常显。
+- **草地明暗和网格线**（`Ground.ts`）：草地按顶点叠一层低频明暗：平地细分成 128 × 128，起伏地面的每个分块网格也按顶点写同一份 `aGrassTint`（线性 RGB 乘在草地色上）。明暗是两个波长的确定性值噪声（1700 m、530 m），暗处偏冷、亮处偏黄，幅度约 ±10%；按顶点给而不用逐片元噪声，远处不会闪。网格线照旧按像素宽画、格子小于几个像素时按 `fwidth` 淡出；粗线另外按到相机的水平距离 3000～6000 m 渐隐，不再一直画到地平线。天空（`Sky.ts`）的地平线渐变见 [render](render.md)。
+- **地面网格只在建造工具下显示**（`src/app/groundGrid.ts` 的 `showsGroundGrid`：道路、立交、替换）：默认隐藏；`App.onToolsChanged` 调 `Ground.setGridVisible`，只改草地材质里网格线混色系数上的 float uniform `uGridOpacity`（0 或 1），不重编译材质、不加绘制调用和三角形。
 - **太阳**（`SceneRenderer.ts`）：太阳高度角约 34°（`SUN_DIRECTION`），阴影较长。
 - **路基边坡**（`roads/embankment.ts`）：起伏地面上，贴地路段（`SegmentGeometry.onGround`）和地面路口（`JunctionGeometry.onGround`）的路面外缘与原始地形之间画 1 : 1.5 的斜坡（填方向下、挖方向上）：沿外缘每 4 m 取点，沿水平外法向每 1 m 查找斜坡面与地形的交点并二分细化，宽度上限 30 m，高差小于 2 cm 不画；斜坡条带写进路面网格（颜色 `COLORS.embankment`）。路面范围和斜坡范围同时写进挖开层，草地在这些像素上不画（粗精度的地形网格盖不住路面）。路段取最外条带的两条外缘；普通路口取每个转角的 `cornerEdges`，弯道路口取最外条带的外缘；路口与路段相接的端口边由路段自己的斜坡接上。平地（`ground.flat`）不生成。限制：尽头路的路端不画边坡；分合流节点（三角区）不画边坡；折线急转弯内侧的斜坡条带可能互相重叠。
 - **隧道洞门**：敞开段挡墙顶、洞门墙顶都取各自位置的地形（洞门顶左右各取自己位置，横向有坡时随地形倾斜）。

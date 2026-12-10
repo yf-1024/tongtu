@@ -276,35 +276,29 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
     zones: [] as readonly (UturnZoneShape | null)[],
   };
   const zeroCuts = () => arms.map(() => ({ cutback: 0, required: 0, capped: false }));
+  // 每条臂退让 half；放不下时截断并标记，规划时按 junctionShapeProblem 拒绝
+  const cutsFor = (half: number) =>
+    arms.map((a) => {
+      const limit = cutbackLimit(view, nodeId, a);
+      const capped = limit < half;
+      return { cutback: Math.min(half, limit), required: half, capped, ...(capped ? { grow: growToFit(view, nodeId, a, half) } : {}) };
+    });
   const opening = openingFrom(view, node, arms, type);
   if (opening) {
-    // 两条臂各退让半个开口长；放不下时截断并标记，规划时按 junctionShapeProblem 拒绝
-    const cuts = arms.map((a) => {
-      const limit = cutbackLimit(view, nodeId, a);
-      const capped = limit < UTURN_OPENING_HALF;
-      return { cutback: Math.min(UTURN_OPENING_HALF, limit), required: UTURN_OPENING_HALF, capped, ...(capped ? { grow: growToFit(view, nodeId, a, UTURN_OPENING_HALF) } : {}) };
-    });
+    const cuts = cutsFor(UTURN_OPENING_HALF);
     return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, opening: { from: opening } };
   }
   const side = sideOpeningFrom(view, node, arms, type);
   if (side) {
     const half = side.length / 2;
-    const cuts = arms.map((a) => {
-      const limit = cutbackLimit(view, nodeId, a);
-      const capped = limit < half;
-      return { cutback: Math.min(half, limit), required: half, capped, ...(capped ? { grow: growToFit(view, nodeId, a, half) } : {}) };
-    });
+    const cuts = cutsFor(half);
     const padded = padSideArms(arms, side);
     return { nodeId, node, kind: 'junction', bend: 0, arms: padded, cuts, miters: arms.map(() => null), ...none, side };
   }
   if (crossingFrom(view, node, arms, type)) {
     const width = crosswalkWidthFor(arms[0]!.crossSection.roadClass);
     const half = CROSSWALK_OFFSET + width / 2;
-    const cuts = arms.map((a) => {
-      const limit = cutbackLimit(view, nodeId, a);
-      const capped = limit < half;
-      return { cutback: Math.min(half, limit), required: half, capped, ...(capped ? { grow: growToFit(view, nodeId, a, half) } : {}) };
-    });
+    const cuts = cutsFor(half);
     return { nodeId, node, kind: 'junction', bend: 0, arms, cuts, miters: arms.map(() => null), ...none, crossing: { control: node.midCrossing!.control, width } };
   }
   // 辅路接入口：放不下（退让超过上限）或形状做不出来时按完整路口处理
