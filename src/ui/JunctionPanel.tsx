@@ -117,6 +117,9 @@ export function JunctionPanel({ app }: { app: AppApi }) {
               {a.label}
             </Button>
           ))}
+          <Button title="以这个路口为圆心建环岛，半径和车道数用环岛工具里的设置" onClick={() => app.convertToRoundabout()}>
+            改建为环岛
+          </Button>
         </div>
 
         {signal && !signal.plan && (

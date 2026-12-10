@@ -10,6 +10,7 @@ import type { SignalEditAction } from '../tools/signalEditTypes';
 import type { UturnChoice } from '../core/network/junctionDetail';
 import type { TrafficMode, WideningChange } from '../tools/trafficEditTypes';
 import type { InterchangeForm, InterchangeTier } from '../core/network/interchangeTemplate';
+import type { RingLanes } from '../core/network/roundabout';
 import type { ScrollMode } from '../tools/wheelInput';
 import type { PerfReport } from './perfReport';
 import type { Snapshot } from './snapshot';
@@ -83,6 +84,8 @@ export interface AppApi {
   cancelProfileDrag(): void;
   /** 修路的交叉方式：平交、下穿、上跨。 */
   setRoadCrossing(mode: CrossingMode): void;
+  setRoundaboutRadius(radius: number): void;
+  setRoundaboutLanes(lanes: RingLanes): void;
   /** 修路的纵断面方式：贴地（路面沿地形起伏）、直线（两端高程连直线，跨谷的桥用它）。 */
   setRoadProfile(profile: 'terrain' | 'straight'): void;
   setRoadWaterCrossing(mode: 'bridge' | 'tunnel'): void;
@@ -133,6 +136,8 @@ export interface AppApi {
   /** 编辑模式选中的主辅路路口：切换接法（仅辅路、平交、主路下穿、主路上跨）。 */
   setJoinMode(target: JoinKind): void;
   /** 选中路口的面板换页（信号与让行、车道功能），保持选中的路口。 */
+  /** 选中路口改建为环岛，半径和车道数取环岛工具的设置。 */
+  convertToRoundabout(): void;
   setRadialGroup(group: string | null): void;
   /** 编辑模式：关闭选中路口的右侧面板（取消选中）。 */
   closeEditSelection(): void;

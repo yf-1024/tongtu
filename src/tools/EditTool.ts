@@ -3,7 +3,8 @@ import { type JoinInfo, type JoinKind, joinInfoOf, joinKindLabel, planSetJoinMod
 import { pointAtLength, projectOnPolyline } from '../core/math/polyline';
 import type { EditorContext } from './EditorContext';
 import { type ScreenDir, screenDirection } from './screenDirection';
-import { cancelKeys } from './hints';
+import { type RingLanes, planAddRoundabout } from '../core/network/roundabout';
+import { cancelKeys, resetNotice } from './hints';
 import type { RoadEditor } from './RoadEditor';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
 import type { TrafficTool } from './TrafficTool';
@@ -91,6 +92,24 @@ export class EditTool implements Tool, XrayDemandSource {
     for (const w of r.warnings) this.editor.notify(w, 'warn');
     this.roads.followChangeset(r.changeset);
     this.setStage('idle');
+  }
+
+  /** 选中路口改建为环岛：圆心取路口位置，半径和车道数由调用方给（环岛工具的设置）；成功后环岛取代这个路口，选中取消。 */
+  convertToRoundabout(islandRadius: number, lanes: RingLanes): void {
+    const nid = this.junction.selectedJunction;
+    if (nid === null) return;
+    const node = this.editor.network.getNode(nid);
+    if (!node) return;
+    const r = planAddRoundabout(this.editor.network, { center: node.position, islandRadius, lanes });
+    if (!r.ok) {
+      for (const e of r.errors) this.editor.notify(e, 'error');
+      return;
+    }
+    this.editor.execute('改建为环岛', r.changeset);
+    for (const w of r.warnings) this.editor.notify(w, 'warn');
+    const notice = resetNotice(r);
+    if (notice) this.editor.notify(notice, 'info');
+    this.closeSelection();
   }
 
   /** 打开圆盘上的一个分组（或 null 回到圆盘）。路口的分组切到对应的页，让地图上只显示这一类的把手；路段的掉头开口、人行横道进入放置状态。 */

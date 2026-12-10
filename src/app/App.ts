@@ -16,6 +16,7 @@ import { RoadTool } from '../tools/RoadTool';
 import { ReplaceTool } from '../tools/ReplaceTool';
 import { TrafficTool } from '../tools/TrafficTool';
 import { InterchangeTool } from '../tools/InterchangeTool';
+import { RoundaboutTool } from '../tools/RoundaboutTool';
 import { ToolManager } from '../tools/ToolManager';
 import { BROWSE_HINT } from '../ui/controlsHelp';
 import { UiRoot } from '../ui/UiRoot';
@@ -72,6 +73,7 @@ export class App extends AppActions {
   readonly junctionTool: TrafficTool;
   readonly editTool: EditTool;
   readonly interchangeTool: InterchangeTool;
+  readonly roundaboutTool: RoundaboutTool;
   readonly traffic: TrafficSim;
   protected readonly selection: VehicleSelection;
   protected readonly analysis: RoadAnalysis;
@@ -229,6 +231,8 @@ export class App extends AppActions {
     this.registerTool(this.roadTool, { label: '道路' });
     this.interchangeTool = new InterchangeTool(editor, (interchange) => useUiStore.setState({ interchange }));
     this.registerTool(this.interchangeTool, { label: '立交', parent: 'road' });
+    this.roundaboutTool = new RoundaboutTool(editor, (roundabout) => useUiStore.setState({ roundabout }));
+    this.registerTool(this.roundaboutTool, { label: '环岛', parent: 'road' });
     this.registerTool(new ReplaceTool(editor, (sid, ground) => this.roadEditor.replaceSection(sid, this.roadTool.getSettings().crossSectionId, ground), (sid, ground) => this.roadEditor.replaceArea(sid, ground)), { label: '替换', parent: 'road' });
     this.registerTool(new BulldozeTool(editor), { label: '拆除' });
     this.trafficTool = new TrafficTool(editor, (trafficEdit) => useUiStore.setState({ trafficEdit }));
