@@ -86,11 +86,6 @@ export function joinInfoOf(net: RoadNetwork, nodeId: NodeId): JoinInfo | null {
   return { current, reason: currentReason(current, sideError), options };
 }
 
-/** 能切换过去的接法（不含当前接法）。 */
-export function joinTargetsOf(net: RoadNetwork, nodeId: NodeId): JoinKind[] {
-  return joinInfoOf(net, nodeId)?.options.filter((o) => o.enabled).map((o) => o.kind) ?? [];
-}
-
 /** 现在的主辅路路口能不能做下穿或上跨：已经分开时两种都能切，平交、仅辅路看有没有穿过的主辅路。 */
 function canCross(net: RoadNetwork, nodeId: NodeId, current: JoinKind): boolean {
   if (current === 'under' || current === 'over') return true;

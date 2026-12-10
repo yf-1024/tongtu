@@ -1,6 +1,6 @@
 import type { Vec2, Vec3 } from '../math/types';
 import { type CurveFrame, type SampledCurve, frameAt } from '../math/curve';
-import { isSelfIntersecting, signedArea } from '../math/polygon';
+import { isSelfIntersecting, pushDistinct, signedArea } from '../math/polygon';
 import { dot, rightNormal, rotate, sub, withZ } from '../math/vec';
 import { type ElementSpan, elementSpans } from '../network/crossSections';
 import {
@@ -150,12 +150,6 @@ function nearStations(arm: ArmContext, dist: number, near: readonly number[]): n
 /** 路段弧长 s 离 arm 所在节点的距离。 */
 function fromNode(arm: ArmContext, s: number): number {
   return arm.end === 'start' ? s : arm.curve.length - s;
-}
-
-function pushDistinct(out: Vec3[], p: Vec3): void {
-  const last = out[out.length - 1];
-  if (last && Math.abs(last.x - p.x) < 1e-9 && Math.abs(last.y - p.y) < 1e-9) return;
-  out.push(p);
 }
 
 const xy = (p: Vec3): Vec2 => ({ x: p.x, y: p.y });

@@ -17,13 +17,12 @@ import {
 import type { Unsubscribe } from '../../core/events';
 import type { GeometryCache, GeometryChangeEvent } from '../../core/geometry/GeometryCache';
 import { PIER_COLUMN_RADIUS } from '../../core/geometry/piers';
-import { GRADED_SUN_SHADOW, createLowCasterDepthMaterial, parseCurbShadow } from '../sunShadow';
+import { SUN_SHADOW, createLowCasterDepthMaterial } from '../sunShadow';
 import { FLAT_GROUND, type Ground } from '../../core/ground';
 import type { NodeId, SegmentId } from '../../core/network/types';
 import {
   CONTACT_SHADOW_RENDER_ORDER,
   SHADOWED_BODY_RENDER_ORDER,
-  contactShadowsOn,
   createContactShadowGeometry,
   createContactShadowMaterial,
 } from '../contactShadow';
@@ -68,9 +67,8 @@ export interface RoadRenderStats {
 }
 
 type ChunkLayer = 'surface' | 'structure' | 'markings' | 'cutout' | 'curbShadow';
-/** curbShadow 默认有，?curbshadow=off 时没有：路面层里竖直墙面的副本，只往太阳阴影图里画。 */
-const BASE_LAYERS: readonly ChunkLayer[] = ['surface', 'structure', 'markings', 'cutout'];
-const CURB_LAYERS: readonly ChunkLayer[] = [...BASE_LAYERS, 'curbShadow'];
+/** curbShadow：路面层里竖直墙面的副本，只往太阳阴影图里画。 */
+const LAYERS: readonly ChunkLayer[] = ['surface', 'structure', 'markings', 'cutout', 'curbShadow'];
 /** 法向竖直分量小于它的三角形算墙面（路缘、分隔带、人行道侧面）。 */
 const WALL_MAX_NORMAL_Y = 0.5;
 
@@ -114,11 +112,9 @@ export class RoadRenderer {
   private readonly dirtyChunks = new Set<string>();
   /** 桥墩的接触阴影要重建。 */
   private piersDirty = false;
-  /** 桥墩的接触阴影：整张地图一个实例化网格（?look=off 时不建）。 */
-  private readonly pierShadowGeometry: BufferGeometry | null = contactShadowsOn()
-    ? createContactShadowGeometry(PIER_SHADOW_LENGTH, PIER_SHADOW_WIDTH)
-    : null;
-  private readonly pierShadowMaterial: Material | null = contactShadowsOn() ? createContactShadowMaterial() : null;
+  /** 桥墩的接触阴影：整张地图一个实例化网格。 */
+  private readonly pierShadowGeometry: BufferGeometry = createContactShadowGeometry(PIER_SHADOW_LENGTH, PIER_SHADOW_WIDTH);
+  private readonly pierShadowMaterial: Material = createContactShadowMaterial();
   private pierShadows: InstancedMesh | null = null;
   /** 路段两端的节点，取自路口几何的臂（GeometryCache 不提供路段到节点的查询）。 */
   private readonly segmentEnds = new Map<SegmentId, { start?: NodeId; end?: NodeId }>();
@@ -126,18 +122,12 @@ export class RoadRenderer {
   private stats: RoadRenderStats = { chunks: 0, triangles: 0, lastFlushMs: 0, lastPieces: 0, lastChunks: 0 };
 
   readonly materials: Record<ChunkLayer, Material>;
-  private readonly layerList: readonly ChunkLayer[];
   private curbDepthMaterial: Material | null = null;
 
   constructor(
     private readonly layers: SceneLayers,
     private readonly xray: XrayView,
-    /** 开启调色（?look=off 时为 false）：同一次开关，关掉时路面和标线不加程序生成的细节。 */
-    detailed: boolean,
-    /** 路缘等墙面投太阳阴影；?curbshadow=off 关闭。 */
-    curbShadow = parseCurbShadow(typeof window === 'undefined' ? '' : window.location.search),
   ) {
-    this.layerList = curbShadow ? CURB_LAYERS : BASE_LAYERS;
     // 地面道路的路面在地面高度上（草地网格下移了 5 cm，见 Ground.ts），再靠 polygonOffset 让路面赢得深度测试；标线再往前拉一档
     const surface = new MeshLambertMaterial({
       vertexColors: true,
@@ -166,11 +156,9 @@ export class RoadRenderer {
       stencilFunc: AlwaysStencilFunc,
       stencilZPass: ReplaceStencilOp,
     });
-    if (detailed) {
-      patchPavementMaterial(surface);
-      patchPavementMaterial(structure);
-      patchPaintMaterial(markings);
-    }
+    patchPavementMaterial(surface);
+    patchPavementMaterial(structure);
+    patchPaintMaterial(markings);
     patchXray(surface, xray);
     patchXray(structure, xray);
     patchXray(markings, xray);
@@ -195,7 +183,7 @@ export class RoadRenderer {
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.cache = null;
-    for (const chunk of this.chunks.values()) for (const l of this.layerList) this.setChunkMesh(chunk, l, null);
+    for (const chunk of this.chunks.values()) for (const l of LAYERS) this.setChunkMesh(chunk, l, null);
     this.chunks.clear();
     this.pieces.clear();
     this.dirtyObjects.clear();
@@ -227,7 +215,7 @@ export class RoadRenderer {
     }
     let triangles = 0;
     for (const c of this.chunks.values()) {
-      for (const l of this.layerList) if (l !== 'curbShadow') triangles += (c.meshes[l]?.geometry.getAttribute('position').count ?? 0) / 3;
+      for (const l of LAYERS) if (l !== 'curbShadow') triangles += (c.meshes[l]?.geometry.getAttribute('position').count ?? 0) / 3;
     }
     this.stats = {
       chunks: this.chunks.size,
@@ -275,8 +263,8 @@ export class RoadRenderer {
     this.materials.structure.dispose();
     this.materials.markings.dispose();
     this.materials.cutout.dispose();
-    this.pierShadowGeometry?.dispose();
-    this.pierShadowMaterial?.dispose();
+    this.pierShadowGeometry.dispose();
+    this.pierShadowMaterial.dispose();
   }
 
   // ---------- 内部 ----------
@@ -397,13 +385,13 @@ export class RoadRenderer {
     const chunk = this.chunks.get(key);
     if (!chunk) return;
     if (chunk.objects.size === 0) {
-      for (const l of this.layerList) this.setChunkMesh(chunk, l, null);
+      for (const l of LAYERS) this.setChunkMesh(chunk, l, null);
       this.chunks.delete(key);
       return;
     }
     // 按 id 排序拼接：同样的路网总是得到同样的顶点顺序
     const ids = [...chunk.objects].sort((a, b) => a - b);
-    for (const l of this.layerList) {
+    for (const l of LAYERS) {
       const parts: MeshData[] = [];
       const partIds: number[] = [];
       const source = l === 'curbShadow' ? 'surface' : l;
@@ -444,7 +432,7 @@ export class RoadRenderer {
     const cache = this.cache;
     const geometry = this.pierShadowGeometry;
     const material = this.pierShadowMaterial;
-    if (!cache || !geometry || !material) return;
+    if (!cache) return;
     const owners = cache.pierOwners();
     const piers: Pier[] = [];
     for (const id of owners.segments) piers.push(...(cache.getSegmentPiers(id)?.piers ?? []));
@@ -507,14 +495,14 @@ export class RoadRenderer {
     if (layer === 'curbShadow') {
       m.receiveShadow = false;
       m.raycast = () => {};
-      m.customDepthMaterial = this.curbDepthMaterial ??= createLowCasterDepthMaterial(GRADED_SUN_SHADOW.bias);
+      m.customDepthMaterial = this.curbDepthMaterial ??= createLowCasterDepthMaterial(SUN_SHADOW.bias);
     }
     if (layer === 'cutout') {
       m.receiveShadow = false;
       m.renderOrder = -1;
     }
     // 桥墩的接触阴影画在结构之前，柱脚才不会被阴影压过来
-    if (layer === 'structure' && this.pierShadowMaterial) m.renderOrder = SHADOWED_BODY_RENDER_ORDER;
+    if (layer === 'structure') m.renderOrder = SHADOWED_BODY_RENDER_ORDER;
     (layer === 'markings' ? this.layers.markings : this.layers.segments).add(m);
     chunk.meshes[layer] = m;
   }

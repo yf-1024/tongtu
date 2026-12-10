@@ -46,7 +46,7 @@
 
 ## 界面
 
-编辑模式点路口，圆盘"路口"分组只列能切换过去的接法（`joinMode.ts` 的 `joinTargetsOf`），四项见[辅路接入口](side-join.md)。`planMainAtGrade` 是切到平交、仅辅路和下穿 ↔ 上跨时的回到地面一步。
+编辑模式点路口，圆盘"路口"分组只列能切换过去的接法（`joinMode.ts` 的 `joinInfoOf`），四项见[辅路接入口](side-join.md)。`planMainAtGrade` 是切到平交、仅辅路和下穿 ↔ 上跨时的回到地面一步。
 
 ## 进出口
 

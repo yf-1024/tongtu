@@ -114,7 +114,7 @@ describe('入口场景（主线每小时 3000 辆、匝道每小时 600 辆，10
 
   it('只在变道窗口里并入主线：加速车道的 edgeChangeFrom 之后、车道尽头之前', () => {
     const r = runEntry(4, 3000);
-    const g = r.sim.graph;
+    const g = r.sim.engine.g;
     expect(r.accelChanges.length).toBeGreaterThan(20);
     for (const ev of r.accelChanges) {
       expect(ev.fromS).toBeGreaterThanOrEqual(g.edgeChangeFrom[r.accel]!);
@@ -136,7 +136,7 @@ describe('左侧入口（附加车道在主线左侧，向右汇入）', () => {
     const r = runEntry(3, STEPS_10_MIN, 'left');
     expectEntryAcceptance(r);
     expect(r.sim.engine.laneChanger.ramp.merges).toBeGreaterThan(80);
-    const g = r.sim.graph;
+    const g = r.sim.engine.g;
     expect(g.edgeLeft[r.accel]).toBe(-1);
     for (const ev of r.accelChanges) expect(ev.to).toBe(g.edgeRight[r.accel]);
   });

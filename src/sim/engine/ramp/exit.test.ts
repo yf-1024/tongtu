@@ -128,7 +128,7 @@ describe('出口场景（主线每小时 3000 辆、其中 600 辆驶出，10 �
 
   it('只在减速车道的变道窗口里换入；换入后横向偏移在新车道右侧（相邻关系单向时按本车道的右邻取间距）', () => {
     const r = runExit(4, 3000);
-    const g = r.sim.graph;
+    const g = r.sim.engine.g;
     expect(r.decelChanges.length).toBeGreaterThan(20);
     for (const ev of r.decelChanges) {
       const sp = (ev.fromS * g.edgeLength[r.decel]!) / g.edgeLength[ev.from]!;
@@ -149,7 +149,7 @@ describe('左侧出口（减速车道在主线左侧）', () => {
   it('≥ 99% 的出口车驶入匝道；≥ 80% 在渐变段起点前已在最左车道；直行车不进减速车道；从最左车道向左换入', () => {
     const r = runExit(3, 6000, 'left');
     expectExitAcceptance([r], 'left');
-    const g = r.sim.graph;
+    const g = r.sim.engine.g;
     expect(r.decelChanges.length).toBeGreaterThan(20);
     for (const ev of r.decelChanges) expect(g.edgeLeft[ev.from]).toBe(r.decel);
   });

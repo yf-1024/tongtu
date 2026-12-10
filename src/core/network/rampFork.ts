@@ -1,6 +1,6 @@
 import { rampHugsTerrain } from './rampTerrain';
 import type { Vec2 } from '../math/types';
-import { bezierTangent, reverseBezier } from '../math/bezier';
+import { bezierTangent } from '../math/bezier';
 import { buildSampledCurve } from '../math/curve';
 import { addScaled, dot, rightNormal, scale, sub } from '../math/vec';
 import type { Changeset } from '../commands/Changeset';
@@ -15,7 +15,7 @@ import { type PlanBase, checkPlannedChange, toPlanBase } from './planBase';
 import { rampBranchTaper } from './rampConstants';
 import { speedOf } from './segmentSpeed';
 import { Draft, PlanError } from './rampDraft';
-import { type RampStroke, rampPath } from './rampPath';
+import { type RampStroke, drivingPieces, rampPath } from './rampPath';
 import { farAlignDirection, rampShapeOf, resolveFar } from './rampPlan';
 import { rampProblems } from './rampRules';
 import { type RampKind, type RampShape, SINGLE_LANE_RAMP, fmt } from './rampTypes';
@@ -181,11 +181,7 @@ export function planRampFork(network: RoadNetwork | PlanBase, req: RampForkReque
         exit,
       });
       if (!path.ok) throw new PlanError(path.error);
-      const pieces = (exit ? path.pieces : [...path.pieces].reverse()).map((p) => ({
-        bez: exit ? p.bezier : reverseBezier(p.bezier),
-        za: exit ? p.z0 : p.z1,
-        zb: exit ? p.z1 : p.z0,
-      }));
+      const pieces = drivingPieces(path.pieces, exit);
       const curves = pieces.map((p) => buildSampledCurve(p.bez));
       const hw = totalWidth(branchCs) / 2;
       for (const c of curves) {

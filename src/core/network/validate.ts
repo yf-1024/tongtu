@@ -27,7 +27,7 @@ import { segmentElevationAt } from './view';
 
 /**
  * 检查 docs/modules/network.md 列出的全部不变量，返回违反项（中文描述），空数组表示通过。
- * 供测试使用；对 2000 条路段的路网也只要几十毫秒。
+ * 存档读入处（savedWorld、snapshot）和测试调用；对 2000 条路段的路网也只要几十毫秒。
  */
 export function validateNetwork(net: RoadNetwork): string[] {
   const errors: string[] = [];

@@ -98,8 +98,34 @@ export function checkInvariants(sim: Simulation, report: InvariantReport): void 
   checkEngineInvariants(sim.engine, report);
 }
 
-/** 画面上的车身宽度（米），与路口冲突的车宽 junctionBodyWidth 相同。 */
-const BODY_WIDTH = 1.8;
+/** 机动车的车身宽度（米），与路口冲突加宽用的车宽 junctionBodyWidth 的默认值一致（docs/modules/junction-yield.md"车身宽度"）。 */
+export const BODY_WIDTH = 1.8;
+
+/** 车身矩形：中心、朝向单位向量、半长。 */
+interface BodyRect {
+  readonly x: number;
+  readonly y: number;
+  readonly ux: number;
+  readonly uy: number;
+  readonly hl: number;
+}
+
+/** 两个车身矩形（半宽都是 hw）是否相交：分离轴检验，轴取两个矩形各自的两条边方向。 */
+function bodiesIntersect(a: BodyRect, b: BodyRect, hw: number): boolean {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  // 矩形 c 在轴 (ax, ay) 上的投影半径
+  const radius = (c: BodyRect, ax: number, ay: number) => c.hl * Math.abs(c.ux * ax + c.uy * ay) + hw * Math.abs(-c.uy * ax + c.ux * ay);
+  for (const [ax, ay] of [
+    [a.ux, a.uy],
+    [-a.uy, a.ux],
+    [b.ux, b.uy],
+    [-b.uy, b.ux],
+  ] as const) {
+    if (Math.abs(dx * ax + dy * ay) >= radius(a, ax, ay) + radius(b, ax, ay)) return false;
+  }
+  return true;
+}
 
 /**
  * 按快照里的位置和朝向画出的车身矩形（车长 × BODY_WIDTH，各边向内缩 margin）相交的车辆对。只看车身完全在车道边上的车：
@@ -121,31 +147,16 @@ export function bodyOverlaps(sim: Simulation, margin = 0.05): [number, number][]
     cars.push({ id: view.id(i), x: view.x(i), y: view.y(i), z: view.z(i), ux: Math.cos(h), uy: Math.sin(h), hl: store.length[v]! / 2 - margin });
   }
   const hw = BODY_WIDTH / 2 - margin;
-  // 矩形 a 在轴 (ax, ay) 上的投影半径
-  const radius = (c: (typeof cars)[number], ax: number, ay: number) => c.hl * Math.abs(c.ux * ax + c.uy * ay) + hw * Math.abs(-c.uy * ax + c.ux * ay);
   const out: [number, number][] = [];
   cars.sort((a, b) => a.x - b.x);
   for (let i = 0; i < cars.length; i++) {
     const a = cars[i]!;
     for (let j = i + 1; j < cars.length && cars[j]!.x - a.x < 6; j++) {
       const b = cars[j]!;
-      const dx = b.x - a.x;
       const dy = b.y - a.y;
       // 上下两层的路（高架跨过地面道路）上的车不算
       if (Math.abs(dy) >= 6 || Math.abs(b.z - a.z) > 2) continue;
-      let separated = false;
-      for (const [ax, ay] of [
-        [a.ux, a.uy],
-        [-a.uy, a.ux],
-        [b.ux, b.uy],
-        [-b.uy, b.ux],
-      ] as const) {
-        if (Math.abs(dx * ax + dy * ay) >= radius(a, ax, ay) + radius(b, ax, ay)) {
-          separated = true;
-          break;
-        }
-      }
-      if (!separated) out.push([a.id, b.id]);
+      if (bodiesIntersect(a, b, hw)) out.push([a.id, b.id]);
     }
   }
   return out;
@@ -222,7 +233,6 @@ export class OverlapCensus {
       cars.push({ id: view.id(i), x: view.x(i), y: view.y(i), z: view.z(i), ux: Math.cos(h), uy: Math.sin(h), hl: len / 2 - this.margin, front: e, tail, conn });
     }
     const hw = BODY_WIDTH / 2 - this.margin;
-    const radius = (c: CensusCar, ax: number, ay: number) => c.hl * Math.abs(c.ux * ax + c.uy * ay) + hw * Math.abs(-c.uy * ax + c.ux * ay);
     cars.sort((a, b) => a.x - b.x);
     for (let i = 0; i < cars.length; i++) {
       const a = cars[i]!;
@@ -231,19 +241,7 @@ export class OverlapCensus {
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         if (Math.abs(dy) >= 7 || Math.abs(b.z - a.z) > 2) continue;
-        let separated = false;
-        for (const [ax, ay] of [
-          [a.ux, a.uy],
-          [-a.uy, a.ux],
-          [b.ux, b.uy],
-          [-b.uy, b.ux],
-        ] as const) {
-          if (Math.abs(dx * ax + dy * ay) >= radius(a, ax, ay) + radius(b, ax, ay)) {
-            separated = true;
-            break;
-          }
-        }
-        if (separated) continue;
+        if (!bodiesIntersect(a, b, hw)) continue;
         const [cat, node] = classifyPair(g, a, b);
         let c = this.counts.get(cat);
         if (!c) this.counts.set(cat, (c = { hits: 0, pairs: new Set() }));

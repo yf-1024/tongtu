@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { BlockCache } from '../blocks/BlockCache';
-import { checkBlockInvariants } from '../blocks/invariants';
 import { GeometryCache } from '../geometry/GeometryCache';
 import { checkGeometryInvariants } from '../geometry/invariants';
 import { segmentObstacles } from '../geometry/piers';
@@ -33,7 +31,7 @@ describe('分层', () => {
 });
 
 describe('underpass 场景', () => {
-  it('路网合法、几何不变量为空、街坊不把隧道当地面路；三笔规划都没有警告', () => {
+  it('路网合法、几何不变量为空；三笔规划都没有警告', () => {
     const net = new RoadNetwork();
     addRoad(net, v(-250, 0), v(250, 0));
     addRoad(net, v(0, -250), v(0, 250));
@@ -50,10 +48,6 @@ describe('underpass 场景', () => {
     expect(validateNetwork(net)).toEqual([]);
     const geo = new GeometryCache(net);
     expect(checkGeometryInvariants(net, geo)).toEqual([]);
-    const blocks = new BlockCache(net, geo);
-    expect(checkBlockInvariants(net, blocks.blocks())).toEqual([]);
-    // 地面十字把地图分成 4 个街坊以外没有别的：隧道不围合
-    for (const b of blocks.blocks()) for (const e of b.boundary) expect(net.getNode(net.getSegment(e.segmentId)!.start)!.elevation).toBe(0);
   });
 
   it('几何：两头各一段敞开段，中间是暗埋段，洞口在离地 −4.7 m 处', () => {

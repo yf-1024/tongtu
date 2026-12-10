@@ -20,7 +20,6 @@ import {
   CONTACT_SHADOW_RENDER_ORDER,
   SHADOWED_BODY_RENDER_ORDER,
   SMALL_OBJECT_SHADOW_LEAN,
-  contactShadowsOn,
   createContactShadowGeometry,
   createContactShadowMaterial,
 } from '../contactShadow';
@@ -180,11 +179,9 @@ export class SignalLights {
   /** 本次重建复制出来、带 aSlot 属性的几何，清理时释放。 */
   private slotted: BufferGeometry[] = [];
   private lampMeshes = new Map<LampKind, InstancedMesh>();
-  /** 灯杆的接触阴影（?look=off 时不建）。 */
-  private readonly poleShadowGeometry: BufferGeometry | null = contactShadowsOn()
-    ? createContactShadowGeometry(POLE_SHADOW_LENGTH, POLE_SHADOW_WIDTH, SMALL_OBJECT_SHADOW_LEAN)
-    : null;
-  private readonly poleShadowMaterial: MeshBasicMaterial | null = contactShadowsOn() ? createContactShadowMaterial() : null;
+  /** 灯杆的接触阴影。 */
+  private readonly poleShadowGeometry: BufferGeometry = createContactShadowGeometry(POLE_SHADOW_LENGTH, POLE_SHADOW_WIDTH, SMALL_OBJECT_SHADOW_LEAN);
+  private readonly poleShadowMaterial: MeshBasicMaterial = createContactShadowMaterial();
   private junctions: JunctionLamps[] = [];
   /**
    * 每个路口灯头的实例矩阵，按几何对象缓存：GeometryCache 只替换变了的路口（关联路段变了时两端路口都替换），
@@ -307,7 +304,7 @@ export class SignalLights {
   private addPoleShadows(body: InstancedMesh | null): void {
     const geometry = this.poleShadowGeometry;
     const material = this.poleShadowMaterial;
-    if (!body || !geometry || !material) return;
+    if (!body) return;
     // 灯杆画在接触阴影之后：杆脚盖住阴影压过来的部分
     body.renderOrder = SHADOWED_BODY_RENDER_ORDER;
     const mesh = new InstancedMesh(geometry, material, body.count);
@@ -368,8 +365,8 @@ export class SignalLights {
     for (const g of [this.poleGeometry, this.armGeometry, this.housingGeometry, this.lampGeometry, this.boardHousingGeometry, this.boardFaceGeometry]) {
       g.dispose();
     }
-    this.poleShadowGeometry?.dispose();
-    this.poleShadowMaterial?.dispose();
+    this.poleShadowGeometry.dispose();
+    this.poleShadowMaterial.dispose();
     this.boardFaceMaterial.map?.dispose();
     this.boardFaceMaterial.dispose();
     this.poleMaterial.dispose();

@@ -2,11 +2,9 @@ import { pointAt } from '../../graph/query';
 import { EDGE_CONNECTION, ROAD_CLASS_COUNT } from '../../graph/types';
 import { VEHICLE_BIKE, VEHICLE_SPECS } from '../../../core/vehicleTypes';
 import type { EngineState } from '../state';
+import { BODY_WIDTH } from '../testing';
 
 // 路口测试用的测量工具（只给测试用）：路口里车身矩形的相交、进口车道最前面的车连续静止的时间。
-
-/** 机动车的车身宽度（米），与路口冲突加宽用的车宽 junctionBodyWidth 的默认值一致（docs/modules/junction-yield.md"车身宽度"）；自行车按自己的车宽。 */
-const BODY_WIDTH = 1.8;
 
 interface Body {
   readonly cx: number;

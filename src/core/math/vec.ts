@@ -2,14 +2,6 @@ import type { Vec2, Vec3 } from './types';
 
 // Vec2/Vec3 的纯函数运算。全部返回新对象，不修改参数。
 
-export function vec2(x: number, y: number): Vec2 {
-  return { x, y };
-}
-
-export function vec3(x: number, y: number, z: number): Vec3 {
-  return { x, y, z };
-}
-
 export function withZ(p: Vec2, z: number): Vec3 {
   return { x: p.x, y: p.y, z };
 }
@@ -63,10 +55,6 @@ export function lerp(a: Vec2, b: Vec2, t: number): Vec2 {
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
 }
 
-export function lerp3(a: Vec3, b: Vec3, t: number): Vec3 {
-  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
-}
-
 /** 逆时针旋转 angle 弧度。 */
 export function rotate(a: Vec2, angle: number): Vec2 {
   const c = Math.cos(angle);
@@ -105,10 +93,6 @@ export function normalizeAngle(a: number): number {
 
 export function equals(a: Vec2, b: Vec2, eps = 0): boolean {
   return Math.abs(a.x - b.x) <= eps && Math.abs(a.y - b.y) <= eps;
-}
-
-export function clamp(v: number, lo: number, hi: number): number {
-  return v < lo ? lo : v > hi ? hi : v;
 }
 
 /** 两个方向（不分正反）的夹角不超过 maxAngle（弧度，小于 90°）；有一个是零向量时为 false。 */

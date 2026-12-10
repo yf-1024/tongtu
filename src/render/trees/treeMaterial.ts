@@ -58,10 +58,9 @@ export interface TreeMaterial {
   setTime(seconds: number): void;
 }
 
-/** 树的材质。graded 为真（调色开启）时加风动；?look=off 时不加，画面与改动前逐像素相同。 */
-export function createTreeMaterial(graded: boolean): TreeMaterial {
+/** 树的材质，带风动。 */
+export function createTreeMaterial(): TreeMaterial {
   const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  if (!graded) return { material, setTime: () => {} };
   const time = { value: 0 };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.windTime = time;

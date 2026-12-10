@@ -14,11 +14,9 @@ const onGround = (base: PlanBase, p: Vec2, z: number): boolean => Math.abs(z - b
 /** 匝道远端是否在地面上：已有节点或路段是贴地的，或空地点离地不超过 GROUND_BAND。 */
 function farOnGround(base: PlanBase, far: SnapTarget, position: Vec2, elevation: number): boolean {
   if (far.kind === 'node') {
-    const n = base.getNode(far.nodeId);
-    if (n && nodeOnTerrain(base, n)) return true;
+    if (nodeOnTerrain(base, base.getNode(far.nodeId)!)) return true;
   } else if (far.kind === 'segment') {
-    const seg = base.getSegment(far.segmentId);
-    if (seg && isTerrainSegment(base, seg)) return true;
+    if (isTerrainSegment(base, base.getSegment(far.segmentId)!)) return true;
   }
   return onGround(base, position, elevation);
 }
@@ -35,7 +33,7 @@ export function rampHugsTerrain(
   stops: readonly RampPoint[],
 ): boolean {
   if (base.ground.flat) return false;
-  const main = base.getSegment(mainSegmentId);
-  if (!(main && isTerrainSegment(base, main)) && !onGround(base, near.position, near.elevation)) return false;
+  const main = base.getSegment(mainSegmentId)!;
+  if (!isTerrainSegment(base, main) && !onGround(base, near.position, near.elevation)) return false;
   return farOnGround(base, far.target, far.position, far.elevation) && stops.every((p) => onGround(base, p.position, p.elevation));
 }
