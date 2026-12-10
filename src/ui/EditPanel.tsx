@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import type { AppApi } from '../app/AppApi';
 import type { EditPanelInfo } from '../tools/editPanelInfo';
+import { Button, Stepper } from './components';
 import { JunctionEditPanel } from './JunctionEditPanel';
 import { JunctionPanel } from './JunctionPanel';
 import { SignalTimeline } from './SignalTimeline';
@@ -8,6 +9,7 @@ import { ROAD_CLASS_NAMES } from './roadClassNames';
 import { JunctionMarkPanel, LaneLinksPanel } from './TrafficEditPanels';
 import { useUiStore } from './store';
 import { BANNABLE_TYPES, SPEED_OPTIONS, otherSpeedOptions, setBan } from './vehicleRuleOptions';
+import './radial.css';
 import './signal.css';
 
 /** 实线长度每步（米）和上限。 */
@@ -58,9 +60,9 @@ export function EditPanel({ app }: { app: AppApi }) {
     return (
       <>
         <JunctionPanel app={app} />
-        {bottom && <div className="tongtu-panel tongtu-subpanel tongtu-traffic tongtu-radial-bottom">{bottom}</div>}
+        {bottom && <div className="ui-glass radial-bottom">{bottom}</div>}
         {stage === 'signal' && junction.signal?.plan && (
-          <div className="tongtu-panel tongtu-timeline-bar">
+          <div className="ui-glass timeline-bar">
             <SignalTimeline app={app} plan={junction.signal.plan} selected={junction.signal.phase} />
           </div>
         )}
@@ -70,10 +72,10 @@ export function EditPanel({ app }: { app: AppApi }) {
   if (!info) return null;
 
   const set = (patch: Parameters<AppApi['setRoadTraffic']>[0], label: string, keepOpen = false) =>
-    blurAfter(() => {
+    () => {
       app.setRoadTraffic(patch, label);
       if (!keepOpen) app.setRadialGroup('idle');
-    });
+    };
   const done = () => app.setRadialGroup('idle');
 
   const title = info.itemCount > 1 ? `已选 ${info.itemCount} 处` : info.level === 'road' ? '整条路' : '一段路';
@@ -118,13 +120,13 @@ export function EditPanel({ app }: { app: AppApi }) {
   return (
     <>
       {circleOpen && (
-        <div className="tongtu-radial" style={{ left: cx, top: cy }}>
-          <div className={parts ? 'tongtu-radial-center parts' : wide ? 'tongtu-radial-center wide' : 'tongtu-radial-center'}>
+        <div className="radial" style={{ left: cx, top: cy }}>
+          <div className={parts ? 'radial-center parts' : wide ? 'radial-center wide' : 'radial-center'}>
             <b>{title}</b>
             <span>{sub}</span>
-            {(hint ?? reason) !== null && <span className="tongtu-radial-reason">{hint ?? reason}</span>}
+            {(hint ?? reason) !== null && <span className="radial-reason">{hint ?? reason}</span>}
             {parts && info && (
-              <div className="tongtu-radial-parts">
+              <div className="radial-parts">
                 <button type="button" className={info.part === null ? 'active' : ''} onClick={blurAfter(() => app.selectRoadPart(null))}>
                   整条
                 </button>
@@ -150,7 +152,7 @@ export function EditPanel({ app }: { app: AppApi }) {
               <button
                 key={g.id}
                 type="button"
-                className={['tongtu-radial-item', open ? 'active' : '', g.disabled ? 'disabled' : ''].join(' ').trim()}
+                className={['radial-item', open ? 'active' : '', g.disabled ? 'disabled' : ''].join(' ').trim()}
                 style={{ left: x, top: y }}
                 aria-disabled={g.disabled || undefined}
                 onMouseEnter={() => g.hint !== undefined && setHint(g.hint)}
@@ -169,7 +171,7 @@ export function EditPanel({ app }: { app: AppApi }) {
             );
           })}
           {values && (
-            <div className="tongtu-radial-values" style={Math.cos(((groups.findIndex((g) => g.id === stage) / groups.length) * 2 - 0.5) * Math.PI) < 0 ? { right: rx + 70 } : { left: rx + 70 }}>
+            <div className="radial-values" style={Math.cos(((groups.findIndex((g) => g.id === stage) / groups.length) * 2 - 0.5) * Math.PI) < 0 ? { right: rx + 70 } : { left: rx + 70 }}>
               {values}
             </div>
           )}
@@ -184,24 +186,24 @@ function segmentValues(
   app: AppApi,
   info: EditPanelInfo,
   stage: string,
-  set: (patch: Parameters<AppApi['setRoadTraffic']>[0], label: string, keepOpen?: boolean) => (e: { currentTarget: HTMLElement }) => void,
+  set: (patch: Parameters<AppApi['setRoadTraffic']>[0], label: string, keepOpen?: boolean) => () => void,
   done: () => void,
 ): ReactNode {
   if (stage === 'speed') {
     return (
       <>
         {SPEED_OPTIONS.filter((v): v is number => v !== null).map((v) => (
-          <button key={v} type="button" className={v === info.speedKmh ? 'active' : ''} onClick={blurAfter(() => { app.setRoadSpeed(v); done(); })}>
+          <Button key={v} selected={v === info.speedKmh} onClick={() => { app.setRoadSpeed(v); done(); }}>
             {v}
-          </button>
+          </Button>
         ))}
         {info.speedKmh !== null && info.part === null && (
-          <div className="tongtu-radial-row">
+          <div className="radial-row">
             <span>货车、大客车</span>
             {otherSpeedOptions(info.speedKmh).map((v) => (
-              <button key={v ?? 'same'} type="button" className={v === info.otherSpeedKmh ? 'active' : ''} onClick={set({ otherSpeedLimitKmh: v }, '修改除小客车外的限速')}>
+              <Button key={v ?? 'same'} selected={v === info.otherSpeedKmh} onClick={set({ otherSpeedLimitKmh: v }, '修改除小客车外的限速')}>
                 {v === null ? '同路段' : v}
-              </button>
+              </Button>
             ))}
           </div>
         )}
@@ -214,9 +216,9 @@ function segmentValues(
         {BANNABLE_TYPES.map((t) => {
           const on = ((info.bannedAll >> t.type) & 1) === 1;
           return (
-            <button key={t.type} type="button" className={on ? 'active' : ''} onClick={set({ bannedVehicleTypes: setBan(info.bannedAny, t.type, !on) }, '修改限行')}>
+            <Button key={t.type} selected={on} onClick={set({ bannedVehicleTypes: setBan(info.bannedAny, t.type, !on) }, '修改限行')}>
               禁止{t.name}
-            </button>
+            </Button>
           );
         })}
       </>
@@ -226,22 +228,22 @@ function segmentValues(
     const solid = info.solidLength;
     return (
       <>
-        <button type="button" className={info.noLaneChange === 'none' ? 'active' : ''} onClick={set({ noLaneChange: false }, '取消整段禁止变道')}>
+        <Button selected={info.noLaneChange === 'none'} onClick={set({ noLaneChange: false }, '取消整段禁止变道')}>
           允许变道
-        </button>
-        <button type="button" className={info.noLaneChange === 'all' ? 'active' : ''} onClick={set({ noLaneChange: true }, '整段禁止变道')}>
+        </Button>
+        <Button selected={info.noLaneChange === 'all'} onClick={set({ noLaneChange: true }, '整段禁止变道')}>
           整段禁止
-        </button>
+        </Button>
         {info.part === null && (
-          <div className="tongtu-radial-row">
+          <div className="radial-row">
             <span>进口道实线</span>
-            <button type="button" disabled={solid === null || solid <= 0} onClick={set({ approachSolidLength: Math.max(0, (solid ?? 0) - SOLID_STEP) }, '修改进口道实线长度', true)}>
-              −
-            </button>
-            <span>{solid === null ? '不一致' : `${solid} m`}</span>
-            <button type="button" disabled={solid === null || solid >= SOLID_MAX} onClick={set({ approachSolidLength: Math.min(SOLID_MAX, (solid ?? 0) + SOLID_STEP) }, '修改进口道实线长度', true)}>
-              +
-            </button>
+            <Stepper
+              text={solid === null ? '不一致' : `${solid} m`}
+              minusDisabled={solid === null || solid <= 0}
+              plusDisabled={solid === null || solid >= SOLID_MAX}
+              onMinus={set({ approachSolidLength: Math.max(0, (solid ?? 0) - SOLID_STEP) }, '修改进口道实线长度', true)}
+              onPlus={set({ approachSolidLength: Math.min(SOLID_MAX, (solid ?? 0) + SOLID_STEP) }, '修改进口道实线长度', true)}
+            />
           </div>
         )}
       </>

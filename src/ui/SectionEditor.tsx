@@ -70,34 +70,34 @@ function Editing({ app, baseId, apply }: { app: AppApi; baseId: string; apply: b
   };
 
   return (
-    <div className="tongtu-panel tongtu-section-editor ui-scope" role="dialog" aria-label="横断面编辑器">
-      <div className="tongtu-se-head">
+    <div className="ui-glass section-editor ui-scope" role="dialog" aria-label="横断面编辑器">
+      <div className="se-head">
         <div>
-          <div className="tongtu-se-title">{applyMode ? '改横断面' : '新建预设'}</div>
-          <div className="tongtu-se-sub">
+          <div className="se-title">{applyMode ? '改横断面' : '新建预设'}</div>
+          <div className="se-sub">
             {applyMode ? '从这条路现在的横断面改起，存成新的一份再套用；原来的预设不会被改' : '从选中的路型改起，存成新的一份；已有的预设不会被改'}
           </div>
         </div>
         <Button kind="text" aria-label="关闭" onClick={close}>关闭</Button>
       </div>
 
-      <div className="tongtu-se-strip" role="listbox" aria-label="横断面，从左到右">
+      <div className="se-strip" role="listbox" aria-label="横断面，从左到右">
         {draft.elements.map((e, i) => (
           <button
             key={i}
             type="button"
             role="option"
             aria-selected={i === selected}
-            className={i === selected ? 'tongtu-se-part active' : 'tongtu-se-part'}
+            className={i === selected ? 'se-part active' : 'se-part'}
             style={{ flexGrow: e.width, background: info.strip[i]!.color, boxShadow: info.strip[i]!.divider ? `inset 2px 0 0 ${info.strip[i]!.divider}` : undefined }}
             title={`${elementName(e)} ${trim(e.width)} m`}
             onClick={() => setSelected(i === selected ? null : i)}
           >
-            <span className="tongtu-se-part-width">{trim(e.width)}</span>
+            <span className="se-part-width">{trim(e.width)}</span>
           </button>
         ))}
       </div>
-      <div className="tongtu-se-axis">
+      <div className="se-axis">
         <span>← 左（面向终点看）</span>
         <span>
           红线 {trim(total)} m · {trim(widthCells(cs))} 格
@@ -110,22 +110,22 @@ function Editing({ app, baseId, apply }: { app: AppApi; baseId: string; apply: b
         <span>右 →</span>
       </div>
 
-      <div className="tongtu-se-row">
-        <span className="tongtu-se-label">元件库</span>
-        <div className="tongtu-se-library">
+      <div className="se-row">
+        <span className="se-label">元件库</span>
+        <div className="se-library">
           {PARTS.map((p) => (
             <Button key={p.kind} onClick={() => add(p.kind)} title={p.title}>
               {`+ ${p.label}`}
-              {p.kind === 'bus' && <small className="tongtu-se-note">暂不限行</small>}
+              {p.kind === 'bus' && <small className="se-note">暂不限行</small>}
             </Button>
           ))}
         </div>
       </div>
 
-      <div className="tongtu-se-row">
-        <span className="tongtu-se-label">选中的</span>
+      <div className="se-row">
+        <span className="se-label">选中的</span>
         {sel && selected !== null ? (
-          <div className="tongtu-se-props">
+          <div className="se-props">
             <b>{elementName(sel)}</b>
             <Stepper
               text={`${trim(sel.width)} m`}
@@ -171,14 +171,14 @@ function Editing({ app, baseId, apply }: { app: AppApi; baseId: string; apply: b
             <Button kind="danger" onClick={() => edit(removeElement(draft, selected), null)}>删除</Button>
           </div>
         ) : (
-          <span className="tongtu-se-muted">点上面的条选一段，新加的元件放在选中那段的右边</span>
+          <span className="se-muted">点上面的条选一段，新加的元件放在选中那段的右边</span>
         )}
       </div>
 
-      <div className="tongtu-se-row">
-        <span className="tongtu-se-label">名称</span>
+      <div className="se-row">
+        <span className="se-label">名称</span>
         <input
-          className="tongtu-se-name"
+          className="se-name"
           value={draft.name}
           maxLength={20}
           aria-label="预设名称"
@@ -200,7 +200,7 @@ function Editing({ app, baseId, apply }: { app: AppApi; baseId: string; apply: b
       </div>
 
       {problems.length > 0 && (
-        <ul className="tongtu-se-problems" aria-label="检查结果">
+        <ul className="se-problems" aria-label="检查结果">
           {problems.map((p, i) => (
             <li key={i} className={p.level === 'reject' ? 'reject' : 'advise'}>
               <button type="button" disabled={p.elementIndex === undefined} onClick={() => p.elementIndex !== undefined && setSelected(p.elementIndex)}>
@@ -212,8 +212,8 @@ function Editing({ app, baseId, apply }: { app: AppApi; baseId: string; apply: b
         </ul>
       )}
 
-      <div className="tongtu-se-foot">
-        <span className="tongtu-se-muted">
+      <div className="se-foot">
+        <span className="se-muted">
           {rejects.length > 0 ? `有 ${rejects.length} 处必须改才能保存` : problems.length > 0 ? '黄色的只是提醒，不影响保存' : '检查通过'}
         </span>
         <Button onClick={close}>取消</Button>

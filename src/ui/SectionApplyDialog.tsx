@@ -75,40 +75,40 @@ function Applying({ app, targetId }: { app: AppApi; targetId: string }) {
         : '改成这种横断面，一次改完';
 
   return (
-    <div className="tongtu-sa-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="tongtu-panel tongtu-sa" role="dialog" aria-modal="true" aria-label="套用到已建道路">
-        <div className="tongtu-sa-head">
+    <div className="sa-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
+      <div className="ui-glass sa" role="dialog" aria-modal="true" aria-label="套用到已建道路">
+        <div className="sa-head">
           <div>
-            <div className="tongtu-sa-title">套用到已建道路</div>
-            <div className="tongtu-sa-sub">改动先在这里看清楚；套用后一次改完，可以一步撤销</div>
+            <div className="sa-title">套用到已建道路</div>
+            <div className="sa-sub">改动先在这里看清楚；套用后一次改完，可以一步撤销</div>
           </div>
           <Button kind="text" aria-label="关闭" onClick={close}>关闭</Button>
         </div>
 
-        <div className="tongtu-sa-row">
-          <span className="tongtu-sa-label">范围</span>
+        <div className="sa-row">
+          <span className="sa-label">范围</span>
           <Segmented value={kind} onChange={setKind} items={items} />
         </div>
 
         {sourceInfo && targetInfo ? (
-          <div className="tongtu-sa-strips">
-            <div className="tongtu-sa-side">
-              <div className="tongtu-sa-side-name">改动前 · {sourceInfo.name}</div>
+          <div className="sa-strips">
+            <div className="sa-side">
+              <div className="sa-side-name">改动前 · {sourceInfo.name}</div>
               <Strip info={sourceInfo} />
-              <div className="tongtu-sa-width">红线 {trim(sourceInfo.width)} m</div>
+              <div className="sa-width">红线 {trim(sourceInfo.width)} m</div>
             </div>
-            <div className="tongtu-sa-arrow" aria-hidden>→</div>
-            <div className="tongtu-sa-side">
-              <div className="tongtu-sa-side-name">改动后 · {targetInfo.name}</div>
+            <div className="sa-arrow" aria-hidden>→</div>
+            <div className="sa-side">
+              <div className="sa-side-name">改动后 · {targetInfo.name}</div>
               <Strip info={targetInfo} />
-              <div className="tongtu-sa-width">红线 {trim(targetInfo.width)} m{widthNote}</div>
+              <div className="sa-width">红线 {trim(targetInfo.width)} m{widthNote}</div>
             </div>
           </div>
         ) : (
-          <div className="tongtu-sa-empty">先回到地图，在编辑模式选中一条路</div>
+          <div className="sa-empty">先回到地图，在编辑模式选中一条路</div>
         )}
 
-        <ul className="tongtu-sa-lines">
+        <ul className="sa-lines">
           {info?.errors.map((e, i) => (
             <li key={`e${i}`} className="error">
               <ErrorIcon size={14} />
@@ -146,8 +146,8 @@ function Applying({ app, targetId }: { app: AppApi; targetId: string }) {
           )}
         </ul>
 
-        <div className="tongtu-sa-foot">
-          <span className="tongtu-sa-note">有拒绝项时整批不改；成功后是一个变更集，一步撤销。</span>
+        <div className="sa-foot">
+          <span className="sa-note">有拒绝项时整批不改；成功后是一个变更集，一步撤销。</span>
           <Button onClick={close}>取消</Button>
           <Button kind="primary" disabled={!info || !info.ok || info.changed === 0} onClick={() => app.applySection(targetId, kind)} title={applyTitle}>
             套用
@@ -168,11 +168,11 @@ function widthChange(before: number, after: number): string {
 /** 横断面示意条：每段一个色块，按宽度分配，标线画在左边缘。 */
 function Strip({ info }: { info: CrossSectionInfo }) {
   return (
-    <div className="tongtu-sa-strip" aria-label={info.fullName}>
+    <div className="sa-strip" aria-label={info.fullName}>
       {info.strip.map((p, i) => (
         <span
           key={i}
-          className="tongtu-sa-seg"
+          className="sa-seg"
           style={{ flexGrow: p.width, background: p.color, boxShadow: p.divider ? `inset 2px 0 0 ${p.divider}` : undefined }}
         />
       ))}

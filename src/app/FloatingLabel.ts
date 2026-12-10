@@ -4,7 +4,7 @@ import type { ScreenRect } from './labelPlacement';
 /** 标签离窗口边缘、底部界面的最小距离（像素）。 */
 const EDGE_MARGIN = 4;
 /** 底部的界面：子面板（修路面板等）、操作提示条和工具条（与 ViewReveal 相同）。 */
-const BLOCKER_SELECTOR = '.tongtu-dock .tongtu-panel, .tongtu-dock .profile, .tongtu-dock .ui-toolbar, .tongtu-dock .ui-hint';
+const BLOCKER_SELECTOR = '.tongtu-dock .tongtu-panel, .tongtu-dock .section-editor, .tongtu-side .radial-bottom, .tongtu-side .timeline-bar, .tongtu-dock .profile, .tongtu-dock .ui-toolbar, .tongtu-dock .ui-hint';
 /** 右侧的界面：交通面板（与 ViewReveal 相同）。 */
 const SIDE_SELECTOR = '.tongtu-side .tongtu-panel, .tongtu-side .traffic-panel .ui-panel, .tongtu-side .junction-panel .ui-panel';
 
