@@ -26,6 +26,7 @@
 - **边编号**：先是全部机动车道边（路段 id 升序、车道号升序），再是全部机动车连接边（节点 id 升序），最后是[自行车边](bikes.md#车道图)（`bikeEdgeStart` 起）。`laneEdgeCount` 只数机动车道边，判断车道边用 `edgeKind`。
 - **车道边**：一条路段的一条机动车道或非机动车道，沿行驶方向排列。路径取几何层的车道路径，去掉共线点后存入（`simplify.ts`；容差 1 cm，掉头连接 3 cm）；弧长沿用几何层算出的值，所以边长等于几何层路径长度。
 - **左转的额外落点**（`edgeAlternate`）：几何层 `LaneConnection.alternate` 的连接边为 1。车辆选连接时与默认落点一样用，左转待转区里与同一条车道的主连接停在同一个等待点，寻路的短进口道惩罚不计它（[寻路](routing.md)"车道适配与短进口道"）。
+- **环岛**（`edgeRing`）：位 1 起点、位 2 终点在环道路段上：环道车道边 3；连接边臂进环 2、环上通过 3、环出到臂 1，其余 0（[环岛](roundabout.md)）。
 - **掉头段车道边**（`edgeUturnZone`）、驶出车道上的汇入点（`edgeEntryS`）：有掉头段的进口道每条车道切成两条车道边，掉头连接汇入驶出车道中间，见[掉头段](uturn-zone.md#车道图)。
 - **限速**：车道边取路段的 `speedLimitKmh`，没有则取横断面预设的限速（`segmentPart.ts`）；组合路段按车道所在的幅取 `partSpeedsKmh` 对应值（[分幅限速](road-planning-combine-part.md)）。`edgeSpeedOther` 是小客车以外车型的限速：路段 `otherSpeedLimitKmh` 与上值的较小者。
 - **舒适车速**（`comfortSpeed`、`edgeComfortStart`，算法 `comfortSpeed.ts`）：车道边上间距不超过 10 m 的采样点，取弯道和上坡（最大纵坡见 `climbGrade.ts`）所允许的车速；全不低于限速的边不存。用法见[车辆与跟车](vehicles.md#舒适车速)。

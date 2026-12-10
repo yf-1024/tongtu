@@ -4,13 +4,14 @@
 
 ## 测试场景（`?scene=<名称>`）
 
-出处：`src/core/testing/scenarios.ts` 的 `SCENARIOS`、`RAMP_SCENARIOS`，分档见 `src/core/testing/tier.ts`。共 51 个。
+出处：`src/core/testing/scenarios.ts` 的 `SCENARIOS`、`RAMP_SCENARIOS`，分档见 `src/core/testing/tier.ts`。共 52 个。
 
 | 名称 | 说明 | 标记 |
 |---|---|---|
 | `continuation` | 直线延续：两条相同横断面的路段首尾相接（带 5° 折角，检查斜接） |  |
 | `cross` | 十字路口：次干路 × 次干路，垂直相交（第二条路穿过第一条） |  |
 | `roundabout` | 环岛：两条次干路十字相交处建 2 车道环岛（中心岛半径 20 m），4 条臂进口让行 |  |
+| `roundabout1` | 环岛，1 车道环道（测量环岛通行量用，参数同 roundabout） |  |
 | `tee` | T 形：支路接入主干路中间 |  |
 | `wye` | Y 形：两条路段夹角 30° |  |
 | `skew` | 斜交：60° 相交 |  |

@@ -44,6 +44,8 @@ export interface SegmentPart {
   /** 非机动车道边（LaneGraph 的自行车边，打包时排在全部机动车边之后）。 */
   readonly bike: BikeLanePart;
   readonly classRank: number;
+  /** 是不是环岛的环道路段（RoadSegment.ring）。 */
+  readonly ring: boolean;
   /** 车道号 → 车道边序号；非机动车道为 -1。进口车道被掉头段切成两段时是前一段。 */
   readonly byLane: Int32Array;
   /** 车道号 → 掉头段车道边（LaneGraph.edgeUturnZone）的序号；没有为 -1。没有掉头段的路段为 null。 */
@@ -418,6 +420,7 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
     mixed,
     bike: buildBikeLanes(sid, seg.start, seg.end, bikeTypes !== 0 ? geom.lanes.filter((l) => l.use === 'bike' && !(partSections && partOf![l.laneIndex] !== undefined && noBike(partSections[partOf![l.laneIndex]!]!)) && ((partBans && partOf![l.laneIndex] !== undefined ? partBans[partOf![l.laneIndex]!]! : banned) & BIKE_TYPES) === 0) : [], geom.lanes.length),
     classRank: ROAD_CLASS_RANK[cs.roadClass],
+    ring: seg.ring !== undefined,
     byLane,
     byLaneZone,
     zone,
