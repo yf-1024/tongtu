@@ -45,7 +45,7 @@ function Editing({ app, baseId, apply }: { app: AppApi; baseId: string; apply: b
   const toolId = useUiStore((s) => s.activeToolId);
   const panel = useUiStore((s) => s.edit);
   // 从圆盘打开、且仍然选着路时，底部多一个"保存并套用到选中的路"
-  const applyMode = apply && toolId === 'edit' && panel !== null;
+  const applyMode = apply && toolId === 'edit' && panel !== null && panel.itemCount === 1;
   const close = () => useUiStore.setState({ sectionEditor: null });
   const cs = useMemo(() => (draft ? toCrossSection(draft, 'draft') : null), [draft]);
   const info = useMemo(() => (cs ? crossSectionInfo(cs) : null), [cs]);

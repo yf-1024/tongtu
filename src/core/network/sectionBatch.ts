@@ -169,7 +169,7 @@ export function planSectionApply(network: RoadNetwork, targetCrossSectionId: str
     if (!r) continue;
     warnings.push(...r.warnings);
     // 一条不合法整批不改；前面路径攒下的段数也不作数，免得确认框里显示"会改 N 段"
-    if (!r.ok) return { changed: [], unchanged: [], skipped: [], result: { ok: false, errors: r.errors, warnings } };
+    if (!r.ok) return { changed: [], unchanged: [], skipped: [], result: { ok: false, errors: r.errors, warnings: [] } };
     combined = combined === null ? r.changeset : combineChangesets(combined, r.changeset);
     for (const nid of r.laneLinksReset) laneLinksReset.add(nid);
     for (const nid of r.controlReset) controlReset.add(nid);

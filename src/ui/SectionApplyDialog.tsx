@@ -69,7 +69,9 @@ function Applying({ app, targetId }: { app: AppApi; targetId: string }) {
     : !info.ok
       ? '先处理红色的问题'
       : info.changed === 0
-        ? '选中的路已经是这种横断面'
+        ? info.skipped > 0
+          ? '选中的路改不了这种横断面，原因见上'
+          : '选中的路已经是这种横断面'
         : '改成这种横断面，一次改完';
 
   return (

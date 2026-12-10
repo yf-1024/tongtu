@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import type { AppApi } from '../app/AppApi';
 import type { EditPanelInfo } from '../tools/editPanelInfo';
 import { JunctionEditPanel } from './JunctionEditPanel';
@@ -46,6 +46,8 @@ export function EditPanel({ app }: { app: AppApi }) {
   const info = useUiStore((s) => s.edit);
   const junction = useUiStore((s) => s.junctionEdit);
   const [hint, setHint] = useState<string | null>(null);
+  // 选中或圆盘阶段变了，上一条悬停说明不再适用
+  useEffect(() => setHint(null), [info, radial.stage]);
   if (toolId !== 'edit' || radial.stage === null) return null;
   const stage = radial.stage;
   const hasJunction = junction.signal !== null || junction.junction !== null || junction.marks !== null;
@@ -104,7 +106,7 @@ export function EditPanel({ app }: { app: AppApi }) {
   const circleOpen = stage === 'menu' || groups.some((g) => g.id === stage && g.act === undefined && values !== null);
   const parts = info.parts;
   // 中心放宽（选幅、接法说明）时，按钮排成更大的椭圆，不压到中心
-  const wide = parts !== null || reason !== null || hint !== null;
+  const wide = parts !== null || reason !== null || info.sectionEditReason !== null;
   const rx = wide ? RADIUS_PARTS.x : RADIUS;
   const ry = wide ? RADIUS_PARTS.y : RADIUS;
   // 圆盘往选中的路旁边挪开（挪出按钮圈的半径加一点余量），不盖住选中的路和把手
@@ -116,7 +118,7 @@ export function EditPanel({ app }: { app: AppApi }) {
     <>
       {circleOpen && (
         <div className="tongtu-radial" style={{ left: cx, top: cy }}>
-          <div className={parts ? 'tongtu-radial-center parts' : reason !== null ? 'tongtu-radial-center wide' : 'tongtu-radial-center'}>
+          <div className={parts ? 'tongtu-radial-center parts' : wide ? 'tongtu-radial-center wide' : 'tongtu-radial-center'}>
             <b>{title}</b>
             <span>{sub}</span>
             {(hint ?? reason) !== null && <span className="tongtu-radial-reason">{hint ?? reason}</span>}
