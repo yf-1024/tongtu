@@ -47,9 +47,6 @@ export interface AppApi {
   saveCustomSection(draft: SectionDraft): string | null;
   /** 点选编辑：打开横断面编辑器，起点是选中那条路现在的横断面（存成新的一份再套用）。 */
   editRoadSection(): void;
-  /** 打开"应用到已建道路"确认框，targetId 是套用的横断面（custom-N）。 */
-  openSectionApply(targetId: string): void;
-  closeSectionApply(): void;
   /** 预览把 targetId 套用到选中路的某个范围；没有选中或范围不适用时为 null。 */
   planSectionApply(targetId: string, kind: SectionApplyKind): SectionApplyInfo | null;
   /** 把 targetId 套用到选中路的某个范围，一次变更集、一步撤销。 */

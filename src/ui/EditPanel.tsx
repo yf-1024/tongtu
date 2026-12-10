@@ -114,7 +114,7 @@ export function EditPanel({ app }: { app: AppApi }) {
   const circleOpen = stage === 'menu' || groups.some((g) => g.id === stage && g.act === undefined && values !== null);
   const parts = info.parts;
   // 中心放宽（选幅、接法说明）时，按钮排成更大的椭圆，不压到中心
-  const wide = parts !== null || reason !== null;
+  const wide = parts !== null || reason !== null || hint !== null;
   const rx = wide ? RADIUS_PARTS.x : RADIUS;
   const ry = wide ? RADIUS_PARTS.y : RADIUS;
   // 圆盘往选中的路旁边挪开（挪出按钮圈的半径加一点余量），不盖住选中的路和把手
@@ -129,7 +129,7 @@ export function EditPanel({ app }: { app: AppApi }) {
           <div className={parts ? 'tongtu-radial-center parts' : reason !== null ? 'tongtu-radial-center wide' : 'tongtu-radial-center'}>
             <b>{title}</b>
             <span>{sub}</span>
-            {reason !== null && <span className="tongtu-radial-reason">{hint ?? reason}</span>}
+            {(hint ?? reason) !== null && <span className="tongtu-radial-reason">{hint ?? reason}</span>}
             {parts && info && (
               <div className="tongtu-radial-parts">
                 <button type="button" className={info.part === null ? 'active' : ''} onClick={blurAfter(() => app.selectRoadPart(null))}>

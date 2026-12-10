@@ -151,7 +151,7 @@ export class RoadEditActions {
   /** 把 targetId 套用到选中路的 kind 范围，一次变更集、一步撤销；返回是否改了路网。警告和失败原因照常提示。 */
   applySection(targetId: string, kind: SectionApplyKind): boolean {
     const paths = this.applyPaths(kind);
-    if (paths === null || this.s.drag) return false;
+    if (paths === null) return false;
     const p = planSectionApply(this.s.editor.network, targetId, paths);
     const r = p.result;
     if (r === null) {

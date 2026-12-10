@@ -281,7 +281,7 @@ export abstract class AppActions implements AppApi {
     // 注册不进变更集，也要写进存档
     this.save.schedule();
     this.roadTool.setCrossSection(cs.id);
-    this.notify(`已存预设"${cs.name}"`, 'info');
+    this.notify(`已存预设"${cs.name}"；已建的路在编辑模式点"改横断面"套用`, 'info');
     return cs.id;
   }
 
@@ -293,15 +293,7 @@ export abstract class AppActions implements AppApi {
       this.notify('先选中一条支路、次干路或主干路', 'info');
       return;
     }
-    useUiStore.setState({ sectionEditor: { seed: Date.now(), baseId: cs.id } });
-  }
-
-  openSectionApply(targetId: string): void {
-    useUiStore.setState({ sectionApply: { targetId } });
-  }
-
-  closeSectionApply(): void {
-    useUiStore.setState({ sectionApply: null });
+    useUiStore.setState({ sectionEditor: { seed: Date.now(), baseId: cs.id, apply: true } });
   }
 
   planSectionApply(targetId: string, kind: SectionApplyKind) {

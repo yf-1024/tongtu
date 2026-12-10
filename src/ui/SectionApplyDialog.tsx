@@ -18,11 +18,9 @@ export function SectionApplyDialog({ app }: { app: AppApi }) {
 function Applying({ app, targetId }: { app: AppApi; targetId: string }) {
   const edit = useUiStore((s) => s.edit);
   const sections = useUiStore((s) => s.crossSections);
-  const [kind, setKind] = useState<SectionApplyKind>(edit?.level === 'segment' ? 'segment' : 'road');
-  // 和范围无关的一份规划，用它的 sourceId 给"所有用了「X」的路"取名
-  const source = useMemo(() => app.planSectionApply(targetId, 'road'), [app, targetId, edit]);
+  const [kind, setKind] = useState<SectionApplyKind>(edit?.level === 'segment' && edit.itemCount === 1 ? 'segment' : 'road');
   const info = useMemo(() => app.planSectionApply(targetId, kind), [app, targetId, kind, edit]);
-  const close = () => app.closeSectionApply();
+  const close = () => useUiStore.setState({ sectionApply: null });
 
   // 确认框打开时不把按键交给当前工具（工具快捷键会换选中）；Esc 只关确认框
   useEffect(() => {
@@ -30,18 +28,19 @@ function Applying({ app, targetId }: { app: AppApi; targetId: string }) {
       e.stopPropagation();
       if (e.code !== 'Escape') return;
       e.preventDefault();
-      app.closeSectionApply();
+      useUiStore.setState({ sectionApply: null });
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [app]);
+  }, []);
 
-  const sourceInfo = sections.find((c) => c.id === source?.sourceId) ?? null;
+  const sourceInfo = sections.find((c) => c.id === info?.sourceId) ?? null;
   const targetInfo = sections.find((c) => c.id === targetId) ?? null;
   const sourceName = sourceInfo?.fullName ?? null;
   const oneSegment = edit !== null && edit.level === 'segment' && edit.itemCount === 1;
+  const noSelection = edit === null;
   const items = [
-    { value: 'road' as const, label: '整条路', disabled: source === null, title: source === null ? '先在编辑模式选中一条路' : '选中的整条路（到路口或路头为止）' },
+    { value: 'road' as const, label: '整条路', disabled: noSelection, title: noSelection ? '先在编辑模式选中一条路' : '选中的整条路（到路口或路头为止）' },
     {
       value: 'segment' as const,
       label: '只这一段',
@@ -51,8 +50,8 @@ function Applying({ app, targetId }: { app: AppApi; targetId: string }) {
     {
       value: 'sameSection' as const,
       label: sourceName === null ? '所有用了这一种横断面的路' : `所有用了「${sourceName}」的路`,
-      disabled: source === null,
-      title: source === null ? '先在编辑模式选中一条路' : '这个存档里所有现在用这种横断面的路，和这条路一起改',
+      disabled: noSelection,
+      title: noSelection ? '先在编辑模式选中一条路' : '这个存档里所有现在用这种横断面的路，和这条路一起改',
     },
   ];
 
@@ -75,11 +74,11 @@ function Applying({ app, targetId }: { app: AppApi; targetId: string }) {
 
   return (
     <div className="tongtu-sa-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="tongtu-panel tongtu-sa" role="dialog" aria-modal="true" aria-label="应用到已建道路">
+      <div className="tongtu-panel tongtu-sa" role="dialog" aria-modal="true" aria-label="套用到已建道路">
         <div className="tongtu-sa-head">
           <div>
-            <div className="tongtu-sa-title">应用到已建道路</div>
-            <div className="tongtu-sa-sub">改动先在这里看清楚；应用后一次改完，可以一步撤销</div>
+            <div className="tongtu-sa-title">套用到已建道路</div>
+            <div className="tongtu-sa-sub">改动先在这里看清楚；套用后一次改完，可以一步撤销</div>
           </div>
           <Button kind="text" aria-label="关闭" onClick={close}>关闭</Button>
         </div>
@@ -149,7 +148,7 @@ function Applying({ app, targetId }: { app: AppApi; targetId: string }) {
           <span className="tongtu-sa-note">有拒绝项时整批不改；成功后是一个变更集，一步撤销。</span>
           <Button onClick={close}>取消</Button>
           <Button kind="primary" disabled={!info || !info.ok || info.changed === 0} onClick={() => app.applySection(targetId, kind)} title={applyTitle}>
-            应用
+            套用
           </Button>
         </div>
       </div>
