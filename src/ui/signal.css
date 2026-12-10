@@ -122,7 +122,9 @@
 .timeline-tip { margin-left: var(--ui-gap-5); opacity: 0.8; }
 
 /* 编辑模式选"信号与让行"：时间条单独一条在屏幕下方（外壳由 EditPanel 给出） */
-.tongtu-timeline-bar {
+.timeline-bar {
+  pointer-events: auto;
+  border-radius: var(--ui-r-panel);
   position: fixed;
   left: 50%;
   bottom: 96px;

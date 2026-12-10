@@ -23,7 +23,7 @@
 
 ## 限制
 
-- 面板逐个迁移中，已迁移：信息面板（`InfoViewPanel.tsx`、`OverviewPage.tsx`、`PerfPage.tsx`、`TrafficStats.tsx`、`infoview.css`）、修路面板右侧选项（`RoadSubPanel.tsx`）、工具条、操作提示条、顶部通知、路况条（`ActionBar.tsx`、`StatusBar.tsx` 的 `HintBar`/`NoticeBar`/`StatusInfo`、`TrafficBar.tsx`）、车辆面板（`VehiclePanel.tsx`）、路段统计（`RoadAnalysisPanel.tsx`）、交通面板（`TrafficSubPanel.tsx`、`JunctionEditPanel.tsx`、`TrafficEditPanels.tsx`、`SignalPanel.tsx`、`SignalPlanEditor.tsx`、`SignalTimeline.tsx`、`GreenWavePanel.tsx`、`signal.css`）、菜单和快捷键（`MenuButton.tsx`）、快照（`SnapshotPanel.tsx`）、纵断面（`ProfilePanel.tsx`）、指北针（`Compass.tsx`）；`RoadSubPanel.tsx` 的道路卡片、`EditPanel.tsx`、`SectionEditor.tsx` 仍用 `ui.css`。游戏界面根元素 `#ui`（`index.html`）带 `ui-scope` 类。
+- 面板逐个迁移中，已迁移：信息面板（`InfoViewPanel.tsx`、`OverviewPage.tsx`、`PerfPage.tsx`、`TrafficStats.tsx`、`infoview.css`）、修路面板右侧选项（`RoadSubPanel.tsx`）、工具条、操作提示条、顶部通知、路况条（`ActionBar.tsx`、`StatusBar.tsx` 的 `HintBar`/`NoticeBar`/`StatusInfo`、`TrafficBar.tsx`）、车辆面板（`VehiclePanel.tsx`）、路段统计（`RoadAnalysisPanel.tsx`）、交通面板（`TrafficSubPanel.tsx`、`JunctionEditPanel.tsx`、`TrafficEditPanels.tsx`、`SignalPanel.tsx`、`SignalPlanEditor.tsx`、`SignalTimeline.tsx`、`GreenWavePanel.tsx`、`signal.css`）、菜单和快捷键（`MenuButton.tsx`）、快照（`SnapshotPanel.tsx`）、纵断面（`ProfilePanel.tsx`）、指北针（`Compass.tsx`）、编辑模式圆盘菜单和下方面板（`EditPanel.tsx`、`radial.css`）、横断面编辑器和套用确认框（`SectionEditor.tsx`、`SectionApplyDialog.tsx`、`sectionEditor.css`、`sectionApply.css`）；`RoadSubPanel.tsx` 的道路卡片仍用 `ui.css`。游戏界面根元素 `#ui`（`index.html`）带 `ui-scope` 类。
 - 面板内布局（路口、信息面板等）不在组件库里，由各面板自己拼。
 
 ## 路口面板

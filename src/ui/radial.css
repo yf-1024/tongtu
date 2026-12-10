@@ -1,0 +1,166 @@
+/* 编辑模式的圆盘菜单：以点击处为中心；颜色和字号取 components/tokens.css 的变量。 */
+
+.radial {
+  position: fixed;
+  width: 0;
+  height: 0;
+  z-index: 20;
+}
+
+.radial-center {
+  position: absolute;
+  left: -48px;
+  top: -30px;
+  width: 96px;
+  height: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: var(--ui-fs-small);
+  text-align: center;
+  pointer-events: none;
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-border);
+  border-radius: 30px;
+  box-shadow: var(--ui-shadow);
+}
+
+.radial-center span {
+  color: var(--ui-text-2);
+  font-size: var(--ui-fs-key);
+}
+
+/* 主辅路路口：中心多一行接法的原因或悬停说明 */
+.radial-center.wide {
+  left: -100px;
+  top: -44px;
+  width: 200px;
+  height: 88px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border-radius: 36px;
+}
+
+.radial-center.wide .radial-reason {
+  color: var(--ui-text);
+  line-height: 1.25;
+}
+
+/* 有幅选择时中心放大，底下一排幅按钮可点 */
+.radial-center.parts {
+  left: -116px;
+  top: -40px;
+  width: 232px;
+  height: 80px;
+  border-radius: 40px;
+}
+
+.radial-parts {
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: center;
+  gap: 3px;
+  margin-top: 2px;
+  pointer-events: auto;
+}
+
+.radial-parts button {
+  padding: 2px 6px;
+  cursor: pointer;
+  font-size: var(--ui-fs-key);
+  color: var(--ui-text);
+  background: transparent;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+}
+
+.radial-parts button:hover {
+  background: var(--ui-hover);
+}
+
+/* 点击处那一幅：虚线框提示，点一下切过去 */
+.radial-parts button.hint {
+  border: 1px dashed var(--ui-accent);
+}
+
+.radial-parts button.active {
+  background: var(--ui-accent);
+}
+
+.radial-item {
+  position: absolute;
+  width: 68px;
+  height: 28px;
+  margin: -14px 0 0 -34px;
+  padding: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  font-size: var(--ui-fs-small);
+  color: var(--ui-text);
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-border);
+  border-radius: 14px;
+  box-shadow: var(--ui-shadow);
+}
+
+.radial-item:hover {
+  background: var(--ui-selected);
+  border-color: var(--ui-accent);
+}
+
+.radial-item.active {
+  background: var(--ui-accent);
+}
+
+/* 不能切的接法：灰掉但仍收鼠标事件，悬停时中心写原因 */
+.radial-item.disabled[aria-disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.radial-item.disabled:hover {
+  background: var(--ui-panel);
+  border-color: var(--ui-border);
+}
+
+.radial-values {
+  position: absolute;
+  top: -18px;
+  width: 230px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-gap-2);
+  padding: var(--ui-gap-3);
+  pointer-events: auto;
+  background: var(--ui-panel);
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+  box-shadow: var(--ui-shadow);
+}
+
+.radial-row {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-gap-2);
+  font-size: var(--ui-fs-key);
+  color: var(--ui-text-2);
+}
+
+/* 车道连接、掉头与人行横道等分组的面板：屏幕下方，操作栏上方 */
+.radial-bottom {
+  pointer-events: auto;
+  border-radius: var(--ui-r-panel);
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  width: min(920px, 94vw);
+  max-height: 40vh;
+  overflow: auto;
+  z-index: 15;
+  padding: var(--ui-gap-3) var(--ui-pad-panel);
+}

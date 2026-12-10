@@ -12,7 +12,7 @@ const WAIT_FRAMES = 2;
 /** 可见区域四周的留白（像素）。 */
 const FREE_MARGIN = 16;
 /** 挡住画面的底部界面：道路子面板、操作提示条和工具条。左上角的车辆面板很小，不算。 */
-const BOTTOM_SELECTOR = '.tongtu-dock .tongtu-panel, .tongtu-dock .profile, .tongtu-dock .ui-toolbar, .tongtu-dock .ui-hint';
+const BOTTOM_SELECTOR = '.tongtu-dock .tongtu-panel, .tongtu-dock .section-editor, .tongtu-side .radial-bottom, .tongtu-side .timeline-bar, .tongtu-dock .profile, .tongtu-dock .ui-toolbar, .tongtu-dock .ui-hint';
 /** 挡住画面的右侧界面：交通面板。 */
 const SIDE_SELECTOR = '.tongtu-side .tongtu-panel, .tongtu-side .traffic-panel .ui-panel, .tongtu-side .junction-panel .ui-panel';
 
