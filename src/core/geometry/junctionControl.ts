@@ -4,7 +4,7 @@ import type { NetworkView } from '../network/view';
 import type { ApproachSign, CrossSection, JunctionControl, Movement, RoadClass, SegmentId, SignalPhase, SignalPlan } from '../network/types';
 import type { JunctionLayout } from './junctionLayout';
 import { junctionCrosswalks } from './crosswalkFlow';
-import { armLaneTable } from './laneConnections';
+import { armLaneTable, lanePart, mainSideArm } from './laneConnections';
 import { buildMovements, computeMovementConflicts, findOppositePairs } from './movements';
 import { type SignalCrosswalk, pedestrianGreens, pedestrianMinGreens, timedCrosswalks } from './pedestrianSignal';
 import { waitingZoneStops } from './waitingZones';
@@ -29,6 +29,8 @@ export interface ControlBasis {
   readonly oppositePairs: readonly OppositePair[];
   /** 臂的左转展宽新增的车道（laneIndex），按路段 id；右转展宽新增的车道增加直行能力，不在里面。 */
   readonly widenedLanes?: ReadonlyMap<SegmentId, readonly number[]>;
+  /** 主辅路臂的辅幅车道（laneIndex），按路段 id；辅幅不和主幅左转抢绿灯，不计入进口车道数。 */
+  readonly sideLanes?: ReadonlyMap<SegmentId, readonly number[]>;
 }
 
 export type SignalTemplateKind = 'twoPhase' | 'fourPhase' | 'tee' | 'rotation';
@@ -166,11 +168,11 @@ function classOfArms(layout: JunctionLayout): (s: SegmentId) => RoadClass | unde
   return (s) => bySegment.get(s);
 }
 
-/** 进口道的车道数：这条臂有流向的驶入车道数；左转展宽新增的车道不算（加左转候车道不改变自动配时选哪种模板）。 */
+/** 进口道的车道数：这条臂有流向的驶入车道数；左转展宽新增的车道、主辅路臂的辅幅车道不算（加左转候车道不改变自动配时选哪种模板）。 */
 function approachLanes(basis: ControlBasis, s: SegmentId): number {
-  const widened = basis.widenedLanes?.get(s) ?? [];
+  const skip = [...(basis.widenedLanes?.get(s) ?? []), ...(basis.sideLanes?.get(s) ?? [])];
   const lanes = new Set<number>();
-  for (const m of basis.movements) if (m.from === s) for (const k of m.fromLanes) if (!widened.includes(k)) lanes.add(k);
+  for (const m of basis.movements) if (m.from === s) for (const k of m.fromLanes) if (!skip.includes(k)) lanes.add(k);
   return lanes.size;
 }
 
@@ -296,8 +298,7 @@ export function defaultSignalPlan(
 ): SignalPlan | null {
   let kind: SignalTemplateKind = 'rotation';
   if (templateApplies('twoPhase', basis)) {
-    // 只看有左转流向的进口：四相位是为了分开左转和对向直行，不能左转的进口（例如主辅路组合臂，主幅、辅幅都不能左转）
-    // 车道再多也不需要；按全部进口算会把主辅路路口选成四相位，周期和延误大涨
+    // 只看有左转流向的进口：四相位是为了分开左转和对向直行，不能左转的进口车道再多也不需要
     const leftApproaches = approaches(basis).filter((s) => basis.movements.some((m) => m.from === s && m.turn === 'left'));
     const maxLanes = Math.max(0, ...leftApproaches.map((s) => approachLanes(basis, s)));
     kind = maxLanes <= AUTO_TWO_PHASE_MAX_LANES ? 'twoPhase' : 'fourPhase';
@@ -380,7 +381,13 @@ export function junctionControlData(layout: JunctionLayout, connections: readonl
     const w = a.profile.approaches[a.end];
     if (w?.widening.turn === 'left') widenedLanes.set(a.segmentId, w.newLanes);
   }
-  const basis = { arms, movements, oppositePairs, widenedLanes };
+  const sideLanes = new Map<SegmentId, readonly number[]>();
+  for (const a of arms) {
+    const info = mainSideArm(a);
+    if (!info) continue;
+    sideLanes.set(a.segmentId, armLaneTable(a).filter((l) => l && isMotorUse(l.use) && info.side.includes(lanePart(info, l))).map((l) => l.laneIndex));
+  }
+  const basis = { arms, movements, oppositePairs, widenedLanes, sideLanes };
   return {
     movements,
     movementConflicts: computeMovementConflicts(movements, connections),

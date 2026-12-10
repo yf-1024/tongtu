@@ -3,8 +3,8 @@ import { RoadNetwork } from '../../core/network/RoadNetwork';
 import { addRoad, v } from '../../core/testing/scenarios';
 import type { JunctionConnection } from './drafts';
 import { OPPOSITE_TOLERANCE, decidePriority, rightSide } from './priority';
-import { armSegment, compileNetwork, compileScenario, compileScenarioWithoutSigns, compileShortArmMixed, conflictBetween, conflictWinnerEdge, connectionsBetween, junctionNode, withoutDefaultSigns } from './testing';
-import { CONFLICT_MERGE, RULE_FALLBACK, RULE_RIGHT_SIDE, RULE_ROAD_CLASS, RULE_TURN, RULE_UTURN, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_UTURN } from './types';
+import { armSegment, compileNetwork, compileScenarioFullJunctions, compileScenario, compileScenarioWithoutSigns, compileShortArmMixed, conflictBetween, conflictWinnerEdge, connectionsBetween, junctionNode, withoutDefaultSigns } from './testing';
+import { CONFLICT_MERGE, RULE_FALLBACK, RULE_LEFT_ARC, RULE_RIGHT_SIDE, RULE_ROAD_CLASS, RULE_TURN, RULE_UTURN, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_UTURN } from './types';
 import { isBikeRide } from './bikeRide';
 
 const deg = (d: number) => (d * Math.PI) / 180;
@@ -25,6 +25,7 @@ function conn(edge: number, armDeg: number, opts: Partial<JunctionConnection> = 
     armAngle: ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI),
     inDir: { x: -dir.x, y: -dir.y },
     start: { x: dir.x * 20, y: dir.y * 20 },
+    length: 20,
     ...opts,
   };
 }
@@ -234,5 +235,34 @@ describe('右方的判定', () => {
     const p = decidePriority(leftLane, rightLane);
     expect(p.rule).toBe(RULE_RIGHT_SIDE);
     expect(p.winner).toBe(1);
+  });
+});
+
+describe('对向左转交叉（主辅路平交横路左转进主幅、辅幅）', () => {
+  it('正对面两个进口的左转：路径长的（进辅幅的大弧线）让路径短的，与边编号无关', () => {
+    const short = conn(5, 90, { turn: TURN_LEFT, length: 18 });
+    const long = conn(1, 270, { turn: TURN_LEFT, length: 30 });
+    const p = decidePriority(long, short);
+    expect(p).toEqual({ winner: 1, rule: RULE_LEFT_ARC });
+    expect(decidePriority(short, long)).toEqual({ winner: 0, rule: RULE_LEFT_ARC });
+  });
+});
+
+describe('主辅路平交里对向左转交叉', () => {
+  it('横路对向左转同时放行：进辅幅的大弧线让进主幅的，信号和无信号两种优先方都一致', () => {
+    const { g } = compileScenarioFullJunctions('combinedCross');
+    let arcRules = 0;
+    for (let k = 0; k < g.conflictCount; k++) {
+      if (g.conflictRule[k] !== RULE_LEFT_ARC) continue;
+      arcRules++;
+      const a = g.conflictA[k]!;
+      const b = g.conflictB[k]!;
+      expect(g.edgeTurn[a] === TURN_LEFT && g.edgeTurn[b] === TURN_LEFT).toBe(true);
+      const winner = g.conflictWinner[k] === 0 ? a : b;
+      const loser = winner === a ? b : a;
+      expect(g.edgeLength[winner]!).toBeLessThan(g.edgeLength[loser]!);
+      expect(g.conflictSignalWinner[k]).toBe(g.conflictWinner[k]);
+    }
+    expect(arcRules).toBeGreaterThan(0);
   });
 });

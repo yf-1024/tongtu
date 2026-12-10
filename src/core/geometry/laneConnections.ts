@@ -306,14 +306,13 @@ function laneSide(info: MainSideArm | null, lane: LaneInfo): LaneSide | null {
 }
 
 /**
- * 主辅路路口默认只接辅路（docs/design/lanes.md"路口"）：从 src 侧的一条机动车道驶向 dst 侧能不能走这个转向。
- * 主幅只直行到对面主幅、掉头；横路等普通臂不接主幅，右转只进辅幅、不左转；辅幅直行和右转、不左转。
+ * 辅路接入口节点里主辅路臂的默认连接（docs/modules/side-join.md）：从 src 侧的一条机动车道驶向 dst 侧能不能走这个转向。
+ * 主幅只直行到对面主幅、掉头；横路不接主幅，右转只进辅幅、不左转；辅幅直行和右转、不左转。
  * 主幅右转经上游「出口」进辅路、横路进主路经辅路和「入口」，不在路口里连。
  */
-function sideAllows(src: LaneSide | null, dst: LaneSide | null, turn: TurnType): boolean {
+function sideJoinAllows(src: LaneSide | null, dst: LaneSide | null, turn: TurnType): boolean {
   if (dst === 'main') return src === 'main' && turn === 'straight';
   if (dst === 'side') return src !== 'main' && (turn === 'straight' || turn === 'right');
-  // 普通臂：主幅只直行出（右转先走出口进辅路），辅幅直行和右转；别的转向照旧
   if (src === 'main') return turn === 'straight';
   if (src === 'side') return turn !== 'left';
   return true;
@@ -417,8 +416,69 @@ function sideJoinRightPairs(data: readonly ArmLanes[], through: readonly [number
   return connectExits(src, sources, [{ dst: target, targets, turn: 'right' }], sources.map(() => new Set<TurnType>(['right'])));
 }
 
+/**
+ * 平交（完整路口）里主辅路臂的出口：dst 是主辅路臂时左转、右转各有主幅、辅幅两个落点（内侧车道、外侧车道），直行按进口的幅选主要落点
+ * （docs/design/lanes.md"路口"）。主幅不右转，辅幅不左转，辅幅对面是普通路时不直行。
+ */
+function mainSideExits(exits: readonly ExitPlan[], from: LaneSide | null, infoOf: (dst: ArmLanes) => MainSideArm | null): ExitPlan[] {
+  const plans: ExitPlan[] = [];
+  for (const e of exits) {
+    const di = infoOf(e.dst);
+    if (from === 'main' && e.turn === 'right') continue;
+    if (from === 'side' && e.turn === 'left') continue;
+    if (!di) {
+      if (!(from === 'side' && e.turn === 'straight')) plans.push(e);
+      continue;
+    }
+    const lanesOf = (side: LaneSide) => e.targets.filter((l) => laneSide(di, l.lane) === side);
+    const main = lanesOf('main');
+    const side = lanesOf('side');
+    const add = (targets: readonly LaneEnd[]) => {
+      if (targets.length > 0) plans.push({ dst: e.dst, turn: e.turn, targets });
+    };
+    if (e.turn === 'left') {
+      add(main.slice(0, 1));
+      add(side.slice(0, 1));
+    } else if (e.turn === 'right') {
+      add(main.slice(-1));
+      add(side.slice(-1));
+    } else {
+      add(from === 'side' ? side : main);
+    }
+  }
+  return plans;
+}
+
+/**
+ * 主辅路交叉直行：对面是主辅路臂时，主幅和横路最右一条直行车道另接对面辅幅最内侧车道，辅幅最内侧直行车道另接对面主幅最外侧车道。
+ * pairs 是这一组车道（from）已有的连接，sources 是它们的进口车道。
+ */
+function crossStraightPairs(
+  src: ArmLanes,
+  from: LaneSide | null,
+  sources: readonly LaneEnd[],
+  pairs: readonly Pair[],
+  exits: readonly ExitPlan[],
+  infoOf: (dst: ArmLanes) => MainSideArm | null,
+): Pair[] {
+  const out: Pair[] = [];
+  for (const e of exits) {
+    const di = infoOf(e.dst);
+    if (!di || e.turn !== 'straight') continue;
+    const mine = pairs.filter((p) => p.dst === e.dst && p.turn === 'straight');
+    if (mine.length === 0) continue;
+    const order = (p: Pair) => sources.indexOf(p.s);
+    const pick = from === 'side' ? mine.reduce((a, b) => (order(a) <= order(b) ? a : b)) : mine.reduce((a, b) => (order(a) >= order(b) ? a : b));
+    const lanes = e.targets.filter((l) => laneSide(di, l.lane) === (from === 'side' ? 'main' : 'side'));
+    const d = from === 'side' ? lanes[lanes.length - 1] : lanes[0];
+    if (d && !mine.some((p) => p.s === pick.s && p.d === d)) out.push({ src, s: pick.s, dst: e.dst, d, turn: 'straight' });
+  }
+  return out;
+}
+
 /** 默认规则下从 src 臂驶入、某一组车道（机动 / 非机动）的左转、直行、右转连接。 */
-function defaultPairs(data: readonly ArmLanes[], src: ArmLanes, group: Group): Pair[] {
+function defaultPairs(data: readonly ArmLanes[], src: ArmLanes, group: Group, legacy = false): Pair[] {
+  // legacy 为真时（辅路接入口、两条臂的节点：进出口开口、折角）按旧规则：主幅只直行到主幅、辅幅直行和右转
   const sources = src.inbound.filter((l) => groupOf(l.lane) === group && !isPartAux(src.arm, l.lane));
   if (sources.length === 0) return [];
   const exits: ExitPlan[] = [];
@@ -440,13 +500,23 @@ function defaultPairs(data: readonly ArmLanes[], src: ArmLanes, group: Group): P
   // 从这个侧别的进口车道能走的转向和能去的车道；一个出口都不剩时退回不按幅限制（不留没有去向的车道）
   const exitsFor = (from: LaneSide | null): ExitPlan[] => {
     if (group !== 'motor') return exits;
+    if (!legacy) {
+      const plans = mainSideExits(exits, from, infoOf);
+      return plans.length > 0 ? plans : exits;
+    }
     const plans: ExitPlan[] = [];
     for (const e of exits) {
       const di = infoOf(e.dst);
-      const targets = e.targets.filter((l) => sideAllows(from, laneSide(di, l.lane), e.turn));
+      const targets = e.targets.filter((l) => sideJoinAllows(from, laneSide(di, l.lane), e.turn));
       if (targets.length > 0) plans.push({ dst: e.dst, turn: e.turn, targets });
     }
     return plans.length > 0 ? plans : exits;
+  };
+  /** 一组车道连到各出口；平交时再加主辅交叉直行的第二落点。 */
+  const connect = (from: LaneSide | null, lanes: readonly LaneEnd[], roles?: readonly Set<TurnType>[]): Pair[] => {
+    const plans = exitsFor(from);
+    const pairs = connectExits(src, lanes, plans, roles);
+    return group === 'motor' && !legacy ? [...pairs, ...crossStraightPairs(src, from, lanes, pairs, exits, infoOf)] : pairs;
   };
   if (!info) {
     const plans = exitsFor(null);
@@ -457,16 +527,27 @@ function defaultPairs(data: readonly ArmLanes[], src: ArmLanes, group: Group): P
       // 进口道展宽：加左转时最左几条（新车道）只走左转，加右转时最右一条只走右转；其余车道按默认规则分配、去掉这个转向
       const t = a.widening.turn;
       const rest = assignTurns(sources.length - k, t !== 'left' && has('left'), has('straight'), t !== 'right' && has('right'));
-      const roles = t === 'left' ? [...Array.from({ length: k }, () => new Set<TurnType>(['left'])), ...rest] : [...rest, new Set<TurnType>(['right'])];
-      return connectExits(src, sources, plans, roles);
+      // 左转的出口是主辅路臂时左转只有最左一条车道（平交），展宽的其余新车道改直行，在出口并道
+      const onlyFirst = t === 'left' && !legacy && plans.some((e) => e.turn === 'left' && infoOf(e.dst));
+      const lefts = Array.from({ length: k }, (_, i) => new Set<TurnType>([i === 0 || !onlyFirst ? 'left' : 'straight']));
+      const roles = t === 'left' ? [...lefts, ...rest] : [...rest, new Set<TurnType>(['right'])];
+      return connect(null, sources, roles);
     }
-    return connectExits(src, sources, plans);
+    return connect(null, sources);
   }
   // 主辅路臂：主幅、辅幅各自只走允许的转向、只去允许的车道
   const groups: LaneEnd[][] = [[], [], []];
   const order: readonly (LaneSide | null)[] = ['main', 'side', null];
   for (const l of sources) groups[order.indexOf(laneSide(info, l.lane))]!.push(l);
-  return groups.flatMap((lanes, i) => connectExits(src, lanes, exitsFor(order[i]!)));
+  return groups.flatMap((lanes, i) => {
+    const from = order[i]!;
+    if (legacy || from !== 'main' || lanes.length < 2) return connect(from, lanes);
+    // 平交的主幅：最内侧一条车道只左转（兼掉头），其余直行
+    const plans = exitsFor('main');
+    const has = (t: TurnType) => plans.some((e) => e.turn === t);
+    if (!has('left') || !has('straight')) return connect(from, lanes);
+    return connect(from, lanes, lanes.map((_, j) => new Set<TurnType>([j === 0 ? 'left' : 'straight'])));
+  });
 }
 
 /**
@@ -708,7 +789,7 @@ export function buildLaneConnections(input: LaneConnectionInput): LaneConnection
   // 接入口横路只右进：每条驶入机动车道都接到这一侧辅幅，不按转向分配
   const defaults = data.map((src, i) => {
     const crossSide = sj?.sides.find((s) => s.cross === i);
-    return sj && crossSide ? sideJoinRightPairs(data, sj.through, crossSide) : defaultPairs(data, src, 'motor');
+    return sj && crossSide ? sideJoinRightPairs(data, sj.through, crossSide) : defaultPairs(data, src, 'motor', !!sj || !isIntersection);
   });
   // 两条臂的折角节点没有车道可选，不加额外落点
   const alternates = isIntersection ? leftAlternates(data, defaults) : null;

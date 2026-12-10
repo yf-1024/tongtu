@@ -5,6 +5,7 @@ import { polyline3 } from '../../core/geometry/frames';
 import { movementLight } from '../../core/geometry/signalState';
 import { classify, connectionPath } from '../../core/geometry/laneConnections';
 import type { Vec2 } from '../../core/math/types';
+import { polylineLength } from '../../core/math/polyline';
 import { normalize, signedAngle, sub, withZ } from '../../core/math/vec';
 import type { GeometryCache } from '../../core/geometry/GeometryCache';
 import { type JunctionArm, type JunctionGeometry, type JunctionKind, type LaneConnection, type TurnType, isIntersection } from '../../core/geometry/types';
@@ -187,6 +188,7 @@ export function buildNodePart(cache: GeometryCache, nid: NodeId, partOf: Segment
       armAngle: arm.angle,
       inDir: { x: -arm.direction.x, y: -arm.direction.y },
       start: c.path.points[0]!,
+      length: polylineLength(c.path.points),
     });
     return k;
   };
