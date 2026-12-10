@@ -5,10 +5,33 @@
 // 只对读档和测试场景有意义：压力场景开局是空路网，之后才生成，它的耗时看状态栏提示（stress.ts 的 stressNotice）；
 // 空路网开局时"道路网格"要到第一次修路才记。
 
+// 加载画面在 index.html 里；到达这些阶段时更新它的状态文字，首帧后淡出并移除。
+const STATUS_TEXT: Record<string, string> = {
+  脚本开始: '正在读取存档…',
+  读档: '正在生成道路几何…',
+  几何: '正在绘制道路…',
+};
+
 const done = new Set<string>();
+
+function updateLoading(stage: string): void {
+  const box = document.getElementById('loading');
+  if (!box) return;
+  if (stage === '首帧') {
+    box.classList.add('done');
+    box.addEventListener('transitionend', () => box.remove(), { once: true });
+    // 页面在后台时不触发过渡，保底移除
+    setTimeout(() => box.remove(), 1000);
+    return;
+  }
+  const text = STATUS_TEXT[stage];
+  const status = document.getElementById('loading-status');
+  if (text && status) status.textContent = text;
+}
 
 export function markLoad(stage: string): void {
   if (done.has(stage)) return;
   done.add(stage);
   performance.mark(`tongtu:${stage}`);
+  updateLoading(stage);
 }
