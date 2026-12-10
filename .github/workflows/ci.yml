@@ -19,7 +19,7 @@ jobs:
   changes:
     name: changes
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     outputs:
       docs_only: ${{ steps.plan.outputs.docs_only }}
@@ -34,7 +34,7 @@ jobs:
   static:
     name: typecheck-build-docs
     needs: changes
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -60,7 +60,7 @@ jobs:
     name: test daily (${{ matrix.shard }}/3)
     needs: changes
     if: needs.changes.outputs.test_scope == 'daily'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -81,7 +81,7 @@ jobs:
     name: test (related ${{ matrix.shard }}/3)
     needs: changes
     if: needs.changes.outputs.test_scope == 'related'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -108,7 +108,7 @@ jobs:
     name: check
     needs: [changes, static, test-daily, test-related]
     if: always() && github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     steps:
       - run: |
@@ -130,7 +130,7 @@ jobs:
   nightly-gate:
     name: nightly-gate
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     outputs:
       run: ${{ steps.gate.outputs.run }}
@@ -151,7 +151,7 @@ jobs:
     name: nightly
     needs: nightly-gate
     if: needs.nightly-gate.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     env:
       # 验收档有把全部场景同时留在内存里的测试，runner 默认堆上限约 2 GB 会内存不足退出
