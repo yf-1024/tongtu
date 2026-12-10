@@ -1,19 +1,19 @@
 import { type Ground, waterDepthAt } from './ground';
 
 // 水上修路的取值和地面查询（决策记录"水上修路规则"）。
-// 下面的数值是游戏取值，待按 CJJ 11-2011《城市桥梁设计规范》、GB 50139《内河通航标准》核对（`docs/standards/` 里还没有这两份原文）。
+// 取值已按 GB 50139-2014《内河通航标准》、CJJ 11-2011 核对，对照见 `docs/standards/摘要/桥梁与航道.md`；桥墩水深和离岸线距离规范没有条文，是游戏取值。
 
 /** 河宽不小于此值（米）的是大河（通航），湖也按大河算；小于它的是小河。 */
 export const BIG_RIVER_WIDTH = 60;
 /** 桥底离水面的最小净空（米）：大河、小河。 */
-export const CLEARANCE_BIG = 10;
+export const CLEARANCE_BIG = 8;
 export const CLEARANCE_SMALL = 2;
 /** 大河中心线两侧各这么宽（米）是通航孔，不能立桥墩。 */
 export const CHANNEL_HALF_WIDTH = 25;
 /** 桥墩立在水里时，水深不能超过此值（米）。 */
 export const PIER_MAX_WATER_DEPTH = 8;
-/** 水下隧道的路面至少低于河床 / 湖底这么多（米）：暗埋段深度 4.7 m 加顶板覆土 3 m 取整。 */
-export const TUNNEL_BELOW_BED = 8;
+/** 水下隧道的路面至少低于河床 / 湖底这么多（米）：暗埋段深度 4.7 m 加顶板覆土 2 m（GB 50139 第 5.3.2 条）。 */
+export const TUNNEL_BELOW_BED = 6.7;
 /** 地面路、路口、隧道敞开段、路基边坡脚离岸线至少这么远（米）。 */
 export const SHORE_MARGIN = 10;
 
