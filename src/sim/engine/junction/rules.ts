@@ -16,7 +16,7 @@ import type { EngineState } from '../state';
 import { FLAG_HOLD, FLAG_JUNCTION_FORCED, FLAG_STOPPED } from '../vehicles';
 import { type AlternateTurns, SIDE_A, SIDE_B } from './alternate';
 import type { ArrivalTimes } from './arrival';
-import { type ConflictReach, reachSide } from './bodyWidth';
+import type { ConflictReach } from './bodyWidth';
 import type { ConnectionClaims, EdgeCounter } from './claims';
 
 // 无信号路口的放行条件（docs/modules/junction-yield.md"放行条件"）：冲突点的时间窗口、出口车道的空位。
@@ -242,11 +242,6 @@ export function conflictsClear(
     const pc = isA ? g.conflictSA[k]! : g.conflictSB[k]!;
     const po = isA ? g.conflictSB[k]! : g.conflictSA[k]!;
     if (pos >= pc || claims.head[other] === -1) continue;
-    const r = reach.before[reachSide(k, isA)]!;
-    const rOut = reach.after[reachSide(k, isA)]!;
-    const oIn = reach.before[reachSide(k, !isA)]!;
-    const oOut = reach.after[reachSide(k, !isA)]!;
-    if (pc - r >= limit) continue;
     const relaxed = holder && g.conflictKind[k] === CONFLICT_CROSSING && other < g.bikeEdgeStart;
     const queued = claims.isQueued(other);
     const turn = forced ? -1 : turns.turn(st, claims, k);
@@ -271,11 +266,20 @@ export function conflictsClear(
     // 本车优先或被兜底放行时只看已承诺的车
     const bike = store.type[slot] === VEHICLE_BIKE && !signal && !forced;
     if (!byOrder && (wins || forced) && !strict && claims.committedOn[other] === 0 && !(bike && longWaitingCar(st, claims, other))) continue;
+    // 冲突点的加宽量按本车与对方各自的车型取（bodyWidth.ts）；窗口时间按对方车型缓存
+    const selfType = store.type[slot]!;
+    let tType = -1;
     let tIn = -1;
     let tOut = -1;
     for (let q = claims.head[other]!; q !== -1; q = claims.next[q]!) {
       const y = claims.vehicle[q]!;
       if (y === slot) continue;
+      const yType = store.type[y]!;
+      const r = reach.enter(k, isA, selfType, yType);
+      if (pc - r >= limit) continue;
+      const rOut = reach.leave(k, isA, selfType, yType);
+      const oIn = reach.enter(k, !isA, yType, selfType);
+      const oOut = reach.leave(k, !isA, yType, selfType);
       const yPos = claims.pos[q]!;
       const yLen = store.length[y]!;
       if (yPos - yLen >= po + oOut) continue;
@@ -305,7 +309,8 @@ export function conflictsClear(
           if (isWaiting(ys) && !(theirTurn && ys === J_WAIT_CONFLICT && arrival.isReady(y))) continue;
         }
       }
-      if (tIn < 0) {
+      if (tType !== yType) {
+        tType = yType;
         tIn = earliestTime(st, slot, conn, pc - r - pos);
         tOut = pc + rOut + len > limit ? Infinity : latestTime(st, slot, conn, pc + rOut + len - pos, relaxed ? 1 : c.junctionSlowAccel);
       }

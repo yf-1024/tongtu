@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { UndoStack } from '../../../core/commands/UndoStack';
 import { planSetTurnBan } from '../../../core/network/laneOperations';
 import { planMoveNode } from '../../../core/network/moveNode';
-import { VEHICLE_CAR, VEHICLE_SPECS } from '../../../core/vehicleTypes';
+import { VEHICLE_CAR, VEHICLE_SPECS, VEHICLE_TRUCK } from '../../../core/vehicleTypes';
 import type { ScenarioName } from '../../../core/testing/scenarios';
 import { armSegment, compileNetwork, compileScenario } from '../../graph/testing';
 import { CONFLICT_CROSSING, type LaneGraph, TURN_LEFT, TURN_STRAIGHT } from '../../graph/types';
@@ -31,6 +31,35 @@ function straightReach(name: ScenarioName): number[] {
   }
   return out;
 }
+
+describe('不同车型的加宽量 (wo/2 + (ws/2)|cos θ|) / sin θ', () => {
+  it('大货车（宽 2.5 m）与小客车（宽 1.8 m）的加宽量按各自车宽取：垂直相交、60° 斜交', () => {
+    for (const [name, sin, cos] of [['cross', 1, 0], ['skew', Math.sin(Math.PI / 3), 0.5]] as const) {
+      const { g } = compileScenario(name);
+      const reach = conflictReach(g, DEFAULT_CONFIG, allSignal(g));
+      const k = Array.from({ length: g.conflictCount }, (_, i) => i).find(
+        (i) => g.conflictKind[i] === CONFLICT_CROSSING && g.edgeTurn[g.conflictA[i]!] === TURN_STRAIGHT && g.edgeTurn[g.conflictB[i]!] === TURN_STRAIGHT,
+      )!;
+      const car = VEHICLE_SPECS[VEHICLE_CAR]!.width;
+      const truck = VEHICLE_SPECS[VEHICLE_TRUCK]!.width;
+      expect(reach.enter(k, true, VEHICLE_TRUCK, VEHICLE_CAR)).toBeCloseTo((car / 2 + (truck / 2) * cos) / sin, 6);
+      expect(reach.enter(k, true, VEHICLE_CAR, VEHICLE_TRUCK)).toBeCloseTo((truck / 2 + (car / 2) * cos) / sin, 6);
+      expect(reach.leave(k, false, VEHICLE_TRUCK, VEHICLE_TRUCK)).toBeCloseTo((truck / 2) * (1 + cos) / sin, 6);
+    }
+  });
+
+  // 改前大车转弯按小客车的车宽、车长算：混合车流（四种车各 1/4）在斜交路口 10 分钟内相交 456 次、深度最大 0.91 m
+  it('四种车各占 1/4 的车流在斜交路口：路口里车身相交深度不超过 5 cm', () => {
+    const { g } = compileScenario('skew');
+    const sim = new Simulation(g, { ...DEFAULT_CONFIG, demandPerMinute: 900, autoSignals: true, vehicleMix: [0.25, 0.25, 0.25, 0.25] }, 2);
+    const body = new BodyOverlapCounter();
+    for (let n = 0; n < 3000; n++) {
+      sim.step();
+      body.update(sim.engine);
+    }
+    expect(body.maxDepth).toBeLessThan(0.05);
+  });
+});
 
 describe('交叉冲突点的加宽量 (w/2)(1 + |cos θ|) / sin θ', () => {
   it('十字路口直行与直行垂直相交：加 0.9 m', () => {

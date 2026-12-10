@@ -43,14 +43,16 @@
 
 交叉冲突点在两条路径上的占用范围前后各加宽（`junction/bodyWidth.ts` 的 `conflictReach`，两条路径、冲突点前后分开存，`reachSide` 取下标）：
 
-- 至少 `(w/2)(1 + |cos θ|) / sin θ`：w 是 `junctionBodyWidth`，θ 是两条路径在冲突点的夹角，由冲突点前后 0.5 m 的路径点算出，sin θ 不小于 `junctionMinSin`。
-- 再按车身矩形（宽 w、长取小客车车长，量法同 `BodyOverlapCounter`）逐位置检查，与对方冲突点前后 10 m 内的车身相交的连续一段也算进去，不超过 sin θ 取下限时的公式值；两条路径都是直线时不检查。冲突点后（离开）所有路口都检查：车尾已过、车身仍斜着压着对方路径的车不算离开。冲突点前（进入）只在启用的信号路口检查，不封顶的结果存为 `beforeRaw`。
+- **按车型分别算**：加宽量由本车、对方的车宽车长（`VEHICLE_SPECS`）决定（`ConflictReach` 的 `enter`、`leave`、`enterRaw` 按冲突、路径、两车车型取值；自行车按小客车）。小客车对小客车载入时算好，其余组合第一次用到时才算。
+- 至少 `(wo/2 + (ws/2)|cos θ|) / sin θ`：ws、wo 是本车、对方车宽，θ 是两条路径在冲突点的夹角，由冲突点前后 0.5 m 的路径点算出，sin θ 不小于 `junctionMinSin`。
+- 再按车身矩形（各自车型的宽、长）逐位置检查，与对方冲突点前后 10 m 内车身相交的连续一段也算进去，不超过 sin θ 取下限时的公式值；两条路径都是直线时不检查。冲突点后（离开）所有路口都检查，冲突点前（进入）只在启用的信号路口检查，不封顶的存为 `beforeRaw`。
+- **大车转弯的近似**：车尾沿车头的路径走，不算内轮差、车尾外摆；车身矩形取车头车尾弦，弯道上向内凸出，车越长凸得越多，由逐位置检查覆盖。许可左转的等待点（`holds.ts`）固定位置，按小客车的 `beforeRaw`。
 
 车头到加宽起点算到达，车尾离开加宽终点算离开。合流冲突不加宽（冲突点已按路径靠近到 2.5 m 取）。
 
-分流：同一条进口车道接出的几条连接边起点重合。`junction/diverge.ts` 的 `divergeTable` 给每对这样的连接边算出各自路径上最后一个离对方路径不到 `DIVERGE_NEAR` 的位置；前车驶上另一条连接边、车尾还没到这个位置时，路口里的避让把它当前车跟随。
+分流：同一条进口车道接出的几条连接边起点重合。`junction/diverge.ts` 的 `divergeTable` 给每对这样的连接边算出各自路径上最后一个离对方路径不到 `DIVERGE_NEAR` 的位置；前车驶上另一条连接边、车尾还没到这个位置时，避让把它当前车跟随。
 
-路口里的避让（`junction/guard.ts` 的 `JunctionGuard`）按实际位置再查一次：交叉冲突对方先到时在冲突区起点前 `junctionGuardBuffer` 处停车，进入判定和停车位置都按 `beforeRaw`；合流冲突：两车最早到达合流点的时间相差超过 `junctionTimeMargin`、且后到的车还能在冲突区起点前舒适停下时，先到的车当前车（先到的车离出口车道更远时，后到的车停在冲突区起点前）；否则离出口车道更近的车当前车。分流按上一段；另外，同一进口车道分出的另一条连接上、在本车后面正按分流跟着本车的车，本车不再因交叉冲突让它（`followsMe`）。结果作为虚拟前车交给 IDM。
+路口里的避让（`junction/guard.ts` 的 `JunctionGuard`）按实际位置再查一次：交叉冲突对方先到时在冲突区起点前 `junctionGuardBuffer` 处停车，进入判定和停车位置按两车车型的不封顶范围（`enterRaw`）；合流冲突：两车最早到达合流点的时间相差超过 `junctionTimeMargin`、且后到的车还能在冲突区起点前舒适停下时，先到的车当前车（先到的车离出口车道更远时，后到的车停在冲突区起点前）；否则离出口车道更近的车当前车。分流按上一段；另外，同一进口车道分出的另一条连接上、在本车后面正按分流跟着本车的车，本车不再因交叉冲突让它（`followsMe`）。结果作为虚拟前车交给 IDM。
 
 ## 依次交替通行
 
@@ -62,7 +64,7 @@
 
 ## 机动车等自行车
 
-无信号路口机动车连续为冲突等满 `junctionBikeWait`（30 s）后，只避让已承诺的自行车，同车道 `junctionBikeHold`（10 s）内的后车同样；还没入路口的自行车改停在停止线前（`carYieldsBikes`、`bikeYieldAt`；[决策](../../.agents/notes/implemented/feature/2026-12-01-无信号路口机动车等自行车的上限.md)）。统计：`measure.mjs --fields noSignalWait`。
+无信号路口机动车连续为冲突等满 `junctionBikeWait`（30 s）后，只避让已承诺的自行车，同车道 `junctionBikeHold`（10 s）内的后车同样；还没入路口的自行车改停在停止线前（`carYieldsBikes`、`bikeYieldAt`；[决策](../../.agents/notes/implemented/feature/2026-12-01-无信号路口机动车等自行车的上限.md)）。
 
 ## 让行标志
 
@@ -75,15 +77,11 @@
 
 ## 兜底
 
-- **停止线前**（`junction/deadlock.ts` 的 `DeadlockWatch`）：路口里没车在动、有车因冲突等待超过 `deadlockWait` 时，等待最久的车标 `FLAG_JUNCTION_FORCED`，只避让已承诺的车。不选等出口、等灯、停车让行的车；启用的信号路口停止线前不兜底。因冲突等待按连续计（`junction/control.ts` 的 `wait`），换等待原因时清零。
-- **路口里**（`junction/stuck.ts` 的 `StuckRelease`）：连接边上没有车在动、有车连续低速超过 `deadlockWait` 时，停得最久的一辆不再避让还没压到冲突点的车。在等待点前等空档的车（见 [junction-signals](junction-signals.md)"路口里等待"）不参与。等行人的车和等它的车不选。直接挡住它的车在动（车速不低于 `waitSpeed`）时不选。等出口的链尾车不选。自行车见 [bikes](bikes.md)。
+- **停止线前**（`junction/deadlock.ts` 的 `DeadlockWatch`）：路口里没车在动、有车因冲突等待超过 `deadlockWait` 时，等待最久的车标 `FLAG_JUNCTION_FORCED`，只避让已承诺的车。不选等出口、等灯、停车让行的车；启用的信号路口停止线前不兜底。因冲突等待连续计，换原因清零。
+- **路口里**（`junction/stuck.ts` 的 `StuckRelease`）：连接边上没有车在动、有车连续低速超过 `deadlockWait` 时，停得最久的一辆不再避让还没压到冲突点的车。在等待点前等空档的车（见 [junction-signals](junction-signals.md)"路口里等待"）不参与。等行人的车和等它的车不选。直接挡住它的车在动时不选。等出口的链尾车不选。自行车见 [bikes](bikes.md)。
 - **等出口太久**（`junction/gridlock.ts` 的 `GridlockBreaker`）：每 `gridlockCheckInterval` 秒移除停在停止线前等出口、`junctionWait` 超过 `gridlockWait` 的车（含自行车）。
 - 前两项计入 `deadlockBreaks`([分类](pedestrians-give-way.md#兜底分类))
 
 ## 统计与不变量
 
-`junction/stats.ts` 的 `JunctionStats`：按进口道路等级累计延误和通过次数；`redLightEntries`、`stopSignSkips` 应为 0。两车车身（车头往后一个车长）不同时覆盖同一交叉冲突点，由 `src/sim/engine/invariants.ts` 检查。`junction/testing.ts` 的 `BodyOverlapCounter` 只给测试用，按车身矩形（车长 × 1.8 m）查路口里的相交。
-
-## 测试
-
-`junction/` 下：`firstCome`（与 `'priority'` 对比）、`yield`（两车同时接近）、`alternate`（合流交替、余量随等待减小）、`bodyWidth`（加宽量、分流跟随）、`stopSign`（停车让行路口的驾驶行为）、`uturnBodyOverlap`（掉头与相邻连接的车身相交）、`stuckPedestrians`。
+`junction/stats.ts` 的 `JunctionStats`：按进口道路等级累计延误和通过次数；`redLightEntries`、`stopSignSkips` 应为 0。两车车身不同时覆盖同一交叉冲突点，由 `invariants.ts` 检查。`junction/testing.ts` 的 `BodyOverlapCounter`（测试用）按各车自己的车长、车宽查路口里车身矩形相交。

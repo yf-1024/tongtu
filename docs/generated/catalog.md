@@ -4,12 +4,13 @@
 
 ## 测试场景（`?scene=<名称>`）
 
-出处：`src/core/testing/scenarios.ts` 的 `SCENARIOS`、`RAMP_SCENARIOS`，分档见 `src/core/testing/tier.ts`。共 50 个。
+出处：`src/core/testing/scenarios.ts` 的 `SCENARIOS`、`RAMP_SCENARIOS`，分档见 `src/core/testing/tier.ts`。共 51 个。
 
 | 名称 | 说明 | 标记 |
 |---|---|---|
 | `continuation` | 直线延续：两条相同横断面的路段首尾相接（带 5° 折角，检查斜接） |  |
 | `cross` | 十字路口：次干路 × 次干路，垂直相交（第二条路穿过第一条） |  |
+| `roundabout` | 环岛：两条次干路十字相交处建 2 车道环岛（中心岛半径 20 m），4 条臂进口让行 |  |
 | `tee` | T 形：支路接入主干路中间 |  |
 | `wye` | Y 形：两条路段夹角 30° |  |
 | `skew` | 斜交：60° 相交 |  |
@@ -61,7 +62,7 @@
 
 ## 内置横断面预设
 
-出处：`src/core/network/crossSections.ts` 的 `BUILTIN_CROSS_SECTIONS`，顺序与修路面板一致。宽度单位米；元素从左到右，→ 为 forward，← 为 backward，数字是宽度。共 30 个。
+出处：`src/core/network/crossSections.ts` 的 `BUILTIN_CROSS_SECTIONS`，顺序与修路面板一致。宽度单位米；元素从左到右，→ 为 forward，← 为 backward，数字是宽度。共 32 个。
 
 | id | 分类 | 名称 | 总宽 | 限速 km/h | 机动车道数 | 标记 | 元素 |
 |---|---|---|---|---|---|---|---|
@@ -93,6 +94,8 @@
 | `expressway-1way-4` | expressway | 单幅 4 车道 | 24 | 80 | 4 | 旧存档专用 | 隔离墩0.5 路肩/缘带5 机动车道→3.75 机动车道→3.75 机动车道→3.75 机动车道→3.75 路肩/缘带3 隔离墩0.5 |
 | `ramp-2` | ramp | 2 车道 | 16 | 50 | 2 | 旧存档专用 | 隔离墩0.5 路肩/缘带3.75 机动车道→3.75 机动车道→3.75 路肩/缘带3.75 隔离墩0.5 |
 | `ramp-1` | ramp | 1 车道 | 8 | 40 | 1 | 旧存档专用 | 隔离墩0.5 路肩/缘带1.5 机动车道→4 路肩/缘带1.5 隔离墩0.5 |
+| `ring-1` | local | 环道 1 车道 | 8 | 30 | 1 | 不进面板 | 绿化带0.3 机动车道→4.5 人行道3.2 |
+| `ring-2` | local | 环道 2 车道 | 12 | 30 | 2 | 不进面板 | 绿化带0.3 机动车道→4.2 机动车道→4.2 人行道3.3 |
 | `collector-4-32m` | collector | 4 车道 | 32 | 40 | 4 | 旧存档专用 | 人行道3 绿化带3.5 非机动车道←2.5 机动车道←3.5 机动车道←3.5 机动车道→3.5 机动车道→3.5 非机动车道→2.5 绿化带3.5 人行道3 |
 | `arterial-3board-6` | arterial | 6 车道 · 机非分隔 | 40 | 50 | 6 | 旧存档专用 | 人行道4 非机动车道←3.5 路肩/缘带0.25 绿化带1.5 路肩/缘带0.25 机动车道←3.5 机动车道←3.5 机动车道←3.5 机动车道→3.5 机动车道→3.5 机动车道→3.5 路肩/缘带0.25 绿化带1.5 路肩/缘带0.25 非机动车道→3.5 人行道4 |
 
@@ -167,8 +170,8 @@
 | `junctionSignMaxWait` | `90` | 让行一方等待超过此时间（秒，计法同 junctionSignTurnWait）时，优先一方不慢也交替一辆：主路转弯车流比 junctionSlowSpeed 稍快且连续不断时，支路车找不到空档又等不到交替 |
 | `junctionBikeWait` | `30` | 无信号路口里机动车为冲突在停止线前累计等待超过此时间（秒）后，不再避让还没承诺的自行车，只避让已承诺的（M5-124）： 自行车流连续时先到先走下机动车找不到空档 |
 | `junctionBikeHold` | `10` | 同一进口车道上有车等满 junctionBikeWait 后，这条车道的车在此时间内（秒）也要求自行车让行，让排队的车一起通过 |
-| `junctionBodyWidth` | `1.8` | 交叉冲突点在每条路径上的占用范围前后各加 (车宽/2)(1 + \|cos θ\|) / sin θ（junction/bodyWidth.ts）：车宽（米）和 sin θ 的下限 |
-| `junctionMinSin` | `0.3` | 交叉冲突点在每条路径上的占用范围前后各加 (车宽/2)(1 + \|cos θ\|) / sin θ（junction/bodyWidth.ts）：车宽（米）和 sin θ 的下限 |
+| `junctionBodyWidth` | `1.8` | 变道时车身横向余量用的车宽（米，laneChanger.ts，不分车型） |
+| `junctionMinSin` | `0.3` | 交叉冲突点占用范围 (wo/2 + (ws/2)\|cos θ\|) / sin θ（junction/bodyWidth.ts）里 sin θ 的下限 |
 | `mobilPoliteness` | `0.2` | 自由变道（MOBIL）：礼让系数、加速度增益阈值（m/s²）、安全减速度（m/s²） |
 | `mobilThreshold` | `0.1` | 自由变道（MOBIL）：礼让系数、加速度增益阈值（m/s²）、安全减速度（m/s²） |
 | `mobilSafeDecel` | `4` | 自由变道（MOBIL）：礼让系数、加速度增益阈值（m/s²）、安全减速度（m/s²） |

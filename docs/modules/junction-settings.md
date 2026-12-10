@@ -1,6 +1,6 @@
 # core/network：路口设定与路段交通属性
 
-[network](network.md) 的子页，子页：[路段人行横道](mid-crossing.md)、[分段点](split-point.md)、[路口细项](junction-detail.md)（掉头方式、掉头段长度、横道删除和挪动）。玩家对路口和路段的设定（车道连接、禁止左转或掉头、控制方式、让行标志、绿波、掉头开口、路段限速和实线）怎样存、怎样校验、路网修改时怎样跟着变。由这些数据推出的连接路径、流向、冲突、自动配时、标线归几何层（[geometry](geometry.md)）。
+[network](network.md) 的子页，子页：[路段人行横道](mid-crossing.md)、[分段点](split-point.md)、[环岛](roundabout.md)、[路口细项](junction-detail.md)（掉头、横道设定）。玩家对路口、路段的设定（车道连接、禁止左转或掉头、控制方式、让行标志、绿波、掉头开口、路段限速和实线）怎样存、怎样校验、路网修改时怎样跟着变。由这些数据推出的连接路径、流向、冲突、自动配时、标线归几何层（[geometry](geometry.md)）。
 
 ## 数据
 
