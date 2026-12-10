@@ -11,7 +11,7 @@ import type { WheelDevice } from './wheelInput';
 import type { XrayDemand, XrayDemandSource } from './xrayDemand';
 
 /** 选中路口：状态栏只写当前能做的操作。 */
-const JUNCTION_HINT = (d: WheelDevice): string => `点圆盘改信号、让行、车道连接 · 点路口外或 ${cancelKeys(d)} 取消选中`;
+const JUNCTION_HINT = (d: WheelDevice): string => `在右侧面板改信号、让行、车道方向 · 点路口外或 ${cancelKeys(d)} 取消选中`;
 
 /** Alt + 滚轮改节点高度：滚动量累计这么多像素算一格。 */
 const WHEEL_STEP_PX = 40;
@@ -100,10 +100,20 @@ export class EditTool implements Tool, XrayDemandSource {
     if (this.placing) this.junction.clearJunction();
     if (place) this.junction.startPlacing(place);
     const markKind = group === 'crosswalk' || group === 'uturn' || group === 'zone' ? group : null;
-    const page = group === 'lanes' ? 'links' : markKind ? 'marks' : group === 'signal' ? 'signal' : null;
+    // 回到面板顶层时切回信号页：路口面板的管制方式要用信号页的数据
+    const backToSignal = group === null && this.junction.selectedJunction !== null;
+    const page = group === 'lanes' ? 'links' : markKind ? 'marks' : group === 'signal' || backToSignal ? 'signal' : null;
     if (page !== null) this.junction.switchJunctionPage(page);
     if (markKind) this.junction.setMarkKind(markKind);
     this.setStage(group ?? 'menu');
+  }
+
+  /** 路口面板右上角的关闭：取消选中，与在面板顶层按 Esc 相同。 */
+  closeSelection(): void {
+    if (this.stage === null) return;
+    this.junction.clearJunction();
+    this.roads.select(null);
+    this.setStage(null);
   }
 
   /** 在放掉头开口或路段人行横道。 */

@@ -92,7 +92,7 @@ export function SignalPanel({ app, signal, wave }: { app: AppApi; signal: Signal
   );
 }
 
-function SignsEditor({ app, signal }: { app: AppApi; signal: SignalEditInfo }) {
+export function SignsEditor({ app, signal }: { app: AppApi; signal: SignalEditInfo }) {
   return (
     <>
       <div className="tongtu-traffic-note">
@@ -123,7 +123,7 @@ function SignsEditor({ app, signal }: { app: AppApi; signal: SignalEditInfo }) {
 }
 
 /** 每条横道的长度和模拟实测的过街人数、平均等待；步行倍数为 0 时还显示按道路等级估计的过街流量。 */
-function PedestrianRow({ info, nodeId }: { info: PedestrianInfo; nodeId: NodeId }) {
+export function PedestrianRow({ info, nodeId }: { info: PedestrianInfo; nodeId: NodeId }) {
   const all = useUiStore((s) => s.crosswalkReadings);
   const walk = useUiStore((s) => s.walkMultiplier);
   const readings = all?.node === nodeId ? all : null;

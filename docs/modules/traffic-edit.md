@@ -27,9 +27,9 @@
 
 规则和点选操作见[路口细项](junction-detail.md#车道连接)。
 
-## 圆盘中心和节点高度
+## 路口延误和节点高度
 
-圆盘中心的路口延误由 `JunctionDelayWatch` 每秒查 `inspectJunction`，按各进口的流量（各转向流量之和）加权平均各进口 `delay`（`weightedDelay`）；路段显示 `EditPanelInfo.roadClass`。节点高度：选中节点后路链左侧 8 m 竖一个上下箭头（`ChainHandles` 的 `height`），上下拖改高程，每 1 m 一档，松手经 `planMoveNode` 提交；也可 PageUp/PageDown 或 Alt + 滚轮（`Tool.onWheel` 返回 true 相机不缩放，`RoadEditor.nudgeNodeHeight`）。
+路口延误由 `JunctionDelayWatch` 每秒查 `inspectJunction`，按各进口流量加权平均 `delay`（`weightedDelay`），给[路口面板](ui-components.md#路口面板)；路段显示 `EditPanelInfo.roadClass`。节点高度：选中节点后路链左侧 8 m 竖一个上下箭头（`ChainHandles` 的 `height`），上下拖改高程，每 1 m 一档，松手经 `planMoveNode` 提交；也可 PageUp/PageDown 或 Alt + 滚轮（`Tool.onWheel` 返回 true 相机不缩放，`RoadEditor.nudgeNodeHeight`）。
 
 ## 选中路段的交通属性、进口道加车道
 
