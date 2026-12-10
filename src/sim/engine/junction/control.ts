@@ -1,4 +1,5 @@
 import { EDGE_CONNECTION, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_UTURN, type LaneGraph } from '../../graph/types';
+import { STOP_LINE_SETBACK, STOP_LINE_WIDTH } from '../../../core/geometry/constants';
 import { VEHICLE_BIKE } from '../../../core/vehicleTypes';
 import type { EngineState } from '../state';
 import {
@@ -365,7 +366,10 @@ export class JunctionControl extends JunctionStats {
       this.wait(v, lane, J_WAIT_CONFLICT, dt);
       return;
     }
-    const room = uturn ? !this.st.leader.mergeQueued(conn) : this.openingThrough[conn] === 1 || (exitHasRoom(this.st, this.outClaims, this.hasMerge, v, conn, pos, granted, this.arrival.exitReserved(v, out)) && !this.ringEntryBusy(conn, out, granted));
+    // 环道里继续走（连接边两端都在环道）：出口就是下一段环道，和本段是同一条车道，只看跟车不看"出口有没有空位"。
+    // 每段环道只容得下一辆停在端口前的车，按空位拦车时四辆车各自停在四段环道端口前、都等下一段腾空，整圈谁都不动
+    const ringContinue = g.edgeRing[conn] === 3;
+    const room = ringContinue || (uturn ? !this.st.leader.mergeQueued(conn) : this.openingThrough[conn] === 1 || (exitHasRoom(this.st, this.outClaims, this.hasMerge, v, conn, pos, granted, this.arrival.exitReserved(v, out)) && !this.ringEntryBusy(conn, out, granted)));
     const result = room ? conflictsClear(this.st, this.claims, this.turns, this.reach, this.arrival, v, conn, pos, forced) : CLEAR;
     this.arrival.setReady(v, result === BLOCKED_BY_LATER);
     if ((!room || result !== CLEAR) && g.edgeTurn[conn] === TURN_UTURN && !uturn && store.junctionWait[v]! >= c.uturnForceWait) this.forceAt[conn] = this.st.time;
@@ -418,12 +422,17 @@ export class JunctionControl extends JunctionStats {
     return !exitHasRoom(this.st, this.outClaims, this.hasMerge, v, conn, pos, false, 0);
   }
 
-  /** 停在停止线前：停车点放在车道末端外 s0 − 0.5 m，车头停在停止线前约 0.5 m（IDM 与静止前车保持 s0；自行车按它自己的最小间距 minGapOf）。lane 是连接边的进口车道。 */
+  /**
+   * 停在停止线前：停车点放在车道末端外 s0 − 0.5 m，车头停在停止线前约 0.5 m（IDM 与静止前车保持 s0；自行车按它自己的最小间距 minGapOf）。
+   * lane 是连接边的进口车道。环岛进口的让行线画在端口前 1 m，车头停在它的下游边（端口前 0.8 m），不压在线上：
+   * 改前停在端口前 0.5 m，车头压住让行线、伸向环道口（docs/modules/roundabout.md"模拟适配"）。
+   */
   private wait(v: number, lane: number, state: number, dt: number): void {
     const { g, store } = this.st;
     store.junctionState[v] = state;
     store.stopEdge[v] = lane;
-    store.stopS[v] = g.edgeLength[lane]! + minGapOf(this.st, v) - 0.5;
+    const setback = g.edgeRing[store.junctionEdge[v]!] === 2 ? STOP_LINE_SETBACK - STOP_LINE_WIDTH / 2 : 0.5;
+    store.stopS[v] = g.edgeLength[lane]! + minGapOf(this.st, v) - setback;
     // 等红灯、等行人的时间不算：否则绿灯一亮就按等了很久减小让行余量，等过红灯的车会抢在冲突车前面
     if (state !== J_WAIT_CONTROL && state !== J_WAIT_PED) store.junctionWait[v]! += dt;
     // 因出口没有空位而等待时，兜底放行也开不进去，让出兜底名额给其他车

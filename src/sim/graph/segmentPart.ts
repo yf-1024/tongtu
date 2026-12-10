@@ -211,6 +211,9 @@ export function buildSegmentPart(network: RoadNetwork, cache: GeometryCache, sid
       solidStart[i] = aux.changeTo;
       changeFrom![i] = aux.changeFrom;
       laneEnd![i] = aux.endStop ?? Infinity;
+    } else if (seg.ring) {
+      // 环道没有进口道实线，同向车道分界全程虚线（docs/modules/roundabout-render.md）：整条车道边都能变道
+      solidStart[i] = len;
     } else if (hasSolidZone(cache.getJunction(toNode[i]!))) {
       solidStart[i] = Math.max(0, len - solidLength);
     } else {

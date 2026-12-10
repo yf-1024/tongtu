@@ -96,8 +96,8 @@ const EXPECTED_CONNECTIONS: Partial<Record<ScenarioName, number>> = {
   mainSideConvert: 50,
   // 立交模板选址（M5-P192）：只有跨线，没有路口
   interchangeSites: 0,
-  // 环岛：4 个 T 形路口。2 车道环道：每个路口环上继续走 2 条、出环 1 条、臂进环 1 条，共 16 条；1 车道环道每个路口 3 条，共 12 条
-  roundabout: 16,
+  // 环岛：4 个 T 形路口。2 车道环道：每个路口环上继续走 2 条、出环 2 条、臂进环 2 条，共 24 条；1 车道环道每个路口 3 条，共 12 条
+  roundabout: 24,
   roundabout1: 12,
   // 下穿隧道：地面十字路口同 cross，隧道的延续节点不生成连接边
   underpass: 20,

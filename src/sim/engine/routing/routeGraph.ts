@@ -24,6 +24,8 @@ export interface RouteGraph {
   /** 有向路段的车道边：dsLanes[dsLaneStart[d]] …，按车道号升序。 */
   readonly dsLaneStart: Uint32Array;
   readonly dsLanes: Int32Array;
+  /** 有向路段是环道的路段（LaneGraph.edgeRing 为 3 的车道边）时为 1。 */
+  readonly dsRing: Uint8Array;
   /** 后继有向路段（CSR，按编号升序）。 */
   readonly succStart: Uint32Array;
   readonly succ: Int32Array;
@@ -161,6 +163,9 @@ export function buildRouteGraph(g: LaneGraph): RouteGraph {
   succStart[count] = succList.length;
   succLaneStart.push(succLaneList.length);
 
+  const dsRing = new Uint8Array(count);
+  for (let e = 0; e < g.laneEdgeCount; e++) if (g.edgeRing[e] === 3) dsRing[edgeDs[e]!] = 1;
+
   return {
     count,
     edgeDs,
@@ -174,6 +179,7 @@ export function buildRouteGraph(g: LaneGraph): RouteGraph {
     dsEndY,
     dsLaneStart,
     dsLanes: Int32Array.from(dsLaneList),
+    dsRing,
     succStart,
     succ: Int32Array.from(succList),
     succTurns: Uint8Array.from(turnList),
