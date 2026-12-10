@@ -1,7 +1,7 @@
 import type { SimConfig } from '../engine/config';
 import type { BorderTraffic } from '../engine/Simulation';
 import type { EdgeTraffic } from '../engine/edgeStats';
-import type { JunctionStats } from '../engine/junctionStats';
+import type { JunctionStats, TrafficOverview } from '../engine/junctionStats';
 import type { RoadUse } from '../engine/roadUse';
 import type { CrosswalkReading } from '../engine/pedestrians/pedestrians';
 import type { WalkTripStats } from '../engine/walking/walking';
@@ -44,7 +44,9 @@ export type ToWorker =
   /** 查询经过路段 segment 的车（Simulation.roadUse）。 */
   | { readonly type: 'inspectRoadUse'; readonly segment: number }
   /** 查询路口 node 各进口的排队、延误和转向流量（Simulation.junctionStats）。 */
-  | { readonly type: 'inspectJunction'; readonly node: number };
+  | { readonly type: 'inspectJunction'; readonly node: number }
+  /** 查询全城概况：整体车速比和平均延误最大的 limit 个路口（Simulation.overview），信息面板概览页用。 */
+  | { readonly type: 'inspectOverview'; readonly limit: number };
 
 export type FromWorker =
   /**
@@ -77,6 +79,8 @@ export type FromWorker =
   | { readonly type: 'roadUse'; readonly use: RoadUse }
   /** 路口统计查询的结果。 */
   | { readonly type: 'junctionStats'; readonly stats: JunctionStats }
+  /** 全城概况查询的结果。 */
+  | { readonly type: 'overview'; readonly overview: TrafficOverview }
   /** 处理消息时出错。推进请求出错时把收到的缓冲区原样送回，主线程可以继续发请求。 */
   | { readonly type: 'error'; readonly request: ToWorker['type']; readonly message: string; readonly buffer: ArrayBuffer | null };
 

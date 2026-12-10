@@ -114,6 +114,8 @@ export interface AppApi {
   setTrafficLayerBy(by: TrafficLayerBy): void;
   /** 信息视图：打开到某一页（流量、拥堵页同时打开对应图层，其他页关掉图层），null 关闭。 */
   setInfoPage(page: InfoPage | null): void;
+  /** 信息面板最堵路口列表：镜头平滑飞到路口 node 上方，不改选中和朝向；路口已不存在时什么也不做。 */
+  focusJunction(node: NodeId): void;
   /** 性能指标（定义见 docs/performance.md），信息视图性能页约每秒读一次。 */
   perf(): PerfReport;
   /** 操作栏“地下视图”和快捷键 U：手动打开 / 关闭整个画面的透视。 */

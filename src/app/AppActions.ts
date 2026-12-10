@@ -58,6 +58,7 @@ import type { TrafficSim } from './TrafficSim';
 import type { TrafficLayerBy, TrafficLayerKind } from './trafficLayer';
 import type { RoadAnalysis } from './RoadAnalysis';
 import type { VehicleSelection } from './VehicleSelection';
+import { toThree } from '../render/coords';
 import { frameWholeNetwork } from './worldSource';
 
 export interface ToolMeta {
@@ -74,6 +75,9 @@ export interface HistoryHandlers {
 }
 
 /** 给界面和工具的操作（AppApi 的实现）：多数转给工具、模拟和状态栏。App（App.ts）继承它并负责创建这些对象。 */
+/** 信息面板点最堵路口后镜头离路口的最大距离（米）：看得清路口和周围几个进口。 */
+const FOCUS_DISTANCE = 120;
+
 export abstract class AppActions implements AppApi {
   abstract perf(): PerfReport;
   abstract readonly renderer: SceneRenderer;
@@ -470,6 +474,11 @@ export abstract class AppActions implements AppApi {
 
   setVehicleFollow(on: boolean): void {
     this.selection.setFollow(on);
+  }
+
+  focusJunction(node: NodeId): void {
+    const n = this.network.getNode(node);
+    if (n) this.renderer.cameraController.flyTo(toThree({ x: n.position.x, y: n.position.y, z: n.elevation }), FOCUS_DISTANCE);
   }
 
   faceNorth(): void {
