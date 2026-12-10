@@ -29,7 +29,7 @@ import { PreviewMeshes } from "./PreviewMeshes";
 import type { ToolContext, ToolPointerEvent } from "./Tool";
 import { type SelectionLevel, clickSelection, selectionAfterCancel } from "./roadSelection";
 import { EditPanelPublisher, type EditPanelInfo } from "./editPanelInfo";
-import { RoadEditActions } from "./roadEditActions";
+import { RoadEditActions, type SectionApplyInfo, type SectionApplyKind } from "./roadEditActions";
 import { RoadEditorKeys } from "./roadEditorKeys";
 import { RoadEditorProfile } from "./roadEditorProfile";
 import { handleList, vertexInfo } from "./roadEditorHandles";
@@ -171,6 +171,21 @@ export class RoadEditor implements XrayDemandSource {
 
   restorePlainRoad(): void {
     this.actions.restorePlainRoad();
+  }
+
+  /** 只选中一项时那一段的 id；没选或多选为 null。 */
+  get selectedSeed(): SegmentId | null {
+    return this.s.seed;
+  }
+
+  /** 把横断面套用到选中路的某个范围；返回是否改了路网。 */
+  applySection(targetId: string, kind: SectionApplyKind): boolean {
+    return this.actions.applySection(targetId, kind);
+  }
+
+  /** 预览把横断面套用到选中路的某个范围（确认框用）：改几段、跳过、拒绝项。 */
+  planApplySection(targetId: string, kind: SectionApplyKind): SectionApplyInfo | null {
+    return this.actions.planApplySection(targetId, kind);
   }
 
   changeCrossSection(id: string): void {

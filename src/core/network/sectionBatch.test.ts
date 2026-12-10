@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Changeset } from '../commands/Changeset';
 import { addRoad, v } from '../testing/scenarios';
 import { RoadNetwork } from './RoadNetwork';
-import { type SectionBatchPlan, planSectionBatch } from './sectionBatch';
+import { type SectionBatchPlan, pathsUsingSection, planSectionApply, planSectionBatch } from './sectionBatch';
 import { segmentPath } from './segmentPath';
 import type { SegmentId } from './types';
 import { validateNetwork } from './validate';
@@ -141,5 +141,59 @@ describe('拖动升级', () => {
     const p = planSectionBatch(net, [w!], { kind: 'reverse' });
     const pr = okResult(p);
     expect(pr.warnings).toContain('有 1 处方向相反的单向路对头');
+  });
+});
+
+describe('套用到已建道路', () => {
+  it('所有用了某横断面的路一次改完，其他路不动，一个变更集撤销后逐位恢复', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(400, 0), { cs: 'local-2' });
+    addRoad(net, v(0, 100), v(400, 100), { cs: 'local-2' });
+    addRoad(net, v(0, 200), v(400, 200), { cs: 'collector-4' });
+    const before = JSON.stringify(net.contentJSON());
+    const paths = pathsUsingSection(net, 'local-2');
+    expect(paths.length).toBe(2);
+    const p = planSectionApply(net, 'collector-4', paths);
+    expect(p.changed.length).toBe(2);
+    const pr = okResult(p);
+    net.applyChangeset(pr.changeset, 'forward');
+    expect(validateNetwork(net)).toEqual([]);
+    expect(net.segmentIds().filter((id) => net.getSegment(id)!.crossSectionId === 'collector-4').length).toBe(3);
+    net.applyChangeset(pr.changeset, 'backward');
+    expect(JSON.stringify(net.contentJSON())).toBe(before);
+  });
+
+  it('穿过路口的长路按路口之间的每条路分别规划，和它相接的横路不动', () => {
+    const net = longRoad();
+    const ids = axis(net);
+    const cross = net.segmentIds().filter((id) => !ids.includes(id));
+    const paths = pathsUsingSection(net, 'local-2');
+    expect(paths.length).toBe(3);
+    expect(paths.flat().sort((a, b) => a - b)).toEqual(ids);
+    const pr = okResult(planSectionApply(net, 'collector-3board-4', paths));
+    net.applyChangeset(pr.changeset, 'forward');
+    for (const id of ids) expect(net.getSegment(id)!.crossSectionId).toBe('collector-3board-4');
+    for (const id of cross) expect(net.getSegment(id)!.crossSectionId).toBe('collector-4');
+  });
+
+  it('套用单向横断面到几条画法相反的路：各自沿原来的行车方向，不互相带偏', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(400, 0), { cs: 'local-2' });
+    addRoad(net, v(400, 100), v(0, 100), { cs: 'local-2' });
+    const ids = net.segmentIds();
+    const east = ids.find((id) => net.getCurve(id)!.points[0]!.y === 0)!;
+    const west = ids.find((id) => net.getCurve(id)!.points[0]!.y === 100)!;
+    const pr = okResult(planSectionApply(net, 'local-oneway-2', pathsUsingSection(net, 'local-2')));
+    net.applyChangeset(pr.changeset, 'forward');
+    expect(eastbound(net, east)).toBe(true);
+    expect(eastbound(net, west)).toBe(false);
+  });
+
+  it('只改一段时只动这一段', () => {
+    const net = longRoad();
+    const ids = axis(net);
+    const pr = okResult(planSectionApply(net, 'collector-4', [[ids[1]!]]));
+    net.applyChangeset(pr.changeset, 'forward');
+    expect(ids.map((id) => net.getSegment(id)!.crossSectionId)).toEqual(['local-2', 'collector-4', 'local-2']);
   });
 });

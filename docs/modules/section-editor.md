@@ -4,8 +4,19 @@
 
 ## 入口和流程
 
-- 修路面板支路、次干路、主干路各分类末尾有"我的预设"组，组里的"+ 新建预设"打开编辑器，起点是选中的路型（`roadPanelCards.ts` 的 `MY_PRESETS_TITLE`、`RoadSubPanel.tsx` 的 `NewPresetCard`；store 的 `sectionEditor`）。编辑器在修路和替换工具下显示在修路面板上方。
+- 修路面板支路、次干路、主干路各分类末尾有"我的预设"组，组里的"+ 新建预设"打开编辑器，起点是选中的路型（`roadPanelCards.ts` 的 `MY_PRESETS_TITLE`、`RoadSubPanel.tsx` 的 `NewPresetCard`；store 的 `sectionEditor`）。编辑器在修路、替换工具和编辑模式下显示在界面下方。
 - 保存的预设（`custom-N`）排在分类卡片的"我的预设"组里。已建道路用"替换"工具选这张卡片点路换上，走变更集、可撤销。没有删除入口。
+
+## 套用到已建道路
+
+编辑模式（E）选中一条路，圆盘"改横断面"打开编辑器，起点是这条路现在的横断面，标题写"改横断面"（`EditPanel.tsx` 的路段分组、`AppApi.editRoadSection`）。主辅路、快速路、高速和匝道不能改；多选时先只选一条。
+
+底部"保存并应用到选中的路"先 `saveCustomSection` 存成新的 `custom-N`，再打开确认框（`SectionApplyDialog.tsx`，store 的 `sectionApply`）：
+
+- **范围**（`roadEditActions.ts` 的 `SectionApplyKind`）：整条路（选中那条路的整条路链，到路口或路头为止）、只这一段（选一段时才出现；先"在此分段"或用再点一次缩到一段）、所有用了「选中那条路现在的横断面」的路（`sectionBatch.ts` 的 `pathsUsingSection` 按路链分组）。
+- **预览和确认**：确认框里画改动前、改动后的横断面示意条和红线宽度差，列出改几段、多少路口的车道连接恢复默认、配时整理、取消的展宽和掉头开口、跳过和拒绝的段；有拒绝项时"应用"不可用。按 #449 方案不做三维实时预览。
+- **提交**：`roadEditActions.ts` 的 `planApplySection`（预览，不碰路网）和 `applySection`（应用）。多条互不相连的路分别用 `planSectionBatch` 规划、沿前一条的结果再规划下一条，变更集合成一个变更集（`sectionBatch.ts` 的 `planSectionApply`），撤销栏显示"改横断面"，一步退回。
+- **和"替换"工具的关系**：替换工具仍用于选卡片后点一条路，不经过确认框；它看不到编辑模式的选中，所以批量套用只从圆盘进。
 
 ## 编辑器面板
 

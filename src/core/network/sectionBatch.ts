@@ -1,9 +1,10 @@
-import { cloneSegment } from '../commands/Changeset';
+import { type Changeset, cloneSegment, combineChangesets } from '../commands/Changeset';
 import { isCombinedSectionId } from './combinedSection';
 import { type SectionEditResult, finishSectionEdit, reversed, sameLanes, sectionGroup, setSection } from './changeSection';
 import { isOneWay } from './crossSections';
+import { wholeRoad } from './mainSideRange';
 import { pairedCarriageway } from './moveNode';
-import { type PlanBase, toPlanBase } from './planBase';
+import { type PlanBase, extendBase, toPlanBase } from './planBase';
 import { dualSplitNode, rampFork, rampJunction } from './rampRules';
 import type { RoadNetwork } from './RoadNetwork';
 import type { NodeId, RoadSegment, SegmentId } from './types';
@@ -142,6 +143,65 @@ function plan(base: PlanBase, ids: readonly SegmentId[], plans: ReadonlyMap<Segm
     }
   }
   return finishSectionEdit(base, { segments, nodes: [...nodes].sort((a, b) => a - b), lanesChanged });
+}
+
+/**
+ * 把横断面套用到多条互不相连的路（issue #457"所有用了某预设的路"）：每条路径分别规划，沿前一条的结果再规划下一条，
+ * 变更集合成一个变更集，撤销一次全部退回。一条路径不合法时整批不改（与单条路径的规则相同）。
+ * 分路径规划而不是合成一条 path：单向横断面的行车方向按各自那条路的现有方向确定，互不牵连。
+ */
+export function planSectionApply(network: RoadNetwork, targetCrossSectionId: string, paths: readonly (readonly SegmentId[])[]): SectionBatchPlan {
+  const changed: SegmentId[] = [];
+  const unchanged: SegmentId[] = [];
+  const skipped: SkippedSegment[] = [];
+  const warnings: string[] = [];
+  const laneLinksReset = new Set<NodeId>();
+  const controlReset = new Set<NodeId>();
+  let base: PlanBase = toPlanBase(network);
+  let combined: Changeset | null = null;
+  for (const path of paths) {
+    if (path.length === 0) continue;
+    const p = planSectionBatch(base, path, { kind: 'section', crossSectionId: targetCrossSectionId });
+    changed.push(...p.changed);
+    unchanged.push(...p.unchanged);
+    skipped.push(...p.skipped);
+    const r = p.result;
+    if (!r) continue;
+    warnings.push(...r.warnings);
+    if (!r.ok) return { changed, unchanged, skipped, result: { ok: false, errors: r.errors, warnings } };
+    combined = combined === null ? r.changeset : combineChangesets(combined, r.changeset);
+    for (const nid of r.laneLinksReset) laneLinksReset.add(nid);
+    for (const nid of r.controlReset) controlReset.add(nid);
+    base = extendBase(base, r.changeset);
+  }
+  if (combined === null) return { changed, unchanged, skipped, result: null };
+  return {
+    changed,
+    unchanged,
+    skipped,
+    result: {
+      ok: true,
+      changeset: combined,
+      warnings: [...new Set(warnings)],
+      segmentIds: [...changed].sort((a, b) => a - b),
+      laneLinksReset: [...laneLinksReset].sort((a, b) => a - b),
+      controlReset: [...controlReset].sort((a, b) => a - b),
+    },
+  };
+}
+
+/** 所有用了 crossSectionId 的路：按整条路（路链）分组，组内只留用了它的段，组内按路链顺序；空组不返回。 */
+export function pathsUsingSection(network: RoadNetwork, crossSectionId: string): SegmentId[][] {
+  const seen = new Set<SegmentId>();
+  const paths: SegmentId[][] = [];
+  for (const id of network.segmentIds()) {
+    if (seen.has(id)) continue;
+    const chain = wholeRoad(network, id);
+    for (const sid of chain) seen.add(sid);
+    const path = chain.filter((sid) => network.getSegment(sid)!.crossSectionId === crossSectionId);
+    if (path.length > 0) paths.push(path);
+  }
+  return paths;
 }
 
 /** 节点 nid 上"两条单向路对头"：度数 2，两段都驶入或都驶出。 */
