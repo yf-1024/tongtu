@@ -1,5 +1,6 @@
 import { MAIN_SIDE_PRESETS } from '../core/network/combinedSection';
 import { isMotorUse, laneInfos, PANEL_CROSS_SECTIONS, totalWidth, widthCells } from '../core/network/crossSections';
+import { isCustomSectionId } from '../core/network/customSection';
 import type { CrossSection } from '../core/network/types';
 import { COLORS, cssColor, elementLook } from '../render/roads/palette';
 import { ROAD_CLASS_NAMES } from '../ui/roadClassNames';
@@ -31,7 +32,11 @@ export function crossSectionInfo(cs: CrossSection, name = cs.name): CrossSection
   };
 }
 
-/** 修路面板的全部卡片：面板预设加主辅路预设。lookup 要能构建组合横断面（RoadNetwork.getCrossSection）。 */
-export function panelCardInfos(lookup: (id: string) => CrossSection | undefined): CrossSectionInfo[] {
-  return [...PANEL_CROSS_SECTIONS.map((cs) => crossSectionInfo(cs)), ...MAIN_SIDE_PRESETS.map((p) => ({ ...crossSectionInfo(lookup(p.id)!, p.name), speedLimitKmh: p.speedLimitKmh }))];
+/** 修路面板的全部卡片：面板预设、主辅路预设，再加存档里玩家自己的预设（custom-N，按 id 的注册顺序）。lookup 要能构建组合横断面（RoadNetwork.getCrossSection）。 */
+export function panelCardInfos(lookup: (id: string) => CrossSection | undefined, custom: readonly CrossSection[] = []): CrossSectionInfo[] {
+  return [
+    ...PANEL_CROSS_SECTIONS.map((cs) => crossSectionInfo(cs)),
+    ...MAIN_SIDE_PRESETS.map((p) => ({ ...crossSectionInfo(lookup(p.id)!, p.name), speedLimitKmh: p.speedLimitKmh })),
+    ...custom.filter((cs) => isCustomSectionId(cs.id)).map((cs) => crossSectionInfo(cs)),
+  ];
 }

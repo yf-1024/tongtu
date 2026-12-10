@@ -39,13 +39,13 @@
 
 ## 自定义横断面
 
-`customSection.ts`，玩家自己组合的横断面（issue #449；编辑器界面和应用到已建道路另有任务）。
+`customSection.ts`，玩家自己组合的横断面（issue #449；编辑器界面见 [section-editor](section-editor.md)）。
 
 - **id**：`custom-N`，N 是已有最大号加 1（`RoadNetwork.nextCustomSectionId`）；没有删除，号不复用；存档沿用 `crossSections`。
 - **不可变**：同 id 再注册抛错，改一份就存成新 id（已建道路、撤销栈只引用 id）。
 - **范围**：只能是支路、次干路、主干路；快速路、高速公路、匝道依赖固定预设，不开放。
 - **检查**：`crossSectionProblems` 返回拒绝和建议（档位见[修路规则](../design/road-rules.md)），`registerCrossSection` 只拦拒绝档。机动车道最小宽按表 5.3.2（设计速度大于 60 km/h 取 3.75 m，否则 3.5 m），路缘带按表 5.3.5，非机动车道按第 5.3.3 条。
-- **公交专用道**：`use: 'bus'` 可以放，模拟和渲染当普通机动车道。
+- **公交专用道**：`use: 'bus'` 可以放，模拟当普通机动车道，渲染画红色路面。
 
 ## 派生主幅横断面
 

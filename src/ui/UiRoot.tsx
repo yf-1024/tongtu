@@ -7,6 +7,7 @@ import { EditPanel } from './EditPanel';
 import { ProfilePanel } from './ProfilePanel';
 import { RoadAnalysisPanel } from './RoadAnalysisPanel';
 import { RoadSubPanel } from './RoadSubPanel';
+import { SectionEditor } from './SectionEditor';
 import { HintBar, NoticeBar, StatusInfo } from './StatusBar';
 import { TrafficBar } from './TrafficBar';
 import { TrafficSubPanel } from './TrafficSubPanel';
@@ -36,6 +37,7 @@ export function UiRoot({ app }: { app: AppApi }) {
         <div className="tongtu-dock">
           <div className="tongtu-bottom">
             <ProfilePanel app={app} />
+            <SectionEditor app={app} />
             <RoadSubPanel app={app} />
             <HintBar />
             <ActionBar app={app} />
