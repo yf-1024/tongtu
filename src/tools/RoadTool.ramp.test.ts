@@ -76,7 +76,6 @@ function setup(net = mainNet(), picked: { id: number | null } = { id: null }) {
     ground: { x, y },
     button: 0,
     shiftKey: false,
-    ctrlKey: false,
     altKey: false,
   });
   return {

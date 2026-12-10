@@ -104,20 +104,6 @@ export function noUturnTexture(): CanvasTexture {
   return toTexture(canvas);
 }
 
-/** 限速标志：白底红圈，中间黑色数字。 */
-export function speedLimitTexture(kmh: number): CanvasTexture {
-  const { canvas, g } = makeCanvas();
-  const { c, r } = ring(g);
-  const text = String(kmh);
-  g.fillStyle = '#111111';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  const size = text.length >= 3 ? r * 0.95 : r * 1.2;
-  g.font = `bold ${Math.round(size)}px system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif`;
-  g.fillText(text, c, c + size * 0.05);
-  return toTexture(canvas);
-}
-
 export const FONT = 'system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif';
 
 /** 减速让行：倒三角，红色宽边、白底、黑字"让"。 */

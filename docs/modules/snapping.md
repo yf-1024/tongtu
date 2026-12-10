@@ -18,7 +18,7 @@
 - 从路端延长（`src/core/snapping/extend.ts`）：`extendFromRoadEnd(net, start, toward)`，满足条件时返回换成断头节点的起点，否则 `null`。
 - 变宽路端对齐（`src/core/snapping/roadEndAlign.ts`）：`roadEndAlignPoints`（一个断头上中心、左、右红线三个点）、`ALIGN_NOTES`；`computeSnap` 内部用 `findRoadEndAlign`。
 - 沿已有道路正上方修路（`src/core/snapping/alongRoad.ts`）：`alongRoadPath(view, from, to)` 给出沿下层道路依次相接的曲线，`planAlongRoad(net, request)` 逐段经过 `planAddRoad` 校验并合成一个变更集。
-- 平行偏移求解（`src/core/snapping/offsetLine.ts`）：`roadChainPieces` 沿延续节点串出整条道路的曲线链，`offsetPathLine(line, d)` 求偏移线（右侧为正，接缝斜接；折角超 45° 或内侧半径小于 1 m 返回 `null`），`locateOnLine` 按点定位，`sliceLine`、`sliceLineBetween` 截取一段（带起终点和切向，`pieces` 可作 `planAlongRoad` 的 `path`），`parallelRefLine`、`mergeShortPieces`（并掉短分段）。
+- 平行偏移求解（`src/core/snapping/offsetLine.ts`）：`roadChainPieces` 沿延续节点串出整条道路的曲线链，`offsetPathLine(line, d)` 求偏移线（右侧为正，接缝斜接；折角超 45° 或内侧半径小于 1 m 返回 `null`），`locateOnLine` 按点定位，`sliceLine` 按弧长截取一段（带起终点和切向，`pieces` 可作 `planAlongRoad` 的 `path`），`parallelRefLine`、`mergeShortPieces`（并掉短分段）。
 - 沿路行走（`src/core/snapping/roadWalk.ts`）：`walkRoad`、`outgoingTangent`、`isJunctionNode`，供路口对位和"距相邻路口"计算。
 - 不变量：
   - 同样的路网和查询得到同样的结果；平局按固定次序打破（来源 id、生成顺序）。

@@ -46,18 +46,12 @@ export function createPersonGeometry(): BufferGeometry {
   ]);
 }
 
-/** 调色关闭（?look=off）时的旧模型：腿是一整块，不做摆动，顶点顺序也与改动前相同。 */
-export function createLegacyPersonGeometry(): BufferGeometry {
-  const legs = new ModelBuilder().add(cuboid(-0.09, 0.09, 0, HIP_HEIGHT, 0.3), allFaces(PANTS));
-  return personBody(HIP_HEIGHT, legs).build();
-}
-
-/** 上衣和头；bottom 是上衣下沿，builder 是已经加过东西的（旧模型先加腿，顶点顺序和改动前一样）。 */
-function personBody(bottom = JACKET_BOTTOM, builder = new ModelBuilder()): ModelBuilder {
+/** 上衣和头。 */
+function personBody(): ModelBuilder {
   // 面的顺序 +x（脸）、−x（后脑）、+y（头顶）、−y、+z、−z
   const head: FaceColors = [SKIN, HAIR, HAIR, null, SKIN, SKIN];
-  return builder
-    .add(cuboid(-0.12, 0.12, bottom, TORSO_TOP, TORSO_HALF * 2), allFaces(painted()))
+  return new ModelBuilder()
+    .add(cuboid(-0.12, 0.12, JACKET_BOTTOM, TORSO_TOP, TORSO_HALF * 2), allFaces(painted()))
     .add(cuboid(-0.1, 0.11, TORSO_TOP, PERSON_HEIGHT, 0.19), head);
 }
 

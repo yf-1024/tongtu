@@ -48,7 +48,7 @@ export class ToolManager {
   private rightDragging = false;
   private cursor: Vec2 | null = null;
   /** 最后一次指针事件（画布内）：相机移动而指针不动时，用它合成一次移动事件。 */
-  private lastPointer: { x: number; y: number; shiftKey: boolean; ctrlKey: boolean; altKey: boolean } | null = null;
+  private lastPointer: { x: number; y: number; shiftKey: boolean; altKey: boolean } | null = null;
   private readonly lastCameraMatrix = new Matrix4();
   private readonly disposers: (() => void)[] = [];
   private wheelMemory: WheelMemory | null = null;
@@ -143,7 +143,6 @@ export class ToolManager {
       ground,
       button: -1,
       shiftKey: p.shiftKey,
-      ctrlKey: p.ctrlKey,
       altKey: p.altKey,
     });
   }
@@ -247,7 +246,6 @@ export class ToolManager {
       ground: this.pickAboveGround(x, y, 0),
       button: e.button,
       shiftKey: e.shiftKey,
-      ctrlKey: e.ctrlKey,
       altKey: e.altKey,
     };
   }
@@ -319,7 +317,7 @@ export class ToolManager {
 
     const ev = this.toToolEvent(e, x, y);
     this.cursor = ev.ground;
-    this.lastPointer = { x, y, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey };
+    this.lastPointer = { x, y, shiftKey: e.shiftKey, altKey: e.altKey };
     this.active?.onPointerMove?.(ev);
   }
 

@@ -1,4 +1,4 @@
-// 路网规则常数（docs/modules/network.md、M1.md A6）。
+// 路网规则常数（docs/modules/network.md）。
 
 /** 路段最小长度（米）。 */
 export const MIN_SEGMENT_LENGTH = 8;

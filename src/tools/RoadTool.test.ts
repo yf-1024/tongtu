@@ -102,7 +102,6 @@ function setup(net = defaultNetwork(), snap: SnapSettings = { grid: false, align
     ground: { x, y },
     button: 0,
     shiftKey: false,
-    ctrlKey: false,
     altKey: alt,
   });
   return {
@@ -1151,8 +1150,8 @@ describe('修路工具：曲线模式（M5-P150）', () => {
     t.click(-100, 0);
     t.moveShift(0, 80);
     expect(t.label().some((l) => l.startsWith('曲线 · '))).toBe(false);
-    t.tool.onPointerDown({ screenX: 0, screenY: 80, ground: { x: 0, y: 80 }, button: 0, shiftKey: true, ctrlKey: false, altKey: false });
-    t.tool.onPointerUp({ screenX: 0, screenY: 80, ground: { x: 0, y: 80 }, button: 0, shiftKey: true, ctrlKey: false, altKey: false });
+    t.tool.onPointerDown({ screenX: 0, screenY: 80, ground: { x: 0, y: 80 }, button: 0, shiftKey: true, altKey: false });
+    t.tool.onPointerUp({ screenX: 0, screenY: 80, ground: { x: 0, y: 80 }, button: 0, shiftKey: true, altKey: false });
     t.tool.update();
     expect(t.executed.length).toBe(1);
     expect(maxKink(t.net)).toBeGreaterThan(20);

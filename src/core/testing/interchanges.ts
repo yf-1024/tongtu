@@ -3,12 +3,12 @@ import type { Vec2 } from '../math/types';
 import type { TangentShape } from '../math/tangentPath';
 import type { Changeset } from '../commands/Changeset';
 import { InterchangeBuilder, type RampOpts } from '../network/interchangeBuild';
+import { spuiPlan } from '../network/interchangeTemplate';
 import { findSnap, planAddRoad } from '../network/operations';
 import { layoutParallel, planDualCarriageway, planParallelRoads } from '../network/parallelRoad';
 import { toPlanBase } from '../network/planBase';
-import type { Movement, NodeId, SegmentId, SignalPlan } from '../network/types';
+import type { NodeId } from '../network/types';
 import { planSetJunctionControl } from '../network/controlOperations';
-import { buildJunctionGeometry } from '../geometry/junction';
 import type { RampPoint } from '../network/rampPath';
 import type { RoadNetwork } from '../network/RoadNetwork';
 
@@ -359,32 +359,11 @@ export function buildSpui(net: RoadNetwork, c: SpuiParams = SPUI): InterchangeBu
   const junction = findSnap(net, p(0, 0), 0.5, 0);
   if (junction?.target.kind !== 'node') throw new Error('单点菱形：中心没有路口');
   const id = junction.target.nodeId;
-  const r = planSetJunctionControl(net, id, { kind: 'signal', plan: spuiPlan(net, id) });
+  const r = planSetJunctionControl(net, id, { kind: 'signal', plan: spuiPlan(toPlanBase(net), id, { x: 0, y: 1 }) });
   if (!r.ok) throw new Error(`单点菱形设信号失败：${r.errors.join('；')}`);
   out.note('信号', r.warnings);
   net.applyChangeset(r.changeset, 'forward');
   return { warnings: out.warnings, ramps: out.ramps, junction: id };
-}
-
-/** 单点菱形三相位的绿灯（秒，感应控制时是最长绿灯）：被交路直行、被交路左转上匝道、下匝道左转。 */
-export const SPUI_GREEN = [35, 20, 25] as const;
-
-/**
- * 单点菱形的三相位（感应控制）：被交路双向直行；被交路双向左转（上匝道）；匝道一侧双向左转（下匝道），
- * 匝道一侧的直行（下匝道直接上对面的匝道）也放在这一相位，对向左转让直行。右转不受灯控。
- */
-function spuiPlan(net: RoadNetwork, nodeId: NodeId): SignalPlan {
-  const j = buildJunctionGeometry(net, nodeId)!;
-  // 被交路的臂：另一端节点在南北方向上
-  const cross = (sid: SegmentId) => {
-    const seg = net.getSegment(sid)!;
-    const q = net.getNode(seg.start === nodeId ? seg.end : seg.start)!.position;
-    return Math.abs(q.y) > Math.abs(q.x);
-  };
-  const pick = (fromCross: boolean, turns: readonly string[]): Movement[] =>
-    j.movements.filter((m) => cross(m.from) === fromCross && turns.includes(m.turn)).map((m) => ({ from: m.from, to: m.to }));
-  const groups = [pick(true, ['straight']), pick(true, ['left']), pick(false, ['left', 'straight'])];
-  return { phases: groups.map((movements, i) => ({ movements, green: SPUI_GREEN[i]!, minGreen: 10 })), offset: 0, actuated: true };
 }
 
 export interface ParcloParams {

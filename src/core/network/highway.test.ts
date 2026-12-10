@@ -3,7 +3,7 @@ import { GeometryCache } from '../geometry/GeometryCache';
 import { checkGeometryInvariants } from '../geometry/invariants';
 import { nodeType } from '../geometry/nodeType';
 import { planRoad, v } from '../testing/scenarios';
-import { planChangeCrossSection } from './changeSection';
+import { planSectionBatch } from './sectionBatch';
 import { planDualCarriageway } from './parallelRoad';
 import { findRampSite } from './rampSite';
 import { planRamp } from './rampPlan';
@@ -63,11 +63,11 @@ describe('高速公路', () => {
   it('改横断面：高速公路与单幅快速路互换时限速回到新预设的默认值', () => {
     const net = dualHighway();
     const sid = net.segmentIds()[0]!;
-    const r = planChangeCrossSection(net, { segmentId: sid, crossSectionId: 'expressway-1way-3' });
+    const r = planSectionBatch(net, [sid], { kind: 'section', crossSectionId: 'expressway-1way-3' }).result!;
     if (!r.ok) throw new Error(r.errors.join('；'));
     net.applyChangeset(r.changeset, 'forward');
     expect(net.getSegment(sid)!.otherSpeedLimitKmh).toBeUndefined();
-    const back = planChangeCrossSection(net, { segmentId: sid, crossSectionId: 'highway-1way-3' });
+    const back = planSectionBatch(net, [sid], { kind: 'section', crossSectionId: 'highway-1way-3' }).result!;
     if (!back.ok) throw new Error(back.errors.join('；'));
     net.applyChangeset(back.changeset, 'forward');
     expect(net.getSegment(sid)!.otherSpeedLimitKmh).toBe(100);

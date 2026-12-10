@@ -11,7 +11,6 @@ export interface ToolPointerEvent {
   /** 0 = 左键，1 = 中键，2 = 右键 */
   readonly button: number;
   readonly shiftKey: boolean;
-  readonly ctrlKey: boolean;
   readonly altKey: boolean;
 }
 

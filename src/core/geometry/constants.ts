@@ -117,8 +117,6 @@ export const UTURN_ZONE_LENGTH = 20;
 export const UTURN_ZONE_NEAR = STOP_LINE_SETBACK + STOP_LINE_WIDTH / 2;
 /** 掉头段上游端离端口的距离（米）。掉头路径从这里出发、回到这里。 */
 export const UTURN_ZONE_FAR = UTURN_ZONE_NEAR + UTURN_ZONE_LENGTH;
-/** 路段两端退让之后至少这么长（米）才放掉头段：两端各一段掉头段，中间至少留 5 m，两端的掉头段不重叠。 */
-export const UTURN_ZONE_MIN_SEGMENT = 2 * UTURN_ZONE_FAR + 5;
 /** 玩家可设的掉头段长度范围（米）。 */
 export const UTURN_ZONE_LENGTH_MIN = 10;
 export const UTURN_ZONE_LENGTH_MAX = 40;

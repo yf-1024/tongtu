@@ -2,7 +2,7 @@
 
 本文由 `node scripts/gen-file-index.mjs` 从代码生成，不要手改；`npm run verify-file-index` 检查它与代码一致（行号变化也算不一致）。改了下列源文件后重新运行该命令并一起提交。
 
-覆盖 `src/` 下超过 600 行的非测试源文件，共 29 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
+覆盖 `src/` 下超过 600 行的非测试源文件，共 28 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
 
 ## `src/app/TrafficSim.ts`（667 行）
 
@@ -25,7 +25,7 @@
 | `armElementCentre` | 函数 | 172 | 弯道的第 index 条臂（0 = arms[0]、1 = arms[1]）的第 e 个元素（臂自己的元素顺序）中心在行驶方向坐标系里的横向偏移，向右为正 |
 | `travelIndex` | 函数 | 179 | 臂自己顺序的第 e 个元素，在行驶方向（从左到右）顺序里的序号 |
 
-## `src/core/geometry/gore.ts`（638 行）
+## `src/core/geometry/gore.ts`（632 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -36,12 +36,12 @@
 | `GoreResult` | 类型 | 109 |  |
 | `GORE_MAIN_TOO_SHORT` | 常量 | 114 | 三角区一侧的主线臂到下一个节点为止放不下三角区 |
 | `GORE_RAMP_TOO_CLOSE` | 常量 | 116 | 匝道臂到下一个节点为止离主线不够远（贴着主线走或这一段太短），放不下三角区 |
-| `computeGore` | 函数 | 169 | 求三角区：沿匝道车行道左缘（到离匝道另一端 GORE_END_MARGIN 为止）每 GORE_SAMPLE_SPACING 采样，投影到三角区一侧的主线臂上， d = 离主线车行道右缘的横向距离 |
-| `outerEdgeAt` | 函数 | 449 | 臂所在路段最外元素（side 一侧）的外缘偏移随弧长 s 的变化，与 segment.ts 的条带算法相同 （附加车道渐变时外缘跟着移动 |
-| `goreEndCap` | 函数 | 471 | 三角区在两端路段上的裁剪、平坡、附加车道相连的标记和路肩加宽（SegmentEndCap 的 goreClip、flat、auxLink、shoulders） |
-| `goreMarkings` | 函数 | 499 | 三角区标线（GB 5768.3-2025 第 6.12 条、图 94）：边缘线沿主线车行道右缘、匝道车行道左缘，并在末端封口 |
-| `ChevronShape` | 接口 | 537 | 画 V 形线的三角区：u 升序（沿车流方向），宽度为 d(u) 处的三角区宽度，toWorld 给出 (u, v) 的路面点 |
-| `goreChevrons` | 函数 | 549 | V 形线：在 (u, v) 坐标里，三角区是 0 ≤ u ≤ U、0 ≤ v ≤ d(u) |
+| `computeGore` | 函数 | 163 | 求三角区：沿匝道车行道左缘（到离匝道另一端 GORE_END_MARGIN 为止）每 GORE_SAMPLE_SPACING 采样，投影到三角区一侧的主线臂上， d = 离主线车行道右缘的横向距离 |
+| `outerEdgeAt` | 函数 | 443 | 臂所在路段最外元素（side 一侧）的外缘偏移随弧长 s 的变化，与 segment.ts 的条带算法相同 （附加车道渐变时外缘跟着移动 |
+| `goreEndCap` | 函数 | 465 | 三角区在两端路段上的裁剪、平坡、附加车道相连的标记和路肩加宽（SegmentEndCap 的 goreClip、flat、auxLink、shoulders） |
+| `goreMarkings` | 函数 | 493 | 三角区标线（GB 5768.3-2025 第 6.12 条、图 94）：边缘线沿主线车行道右缘、匝道车行道左缘，并在末端封口 |
+| `ChevronShape` | 接口 | 531 | 画 V 形线的三角区：u 升序（沿车流方向），宽度为 d(u) 处的三角区宽度，toWorld 给出 (u, v) 的路面点 |
+| `goreChevrons` | 函数 | 543 | V 形线：在 (u, v) 坐标里，三角区是 0 ≤ u ≤ U、0 ≤ v ≤ d(u) |
 
 ## `src/core/geometry/invariants.ts`（687 行）
 
@@ -338,14 +338,14 @@
 | `surfaceProfile` | 函数 | 1186 | 路段的路面高程剖面（弧长 → 高程），与几何层相同：裁剪区间内线性、路口内等于节点高程，平坡段（SegmentEndCap.flat）按几何层的规则 |
 | `tangentAt` | 函数 | 1255 | 曲线在参数 t 处的单位切向 |
 
-## `src/core/network/rampPlan.ts`（690 行）
+## `src/core/network/rampPlan.ts`（685 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
 | `planRamp` | 函数 | 52 | 规划修一个出口或入口 |
-| `rampShapeOf` | 函数 | 405 | 匝道的线形数据（M5-P65）：curves、pieces 按行车顺序，多段时按整条匝道算，纵坡逐段对照 |
-| `resolveFar` | 函数 | 638 | 解析匝道远端：已有节点、在已有路段上切出的节点或空地新节点 |
-| `farAlignDirection` | 函数 | 681 | 远端接已有匝道的端头（只连着这一条匝道路段，车流接得上：出口接从这里驶出的匝道，入口接驶入这里的匝道）时， 到达远端后接着走的方向（绘制方向）：最后一笔曲线的终点切向与它一致，两条匝道在端头处不折 |
+| `rampShapeOf` | 函数 | 400 | 匝道的线形数据（M5-P65）：curves、pieces 按行车顺序，多段时按整条匝道算，纵坡逐段对照 |
+| `resolveFar` | 函数 | 633 | 解析匝道远端：已有节点、在已有路段上切出的节点或空地新节点 |
+| `farAlignDirection` | 函数 | 676 | 远端接已有匝道的端头（只连着这一条匝道路段，车流接得上：出口接从这里驶出的匝道，入口接驶入这里的匝道）时， 到达远端后接着走的方向（绘制方向）：最后一笔曲线的终点切向与它一致，两条匝道在端头处不折 |
 
 ## `src/core/network/rampStage.ts`（608 行）
 
@@ -374,13 +374,6 @@
 | `NetworkContentJSON` | 接口 | 52 | 路网内容：节点、路段、横断面（不含 id 计数器） |
 | `NetworkJSON` | 接口 | 105 | 存档格式：路网内容 + id 计数器 |
 | `RoadNetwork` | 类 | 114 | 路网：权威数据的唯一持有者 |
-
-## `src/core/samples/demoCity.ts`（609 行）
-
-| 名称 | 种类 | 行号 | 说明 |
-|---|---|---|---|
-| `buildDemoCity` | 函数 | 353 | 在 net 上搭建示例城市（net 应为空路网） |
-| `demoCity` | 函数 | 572 |  |
 
 ## `src/core/snapping/snap.ts`（953 行）
 
@@ -411,7 +404,7 @@
 | `RampOpts` | 接口 | 109 |  |
 | `addRampAt` | 函数 | 122 | 在单幅快速路上 at 处（2 m 内）修出口（far 是匝道终点）或入口（far 是匝道起点），用匝道操作，直接应用 |
 | `ScenarioName` | 类型 | 147 |  |
-| `SCENARIOS` | 常量 | 197 | M1.md A9 列出的测试场景（外加几个补充场景） |
+| `SCENARIOS` | 常量 | 197 | 测试场景 |
 | `SCENARIO_TERRAIN` | 常量 | 390 | 带地形的场景：buildScenario 建出的路网用这里的地形 |
 | `RAMP_SCENARIOS` | 常量 | 397 | 有匝道（附加车道、端点偏移、分合流节点）的场景，M5-T9 加入 |
 | `CORRIDOR_ARTERIAL` | 常量 | 400 | corridor 场景的主干路横断面：内置预设里没有 4 车道主干路，场景自己注册一个（红线 32 m） |
@@ -480,20 +473,20 @@
 | `SegmentPartOf` | 类型 | 111 | 路段 id → 路段的车道边数据 |
 | `buildNodePart` | 函数 | 113 |  |
 
-## `src/sim/measure.ts`（1568 行）
+## `src/sim/measure.ts`（1565 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
 | `MeasureWhat` | 类型 | 34 |  |
 | `MeasureOptions` | 接口 | 36 |  |
-| `CheckpointFile` | 接口 | 85 | 检查点文件内容：头部用来核对能不能续跑，state 是 captureState 的产物 |
-| `CheckpointIO` | 接口 | 98 | 检查点的文件读写（v8 序列化、fs）由调用方给，本模块不依赖 Node |
-| `Row` | 类型 | 104 |  |
-| `RawOptions` | 类型 | 107 | 脚本传来的原始参数：`--键 值` 是字符串，不带值的开关是 true |
-| `sceneNames` | 函数 | 123 |  |
-| `normalizeOptions` | 函数 | 128 | 校验并转换脚本传来的参数 |
-| `buildNetwork` | 函数 | 260 |  |
-| `measure` | 函数 | 1536 | 按选项跑全部场景，每行调用一次 emit |
+| `CheckpointFile` | 接口 | 83 | 检查点文件内容：头部用来核对能不能续跑，state 是 captureState 的产物 |
+| `CheckpointIO` | 接口 | 96 | 检查点的文件读写（v8 序列化、fs）由调用方给，本模块不依赖 Node |
+| `Row` | 类型 | 102 |  |
+| `RawOptions` | 类型 | 105 | 脚本传来的原始参数：`--键 值` 是字符串，不带值的开关是 true |
+| `sceneNames` | 函数 | 121 |  |
+| `normalizeOptions` | 函数 | 126 | 校验并转换脚本传来的参数 |
+| `buildNetwork` | 函数 | 257 |  |
+| `measure` | 函数 | 1533 | 按选项跑全部场景，每行调用一次 emit |
 
 ## `src/tools/RoadEditor.ts`（755 行）
 

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { isCombinedSectionId, parseCombinedSectionId } from '../../core/network/combinedSection';
 import { laneInfos } from '../../core/network/crossSections';
-import { planSetPartSpeed, planSetPartTraffic } from '../../core/network/partEdit';
+import { partRange } from '../../core/network/mainSideRange';
+import { planSetPartTraffic } from '../../core/network/partEdit';
 import { MOTOR_TYPES, VEHICLE_TRUCK } from '../../core/vehicleTypes';
 import { mainAndSideRoads } from '../../core/testing/combined';
 import { compileNetwork } from './testing';
@@ -15,7 +16,7 @@ describe('分幅限速、限行的车道图', () => {
     expect(isCombinedSectionId(seg.crossSectionId)).toBe(true);
     const parsed = parseCombinedSectionId(seg.crossSectionId)!;
     const counts = parsed.parts.map((p) => laneInfos(net.getCrossSection(p.crossSectionId)!).length);
-    const r = planSetPartSpeed(net, { segmentId: trunk, part: 1, kmh: 25 });
+    const r = planSetPartTraffic(net, partRange(net, trunk, 1), { speedLimitKmh: 25 });
     if (!r.ok) throw new Error(r.errors.join('；'));
     net.applyChangeset(r.changeset, 'forward');
     const { g } = compileNetwork(net);

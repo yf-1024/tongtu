@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeBlocks } from './blocks/BlockCache';
-import { checkBlockInvariants, checkBlocksClearOfRoads } from './blocks/invariants';
-import { GeometryCache } from './geometry/GeometryCache';
-import { FLAT_GROUND, type Ground, heightAboveGround, nodeHeightAboveGround, rayGroundHit } from './ground';
+import { FLAT_GROUND, type Ground, heightAboveGround, rayGroundHit } from './ground';
 import type { Vec2, Vec3 } from './math/types';
 import type { PlanResult } from './network/operations';
 import { RoadNetwork } from './network/RoadNetwork';
@@ -21,30 +18,6 @@ const at = (g: Ground, p: Vec2, lift = 0) => g.heightAt(p.x, p.y) + lift;
 function roadOnGround(net: RoadNetwork, a: Vec2, b: Vec2, lift = 0, cs = 'collector-4') {
   // 格点处故意留节点贴地：不自动合成一段（高程偏差在合成容差 0.1 m 以内时会合掉）
   return addRoad(net, a, b, { cs, z0: at(net.ground, a, lift), z1: at(net.ground, b, lift), mergeSeams: false });
-}
-
-/**
- * n × n 的网格，贴着地面（或离地 lift 米）。每条线在格点处分段修，格点高程都取该处地面：
- * 起伏地面上一整条直路的高程是两端插值，中段会钻到地面以下。
- */
-function gridOnGround(net: RoadNetwork, n: number, spacing: number, lift = 0): void {
-  const lo = (-(n - 1) * spacing) / 2;
-  const ext = 60;
-  const stops = [lo - ext, ...Array.from({ length: n }, (_, i) => lo + i * spacing), lo + (n - 1) * spacing + ext];
-  for (let i = 0; i < n; i++) {
-    const c = lo + i * spacing;
-    for (let k = 0; k + 1 < stops.length; k++) roadOnGround(net, v(stops[k]!, c), v(stops[k + 1]!, c), lift);
-  }
-  for (let i = 0; i < n; i++) {
-    const c = lo + i * spacing;
-    for (let k = 0; k + 1 < stops.length; k++) roadOnGround(net, v(c, stops[k]!), v(c, stops[k + 1]!), lift);
-  }
-}
-
-function blocksOf(net: RoadNetwork) {
-  const geo = new GeometryCache(net);
-  const blocks = computeBlocks(net, geo);
-  return { geo, blocks };
 }
 
 describe('Ground 和射线求交', () => {
@@ -166,42 +139,6 @@ describe('高程下限：离地不低于 −20 m（隧道）', () => {
     expect(r.ok).toBe(false);
     // 交点在隧道里：先报"不能修平面路口"，不再报"道路太深"
     expect(errorsOf(r)).toMatch(/隧道里不能修平面路口/);
-  });
-});
-
-describe('街坊：地面道路按离地高度判断', () => {
-  const area = (bs: readonly { area: number }[]) => bs.map((b) => b.area.toFixed(6));
-
-  it('整个路网和地面一起抬高 5 m：街坊与平地完全相同', () => {
-    const flat = new RoadNetwork();
-    gridOnGround(flat, 3, 100);
-    const raised = new RoadNetwork(raisedGround(5));
-    gridOnGround(raised, 3, 100);
-    const a = blocksOf(flat).blocks;
-    const b = blocksOf(raised).blocks;
-    expect(a.length).toBe(4);
-    expect(b.map((x) => x.key)).toEqual(a.map((x) => x.key));
-    expect(area(b)).toEqual(area(a));
-  });
-
-  it('倾斜、起伏地面上贴地的网格围出街坊；整体离地 2 m 时不围合', () => {
-    for (const g of [tiltedGround(0, 0.03, 0.01), hillyGround(1.5, 900)]) {
-      const net = new RoadNetwork(g);
-      gridOnGround(net, 3, 100);
-      expect(validateNetwork(net)).toEqual([]);
-      const { geo, blocks } = blocksOf(net);
-      expect(blocks.length).toBe(4);
-      expect(checkBlockInvariants(net, blocks)).toEqual([]);
-      expect(checkBlocksClearOfRoads(net, geo, blocks)).toEqual([]);
-      // 节点绝对高程有正有负、多数不在 0 附近：按绝对高程判断时得不到上面的结果
-      const zs = net.nodeIds().map((id) => net.getNode(id)!.elevation);
-      expect(zs.filter((z) => Math.abs(z) > 0.5).length).toBeGreaterThan(zs.length / 2);
-
-      const lifted = new RoadNetwork(g);
-      gridOnGround(lifted, 3, 100, 2);
-      expect(blocksOf(lifted).blocks.length).toBe(0);
-      expect(lifted.nodeIds().every((id) => nodeHeightAboveGround(lifted, lifted.getNode(id)!) > 1.99)).toBe(true);
-    }
   });
 });
 

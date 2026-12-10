@@ -3,7 +3,7 @@ import { type Changeset, cloneNode } from '../commands/Changeset';
 import { UndoStack } from '../commands/UndoStack';
 import { overlapArea } from '../math/polygon';
 import { carryJunctionSettings } from '../network/controlLinkage';
-import { currentJoinKind, joinInfoOf, joinTargetsOf, planSetJoinMode } from '../network/joinMode';
+import { currentJoinKind, joinInfoOf, planSetJoinMode } from '../network/joinMode';
 import { armMotorLanes } from '../network/laneLinks';
 import { motorConnections, planApproachWidening, planSetLaneLinks, toLink } from '../network/laneOperations';
 import { checkPlannedChange, toPlanBase } from '../network/planBase';
@@ -752,6 +752,9 @@ function addWidening(net: RoadNetwork, node: NodeId): { id: number; end: Segment
   expect(done.length).toBeGreaterThan(0);
   return done;
 }
+
+/** 圆盘上能切换过去的接法（不含当前接法）。 */
+const joinTargetsOf = (net: RoadNetwork, node: NodeId) => joinInfoOf(net, node)?.options.filter((o) => o.enabled).map((o) => o.kind) ?? [];
 
 /** 切换一次，检查撤销后路网逐位还原。 */
 function switchAndUndo(net: RoadNetwork, node: NodeId): void {

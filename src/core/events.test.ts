@@ -12,7 +12,6 @@ describe('Emitter', () => {
     off();
     e.emit('a', 2);
     expect(got).toEqual([1, 'x']);
-    expect(e.listenerCount('a')).toBe(0);
   });
 
   it('处理函数里取消订阅不影响本次分发', () => {

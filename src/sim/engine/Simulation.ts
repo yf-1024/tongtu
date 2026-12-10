@@ -167,10 +167,6 @@ export class Simulation {
     return this.st;
   }
 
-  get graph(): LaneGraph {
-    return this.st.g;
-  }
-
   /**
    * 路网修改后换成重新编译的车道图，映射规则见 graphChange.ts。
    * splits：上次换图以来按顺序发生的路段切分与合并（segmentSplits.ts）。

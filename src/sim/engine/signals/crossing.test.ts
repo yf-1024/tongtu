@@ -122,9 +122,9 @@ describe('十字路口（次干路 × 次干路）每分钟 90 次出行 10 分�
     let wrong = 0;
     const r = run(g, 90, 10, 7, (sim, log, from) => {
       for (const e of log.entries.slice(from)) {
-        if (sim.graph.edgeTurn[e.edge] !== TURN_LEFT) continue;
+        if (sim.engine.g.edgeTurn[e.edge] !== TURN_LEFT) continue;
         lefts++;
-        if (!greenPhases(sim.graph, sim.graph.edgeMovement[e.edge]!).includes(e.phase)) wrong++;
+        if (!greenPhases(sim.engine.g, sim.engine.g.edgeMovement[e.edge]!).includes(e.phase)) wrong++;
       }
     });
     console.log(`四相位：完成 ${r.s.completedTrips}，左转驶入 ${lefts}，停止线附近减速度 > 4 m/s² 的车·步 ${r.brakes.count}（黄灯 ${r.brakes.yellow}）；${r.approaches.describe()}`);
@@ -149,9 +149,9 @@ describe('红灯时的右转', () => {
     let wrong = 0;
     run(controlled, 90, 10, 7, (sim, log, from) => {
       for (const e of log.entries.slice(from)) {
-        if (sim.graph.edgeTurn[e.edge] !== TURN_RIGHT) continue;
+        if (sim.engine.g.edgeTurn[e.edge] !== TURN_RIGHT) continue;
         rights2++;
-        if (!greenPhases(sim.graph, sim.graph.edgeMovement[e.edge]!).includes(e.phase)) wrong++;
+        if (!greenPhases(sim.engine.g, sim.engine.g.edgeMovement[e.edge]!).includes(e.phase)) wrong++;
       }
     });
     console.log(`受灯控：右转驶入 ${rights2}，不在自己相位驶入 ${wrong}`);

@@ -261,8 +261,6 @@ function insideBy(box: BoxedPolygon, x: number, y: number, margin: number): bool
   return inside;
 }
 
-export { curbsAt };
-
 /** 快照里读行人记录的那几项（SnapshotView 满足）。 */
 export interface PeopleSource {
   readonly personCount: number;

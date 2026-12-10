@@ -311,16 +311,14 @@ export function cloneAuxLane(a: AuxLane): AuxLane {
   return out;
 }
 
-/** 按顺序逐条比较；两边都没有值也算相同，没有值与空数组不同（存档里是两种写法）。 */
-export function sameAuxLanes(a: readonly AuxLane[] | undefined, b: readonly AuxLane[] | undefined): boolean {
+/** 两边都没有值算相同；没有值与空数组不同（存档里是两种写法）；有值时按顺序逐条比较。 */
+function sameList<T>(a: readonly T[] | undefined, b: readonly T[] | undefined, eq: (x: T, y: T) => boolean): boolean {
   if (!a || !b) return a === b;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i]!;
-    const y = b[i]!;
-    if (x.width !== y.width || x.startTaper !== y.startTaper || x.endTaper !== y.endTaper || x.left !== y.left || x.part !== y.part) return false;
-  }
-  return true;
+  return a.length === b.length && a.every((v, i) => eq(v, b[i]!));
+}
+
+export function sameAuxLanes(a: readonly AuxLane[] | undefined, b: readonly AuxLane[] | undefined): boolean {
+  return sameList(a, b, (x, y) => x.width === y.width && x.startTaper === y.startTaper && x.endTaper === y.endTaper && x.left === y.left && x.part === y.part);
 }
 
 export function sameNode(a: RoadNode, b: RoadNode): boolean {
@@ -344,26 +342,17 @@ export function sameNode(a: RoadNode, b: RoadNode): boolean {
 }
 
 function sameCrosswalkEdits(a: readonly CrosswalkEdit[] | undefined, b: readonly CrosswalkEdit[] | undefined): boolean {
-  if (!a || !b) return a === b;
-  return a.length === b.length && a.every((e, i) => e.segment === b[i]!.segment && e.removed === b[i]!.removed && e.shift === b[i]!.shift);
+  return sameList(a, b, (x, y) => x.segment === y.segment && x.removed === y.removed && x.shift === y.shift);
 }
 
 export function sameUturnOpening(a: UturnOpening | undefined, b: UturnOpening | undefined): boolean {
   if (!a || !b) return a === b;
-  return a.from.length === b.from.length && a.from.every((s, i) => s === b.from[i]);
+  return samePartList(a.from, b.from);
 }
 
 /** 按顺序逐条比较；两边都没有值也算相同。 */
 export function sameLaneLinks(a: readonly LaneLink[] | undefined, b: readonly LaneLink[] | undefined): boolean {
-  if (!a || !b) return a === b;
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i]!;
-    const y = b[i]!;
-    if (x.from.segment !== y.from.segment || x.from.laneIndex !== y.from.laneIndex) return false;
-    if (x.to.segment !== y.to.segment || x.to.laneIndex !== y.to.laneIndex) return false;
-  }
-  return true;
+  return sameList(a, b, (x, y) => x.from.segment === y.from.segment && x.from.laneIndex === y.from.laneIndex && x.to.segment === y.to.segment && x.to.laneIndex === y.to.laneIndex);
 }
 
 /** 路段的交通属性字段（剖面、限速、分幅限速、进口道实线、禁变道、分车型限速、限行，含分幅限行和分幅禁变道）相同。 */
@@ -402,8 +391,7 @@ export function sameSegment(a: RoadSegment, b: RoadSegment): boolean {
 
 /** 分幅限速相同（都没有值或逐幅相等）。 */
 export function samePartList<T>(a: readonly T[] | undefined, b: readonly T[] | undefined): boolean {
-  if (!a || !b) return a === b;
-  return a.length === b.length && a.every((v, i) => v === b[i]);
+  return sameList(a, b, (x, y) => x === y);
 }
 
 export function sameApproach(a: ApproachWidening | undefined, b: ApproachWidening | undefined): boolean {

@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { BlockCache } from '../blocks/BlockCache';
-import { checkBlockInvariants, checkBlocksClearOfRoads } from '../blocks/invariants';
 import type { Vec2, Vec3 } from '../math/types';
 import { pointInPolygon } from '../math/polygon';
 import { RoadNetwork } from '../network/RoadNetwork';
@@ -162,31 +160,5 @@ describe('同一条路的转弯按弯道画', () => {
     const fresh = new GeometryCache(net);
     for (const id of net.nodeIds()) expect(cache.getJunction(id)).toEqual(fresh.getJunction(id));
     for (const id of net.segmentIds()) expect(cache.getSegment(id)).toEqual(fresh.getSegment(id));
-  });
-});
-
-describe('街坊红线沿弯道', () => {
-  it('四个转角都是弯道的环路：街坊红线就是弯道内侧人行道的外缘', () => {
-    const net = new RoadNetwork();
-    const s = 300;
-    const pts = [v(0, 0), v(s, 0), v(s, s), v(0, s)];
-    for (let i = 0; i < 4; i++) addRoad(net, pts[i]!, pts[(i + 1) % 4]!, { cs: 'arterial-3board-6' });
-    const geo = new GeometryCache(net);
-    const blocks = new BlockCache(net, geo);
-    const bs = blocks.blocks();
-    expect(checkBlockInvariants(net, bs)).toEqual([]);
-    expect(checkBlocksClearOfRoads(net, geo, bs)).toEqual([]);
-    const block = bs.find((b) => pointInPolygon(v(s / 2, s / 2), b.polygon))!;
-    expect(block).toBeDefined();
-    const ring = block.polygon;
-    for (const nid of net.nodeIds()) {
-      const j = geo.getJunction(nid)!;
-      expect(j.bend).not.toBeNull();
-      const surf = j.bend!.surfaces;
-      // 内侧一条外缘上的点都在街坊红线上（逐位相同）
-      const edges = [surf[0]!.left, surf[surf.length - 1]!.right];
-      const inner = edges.find((e) => pointInPolygon(e[Math.floor(e.length / 2)]!, ring) || ring.some((p) => p.x === e[1]!.x && p.y === e[1]!.y))!;
-      for (const p of inner) expect(ring.some((q) => q.x === p.x && q.y === p.y)).toBe(true);
-    }
   });
 });

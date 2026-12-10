@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Changeset } from '../commands/Changeset';
 import { addRoad, buildScenario, v } from '../testing/scenarios';
-import { planChangeCrossSection, planReverseRoad } from './changeSection';
 import { buildJunctionGeometry } from '../geometry/junction';
 import { signalTemplate } from '../geometry/junctionControl';
 import { signalPlanProblems } from '../geometry/signalPlanCheck';
@@ -10,6 +9,7 @@ import { planSetJunctionControl } from './controlOperations';
 import { planSetTurnBan } from './laneOperations';
 import { divergeNet } from './rampTesting';
 import { RoadNetwork } from './RoadNetwork';
+import { planSectionBatch } from './sectionBatch';
 import type { NodeId, SegmentId } from './types';
 import { validateNetwork } from './validate';
 
@@ -51,7 +51,7 @@ describe('改横断面', () => {
     apply(net, planSetJunctionControl(net, c, { kind: 'signal' }));
     const segs = net.segmentIds();
     const nodes = net.nodeIds();
-    const r = planChangeCrossSection(net, { segmentId: west, crossSectionId: 'arterial-4board-6' });
+    const r = planSectionBatch(net, [west], { kind: 'section', crossSectionId: 'arterial-4board-6' }).result!;
     if (!r.ok) throw new Error(r.errors.join('；'));
     expect(r.segmentIds).toEqual([west]);
     expect(r.laneLinksReset).toEqual([c]);
@@ -69,7 +69,7 @@ describe('改横断面', () => {
     const { net, j } = junctionOf('cross');
     const plan = { ...signalTemplate('fourPhase', j)!, offset: 7 };
     apply(net, planSetJunctionControl(net, j.nodeId, { kind: 'signal', plan }));
-    const r = planChangeCrossSection(net, { segmentId: armAt(j, 0), crossSectionId: 'arterial-4board-6' });
+    const r = planSectionBatch(net, [armAt(j, 0)], { kind: 'section', crossSectionId: 'arterial-4board-6' }).result!;
     if (!r.ok) throw new Error(r.errors.join('；'));
     applyAndUndo(net, r.changeset);
     const c = net.getNode(j.nodeId)!.control;
@@ -84,7 +84,7 @@ describe('改横断面', () => {
     apply(net, planSetTurnBan(net, c, north, 'left', true));
     const links = net.getNode(c)!.laneLinks;
     expect(links).toBeDefined();
-    const r = planChangeCrossSection(net, { segmentId: armToward(net, c, -1, 0), crossSectionId: 'collector-3board-4' });
+    const r = planSectionBatch(net, [armToward(net, c, -1, 0)], { kind: 'section', crossSectionId: 'collector-3board-4' }).result!;
     if (!r.ok) throw new Error(r.errors.join('；'));
     expect(r.laneLinksReset).toEqual([]);
     applyAndUndo(net, r.changeset);
@@ -96,7 +96,7 @@ describe('改横断面', () => {
     addRoad(net, v(0, 0), v(100, 0));
     addRoad(net, v(200, 0), v(100, 0), { mergeSeams: false });
     const [a, b] = net.segmentIds() as [SegmentId, SegmentId];
-    const r = planChangeCrossSection(net, { segmentId: a, crossSectionId: 'local-oneway-2' });
+    const r = planSectionBatch(net, [a, b], { kind: 'section', crossSectionId: 'local-oneway-2' }).result!;
     if (!r.ok) throw new Error(r.errors.join('；'));
     expect(r.segmentIds).toEqual([a, b]);
     applyAndUndo(net, r.changeset);
@@ -111,7 +111,7 @@ describe('改横断面', () => {
     const net = new RoadNetwork();
     addRoad(net, v(0, 0), v(200, 0));
     addRoad(net, v(0, 30), v(200, 30));
-    const r = planChangeCrossSection(net, { segmentId: net.segmentIds()[0]!, crossSectionId: 'arterial-4board-8' });
+    const r = planSectionBatch(net, [net.segmentIds()[0]!], { kind: 'section', crossSectionId: 'arterial-4board-8' }).result!;
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.errors.join('')).toMatch(/重叠/);
   });
@@ -122,7 +122,7 @@ describe('改横断面', () => {
     const north = armToward(net, c, 0, 1);
     const end = net.getSegment(north)!.end === c ? 'endApproach' : 'startApproach';
     expect(net.getSegment(north)![end]).toBeDefined();
-    const r = planChangeCrossSection(net, { segmentId: north, crossSectionId: 'local-2' });
+    const r = planSectionBatch(net, [north], { kind: 'section', crossSectionId: 'local-2' }).result!;
     if (!r.ok) throw new Error(r.errors.join('；'));
     expect(r.warnings.join('')).toContain('进口道展宽已取消');
     applyAndUndo(net, r.changeset);
@@ -131,8 +131,9 @@ describe('改横断面', () => {
 
   it('不同分组之间不能换', () => {
     const net = buildScenario('cross');
-    const r = planChangeCrossSection(net, { segmentId: net.segmentIds()[0]!, crossSectionId: 'expressway-1way-3' });
-    expect(r.ok).toBe(false);
+    const p = planSectionBatch(net, [net.segmentIds()[0]!], { kind: 'section', crossSectionId: 'expressway-1way-3' });
+    expect(p.result).toBeNull();
+    expect(p.skipped).toHaveLength(1);
   });
 });
 
@@ -143,9 +144,9 @@ describe('反转方向', () => {
     addRoad(net, v(0, 0), v(0, 60), { cs: 'local-oneway-2' });
     addRoad(net, v(0, 60), v(0, 120), { cs: 'local-oneway-2', mergeSeams: false });
     const c = center(net);
-    const north = armToward(net, c, 0, 1);
     apply(net, planSetTurnBan(net, c, armToward(net, c, -1, 0), 'left', true));
-    const r = planReverseRoad(net, { segmentId: north });
+    const oneWay = net.segmentIds().filter((sid) => net.getSegment(sid)!.crossSectionId === 'local-oneway-2');
+    const r = planSectionBatch(net, oneWay, { kind: 'reverse' }).result!;
     if (!r.ok) throw new Error(r.errors.join('；'));
     expect(r.segmentIds.length).toBe(2);
     expect(r.laneLinksReset).toEqual([c]);
@@ -158,13 +159,13 @@ describe('反转方向', () => {
 
   it('双向路不能反转', () => {
     const net = buildScenario('cross');
-    expect(planReverseRoad(net, { segmentId: net.segmentIds()[0]! }).ok).toBe(false);
+    expect(planSectionBatch(net, [net.segmentIds()[0]!], { kind: 'reverse' }).result).toBeNull();
   });
 
-  it('接在分合流点上的匝道不能反转', () => {
+  it('匝道不能反转', () => {
     const net = divergeNet();
-    const r = planReverseRoad(net, { segmentId: 4 });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors[0]).toContain('分合流点');
+    const p = planSectionBatch(net, [4], { kind: 'reverse' });
+    expect(p.result).toBeNull();
+    expect(p.skipped).toHaveLength(1);
   });
 });

@@ -10,7 +10,8 @@ import { isCombinedSectionId, parseCombinedSectionId } from './combinedSection';
 import { planSetSegmentTraffic } from './laneOperations';
 import { planAddRoad, planRemoveSegment } from './operations';
 import { layoutParallel, planParallelRoads } from './parallelRoad';
-import { planChangePartSection, planSetPartSpeed } from './partEdit';
+import { partRange } from './mainSideRange';
+import { planChangePartSection, planSetPartTraffic } from './partEdit';
 import { RoadNetwork } from './RoadNetwork';
 import { partSpeedsOf, speedOf } from './segmentSpeed';
 import { validateNetwork } from './validate';
@@ -52,7 +53,7 @@ describe('分幅限速', () => {
     const net = setup();
     const t = trunks(net)[0]!;
     const before = partSpeedsOf(net, t)!;
-    const r = planSetPartSpeed(net, { segmentId: t.id, part: 1, kmh: 30 });
+    const r = planSetPartTraffic(net, partRange(net, t.id, 1), { speedLimitKmh: 30 });
     if (!r.ok) throw new Error(r.errors.join('；'));
     net.applyChangeset(r.changeset, 'forward');
     const speeds = partSpeedsOf(net, net.getSegment(t.id)!)!;
@@ -60,7 +61,7 @@ describe('分幅限速', () => {
     expect(speeds[0]).toBe(before[0]);
     expect(speeds[2]).toBe(before[2]);
     expect(speedOf(net, net.getSegment(t.id)!)).toBe(Math.min(...speeds));
-    const back = planSetPartSpeed(net, { segmentId: t.id, part: 1, kmh: before[1]! });
+    const back = planSetPartTraffic(net, partRange(net, t.id, 1), { speedLimitKmh: before[1]! });
     if (!back.ok) throw new Error(back.errors.join('；'));
     net.applyChangeset(back.changeset, 'forward');
     expect(net.getSegment(t.id)!.partSpeedsKmh).toBeUndefined();
@@ -71,7 +72,7 @@ describe('分幅限速', () => {
   it('存档往返保留分幅限速', () => {
     const net = setup();
     const t = trunks(net)[0]!;
-    const r = planSetPartSpeed(net, { segmentId: t.id, part: 0, kmh: 20 });
+    const r = planSetPartTraffic(net, partRange(net, t.id, 0), { speedLimitKmh: 20 });
     if (!r.ok) throw new Error(r.errors.join('；'));
     net.applyChangeset(r.changeset, 'forward');
     const loaded = RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON())));
@@ -96,7 +97,7 @@ describe('分幅限速', () => {
   it('改整段限速清掉分幅限速', () => {
     const net = setup();
     const t = trunks(net)[0]!;
-    const r = planSetPartSpeed(net, { segmentId: t.id, part: 1, kmh: 30 });
+    const r = planSetPartTraffic(net, partRange(net, t.id, 1), { speedLimitKmh: 30 });
     if (!r.ok) throw new Error(r.errors.join('；'));
     net.applyChangeset(r.changeset, 'forward');
     const w = planSetSegmentTraffic(net, t.id, { speedLimitKmh: 25 });
@@ -112,7 +113,7 @@ describe('分幅限速', () => {
     const idx = parseCombinedSectionId(t.crossSectionId)!.parts.findIndex((p) => p.crossSectionId === 'collector-4-32m');
     const other = idx === 0 ? 1 : 0;
     for (const part of [idx, other]) {
-      const r = planSetPartSpeed(net, { segmentId: t.id, part, kmh: 25 });
+      const r = planSetPartTraffic(net, partRange(net, t.id, part), { speedLimitKmh: 25 });
       if (!r.ok) throw new Error(r.errors.join('；'));
       net.applyChangeset(r.changeset, 'forward');
     }
@@ -128,7 +129,7 @@ describe('分幅限速', () => {
     const net = setup();
     // 路口两侧各一段组合路段，都设上，拆掉横穿的路后才能合成一段
     for (const trunk of trunks(net)) {
-      const r = planSetPartSpeed(net, { segmentId: trunk.id, part: 1, kmh: 30 });
+      const r = planSetPartTraffic(net, partRange(net, trunk.id, 1), { speedLimitKmh: 30 });
       if (!r.ok) throw new Error(r.errors.join('；'));
       net.applyChangeset(r.changeset, 'forward');
     }

@@ -86,7 +86,7 @@ describe('让行标志（tee，每分钟 90 次出行 10 分钟）', () => {
 
   it('支路停车让行（自动方式的默认）：每辆车驶入前都在停止线前停住过（车速 < 0.5 m/s）', () => {
     const r = run(compileScenario('tee').g, 90, 7);
-    const minor = r.log.entries.filter((e) => r.sim.graph.edgeSign[e.edge] === SIGN_STOP);
+    const minor = r.log.entries.filter((e) => r.sim.engine.g.edgeSign[e.edge] === SIGN_STOP);
     console.log(`支路停车让行：${summary(r)}；支路驶入 ${minor.length}，驶入前最低车速的最大值 ${Math.max(...minor.map((e) => e.minSpeed)).toFixed(2)} m/s`);
     expect(minor.length).toBeGreaterThan(5);
     for (const e of minor) expect(e.minSpeed).toBeLessThan(0.5);

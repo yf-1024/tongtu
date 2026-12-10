@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HIP_HEIGHT, PERSON_HEIGHT, SHOULDER_HEIGHT, TORSO_HALF, createLegacyPersonGeometry, createPersonGeometry } from './personModel';
+import { HIP_HEIGHT, PERSON_HEIGHT, SHOULDER_HEIGHT, TORSO_HALF, createPersonGeometry } from './personModel';
 
 describe('行人模型', () => {
   it('两条腿的顶点都标了 legSide（+1、−1），脚底在 y = 0、裤腰在髋部，两腿分在两侧', () => {
@@ -38,22 +38,12 @@ describe('行人模型', () => {
     expect(maxLegY).toBeCloseTo(HIP_HEIGHT, 5);
   });
 
-  it('整高是身高；?look=off 的旧模型没有 legSide、armSide，腿还是一整块', () => {
+  it('整高是身高；网格顶点数固定', () => {
     const g = createPersonGeometry();
     const pos = g.getAttribute('position');
     let top = -Infinity;
     for (let i = 0; i < pos.count; i++) top = Math.max(top, pos.getY(i));
     expect(top).toBeCloseTo(PERSON_HEIGHT, 5);
-    const legacy = createLegacyPersonGeometry();
-    expect(legacy.getAttribute('legSide')).toBeUndefined();
-    expect(legacy.getAttribute('armSide')).toBeUndefined();
-    const lp = legacy.getAttribute('position');
-    let low = Infinity;
-    for (let i = 0; i < lp.count; i++) low = Math.min(low, lp.getY(i));
-    expect(low).toBe(0);
-    // 上衣、头、整块腿：3 块 × 5 个面 × 4 个顶点
-    expect(lp.count).toBe(60);
-    expect(legacy.getIndex()!.count).toBe(90);
     // 上衣、头、两条腿、两条手臂（袖子加手）：8 块 × 5 个面 × 4 个顶点
     expect(pos.count).toBe(160);
     expect(g.getIndex()!.count).toBe(240);

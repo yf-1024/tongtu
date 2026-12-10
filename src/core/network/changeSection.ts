@@ -1,15 +1,11 @@
 import { type Changeset, cloneNode, cloneSegment, sameNode } from '../commands/Changeset';
 import { midCrossingArmProblem, openingArmProblem } from '../geometry/nodeType';
-import { isCombinedSectionId } from './combinedSection';
 import { controlResetBy, reconcileControl } from './controlLinkage';
 import { junctionSettingsProblems } from './controlRules';
-import { defaultOtherSpeedLimit, isExpresswayOrHighway, isOneWay, isSingleCarriageway, laneInfos } from './crossSections';
+import { defaultOtherSpeedLimit, isExpresswayOrHighway, isSingleCarriageway, laneInfos } from './crossSections';
 import { laneLinksResetBy } from './laneLinks';
-import { pairedCarriageway } from './moveNode';
-import { type PlanBase, checkPlannedChange, toPlanBase } from './planBase';
-import { dualSplitNode, rampFork, rampJunction, rampProblems } from './rampRules';
-import type { RoadNetwork } from './RoadNetwork';
-import { findRoadChain } from './roadChain';
+import { type PlanBase, checkPlannedChange } from './planBase';
+import { rampProblems } from './rampRules';
 import { segmentProfile } from './segmentProfile';
 import type { CrossSection, NodeId, RoadNode, RoadSegment, SegmentId } from './types';
 import { OverlayView } from './view';
@@ -193,96 +189,4 @@ export function setSection(after: RoadSegment, from: CrossSection, to: CrossSect
     if (other === undefined) delete after.otherSpeedLimitKmh;
     else after.otherSpeedLimitKmh = other;
   }
-}
-
-/**
- * 把 segmentId 所在的路链（findRoadChain）换成横断面 crossSectionId：升级、降级、改单行。
- * 只能在同一分组（sectionGroup）里换。换成单行时整条路链的方向取 segmentId 的 start → end，方向相反的路段一起反过来。
- */
-export function planChangeCrossSection(network: RoadNetwork | PlanBase, req: { readonly segmentId: SegmentId; readonly crossSectionId: string }): SectionEditResult {
-  const base = toPlanBase(network);
-  const seed = base.getSegment(req.segmentId);
-  if (!seed) return fail(['路段不存在']);
-  const from = base.getCrossSection(seed.crossSectionId)!;
-  const to = base.getCrossSection(req.crossSectionId);
-  if (!to) return fail(['没有这种道路']);
-  if (to.id === from.id) return fail(['已经是这种道路']);
-  const group = sectionGroup(from);
-  if (group === null || group !== sectionGroup(to)) return fail(['只能在城市道路之间、单幅快速路和高速公路之间、匝道之间换（换别的类别拆了重修）']);
-  const chain = findRoadChain(base, req.segmentId)!;
-  // 组合横断面由各幅拼成，合幅点按各幅宽度放偏移：组合路段和接在合幅点上的各幅都不能单独换
-  if (isCombinedSectionId(from.id) || chain.nodes.some((nid) => dualSplitNode(base, nid))) {
-    return fail(['主辅路合幅的路段和接在合幅点上的路不能整条换横断面（单选组合路段，再选其中一幅换）']);
-  }
-  const oneWay = isOneWay(to);
-  const segments = new Map<SegmentId, RoadSegment>();
-  const flipped = new Set<NodeId>();
-  chain.segments.forEach((sid, i) => {
-    const s = base.getSegment(sid)! as RoadSegment;
-    const flip = oneWay && !chain.forward[i];
-    if (flip && (s.auxLanes?.length || s.startShift !== undefined || s.endShift !== undefined)) return;
-    const after = flip ? reversed(s) : cloneSegment(s);
-    setSection(after, from, to);
-    segments.set(sid, after);
-    if (flip) {
-      flipped.add(s.start);
-      flipped.add(s.end);
-    }
-  });
-  if (segments.size < chain.segments.length) return fail(['路链里有方向相反、带变速车道或匝道偏移的路段，改不成单行（拆了重修）']);
-  const ends = [chain.nodes[0]!, chain.nodes[chain.nodes.length - 1]!];
-  const lanesChanged = new Set<NodeId>(sameLanes(from, to) ? ends.filter((n) => flipped.has(n)) : ends);
-  return finishSectionEdit(base, { segments, nodes: [...new Set(chain.nodes)], lanesChanged });
-}
-
-/**
- * 沿两条臂的节点从 seed 向两端走，收集连着的单向路段（不要求横断面相同、切向连续），整条一起反转才不会在中途对头。
- * 返回路段和经过的节点（含两端）、两端节点。
- */
-function oneWayRun(base: PlanBase, seed: SegmentId): { segments: SegmentId[]; nodes: NodeId[]; ends: NodeId[] } {
-  const segs = new Set<SegmentId>([seed]);
-  const s0 = base.getSegment(seed)!;
-  const nodes = new Set<NodeId>([s0.start, s0.end]);
-  const ends: NodeId[] = [];
-  for (const startNode of [s0.end, s0.start]) {
-    let nid = startNode;
-    let from = seed;
-    for (;;) {
-      const node = base.getNode(nid)!;
-      const next = node.segments.length === 2 ? node.segments.find((s) => s !== from) : undefined;
-      if (next === undefined || segs.has(next) || !isOneWay(base.getCrossSection(base.getSegment(next)!.crossSectionId)!)) {
-        // 回到自己（环形单行路）时没有端点
-        if (!(next !== undefined && segs.has(next))) ends.push(nid);
-        break;
-      }
-      segs.add(next);
-      const seg = base.getSegment(next)!;
-      nid = seg.start === nid ? seg.end : seg.start;
-      nodes.add(nid);
-      from = next;
-    }
-  }
-  return { segments: [...segs].sort((a, b) => a - b), nodes: [...nodes].sort((a, b) => a - b), ends };
-}
-
-/** 反转 segmentId 所在的整条单向路。接在分合流点、匝道分岔点、分幅点上的，带附加车道或端点偏移的，双幅成对的不能反转。 */
-export function planReverseRoad(network: RoadNetwork | PlanBase, req: { readonly segmentId: SegmentId }): SectionEditResult {
-  const base = toPlanBase(network);
-  const seed = base.getSegment(req.segmentId);
-  if (!seed) return fail(['路段不存在']);
-  if (!isOneWay(base.getCrossSection(seed.crossSectionId)!)) return fail(['只有单向路能反转方向']);
-  const run = oneWayRun(base, req.segmentId);
-  for (const nid of run.ends) {
-    if (rampJunction(base, nid) || rampFork(base, nid) || dualSplitNode(base, nid)) {
-      return fail(['这条路接在分合流点、匝道分岔点或分幅点上，反转后与主线方向不符（拆了重修）']);
-    }
-  }
-  const segments = new Map<SegmentId, RoadSegment>();
-  for (const sid of run.segments) {
-    const s = base.getSegment(sid)! as RoadSegment;
-    if (s.auxLanes?.length || s.startShift !== undefined || s.endShift !== undefined) return fail(['带变速车道、匝道偏移或接在变宽点上的路段不能反转（拆了重修）']);
-    if (pairedCarriageway(base, sid) !== null) return fail(['双幅成对的路段不能反转（拆了重修）']);
-    segments.set(sid, reversed(s));
-  }
-  return finishSectionEdit(base, { segments, nodes: run.nodes, lanesChanged: new Set(run.ends) });
 }
