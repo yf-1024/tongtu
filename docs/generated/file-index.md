@@ -43,7 +43,7 @@
 | `PierSource` | 接口 | 598 | 要检查的桥墩：默认是几何缓存的桥墩层 |
 | `checkPierPlacement` | 函数 | 610 | 桥墩不在不能立的地方：每根柱子（半径 + 安全带）不碰到别的对象比桥面底部低的车道、人行道、画线分隔带、路口多边形、三角区 |
 
-## `src/core/geometry/laneConnections.ts`（915 行）
+## `src/core/geometry/laneConnections.ts`（935 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -67,9 +67,9 @@
 | `mainSideArm` | 函数 | 274 | 臂是主辅路时返回主幅、辅幅的幅序 |
 | `lanePart` | 函数 | 295 | 车道的横向位置落在主辅路臂的哪一幅 |
 | `SideJoinRoles` | 接口 | 322 | 辅路接入口：直通的两条组合臂，以及每条横路和它接的这一侧辅幅（面向组合路段 start → end） |
-| `LaneConnectionInput` | 接口 | 654 |  |
-| `LaneConnectionResult` | 接口 | 682 |  |
-| `buildLaneConnections` | 函数 | 691 |  |
+| `LaneConnectionInput` | 接口 | 669 |  |
+| `LaneConnectionResult` | 接口 | 697 |  |
+| `buildLaneConnections` | 函数 | 706 |  |
 
 ## `src/core/geometry/piers.ts`（923 行）
 

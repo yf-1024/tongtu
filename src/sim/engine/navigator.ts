@@ -392,10 +392,25 @@ export class Navigator {
     return this.fit.targetNeed(lane, ds1, ds2, ds3);
   }
 
+  /**
+   * 从臂进环时想进哪条环道车道（环道车道按行驶方向从左到右编号，最内侧在最左）：还要绕 1–2 段环道（右转、直行）走最外侧，
+   * 还要绕 3 段以上（左转）走最内侧（GB 50647 环形交叉口：外侧车道供右转和直行、内侧车道供左转和掉头；
+   * 两条车道分开走车流，进环的车和环上继续走的车各占一条，通行量才随车道数增加）。
+   * 返回 1 走最外侧、-1 走最内侧、0 不限制（当前边不在环道上、路线不走环道、或环道只有一条车道）。
+   */
+  private ringWant(e: number, target: number, after: number, third: number): number {
+    const g = this.g;
+    const rg = this.rg;
+    if (g.edgeRing[e] !== 0 || rg.dsRing[target] !== 1 || after < 0) return 0;
+    return rg.dsRing[after] !== 1 || third < 0 || rg.dsRing[third] !== 1 ? 1 : -1;
+  }
+
   private bestToward(e: number, target: number, after: number, third: number, typeBit: number): number {
     const g = this.g;
     let best = -1;
     let bestCost = Infinity;
+    let bestSide = 1;
+    const want = this.ringWant(e, target, after, third);
     for (let k = g.succStart[e]!; k < g.succStart[e + 1]!; k++) {
       const n = g.succ[k]!;
       // 进口车道前一段：经掉头段车道边能进入 target 时驶入掉头段（掉头段里的掉头接在前一段上，去向不同）
@@ -409,9 +424,11 @@ export class Navigator {
       if (after < 0) return n;
       // after 经主辅路进出口驶入时，驶入 target 的哪条车道还要看再下一个转向（laneFit.ts 的 openingDs）
       const cost = Math.abs(third !== -1 && (this.fit.openingDs[after] === 1 || this.fit.splitDs[after] === 1) ? this.targetNeed(to, after, third) : this.lanesToTarget(to, after));
-      if (cost === 0) return n;
-      if (cost < bestCost) {
+      const side = want === 0 || g.edgeRing[to] !== 3 ? 0 : (want > 0) === (g.edgeRight[to] === -1) ? 0 : 1;
+      if (cost === 0 && side === 0) return n;
+      if (cost < bestCost || (cost === bestCost && side < bestSide)) {
         bestCost = cost;
+        bestSide = side;
         best = n;
       }
     }

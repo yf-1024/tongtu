@@ -374,11 +374,26 @@ interface ExitPlan {
 }
 
 /**
- * 环道路段进口的车道分工：环上继续走（环道在路口里转角超过直行阈值，归为左转）每条车道都可以，出环（右转）只有最外侧车道。
- * 默认规则里左转只有最左车道，2 车道环道里从臂进环落在最外侧车道的车，换不到内侧车道就出不了环（docs/modules/roundabout.md）。
+ * 环道路段进口的车道分工：每条车道都能沿环道继续走（左转），也都能出环（右转）。环道每段车道边只有十几米，来不及变道，
+ * 所以出环不要求先并到外侧；细分到哪条车道由选连接（engine/navigator.ts）按还要绕几段环道决定，见 docs/modules/roundabout.md。
  */
 function ringRoles(n: number, hasExit: boolean): Set<TurnType>[] {
-  return Array.from({ length: n }, (_, i) => new Set<TurnType>(i === n - 1 && hasExit ? ['left', 'right'] : ['left']));
+  return Array.from({ length: n }, () => new Set<TurnType>(hasExit ? ['left', 'right'] : ['left']));
+}
+
+/**
+ * 臂进环的第二个落点：默认规则把臂的每条驶入车道接到环道最外侧车道，这里再给同一车道接一条最内侧环道。
+ * 两条落点的代价相同时（内侧、外侧都能接上路线），由选连接按还要绕几段环道选外侧还是内侧（engine/navigator.ts）。
+ */
+function ringInnerEntries(src: ArmLanes, pairs: readonly Pair[]): Pair[] {
+  if (src.arm.segment.ring) return [];
+  const out: Pair[] = [];
+  for (const p of pairs) {
+    if (!p.dst.arm.segment.ring || p.turn === 'uturn' || groupOf(p.s.lane) !== 'motor') continue;
+    const inner = p.dst.outbound.find((l) => groupOf(l.lane) === 'motor');
+    if (inner && inner !== p.d) out.push({ src, s: p.s, dst: p.dst, d: inner, turn: p.turn });
+  }
+  return out;
 }
 
 /** 按转向把 sources（同一侧、按行驶方向从左到右）分配到各出口的目标车道；roles 不给时按出口里有的转向分配。 */
@@ -801,6 +816,8 @@ export function buildLaneConnections(input: LaneConnectionInput): LaneConnection
   });
   // 两条臂的折角节点没有车道可选，不加额外落点
   const alternates = isIntersection ? leftAlternates(data, defaults) : null;
+  // 臂进环的第二个落点（最内侧环道），排在默认落点之后
+  const ringEntries = isIntersection ? defaults.map((ps, i) => ringInnerEntries(data[i]!, ps)) : null;
   const zones = data.map((_, i) => (isIntersection ? (input.zones?.[i] ?? null) : null));
   const overrides = links ? data.map((src, i) => overridePairs(data, src, links, input.polygon, zones[i]!)) : null;
   // 玩家的连接是主连接，额外落点同样按规则加在上面
@@ -836,8 +853,11 @@ export function buildLaneConnections(input: LaneConnectionInput): LaneConnection
           : [...current, ...alts].sort(
               (p, q) => p.s.lane.laneIndex - q.s.lane.laneIndex || p.dst.arm.segmentId - q.dst.arm.segmentId || p.d.lane.laneIndex - q.d.lane.laneIndex,
             );
-    } else if (isIntersection && src.inbound.some((l) => groupOf(l.lane) === 'motor')) {
-      approachBans.push({ segmentId: src.arm.segmentId, noLeft: false, noUturn: false });
+    } else {
+      if (ringEntries) motor = [...motor, ...ringEntries[i]!];
+      if (isIntersection && src.inbound.some((l) => groupOf(l.lane) === 'motor')) {
+        approachBans.push({ segmentId: src.arm.segmentId, noLeft: false, noUturn: false });
+      }
     }
     if (input.side?.upstream === i) {
       const sd = input.side;

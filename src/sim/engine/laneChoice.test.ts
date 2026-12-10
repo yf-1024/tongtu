@@ -37,12 +37,13 @@ function tinyGraph(): { g: LaneGraph; rg: RouteGraph } {
     edgeSegment: Int32Array.from([0, 1, 1, 2, 3, 0, 0, 1, 1, 0]),
     edgeDirection: new Uint8Array(10),
     edgeUturnZone: new Uint8Array(10),
+    edgeRing: new Uint8Array(10),
     edgeFromNode: Int32Array.from([9, 0, 0, 1, 1, 0, 0, 1, 1, 0]),
     edgeToNode: Int32Array.from([0, 1, 1, 8, 7, 0, 0, 1, 1, 0]),
     succStart: Uint32Array.from(succStart),
     succ: Int32Array.from(succ.flat()),
   } as unknown as LaneGraph;
-  const rg = { edgeDs: Int32Array.from([0, 1, 1, 2, 3, -1, -1, -1, -1, -1]) } as unknown as RouteGraph;
+  const rg = { edgeDs: Int32Array.from([0, 1, 1, 2, 3, -1, -1, -1, -1, -1]), dsRing: new Uint8Array(4) } as unknown as RouteGraph;
   return { g, rg };
 }
 
