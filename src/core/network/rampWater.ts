@@ -22,7 +22,6 @@ export type RampWaterResult =
   | { readonly ok: false; readonly error: string };
 
 interface SolvedWater {
-  readonly L: number;
   readonly curves: readonly SampledCurve[];
   readonly profile: { readonly points: readonly ProfilePoint[]; readonly at: (s: number) => number };
 }
@@ -126,7 +125,7 @@ function solveWater(
       error: `${way}放不下：到${where}路面还${dir}于端点 ${profile.deficit.toFixed(1)} m，按 ${(grade * 100).toFixed(1)}% 的坡度这一端至少还要延长 ${Math.ceil(profile.extraLength)} m；也可以不用这个快捷方式，改用 PageUp/PageDown 逐点定高度修`,
     };
   }
-  return { ok: true, water: { L, curves, profile } };
+  return { ok: true, water: { curves, profile } };
 }
 
 /**
