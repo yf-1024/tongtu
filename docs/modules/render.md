@@ -81,6 +81,8 @@
 - **加覆盖层**：新类放进 `SceneLayers.overlay`（工具用）或自己的组；`dispose` 释放几何和材质。
 - 新增坐标换算只能加在 `coords.ts`。
 
+性能指标和基线见 [performance](../performance.md)；`SceneRenderer.stats()` 给出绘制调用、三角形、几何体、贴图数。
+
 ## 测试入口
 
 - `src/render/coords.test.ts`：往返和方向。
