@@ -17,8 +17,21 @@ import {
 import { validateNetwork } from './validate';
 import { GeometryCache } from '../geometry/GeometryCache';
 import { checkGeometryInvariants } from '../geometry/invariants';
+import { riverGround } from '../testing/grounds';
+import type { Ground } from '../ground';
+import { CLEARANCE_BIG } from '../water';
+import { DECK_THICKNESS } from '../geometry/constants';
 
 const v = (x: number, y: number): Vec2 => ({ x, y });
+
+/** 湖心在原点的圆湖，湖外是平地；没有 riverAt，水按大河算。 */
+function lakeGround(radius: number, depth: number): Ground {
+  const heightAt = (x: number, y: number): number => {
+    const d = Math.hypot(x, y);
+    return d < radius ? -depth * (1 - (d / radius) ** 2) : 0;
+  };
+  return { heightAt, flat: false, waterLevelAt: (x, y) => (heightAt(x, y) < 0 ? 0 : -Infinity) };
+}
 
 function sections(net: RoadNetwork, ids: readonly string[]) {
   return ids.map((id) => net.getCrossSection(id)!);
@@ -213,5 +226,74 @@ describe('findParallelGroup：识别一组路端', () => {
     net.applyChangeset(b.changeset, 'forward');
     expect(validateNetwork(net)).toEqual([]);
     expect(b.endPair.length).toBe(2);
+  });
+});
+
+describe('平行路过水快捷方式', () => {
+  it('两条平行路都过水：桥把两条一起抬到净空以上，各自按自己的水段求纵断面', () => {
+    const net = new RoadNetwork(riverGround(80, 4));
+    const plan = planParallelRoads(net, {
+      pieces: [straightBezier(v(0, -300), v(0, 300))],
+      roads: specs(net, ['collector-4', 'collector-4'], 0),
+      startElevation: 0,
+      endElevation: 0,
+      water: 'bridge',
+    });
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) throw new Error(plan.errors.join('；'));
+    apply(net, plan);
+    expect(validateNetwork(net)).toEqual([]);
+    // 河水沿 x 轴、y ∈ [-40, 40]：桥面平段（含水段余量和竖曲线切线长）内没有更低的节点，
+    // 桥底离水面不低于净空（路面减桥面厚）
+    const wet = net.nodeIds().map((id) => net.getNode(id)!).filter((n) => Math.abs(n.position.y) <= 100);
+    expect(wet.length).toBeGreaterThan(0);
+    for (const n of wet) expect(n.elevation).toBeGreaterThanOrEqual(CLEARANCE_BIG + DECK_THICKNESS);
+    // 两条路都在岸上回到端点高程
+    const ends = net.nodeIds().map((id) => net.getNode(id)!).filter((n) => Math.abs(n.position.y) > 299);
+    expect(ends.length).toBe(4);
+    for (const n of ends) expect(n.elevation).toBeCloseTo(0, 6);
+  });
+
+  it('一条过水、一条不过水：只有过水的那条按桥抬高', () => {
+    // 湖心在笔线上、半径 25 m；另一条偏移 50 m，路面带（半宽 12 m）离岸 13 m
+    const net = new RoadNetwork(lakeGround(25, 4));
+    const plan = planParallelRoads(net, {
+      pieces: [straightBezier(v(0, -300), v(0, 300))],
+      roads: [
+        { crossSectionId: 'collector-4', offset: 0, reversed: false },
+        { crossSectionId: 'collector-4', offset: 50, reversed: false },
+      ],
+      startElevation: 0,
+      endElevation: 0,
+      water: 'bridge',
+    });
+    if (!plan.ok) throw new Error(plan.errors.join('；'));
+    expect(plan.ok).toBe(true);
+    apply(net, plan);
+    expect(validateNetwork(net)).toEqual([]);
+    // 笔线下面那条过水抬高（桥面段），偏移 50 m 那条全程在地面高程
+    const nodes = net.nodeIds().map((id) => net.getNode(id)!);
+    const overWater = nodes.filter((n) => n.position.x < 20 && Math.abs(n.position.y) < 90);
+    expect(overWater.length).toBeGreaterThan(0);
+    for (const n of overWater) expect(n.elevation).toBeGreaterThanOrEqual(CLEARANCE_BIG + DECK_THICKNESS);
+    for (const n of nodes.filter((n) => n.position.x >= 30)) expect(n.elevation).toBeCloseTo(0, 6);
+  });
+
+  it('双向各一幅的单向快速路各成一座桥：反向那一幅的高程和路段顺序不弄反', () => {
+    const net = new RoadNetwork(riverGround(80, 4));
+    const plan = planParallelRoads(net, {
+      pieces: [straightBezier(v(0, -600), v(0, 600))],
+      roads: specs(net, ['expressway-1way-3', 'expressway-1way-3'], 0),
+      startElevation: 0,
+      endElevation: 0,
+      water: 'bridge',
+    });
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) throw new Error(plan.errors.join('；'));
+    apply(net, plan);
+    expect(validateNetwork(net)).toEqual([]);
+    for (const n of net.nodeIds().map((id) => net.getNode(id)!).filter((n) => Math.abs(n.position.y) <= 100)) {
+      expect(n.elevation).toBeGreaterThanOrEqual(CLEARANCE_BIG + DECK_THICKNESS);
+    }
   });
 });

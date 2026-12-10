@@ -17,6 +17,7 @@ import { speedOf } from './segmentSpeed';
 import { Draft, PlanError } from './rampDraft';
 import { type RampStroke, drivingPieces, rampPath } from './rampPath';
 import { farAlignDirection, rampShapeOf, resolveFar } from './rampPlan';
+import { waterAdjustedPath } from './rampWater';
 import { rampProblems } from './rampRules';
 import { type RampKind, type RampShape, SINGLE_LANE_RAMP, fmt } from './rampTypes';
 import type { RoadNetwork } from './RoadNetwork';
@@ -127,6 +128,8 @@ export interface RampForkRequest {
   readonly branches: readonly RampForkBranch[];
   /** 分支的设计速度（km/h，M5-P144）：不给时按单车道匝道的预设限速，给了且不同于预设时分支各段限速写成它。 */
   readonly designSpeedKmh?: number;
+  /** 过水快捷方式：分支过水时按最低净空（桥）或最低覆土（隧道）定纵断面，坡度取匝道最大纵坡。 */
+  readonly water?: 'bridge' | 'tunnel';
 }
 
 export type RampForkResult =
@@ -181,9 +184,13 @@ export function planRampFork(network: RoadNetwork | PlanBase, req: RampForkReque
         exit,
       });
       if (!path.ok) throw new PlanError(path.error);
-      const pieces = drivingPieces(path.pieces, exit);
-      const curves = pieces.map((p) => buildSampledCurve(p.bez));
       const hw = totalWidth(branchCs) / 2;
+      const water = req.water ? waterAdjustedPath(base.ground, path.pieces, hw, req.water, zN, far.elevation, speedKmh, req.kind, code) : null;
+      if (water && !water.ok) throw new PlanError(water.error);
+      const pathPieces = water ? water.pieces : path.pieces;
+      const waterApplied = water?.applied ?? false;
+      const pieces = drivingPieces(pathPieces, exit);
+      const curves = pieces.map((p) => buildSampledCurve(p.bez));
       for (const c of curves) {
         if (c.maxCurvature > 0 && 1 / c.maxCurvature < hw + MIN_RADIUS_MARGIN) {
           throw new PlanError(`分支弯道半径太小（${fmt(1 / c.maxCurvature)} m，至少 ${fmt(hw + MIN_RADIUS_MARGIN)} m）`);
@@ -192,7 +199,7 @@ export function planRampFork(network: RoadNetwork | PlanBase, req: RampForkReque
       const shape = rampShapeOf(curves, pieces, speedKmh, req.kind, 'single', code);
       shapes.push(shape);
       warnings.push(...rampLineWarnings({ radius: shape.minRadius, grade: shape.grade, grades: shape.grades, speedKmh: shape.speedKmh, kind: req.kind, code }));
-      const hug = rampHugsTerrain(base, site.trunkId, { position: P, elevation: zN }, { target: b.far, position: far.position, elevation: far.elevation }, b.strokes.flatMap((st) => (st.end ? [st.end] : [])));
+      const hug = !waterApplied && rampHugsTerrain(base, site.trunkId, { position: P, elevation: zN }, { target: b.far, position: far.position, elevation: far.elevation }, b.strokes.flatMap((st) => (st.end ? [st.end] : [])));
       const joints = pieces.slice(1).map((p) => draft.newNode(p.bez.p0, hug ? base.ground.heightAt(p.bez.p0.x, p.bez.p0.y) : p.za));
       const nodes = exit ? [req.nodeId, ...joints, far.nodeId] : [far.nodeId, ...joints, req.nodeId];
       const ids: SegmentId[] = [];

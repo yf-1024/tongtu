@@ -8,7 +8,8 @@ import { buildPathLine, offsetPathLine } from '../snapping/offsetLine';
 import { controlResetBy } from './controlLinkage';
 import { isSingleCarriageway, laneInfos, totalWidth } from './crossSections';
 import { laneLinksResetBy } from './laneLinks';
-import { planAddRoad } from './operations';
+import { type SnapTarget, planAddRoad } from './operations';
+import { planCrossingRoad } from './crossingRoad';
 import { isCombinedSectionId } from './combinedSection';
 import { planParallelCombined } from './parallelCombine';
 import { planParallelRamp, rampDirection } from './parallelRamp';
@@ -87,6 +88,11 @@ export interface ParallelRequest {
   readonly rampSpeedKmh?: number;
   /** 'terrain'：两端在地面上的普通路贴地（RoadSegment.profile），中间节点落在地面上；不给是直线。平地上不写。 */
   readonly profile?: 'terrain';
+  /**
+   * 过水快捷方式：每条普通平行路按自己的水段求纵断面（桥 / 隧道），各自满足净空或覆土；
+   * 与已有道路的交点也按这个方向做上跨 / 下穿。匝道类的平行路按匝道纵坡求，集散车道不支持。
+   */
+  readonly water?: 'bridge' | 'tunnel';
 }
 
 export interface ParallelRoadResult {
@@ -188,8 +194,9 @@ export function planParallelRoads(network: RoadNetwork | PlanBase, req: Parallel
     return fail();
   }
 
-  // 与已有道路平交、各条都能合幅时分段规划：交点前后合成组合路段（合并路口决策记录）
-  const combined = planParallelCombined(base, req, lines);
+  // 与已有道路平交、各条都能合幅时分段规划：交点前后合成组合路段（合并路口决策记录）。
+  // 过水时不合并：桥面或隧道的纵断面按每条路自己的水段求，保持各条独立
+  const combined = req.water ? null : planParallelCombined(base, req, lines);
   if (combined) return combined;
   const specs = req.roads;
   const planLines = lines;
@@ -238,6 +245,7 @@ export function planParallelRoads(network: RoadNetwork | PlanBase, req: Parallel
           startElevation: zs[0]!,
           endElevation: zs[zs.length - 1]!,
           ...(startNode ? (line.reversed ? { endNodeId: startNode.id } : { startNodeId: startNode.id }) : {}),
+          ...(req.water ? { water: req.water } : {}),
         })
       : null;
     if (ramp) {
@@ -256,6 +264,43 @@ export function planParallelRoads(network: RoadNetwork | PlanBase, req: Parallel
         ramp: true,
       });
       continue;
+    }
+    // 过水快捷方式：这条路的偏移线自己过水时按桥 / 隧道求纵断面；不过水时退回逐段规划（planCrossingRoad 返回 null）
+    if (req.water) {
+      const startTarget: SnapTarget = !line.reversed && startNode ? { kind: 'node', nodeId: startNode.id } : { kind: 'point', position: curves[0]!.p0 };
+      const endTarget: SnapTarget = line.reversed && startNode ? { kind: 'node', nodeId: startNode.id } : { kind: 'point', position: curves[curves.length - 1]!.p3 };
+      const crossed = planCrossingRoad(current, {
+        start: startTarget,
+        end: endTarget,
+        path: curves,
+        crossSectionId: spec.crossSectionId,
+        startElevation: zs[0]!,
+        endElevation: zs[zs.length - 1]!,
+        kind: req.water === 'bridge' ? 'over' : 'under',
+        water: req.water,
+        // 与不过水的那几条一样保留贴地的纵断面基准
+        ...(req.profile && !rampCs ? { profile: req.profile } : {}),
+        // 设计速度只对匝道类写成路段限速，与下面逐段规划的判断一致
+        ...(rampCs && req.rampSpeedKmh !== undefined ? { speedLimitKmh: req.rampSpeedKmh } : {}),
+      });
+      if (crossed) {
+        warnings.push(...crossed.warnings);
+        if (!crossed.ok) {
+          errors.push(...crossed.errors.map((e) => `第 ${i + 1} 条平行路：${e}`));
+          blocker = crossed.blocker;
+          return fail();
+        }
+        changeset = changeset ? combineChangesets(changeset, crossed.changeset) : crossed.changeset;
+        current = extendBase(current, crossed.changeset);
+        results.push({
+          startNodeId: line.reversed ? crossed.endNodeId : crossed.startNodeId,
+          endNodeId: line.reversed ? crossed.startNodeId : crossed.endNodeId,
+          segmentIds: line.reversed ? [...crossed.newSegmentIds].reverse() : crossed.newSegmentIds,
+          reversed: line.reversed,
+          ramp: false,
+        });
+        continue;
+      }
     }
     let prev: NodeId | null = null;
     let first: NodeId | null = null;

@@ -121,8 +121,19 @@ export function refreshLabel(pen: RampPenState): void {
     }
   }
   if (pen.clearance !== null && pen.mode !== 'site') lines.push({ text: `净空 ${clearanceText(pen.clearance, MIN_CLEARANCE)}` });
+  if (pen.waterSpans.length > 0) waterLines(pen, lines);
   lines.push(...pen.host.inputs().extraLines);
   pen.editor.showLabel(p.x, p.y, lines);
+}
+
+/** 匝道过水：水段长度、最大水深；用了桥 / 隧道快捷方式时说明纵断面按什么求。 */
+function waterLines(pen: RampPenState, lines: LabelLine[]): void {
+  const wet = pen.waterSpans.reduce((sum, span) => sum + (span.s1 - span.s0), 0);
+  const depth = Math.max(...pen.waterSpans.map((span) => span.maxDepth));
+  lines.push({ text: `过水 ${wet.toFixed(0)} m · 最大水深 ${depth.toFixed(1)} m`, tone: 'info' });
+  const quick = pen.host.inputs().waterCrossing;
+  if (!quick) return;
+  lines.push({ text: quick === 'bridge' ? '桥：过水段按最低净空抬高，两岸之间自动起坡' : '隧道：过水段按最低覆土压低，两岸之间自动下坡', tone: 'info' });
 }
 
 /** draft 模式：中间点笔数、远端离地高度、线形和不接主线时的规划结果。 */

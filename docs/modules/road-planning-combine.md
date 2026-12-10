@@ -35,7 +35,7 @@
 ## 修路
 
 - **`planAddRoad`**：规划前调用 `combineForRoad`；合幅被拒绝时退回不合幅的规划，不合幅也不行才报合幅的错误。新路平面穿过、或端点吸附在组里的一条路上时合幅；新路穿过已有组合路段、离它端上的合幅点不到 `COMBINE_REACH` 时，把合幅点往外推（`growTrunk`，接长组合路段）。差多少在组合路段自己身上量（`bandSpan`），差不到 `PUSH_TOLERANCE`（3 m）不推。每次处理一处，在合幅后的路网上递归规划，全部合成一个变更集，撤销一次撤回。端点吸附的路段被合掉时，改为吸附到组合路段上的投影点。
-- **`planParallelRoads`**（`parallelCombine.ts` 的 `planParallelCombined`）：新的一组整组能合（各条都通过 `canCombine`、间距在范围内、都在地图内）并且与已有道路平交时，沿笔线分段：平交范围（按上一节加长，相邻两段之间短于 `COMBINE_MIN_RUN` 的连成一段）修成组合路段，其余各条分开修，在分界处用 `fuseAt` 放合幅点接上。被新组穿过的已有平行路组由 `planAddRoad` 那一步合幅，两组相交时只有一个路口。整组不能合时逐条规划（[平行修路](ramp-data.md#平行修路)）。
+- **`planParallelRoads`**（`parallelCombine.ts` 的 `planParallelCombined`）：新的一组整组能合（各条都通过 `canCombine`、间距在范围内、都在地图内）并且与已有道路平交时，沿笔线分段：平交范围（按上一节加长，相邻两段之间短于 `COMBINE_MIN_RUN` 的连成一段）修成组合路段，其余各条分开修，在分界处用 `fuseAt` 放合幅点接上。被新组穿过的已有平行路组由 `planAddRoad` 那一步合幅，两组相交时只有一个路口。整组不能合时逐条规划（[平行修路](ramp-data.md#平行修路)）。带过水快捷方式（`ParallelRequest.water`）时不合幅，每条路各自按自己的水段求桥或隧道的纵断面。
 
 ## 拆路
 

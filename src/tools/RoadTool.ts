@@ -158,9 +158,11 @@ export class RoadTool implements Tool, XrayDemandSource {
         height: this.settings.height,
         lockedRadius: this.typed.lockedRadius,
         gradePercent: this.typed.gradePercent,
+        waterCrossing: this.settings.waterCrossing,
         snap: this.getSnapSettings(),
         extraLines: entryLines(this.pen),
       }),
+      // 修完一条匝道：reset 里把过水快捷方式和已放下的起点一起复位
       done: () => this.reset(),
     });
   }
@@ -435,7 +437,11 @@ export class RoadTool implements Tool, XrayDemandSource {
       this.editor.vehicles.clear();
       return;
     }
-    if (this.ramp.cancel()) return;
+    if (this.ramp.cancel()) {
+      // 整笔放弃（不是撤回中间点）时过水快捷方式跟着复位
+      if (!this.ramp.active) this.patchSettings({ waterCrossing: null });
+      return;
+    }
     if (this.dragEnd) {
       this.dragEnd = null;
       this.markDirty();
@@ -702,6 +708,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     }
     const pieces = penPieces(this.pen, s, h);
     const dir = bezierTangent(pieces[pieces.length - 1]!, 1);
+    this.patchSettings({ waterCrossing: null });
     this.editor.execute('修平行路', result.changeset);
     const reset = resetNotice(result);
     if (result.warnings.length > 0) {
@@ -792,6 +799,8 @@ export class RoadTool implements Tool, XrayDemandSource {
       this.hover = null;
       this.plan = null;
     }
+    // 匝道笔自己算过水的线形：面板的桥 / 隧道按钮按它显示
+    if (this.settings.overWater !== this.ramp.overWater) this.patchSettings({ overWater: this.ramp.overWater });
   }
 
   private refreshLabel(): void {

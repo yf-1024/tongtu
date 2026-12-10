@@ -192,8 +192,8 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                         value={road.waterCrossing ?? ''}
                         onChange={(mode) => mode && app.setRoadWaterCrossing(mode)}
                         items={[
-                          { value: 'bridge', label: '桥', title: '桥：过水段按最低净空抬高，两岸之间自动起坡（快捷方式，修完一笔后复位）', disabled: rampSelected || parallelOn },
-                          { value: 'tunnel', label: '隧道', title: '隧道：过水段按最低覆土压低，两岸之间自动下坡（快捷方式，修完一笔后复位）', disabled: rampSelected || parallelOn },
+                          { value: 'bridge', label: '桥', title: '桥：过水段按最低净空抬高，两岸之间自动起坡（快捷方式，修完一笔后复位）' },
+                          { value: 'tunnel', label: '隧道', title: '隧道：过水段按最低覆土压低，两岸之间自动下坡（快捷方式，修完一笔后复位）' },
                         ]}
                       />
                     )}
@@ -217,6 +217,18 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                       ]}
                     />
                   </OptionRow>
+                  {(road.overWater || road.waterCrossing) && (
+                    <OptionRow label="过水">
+                      <Segmented
+                        value={road.waterCrossing ?? ''}
+                        onChange={(mode) => mode && app.setRoadWaterCrossing(mode)}
+                        items={[
+                          { value: 'bridge', label: '桥', title: '桥：过水段按最低净空抬高，坡度按匝道最大纵坡（快捷方式，修完一条匝道后复位）' },
+                          { value: 'tunnel', label: '隧道', title: '隧道：过水段按最低覆土压低，坡度按匝道最大纵坡（快捷方式，修完一条匝道后复位）' },
+                        ]}
+                      />
+                    </OptionRow>
+                  )}
                 </div>
               </div>
               <OptionRow label="吸附">

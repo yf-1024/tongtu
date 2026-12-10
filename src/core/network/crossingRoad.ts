@@ -7,10 +7,8 @@ import { TERRAIN_END_BAND, smoothedTerrainLine, terrainSurface, terrainWindow } 
 import { type AlongRoadRequest, planAlongRoad } from '../snapping/alongRoad';
 import { rampMaxGrade, tunnelMaxGrade, urbanMaxGrade, verticalCurveLimit } from './alignment';
 import { totalWidth } from './crossSections';
-import { DECK_THICKNESS } from '../geometry/constants';
-import { TUNNEL_BELOW_BED } from '../water';
-import { CROSSING_CLEARANCE, type CrossingConstraint, type CrossingKind, crossingProfile } from './crossingProfile';
-import { WATER_SPAN_MARGIN, mergeCurves, waterSpans } from './waterCrossing';
+import { type CrossingConstraint, type CrossingKind, crossingProfile } from './crossingProfile';
+import { mergeCurves, waterCrossingConstraints } from './waterCrossing';
 import type { PlanResult } from './operations';
 import { type PlanBase, toPlanBase } from './planBase';
 import { type PlanBlocker, markBlocker, withElevation } from './planBlocker';
@@ -55,9 +53,6 @@ export function withCrossingHint(errors: readonly string[]): string[] {
   return errors.map((e) => (e.startsWith('净空不足') || e === EXPRESSWAY_AT_GRADE_MESSAGE || e.includes('与已有道路重叠，净空不足') ? e + CROSSING_HINT : e));
 }
 
-/** 水段约束比要求的高程多留（米），避开浮点取整恰好差一点。 */
-const WATER_EPS = 0.05;
-
 function positionAt(points: readonly Vec2[], stations: readonly number[], s: number): Vec2 {
   let i = 0;
   while (i + 2 < points.length && stations[i + 1]! <= s) i++;
@@ -77,9 +72,9 @@ function directionAt(points: readonly Vec2[], stations: readonly number[], s: nu
 }
 
 /** 纵坡（小数）：下穿按 CJJ 221 表 5.2.2，上跨按 CJJ 37 表 6.3.1，匝道按 CJJ 152；玩家给了 G 坡度时用它（不超过最大坡度）。 */
-function gradeFor(kind: CrossingKind, ramp: boolean, speedKmh: number, override: number | undefined): number {
+function gradeFor(kind: CrossingKind, ramp: boolean, speedKmh: number, override: number | undefined, rampPercent: number | undefined): number {
   if (override !== undefined && override > 1e-6) return Math.min(override, GRADE_MAX);
-  const percent = ramp ? rampMaxGrade(speedKmh, 'exit', 'city').up : kind === 'under' ? tunnelMaxGrade(speedKmh).general : urbanMaxGrade(speedKmh).general;
+  const percent = rampPercent ?? (ramp ? rampMaxGrade(speedKmh, 'exit', 'city').up : kind === 'under' ? tunnelMaxGrade(speedKmh).general : urbanMaxGrade(speedKmh).general);
   // 略取小一点：规划里坡度对一般值是严格大于才警告，浮点误差会让正好等于一般值的坡度被警告
   return (percent / 100) * (1 - 1e-6);
 }
@@ -90,14 +85,16 @@ function gradeFor(kind: CrossingKind, ramp: boolean, speedKmh: number, override:
  * 由 portalRules 按条文说明读第 5.2.6 条（一般值竖曲线过渡的坡差不算线形突变）。
  * 下穿另给 V 形坡底的竖曲线切线长 vertexTangent（坡度差 2·grade 的凹形竖曲线一般值，crossingProfile 的 vertexTangent）：
  * 被交路窄时坡底只有一个变坡点，坡底深度只由"竖曲线不把被交路范围内的路面抬进净空"决定（#262、#333）。
+ * rampPercent 是调用方自己按匝道规范查到的最大纵坡（百分数），不给时按出口匝道、城市道路查。
  */
 export function crossingDesign(
   kind: CrossingKind,
   ramp: boolean,
   speedKmh: number,
   gradeOverride: number | undefined,
+  rampPercent?: number,
 ): { grade: number; tangent: number; vertexTangent?: number } {
-  const grade = gradeFor(kind, ramp, speedKmh, gradeOverride);
+  const grade = gradeFor(kind, ramp, speedKmh, gradeOverride, rampPercent);
   const limit = verticalCurveLimit(ramp ? 'ramp' : 'urban', kind === 'under' ? 'sag' : 'crest', speedKmh);
   const tangent = Math.max(limit.radius.general * grade, limit.length.general) / 2;
   if (kind === 'over') return { grade, tangent };
@@ -178,16 +175,8 @@ export function planCrossingRoad(network: RoadNetwork | PlanBase, req: CrossingR
   if (req.water) {
     // 水段：桥面（路面）要高于最高水面加净空加桥面厚，隧道路面要低于最深河床 TUNNEL_BELOW_BED；
     // 约束的"被交路高程"按 crossingProfile 的净高 CROSSING_CLEARANCE 反推
-    for (const span of waterSpans(base.ground, points, stations, hw)) {
-      const required = req.water === 'bridge' ? span.maxLevel + span.clearance + DECK_THICKNESS + WATER_EPS : span.minBed - TUNNEL_BELOW_BED - WATER_EPS;
-      const mid = (span.s0 + span.s1) / 2;
-      const p = positionAt(points, stations, mid);
-      constraints.push({
-        s: mid,
-        half: (span.s1 - span.s0) / 2 + WATER_SPAN_MARGIN,
-        elevation: req.water === 'bridge' ? required - CROSSING_CLEARANCE : required + CROSSING_CLEARANCE,
-        position: p,
-      });
+    for (const c of waterCrossingConstraints(base.ground, points, stations, hw, req.water)) {
+      constraints.push({ ...c, position: positionAt(points, stations, c.s) });
     }
   }
   if (constraints.length === 0) return null;

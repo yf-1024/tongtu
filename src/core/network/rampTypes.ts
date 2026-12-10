@@ -81,6 +81,11 @@ export interface RampRequest {
    * 要把合流处的主线算进来，两半才用同一本。
    */
   readonly codeRoads?: readonly SegmentId[];
+  /**
+   * 过水快捷方式：笔线过水时按最低净空（桥）或最低覆土（隧道）定纵断面，坡度取匝道最大纵坡；
+   * 不过水时不起作用。修完一条匝道后由工具复位。
+   */
+  readonly water?: 'bridge' | 'tunnel';
 }
 
 /** 出入口在主线行车方向的哪一侧。 */
