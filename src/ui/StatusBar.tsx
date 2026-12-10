@@ -53,7 +53,7 @@ export function StatusBar({ app }: { app: AppApi }) {
       </div>
       <div className="tongtu-status-info">
         <span className="tongtu-status-coord">{coord}</span>
-        <span className="tongtu-status-fps">{fps} FPS</span>
+        <span className={fps > 0 && fps < LOW_FPS ? 'tongtu-status-fps low' : 'tongtu-status-fps'}>{fps} FPS</span>
         <SimLoadText speed={speed} load={simLoad} />
         <span className="tongtu-status-version" title="版本 · 提交 · 编译时间（北京时间）">
           v{__APP_VERSION__} · {__APP_COMMIT__} · {__APP_BUILD_TIME__}
@@ -62,6 +62,9 @@ export function StatusBar({ app }: { app: AppApi }) {
     </div>
   );
 }
+
+/** 帧率低于这个值标红（对应 docs/performance.md 的卡顿帧：帧间隔超过 33 ms）。 */
+const LOW_FPS = 30;
 
 /** 实际倍速低于设定倍速的这个比例时，按"跟不上"提示。 */
 const SLOW_RATIO = 0.9;
