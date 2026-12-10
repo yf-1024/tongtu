@@ -124,6 +124,9 @@ export function packLaneGraph(
   const edgeUturnZone = new Uint8Array(n);
   const edgeEntryS = new Float64Array(n);
   const edgeAlternate = new Uint8Array(n);
+  const edgeRing = new Uint8Array(n);
+  const ringSegments = new Set<SegmentId>();
+  for (const p of segs) if (p.ring) ringSegments.add(p.segment);
   const edgeFirstColumn = Int32Array.from({ length: n }, (_, e) => e);
   const edgeComfortStart = new Uint32Array(n + 1);
   const comfortAt = new Map<number, Float64Array>();
@@ -167,6 +170,7 @@ export function packLaneGraph(
     edgeTurn.set(p.turn.subarray(from, to), base);
     edgeEntryS.set(p.entry.subarray(from, to), base);
     edgeAlternate.set(p.alternate.subarray(from, to), base);
+    for (let i = from; i < to; i++) edgeRing[base + i - from] = (ringSegments.has(p.inSegment[i]!) ? 1 : 0) | (ringSegments.has(p.outSegment[i]!) ? 2 : 0);
     edgeVehicleTypes.set(p.vehicleTypes.subarray(from, to), base);
     for (let i = from; i < to; i++) {
       const e = base + i - from;
@@ -192,6 +196,7 @@ export function packLaneGraph(
   for (const p of segs) {
     copyPaths(p.paths, 0, p.count, e0);
     edgeSegment.fill(p.segment, e0, e0 + p.count);
+    if (p.ring) edgeRing.fill(3, e0, e0 + p.count);
     edgeSpeed.set(p.edgeSpeed, e0);
     edgeSpeedOther.set(p.edgeSpeedOther, e0);
     edgeVehicleTypes.set(p.edgeTypes, e0);
@@ -373,6 +378,7 @@ export function packLaneGraph(
     edgeUturnZone,
     edgeEntryS,
     edgeAlternate,
+    edgeRing,
     edgeFirstColumn,
     edgeComfortStart,
     comfortSpeed,

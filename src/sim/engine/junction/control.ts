@@ -299,6 +299,15 @@ export class JunctionControl extends JunctionStats {
   }
 
   /**
+   * 臂驶入环岛环道（LaneGraph.edgeRing 为 2）时，出口车道上已有别的车获准或承诺、还没驶上来就不进：
+   * 环道每段车道边只有十几米，只容纳 2 辆车左右，入环的车和环上继续走的车同时挤进去，各段都停满、互相等出口，整圈锁死。
+   * 已获准的车不再收回，免得来回翻转。
+   */
+  private ringEntryBusy(conn: number, out: number, granted: boolean): boolean {
+    return !granted && this.st.g.edgeRing[conn] === 2 && this.outClaims.value[out]! > 0;
+  }
+
+  /**
    * 连接边 conn 的车占用出口车道起点处的空位（exitHasRoom 按它留位置）。掉头连接（edgeEntryS > 0）在出口车道中间汇入，
    * 不占起点处的空位：它们在排满的出口车道上等不到汇入的空档，一直停在路口里，若还占着名额，
    * 从起点驶入的车每次都因"空位不够"让给不受影响的掉头车，在停止线前停上几十分钟。
@@ -356,7 +365,7 @@ export class JunctionControl extends JunctionStats {
       this.wait(v, lane, J_WAIT_CONFLICT, dt);
       return;
     }
-    const room = uturn ? !this.st.leader.mergeQueued(conn) : this.openingThrough[conn] === 1 || exitHasRoom(this.st, this.outClaims, this.hasMerge, v, conn, pos, granted, this.arrival.exitReserved(v, out));
+    const room = uturn ? !this.st.leader.mergeQueued(conn) : this.openingThrough[conn] === 1 || (exitHasRoom(this.st, this.outClaims, this.hasMerge, v, conn, pos, granted, this.arrival.exitReserved(v, out)) && !this.ringEntryBusy(conn, out, granted));
     const result = room ? conflictsClear(this.st, this.claims, this.turns, this.reach, this.arrival, v, conn, pos, forced) : CLEAR;
     this.arrival.setReady(v, result === BLOCKED_BY_LATER);
     if ((!room || result !== CLEAR) && g.edgeTurn[conn] === TURN_UTURN && !uturn && store.junctionWait[v]! >= c.uturnForceWait) this.forceAt[conn] = this.st.time;

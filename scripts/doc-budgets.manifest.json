@@ -22,7 +22,7 @@
     { "path": "docs/modules/network.md", "maxBytes": 11010 },
     { "path": "docs/modules/geometry.md", "maxBytes": 10700 },
     { "path": "docs/modules/uturn-zone.md", "maxBytes": 12100 },
-    { "path": "docs/modules/junction-yield.md", "maxBytes": 11360 },
+    { "path": "docs/modules/junction-yield.md", "maxBytes": 11500 },
     { "path": "docs/modules/walk-trips.md", "maxBytes": 11800 },
     { "path": "docs/modules/pedestrians.md", "maxBytes": 14300 },
     { "path": "docs/modules/bikes.md", "maxBytes": 11650 },
