@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commuteText, demandText, distanceText, hourMinSecText, minSecText, nearestStep, trendOf } from './trafficFormat';
+import { commuteParts, commuteText, demandText, distanceText, hourMinSecText, minSecText, nearestStep, trendOf } from './trafficFormat';
 
 describe('交通面板的数字格式', () => {
   it('出行率', () => {
@@ -32,6 +32,9 @@ describe('概览页的数字格式', () => {
     expect(commuteText(130)).toBe('2 分 10 秒');
     expect(commuteText(120)).toBe('2 分钟');
     expect(commuteText(850)).toBe('14 分钟');
+    // 概览页结论块把数字和单位分开渲染，拼起来要和 commuteText 一致
+    const partsText = (seconds: number) => commuteParts(seconds).map((p) => `${p.value} ${p.unit}`).join(' ');
+    expect([45, 130, 120, 850].map(partsText)).toEqual(['45 秒', '2 分 10 秒', '2 分钟', '14 分钟']);
   });
 
   it('和 5 分钟前相比：变化在阈值内算差不多；通勤时间变大是变差，车速变大是好转', () => {
