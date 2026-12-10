@@ -8,6 +8,7 @@
   - 禁行、让行、车道数变少的圆牌和三角牌（`turnBanSignSize`）：距离 ≥ `SIGN_FULL_DISTANCE`（400 m）时直径 `TURN_BAN_SIGN_SIZE`（2.6 m），更近时按距离的平方根缩小，下限 `TURN_BAN_SIGN_MIN`（0.9 m，接近实物）。
   - 信号灯头（`signalLampSize`）是圆牌直径 × `SIGNAL_LAMP_RATIO`。
 - 标志贴图用 canvas 现画（`signTextures.ts`），样式按 GB 5768.2。
+- **绘制调用**：`ApproachSigns` 的全部立柱是一个实例化网格，牌面按种类各一个实例化网格（牌面始终正对镜头，画法同 three 的 Sprite，见 `billboardMaterial`），不是每块牌一个 Sprite、每根立柱一个 Mesh；`stress=grid` 里 6080 根立柱、12160 块牌因此从约 1.8 万个对象、1.38 万次绘制调用降到几十次。全部标志整体重建，`stress=grid` 约 11～17 ms。
 - 路网每变一次，标志、信号灯、路口着色由调用方整体重建。
 - 信号灯杆、让行和禁行标志的立柱不落在路口里的横道带上（`src/render/roads/crossingClearance.test.ts`，横道带见[路口标线](junction-markings.md#横道带)）。
 - 信号灯杆、信息牌立柱、行人灯杆、标志立柱的落地处各画一块接触阴影（[接触阴影](contact-shadow.md)），按实物尺寸，不随上面标志的大小缩放。
