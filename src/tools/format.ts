@@ -11,7 +11,7 @@ function trim(x: number, digits: number): string {
   return String(Number(x.toFixed(digits)));
 }
 
-/** "200 m（25 格）"。 */
+/** "200 m（25 格）"；红线宽度同样用它，如 "16 m（2 格）"。 */
 export function lengthText(meters: number): string {
   return `${trim(meters, 1)} m（${trim(meters / CELL_SIZE, 1)} 格）`;
 }
@@ -42,11 +42,6 @@ export function turnText(deg: number): string {
 /** 角度（度，非负）→ "90°"。用于圆心角、交角这类不分左右的角度。 */
 export function angleText(deg: number): string {
   return `${trim(deg, 1)}°`;
-}
-
-/** 红线宽度 → "16 m（2 格）"。单幅快速路、匝道是半格宽，格数取到 0.5。 */
-export function widthText(meters: number): string {
-  return `${trim(meters, 1)} m（${trim(meters / CELL_SIZE, 1)} 格）`;
 }
 
 /** 半径（米）→ "120 m"。 */

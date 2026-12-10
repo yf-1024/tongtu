@@ -1,6 +1,5 @@
 import { distance } from '../core/math/vec';
 import { isCollectorSection } from '../core/network/crossSections';
-import type { RampRadiusSpan } from '../core/network/rampPath';
 import type { RampForkResult } from '../core/network/rampFork';
 import type { RampSiteCheck } from '../core/network/rampSite';
 import type { RampPlanResult } from '../core/network/rampTypes';
@@ -88,10 +87,6 @@ export class RampPen {
 
   get lastSiteCheck(): RampSiteCheck | null {
     return this.pen.siteCheck;
-  }
-
-  get lastRadiusSpans(): readonly RampRadiusSpan[] {
-    return this.pen.radiusSpans;
   }
 
   /** 最近一次线形求解，给测试和 RoadTool 的标签用。 */
