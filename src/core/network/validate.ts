@@ -7,7 +7,8 @@ import { approachProblems } from './approachRules';
 import { junctionSettingsProblems } from './controlRules';
 import { laneLinkProblems } from './laneLinks';
 import { rampProblems } from './rampRules';
-import { elementSpans, totalWidth } from './crossSections';
+import { elementSpans, isRingSection, totalWidth } from './crossSections';
+import type { RoadSegment } from './types';
 import { midCrossingProblems } from './midCrossings';
 import { splitPointProblems } from './splitPoints';
 import { junctionDetailProblems } from './junctionDetail';
@@ -70,6 +71,7 @@ export function validateNetwork(net: RoadNetwork): string[] {
     if (s.start === s.end) errors.push(`路段 ${sid} 首尾是同一个节点`);
     if (!net.getCrossSection(s.crossSectionId)) errors.push(`路段 ${sid} 的横断面 ${s.crossSectionId} 未注册`);
     errors.push(...segmentTrafficProblems(s).map((m) => `路段 ${sid}：${m}`));
+    if (s.ring) errors.push(...ringProblems(net, s).map((m) => `路段 ${sid}：${m}`));
     if (!a || !b) continue;
     for (const [end, w] of [
       ['start', s.startApproach],
@@ -162,5 +164,17 @@ export function segmentTrafficProblems(s: {
   if (b !== undefined && !(Number.isInteger(b) && b > 0 && (b & ~BANNABLE_VEHICLE_TYPES) === 0)) out.push(`限行车型 ${b} 不合法`);
   const L = s.approachSolidLength;
   if (L !== undefined && !(L >= 0 && L <= APPROACH_SOLID_MAX)) out.push(`进口道实线长度 ${L} m 不在 0–${APPROACH_SOLID_MAX} 之间`);
+  return out;
+}
+
+/** 环道路段：用环道横断面，圆心和中心岛半径与同一环岛的第一条路段一致，环岛 id 指向存在的环道路段。 */
+function ringProblems(net: RoadNetwork, s: RoadSegment): string[] {
+  const out: string[] = [];
+  if (!isRingSection(s.crossSectionId)) out.push('环道路段必须用环道横断面');
+  const head = net.getSegment(s.ring!.id);
+  if (!head?.ring) out.push(`环岛 ${s.ring!.id} 的第一条环道路段不存在`);
+  else if (head.ring.center.x !== s.ring!.center.x || head.ring.center.y !== s.ring!.center.y || head.ring.islandRadius !== s.ring!.islandRadius) {
+    out.push('圆心或中心岛半径与同一环岛的其他环道路段不一致');
+  }
   return out;
 }
