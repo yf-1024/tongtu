@@ -99,6 +99,11 @@ export class RoundaboutTool implements Tool {
 
   onPointerMove(e: ToolPointerEvent): void {
     this.pointer = { x: e.screenX, y: e.screenY, ground: e.ground };
+    // 已点圆心后半径跟着光标走；只在光标移动时更新，这样 [ ] 和面板步进器的调整不会被马上盖掉
+    if (this.center && e.ground) {
+      this.radius = Math.round(distance(this.center, e.ground));
+      this.publish();
+    }
     if (this.downAt && Math.hypot(e.screenX - this.downAt.x, e.screenY - this.downAt.y) > DRAG_PIXELS) this.dragged = true;
     this.dirty = true;
   }
@@ -167,12 +172,6 @@ export class RoundaboutTool implements Tool {
     return this.center ?? this.pointer?.ground ?? null;
   }
 
-  private effectiveRadius(): number {
-    const ground = this.pointer?.ground;
-    if (this.center && ground) this.radius = Math.round(distance(this.center, ground));
-    return this.radius;
-  }
-
   private refresh(): void {
     const c = this.target();
     if (!c || !this.ctx) {
@@ -180,9 +179,7 @@ export class RoundaboutTool implements Tool {
       this.editor.hideLabel();
       return;
     }
-    const before = this.radius;
-    const radius = this.effectiveRadius();
-    if (radius !== before) this.publish();
+    const radius = this.radius;
     const plan = planAddRoundabout(this.editor.network, { center: c, islandRadius: radius, lanes: this.lanes });
     this.plan = plan;
     this.planCenter = c;

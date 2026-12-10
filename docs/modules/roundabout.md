@@ -36,6 +36,7 @@
 - **预览**：每次光标移动调用 `planAddRoundabout`，成功时画出环道、臂和路口的虚影（`rampPreviewGeometry`），并画中心岛边线和环道外缘两圈；颜色随检查结果变。
 - **三档提示**（`roundaboutLabel.ts`，光标旁标签）：规划返回 errors → 红字逐条列出，点击不放下；只有 warnings → 黄字逐条列出，可放下；都没有 → 绿色"点击放下环岛"。标签第一行写中心岛半径、车道数和环道设计速度。
 - 默认半径 20 m、2 车道；半径选项 10～80 m。
+- **改建为环岛**：选中路口的右侧面板（`JunctionPanel.tsx`）"操作"区的按钮，调 `EditTool.convertToRoundabout`：圆心取路口位置，半径和车道数用环岛工具的设置，同样走 `planAddRoundabout`（错误和警告用状态栏通知），成功后取消选中。
 
 ## 模拟适配
 
