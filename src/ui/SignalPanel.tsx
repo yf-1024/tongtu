@@ -17,10 +17,10 @@ export function SignsEditor({ app, signal }: { app: AppApi; signal: SignalEditIn
   return (
     <>
       <div className="panel-note">{signal.signsBlocked ?? '没有标志的进口先到先走；有标志的进口让其他进口的车先走'}</div>
-      <div className="signs">
+      <div className="panel-stack">
         {signal.approaches.map((a) => (
-          <div key={a.segmentId} className="sign-row">
-            <span className="sign-name">{a.name}</span>
+          <div key={a.segmentId} className="panel-row">
+            <span className="row-label">{a.name}</span>
             <Segmented
               value={a.sign ?? 'none'}
               onChange={(v) => app.editSignal({ kind: 'sign', approach: a.segmentId, sign: v === 'none' ? null : v })}

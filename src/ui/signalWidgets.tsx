@@ -27,7 +27,7 @@ export function GatedButton(props: {
   return (
     <button
       type="button"
-      className={blocked ? `${className} blocked` : className}
+      className={className}
       aria-disabled={blocked ? true : undefined}
       aria-label={label}
       aria-pressed={pressed}

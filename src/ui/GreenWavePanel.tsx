@@ -32,7 +32,7 @@ export function GreenWavePanel({ app, wave }: { app: AppApi; wave: GreenWaveInfo
           onPlus={() => edit({ kind: 'speed', delta: SPEED_STEP })}
         />
       </div>
-      <div className="wave-actions">
+      <div className="panel-actions">
         <Button disabled={n === 0} onClick={() => edit({ kind: 'removeLast' })}>
           去掉最后一个
         </Button>

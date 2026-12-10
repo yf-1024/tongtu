@@ -58,7 +58,7 @@ export function VehiclePanel({ app }: { app: AppApi }) {
   return (
     <div className="ui-scope vehicle-panel">
       <Panel title={`${person ? '行人' : '车辆'} #${v.id}`} onClose={() => app.closeVehiclePanel()}>
-        <dl className="stats-list">
+        <dl className="stat-grid single">
           {rows.map(([k, val]) => (
             <div key={k}>
               <dt>{k}</dt>

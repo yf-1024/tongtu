@@ -75,6 +75,8 @@ function WideningRow({ app, w }: { app: AppApi; w: WideningEndInfo }) {
             <Stepper
               text={`${Math.round(cur.length * 10) / 10} m`}
               title="展宽段长度"
+              minusLabel="展宽段长度减少"
+              plusLabel="展宽段长度增加"
               minusDisabled={cur.length - WIDENING_STEP < w.minLength}
               plusDisabled={cur.length + WIDENING_STEP > w.maxLength}
               onMinus={() => app.setApproachWidening(w.end, cur.turn, { length: cur.length - WIDENING_STEP })}
@@ -86,6 +88,8 @@ function WideningRow({ app, w }: { app: AppApi; w: WideningEndInfo }) {
             <Stepper
               text={`${cur.taper} m`}
               title="渐变段长度"
+              minusLabel="渐变段长度减少"
+              plusLabel="渐变段长度增加"
               minusDisabled={cur.taper - TAPER_STEP < w.minTaper}
               plusDisabled={cur.taper + TAPER_STEP > w.maxTaper}
               onMinus={() => app.setApproachWidening(w.end, cur.turn, { taper: cur.taper - TAPER_STEP })}
@@ -124,10 +128,10 @@ export function UturnOpeningPanel({ app, opening }: { app: AppApi; opening: Utur
   if (!opening) return <div className="panel-note">点击路段放掉头开口，点已有开口选中</div>;
   return (
     <div className="panel-stack">
-      <div className="signs">
+      <div className="panel-stack">
         {opening.directions.map((d) => (
-          <div key={d.segmentId} className="sign-row">
-            <span className="sign-name">{d.name}</span>
+          <div key={d.segmentId} className="panel-row">
+            <span className="row-label">{d.name}</span>
             <Switch
               on={d.on}
               blocked={d.canToggle ? undefined : '至少留一个方向能掉头；不要开口时删除它'}
@@ -152,8 +156,8 @@ export function MidCrossingPanel({ app, crossing }: { app: AppApi; crossing: Mid
   if (!crossing) return <div className="panel-note">点击路段放人行横道，点已有横道选中。路段超过 300 m 没有过街设施时，光标旁会提示</div>;
   return (
     <div className="panel-stack">
-      <div className="sign-row">
-        <span className="sign-name">控制方式</span>
+      <div className="panel-row">
+        <span className="row-label">控制方式</span>
         <Segmented
           value={crossing.control}
           onChange={(control) => app.setMidCrossingControl(control)}

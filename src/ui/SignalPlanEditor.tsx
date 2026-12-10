@@ -19,7 +19,7 @@ interface Props {
 export function SignalPlanEditor({ app, signal, plan }: Props) {
   const edit = app.editSignal.bind(app);
   return (
-    <div className="signal-editor">
+    <div className="panel-stack">
       <PedestrianNotes plan={plan} />
       <div className="signal-templates">
         <span className="row-label">模板</span>

@@ -15,10 +15,6 @@
 
 /* ---------- 信号与让行 ---------- */
 
-.signal-editor { display: flex; flex-direction: column; gap: var(--ui-gap-4); }
-.signs { display: flex; flex-direction: column; gap: var(--ui-gap-2); }
-.sign-row { display: flex; align-items: center; gap: var(--ui-gap-4); }
-.sign-name { min-width: 5em; font-size: var(--ui-fs-body); }
 .pedestrians { display: flex; flex-direction: column; gap: var(--ui-gap-1); }
 .crosswalks { display: flex; flex-direction: column; gap: 2px; }
 
@@ -63,15 +59,14 @@
   border-radius: 5px;
   background: transparent;
   color: var(--ui-text-3);
-  font-size: 13px;
+  font-size: var(--ui-fs-body);
   line-height: 1;
 }
-.phase-arrow:hover:not(.blocked) { background: var(--ui-hover); color: var(--ui-text); }
+.phase-arrow:hover:not([aria-disabled="true"]) { background: var(--ui-hover); color: var(--ui-text); }
 .phase-arrow.on { background: color-mix(in srgb, var(--ui-success) 28%, transparent); border-color: var(--ui-success); }
 .phase-arrow.on.left { color: var(--ui-move-left); }
 .phase-arrow.on.straight { color: var(--ui-move-straight); }
 .phase-arrow.on.right { color: var(--ui-move-right); }
-.phase-arrow.blocked { opacity: var(--ui-disabled-opacity); cursor: default; }
 
 .signal-extra { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap-4); }
 .ped-notes { margin: 0; padding-left: var(--ui-pad-panel); font-size: var(--ui-fs-small); color: var(--ui-error-text); }
@@ -141,14 +136,13 @@
 /* ---------- 绿波工具 ---------- */
 
 .wave-body { display: flex; flex-direction: column; gap: var(--ui-gap-2); }
-.wave-actions { display: flex; flex-wrap: wrap; gap: var(--ui-gap-2); }
 .wave-stops { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px var(--ui-gap-5); }
 .wave-stop { display: flex; align-items: center; gap: var(--ui-gap-2); }
 .wave-where { flex: 1 1 auto; white-space: nowrap; }
 .wave-diagram { width: 100%; height: auto; display: block; }
 .wave-diagram .grid { stroke: var(--ui-line); stroke-width: 1; }
 .wave-diagram .tick,
-.wave-diagram .label { fill: var(--ui-text-2); font-size: 11px; }
+.wave-diagram .label { fill: var(--ui-text-2); font-size: var(--ui-fs-key); }
 .wave-diagram .red { fill: color-mix(in srgb, var(--ui-error) 45%, transparent); }
 .wave-diagram .green { fill: var(--ui-success); }
 .wave-diagram .band { fill: color-mix(in srgb, var(--ui-success) 22%, transparent); stroke: color-mix(in srgb, var(--ui-success) 55%, transparent); stroke-width: 1; }

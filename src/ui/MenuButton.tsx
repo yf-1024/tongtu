@@ -10,10 +10,15 @@ import { SnapshotPanel } from './SnapshotPanel';
 import { useUiStore, wheelDeviceForHints } from './store';
 import './panels.css';
 
-const SCROLL_MODES: readonly (readonly [ScrollMode, string])[] = [
-  ['auto', '自动'],
-  ['mouse', '鼠标'],
-  ['trackpad', '触控板'],
+const SCROLL_MODE_ITEMS: { value: ScrollMode; label: string }[] = [
+  { value: 'auto', label: '自动' },
+  { value: 'mouse', label: '鼠标' },
+  { value: 'trackpad', label: '触控板' },
+];
+
+const DEV_MODE_ITEMS: { value: 'off' | 'on'; label: string }[] = [
+  { value: 'off', label: '关' },
+  { value: 'on', label: '开' },
 ];
 
 /** 新建地图的两种选择：二次确认里的说明和确认按钮文字。 */
@@ -25,7 +30,7 @@ const NEW_MAP_CONFIRM: Record<NewMapKind, { text: string; action: string }> = {
 /** 菜单里的一行操作。 */
 function MenuItem({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
-    <Button kind="text" style={{ justifyContent: 'flex-start', width: '100%' }} onClick={onClick}>
+    <Button kind="text" onClick={onClick}>
       {children}
     </Button>
   );
@@ -85,17 +90,14 @@ export function MenuButton({ app }: { app: AppApi }) {
               <MenuItem onClick={() => setMenu('shortcuts')}>快捷键说明</MenuItem>
               <div className="menu-row">
                 <span>滚动操作</span>
-                <Segmented value={scrollMode} onChange={(mode) => app.setScrollMode(mode)} items={SCROLL_MODES.map(([value, label]) => ({ value, label }))} />
+                <Segmented value={scrollMode} onChange={(mode) => app.setScrollMode(mode)} items={SCROLL_MODE_ITEMS} />
               </div>
               <div className="menu-row">
                 <span title="显示坐标、帧率、模拟耗时、版本号、性能页和出行率等调试滑杆">开发者模式</span>
                 <Segmented
                   value={devMode ? 'on' : 'off'}
                   onChange={(v) => app.setDevMode(v === 'on')}
-                  items={[
-                    { value: 'off', label: '关' },
-                    { value: 'on', label: '开' },
-                  ]}
+                  items={DEV_MODE_ITEMS}
                 />
               </div>
             </>
@@ -138,11 +140,11 @@ export function MenuButton({ app }: { app: AppApi }) {
   );
 }
 
-const TERRAIN_PRESETS: readonly (readonly [GeneratedPreset, string])[] = [
-  ['flat', '平地'],
-  ['hills', '丘陵'],
-  ['mountains', '山地'],
-  ['riverside', '水乡平原'],
+const TERRAIN_PRESET_ITEMS: { value: GeneratedPreset; label: string }[] = [
+  { value: 'flat', label: '平地' },
+  { value: 'hills', label: '丘陵' },
+  { value: 'mountains', label: '山地' },
+  { value: 'riverside', label: '水乡平原' },
 ];
 
 const MAX_SEED = 0xffffffff;
@@ -164,7 +166,7 @@ function NewMapConfirm(props: { kind: NewMapKind; onCancel: () => void; onConfir
       <div>{c.text}</div>
       {pickTerrain && (
         <>
-          <Segmented value={preset} onChange={setPreset} items={TERRAIN_PRESETS.map(([value, label]) => ({ value, label }))} />
+          <Segmented value={preset} onChange={setPreset} items={TERRAIN_PRESET_ITEMS} />
           {preset !== 'flat' && (
             <div className="seed-row">
               <label>

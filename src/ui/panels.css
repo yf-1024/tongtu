@@ -15,19 +15,6 @@
 .vehicle-panel > .ui-panel { min-height: 0; }
 .vehicle-panel .ui-panel-body { min-height: 0; overflow-y: auto; gap: var(--ui-gap-3); }
 
-/* 两列的定义列表：左侧标签、右侧数值 */
-.stats-list {
-  margin: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
-  font-size: var(--ui-fs-small);
-}
-.stats-list > div { display: flex; justify-content: space-between; gap: var(--ui-gap-3); }
-.stats-list dt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text-2); }
-.stats-list dd { margin: 0; flex: none; white-space: nowrap; text-align: right; }
-.stats-list dd.bad { color: var(--ui-error-text); }
-
 /* 信息面板的性能页：一组一张定义列表 */
 .perf-page { display: flex; flex-direction: column; gap: var(--ui-gap-4); }
 .perf-group { display: flex; flex-direction: column; gap: 2px; }
@@ -51,6 +38,7 @@
 .stat-grid > div { display: flex; justify-content: space-between; gap: var(--ui-gap-2); }
 .stat-grid dt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text-2); }
 .stat-grid dd { margin: 0; flex: none; white-space: nowrap; text-align: right; }
+.stat-grid dd.bad { color: var(--ui-error-text); }
 .rate-row { display: flex; align-items: center; gap: var(--ui-gap-3); }
 .rate-row input { flex: 1 1 auto; min-width: 0; accent-color: var(--ui-accent); }
 .rate-value { min-width: 8.5em; text-align: right; font-variant-numeric: tabular-nums; }
@@ -103,7 +91,7 @@
   color: var(--ui-text);
   pointer-events: auto;
 }
-.compass:hover { filter: brightness(1.15); }
+.compass:hover { background: color-mix(in srgb, var(--ui-panel) 90%, #fff); }
 .compass-needle { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; }
 /* 方向字的位置由组件按朝向算出，字本身不旋转 */
 .compass-letter { position: absolute; left: 50%; top: 50%; font-size: var(--ui-fs-key); line-height: 1; color: var(--ui-text-2); }
@@ -124,7 +112,7 @@
   font-weight: var(--ui-fw-medium);
   pointer-events: auto;
 }
-.xray-button:hover { filter: brightness(1.2); }
+.xray-button:hover { background: color-mix(in srgb, var(--ui-panel) 90%, #fff); }
 .xray-button.is-on { background: var(--ui-accent); color: var(--ui-on-accent); }
 
 /* 右上角的菜单按钮和弹出的菜单 */
@@ -140,7 +128,7 @@
   pointer-events: auto;
 }
 .menu-button:hover,
-.menu-button.is-open { filter: brightness(1.2); }
+.menu-button.is-open { background: color-mix(in srgb, var(--ui-panel) 90%, #fff); }
 .menu {
   position: absolute;
   right: 0;
@@ -154,6 +142,7 @@
   gap: 2px;
   pointer-events: auto;
 }
+.menu > .ui-btn--text { justify-content: flex-start; width: 100%; }
 .menu-row {
   display: flex;
   align-items: center;
