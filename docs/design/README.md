@@ -8,6 +8,8 @@
 | 页面 | 内容 |
 |---|---|
 | [ui](ui.md) | 界面：底栏分区、道路子面板、点选编辑 |
+| [ui-style](ui-style.md) | 界面视觉规范：颜色、路况色、字号、间距、圆角、半透明、图标 |
+| [ui-components](ui-components.md) | 界面组件和面板：组件状态、屏幕布局、面板结构、界面文字、开发者模式 |
 | [traffic](traffic.md) | 交通模拟：车流规则、出行、车型分批 |
 | [road-rules](road-rules.md) | 修路规则：玩家控制什么、检查分三档、一条路的范围、自动结果怎么改 |
 | [roads](roads.md) | 道路建造：绘制、横断面、立交与匝道、编辑辅助 |
@@ -44,7 +46,7 @@
 
 ### 界面
 
-底栏分区、子面板、点选编辑、提示见 [ui](ui.md)。
+底栏分区、子面板、点选编辑、提示见 [ui](ui.md)；视觉和组件规范见 [ui-style](ui-style.md)、[ui-components](ui-components.md)。
 
 ## 路线图
 
