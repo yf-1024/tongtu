@@ -57,7 +57,7 @@ jobs:
 
   # 完整日常档：PR 改了配置文件、src/ 下的数据文件
   test-daily:
-    name: test daily (${{ matrix.shard }}/3)
+    name: test daily
     needs: changes
     if: needs.changes.outputs.test_scope == 'daily'
     runs-on: ubuntu-24.04-arm
@@ -78,7 +78,7 @@ jobs:
   # 只跑受本次 src/ 改动影响的日常档测试；没有受影响的测试时算通过
   # 改的是被很多文件引用的核心模块时，受影响的测试可达全部测试的大半，一路要跑 7 分钟以上，所以也分 3 路
   test-related:
-    name: test (related ${{ matrix.shard }}/3)
+    name: test related
     needs: changes
     if: needs.changes.outputs.test_scope == 'related'
     runs-on: ubuntu-24.04-arm
