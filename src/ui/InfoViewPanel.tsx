@@ -21,6 +21,7 @@ const LAYER_BY_ITEMS: readonly (readonly [TrafficLayerBy, string, string])[] = [
 /** 点"信息视图"后出现在左下角：按分页看全城的交通数据；流量、拥堵页同时在地图上画对应图层。 */
 export function InfoViewPanel({ app }: { app: AppApi }) {
   const page = useUiStore((s) => s.infoPage);
+  const devMode = useUiStore((s) => s.devMode);
   // 放在这里而不是概览页里：切到别的页再切回来时，展开状态保持不变
   const [devOpen, setDevOpen] = useState(false);
   const [mixOpen, setMixOpen] = useState(false);
@@ -29,7 +30,7 @@ export function InfoViewPanel({ app }: { app: AppApi }) {
     <div className="tongtu-panel tongtu-subpanel tongtu-traffic tongtu-infoview" aria-label="信息视图">
       <div className="tongtu-infoview-head">
         <div className="tongtu-tabs" role="tablist" aria-label="信息视图分页">
-          {PAGES.map(([id, label]) => (
+          {PAGES.filter(([id]) => devMode || id !== 'perf').map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -52,7 +53,7 @@ export function InfoViewPanel({ app }: { app: AppApi }) {
       <div className="tongtu-traffic-scroll">
         {page === 'overview' && <StatsMode app={app} devOpen={devOpen} setDevOpen={setDevOpen} mixOpen={mixOpen} setMixOpen={setMixOpen} />}
         {(page === 'flow' || page === 'congestion') && <LayerPage app={app} kind={page === 'flow' ? 'flow' : 'congestion'} />}
-        {page === 'perf' && <PerfPage app={app} />}
+        {page === 'perf' && devMode && <PerfPage app={app} />}
         {page === 'routes' && (
           <div className="tongtu-infoview-note">
             <div>点地图上的车：看它的起终点、路线和速度，车辆信息面板里可以让镜头跟随。</div>
