@@ -806,6 +806,10 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
+.tongtu-status-water {
+  color: var(--tongtu-accent);
+}
+
 .tongtu-status-coord {
   min-width: 15.5em;
   text-align: right;

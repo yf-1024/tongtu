@@ -173,3 +173,17 @@ describe('吸附：空地上的点保持光标处的离地高度', () => {
     expect(heightAboveGround(net, r.position, r.elevation)).toBeCloseTo(6, 9);
   });
 });
+
+describe('rayGroundHit 在水面上', () => {
+  // 河床 −4 m，水面 0 m，处处有水
+  const wet: Ground = { heightAt: () => -4, flat: false, waterLevelAt: () => 0 };
+  const down = { x: 0, y: 0, z: 10 };
+
+  it('离地高度 0：交点取水面', () => {
+    expect(rayGroundHit(down, { x: 0, y: 0, z: -1 }, wet)!.z).toBeCloseTo(0, 9);
+  });
+
+  it('抬高的拾取仍按河床算', () => {
+    expect(rayGroundHit(down, { x: 0, y: 0, z: -1 }, wet, 6)!.z).toBeCloseTo(2, 9);
+  });
+});

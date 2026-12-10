@@ -342,6 +342,10 @@ export abstract class AppActions implements AppApi {
     this.roadTool.setProfile(profile);
   }
 
+  setRoadWaterCrossing(mode: 'bridge' | 'tunnel'): void {
+    this.roadTool.setWaterCrossing(mode);
+  }
+
   setSnapSetting(key: keyof SnapSettings, value: boolean): void {
     const snap = { ...useUiStore.getState().snap, [key]: value };
     useUiStore.setState({ snap });

@@ -5,6 +5,7 @@ import { rampCurveRadius, urbanCurveRadius } from '../core/network/alignment';
 import { rampCodeOf, targetSegments } from '../core/network/rampCode';
 import { type ParallelRoadSpec, groupRoads, layoutParallel } from '../core/network/parallelRoad';
 import { canHugTerrain } from '../core/network/terrainSegment';
+import { type WaterSpan, pathWaterSpans } from '../core/network/waterCrossing';
 import type { CrossSection } from '../core/network/types';
 import type { PlacedPoint, SnapResult, SnapRole } from '../core/snapping/types';
 import type { PenState } from './roadPenTypes';
@@ -61,7 +62,16 @@ export function rampCode(p: PenState, s: PlacedPoint | null, h: SnapResult | nul
 /** 纵断面方式：选了贴地、两端在地面带内时写 terrain（匝道笔不写）；平地上 planAddRoad 不写。下穿上跨用它取贴地基线。 */
 export function profileField(p: PenState, s: PlacedPoint, h: SnapResult): { profile?: 'terrain' } {
   if (p.settings.profile !== 'terrain' || isRamp(p)) return {};
-  return canHugTerrain(p.editor.network.ground, [s, h]) ? { profile: 'terrain' } : {};
+  // 笔线过水时自动用直线：贴地会顺着河床下去，路面落在水里
+  return canHugTerrain(p.editor.network.ground, [s, h]) && penWaterSpans(p, s, h).length === 0 ? { profile: 'terrain' } : {};
+}
+
+/** 这一笔笔线上路面带里的水段（没有水系时为空）。 */
+export function penWaterSpans(p: PenState, s: PlacedPoint, h: SnapResult): WaterSpan[] {
+  const ground = p.editor.network.ground;
+  if (!ground.waterLevelAt) return [];
+  const cs = p.editor.network.getCrossSection(p.settings.crossSectionId);
+  return pathWaterSpans(ground, penPieces(p, s, h), cs ? totalWidth(cs) / 2 : 0);
 }
 
 /** 匝道类横断面按选的设计速度修时写进路段的限速。 */

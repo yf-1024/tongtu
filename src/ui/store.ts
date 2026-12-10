@@ -88,6 +88,10 @@ export interface RoadPanelInfo {
   readonly crossing: CrossingMode;
   /** 纵断面方式：贴地、直线。 */
   readonly profile: 'terrain' | 'straight';
+  /** 过水快捷方式：桥、隧道，null 为不用。 */
+  readonly waterCrossing: 'bridge' | 'tunnel' | null;
+  /** 预览的笔线过水（桥 / 隧道按钮只在过水时出现）。 */
+  readonly overWater: boolean;
 }
 
 export type JunctionLanesUi = 'single' | 'double';
@@ -288,6 +292,8 @@ export interface UiState {
   readonly simLoad: SimLoadInfo | null;
   /** 光标处地面坐标（core，米）；光标不在画布上时为 null */
   readonly cursor: Vec2 | null;
+  /** 光标处的水深（米）；光标不在水面上时为 null。给玩家看的，不属于开发者坐标读数。 */
+  readonly cursorWaterDepth: number | null;
   /** 状态栏左侧的操作提示：当前工具的用法，工具启用期间常驻。 */
   readonly hint: string;
   /** 状态栏操作提示左侧的读数（如修匝道时本座立交的占地）；没有时为 null。 */
@@ -536,6 +542,7 @@ export const useUiStore = create<UiState>()(() => ({
   fps: 0,
   simLoad: null,
   cursor: null,
+  cursorWaterDepth: null,
   hint: '',
   statusReading: null,
   notice: null,
@@ -543,7 +550,7 @@ export const useUiStore = create<UiState>()(() => ({
   saveStatus: 'saved',
   history: { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null },
   crossSections: [],
-  road: { crossSectionId: 'collector-4', parallel: false, parallelGap: 0, parallelSections: [null, null], mode: 'straight', curveFree: false, junctionLanes: 'double', rampSpeedKmh: null, height: 0, crossing: 'level', profile: 'terrain' },
+  road: { crossSectionId: 'collector-4', parallel: false, parallelGap: 0, parallelSections: [null, null], mode: 'straight', curveFree: false, junctionLanes: 'double', rampSpeedKmh: null, height: 0, crossing: 'level', profile: 'terrain', waterCrossing: null, overWater: false },
   edit: null,
   profile: null,
   snap: loadSnapSettings(),

@@ -30,4 +30,12 @@
 - **桥墩**（`src/core/geometry/piers.ts`）：柱子中心立在水深 > 8 m 或大河通航孔（离中心线 < 25 m）里算被挡住（`pierBlockedByWater`），`Obstacles.clear` 和横向找柱位的 `blocked` 都按它处理，复用挪墩、门式墩、缺墩流程；跨径上限仍是 `PIER_MAX_SPAN`。缺墩只给"桥墩无处落地"警告，不拒绝。
 - 测试：`src/core/network/waterRules.test.ts`（直河地面 `riverGround`，见 `src/core/testing/grounds.ts`）。
 
+## 修路辅助
+
+- **自动直线**：笔线路面带里有水时，`profileField`（`src/tools/roadPenQueries.ts`）不写贴地，纵断面按两端高程连直线；水段由 `pathWaterSpans`（`src/core/network/waterCrossing.ts`）沿笔线每 2 m 取中线和两侧路缘求出。
+- **预览提示**：`penLabel` 的 `waterLines` 写"过水 x m · 最大水深 x m"，按直线算桥底离水面（隧道写路面低于河床），不够写红色和差多少；光标点在水里再写"此处水深"。
+- **桥 / 隧道按钮**（`RoadSubPanel.tsx`，设置 `waterCrossing`，预览过水时才出现，修完一笔复位）：`planCrossingRoad` 的 `water` 参数把每个水段当成一个约束区间，桥按最高水面 + 净空 + 桥面厚（上跨），隧道按最深河床 − 8 m（下穿），区间两头各多留 13 m（离岸线 10 m 加 3 m），变坡点由 `crossingProfile` 的包络求；笔线太短放不下起坡时报"桥放不下"并写要延长多少。
+- **拾取**：`rayGroundHit`（`ground.ts`）离地高度 0 时取水面；状态栏在光标处有水时显示"水深"（`cursorWaterDepth`，玩家可见，不属于坐标读数）。
+- 测试：`crossingRoad.test.ts`、`RoadTool.test.ts`（过水辅助）、`ground.test.ts`。
+
 已知限制：山地和丘陵外围的河（尤其支流）水面逐点单调降低，遇到上坡会把河谷切深；河湖暂无涨落、波浪和反射；地下视图的透视范围里水面和草地一样整块丢掉。
