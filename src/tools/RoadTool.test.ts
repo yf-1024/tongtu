@@ -10,6 +10,8 @@ import { distance, scale, signedAngle } from '../core/math/vec';
 import { nodeType } from '../core/geometry/nodeType';
 import { totalWidth } from '../core/network/crossSections';
 import { RoadNetwork } from '../core/network/RoadNetwork';
+import { DECK_THICKNESS } from '../core/geometry/constants';
+import { CLEARANCE_BIG } from '../core/water';
 import { riverGround, tiltedGround } from '../core/testing/grounds';
 import { fromThree } from '../render/coords';
 import { addRoad, targetAt, v } from '../core/testing/scenarios';
@@ -1609,7 +1611,7 @@ describe('修路工具：过水辅助', () => {
     expect(t.tool.getSettings().overWater).toBe(true);
     const text = t.label().join("\n");
     expect(text).toMatch(/过水 \d+ m · 最大水深 4\.0 m/);
-    expect(text).toMatch(/桥底在水面下 1\.0 m，要 ≥ 10 m，还差 11\.0 m/);
+    expect(text).toContain(`桥底在水面下 1.0 m，要 ≥ ${CLEARANCE_BIG} m，还差 ${(CLEARANCE_BIG + 1).toFixed(1)} m`);
   });
 
   it('点桥按钮：按最低净空建桥，修完一笔后按钮复位', () => {
@@ -1618,7 +1620,7 @@ describe('修路工具：过水辅助', () => {
     t.click(0, 300);
     expect(t.executed.length).toBe(1);
     const top = Math.max(...[...t.net.nodeIds()].map((id) => t.net.getNode(id)!.elevation));
-    expect(top).toBeGreaterThanOrEqual(11);
+    expect(top).toBeGreaterThanOrEqual(CLEARANCE_BIG + DECK_THICKNESS);
     expect(t.tool.getSettings().waterCrossing).toBeNull();
   });
 });
