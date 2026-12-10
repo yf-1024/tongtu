@@ -100,7 +100,7 @@ export function JunctionPanel({ app }: { app: AppApi }) {
                 title: o.current ? (join.reason ?? undefined) : (o.reason ?? o.cost),
               }))}
               value={join.current}
-              onChange={(kind) => app.setJoinMode(kind)}
+              onChange={(kind) => kind !== join.current && app.setJoinMode(kind)}
             />
           </>
         )}

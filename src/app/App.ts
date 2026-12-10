@@ -297,7 +297,6 @@ export class App extends AppActions {
     this.renderer.dispose();
   }
 
-  /** 地下视图：手动打开时整片透视；否则按当前工具的需求自动打开光标圆或选中路链的隧道沿线。 */
   /** 编辑模式选中路口时查路口统计，推给右侧路口面板；浏览模式的点选仍由 vehicles.pickAt 负责。 */
   private syncJunctionAnalysis(): void {
     const node = this.tools.activeToolId === 'edit' ? this.junctionTool.selectedJunction : null;
@@ -307,6 +306,7 @@ export class App extends AppActions {
     else this.analysis.select({ kind: 'junction', id: node });
   }
 
+  /** 地下视图：手动打开时整片透视；否则按当前工具的需求自动打开光标圆或选中路链的隧道沿线。 */
   private updateXray(): void {
     const demand = xrayDemandOf(this.tools.activeTool);
     const cursor = this.tools.cursorGround;
