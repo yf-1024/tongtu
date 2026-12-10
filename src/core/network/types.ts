@@ -250,6 +250,20 @@ export interface RoadSegment {
   /** 起点、终点一端的进口道展宽（玩家设置）；没有值表示没有。 */
   startApproach?: ApproachWidening;
   endApproach?: ApproachWidening;
+  /** 环岛的环道路段（docs/modules/roundabout.md）：同一个环岛的所有环道路段带相同的记录；没有值表示不是环道。 */
+  ring?: RingInfo;
+}
+
+/**
+ * 环岛记录，存在每条环道路段上（环岛没有独立的实体，变更集、撤销、存档都只认节点和路段）。
+ * 环岛 id 是创建时第一条环道路段的路段 id；同一个 id 的路段是同一个环岛。环道是逆时针（右侧通行）的单向弧段，
+ * 圆心与中心岛半径用来检查和修改，路段曲线本身是权威。
+ */
+export interface RingInfo {
+  readonly id: SegmentId;
+  readonly center: Vec2;
+  /** 中心岛半径（米）：环道横断面左侧边缘到圆心的距离。 */
+  readonly islandRadius: number;
 }
 
 /** 指向某条路段上的某条车道。 */

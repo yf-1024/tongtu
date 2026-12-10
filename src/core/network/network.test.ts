@@ -15,6 +15,7 @@ import {
   isCollectorSection,
   isExpresswayOrHighway,
   isMotorUse,
+  isRingSection,
   isSingleCarriageway,
   isValidWidth,
   laneInfos,
@@ -74,6 +75,8 @@ describe('横断面预设', () => {
   });
   it('id 与变体名符合命名规则（docs/modules/cross-sections.md"命名规则"）', () => {
     for (const cs of BUILTIN_CROSS_SECTIONS) {
+      // 环道预设按用途命名（ring-车道数），不走这套规则
+      if (isRingSection(cs.id)) continue;
       const n = namingFacts(cs);
       // 主路（两侧最外是半条分隔带、不带人行道）：id 写 `分类-main-车道数`、变体名写"主路 N 车道"
       const first = cs.elements[0]!;
@@ -175,7 +178,7 @@ describe('横断面预设', () => {
       'ramp-2',
     ]);
     expect(PANEL_CROSS_SECTIONS.map((c) => c.id)).toEqual(
-      BUILTIN_CROSS_SECTIONS.map((c) => c.id).filter((id) => !LEGACY_CROSS_SECTION_IDS.has(id)),
+      BUILTIN_CROSS_SECTIONS.map((c) => c.id).filter((id) => !LEGACY_CROSS_SECTION_IDS.has(id) && !isRingSection(id)),
     );
     // 旧宽度的单幅预设仍是单幅快速路（旧存档照常续画、接匝道），双向的 expressway-6 不是
     for (const id of ['expressway-1way-2', 'expressway-1way-4']) expect(isSingleCarriageway(byId[id]!)).toBe(true);

@@ -88,19 +88,22 @@ export class JunctionGuard {
       // 本车进入冲突区的位置；对方进入、离开冲突区的位置。
       // 用按车身矩形逐位置检查得到的范围（beforeRaw）：按夹角封顶的 before 在浅角相交时比实际会碰到对方车身的范围短，
       // 停在按它算出的停车点上时车身压在对方路径里（信号路口里没有等待点的一次左转自行车等对向左转机动车）
-      const r = reach.beforeRaw[reachSide(k, isA)]!;
-      const oIn = reach.beforeRaw[reachSide(k, !isA)]!;
-      const oOut = reach.after[reachSide(k, !isA)]!;
+      // 加宽量按本车与对方各自的车型取（bodyWidth.ts）；自行车和等待点按小客车
+      const selfType = store.type[slot]!;
       // 在等待点前等着的自行车（二次过街待行区、出口横道前）不会到达等待点之后的冲突点：按这些冲突点停车，
       // 停车点会落在已停好的车身后面，原地算出极大的减速度。只对自行车：机动车的等待点与冲突点的关系见 holds.ts 的 permissivePoint
-      if (conn >= g.bikeEdgeStart && holds.any && holds.holdsShort(slot, conn, pc - r)) continue;
-      const inZone = pos >= pc - r - buffer;
+      if (conn >= g.bikeEdgeStart && holds.any && holds.holdsShort(slot, conn, pc - reach.beforeRaw[reachSide(k, isA)]!)) continue;
       let tIn = -1;
       for (let q = claims.head[other]!; q !== -1; q = claims.next[q]!) {
         const y = claims.vehicle[q]!;
         if (y === slot) continue;
         // 还能停下的车由放行判定约束，这里只避让已承诺的车
         if (!claimCommitted(this.st, claims, q)) continue;
+        const yType = store.type[y]!;
+        const r = reach.enterRaw(k, isA, selfType, yType);
+        const oIn = reach.enterRaw(k, !isA, yType, selfType);
+        const oOut = reach.leave(k, !isA, yType, selfType);
+        const inZone = pos >= pc - r - buffer;
         // 在路口里等待、不会到达这个冲突点的车（holds.ts）
         if (holds.any && holds.holdsShort(y, other, po - oIn)) continue;
         const yPos = claims.pos[q]!;

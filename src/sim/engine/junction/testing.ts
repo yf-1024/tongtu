@@ -2,7 +2,6 @@ import { pointAt } from '../../graph/query';
 import { EDGE_CONNECTION, ROAD_CLASS_COUNT } from '../../graph/types';
 import { VEHICLE_BIKE, VEHICLE_SPECS } from '../../../core/vehicleTypes';
 import type { EngineState } from '../state';
-import { BODY_WIDTH } from '../testing';
 
 // 路口测试用的测量工具（只给测试用）：路口里车身矩形的相交、进口车道最前面的车连续静止的时间。
 
@@ -47,7 +46,7 @@ function junctionBody(st: EngineState, v: number): Body | null {
   const dy = f.y - r.y;
   const d = Math.hypot(dx, dy) || 1;
   const bike = store.type[v] === VEHICLE_BIKE;
-  const side = (bike ? VEHICLE_SPECS[VEHICLE_BIKE]!.width : BODY_WIDTH) / 2;
+  const side = VEHICLE_SPECS[store.type[v]!]!.width / 2;
   const ux = dx / d;
   const uy = dy / d;
   // 待行区里错开停放的横向偏移（与快照 snapshotWriter.ts 同一个法向）
@@ -154,7 +153,7 @@ export class BodyOverlapCounter {
         const a = bodies[i]!.b;
         const b = bodies[j]!.b;
         if (a.e0 === b.e0 || a.e0 === b.e1 || a.e1 === b.e0 || a.e1 === b.e1) continue;
-        if (Math.hypot(a.cx - b.cx, a.cy - b.cy) > a.half + b.half + BODY_WIDTH) continue;
+        if (Math.hypot(a.cx - b.cx, a.cy - b.cy) > a.half + b.half + a.side + b.side) continue;
         const depth = overlapDepth(a, b);
         if (depth <= 0) continue;
         this.hits++;
