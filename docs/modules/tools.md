@@ -49,7 +49,7 @@
 - **覆盖层生命周期**：工具往 `ToolContext.overlay` 放预览对象，`deactivate` 时必须全部移除并释放几何，同一时刻最多一份高亮（`OverlayHighlight`、`PreviewMeshes`）。
 - **拾取**：`ToolPointerEvent.ground` 是光标射线与地面（`Ground`）的交点；其他高度用 `pickGround`（绝对高程水平面）或 `pickAboveGround`（离地高度曲面），不得写死 0。
 - **取消逐级退回**：`onCancel` 先取消最内层状态，没有可退的才 `exitTool` 回浏览工具；顺序见各工具 `onCancel` 注释。
-- **状态栏提示**：`setHint` 常驻到下一次调用，`notify` 几秒后消失。提示随设备（鼠标或触控板）变化时传函数（`HintText`），取消键的写法用 `hints.ts` 的 `cancelKeys`。提示左侧的读数用 `setStatusReading`（匝道笔的立交占地，`RampPen.statusReading`、`format.ts` 的 `interchangeReading`），app 切换工具时清掉。
+- **提示和通知**：`setHint` 常驻，`notify` 的 `info` 几秒消失、`warn` 和 `error` 留到关掉。提示随设备（鼠标或触控板）变化时传函数（`HintText`），取消键的写法用 `hints.ts` 的 `cancelKeys`。提示前面的读数用 `setStatusReading`（匝道笔的立交占地，`RampPen.statusReading`），切工具时清掉。
 - **按坡度建造与交叉点标注**：`RoadTool` 按 G 键入坡度（截到 ±12%），终点是自由点时高程 = 起点高程 + 坡度 × 弧长；预览用 `measureRoad(...).crossings` 在每个与已有道路的交叉点标出两路高程和高差，不足 `MIN_CLEARANCE` 时写"不足"。匝道笔同样生效（`RampPen.crossings`）。
 - **浮动标签的线形数据**：`RoadTool`（含 `RampPen`）的标签写宽度、弧长、圆心角、转角、最小半径、平曲线长度、坡度、净空、匝道长度和出入口车道数；与规范的对照行由 `format.ts` 的 `limitLine`、`gradeLimitLine` 生成，颜色按 `alignment.ts` 的档位，规划和标签共用同一份阈值，已在标签上按档位显示过的警告不再重复一行。
 - **镜头避让**：选中对象后调 `reveal(points)`，点由 `revealPoints.ts` 给出；app 在子面板排好后平移镜头。

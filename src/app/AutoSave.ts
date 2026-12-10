@@ -21,6 +21,9 @@ export class AutoSave {
     window.addEventListener('pagehide', this.onPageHide);
   }
 
+  /** 保存失败通知的编号；之后存成功就撤掉它（错误通知不会自动消失）。 */
+  private failedNoticeId: number | null = null;
+
   schedule(): void {
     if (!this.enabled) return;
     if (this.saveTimer !== null) clearTimeout(this.saveTimer);
@@ -37,10 +40,16 @@ export class AutoSave {
     if (!pending && !force) return;
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(this.network().toJSON()));
+      // 之前保存失败的通知不会自动消失，这次存成功了就撤掉
+      if (this.failedNoticeId !== null) {
+        if (useUiStore.getState().notice?.id === this.failedNoticeId) useUiStore.setState({ notice: null });
+        this.failedNoticeId = null;
+      }
       useUiStore.setState({ saveStatus: 'saved' });
     } catch (err) {
       useUiStore.setState({ saveStatus: 'error' });
       this.notify(`自动保存失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      this.failedNoticeId = useUiStore.getState().notice?.id ?? null;
     }
   }
 

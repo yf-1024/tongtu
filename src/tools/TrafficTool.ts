@@ -21,8 +21,8 @@ import type { TrafficEditInfo, TrafficMode, WideningChange } from './trafficEdit
 // 交通工具（docs/modules/traffic-edit.md"模式""交通统计页"）：地图上标出出入口；交通面板的页（模式）决定点击做什么——
 // 交通统计页点车查看路线，路口设置、路段设置各页编辑路口和路段。
 
-/** 交通统计页的操作提示：只写这一页独有的操作，退出等快捷键在菜单"快捷键说明"里。 */
-const HINT = '左键点车查看路线 · 快捷键见菜单';
+/** 交通统计页的操作提示：只写这一页独有的操作，退出等快捷键在快捷键清单（按 ?）里。 */
+const HINT = '左键点车查看路线';
 /** 出入口标记圆环的外径和环宽（米）。 */
 const RING_RADIUS = 4;
 const RING_WIDTH = 0.7;
