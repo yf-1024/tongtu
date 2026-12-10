@@ -87,8 +87,9 @@ function waterLines(p: PenState, s: PlacedPoint, h: SnapResult, length: number):
   const wetLength = spans.reduce((a, x) => a + (x.s1 - x.s0), 0);
   out.push({ text: `过水 ${wetLength.toFixed(0)} m · 最大水深 ${Math.max(...spans.map((x) => x.maxDepth)).toFixed(1)} m`, tone: 'info' });
   const quick = p.settings.waterCrossing;
-  if (quick) {
-    out.push({ text: quick === 'bridge' ? '桥：过水段按最低净空抬高，两岸之间自动起坡' : '隧道：过水段按最低覆土压低，两岸之间自动下坡', tone: 'info' });
+  // 用了下穿 / 上跨时纵断面也由规划定，两端连直线的算法不适用
+  if (quick || p.settings.crossing !== 'level') {
+    if (quick) out.push({ text: quick === 'bridge' ? '桥：过水段按最低净空抬高，两岸之间自动起坡' : '隧道：过水段按最低覆土压低，两岸之间自动下坡', tone: 'info' });
     return out;
   }
   const zAt = (x: number) => s.elevation + ((h.elevation - s.elevation) * x) / Math.max(length, 1e-9);
