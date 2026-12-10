@@ -10,7 +10,7 @@ import { InterchangeIcon, RoadIcon } from './icons';
 import { InterchangeCards, InterchangeOptions } from './InterchangeSubPanel';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
 import { RoadCard } from './RoadCard';
-import { cardForTab, roadCardGroups } from './roadPanelCards';
+import { MY_PRESETS_TITLE, cardForTab, roadCardGroups } from './roadPanelCards';
 import { RoundaboutCards, RoundaboutOptions } from './RoundaboutSubPanel';
 import { type CrossSectionInfo, type RoadPanelInfo, useUiStore } from './store';
 
@@ -110,6 +110,7 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                       onSelect={() => app.setRoadCrossSection(c.crossSectionId)}
                     />
                   ))}
+                  {g.title === MY_PRESETS_TITLE && <NewPresetCard base={newPresetBase(sections, rc, shownId, roadClass)} />}
                 </div>
               ))}
             </div>
@@ -231,6 +232,28 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
       </div>
       {!other && parallelOn && <ParallelOptions app={app} road={road} sections={sections} />}
     </div>
+  );
+}
+
+/** 新建预设的起点：选中的卡片就是这个分类里的普通路时用它，否则取这个分类的第一张普通路卡片。 */
+function newPresetBase(sections: readonly CrossSectionInfo[], rc: RoadClass, shownId: string, shownClass: RoadClass): string | null {
+  if (shownClass === rc && !isCombinedSectionId(shownId)) return shownId;
+  return sections.find((c) => c.roadClass === rc && !isCombinedSectionId(c.id))?.id ?? null;
+}
+
+/** "我的预设"组末尾的新建按钮：打开横断面编辑器，从选中的路型改起。 */
+function NewPresetCard({ base }: { base: string | null }) {
+  return (
+    <button
+      type="button"
+      className="tongtu-card tongtu-card-new"
+      disabled={base === null}
+      title="从当前选中的路型改起，存成自己的预设（只存当前存档）"
+      onClick={() => base && useUiStore.setState({ sectionEditor: { seed: Date.now(), baseId: base } })}
+    >
+      <div className="tongtu-card-new-title">+ 新建预设</div>
+      <div className="tongtu-card-meta">从选中的路型改起</div>
+    </button>
   );
 }
 

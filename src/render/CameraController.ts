@@ -203,6 +203,12 @@ export class CameraController {
     }
   }
 
+  /** 镜头平滑飞到 p（Three.js 坐标）上方：目标点移到 p，离目标点超过 maxDistance 时拉近到 maxDistance；朝向和俯仰不变，不计入手动平移。 */
+  flyTo(p: Readonly<Vector3>, maxDistance: number): void {
+    this.moveTargetTo(p);
+    this.desired.distance = Math.min(this.desired.distance, maxDistance);
+  }
+
   /** 把目标点移到 p（Three.js 坐标，只取水平位置，高度落到地面上），用于跟随车辆；不计入手动平移。 */
   moveTargetTo(p: Readonly<Vector3>): void {
     const d = this.desired;

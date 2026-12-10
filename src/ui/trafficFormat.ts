@@ -32,3 +32,35 @@ export function nearestStep(steps: readonly number[], perMinute: number): number
 export function distanceText(meters: number): string {
   return Math.round(meters) < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toFixed(1)} km`;
 }
+
+/** 通勤时间：不到 1 分钟写秒，不到 10 分钟写"2 分 10 秒"，再长写"14 分钟"。 */
+export function commuteText(seconds: number): string {
+  const s = Math.round(seconds);
+  if (s < 60) return `${s} 秒`;
+  if (s >= 600) return `${Math.round(s / 60)} 分钟`;
+  const sec = s % 60;
+  return sec === 0 ? `${Math.floor(s / 60)} 分钟` : `${Math.floor(s / 60)} 分 ${sec} 秒`;
+}
+
+/** 和 5 分钟前相比的变化：good 好转、bad 变差、flat 差不多；差在 flat 以内算差不多。 */
+export type TrendTone = 'good' | 'bad' | 'flat';
+
+export interface Trend {
+  readonly tone: TrendTone;
+  /** ▲ 变大、▼ 变小、— 差不多。 */
+  readonly arrow: '▲' | '▼' | '—';
+}
+
+/** delta = 现在 − 5 分钟前；higherIsBetter 为真时变大是好转（车速、路况），否则变大是变差（通勤时间）。 */
+export function trendOf(delta: number, flat: number, higherIsBetter: boolean): Trend {
+  if (Math.abs(delta) < flat) return { tone: 'flat', arrow: '—' };
+  const up = delta > 0;
+  return { tone: up === higherIsBetter ? 'good' : 'bad', arrow: up ? '▲' : '▼' };
+}
+
+/** 整体车速比变化小于它算差不多。 */
+export const RATIO_FLAT = 0.03;
+/** 平均车速变化小于它（km/h）算差不多。 */
+export const SPEED_FLAT = 1;
+/** 通勤时间变化小于它（秒）算差不多。 */
+export const TRIP_FLAT = 10;

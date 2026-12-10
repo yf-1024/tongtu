@@ -23,7 +23,6 @@ import { UiRoot } from '../ui/UiRoot';
 import { BIKE_KEY, DEFAULT_BIKE_MULTIPLIER, DEFAULT_WALK_MULTIPLIER, WALK_KEY, type ToolInfo, type UiState, loadDemandRate, loadVehicleMix, loadMultiplier, mixFromPercents, readDevParam, useUiStore, wheelDeviceForHints } from '../ui/store';
 import { AppActions } from './AppActions';
 import { AutoSave } from './AutoSave';
-import { panelCardInfos } from './crossSectionInfo';
 import { createEditorContext } from './editorContext';
 import { FloatingLabel } from './FloatingLabel';
 import { FrameLoop, UiPushTimer } from './frameLoop';
@@ -39,6 +38,7 @@ import { TrafficSim, readTrafficParams } from './TrafficSim';
 import { pedestrianSetting } from '../core/geometry/constants';
 import { ViewReveal } from './ViewReveal';
 import { JunctionDelayWatch } from './JunctionDelayWatch';
+import { OverviewWatch } from './overviewWatch';
 import { RoadAnalysis } from './RoadAnalysis';
 import { VehicleSelection } from './VehicleSelection';
 import { CrosswalkWatch } from './CrosswalkWatch';
@@ -79,6 +79,9 @@ export class App extends AppActions {
   protected readonly analysis: RoadAnalysis;
   private readonly crosswalkWatch: CrosswalkWatch;
   private readonly delayWatch: JunctionDelayWatch;
+  /** 编辑模式选中的路口已交给路口统计（roadAnalysis）查询；null 为没有。 */
+  private analysisNode: number | null = null;
+  private readonly overviewWatch: OverviewWatch;
   /** 信号灯的显示和"取信号状态"的实现；?signals=off 的开关也在这里（autoSignals）。 */
   readonly signalDisplay: SignalDisplay;
   private readonly signs: ApproachSigns;
@@ -168,6 +171,12 @@ export class App extends AppActions {
       push: (roadAnalysis) => useUiStore.setState({ roadAnalysis }),
     });
     this.delayWatch = new JunctionDelayWatch(this.traffic, (junctionDelay) => useUiStore.setState({ junctionDelay }));
+    this.overviewWatch = new OverviewWatch(
+      this.traffic,
+      () => this.network,
+      () => useUiStore.getState().traffic,
+      (overview) => useUiStore.setState({ overview }),
+    );
     this.crosswalkWatch = new CrosswalkWatch(this.traffic, (crosswalkReadings) => useUiStore.setState({ crosswalkReadings }));
     useUiStore.setState({ simSpeed: this.traffic.simSpeed, demandPerMinute: demand, vehicleMixPercent, walkMultiplier: trafficParams.pedestrians ? walkMultiplier : null, bikeMultiplier: trafficParams.bikes ? bikeMultiplier : null, traffic: null, vehicle: null });
     // ?signals=off：自动装的灯不画、信号模式里按无信号显示。模拟那一侧的 autoSignals 也取 trafficParams.autoSignals
@@ -204,7 +213,6 @@ export class App extends AppActions {
     this.refreshSnapshots();
 
     const editor = this.editorContext();
-    useUiStore.setState({ crossSections: panelCardInfos((id) => this.network.getCrossSection(id)) });
     this.roadTool = new RoadTool(
       editor,
       (s) => useUiStore.setState({ road: s }),
@@ -299,6 +307,15 @@ export class App extends AppActions {
     this.renderer.dispose();
   }
 
+  /** 编辑模式选中路口时查路口统计，推给右侧路口面板；浏览模式的点选仍由 vehicles.pickAt 负责。 */
+  private syncJunctionAnalysis(): void {
+    const node = this.tools.activeToolId === 'edit' ? this.junctionTool.selectedJunction : null;
+    if (node === this.analysisNode) return;
+    this.analysisNode = node;
+    if (node === null) this.analysis.clear();
+    else this.analysis.select({ kind: 'junction', id: node });
+  }
+
   /** 地下视图：手动打开时整片透视；否则按当前工具的需求自动打开光标圆或选中路链的隧道沿线。 */
   private updateXray(): void {
     const demand = xrayDemandOf(this.tools.activeTool);
@@ -340,7 +357,9 @@ export class App extends AppActions {
     // 修路等其他工具下，右侧编辑面板仍要跟着路网变化（撤销、重做）
     if (this.tools.activeToolId !== 'edit') this.roadEditor.syncPanel();
     this.crosswalkWatch.frame((this.trafficTool.signalNode ?? this.junctionTool.signalNode), rawDt);
+    this.syncJunctionAnalysis();
     this.delayWatch.frame(this.tools.activeToolId === 'edit' ? this.junctionTool.selectedJunction : null, rawDt);
+    this.overviewWatch.frame(useUiStore.getState().infoPage === 'overview', rawDt);
     this.reveal.frame();
     this.renderer.cameraController.update(dt);
     // 指北针按每帧的朝向判断，不走 10 Hz 的帧数据推送：转动时指针跟手，镜头不动时不推送
@@ -393,6 +412,8 @@ export class App extends AppActions {
   /** 换上一个新路网：几何缓存、撤销栈、道路网格全部重建。 */
   protected setWorld(network: RoadNetwork): void {
     this.world.replace(network);
+    // 玩家自己的横断面跟着存档变
+    this.refreshCrossSections();
     this.roads.attach(this.geometry, network.ground);
     this.trees.attach(this.geometry, network.ground);
     this.renderer.setGround(network.ground);

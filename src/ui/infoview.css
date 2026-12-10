@@ -1,0 +1,30 @@
+/* 信息面板（InfoViewPanel）外壳和概览页；数值全部取自 components/tokens.css */
+.tongtu-infoview { position: absolute; left: 16px; bottom: 8px; width: 380px; max-height: calc(100% - 16px); display: flex; flex-direction: column; pointer-events: auto; }
+.tongtu-infoview > .ui-panel { min-height: 0; flex: 1 1 auto; }
+.tongtu-infoview .ui-panel-body { min-height: 0; overflow-y: auto; overflow-anchor: none; }
+.tongtu-infoview .ui-panel-body > * { flex-shrink: 0; }
+
+.ov-blocks { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--ui-gap-3); }
+.ov-blocks .ui-card { padding: var(--ui-gap-4); min-width: 0; }
+.ov-label { font-size: var(--ui-fs-small); color: var(--ui-text-2); }
+.ov-number { margin-top: var(--ui-gap-1); font-size: var(--ui-fs-number); font-weight: var(--ui-fw-strong); line-height: 1.2; white-space: nowrap; }
+.ov-unit { font-size: var(--ui-fs-small); font-weight: var(--ui-fw-normal); color: var(--ui-text-2); }
+.ov-congestion { display: flex; align-items: center; gap: var(--ui-gap-2); margin-top: var(--ui-gap-2); min-height: 34px; }
+.ov-congestion-text { font-size: var(--ui-fs-title); font-weight: var(--ui-fw-strong); }
+.ov-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; margin-right: var(--ui-gap-1); }
+.ov-congestion .ov-dot { margin-right: 0; }
+.ov-trend { margin-top: var(--ui-gap-1); font-size: var(--ui-fs-small); white-space: nowrap; }
+.ov-trend--good { color: var(--ui-success-text); }
+.ov-trend--bad { color: var(--ui-error-text); }
+.ov-trend--flat, .ov-trend--none { color: var(--ui-text-2); }
+
+.ov-list { display: flex; flex-direction: column; gap: var(--ui-gap-1); }
+.ov-rank { display: inline-block; width: 18px; color: var(--ui-text-2); }
+.ov-empty { font-size: var(--ui-fs-body); color: var(--ui-text-2); }
+.ov-warn { padding: var(--ui-gap-3) var(--ui-gap-5); border-radius: var(--ui-r-control); background: var(--ui-warning-bg); color: var(--ui-warning-text); font-size: var(--ui-fs-small); }
+
+.ov-bar { display: flex; gap: 2px; height: 10px; border-radius: var(--ui-r-pill); overflow: hidden; }
+.ov-bar > span { min-width: 4px; }
+.ov-legend { display: flex; flex-wrap: wrap; gap: var(--ui-gap-1) var(--ui-gap-5); margin-top: var(--ui-gap-3); font-size: var(--ui-fs-small); color: var(--ui-text-2); }
+
+.ov-more { align-self: flex-start; }

@@ -164,25 +164,6 @@ kbd {
 }
 
 /* 信息视图：左下角，在底部面板上方 */
-.tongtu-traffic.tongtu-infoview {
-  position: absolute;
-  left: 16px;
-  bottom: 8px;
-  width: 360px;
-  max-height: calc(100% - 16px);
-}
-
-.tongtu-infoview-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
-}
-
-.tongtu-infoview-head > .tongtu-tabs {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
 .tongtu-infoview-note {
   display: flex;
   flex-direction: column;
@@ -1195,7 +1176,7 @@ kbd {
 /* ---------- 窄窗口：报错全文、工具条 ---------- */
 
 @media (max-width: 640px) {
-  .tongtu-traffic.tongtu-infoview {
+  .tongtu-infoview {
     width: calc(100% - 32px);
     /* 不盖住左上角的指北针和地下按钮（12 + 64 + 8 px） */
     max-height: min(34vh, calc(100% - 84px));
@@ -1486,8 +1467,8 @@ kbd {
 
 /* 中等宽度：信息视图收窄，不盖住右侧 400 px 的交通管理面板 */
 @media (max-width: 900px) {
-  .tongtu-traffic.tongtu-infoview {
-    width: 300px;
+  .tongtu-infoview {
+    width: 340px;
   }
 }
 

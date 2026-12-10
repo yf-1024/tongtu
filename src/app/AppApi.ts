@@ -15,6 +15,7 @@ import type { ScrollMode } from '../tools/wheelInput';
 import type { PerfReport } from './perfReport';
 import type { Snapshot } from './snapshot';
 import type { TrafficLayerBy, TrafficLayerKind } from './trafficLayer';
+import type { SectionDraft } from '../ui/sectionDraft';
 import type { InfoPage, JunctionLanesUi, RoadModeUi, SimSpeedUi } from '../ui/store';
 
 export type NewMapKind = 'empty' | 'demo';
@@ -39,6 +40,10 @@ export interface AppApi {
   applySnapshot(snapshot: Snapshot): void;
   /** 选道路卡片。选匝道横断面后修路笔按点的位置修出口、入口、连接匝道、分岔。 */
   setRoadCrossSection(id: string): void;
+  /** 横断面编辑器的起点：复制横断面 baseId（不是组合、主辅路横断面时才有）的内容，名字换成"我的预设 N"；不能作为起点时返回 null。 */
+  newSectionDraft(baseId: string): SectionDraft | null;
+  /** 把草稿存成新的自定义横断面（只存当前存档）、选为修路用的横断面，返回新 id；不合格时提示原因并返回 null。 */
+  saveCustomSection(draft: SectionDraft): string | null;
   /** 把交通属性设到点选编辑选中的路段（限速、限行、禁止变道、实线长度）；label 是撤销记录的名字。 */
   setRoadTraffic(patch: SegmentTrafficPatch, label: string): void;
   /** 点选编辑：反转选中的单向路的方向。 */
@@ -112,6 +117,8 @@ export interface AppApi {
   setTrafficLayerBy(by: TrafficLayerBy): void;
   /** 信息视图：打开到某一页（流量、拥堵页同时打开对应图层，其他页关掉图层），null 关闭。 */
   setInfoPage(page: InfoPage | null): void;
+  /** 信息面板最堵路口列表：镜头平滑飞到路口 node 上方，不改选中和朝向；路口已不存在时什么也不做。 */
+  focusJunction(node: NodeId): void;
   /** 性能指标（定义见 docs/performance.md），信息视图性能页约每秒读一次。 */
   perf(): PerfReport;
   /** 操作栏“地下视图”和快捷键 U：手动打开 / 关闭整个画面的透视。 */
@@ -129,7 +136,11 @@ export interface AppApi {
   /** 编辑模式选中的主辅路路口：切换接法（仅辅路、平交、主路下穿、主路上跨）。 */
   setJoinMode(target: JoinKind): void;
   /** 选中路口的面板换页（信号与让行、车道功能），保持选中的路口。 */
+  /** 选中路口改建为环岛，半径和车道数取环岛工具的设置。 */
+  convertToRoundabout(): void;
   setRadialGroup(group: string | null): void;
+  /** 编辑模式：关闭选中路口的右侧面板（取消选中）。 */
+  closeEditSelection(): void;
   /** 选中路口的某个进口道禁止或恢复左转 / 掉头。 */
   /** 选中路口的车道连接恢复默认。 */
   resetLaneLinks(): void;

@@ -5,7 +5,7 @@ import type { CrosswalkReading } from './engine/pedestrians/pedestrians';
 import type { WalkTripStats } from './engine/walking/walking';
 import type { BikeTripStats } from './engine/biking/biking';
 import type { EdgeTraffic } from './engine/edgeStats';
-import type { JunctionStats } from './engine/junctionStats';
+import type { JunctionStats, TrafficOverview } from './engine/junctionStats';
 import type { RoadUse } from './engine/roadUse';
 import { transferList } from './graph/query';
 import type { LaneGraph } from './graph/types';
@@ -50,6 +50,7 @@ export class SimClient {
   private readonly trafficCallbacks: ((traffic: EdgeTraffic | null) => void)[] = [];
   private readonly roadUseCallbacks: ((use: RoadUse | null) => void)[] = [];
   private readonly junctionCallbacks: ((stats: JunctionStats | null) => void)[] = [];
+  private readonly overviewCallbacks: ((overview: TrafficOverview | null) => void)[] = [];
   private readonly walkerCallbacks: ((info: WalkerInfo | null) => void)[] = [];
   /** 镜头看到的地面矩形（setPeopleView）；null 时不要人行道行人。 */
   private wantedView: PeopleView | null = null;
@@ -160,6 +161,12 @@ export class SimClient {
     this.port.postMessage({ type: 'inspectJunction', node }, []);
   }
 
+  /** 查询全城概况（Simulation.overview）；回调按请求的顺序调用，出错时收到 null。 */
+  inspectOverview(limit: number, callback: (overview: TrafficOverview | null) => void): void {
+    this.overviewCallbacks.push(callback);
+    this.port.postMessage({ type: 'inspectOverview', limit }, []);
+  }
+
   /** 查询编号为 id 的车辆；回调按请求的顺序调用，车辆不存在或出错时收到 null。 */
   inspect(id: number, callback: (info: VehicleInfo | null) => void): void {
     this.inspectCallbacks.push(callback);
@@ -232,6 +239,7 @@ export class SimClient {
       if (msg.request === 'inspectEdgeTraffic') this.trafficCallbacks.shift()?.(null);
       if (msg.request === 'inspectRoadUse') this.roadUseCallbacks.shift()?.(null);
       if (msg.request === 'inspectJunction') this.junctionCallbacks.shift()?.(null);
+      if (msg.request === 'inspectOverview') this.overviewCallbacks.shift()?.(null);
       if (msg.request === 'inspectWalker') this.walkerCallbacks.shift()?.(null);
       if (msg.request === 'advance') {
         this.free.push(msg.buffer ?? new ArrayBuffer(snapshotBytes(INITIAL_VEHICLES)));
@@ -257,6 +265,10 @@ export class SimClient {
     }
     if (msg.type === 'junctionStats') {
       this.junctionCallbacks.shift()?.(msg.stats);
+      return;
+    }
+    if (msg.type === 'overview') {
+      this.overviewCallbacks.shift()?.(msg.overview);
       return;
     }
     if (msg.type === 'walkerInfo') {

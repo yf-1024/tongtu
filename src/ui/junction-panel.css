@@ -1,0 +1,35 @@
+/* 编辑模式选中路口的右侧面板（JunctionPanel.tsx）；组件样式在 components/components.css */
+
+.junction-panel {
+  width: 340px;
+  max-width: 100%;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+}
+.junction-panel > .ui-panel { min-height: 0; }
+.junction-panel .ui-panel-body { min-height: 0; overflow-y: auto; overflow-anchor: none; }
+.junction-panel .ui-panel-body > * { flex-shrink: 0; }
+
+.jp-verdict { display: flex; align-items: center; gap: var(--ui-gap-4); font-size: var(--ui-fs-title); font-weight: var(--ui-fw-strong); }
+.jp-wait { margin-top: var(--ui-gap-2); font-size: var(--ui-fs-small); color: var(--ui-text-2); }
+.jp-note { font-size: var(--ui-fs-small); color: var(--ui-text-2); }
+
+.jp-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ui-text-2); }
+.jp-dot[data-level='free'] { background: var(--ui-success); }
+.jp-dot[data-level='light'] { background: var(--ui-warning); }
+.jp-dot[data-level='medium'] { background: var(--ui-warning); }
+.jp-dot[data-level='heavy'] { background: var(--ui-error); }
+
+.jp-queues { display: flex; flex-direction: column; gap: var(--ui-gap-4); }
+.jp-queue { display: grid; grid-template-columns: 56px 1fr 84px; align-items: center; gap: var(--ui-gap-4); font-size: var(--ui-fs-small); }
+.jp-queue-name { color: var(--ui-text-2); }
+.jp-queue.is-worst .jp-queue-name { color: var(--ui-text); font-weight: var(--ui-fw-strong); }
+.jp-queue-value { text-align: right; color: var(--ui-text-2); white-space: nowrap; }
+.jp-bar { height: 6px; border-radius: 3px; background: var(--ui-sunken); overflow: hidden; }
+.jp-bar > i { display: block; height: 100%; border-radius: 3px; background: var(--ui-accent); }
+.jp-queue.is-worst .jp-bar > i { background: var(--ui-warning); }
+
+.jp-control { display: flex; align-items: center; gap: var(--ui-gap-5); flex-wrap: wrap; }
+.jp-actions { display: flex; flex-wrap: wrap; gap: var(--ui-gap-4); }

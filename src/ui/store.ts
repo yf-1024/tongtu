@@ -14,6 +14,7 @@ import type { InterchangePanelInfo } from '../tools/InterchangeTool';
 import type { RoundaboutPanelInfo } from '../tools/RoundaboutTool';
 import type { SnapshotEntry } from '../app/snapshotStore';
 import type { JunctionDelay } from '../app/JunctionDelayWatch';
+import type { OverviewInfo } from '../app/overviewWatch';
 import type { RoadAnalysisPanel } from '../app/roadAnalysisPanel';
 import type { TrafficLayerBy, TrafficLayerKind } from '../app/trafficLayer';
 
@@ -306,6 +307,8 @@ export interface UiState {
   readonly saveStatus: SaveStatus;
   readonly history: HistoryInfo;
   readonly crossSections: readonly CrossSectionInfo[];
+  /** 打开着的横断面编辑器：base 是编辑的起点（已有横断面 id）；seed 每次打开加 1，让编辑器重新取草稿。没打开时为 null。 */
+  readonly sectionEditor: { readonly seed: number; readonly baseId: string } | null;
   readonly road: RoadPanelInfo;
   /** 点选编辑选中的道路；没有选中时为 null。 */
   readonly edit: EditPanelInfo | null;
@@ -370,6 +373,8 @@ export interface UiState {
   readonly crosswalkReadings: CrosswalkReadings | null;
   /** 编辑模式选中路口的平均延误；没有选中为 null。 */
   readonly junctionDelay: JunctionDelay | null;
+  /** 信息面板概览页：整体车速比、最堵的路口、5 分钟前的对比；还没有数据为 null。 */
+  readonly overview: OverviewInfo | null;
   /** 指北针：世界的北在画面里的方向，从屏幕正上方起顺时针的角度（弧度）。朝向变化超过约 0.5° 才更新。 */
   readonly northAngle: number;
   /** 本地存储里的快照列表，新的在前。 */
@@ -553,6 +558,7 @@ export const useUiStore = create<UiState>()(() => ({
   saveStatus: 'saved',
   history: { canUndo: false, canRedo: false, undoLabel: null, redoLabel: null },
   crossSections: [],
+  sectionEditor: null,
   road: { crossSectionId: 'collector-4', parallel: false, parallelGap: 0, parallelSections: [null, null], mode: 'straight', curveFree: false, junctionLanes: 'double', rampSpeedKmh: null, height: 0, crossing: 'level', profile: 'terrain', waterCrossing: null, overWater: false },
   edit: null,
   profile: null,
@@ -583,6 +589,7 @@ export const useUiStore = create<UiState>()(() => ({
   signalCursor: null,
   crosswalkReadings: null,
   junctionDelay: null,
+  overview: null,
   northAngle: 0,
   snapshots: [],
 }));
