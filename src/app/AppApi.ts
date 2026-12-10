@@ -14,6 +14,7 @@ import type { ScrollMode } from '../tools/wheelInput';
 import type { PerfReport } from './perfReport';
 import type { Snapshot } from './snapshot';
 import type { TrafficLayerBy, TrafficLayerKind } from './trafficLayer';
+import type { SectionDraft } from '../ui/sectionDraft';
 import type { InfoPage, JunctionLanesUi, RoadModeUi, SimSpeedUi } from '../ui/store';
 
 export type NewMapKind = 'empty' | 'demo';
@@ -38,6 +39,10 @@ export interface AppApi {
   applySnapshot(snapshot: Snapshot): void;
   /** 选道路卡片。选匝道横断面后修路笔按点的位置修出口、入口、连接匝道、分岔。 */
   setRoadCrossSection(id: string): void;
+  /** 横断面编辑器的起点：复制横断面 baseId（不是组合、主辅路横断面时才有）的内容，名字换成"我的预设 N"；不能作为起点时返回 null。 */
+  newSectionDraft(baseId: string): SectionDraft | null;
+  /** 把草稿存成新的自定义横断面（只存当前存档）、选为修路用的横断面，返回新 id；不合格时提示原因并返回 null。 */
+  saveCustomSection(draft: SectionDraft): string | null;
   /** 把交通属性设到点选编辑选中的路段（限速、限行、禁止变道、实线长度）；label 是撤销记录的名字。 */
   setRoadTraffic(patch: SegmentTrafficPatch, label: string): void;
   /** 点选编辑：反转选中的单向路的方向。 */

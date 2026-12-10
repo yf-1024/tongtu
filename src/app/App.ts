@@ -22,7 +22,6 @@ import { UiRoot } from '../ui/UiRoot';
 import { BIKE_KEY, DEFAULT_BIKE_MULTIPLIER, DEFAULT_WALK_MULTIPLIER, WALK_KEY, type ToolInfo, type UiState, loadDemandRate, loadVehicleMix, loadMultiplier, mixFromPercents, readDevParam, useUiStore, wheelDeviceForHints } from '../ui/store';
 import { AppActions } from './AppActions';
 import { AutoSave } from './AutoSave';
-import { panelCardInfos } from './crossSectionInfo';
 import { createEditorContext } from './editorContext';
 import { FloatingLabel } from './FloatingLabel';
 import { FrameLoop, UiPushTimer } from './frameLoop';
@@ -210,7 +209,6 @@ export class App extends AppActions {
     this.refreshSnapshots();
 
     const editor = this.editorContext();
-    useUiStore.setState({ crossSections: panelCardInfos((id) => this.network.getCrossSection(id)) });
     this.roadTool = new RoadTool(
       editor,
       (s) => useUiStore.setState({ road: s }),
@@ -398,6 +396,8 @@ export class App extends AppActions {
   /** 换上一个新路网：几何缓存、撤销栈、道路网格全部重建。 */
   protected setWorld(network: RoadNetwork): void {
     this.world.replace(network);
+    // 玩家自己的横断面跟着存档变
+    this.refreshCrossSections();
     this.roads.attach(this.geometry, network.ground);
     this.trees.attach(this.geometry, network.ground);
     this.renderer.setGround(network.ground);

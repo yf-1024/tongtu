@@ -44,6 +44,10 @@ import {
 } from '../ui/store';
 import type { AppApi, NewMapKind } from './AppApi';
 import { type GeneratedTerrainJSON, groundFromTerrain } from '../core/terrain/terrain';
+import { isCombinedSectionId } from '../core/network/combinedSection';
+import { CUSTOM_ROAD_CLASSES, CUSTOM_SECTION_PREFIX } from '../core/network/customSection';
+import { type SectionDraft, toCrossSection } from '../ui/sectionDraft';
+import { panelCardInfos } from './crossSectionInfo';
 import type { AutoSave } from './AutoSave';
 import { loadDemoCity } from './savedWorld';
 import type { PerfReport } from './perfReport';
@@ -252,6 +256,37 @@ export abstract class AppActions implements AppApi {
 
   setRoadCrossSection(id: string): void {
     this.roadTool.setCrossSection(id);
+  }
+
+  newSectionDraft(baseId: string): SectionDraft | null {
+    const base = this.network.getCrossSection(baseId);
+    if (!base || !CUSTOM_ROAD_CLASSES.includes(base.roadClass) || isCombinedSectionId(baseId)) return null;
+    const n = this.network.nextCustomSectionId().slice(CUSTOM_SECTION_PREFIX.length);
+    return { name: `我的预设 ${n}`, roadClass: base.roadClass, speedLimitKmh: base.speedLimitKmh, elements: base.elements };
+  }
+
+  saveCustomSection(draft: SectionDraft): string | null {
+    const cs = toCrossSection(draft, this.network.nextCustomSectionId());
+    try {
+      this.network.registerCrossSection(cs);
+    } catch (err) {
+      this.notify(`保存预设失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      return null;
+    }
+    this.refreshCrossSections();
+    // 注册不进变更集，也要写进存档
+    this.save.schedule();
+    this.roadTool.setCrossSection(cs.id);
+    this.notify(`已存预设"${cs.name}"：修路直接用，已建的路用"替换"工具换上`, 'info');
+    return cs.id;
+  }
+
+  /** 路网换了或注册了新横断面后，重做修路面板的卡片列表；修路笔选的横断面不在新路网里时退回默认。 */
+  refreshCrossSections(): void {
+    const net = this.network;
+    // 编辑器的起点来自旧路网，换了路网就关掉
+    useUiStore.setState({ crossSections: panelCardInfos((id) => net.getCrossSection(id), net.listCrossSections()), sectionEditor: null });
+    if (this.roadTool && !net.getCrossSection(useUiStore.getState().road.crossSectionId)) this.roadTool.setCrossSection('collector-4');
   }
 
   setRoadTraffic(patch: SegmentTrafficPatch, label: string): void {

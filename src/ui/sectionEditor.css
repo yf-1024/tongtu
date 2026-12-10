@@ -1,0 +1,41 @@
+/* 横断面编辑器：颜色和字号全部读 components 的变量 */
+.tongtu-section-editor {
+  width: min(880px, 100%);
+  box-sizing: border-box;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: var(--ui-gap-5, 12px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-gap-4, 8px);
+  font: var(--ui-fs-body, 13px) var(--ui-font, sans-serif);
+  color: var(--ui-text, #eef2f6);
+}
+.tongtu-se-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.tongtu-se-title { font-size: var(--ui-fs-title, 16px); font-weight: var(--ui-fw-strong, 600); }
+.tongtu-se-sub, .tongtu-se-muted { font-size: var(--ui-fs-small, 12px); color: var(--ui-text-2, #9aa7b5); }
+.tongtu-se-strip { display: flex; height: 56px; gap: 0; border-radius: 6px; overflow: hidden; background: var(--ui-sunken, rgba(0,0,0,.25)); }
+.tongtu-se-part { flex-basis: 0; min-width: 6px; padding: 0; border: 0; cursor: pointer; display: flex; align-items: flex-end; justify-content: center; position: relative; }
+.tongtu-se-part.active { outline: 2px solid var(--ui-accent, #3d8bf0); outline-offset: -2px; z-index: 1; }
+.tongtu-se-part:hover { filter: brightness(1.15); }
+.tongtu-se-part-width { font-size: 10px; line-height: 14px; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; pointer-events: none; }
+.tongtu-se-axis { display: flex; justify-content: space-between; align-items: center; font-size: var(--ui-fs-small, 12px); color: var(--ui-text-2, #9aa7b5); }
+.tongtu-se-axis > span:nth-child(2) { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-text, #eef2f6); }
+.tongtu-se-row { display: flex; align-items: center; gap: var(--ui-gap-4, 8px); flex-wrap: wrap; }
+.tongtu-se-label { flex: none; width: 56px; font-size: var(--ui-fs-small, 12px); color: var(--ui-text-2, #9aa7b5); }
+.tongtu-se-library, .tongtu-se-props { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ui-gap-3, 6px); }
+.tongtu-se-note { margin-left: 4px; font-size: 10px; color: var(--ui-warning-text, #ffd47a); }
+.tongtu-se-name { width: 140px; height: 28px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--ui-border, rgba(255,255,255,.08)); border-radius: 6px; background: var(--ui-control, rgba(255,255,255,.07)); color: inherit; font: inherit; }
+.tongtu-se-name:focus { outline: 1px solid var(--ui-selected-line, rgba(61,139,240,.55)); }
+.tongtu-se-problems { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.tongtu-se-problems button { width: 100%; display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 0; border-radius: 6px; text-align: left; font: inherit; font-size: var(--ui-fs-small, 12px); cursor: pointer; }
+.tongtu-se-problems button:disabled { cursor: default; }
+.tongtu-se-problems li.reject button { background: var(--ui-error-soft, rgba(229,72,77,.16)); color: var(--ui-error-text, #ff7b70); }
+.tongtu-se-problems li.advise button { background: var(--ui-row, rgba(255,255,255,.04)); color: var(--ui-warning-text, #ffd47a); }
+.tongtu-se-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--ui-gap-4, 8px); }
+.tongtu-se-foot > .tongtu-se-muted { margin-right: auto; }
+
+/* 修路面板里"我的预设"组的新建按钮：和卡片同宽、虚线框 */
+.tongtu-card.tongtu-card-new { border: 1px dashed var(--ui-border, rgba(255,255,255,.25)); background: transparent; align-items: center; justify-content: center; text-align: center; }
+.tongtu-card-new-title { font-weight: 600; }
+.tongtu-card-new .tongtu-card-meta { margin-top: 2px; }
