@@ -9,7 +9,6 @@
   --tongtu-muted: #93a3b4;
   --tongtu-amber: #ffc861;
   --tongtu-red: #ff7b70;
-  --tongtu-status-h: 28px;
   font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   font-size: 13px;
   color: var(--tongtu-text);
@@ -63,7 +62,7 @@ kbd {
   padding: 60px 16px 8px;
 }
 
-/* 状态栏窄窗口下会换行变高，操作栏和子面板与它放在同一个纵向弹性容器里，由状态栏的实际高度把它们顶上去 */
+/* 底部界面：道路子面板、操作提示条、工具条，从上往下排 */
 .tongtu-dock {
   flex: none;
   display: flex;
@@ -79,94 +78,8 @@ kbd {
   padding: 0 16px 8px;
 }
 
-.tongtu-actionbar {
-  position: relative;
-  max-width: 100%;
-  box-sizing: border-box;
-  /* 底部区域高度不够时只收缩子面板，操作栏保持原高，不会被挤得盖到状态栏上 */
-  flex: none;
-  display: flex;
-  align-items: stretch;
-  gap: 2px;
-  padding: 4px;
-  /* 窗口不够宽时三区换行，不裁掉两端按钮 */
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
 /* 底栏的一区：左 时间和查看，中 建造，右 修改工具 */
-.tongtu-bar-zone {
-  display: flex;
-  align-items: stretch;
-  gap: 2px;
-}
-
-.tongtu-bar-zone.left {
-  gap: 8px;
-}
-
 /* 时间控制：上排倍速按钮，下排车辆数、平均车速、保存状态 */
-.tongtu-time {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 3px;
-  padding: 0 6px;
-}
-
-.tongtu-time-info {
-  display: flex;
-  gap: 8px;
-  font-size: 11px;
-  color: var(--tongtu-muted);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.tongtu-time-vehicles {
-  min-width: 9em;
-}
-
-.tongtu-time-save.save-error {
-  color: var(--tongtu-red);
-}
-
-.tongtu-bar-button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  min-width: 56px;
-  padding: 5px 8px 4px;
-  border: none;
-  border-radius: 7px;
-  background: transparent;
-  cursor: pointer;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.tongtu-bar-button:hover:not(:disabled) {
-  background: var(--tongtu-hover);
-}
-
-.tongtu-bar-button.active {
-  background: var(--tongtu-accent);
-  color: #fff;
-}
-
-.tongtu-bar-button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.tongtu-bar-sep {
-  width: 1px;
-  margin: 6px 3px;
-  background: var(--tongtu-line);
-  flex: none;
-}
-
 /* ---------- 菜单 ---------- */
 
 .tongtu-menu-wrap {
@@ -712,91 +625,12 @@ kbd {
 
 /* ---------- 状态栏 ---------- */
 
-.tongtu-statusbar {
-  min-height: var(--tongtu-status-h);
-  box-sizing: border-box;
-  pointer-events: auto;
-  display: flex;
-  align-items: center;
-  gap: 2px 16px;
-  /* 单行时 4 + 19 + 4 + 1（上边框）= 28 px，与 --tongtu-status-h 一致 */
-  padding: 4px 12px;
-  line-height: 19px;
-  background: var(--tongtu-bg-strong);
-  border-top: 1px solid var(--tongtu-line);
-  font-size: 12px;
-}
-
 /*
  * 宽窗口：右侧信息只占内容宽度，操作提示和通知分剩下的空间。
  * 提示和通知都只占一行，放不下时末尾截断，悬停看全文；换行会让状态栏变高，通知出现和消失时整个底部跟着跳动。
  * 放不下时通知先让出空间（收窄权重是提示的 3 倍），但至少留 12em，否则通知只剩几个字；提示是常驻的操作说明，尽量保留开头。
  */
-.tongtu-status-hint {
-  flex: 1 1 auto;
-  min-width: 0;
-  color: var(--tongtu-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.tongtu-status-reading {
-  flex: 0 0 auto;
-  white-space: nowrap;
-  color: var(--tongtu-text);
-}
-
-.tongtu-status-reading.tone-warn {
-  color: var(--tongtu-amber);
-}
-
-.tongtu-status-notice {
-  flex: 0 3 auto;
-  min-width: 0;
-  max-width: 45%;
-  display: flex;
-  justify-content: center;
-}
-
-.tongtu-status-notice:has(.tongtu-notice) {
-  min-width: min(12em, 30%);
-}
-
 /* 加上下内边距后与提示文字同高，通知出现时状态栏不变高 */
-.tongtu-notice {
-  display: block;
-  min-width: 0;
-  line-height: 17px;
-  padding: 1px 8px;
-  border-radius: 4px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  animation: tongtu-notice-in 0.18s ease-out;
-}
-
-.tongtu-notice.tone-info {
-  color: #a9cdfa;
-}
-
-.tongtu-notice.tone-warn {
-  color: var(--tongtu-amber);
-  background: rgba(255, 200, 97, 0.1);
-}
-
-.tongtu-notice.tone-error {
-  color: var(--tongtu-red);
-  background: rgba(255, 123, 112, 0.12);
-}
-
-@keyframes tongtu-notice-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-}
-
 .tongtu-status-info {
   flex: 0 0 auto;
   display: flex;
@@ -845,26 +679,6 @@ kbd {
 @media (max-width: 640px) {
   .tongtu-subpanel-body {
     flex-wrap: wrap;
-  }
-}
-
-/* 窄窗口：操作提示单独占第一行，通知和右侧信息放到第二行。
-   界限取 1000 px：再窄时右侧信息约占 520 px，同一行里留给提示的不到 300 px。 */
-@media (max-width: 1000px) {
-  .tongtu-statusbar {
-    flex-wrap: wrap;
-  }
-  .tongtu-status-hint {
-    flex: 1 0 100%;
-  }
-  /* 按 0 起算宽度：按内容宽度算时，长通知会把右侧信息挤到第三行 */
-  .tongtu-status-notice {
-    flex: 1 1 0;
-    max-width: none;
-    justify-content: flex-start;
-  }
-  .tongtu-status-info {
-    margin-left: auto;
   }
 }
 
@@ -929,38 +743,6 @@ kbd {
 }
 
 /* ---------- 状态栏的时间控制 ---------- */
-
-.tongtu-speed {
-  display: flex;
-  gap: 1px;
-}
-
-.tongtu-speed button {
-  min-width: 26px;
-  height: 19px;
-  padding: 0 5px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--tongtu-muted);
-  font: inherit;
-  line-height: 19px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.tongtu-speed button:hover {
-  background: var(--tongtu-hover);
-  color: var(--tongtu-text);
-}
-
-.tongtu-speed button.active {
-  color: #fff;
-  background: var(--tongtu-accent-soft);
-  box-shadow: inset 0 0 0 1px var(--tongtu-accent);
-}
 
 /* ---------- 交通子面板 ---------- */
 
@@ -1410,51 +1192,24 @@ kbd {
   flex: none;
 }
 
-/* ---------- 窄窗口：报错全文、操作栏 ---------- */
-
-.tongtu-notice-detail {
-  border: none;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  width: 100%;
-}
-
-/* 点开后换行显示全文，状态栏变高、把操作栏顶上去 */
-.tongtu-notice-detail.expanded {
-  white-space: normal;
-  overflow: visible;
-  text-overflow: clip;
-  line-height: 1.5;
-}
+/* ---------- 窄窗口：报错全文、工具条 ---------- */
 
 @media (max-width: 640px) {
-  .tongtu-status-notice:has(.tongtu-notice-detail.expanded) {
-    flex: 1 0 100%;
-  }
-  /* 375 px 下操作栏分行：三区各占一行内放得下的宽度，按钮收窄 */
-  .tongtu-actionbar {
-    gap: 0;
-    padding: 3px;
-    flex-wrap: wrap;
-    justify-content: center;
-  }
-  .tongtu-bar-zone.left {
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 2px;
-  }
   .tongtu-traffic.tongtu-infoview {
     width: calc(100% - 32px);
     /* 不盖住左上角的指北针和地下按钮（12 + 64 + 8 px） */
     max-height: min(34vh, calc(100% - 84px));
   }
-  .tongtu-bar-button {
-    min-width: 0;
-    padding: 5px 6px 4px;
-    font-size: 11px;
+  /* 375 px 下工具条分行，按钮收窄 */
+  .tongtu-bottom .ui-toolbar {
+    flex-wrap: wrap;
+    justify-content: center;
   }
-  .tongtu-bar-sep {
+  .tongtu-bottom .ui-tool {
+    min-width: 44px;
+    padding: 0 var(--ui-gap-2);
+  }
+  .tongtu-bottom .ui-toolbar-sep {
     display: none;
   }
 }
@@ -1946,6 +1701,140 @@ kbd {
 }
 .tongtu-perf-value.bad {
   color: var(--tongtu-red);
+}
+
+/* ---------- 工具条、操作提示条、顶部通知、路况条、右下角信息 ---------- */
+
+.tongtu-bottom .ui-toolbar,
+.tongtu-bottom .ui-hint {
+  pointer-events: auto;
+  max-width: 100%;
+  box-sizing: border-box;
+  flex: none;
+}
+
+/* 提示放不下时截断，悬停看全文 */
+.tongtu-bottom .ui-hint > span:first-child {
+  min-width: 0;
+  display: inline-flex;
+  gap: var(--ui-gap-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tongtu-hint-reading {
+  color: var(--ui-accent-text);
+  font-weight: var(--ui-fw-strong);
+}
+
+.tongtu-hint-reading.tone-warn {
+  color: var(--ui-warning-text);
+}
+
+.tongtu-notice-bar {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  max-width: calc(100% - 360px);
+  pointer-events: auto;
+}
+
+.tongtu-notice-bar .ui-toast {
+  animation: tongtu-notice-in 0.18s ease-out;
+  max-width: 100%;
+}
+
+@keyframes tongtu-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+/* 窄窗口里报错全文：默认一行截断，点开后换行 */
+.tongtu-notice-detail {
+  cursor: pointer;
+}
+
+.tongtu-notice-detail:not(.expanded) .ui-toast > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tongtu-traffic-bar {
+  position: absolute;
+  top: 12px;
+  right: 60px;
+  z-index: 3;
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: var(--ui-gap-3);
+  border-radius: var(--ui-r-control);
+  color: var(--ui-text);
+  font-size: var(--ui-fs-body);
+  font-weight: var(--ui-fw-medium);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.tongtu-traffic-bar:hover {
+  background: var(--ui-panel);
+  filter: brightness(1.25);
+}
+
+.tongtu-traffic-bar.is-selected {
+  border-color: var(--ui-selected-line);
+}
+
+.tongtu-traffic-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.tongtu-traffic-sep {
+  color: var(--ui-text-3);
+}
+
+.tongtu-status-info {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+  display: flex;
+  gap: 14px;
+  padding: 2px 8px;
+  border-radius: var(--ui-r-control);
+  background: var(--ui-panel);
+  font-size: var(--ui-fs-small);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  /* 窄窗口只留"路况 · 车 N"（第 4、5 个子节点是通勤和它后面的点） */
+  .tongtu-traffic-bar > :nth-child(4),
+  .tongtu-traffic-bar > :nth-child(5) {
+    display: none;
+  }
+  .tongtu-notice-bar {
+    top: 60px;
+    max-width: calc(100% - 32px);
+  }
+}
+
+.tongtu-bottom .ui-hint-help {
+  flex: none;
+  white-space: nowrap;
 }
 
 /* 修路面板右侧选项：一行一组，组名在左 */

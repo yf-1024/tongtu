@@ -7,20 +7,24 @@ import { EditPanel } from './EditPanel';
 import { ProfilePanel } from './ProfilePanel';
 import { RoadAnalysisPanel } from './RoadAnalysisPanel';
 import { RoadSubPanel } from './RoadSubPanel';
-import { StatusBar } from './StatusBar';
+import { HintBar, NoticeBar, StatusInfo } from './StatusBar';
+import { TrafficBar } from './TrafficBar';
 import { TrafficSubPanel } from './TrafficSubPanel';
 import { VehiclePanel } from './VehiclePanel';
 import './ui.css';
 
 /**
- * 天际线式布局，从下往上：通栏状态栏、居中操作栏（左时间和查看、中建造、右修改工具）、道路子面板；交通面板在右侧，从屏幕顶到操作栏上方；
- * 左上角是指北针和看地下的按钮，选中车辆时指北针下方是车辆信息面板；右上角是菜单；信息视图在左下角（底部面板上方）。
+ * 布局，从下往上：居中工具条、操作提示条、道路子面板；右侧面板从屏幕顶到工具条上方；
+ * 左上角是指北针和看地下的按钮，选中车辆时指北针下方是车辆信息面板；右上角是路况条和菜单；顶部居中是通知；右下角是水深和开发者信息。
  */
 export function UiRoot({ app }: { app: AppApi }) {
   return (
     <>
       <Compass app={app} />
+      <TrafficBar app={app} />
       <MenuButton app={app} />
+      <NoticeBar />
+      <StatusInfo />
       <VehiclePanel app={app} />
       <RoadAnalysisPanel app={app} />
       <div className="tongtu-screen">
@@ -33,9 +37,9 @@ export function UiRoot({ app }: { app: AppApi }) {
           <div className="tongtu-bottom">
             <ProfilePanel app={app} />
             <RoadSubPanel app={app} />
+            <HintBar />
             <ActionBar app={app} />
           </div>
-          <StatusBar app={app} />
         </div>
       </div>
     </>
