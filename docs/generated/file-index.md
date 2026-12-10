@@ -4,13 +4,13 @@
 
 覆盖 `src/` 下超过 600 行的非测试源文件，共 29 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
 
-## `src/app/AppActions.ts`（622 行）
+## `src/app/AppActions.ts`（642 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `ToolMeta` | 接口 | 65 |  |
-| `HistoryHandlers` | 接口 | 73 | 撤销 / 重做的实际实现 |
-| `AppActions` | 类 | 82 |  |
+| `ToolMeta` | 接口 | 67 |  |
+| `HistoryHandlers` | 接口 | 75 | 撤销 / 重做的实际实现 |
+| `AppActions` | 类 | 84 |  |
 
 ## `src/app/TrafficSim.ts`（684 行）
 

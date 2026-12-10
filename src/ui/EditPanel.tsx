@@ -1,10 +1,9 @@
 import { type ReactNode, useState } from 'react';
 import type { AppApi } from '../app/AppApi';
 import { CUSTOM_ROAD_CLASSES } from '../core/network/customSection';
-import { joinKindLabel } from '../core/network/joinMode';
 import type { EditPanelInfo } from '../tools/editPanelInfo';
 import { JunctionEditPanel } from './JunctionEditPanel';
-import { SignalPanel } from './SignalPanel';
+import { JunctionPanel } from './JunctionPanel';
 import { SignalTimeline } from './SignalTimeline';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
 import { JunctionMarkPanel, LaneLinksPanel } from './TrafficEditPanels';
@@ -24,9 +23,7 @@ interface Group {
   readonly label: string;
   /** 点了立刻执行，不打开分组（圆盘随之收起）。 */
   readonly act?: () => void;
-  /** 接法项：当前接法，高亮，点了不变。 */
-  readonly current?: boolean;
-  /** 接法项：灰掉不能点，悬停写原因。 */
+  /** 灰掉不能点，悬停写原因。 */
   readonly disabled?: boolean;
   /** 悬停时在圆盘中心显示的说明。 */
   readonly hint?: string;
@@ -39,9 +36,9 @@ const blurAfter = (fn: () => void) => (e: { currentTarget: HTMLElement }) => {
 };
 
 /**
- * 编辑模式选中路段、路口后的圆盘菜单（交互见 docs/design/ui.md"点选编辑"）：以点击处为中心的一圈分组；
- * 直接选值的分组在旁边展开一排值，点一下生效并收起；要在地图上操作的分组收起圆盘，右键回到圆盘；
- * 车道连接等需要面板的分组，面板在屏幕下方；"信号与让行"选信号时时间条单独在屏幕下方，其余内容在右侧面板。
+ * 编辑模式选中路段后的圆盘菜单、选中路口后的右侧面板（交互见 docs/design/ui.md"点选编辑"）。
+ * 路段：以点击处为中心的一圈分组；直接选值的分组在旁边展开一排值，点一下生效并收起；要在地图上操作的分组收起圆盘，右键回到圆盘。
+ * 路口：右侧 JunctionPanel；车道连接等分组的面板在屏幕下方，改红绿灯时间时时间条单独在屏幕下方。
  * 路段的"掉头开口""人行横道"和主辅路的"出口""入口"进入放置状态：圆盘收起，在路上点放下，右键回到圆盘。样式先简单做。
  */
 export function EditPanel({ app }: { app: AppApi }) {
@@ -49,14 +46,26 @@ export function EditPanel({ app }: { app: AppApi }) {
   const radial = useUiStore((s) => s.radial);
   const info = useUiStore((s) => s.edit);
   const junction = useUiStore((s) => s.junctionEdit);
-  const delay = useUiStore((s) => s.junctionDelay);
   const [hint, setHint] = useState<string | null>(null);
   if (toolId !== 'edit' || radial.stage === null) return null;
   const stage = radial.stage;
   const hasJunction = junction.signal !== null || junction.junction !== null || junction.marks !== null;
   if (stage === 'small') return <JunctionEditPanel app={app} edit={junction} />;
-  const kind = hasJunction ? 'junction' : info ? 'segment' : null;
-  if (kind === null) return null;
+  if (hasJunction) {
+    const bottom = bottomPanel(app, stage, junction);
+    return (
+      <>
+        <JunctionPanel app={app} />
+        {bottom && <div className="tongtu-panel tongtu-subpanel tongtu-traffic tongtu-radial-bottom signal">{bottom}</div>}
+        {stage === 'signal' && junction.signal?.plan && (
+          <div className="tongtu-panel tongtu-timeline-bar">
+            <SignalTimeline app={app} plan={junction.signal.plan} selected={junction.signal.phase} />
+          </div>
+        )}
+      </>
+    );
+  }
+  if (!info) return null;
 
   const set = (patch: Parameters<AppApi['setRoadTraffic']>[0], label: string, keepOpen = false) =>
     blurAfter(() => {
@@ -65,78 +74,45 @@ export function EditPanel({ app }: { app: AppApi }) {
     });
   const done = () => app.setRadialGroup('idle');
 
-  let groups: Group[];
-  let title: string;
-  let sub: string;
-  let reason: string | null = null;
-  let values: ReactNode = null;
-  if (kind === 'segment' && info) {
-    title = info.itemCount > 1 ? `已选 ${info.itemCount} 处` : info.level === 'road' ? '整条路' : '一段路';
-    sub = info.roadClass === null ? '道路等级不一致' : ROAD_CLASS_NAMES[info.roadClass];
-    // 改横断面：从这条路的横断面改起，存成新的一份再套用；主辅路、快速路、高速、匝道不开放
-    const sectionReason =
-      info.itemCount > 1
-        ? '一次只改一条路的横断面'
-        : info.canSplit
-          ? '主辅路不能直接改横断面，先「分开」'
-          : info.roadClass === null || !CUSTOM_ROAD_CLASSES.includes(info.roadClass)
-            ? '快速路、高速和匝道不能改横断面'
-            : null;
-    groups = [
-      { id: 'speed', label: '限速' },
-      { id: 'ban', label: '限行' },
-      { id: 'lane', label: '变道' },
-      { id: 'section', label: '改横断面', disabled: sectionReason !== null, ...(sectionReason !== null ? { hint: sectionReason } : {}), act: () => app.editRoadSection() },
-      // 双向路没有方向可改（双向改单行走建造菜单的"替换"）
-      ...(info.oneWay ? [{ id: 'reverse', label: '反转', act: () => app.reverseRoad() }] : []),
-      // 只改一幅的高度要主幅单独下穿、上跨，选了一幅时不放
-      ...(info.part === null ? [{ id: 'height', label: '高度' }] : []),
-      // 单行路放不下掉头开口
-      ...(info.oneWay ? [] : [{ id: 'uturnOpen', label: '掉头开口' }]),
-      { id: 'crossing', label: '人行横道' },
-      // 把这条路在点的位置分成两条，分别改横断面和限速
-      { id: 'splitPoint', label: '在此分段', disabled: info.splitReason !== null, ...(info.splitReason !== null ? { hint: info.splitReason } : {}) },
-      // 主辅路（组合路段）在分隔带上放进出口
-      ...(info.parts ? [{ id: 'sideExit', label: '出口' }, { id: 'sideEntry', label: '入口' }] : []),
-      ...(info.canSplit && info.part === null ? [{ id: 'split', label: '分开', act: () => app.splitRoad() }] : []),
-      ...(info.canJoin ? [{ id: 'join', label: '合成一条', act: () => app.joinRoad() }] : []),
-      // 普通路：整条路换成两侧主辅路；用「换成主辅路」换出来的道路：换回原来的路型
-      ...(info.canMakeMainSide ? [{ id: 'makeMainSide', label: '换成主辅路', act: () => app.makeMainSideRoad() }] : []),
-      ...(info.canRestorePlain ? [{ id: 'restorePlain', label: '还原原来的路型', act: () => app.restorePlainRoad() }] : []),
-      { id: 'delete', label: '删除', act: () => app.deleteSelectedRoad() },
-    ];
-    reason = info.splitReason;
-    values = segmentValues(app, info, stage, set, done);
-  } else {
-    const signal = junction.signal;
-    const nodeId = (signal ?? junction.junction ?? junction.marks)?.nodeId;
-    title = "路口";
-    sub = delay && delay.node === nodeId && delay.seconds !== null ? `延误 ${Math.round(delay.seconds)} 秒/车` : '延误 —';
-    groups = [
-      { id: 'signal', label: '信号与让行' },
-      { id: 'lanes', label: '车道连接' },
-      { id: 'zone', label: '待转区' },
-      { id: 'crosswalk', label: '人行横道' },
-      { id: 'uturn', label: '掉头' },
-      // 主辅路路口：四种接法都列出，当前项高亮，不能切的灰掉
-      ...(radial.join?.options.map((o) => ({
-        id: `join-${o.kind}`,
-        label: joinKindLabel(o.kind),
-        act: () => app.setJoinMode(o.kind),
-        current: o.current,
-        disabled: !o.enabled && !o.current,
-        hint: o.current ? radial.join!.reason : (o.reason ?? o.cost),
-      })) ?? []),
-    ];
-    if (radial.join) {
-      title += ` · ${joinKindLabel(radial.join.current)}`;
-      reason = radial.join.reason;
-    }
-  }
+  const title = info.itemCount > 1 ? `已选 ${info.itemCount} 处` : info.level === 'road' ? '整条路' : '一段路';
+  const sub = info.roadClass === null ? '道路等级不一致' : ROAD_CLASS_NAMES[info.roadClass];
+  // 改横断面：从这条路的横断面改起，存成新的一份再套用；主辅路、快速路、高速、匝道不开放
+  const sectionReason =
+    info.itemCount > 1
+      ? '一次只改一条路的横断面'
+      : info.canSplit
+        ? '主辅路不能直接改横断面，先「分开」'
+        : info.roadClass === null || !CUSTOM_ROAD_CLASSES.includes(info.roadClass)
+          ? '快速路、高速和匝道不能改横断面'
+          : null;
+  const groups: Group[] = [
+    { id: 'speed', label: '限速' },
+    { id: 'ban', label: '限行' },
+    { id: 'lane', label: '变道' },
+    { id: 'section', label: '改横断面', disabled: sectionReason !== null, ...(sectionReason !== null ? { hint: sectionReason } : {}), act: () => app.editRoadSection() },
+    // 双向路没有方向可改（双向改单行走建造菜单的"替换"）
+    ...(info.oneWay ? [{ id: 'reverse', label: '反转', act: () => app.reverseRoad() }] : []),
+    // 只改一幅的高度要主幅单独下穿、上跨，选了一幅时不放
+    ...(info.part === null ? [{ id: 'height', label: '高度' }] : []),
+    // 单行路放不下掉头开口
+    ...(info.oneWay ? [] : [{ id: 'uturnOpen', label: '掉头开口' }]),
+    { id: 'crossing', label: '人行横道' },
+    // 把这条路在点的位置分成两条，分别改横断面和限速
+    { id: 'splitPoint', label: '在此分段', disabled: info.splitReason !== null, ...(info.splitReason !== null ? { hint: info.splitReason } : {}) },
+    // 主辅路（组合路段）在分隔带上放进出口
+    ...(info.parts ? [{ id: 'sideExit', label: '出口' }, { id: 'sideEntry', label: '入口' }] : []),
+    ...(info.canSplit && info.part === null ? [{ id: 'split', label: '分开', act: () => app.splitRoad() }] : []),
+    ...(info.canJoin ? [{ id: 'join', label: '合成一条', act: () => app.joinRoad() }] : []),
+    // 普通路：整条路换成两侧主辅路；用「换成主辅路」换出来的道路：换回原来的路型
+    ...(info.canMakeMainSide ? [{ id: 'makeMainSide', label: '换成主辅路', act: () => app.makeMainSideRoad() }] : []),
+    ...(info.canRestorePlain ? [{ id: 'restorePlain', label: '还原原来的路型', act: () => app.restorePlainRoad() }] : []),
+    { id: 'delete', label: '删除', act: () => app.deleteSelectedRoad() },
+  ];
+  const reason = info.splitReason;
+  const values = segmentValues(app, info, stage, set, done);
 
-  const bottom = bottomPanel(app, stage, junction);
   const circleOpen = stage === 'menu' || groups.some((g) => g.id === stage && g.act === undefined && values !== null);
-  const parts = kind === 'segment' && info ? info.parts : null;
+  const parts = info.parts;
   // 中心放宽（选幅、接法说明）时，按钮排成更大的椭圆，不压到中心
   const wide = parts !== null || reason !== null;
   const rx = wide ? RADIUS_PARTS.x : RADIUS;
@@ -181,14 +157,14 @@ export function EditPanel({ app }: { app: AppApi }) {
               <button
                 key={g.id}
                 type="button"
-                className={['tongtu-radial-item', open || g.current ? 'active' : '', g.disabled ? 'disabled' : ''].join(' ').trim()}
+                className={['tongtu-radial-item', open ? 'active' : '', g.disabled ? 'disabled' : ''].join(' ').trim()}
                 style={{ left: x, top: y }}
                 aria-disabled={g.disabled || undefined}
                 onMouseEnter={() => g.hint !== undefined && setHint(g.hint)}
                 onMouseLeave={() => setHint(null)}
                 onClick={blurAfter(() => {
                   setHint(null);
-                  if (g.disabled || g.current) return;
+                  if (g.disabled) return;
                   if (g.act) {
                     g.act();
                     done();
@@ -205,19 +181,6 @@ export function EditPanel({ app }: { app: AppApi }) {
             </div>
           )}
         </div>
-      )}
-      {bottom && <div className="tongtu-panel tongtu-subpanel tongtu-traffic tongtu-radial-bottom signal">{bottom}</div>}
-      {stage === 'signal' && junction.signal && (
-        <>
-          <div className="tongtu-panel tongtu-subpanel tongtu-traffic tongtu-radial-side signal">
-            <SignalPanel app={app} signal={junction.signal} wave={null} />
-          </div>
-          {junction.signal.plan && (
-            <div className="tongtu-panel tongtu-timeline-bar">
-              <SignalTimeline app={app} plan={junction.signal.plan} selected={junction.signal.phase} />
-            </div>
-          )}
-        </>
       )}
     </>
   );

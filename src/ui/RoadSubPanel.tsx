@@ -11,6 +11,7 @@ import { InterchangeCards, InterchangeOptions } from './InterchangeSubPanel';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
 import { RoadCard } from './RoadCard';
 import { MY_PRESETS_TITLE, cardForTab, roadCardGroups } from './roadPanelCards';
+import { RoundaboutCards, RoundaboutOptions } from './RoundaboutSubPanel';
 import { type CrossSectionInfo, type RoadPanelInfo, useUiStore } from './store';
 
 /** 平行路的间距选项（米）：0 为红线贴合。 */
@@ -35,6 +36,7 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
   const sections = useUiStore((s) => s.crossSections);
   const snap = useUiStore((s) => s.snap);
   const interchange = useUiStore((s) => s.interchange);
+  const roundabout = useUiStore((s) => s.roundabout);
   const shownId = road.crossSectionId;
   const rampSelected = sections.find((c) => c.id === road.crossSectionId)?.roadClass === 'ramp';
   const rampLanes = sections.find((c) => c.id === road.crossSectionId)?.lanes ?? 1;
@@ -59,9 +61,12 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
     if (pick) app.setRoadCrossSection(pick);
   };
 
-  if (toolId !== 'road' && toolId !== 'interchange' && toolId !== 'replace') return null;
+  if (toolId !== 'road' && toolId !== 'interchange' && toolId !== 'roundabout' && toolId !== 'replace') return null;
+  const rb = toolId === 'roundabout';
   const ic = toolId === 'interchange';
   const replacing = toolId === 'replace';
+  // 立交、环岛模式把卡片和选项换成自己的，面板的位置和大小不变
+  const other = ic || rb;
   // 只显示有预设的分类，预设列表由 core 决定
   const classes = CLASS_ORDER.filter((rc) => sections.some((c) => c.roadClass === rc));
 
@@ -69,7 +74,8 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
     <div className="tongtu-panel tongtu-subpanel tongtu-road-panel">
       <div className="tongtu-tabs" role="tablist">
         {ic && <span className="tongtu-tab tongtu-tab-title">立交形式（悬停卡片看适用条件和规范依据）</span>}
-        {!ic && classes.map((rc) => (
+        {rb && <span className="tongtu-tab tongtu-tab-title">环岛（点圆心，移动鼠标定半径，再点一下放下）</span>}
+        {!other && classes.map((rc) => (
           <button
             key={rc}
             type="button"
@@ -82,16 +88,17 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
           </button>
         ))}
         <div className="tongtu-tabs-end" role="group" aria-label="工具">
-          <IconButton icon={<RoadIcon />} label="修路" title="修路" active={!ic && !replacing} onClick={() => app.setActiveTool('road')} />
+          <IconButton icon={<RoadIcon />} label="修路" title="修路" active={!other && !replacing} onClick={() => app.setActiveTool('road')} />
           <IconButton label="替换" title="选好路型后点地图上已有的路，把它换成这个路型" active={replacing} onClick={() => app.setActiveTool('replace')} />
           <IconButton icon={<InterchangeIcon />} label="立交" title="在两条路的跨线处一次放下整座立交" active={ic} onClick={() => app.setActiveTool('interchange')} />
+          <IconButton label="环岛" title="点圆心、定半径，在已有道路交汇处建环形交叉口" active={rb} onClick={() => app.setActiveTool('roundabout')} />
         </div>
       </div>
       <div className="tongtu-subpanel-body">
         {/* 所有分类的卡片叠在同一格里、只显示当前的：面板宽度由最宽的分类定，切换标签时不变 */}
         <div className="tongtu-cards-stack">
           {classes.map((rc) => (
-            <div key={rc} className={rc === tab && !ic ? 'tongtu-cards' : 'tongtu-cards inactive'} aria-hidden={rc !== tab || ic}>
+            <div key={rc} className={rc === tab && !other ? 'tongtu-cards' : 'tongtu-cards inactive'} aria-hidden={rc !== tab || other}>
               {roadCardGroups(sections, rc).map((g, gi) => (
                 <div key={g.title ?? `g${gi}`} className="tongtu-card-group">
                   {g.title && <div className="tongtu-card-group-title">{g.title}</div>}
@@ -109,6 +116,7 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
             </div>
           ))}
           <InterchangeCards app={app} info={interchange} shown={ic} />
+          <RoundaboutCards shown={rb} />
         </div>
         <div className="tongtu-options ui-scope">
           {/* 修路选项和立交选项叠在同一格里、只显示当前的：选项栏的宽度和高度在两种模式下相同 */}
@@ -118,7 +126,12 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                 <InterchangeOptions app={app} info={interchange} />
               </div>
             )}
-            <div className={ic ? 'tongtu-options-layer inactive' : 'tongtu-options-layer'} aria-hidden={ic}>
+            {rb && (
+              <div className="tongtu-options-layer">
+                <RoundaboutOptions app={app} info={roundabout} />
+              </div>
+            )}
+            <div className={other ? 'tongtu-options-layer inactive' : 'tongtu-options-layer'} aria-hidden={other}>
               {/* 形状：匝道笔的线形一律两端相切，没有模式；开平行时匝道类路按平行路画，模式照常生效 */}
               <OptionRow label="形状">
                 <Segmented
@@ -217,7 +230,7 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
           </div>
         </div>
       </div>
-      {!ic && parallelOn && <ParallelOptions app={app} road={road} sections={sections} />}
+      {!other && parallelOn && <ParallelOptions app={app} road={road} sections={sections} />}
     </div>
   );
 }
@@ -276,7 +289,7 @@ const CROSSING_OPTIONS = [
 ] as const;
 
 /** 右侧选项的一行：组名在左，选项在右。 */
-function OptionRow({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
+export function OptionRow({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
   return (
     <div className="tongtu-option-row" role="group" aria-label={label} title={title}>
       <span className="tongtu-option-label">{label}</span>

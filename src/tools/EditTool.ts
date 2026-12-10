@@ -3,7 +3,8 @@ import { type JoinInfo, type JoinKind, joinInfoOf, joinKindLabel, planSetJoinMod
 import { pointAtLength, projectOnPolyline } from '../core/math/polyline';
 import type { EditorContext } from './EditorContext';
 import { type ScreenDir, screenDirection } from './screenDirection';
-import { cancelKeys } from './hints';
+import { type RingLanes, planAddRoundabout } from '../core/network/roundabout';
+import { cancelKeys, resetNotice } from './hints';
 import type { RoadEditor } from './RoadEditor';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
 import type { TrafficTool } from './TrafficTool';
@@ -11,7 +12,7 @@ import type { WheelDevice } from './wheelInput';
 import type { XrayDemand, XrayDemandSource } from './xrayDemand';
 
 /** 选中路口：状态栏只写当前能做的操作。 */
-const JUNCTION_HINT = (d: WheelDevice): string => `点圆盘改信号、让行、车道连接 · 点路口外或 ${cancelKeys(d)} 取消选中`;
+const JUNCTION_HINT = (d: WheelDevice): string => `在右侧面板改信号、让行、车道方向 · 点路口外或 ${cancelKeys(d)} 取消选中`;
 
 /** Alt + 滚轮改节点高度：滚动量累计这么多像素算一格。 */
 const WHEEL_STEP_PX = 40;
@@ -93,6 +94,24 @@ export class EditTool implements Tool, XrayDemandSource {
     this.setStage('idle');
   }
 
+  /** 选中路口改建为环岛：圆心取路口位置，半径和车道数由调用方给（环岛工具的设置）；成功后环岛取代这个路口，选中取消。 */
+  convertToRoundabout(islandRadius: number, lanes: RingLanes): void {
+    const nid = this.junction.selectedJunction;
+    if (nid === null) return;
+    const node = this.editor.network.getNode(nid);
+    if (!node) return;
+    const r = planAddRoundabout(this.editor.network, { center: node.position, islandRadius, lanes });
+    if (!r.ok) {
+      for (const e of r.errors) this.editor.notify(e, 'error');
+      return;
+    }
+    this.editor.execute('改建为环岛', r.changeset);
+    for (const w of r.warnings) this.editor.notify(w, 'warn');
+    const notice = resetNotice(r);
+    if (notice) this.editor.notify(notice, 'info');
+    this.closeSelection();
+  }
+
   /** 打开圆盘上的一个分组（或 null 回到圆盘）。路口的分组切到对应的页，让地图上只显示这一类的把手；路段的掉头开口、人行横道进入放置状态。 */
   openGroup(group: string | null): void {
     if (this.stage === null || this.stage === 'small') return;
@@ -100,10 +119,20 @@ export class EditTool implements Tool, XrayDemandSource {
     if (this.placing) this.junction.clearJunction();
     if (place) this.junction.startPlacing(place);
     const markKind = group === 'crosswalk' || group === 'uturn' || group === 'zone' ? group : null;
-    const page = group === 'lanes' ? 'links' : markKind ? 'marks' : group === 'signal' ? 'signal' : null;
+    // 回到面板顶层时切回信号页：路口面板的管制方式要用信号页的数据
+    const backToSignal = group === null && this.junction.selectedJunction !== null;
+    const page = group === 'lanes' ? 'links' : markKind ? 'marks' : group === 'signal' || backToSignal ? 'signal' : null;
     if (page !== null) this.junction.switchJunctionPage(page);
     if (markKind) this.junction.setMarkKind(markKind);
     this.setStage(group ?? 'menu');
+  }
+
+  /** 路口面板右上角的关闭：取消选中，与在面板顶层按 Esc 相同。 */
+  closeSelection(): void {
+    if (this.stage === null) return;
+    this.junction.clearJunction();
+    this.roads.select(null);
+    this.setStage(null);
   }
 
   /** 在放掉头开口或路段人行横道。 */

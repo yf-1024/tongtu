@@ -1,6 +1,6 @@
 # 环岛
 
-[junction-settings](junction-settings.md) 的子页，涉及 [network](network.md)、[junction-yield](junction-yield.md)。平面无信号环岛的数据和规划（`src/core/network/roundabout.ts`）：圆心 + 中心岛半径 + 车道数，变成一圈单向环道路段，每条臂在环上接成普通 T 形路口，进口让行。画面见[环岛的画面](roundabout-render.md)；模拟适配见下文，建造工具不在本页范围。规范依据见[决策记录](../../.agents/notes/implemented/feature/2026-12-10-环岛的数据模型.md)。
+[junction-settings](junction-settings.md) 的子页，涉及 [network](network.md)、[junction-yield](junction-yield.md)。平面无信号环岛的数据和规划（`src/core/network/roundabout.ts`）：圆心 + 中心岛半径 + 车道数，变成一圈单向环道路段，每条臂在环上接成普通 T 形路口，进口让行。画面见[环岛的画面](roundabout-render.md)；模拟适配见下文，建造工具见本页"建造工具"一节。规范依据见[决策记录](../../.agents/notes/implemented/feature/2026-12-10-环岛的数据模型.md)。
 
 ## 数据
 
@@ -27,6 +27,16 @@
 - 臂数少于 2 或多于 5 拒绝；新建多于 4 条给警告（JTG/T 3322-2026 第 5.1.3 条）。
 - 拒绝：中心岛半径小于 10 m；环内的路段没有穿出圆周；已是环道、带匝道偏移或变速车道、主辅路的路段；桥上或隧道里；接快速路、高速公路；与现有道路的重叠、路口形状等 `checkPlannedChange` 的检查。
 - 警告：半径小于 15 m（GB 50647-2011 第 4.4.1 条）；小于环道设计速度对应的最小半径（CJJ 152 表 4.6.2-1，`ringSpeedKmh`）；相邻两臂之间的环道短于最小交织长度（表 4.6.2-2，`minWeavingLength`）；臂间夹角差别大；接主干路；进口车道数多于环道车道数；纵坡不小于 3%。
+
+## 建造工具
+
+`src/tools/RoundaboutTool.ts`，工具 id `roundabout`，修路面板里与"修路、替换、立交"并列的"环岛"按钮进入（`RoadSubPanel.tsx`，选项在 `RoundaboutSubPanel.tsx`）。
+
+- **三步**：点圆心；移动鼠标（半径取圆心到光标的距离，取整米）；再点一下放下，一条撤销记录"修环岛"。也可按住拖出半径、松开放下。右键或 Esc 先取消圆心，再退出工具。`[` `]` 调半径（Shift 一次 5 m），面板的步进器和"1/2 车道"调同样的值。
+- **预览**：每次光标移动调用 `planAddRoundabout`，成功时画出环道、臂和路口的虚影（`rampPreviewGeometry`），并画中心岛边线和环道外缘两圈；颜色随检查结果变。
+- **三档提示**（`roundaboutLabel.ts`，光标旁标签）：规划返回 errors → 红字逐条列出，点击不放下；只有 warnings → 黄字逐条列出，可放下；都没有 → 绿色"点击放下环岛"。标签第一行写中心岛半径、车道数和环道设计速度。
+- 默认半径 20 m、2 车道；半径选项 10～80 m。
+- **改建为环岛**：选中路口的右侧面板（`JunctionPanel.tsx`）"操作"区的按钮，调 `EditTool.convertToRoundabout`：圆心取路口位置，半径和车道数用环岛工具的设置，同样走 `planAddRoundabout`（错误和警告用状态栏通知），成功后取消选中。
 
 ## 模拟适配
 

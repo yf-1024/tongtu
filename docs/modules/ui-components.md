@@ -15,7 +15,7 @@
 
 ## 信息面板概览页
 
-`OverviewPage.tsx`：三个结论块（整体路况、平均通勤、平均车速，箭头是和 5 分钟前比）、最堵的路口列表（点一行调 `AppApi.focusJunction`，镜头平滑飞到路口上方，距离不超过 120 m，朝向不变，不改选中）、出行方式分段条；下面"更多数据"收起原来的明细（`TrafficStats.tsx` 的 `StatsMode`）。
+`OverviewPage.tsx`：三个结论块（整体路况、平均通勤、平均车速，箭头是和 5 分钟前比）、最堵的路口列表（只列轻度拥堵及以上的路口，行内给档位名称和颜色；点一行调 `AppApi.focusJunction`，镜头平滑飞到路口上方，距离不超过 120 m，朝向不变，不改选中）、出行方式分段条；下面"更多数据"收起原来的明细（`TrafficStats.tsx` 的 `StatsMode`）。
 
 - 数据：`OverviewWatch`（`src/app/overviewWatch.ts`）每帧调用，概览页打开时每 2 s、关着时每 10 s（让 5 分钟对比一直有数据）发 Worker 消息 `inspectOverview`，结果推到 store 的 `overview`。Worker 侧 `Simulation.overview` → `junctionStats.ts` 的 `trafficOverview`：整体车速比和延误前 N 名路口（一遍遍历机动车边，路口延误口径与 `junctionStats` 相同）。
 - 对比：`TrendHistory`（`src/app/trendHistory.ts`）按模拟时间每 10 s 记一份，模拟时间倒退（换图）时清空。
@@ -25,3 +25,11 @@
 
 - 面板逐个迁移中，已迁移：信息面板（`InfoViewPanel.tsx`、`OverviewPage.tsx`、`infoview.css`）、修路面板右侧选项（`RoadSubPanel.tsx`）、工具条、操作提示条、顶部通知、路况条（`ActionBar.tsx`、`StatusBar.tsx` 的 `HintBar`/`NoticeBar`/`StatusInfo`、`TrafficBar.tsx`），其余仍用 `ui.css`。游戏界面根元素 `#ui`（`index.html`）带 `ui-scope` 类。
 - 面板内布局（路口、信息面板等）不在组件库里，由各面板自己拼。
+
+## 路口面板
+
+编辑模式选中路口后的右侧面板（`src/ui/JunctionPanel.tsx`、`junction-panel.css`）。管制方式、让行标志、配时编辑器沿用 `SignalPanel.tsx` 导出的部件（旧样式类）。
+
+- 结论：`junctionVerdict.ts`，按平均延误分五档（`src/app/junctionLevels.ts` 的 `levelOfDelay`：≤10 秒/车畅通、≤20 基本畅通、≤35 轻度拥堵、≤55 中度拥堵，更高严重拥堵），名称和颜色与路段五档路况色同一套；轻度拥堵及以上点出 `junctionPanel` 标的排队最长进口，畅通和基本畅通只写档位名称；没有延误数据写"暂无统计"。平均延误来自 `JunctionDelayWatch`（`junctionDelay`）。分界和取舍见[决策记录](../../.agents/notes/implemented/feature/2026-12-10-路口按延误分五档.md)。
+- 各进口排队来自 `roadAnalysis`：浏览模式点路口由 `vehicles.pickAt` 填，编辑模式由 `App.syncJunctionAnalysis` 按选中的路口填；编辑模式下 `RoadAnalysisPanel` 不重复显示。
+- 打开车道连接、人行横道等分组时 `TrafficTool` 不在信号页，`junctionEdit.signal` 为 null，面板不显示管制方式；`EditTool.openGroup(null)` 回顶层时切回信号页。关闭按钮走 `AppApi.closeEditSelection`。
