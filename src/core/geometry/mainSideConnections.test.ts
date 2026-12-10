@@ -189,7 +189,7 @@ describe('主辅路平交默认连接', () => {
         expect(straights.some((c) => c.from.laneIndex === innerLane), `节点 ${j.nodeId}：主幅最内侧车道还在直行`).toBe(false);
         for (const c of straights) {
           const to = arms.find((x) => x.segmentId === c.to.segment)!;
-          if (a.main.length > 0 && to.main.length > 0 && to.side.includes(c.to.laneIndex)) {
+          if (to.side.includes(c.to.laneIndex)) {
             expect(c.from.laneIndex, `节点 ${j.nodeId}：主幅进对面辅幅的不是最外侧直行车道`).toBe(outerLane);
             expect(c.to.laneIndex).toBe(extreme(c.to.segment, to.side.filter((l) => !to.inbound.includes(l) && motorLane(c.to.segment, l)), 'inner'));
           } else {

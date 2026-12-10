@@ -528,7 +528,7 @@ function defaultPairs(data: readonly ArmLanes[], src: ArmLanes, group: Group, le
       const t = a.widening.turn;
       const rest = assignTurns(sources.length - k, t !== 'left' && has('left'), has('straight'), t !== 'right' && has('right'));
       // 左转的出口是主辅路臂时左转只有最左一条车道（平交），展宽的其余新车道改直行，在出口并道
-      const onlyFirst = t === 'left' && !legacy && plans.some((e) => e.turn === 'left' && infoOf(e.dst));
+      const onlyFirst = t === 'left' && !legacy && has('straight') && plans.some((e) => e.turn === 'left' && infoOf(e.dst));
       const lefts = Array.from({ length: k }, (_, i) => new Set<TurnType>([i === 0 || !onlyFirst ? 'left' : 'straight']));
       const roles = t === 'left' ? [...lefts, ...rest] : [...rest, new Set<TurnType>(['right'])];
       return connect(null, sources, roles);
