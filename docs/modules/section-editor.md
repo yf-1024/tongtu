@@ -9,7 +9,7 @@
 
 ## 套用到已建道路
 
-编辑模式（E）选中一条路，圆盘"改横断面"打开编辑器，起点是这条路现在的横断面，标题写"改横断面"（`EditPanel.tsx` 的路段分组、`AppApi.editRoadSection`）。主辅路、快速路、高速和匝道不能改；多选时先只选一条。
+编辑模式（E）选中一条路，圆盘"改横断面"打开编辑器，起点是这条路现在的横断面，标题写"改横断面"（`EditPanel.tsx` 的路段分组、`AppApi.editRoadSection`）。主辅路（含分开后的主幅）、环道、快速路、高速和匝道不能改；多选时先只选一条。
 
 底部"保存并套用到选中的路"先 `saveCustomSection` 存成新的 `custom-N`，再打开确认框（`SectionApplyDialog.tsx`，store 的 `sectionApply`）：
 

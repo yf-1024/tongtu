@@ -48,7 +48,7 @@ import type { AppApi, NewMapKind } from './AppApi';
 import type { SectionApplyKind } from '../tools/roadEditActions';
 import { type GeneratedTerrainJSON, groundFromTerrain } from '../core/terrain/terrain';
 import { isCombinedSectionId } from '../core/network/combinedSection';
-import { CUSTOM_ROAD_CLASSES, CUSTOM_SECTION_PREFIX } from '../core/network/customSection';
+import { CUSTOM_ROAD_CLASSES, CUSTOM_SECTION_PREFIX, sectionEditProblem } from '../core/network/customSection';
 import { type SectionDraft, toCrossSection } from '../ui/sectionDraft';
 import { panelCardInfos } from './crossSectionInfo';
 import type { AutoSave } from './AutoSave';
@@ -289,8 +289,13 @@ export abstract class AppActions implements AppApi {
     const seed = this.roadEditor.selectedSeed;
     const seg = seed === null ? undefined : this.network.getSegment(seed);
     const cs = seg && this.network.getCrossSection(seg.crossSectionId);
-    if (!cs || !CUSTOM_ROAD_CLASSES.includes(cs.roadClass) || isCombinedSectionId(cs.id)) {
+    if (!cs) {
       this.notify('先选中一条支路、次干路或主干路', 'info');
+      return;
+    }
+    const problem = sectionEditProblem(cs);
+    if (problem !== null) {
+      this.notify(problem, 'info');
       return;
     }
     useUiStore.setState({ sectionEditor: { seed: Date.now(), baseId: cs.id, apply: true } });

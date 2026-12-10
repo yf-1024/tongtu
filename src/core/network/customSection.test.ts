@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { compileNetwork } from '../../sim/graph/testing';
 import { addRoad, v } from '../testing/scenarios';
 import { RoadNetwork } from './RoadNetwork';
-import { crossSectionProblems, nextCustomSectionId, rejectProblems } from './customSection';
+import { crossSectionProblems, nextCustomSectionId, rejectProblems, sectionEditProblem } from './customSection';
 import type { CrossSection, CrossSectionElement } from './types';
 
 const lane = (direction: 'forward' | 'backward', width = 3.5, use: 'car' | 'bus' | 'bike' = 'car'): CrossSectionElement => ({ kind: 'lane', direction, use, width });
@@ -97,5 +97,15 @@ describe('自定义横断面注册', () => {
     addRoad(net, v(-150, 0), v(150, 0), { cs: 'custom-1' });
     addRoad(net, v(0, -150), v(0, 0), { cs: 'custom-1' });
     expect(compileNetwork(net).g.laneEdgeCount).toBeGreaterThan(0);
+  });
+});
+
+describe('改横断面的入口限制', () => {
+  it('普通城市道路能改；环道、主辅路主幅、组合横断面和快速路不能改', () => {
+    expect(sectionEditProblem(section(local16))).toBeNull();
+    expect(sectionEditProblem(section(local16, { id: 'ring-1' }))).toBe('环道的横断面不能改');
+    expect(sectionEditProblem(section(local16, { id: 'mainside:arterial-4board-6' }))).toBe('主辅路的主幅不能直接改横断面，先「分开」');
+    expect(sectionEditProblem(section(local16, { id: 'combo:1' }))).toBe('主辅路不能直接改横断面，先「分开」');
+    expect(sectionEditProblem(section(local16, { roadClass: 'ramp' }))).toBe('快速路、高速和匝道不能改横断面');
   });
 });

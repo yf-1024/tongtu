@@ -2,6 +2,7 @@ import { SOLID_APPROACH_LENGTH } from "../core/geometry/constants";
 import { groupAt } from "../core/network/autoCombine";
 import { isCombinedSectionId } from "../core/network/combinedSection";
 import { isOneWay } from "../core/network/crossSections";
+import { sectionEditProblem } from "../core/network/customSection";
 import { type PartLabel, partLabels } from "../core/network/mainSideRange";
 import { makeMainSideProblem, restorePlainProblem } from "../core/network/mainSideEdit";
 import { toPlanBase } from "../core/network/planBase";
@@ -43,6 +44,8 @@ export interface EditPanelInfo {
   readonly hintPart: number | null;
   /** 选中的路段都放不下分段点（环形路段）时的原因，圆盘"在此分段"灰掉并写出；能放为 null。 */
   readonly splitReason: string | null;
+  /** 不能从圆盘"改横断面"的原因：多选、主辅路、环道、快速路/高速/匝道；能改为 null。 */
+  readonly sectionEditReason: string | null;
   /** 选中的路里有组合路段：能"分开"。 */
   readonly canSplit: boolean;
   /** 选中的路里有能合成组合路段的平行路：能"合成一条"。 */
@@ -104,6 +107,7 @@ export class EditPanelPublisher {
       const speeds = new Set(values.map((x) => x.speed));
       // 主辅路动作按种子的整条路链判断（第一次点选中的整条路，不要求选中一段）
       const seedOf = this.s.sel.seeds.length === 1 ? this.s.sel.seeds[0]! : null;
+      const seedCs = net.getCrossSection(net.getSegment(this.s.sel.seeds[0]!)!.crossSectionId)!;
       info = {
         level: this.s.sel.level,
         itemCount: this.s.sel.seeds.length,
@@ -121,6 +125,7 @@ export class EditPanelPublisher {
         part: ref === null ? null : this.s.part,
         hintPart: ref === null ? null : this.s.hintPart,
         splitReason: splitReasonOf(net, ids),
+        sectionEditReason: this.s.sel.seeds.length > 1 ? '一次只改一条路的横断面' : ref !== null ? '主辅路不能直接改横断面，先「分开」' : sectionEditProblem(seedCs),
         canSplit: ref !== null,
         canJoin: this.canJoin(ids),
         canMakeMainSide: seedOf !== null && makeMainSideProblem(net, seedOf) === null,

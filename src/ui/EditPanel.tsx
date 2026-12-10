@@ -1,6 +1,5 @@
 import { type ReactNode, useState } from 'react';
 import type { AppApi } from '../app/AppApi';
-import { CUSTOM_ROAD_CLASSES } from '../core/network/customSection';
 import type { EditPanelInfo } from '../tools/editPanelInfo';
 import { JunctionEditPanel } from './JunctionEditPanel';
 import { JunctionPanel } from './JunctionPanel';
@@ -76,20 +75,11 @@ export function EditPanel({ app }: { app: AppApi }) {
 
   const title = info.itemCount > 1 ? `已选 ${info.itemCount} 处` : info.level === 'road' ? '整条路' : '一段路';
   const sub = info.roadClass === null ? '道路等级不一致' : ROAD_CLASS_NAMES[info.roadClass];
-  // 改横断面：从这条路的横断面改起，存成新的一份再套用；主辅路、快速路、高速、匝道不开放
-  const sectionReason =
-    info.itemCount > 1
-      ? '一次只改一条路的横断面'
-      : info.canSplit
-        ? '主辅路不能直接改横断面，先「分开」'
-        : info.roadClass === null || !CUSTOM_ROAD_CLASSES.includes(info.roadClass)
-          ? '快速路、高速和匝道不能改横断面'
-          : null;
   const groups: Group[] = [
     { id: 'speed', label: '限速' },
     { id: 'ban', label: '限行' },
     { id: 'lane', label: '变道' },
-    { id: 'section', label: '改横断面', disabled: sectionReason !== null, ...(sectionReason !== null ? { hint: sectionReason } : {}), act: () => app.editRoadSection() },
+    { id: 'section', label: '改横断面', disabled: info.sectionEditReason !== null, ...(info.sectionEditReason !== null ? { hint: info.sectionEditReason } : {}), act: () => app.editRoadSection() },
     // 双向路没有方向可改（双向改单行走建造菜单的"替换"）
     ...(info.oneWay ? [{ id: 'reverse', label: '反转', act: () => app.reverseRoad() }] : []),
     // 只改一幅的高度要主幅单独下穿、上跨，选了一幅时不放
