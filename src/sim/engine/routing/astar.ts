@@ -271,7 +271,7 @@ export class RouteSearch {
     const grouped = groupTrans.length > 0;
     const shortLane = this.shortLane;
     // 起点所在的组：车辆已定车道时是那条车道的组，否则哪一组都可能
-    if (grouped) nodes[src * NODE_FIELDS + GROUPS] = firstLane >= 0 ? 1 << fit!.groupOf[firstLane]! : (1 << fit!.groupCount[src]!) - 1;
+    if (grouped) nodes[src * NODE_FIELDS + GROUPS] = this.startGroups(src, firstLane);
     this.queue.push(src, 0);
     const firstCount = firstLane >= 0 ? this.collectFirstHop(src, firstLane) : -1;
     const succStart = rg.succStart;
@@ -482,7 +482,7 @@ export class RouteSearch {
     let pe2 = -1;
     const fit = this.fit;
     const groupTrans = fit !== null ? fit.groupTrans : EMPTY_GROUPS;
-    let groups = groupTrans.length > 0 ? (firstLane >= 0 ? 1 << fit!.groupOf[firstLane]! : (1 << fit!.groupCount[path[0]!]!) - 1) : 0;
+    let groups = groupTrans.length > 0 ? this.startGroups(path[0]!, firstLane) : 0;
     for (let i = 0; i + 1 < length; i++) {
       const u = path[i]!;
       const w = path[i + 1]!;
@@ -517,6 +517,13 @@ export class RouteSearch {
       pe = k;
     }
     return cost;
+  }
+
+  /** 起点 src 所在的组：车已在某条车道边上时是那条车道的组（掉头段车道边没有记组，按全部组），否则全部组。 */
+  private startGroups(src: number, firstLane: number): number {
+    const fit = this.fit!;
+    if (firstLane >= 0 && this.g.edgeUturnZone[firstLane] !== 1) return 1 << fit.groupOf[firstLane]!;
+    return (1 << fit.groupCount[src]!) - 1;
   }
 
   /** pathCost 用：受限第一步里去有向路段 w 的是第几项。 */
