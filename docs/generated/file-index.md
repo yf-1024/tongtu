@@ -2,7 +2,7 @@
 
 本文由 `node scripts/gen-file-index.mjs` 从代码生成，不要手改；`npm run verify-file-index` 检查它与代码一致（行号变化也算不一致）。改了下列源文件后重新运行该命令并一起提交。
 
-覆盖 `src/` 下超过 600 行的非测试源文件，共 27 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
+覆盖 `src/` 下超过 600 行的非测试源文件，共 28 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
 
 ## `src/app/TrafficSim.ts`（667 行）
 
@@ -452,6 +452,16 @@
 | `CrosswalkReading` | 接口 | 132 | 选中路口一条横道的统计（Simulation.crosswalkStats），横道用节点 id + 横穿的臂标识 |
 | `Pedestrians` | 类 | 144 |  |
 | `personLook` | 函数 | 669 | 步行出行的人的外观编号：人的编号的散列，过街前后（人行道记录和横道记录里）相同 |
+
+## `src/sim/engine/routing/astar.ts`（629 行）
+
+| 名称 | 种类 | 行号 | 说明 |
+|---|---|---|---|
+| `routeCostFactor` | 函数 | 25 | 车辆对一条有向路段的寻路代价系数，在 [min, max) 内，由车辆的种子和有向路段的身份 key（directedSegmentKey）确定 |
+| `directedSegmentKey` | 函数 | 37 | 有向路段 d 在路网里的身份：路段 id × 2 + 方向 |
+| `RouteTimes` | 接口 | 66 | 寻路用的通行时间（EdgeStats） |
+| `RouteCosts` | 接口 | 71 |  |
+| `RouteSearch` | 类 | 92 |  |
 
 ## `src/sim/graph/nodePart.ts`（709 行）
 
