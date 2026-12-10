@@ -1,3 +1,4 @@
+import { joinInfoOf } from './joinMode';
 import { describe, expect, it } from 'vitest';
 import { invertChangeset } from '../commands/Changeset';
 import { GeometryCache } from '../geometry/GeometryCache';
@@ -420,6 +421,7 @@ describe('主路下穿、上跨', () => {
     expect(r.degrades![0]).toMatchObject({ code: 'approach-widening', part: 'approach' });
     const noWidening = arms.find((s) => (s.end === junction ? s.endApproach : s.startApproach) === undefined)!;
     expect(net.getNode(junction)!.approachDegrades).toEqual([{ segment: noWidening.id, text: r.degrades![0]!.text }]);
+    expect(joinInfoOf(net, junction)!.reason).toContain(r.degrades![0]!.text);
   });
 
   it('分开段里有进出口时拒绝，写明那里是进出口', () => {

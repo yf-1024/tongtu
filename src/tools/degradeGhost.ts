@@ -11,7 +11,7 @@ import { toThreeComponents } from '../render/coords';
 
 const DASH = 3;
 const GAP = 2;
-const LINE_WIDTH = 0.3;
+const LINE_WIDTH = 0.4;
 const LIFT = 0.35;
 /** 沿路取样间隔（米）。 */
 const STEP = 4;
