@@ -688,4 +688,14 @@ describe('主辅路进出口：分隔带窄（#387）', () => {
     expect(goreSegments(buildScenario('sideRoadLanes'))).toHaveLength(0);
     expect(painted.length).toBeGreaterThan(0);
   });
+
+  it('分隔带窄时主路变速车道被拒绝，提示写明差多少和退到加长开口', () => {
+    const net = buildScenario('sideRoadMedian20');
+    const r = planWith(net, 200, false, 'exit', {});
+    expect(r.ok).toBe(false);
+    const text = r.ok ? '' : r.errors.join('；');
+    expect(text).toContain('分隔带窄，主路没有变速车道');
+    expect(text).toMatch(/差 \d+\.\d+ m/);
+    expect(text).toContain('已按加长开口加导流线建出口');
+  });
 });
