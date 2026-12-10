@@ -373,11 +373,19 @@ interface ExitPlan {
   readonly targets: readonly LaneEnd[];
 }
 
+/**
+ * 环道路段进口的车道分工：环上继续走（环道在路口里转角超过直行阈值，归为左转）每条车道都可以，出环（右转）只有最外侧车道。
+ * 默认规则里左转只有最左车道，2 车道环道里从臂进环落在最外侧车道的车，换不到内侧车道就出不了环（docs/modules/roundabout.md）。
+ */
+function ringRoles(n: number, hasExit: boolean): Set<TurnType>[] {
+  return Array.from({ length: n }, (_, i) => new Set<TurnType>(i === n - 1 && hasExit ? ['left', 'right'] : ['left']));
+}
+
 /** 按转向把 sources（同一侧、按行驶方向从左到右）分配到各出口的目标车道；roles 不给时按出口里有的转向分配。 */
 function connectExits(src: ArmLanes, sources: readonly LaneEnd[], exits: readonly ExitPlan[], roles?: readonly Set<TurnType>[]): Pair[] {
   if (sources.length === 0) return [];
   const has = (t: TurnType) => exits.some((e) => e.turn === t && e.targets.length > 0);
-  const assigned = roles ?? assignTurns(sources.length, has('left'), has('straight'), has('right'));
+  const assigned = roles ?? (src.arm.segment.ring ? ringRoles(sources.length, has('right')) : assignTurns(sources.length, has('left'), has('straight'), has('right')));
   const out: Pair[] = [];
   for (const e of exits) {
     if (e.targets.length === 0) continue;

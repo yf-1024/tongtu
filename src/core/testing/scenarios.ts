@@ -193,6 +193,7 @@ export type ScenarioName =
   | 'mainSideConvert'
   | 'interchangeSites'
   | 'roundabout'
+  | 'roundabout1'
   | 'underpassSite'
   | 'demo'
   | 'hills'
@@ -216,6 +217,14 @@ export const SCENARIOS: Record<ScenarioName, (net: RoadNetwork) => void> = {
     addRoad(net, v(-150, 0), v(150, 0), { cs: 'local-2' });
     addRoad(net, v(0, -150), v(0, 150), { cs: 'local-2' });
     const r = planAddRoundabout(net, { center: v(0, 0), islandRadius: 20, lanes: 2 });
+    if (!r.ok) throw new Error(`环岛场景失败：${r.errors.join('；')}`);
+    net.applyChangeset(r.changeset, 'forward');
+  },
+  // 环岛，1 车道环道（测量环岛通行量用，参数同 roundabout）
+  roundabout1: (net) => {
+    addRoad(net, v(-150, 0), v(150, 0), { cs: 'local-2' });
+    addRoad(net, v(0, -150), v(0, 150), { cs: 'local-2' });
+    const r = planAddRoundabout(net, { center: v(0, 0), islandRadius: 20, lanes: 1 });
     if (!r.ok) throw new Error(`环岛场景失败：${r.errors.join('；')}`);
     net.applyChangeset(r.changeset, 'forward');
   },
