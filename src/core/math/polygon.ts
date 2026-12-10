@@ -250,3 +250,21 @@ export function convexHull(points: readonly Vec2[]): Vec2[] {
   upper.pop();
   return [...lower, ...upper];
 }
+
+/** 与最后一点（平面坐标）不重合时才追加。 */
+export function pushDistinct<T extends Vec2>(out: T[], p: T): void {
+  const last = out[out.length - 1];
+  if (last && Math.abs(last.x - p.x) < 1e-9 && Math.abs(last.y - p.y) < 1e-9) return;
+  out.push(p);
+}
+
+/** 去掉末尾与首点重合的点，使环首尾不重复。 */
+export function closeRing<T extends Vec2>(ring: T[]): T[] {
+  while (ring.length > 1) {
+    const a = ring[0]!;
+    const b = ring[ring.length - 1]!;
+    if (Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.y - b.y) < 1e-9) ring.pop();
+    else break;
+  }
+  return ring;
+}

@@ -1,4 +1,5 @@
 import type { Vec2 } from '../math/types';
+import { pushDistinct } from '../math/polygon';
 import { offsetPolyline, segmentIntersection } from '../math/polyline';
 import { cross, dot, neg, normalize, normalizeAngle, sub } from '../math/vec';
 import {
@@ -263,12 +264,6 @@ export function crosswalkPort(arms: readonly ArmContext[], i: number, setback: n
 function armPoint(arm: ArmContext, station: number, offset: number): { point: Vec2; outward: Vec2 } {
   const f = endFrame(arm.curve, arm.end, station);
   return { point: lateralPoint(f, offset, null), outward: arm.end === 'start' ? f.tangent : neg(f.tangent) };
-}
-
-function pushDistinct(out: Vec2[], p: Vec2): void {
-  const last = out[out.length - 1];
-  if (last && Math.abs(last.x - p.x) < 1e-9 && Math.abs(last.y - p.y) < 1e-9) return;
-  out.push(p);
 }
 
 /** 有路缘弧的转角的 CornerShape.inner：臂 a 端口沿边缘到弧起点、弧、臂 b 弧终点沿边缘到端口，去掉相邻重复点。 */
