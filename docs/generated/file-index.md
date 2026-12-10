@@ -460,7 +460,7 @@
 | `Pedestrians` | 类 | 144 |  |
 | `personLook` | 函数 | 669 | 步行出行的人的外观编号：人的编号的散列，过街前后（人行道记录和横道记录里）相同 |
 
-## `src/sim/engine/routing/astar.ts`（622 行）
+## `src/sim/engine/routing/astar.ts`（629 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
