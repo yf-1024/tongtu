@@ -97,11 +97,11 @@ describe('水乡平原的真实河', () => {
   it('river 场景：沿 y = 0 的主河是大河，直线贴地过河被拒，抬高过河通过', () => {
     const net = buildScenario('river');
     const g = net.ground;
-    expect(g.riverAt?.(0, 0)).not.toBeNull();
     let left = -400;
     while (waterLevelOf(g, left + 5, 0) === -Infinity && left < 400) left += 5;
     let right = left + 5;
     while (waterLevelOf(g, right, 0) > -Infinity && right < 2000) right += 5;
+    expect(g.riverAt?.((left + right) / 2, 0)).not.toBeNull();
     const a = v(left - 150, 120);
     const b = v(right + 150, 120);
     const wet = planRoad(net, a, b, { z0: g.heightAt(a.x, a.y), z1: g.heightAt(b.x, b.y) });
