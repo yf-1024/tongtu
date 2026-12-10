@@ -2,7 +2,7 @@ import type { LaneGraph } from '../graph/types';
 import { DEFAULT_CONFIG, STEP_SECONDS, type SimConfig } from './config';
 import { type InvariantReport, checkInvariants, newReport, violationCount } from './invariants';
 import { moveVehicles } from './movement';
-import { type JunctionStats, junctionStats } from './junctionStats';
+import { type JunctionStats, type TrafficOverview, junctionStats, trafficOverview } from './junctionStats';
 import { type RoadUse, roadUse } from './roadUse';
 import { Rerouter } from './routing/rerouter';
 import { edgeTargetDs } from './routing/routeGraph';
@@ -226,6 +226,11 @@ export class Simulation {
   /** 路口 node 各进口的排队、延误和转向流量（junctionStats.ts）。 */
   junctionStats(node: number): JunctionStats {
     return junctionStats(this.st, node);
+  }
+
+  /** 全城概况：整体车速比、平均延误最大的 limit 个路口（junctionStats.ts）。 */
+  overview(limit: number): TrafficOverview {
+    return trafficOverview(this.st, limit);
   }
 
   /** 交通组成：小客车、小货车、大货车、大客车的比例；只影响之后生成的出行。 */

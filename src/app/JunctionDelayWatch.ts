@@ -1,5 +1,5 @@
 import type { NodeId } from '../core/network/types';
-import type { ApproachStats } from '../sim/engine/junctionStats';
+import { weightedDelay } from '../sim/engine/junctionStats';
 import { NodeWatch } from './NodeWatch';
 import type { TrafficSim } from './TrafficSim';
 
@@ -22,17 +22,4 @@ export class JunctionDelayWatch extends NodeWatch<JunctionDelay> {
   protected query(node: NodeId, done: (delay: JunctionDelay) => void): void {
     this.traffic.inspectJunction(node, (stats) => done({ node, seconds: weightedDelay(stats?.approaches ?? []) }));
   }
-}
-
-/** 各进口延误按流量（各转向流量之和）加权平均；没有观测的进口不算，都没有或总流量为 0 时为 null。 */
-export function weightedDelay(approaches: readonly ApproachStats[]): number | null {
-  let sum = 0;
-  let flow = 0;
-  for (const a of approaches) {
-    if (a.delay === null) continue;
-    const q = a.left + a.straight + a.right + a.uturn;
-    sum += a.delay * q;
-    flow += q;
-  }
-  return flow > 0 ? sum / flow : null;
 }
