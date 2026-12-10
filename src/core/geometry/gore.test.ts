@@ -22,6 +22,7 @@ import { GeometryCache } from './GeometryCache';
 import { checkGeometryInvariants } from './invariants';
 import { endCapFor } from './junctionEndCap';
 import { GORE_MAIN_TOO_SHORT, GORE_RAMP_TOO_CLOSE } from './gore';
+import { stripChevrons } from './goreChevrons';
 import { computeJunctionLayout } from './junctionLayout';
 import { junctionShapeProblem } from './junctionProblems';
 import { nodeType } from './nodeType';
@@ -624,5 +625,22 @@ describe('单车道匝道 ramp-1-8m（车道 3.75 m，路肩 1.625 m）', () => 
     expect(layout.arms[outer[0]!.arm]!.segmentId).toBe(r.rampSegmentIds[0]);
     expect(outer[0]!.widening.width).toBeCloseTo(1.375, 9);
     expect(shoulderProblems(net, cache)).toEqual([]);
+  });
+});
+
+describe('画线分隔的分隔带条带（#438）', () => {
+  const strip = (width: number) => {
+    const xs = [0, 40, 80];
+    return stripChevrons(
+      xs.map((x) => ({ x, y: 0, z: 0 })),
+      xs.map((x) => ({ x, y: width, z: 0 })),
+      xs,
+      true,
+    );
+  };
+
+  it('条带宽 1.3 m 画 V 形线，宽 1.0 m 放不下不画', () => {
+    expect(strip(1.3).length).toBeGreaterThan(10);
+    expect(strip(1.0)).toEqual([]);
   });
 });

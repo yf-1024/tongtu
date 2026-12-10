@@ -689,6 +689,22 @@ describe('主辅路进出口：分隔带窄（#387）', () => {
     expect(painted.length).toBeGreaterThan(0);
   });
 
+  it('分隔带 4.5 m：画线分隔段在路段端点不封口，条带宽够处画 V 形线（#438）', () => {
+    const net = buildScenario('sideRoadMedian45');
+    const cache = new GeometryCache(net);
+    // 封口线是两点的 gore-outline；路段端点接开口的三角地带时，由三角地带的宽端接着画，不再有横线
+    let chevrons = 0;
+    for (const id of net.segmentIds()) {
+      const ms = cache.getSegment(id)?.markings ?? [];
+      chevrons += ms.filter((m) => m.kind === 'gore-chevron').length;
+      const seg = ms.filter((m) => m.kind === 'gore-outline');
+      if (seg.length === 0) continue;
+      const ends = seg.filter((m) => m.points.length === 2);
+      expect(ends.length).toBeLessThanOrEqual(1);
+    }
+    expect(chevrons).toBeGreaterThan(0);
+  });
+
   it('分隔带窄时主路变速车道被拒绝，提示写明差多少和退到加长开口', () => {
     const net = buildScenario('sideRoadMedian20');
     const r = planWith(net, 200, false, 'exit', {});

@@ -2,7 +2,7 @@
 
 本文由 `node scripts/gen-file-index.mjs` 从代码生成，不要手改；`npm run verify-file-index` 检查它与代码一致（行号变化也算不一致）。改了下列源文件后重新运行该命令并一起提交。
 
-覆盖 `src/` 下超过 600 行的非测试源文件，共 28 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
+覆盖 `src/` 下超过 600 行的非测试源文件，共 27 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
 
 ## `src/app/TrafficSim.ts`（678 行）
 
@@ -13,7 +13,7 @@
 | `TrafficSim` | 类 | 73 |  |
 | `readTrafficParams` | 函数 | 636 | URL 参数 ?seed=N（随机种子，默认 1）、?demand=N（本次的初始出行率，不写入本地存储）、&walk=倍数（本次的初始步行倍数，0～5，不写入本地存储）、&bike=倍数（本次的初始自行车倍数，0～5，不写入本地存储）、 ?checkInvariants=1（每步检查不变量，默认关闭）、?junction=priority（无信号路口主干路优先，用于和默认的先到先走对比）、 ?signals=off（自动装的信号灯不生效，见 autoSignals）、?pedestrians=off（不考虑行人，见 pedestrians）、?bikes=off（不考虑自行车，见 bikes）、 ?overlay=bikes（调试叠加层画自行车能走的边） |
 
-## `src/core/geometry/bend.ts`（714 行）
+## `src/core/geometry/bend.ts`（715 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -24,24 +24,6 @@
 | `buildBend` | 函数 | 103 | 两条臂之间的转弯 |
 | `armElementCentre` | 函数 | 174 | 弯道的第 index 条臂（0 = arms[0]、1 = arms[1]）的第 e 个元素（臂自己的元素顺序）中心在行驶方向坐标系里的横向偏移，向右为正 |
 | `travelIndex` | 函数 | 181 | 臂自己顺序的第 e 个元素，在行驶方向（从左到右）顺序里的序号 |
-
-## `src/core/geometry/gore.ts`（632 行）
-
-| 名称 | 种类 | 行号 | 说明 |
-|---|---|---|---|
-| `GoreInput` | 接口 | 44 |  |
-| `forkGoreRoles` | 函数 | 61 | 匝道分岔节点按分合流节点求三角区时各臂的角色：右分支是匝道，左分支是三角区一侧的主线臂，主干是带附加车道的主线臂 （分岔时在上游，汇合时在下游） |
-| `ArmShoulder` | 接口 | 68 | arms 里第 arm 条臂在节点一端的路肩加宽 |
-| `GoreLayout` | 接口 | 74 | 三角区布局：junctionLayout.ts 的 JunctionLayout 持有，几何结果、路段端口、标线都从这里取 |
-| `GoreResult` | 类型 | 109 |  |
-| `GORE_MAIN_TOO_SHORT` | 常量 | 114 | 三角区一侧的主线臂到下一个节点为止放不下三角区 |
-| `GORE_RAMP_TOO_CLOSE` | 常量 | 116 | 匝道臂到下一个节点为止离主线不够远（贴着主线走或这一段太短），放不下三角区 |
-| `computeGore` | 函数 | 163 | 求三角区：沿匝道车行道左缘（到离匝道另一端 GORE_END_MARGIN 为止）每 GORE_SAMPLE_SPACING 采样，投影到三角区一侧的主线臂上， d = 离主线车行道右缘的横向距离 |
-| `outerEdgeAt` | 函数 | 443 | 臂所在路段最外元素（side 一侧）的外缘偏移随弧长 s 的变化，与 segment.ts 的条带算法相同 （附加车道渐变时外缘跟着移动 |
-| `goreEndCap` | 函数 | 465 | 三角区在两端路段上的裁剪、平坡、附加车道相连的标记和路肩加宽（SegmentEndCap 的 goreClip、flat、auxLink、shoulders） |
-| `goreMarkings` | 函数 | 493 | 三角区标线（GB 5768.3-2025 第 6.12 条、图 94）：边缘线沿主线车行道右缘、匝道车行道左缘，并在末端封口 |
-| `ChevronShape` | 接口 | 531 | 画 V 形线的三角区：u 升序（沿车流方向），宽度为 d(u) 处的三角区宽度，toWorld 给出 (u, v) 的路面点 |
-| `goreChevrons` | 函数 | 543 | V 形线：在 (u, v) 坐标里，三角区是 0 ≤ u ≤ U、0 ≤ v ≤ d(u) |
 
 ## `src/core/geometry/invariants.ts`（690 行）
 
@@ -111,19 +93,19 @@
 | `PierLayer` | 类 | 688 | 桥墩层：每个高架对象（有理想桥墩的路段、路口）一份实际桥墩，按空间索引增量重算 |
 | `newMissingPiers` | 函数 | 800 | 一次规划会不会产生新的"桥墩无处落地"：数出变化附近的高架（变化前后的路面 PIER_REACH 范围内）规划后缺墩的数目， 减去同一批对象规划前就缺的数目（只报这次修改新产生的问题） |
 
-## `src/core/geometry/segment.ts`（1498 行）
+## `src/core/geometry/segment.ts`（1506 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `SegmentGeometryInput` | 接口 | 60 |  |
-| `FREE_END` | 常量 | 114 |  |
-| `ElevationFlats` | 接口 | 117 | 分合流节点一端的平坡段（SegmentEndCap.flat）：离节点 length 米以内，高程 = 节点高程 + grade × 离节点的弧长 |
-| `profileElevation` | 函数 | 130 | 路面高程剖面：在裁剪区间 [s0, s1] 内从 z0 线性过渡到 z1，区间外（路口内）等于节点高程 |
-| `sampleStations` | 函数 | 164 | 区间 [s0, s1] 内的采样弧长：在 breaks（渐变段端点、三角区裁剪点、平坡段端点）处分段采样， 这些位置本身就是采样点，宽度和高程的折点、条带的起止都落在采样点上 |
-| `buildSegmentGeometry` | 函数 | 196 | 路段几何：在两端退让之间裁剪中心线，生成车道路径、表面条带、标线、理想桥墩（实际立墩见 piers.ts） |
-| `shoulderWidth` | 函数 | 941 | 路肩加宽 w 在离节点 d 米处的加宽量 |
-| `shoulderElements` | 函数 | 951 | 两侧加宽的路肩元素：车行道外侧、从外往里第一个不是护栏的元素（护栏贴在它外面） |
-| `edgeColor` | 函数 | 1435 | 车行道边缘线的颜色：车道在行车方向左侧的边缘线黄色，右侧白色（GB 5768.3-2025 第 5.4.3 条） |
+| `SegmentGeometryInput` | 接口 | 61 |  |
+| `FREE_END` | 常量 | 115 |  |
+| `ElevationFlats` | 接口 | 118 | 分合流节点一端的平坡段（SegmentEndCap.flat）：离节点 length 米以内，高程 = 节点高程 + grade × 离节点的弧长 |
+| `profileElevation` | 函数 | 131 | 路面高程剖面：在裁剪区间 [s0, s1] 内从 z0 线性过渡到 z1，区间外（路口内）等于节点高程 |
+| `sampleStations` | 函数 | 165 | 区间 [s0, s1] 内的采样弧长：在 breaks（渐变段端点、三角区裁剪点、平坡段端点）处分段采样， 这些位置本身就是采样点，宽度和高程的折点、条带的起止都落在采样点上 |
+| `buildSegmentGeometry` | 函数 | 197 | 路段几何：在两端退让之间裁剪中心线，生成车道路径、表面条带、标线、理想桥墩（实际立墩见 piers.ts） |
+| `shoulderWidth` | 函数 | 949 | 路肩加宽 w 在离节点 d 米处的加宽量 |
+| `shoulderElements` | 函数 | 959 | 两侧加宽的路肩元素：车行道外侧、从外往里第一个不是护栏的元素（护栏贴在它外面） |
+| `edgeColor` | 函数 | 1443 | 车行道边缘线的颜色：车道在行车方向左侧的边缘线黄色，右侧白色（GB 5768.3-2025 第 5.4.3 条） |
 
 ## `src/core/geometry/types.ts`（755 行）
 
