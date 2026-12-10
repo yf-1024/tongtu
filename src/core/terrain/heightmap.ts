@@ -64,7 +64,7 @@ function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
-/** 点到各条河中心线折线的最近距离（只在点已经在水里、要判断通航孔和大河小河时才查）。 */
+/** 点到各条河中心线折线的最近距离（只在点已经在水里、要判断通航孔和大河小河时才查）；离最近的河超过一个河宽时为 null。 */
 function nearestRiver(rivers: readonly RiverLine[], x: number, y: number): RiverInfo | null {
   let best: RiverInfo | null = null;
   for (const r of rivers) {
@@ -80,5 +80,6 @@ function nearestRiver(rivers: readonly RiverLine[], x: number, y: number): River
       if (!best || d < best.distance) best = { distance: d, width: r.width };
     }
   }
-  return best;
+  // 离中心线超过一整个河宽的水不是这条河的（如湖），按湖处理
+  return best && best.distance <= best.width ? best : null;
 }
