@@ -1,5 +1,5 @@
 import type { Vec2, Vec3 } from '../math/types';
-import { type CubicBezier, bezierCurvature, splitBezier, tAtLength } from '../math/bezier';
+import { type CubicBezier, bezierCurvature, reverseBezier, splitBezier, tAtLength } from '../math/bezier';
 import { buildSampledCurve } from '../math/curve';
 import { arcBeziers } from '../math/tangentPath';
 import { type CurveLimit, type LimitLevel, limitLevel, RADIUS_TOLERANCE } from './alignment';
@@ -58,6 +58,15 @@ export interface RampPathInput {
 }
 
 export type RampPathResult = { readonly ok: true; readonly pieces: RampPathPiece[] } | { readonly ok: false; readonly error: string };
+
+/** 路径各段换成行车顺序：出口与绘制方向相同；入口整体反向，za、zb 是路段起终点的高程。 */
+export function drivingPieces(pieces: readonly RampPathPiece[], exit: boolean): { bez: CubicBezier; za: number; zb: number }[] {
+  return (exit ? pieces : [...pieces].reverse()).map((p) => ({
+    bez: exit ? p.bezier : reverseBezier(p.bezier),
+    za: exit ? p.z0 : p.z1,
+    zb: exit ? p.z1 : p.z0,
+  }));
+}
 
 /** 连接匝道切成两半时，短的一半至少占总长的比例（splitMiddle）。 */
 const SPLIT_MIN_SHARE = 1 / 3;

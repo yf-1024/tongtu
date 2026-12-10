@@ -1,5 +1,5 @@
 import type { Vec2 } from '../math/types';
-import { type CubicBezier, bezierDerivative, bezierTangent, lengthAtT, reverseBezier, splitBezierMulti, tAtLength } from '../math/bezier';
+import { type CubicBezier, bezierDerivative, bezierTangent, lengthAtT, splitBezierMulti, tAtLength } from '../math/bezier';
 import { type SampledCurve, buildSampledCurve, turningAngle } from '../math/curve';
 import { addScaled, normalize, rightNormal, scale, signedAngle } from '../math/vec';
 import { type Changeset, cloneSegment, combineChangesets, isEmptyChangeset } from '../commands/Changeset';
@@ -8,7 +8,7 @@ import { GORE_MAIN_TOO_SHORT, GORE_RAMP_TOO_CLOSE } from '../geometry/gore';
 import { type RampCode, rampCurveRadius, rampLineWarnings, rampMaxGrade } from './alignment';
 import { rampCodeOf, targetSegments } from './rampCode';
 import { rampHugsTerrain } from './rampTerrain';
-import { rampPath, rampRadiusSpans } from './rampPath';
+import { drivingPieces, rampPath, rampRadiusSpans } from './rampPath';
 import { isMotorUse, laneInfos, totalWidth } from './crossSections';
 import { laneLinksResetBy } from './laneLinks';
 import { controlResetBy } from './controlLinkage';
@@ -290,12 +290,7 @@ function planOnce(
     exit,
   });
   if (!path.ok) throw new PlanError(path.error);
-  // 行车顺序的各段；端点 a、b 是路段起终点的高程
-  const pieces = (exit ? path.pieces : [...path.pieces].reverse()).map((p) => ({
-    bez: exit ? p.bezier : reverseBezier(p.bezier),
-    za: exit ? p.z0 : p.z1,
-    zb: exit ? p.z1 : p.z0,
-  }));
+  const pieces = drivingPieces(path.pieces, exit);
   const curves = pieces.map((p) => buildSampledCurve(p.bez));
   for (const curve of curves) {
     if (curve.maxCurvature > 0 && 1 / curve.maxCurvature < hw + MIN_RADIUS_MARGIN) {

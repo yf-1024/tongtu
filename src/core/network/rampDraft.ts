@@ -5,7 +5,7 @@ import { setAuxLanes, splitAuxLanes } from './auxSplit';
 import { carryJunctionSettings } from './controlLinkage';
 import { type PlanBase } from './planBase';
 import { type MergedRoad, replaceRecords } from './seamMerge';
-import type { NodeId, RoadNode, RoadSegment, SegmentId } from './types';
+import type { AuxLane, NodeId, RoadNode, RoadSegment, SegmentId } from './types';
 import { type ReadonlyRoadSegment, segmentElevationAt } from './view';
 
 // 变更集草稿：规划时逐步构造变更集；PlanError 是规划中途放弃时抛出的错误，由 planRamp 等外层函数接住转成错误结果。
@@ -71,6 +71,20 @@ export class Draft {
     return m.after;
   }
 
+  /** 把 template 按贝塞尔分段 parts 切成新路段：只有首段保留起点的偏移和进口道，只有末段保留终点的。 */
+  private addPieces(template: RoadSegment, parts: readonly CubicBezier[], ends: readonly NodeId[], auxLanes: readonly (AuxLane[] | undefined)[], pieces: SegmentId[]): void {
+    parts.forEach((pc, k) => {
+      const id = this.nextSeg++;
+      pieces.push(id);
+      const piece = setAuxLanes({ ...cloneSegment(template), id, start: ends[k]!, end: ends[k + 1]!, c1: pc.p1, c2: pc.p2 }, auxLanes[k]);
+      if (k > 0) delete piece.startShift;
+      if (k < parts.length - 1) delete piece.endShift;
+      if (k > 0) delete piece.startApproach;
+      if (k < parts.length - 1) delete piece.endApproach;
+      this.added.set(id, piece);
+    });
+  }
+
   addSegment(seg: RoadSegment): void {
     this.added.set(seg.id, seg);
     for (const nid of new Set([seg.start, seg.end])) this.node(nid).segments.push(seg.id);
@@ -106,17 +120,8 @@ export class Draft {
     const ends = [seg.start, ...cuts, seg.end];
     const pieces: SegmentId[] = [];
     this.removed.set(sid, cloneSegment(seg as RoadSegment));
-    parts.forEach((pc, k) => {
-      const id = this.nextSeg++;
-      pieces.push(id);
-      const piece = setAuxLanes({ ...cloneSegment(seg as RoadSegment), id, start: ends[k]!, end: ends[k + 1]!, c1: pc.p1, c2: pc.p2 }, aux.auxLanes[k]);
-      if (k > 0) delete piece.startShift;
-      if (k < parts.length - 1) delete piece.endShift;
-      if (k > 0) delete piece.startApproach;
-      if (k < parts.length - 1) delete piece.endApproach;
-      this.added.set(id, piece);
-      this.nodes.get(ends[k]!) ?? this.node(ends[k]!);
-    });
+    this.addPieces(seg as RoadSegment, parts, ends, aux.auxLanes, pieces);
+    for (const nid of ends.slice(0, -1)) this.nodes.get(nid) ?? this.node(nid);
     for (const [nid, to] of [
       [seg.start, pieces[0]!],
       [seg.end, pieces[pieces.length - 1]!],
@@ -165,16 +170,7 @@ export class Draft {
       this.nodeRemoved.set(nid, cloneNode(this.base.getNode(nid)! as RoadNode));
       this.nodes.delete(nid);
     }
-    parts.forEach((pc, k) => {
-      const id = this.nextSeg++;
-      pieces.push(id);
-      const piece = setAuxLanes({ ...cloneSegment(m.segment), id, start: ends[k]!, end: ends[k + 1]!, c1: pc.p1, c2: pc.p2 }, aux.auxLanes[k]);
-      if (k > 0) delete piece.startShift;
-      if (k < parts.length - 1) delete piece.endShift;
-      if (k > 0) delete piece.startApproach;
-      if (k < parts.length - 1) delete piece.endApproach;
-      this.added.set(id, piece);
-    });
+    this.addPieces(m.segment, parts, ends, aux.auxLanes, pieces);
     const partIds = new Set(m.parts.map((p) => p.segmentId));
     for (const [nid, to, from] of [
       [n1, pieces[0]!, m.parts[0]!.segmentId],

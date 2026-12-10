@@ -12,7 +12,7 @@ import type { RoadNetwork } from './RoadNetwork';
 import { nearestOnCurve } from './seamMerge';
 import { segmentProfile } from './segmentProfile';
 import type { CrossSection, NodeId, SegmentId } from './types';
-import { OverlayView, segmentElevationAt } from './view';
+import { type NetworkView, OverlayView, segmentElevationAt } from './view';
 import { type JunctionLanes, type LaneChange, type RampKind, type RampLaneSetting, type RampSide, U_EPS } from './rampTypes';
 import { PlanError } from './rampDraft';
 import { type ChainPiece, type MainChain, auxRuns, chainPoint, goreIntervals, isRampMain, walkChain } from './rampChain';
@@ -20,9 +20,8 @@ import { type SiteStage, defaultLaneForm, effectiveJunctionLanes, laneLengthsOn,
 
 // 匝道工具用的选址和预览：找分合流点、与对向匝道对齐、选点校验、预览几何。
 
-/** 匝道规划结果的预览几何：变更集涉及的路段和节点（在"路网 + 变更集"上算，不修改路网）。 */
-export function rampPreviewGeometry(network: RoadNetwork | PlanBase, changeset: Changeset): { segments: SegmentGeometry[]; junctions: JunctionGeometry[] } {
-  const view = new OverlayView(toPlanBase(network), changeset);
+/** 变更集里新增和修改后的路段 id，以及这些路段两端的节点 id。 */
+function changedIds(view: NetworkView, changeset: Changeset): { segIds: SegmentId[]; nodeIds: Set<NodeId> } {
   const segIds = [...changeset.segments.added, ...changeset.segments.modified.map((m) => m.after)].map((s) => s.id).filter((id) => view.getSegment(id));
   const nodeIds = new Set<NodeId>();
   for (const id of segIds) {
@@ -30,6 +29,13 @@ export function rampPreviewGeometry(network: RoadNetwork | PlanBase, changeset: 
     nodeIds.add(s.start);
     nodeIds.add(s.end);
   }
+  return { segIds, nodeIds };
+}
+
+/** 匝道规划结果的预览几何：变更集涉及的路段和节点（在"路网 + 变更集"上算，不修改路网）。 */
+export function rampPreviewGeometry(network: RoadNetwork | PlanBase, changeset: Changeset): { segments: SegmentGeometry[]; junctions: JunctionGeometry[] } {
+  const view = new OverlayView(toPlanBase(network), changeset);
+  const { segIds, nodeIds } = changedIds(view, changeset);
   const segments = segIds.map((id) => computeSegmentGeometry(view, id)).filter((g): g is SegmentGeometry => g !== null);
   const junctions = [...nodeIds]
     .sort((a, b) => a - b)
@@ -45,13 +51,7 @@ export function rampPreviewGeometry(network: RoadNetwork | PlanBase, changeset: 
  */
 export function plannedPreviewGeometry(view: PlanBase, changeset: Changeset): { segments: SegmentGeometry[]; junctions: JunctionGeometry[] } {
   const world = planPierWorld(view);
-  const segIds = [...changeset.segments.added, ...changeset.segments.modified.map((m) => m.after)].map((s) => s.id).filter((id) => view.getSegment(id));
-  const nodeIds = new Set<NodeId>();
-  for (const id of segIds) {
-    const s = view.getSegment(id)!;
-    nodeIds.add(s.start);
-    nodeIds.add(s.end);
-  }
+  const { segIds, nodeIds } = changedIds(view, changeset);
   const segments = segIds.map((id) => world.segment(id)).filter((g): g is SegmentGeometry => g !== undefined);
   const junctions = [...nodeIds]
     .sort((a, b) => a - b)
