@@ -47,6 +47,24 @@ export function commuteText(seconds: number): string {
   return sec === 0 ? `${Math.floor(s / 60)} 分钟` : `${Math.floor(s / 60)} 分 ${sec} 秒`;
 }
 
+export interface CommutePart {
+  readonly value: string;
+  readonly unit: string;
+}
+
+/** 通勤时间拆成数字和单位：概览页结论块用大字写数字、小字写单位，长值不会撑破卡片。 */
+export function commuteParts(seconds: number): CommutePart[] {
+  const s = Math.round(seconds);
+  if (s < 60) return [{ value: String(s), unit: '秒' }];
+  if (s >= 600) return [{ value: String(Math.round(s / 60)), unit: '分钟' }];
+  const sec = s % 60;
+  const minutes = Math.floor(s / 60);
+  return sec === 0 ? [{ value: String(minutes), unit: '分钟' }] : [
+    { value: String(minutes), unit: '分' },
+    { value: String(sec), unit: '秒' },
+  ];
+}
+
 /** 和 5 分钟前相比的变化：good 好转、bad 变差、flat 差不多；差在 flat 以内算差不多。 */
 export type TrendTone = 'good' | 'bad' | 'flat';
 
