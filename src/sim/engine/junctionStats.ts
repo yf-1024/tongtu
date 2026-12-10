@@ -1,5 +1,6 @@
 import { EDGE_CONNECTION, EDGE_LANE, TURN_LEFT, TURN_RIGHT, TURN_STRAIGHT, TURN_UTURN } from '../graph/types';
 import type { LaneGraph } from '../graph/types';
+import { VEHICLE_BIKE } from '../../core/vehicleTypes';
 import type { EngineState } from './state';
 
 // 路口各进口的排队、延误和转向流量（docs/modules/sim-engine.md"路段用车与路口统计"）。只读引擎状态，不改变模拟。
@@ -49,33 +50,45 @@ export interface JunctionStats {
   readonly approaches: readonly ApproachStats[];
 }
 
-export function junctionStats(st: EngineState, node: number): JunctionStats {
+type Acc = {
+  segment: number;
+  direction: number;
+  queueCount: number;
+  queueLength: number;
+  delaySum: number;
+  flowSum: number;
+  turns: [number, number, number, number];
+  /** 只能直行通过节点的车道边的流量（接入口的零长度直连）。 */
+  through: number;
+};
+
+/** 一个节点上按进口累计的中间量。 */
+interface NodeAcc {
+  readonly byKey: Map<number, Acc>;
+  /** 延续、分合流等节点的直连也没有连接边，但那整个节点都不是路口；有连接边的节点上才把直连算作路口直行。 */
+  hasConnection: boolean;
+}
+
+/** 遍历机动车边累计各节点的进口数据；only 不为 null 时只累计这一个节点。 */
+function accumulate(st: EngineState, only: number | null): Map<number, NodeAcc> {
   const { g, store, lists, edgeStats } = st;
-  type Acc = {
-    segment: number;
-    direction: number;
-    queueCount: number;
-    queueLength: number;
-    delaySum: number;
-    flowSum: number;
-    turns: [number, number, number, number];
-    /** 只能直行通过节点的车道边的流量（接入口的零长度直连）。 */
-    through: number;
+  const nodes = new Map<number, NodeAcc>();
+  const nodeAcc = (node: number): NodeAcc => {
+    let n = nodes.get(node);
+    if (!n) nodes.set(node, (n = { byKey: new Map(), hasConnection: false }));
+    return n;
   };
-  const byKey = new Map<number, Acc>();
-  // 延续、分合流等节点的直连也没有连接边，但那整个节点都不是路口；有连接边的节点上才把直连算作路口直行
-  let hasConnection = false;
-  const acc = (e: number): Acc => {
+  const acc = (n: NodeAcc, e: number): Acc => {
     const segment = g.edgeSegment[e]!;
     const direction = g.edgeDirection[e]!;
     const key = segment * 2 + direction;
-    let a = byKey.get(key);
-    if (!a) byKey.set(key, (a = { segment, direction, queueCount: 0, queueLength: 0, delaySum: 0, flowSum: 0, turns: [0, 0, 0, 0], through: 0 }));
+    let a = n.byKey.get(key);
+    if (!a) n.byKey.set(key, (a = { segment, direction, queueCount: 0, queueLength: 0, delaySum: 0, flowSum: 0, turns: [0, 0, 0, 0], through: 0 }));
     return a;
   };
   for (let e = 0; e < g.bikeEdgeStart; e++) {
-    if (g.edgeKind[e] === EDGE_LANE && g.edgeToNode[e] === node) {
-      const a = acc(e);
+    if (g.edgeKind[e] === EDGE_LANE && (only === null || g.edgeToNode[e] === only)) {
+      const a = acc(nodeAcc(g.edgeToNode[e]!), e);
       const length = g.edgeLength[e]!;
       for (let v = lists.front[e]!; v !== -1; v = store.behind[v]!) {
         if (store.v[v]! >= QUEUE_SPEED) continue;
@@ -87,9 +100,10 @@ export function junctionStats(st: EngineState, node: number): JunctionStats {
       a.delaySum += delay * flow;
       a.flowSum += flow;
       if (straightOnly(g, e)) a.through += flow;
-    } else if (g.edgeKind[e] === EDGE_CONNECTION && g.edgeFromNode[e] === node) {
-      hasConnection = true;
-      const a = acc(e);
+    } else if (g.edgeKind[e] === EDGE_CONNECTION && (only === null || g.edgeFromNode[e] === only)) {
+      const n = nodeAcc(g.edgeFromNode[e]!);
+      n.hasConnection = true;
+      const a = acc(n, e);
       const flow = edgeStats.flow[e]!;
       const turn = g.edgeTurn[e];
       if (turn === TURN_LEFT) a.turns[0] += flow;
@@ -98,7 +112,11 @@ export function junctionStats(st: EngineState, node: number): JunctionStats {
       else if (turn === TURN_UTURN) a.turns[3] += flow;
     }
   }
-  const approaches = [...byKey.values()]
+  return nodes;
+}
+
+function finish(node: number, n: NodeAcc | undefined): JunctionStats {
+  const approaches = [...(n?.byKey.values() ?? [])]
     .sort((x, y) => x.segment - y.segment || x.direction - y.direction)
     .map((a) => ({
       segment: a.segment,
@@ -107,9 +125,68 @@ export function junctionStats(st: EngineState, node: number): JunctionStats {
       queueLength: a.queueLength,
       delay: a.flowSum < OBSERVED_FLOW ? null : a.delaySum / a.flowSum,
       left: a.turns[0],
-      straight: a.turns[1] + (hasConnection ? a.through : 0),
+      straight: a.turns[1] + (n!.hasConnection ? a.through : 0),
       right: a.turns[2],
       uturn: a.turns[3],
     }));
   return { node, approaches };
+}
+
+export function junctionStats(st: EngineState, node: number): JunctionStats {
+  return finish(node, accumulate(st, node).get(node));
+}
+
+/** 各进口延误按流量（各转向流量之和）加权平均；没有观测的进口不算，都没有或总流量为 0 时为 null。 */
+export function weightedDelay(approaches: readonly ApproachStats[]): number | null {
+  let sum = 0;
+  let flow = 0;
+  for (const a of approaches) {
+    if (a.delay === null) continue;
+    const q = a.left + a.straight + a.right + a.uturn;
+    sum += a.delay * q;
+    flow += q;
+  }
+  return flow > 0 ? sum / flow : null;
+}
+
+export interface BusyJunction {
+  readonly node: number;
+  /** 平均延误（秒/车），口径同路口面板（weightedDelay）。 */
+  readonly delay: number;
+  /** 排队最长的进口的排队长度（米）。 */
+  readonly queueLength: number;
+}
+
+export interface TrafficOverview {
+  /** 整体车速比：机动车当前车速之和 ÷ 各车所在车道限速之和；路网上没有机动车时为 null。 */
+  readonly speedRatio: number | null;
+  /** 平均延误最大的路口，从大到小。 */
+  readonly busiest: readonly BusyJunction[];
+}
+
+export function trafficOverview(st: EngineState, limit: number): TrafficOverview {
+  const { store, g } = st;
+  let speedSum = 0;
+  let limitSum = 0;
+  for (let v = 0; v < store.highWater; v++) {
+    const e = store.edge[v]!;
+    if (store.alive[v] !== 1 || store.type[v] === VEHICLE_BIKE || e < 0) continue;
+    speedSum += store.v[v]!;
+    limitSum += g.edgeSpeed[e]!;
+  }
+  return { speedRatio: limitSum > 0 ? speedSum / limitSum : null, busiest: busiestJunctions(st, limit) };
+}
+
+/** 平均延误最大的 limit 个路口，从大到小；只列有连接边的路口，没有观测或延误为 0 的不列。 */
+function busiestJunctions(st: EngineState, limit: number): BusyJunction[] {
+  const result: BusyJunction[] = [];
+  for (const [node, n] of accumulate(st, null)) {
+    if (!n.hasConnection) continue;
+    const stats = finish(node, n);
+    const delay = weightedDelay(stats.approaches);
+    if (delay === null || delay <= 0) continue;
+    result.push({ node, delay, queueLength: Math.max(0, ...stats.approaches.map((a) => a.queueLength)) });
+  }
+  result.sort((x, y) => y.delay - x.delay || x.node - y.node);
+  return result.slice(0, limit);
 }

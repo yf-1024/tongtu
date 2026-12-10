@@ -23,7 +23,7 @@ import { markLoad } from './loadMarks';
 import type { PeopleView, SnapshotView } from '../sim/snapshot';
 import type { SimConfig } from '../sim/engine/config';
 import type { SplitRecord } from '../sim/engine/segmentSplits';
-import type { JunctionStats } from '../sim/engine/junctionStats';
+import type { JunctionStats, TrafficOverview } from '../sim/engine/junctionStats';
 import type { RoadUse } from '../sim/engine/roadUse';
 import type { VehicleInfo } from '../sim/engine/vehicleInfo';
 import type { WalkerInfo } from '../sim/engine/walking/walkerSnapshot';
@@ -252,6 +252,12 @@ export class TrafficSim {
   /** 查询路口各进口的统计（SimClient.inspectJunction）；还没有模拟时立即回调 null。 */
   inspectJunction(node: NodeId, callback: (stats: JunctionStats | null) => void): void {
     if (this.client && this.started) this.client.inspectJunction(node, callback);
+    else callback(null);
+  }
+
+  /** 查询全城概况（SimClient.inspectOverview）；还没有模拟时立即回调 null。 */
+  inspectOverview(limit: number, callback: (overview: TrafficOverview | null) => void): void {
+    if (this.client && this.started) this.client.inspectOverview(limit, callback);
     else callback(null);
   }
 

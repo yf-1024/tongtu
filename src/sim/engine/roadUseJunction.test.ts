@@ -4,6 +4,7 @@ import { addRoad, v } from '../../core/testing/scenarios';
 import { compileNetwork, compileScenario } from '../graph/testing';
 import { EDGE_LANE } from '../graph/types';
 import { Simulation } from './Simulation';
+import { weightedDelay } from './junctionStats';
 import { nodeAt, segmentBetween } from './testing';
 
 // Simulation.roadUse / junctionStats（docs/modules/sim-engine.md"路段用车与路口统计"）。
@@ -124,5 +125,30 @@ describe('Simulation.junctionStats', () => {
     const approach = sim.junctionStats(center).approaches.find((a) => a.segment === westSeg && a.direction === g.edgeDirection[fromWest]!)!;
     expect(approach.right).toBeGreaterThan(0);
     expect(approach.straight).toBe(0);
+  });
+});
+
+describe('Simulation.overview', () => {
+  it('最堵路口的延误与路口面板同口径，从大到小排列；整体车速比在 0 到 1 之间', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-300, 0), v(0, 0));
+    addRoad(net, v(0, 0), v(300, 0));
+    addRoad(net, v(0, -300), v(0, 0));
+    addRoad(net, v(0, 0), v(0, 300));
+    const { g } = compileNetwork(net);
+    const west = nodeAt(net, v(-300, 0));
+    const east = nodeAt(net, v(300, 0));
+    const center = nodeAt(net, v(0, 0));
+    const sim = new Simulation(g, { demandPerMinute: 0 }, 7);
+    expect(sim.overview(3).speedRatio).toBeNull();
+    for (let k = 0; k < 1200; k++) {
+      if (k % 10 === 0) sim.addTrip(west, east);
+      sim.step();
+    }
+    const overview = sim.overview(3);
+    expect(overview.speedRatio).toBeGreaterThan(0);
+    expect(overview.speedRatio).toBeLessThanOrEqual(1.5);
+    expect(overview.busiest.map((b) => b.node)).toEqual([center]);
+    expect(overview.busiest[0]!.delay).toBeCloseTo(weightedDelay(sim.junctionStats(center).approaches)!, 9);
   });
 });

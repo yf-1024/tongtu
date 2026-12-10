@@ -62,12 +62,6 @@ export function StatsMode(props: {
       {devMode && bike !== null && (
         <MultiplierSlider label="自行车倍数" title="自行车出行率 = 自行车倍数 × 出行率" value={bike} onChange={(v) => app.setBikeMultiplier(v)} />
       )}
-      {info?.demandDisabledReason && (
-        <div className="tongtu-traffic-warn">
-          <div>不生成车辆：{info.demandDisabledReason}</div>
-          <div>道路的断头端会自动成为出入口，至少需要两个</div>
-        </div>
-      )}
       <div className="tongtu-traffic-summary">
         <Stats info={info} />
         {info && info.borders.length > 0 && <BorderStats rows={info.borders} />}
@@ -125,17 +119,16 @@ export function StatsMode(props: {
 function Stats({ info }: { info: TrafficInfo | null }) {
   const rows: [string, string][] = info
     ? [
-        ['车辆', fmt(info.vehicles)],
-        ['平均车速', `${info.averageSpeedKmh.toFixed(0)} km/h`],
-        ['出入口', fmt(info.gateways)],
-        ['等待驶入', fmt(info.queued)],
+        ['路上的汽车', fmt(info.vehicles)],
+                ['进出城的路口', fmt(info.gateways)],
+        ['排队等着进城的出行', fmt(info.queued)],
         // 出入口排队满（出行率超过路网能放进去的）时出行被丢弃：不显示的话出行率拉高后车辆稀疏却没有任何解释
-        ...(info.dev.droppedTrips > 0 ? ([['丢弃的出行（出入口排队已满）', fmt(info.dev.droppedTrips)]] as [string, string][]) : []),
-        ['已完成出行', fmt(info.completedTrips)],
-        ['近 5 分钟出行时间', info.completedTrips > 0 && info.averageTripTime > 0 ? minSecText(info.averageTripTime) : '—'],
+        ...(info.dev.droppedTrips > 0 ? ([['放弃的出行（进城口排队已满）', fmt(info.dev.droppedTrips)]] as [string, string][]) : []),
+        ['已到达的出行', fmt(info.completedTrips)],
+        ['近 5 分钟平均出行时间', info.completedTrips > 0 && info.averageTripTime > 0 ? minSecText(info.averageTripTime) : '—'],
         ['模拟时间', hourMinSecText(info.simTime)],
       ]
-    : [['车辆', '—']];
+    : [['路上的汽车', '—']];
   return <Grid rows={rows} single />;
 }
 
@@ -144,7 +137,7 @@ function BorderStats({ rows }: { rows: readonly BorderTrafficRow[] }) {
   return (
     <div className="tongtu-traffic-borders">
       <div className="tongtu-traffic-mix-title tongtu-traffic-walk-title" title="地图边界上的断头：累计进城车数 / 出城车数">
-        对外出入口
+        进出城的路口
         <span>进 / 出</span>
       </div>
       <Grid rows={rows.map((r): [string, string] => [r.label, `${fmt(r.departed)} / ${fmt(r.arrived)}`])} single />
@@ -157,11 +150,11 @@ function WalkStats({ app, walk }: { app: AppApi; walk: WalkTrafficInfo }) {
   const levelOn = useUiStore((s) => s.walkLevelOverlay);
   const lv = walk.sidewalkLevels;
   const rows: [string, string][] = [
-    ['路网上的行人', fmt(walk.walkers)],
-    ['已完成', fmt(walk.completed)],
-    ['平均绕行系数', walk.averageDetour === null ? '—' : walk.averageDetour.toFixed(2)],
-    ['绕行系数大于 2', walk.detourOver2Share === null ? '—' : `${(walk.detourOver2Share * 100).toFixed(0)}%`],
-    ['走不到而放弃', fmt(walk.unreachable)],
+    ['路上的行人', fmt(walk.walkers)],
+    ['已走到', fmt(walk.completed)],
+    ['平均多绕的路（实际 ÷ 直线）', walk.averageDetour === null ? '—' : walk.averageDetour.toFixed(2)],
+    ['绕路超过一倍的占比', walk.detourOver2Share === null ? '—' : `${(walk.detourOver2Share * 100).toFixed(0)}%`],
+    ['走不到而放弃的出行', fmt(walk.unreachable)],
     ...(walk.overflow > 0 ? ([['行人太多而放弃', fmt(walk.overflow)]] as [string, string][]) : []),
     ['平均出行时间', walk.averageTripTime === null ? '—' : minSecText(walk.averageTripTime)],
   ];
@@ -184,10 +177,10 @@ function WalkStats({ app, walk }: { app: AppApi; walk: WalkTrafficInfo }) {
 /** 自行车出行：混行里程占比 = 在混行车道上骑的里程 ÷ 骑过的总里程。 */
 function BikeStats({ bike }: { bike: BikeTrafficInfo }) {
   const rows: [string, string][] = [
-    ['路网上的自行车', fmt(bike.riders)],
+    ['路上的自行车', fmt(bike.riders)],
     ['已出发', fmt(bike.departed)],
-    ['已完成', fmt(bike.completed)],
-    ['骑不到而放弃', fmt(bike.unreachable)],
+    ['已骑到', fmt(bike.completed)],
+    ['骑不到而放弃的出行', fmt(bike.unreachable)],
     ['没有合适终点', fmt(bike.noDestination)],
     ['修路时移除', fmt(bike.editRemoved)],
     ['平均出行时间', bike.averageTripTime === null ? '—' : minSecText(bike.averageTripTime)],

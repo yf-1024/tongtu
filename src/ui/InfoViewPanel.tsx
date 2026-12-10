@@ -2,6 +2,9 @@ import { useState } from 'react';
 import type { AppApi } from '../app/AppApi';
 import { TRAFFIC_LAYER_LEGENDS, type TrafficLayerBy, type TrafficLayerKind } from '../app/trafficLayer';
 import { type InfoPage, useUiStore } from './store';
+import { Button, Panel, Tabs } from './components';
+import { OverviewPage } from './OverviewPage';
+import './infoview.css';
 import { PerfPage } from './PerfPage';
 import { StatsMode } from './TrafficStats';
 
@@ -23,35 +26,27 @@ export function InfoViewPanel({ app }: { app: AppApi }) {
   const page = useUiStore((s) => s.infoPage);
   const devMode = useUiStore((s) => s.devMode);
   // 放在这里而不是概览页里：切到别的页再切回来时，展开状态保持不变
+  const [moreOpen, setMoreOpen] = useState(false);
   const [devOpen, setDevOpen] = useState(false);
   const [mixOpen, setMixOpen] = useState(false);
   if (page === null) return null;
   return (
-    <div className="tongtu-panel tongtu-subpanel tongtu-traffic tongtu-infoview" aria-label="信息视图">
-      <div className="tongtu-infoview-head">
-        <div className="tongtu-tabs" role="tablist" aria-label="信息视图分页">
-          {PAGES.filter(([id]) => devMode || id !== 'perf').map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={id === page}
-              className={id === page ? 'tongtu-tab active' : 'tongtu-tab'}
-              onClick={(e) => {
-                e.currentTarget.blur();
-                app.setInfoPage(id);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <button type="button" className="tongtu-vehicle-close" aria-label="关闭信息视图" title="关闭（Esc）" onClick={() => app.setInfoPage(null)}>
-          ×
-        </button>
-      </div>
-      <div className="tongtu-traffic-scroll">
-        {page === 'overview' && <StatsMode app={app} devOpen={devOpen} setDevOpen={setDevOpen} mixOpen={mixOpen} setMixOpen={setMixOpen} />}
+    <div className="ui-scope tongtu-infoview" aria-label="信息视图">
+      <Panel
+        tabs={<Tabs items={PAGES.filter(([id]) => devMode || id !== 'perf').map(([value, label]) => ({ value, label }))} value={page} onChange={(id) => app.setInfoPage(id)} />}
+        onClose={() => app.setInfoPage(null)}
+      >
+        {page === 'overview' && (
+          <>
+            <OverviewPage app={app} />
+            <div className="ov-more">
+              <Button kind="text" selected={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
+                更多数据 {moreOpen ? '▾' : '▸'}
+              </Button>
+            </div>
+            {moreOpen && <StatsMode app={app} devOpen={devOpen} setDevOpen={setDevOpen} mixOpen={mixOpen} setMixOpen={setMixOpen} />}
+          </>
+        )}
         {(page === 'flow' || page === 'congestion') && <LayerPage app={app} kind={page === 'flow' ? 'flow' : 'congestion'} />}
         {page === 'perf' && devMode && <PerfPage app={app} />}
         {page === 'routes' && (
@@ -61,7 +56,7 @@ export function InfoViewPanel({ app }: { app: AppApi }) {
             <div>要看哪些路上车多，切到“交通流量”或“拥堵”页。</div>
           </div>
         )}
-      </div>
+      </Panel>
     </div>
   );
 }
