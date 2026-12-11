@@ -153,6 +153,8 @@ export interface SignalEditInfo {
 /** 面板发回的操作。phase 是相位在方案里的序号。 */
 export type SignalEditAction =
   | { readonly kind: 'control'; readonly choice: SignalControlChoice }
+  /** 关掉自动：把当前生效的控制（各进口标志、配时方案）原样存成玩家的设定。 */
+  | { readonly kind: 'keepControl' }
   | { readonly kind: 'sign'; readonly approach: SegmentId; readonly sign: ApproachSignKind | null }
   | { readonly kind: 'template'; readonly template: SignalTemplateKind }
   | { readonly kind: 'movement'; readonly phase: number; readonly from: SegmentId; readonly to: SegmentId }
@@ -174,7 +176,7 @@ export type SignalEditAction =
   | { readonly kind: 'allRed'; readonly delta: number };
 
 /** 只改配时方案的操作。 */
-export type SignalPlanAction = Exclude<SignalEditAction, { kind: 'control' } | { kind: 'sign' }>;
+export type SignalPlanAction = Exclude<SignalEditAction, { kind: 'control' } | { kind: 'keepControl' } | { kind: 'sign' }>;
 
 export const SIGNAL_TEMPLATE_LABELS: Readonly<Record<SignalTemplateKind, string>> = {
   twoPhase: '两相位',

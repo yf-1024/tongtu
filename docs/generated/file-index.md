@@ -16,9 +16,9 @@
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `DEFAULT_UTURN_SHARE` | 常量 | 45 | 掉头出行占小客车出行的比例（SimConfig.uturnShare） |
-| `TrafficSimOptions` | 接口 | 47 |  |
-| `TrafficSim` | 类 | 73 |  |
+| `DEFAULT_UTURN_SHARE` | 常量 | 44 | 掉头出行占小客车出行的比例（SimConfig.uturnShare） |
+| `TrafficSimOptions` | 接口 | 46 |  |
+| `TrafficSim` | 类 | 72 |  |
 | `readTrafficParams` | 函数 | 642 | URL 参数 ?seed=N（随机种子，默认 1）、?demand=N（本次的初始出行率，不写入本地存储）、&walk=倍数（本次的初始步行倍数，0～5，不写入本地存储）、&bike=倍数（本次的初始自行车倍数，0～5，不写入本地存储）、 ?checkInvariants=1（每步检查不变量，默认关闭）、?junction=priority（无信号路口主干路优先，用于和默认的先到先走对比）、 ?signals=off（自动装的信号灯不生效，见 autoSignals）、?pedestrians=off（不考虑行人，见 pedestrians）、?bikes=off（不考虑自行车，见 bikes）、 ?overlay=bikes（调试叠加层画自行车能走的边） |
 
 ## `src/core/geometry/bend.ts`（715 行）
@@ -492,20 +492,20 @@
 | `SegmentPartOf` | 类型 | 111 | 路段 id → 路段的车道边数据 |
 | `buildNodePart` | 函数 | 113 |  |
 
-## `src/sim/measure.ts`（1565 行）
+## `src/sim/measure.ts`（1560 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `MeasureWhat` | 类型 | 34 |  |
-| `MeasureOptions` | 接口 | 36 |  |
-| `CheckpointFile` | 接口 | 83 | 检查点文件内容：头部用来核对能不能续跑，state 是 captureState 的产物 |
-| `CheckpointIO` | 接口 | 96 | 检查点的文件读写（v8 序列化、fs）由调用方给，本模块不依赖 Node |
-| `Row` | 类型 | 102 |  |
-| `RawOptions` | 类型 | 105 | 脚本传来的原始参数：`--键 值` 是字符串，不带值的开关是 true |
-| `sceneNames` | 函数 | 121 |  |
-| `normalizeOptions` | 函数 | 126 | 校验并转换脚本传来的参数 |
-| `buildNetwork` | 函数 | 257 |  |
-| `measure` | 函数 | 1533 | 按选项跑全部场景，每行调用一次 emit |
+| `MeasureWhat` | 类型 | 32 |  |
+| `MeasureOptions` | 接口 | 34 |  |
+| `CheckpointFile` | 接口 | 81 | 检查点文件内容：头部用来核对能不能续跑，state 是 captureState 的产物 |
+| `CheckpointIO` | 接口 | 94 | 检查点的文件读写（v8 序列化、fs）由调用方给，本模块不依赖 Node |
+| `Row` | 类型 | 100 |  |
+| `RawOptions` | 类型 | 103 | 脚本传来的原始参数：`--键 值` 是字符串，不带值的开关是 true |
+| `sceneNames` | 函数 | 119 |  |
+| `normalizeOptions` | 函数 | 124 | 校验并转换脚本传来的参数 |
+| `buildNetwork` | 函数 | 255 |  |
+| `measure` | 函数 | 1528 | 按选项跑全部场景，每行调用一次 emit |
 
 ## `src/tools/RoadEditor.ts`（785 行）
 

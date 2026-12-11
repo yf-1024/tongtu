@@ -1,13 +1,12 @@
 import type { Group } from 'three';
 import type { GeometryCache } from '../core/geometry/GeometryCache';
-import type { Unsubscribe } from '../core/events';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
 import { PedestrianRenderer } from '../render/pedestrians/PedestrianRenderer';
 import { VehicleRenderer } from '../render/vehicles/VehicleRenderer';
 import { interpolationAlpha, nextDisplayTime } from '../render/vehicles/interpolate';
 import type { NodeId, RoadClass, SegmentId } from '../core/network/types';
 import type { CrosswalkReading } from '../sim/engine/pedestrians/pedestrians';
-import { LaneGraphCompiler } from '../sim/graph/compile';
+import { GraphSync } from '../sim/graphSync';
 import { DebugCurveOverlay } from '../render/DebugCurveOverlay';
 import { bikeOverlayCurves } from './bikeOverlay';
 import type { EdgeTraffic } from '../sim/engine/edgeStats';
@@ -16,13 +15,13 @@ import { TrafficLayerOverlay } from '../render/TrafficLayerOverlay';
 import { type LaneGraph, ROAD_CLASS_RANK } from '../sim/graph/types';
 import type { WalkGraph } from '../sim/graph/walkTypes';
 import { WalkNetworkOverlay } from '../render/WalkNetworkOverlay';
+import { type LaneData, buildLaneTable, type LaneTable } from '../api';
 import { SimClient, type SimSpeed } from '../sim/SimClient';
 import { borderTrafficRows } from './borderTraffic';
 import { FastForward } from './fastForward';
 import { markLoad } from './loadMarks';
 import type { PeopleView, SnapshotView } from '../sim/snapshot';
 import type { SimConfig } from '../sim/engine/config';
-import type { SplitRecord } from '../sim/engine/segmentSplits';
 import type { JunctionStats, TrafficOverview } from '../sim/engine/junctionStats';
 import type { RoadUse } from '../sim/engine/roadUse';
 import type { VehicleInfo } from '../sim/engine/vehicleInfo';
@@ -78,12 +77,9 @@ export class TrafficSim {
   readonly walkers: PedestrianRenderer;
   /** 每发出一次车道图（换地图或路网修改后）加 1：选中车辆据此在换图后立即重新查询。 */
   graphRevision = 0;
-  /** 当前地图的车道图编译器（增量编译）；换地图时新建。 */
-  private compiler: LaneGraphCompiler | null = null;
+  /** 当前地图的车道图编译器（增量编译）和切分记录；换地图时新建。 */
+  private sync: GraphSync | null = null;
   private dirty = false;
-  /** 上次发出车道图以来路网事件里的路段切分与合并，按发生顺序；随下一次 updateGraph 发出。 */
-  private splits: SplitRecord[] = [];
-  private unsubscribeNetwork: Unsubscribe | null = null;
   /** Worker 里的模拟是否已经创建（init 发出过）。 */
   private started = false;
   private speed: SimSpeed = 4;
@@ -130,6 +126,8 @@ export class TrafficSim {
   private layerTimer = 0;
   /** 最近一次发出的车道图里图层要画的车道；车道图转移给 Worker 之前抽出，图层随时打开都能建几何。 */
   private lanes: LayerLanes | null = null;
+  /** 车道图机动车道边和路网车道的对应（接口的车道查询用）；车道图转移给 Worker 之前抽出。 */
+  private laneTable: LaneTable | null = null;
   /** 上一次查询还没回来：Worker 一次推进超过查询间隔时不堆积请求。 */
   private layerQueryPending = false;
   /** 最近一次查询结果和它所属的车道图版本；切换图层时直接用它上色，不必等下一次查询。 */
@@ -197,16 +195,11 @@ export class TrafficSim {
   reset(network: RoadNetwork, geometry: GeometryCache): void {
     this.endFastForward();
     this.stopWorker();
-    this.compiler?.dispose();
-    this.compiler = new LaneGraphCompiler(network, geometry, { bikes: this.bikes });
+    this.sync?.dispose();
+    this.sync = new GraphSync(network, geometry, { bikes: this.bikes });
     this.network = network;
     this.geometry = geometry;
     this.dirty = false;
-    this.splits = [];
-    this.unsubscribeNetwork = network.events.on('change', (e) => {
-      for (const s of e.splits) this.splits.push({ ...s, merge: false });
-      for (const s of e.merges) this.splits.push({ ...s, merge: true });
-    });
     this.displayTime = 0;
     this.lastErrorShown = null;
     this.overflowShown = false;
@@ -216,6 +209,7 @@ export class TrafficSim {
     this.walkOverlay.clear();
     this.levelOverlay.clear();
     this.lanes = null;
+    this.laneTable = null;
     this.lastTraffic = null;
     this.layerQueryPending = false;
     this.layerOverlay.clear();
@@ -252,6 +246,13 @@ export class TrafficSim {
   /** 查询路口各进口的统计（SimClient.inspectJunction）；还没有模拟时立即回调 null。 */
   inspectJunction(node: NodeId, callback: (stats: JunctionStats | null) => void): void {
     if (this.client && this.started) this.client.inspectJunction(node, callback);
+    else callback(null);
+  }
+
+  /** 查询每条机动车边的负载（SimClient.inspectLaneLoad），连同发出请求时的车道表；还没有模拟时立即回调 null。 */
+  inspectLaneLoad(callback: (data: LaneData | null) => void): void {
+    const table = this.laneTable;
+    if (this.client && this.started && table) this.client.inspectLaneLoad((load) => callback(load ? { table, load } : null));
     else callback(null);
   }
 
@@ -439,8 +440,8 @@ export class TrafficSim {
   dispose(): void {
     this.endFastForward();
     this.stopWorker();
-    this.compiler?.dispose();
-    this.compiler = null;
+    this.sync?.dispose();
+    this.sync = null;
     this.vehicles.dispose();
     this.walkers.dispose();
     this.bikeOverlay?.dispose();
@@ -540,12 +541,13 @@ export class TrafficSim {
     this.bikeOverlay?.show(bikeOverlayCurves(graph));
     this.graphRevision++;
     this.lanes = layerLanes(graph, this.geometry!);
+    this.laneTable = buildLaneTable(graph);
     this.refreshLayerGeometry();
     this.layerTimer = 0;
     this.walk = graph.walk ?? null;
     this.refreshWalkOverlay();
     if (this.started) {
-      this.client.updateGraph(graph, this.splits);
+      this.client.updateGraph(graph, this.sync!.takeSplits());
     } else {
       const config: Partial<SimConfig> = {
         demandPerMinute: this.demand,
@@ -560,15 +562,15 @@ export class TrafficSim {
       this.client.init(graph, this.junctionRule ? { ...config, junctionRule: this.junctionRule } : config, this.opts.seed);
       this.started = true;
     }
-    this.splits = [];
+    this.sync?.takeSplits();
   }
 
   /** 编译当前路网的车道图；出错时提示并返回 null（Worker 继续用原来的车道图）。 */
   private compile(): LaneGraph | null {
-    if (!this.compiler) return null;
+    if (!this.sync) return null;
     try {
       const t0 = performance.now();
-      const graph = this.compiler.compile();
+      const graph = this.sync.compile();
       this.compileMs = performance.now() - t0;
       return graph;
     } catch (err) {
@@ -578,8 +580,6 @@ export class TrafficSim {
   }
 
   private stopWorker(): void {
-    this.unsubscribeNetwork?.();
-    this.unsubscribeNetwork = null;
     this.worker?.terminate();
     this.worker = null;
     this.client = null;

@@ -6,6 +6,7 @@ import type { WalkTripStats } from './engine/walking/walking';
 import type { BikeTripStats } from './engine/biking/biking';
 import type { EdgeTraffic } from './engine/edgeStats';
 import type { JunctionStats, TrafficOverview } from './engine/junctionStats';
+import type { LaneLoad } from './engine/laneLoad';
 import type { RoadUse } from './engine/roadUse';
 import { transferList } from './graph/query';
 import type { LaneGraph } from './graph/types';
@@ -48,6 +49,7 @@ export class SimClient {
   private readonly crosswalkCallbacks: ((readings: readonly CrosswalkReading[] | null) => void)[] = [];
   private readonly levelCallbacks: ((levels: Uint8Array | null) => void)[] = [];
   private readonly trafficCallbacks: ((traffic: EdgeTraffic | null) => void)[] = [];
+  private readonly laneLoadCallbacks: ((load: LaneLoad | null) => void)[] = [];
   private readonly roadUseCallbacks: ((use: RoadUse | null) => void)[] = [];
   private readonly junctionCallbacks: ((stats: JunctionStats | null) => void)[] = [];
   private readonly overviewCallbacks: ((overview: TrafficOverview | null) => void)[] = [];
@@ -149,6 +151,12 @@ export class SimClient {
     this.port.postMessage({ type: 'inspectEdgeTraffic' }, []);
   }
 
+  /** 查询每条机动车边的车速、流量、车数和排队数（Simulation.laneLoad）；回调按请求的顺序调用，出错时收到 null。 */
+  inspectLaneLoad(callback: (load: LaneLoad | null) => void): void {
+    this.laneLoadCallbacks.push(callback);
+    this.port.postMessage({ type: 'inspectLaneLoad' }, []);
+  }
+
   /** 查询经过路段 segment 的车（Simulation.roadUse）；回调按请求的顺序调用，出错时收到 null。 */
   inspectRoadUse(segment: number, callback: (use: RoadUse | null) => void): void {
     this.roadUseCallbacks.push(callback);
@@ -237,6 +245,7 @@ export class SimClient {
       if (msg.request === 'inspectCrosswalks') this.crosswalkCallbacks.shift()?.(null);
       if (msg.request === 'inspectWalkLevels') this.levelCallbacks.shift()?.(null);
       if (msg.request === 'inspectEdgeTraffic') this.trafficCallbacks.shift()?.(null);
+      if (msg.request === 'inspectLaneLoad') this.laneLoadCallbacks.shift()?.(null);
       if (msg.request === 'inspectRoadUse') this.roadUseCallbacks.shift()?.(null);
       if (msg.request === 'inspectJunction') this.junctionCallbacks.shift()?.(null);
       if (msg.request === 'inspectOverview') this.overviewCallbacks.shift()?.(null);
@@ -257,6 +266,10 @@ export class SimClient {
     }
     if (msg.type === 'edgeTraffic') {
       this.trafficCallbacks.shift()?.(msg.traffic);
+      return;
+    }
+    if (msg.type === 'laneLoad') {
+      this.laneLoadCallbacks.shift()?.(msg.load);
       return;
     }
     if (msg.type === 'roadUse') {

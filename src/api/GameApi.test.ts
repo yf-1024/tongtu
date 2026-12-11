@@ -44,7 +44,7 @@ describe('游戏接口：结构查询', () => {
 
   it('catalog 列出每项的 JSON Schema', async () => {
     const { api } = cross();
-    expect(api.catalog().queries.map((q) => q.name)).toEqual(['find', 'junction', 'segment', 'catalog']);
-    expect(await api.call('catalog')).toMatchObject({ ok: true, value: { actions: [] } });
+    expect(api.catalog().queries.map((q) => q.name)).toEqual(['find', 'junction', 'segment', 'overview', 'junctions', 'lanes', 'vehicle', 'vehicles', 'catalog']);
+    expect(await api.call('catalog')).toMatchObject({ ok: true, value: { actions: expect.arrayContaining([expect.objectContaining({ name: 'addRoad' })]) } });
   });
 });
