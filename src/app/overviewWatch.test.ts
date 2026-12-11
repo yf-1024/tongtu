@@ -3,7 +3,8 @@ import { RoadNetwork } from '../core/network/RoadNetwork';
 import { addRoad, v } from '../core/testing/scenarios';
 import type { TrafficOverview } from '../sim/engine/junctionStats';
 import { nodeAt } from '../sim/engine/testing';
-import { type OverviewInfo, OverviewWatch, busiestRows, junctionName } from './overviewWatch';
+import { junctionName } from '../api/labels';
+import { type OverviewInfo, OverviewWatch, busiestRows } from './overviewWatch';
 import type { TrafficSim } from './TrafficSim';
 
 describe('概览页最堵路口', () => {

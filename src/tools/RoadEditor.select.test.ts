@@ -168,6 +168,17 @@ describe('RoadEditor 面板修改', () => {
     expect(t.net.getSegment(t.b)!.bannedVehicleTypes).toBeUndefined();
   });
 
+  it('改名：选中的路整条改名，面板标题数据跟着变；撤销入栈', () => {
+    const t = setup();
+    t.click(t.a1);
+    expect(t.info()!.roadName).toBeTruthy();
+    t.tool.rename('光华路');
+    expect(t.info()!.roadName).toBe('光华路');
+    expect(t.net.getSegment(t.a1)!.name).toBe('光华路');
+    expect(t.net.getSegment(t.b)!.name).not.toBe('光华路');
+    expect(t.labels).toEqual(['改路名']);
+  });
+
   it('换成主辅路：整条路链换成三幅组合横断面，圆盘变成「还原原来的路型」；还原后回到原横断面', () => {
     const t = setup();
     t.click(t.a1);

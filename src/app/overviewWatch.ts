@@ -1,7 +1,6 @@
+import { junctionName } from '../api/labels';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
-import type { NodeId, RoadClass } from '../core/network/types';
-import { ROAD_CLASS_NAMES } from '../ui/roadClassNames';
-import { ROAD_CLASS_RANK } from '../sim/graph/types';
+import type { NodeId } from '../core/network/types';
 import type { BusyJunction } from '../sim/engine/junctionStats';
 import { isBusyLevel, levelOfDelay, type JunctionLevel } from './junctionLevels';
 import { type TrendValues, TrendHistory } from './trendHistory';
@@ -34,19 +33,6 @@ export interface OverviewInfo {
   readonly busiest: readonly BusiestJunctionRow[];
   /** 5 分钟前的值；模拟还没运行满 5 分钟时为 null。 */
   readonly before: TrendValues | null;
-}
-
-/** 路口名：进口里等级最高的两条路，"主干路 × 次干路"；只有一条路时写"主干路路口"。 */
-export function junctionName(network: RoadNetwork, node: NodeId): string {
-  const classes: RoadClass[] = [];
-  for (const id of network.getNode(node)?.segments ?? []) {
-    const seg = network.getSegment(id);
-    const cross = seg && network.getCrossSection(seg.crossSectionId);
-    if (cross) classes.push(cross.roadClass);
-  }
-  classes.sort((a, b) => ROAD_CLASS_RANK[b] - ROAD_CLASS_RANK[a]);
-  if (classes.length < 2) return classes[0] ? `${ROAD_CLASS_NAMES[classes[0]]}路口` : '路口';
-  return `${ROAD_CLASS_NAMES[classes[0]!]} × ${ROAD_CLASS_NAMES[classes[1]!]}`;
 }
 
 /** 只列轻度拥堵及以上（平均延误超过 20 秒/车）的路口，门槛和颜色由 junctionLevels.ts 决定。 */

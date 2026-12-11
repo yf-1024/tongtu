@@ -330,6 +330,10 @@ export abstract class AppActions implements AppApi {
     this.roadEditor.selectPart(part);
   }
 
+  renameRoad(name: string): void {
+    this.roadEditor.rename(name);
+  }
+
   splitRoad(): void {
     this.roadEditor.split();
   }

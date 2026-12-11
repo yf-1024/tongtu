@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import type { AppApi } from '../app/AppApi';
 import type { EditPanelInfo } from '../tools/editPanelInfo';
+import { ROAD_NAME_MAX_LENGTH } from '../core/network/roadNames';
 import { Button, Stepper } from './components';
 import { JunctionEditPanel } from './JunctionEditPanel';
 import { JunctionPanel } from './JunctionPanel';
@@ -66,7 +67,7 @@ export function EditPanel({ app }: { app: AppApi }) {
     };
   const done = () => app.setRadialGroup('idle');
 
-  const title = info.itemCount > 1 ? `已选 ${info.itemCount} 处` : info.level === 'road' ? '整条路' : '一段路';
+  const title = info.itemCount > 1 ? `已选 ${info.itemCount} 处` : info.roadName ?? (info.level === 'road' ? '整条路' : '一段路');
   const sub = info.roadClass === null ? '道路等级不一致' : ROAD_CLASS_NAMES[info.roadClass];
   const groups: Group[] = [
     { id: 'speed', label: '限速' },
@@ -74,6 +75,8 @@ export function EditPanel({ app }: { app: AppApi }) {
     { id: 'lane', label: '变道' },
     // 进口道加车道针对一段路，多选时不放
     { id: 'widen', label: '进口道加车道', disabled: info.itemCount > 1, ...(info.itemCount > 1 ? { hint: '一次只给一段路加车道' } : {}) },
+    // 路名在整条路上，一次只改一条路，匝道没有路名
+    { id: 'rename', label: '改名', disabled: info.roadName === null, ...(info.roadName === null ? { hint: info.itemCount > 1 ? '一次只给一条路改名' : '这条路没有路名' } : {}) },
     { id: 'section', label: '改横断面', disabled: info.sectionEditReason !== null, ...(info.sectionEditReason !== null ? { hint: info.sectionEditReason } : {}), act: () => app.editRoadSection() },
     // 双向路没有方向可改（双向改单行走建造菜单的"替换"）
     ...(info.oneWay ? [{ id: 'reverse', label: '反转', act: () => app.reverseRoad() }] : []),
@@ -101,8 +104,10 @@ export function EditPanel({ app }: { app: AppApi }) {
   const parts = info.parts;
   // 中心放宽（选幅、接法说明）时，按钮排成更大的椭圆，不压到中心
   const wide = parts !== null || reason !== null || info.sectionEditReason !== null;
-  const rx = wide ? RADIUS_PARTS.x : RADIUS;
-  const ry = wide ? RADIUS_PARTS.y : RADIUS;
+  // 分组超过 11 个时按钮挤在一起，每多一个半径加 8 像素
+  const radius = RADIUS + Math.max(0, groups.length - 11) * 8;
+  const rx = wide ? RADIUS_PARTS.x : radius;
+  const ry = wide ? RADIUS_PARTS.y : radius;
   // 圆盘往选中的路旁边挪开（挪出按钮圈的半径加一点余量），不盖住选中的路和把手
   const px = radial.x + (radial.away ? radial.away.x * (rx + 30) : 0);
   const py = radial.y + (radial.away ? radial.away.y * (ry + 30) : 0);
@@ -182,6 +187,32 @@ export function EditPanel({ app }: { app: AppApi }) {
   );
 }
 
+/** 改路名：输入框加确认，回车也能确认；名字没变时不动路网。 */
+function RenameBox({ app, name, done }: { app: AppApi; name: string; done: () => void }) {
+  const [text, setText] = useState(name);
+  const commit = () => {
+    if (text.trim() !== name) app.renameRoad(text);
+    done();
+  };
+  return (
+    <div className="radial-row">
+      <input
+        className="text-input"
+        type="text"
+        value={text}
+        maxLength={ROAD_NAME_MAX_LENGTH}
+        aria-label="路名"
+        autoFocus
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit();
+        }}
+      />
+      <Button onClick={commit}>确定</Button>
+    </div>
+  );
+}
+
 /** 路段分组旁的一排值（限速、限行、变道）。 */
 function segmentValues(
   app: AppApi,
@@ -190,6 +221,7 @@ function segmentValues(
   set: (patch: Parameters<AppApi['setRoadTraffic']>[0], label: string, keepOpen?: boolean) => () => void,
   done: () => void,
 ): ReactNode {
+  if (stage === 'rename' && info.roadName !== null) return <RenameBox key={info.roadName} app={app} name={info.roadName} done={done} />;
   if (stage === 'speed') {
     return (
       <>

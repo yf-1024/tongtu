@@ -21,6 +21,8 @@ export interface EditPanelInfo {
   readonly segmentCount: number;
   /** 选中的路段共同的限速（km/h）；不一致时为 null。 */
   readonly speedKmh: number | null;
+  /** 只选了一项时这条路的路名；多选或没有路名（匝道等）为 null。 */
+  readonly roadName: string | null;
   /** 选中的路段共同的道路等级；不一致时为 null。 */
   readonly roadClass: RoadClass | null;
   /** 选中的路段里有单向路：能反转方向。 */
@@ -113,6 +115,7 @@ export class EditPanelPublisher {
         itemCount: this.s.sel.seeds.length,
         segmentCount: pieces ? pieces.length : ids.length,
         speedKmh: speeds.size === 1 ? [...speeds][0]! : null,
+        roadName: seedOf !== null ? (net.getSegment(seedOf)?.name ?? null) : null,
         roadClass: roadClassOf(sections),
         oneWay: pieces === null && sections.some((c) => isOneWay(c)),
         otherSpeedKmh: new Set(segs.map((x) => x.otherSpeedLimitKmh ?? null)).size === 1 ? (segs[0]!.otherSpeedLimitKmh ?? null) : undefined,
