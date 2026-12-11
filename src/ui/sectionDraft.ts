@@ -96,8 +96,9 @@ export function insertSpot(draft: SectionDraft, kind: PartKind): InsertSpot {
   if (kind === 'sidewalk') return { index: els.length, direction: 'forward' };
 
   if (kind === 'car' || kind === 'bus' || kind === 'bike') {
-    const isForwardLane = (e: CrossSectionElement) => e.kind === 'lane' && e.direction === 'forward';
-    const isBackwardLane = (e: CrossSectionElement) => e.kind === 'lane' && e.direction === 'backward';
+    type LaneElement = Extract<CrossSectionElement, { kind: 'lane' }>;
+    const isForwardLane = (e: CrossSectionElement): e is LaneElement => e.kind === 'lane' && e.direction === 'forward';
+    const isBackwardLane = (e: CrossSectionElement): e is LaneElement => e.kind === 'lane' && e.direction === 'backward';
     // 机动车道（含公交专用道）靠机动车道放，非机动车道靠非机动车道放
     const inGroup = (e: CrossSectionElement) => e.kind === 'lane' && (kind === 'bike' ? e.use === 'bike' : isMotorUse(e.use));
     const forward = indexes(isForwardLane);
