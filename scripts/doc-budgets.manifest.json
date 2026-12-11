@@ -23,6 +23,7 @@
     { "path": "docs/modules/sim-engine.md", "maxBytes": 20200 },
     { "path": "docs/modules/network.md", "maxBytes": 12700 },
     { "path": "docs/modules/junction-settings.md", "maxBytes": 14500 },
+    { "path": "docs/modules/game-api.md", "maxBytes": 11800 },
     { "path": "docs/modules/geometry.md", "maxBytes": 10700 },
     { "path": "docs/modules/uturn-zone.md", "maxBytes": 12100 },
     { "path": "docs/modules/junction-yield.md", "maxBytes": 11500 },

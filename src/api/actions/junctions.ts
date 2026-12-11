@@ -1,6 +1,6 @@
-import type { ApproachSign, ApproachSignKind, JunctionControl, NodeId, SegmentId } from '../../core/network/types';
+import type { ApproachSign, ApproachSignKind, GreenWaveId, JunctionControl, NodeId, SegmentId } from '../../core/network/types';
 import { planSetApproachSign, planSetJunctionControl } from '../../core/network/controlOperations';
-import { planGreenWave } from '../../core/network/greenWave';
+import { planGreenWave, planRemoveGreenWave } from '../../core/network/greenWave';
 import { planResetLaneLinks, planSetTurnBan } from '../../core/network/laneOperations';
 import type { ActionDef, ActionPlan } from '../types';
 
@@ -136,10 +136,25 @@ export const greenWaveAction: ActionDef<GreenWaveArgs> = {
       speedKmh: { type: 'number', min: 10, max: 120, unit: 'km/h', description: '绿波车速', default: 40 },
     },
   },
-  returns: '摘要里列出各路口节点的 control 字段改前改后（周期、相位差）',
+  returns: '摘要里列出各路口节点的 control 字段改前改后（周期、相位差）；extra：waveId（新建或更新的绿波记录编号）',
   plan({ network }, a): ActionPlan {
     if (a.ids.length < 2) return { ok: false, errors: ['绿波至少要 2 个路口'] };
     const r = planGreenWave(network, a.ids, a.speedKmh);
-    return r.ok ? { ok: true, changeset: r.changeset, warnings: r.warnings } : { ok: false, errors: r.errors };
+    return r.ok ? { ok: true, changeset: r.changeset, warnings: r.warnings, extra: { waveId: r.waveId } } : { ok: false, errors: r.errors };
+  },
+};
+
+export const removeGreenWaveAction: ActionDef<{ waveId: GreenWaveId }> = {
+  name: 'removeGreenWave',
+  title: '删除绿波记录',
+  params: {
+    type: 'object',
+    description: '删除一条绿波记录；各路口的配时不动',
+    fields: { waveId: { type: 'integer', min: 1, description: '绿波编号（greenWave 结果里的 extra.waveId）' } },
+  },
+  returns: 'extra：waveId（删掉的记录编号）',
+  plan({ network }, a): ActionPlan {
+    const r = planRemoveGreenWave(network, a.waveId);
+    return r.ok ? { ok: true, changeset: r.changeset, warnings: r.warnings, extra: { waveId: a.waveId } } : { ok: false, errors: r.errors };
   },
 };
