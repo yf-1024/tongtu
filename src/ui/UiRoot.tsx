@@ -3,7 +3,7 @@ import { ActionBar } from './ActionBar';
 import { InfoViewPanel } from './InfoViewPanel';
 import { MenuButton } from './MenuButton';
 import { Compass } from './Compass';
-import { EditPanel } from './EditPanel';
+import { EditBottomPanel, EditPanel } from './EditPanel';
 import { ProfilePanel } from './ProfilePanel';
 import { RoadAnalysisPanel } from './RoadAnalysisPanel';
 import { RoadSubPanel } from './RoadSubPanel';
@@ -41,6 +41,7 @@ export function UiRoot({ app }: { app: AppApi }) {
             <ProfilePanel app={app} />
             <SectionEditor app={app} />
             <RoadSubPanel app={app} />
+            <EditBottomPanel app={app} />
             <HintBar />
             <ActionBar app={app} />
           </div>

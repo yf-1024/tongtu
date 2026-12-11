@@ -121,19 +121,16 @@
 .timeline-track i.beyond { background: var(--ui-sunken); }
 .timeline-tip { margin-left: var(--ui-gap-5); opacity: 0.8; }
 
-/* 编辑模式选"信号与让行"：时间条单独一条在屏幕下方（外壳由 EditPanel 给出） */
+/* 编辑模式选"信号与让行"：时间条单独一条，在底部 dock 里提示条上方（外壳由 EditPanel 给出） */
 .timeline-bar {
   pointer-events: auto;
   border-radius: var(--ui-r-panel);
-  position: fixed;
-  left: 50%;
-  bottom: 96px;
-  transform: translateX(-50%);
-  width: min(920px, 94vw);
+  box-sizing: border-box;
+  flex: none;
+  width: min(920px, 100%);
   max-height: 36vh;
   overflow: auto;
   padding: var(--ui-gap-3) var(--ui-pad-panel) var(--ui-gap-3) var(--ui-gap-4);
-  z-index: 15;
 }
 
 /* ---------- 绿波工具 ---------- */

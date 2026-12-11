@@ -1,5 +1,6 @@
-/* 信息面板（InfoViewPanel）外壳和概览页；数值全部取自 components/tokens.css */
-.info-view { position: absolute; left: 16px; bottom: 8px; width: 380px; max-height: calc(100% - 16px); display: flex; flex-direction: column; pointer-events: auto; }
+/* 信息面板（InfoViewPanel）外壳和概览页；数值全部取自 components/tokens.css。
+   顶边固定在指北针下方（12 + 64 + 8 px），切页签或内容变长变短时页签条不动。 */
+.info-view { position: absolute; left: 16px; top: 84px; width: 380px; max-height: calc(100% - 92px); display: flex; flex-direction: column; pointer-events: auto; }
 .info-view > .ui-panel { min-height: 0; flex: 1 1 auto; }
 .info-view .ui-panel-body { min-height: 0; overflow-y: auto; overflow-anchor: none; }
 .info-view .ui-panel-body > * { flex-shrink: 0; }
@@ -23,6 +24,10 @@
 .ov-trend--flat, .ov-trend--none { color: var(--ui-text-2); }
 
 .ov-list { display: flex; flex-direction: column; gap: var(--ui-gap-1); }
+/* 路口名在空格和 × 处换行，不把"次干路"这类词拆开 */
+.ov-list .ui-row { height: auto; min-height: 40px; }
+.ov-list .ui-row-main { word-break: keep-all; }
+.ov-list .ui-row-meta { white-space: nowrap; }
 .ov-rank { display: inline-block; width: 18px; color: var(--ui-text-2); }
 .ov-empty { font-size: var(--ui-fs-body); color: var(--ui-text-2); }
 .ov-warn { padding: var(--ui-gap-3) var(--ui-gap-5); border-radius: var(--ui-r-control); background: var(--ui-warning-bg); color: var(--ui-warning-text); font-size: var(--ui-fs-small); }
@@ -32,6 +37,14 @@
 .ov-legend { display: flex; flex-wrap: wrap; gap: var(--ui-gap-1) var(--ui-gap-5); margin-top: var(--ui-gap-3); font-size: var(--ui-fs-small); color: var(--ui-text-2); }
 
 .ov-more { align-self: flex-start; }
+
+/* 窄窗口：三列结论块里字号小一点、卡片内边距小一点，通勤时间不被拆成两行 */
+@media (max-width: 640px) {
+  .ov-blocks .ui-card { padding: var(--ui-gap-3); }
+  .ov-number { font-size: 22px; }
+  .ov-unit { font-size: var(--ui-fs-key); }
+  .ov-commute { column-gap: 2px; }
+}
 
 /* 流量、拥堵页的图例 */
 .layer-legend { display: flex; flex-direction: column; gap: 2px; font-size: var(--ui-fs-small); }

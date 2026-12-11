@@ -67,7 +67,7 @@
 .ui-stepper { display: inline-flex; align-items: center; height: 32px; border-radius: var(--ui-r-control); background: var(--ui-control); }
 .ui-stepper.is-disabled { opacity: var(--ui-disabled-opacity); }
 .ui-stepper.is-disabled .ui-stepper-btn:disabled { opacity: 1; }
-.ui-stepper-btn { width: 28px; height: 32px; border-radius: var(--ui-r-control); color: var(--ui-text-2); font-size: 16px; }
+.ui-stepper-btn { width: 28px; height: 32px; border-radius: var(--ui-r-control); color: var(--ui-text); font-size: 16px; }
 .ui-stepper-btn:is(:hover, .is-hover):not(:disabled):not([aria-disabled="true"]) { background: var(--ui-hover); color: var(--ui-text); }
 .ui-stepper-value { min-width: 40px; text-align: center; font-weight: var(--ui-fw-strong); }
 

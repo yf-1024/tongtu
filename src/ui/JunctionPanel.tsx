@@ -1,8 +1,9 @@
+import { useRef } from 'react';
 import type { AppApi } from '../app/AppApi';
 import { levelStyle } from '../app/junctionLevels';
 import type { JunctionPanel as JunctionStatsPanel } from '../app/roadAnalysisPanel';
 import { joinKindLabel } from '../core/network/joinMode';
-import type { ControlMode } from '../tools/signalEditTypes';
+import type { SignalControlChoice, SignalEditInfo } from '../tools/signalEditTypes';
 import { Button, Card, GroupTitle, Panel, Segmented } from './components';
 import { PedestrianRow, SignsEditor } from './SignalPanel';
 import { SignalPlanEditor } from './SignalPlanEditor';
@@ -15,12 +16,16 @@ import './junction-panel.css';
 /** 排队条的满格长度（米）：最长的进口不到这么长时按它算，免得一两辆车就拉满。 */
 const BAR_FULL = 40;
 
-const CONTROL_ITEMS: { value: ControlMode; label: string; title: string }[] = [
+const CONTROL_ITEMS: { value: SignalControlChoice; label: string; title: string }[] = [
   { value: 'signal', label: '信号', title: '装信号灯，按相位放行' },
   { value: 'allYield', label: '让行', title: '每个进口都设减速让行标志' },
   { value: 'priority', label: '主路优先', title: '主路进口不设标志，其余进口减速让行' },
   { value: 'none', label: '无控制', title: '不设标志，先到先走' },
+  { value: 'auto', label: '自动', title: '自动：按各条道路的等级决定装不装信号灯，装灯时按车流配时' },
 ];
+
+/** 在地图上操作的分组：这时右侧面板只收起管制方式的可改状态，其余内容和副标题保持不变。 */
+const MAP_STAGE_NAMES: Record<string, string> = { lanes: '车道方向', zone: '待转区', crosswalk: '人行横道', uturn: '掉头' };
 
 /** 点路口的操作入口：id 是 EditTool 的分组。 */
 const ACTIONS: { id: string; label: string }[] = [
@@ -33,7 +38,7 @@ const ACTIONS: { id: string; label: string }[] = [
 /**
  * 编辑模式选中路口后的右侧面板（docs/design/ui-components.md"面板结构"）：先给结论（路况、各进口排队），
  * 再给管制方式和操作入口；改红绿灯时间的配时编辑器在"调红绿灯时间"点开后接在下面，时间条仍在屏幕下方。
- * 打开车道连接、人行横道等分组时地图上操作，信号数据不再推送，这时面板不显示管制方式。
+ * 打开车道连接、人行横道等分组时地图上操作，信号数据不再推送，面板沿用上一份：副标题和操作入口不变，管制方式只读。
  */
 export function JunctionPanel({ app }: { app: AppApi }) {
   const stage = useUiStore((s) => s.radial.stage);
@@ -41,8 +46,12 @@ export function JunctionPanel({ app }: { app: AppApi }) {
   const edit = useUiStore((s) => s.junctionEdit);
   const delay = useUiStore((s) => s.junctionDelay);
   const analysis = useUiStore((s) => s.roadAnalysis);
-  const signal = edit.signal;
-  const nodeId = (signal ?? edit.junction ?? edit.marks)?.nodeId;
+  const live = edit.signal;
+  const nodeId = (live ?? edit.junction ?? edit.marks)?.nodeId;
+  // 点待转区、车道方向等分组后工具不再推送信号数据，面板沿用同一个路口上一份：标题、副标题和操作入口不变
+  const last = useRef<SignalEditInfo | null>(null);
+  if (live) last.current = live;
+  const signal = live ?? (last.current && last.current.nodeId === nodeId ? last.current : null);
   const stats = analysis?.kind === 'junction' && analysis.node === nodeId ? analysis : null;
   const seconds = delay && delay.node === nodeId ? delay.seconds : null;
   const verdict = junctionVerdict(stats?.approaches ?? [], seconds);
@@ -51,6 +60,8 @@ export function JunctionPanel({ app }: { app: AppApi }) {
   const kind = signal === null ? '路口' : signal.mode === 'signal' ? '信号路口' : '无信号路口';
   const subtitle = [kind, count === undefined ? null : `${count} 个进口`, join ? joinKindLabel(join.current) : null].filter(Boolean).join(' · ');
   const toggle = (id: string) => blurAfter(() => app.setRadialGroup(stage === id ? null : id));
+  // 只有信号编辑模式能改管制方式；在地图上点分组时控件灰掉并说明原因
+  const mapStage = stage !== null && stage !== 'signal' ? MAP_STAGE_NAMES[stage] : undefined;
 
   return (
     <div className="ui-scope junction-panel">
@@ -75,19 +86,13 @@ export function JunctionPanel({ app }: { app: AppApi }) {
                   value: c.value,
                   label: c.label,
                   title: c.value === 'signal' && signal.mode !== 'signal' && signal.signalProblem ? signal.signalProblem : c.title,
-                  disabled: c.value === 'signal' && signal.mode !== 'signal' && signal.signalProblem !== null,
+                  disabled: live === null || (c.value === 'signal' && signal.mode !== 'signal' && signal.signalProblem !== null),
                 }))}
-                value={signal.mode}
+                value={signal.auto ? 'auto' : signal.mode}
                 onChange={(choice) => app.editSignal({ kind: 'control', choice })}
               />
-              {signal.auto ? (
-                <span className="jp-note" title="次干路及以上的道路相交时装信号灯并自动配时">自动</span>
-              ) : (
-                <Button kind="text" onClick={() => app.editSignal({ kind: 'control', choice: 'auto' })}>
-                  恢复自动
-                </Button>
-              )}
             </div>
+            {mapStage && <div className="jp-note">在{mapStage}编辑里改不了管制方式，改完这一项再回来改</div>}
           </>
         )}
 
@@ -124,12 +129,12 @@ export function JunctionPanel({ app }: { app: AppApi }) {
           </Button>
         </div>
 
-        {signal && !signal.plan && (
+        {live && !live.plan && (
           <>
             <GroupTitle>各进口让行标志</GroupTitle>
             <div className="tongtu-traffic-edit">
-              {signal.pedestrians && <PedestrianRow info={signal.pedestrians} nodeId={signal.nodeId} />}
-              <SignsEditor app={app} signal={signal} />
+              {live.pedestrians && <PedestrianRow info={live.pedestrians} nodeId={live.nodeId} />}
+              <SignsEditor app={app} signal={live} />
             </div>
           </>
         )}

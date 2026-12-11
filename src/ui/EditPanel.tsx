@@ -55,20 +55,7 @@ export function EditPanel({ app }: { app: AppApi }) {
   const stage = radial.stage;
   const hasJunction = junction.signal !== null || junction.junction !== null || junction.marks !== null;
   if (stage === 'small') return <JunctionEditPanel app={app} edit={junction} />;
-  if (hasJunction) {
-    const bottom = bottomPanel(app, stage, junction);
-    return (
-      <>
-        <JunctionPanel app={app} />
-        {bottom && <div className="ui-glass radial-bottom">{bottom}</div>}
-        {stage === 'signal' && junction.signal?.plan && (
-          <div className="ui-glass timeline-bar">
-            <SignalTimeline app={app} plan={junction.signal.plan} selected={junction.signal.phase} />
-          </div>
-        )}
-      </>
-    );
-  }
+  if (hasJunction) return <JunctionPanel app={app} />;
   if (!info) return null;
 
   const set = (patch: Parameters<AppApi['setRoadTraffic']>[0], label: string, keepOpen = false) =>
@@ -117,6 +104,12 @@ export function EditPanel({ app }: { app: AppApi }) {
   const py = radial.y + (radial.away ? radial.away.y * (ry + 30) : 0);
   const cx = Math.min(Math.max(px, rx + 46), Math.max(rx + 46, window.innerWidth - rx - 46));
   const cy = Math.min(Math.max(py, ry + 46), Math.max(ry + 46, window.innerHeight - ry - 46));
+  // 值面板放在选中按钮外侧；窄窗口放不下时换到另一侧，仍放不下就夹在屏幕里
+  const valuesWidth = Math.min(300, window.innerWidth - 16);
+  const maxLeft = window.innerWidth - 8 - valuesWidth;
+  const valuesCos = Math.cos((groups.findIndex((g) => g.id === stage) / groups.length) * 2 * Math.PI - Math.PI / 2);
+  const valuesSides = valuesCos < 0 ? [cx - rx - 70 - valuesWidth, cx + rx + 70] : [cx + rx + 70, cx - rx - 70 - valuesWidth];
+  const valuesLeft = Math.max(8, Math.min(valuesSides.find((x) => x >= 8 && x <= maxLeft) ?? valuesSides[0]!, maxLeft));
   return (
     <>
       {circleOpen && (
@@ -171,7 +164,7 @@ export function EditPanel({ app }: { app: AppApi }) {
             );
           })}
           {values && (
-            <div className="radial-values" style={Math.cos(((groups.findIndex((g) => g.id === stage) / groups.length) * 2 - 0.5) * Math.PI) < 0 ? { right: rx + 70 } : { left: rx + 70 }}>
+            <div className="radial-values" style={{ left: valuesLeft - cx, width: valuesWidth }}>
               {values}
             </div>
           )}
@@ -250,6 +243,29 @@ function segmentValues(
     );
   }
   return null;
+}
+
+/**
+ * 路口模式下屏幕下方的面板：车道连接、待转区等标记的分组面板，以及改红绿灯时间时的时间条。
+ * 由 UiRoot 放进底部 dock 和工具条一起排布，右侧的路口面板按它的高度收缩，两边不互相遮挡。
+ */
+export function EditBottomPanel({ app }: { app: AppApi }) {
+  const toolId = useUiStore((s) => s.activeToolId);
+  const radial = useUiStore((s) => s.radial);
+  const junction = useUiStore((s) => s.junctionEdit);
+  if (toolId !== 'edit' || radial.stage === null || radial.stage === 'small') return null;
+  if (junction.signal === null && junction.junction === null && junction.marks === null) return null;
+  const bottom = bottomPanel(app, radial.stage, junction);
+  return (
+    <>
+      {bottom && <div className="ui-glass radial-bottom">{bottom}</div>}
+      {radial.stage === 'signal' && junction.signal?.plan && (
+        <div className="ui-glass timeline-bar">
+          <SignalTimeline app={app} plan={junction.signal.plan} selected={junction.signal.phase} />
+        </div>
+      )}
+    </>
+  );
 }
 
 /** 需要面板的分组：屏幕下方的面板（车道连接、掉头与人行横道）。"信号与让行"是下方的时间条加右侧面板，不在这里。 */

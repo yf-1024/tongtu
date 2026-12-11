@@ -1,13 +1,13 @@
 /* 浮动面板（车辆、路段统计、菜单、纵断面等）的布局；颜色、字号、圆角全部取 components/tokens.css 的变量。
    通用控件在 components/components.css，这里只写各面板自己的排布。 */
 
-/* 左上角的车辆信息面板，指北针下方（12 + 64 + 8） */
+/* 右上角的车辆信息面板：路况条和菜单按钮下方（12 + 40 + 8）。左侧让给信息面板 */
 .vehicle-panel {
   position: absolute;
-  top: 84px;
-  left: 12px;
+  top: 60px;
+  right: 12px;
   width: 200px;
-  max-height: calc(100% - 96px);
+  max-height: calc(100% - 68px);
   display: flex;
   flex-direction: column;
   pointer-events: auto;
@@ -51,10 +51,10 @@
 /* 路段用车、路口统计面板，位置同车辆信息面板 */
 .road-analysis-panel {
   position: absolute;
-  top: 84px;
-  left: 12px;
+  top: 60px;
+  right: 12px;
   width: 260px;
-  max-height: calc(100% - 96px);
+  max-height: calc(100% - 68px);
   display: flex;
   flex-direction: column;
   pointer-events: auto;
