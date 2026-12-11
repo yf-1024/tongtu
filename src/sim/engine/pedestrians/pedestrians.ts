@@ -7,6 +7,7 @@ import { claimCommitted, earliestTime, latestTime } from '../junction/rules';
 import type { Random } from '../random';
 import type { SignalController } from '../signals/controller';
 import type { EngineState } from '../state';
+import { ArrivalQueue } from './arrivalQueue';
 
 // 人行横道上过街的人（docs/modules/pedestrians.md）：每条横道上的过街时刻序列。
 // - 到达有两种来源：没有步行出行时（poisson 为真）每条横道两个方向各一个泊松到达过程，到达率为流量的一半；
@@ -74,6 +75,10 @@ export interface Walker {
 export interface CrosswalkPeople {
   readonly walking: Walker[];
   readonly waiting: Walker[];
+  /** walking 里最早走完的时刻的下界（比它早时这一步没有人走完，不用逐个检查）；没有人在走为 Infinity。 */
+  walkEnd: number;
+  /** 上次更新 walkEnd 时 walking 的人数；人数不同说明有人被直接加进了 walking（测试里这样布置），要重新检查。 */
+  walkCount: number;
   /**
    * 两个方向下一个人到达的时刻。泊松到达时是下一次到达；步行出行时是 incoming 里最早的时刻，没有为 Infinity。
    * 车辆让行按它预判马上要到的人（occupied）。
@@ -164,6 +169,15 @@ export class Pedestrians {
   private readonly crossingEdge: Int32Array;
   /** 到达是否按泊松过程生成；有步行出行时为假（Simulation.setWalkMultiplier）。 */
   private poisson: boolean;
+  /** 泊松到达时的更新名单（update）：有人的横道、空闲横道按下一个到达时刻排的队，scanAll 为真时下一次逐条检查。 */
+  private readonly activeList: number[] = [];
+  private readonly idleQueue = new ArrivalQueue();
+  private readonly due: number[] = [];
+  private scanAll = true;
+  /** updateCrosswalk 起步判定用的临时数组（两个方向），复用以免每步分配。 */
+  private readonly rowTmp = [0, 0];
+  private readonly wentTmp = [0, 0];
+  private readonly blockedTmp = [false, false];
   /** 本步走完横道的步行出行的人：每两个数一组，人的编号、走完的时刻。由步行出行取走后清空。 */
   readonly finished: number[] = [];
 
@@ -226,6 +240,7 @@ export class Pedestrians {
       if (prev) {
         if (prev.stats.flow !== flow) prev.stats = newStats(flow);
         // 放车阶段、车辆报告和横道编号、连接边编号都属于旧图；路口改成信号控制后也不再是斑马线
+        prev.walkEnd = -Infinity;
         prev.giveWay = false;
         prev.waits.clear();
         prev.group = [];
@@ -235,6 +250,8 @@ export class Pedestrians {
       return {
         walking: [],
         waiting: [],
+        walkEnd: Infinity,
+        walkCount: 0,
         next: poisson ? [NaN, NaN] : [Infinity, Infinity],
         incoming: [[], []],
         stats: newStats(flow),
@@ -270,6 +287,7 @@ export class Pedestrians {
   setPoisson(on: boolean): void {
     if (on === this.poisson) return;
     this.poisson = on;
+    this.scanAll = true;
     for (const p of this.people) {
       if (!p) continue;
       for (let d = 0; d < 2; d++) p.next[d] = on ? NaN : (p.incoming[d]![0] ?? Infinity);
@@ -365,6 +383,8 @@ export class Pedestrians {
   /** 步行出行的人 person（步速 speed）在 time 到达横道 w 的 dir 方向起点，排进在等的人。他登记的到达由调用方先撤掉（forget）。 */
   arrive(w: number, dir: 0 | 1, time: number, person: number, speed: number): void {
     this.people[w]!.waiting.push({ dir, arrive: time, start: Infinity, person, speed });
+    // 泊松到达时更新名单只含有人和到点的横道，从外面加人后下一次逐条检查
+    this.scanAll = true;
   }
 
   /** 步行出行的人预计在 time 到达横道 w 的 dir 方向起点：车辆让行按它预判（next）。 */
@@ -400,84 +420,135 @@ export class Pedestrians {
     }
   }
 
-  /** 推进到模拟时刻 st.time（信号灯已推进）：生成到达、起步、删掉走完的人，更新感应控制的行人呼叫。 */
+  /**
+   * 推进到模拟时刻 st.time（信号灯已推进）：生成到达、起步、删掉走完的人，更新感应控制的行人呼叫。
+   * 泊松到达时只处理有人的横道和到达时刻已到的横道（空闲横道一步内没有任何状态变化），按横道编号顺序，结果与逐条检查相同；
+   * 刚切换到达来源或第一次更新时逐条检查一遍，同时建立这份名单。
+   */
   update(st: EngineState): void {
-    const { g, signals, rng } = this;
     const t = st.time;
+    if (!this.poisson || this.scanAll) {
+      for (let w = 0; w < this.people.length; w++) {
+        const p = this.people[w];
+        if (p) this.updateCrosswalk(st, w, p, t);
+      }
+      if (this.poisson) this.rebuildSchedule();
+      this.scanAll = !this.poisson;
+      return;
+    }
+    const due = this.due;
+    due.length = 0;
+    for (const w of this.activeList) due.push(w);
+    const idle = this.idleQueue;
+    while (idle.size > 0 && idle.minKey() <= t) due.push(idle.pop());
+    if (due.length === 0) return;
+    due.sort((x, y) => x - y);
+    this.activeList.length = 0;
+    for (const w of due) {
+      const p = this.people[w]!;
+      this.updateCrosswalk(st, w, p, t);
+      this.classify(w, p);
+    }
+  }
+
+  /** 横道 w 处理完后：有人的留在活动名单，空闲且有到达的按下一个到达时刻排队。 */
+  private classify(w: number, p: CrosswalkPeople): void {
+    if (p.waiting.length > 0 || p.walking.length > 0) this.activeList.push(w);
+    else if (this.g.crosswalkFlow[w]! > 0) this.idleQueue.push(w, Math.min(p.next[0]!, p.next[1]!));
+  }
+
+  private rebuildSchedule(): void {
+    this.activeList.length = 0;
+    this.idleQueue.clear();
     for (let w = 0; w < this.people.length; w++) {
       const p = this.people[w];
-      if (!p) continue;
-      if (this.poisson) {
-        // 流量为 0 的横道没有泊松到达；没有步行出行留下的人时与没有这条横道一样，不碰信号的行人呼叫
-        if (g.crosswalkFlow[w]! <= 0 && p.waiting.length === 0 && p.walking.length === 0) continue;
-        for (let d = 0; d < 2 && g.crosswalkFlow[w]! > 0; d++) {
-          if (Number.isNaN(p.next[d])) p.next[d] = t + rng.exponential(this.meanGap(w));
-          while (p.next[d]! <= t) {
-            const arrive = p.next[d]!;
-            p.next[d] = arrive + rng.exponential(this.meanGap(w));
-            p.waiting.push({ dir: d as 0 | 1, arrive, start: Infinity, person: -1, speed: rng.range(PERSON_SPEED_MIN, PERSON_SPEED_MAX) });
-          }
+      if (p) this.classify(w, p);
+    }
+  }
+
+  private updateCrosswalk(st: EngineState, w: number, p: CrosswalkPeople, t: number): void {
+    const { g, signals, rng } = this;
+    if (this.poisson) {
+      // 流量为 0 的横道没有泊松到达；没有步行出行留下的人时与没有这条横道一样，不碰信号的行人呼叫
+      if (g.crosswalkFlow[w]! <= 0 && p.waiting.length === 0 && p.walking.length === 0) return;
+      for (let d = 0; d < 2 && g.crosswalkFlow[w]! > 0; d++) {
+        if (Number.isNaN(p.next[d])) p.next[d] = t + rng.exponential(this.meanGap(w));
+        while (p.next[d]! <= t) {
+          const arrive = p.next[d]!;
+          p.next[d] = arrive + rng.exponential(this.meanGap(w));
+          p.waiting.push({ dir: d as 0 | 1, arrive, start: Infinity, person: -1, speed: rng.range(PERSON_SPEED_MIN, PERSON_SPEED_MAX) });
         }
       }
-      if (!this.poisson && p.waiting.length > this.maxQueue) this.maxQueue = p.waiting.length;
-      if (p.waiting.length > 0) signals.restartWalk(w, WALK_SPEED, STEP_SECONDS);
-      if (!this.poisson && signals.crosswalkZebra[w] === 1) this.updateGiveWay(st, w, p, t);
-      const open = p.waiting.length > 0 && this.startOpen(w, p);
-      if (open) {
-        // 起步额度和按排起步：有步行出行时才限。步行网络里没有对应横道边的横道额度为 0，泊松阶段留在那里的人要能走完，不限
-        const limit = !this.poisson && this.allowRate[w]! > 0;
-        const left = limit ? this.startAllowance(p, w, t) : Infinity;
-        const row = [0, 0];
-        if (limit) for (let d = 0; d < 2; d++) row[d] = t >= p.rowAt[d]! - 1e-9 ? this.allowMax[w]! : 0;
-        else row[0] = row[1] = Infinity;
-        const went = [0, 0];
-        let kept = 0;
-        const blocked = [false, false];
-        for (const x of p.waiting) {
-          // 同一方向前面的人被车挡住或这一排满了，后面的人也等；额度用完时两个方向都等
-          const free = !blocked[x.dir] && row[x.dir]! > 0 && went[0]! + went[1]! + 1 <= left ? this.vehicleBlocks(st, w, p, x) : BLOCKED;
-          if (free !== BLOCKED) {
-            this.begin(p, x, t);
-            if (free === AROUND) this.aroundParked++;
-            went[x.dir]!++;
-            row[x.dir]!--;
-          } else {
-            blocked[x.dir] = true;
-            p.waiting[kept++] = x;
-          }
+    }
+    if (!this.poisson && p.waiting.length > this.maxQueue) this.maxQueue = p.waiting.length;
+    if (p.waiting.length > 0) signals.restartWalk(w, WALK_SPEED, STEP_SECONDS);
+    if (!this.poisson && signals.crosswalkZebra[w] === 1) this.updateGiveWay(st, w, p, t);
+    const open = p.waiting.length > 0 && this.startOpen(w, p);
+    if (open) {
+      // 起步额度和按排起步：有步行出行时才限。步行网络里没有对应横道边的横道额度为 0，泊松阶段留在那里的人要能走完，不限
+      const limit = !this.poisson && this.allowRate[w]! > 0;
+      const left = limit ? this.startAllowance(p, w, t) : Infinity;
+      const row = this.rowTmp;
+      row[0] = row[1] = 0;
+      if (limit) for (let d = 0; d < 2; d++) row[d] = t >= p.rowAt[d]! - 1e-9 ? this.allowMax[w]! : 0;
+      else row[0] = row[1] = Infinity;
+      const went = this.wentTmp;
+      went[0] = went[1] = 0;
+      let kept = 0;
+      const blocked = this.blockedTmp;
+      blocked[0] = blocked[1] = false;
+      for (const x of p.waiting) {
+        // 同一方向前面的人被车挡住或这一排满了，后面的人也等；额度用完时两个方向都等
+        const free = !blocked[x.dir] && row[x.dir]! > 0 && went[0]! + went[1]! + 1 <= left ? this.vehicleBlocks(st, w, p, x) : BLOCKED;
+        if (free !== BLOCKED) {
+          this.begin(p, x, t, w);
+          if (free === AROUND) this.aroundParked++;
+          went[x.dir]!++;
+          row[x.dir]!--;
+        } else {
+          blocked[x.dir] = true;
+          p.waiting[kept++] = x;
         }
-        p.waiting.length = kept;
-        // 一个方向的人都走了，下一批人被挡住时重新计连续挡住的时长
-        for (let d = 0; d < 2; d++) if (!blocked[d]) p.parkedSince[d] = NaN;
-        if (limit) {
-          const used = went[0]! + went[1]!;
-          if (this.signals.walkGreenTime(w) === Infinity) p.allow -= used;
-          else p.allow += used;
-          for (let d = 0; d < 2; d++) if (went[d]! > 0) p.rowAt[d] = t + ROW_INTERVAL;
-        }
-        p.leftOpen = kept > 0;
-      } else if (p.waiting.length > 0) {
-        // 不能起步：上一次处理时能起步、有人没走成就计一次没放完
-        if (p.leftOpen && !this.poisson) {
-          this.leftovers++;
-          p.stats.leftovers++;
-        }
-        p.leftOpen = false;
-      } else p.leftOpen = false;
-      // 不能起步或没人等时不查车，"连续挡住"从下一次能起步时重新计
-      if (!open) p.parkedSince[0] = p.parkedSince[1] = NaN;
-      // 各人步速不同，先起步的不一定先走完：逐个检查，走完的移出
+      }
+      p.waiting.length = kept;
+      // 一个方向的人都走了，下一批人被挡住时重新计连续挡住的时长
+      for (let d = 0; d < 2; d++) if (!blocked[d]) p.parkedSince[d] = NaN;
+      if (limit) {
+        const used = went[0]! + went[1]!;
+        if (this.signals.walkGreenTime(w) === Infinity) p.allow -= used;
+        else p.allow += used;
+        for (let d = 0; d < 2; d++) if (went[d]! > 0) p.rowAt[d] = t + ROW_INTERVAL;
+      }
+      p.leftOpen = kept > 0;
+    } else if (p.waiting.length > 0) {
+      // 不能起步：上一次处理时能起步、有人没走成就计一次没放完
+      if (p.leftOpen && !this.poisson) {
+        this.leftovers++;
+        p.stats.leftovers++;
+      }
+      p.leftOpen = false;
+    } else p.leftOpen = false;
+    // 不能起步或没人等时不查车，"连续挡住"从下一次能起步时重新计
+    if (!open) p.parkedSince[0] = p.parkedSince[1] = NaN;
+    // 各人步速不同，先起步的不一定先走完：逐个检查，走完的移出
+    if (p.walkEnd <= t || p.walking.length !== p.walkCount) {
       const len = g.crosswalkLength[w]!;
       let alive = 0;
+      let earliest = Infinity;
       for (const x of p.walking) {
         const end = x.start + len / x.speed;
         if (end <= t) {
           if (x.person >= 0) this.finished.push(x.person, end);
-        } else p.walking[alive++] = x;
+        } else {
+          p.walking[alive++] = x;
+          if (end < earliest) earliest = end;
+        }
       }
       p.walking.length = alive;
-      signals.setPedestrianWaiting(w, p.waiting.length > 0);
+      p.walkEnd = earliest;
+      p.walkCount = alive;
     }
+    signals.setPedestrianWaiting(w, p.waiting.length > 0);
   }
 
   /**
@@ -553,9 +624,11 @@ export class Pedestrians {
     return this.signals.walkOpen(w, WALK_SPEED, STEP_SECONDS) || (!this.poisson && this.signals.walkGreenNow(w));
   }
 
-  private begin(p: CrosswalkPeople, x: Walker, t: number): void {
+  private begin(p: CrosswalkPeople, x: Walker, t: number, w: number): void {
     x.start = t;
+    p.walkEnd = Math.min(p.walkEnd, t + this.g.crosswalkLength[w]! / x.speed);
     p.walking.push(x);
+    p.walkCount = p.walking.length;
     this.crossings++;
     this.waitSum += t - x.arrive;
     p.stats.crossed++;

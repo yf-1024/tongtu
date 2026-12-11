@@ -37,6 +37,7 @@
 - `waiting`：在横道端等的人，按到达先后排列，`start` 为 Infinity，站在 dir 对应的那一端。
 - `next`：两个方向下一个人到达的时刻。
   - 随机到达（`poissonArrivals`，步行倍数为 0）：每个方向一个泊松过程，到达率为流量的一半，用行人自己的随机数流（`PEDESTRIAN_STREAM`）；流量为 0 的横道没有人到达。
+  - 泊松到达时 `update` 只处理有人的横道和到达时刻已到的横道（空闲横道的堆 `ArrivalQueue` 按下一个到达时刻排序），按横道编号顺序，结果与逐条检查相同；第一次更新、`setPoisson`、`arrive` 之后下一次逐条检查并重建名单。直接往 `waiting` 里加人（只有测试这样做）要改用 `arrive`。`walking` 记最早走完时刻 `walkEnd`，没人走完时不逐个检查。
   - 步行倍数大于 0（`setPoisson(false)`）：`incoming` 是正走向横道的人登记的到达时刻（`announce`），`next` 取最早的，没有为 Infinity；人到了由 `arrive` 放进 `waiting`。
 
 ## 起步

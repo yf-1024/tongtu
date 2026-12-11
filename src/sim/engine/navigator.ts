@@ -91,6 +91,8 @@ export class Navigator {
   private memoThird = new Int32Array(0);
   private memoBest = new Int32Array(0);
   private memoType = new Int32Array(0);
+  private memoCursor = new Int32Array(0);
+  private memoVersion = new Int32Array(0);
   /** 车道与路线的配合（routing/laneFit.ts），寻路也用同一份。 */
   readonly fit: LaneFit;
   /** 自行车的路线图（EngineState 建好后设置）；只有自行车用。 */
@@ -307,24 +309,32 @@ export class Navigator {
     if (g.edgeKind[e] !== EDGE_LANE) return g.edgeOutLane[e]!;
     if (this.store.type[slot] === VEHICLE_BIKE) return this.bikeNext(slot, e, cursor);
     if (!(this.store.flags[slot]! & FLAG_ROUTE_INVALID)) {
-      const target = this.routeDs(slot, cursor + 1);
-      if (target === -1) return -1;
-      const after = this.routeDs(slot, cursor + 2);
-      const third = after === -1 ? -1 : this.routeDs(slot, cursor + 3);
-      const type = this.store.type[slot]!;
       const i = 2 * slot + (e === this.store.edge[slot] ? 0 : 1);
       if (i >= this.memoEdge.length) this.growMemo(i + 1);
+      const version = this.store.routeVersion[slot]!;
       let best: number;
-      if (this.memoEdge[i] === e && this.memoTarget[i] === target && this.memoAfter[i] === after && this.memoThird[i] === third && this.memoType[i] === type) {
+      // 路线没改写、边和游标相同：不用再读路线
+      if (this.memoEdge[i] === e && this.memoCursor[i] === cursor && this.memoVersion[i] === version) {
         best = this.memoBest[i]!;
       } else {
-        best = this.bestToward(e, target, after, third, 1 << type);
-        this.memoEdge[i] = e;
-        this.memoTarget[i] = target;
-        this.memoAfter[i] = after;
-        this.memoThird[i] = third;
-        this.memoType[i] = type;
-        this.memoBest[i] = best;
+        const target = this.routeDs(slot, cursor + 1);
+        if (target === -1) return -1;
+        const after = this.routeDs(slot, cursor + 2);
+        const third = after === -1 ? -1 : this.routeDs(slot, cursor + 3);
+        const type = this.store.type[slot]!;
+        if (this.memoEdge[i] === e && this.memoTarget[i] === target && this.memoAfter[i] === after && this.memoThird[i] === third && this.memoType[i] === type) {
+          best = this.memoBest[i]!;
+        } else {
+          best = this.bestToward(e, target, after, third, 1 << type);
+          this.memoEdge[i] = e;
+          this.memoTarget[i] = target;
+          this.memoAfter[i] = after;
+          this.memoThird[i] = third;
+          this.memoType[i] = type;
+          this.memoBest[i] = best;
+        }
+        this.memoCursor[i] = cursor;
+        this.memoVersion[i] = version;
       }
       if (best !== -1) {
         // 驶入掉头段车道边还在同一个有向路段上
@@ -365,6 +375,8 @@ export class Navigator {
     this.memoThird = grow(this.memoThird, -1);
     this.memoBest = grow(this.memoBest, -1);
     this.memoType = grow(this.memoType, -1);
+    this.memoCursor = grow(this.memoCursor, -1);
+    this.memoVersion = grow(this.memoVersion, -1);
   }
 
   /** 车辆路线上第 i 个有向路段；超出路线或路线已作废时返回 -1。 */
