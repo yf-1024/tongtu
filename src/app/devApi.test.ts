@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { FLAT_GROUND } from '../core/ground';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import { addRoad, v } from '../core/testing/scenarios';
-import { findNodes, findSegments, planDevRoad, projectToCanvas } from './devApi';
+import { planStraightRoad as planDevRoad } from '../api/addRoad';
+import { findNodes as findNodesIn, findSegments as findSegmentsIn } from '../api/find';
+import { GeometryCache } from '../core/geometry/GeometryCache';
+import { projectToCanvas } from './devApi';
+
+const findNodes = (net: RoadNetwork, q?: Parameters<typeof findNodesIn>[1]) => findNodesIn({ network: net, geometry: new GeometryCache(net) }, q);
+const findSegments = (net: RoadNetwork, q?: Parameters<typeof findSegmentsIn>[1]) => findSegmentsIn({ network: net, geometry: new GeometryCache(net) }, q);
 
 /** 十字：东西向 local-2（-100→0→100，两段）和南北向 collector-4（-100→0→100，两段），中心 (0,0) 是 4 度路口。 */
 function cross() {

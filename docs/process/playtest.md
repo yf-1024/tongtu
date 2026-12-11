@@ -22,10 +22,13 @@
 **打开场景**（场景名见 [catalog](../generated/catalog.md)）
 - `?scene=cross&seed=1&demand=300`：场景、随机种子、初始出行率（不写存档）；可加 `&signals=off`（自动装的信号灯不生效）、`&junction=priority`（无信号路口主干路优先）。`&camera=x,y,r` 开局把镜头放到游戏 (x, y)，画面放得下边长 2r 米的方块（r 默认 60；朝北斜俯视）。例：`?scene=cross&camera=0,-60,40`。
 
-**查路网**
-- `tongtu.find.nodes({ degree?, near?: [x, y, 半径] })`：节点，每项有 `id`、`x`、`y`、`z`（高程）、`degree`（相连路段数）、`segments`（相连路段 id）；`degree` 是等于；给了 `near` 时多一个 `distance`，只留半径内的并按距离从近到远排。
-- `tongtu.find.segments({ crossSection?, roadClass?, near? })`：路段，每项有 `id`、`start`、`mid`、`end`（游戏坐标 `{x, y}`）、`startNode`、`endNode`、`crossSection`、`roadClass`、`neighbors`（两端相连的其他路段数）；`near` 按中心线到圆心的最短距离过滤、排序。
-- 例：`tongtu.find.nodes({ degree: 4 })[0]` 是 `cross` 场景的中心路口。
+**查路网**（游戏接口，参数和返回值见 [game-api.md](../modules/game-api.md)；`tongtu.api.catalog()` 列出全部查询和 JSON Schema）
+- `await tongtu.api.call('find', { kind: 'node', degree?, control?, near?: { x, y, radius } })`：节点；`kind: 'segment'` 时可按 `roadClass`、`crossSection`、`near` 筛选。返回 `{ total, items }`，每项带 `id`、`label`（"主干路 × 次干路 #12"）和坐标。
+- `await tongtu.api.call('junction', { id })`：平面路口的各臂（路段 id、方位角、进出口机动车道数）、流向、控制方式、信号配时（相位、绿灯、黄灯、全红、周期、相位差）或让行标志。
+- `await tongtu.api.call('segment', { id })`：路段的两端节点、长度、横断面、机动车道数、限速、限行。
+- 参数错了不抛错，返回 `{ ok: false, errors: [{ path, message }] }`；成功返回 `{ ok: true, value }`。
+- 旧写法 `tongtu.find.nodes(...)`、`tongtu.find.segments(...)`（同步、`near: [x, y, 半径]`）保留，等价于上面的 `find`。
+- 例：`(await tongtu.api.call('find', { kind: 'node', degree: 4 })).value.items[0]` 是 `cross` 场景的中心路口。
 
 **定位镜头、坐标换算**
 - `tongtu.lookAt(x, y, 半径, { yaw?, pitch? }?)`：与 `?camera=x,y,半径` 同效果，立即到位；给 `yaw`、`pitch`（度，yaw 0 是北朝上）时再转到该朝向，距离不变。
@@ -67,7 +70,7 @@
   - `mode='signal'`（信号与让行页）：`tongtu.trafficTool.signals.select(nodeId)`；
   - `mode='solid'`（禁止变道页）或 `'speed'`（限速页，与 `'solid'` 是同一个编辑器）：`tongtu.trafficTool.segments.select(segmentId)`；
   - 取消选中传 `null`，读选中结果 `links.nodeId`、`signals.info()`、`segments.info()`。
-  这些是私有成员，改名后脚本会失效，失效时退回真实点击（上面的屏幕坐标换算）。
+  这些是私有成员，改名后脚本会失效，失效时退回真实点击（上面的屏幕坐标换算）。只读路口、路段的结构和信号配时不用选中，直接用 `tongtu.api.call('junction' | 'segment', { id })`。
 
 ## 试玩要点怎么写（worker 用）
 
