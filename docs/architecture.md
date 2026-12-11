@@ -31,6 +31,7 @@
 | ui | `src/ui/` | React 面板、工具栏、状态栏 | app 暴露的接口、zustand store |
 | app | `src/app/` | 组装根：创建所有对象、连接事件、游戏循环 | 全部 |
 | sim | `src/sim/` | 交通模拟（Worker 内运行） | core 中的纯数据和数学 |
+| api | `src/api/` | 游戏接口：按名字读运行情况、改路网，入口校验参数 | core、sim |
 
 **规则：**
 1. `core/` 不得 import `three`、`react` 或任何 DOM API，必须能在 Node 中跑测试。

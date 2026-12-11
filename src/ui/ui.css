@@ -232,6 +232,8 @@ kbd {
   gap: 6px;
   padding-left: 12px;
   border-left: 1px solid var(--tongtu-line);
+  /* 修路选项 3 行 × 32 px 加行距 4 px：立交、环岛模式没有这么多选项，留出同样的高度，切换模式时面板高度不变 */
+  min-height: 104px;
 }
 
 .tongtu-segmented {
@@ -481,9 +483,22 @@ kbd {
   visibility: hidden;
 }
 
-/* 还没出现的内容先占着位置：面板高度不随状态变化 */
-.tongtu-reserve-hidden {
-  visibility: hidden;
+/* 修路选项 3 行 × 2 列：每格一组 */
+.tongtu-options-grid {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 12px;
+}
+
+/* 两列选项要让出一半宽度，窗口窄于 880 时卡片区放不下一张卡片，选项退回单列 */
+@media (max-width: 880px) {
+  .tongtu-options-grid {
+    grid-template-columns: 1fr;
+  }
+  /* 单列时修路选项 6 行 × 32 px 加行距 4 px */
+  .tongtu-options {
+    min-height: 212px;
+  }
 }
 
 /* 立交形式卡片：左侧平面示意，右侧名称和适用条件；不比道路卡片高，叠在一起时面板高度由道路卡片定 */
