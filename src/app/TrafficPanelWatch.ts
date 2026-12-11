@@ -1,3 +1,4 @@
+import { junctionName } from '../api/labels';
 import type { GeometryCache } from '../core/geometry/GeometryCache';
 import { isIntersection } from '../core/geometry/types';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
@@ -5,7 +6,6 @@ import type { NodeId } from '../core/network/types';
 import { type ControlCategory, controlCategory } from '../render/signals/JunctionControlOverlay';
 import { displayedControl } from '../render/signals/displayControl';
 import type { BusyJunction } from '../sim/engine/junctionStats';
-import { junctionName } from './overviewWatch';
 import type { TrafficSim } from './TrafficSim';
 
 // 交通管理面板的路口清单：把全路网路口、管制方式和 Worker 查回来的平均延误拼成一张表。

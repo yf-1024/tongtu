@@ -161,6 +161,10 @@ export class RoadEditor implements XrayDemandSource {
     this.actions.split();
   }
 
+  rename(name: string): void {
+    this.actions.rename(name);
+  }
+
   join(): void {
     this.actions.join();
   }

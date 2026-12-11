@@ -59,6 +59,8 @@ export interface AppApi {
   selectRoadPart(part: number | null): void;
   /** 点选编辑：把选中的主辅路分开成各自独立的路。 */
   splitRoad(): void;
+  /** 给选中的这条路改名。 */
+  renameRoad(name: string): void;
   /** 点选编辑：把选中的整条普通路换成两侧主辅路。 */
   makeMainSideRoad(): void;
   /** 点选编辑：把用「换成主辅路」换出来的整条路换回原来的路型。 */

@@ -6,6 +6,7 @@ import type { SegmentTrafficPatch } from "../core/network/laneOperations";
 import { planMakeMainSide, planRestorePlain } from "../core/network/mainSideEdit";
 import { partAt, planChangePartSection, planJoinRange, planSetPartTraffic, planSplitRange } from "../core/network/partEdit";
 import { planRemoveRoads } from "../core/network/operations";
+import { planRenameRoad } from "../core/network/roadNames";
 import { planSectionApply, planSectionBatch, pathsUsingSection, type SectionBatchOp } from "../core/network/sectionBatch";
 import type { SegmentId } from "../core/network/types";
 import { resetNotice } from "./hints";
@@ -34,6 +35,20 @@ export interface SectionApplyInfo {
 /** 选中路段的批量修改：横断面、限速和限行、方向、分开与合并、主辅路互换、删除；每次修改是一条撤销记录。 */
 export class RoadEditActions {
   constructor(private readonly s: RoadEditorState) {}
+
+  /** 给选中的这条路改名（圆盘"改名"）：相连的同名路段一起改，可撤销。 */
+  rename(name: string): void {
+    const seed = this.s.sel && this.s.sel.seeds.length === 1 ? this.s.sel.seeds[0]! : null;
+    if (seed === null || this.s.drag) return;
+    const r = planRenameRoad(this.s.editor.network, seed, name);
+    if (!r.ok) {
+      this.s.editor.notify(r.errors.join("；"), "error");
+      return;
+    }
+    this.s.editor.execute("改路名", r.changeset);
+    this.s.ownRevision = this.s.editor.revision;
+    this.s.dirty = true;
+  }
 
   /** 把选中范围里的组合路段拆成各自独立的路（圆盘"分开"）。 */
   split(): void {
