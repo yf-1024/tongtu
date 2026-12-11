@@ -1,5 +1,5 @@
 import { type ChangeSummary, summarizeChangeset } from './summary';
-import { isEmptyChangeset } from '../core/commands/Changeset';
+import { commitAction, planAction } from './commit';
 import { applyRuntime, previewRuntime, runtimeProblems, type RuntimeArgs } from './actions/runtime';
 import type { ActionDef, ActionHost, ApiWorld, CallResult, RuntimeSettings } from './types';
 
@@ -41,21 +41,20 @@ export interface HistoryResult {
 const fail = (errors: readonly string[]): CallResult<never> => ({ ok: false, errors: errors.map((message) => ({ path: '', message })) });
 
 export function runNetworkAction(def: ActionDef<never>, world: ApiWorld, host: ActionHost, args: unknown, commit: boolean): CallResult<NetworkResult> {
-  const plan = def.plan(world, args as never);
-  if (!plan.ok) return fail(plan.errors);
-  const empty = isEmptyChangeset(plan.changeset);
-  if (commit && !empty) host.undoStack.execute(def.title, plan.changeset);
+  const r = commit ? commitAction(def, world, args as never, (label, cs) => host.undoStack.execute(label, cs)) : planAction(def, world, args as never);
+  if (!r.ok) return fail(r.errors);
+  const applied = commit && !r.empty;
   return {
     ok: true,
     value: {
       kind: 'network',
       action: def.name,
-      applied: commit && !empty,
-      empty,
-      ...summarizeChangeset(plan.changeset),
-      warnings: plan.warnings,
-      extra: plan.extra ?? {},
-      undoLabel: commit && !empty ? def.title : null,
+      applied,
+      empty: r.empty,
+      ...summarizeChangeset(r.changeset),
+      warnings: r.warnings,
+      extra: r.extra,
+      undoLabel: applied ? def.title : null,
     },
   };
 }

@@ -1,11 +1,9 @@
 import type { Vec2 } from "../core/math/types";
 import { combinedPartAt } from "../core/geometry/partPick";
 import { isCombinedSectionId } from "../core/network/combinedSection";
-import { planTrafficBatch } from "../core/network/editSelection";
 import type { SegmentTrafficPatch } from "../core/network/laneOperations";
 import { planMakeMainSide, planRestorePlain } from "../core/network/mainSideEdit";
 import { partAt, planChangePartSection, planJoinRange, planSetPartTraffic, planSplitRange } from "../core/network/partEdit";
-import { planRemoveRoads } from "../core/network/operations";
 import { planRenameRoad } from "../core/network/roadNames";
 import { planSectionApply, planSectionBatch, pathsUsingSection, type SectionBatchOp } from "../core/network/sectionBatch";
 import type { SegmentId } from "../core/network/types";
@@ -295,16 +293,15 @@ export class RoadEditActions {
       this.s.dirty = true;
       return;
     }
-    const r = planTrafficBatch(this.s.editor.network, ids, patch);
+    const r = this.s.editor.actions.setSegmentTraffic(ids, patch, label);
     if (!r.ok) {
       this.s.editor.notify(r.errors.join("；"), "error");
       return;
     }
-    if (r.changed === 0) {
+    if (r.empty) {
       this.s.editor.notify(sameNote, "info");
       return;
     }
-    this.s.editor.execute(label, r.changeset);
     this.s.ownRevision = this.s.editor.revision;
     this.s.dirty = true;
   }
@@ -313,12 +310,11 @@ export class RoadEditActions {
   deleteSelected(): void {
     const ids = this.s.selectedIds();
     if (ids.length === 0 || this.s.drag) return;
-    const r = planRemoveRoads(this.s.editor.network, ids);
+    const r = this.s.editor.actions.removeRoads(ids, "删除道路");
     if (!r.ok) {
       this.s.editor.notify(r.errors.join("；"), "error");
       return;
     }
-    this.s.editor.execute("删除道路", r.changeset);
     this.s.sel = null;
     this.s.clickAt = null;
     this.s.resetEditState();

@@ -6,6 +6,7 @@ import { addRoad, v } from '../core/testing/scenarios';
 import type { RoadPick } from '../render/roads/RoadRenderer';
 import { BulldozeTool } from './BulldozeTool';
 import type { EditorContext } from './EditorContext';
+import { createEditorActions } from '../app/editorActions';
 
 /** 三条路连成 U 形，转角处各有一个只连两段的节点。 */
 function setup() {
@@ -25,6 +26,7 @@ function setup() {
     exitTool() {},
     vehicles: { pickAt: () => false, pickVehicleAt: () => false, hasSelection: false, clear() {} },
   } as unknown as EditorContext;
+  Object.assign(editor, { actions: createEditorActions(() => ({ network: editor.network, geometry: editor.geometry }), (label, cs) => editor.execute(label, cs)) });
   const tool = new BulldozeTool(editor);
   const overlay = new Group();
   tool.activate({ overlay, pickGround: (x, y) => ({ x, y }), pickAboveGround: (x, y) => ({ x, y }) });

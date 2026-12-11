@@ -1,12 +1,12 @@
 import { defaultSignalPlan } from '../core/geometry/junctionControl';
 import { timedCrosswalks } from '../core/geometry/pedestrianSignal';
-import { planSetApproachSign, planSetJunctionControl } from '../core/network/controlOperations';
-import type { JunctionControl, NodeId } from '../core/network/types';
+import { planSetJunctionControl } from '../core/network/controlOperations';
+import type { NodeId } from '../core/network/types';
 import { cycleLength } from '../core/network/signals';
 import { LaneLinkOverlay } from '../render/LaneLinkOverlay';
 import { JunctionControlOverlay } from '../render/signals/JunctionControlOverlay';
 import { displayedControl } from '../render/signals/displayControl';
-import type { EditorContext } from './EditorContext';
+import type { ActionOutcome, EditorActions, EditorContext } from './EditorContext';
 import { GreenWaveEditor } from './GreenWaveEditor';
 import type { GreenWaveAction, GreenWaveInfo } from './greenWaveInfo';
 import { JunctionPick } from './JunctionPick';
@@ -151,20 +151,18 @@ export class SignalEditor {
     const net = this.editor.network;
     if (!j?.control) return;
     if (action.kind === 'sign') {
-      this.run(action.sign ? (action.sign === 'yield' ? '设减速让行' : '设停车让行') : '去掉让行标志', () =>
-        planSetApproachSign(net, id, action.approach, action.sign),
-      );
+      this.report(this.editor.actions.setApproachSign(id, action.approach, action.sign, action.sign ? (action.sign === 'yield' ? '设减速让行' : '设停车让行') : '去掉让行标志'));
       return;
     }
     if (action.kind === 'keepControl') {
       // 四选一比自动实际生效的控制粗：按当前生效的控制原样存，停车让行、自动配时都不变
       const kept = keepControl(j.control);
-      if (!this.run('关掉自动，保留当前控制', () => planSetJunctionControl(net, id, kept))) return;
+      if (!this.runPlan('关掉自动，保留当前控制', () => planSetJunctionControl(net, id, kept))) return;
       this.notifyResult('已关掉自动，保留当前控制', false);
       return;
     }
     if (action.kind === 'control') {
-      let control: JunctionControl | null = null;
+      let control: Parameters<EditorActions['setJunctionControl']>[1] = null;
       const c = action.choice;
       if (c === 'signal') {
         if (!defaultSignalPlan(j) && !(j.control.kind === 'signal' && !j.control.autoPlan)) {
@@ -177,7 +175,7 @@ export class SignalEditor {
       else if (c === 'priority') control = { kind: 'unsignalized', signs: priorityRoadSigns(net, j) };
       // 手动设置过配时的信号灯改成别的控制方式，配时会丢掉
       const lostPlan = j.control.kind === 'signal' && !j.control.autoPlan && c !== 'signal' ? j.control.plan.phases.length : 0;
-      if (!this.run(CONTROL_LABELS[c], () => planSetJunctionControl(net, id, control))) return;
+      if (!this.report(this.editor.actions.setJunctionControl(id, control, CONTROL_LABELS[c]))) return;
       const undo = lostPlan > 0 ? `，原来手动设置的信号配时（${lostPlan} 个相位）已丢掉，Ctrl+Z 可撤销` : '';
       if (c === 'auto') this.notifyResult('已恢复自动', true, undo);
       else if (c === 'signal') this.notifyResult('已改为信号灯', false);
@@ -191,7 +189,7 @@ export class SignalEditor {
       this.editor.notify(plan, 'warn');
       return;
     }
-    const done = this.run(planActionLabel(action), () => planSetJunctionControl(net, id, { kind: 'signal', plan }));
+    const done = this.runPlan(planActionLabel(action), () => planSetJunctionControl(net, id, { kind: 'signal', plan }));
     // 一次改很多值的操作在状态栏说一句结果
     if (done && action.kind === 'template') this.notifyResult(`已套用${SIGNAL_TEMPLATE_LABELS[action.template]}模板`, false);
   }
@@ -208,8 +206,14 @@ export class SignalEditor {
 
   // ---------- 内部 ----------
 
-  /** 执行成功时返回 true。 */
-  private run(label: string, plan: () => ReturnType<typeof planSetJunctionControl>): boolean {
+  /** 失败时在状态栏说原因；成功（含没有变化）返回 true。 */
+  private report(r: ActionOutcome): boolean {
+    if (!r.ok) this.editor.notify(r.errors.join('；'), 'error');
+    return r.ok;
+  }
+
+  /** 手动配时和"保留当前控制"带的是完整的控制数据，操作目录的路口管制方式（只支持自动配时）装不下，规划后直接提交。成功时返回 true。 */
+  private runPlan(label: string, plan: () => ReturnType<typeof planSetJunctionControl>): boolean {
     const r = plan();
     if (!r.ok) {
       this.editor.notify(r.errors.join('；'), 'error');

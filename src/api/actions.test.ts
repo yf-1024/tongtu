@@ -129,6 +129,16 @@ describe('操作目录', () => {
     expect(api.undo().done).toBe(false);
   });
 
+  it('路段参数：id 和 ids 要且只能给一个；ids 是一批路段', async () => {
+    const { api, network } = setup();
+    const [a, b] = network.segmentIds();
+    expect(await api.preview('removeRoad', {})).toMatchObject({ ok: false, errors: [{ message: 'id 和 ids 要且只能给一个' }] });
+    expect(await api.preview('removeRoad', { id: a, ids: [b] })).toMatchObject({ ok: false });
+    const r = await api.apply('setSegmentTraffic', { ids: [a, b], speedLimitKmh: 33 });
+    const v = value(r);
+    expect(v.kind === 'network' && v.segments.modified.map((m: { id: number }) => m.id)).toEqual([a, b]);
+  });
+
   it('绿波至少 2 个路口', async () => {
     const { api, network } = setup();
     const j = centerId(network);
