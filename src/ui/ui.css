@@ -481,9 +481,18 @@ kbd {
   visibility: hidden;
 }
 
-/* 还没出现的内容先占着位置：面板高度不随状态变化 */
-.tongtu-reserve-hidden {
-  visibility: hidden;
+/* 修路选项 3 行 × 2 列：每格一组 */
+.tongtu-options-grid {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 12px;
+}
+
+/* 两列选项要让出一半宽度，窗口窄于 960 时卡片区连一张卡片都放不下，选项退回单列 */
+@media (max-width: 960px) {
+  .tongtu-options-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* 立交形式卡片：左侧平面示意，右侧名称和适用条件；不比道路卡片高，叠在一起时面板高度由道路卡片定 */
