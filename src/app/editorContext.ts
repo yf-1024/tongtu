@@ -56,6 +56,9 @@ export function createEditorContext(p: EditorParts): EditorContext {
     showWorldLabels: (labels) => p.worldLabels.set(labels),
     reveal: (points) => p.reveal.request(points),
     exitTool: () => p.exitTool(),
+    get infoViewOpen() {
+      return useUiStore.getState().infoPage !== null;
+    },
     // 先找车和行人，都没有再找路段、路口（路段用车、路口统计）
     vehicles: {
       pickAt: (x, y) => {

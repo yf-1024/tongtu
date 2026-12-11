@@ -10,7 +10,7 @@ import type { TrafficSim } from './TrafficSim';
 import { meanCarOffset, nodePoint } from './VehicleSelection';
 
 // 点一条路或一个路口（docs/modules/sim-engine.md"路段用车与路口统计"）：选中、定时查询、画路线、面板数据。
-// 浏览工具和交通统计页点不到车时走这里。
+// 信息视图打开时的浏览工具、以及交通统计页点不到车时走这里。
 
 /** 选中期间每隔这么久（真实时间，秒）查询一次。 */
 const QUERY_INTERVAL = 1;

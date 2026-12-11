@@ -36,7 +36,7 @@ export interface StatusReading {
 export interface VehiclePicker {
   /** 屏幕坐标（相对画布，CSS 像素）处有车就选中它并返回 true，否则取消选中并返回 false。 */
   pickAt(screenX: number, screenY: number): boolean;
-  /** 只找车和行人：有就选中并返回 true；没有则取消车辆选中（不碰路的分析选中）。浏览工具用，路段交给点选编辑，路口仍用 pickAt。 */
+  /** 只找车和行人：有就选中并返回 true；没有则取消车辆选中（不碰路的分析选中）。信息视图关着时浏览工具用它，这时点路和路口没有反应。 */
   pickVehicleAt(screenX: number, screenY: number): boolean;
   readonly hasSelection: boolean;
   clear(): void;
@@ -79,6 +79,8 @@ export interface EditorContext {
   reveal(points: readonly Vec3[]): void;
   /** 切回浏览工具。 */
   exitTool(): void;
+  /** 信息视图是否打开；打开时浏览工具点路口、路段看统计。 */
+  readonly infoViewOpen: boolean;
   readonly vehicles: VehiclePicker;
 }
 
