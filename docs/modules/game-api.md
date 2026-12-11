@@ -2,7 +2,7 @@
 
 位置：`src/api/`。按名字读游戏的运行情况、改路网，给开发期验证和调试用，第二期给 AI 用。设计见[统一的运行数据与操作接口](../../.agents/notes/proposed/architecture/2026-12-11-统一的运行数据与操作接口.md)（提案）。
 
-只依赖 core 和 sim，不 import three、react、DOM，在 Node 里能直接运行。现在有结构查询、运行数据查询和操作目录；Node 无界面会话在后续任务里加。
+只依赖 core 和 sim，不 import three、react、DOM，在 Node 里能直接运行。现在有结构查询、运行数据查询、操作目录和 Node 无界面会话。
 
 ## 怎么用
 
@@ -48,7 +48,7 @@
 
 ### 模拟后端
 
-`simBackend.ts` 的 `SimBackend` 是运行数据的来源：`time()`、`stats()`、`signal(node)`、`vehicles()` 读最近一份快照，`overview`、`junction`、`roadUse`、`lanes`、`vehicle` 返回 Promise。浏览器实现 `src/app/browserSimBackend.ts` 包装 `TrafficSim` 的回调式查询（`api` 不能依赖 app，所以实现放在 app）；Node 实现在 #536。
+`simBackend.ts` 的 `SimBackend` 是运行数据的来源：`time()`、`stats()`、`signal(node)`、`vehicles()` 读最近一份快照，`overview`、`junction`、`roadUse`、`lanes`、`vehicle` 返回 Promise。浏览器实现 `src/app/browserSimBackend.ts` 包装 `TrafficSim` 的回调式查询（`api` 不能依赖 app，所以实现放在 app）；Node 实现在 `headless.ts`。
 
 `lanes` 靠 `laneTable.ts` 的 `LaneTable`（车道图机动车道边 → 路段、方向、laneIndex、转向）解读 Worker 的 `LaneLoad`（按边编号排列的车速、流量、车数、排队数，见 `sim/engine/laneLoad.ts`）。`TrafficSim` 在车道图转移给 Worker 前建表，请求时把当时的表和结果配对，路网修改后旧结果仍按旧表解读。一条车道被进口道展宽、掉头区切成几段边时：流量取各段最大，车速按边长加权，车数相加。
 
@@ -86,6 +86,10 @@
 界面工具改路网走 `EditorContext.actions`（`EditorActions`，`src/app/editorActions.ts` 实现），经 `src/api/commit.ts` 的 `commitAction` 规划、提交，撤销记录名由工具给；执行器同走 `commitAction`。
 
 已迁移：删路、交通属性（分幅限速除外）、换横断面、管制方式四选一、让行标志、车道连接恢复默认。其余（手动配时、保留当前控制、反转、进口道展宽、车道连接逐条增删、修路、立交、环岛、绿波）仍自己提交。
+
+## Node 无界面游戏
+
+`headless.ts`：不开界面，同一套 `GameApi` 在 Node 进程里跑，可 `run(秒)`、`fork()` 做对照试算；说明见 [game-api-headless](game-api-headless.md)。
 
 ## 参数描述和入口校验
 

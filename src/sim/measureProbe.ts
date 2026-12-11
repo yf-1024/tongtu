@@ -1,3 +1,5 @@
+import { type HeadlessGame, wrapHeadlessGame } from '../api/headless';
+import type { GameApi } from '../api/GameApi';
 import { pedestrianSetting } from '../core/geometry/constants';
 import { GeometryCache } from '../core/geometry/GeometryCache';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
@@ -8,7 +10,7 @@ import { Simulation } from './engine/Simulation';
 import { type MeasureOptions, type Row, buildNetwork } from './measure';
 
 // measure.mjs --probe 的运行部分：对每个 场景 × 种子 × 出行率 调用一次探针函数，每次输出一行 JSON。
-// 探针是任意文件的默认导出函数，用法见 docs/testing.md"测量"。
+// 探针是任意文件的默认导出函数（可以是 async），用法见 docs/testing.md"测量"。
 
 /** 传给探针的上下文。模拟、车道图只在用到时才创建，只读几何、常量的探针几秒内出结果。 */
 export interface ProbeContext {
@@ -30,11 +32,18 @@ export interface ProbeContext {
   readonly sim: Simulation;
   /** 把模拟从当前位置推进到 --minutes 结束，每步（0.1 s）后调用 onStep(sim, 当前步数)。 */
   run(onStep?: (sim: Simulation, step: number) => void): Simulation;
+  /**
+   * 游戏接口会话（首次读取时创建，包的就是上面的 network、cache、sim）：用 game.api 查运行数据、改路网，
+   * game.run(秒) 推进，game.fork() 复制一份各自推进。用了 game 之后路网由接口修改，不要再自己改 network、不要混用 run。
+   */
+  readonly game: HeadlessGame;
+  /** game.api 的简写。 */
+  readonly api: GameApi;
 }
 
 export type Probe = (ctx: ProbeContext) => unknown;
 
-export function measureProbe(opt: MeasureOptions, probe: Probe, args: Readonly<Record<string, string>>, emit: (row: Row) => void): void {
+export async function measureProbe(opt: MeasureOptions, probe: Probe, args: Readonly<Record<string, string>>, emit: (row: Row) => void): Promise<void> {
   // 几何缓存不随开关失效，在创建 GeometryCache 之前设好
   pedestrianSetting.enabled = opt.pedestrians;
   const steps = Math.round(opt.minutes * 600);
@@ -56,6 +65,8 @@ export function measureProbe(opt: MeasureOptions, probe: Probe, args: Readonly<R
             }
             return sim;
           };
+          let game: HeadlessGame | null = null;
+          const getGame = (): HeadlessGame => (game ??= wrapHeadlessGame(network, cache, getSim(), getGraph(), seed, opt.bikes));
           const ctx: ProbeContext = {
             scene,
             seed,
@@ -71,6 +82,12 @@ export function measureProbe(opt: MeasureOptions, probe: Probe, args: Readonly<R
             get sim() {
               return getSim();
             },
+            get game() {
+              return getGame();
+            },
+            get api() {
+              return getGame().api;
+            },
             run(onStep) {
               const s = getSim();
               for (let k = s.engine.steps + 1; k <= steps; k++) {
@@ -80,7 +97,7 @@ export function measureProbe(opt: MeasureOptions, probe: Probe, args: Readonly<R
               return s;
             },
           };
-          const value = probe(ctx);
+          const value = await probe(ctx);
           emit({ scene, seed, demand, signals: signals ? 'on' : 'off', value: value === undefined ? null : value });
         }
       }
