@@ -1,125 +1,14 @@
 import { Vector3, type PerspectiveCamera } from 'three';
-import { bezierPoint } from '../core/math/bezier';
-import type { Vec2 } from '../core/math/types';
-import type { RoadNetwork } from '../core/network/RoadNetwork';
-import { type PlanResult, planAddRoad } from '../core/network/operations';
-import type { NodeId, RoadClass, SegmentId } from '../core/network/types';
-import { segmentBezier } from '../core/network/view';
+import { type GameApi, type NodeQuery, type SegmentQuery, createGameApi, findNodes, findSegments, planStraightRoad } from '../api';
+import type { SegmentId } from '../core/network/types';
 import { toThree } from '../render/coords';
 import type { App } from './App';
 import type { PerfReport } from './perfReport';
 import { frameCamera } from './worldSource';
 
-// 开发用的页面方法（window.tongtu 上的 find、toScreen、click、drag、lookAt、saveShot、addRoad），
-// 只给开发和测试用，用法见 docs/process/playtest.md。不在玩家界面里出现，参数错误直接抛错。
-
-export type Near = readonly [x: number, y: number, radius: number];
-
-export interface FoundNode {
-  readonly id: NodeId;
-  readonly x: number;
-  readonly y: number;
-  /** 节点高程（米，绝对高度）。 */
-  readonly z: number;
-  /** 相连路段数。 */
-  readonly degree: number;
-  readonly segments: readonly SegmentId[];
-  /** 给了 near 时：到 near 圆心的距离（米）。 */
-  readonly distance?: number;
-}
-
-export interface FoundSegment {
-  readonly id: SegmentId;
-  readonly start: Vec2;
-  readonly mid: Vec2;
-  readonly end: Vec2;
-  readonly startNode: NodeId;
-  readonly endNode: NodeId;
-  readonly crossSection: string;
-  readonly roadClass: RoadClass | undefined;
-  /** 两端节点上相连的其他路段数（不重复计）。 */
-  readonly neighbors: number;
-  /** 给了 near 时：中心线到 near 圆心的最短距离（米）。 */
-  readonly distance?: number;
-}
-
-export interface NodeQuery {
-  /** 相连路段数，等于这个值才返回。 */
-  readonly degree?: number;
-  /** [x, y, 半径]：只返回半径内的，按距离从近到远排序。 */
-  readonly near?: Near;
-}
-
-export interface SegmentQuery {
-  /** 横断面 id，等于这个值才返回。 */
-  readonly crossSection?: string;
-  readonly roadClass?: RoadClass;
-  /** [x, y, 半径]：中心线到圆心的最短距离在半径内才返回，按距离从近到远排序。 */
-  readonly near?: Near;
-}
-
-function distanceToPolyline(points: readonly Vec2[], x: number, y: number): number {
-  let best = Infinity;
-  for (let i = 0; i + 1 < points.length; i++) {
-    const a = points[i]!;
-    const b = points[i + 1]!;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const len2 = dx * dx + dy * dy;
-    const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / len2));
-    best = Math.min(best, Math.hypot(x - (a.x + t * dx), y - (a.y + t * dy)));
-  }
-  return best;
-}
-
-function sortByDistance<T extends { readonly distance?: number }>(items: T[], near: Near | undefined): T[] {
-  if (!near) return items;
-  return items.filter((i) => i.distance! <= near[2]).sort((a, b) => a.distance! - b.distance!);
-}
-
-export function findNodes(network: RoadNetwork, q: NodeQuery = {}): FoundNode[] {
-  const out: FoundNode[] = [];
-  for (const id of network.nodeIds()) {
-    const n = network.getNode(id)!;
-    if (q.degree !== undefined && n.segments.length !== q.degree) continue;
-    out.push({
-      id,
-      x: n.position.x,
-      y: n.position.y,
-      z: n.elevation,
-      degree: n.segments.length,
-      segments: [...n.segments],
-      ...(q.near ? { distance: Math.hypot(n.position.x - q.near[0], n.position.y - q.near[1]) } : {}),
-    });
-  }
-  return sortByDistance(out, q.near);
-}
-
-export function findSegments(network: RoadNetwork, q: SegmentQuery = {}): FoundSegment[] {
-  const out: FoundSegment[] = [];
-  for (const id of network.segmentIds()) {
-    const s = network.getSegment(id)!;
-    const roadClass = network.getCrossSection(s.crossSectionId)?.roadClass;
-    if (q.crossSection !== undefined && s.crossSectionId !== q.crossSection) continue;
-    if (q.roadClass !== undefined && roadClass !== q.roadClass) continue;
-    const bezier = segmentBezier(network, s);
-    const others = new Set([...network.getNode(s.start)!.segments, ...network.getNode(s.end)!.segments]);
-    others.delete(id);
-    out.push({
-      id,
-      start: bezier.p0,
-      mid: bezierPoint(bezier, 0.5),
-      end: bezier.p3,
-      startNode: s.start,
-      endNode: s.end,
-      crossSection: s.crossSectionId,
-      roadClass,
-      neighbors: others.size,
-      ...(q.near ? { distance: distanceToPolyline(network.getCurve(id)!.points, q.near[0], q.near[1]) } : {}),
-    });
-  }
-  return sortByDistance(out, q.near);
-}
+// 开发用的页面方法（window.tongtu 上的 api、find、toScreen、click、drag、lookAt、saveShot、addRoad），
+// 只给开发和测试用，用法见 docs/process/playtest.md。不在玩家界面里出现。
+// find、addRoad 是游戏接口（src/api/）的别名，参数错误直接抛错；新的读写用 tongtu.api。
 
 export interface ScreenPoint {
   /** 画布内的 CSS 像素，原点在画布左上角。 */
@@ -145,34 +34,16 @@ export function projectToCanvas(
   return { x: sx, y: sy, visible: p.z < 1 && sx >= 0 && sx <= size.width && sy >= 0 && sy <= size.height };
 }
 
-/** 两个端点修一条直路：端点高程是 地面高程 + elevation（离地高度，默认 0）。规划不成功时抛错，错误原文在 message 里。 */
-export function planDevRoad(
-  network: RoadNetwork,
-  a: readonly [number, number],
-  b: readonly [number, number],
-  crossSectionId: string,
-  opts: { readonly elevation?: number } = {},
-): PlanResult & { ok: true } {
-  const h = opts.elevation ?? 0;
-  const plan = planAddRoad(network, {
-    start: { kind: 'point', position: { x: a[0], y: a[1] } },
-    end: { kind: 'point', position: { x: b[0], y: b[1] } },
-    crossSectionId,
-    startElevation: network.ground.heightAt(a[0], a[1]) + h,
-    endElevation: network.ground.heightAt(b[0], b[1]) + h,
-  });
-  if (!plan.ok) throw new Error(`addRoad 失败：${plan.errors.join('；')}`);
-  return plan;
-}
-
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 const DEG = Math.PI / 180;
 const POINTER_ID = 1;
 
 export interface DevApi {
+  /** 游戏接口：`await tongtu.api.call(名字, 参数)`、`tongtu.api.catalog()`，见 docs/modules/game-api.md。 */
+  api: GameApi;
   find: {
-    nodes(q?: NodeQuery): FoundNode[];
-    segments(q?: SegmentQuery): FoundSegment[];
+    nodes(q?: NodeQuery): ReturnType<typeof findNodes>;
+    segments(q?: SegmentQuery): ReturnType<typeof findSegments>;
   };
   /** core 坐标 → 画布 CSS 像素；z 缺省取地面高程。 */
   toScreen(x: number, y: number, z?: number): ScreenPoint;
@@ -211,6 +82,7 @@ export interface PerfMeasure {
 export type DevApp = App & DevApi;
 
 export function createDevApi(app: App): DevApi {
+  const world = () => ({ network: app.network, geometry: app.geometry });
   const canvas = () => app.renderer.renderer.domElement;
   const camera = () => app.renderer.camera;
   const toScreen: DevApi['toScreen'] = (x, y, z) => {
@@ -261,7 +133,8 @@ export function createDevApi(app: App): DevApi {
   };
 
   return {
-    find: { nodes: (q) => findNodes(app.network, q), segments: (q) => findSegments(app.network, q) },
+    api: createGameApi(world),
+    find: { nodes: (q) => findNodes(world(), q), segments: (q) => findSegments(world(), q) },
     toScreen,
     click: (x, y) => drag([[x, y]]),
     drag,
@@ -307,7 +180,7 @@ export function createDevApi(app: App): DevApi {
       return { report: app.perf(), samples };
     },
     addRoad(a, b, crossSectionId, opts) {
-      const plan = planDevRoad(app.network, a, b, crossSectionId, opts);
+      const plan = planStraightRoad(app.network, a, b, crossSectionId, opts);
       app.undoStack.execute('开发接口修路', plan.changeset);
       return plan.newSegmentIds;
     },
