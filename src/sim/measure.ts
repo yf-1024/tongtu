@@ -22,9 +22,7 @@ import { LateralJumps, bodyOverlaps } from './engine/testing';
 import { HardBrakes } from './engine/signals/testing';
 import { Simulation, type SimStats } from './engine/Simulation';
 import { vehicleSlot } from './engine/vehicleInfo';
-import { WalkPlaces } from './engine/walking/walkPlaces';
-import { BikePlaces } from './engine/biking/bikePlaces';
-import { PlaceGrid } from './engine/placeGrid';
+import { LAZY_CLASSES } from './checkpointClasses';
 import { CHECKPOINT_FORMAT, type StateData, captureState, hashState, restoreState } from './checkpoint';
 import { STRESS_KEEP_DEMAND, STRESS_SIZE, STRESS_SPACING, STRESS_STUB, STRESS_TARGET_VEHICLES, STRESS_WARM_DEMAND } from './stressScene';
 
@@ -1381,9 +1379,6 @@ function runSim(
     }
   }
 }
-
-/** 模拟跑起来以后才按需创建的类：新建的模拟里还没有实例，读检查点时要从这里拿原型。读入报"没有这个类的对象"时加进来。 */
-const LAZY_CLASSES = [WalkPlaces, BikePlaces, PlaceGrid];
 
 /** 决定模拟结果的参数，记进检查点；读入时逐项相同才续跑。--fields、--no-checks、--every、--minutes 不影响模拟，可以不同。 */
 function checkpointParams(scene: string, seed: number, demand: number, autoSignals: boolean, opt: MeasureOptions): Record<string, unknown> {

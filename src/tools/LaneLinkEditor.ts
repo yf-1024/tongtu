@@ -1,6 +1,6 @@
 import type { LaneConnection } from '../core/geometry/types';
 import type { Vec2 } from '../core/math/types';
-import { planResetLaneLinks, planSetLaneLinks } from '../core/network/laneOperations';
+import { planSetLaneLinks } from '../core/network/laneOperations';
 import type { LaneLink, LaneRef, NodeId } from '../core/network/types';
 import { LaneLinkOverlay, coloredRibbonGeometry } from '../render/LaneLinkOverlay';
 import type { EditorContext } from './EditorContext';
@@ -187,12 +187,11 @@ export class LaneLinkEditor {
 
   resetLinks(): void {
     if (this.nodeId === null) return;
-    const r = planResetLaneLinks(this.editor.network, this.nodeId);
+    const r = this.editor.actions.resetLaneLinks(this.nodeId, '恢复默认车道连接');
     if (!r.ok) {
       this.editor.notify(r.errors.join('；'), 'error');
       return;
     }
-    this.editor.execute('恢复默认车道连接', r.changeset);
     this.notifyReset(r);
   }
 

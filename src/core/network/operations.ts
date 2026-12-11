@@ -43,7 +43,7 @@ import { type MergePart, type NewPiece } from './seamMerge';
 import type { RoadNetwork } from './RoadNetwork';
 import { isCombinedSectionId } from './combinedSection';
 import { AT_GRADE_MAX_DZ, GROUND_TOLERANCE, MIN_CLEARANCE, STANDARD_CLEARANCE, clearanceBelowStandardText, clearanceShortText, MIN_HEIGHT_ABOVE_GROUND, MIN_RADIUS_MARGIN, MIN_SEGMENT_LENGTH, NODE_REUSE_DISTANCE, tooDeepMessage } from './rules';
-import { pickRoadName } from './roadNames';
+import { continuedRoadName, pickRoadName } from './roadNames';
 import type { CrossSection, NodeId, RoadNode, RoadSegment, SegmentId } from './types';
 import { type NetworkView, OverlayView, segmentElevationAt } from './view';
 
@@ -859,7 +859,17 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
   const bounds = [0, ...interiorTs, 1];
   const allPieces = splitBezierMulti(bez, interiorTs);
   const newSegmentIds: SegmentId[] = [];
-  const roadName = cs.roadClass === 'ramp' ? undefined : pickRoadName(base, cs.roadClass);
+  // 接着已有道路的尽头修、等级相同、转角不大时沿用原路名，其余情况起新名字（docs/design/road-names.md）
+  const roadName =
+    cs.roadClass === 'ramp'
+      ? undefined
+      : (continuedRoadName(
+          base,
+          bez,
+          cs.roadClass,
+          sStop.target.kind === 'node' ? sStop.target.nodeId : null,
+          eStop.target.kind === 'node' ? eStop.target.nodeId : null,
+        ) ?? pickRoadName(base, cs.roadClass));
   const otherSpeed = defaultOtherSpeedLimit(cs);
   for (let i = 0; i + 1 < merged.length; i++) {
     const ta = merged[i]!.t;

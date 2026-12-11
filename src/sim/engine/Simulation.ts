@@ -3,6 +3,7 @@ import { DEFAULT_CONFIG, STEP_SECONDS, type SimConfig } from './config';
 import { type InvariantReport, checkInvariants, newReport, violationCount } from './invariants';
 import { moveVehicles } from './movement';
 import { type JunctionStats, type TrafficOverview, junctionStats, trafficOverview } from './junctionStats';
+import { type LaneLoad, laneLoad } from './laneLoad';
 import { type RoadUse, roadUse } from './roadUse';
 import { Rerouter } from './routing/rerouter';
 import { edgeTargetDs } from './routing/routeGraph';
@@ -216,6 +217,11 @@ export class Simulation {
   /** 分析图层用的机动车边车速比和流量（EdgeStats.traffic）。 */
   edgeTraffic(): EdgeTraffic {
     return this.st.edgeStats.traffic(this.st.lists);
+  }
+
+  /** 每条机动车边的车速、流量、车数和排队数（laneLoad.ts）。 */
+  laneLoad(): LaneLoad {
+    return laneLoad(this.st);
   }
 
   /** 经过路段 segment 的车（roadUse.ts）。 */

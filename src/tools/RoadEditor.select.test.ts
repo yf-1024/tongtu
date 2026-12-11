@@ -13,6 +13,7 @@ import { VEHICLE_TRUCK } from '../core/vehicleTypes';
 import { addRoad, v } from '../core/testing/scenarios';
 import { DIRECTION_COLOR } from './DirectionOverlay';
 import type { EditorContext } from './EditorContext';
+import { createEditorActions } from '../app/editorActions';
 import type { EditPanelInfo } from './editPanelInfo';
 import { RoadEditor } from './RoadEditor';
 import type { ToolPointerEvent } from './Tool';
@@ -58,6 +59,7 @@ function setup(sectionB = 'local-2', build?: (net: RoadNetwork) => void) {
     setHint() {},
     reveal() {},
   } as unknown as EditorContext;
+  Object.assign(editor, { actions: createEditorActions(() => ({ network: editor.network, geometry: editor.geometry }), (label, cs) => editor.execute(label, cs)) });
   const tool = new RoadEditor(editor, (info) => infos.push(info));
   const overlay = new Group();
   tool.activate({ overlay, pickGround: (x, y) => ({ x, y }), pickAboveGround: (x, y) => ({ x, y }) });

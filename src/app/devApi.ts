@@ -1,4 +1,5 @@
 import { Vector3, type PerspectiveCamera } from 'three';
+import { createBrowserSimBackend } from './browserSimBackend';
 import { type GameApi, type NodeQuery, type SegmentQuery, createGameApi, findNodes, findSegments, planStraightRoad } from '../api';
 import type { SegmentId } from '../core/network/types';
 import { toThree } from '../render/coords';
@@ -82,7 +83,8 @@ export interface PerfMeasure {
 export type DevApp = App & DevApi;
 
 export function createDevApi(app: App): DevApi {
-  const world = () => ({ network: app.network, geometry: app.geometry });
+  const sim = createBrowserSimBackend(app.traffic);
+  const world = () => ({ network: app.network, geometry: app.geometry, sim });
   const canvas = () => app.renderer.renderer.domElement;
   const camera = () => app.renderer.camera;
   const toScreen: DevApi['toScreen'] = (x, y, z) => {
@@ -133,7 +135,7 @@ export function createDevApi(app: App): DevApi {
   };
 
   return {
-    api: createGameApi(world),
+    api: createGameApi(world, () => app.gameHost()),
     find: { nodes: (q) => findNodes(world(), q), segments: (q) => findSegments(world(), q) },
     toScreen,
     click: (x, y) => drag([[x, y]]),

@@ -88,3 +88,57 @@ describe('道路命名', () => {
     expect(names(copy)[0]).toBeTruthy();
   });
 });
+
+describe('从道路尽头接着修的路取名', () => {
+  it.each([0, 20])('转角落在这个方向 %i°：沿用原路名', (deg) => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(400, 0));
+    const original = names(net)[0]!;
+    const a = (deg * Math.PI) / 180;
+    addRoad(net, v(400, 0), v(400 + 400 * Math.cos(a), 400 * Math.sin(a)), { mergeSeams: false });
+    expect(names(net)).toEqual([original, original]);
+  });
+
+  it('从老路的起点一头接出去（新路的终点接在断头上）：沿用原路名', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(400, 0));
+    const original = names(net)[0]!;
+    addRoad(net, v(-300, 0), v(0, 0), { mergeSeams: false });
+    expect(names(net)).toEqual([original, original]);
+  });
+
+  it('转大弯超过约 30°：起新名字', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(400, 0));
+    const original = names(net)[0]!;
+    const a = (60 * Math.PI) / 180;
+    addRoad(net, v(400, 0), v(400 + 400 * Math.cos(a), 400 * Math.sin(a)), { mergeSeams: false });
+    const after = names(net);
+    expect(after[0]).toBe(original);
+    expect(after[1]).not.toBe(original);
+  });
+
+  it('接在路口上：起新名字', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(400, 0));
+    addRoad(net, v(200, -200), v(200, 200));
+    const junction = net.nodeIds().find((id) => {
+      const p = net.getNode(id)!.position;
+      return Math.abs(p.x - 200) < 0.01 && Math.abs(p.y) < 0.01;
+    })!;
+    const before = names(net);
+    const r = addRoad(net, net.getNode(junction)!.position, v(600, -300), { mergeSeams: false });
+    const added = net.getSegment(r.newSegmentIds[0]!)!.name;
+    expect(added).not.toBeUndefined();
+    expect(before).not.toContain(added);
+  });
+
+  it('道路等级不同：起新名字', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(400, 0));
+    const original = names(net)[0]!;
+    addRoad(net, v(400, 0), v(800, 0), { cs: 'arterial-4board-6', mergeSeams: false });
+    expect(names(net)).toHaveLength(2);
+    expect(names(net)[1]).not.toBe(original);
+  });
+});

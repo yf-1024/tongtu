@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { buildScenario } from '../core/testing/scenarios';
+import { createHeadlessGame } from './headless';
+
+// Node 无界面游戏：同一个脚本两次逐位相同；复制出来的两份互相独立；复制不改变结果。
+
+const make = () => createHeadlessGame({ network: buildScenario('corridor'), config: { demandPerMinute: 300 } });
+
+describe('无界面游戏', () => {
+  it('同样的脚本跑两遍，状态逐位相同', () => {
+    const a = make();
+    const b = make();
+    a.run(40);
+    b.run(40);
+    expect(a.stateHash()).toBe(b.stateHash());
+  });
+
+  it('不改任何东西复制一份，各自接着跑，结果与不复制的相同', () => {
+    const whole = make();
+    whole.run(60);
+    const a = make();
+    a.run(30);
+    const b = a.fork();
+    expect(b.stateHash()).toBe(a.stateHash());
+    a.run(30);
+    b.run(30);
+    expect(a.stateHash()).toBe(whole.stateHash());
+    expect(b.stateHash()).toBe(whole.stateHash());
+  });
+
+  it('只在复制出来的一份里改信号：原来的不变，两份的路网和结果不同', async () => {
+    const a = make();
+    a.run(30);
+    const b = a.fork();
+    const before = JSON.stringify(a.network.toJSON());
+    const r = await b.api.apply('greenWave', { ids: [4, 7], speedKmh: 30 });
+    expect(r.ok).toBe(true);
+    expect(JSON.stringify(a.network.toJSON())).toBe(before);
+    expect(JSON.stringify(b.network.toJSON())).not.toBe(before);
+    a.run(60);
+    b.run(60);
+    expect(a.stateHash()).not.toBe(b.stateHash());
+    // 修改之后的运行数据查询仍然可用（车道表随车道图换新）
+    const lanes = await b.api.call('lanes', { id: b.network.segmentIds()[0]! });
+    expect(lanes).toMatchObject({ ok: true });
+  });
+
+  it('改路网之后的复制，与对应的原件逐位相同', async () => {
+    const a = make();
+    a.run(20);
+    const r = await a.api.apply('setJunctionControl', { id: 4, kind: 'unsignalized' });
+    expect(r.ok).toBe(true);
+    a.run(10);
+    const b = a.fork();
+    expect(b.stateHash()).toBe(a.stateHash());
+    a.run(20);
+    b.run(20);
+    expect(b.stateHash()).toBe(a.stateHash());
+  });
+});

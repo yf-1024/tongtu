@@ -16,9 +16,9 @@
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `DEFAULT_UTURN_SHARE` | 常量 | 45 | 掉头出行占小客车出行的比例（SimConfig.uturnShare） |
-| `TrafficSimOptions` | 接口 | 47 |  |
-| `TrafficSim` | 类 | 73 |  |
+| `DEFAULT_UTURN_SHARE` | 常量 | 44 | 掉头出行占小客车出行的比例（SimConfig.uturnShare） |
+| `TrafficSimOptions` | 接口 | 46 |  |
+| `TrafficSim` | 类 | 72 |  |
 | `readTrafficParams` | 函数 | 642 | URL 参数 ?seed=N（随机种子，默认 1）、?demand=N（本次的初始出行率，不写入本地存储）、&walk=倍数（本次的初始步行倍数，0～5，不写入本地存储）、&bike=倍数（本次的初始自行车倍数，0～5，不写入本地存储）、 ?checkInvariants=1（每步检查不变量，默认关闭）、?junction=priority（无信号路口主干路优先，用于和默认的先到先走对比）、 ?signals=off（自动装的信号灯不生效，见 autoSignals）、?pedestrians=off（不考虑行人，见 pedestrians）、?bikes=off（不考虑自行车，见 bikes）、 ?overlay=bikes（调试叠加层画自行车能走的边） |
 
 ## `src/core/geometry/bend.ts`（715 行）
@@ -291,7 +291,7 @@
 | `planMainAtGrade` | 函数 | 522 | 主路回到地面（切到平交、仅辅路或换一种分开方式时的一步）：去掉主幅单独的一段和两端合幅点，路口两侧接回组合路段穿过路口 |
 | `withMainCrossings` | 函数 | 605 | 修平行路时的交叉方式（下穿、上跨）只作用于主幅：整组按平交修，这一笔新成的主辅路路口（主幅两侧都有辅路）逐个做主路下穿或上跨 |
 
-## `src/core/network/operations.ts`（1395 行）
+## `src/core/network/operations.ts`（1405 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -303,13 +303,13 @@
 | `SnapResult` | 接口 | 192 |  |
 | `findSnap` | 函数 | 203 | 最近的吸附目标：节点优先，其次路段上的投影点 |
 | `planAddRoad` | 函数 | 403 | 规划修一条路 |
-| `finishPlannedChange` | 函数 | 1170 | 分段规划（AddRoadRequest.deferCheck）拼好的整个变更集做 finishPlan：接缝合并、进口道展宽善后、完整校验 |
-| `planRemoveSegment` | 函数 | 1222 | 规划删除一条路段，同时删除因此变成孤立的节点 |
-| `removalGroup` | 函数 | 1289 | 拆路工具点路段 sid 时一起拆的路段：出口匝道的逐级限速段和它们降到的那一段（M5-P183），其余只有 sid 自己 |
-| `planRemoveRoad` | 函数 | 1294 | 拆路工具：拆掉 removalGroup 的各段，合成一个变更集（一步撤销） |
-| `planRemoveRoads` | 函数 | 1322 | 拖选拆除：把几段路（各自带 removalGroup）一次拆掉，合成一个变更集（一步撤销） |
-| `RoadPreviewRequest` | 接口 | 1351 |  |
-| `computeRoadPreview` | 函数 | 1369 | 不依赖路网，直接根据曲线、横断面和两端高程算出路段几何（不做路口退让），供绘制工具显示虚影 |
+| `finishPlannedChange` | 函数 | 1180 | 分段规划（AddRoadRequest.deferCheck）拼好的整个变更集做 finishPlan：接缝合并、进口道展宽善后、完整校验 |
+| `planRemoveSegment` | 函数 | 1232 | 规划删除一条路段，同时删除因此变成孤立的节点 |
+| `removalGroup` | 函数 | 1299 | 拆路工具点路段 sid 时一起拆的路段：出口匝道的逐级限速段和它们降到的那一段（M5-P183），其余只有 sid 自己 |
+| `planRemoveRoad` | 函数 | 1304 | 拆路工具：拆掉 removalGroup 的各段，合成一个变更集（一步撤销） |
+| `planRemoveRoads` | 函数 | 1332 | 拖选拆除：把几段路（各自带 removalGroup）一次拆掉，合成一个变更集（一步撤销） |
+| `RoadPreviewRequest` | 接口 | 1361 |  |
+| `computeRoadPreview` | 函数 | 1379 | 不依赖路网，直接根据曲线、横断面和两端高程算出路段几何（不做路口退让），供绘制工具显示虚影 |
 
 ## `src/core/network/planBase.ts`（1295 行）
 
@@ -492,20 +492,20 @@
 | `SegmentPartOf` | 类型 | 111 | 路段 id → 路段的车道边数据 |
 | `buildNodePart` | 函数 | 113 |  |
 
-## `src/sim/measure.ts`（1565 行）
+## `src/sim/measure.ts`（1560 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `MeasureWhat` | 类型 | 34 |  |
-| `MeasureOptions` | 接口 | 36 |  |
-| `CheckpointFile` | 接口 | 83 | 检查点文件内容：头部用来核对能不能续跑，state 是 captureState 的产物 |
-| `CheckpointIO` | 接口 | 96 | 检查点的文件读写（v8 序列化、fs）由调用方给，本模块不依赖 Node |
-| `Row` | 类型 | 102 |  |
-| `RawOptions` | 类型 | 105 | 脚本传来的原始参数：`--键 值` 是字符串，不带值的开关是 true |
-| `sceneNames` | 函数 | 121 |  |
-| `normalizeOptions` | 函数 | 126 | 校验并转换脚本传来的参数 |
-| `buildNetwork` | 函数 | 257 |  |
-| `measure` | 函数 | 1533 | 按选项跑全部场景，每行调用一次 emit |
+| `MeasureWhat` | 类型 | 32 |  |
+| `MeasureOptions` | 接口 | 34 |  |
+| `CheckpointFile` | 接口 | 81 | 检查点文件内容：头部用来核对能不能续跑，state 是 captureState 的产物 |
+| `CheckpointIO` | 接口 | 94 | 检查点的文件读写（v8 序列化、fs）由调用方给，本模块不依赖 Node |
+| `Row` | 类型 | 100 |  |
+| `RawOptions` | 类型 | 103 | 脚本传来的原始参数：`--键 值` 是字符串，不带值的开关是 true |
+| `sceneNames` | 函数 | 119 |  |
+| `normalizeOptions` | 函数 | 124 | 校验并转换脚本传来的参数 |
+| `buildNetwork` | 函数 | 255 |  |
+| `measure` | 函数 | 1528 | 按选项跑全部场景，每行调用一次 emit |
 
 ## `src/tools/RoadEditor.ts`（785 行）
 
