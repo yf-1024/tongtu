@@ -66,7 +66,17 @@ export async function runRuntimeAction(host: ActionHost, name: string, args: Run
   const before = runtime.get();
   const problems = runtimeProblems(before, args);
   if (problems.length > 0) return fail(problems);
-  const after = commit ? await applyRuntime(runtime, args) : previewRuntime(before, args);
+  let after: RuntimeSettings;
+  if (commit) {
+    try {
+      after = await applyRuntime(runtime, args);
+    } catch (e) {
+      // 快进被拒（已经在快进、没有模拟）时，前面的设置已经生效
+      return fail([e instanceof Error ? e.message : String(e)]);
+    }
+  } else {
+    after = previewRuntime(before, args);
+  }
   return { ok: true, value: { kind: 'runtime', action: name, applied: commit, before, after } };
 }
 

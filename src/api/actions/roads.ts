@@ -48,7 +48,7 @@ export const addRoadAction: ActionDef<AddRoadArgs> = {
     fields: {
       from: point('起点坐标'),
       to: point('终点坐标'),
-      crossSectionId: { type: 'string', description: '横断面 id，如 "arterial-6"；不存在时错误里列出可用的 id' },
+      crossSectionId: { type: 'string', description: '横断面 id；不存在时错误里列出可用的 id' },
       elevation: { type: 'number', unit: '米', description: '离地高度，0 为贴地，负数为下穿', default: 0 },
     },
   },

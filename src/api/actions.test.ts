@@ -22,6 +22,7 @@ function setup() {
         setWalkMultiplier: (v) => void (settings = { ...settings, walkMultiplier: v }),
         setBikeMultiplier: (v) => void (settings = { ...settings, bikeMultiplier: v }),
         fastForward: async (s) => {
+          if (s === 13) throw new Error('已经在快进');
           settings = { ...settings, time: (settings.time ?? 0) + s };
           return settings.time!;
         },
@@ -157,6 +158,7 @@ describe('操作目录', () => {
     const a = await api.apply('setRuntime', { demandPerMinute: 120, speed: '4', fastForwardSeconds: 30 });
     expect(value(a)).toMatchObject({ applied: true, after: { demandPerMinute: 120, speed: 4, time: 30 } });
     expect(api.undo().done).toBe(false);
+    expect(await api.apply('setRuntime', { fastForwardSeconds: 13 })).toMatchObject({ ok: false, errors: [{ message: '已经在快进' }] });
     expect(await api.apply('setRuntime', { bikeMultiplier: 1 })).toMatchObject({ ok: false, errors: [{ message: expect.stringContaining('自行车出行已关闭') }] });
     expect(await api.apply('setRuntime', { speed: '3' })).toMatchObject({ ok: false, errors: [{ path: 'speed' }] });
   });
