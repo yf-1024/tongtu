@@ -1,5 +1,5 @@
 import { Mesh, MeshBasicMaterial } from 'three';
-import { planRemoveRoads, removalGroup } from '../core/network/operations';
+import { removalGroup } from '../core/network/operations';
 import { segmentPath } from '../core/network/segmentPath';
 import type { NodeId, SegmentId } from '../core/network/types';
 import { junctionOverlayGeometry, segmentOverlayGeometry } from '../render/roads/overlayGeometry';
@@ -95,13 +95,12 @@ export class BulldozeTool implements Tool {
     this.hovered = null; // 让 update() 按光标下的东西重新定提示
     this.editor.setHint(HINT);
     if (ids.length === 0) return;
-    const plan = planRemoveRoads(this.editor.network, ids);
-    if (!plan.ok) {
-      this.editor.notify(plan.errors.join('；'), 'error');
+    const r = this.editor.actions.removeRoads(ids, '删除道路');
+    if (!r.ok) {
+      this.editor.notify(r.errors.join('；'), 'error');
       return;
     }
-    this.editor.execute('删除道路', plan.changeset);
-    const reset = resetNotice(plan);
+    const reset = resetNotice(r);
     if (reset) this.editor.notify(reset, 'info');
     this.setHighlight([]);
   }

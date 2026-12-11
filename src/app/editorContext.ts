@@ -5,6 +5,7 @@ import type { RoadPick, RoadRenderer } from '../render/roads/RoadRenderer';
 import type { SceneRenderer } from '../render/SceneRenderer';
 import type { EditorContext, HintText, NoticeTone, StatusReading } from '../tools/EditorContext';
 import { useUiStore } from '../ui/store';
+import { createEditorActions } from './editorActions';
 import type { FloatingLabel } from './FloatingLabel';
 import type { RoadAnalysis } from './RoadAnalysis';
 import type { VehicleSelection } from './VehicleSelection';
@@ -33,6 +34,10 @@ export interface EditorParts {
 
 /** 给工具的编辑接口。 */
 export function createEditorContext(p: EditorParts): EditorContext {
+  const actions = createEditorActions(
+    () => ({ network: p.network(), geometry: p.geometry() }),
+    (label, cs) => p.execute(label, cs),
+  );
   return {
     get network() {
       return p.network();
@@ -46,6 +51,7 @@ export function createEditorContext(p: EditorParts): EditorContext {
     camera: p.renderer.cameraController,
     autoSignals: p.autoSignals,
     execute: (label, cs) => p.execute(label, cs),
+    actions,
     setHint: (text) => p.setHint(text),
     setStatusReading: (reading) => p.setStatusReading(reading),
     notify: (text, tone) => p.notify(text, tone),
