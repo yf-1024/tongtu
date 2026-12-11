@@ -29,7 +29,7 @@ function junctionControls({ geometry }: ApiWorld): JunctionControl[] {
 
 export interface OverviewResult {
   readonly time: number;
-  /** 路网上的车辆数（含自行车）。 */
+  /** 路网上的机动车数（不含自行车）。 */
   readonly vehicles: number;
   /** 已生成、还没驶入路网的出发排队数。 */
   readonly waitingToDepart: number;
@@ -46,11 +46,11 @@ export interface OverviewResult {
 
 export const overviewQuery: QueryDef<Record<string, never>, OverviewResult> = {
   name: 'overview',
-  title: '读整体路况：在网车辆、出行完成情况、整体车速比、各管制方式路口数、最堵的 3 个路口',
+  title: '读整体路况：在网机动车、出行完成情况、整体车速比、各管制方式路口数、最堵的 3 个路口',
   params: { type: 'object', description: '无参数', fields: {} },
   returns:
-    '{ time（最近一份快照的模拟秒）, vehicles（在网车辆数，含自行车）, waitingToDepart（出发排队数）, completedTrips（累计完成出行）, averageTripSeconds（近期平均出行用时，秒）, ' +
-    'averageSpeedMps（在网车辆平均车速，m/s）, speedRatio（整体车速比，无观测为 null）, junctions（total、signal、signs 让行标志、none 无控制）, ' +
+    '{ time（最近一份快照的模拟秒）, vehicles（在网机动车数，不含自行车）, waitingToDepart（出发排队数）, completedTrips（累计完成出行）, averageTripSeconds（近期平均出行用时，秒）, ' +
+    'averageSpeedMps（在网机动车平均车速，m/s）, speedRatio（整体车速比，无观测为 null）, junctions（total、signal、signs 让行标志、none 无控制）, ' +
     'busiest（平均延误最大的 3 个路口：id、label、delaySeconds 秒/车、maxQueueMeters 排队最长进口的排队长度，米）}。',
   async run(world) {
     const { sim, time } = requireSim(world);

@@ -17,6 +17,7 @@ export function startPoll(
   intervalSeconds: number,
   callback: (result: CallResult) => void,
 ): PollHandle {
+  if (!(intervalSeconds > 0) || !Number.isFinite(intervalSeconds)) throw new Error(`poll 的间隔应为大于 0 的秒数，收到 ${intervalSeconds}`);
   let serial = 0;
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
