@@ -25,13 +25,13 @@ function setup(infoViewOpen: boolean) {
 }
 
 describe('浏览工具点地图', () => {
-  it('信息视图打开：先点车，没点到车再看路口、路段的统计', () => {
+  it('信息视图打开：调 pickAt', () => {
     const t = setup(true);
     t.click();
     expect(t.calls).toEqual(['pickAt']);
   });
 
-  it('信息视图关着：只点车，点路和路口没有反应', () => {
+  it('信息视图关着：调 pickVehicleAt', () => {
     const t = setup(false);
     t.click();
     expect(t.calls).toEqual(['pickVehicleAt']);

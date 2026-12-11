@@ -2,7 +2,7 @@ import type { EditorContext } from './EditorContext';
 import type { Tool, ToolPointerEvent } from './Tool';
 
 /**
- * 不拿工具时的状态：点车、行人查看路线，信息视图打开时点路口、路段还能看统计（左上面板）；
+ * 不拿工具时的状态：点车、行人查看路线，信息视图打开时点路口、路段还能看统计（统计面板）；
  * 信息视图关着时点路和路口没有反应。要改路、路口，用底栏"编辑"进入道路编辑模式（EditTool）。
  */
 export class BrowseTool implements Tool {
