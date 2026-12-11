@@ -489,14 +489,14 @@ export class Pedestrians {
       const limit = !this.poisson && this.allowRate[w]! > 0;
       const left = limit ? this.startAllowance(p, w, t) : Infinity;
       const row = this.rowTmp;
-    row[0] = row[1] = 0;
+      row[0] = row[1] = 0;
       if (limit) for (let d = 0; d < 2; d++) row[d] = t >= p.rowAt[d]! - 1e-9 ? this.allowMax[w]! : 0;
       else row[0] = row[1] = Infinity;
       const went = this.wentTmp;
-    went[0] = went[1] = 0;
+      went[0] = went[1] = 0;
       let kept = 0;
       const blocked = this.blockedTmp;
-    blocked[0] = blocked[1] = false;
+      blocked[0] = blocked[1] = false;
       for (const x of p.waiting) {
         // 同一方向前面的人被车挡住或这一排满了，后面的人也等；额度用完时两个方向都等
         const free = !blocked[x.dir] && row[x.dir]! > 0 && went[0]! + went[1]! + 1 <= left ? this.vehicleBlocks(st, w, p, x) : BLOCKED;

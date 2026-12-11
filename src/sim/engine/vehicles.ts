@@ -62,7 +62,7 @@ export class VehicleStore {
   /** 路线在路线池里的偏移、长度（有向路段的个数）。 */
   routeStart!: Int32Array;
   routeLength!: Int32Array;
-  /** 每次 RoutePool.assign 改写路线时加一（导航的下一条边缓存按它判断路线没变）。 */
+  /** 每次 RoutePool.assign 改写路线时加一（导航的下一条边缓存按它判断路线没变）；车型在生成后不得再改。 */
   routeVersion!: Int32Array;
   /** 路线游标：车辆所在车道边（或所在连接边的出口车道）属于 route[cursor]。 */
   cursor!: Int32Array;
