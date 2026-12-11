@@ -290,8 +290,8 @@ export class RoadEditor implements XrayDemandSource {
   }
 
   private updateHint(): void {
-    if (this.hintPaused) return;
     this.hintDragging = this.s.drag !== null;
+    if (this.hintPaused) return;
     if (this.s.drag !== null) this.editor.setHint(dragHint);
     else if (this.s.sel === null) this.editor.setHint(idleHint);
     else if (this.s.seed === null) this.editor.setHint(multiHint);

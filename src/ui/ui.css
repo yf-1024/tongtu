@@ -639,7 +639,6 @@ kbd {
 
 .tongtu-bottom .ui-hint > span:first-child {
   min-width: 0;
-  flex: 0 1 auto;
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;

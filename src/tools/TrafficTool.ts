@@ -73,7 +73,8 @@ export class TrafficTool implements Tool {
 
   /**
    * push：把子面板要显示的数据交给 app。
-   * embedded 为 true 时是浏览工具里"点选路口"用的那一份：不画出入口环、不改操作提示，选中的路口由浏览工具的点击决定。
+   * embedded 为 true 时是编辑工具里"点选路口"用的那一份：不画出入口环，选中的路口由编辑工具的点击决定；
+   * 操作提示默认不写，打开分组页后由 setHintOwner 交给这一页的子编辑器写。
    */
   constructor(
     private readonly editor: EditorContext,
