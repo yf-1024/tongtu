@@ -159,7 +159,7 @@ export interface BusyJunction {
 export interface TrafficOverview {
   /** 整体车速比：有观测的车道边按边长加权平均的车速比；路网上没有有观测的路段时为 null。 */
   readonly speedRatio: number | null;
-  /** 平均延误最大的路口，从大到小。 */
+  /** 平均延误最大的路口，从大到小；limit 为 null 时是全部有观测的路口（交通管理清单用）。 */
   readonly busiest: readonly BusyJunction[];
 }
 
@@ -182,20 +182,23 @@ function overallSpeedRatio(st: EngineState): number | null {
   return total > 0 ? sum / total : null;
 }
 
-export function trafficOverview(st: EngineState, limit: number): TrafficOverview {
+export function trafficOverview(st: EngineState, limit: number | null): TrafficOverview {
   return { speedRatio: overallSpeedRatio(st), busiest: busiestJunctions(st, limit) };
 }
 
-/** 平均延误最大的 limit 个路口，从大到小；只列有连接边的路口，没有观测或延误为 0 的不列。 */
-function busiestJunctions(st: EngineState, limit: number): BusyJunction[] {
+/**
+ * 平均延误最大的路口，从大到小；只列有连接边的路口，没有观测的不列。
+ * limit 为 null 时返回全部（含延误为 0 的），交通管理清单要看全路网；给了数时只取前 limit 个。
+ */
+function busiestJunctions(st: EngineState, limit: number | null): BusyJunction[] {
   const result: BusyJunction[] = [];
   for (const [node, n] of accumulate(st, null)) {
     if (!n.hasConnection) continue;
     const stats = finish(node, n);
     const delay = weightedDelay(stats.approaches);
-    if (delay === null || delay <= 0) continue;
+    if (delay === null) continue;
     result.push({ node, delay, queueLength: Math.max(0, ...stats.approaches.map((a) => a.queueLength)) });
   }
   result.sort((x, y) => y.delay - x.delay || x.node - y.node);
-  return result.slice(0, limit);
+  return limit === null ? result : result.slice(0, limit);
 }

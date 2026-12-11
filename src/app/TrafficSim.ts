@@ -255,8 +255,8 @@ export class TrafficSim {
     else callback(null);
   }
 
-  /** 查询全城概况（SimClient.inspectOverview）；还没有模拟时立即回调 null。 */
-  inspectOverview(limit: number, callback: (overview: TrafficOverview | null) => void): void {
+  /** 查询全城概况（SimClient.inspectOverview），limit 为 null 时全部路口；还没有模拟时立即回调 null。 */
+  inspectOverview(limit: number | null, callback: (overview: TrafficOverview | null) => void): void {
     if (this.client && this.started) this.client.inspectOverview(limit, callback);
     else callback(null);
   }

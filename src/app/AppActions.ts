@@ -518,6 +518,16 @@ export abstract class AppActions implements AppApi {
     if (n) this.renderer.cameraController.flyTo(toThree({ x: n.position.x, y: n.position.y, z: n.elevation }), FOCUS_DISTANCE);
   }
 
+  showJunction(node: NodeId): void {
+    this.setActiveTool('edit');
+    // 不是路口（清单里不会有）时编辑工具不选中，镜头也不动
+    if (this.editTool.selectJunction(node)) this.focusJunction(node);
+  }
+
+  setTrafficColoring(on: boolean): void {
+    useUiStore.setState({ trafficColoring: on });
+  }
+
   faceNorth(): void {
     this.renderer.cameraController.faceNorth();
   }

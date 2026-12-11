@@ -69,7 +69,7 @@
 
 ## 信号模式的路口着色
 
-`JunctionControlOverlay` 只在交通工具的信号模式下显示：全部路口的车行道多边形合并成一个半透明网格，顶点颜色按控制方式（`controlCategory`）：信号灯橙、有让行标志蓝、无信号灰，玩家设过的深、自动的浅（`CONTROL_COLORS`，面板图例用同一张表）。比标线略高，盖住路口里的标线。
+`JunctionControlOverlay` 在交通工具的信号模式和交通管理面板打开时显示（两处由不同的开关控制，不会同时显示）：全部路口的车行道多边形合并成一个半透明网格，顶点颜色按控制方式（`controlCategory`）：信号灯橙、有让行标志蓝、无信号灰，玩家设过的深、自动的浅（`CONTROL_COLORS`，面板图例用同一张表）。比标线略高，盖住路口里的标线。交通管理面板那一路由 `JunctionColoring`（`src/app/JunctionColoring.ts`）持有，开关是 store 的 `trafficColoring`。
 
 ## 测试入口
 

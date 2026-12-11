@@ -161,8 +161,8 @@ export class SimClient {
     this.port.postMessage({ type: 'inspectJunction', node }, []);
   }
 
-  /** 查询全城概况（Simulation.overview）；回调按请求的顺序调用，出错时收到 null。 */
-  inspectOverview(limit: number, callback: (overview: TrafficOverview | null) => void): void {
+  /** 查询全城概况（Simulation.overview），limit 为 null 时全部路口；回调按请求的顺序调用，出错时收到 null。 */
+  inspectOverview(limit: number | null, callback: (overview: TrafficOverview | null) => void): void {
     this.overviewCallbacks.push(callback);
     this.port.postMessage({ type: 'inspectOverview', limit }, []);
   }

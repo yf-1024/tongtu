@@ -1,4 +1,5 @@
 import { DoubleSide, Mesh, MeshBasicMaterial, RingGeometry } from 'three';
+import { isIntersection } from '../core/geometry/types';
 import { layFlat, toThreeXY } from '../render/coords';
 import type { ApproachWidening, MidCrossingControl, NodeId, SegmentId } from '../core/network/types';
 import type { SegmentEnd } from '../core/geometry/types';
@@ -83,7 +84,7 @@ export class TrafficTool implements Tool {
   ) {
     this.links = new LaneLinkEditor(editor, () => this.changed());
     this.marks = new JunctionMarkEditor(editor, () => this.changed(), (id, action) => this.signals.apply(action, id));
-    this.segments = new SegmentTrafficEditor(editor, () => this.changed());
+    this.segments = new SegmentTrafficEditor(editor, () => this.changed(), (cs) => this.onNodeEdit(cs));
     this.signals = new SignalEditor(editor, () => this.changed());
     this.uturns = new UturnOpeningEditor(editor, () => this.changed(), (cs) => this.onNodeEdit(cs));
     this.crossings = new MidCrossingEditor(editor, () => this.changed(), (cs) => this.onNodeEdit(cs));
@@ -155,6 +156,27 @@ export class TrafficTool implements Tool {
   pickJunction(e: ToolPointerEvent): void {
     if (this.mode !== 'signal' && this.mode !== 'links' && this.mode !== 'marks') this.setMode('signal');
     this.current()!.onPointerDown(e);
+  }
+
+  /** 交通管理清单点了路口：切到信号页并选中它；不是路口或工具没激活时返回 false。 */
+  selectJunction(id: NodeId): boolean {
+    if (!this.ctx) return false;
+    const j = this.editor.geometry.getJunction(id);
+    if (!j || !isIntersection(j)) return false;
+    if (this.mode !== 'signal') this.setMode('signal');
+    this.signals.select(id);
+    return true;
+  }
+
+  /** 编辑模式圆盘选了"进口道加车道"：切到展宽页并选中这一段路。 */
+  startWidening(id: SegmentId): void {
+    if (this.mode !== 'widen') this.setMode('widen');
+    this.segments.selectSegment(id);
+  }
+
+  /** 离开"进口道加车道"分组：收起展宽页和高亮。 */
+  clearWiden(): void {
+    if (this.mode === 'widen') this.setMode('stats');
   }
 
   private selectIn(id: NodeId): void {

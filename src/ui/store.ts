@@ -15,6 +15,7 @@ import type { RoundaboutPanelInfo } from '../tools/RoundaboutTool';
 import type { SnapshotEntry } from '../app/snapshotStore';
 import type { JunctionDelay } from '../app/JunctionDelayWatch';
 import type { OverviewInfo } from '../app/overviewWatch';
+import type { TrafficPanelInfo } from '../app/TrafficPanelWatch';
 import type { RoadAnalysisPanel } from '../app/roadAnalysisPanel';
 import type { TrafficLayerBy, TrafficLayerKind } from '../app/trafficLayer';
 
@@ -377,6 +378,10 @@ export interface UiState {
   readonly junctionDelay: JunctionDelay | null;
   /** 信息面板概览页：整体车速比、最堵的路口、5 分钟前的对比；还没有数据为 null。 */
   readonly overview: OverviewInfo | null;
+  /** 交通管理面板的路口清单和管制方式计数；还没打开过面板时为 null。 */
+  readonly trafficPanel: TrafficPanelInfo | null;
+  /** 交通管理面板的"地图按管制方式着色"，默认开。 */
+  readonly trafficColoring: boolean;
   /** 指北针：世界的北在画面里的方向，从屏幕正上方起顺时针的角度（弧度）。朝向变化超过约 0.5° 才更新。 */
   readonly northAngle: number;
   /** 本地存储里的快照列表，新的在前。 */
@@ -593,6 +598,8 @@ export const useUiStore = create<UiState>()(() => ({
   crosswalkReadings: null,
   junctionDelay: null,
   overview: null,
+  trafficPanel: null,
+  trafficColoring: true,
   northAngle: 0,
   snapshots: [],
 }));

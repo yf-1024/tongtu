@@ -57,7 +57,7 @@ export function createSimHost(post: Post): (message: ToWorker) => void {
           post({ type: 'junctionStats', stats: requireSim(sim).junctionStats(msg.node) }, []);
           return;
         case 'inspectOverview':
-          post({ type: 'overview', overview: requireSim(sim).overview(msg.limit) }, []);
+          post({ type: 'overview', overview: requireSim(sim).overview(overviewLimit(msg.limit)) }, []);
           return;
         case 'advance': {
           const s = requireSim(sim);
@@ -86,4 +86,11 @@ export function createSimHost(post: Post): (message: ToWorker) => void {
 function requireSim(sim: Simulation | null): Simulation {
   if (!sim) throw new Error('模拟还没有初始化');
   return sim;
+}
+
+/** Worker 消息入口校验：limit 为 null（全部）或非负整数；不合法的消息直接报错，不静默改成某个值。 */
+function overviewLimit(limit: number | null): number | null {
+  if (limit === null) return null;
+  if (!Number.isInteger(limit) || limit < 0) throw new Error(`inspectOverview 的 limit 不合法：${String(limit)}`);
+  return limit;
 }

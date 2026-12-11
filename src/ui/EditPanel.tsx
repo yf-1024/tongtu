@@ -7,7 +7,7 @@ import { JunctionPanel } from './JunctionPanel';
 import { hasJunctionEdit } from './junctionEdit';
 import { SignalTimeline } from './SignalTimeline';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
-import { JunctionMarkPanel, LaneLinksPanel } from './TrafficEditPanels';
+import { JunctionMarkPanel, LaneLinksPanel, WideningPanel } from './TrafficEditPanels';
 import { useUiStore } from './store';
 import { BANNABLE_TYPES, SPEED_OPTIONS, otherSpeedOptions, setBan } from './vehicleRuleOptions';
 import './radial.css';
@@ -72,6 +72,8 @@ export function EditPanel({ app }: { app: AppApi }) {
     { id: 'speed', label: '限速' },
     { id: 'ban', label: '限行' },
     { id: 'lane', label: '变道' },
+    // 进口道加车道针对一段路，多选时不放
+    { id: 'widen', label: '进口道加车道', disabled: info.itemCount > 1, ...(info.itemCount > 1 ? { hint: '一次只给一段路加车道' } : {}) },
     { id: 'section', label: '改横断面', disabled: info.sectionEditReason !== null, ...(info.sectionEditReason !== null ? { hint: info.sectionEditReason } : {}), act: () => app.editRoadSection() },
     // 双向路没有方向可改（双向改单行走建造菜单的"替换"）
     ...(info.oneWay ? [{ id: 'reverse', label: '反转', act: () => app.reverseRoad() }] : []),
@@ -94,7 +96,8 @@ export function EditPanel({ app }: { app: AppApi }) {
   const reason = info.splitReason;
   const values = segmentValues(app, info, stage, set, done);
 
-  const circleOpen = stage === 'menu' || groups.some((g) => g.id === stage && g.act === undefined && values !== null);
+  // "进口道加车道"没有值排，和值排一样保持圆盘，再点一次这个分组退回
+  const circleOpen = stage === 'menu' || groups.some((g) => g.id === stage && g.act === undefined && (values !== null || g.id === 'widen'));
   const parts = info.parts;
   // 中心放宽（选幅、接法说明）时，按钮排成更大的椭圆，不压到中心
   const wide = parts !== null || reason !== null || info.sectionEditReason !== null;
@@ -259,6 +262,9 @@ export function EditBottomPanel({ app }: { app: AppApi }) {
   const radial = useUiStore((s) => s.radial);
   const junction = useUiStore((s) => s.junctionEdit);
   if (toolId !== 'edit' || radial.stage === null || radial.stage === 'small') return null;
+  if (radial.stage === 'widen') {
+    return <div className="ui-glass radial-bottom"><WideningPanel app={app} segment={junction.segment} /></div>;
+  }
   if (!hasJunctionEdit(junction)) return null;
   const bottom = bottomPanel(app, radial.stage, junction);
   return (

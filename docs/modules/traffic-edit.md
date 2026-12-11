@@ -4,7 +4,8 @@
 
 ## 模式
 
-- 交通工具（id `traffic`）在操作栏"拆除"之后，面板（`TrafficSubPanel`）放绿波（`signal` 模式的绿波子模式）和进口道加车道（`widen` 模式），退出回到交通统计。
+- 交通工具（id `traffic`）在操作栏"拆除"之后，面板（`TrafficSubPanel`）是交通管理：路口清单、管制方式着色和绿波。进口道加车道在编辑模式的路段圆盘里（见下）。
+- 交通管理清单的数据流、点行选中和着色见 [ui-components](ui-components.md#交通管理面板)。
 - 路口、路段的编辑在道路编辑模式里点选后出现（[ui](../design/ui.md#点选编辑)）：`EditTool` 持有第二份嵌入的 `TrafficTool`（`embedded`，App 里叫 `junctionTool`，数据推到 `useUiStore.junctionEdit`），点路口调 `pickJunction`（信号与让行、车道连接、路口标记三页，`switchJunctionPage` 换页并保持选中）、点掉头开口或人行横道节点调 `pickSmallNode`；面板是 `JunctionEditPanel`（挂在 `EditPanel` 里）。`AppActions.trafficEditor()` 按当前工具把信号、车道连接、掉头、横道的操作交给 `trafficTool` 或 `junctionTool`。
 - 选中路段的交通属性经 `app.setRoadTraffic` → `RoadEditor.changeTraffic` → `planTrafficBatch` 批量设到所有选中路段，一条撤销记录。
 - 换路型：建造菜单的"替换"工具（`ReplaceTool`，id `replace`，归道路类别）：点已有的路，调 `RoadEditor.replaceSection` 把整条路换成建造菜单选中的横断面。
@@ -14,14 +15,10 @@
 - 车道连接、信号与让行、路口标记页选中路口或路段后调 `EditorContext.reveal`（点由 `revealPoints.ts` 给出：路口的车行道多边形，或路段上点击处前后 15 m 的中心线），被底部面板或右侧交通面板挡住时平移镜头（`ViewReveal`），只在选中的那一刻判断一次。
 - 点到的节点不是路口时，状态栏按种类说明（`notJunctionText`：分合流点、分幅点、变宽点不是路口；至少 3 条路相交才是路口）。
 
-## 交通统计页
+## 统计模式
 
 - 地图上标出出入口：只连着一条路段的节点（道路的断头端）画一个外径 8 m 的绿色圆环，贴在节点高程的路面上，路网变了就更新。左键点车选中，看它的路线（见 [vehicle-render](vehicle-render.md)）。
-- **出行率**：滑块档位 `DEMAND_STEPS`（0～3000 次每分钟），0 显示"不生成新车"，默认 120。玩家的选择记在本地存储 `tongtu.demandPerMinute`；URL 参数 `?demand=N` 只设定本次的初始值，不写入本地存储。
-- **步行倍数**：出行率下面一行，见 [walk-trips](walk-trips.md#参数与-url)；统计里"步行出行"一组与对外出入口并排。
-- **交通组成**：默认收起，折叠按钮上写各车型占比；展开后是小客车、小货车、大货车、大客车四个百分比滑块；拖动一种时其余按原比例分摊剩下的份额，总和保持 100%（`setMixShare`）；记在本地存储 `tongtu.vehicleMix`，`?scene=` 场景也用它。
-- 统计每秒约 10 次刷新。不生成车辆时用琥珀色写出原因（断头端自动成为出入口，至少需要两个）。
-- 开发者数据默认收起，两个折叠按钮切模式后保持展开状态；游戏里不做不变量检查，"不变量违反"显示"—（游戏里不检查）"，`?checkInvariants=1` 时显示实际计数。
+- 出行率、步行倍数、交通组成、统计刷新和开发者数据在信息面板的交通统计页，见 [ui-components](ui-components.md#信息面板的交通统计页)。
 
 ## 车道连接
 
@@ -39,7 +36,7 @@
 - **限速**：20～120 km/h（`SPEED_OPTIONS`）；"除小客车外"：同路段限速和低于路段生效限速的档位（`otherSpeedOptions`），路段限速改到不高于它时 core 在同一个变更集里清掉它。
 - **车型限行**：禁止小货车、大货车、大客车（`BANNABLE_TYPES`，小客车不能禁），存成车型掩码 `bannedVehicleTypes`；多选时统一设到所有段。
 - 设成与默认相同的值时存成"没有值"（`planTrafficBatch`）。
-- **进口道加车道**（`widen` 模式，规则见 [进口道展宽](approach-widening.md)）：入口是交通管理面板的"进口道加车道"按钮（点一段路，面板 `WideningPanel`）。
+- **进口道加车道**（`widen` 模式，规则见 [进口道展宽](approach-widening.md)）：入口是路段圆盘的"进口道加车道"分组（多选时不可用）。点它时 `EditTool.openGroup` 用选中的那一段调 `TrafficTool.startWidening`（嵌入的那份），下方 `EditBottomPanel` 显示 `WideningPanel`；圆盘保留，再点一次分组退回。
 
 ## 路段掉头页
 

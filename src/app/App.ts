@@ -39,6 +39,8 @@ import { pedestrianSetting } from '../core/geometry/constants';
 import { ViewReveal } from './ViewReveal';
 import { JunctionDelayWatch } from './JunctionDelayWatch';
 import { OverviewWatch } from './overviewWatch';
+import { JunctionColoring } from './JunctionColoring';
+import { TrafficPanelWatch } from './TrafficPanelWatch';
 import { RoadAnalysis } from './RoadAnalysis';
 import { VehicleSelection } from './VehicleSelection';
 import { CrosswalkWatch } from './CrosswalkWatch';
@@ -82,6 +84,8 @@ export class App extends AppActions {
   /** 编辑模式选中的路口已交给路口统计（roadAnalysis）查询；null 为没有。 */
   private analysisNode: number | null = null;
   private readonly overviewWatch: OverviewWatch;
+  private readonly trafficPanelWatch: TrafficPanelWatch;
+  private readonly junctionColoring: JunctionColoring;
   /** 信号灯的显示和"取信号状态"的实现；?signals=off 的开关也在这里（autoSignals）。 */
   readonly signalDisplay: SignalDisplay;
   private readonly signs: ApproachSigns;
@@ -177,6 +181,13 @@ export class App extends AppActions {
       () => useUiStore.getState().traffic,
       (overview) => useUiStore.setState({ overview }),
     );
+    this.trafficPanelWatch = new TrafficPanelWatch(
+      this.traffic,
+      () => ({ network: this.network, geometry: this.geometry, revision: this.world.revision }),
+      () => this.signalDisplay.autoSignals,
+      (trafficPanel) => useUiStore.setState({ trafficPanel }),
+    );
+    this.junctionColoring = new JunctionColoring(this.renderer.layers.overlay);
     this.crosswalkWatch = new CrosswalkWatch(this.traffic, (crosswalkReadings) => useUiStore.setState({ crosswalkReadings }));
     useUiStore.setState({ simSpeed: this.traffic.simSpeed, demandPerMinute: demand, vehicleMixPercent, walkMultiplier: trafficParams.pedestrians ? walkMultiplier : null, bikeMultiplier: trafficParams.bikes ? bikeMultiplier : null, traffic: null, vehicle: null });
     // ?signals=off：自动装的灯不画、信号模式里按无信号显示。模拟那一侧的 autoSignals 也取 trafficParams.autoSignals
@@ -298,6 +309,7 @@ export class App extends AppActions {
     this.traffic.dispose();
     this.roads.dispose();
     this.trees.dispose();
+    this.junctionColoring.dispose();
     this.signs.dispose();
     this.signalDisplay.dispose();
     this.label.dispose();
@@ -360,6 +372,14 @@ export class App extends AppActions {
     this.syncJunctionAnalysis();
     this.delayWatch.frame(this.tools.activeToolId === 'edit' ? this.junctionTool.selectedJunction : null, rawDt);
     this.overviewWatch.frame(useUiStore.getState().infoPage === 'overview', rawDt);
+    const ui = useUiStore.getState();
+    this.trafficPanelWatch.frame(ui.activeToolId === 'traffic' && ui.trafficEdit.mode === 'stats', rawDt);
+    this.junctionColoring.frame(
+      ui.trafficColoring && ui.activeToolId === 'traffic' && ui.trafficEdit.mode === 'stats',
+      this.world.revision,
+      this.geometry,
+      this.signalDisplay.autoSignals,
+    );
     this.reveal.frame();
     this.renderer.cameraController.update(dt);
     // 指北针按每帧的朝向判断，不走 10 Hz 的帧数据推送：转动时指针跟手，镜头不动时不推送

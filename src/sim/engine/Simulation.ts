@@ -228,8 +228,8 @@ export class Simulation {
     return junctionStats(this.st, node);
   }
 
-  /** 全城概况：整体车速比、平均延误最大的 limit 个路口（junctionStats.ts）。 */
-  overview(limit: number): TrafficOverview {
+  /** 全城概况：整体车速比、平均延误最大的 limit 个路口；limit 为 null 时全部（junctionStats.ts）。 */
+  overview(limit: number | null): TrafficOverview {
     return trafficOverview(this.st, limit);
   }
 

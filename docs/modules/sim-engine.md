@@ -60,7 +60,7 @@
 - 状态栏帧率旁显示「模拟 X ms · Y×」：Worker 在 `simHost` 里给每次 `advance` 计时、随 `snapshot` 消息的 `advanceMs` 送回；`SimClient.load()`（`src/sim/loadMeter.ts` 的 `LoadMeter`）统计最近约 1 秒的每步平均耗时和实际倍速（模拟时间前进秒数 ÷ 真实秒数），倍速变化时重新统计；和帧率同一时刻推给界面（`App.ts`，约 0.5 s 一次）。暂停显示「暂停」，实际倍速低于设定的 90% 时用提示色，快进期间不比较。引擎内的 `stats().stepMs`（最近一步耗时）只给开发面板。
 - 同一处显示寻路耗时和等寻路车数：「模拟 X ms（寻路 Z）· Y×」，等寻路车数大于 0 时追加「· 等寻路 N」（提示色）。寻路耗时在 `RouteSearch.search`／`nearestGoal` 入口计时（`elapsedMs`），`simHost` 取 `advance` 前后的差随 `snapshot` 消息的 `routeMs` 送回，`LoadMeter` 按步平均。等寻路车数是 `Simulation.routeWaiting`：每步处理完改道队列、车辆移动之前，改道队列里仍有效的车数（`Rerouter.waitingVehicles`，去掉已离开的车和同时在两个队列里的重复）加上因额度用完没轮到的出入口数（`spawnFromQueues` 的返回值，每个出入口只算排头一辆），随 `snapshot` 消息的 `routeWaiting` 送回；`scripts/measure.mjs` 的行里也有 `routeWaiting`。
 - 分析图层的查询见 [vehicles](vehicles.md)"分析图层"。
-- 全城概况查询（整体车速比、延误前 N 名路口，`junctionStats.ts` 的 `trafficOverview`）见 [ui-components](ui-components.md)"信息面板概览页"。
+- 全城概况查询（整体车速比、延误前 N 名路口，`junctionStats.ts` 的 `trafficOverview`）见 [ui-components](ui-components.md)"信息面板概览页"。`inspectOverview` 的 `limit` 为 null 时返回全部有观测的路口，交通管理清单用；`simHost.ts` 在 Worker 消息入口校验它是 null 或非负整数。
 - 路段用车与路口统计（`src/app/RoadAnalysis.ts`）见 [vehicles](vehicles.md)"路段用车与路口统计"。
 - 选中车辆（或行人）时每 0.5 s（真实时间）以及每次 `updateGraph` 之后查询一次 `inspect`（行人 `inspectWalker`），更新路线和面板。
 - 每帧把镜头看到的地面矩形（`CameraController.groundViewRect`，镜头高于 800 m 时为 null）交给 `SimClient.setPeopleView`，随推进请求四边各放宽 30 m 发出；超出上一次发出的范围时即使暂停也取一次快照。
