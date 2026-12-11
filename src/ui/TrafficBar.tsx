@@ -11,12 +11,14 @@ export function TrafficBar({ app }: { app: AppApi }) {
   // 和概览页的"整体路况"同一个来源：Worker 算的整体车速比（平均车速 ÷ 限速）
   const band = congestionBand(useUiStore((s) => s.overview)?.speedRatio ?? null);
   const color = band?.color ?? CONGESTION_BANDS[0]!.color;
+  // 有车但车速比还没查回来时写"暂无统计"，不能写"没有车"
+  const label = band ? band.label : vehicles > 0 ? '暂无统计' : '没有车';
   const commute = traffic && traffic.completedTrips > 0 && traffic.averageTripTime > 0 ? commuteText(traffic.averageTripTime) : '—';
   return (
     <button
       type="button"
       className={infoPage === 'overview' ? 'ui-glass tongtu-traffic-bar is-selected' : 'ui-glass tongtu-traffic-bar'}
-      title={`${band ? band.label : '没有车'}${vehicles > 0 ? `，平均车速 ${traffic!.averageSpeedKmh.toFixed(0)} km/h` : ''}；点开信息面板`}
+      title={`${label}${vehicles > 0 ? `，平均车速 ${traffic!.averageSpeedKmh.toFixed(0)} km/h` : ''}；点开信息面板`}
       onClick={(e) => {
         e.currentTarget.blur();
         app.setInfoPage(infoPage === 'overview' ? null : 'overview');

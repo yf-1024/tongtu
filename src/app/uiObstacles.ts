@@ -6,6 +6,9 @@ export const BOTTOM_SELECTOR = '.tongtu-dock .tongtu-panel, .tongtu-dock .sectio
 /** 挡住画面的右侧界面：交通面板、路口面板。 */
 export const SIDE_SELECTOR = '.tongtu-side .traffic-panel, .tongtu-side .junction-panel';
 
+/** 顶部挡住画面的界面：右上路况条和菜单按钮。浮动标签放在光标上方时避开它们。 */
+export const TOP_SELECTOR = '.tongtu-traffic-bar, .menu-button';
+
 /** 窄窗口里右侧面板贴在底部，和底部界面一起算遮挡。 */
 export const NARROW_BLOCKER_SELECTOR = `${BOTTOM_SELECTOR}, ${SIDE_SELECTOR}`;
 

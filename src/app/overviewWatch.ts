@@ -64,17 +64,21 @@ export class OverviewWatch {
   /** 已发出、还没收到结果的查询已等待的真实时间（秒）；null 表示没有在等。换地图后旧请求的回调不会再来，等太久就重发。 */
   private waited: number | null = null;
   private serial = 0;
+  private wasOpen = false;
 
   constructor(
     private readonly traffic: TrafficSim,
     private readonly network: () => RoadNetwork,
-    /** 当前的统计：车速、出行时间、模拟时间。 */
-    private readonly latest: () => { simTime: number; averageSpeedKmh: number; averageTripTime: number } | null,
+    /** 当前的统计：车速、出行时间、模拟时间、车辆数。 */
+    private readonly latest: () => { simTime: number; averageSpeedKmh: number; averageTripTime: number; vehicles: number } | null,
     private readonly push: (overview: OverviewInfo | null) => void,
   ) {}
 
   /** 每帧调用：realDt 是真实时间（秒）；open 为概览页是否打开。 */
   frame(open: boolean, realDt: number): void {
+    // 刚打开概览页时马上查一次，不等关着时的 10 秒定时
+    if (open && !this.wasOpen) this.timer = 0;
+    this.wasOpen = open;
     this.timer -= realDt;
     if (this.waited !== null) {
       this.waited += realDt;
@@ -89,6 +93,8 @@ export class OverviewWatch {
       if (serial !== this.serial) return;
       this.waited = null;
       const info = this.latest();
+      // 还没有车速比时（刚开局还没车，或车速比还没查回来）2 秒后再查，别等关着时 10 秒的定时
+      if ((overview === null || overview.speedRatio === null) && (!info || info.vehicles > 0)) this.timer = Math.min(this.timer, OPEN_INTERVAL);
       if (!overview || !info) {
         this.push(null);
         return;

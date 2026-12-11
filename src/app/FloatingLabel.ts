@@ -1,6 +1,6 @@
 import type { LabelLine } from '../tools/EditorContext';
 import type { ScreenRect } from './labelPlacement';
-import { BOTTOM_SELECTOR, NARROW_BLOCKER_SELECTOR, NARROW_WIDTH, SIDE_SELECTOR } from './uiObstacles';
+import { BOTTOM_SELECTOR, NARROW_BLOCKER_SELECTOR, NARROW_WIDTH, SIDE_SELECTOR, TOP_SELECTOR } from './uiObstacles';
 
 /** 标签离窗口边缘、底部界面的最小距离（像素）。 */
 const EDGE_MARGIN = 4;
@@ -72,6 +72,8 @@ export class FloatingLabel {
     const aboveSide = y - 18 - h;
     const belowSide = y + 18;
     let top = toTop ? (aboveSide < EDGE_MARGIN ? belowSide : aboveSide) : belowSide + h > bottom ? aboveSide : belowSide;
+    // 放在光标上方时别盖住右上的路况条和菜单
+    top = Math.max(top, this.topLimit(left, left + w));
     top = Math.max(EDGE_MARGIN, Math.min(top, bottom - h));
     this.el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
     this.rect = {
@@ -92,6 +94,17 @@ export class FloatingLabel {
       if (r.width > 0 && r.left > x && r.bottom > y0 && r.top < y1) right = Math.min(right, r.left - EDGE_MARGIN);
     }
     return right;
+  }
+
+  /** 横向范围 [x0, x1] 里标签最多能放到多高的下沿：窗口顶边，或与这个范围重叠的顶部界面（路况条、菜单）的下沿。 */
+  private topLimit(x0: number, x1: number): number {
+    let top = EDGE_MARGIN;
+    for (const e of document.querySelectorAll(TOP_SELECTOR)) {
+      const r = e.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0 || r.right < x0 || r.left > x1) continue;
+      top = Math.max(top, r.bottom + EDGE_MARGIN);
+    }
+    return top;
   }
 
   /** 横向范围 [x0, x1] 里标签能往下放到哪里：窗口底边，或与这个范围重叠的底部界面的上沿。 */

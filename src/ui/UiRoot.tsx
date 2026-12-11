@@ -9,7 +9,7 @@ import { RoadAnalysisPanel } from './RoadAnalysisPanel';
 import { RoadSubPanel } from './RoadSubPanel';
 import { SectionApplyDialog } from './SectionApplyDialog';
 import { SectionEditor } from './SectionEditor';
-import { HintBar, NoticeBar, StatusInfo } from './StatusBar';
+import { DevStatusInfo, HintBar, NoticeBar, StatusInfo } from './StatusBar';
 import { TrafficBar } from './TrafficBar';
 import { TrafficSubPanel } from './TrafficSubPanel';
 import { VehiclePanel } from './VehiclePanel';
@@ -42,6 +42,7 @@ export function UiRoot({ app }: { app: AppApi }) {
             <SectionEditor app={app} />
             <RoadSubPanel app={app} />
             <EditBottomPanel app={app} />
+            <DevStatusInfo />
             <HintBar />
             <ActionBar app={app} />
           </div>

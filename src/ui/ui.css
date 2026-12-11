@@ -736,6 +736,15 @@ kbd {
   pointer-events: none;
 }
 
+/* 开发者模式的小字是底部栏里的一行，靠右放在操作提示条上方；不定位，避免被居中的工具条压住 */
+.tongtu-dev-info {
+  position: static;
+  align-self: flex-end;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
 @media (max-width: 640px) {
   /* 窄窗口只留"路况 · 车 N"（第 4、5 个子节点是通勤和它后面的点） */
   .tongtu-traffic-bar > :nth-child(4),

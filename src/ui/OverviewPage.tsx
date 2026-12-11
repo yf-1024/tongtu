@@ -13,6 +13,8 @@ export function OverviewPage({ app }: { app: AppApi }) {
   const band = congestionBand(overview?.speedRatio ?? null);
   const before = overview?.before ?? null;
   const tripTime = info && info.averageTripTime > 0 ? info.averageTripTime : null;
+  // 车速比要等 Worker 查回来；路网上已经有车但还没查到时写"暂无统计"，别和下面的出行方式矛盾
+  const congestionText = band ? band.label : (info?.vehicles ?? 0) > 0 ? '暂无统计' : '没有车';
 
   const congestionTrend = before && before.speedRatio !== null && overview?.speedRatio != null ? trendOf(overview.speedRatio - before.speedRatio, RATIO_FLAT, true) : null;
   const tripTrend = before && before.tripTime !== null && tripTime !== null ? trendOf(tripTime - before.tripTime, TRIP_FLAT, false) : null;
@@ -32,7 +34,7 @@ export function OverviewPage({ app }: { app: AppApi }) {
           <div className="ov-label">整体路况</div>
           <div className="ov-congestion">
             {band && <span className="ov-dot" style={{ background: hexColor(band.color) }} />}
-            <span className="ov-congestion-text">{band ? band.label : '没有车'}</span>
+            <span className="ov-congestion-text">{congestionText}</span>
           </div>
           <TrendLine trend={congestionTrend} good="好转" bad="变堵" flat="差不多" />
         </Card>

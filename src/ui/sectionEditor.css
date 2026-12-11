@@ -18,10 +18,14 @@
 .se-title { font-size: var(--ui-fs-title); font-weight: var(--ui-fw-strong); }
 .se-sub, .se-muted { font-size: var(--ui-fs-small); color: var(--ui-text-2); }
 .se-strip { display: flex; height: 56px; gap: 0; border-radius: 6px; overflow: hidden; background: var(--ui-sunken); }
-.se-part { flex-basis: 0; min-width: 6px; padding: 0; border: 0; cursor: pointer; display: flex; align-items: flex-end; justify-content: center; position: relative; }
+.se-part { flex-basis: 0; min-width: 6px; padding: 0; border: 0; cursor: pointer; display: flex; align-items: flex-end; justify-content: center; position: relative; overflow: hidden; container-type: inline-size; }
 .se-part.active { outline: 2px solid var(--ui-accent); outline-offset: -2px; z-index: 1; }
 .se-part:hover { filter: brightness(1.15); }
-.se-part-width { font-size: var(--ui-fs-key); line-height: 14px; color: var(--ui-text); text-shadow: 0 0 3px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; pointer-events: none; }
+.se-part-width { font-size: var(--ui-fs-key); line-height: 14px; color: var(--ui-text); text-shadow: 0 0 3px #000, 0 0 3px #000; font-variant-numeric: tabular-nums; pointer-events: none; white-space: nowrap; }
+/* 窄元件放不下宽度数字时整体隐藏，不让数字挤到相邻元件上 */
+@container (max-width: 30px) {
+  .se-part-width { visibility: hidden; }
+}
 .se-axis { display: flex; justify-content: space-between; align-items: center; font-size: var(--ui-fs-small); color: var(--ui-text-2); }
 .se-axis > span:nth-child(2) { display: inline-flex; align-items: center; gap: 6px; color: var(--ui-text); }
 .se-row { display: flex; align-items: center; gap: var(--ui-gap-4); flex-wrap: wrap; }
