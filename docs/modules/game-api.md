@@ -83,9 +83,7 @@
 
 ### 界面也走操作目录
 
-界面工具改路网走 `EditorContext.actions`（`EditorActions`，`src/app/editorActions.ts` 实现），经 `src/api/commit.ts` 的 `commitAction` 规划、提交，撤销记录名由工具给；执行器同走 `commitAction`。
-
-已迁移：删路、交通属性（分幅限速除外）、换横断面、管制方式四选一、让行标志、车道连接恢复默认。其余（手动配时、保留当前控制、反转、进口道展宽、车道连接逐条增删、修路、立交、环岛、绿波）仍自己提交。
+界面工具经 `EditorContext.actions`（`src/app/editorActions.ts`）调目录项，用 `src/api/commit.ts` 的 `commitAction` 规划、提交，撤销记录名由工具给；执行器同走它。已迁移：删路、交通属性（分幅限速除外）、换横断面、管制方式四选一、让行标志、车道连接恢复默认；其余（手动配时、反转、展宽、车道连接逐条增删、修路、立交、环岛、绿波）仍自己提交。
 
 ## Node 无界面游戏
 
@@ -108,8 +106,8 @@
 
 `devApi.ts` 的 `find.nodes`、`find.segments`、`addRoad` 是接口的别名：`find` 调 `findNodes`、`findSegments`，`addRoad` 调 `planStraightRoad`（修路规划，规划失败抛错），提交仍走撤销栈。`click`、`drag`、`lookAt`、`toScreen`、`saveShot`、`perfMeasure` 是页面控制，不是游戏接口，留在 `devApi`。
 
-`junctionName` 在 `src/api/labels.ts`（`overviewWatch.ts` 里还有一份相同的，待面板迁移时改引用）。道路分类中文名 `ROAD_CLASS_NAMES` 在 `src/core/network/roadClassNames.ts`（`src/ui/roadClassNames.ts` 转出）。
+`junctionName` 在 `src/api/labels.ts`（`overviewWatch.ts` 有相同的一份，待迁移）。道路分类中文名 `ROAD_CLASS_NAMES` 在 `src/core/network/roadClassNames.ts`（`src/ui/roadClassNames.ts` 转出）。
 
 ## 测试
 
-`schema.test.ts`（校验、JSON Schema）、`GameApi.test.ts`（结构查询、目录）、`runQueries.test.ts`（3 × 3 网格同进程模拟）、`actions.test.ts`（每项操作预览不改路网、提交后撤销重做、运行设置）；`src/app/editorActions.test.ts`（界面操作换成目录参数）。
+`schema.test.ts`（校验）、`GameApi.test.ts`（结构查询）、`runQueries.test.ts`（3 × 3 网格同进程模拟）、`actions.test.ts`（预览不改路网、提交后撤销重做）；`src/app/editorActions.test.ts`。
