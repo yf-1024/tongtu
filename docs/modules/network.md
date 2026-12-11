@@ -14,7 +14,7 @@
 | 变更集类型与 `invertChangeset`、`combineChangesets`、对象复制与比较 | `src/core/commands/Changeset.ts` |
 | 撤销栈 `UndoStack` | `src/core/commands/UndoStack.ts` |
 | 规划函数：修路 `planAddRoad`、拆路 `planRemoveSegment`、车道连接与路段属性（`laneOperations.ts`）、路口控制（`controlOperations.ts`）、绿波 `planGreenWave`、平行路 `planParallelRoads`、匝道 `planRamp` | `src/core/network/` 下对应文件 |
-| 路名：自动起名 `pickRoadName`、同一条路的路段 `sameRoadSegments`、改名 `planRenameRoad`（切分沿用 `cloneSegment` 复制路名，合并在 `mergeRoad` 里取较长一段的名字） | `src/core/network/roadNames.ts` |
+| 路名：自动起名 `pickRoadName`、从路端接着修沿用原名 `continuedRoadName`、同一条路的路段 `sameRoadSegments`、改名 `planRenameRoad`（切分沿用 `cloneSegment` 复制路名，合并取较长一段的名字） | `src/core/network/roadNames.ts` |
 | 规划结果的校验 `checkPlannedChange`、规划基座 `PlanBase` | `src/core/network/planBase.ts` |
 | 线形规范对照：按设计速度查最小半径、最小长度、最大纵坡，给档位和警告句子 | `src/core/network/alignment.ts` |
 | 竖曲线 | `verticalCurve.ts` |

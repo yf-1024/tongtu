@@ -2,6 +2,7 @@ import type { Changeset } from '../commands/Changeset';
 import { cloneSegment, emptyChangeset } from '../commands/Changeset';
 import { type CubicBezier, bezierTangent } from '../math/bezier';
 import { dot, neg } from '../math/vec';
+import { outgoingTangent } from '../snapping/roadWalk';
 import type { NodeId, RoadClass, RoadSegment, SegmentId } from './types';
 import type { PlanBase } from './planBase';
 import type { NetworkView } from './view';
@@ -67,9 +68,9 @@ export function continuedRoadName(
   startNode: NodeId | null,
   endNode: NodeId | null,
 ): string | undefined {
-  for (const [nodeId, outward] of [
-    [startNode, bezierTangent(bezier, 0)],
-    [endNode, neg(bezierTangent(bezier, 1))],
+  for (const [nodeId, atEnd] of [
+    [startNode, false],
+    [endNode, true],
   ] as const) {
     if (nodeId === null) continue;
     const node = view.getNode(nodeId);
@@ -77,12 +78,9 @@ export function continuedRoadName(
     const old = view.getSegment(node.segments[0]!)!;
     if (old.name === undefined) continue;
     if (view.getCrossSection(old.crossSectionId)?.roadClass !== roadClass) continue;
-    const curve = view.getCurve(old.id);
-    if (!curve) continue;
-    // 已有路段在节点处继续往前走的方向：新路从这里往外画，同向就是接着原路走
-    const tangent = bezierTangent(curve.bezier, old.start === nodeId ? 0 : 1);
-    const onward = old.start === nodeId ? neg(tangent) : tangent;
-    if (dot(outward, onward) < CONTINUE_MAX_TURN_COS) continue;
+    // 新路从节点往外画的方向，与已有路段在节点处继续往前走的方向同向就是接着原路走
+    const outward = atEnd ? neg(bezierTangent(bezier, 1)) : bezierTangent(bezier, 0);
+    if (dot(outward, neg(outgoingTangent(view, old.id, nodeId))) < CONTINUE_MAX_TURN_COS) continue;
     return old.name;
   }
   return undefined;

@@ -860,11 +860,16 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
   const allPieces = splitBezierMulti(bez, interiorTs);
   const newSegmentIds: SegmentId[] = [];
   // 接着已有道路的尽头修、等级相同、转角不大时沿用原路名，其余情况起新名字（docs/design/road-names.md）
-  const endNode = (st: Stop): NodeId | null => (st.target.kind === 'node' ? st.target.nodeId : null);
   const roadName =
     cs.roadClass === 'ramp'
       ? undefined
-      : (continuedRoadName(base, bez, cs.roadClass, endNode(sStop), endNode(eStop)) ?? pickRoadName(base, cs.roadClass));
+      : (continuedRoadName(
+          base,
+          bez,
+          cs.roadClass,
+          sStop.target.kind === 'node' ? sStop.target.nodeId : null,
+          eStop.target.kind === 'node' ? eStop.target.nodeId : null,
+        ) ?? pickRoadName(base, cs.roadClass));
   const otherSpeed = defaultOtherSpeedLimit(cs);
   for (let i = 0; i + 1 < merged.length; i++) {
     const ta = merged[i]!.t;
