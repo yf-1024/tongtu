@@ -45,6 +45,7 @@ import {
   type InfoPage,
 } from '../ui/store';
 import type { AppApi, NewMapKind } from './AppApi';
+import { junctionName } from './overviewWatch';
 import type { SectionApplyKind } from '../tools/roadEditActions';
 import { type GeneratedTerrainJSON, groundFromTerrain } from '../core/terrain/terrain';
 import { isCombinedSectionId } from '../core/network/combinedSection';
@@ -541,6 +542,10 @@ export abstract class AppActions implements AppApi {
 
   closeEditSelection(): void {
     this.editTool.closeSelection();
+  }
+
+  junctionName(nodeId: NodeId): string {
+    return junctionName(this.network, nodeId);
   }
 
   setTrafficMode(mode: TrafficMode): void {

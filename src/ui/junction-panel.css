@@ -27,7 +27,24 @@
 .jp-bar > i { display: block; height: 100%; border-radius: 3px; background: var(--ui-accent); }
 .jp-queue.is-worst .jp-bar > i { background: var(--ui-warning); }
 
-.jp-control { display: flex; align-items: center; gap: var(--ui-gap-5); flex-wrap: wrap; }
+.jp-auto { display: flex; align-items: center; }
+.jp-control { display: flex; align-items: center; gap: var(--ui-gap-5); flex-wrap: wrap; margin-top: var(--ui-gap-3); }
 /* 面板只有 340 px：管制方式的选项内边距收窄，整条留在槽里 */
 .jp-control .ui-seg-item { padding: 0 var(--ui-gap-3); }
+/* 开着自动时四选一变浅：点任一项会关掉自动，固定成那一项 */
+.jp-control.is-auto .ui-seg-item:not(.is-selected):not(:hover) { opacity: 0.55; }
 .jp-actions { display: flex; flex-wrap: wrap; gap: var(--ui-gap-4); }
+
+/* 信号路口的配时摘要：一行文字加一条周期缩略条，绿、黄、全红按时长分 */
+.jp-plan { display: flex; flex-direction: column; gap: var(--ui-gap-2); }
+.jp-plan-line { font-size: var(--ui-fs-small); color: var(--ui-text-2); }
+.jp-plan-strip { display: flex; height: 8px; border-radius: 3px; overflow: hidden; background: var(--ui-sunken); }
+.jp-plan-strip > i { display: block; min-width: 0; }
+.jp-plan-green { background: var(--ui-success); }
+.jp-plan-yellow { background: var(--ui-warning); }
+.jp-plan-allred { background: var(--ui-error); }
+
+/* 改建为环岛单独一行，点了先确认 */
+.jp-roundabout { display: flex; flex-direction: column; align-items: flex-start; margin-top: var(--ui-gap-4); }
+.jp-confirm { display: flex; flex-direction: column; gap: var(--ui-gap-3); font-size: var(--ui-fs-small); color: var(--ui-warning-text); }
+.jp-confirm-actions { display: flex; justify-content: flex-end; gap: var(--ui-gap-2); align-self: stretch; }
