@@ -32,11 +32,11 @@ export interface StatusReading {
   readonly title: string;
 }
 
-/** 点一辆车（浏览、交通工具用）：选中车辆的状态归 app 所有。 */
+/** 点一辆车，或点路口、路段做统计（浏览、交通工具用）：选中和统计的状态归 app 所有。 */
 export interface VehiclePicker {
-  /** 屏幕坐标（相对画布，CSS 像素）处有车就选中它并返回 true，否则取消选中并返回 false。 */
+  /** 屏幕坐标（相对画布，CSS 像素）处有车或行人就选中它并返回 true；都没有时取消车辆选中，再按该处的路段、路口选中统计，那里也没有对象时返回 false。 */
   pickAt(screenX: number, screenY: number): boolean;
-  /** 只找车和行人：有就选中并返回 true；没有则取消车辆选中（不碰路的分析选中）。浏览工具用，路段交给点选编辑，路口仍用 pickAt。 */
+  /** 只找车和行人：有就选中并返回 true；没有则取消车辆选中（不碰路的分析选中）。信息视图关着时浏览工具用它，这时点路和路口没有反应。 */
   pickVehicleAt(screenX: number, screenY: number): boolean;
   readonly hasSelection: boolean;
   clear(): void;
@@ -79,6 +79,8 @@ export interface EditorContext {
   reveal(points: readonly Vec3[]): void;
   /** 切回浏览工具。 */
   exitTool(): void;
+  /** 信息视图是否打开；打开时浏览工具点路口、路段看统计。 */
+  readonly infoViewOpen: boolean;
   readonly vehicles: VehiclePicker;
 }
 

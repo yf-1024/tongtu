@@ -91,9 +91,12 @@ kbd {
   gap: 8px;
 }
 
+/* 放不下时换行：375 宽下 6 个分类标签和右端的模式按钮挤不下一行，模式按钮整组落到下一行 */
 .tongtu-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
+  row-gap: 4px;
   border-bottom: 1px solid var(--tongtu-line);
   padding-bottom: 6px;
   overflow-x: auto;
