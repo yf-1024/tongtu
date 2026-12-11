@@ -84,4 +84,34 @@ describe('交通管理清单的查询节奏', () => {
     expect(rows).toHaveLength(2);
     expect(rows.find((r) => r.node === t.first)!.delay).toBe(12);
   });
+
+  it('换地图后丢掉上一张地图的等待，晚到的旧查询也不再推进来', () => {
+    const a = twoCrosses();
+    const b = twoCrosses();
+    // 节点 id 会重复，才有把旧延误拼到新路口的风险
+    expect(b.first).toBe(a.first);
+    let world = { network: a.net, geometry: a.geo, revision: 1 };
+    const callbacks: ((overview: TrafficOverview | null) => void)[] = [];
+    const traffic = {
+      inspectOverview(_limit: number | null, callback: (overview: TrafficOverview | null) => void) {
+        callbacks.push(callback);
+      },
+    } as unknown as TrafficSim;
+    const pushed: TrafficPanelInfo[] = [];
+    const watch = new TrafficPanelWatch(traffic, () => world, () => true, (info) => pushed.push(info));
+
+    watch.frame(true, 0);
+    callbacks[0]!({ speedRatio: 0.8, busiest: [{ node: a.first, delay: 30, queueLength: 0 }] });
+    expect(pushed.at(-1)!.rows.find((r) => r.node === a.first)!.delay).toBe(30);
+
+    world = { network: b.net, geometry: b.geo, revision: 2 };
+    watch.frame(true, 0.1);
+    expect(pushed.at(-1)!.rows.find((r) => r.node === b.first)!.delay).toBeNull();
+
+    // 换地图前发出的查询回来了，不能把上一张地图的 99 秒当成本图的等待
+    const stale = pushed.length;
+    callbacks[0]!({ speedRatio: 0.5, busiest: [{ node: a.first, delay: 99, queueLength: 0 }] });
+    expect(pushed).toHaveLength(stale);
+    expect(pushed.at(-1)!.rows.find((r) => r.node === b.first)!.delay).toBeNull();
+  });
 });

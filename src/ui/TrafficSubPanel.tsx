@@ -61,7 +61,7 @@ function TrafficManagement({ app }: { app: AppApi }) {
         地图按管制方式着色
       </Switch>
       {coloring && <ControlLegend />}
-      <Segmented items={items} value={filter} onChange={(v) => setFilter(v as ControlFilter)} />
+      <Segmented items={items} value={filter} onChange={setFilter} />
       <div className="tj-list">
         {rows.length === 0 ? (
           <div className="panel-note">{info === null ? '正在统计路口…' : filter === 'all' ? '路网上还没有路口' : '没有这个管制方式的路口'}</div>

@@ -4,7 +4,7 @@
 
 ## 模式
 
-- 交通工具（id `traffic`）在操作栏"拆除"之后，面板（`TrafficSubPanel`）是交通管理：路口清单、管制方式着色和绿波。进口道加车道移到了编辑模式的路段圆盘（见下）。
+- 交通工具（id `traffic`）在操作栏"拆除"之后，面板（`TrafficSubPanel`）是交通管理：路口清单、管制方式着色和绿波。进口道加车道在编辑模式的路段圆盘里（见下）。
 - 交通管理清单的数据流、点行选中和着色见 [ui-components](ui-components.md#交通管理面板)。
 - 路口、路段的编辑在道路编辑模式里点选后出现（[ui](../design/ui.md#点选编辑)）：`EditTool` 持有第二份嵌入的 `TrafficTool`（`embedded`，App 里叫 `junctionTool`，数据推到 `useUiStore.junctionEdit`），点路口调 `pickJunction`（信号与让行、车道连接、路口标记三页，`switchJunctionPage` 换页并保持选中）、点掉头开口或人行横道节点调 `pickSmallNode`；面板是 `JunctionEditPanel`（挂在 `EditPanel` 里）。`AppActions.trafficEditor()` 按当前工具把信号、车道连接、掉头、横道的操作交给 `trafficTool` 或 `junctionTool`。
 - 选中路段的交通属性经 `app.setRoadTraffic` → `RoadEditor.changeTraffic` → `planTrafficBatch` 批量设到所有选中路段，一条撤销记录。

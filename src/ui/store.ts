@@ -378,7 +378,7 @@ export interface UiState {
   readonly junctionDelay: JunctionDelay | null;
   /** 信息面板概览页：整体车速比、最堵的路口、5 分钟前的对比；还没有数据为 null。 */
   readonly overview: OverviewInfo | null;
-  /** 交通管理面板的路口清单和管制方式计数；面板没打开或还没有数据时为 null。 */
+  /** 交通管理面板的路口清单和管制方式计数；还没打开过面板时为 null。 */
   readonly trafficPanel: TrafficPanelInfo | null;
   /** 交通管理面板的"地图按管制方式着色"，默认开。 */
   readonly trafficColoring: boolean;

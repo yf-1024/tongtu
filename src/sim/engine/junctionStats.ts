@@ -188,7 +188,7 @@ export function trafficOverview(st: EngineState, limit: number | null): TrafficO
 
 /**
  * 平均延误最大的路口，从大到小；只列有连接边的路口，没有观测的不列。
- * limit 为 null 时返回全部（含延误为 0 的），交通管理清单要看全路网；给了数时只取前 limit 个，延误为 0 的不列。
+ * limit 为 null 时返回全部（含延误为 0 的），交通管理清单要看全路网；给了数时只取前 limit 个。
  */
 function busiestJunctions(st: EngineState, limit: number | null): BusyJunction[] {
   const result: BusyJunction[] = [];
@@ -196,7 +196,7 @@ function busiestJunctions(st: EngineState, limit: number | null): BusyJunction[]
     if (!n.hasConnection) continue;
     const stats = finish(node, n);
     const delay = weightedDelay(stats.approaches);
-    if (delay === null || (limit !== null && delay <= 0)) continue;
+    if (delay === null) continue;
     result.push({ node, delay, queueLength: Math.max(0, ...stats.approaches.map((a) => a.queueLength)) });
   }
   result.sort((x, y) => y.delay - x.delay || x.node - y.node);

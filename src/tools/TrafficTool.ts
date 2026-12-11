@@ -163,7 +163,7 @@ export class TrafficTool implements Tool {
     if (!this.ctx) return false;
     const j = this.editor.geometry.getJunction(id);
     if (!j || !isIntersection(j)) return false;
-    if (this.mode !== 'signal' && this.mode !== 'links' && this.mode !== 'marks') this.setMode('signal');
+    if (this.mode !== 'signal') this.setMode('signal');
     this.signals.select(id);
     return true;
   }

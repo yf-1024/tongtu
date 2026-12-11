@@ -20,6 +20,8 @@
 .tj-swatch { flex: none; width: 10px; height: 10px; border-radius: 2px; }
 .tj-legend-note { color: var(--ui-text-3); }
 .tj-list { display: flex; flex-direction: column; gap: 2px; max-height: min(42vh, 420px); overflow-y: auto; overflow-anchor: none; }
+/* 面板矮（窄屏）时清单让出高度，绿波按钮留在面板里可见；至少留两行 */
+.traffic-panel .ui-panel-body > .tj-list { flex-shrink: 1; min-height: 84px; }
 .tj-list .ui-row { height: auto; min-height: 40px; }
 .tj-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ui-text-3); }
 .tj-row-name { margin-right: var(--ui-gap-2); word-break: keep-all; }

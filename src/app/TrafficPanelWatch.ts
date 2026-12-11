@@ -74,6 +74,8 @@ export class TrafficPanelWatch {
   private wasOpen = false;
   /** 上一次查询回来的各路口平均等待。 */
   private delays: readonly BusyJunction[] = [];
+  /** 延误属于哪个路网：换地图后节点 id 会重复，要丢掉上一张地图的延误。 */
+  private delaysNetwork: RoadNetwork | null = null;
   /** 清单是按哪个路网版本拼的：路网变了要重新拼，把路口增删和管制方式改动的结果反映出来。 */
   private builtRevision = -1;
 
@@ -101,6 +103,15 @@ export class TrafficPanelWatch {
       this.builtRevision = -1;
     }
     const world = this.world();
+    if (world.network !== this.delaysNetwork) {
+      this.delaysNetwork = world.network;
+      this.delays = [];
+      this.builtRevision = -1;
+      // 换地图前发出的查询可能带回上一张地图的延误：作废，这一帧重新查
+      this.serial++;
+      this.waited = null;
+      this.timer = 0;
+    }
     if (this.builtRevision !== world.revision) {
       this.builtRevision = world.revision;
       this.pushRows(world);

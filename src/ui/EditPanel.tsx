@@ -263,7 +263,7 @@ export function EditBottomPanel({ app }: { app: AppApi }) {
   const junction = useUiStore((s) => s.junctionEdit);
   if (toolId !== 'edit' || radial.stage === null || radial.stage === 'small') return null;
   if (radial.stage === 'widen') {
-    return <div className="ui-glass radial-bottom">{<WideningPanel app={app} segment={junction.segment} />}</div>;
+    return <div className="ui-glass radial-bottom"><WideningPanel app={app} segment={junction.segment} /></div>;
   }
   if (!hasJunctionEdit(junction)) return null;
   const bottom = bottomPanel(app, radial.stage, junction);
