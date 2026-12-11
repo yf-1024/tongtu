@@ -148,6 +148,8 @@ export interface AppApi {
   setRadialGroup(group: string | null): void;
   /** 编辑模式：关闭选中路口的右侧面板（取消选中）。 */
   closeEditSelection(): void;
+  /** 路口名：相交道路里等级最高的两条，如"主干路 × 次干路"，与概览页最堵路口用同一套。 */
+  junctionName(nodeId: NodeId): string;
   /** 选中路口的某个进口道禁止或恢复左转 / 掉头。 */
   /** 选中路口的车道连接恢复默认。 */
   resetLaneLinks(): void;

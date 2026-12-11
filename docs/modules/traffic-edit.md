@@ -64,7 +64,7 @@
 `SignalEditor`，配时的修改在 `signalPlanEdit.ts`，面板数据在 `signalEditInfo.ts`，面板在 `SignalPanel.tsx`、`SignalPlanEditor.tsx`、`SignalTimeline.tsx`：
 
 - 进入时地图上按控制方式给路口着色（`JunctionControlOverlay`）；悬停高亮、点击选中路口。
-- **控制方式**（`ControlMode`）：信号、让行、主路优先、无控制、恢复自动；生成不出方案时"信号"不可用。后三种与标志的对应见[路口细项](junction-detail.md#控制方式)。
+- **控制方式**（`ControlMode`）：信号、让行、主路优先、无控制（另有面板自动开关）；生成不出方案时"信号"不可用。后三种见[路口细项](junction-detail.md#控制方式)。
 - **无信号**：每个进口道选无、减速让行、停车让行。`?signals=off` 时自动装灯的路口标志按钮不可用并说明原因。
 - **配时编辑都从生效的方案出发**（`JunctionGeometry.control.plan`，`editPlan` 算出新方案交给 core 的 `planSetJunctionControl`）：自动配时的路口第一次修改时就以自动方案为基础存成玩家的方案。冲突、流向没有绿灯这些规则只在 core 判断，被拒绝时状态栏显示原因。
 - **面板从上到下**：控制方式；行人过街（有人行横道的路口每条横道一行：长度，步行倍数为 0 时加过街流量，数据来自 `GeometryCache.getCrosswalks`，见[路口设计](../design/junctions.md#行人过街流量)；模拟里有人的横道再加实测的平均等待和已过街人数，见 [pedestrians](pedestrians.md#统计)）；模板（不适用的不可用，`templateProblem`）；相位表；"加一个相位"（空相位，绿灯 `NEW_PHASE_GREEN` 20 s）；"行人专用相位"（没有流向的相位，`addWalkPhase`）；进口设置（每个进口一行："右转受灯控"；左转待转区、直行待行区在地图上点，见[路口设定](junction-detail.md)）；感应控制和相位差。
