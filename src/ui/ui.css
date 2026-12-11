@@ -525,7 +525,7 @@ kbd {
   .tongtu-side .traffic-panel,
   .tongtu-side .junction-panel {
     align-self: flex-end;
-    max-height: 40vh;
+    max-height: min(100%, 40vh);
   }
 }
 
