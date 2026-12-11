@@ -74,12 +74,14 @@ export class JunctionGuard {
     const released = this.st.junctions.stuck.isReleased(slot);
     const holds = this.st.junctions.holds;
     this.followDiverging(slot, conn, pos);
-    for (let i = g.edgeConflictStart[conn]!; i < g.edgeConflictStart[conn + 1]!; i++) {
-      const k = g.edgeConflicts[i]!;
+    // 下面只避让已承诺的车：只遍历对方边上有已承诺的车的冲突
+    const subset = claims.committedConflicts;
+    const base = g.edgeConflictStart[conn]!;
+    const count = claims.fillCommitted(conn);
+    for (let j = 0; j < count; j++) {
+      const k = subset.conflict[base + j]!;
+      const other = subset.other[base + j]!;
       const isA = g.conflictA[k] === conn;
-      const other = isA ? g.conflictB[k]! : g.conflictA[k]!;
-      // 下面只避让已承诺的车
-      if (claims.committedOn[other] === 0) continue;
       const pc = isA ? g.conflictSA[k]! : g.conflictSB[k]!;
       const po = isA ? g.conflictSB[k]! : g.conflictSA[k]!;
       const wins = (this.st.junctions.winner[k] === 0) === isA;

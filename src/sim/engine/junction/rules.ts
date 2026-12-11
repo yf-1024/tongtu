@@ -235,13 +235,17 @@ export function conflictsClear(
   const forcing = g.edgeTurn[conn] === TURN_UTURN && st.junctions.uturnForcing(conn);
   // 机动车等自行车等久了：不再避让还没承诺的自行车（见函数注释）
   const bikeYield = carYieldsBikes(st, slot);
-  for (let i = g.edgeConflictStart[conn]!; i < g.edgeConflictStart[conn + 1]!; i++) {
-    const k = g.edgeConflicts[i]!;
+  // 只遍历对方边上有登记的冲突
+  const subset = claims.occupiedConflicts;
+  const first = g.edgeConflictStart[conn]!;
+  const count = claims.fillOccupied(conn);
+  for (let j = 0; j < count; j++) {
+    const k = subset.conflict[first + j]!;
+    const other = subset.other[first + j]!;
     const isA = g.conflictA[k] === conn;
-    const other = isA ? g.conflictB[k]! : g.conflictA[k]!;
     const pc = isA ? g.conflictSA[k]! : g.conflictSB[k]!;
     const po = isA ? g.conflictSB[k]! : g.conflictSA[k]!;
-    if (pos >= pc || claims.head[other] === -1) continue;
+    if (pos >= pc) continue;
     const relaxed = holder && g.conflictKind[k] === CONFLICT_CROSSING && other < g.bikeEdgeStart;
     const queued = claims.isQueued(other);
     const turn = forced ? -1 : turns.turn(st, claims, k);
