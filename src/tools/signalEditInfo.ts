@@ -11,12 +11,12 @@ import {
 } from '../core/geometry/signalPlanCheck';
 import type { Crosswalk } from '../core/geometry/crosswalkFlow';
 import { PED_RED_MAX, pedestrianGreenNeed, pedestrianTiming, releaseTable, timedCrosswalks } from '../core/geometry/pedestrianSignal';
-import type { EffectiveControl, JunctionGeometry, JunctionMovement, StraightZoneIssue } from '../core/geometry/types';
+import type { JunctionGeometry, JunctionMovement, StraightZoneIssue } from '../core/geometry/types';
 import { waitingZoneStops } from '../core/geometry/waitingZones';
 import { straightZoneIssueIfSet } from '../core/network/controlOperations';
 import { actuatedMinGreen, cycleLength, planGap } from '../core/network/signals';
 import { armMotorLanes } from '../core/network/laneLinks';
-import type { ApproachSign, JunctionControl, NodeId, PedestrianLevel, RoadClass, SegmentId, SignalPlan } from '../core/network/types';
+import type { ApproachSign, NodeId, PedestrianLevel, RoadClass, SegmentId, SignalPlan } from '../core/network/types';
 import type { NetworkView } from '../core/network/view';
 import { displayedControl } from '../render/signals/displayControl';
 import type {
@@ -184,14 +184,6 @@ function planInfo(
     timeline: timelineRows(j, plan),
     pedestrians: pedestrianRows(j, plan, crosswalks),
   };
-}
-
-/**
- * 把当前生效的控制原样存成玩家的设定：自动配时的方案、自动无信号路口的默认标志都带上。
- * ?signals=off 只改画面和模拟是否启用自动装的灯，这里仍按 core 里生效的控制写，不写成"无信号"。
- */
-export function keepControl(control: EffectiveControl): JunctionControl {
-  return control.kind === 'signal' ? { kind: 'signal', plan: control.plan } : { kind: 'unsignalized', signs: control.signs };
 }
 
 /** 无信号路口按标志个数推出的控制方式：都有标志是让行，都没有是无控制，其余是主路优先。 */

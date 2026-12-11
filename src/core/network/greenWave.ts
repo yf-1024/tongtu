@@ -1,9 +1,9 @@
-import { type Changeset, cloneNode, emptyChangeset, sameNode } from '../commands/Changeset';
+import { type Changeset, cloneNode, combineChangesets, emptyChangeset, sameNode } from '../commands/Changeset';
 import { buildJunctionGeometry } from '../geometry/junction';
 import { signalPlanProblems } from '../geometry/signalPlanCheck';
 import type { JunctionGeometry } from '../geometry/types';
 import { compassName } from '../geometry/directions';
-import type { ControlEditResult } from './controlOperations';
+import { type ControlEditResult, planSetJunctionControl } from './controlOperations';
 import { junctionSettingsProblems } from './controlRules';
 import type { RoadNetwork } from './RoadNetwork';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
@@ -329,3 +329,22 @@ export function greenWaveStatus(
   return { state: 'ok', reason: null, road: info.road, direction: info.direction };
 }
 
+
+/**
+ * 给信号路口设定配时方案；nodeId 是绿波记录 waveId 的一个路口时，把新方案的指纹一起存进记录，
+ * 这条记录才不会立刻变成"配时已改"。记录和路口的修改在同一个变更集里，撤销一次全部退回。
+ */
+export function planSetPlanInWave(net: RoadNetwork, nodeId: NodeId, plan: SignalPlan, waveId: GreenWaveId | null): ControlEditResult {
+  const r = planSetJunctionControl(net, nodeId, { kind: 'signal', plan });
+  if (!r.ok || waveId === null) return r;
+  const wave = net.settings.greenWaves?.find((w) => w.id === waveId);
+  const index = wave ? wave.stops.findIndex((s) => s.node === nodeId) : -1;
+  const after = r.changeset.nodes.modified[0]?.after;
+  const newPlan = after?.control?.kind === 'signal' ? after.control.plan : undefined;
+  if (!wave || index < 0 || !newPlan) return r;
+  const stops = wave.stops.map((s, i) => (i === index ? { node: nodeId, signature: planSignature(newPlan) } : s));
+  const afterSettings = withGreenWaves(net.settings, (net.settings.greenWaves ?? []).map((w) => (w.id === wave.id ? { ...wave, stops } : w)));
+  const change = settingsChange(net.settings, afterSettings);
+  if (!change) return r;
+  return { ...r, changeset: combineChangesets(r.changeset, { ...emptyChangeset(), ...change }) };
+}

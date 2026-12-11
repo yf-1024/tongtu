@@ -9,7 +9,8 @@ import type { NodeId, SignalPlan } from '../core/network/types';
 import { addRoad, buildScenario, v } from '../core/testing/scenarios';
 import { signalTemplate } from '../core/geometry/junctionControl';
 import { armAt, junctionFrom } from '../core/testing/junctions';
-import { STRAIGHT_ZONE_ISSUES, WAITING_TOO_SMALL, keepControl, modeOfSigns, priorityRoadSigns, signalEditInfo } from './signalEditInfo';
+import { keepControl } from '../core/network/controlOperations';
+import { STRAIGHT_ZONE_ISSUES, WAITING_TOO_SMALL, modeOfSigns, priorityRoadSigns, signalEditInfo } from './signalEditInfo';
 import { editPlan } from './signalPlanEdit';
 
 function setup(name: 'cross' | 'mixedClass' | 'tee' | 'fiveWay' | 'threeBoard' | RoadNetwork) {

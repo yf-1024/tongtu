@@ -1,6 +1,9 @@
 import type { ProfileData } from '../core/network/longitudinalProfile';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
-import type { ApproachSign, ApproachSignKind, NodeId, SegmentId } from '../core/network/types';
+import type { PartPiece } from '../core/network/mainSideRange';
+import type { PartTrafficPatch } from '../core/network/partEdit';
+import type { ApproachSign, ApproachSignKind, ApproachWidening, GreenWaveId, LaneRef, NodeId, SegmentId, SignalPlan } from '../core/network/types';
+import type { SegmentEnd } from '../core/geometry/types';
 import type { Changeset } from '../core/commands/Changeset';
 import type { GeometryCache } from '../core/geometry/GeometryCache';
 import type { Vec2, Vec3 } from '../core/math/types';
@@ -51,6 +54,9 @@ export type ActionOutcome<T = unknown> =
 /** 换横断面的结果：改动的路段、被跳过的路段和原因、规划自己的警告（不含跳过说明）。 */
 export interface SectionOutcome {
   readonly segmentIds: readonly SegmentId[];
+  /** 会改的段、已经是目标的段。 */
+  readonly changed: readonly SegmentId[];
+  readonly unchanged: readonly SegmentId[];
   readonly skipped: readonly { readonly segment: SegmentId; readonly reason: string }[];
   readonly planWarnings: readonly string[];
 }
@@ -67,6 +73,21 @@ export interface EditorActions {
   setJunctionControl(node: NodeId, control: { readonly kind: 'signal' } | { readonly kind: 'unsignalized'; readonly signs: readonly ApproachSign[] } | null, label: string): ActionOutcome;
   setApproachSign(node: NodeId, approach: SegmentId, sign: ApproachSignKind | null, label: string): ActionOutcome;
   resetLaneLinks(node: NodeId, label: string): ActionOutcome;
+  /** 手动设定信号配时；waveId 是这个路口所在的绿波记录时，新配时的指纹一起存进记录。 */
+  setSignalPlan(node: NodeId, plan: SignalPlan, label: string, waveId?: GreenWaveId | null): ActionOutcome;
+  /** 关掉自动，把当前生效的控制原样存成手动设定。 */
+  keepControl(node: NodeId, label: string): ActionOutcome;
+  /** 选了一幅时的分幅交通属性（限速、限行掩码、禁止变道）；没有变化时失败，错误原文是"没有变化"。 */
+  setPartTraffic(pieces: readonly PartPiece[], patch: PartTrafficPatch, label: string): ActionOutcome;
+  reverseRoads(ids: readonly SegmentId[], label: string): ActionOutcome<SectionOutcome>;
+  /** 把横断面套用到多条路（每条是沿路排列的路段）；preview 为 true 时只规划不提交。 */
+  applySection(paths: readonly (readonly SegmentId[])[], crossSectionId: string, label: string, preview?: boolean): ActionOutcome<SectionOutcome>;
+  /** 设定或取消（widening 为 null）路段 end 一端的进口道展宽；成功时带改完后设着展宽的路段和变更集。 */
+  setApproachWidening(segment: SegmentId, end: SegmentEnd, widening: ApproachWidening | null, label: string): ActionOutcome<{ readonly segmentId: SegmentId; readonly changeset: Changeset }>;
+  addLaneLink(node: NodeId, from: LaneRef, to: LaneRef, label: string): ActionOutcome;
+  removeLaneLink(node: NodeId, from: LaneRef, to: LaneRef, label: string): ActionOutcome;
+  /** 沿依次相邻的信号路口生成绿波；waveId 给出时更新这条记录。成功时带记录编号。 */
+  greenWave(nodes: readonly NodeId[], speedKmh: number, waveId: GreenWaveId | null, label: string): ActionOutcome<{ readonly waveId: GreenWaveId }>;
 }
 
 /**

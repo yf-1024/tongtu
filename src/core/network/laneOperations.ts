@@ -15,7 +15,7 @@ import { APPROACH_MARGIN, fitTrunk, growTrunk } from './autoCombine';
 import { isCombinedSectionId } from './combinedSection';
 import { type PlanBase, extendBase, toPlanBase } from './planBase';
 import type { SegmentEnd } from '../geometry/types';
-import type { ApproachWidening, LaneLink, NodeId, RoadNode, RoadSegment, SegmentId } from './types';
+import type { ApproachWidening, LaneLink, LaneRef, NodeId, RoadNode, RoadSegment, SegmentId } from './types';
 import { segmentTrafficProblems } from './validate';
 import type { Degrade } from './degrades';
 import { speedOf } from './segmentSpeed';
@@ -141,6 +141,26 @@ export function planSetLaneLinks(net: RoadNetwork, nodeId: NodeId, links: readon
     }
   }
   return done(nodeLinksChange(net, nodeId, normalize(net, nodeId, links)));
+}
+
+const sameLane = (a: LaneRef, b: LaneRef) => a.segment === b.segment && a.laneIndex === b.laneIndex;
+
+/** 在路口现在的主连接上加一条 from → to；已经连着时拒绝。 */
+export function planAddLaneLink(net: RoadNetwork, nodeId: NodeId, from: LaneRef, to: LaneRef): LaneEditResult {
+  if (!net.getNode(nodeId)) return fail(`这个路口不存在`);
+  const links = motorConnections(net, nodeId).map(toLink);
+  if (links.some((l) => sameLane(l.from, from) && sameLane(l.to, to))) return fail('这两条车道已经连着');
+  return planSetLaneLinks(net, nodeId, [...links, { from, to }]);
+}
+
+/** 删掉路口一条 from → to 的连接。驶入车道的最后一条连接不能删，否则车开到停止线没有去处。 */
+export function planRemoveLaneLink(net: RoadNetwork, nodeId: NodeId, from: LaneRef, to: LaneRef): LaneEditResult {
+  if (!net.getNode(nodeId)) return fail(`这个路口不存在`);
+  const links = motorConnections(net, nodeId).map(toLink);
+  const i = links.findIndex((l) => sameLane(l.from, from) && sameLane(l.to, to));
+  if (i < 0) return fail('没有这条连接');
+  if (links.filter((l) => sameLane(l.from, from)).length <= 1) return fail('不能删掉这条车道的最后一条连接：车开到停止线会没有去处');
+  return planSetLaneLinks(net, nodeId, links.filter((_, k) => k !== i));
 }
 
 /** 恢复默认：清掉节点的 laneLinks。 */

@@ -3,9 +3,9 @@ import { combinedPartAt } from "../core/geometry/partPick";
 import { isCombinedSectionId } from "../core/network/combinedSection";
 import type { SegmentTrafficPatch } from "../core/network/laneOperations";
 import { planMakeMainSide, planRestorePlain } from "../core/network/mainSideEdit";
-import { partAt, planChangePartSection, planJoinRange, planSetPartTraffic, planSplitRange } from "../core/network/partEdit";
+import { partAt, planChangePartSection, planJoinRange, planSplitRange } from "../core/network/partEdit";
 import { planRenameRoad } from "../core/network/roadNames";
-import { planSectionApply, planSectionBatch, pathsUsingSection, type SectionBatchOp } from "../core/network/sectionBatch";
+import { pathsUsingSection } from "../core/network/sectionBatch";
 import type { SegmentId } from "../core/network/types";
 import { resetNotice } from "./hints";
 import type { RoadEditorState } from "./roadEditorState";
@@ -106,36 +106,35 @@ export class RoadEditActions {
 
   /** 把选中的路段换成横断面 id（升级、降级、改单行）；不能改的跳过并说明，合在一起不合法时整批不改。 */
   changeCrossSection(id: string): void {
-    this.applyBatch({ kind: "section", crossSectionId: id }, "改横断面");
+    this.applyBatch("section", id, "改横断面");
   }
 
   /** 反转选中的单向路；不是单向路的跳过。 */
   reverse(): void {
-    this.applyBatch({ kind: "reverse" }, "反转方向");
+    this.applyBatch("reverse", null, "反转方向");
   }
 
-  private applyBatch(op: SectionBatchOp, label: string): void {
+  private applyBatch(kind: "section" | "reverse", crossSectionId: string | null, label: string): void {
     const ids = this.s.selectedIds();
     if (ids.length === 0 || this.s.drag) return;
-    const b = planSectionBatch(this.s.editor.network, ids, op);
-    const skipped = skipText(b);
-    const r = b.result;
-    if (!r) {
-      this.s.editor.notify(skipped ?? (op.kind === "reverse" ? "已经是这个方向" : "已经是这种道路"), skipped ? "error" : "info");
-      return;
-    }
+    const actions = this.s.editor.actions;
+    const r = kind === "section" ? actions.changeSection(ids, crossSectionId!, label) : actions.reverseRoads(ids, label);
     if (!r.ok) {
       this.s.editor.notify(r.errors.join("；"), "error");
       return;
     }
+    const skipped = skipText(r);
+    if (r.empty) {
+      this.s.editor.notify(skipped ?? (kind === "reverse" ? "已经是这个方向" : "已经是这种道路"), skipped ? "error" : "info");
+      return;
+    }
     // 横断面变了，路链可能接长或变短，旧弯点对不上；反转时弯点顺序也反过来
-    this.s.vias = op.kind === "reverse" ? [...this.s.vias].reverse() : [];
+    this.s.vias = kind === "reverse" ? [...this.s.vias].reverse() : [];
     this.s.selection = null;
-    this.s.editor.execute(label, r.changeset);
     this.s.ownRevision = this.s.editor.revision;
     // 路段换了 id 或路链变了：整条路仍以原来的种子为准，种子不在了就取第一个改动的路段
-    this.s.keepSelectionAfterEdit(r.segmentIds);
-    const notes = [skipped, ...r.warnings, resetNotice(r)].filter((x): x is string => x !== null);
+    this.s.keepSelectionAfterEdit([...r.segmentIds]);
+    const notes = [skipped, ...r.planWarnings, resetNotice(r)].filter((x): x is string => x !== null);
     if (notes.length > 0) this.s.editor.notify(notes.join("；"), skipped ? "warn" : "info");
     this.s.dirty = true;
   }
@@ -145,19 +144,19 @@ export class RoadEditActions {
     const sourceId = this.sourceSectionId();
     const paths = this.applyPaths(kind);
     if (sourceId === null || paths === null) return null;
-    const p = planSectionApply(this.s.editor.network, targetId, paths);
-    const r = p.result;
+    const r = this.s.editor.actions.applySection(paths, targetId, "改横断面", true);
+    if (!r.ok) return { sourceId, changed: 0, unchanged: 0, skipped: 0, skippedText: null, ok: false, errors: r.errors, warnings: [], laneLinksReset: 0, controlReset: 0 };
     return {
       sourceId,
-      changed: p.changed.length,
-      unchanged: p.unchanged.length,
-      skipped: p.skipped.length,
-      skippedText: skipText(p),
-      ok: r === null || r.ok,
-      errors: r !== null && !r.ok ? r.errors : [],
-      warnings: r?.warnings ?? [],
-      laneLinksReset: r?.ok ? r.laneLinksReset.length : 0,
-      controlReset: r?.ok ? r.controlReset.length : 0,
+      changed: r.changed.length,
+      unchanged: r.unchanged.length,
+      skipped: r.skipped.length,
+      skippedText: skipText(r),
+      ok: true,
+      errors: [],
+      warnings: r.planWarnings,
+      laneLinksReset: r.laneLinksReset.length,
+      controlReset: r.controlReset.length,
     };
   }
 
@@ -165,26 +164,24 @@ export class RoadEditActions {
   applySection(targetId: string, kind: SectionApplyKind): boolean {
     const paths = this.applyPaths(kind);
     if (paths === null) return false;
-    const p = planSectionApply(this.s.editor.network, targetId, paths);
-    const r = p.result;
-    if (r === null) {
-      const skipped = skipText(p);
-      this.s.editor.notify(skipped ?? "已经是这种横断面", skipped ? "warn" : "info");
-      return false;
-    }
+    const r = this.s.editor.actions.applySection(paths, targetId, "改横断面");
     if (!r.ok) {
       this.s.editor.notify(r.errors.join("；"), "error");
+      return false;
+    }
+    if (r.empty) {
+      const skipped = skipText(r);
+      this.s.editor.notify(skipped ?? "已经是这种横断面", skipped ? "warn" : "info");
       return false;
     }
     // 横断面变了，路链可能接长或变短，旧弯点对不上
     this.s.vias = [];
     this.s.selection = null;
-    this.s.editor.execute("改横断面", r.changeset);
     this.s.ownRevision = this.s.editor.revision;
-    this.s.keepSelectionAfterEdit(r.segmentIds);
+    this.s.keepSelectionAfterEdit([...r.segmentIds]);
     this.s.resetEditState();
     this.s.dirty = true;
-    const notes = [...r.warnings, resetNotice(r)].filter((x): x is string => x !== null);
+    const notes = [...r.planWarnings, resetNotice(r)].filter((x): x is string => x !== null);
     if (notes.length > 0) this.s.editor.notify(notes.join("；"), "info");
     return true;
   }
@@ -279,16 +276,15 @@ export class RoadEditActions {
     if (ids.length === 0 || this.s.drag) return;
     const pieces = this.s.partPieces(ids);
     if (pieces) {
-      const r = planSetPartTraffic(this.s.editor.network, pieces, {
+      const r = this.s.editor.actions.setPartTraffic(pieces, {
         ...(patch.speedLimitKmh != null ? { speedLimitKmh: patch.speedLimitKmh } : {}),
         ...(patch.bannedVehicleTypes !== undefined ? { bannedVehicleTypes: patch.bannedVehicleTypes ?? 0 } : {}),
         ...(patch.noLaneChange !== undefined ? { noLaneChange: patch.noLaneChange === true } : {}),
-      });
+      }, label);
       if (!r.ok) {
         this.s.editor.notify(r.errors[0] === "没有变化" ? sameNote : r.errors.join("；"), r.errors[0] === "没有变化" ? "info" : "error");
         return;
       }
-      this.s.editor.execute(label, r.changeset);
       this.s.ownRevision = this.s.editor.revision;
       this.s.dirty = true;
       return;

@@ -67,6 +67,8 @@ class Game implements HeadlessGame {
   private view: SnapshotView | null = null;
   private dirty = false;
   private speed: 0 | 1 | 2 | 4 | 6 = 4;
+  /** 交通组成的整数百分比；Demand 只存累计阈值，读不回来，所以这里记一份。 */
+  private mixPercent: number[];
 
   constructor(
     readonly network: RoadNetwork,
@@ -80,6 +82,7 @@ class Game implements HeadlessGame {
     network.events.on('change', () => (this.dirty = true));
     this.undoStack = new UndoStack(network);
     this.table = buildLaneTable(graph);
+    this.mixPercent = sim.config.vehicleMix.map((x) => Math.round(x * 100));
     const host: ActionHost = { undoStack: this.undoStack, runtime: this.runtimeHost() };
     this.api = createGameApi(() => ({ network, geometry, sim: this.backend() }), () => host);
   }
@@ -173,6 +176,7 @@ class Game implements HeadlessGame {
         speed: this.speed,
         walkMultiplier: sim.engine.walking?.walkMultiplier ?? null,
         bikeMultiplier: sim.engine.biking.bikeMultiplier,
+        vehicleMixPercent: this.mixPercent,
         time: sim.time,
       }),
       setDemandPerMinute: (v) => sim.setDemandRate(v),
@@ -181,6 +185,10 @@ class Game implements HeadlessGame {
       },
       setWalkMultiplier: (v) => sim.setWalkMultiplier(v),
       setBikeMultiplier: (v) => sim.setBikeMultiplier(v),
+      setVehicleMix: (percents) => {
+        this.mixPercent = [...percents];
+        sim.setVehicleMix(percents.map((x) => x / 100));
+      },
       fastForward: async (seconds) => this.run(seconds),
     };
   }

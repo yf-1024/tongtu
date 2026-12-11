@@ -2,10 +2,10 @@ import type { GeometryCache } from '../core/geometry/GeometryCache';
 import type { JunctionGeometry, LaneConnection } from '../core/geometry/types';
 import type { Vec2, Vec3 } from '../core/math/types';
 import { armMotorLanes, laneRefKey } from '../core/network/laneLinks';
-import type { LaneLink, LaneRef, NodeId } from '../core/network/types';
+import type { LaneRef, NodeId } from '../core/network/types';
 import type { NetworkView } from '../core/network/view';
 
-// 车道连接（docs/modules/junction-detail.md"车道连接"）用到的纯函数：车道端点、当前连接、增删一条连接。
+// 车道连接（docs/modules/junction-detail.md"车道连接"）用到的纯函数：车道端点、当前连接。增删一条连接在 core（laneOperations.ts 的 planAddLaneLink、planRemoveLaneLink）。
 
 /** 车道在路口处的端点：驶入车道是停止线处的终点，驶出车道是起点。 */
 export interface LaneDot {
@@ -109,35 +109,6 @@ export function nearestDot(dots: readonly LaneDot[], p: Vec2, maxDist: number): 
     }
   }
   return best;
-}
-
-// ---------- 增删一条连接 ----------
-
-export type LinkEditResult = { readonly ok: true; readonly links: LaneLink[] } | { readonly ok: false; readonly error: string };
-
-const sameLane = (a: LaneRef, b: LaneRef) => a.segment === b.segment && a.laneIndex === b.laneIndex;
-
-/** 加上 from → to 这条连接；已经连着时说明。 */
-export function addLaneLink(links: readonly LaneLink[], from: LaneRef, to: LaneRef): LinkEditResult {
-  if (links.some((l) => sameLane(l.from, from) && sameLane(l.to, to))) return { ok: false, error: '这两条车道已经连着' };
-  return { ok: true, links: [...links, { from, to }] };
-}
-
-/** 删掉 from → to 这条连接。驶入车道的最后一条连接不能删，否则车开到停止线没有去处。 */
-export function removeLaneLink(links: readonly LaneLink[], from: LaneRef, to: LaneRef): LinkEditResult {
-  const i = links.findIndex((l) => sameLane(l.from, from) && sameLane(l.to, to));
-  if (i < 0) return { ok: false, error: '没有这条连接' };
-  if (links.filter((l) => sameLane(l.from, from)).length <= 1) {
-    return { ok: false, error: '不能删掉这条车道的最后一条连接：车开到停止线会没有去处' };
-  }
-  return { ok: true, links: links.filter((_, k) => k !== i) };
-}
-
-/** 路口现在的主连接（不含额外落点），作为增删的起点。 */
-export function primaryLinks(view: NetworkView, j: JunctionGeometry): LaneLink[] {
-  return motorConnections(view, j)
-    .filter((c) => !c.alternate)
-    .map((c) => ({ from: c.from, to: c.to }));
 }
 
 /** 点 p 到折线 points 的平面距离。 */

@@ -1,11 +1,12 @@
 import type { Changeset } from '../core/commands/Changeset';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
 import { VEHICLE_BIKE, VEHICLE_BUS, VEHICLE_SMALL_TRUCK, VEHICLE_TRUCK } from '../core/vehicleTypes';
-import { commitAction } from '../api/commit';
-import { changeSectionAction, removeRoadAction, setSegmentTrafficAction } from '../api/actions/roads';
-import { resetLaneLinksAction, setApproachSignAction, setJunctionControlAction } from '../api/actions/junctions';
+import { commitAction, planAction } from '../api/commit';
+import { applySectionAction, changeSectionAction, removeRoadAction, reverseRoadAction, setPartTrafficAction, setSegmentTrafficAction } from '../api/actions/roads';
+import { greenWaveAction, resetLaneLinksAction, setApproachSignAction, setJunctionControlAction, setSignalPlanAction } from '../api/actions/junctions';
+import { addLaneLinkAction, removeLaneLinkAction, setApproachWideningAction } from '../api/actions/lanes';
 import type { ApiWorld } from '../api/types';
-import type { NodeId, SegmentId } from '../core/network/types';
+import type { GreenWaveId, NodeId, SegmentId } from '../core/network/types';
 import type { ActionOutcome, EditorActions, SectionOutcome } from '../tools/EditorContext';
 
 const BAN_NAMES: readonly (readonly [number, string])[] = [
@@ -14,6 +15,11 @@ const BAN_NAMES: readonly (readonly [number, string])[] = [
   [VEHICLE_BUS, 'bus'],
   [VEHICLE_BIKE, 'bike'],
 ];
+
+/** 车型掩码换成目录的车型名。 */
+function bannedNames(mask: number): string[] {
+  return BAN_NAMES.filter(([bit]) => (mask & (1 << bit)) !== 0).map(([, name]) => name);
+}
 
 /** 界面的交通属性修改（null 是恢复默认、限行是车型掩码）换成操作目录的参数。 */
 function trafficArgs(patch: SegmentTrafficPatch) {
@@ -28,7 +34,7 @@ function trafficArgs(patch: SegmentTrafficPatch) {
   if (patch.approachSolidLength === null) reset.push('approachSolidLength');
   else if (patch.approachSolidLength !== undefined) args.approachSolidLength = patch.approachSolidLength;
   if (patch.bannedVehicleTypes === null) reset.push('bannedVehicles');
-  else if (patch.bannedVehicleTypes !== undefined) args.bannedVehicles = BAN_NAMES.filter(([bit]) => (patch.bannedVehicleTypes! & (1 << bit)) !== 0).map(([, name]) => name);
+  else if (patch.bannedVehicleTypes !== undefined) args.bannedVehicles = bannedNames(patch.bannedVehicleTypes);
   return args;
 }
 
@@ -42,8 +48,8 @@ export function createEditorActions(world: () => ApiWorld, execute: (label: stri
   const sectionOutcome = (r: ReturnType<typeof commitAction>): ActionOutcome<SectionOutcome> => {
     if (!r.ok) return r;
     const base = outcome(r) as Extract<ActionOutcome, { ok: true }>;
-    const x = r.extra as { segmentIds?: SegmentId[]; skipped: SectionOutcome['skipped']; planWarnings?: string[] };
-    return { ...base, segmentIds: x.segmentIds ?? [], skipped: x.skipped, planWarnings: x.planWarnings ?? [] };
+    const x = r.extra as { segmentIds?: SegmentId[]; changed: SegmentId[]; unchanged: SegmentId[]; skipped: SectionOutcome['skipped']; planWarnings?: string[] };
+    return { ...base, segmentIds: x.segmentIds ?? [], changed: x.changed, unchanged: x.unchanged, skipped: x.skipped, planWarnings: x.planWarnings ?? [] };
   };
   return {
     removeRoads: (ids, label) => outcome(commitAction(removeRoadAction, world(), { ids: [...ids], scope: 'segment' }, execute, label)),
@@ -55,5 +61,33 @@ export function createEditorActions(world: () => ApiWorld, execute: (label: stri
     },
     setApproachSign: (id, approach, sign, label) => outcome(commitAction(setApproachSignAction, world(), { id, approach, sign: sign ?? 'none' }, execute, label)),
     resetLaneLinks: (id, label) => outcome(commitAction(resetLaneLinksAction, world(), { id }, execute, label)),
+    setSignalPlan: (id, plan, label, waveId) => outcome(commitAction(setSignalPlanAction, world(), { id, plan, ...(waveId != null ? { waveId } : {}) }, execute, label)),
+    keepControl: (id, label) => outcome(commitAction(setSignalPlanAction, world(), { id, keepControl: true }, execute, label)),
+    setPartTraffic: (pieces, patch, label) => {
+      const args = {
+        pieces: pieces.map((p) => ({ id: p.segmentId, ...(p.part !== null ? { part: p.part } : {}) })),
+        ...(patch.speedLimitKmh !== undefined ? { speedLimitKmh: patch.speedLimitKmh } : {}),
+        ...(patch.bannedVehicleTypes !== undefined ? { bannedVehicles: bannedNames(patch.bannedVehicleTypes) } : {}),
+        ...(patch.noLaneChange !== undefined ? { noLaneChange: patch.noLaneChange } : {}),
+      };
+      return outcome(commitAction(setPartTrafficAction, world(), args, execute, label));
+    },
+    reverseRoads: (ids, label) => sectionOutcome(commitAction(reverseRoadAction, world(), { ids: [...ids], scope: 'segment' }, execute, label)),
+    applySection: (paths, crossSectionId, label, preview = false) => {
+      const args = { crossSectionId, paths: paths.map((p) => [...p]) };
+      return sectionOutcome(preview ? planAction(applySectionAction, world(), args) : commitAction(applySectionAction, world(), args, execute, label));
+    },
+    setApproachWidening: (id, end, widening, label) => {
+      const r = commitAction(setApproachWideningAction, world(), { id, end, ...(widening ? { widening } : {}) }, execute, label);
+      if (!r.ok) return r;
+      return { ...(outcome(r) as Extract<ActionOutcome, { ok: true }>), segmentId: (r.extra as { segmentId: SegmentId }).segmentId, changeset: r.changeset };
+    },
+    addLaneLink: (id, from, to, label) => outcome(commitAction(addLaneLinkAction, world(), { id, from, to }, execute, label)),
+    removeLaneLink: (id, from, to, label) => outcome(commitAction(removeLaneLinkAction, world(), { id, from, to }, execute, label)),
+    greenWave: (ids, speedKmh, waveId, label) => {
+      const r = commitAction(greenWaveAction, world(), { ids: [...ids], speedKmh, ...(waveId !== null ? { waveId } : {}) }, execute, label);
+      if (!r.ok) return r;
+      return { ...(outcome(r) as Extract<ActionOutcome, { ok: true }>), waveId: (r.extra as { waveId: GreenWaveId }).waveId };
+    },
   };
 }

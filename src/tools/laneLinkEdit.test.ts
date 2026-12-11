@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { UndoStack } from '../core/commands/UndoStack';
 import { GeometryCache } from '../core/geometry/GeometryCache';
 import { computeJunctionLayout } from '../core/geometry/junctionLayout';
-import { planSetLaneLinks } from '../core/network/laneOperations';
+import { planAddLaneLink, planRemoveLaneLink, toLink } from '../core/network/laneOperations';
+import { motorConnections as coreMotorConnections } from '../core/network/laneOperations';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
 import type { NodeId } from '../core/network/types';
 import { buildScenario } from '../core/testing/scenarios';
 import { approachShortName } from '../core/geometry/directions';
-import { addLaneLink, junctionLaneDots, laneEndShape, motorConnections, nearestDot, primaryLinks, removeLaneLink } from './laneLinkEdit';
+import { junctionLaneDots, laneEndShape, motorConnections, nearestDot } from './laneLinkEdit';
 
 function centerNode(net: RoadNetwork): NodeId {
   return net.nodeIds().find((id) => net.getNode(id)!.segments.length >= 3)!;
@@ -41,42 +43,38 @@ describe('车道连接器的纯函数', () => {
     const geo = new GeometryCache(net);
     const node = centerNode(net);
     const j = geo.getJunction(node)!;
-    const links = primaryLinks(net, j);
+    const links = coreMotorConnections(net, node).map(toLink);
     const right = motorConnections(net, j).find((c) => !c.alternate && c.turn === 'right')!;
     // 同一出口路段上、还没连着的另一条出口车道
     const dots = junctionLaneDots(net, geo, node);
     const to = dots.outbound.find(
       (d) => d.ref.segment === right.to.segment && d.ref.laneIndex !== right.to.laneIndex,
     )!.ref;
-    const r = addLaneLink(links, right.from, to);
+    const r = planAddLaneLink(net, node, right.from, to);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.links).toHaveLength(links.length + 1);
-    expect(planSetLaneLinks(net, node, r.links).ok).toBe(true);
-    expect(addLaneLink(r.links, right.from, to)).toEqual({ ok: false, error: '这两条车道已经连着' });
+    expect(r.changeset.nodes.modified[0]!.after.laneLinks).toHaveLength(links.length + 1);
+    expect(planAddLaneLink(net, node, right.from, right.to)).toMatchObject({ ok: false, errors: ['这两条车道已经连着'] });
   });
 
   it('删连接：有多条连接的车道能删，最后一条不能删', () => {
     const net = buildScenario('cross');
-    const geo = new GeometryCache(net);
     const node = centerNode(net);
-    const j = geo.getJunction(node)!;
-    const links = primaryLinks(net, j);
+    const links = coreMotorConnections(net, node).map(toLink);
     const count = (l: (typeof links)[number]) =>
       links.filter((x) => x.from.segment === l.from.segment && x.from.laneIndex === l.from.laneIndex).length;
     const many = links.find((l) => count(l) > 1)!;
+    const same = links.filter((x) => x.from.segment === many.from.segment && x.from.laneIndex === many.from.laneIndex);
     // 一条一条删，删到这条车道只剩一条连接
-    let cur = links;
-    for (const l of links.filter((x) => x.from.segment === many.from.segment && x.from.laneIndex === many.from.laneIndex).slice(1)) {
-      const r = removeLaneLink(cur, l.from, l.to);
+    const stack = new UndoStack(net);
+    for (const l of same.slice(1)) {
+      const r = planRemoveLaneLink(net, node, l.from, l.to);
       expect(r.ok).toBe(true);
       if (!r.ok) return;
-      cur = r.links;
-      expect(planSetLaneLinks(net, node, cur).ok).toBe(true);
+      stack.execute('删连接', r.changeset);
     }
-    expect(cur).toHaveLength(links.length - count(many) + 1);
-    const last = removeLaneLink(cur, many.from, many.to);
-    expect(last).toEqual({ ok: false, error: '不能删掉这条车道的最后一条连接：车开到停止线会没有去处' });
+    expect(planRemoveLaneLink(net, node, many.from, many.to)).toMatchObject({ ok: false, errors: ['不能删掉这条车道的最后一条连接：车开到停止线会没有去处'] });
+    expect(planRemoveLaneLink(net, node, { segment: 9999, laneIndex: 0 }, many.to)).toMatchObject({ ok: false, errors: ['没有这条连接'] });
   });
 
   it('选中进口车道时高亮的一段：从停止线往上游取，末点是连接点', () => {

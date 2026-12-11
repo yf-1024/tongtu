@@ -32,27 +32,7 @@
 
 ### 运行数据查询
 
-需要模拟后端（`ApiWorld.sim`）和至少一份快照；否则返回 `{ ok: false }`，错误里写原因。结果都带 `time`（最近一份快照的模拟秒；Worker 里的统计可能比它晚几步）。字段名带单位：`…Seconds`、`…Meters`、`…Mps`（m/s）、`…PerHour`（辆/小时）。流量、车速是滑动平均（`edgeStats.ts`）；延误、排队口径同路口面板（`junctionStats.ts`）；排队指车速低于 1 m/s。
-
-| 查询 | 参数 | 返回 |
-| --- | --- | --- |
-| `overview` | 无 | 在网机动车数（不含自行车）、出发排队数、累计完成出行、近期平均出行用时、平均车速、整体车速比、各管制方式路口数、最堵的 3 个路口 |
-| `junctions` | `control`（`signal` / `signs` / `none`）、`sort`（`delay` / `id`）、`limit`（默认 50） | `{ total, items }`：每个平面路口的管制方式、是否自动、臂数、平均延误、最长排队；全路网口径同交通管理面板 |
-| `junction` | `id` | 在结构之外多 `stats`：平均延误、信号路口当前相位和阶段剩余秒数（感应控制剩余秒为 null）、每个进口的排队辆数和长度、延误、左直右掉流量 |
-| `segment` | `id` | 在结构之外多 `stats`：每个方向的流量、车速、车速比、车数、排队数、剩余路线经过的车数和起终点分组（前 5 组） |
-| `lanes` | 路段 `id` | 每条机动车道：方向、laneIndex、用途、能走的转向、流量、车速、车速比、车数、排队数 |
-| `vehicle` | 车辆编号 | 车型、位置、车速、起终点、剩余路线和路程、在等什么（`wait.kind` 和中文说明、挡住它的车或横道）、累计停车秒和延误秒；车不在路网上时 `found: false` |
-| `vehicles` | `near`（圆）、`limit`（默认 50） | `{ total, items }`：最近一份快照里的编号、车型、位置、车速；给了 `near` 按距离排序 |
-
-没有模拟快照时，`junction`、`segment` 只返回结构（不带 `stats`）。路口、路段的管制方式按几何里生效的控制算，`?signals=off` 的显示替换不计入。
-
-### 模拟后端
-
-`simBackend.ts` 的 `SimBackend` 是运行数据的来源：`time()`、`stats()`、`signal(node)`、`vehicles()` 读最近一份快照，`overview`、`junction`、`roadUse`、`lanes`、`vehicle` 返回 Promise。浏览器实现 `src/app/browserSimBackend.ts` 包装 `TrafficSim` 的回调式查询（`api` 不能依赖 app，所以实现放在 app）；Node 实现在 `headless.ts`。
-
-`lanes` 靠 `laneTable.ts` 的 `LaneTable`（车道图机动车道边 → 路段、方向、laneIndex、转向）解读 Worker 的 `LaneLoad`（按边编号排列的车速、流量、车数、排队数，见 `sim/engine/laneLoad.ts`）。`TrafficSim` 在车道图转移给 Worker 前建表，请求时把当时的表和结果配对，路网修改后旧结果仍按旧表解读。一条车道被进口道展宽、掉头区切成几段边时：流量取各段最大，车速按边长加权，车数相加。
-
-各字段的含义以 `catalog()` 里的 `returns` 为准。`junction` 的方位角 0 为正北、顺时针；core 内部的角度是从 +x 逆时针的弧度，接口已换算。
+`overview`、`junctions`、`junction`（带 `stats`）、`segment`（带 `stats`）、`lanes`、`vehicle`、`vehicles`：需要模拟后端和至少一份快照，字段、口径和模拟后端的实现见 [game-api-run-data](game-api-run-data.md)。
 
 ## 操作
 
@@ -64,13 +44,19 @@
 | `removeRoad` | `id`（路段）或 `ids`（一批路段，二选一）、`scope`（默认 `segment`，给了 `ids` 时不看） | `planRemoveRoads` |
 | `setSegmentTraffic` | `id` 或 `ids`、`scope`；`speedLimitKmh`、`otherSpeedLimitKmh`、`noLaneChange`、`bannedVehicles`（`smallTruck`、`truck`、`bus`、`bike`）、`approachSolidLength`；`reset`（要恢复默认的项）。至少给一项 | `planTrafficBatch` |
 | `changeSection` | `id` 或 `ids`、`scope`、`crossSectionId`；换不了的路段被跳过，原因写进 `warnings` | `planSectionBatch` |
+| `setPartTraffic` | `pieces`（`{ id, part? }` 数组：组合路段上的第 part 幅，普通路段不给 part）、`speedLimitKmh`、`bannedVehicles`、`noLaneChange`；没给的项不变 | `planSetPartTraffic` |
+| `applySection` | `crossSectionId`、`paths`（多条路，每条是沿路排列的路段 id 数组） | `planSectionApply` |
+| `reverseRoad` | `id` 或 `ids`、`scope`；单向路反方向，跳过的写进 `warnings` | `planSectionBatch`（反转） |
 | `setJunctionControl` | `id`（路口）、`kind`（`auto`、`signal` 自动配时、`unsignalized`）、`signs`（无信号时各进口标志） | `planSetJunctionControl` |
+| `setSignalPlan` | `id`、`plan`（相位、绿灯、相位差、黄灯、全红、受灯控右转、待转区、待行区）或 `keepControl: true`（关掉自动，把当前生效的控制原样存下），二选一；`waveId`（路口属于这条绿波记录时，新配时的指纹一起存进记录，只和 `plan` 用） | `planSetJunctionControl`、`planSetPlanInWave` |
 | `setApproachSign` | `id`、`approach`（进口路段）、`sign`（`yield`、`stop`、`none`） | `planSetApproachSign` |
 | `setTurnBan` | `id`、`approach`、`turn`（`left`、`uturn`）、`banned`（默认 true） | `planSetTurnBan` |
 | `resetLaneLinks` | `id` | `planResetLaneLinks` |
-| `greenWave` | `ids`（依次相邻的信号路口，至少 2 个）、`speedKmh`（默认 40）；结果带 `extra.waveId` | `planGreenWave` |
+| `addLaneLink`、`removeLaneLink` | `id`、`from`、`to`（`{ segment, laneIndex }`）；加一条、删一条车道连接，已经连着、没有这条、删最后一条时返回原因 | `planAddLaneLink`、`planRemoveLaneLink` |
+| `setApproachWidening` | `id`（路段）、`end`（`start`、`end`）、`widening`（`turn`、`length`、`taper`、`method`、`lanes`、`exitLanes`；不给表示取消）；`extra.segmentId` 是改完后设着展宽的路段 | `planApproachWidening` |
+| `greenWave` | `ids`（依次相邻的信号路口，至少 2 个）、`speedKmh`（默认 40）、`waveId`（更新这条已有记录，不给则新建）；结果带 `extra.waveId` | `planGreenWave` |
 | `removeGreenWave` | `waveId` | `planRemoveGreenWave` |
-| `setRuntime` | `demandPerMinute`、`speed`（`"0"` 暂停、`"1"`、`"2"`、`"4"`、`"6"`）、`walkMultiplier`、`bikeMultiplier`、`fastForwardSeconds` | `TrafficSim`（经 `App.gameHost()`） |
+| `setRuntime` | `demandPerMinute`、`speed`（`"0"` 暂停、`"1"`、`"2"`、`"4"`、`"6"`）、`walkMultiplier`、`bikeMultiplier`、`vehicleMixPercent`（交通组成，4 项整数百分比，和为 100）、`fastForwardSeconds` | `TrafficSim`（经 `App.gameHost()`） |
 
 结果摘要（路网修改，预览和提交相同）：`applied`（是否已提交）、`empty`（变更集为空，不入撤销栈）、`nodes` 和 `segments` 的 `added`、`removed` id 和 `modified`（每项 `id` 与 `fields`：字段名、改前值、改后值）、`splits`、`merges`、`warnings`、`extra`（操作特有，如 `addRoad` 的 `newSegmentIds`）、`undoLabel`。规划失败返回 `{ ok: false, errors: [{ path: '', message }] }`，`message` 是 `planXxx` 的错误原文；参数错误的 `path` 指到出错参数。
 
@@ -84,7 +70,7 @@
 
 ### 界面也走操作目录
 
-界面工具经 `EditorContext.actions`（`src/app/editorActions.ts`）调目录项，用 `src/api/commit.ts` 的 `commitAction` 规划、提交，撤销记录名由工具给；执行器同走它。已迁移：删路、交通属性（分幅限速除外）、换横断面、管制方式四选一、让行标志、车道连接恢复默认；其余（手动配时、反转、展宽、车道连接逐条增删、修路、立交、环岛、绿波）仍自己提交。
+界面工具经 `EditorContext.actions`（`src/app/editorActions.ts`）调目录项，用 `src/api/commit.ts` 的 `commitAction` 规划、提交，撤销记录名由工具给；执行器同走它。已迁移：删路、交通属性（含分幅限速）、换横断面、反转、套用横断面、管制方式四选一、手动配时、让行标志、进口道展宽、车道连接增删和恢复默认、绿波（生成和改相位差）；其余（修路、立交、环岛、改路名、分开合并主辅路等）仍自己提交。
 
 ## Node 无界面游戏
 
