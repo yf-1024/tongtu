@@ -69,12 +69,14 @@ export class EditTool implements Tool, XrayDemandSource {
     this.away = away;
     // 圆盘只在 menu 阶段画，切换接法、打开分组时不用再算一遍
     this.lastJoin = stage === 'menu' ? this.joinTargets() : NO_JOIN;
-    // 选中路口或加车道期间提示由交通工具的当前页写：圆盘顶层写总的操作，各分组页写这一页的操作；点选编辑暂停改写
+    // 选中路口、加车道或路段放置页时提示由交通工具的当前页写：圆盘顶层写总的操作，各分组页写这一页的操作；点选编辑暂停改写
     const onJunction = this.junction.selectedJunction !== null;
     const onWiden = stage === 'widen';
-    this.roads.pauseHint(onJunction || onWiden);
-    this.junction.setHintOwner(onWiden || (onJunction && stage !== null && stage !== 'menu'));
-    if (onWiden) this.editor.setHint(this.junction.hintText());
+    // 路段圆盘的放置页（掉头开口、人行横道、进出口、分段）里没有选中路口，提示同样由这一页的子编辑器写
+    const onPlace = this.placing;
+    this.roads.pauseHint(onJunction || onWiden || onPlace);
+    this.junction.setHintOwner(onWiden || onPlace || (onJunction && stage !== null && stage !== 'menu'));
+    if (onWiden || onPlace) this.editor.setHint(this.junction.hintText());
     else if (onJunction && stage !== null) this.editor.setHint(stage === 'menu' ? JUNCTION_HINT : this.junction.hintText());
     this.onStage(stage, at.x, at.y, this.lastJoin, away);
   }
