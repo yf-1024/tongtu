@@ -629,19 +629,24 @@ kbd {
   flex: none;
 }
 
-/* 提示放不下时截断，悬停看全文 */
+/* 提示放不下时截断，悬停看全文。文字用块级元素，text-overflow 才生效；flex 容器的匿名项目不支持省略号 */
+.tongtu-bottom .ui-hint {
+  min-width: 0;
+}
+
 .tongtu-bottom .ui-hint > span:first-child {
   min-width: 0;
-  display: inline-flex;
-  gap: var(--ui-gap-3);
-  white-space: nowrap;
+  flex: 0 1 auto;
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tongtu-hint-reading {
   color: var(--ui-accent-text);
   font-weight: var(--ui-fw-strong);
+  margin-right: var(--ui-gap-3);
 }
 
 .tongtu-hint-reading.tone-warn {
