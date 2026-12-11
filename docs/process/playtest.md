@@ -30,6 +30,11 @@
 - 旧写法 `tongtu.find.nodes(...)`、`tongtu.find.segments(...)`（同步、`near: [x, y, 半径]`）保留，等价于上面的 `find`。
 - 例：`(await tongtu.api.call('find', { kind: 'node', degree: 4 })).value.items[0]` 是 `cross` 场景的中心路口。
 
+**改路网和运行设置**（操作目录，参数见 [game-api.md](../modules/game-api.md)"操作"一节）
+- `await tongtu.api.preview(名字, 参数)`：只规划，路网不变，返回摘要（改了哪些 id、字段改前改后、警告）；`await tongtu.api.apply(名字, 参数)` 提交并进撤销栈；`tongtu.api.undo()`、`tongtu.api.redo()` 撤销、重做。
+- 操作：`addRoad`、`removeRoad`、`setSegmentTraffic`、`changeSection`、`setJunctionControl`、`setApproachSign`、`setTurnBan`、`resetLaneLinks`、`greenWave`；`setRuntime` 调出行率、倍速、快进（不能撤销）。
+- 例：`await tongtu.api.apply('setSegmentTraffic', { id: 2, speedLimitKmh: 40, scope: 'road' })`；`await tongtu.api.apply('setRuntime', { demandPerMinute: 250, fastForwardSeconds: 600 })`。
+
 **定位镜头、坐标换算**
 - `tongtu.lookAt(x, y, 半径, { yaw?, pitch? }?)`：与 `?camera=x,y,半径` 同效果，立即到位；给 `yaw`、`pitch`（度，yaw 0 是北朝上）时再转到该朝向，距离不变。
 - `tongtu.toScreen(x, y, z?)`：游戏坐标 → 画布 CSS 像素 `{ x, y, visible }`，z 缺省取地面高程；在画面外或相机背后 `visible: false`。要点屏幕时再乘截图坐标系宽度 / `innerWidth`，并加上画布 `getBoundingClientRect()` 的 left、top（`toScreen` 是画布内坐标）。

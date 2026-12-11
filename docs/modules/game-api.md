@@ -2,7 +2,7 @@
 
 位置：`src/api/`。按名字读游戏的运行情况、改路网，给开发期验证和调试用，第二期给 AI 用。设计见[统一的运行数据与操作接口](../../.agents/notes/proposed/architecture/2026-12-11-统一的运行数据与操作接口.md)（提案）。
 
-只依赖 core 和 sim，不 import three、react、DOM，在 Node 里能直接运行。现在有结构查询；运行数据查询、操作目录、Node 无界面会话在后续任务里加。
+只依赖 core 和 sim，不 import three、react、DOM，在 Node 里能直接运行。现在有结构查询和操作目录；运行数据查询、Node 无界面会话在后续任务里加。
 
 ## 怎么用
 
@@ -11,9 +11,12 @@
 | 方法 | 作用 |
 | --- | --- |
 | `await api.call(名字, 参数)` | 唯一入口。按参数描述校验；成功返回 `{ ok: true, value }`，失败返回 `{ ok: false, errors: [{ path, message }] }`，不抛错 |
-| `api.catalog()` | 目录：`{ queries, actions }`，每项有 `name`、`title`、`returns`（返回字段说明，含单位）、`params`（JSON Schema）；`actions` 现在为空 |
+| `api.catalog()` | 目录：`{ queries, actions }`，每项有 `name`、`title`、`returns`（返回字段说明，含单位）、`params`（JSON Schema）；操作另有 `undoable` |
+| `await api.preview(名字, 参数)` | 预览一项操作：只规划，路网不变，返回结果摘要 |
+| `await api.apply(名字, 参数)` | 提交一项操作：路网修改进撤销栈，返回同样的摘要 |
+| `api.undo()`、`api.redo()` | 撤销、重做撤销栈的一步；返回 `{ done, canUndo, canRedo, undoLabel, redoLabel }` |
 
-`call('catalog')` 返回同样的内容。
+`call('catalog')` 返回同样的内容。`call` 只调查询；操作用 `preview`、`apply`（同样按参数描述校验，错误同样带路径）。
 
 ## 查询
 
@@ -27,6 +30,33 @@
 | `catalog` | 无 | 目录 |
 
 各字段的含义以 `catalog()` 里的 `returns` 为准。`junction` 的方位角 0 为正北、顺时针；core 内部的角度是从 +x 逆时针的弧度，接口已换算。
+
+## 操作
+
+位置：`src/api/actions/`（每项操作包装 core 的 `planXxx`，只规划、不提交）、`src/api/executor.ts`（预览、提交、撤销、摘要）、`src/api/summary.ts`（从变更集生成摘要）。范围参数 `scope`：`segment` 只这一段，`road` 整条路（`wholeRoad`）。
+
+| 操作 | 参数 | 包装的规划函数 |
+| --- | --- | --- |
+| `addRoad` | `from`、`to`（`{x, y}` 米）、`crossSectionId`、`elevation`（离地高度，默认 0） | `planAddRoad`（`addRoad.ts`） |
+| `removeRoad` | `id`（路段）、`scope`（默认 `segment`） | `planRemoveRoad`、`planRemoveRoads` |
+| `setSegmentTraffic` | `id`、`scope`；`speedLimitKmh`、`otherSpeedLimitKmh`、`noLaneChange`、`bannedVehicles`（`smallTruck`、`truck`、`bus`、`bike`）、`approachSolidLength`；`reset`（要恢复默认的项）。至少给一项 | `planTrafficBatch` |
+| `changeSection` | `id`、`scope`、`crossSectionId`；换不了的路段被跳过，原因写进 `warnings` | `planSectionBatch` |
+| `setJunctionControl` | `id`（路口）、`kind`（`auto`、`signal` 自动配时、`unsignalized`）、`signs`（无信号时各进口标志） | `planSetJunctionControl` |
+| `setApproachSign` | `id`、`approach`（进口路段）、`sign`（`yield`、`stop`、`none`） | `planSetApproachSign` |
+| `setTurnBan` | `id`、`approach`、`turn`（`left`、`uturn`）、`banned`（默认 true） | `planSetTurnBan` |
+| `resetLaneLinks` | `id` | `planResetLaneLinks` |
+| `greenWave` | `ids`（依次相邻的信号路口，至少 2 个）、`speedKmh`（默认 40） | `planGreenWave` |
+| `setRuntime` | `demandPerMinute`、`speed`（`"0"` 暂停、`"1"`、`"2"`、`"4"`、`"6"`）、`walkMultiplier`、`bikeMultiplier`、`fastForwardSeconds` | `TrafficSim`（经 `App.gameHost()`） |
+
+结果摘要（路网修改，预览和提交相同）：`applied`（是否已提交）、`empty`（变更集为空，不入撤销栈）、`nodes` 和 `segments` 的 `added`、`removed` id 和 `modified`（每项 `id` 与 `fields`：字段名、改前值、改后值）、`splits`、`merges`、`warnings`、`extra`（操作特有，如 `addRoad` 的 `newSegmentIds`）、`undoLabel`。规划失败返回 `{ ok: false, errors: [{ path: '', message }] }`，`message` 是 `planXxx` 的错误原文；参数错误的 `path` 指到出错参数。
+
+`setRuntime` 不进撤销栈，不能撤销：预览只返回 `{ before, after }`，提交生效并返回同样的结构；`fastForwardSeconds` 在其他项设置之后执行，推进完成才返回，页面在后台时不推进。
+
+执行器要的外部能力（撤销栈、运行设置）由 `createGameApi` 的第二个参数 `host` 给出；浏览器里是 `App.gameHost()`。
+
+### 加一项操作
+
+在 `src/api/actions/` 导出一个 `ActionDef`（名字、`title`（同时是撤销记录名）、参数描述、返回说明、`plan(world, args)`），在 `actions/index.ts` 登记；执行器和摘要不用改。
 
 ## 参数描述和入口校验
 
@@ -49,4 +79,4 @@
 
 ## 测试
 
-`src/api/schema.test.ts`（校验和 JSON Schema 导出）、`src/api/GameApi.test.ts`（`cross` 场景的 `find`、`junction`、`segment`、错误参数、目录）。
+`src/api/schema.test.ts`（校验和 JSON Schema 导出）、`src/api/GameApi.test.ts`（`cross` 场景的 `find`、`junction`、`segment`、错误参数、目录）、`src/api/actions.test.ts`（每项操作的预览不改路网、提交后撤销重做、错误参数、运行设置）。
