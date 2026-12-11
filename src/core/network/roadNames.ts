@@ -1,10 +1,13 @@
 import type { Changeset } from '../commands/Changeset';
 import { cloneSegment, emptyChangeset } from '../commands/Changeset';
-import type { RoadClass, RoadSegment, SegmentId } from './types';
+import { type CubicBezier, bezierTangent } from '../math/bezier';
+import { dot, neg } from '../math/vec';
+import { outgoingTangent } from '../snapping/roadWalk';
+import type { NodeId, RoadClass, RoadSegment, SegmentId } from './types';
 import type { PlanBase } from './planBase';
 import type { NetworkView } from './view';
 
-// 道路名：存在路段上（RoadSegment.name），一条路的各段同名。规则见 docs/design/roads.md"道路命名"。
+// 道路名：存在路段上（RoadSegment.name），一条路的各段同名。规则见 docs/design/road-names.md"道路命名"。
 
 /** 名字上限（字符数）：面板标题区放得下。 */
 export const ROAD_NAME_MAX_LENGTH = 12;
@@ -48,6 +51,40 @@ export function pickRoadName(base: PlanBase, roadClass: RoadClass): string {
       if (!used.has(stem)) return withSuffix(stem, roadClass, i);
     }
   }
+}
+
+/** 转角在这个范围内（约 30°）视为接着原路继续。 */
+const CONTINUE_MAX_TURN_COS = Math.cos((30 * Math.PI) / 180);
+
+/**
+ * 新路接在已有道路的尽头（端点节点只连着那一条路）、道路等级相同、转角小于约 30° 时沿用的路名。
+ * bezier 是新路的曲线，startNode / endNode 是新路两端吸附到的节点（没吸附到节点的一端传 null）；
+ * 两端都符合条件时取起点那一端的名字。
+ */
+export function continuedRoadName(
+  view: NetworkView,
+  bezier: CubicBezier,
+  roadClass: RoadClass,
+  startNode: NodeId | null,
+  endNode: NodeId | null,
+): string | undefined {
+  for (const [nodeId, atEnd] of [
+    [startNode, false],
+    [endNode, true],
+  ] as const) {
+    if (nodeId === null) continue;
+    const node = view.getNode(nodeId);
+    if (!node || node.segments.length !== 1) continue;
+    const old = view.getSegment(node.segments[0]!)!;
+    if (old.name === undefined) continue;
+    if (view.getCrossSection(old.crossSectionId)?.roadClass !== roadClass) continue;
+    // 新路从节点往外画的方向；outgoingTangent 指向节点外的老路段，取反才是越过节点继续往前
+    const outward = atEnd ? neg(bezierTangent(bezier, 1)) : bezierTangent(bezier, 0);
+    const onward = neg(outgoingTangent(view, old.id, nodeId));
+    if (dot(outward, onward) < CONTINUE_MAX_TURN_COS) continue;
+    return old.name;
+  }
+  return undefined;
 }
 
 /** 同一条路：从 segmentId 出发，经共用的节点连到的、与它同名的路段（含自己）。没有名字的路段只有它自己。 */
