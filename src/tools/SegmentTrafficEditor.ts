@@ -179,6 +179,11 @@ export class SegmentTrafficEditor {
     if (r.warnings.length > 0) this.editor.notify(r.warnings.join('；'), 'warn');
   }
 
+  /** 编辑模式选中路段后点圆盘的"进口道加车道"：直接选中这一段，不用再在地图上点。 */
+  selectSegment(id: SegmentId): void {
+    this.select(id);
+  }
+
   private select(id: SegmentId | null): void {
     this.segmentId = id;
     this.hoverDirty = true;

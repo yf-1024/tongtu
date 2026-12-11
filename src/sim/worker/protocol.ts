@@ -45,8 +45,11 @@ export type ToWorker =
   | { readonly type: 'inspectRoadUse'; readonly segment: number }
   /** 查询路口 node 各进口的排队、延误和转向流量（Simulation.junctionStats）。 */
   | { readonly type: 'inspectJunction'; readonly node: number }
-  /** 查询全城概况：整体车速比和平均延误最大的 limit 个路口（Simulation.overview），信息面板概览页用。 */
-  | { readonly type: 'inspectOverview'; readonly limit: number };
+  /**
+   * 查询全城概况：整体车速比和平均延误最大的 limit 个路口（Simulation.overview）。
+   * 信息面板概览页给前 3 个；limit 为 null 时给全部有观测的路口，交通管理清单用。
+   */
+  | { readonly type: 'inspectOverview'; readonly limit: number | null };
 
 export type FromWorker =
   /**

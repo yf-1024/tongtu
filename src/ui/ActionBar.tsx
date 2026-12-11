@@ -19,7 +19,7 @@ const BUILD_TOOLS: readonly ToolDef[] = [{ id: 'road', label: '道路', icon: <R
 /** 修改工具。 */
 const MODIFY_TOOLS: readonly ToolDef[] = [
   { id: 'edit', label: '编辑', icon: <EditIcon />, title: '道路编辑：点路、路口选中后修改（E）' },
-  { id: 'traffic', label: '交通', icon: <CarIcon />, title: '交通管理：改信号、车道功能、限速、车型限行' },
+  { id: 'traffic', label: '交通', icon: <CarIcon />, title: '交通管理：全路网路口清单、管制方式着色、绿波' },
   { id: 'bulldoze', label: '拆除', icon: <BulldozeIcon />, title: '拆除（B）' },
 ];
 

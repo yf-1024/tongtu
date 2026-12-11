@@ -14,6 +14,18 @@
 .traffic-panel .ui-panel-body { min-height: 0; overflow-y: auto; overflow-anchor: none; gap: var(--ui-gap-4); }
 .traffic-panel .ui-panel-body > * { flex-shrink: 0; }
 
+/* 交通管理：管制方式图例和路口清单 */
+.tj-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--ui-gap-4); font-size: var(--ui-fs-small); color: var(--ui-text-2); }
+.tj-legend-item { display: inline-flex; align-items: center; gap: 3px; margin-right: var(--ui-gap-3); }
+.tj-swatch { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+.tj-legend-note { color: var(--ui-text-3); }
+.tj-list { display: flex; flex-direction: column; gap: 2px; max-height: min(42vh, 420px); overflow-y: auto; overflow-anchor: none; }
+.tj-list .ui-row { height: auto; min-height: 40px; }
+.tj-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ui-text-3); }
+.tj-row-name { margin-right: var(--ui-gap-2); word-break: keep-all; }
+.tj-tag { display: inline-block; padding: 0 4px; border-radius: 3px; font-size: var(--ui-fs-key); background: var(--ui-sunken); }
+.tj-tag--auto { color: var(--ui-text-3); }
+
 /* ---------- 信号与让行 ---------- */
 
 .pedestrians { display: flex; flex-direction: column; gap: var(--ui-gap-1); }

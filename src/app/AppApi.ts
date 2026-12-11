@@ -126,6 +126,10 @@ export interface AppApi {
   setInfoPage(page: InfoPage | null): void;
   /** 信息面板最堵路口列表：镜头平滑飞到路口 node 上方，不改选中和朝向；路口已不存在时什么也不做。 */
   focusJunction(node: NodeId): void;
+  /** 交通管理清单点一行：进入编辑模式、选中这个路口（右侧换成路口面板），镜头飞过去。 */
+  showJunction(node: NodeId): void;
+  /** 交通管理面板：地图上的路口是否按管制方式着色。 */
+  setTrafficColoring(on: boolean): void;
   /** 性能指标（定义见 docs/performance.md），信息视图性能页约每秒读一次。 */
   perf(): PerfReport;
   /** 操作栏“地下视图”和快捷键 U：手动打开 / 关闭整个画面的透视。 */

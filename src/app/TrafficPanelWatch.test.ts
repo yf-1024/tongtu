@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest';
+import { GeometryCache } from '../core/geometry/GeometryCache';
+import { RoadNetwork } from '../core/network/RoadNetwork';
+import { addRoad, v } from '../core/testing/scenarios';
+import type { TrafficOverview } from '../sim/engine/junctionStats';
+import { nodeAt } from '../sim/engine/testing';
+import { type TrafficPanelInfo, TrafficPanelWatch, trafficRows } from './TrafficPanelWatch';
+import type { TrafficSim } from './TrafficSim';
+
+/** 两个十字路口：(0, 0) 和 (600, 0)。 */
+function twoCrosses() {
+  const net = new RoadNetwork();
+  for (const cx of [0, 600]) {
+    addRoad(net, v(cx - 300, 0), v(cx, 0));
+    addRoad(net, v(cx, 0), v(cx + 300, 0));
+    addRoad(net, v(cx, -300), v(cx, 0));
+    addRoad(net, v(cx, 0), v(cx, 300));
+  }
+  return { net, geo: new GeometryCache(net), first: nodeAt(net, v(0, 0)), second: nodeAt(net, v(600, 0)) };
+}
+
+describe('交通管理路口清单', () => {
+  it('全路网路口一行一个，带上平均等待和路口名，按等待从高到低，没有观测的排最后', () => {
+    const { net, geo, first, second } = twoCrosses();
+    const rows = trafficRows(net, geo, true, [{ node: first, delay: 30, queueLength: 0 }]);
+    expect(rows.counts.total).toBe(2);
+    expect(rows.counts.signal + rows.counts.signs + rows.counts.none).toBe(2);
+    expect(rows.rows.map((r) => r.node)).toEqual([first, second]);
+    expect(rows.rows[0]!.delay).toBe(30);
+    expect(rows.rows[0]!.name).toMatch(/×/);
+    expect(rows.rows[1]!.delay).toBeNull();
+
+    const mixed = trafficRows(net, geo, true, [
+      { node: first, delay: 5, queueLength: 0 },
+      { node: second, delay: 40, queueLength: 0 },
+    ]);
+    expect(mixed.rows.map((r) => r.delay)).toEqual([40, 5]);
+  });
+});
+
+/** 用给的查询结果依次回应；路网是两个十字路口。 */
+function watchWith(makeOverviews: (first: number) => (TrafficOverview | null)[]) {
+  const calls: (number | null)[] = [];
+  const pushed: TrafficPanelInfo[] = [];
+  const { net, geo, first } = twoCrosses();
+  const overviews = makeOverviews(first);
+  const traffic = {
+    inspectOverview(limit: number | null, callback: (overview: TrafficOverview | null) => void) {
+      calls.push(limit);
+      callback(overviews.shift() ?? null);
+    },
+  } as unknown as TrafficSim;
+  const watch = new TrafficPanelWatch(
+    traffic,
+    () => ({ network: net, geometry: geo, revision: 1 }),
+    () => true,
+    (info) => pushed.push(info),
+  );
+  return { watch, calls, pushed, first };
+}
+
+describe('交通管理清单的查询节奏', () => {
+  it('打开面板立刻查一次，之后每 2 秒查；关着不查', () => {
+    const t = watchWith(() => [
+      { speedRatio: 0.8, busiest: [] },
+      { speedRatio: 0.8, busiest: [] },
+    ]);
+    t.watch.frame(false, 0);
+    expect(t.calls).toHaveLength(0);
+    t.watch.frame(true, 0);
+    expect(t.calls).toEqual([null]);
+    t.watch.frame(true, 1);
+    expect(t.calls).toHaveLength(1);
+    t.watch.frame(true, 1.1);
+    expect(t.calls).toHaveLength(2);
+    t.watch.frame(false, 5);
+    expect(t.calls).toHaveLength(2);
+  });
+
+  it('查询回来把各路口平均等待拼进清单', () => {
+    const t = watchWith((first) => [{ speedRatio: 0.8, busiest: [{ node: first, delay: 12, queueLength: 0 }] }]);
+    t.watch.frame(true, 0);
+    const rows = t.pushed.at(-1)!.rows;
+    expect(rows).toHaveLength(2);
+    expect(rows.find((r) => r.node === t.first)!.delay).toBe(12);
+  });
+});
