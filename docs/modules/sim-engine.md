@@ -46,10 +46,10 @@
 
 ### SimClient 与 Worker
 
-- `src/sim/SimClient.ts`（主线程）：不自己创建 Worker，接收一个有 `postMessage` 和 `onmessage` 的对象（浏览器里是 Worker，测试里是同一进程里运行模拟的替身）。`init`、`updateGraph` 会 transfer 车道图，调用后主线程那份不能再用；`tick(realDt)` 每帧调用，上一次推进未返回时不发新请求，时间累计到下次，暂停时不累计，每次请求至多 `MAX_STEPS_PER_REQUEST` 步；`setSpeed` 取 0、1、2、4、6；`inspect(id, cb)`、`inspectWalker(id, cb)`、`inspectCrosswalks(node, cb)`、`inspectWalkLevels(cb)`、`inspectEdgeTraffic(cb)`、`inspectRoadUse(segment, cb)`、`inspectJunction(node, cb)` 回调按请求顺序触发，出错得 `null`；`lastError` 记最近一次 Worker 错误。
+- `src/sim/SimClient.ts`（主线程）：不自己创建 Worker，接收一个有 `postMessage` 和 `onmessage` 的对象（浏览器里是 Worker，测试里是同一进程里运行模拟的替身）。`init`、`updateGraph` 会 transfer 车道图，调用后主线程那份不能再用；`tick(realDt)` 每帧调用，上一次推进未返回时不发新请求，时间累计到下次，暂停时不累计，每次请求至多 `MAX_STEPS_PER_REQUEST` 步；`setSpeed` 取 0、1、2、4、6；`inspect(id, cb)`、`inspectWalker(id, cb)`、`inspectCrosswalks(node, cb)`、`inspectWalkLevels(cb)`、`inspectEdgeTraffic(cb)`、`inspectRoadUse(segment, cb)`、`inspectJunction(node, cb)`、`inspectLaneLoad(cb)` 回调按请求顺序触发，出错得 `null`；`lastError` 记最近一次 Worker 错误。
 - `latest()`、`previous()` 供插值：`previous()` 的模拟时间早于 `latest()`。新快照与 `latest()` 同一时刻（1× 时多数请求不足一步）时只替换 `latest()`，`previous()` 保留更早的一份；时间不同时才轮换。
 - 3 块快照缓冲区在线程间 transfer：一块在 Worker 写，主线程留最近两份；放不下时 Worker 按所需大小的 1.5 倍新分配。暂停或换图后强制取一次快照。
-- `src/sim/worker/protocol.ts`：`ToWorker`（init、updateGraph、advance（带人行道行人的地面范围 `view`）、setDemandRate、setVehicleMix、setWalkMultiplier、setBikeMultiplier、inspect、inspectWalker、inspectCrosswalks、inspectWalkLevels、inspectEdgeTraffic、inspectRoadUse、inspectJunction）与 `FromWorker`（snapshot、vehicleInfo、walkerInfo、crosswalkStats、walkLevels、edgeTraffic（两个数组的缓冲区转移过来）、roadUse、junctionStats、error）。出错时 error 消息把 advance 收到的缓冲区送回，客户端可以继续。`simHost.ts` 的 `createSimHost` 分发消息，`simWorker.ts` 只做入口转发。
+- `src/sim/worker/protocol.ts`：`ToWorker`（init、updateGraph、advance（带人行道行人的地面范围 `view`）、setDemandRate、setVehicleMix、setWalkMultiplier、setBikeMultiplier、inspect、inspectWalker、inspectCrosswalks、inspectWalkLevels、inspectEdgeTraffic、inspectRoadUse、inspectJunction、inspectLaneLoad）与 `FromWorker`（snapshot、vehicleInfo、walkerInfo、crosswalkStats、walkLevels、edgeTraffic（两个数组的缓冲区转移过来）、roadUse、junctionStats、laneLoad（五个数组的缓冲区转移过来）、error）。出错时 error 消息把 advance 收到的缓冲区送回，客户端可以继续。`simHost.ts` 的 `createSimHost` 分发消息，`simWorker.ts` 只做入口转发。
 
 ### 主线程接线（`src/app/TrafficSim.ts`、`src/app/VehicleSelection.ts`）
 
