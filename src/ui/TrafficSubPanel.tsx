@@ -106,7 +106,7 @@ function JunctionRow({ row, onClick }: { row: TrafficJunctionRow; onClick: () =>
       leading={
         <span className={style ? 'tj-dot' : 'tj-dot is-unknown'} style={style ? { background: hexColor(style.color) } : undefined} />
       }
-      meta={row.delay === null ? '没有车' : `等 ${Math.round(row.delay)} 秒`}
+      meta={row.delay === null ? '暂无统计' : `等 ${Math.round(row.delay)} 秒`}
       title="点一下，镜头飞过去并选中这个路口"
       onClick={onClick}
     >
