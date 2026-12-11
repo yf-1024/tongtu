@@ -99,6 +99,14 @@ describe('从道路尽头接着修的路取名', () => {
     expect(names(net)).toEqual([original, original]);
   });
 
+  it('从老路的起点一头接出去（新路的终点接在断头上）：沿用原路名', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(400, 0));
+    const original = names(net)[0]!;
+    addRoad(net, v(-300, 0), v(0, 0), { mergeSeams: false });
+    expect(names(net)).toEqual([original, original]);
+  });
+
   it('转大弯超过约 30°：起新名字', () => {
     const net = new RoadNetwork();
     addRoad(net, v(0, 0), v(400, 0));

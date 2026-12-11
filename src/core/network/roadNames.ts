@@ -7,7 +7,7 @@ import type { NodeId, RoadClass, RoadSegment, SegmentId } from './types';
 import type { PlanBase } from './planBase';
 import type { NetworkView } from './view';
 
-// 道路名：存在路段上（RoadSegment.name），一条路的各段同名。规则见 docs/design/roads.md"道路命名"。
+// 道路名：存在路段上（RoadSegment.name），一条路的各段同名。规则见 docs/design/road-names.md"道路命名"。
 
 /** 名字上限（字符数）：面板标题区放得下。 */
 export const ROAD_NAME_MAX_LENGTH = 12;
@@ -78,9 +78,10 @@ export function continuedRoadName(
     const old = view.getSegment(node.segments[0]!)!;
     if (old.name === undefined) continue;
     if (view.getCrossSection(old.crossSectionId)?.roadClass !== roadClass) continue;
-    // 新路从节点往外画的方向，与已有路段在节点处继续往前走的方向同向就是接着原路走
+    // 新路从节点往外画的方向；outgoingTangent 指向节点外的老路段，取反才是越过节点继续往前
     const outward = atEnd ? neg(bezierTangent(bezier, 1)) : bezierTangent(bezier, 0);
-    if (dot(outward, neg(outgoingTangent(view, old.id, nodeId))) < CONTINUE_MAX_TURN_COS) continue;
+    const onward = neg(outgoingTangent(view, old.id, nodeId));
+    if (dot(outward, onward) < CONTINUE_MAX_TURN_COS) continue;
     return old.name;
   }
   return undefined;
