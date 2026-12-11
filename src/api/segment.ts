@@ -3,6 +3,7 @@ import { isMotorUse } from '../core/network/crossSections';
 import { speedOf } from '../core/network/segmentSpeed';
 import type { NodeId, RoadClass, SegmentId } from '../core/network/types';
 import { segmentLabel } from './labels';
+import { type SegmentRunStats, segmentRunStats } from './segmentStats';
 import type { ApiWorld, QueryDef } from './types';
 
 export interface SegmentInfo {
@@ -55,7 +56,7 @@ export function segmentInfo({ network, geometry }: ApiWorld, id: SegmentId): Seg
   };
 }
 
-export const segmentQuery: QueryDef<{ id: SegmentId }, SegmentInfo> = {
+export const segmentQuery: QueryDef<{ id: SegmentId }, SegmentInfo & { readonly stats?: SegmentRunStats }> = {
   name: 'segment',
   title: '读一个路段的结构：两端节点、长度、横断面、车道数、限速、限行',
   params: {
@@ -66,6 +67,12 @@ export const segmentQuery: QueryDef<{ id: SegmentId }, SegmentInfo> = {
   returns:
     'id、label、startNode、endNode、startKind、endKind（端点节点类型）、length（米）、crossSection（id、name、roadClass）、startElevation、endElevation（米，绝对高度）、' +
     'lanes（forward 为 start → end 方向、backward 为反向的机动车道数）、speedLimitKmh、noLaneChange、bannedVehicleTypes（限行车型位掩码）、approachSolidLength（米，null 为默认）。' +
-    '流量、车速等运行数据在运行数据查询里。',
-  run: (world, a) => segmentInfo(world, a.id),
+    '有模拟快照时另有 stats：{ time（模拟秒）, totalVehicles（路网机动车总数）, directions }。directions 每项：direction（forward 为 start → end）、lanes、' +
+    'flowPerHour（辆/小时，滑动平均）、speedMps（m/s，无观测 null）、speedRatio（÷ 限速）、vehicles（现有车数）、queued（车速低于 1 m/s 的车数）、' +
+    'routedVehicles（剩余路线经过该方向的车数）、groups（按起终点出入口分组的前 5 组：originNode、destNode、count、route）。每条车道的数据用 lanes 查询。',
+  async run(world, a) {
+    const info = segmentInfo(world, a.id);
+    const time = world.sim?.time() ?? null;
+    return time === null ? info : { ...info, stats: await segmentRunStats(world, a.id, time) };
+  },
 };

@@ -3,7 +3,11 @@ import { RUNTIME_ACTION, type RuntimeArgs } from './actions/runtime';
 import { type ActionResult, type HistoryResult, runNetworkAction, runRuntimeAction, stepHistory } from './executor';
 import { findQuery } from './find';
 import { junctionProblem, junctionQuery } from './junction';
+import { lanesQuery } from './lanes';
+import { junctionsQuery, overviewQuery } from './overview';
+import { type PollHandle, startPoll } from './poll';
 import { segmentQuery } from './segment';
+import { vehicleQuery, vehiclesQuery } from './vehicle';
 import { type IdChecker, toJsonSchema, validateParams } from './schema';
 import type { ActionHost, ApiWorld, CallResult, Catalog, CatalogItem, QueryDef } from './types';
 
@@ -12,6 +16,8 @@ import type { ActionHost, ApiWorld, CallResult, Catalog, CatalogItem, QueryDef }
 export interface GameApi {
   /** 唯一入口：按名字调查询。参数类型是 unknown，按参数描述校验；出错不抛错，返回带路径的错误。 */
   call(name: string, args?: unknown): Promise<CallResult>;
+  /** 定期查询：先调一次，收到结果后等 intervalSeconds（真实秒）再调；每次结果（成功或出错）都回调。返回的 stop() 停止。 */
+  poll(name: string, args: unknown, intervalSeconds: number, callback: (result: CallResult) => void): PollHandle;
   /** 目录：每项的名字、说明、参数的 JSON Schema、返回字段说明。 */
   catalog(): Catalog;
   /** 预览一项操作：只规划，路网不变；返回改了哪些 id、字段改前改后、警告。运行设置只返回改后的值。 */
@@ -38,7 +44,7 @@ export function createGameApi(world: () => ApiWorld, host: () => ActionHost | nu
     returns: '{ queries, actions }：每项 name、title、returns（返回字段说明）、params（JSON Schema）',
     run: catalog,
   };
-  const queries = [findQuery, junctionQuery, segmentQuery, catalogQuery] as readonly QueryDef<never, unknown>[];
+  const queries = [findQuery, junctionQuery, segmentQuery, overviewQuery, junctionsQuery, lanesQuery, vehicleQuery, vehiclesQuery, catalogQuery] as readonly QueryDef<never, unknown>[];
   const byName = new Map(queries.map((q) => [q.name, q]));
 
   const checkId: IdChecker = (kind, id) => {
@@ -52,6 +58,19 @@ export function createGameApi(world: () => ApiWorld, host: () => ActionHost | nu
         return w.network.getSegment(id) ? null : `路段 ${id} 不存在`;
       case 'vehicle':
         return null;
+    }
+  };
+
+  const call: GameApi['call'] = async (name, args) => {
+    if (actionNames.includes(name)) return { ok: false, errors: [{ path: '', message: `${name} 是操作，用 preview 或 apply 调用` }] };
+    const query = byName.get(name);
+    if (!query) return { ok: false, errors: [{ path: '', message: `没有叫 ${name} 的查询，可用的有：${[...byName.keys()].join('、')}` }] };
+    const checked = validateParams(query.params, args, checkId);
+    if (!checked.ok) return checked;
+    try {
+      return { ok: true, value: await query.run(world(), checked.value as never) };
+    } catch (err) {
+      return { ok: false, errors: [{ path: '', message: err instanceof Error ? err.message : String(err) }] };
     }
   };
 
@@ -76,18 +95,12 @@ export function createGameApi(world: () => ApiWorld, host: () => ActionHost | nu
   };
 
   return {
+    call,
+    poll: (name, args, intervalSeconds, callback) => startPoll(call, name, args, intervalSeconds, callback),
     preview: (name, args) => act(name, args, false),
     apply: (name, args) => act(name, args, true),
     undo: () => history('undo'),
     redo: () => history('redo'),
-    async call(name, args) {
-      if (actionNames.includes(name)) return { ok: false, errors: [{ path: '', message: `${name} 是操作，用 preview 或 apply 调用` }] };
-      const query = byName.get(name);
-      if (!query) return { ok: false, errors: [{ path: '', message: `没有叫 ${name} 的查询，可用的有：${[...byName.keys()].join('、')}` }] };
-      const checked = validateParams(query.params, args, checkId);
-      if (!checked.ok) return checked;
-      return { ok: true, value: await query.run(world(), checked.value as never) };
-    },
     catalog,
   };
 }
