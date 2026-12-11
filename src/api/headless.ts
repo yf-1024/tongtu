@@ -78,11 +78,12 @@ class Game implements HeadlessGame {
     private graph: LaneGraph,
     private readonly seed: number,
     private readonly bikes: boolean,
+    mixPercent?: readonly number[],
   ) {
     network.events.on('change', () => (this.dirty = true));
     this.undoStack = new UndoStack(network);
     this.table = buildLaneTable(graph);
-    this.mixPercent = sim.config.vehicleMix.map((x) => Math.round(x * 100));
+    this.mixPercent = mixPercent ? [...mixPercent] : sim.config.vehicleMix.map((x) => Math.round(x * 100));
     const host: ActionHost = { undoStack: this.undoStack, runtime: this.runtimeHost() };
     this.api = createGameApi(() => ({ network, geometry, sim: this.backend() }), () => host);
   }
@@ -109,7 +110,7 @@ class Game implements HeadlessGame {
     const named = new Map<string, object>([['laneGraph', graph], ['config', sim.config]]);
     const warnings = restoreState(sim, data, named, LAZY_CLASSES);
     if (warnings.length > 0) throw new Error(`fork 读回状态有对不上的字段：${warnings.join('；')}`);
-    return new Game(network, geometry, sync, sim, graph, this.seed, this.bikes);
+    return new Game(network, geometry, sync, sim, graph, this.seed, this.bikes, this.mixPercent);
   }
 
   stateHash(): string {
