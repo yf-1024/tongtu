@@ -38,6 +38,22 @@
 
 .ov-more { align-self: flex-start; }
 
+/* 375 这类窄窗口：最堵路口的说明挪到第二行，给路口名留出一行 */
+@media (max-width: 480px) {
+  .ov-list .ui-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: var(--ui-gap-3);
+    row-gap: 2px;
+    height: auto;
+    min-height: 44px;
+    padding: var(--ui-gap-2) var(--ui-gap-4) var(--ui-gap-2) var(--ui-gap-5);
+  }
+  .ov-list .ui-row-main { grid-column: 1; grid-row: 1; white-space: nowrap; }
+  .ov-list .ui-row-meta { grid-column: 1; grid-row: 2; white-space: nowrap; }
+  .ov-list .ui-row-arrow { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+}
+
 /* 窄窗口：三列结论块里字号小一点、卡片内边距小一点，通勤时间不被拆成两行 */
 @media (max-width: 640px) {
   .ov-blocks .ui-card { padding: var(--ui-gap-3); }
