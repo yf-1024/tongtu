@@ -22,6 +22,8 @@
 **打开场景**（场景名见 [catalog](../generated/catalog.md)）
 - `?scene=cross&seed=1&demand=300`：场景、随机种子、初始出行率（不写存档）；可加 `&signals=off`（自动装的信号灯不生效）、`&junction=priority`（无信号路口主干路优先）。`&camera=x,y,r` 开局把镜头放到游戏 (x, y)，画面放得下边长 2r 米的方块（r 默认 60；朝北斜俯视）。例：`?scene=cross&camera=0,-60,40`。
 
+读数据、搭场景、改路网先用游戏接口 `tongtu.api`：按 id 调用，返回结构化结果，不依赖屏幕坐标和私有成员。被测的交互仍用真实点击（见"操作画布"）。
+
 **查路网**（游戏接口，参数和返回值见 [game-api.md](../modules/game-api.md)；`tongtu.api.catalog()` 列出全部查询和 JSON Schema）
 - `await tongtu.api.call('find', { kind: 'node', degree?, control?, near?: { x, y, radius } })`：节点；`kind: 'segment'` 时可按 `roadClass`、`crossSection`、`near` 筛选。返回 `{ total, items }`，每项带 `id`、`label`（"主干路 × 次干路 #12"）和坐标。
 - `await tongtu.api.call('junction', { id })`：平面路口的各臂（路段 id、方位角、进出口机动车道数）、流向、控制方式、信号配时（相位、绿灯、黄灯、全红、周期、相位差）或让行标志。
@@ -30,9 +32,21 @@
 - 旧写法 `tongtu.find.nodes(...)`、`tongtu.find.segments(...)`（同步、`near: [x, y, 半径]`）保留，等价于上面的 `find`。
 - 例：`(await tongtu.api.call('find', { kind: 'node', degree: 4 })).value.items[0]` 是 `cross` 场景的中心路口。
 
-**改路网和运行设置**（操作目录，参数见 [game-api.md](../modules/game-api.md)"操作"一节）
+**查路况**（运行数据，字段和口径见 [game-api-run-data.md](../modules/game-api-run-data.md)；要模拟已经跑出至少一份快照，先 `fastForward`）
+- `overview`：在网车辆数、完成出行数、平均出行用时、平均车速、各管制方式路口数、最堵的路口。
+- `junctions`：全路网路口的管制方式、是否自动、平均延误、最长排队，可按管制方式筛选、按延误排序。
+- `junction`、`segment` 的结果带 `stats`：路口各进口的排队、延误、各转向流量，信号路口的当前相位和剩余秒数；路段每个方向的流量、车速、车数。
+- `lanes`（路段 `id`）：每条车道的流量、车速、车数、排队数。
+- `vehicle`（车辆编号）：位置、车速、路线、剩余路程、在等什么；`vehicles`：按圆或路段列出车辆。
+- 定期读：`const h = tongtu.api.poll('overview', {}, 2, r => console.log(r))`，`h.stop()` 停止。
+- 例：`await tongtu.traffic.fastForward(300); (await tongtu.api.call('junctions', { sort: 'delay', limit: 5 })).value`。
+
+**改路网和运行设置**（操作目录，参数见 [game-api.md](../modules/game-api.md)"操作"一节；`tongtu.api.catalog().actions` 列出全部操作）
 - `await tongtu.api.preview(名字, 参数)`：只规划，路网不变，返回摘要（改了哪些 id、字段改前改后、警告）；`await tongtu.api.apply(名字, 参数)` 提交并进撤销栈；`tongtu.api.undo()`、`tongtu.api.redo()` 撤销、重做。
-- 操作：`addRoad`、`removeRoad`、`setSegmentTraffic`、`changeSection`、`setJunctionControl`、`setApproachSign`、`setTurnBan`、`resetLaneLinks`、`greenWave`；`setRuntime` 调出行率、倍速、快进（不能撤销）。
+- 路段：`addRoad`、`removeRoad`、`setSegmentTraffic`、`setPartTraffic`（主辅路的一幅）、`changeSection`、`applySection`、`reverseRoad`、`setApproachWidening`。
+- 路口：`setJunctionControl`、`setSignalPlan`（给定配时，或 `keepControl` 保留当前控制）、`setApproachSign`、`setTurnBan`、`addLaneLink`、`removeLaneLink`、`resetLaneLinks`、`greenWave`、`removeGreenWave`。
+- 运行设置：`setRuntime` 调出行率、倍速、交通组成、步行和自行车倍数、快进（不能撤销）。
+- 改完路网后，返回的摘要列出新增、删除的路段 id；切分、合并会换 id，后续调用用新 id。
 - 例：`await tongtu.api.apply('setSegmentTraffic', { id: 2, speedLimitKmh: 40, scope: 'road' })`；`await tongtu.api.apply('setRuntime', { demandPerMinute: 250, fastForwardSeconds: 600 })`。
 
 **定位镜头、坐标换算**
@@ -56,7 +70,7 @@
 - `tongtu.perf()`：帧间隔、分项耗时、绘制统计、模拟负载、堆、规模；`tongtu.perfReset()` 清空帧统计。
 - `await tongtu.perfMeasure({ seconds, warmupSeconds?, sampleSeconds? })`：先快进模拟，再清零统计，真实时间过 `seconds` 秒后返回 `{ report, samples }`；`samples` 是每 `sampleSeconds` 秒（默认 10）一次的堆、几何体、贴图、车辆数。页面要在前台。
 
-**读数据**
+**读数据**（底层方法；路况统计先用上面的"查路况"）
 - `tongtu.traffic.info()`：车辆数、平均车速、完成出行数、`simTime`、`dev` 里的各类计数。
 - `const snap = tongtu.traffic.latestSnapshot()`：`snap.time`、`snap.count`，第 k 辆车的 `snap.id(k)`、`x(k)`、`y(k)`、`speed(k)`（游戏坐标）；`snap.stats()` 是同一份统计。
 - `tongtu.traffic.inspect(id, cb)`：回调收到车辆的起终点、路线（路段和方向）、剩余距离、速度。例：`await new Promise(r => tongtu.traffic.inspect(snap.id(0), r))`。
@@ -70,12 +84,9 @@
 
 **选中**
 - 车：`tongtu.selection.select(id)`（TypeScript 里是受保护成员，运行时能调；面板和路线与真实点击相同）；`tongtu.selection.clear()` 取消。
-- 路口、路段：没有公开接口。选中状态在交通工具的子编辑器里，运行时可以调它们的私有方法：先 `tongtu.setActiveTool('traffic')` 再 `tongtu.setTrafficMode(mode)`，然后：
-  - `mode='links'`（车道功能页）：`tongtu.trafficTool.links.select(nodeId)`；
-  - `mode='signal'`（信号与让行页）：`tongtu.trafficTool.signals.select(nodeId)`；
-  - `mode='solid'`（禁止变道页）或 `'speed'`（限速页，与 `'solid'` 是同一个编辑器）：`tongtu.trafficTool.segments.select(segmentId)`；
-  - 取消选中传 `null`，读选中结果 `links.nodeId`、`signals.info()`、`segments.info()`。
-  这些是私有成员，改名后脚本会失效，失效时退回真实点击（上面的屏幕坐标换算）。只读路口、路段的结构和信号配时不用选中，直接用 `tongtu.api.call('junction' | 'segment', { id })`。
+- 读、改路口和路段不用选中：读用 `tongtu.api.call('junction' | 'segment', { id })`，改用 `tongtu.api.apply`。
+- 路口：`tongtu.showJunction(nodeId)` 切到编辑模式、选中路口、镜头飞过去，右侧出路口面板（与交通管理清单点一行相同）；只飞镜头不选中用 `tongtu.focusJunction(nodeId)`。
+- 路段：没有公开的选中方法，要看路段的编辑面板或圆盘时用真实点击（`lookAt` 后按上面的屏幕坐标换算点路段）。
 
 ## 试玩要点怎么写（worker 用）
 
@@ -84,7 +95,7 @@ worker 派单任务试玩时写，整段作为试玩子代理的简报；小任�
 ```
 ### 试玩要点
 - 场景：`?scene=<名称>`，或"空地图"；起始镜头位置和缩放（写世界坐标，如"拉近到 (0, -96)，约 40 m 高度"）。
-- 场景写完整链接（含 `seed`、`demand`、`camera=x,y,r`）；需要的话再给一段脚本（调倍速、`fastForward(秒)` 快进到稳态、选中某个路口）。写法见上面的"页面脚本速查"。
+- 场景写完整链接（含 `seed`、`demand`、`camera=x,y,r`）；需要的话再给一段脚本（`fastForward(秒)` 快进到稳态，`tongtu.api.apply` 把路网改到被测状态，`tongtu.showJunction(id)` 选中路口）。写法见上面的"页面脚本速查"。
 - 检查点（一条一行：操作 → 预期；错了是什么样；末尾标"只能看图确认"，标不出的删掉，全部删完整节写"不需要"）：
   1. 工具栏选"X"，从 (x1, y1) 拖到 (x2, y2) → 出现 …；错了：…
   2. 点击 … → 信息牌显示"…"；错了：…
