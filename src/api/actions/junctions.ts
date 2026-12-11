@@ -116,7 +116,7 @@ export const resetLaneLinksAction: ActionDef<{ id: NodeId }> = {
   returns: '摘要里列出路口节点的 laneLinks 字段改前改后',
   plan({ network }, a): ActionPlan {
     const r = planResetLaneLinks(network, a.id);
-    return r.ok ? { ok: true, changeset: r.changeset, warnings: r.warnings } : { ok: false, errors: r.errors };
+    return r.ok ? { ok: true, changeset: r.changeset, warnings: r.warnings, extra: { laneLinksReset: r.laneLinksReset, controlReset: r.controlReset } } : { ok: false, errors: r.errors };
   },
 };
 
