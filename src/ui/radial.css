@@ -105,6 +105,12 @@
   box-shadow: var(--ui-shadow);
 }
 
+/* 窄窗口里正常宽度的按钮圈放不下：按钮窄一点，圆盘半径按窄按钮重算 */
+.radial.compact .radial-item {
+  width: 58px;
+  margin-left: -29px;
+}
+
 .radial-item:hover {
   background: var(--ui-selected);
   border-color: var(--ui-accent);

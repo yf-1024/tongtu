@@ -18,9 +18,27 @@ import './signal.css';
 const SOLID_STEP = 10;
 const SOLID_MAX = 100;
 
-/** 圆盘半径（像素）；中心有幅选择时中心变宽，按钮排成横向的椭圆。中心离屏幕边至少半径加 46，圆盘整个在屏幕内。 */
-const RADIUS = 84;
-const RADIUS_PARTS = { x: 156, y: 100 };
+/** 圆盘按钮的宽、高（像素）；窄窗口排不下时换成窄按钮。 */
+const ITEM_W = 68;
+const ITEM_COMPACT_W = 58;
+const ITEM_H = 28;
+
+/**
+ * 圆盘一圈按钮的半径（像素）。相邻两个按钮在圆的上、下两侧主要靠左右错开，在左右两侧靠上下错开：
+ * 每对按钮沿圆周的距离（弦）不短于"横向让开按钮宽"和"纵向让开按钮高"里较小的那个。
+ * 半径还要让开中心那块（中心有幅选择、写原因时更宽更高）。分组越多弦越短，半径按分组数算。
+ */
+function ringRadius(count: number, itemW: number, centerW: number, centerH: number): number {
+  const step = (Math.PI * 2) / count;
+  let chord = 0;
+  for (let i = 0; i < count; i++) {
+    const mid = -Math.PI / 2 + (i + 0.5) * step;
+    chord = Math.max(chord, Math.min(itemW / Math.abs(Math.sin(mid)), ITEM_H / Math.abs(Math.cos(mid))));
+  }
+  return Math.ceil(
+    Math.max(chord / (2 * Math.sin(step / 2)), centerW / 2 + itemW / 2 + 2, centerH / 2 + ITEM_H / 2 + 2),
+  );
+}
 
 interface Group {
   readonly id: string;
@@ -102,17 +120,26 @@ export function EditPanel({ app }: { app: AppApi }) {
   // "进口道加车道"没有值排，和值排一样保持圆盘，再点一次这个分组退回
   const circleOpen = stage === 'menu' || groups.some((g) => g.id === stage && g.act === undefined && (values !== null || g.id === 'widen'));
   const parts = info.parts;
-  // 中心放宽（选幅、接法说明）时，按钮排成更大的椭圆，不压到中心
+  // 中心那块的实际大小：有幅选择时最宽，写原因时次之，其余最窄
   const wide = parts !== null || reason !== null || info.sectionEditReason !== null;
-  // 分组超过 11 个时按钮挤在一起，每多一个半径加 8 像素
-  const radius = RADIUS + Math.max(0, groups.length - 11) * 8;
-  const rx = wide ? RADIUS_PARTS.x : radius;
-  const ry = wide ? RADIUS_PARTS.y : radius;
+  const center = parts !== null ? { w: 232, h: 80 } : wide ? { w: 200, h: 88 } : { w: 96, h: 60 };
+  // 先用正常大小的按钮排，排不进窗口就换窄按钮
+  const fitsWindow = (itemW: number, r: number) =>
+    2 * (r + itemW / 2 + 4) <= window.innerWidth && 2 * (r + ITEM_H / 2 + 4) <= window.innerHeight;
+  const normalRadius = ringRadius(groups.length, ITEM_W, center.w, center.h);
+  const compact = !fitsWindow(ITEM_W, normalRadius);
+  const itemW = compact ? ITEM_COMPACT_W : ITEM_W;
+  const radius = compact ? ringRadius(groups.length, ITEM_COMPACT_W, center.w, center.h) : normalRadius;
   // 圆盘往选中的路旁边挪开（挪出按钮圈的半径加一点余量），不盖住选中的路和把手
-  const px = radial.x + (radial.away ? radial.away.x * (rx + 30) : 0);
-  const py = radial.y + (radial.away ? radial.away.y * (ry + 30) : 0);
-  const cx = Math.min(Math.max(px, rx + 46), Math.max(rx + 46, window.innerWidth - rx - 46));
-  const cy = Math.min(Math.max(py, ry + 46), Math.max(ry + 46, window.innerHeight - ry - 46));
+  const px = radial.x + (radial.away ? radial.away.x * (radius + 30) : 0);
+  const py = radial.y + (radial.away ? radial.away.y * (radius + 30) : 0);
+  // 屏幕边至少留出按钮圈加半个按钮，窗口太窄时留 4 像素
+  const marginX = Math.min(46, Math.max(4, window.innerWidth / 2 - radius - itemW / 2));
+  const marginY = Math.min(46, Math.max(4, window.innerHeight / 2 - radius - ITEM_H / 2));
+  const left = radius + itemW / 2 + marginX;
+  const top = radius + ITEM_H / 2 + marginY;
+  const cx = Math.min(Math.max(px, left), Math.max(left, window.innerWidth - left));
+  const cy = Math.min(Math.max(py, top), Math.max(top, window.innerHeight - top));
   const angleAt = (i: number) => (i / groups.length) * 2 * Math.PI - Math.PI / 2;
   // 值面板放在选中分组所在的一侧、圆盘外侧；窄窗口放不下时换到另一侧，仍放不下就夹在屏幕里
   const valuesPlacement = (() => {
@@ -120,13 +147,13 @@ export function EditPanel({ app }: { app: AppApi }) {
     const width = Math.min(300, window.innerWidth - 16);
     const maxLeft = window.innerWidth - 8 - width;
     const cos = Math.cos(angleAt(groups.findIndex((g) => g.id === stage)));
-    const sides = cos < 0 ? [cx - rx - 70 - width, cx + rx + 70] : [cx + rx + 70, cx - rx - 70 - width];
+    const sides = cos < 0 ? [cx - radius - 70 - width, cx + radius + 70] : [cx + radius + 70, cx - radius - 70 - width];
     return { width, left: Math.max(8, Math.min(sides.find((x) => x >= 8 && x <= maxLeft) ?? sides[0]!, maxLeft)) };
   })();
   return (
     <>
       {circleOpen && (
-        <div className="radial" style={{ left: cx, top: cy }}>
+        <div className={compact ? 'radial compact' : 'radial'} style={{ left: cx, top: cy }}>
           <div className={parts ? 'radial-center parts' : wide ? 'radial-center wide' : 'radial-center'}>
             <b>{title}</b>
             <span>{sub}</span>
@@ -151,8 +178,8 @@ export function EditPanel({ app }: { app: AppApi }) {
           </div>
           {groups.map((g, i) => {
             const a = angleAt(i);
-            const x = Math.cos(a) * rx;
-            const y = Math.sin(a) * ry;
+            const x = Math.cos(a) * radius;
+            const y = Math.sin(a) * radius;
             const open = stage === g.id;
             return (
               <button
