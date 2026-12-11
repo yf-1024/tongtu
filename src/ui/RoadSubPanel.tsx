@@ -48,6 +48,13 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
   // 能不能用桥 / 隧道：不能时按钮变灰禁用，这一格照样占位，面板高度不变
   const waterCrossing = road.overWater || road.waterCrossing;
   const waterTitle = waterCrossing ? '修在河上时可以直接选桥或隧道' : '路线经过水面时才能选';
+  // 匝道过水的纵坡按匝道最大纵坡，普通路在两岸之间自动起坡
+  const waterBridgeTitle = rampSelected
+    ? '桥：过水段按最低净空抬高，坡度按匝道最大纵坡（快捷方式，修完一条匝道后复位）'
+    : '桥：过水段按最低净空抬高，两岸之间自动起坡（快捷方式，修完一笔后复位）';
+  const waterTunnelTitle = rampSelected
+    ? '隧道：过水段按最低覆土压低，坡度按匝道最大纵坡（快捷方式，修完一条匝道后复位）'
+    : '隧道：过水段按最低覆土压低，两岸之间自动下坡（快捷方式，修完一笔后复位）';
   const [tab, setTab] = useState<RoadClass>(roadClass);
   // 选中的道路预设换了分类（如读档后）时跟过去
   useEffect(() => setTab(roadClass), [roadClass]);
@@ -164,7 +171,7 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                   </Chip>
                 </OptionRow>
                 {/* 遇到别的路 / 设计速度叠在同一格：选匝道时换内容，格子宽度和面板高度不变 */}
-                <div className="tongtu-option-cell">
+                <div className="tongtu-options-stack">
                   <div className={rampSelected ? 'tongtu-options-layer inactive' : 'tongtu-options-layer'} aria-hidden={rampSelected}>
                     <OptionRow label="遇到别的路">
                       <Segmented
@@ -196,8 +203,8 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                   />
                   <kbd className="ui-kbd" title="PageDown 降低，PageUp 升高">PgDn/PgUp</kbd>
                 </OptionRow>
-                {/* 纵断面 / 出入口车道叠在同一格，规则同上 */}
-                <div className="tongtu-option-cell">
+                {/* 纵断面 / 出入口车道叠在同一格：选匝道时换内容，格子宽度和面板高度不变 */}
+                <div className="tongtu-options-stack">
                   <div className={rampSelected ? 'tongtu-options-layer inactive' : 'tongtu-options-layer'} aria-hidden={rampSelected}>
                     <OptionRow label="纵断面">
                       <Segmented
@@ -232,8 +239,8 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                     value={road.waterCrossing ?? ''}
                     onChange={(mode) => mode && app.setRoadWaterCrossing(mode)}
                     items={[
-                      { value: 'bridge', label: '桥', title: '桥：过水段按最低净空抬高，两岸之间自动起坡（快捷方式，修完一笔后复位）', disabled: !waterCrossing },
-                      { value: 'tunnel', label: '隧道', title: '隧道：过水段按最低覆土压低，两岸之间自动下坡（快捷方式，修完一笔后复位）', disabled: !waterCrossing },
+                      { value: 'bridge', label: '桥', title: waterCrossing ? waterBridgeTitle : '路线经过水面时才能选', disabled: !waterCrossing },
+                      { value: 'tunnel', label: '隧道', title: waterCrossing ? waterTunnelTitle : '路线经过水面时才能选', disabled: !waterCrossing },
                     ]}
                   />
                 </OptionRow>
@@ -301,9 +308,9 @@ const CROSSING_OPTIONS = [
 ] as const;
 
 /** 右侧选项的一行：组名在左，选项在右。 */
-export function OptionRow({ label, title, className, children }: { label: string; title?: string; className?: string; children: ReactNode }) {
+export function OptionRow({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
   return (
-    <div className={className ? `tongtu-option-row ${className}` : 'tongtu-option-row'} role="group" aria-label={label} title={title}>
+    <div className="tongtu-option-row" role="group" aria-label={label} title={title}>
       <span className="tongtu-option-label">{label}</span>
       {children}
     </div>

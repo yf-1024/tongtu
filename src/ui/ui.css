@@ -488,25 +488,6 @@ kbd {
   gap: 4px 12px;
 }
 
-/* 同一格在匝道和非匝道下换内容：两层叠在一起，宽度取较宽的那个 */
-.tongtu-option-cell {
-  display: grid;
-}
-
-/* 选项行收到 28 px：整块从 108 px 降到 92 px，面板高度约 150 px；按钮仍是 28 px 高，能点中 */
-.tongtu-options-grid .tongtu-option-row {
-  min-height: 28px;
-}
-
-.tongtu-options-grid .ui-seg {
-  padding-block: 0;
-}
-
-.tongtu-options-grid .ui-stepper,
-.tongtu-options-grid .ui-stepper-btn {
-  height: 28px;
-}
-
 /* 两列选项要让出一半宽度，窗口窄于 960 时卡片区连一张卡片都放不下，选项退回单列 */
 @media (max-width: 960px) {
   .tongtu-options-grid {
