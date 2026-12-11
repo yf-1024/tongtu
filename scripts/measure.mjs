@@ -60,9 +60,12 @@
                         不支持 --what、--fields、--every、--sum 和检查点。探针文件可放在仓库外，用 '@src/core/...' 引用被测代码的 src/
                         （给多份代码时各指向各自的 src/），也可以用相对路径 import；类型见 src/sim/measureProbe.ts 的 ProbeContext：
                         scene、seed、demand、signals、steps、args、network（RoadNetwork）、cache（GeometryCache）、graph（车道图）、
-                        sim（Simulation，首次读取才创建；只读几何的探针不跑模拟，几秒出结果）、run(onStep)（推进到 --minutes，每步 0.1 s 调一次 onStep(sim, 步数)）
+                        sim（Simulation，首次读取才创建；只读几何的探针不跑模拟，几秒出结果）、run(onStep)（推进到 --minutes，每步 0.1 s 调一次 onStep(sim, 步数)）、
+ *                        game / api（游戏接口会话，首次读取才创建：api.call 查运行数据、api.apply 改路网，game.run(秒) 推进，game.fork() 复制一份各自改、各自跑；
+ *                        用 game 时不要再混用 run、自己改 network）。探针函数可以是 async，同一脚本两次运行输出逐位相同
      --probe-args k=v,...  传给探针的 ctx.args（值是字符串）
-                        示例：src/sim/probes/crossSection.ts（读路段横断面几何）、src/sim/probes/laneChanges.ts（统计每条车道上的变道次数）
+                        示例：src/sim/probes/crossSection.ts（读路段横断面几何）、src/sim/probes/laneChanges.ts（统计每条车道上的变道次数）、
+ *                        src/sim/probes/signalCompare.ts（对照试算：跑到稳态，复制一份，只在一份里改信号，各跑 10 分钟比路口延误）
      --checkpoint-save 文件@分钟   跑到这一分钟时把完整模拟状态存进文件（检查点，gzip 压缩），然后接着跑到 --minutes
  *     --checkpoint-load 文件        从检查点接着跑到 --minutes（要大于检查点的分钟）；同时给 --checkpoint-save 可以再存一个更晚的
  *                        用检查点时只能跑一次模拟（场景、种子、出行率各一个，--signals 不能是 both），只能给一份代码。
@@ -209,7 +212,7 @@ if (typeof probe !== 'function') {
   process.exit(2);
 }
 try {
-  measureProbe(opt, probe, opt.probeArgs, (row) => process.stdout.write(JSON.stringify(row) + '\\n'));
+  await measureProbe(opt, probe, opt.probeArgs, (row) => process.stdout.write(JSON.stringify(row) + '\\n'));
 } catch (e) {
   process.stderr.write((/[\\u4e00-\\u9fff]/.test(e.message) ? e.message : e.stack) + '\\n');
   process.exit(2);
