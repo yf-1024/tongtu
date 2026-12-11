@@ -82,6 +82,7 @@ export interface NetworkContentJSON {
     readonly c1: { readonly x: number; readonly y: number };
     readonly c2: { readonly x: number; readonly y: number };
     readonly crossSectionId: string;
+    readonly name?: string;
     readonly profile?: 'terrain';
     readonly speedLimitKmh?: number;
     readonly partSpeedsKmh?: readonly number[];
@@ -535,6 +536,10 @@ export class RoadNetwork implements NetworkView {
         c2: vec(ss['c2'], 'segment.c2', fail),
         crossSectionId: csId as string,
       };
+      if (ss['name'] !== undefined) {
+        if (typeof ss['name'] !== 'string' || ss['name'].trim() === '') fail(`路段 ${id} 的 name 不是非空字符串`);
+        seg.name = ss['name'] as string;
+      }
       if (ss['profile'] !== undefined) {
         if (ss['profile'] !== 'terrain') fail(`路段 ${id} 的 profile 不是 terrain`);
         seg.profile = 'terrain';

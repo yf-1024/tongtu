@@ -211,6 +211,8 @@ export interface RoadSegment {
   c1: Vec2;
   c2: Vec2;
   crossSectionId: string;
+  /** 路名；一条路的各段同名。匝道和老数据没有值，显示时用道路等级名代替（docs/design/roads.md"道路命名"）。 */
+  name?: string;
   /**
    * 纵断面方式：'terrain' 是贴地（路面沿平顺后的地形起伏，terrainSegment.ts）；没有值是直线（两端节点高程连直线加竖曲线）。
    * 两端节点离地太高时按直线走，字段保留。
