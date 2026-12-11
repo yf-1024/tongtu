@@ -259,9 +259,16 @@ Node 里的分步耗时（`node scripts/measure-load.mjs --scene demo,stress-gri
 - `ConnectionClaims` 带版本号（登记、清空、标记承诺时加一）；`ConflictSubset` 按版本缓存"对方边上有登记 / 有已承诺的车"的冲突子集，顺序同 `edgeConflicts`。`guard.computeVehicles` 和 `rules.conflictsClear` 只遍历子集，不再对每辆车扫全部冲突。
 - `LeaderFinder`：预先标出没有掉头特殊处理的边（`special`）和后继没有 feeders 的边（`succHasFeeder`），`find` 不再对它们逐项检查、不再多查一次路线下一条边。
 - 结果与改前逐位相同（`scenario-hash` 全量 0 行不同）。
-- 耗时（Apple M4，10 核，同机 4 轮交替，平均负载 14.5 降到 4.4，噪声大）：每步中位数 15.96 → 15.03 ms（约 6%），各轮最小 15.08 → 14.58 ms。负载高于 #452 的测量，绝对值不能和上节比，只看同批对比。**1 万辆车每步 ≤ 10 ms 没有达到。**
-- 剩余耗时仍是分散的：找前车和 `slowEdgeLimit` 各沿路线走一遍、`Navigator.next` 每车每步约 5 次、`decideAll` 扫整条车道队列、行人 `occupied`/`crosses`、A*（已是桶队列）。没有单一大头，再降需要改变数据布局（例如每车缓存前方边序列，让找前车、`slowEdgeLimit` 共用）。
-- `?stress=traffic` 1× 未实测。
+- 耗时（Apple M4，10 核，改前改后同机交替跑），两批都不是安静机器，噪声大于改动幅度：
+
+  | 批次 | 平均负载（开始 → 结束） | 每步中位数 改前 → 改后 | 各轮最小 改前 → 改后 |
+  |---|---|---|---|
+  | 4 轮 | 14.5 → 4.4 | 15.96 → 15.03 ms | 15.08 → 14.58 ms |
+  | 3 轮 | 3.7 → 6.4 | 13.53 → 13.82 ms | 12.45 → 11.49 ms |
+
+  两批的方向不一致，只能说改后不比改前慢、可能快 0～6%。**1 万辆车每步 ≤ 10 ms 没有达到**，目标转到 #563。
+- 剩余耗时分散，没有单一大头（采样占比）：找前车和 `slowEdgeLimit` 各沿路线走一遍；`Navigator.next` 每车每步约 5 次；`decideAll` 扫整条车道队列；行人 `occupied`/`crosses` 约 2 ms；A*（已是桶队列）约 2.5 ms。再降需改数据布局（每车缓存前方边序列，让找前车、`slowEdgeLimit` 共用），见 #563。
+- `?stress=traffic` 1×（`?stress=traffic&dev=1`，内置浏览器，机器平均负载约 5，`tongtu.api.apply('setRuntime', {speed:"6"})` 推到约 1.07 万辆后切 `speed:"1"`）：40 秒内模拟时间前进 38.4 s，倍速比 0.96，车数 10739 → 11137。基本跟上，略慢；车数继续涨到约 1.6 万辆时没有测。
 
 ### `?stress=traffic`（`perf:check -- --scene traffic`，4×，负载 3.4 → 7.8）
 
