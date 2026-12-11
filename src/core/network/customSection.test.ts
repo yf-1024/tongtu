@@ -42,6 +42,11 @@ describe('自定义横断面检查', () => {
     expect(messages(section(local16, { roadClass: 'expressway' }), 'reject')).toContain('自定义横断面只能是支路、次干路或主干路');
   });
 
+  it('最外侧连续几段人行道合规（编辑器在已有的人行道外侧再加一段）', () => {
+    expect(rejectProblems(crossSectionProblems(section([side(2), side(2), lane('backward'), lane('forward'), side(5)])))).toEqual([]);
+    expect(rejectProblems(crossSectionProblems(section([side(2), lane('backward'), lane('forward'), side(2), side(5)])))).toEqual([]);
+  });
+
   it('车道窄于规范只建议不拒绝：60 km/h 以下 3.5 m，以上 3.75 m', () => {
     const cs = section([side(4.75), lane('backward', 3.25), lane('forward', 3.25), side(4.75)], { roadClass: 'local', speedLimitKmh: 40 });
     expect(rejectProblems(crossSectionProblems(cs))).toEqual([]);
