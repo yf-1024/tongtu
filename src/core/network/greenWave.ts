@@ -1,12 +1,15 @@
-import { type Changeset, cloneNode, sameNode } from '../commands/Changeset';
+import { type Changeset, cloneNode, emptyChangeset, sameNode } from '../commands/Changeset';
 import { buildJunctionGeometry } from '../geometry/junction';
 import { signalPlanProblems } from '../geometry/signalPlanCheck';
 import type { JunctionGeometry } from '../geometry/types';
+import { compassName } from '../geometry/directions';
 import type { ControlEditResult } from './controlOperations';
 import { junctionSettingsProblems } from './controlRules';
 import type { RoadNetwork } from './RoadNetwork';
+import { ROAD_CLASS_NAMES } from './roadClassNames';
 import { SIGNAL_GREEN_MAX, type SignalGap, clonePlan, cycleLength, planGap } from './signals';
-import type { Movement, NodeId, RoadNode, SegmentId, SignalPhase, SignalPlan } from './types';
+import { settingsChange, withGreenWaves } from './trafficSettings';
+import type { GreenWaveId, GreenWaveRecord, Movement, NodeId, RoadNode, RoadSegment, SegmentId, SignalPhase, SignalPlan } from './types';
 import type { NetworkView } from './view';
 
 // 绿波（docs/modules/junction-settings.md"修改操作"）：沿一串相邻的信号路口，按车速协调相位差，只协调一个方向。
@@ -117,15 +120,30 @@ function stretch(phases: readonly SignalPhase[], cycle: number, gap: SignalGap):
   return phases.map((p, i) => ({ ...p, green: greens[i]! }));
 }
 
-const fail = (...errors: string[]): ControlEditResult => ({ ok: false, errors, warnings: [] });
+const fail = (...errors: string[]): { readonly ok: false; readonly errors: string[]; readonly warnings: string[] } => ({ ok: false, errors, warnings: [] });
+
+function sameNodes(a: readonly NodeId[], b: readonly NodeId[]): boolean {
+  return a.length === b.length && a.every((id, i) => id === b[i]);
+}
+
+/** 生成绿波的结果：成功时带这条记录的 id（新建时是刚分配的）。 */
+export type GreenWavePlanResult =
+  | { readonly ok: true; readonly changeset: Changeset; readonly warnings: string[]; readonly waveId: GreenWaveId }
+  | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] };
+
+/** 配时方案的指纹：clonePlan 的 JSON，与生成时存的比较判断配时有没有被单独改过。 */
+export function planSignature(plan: SignalPlan): string {
+  return JSON.stringify(clonePlan(plan));
+}
 
 /**
  * 沿 nodeIds（依次相邻的信号路口）从第一个往最后一个方向生成绿波：
  * 公共周期取最长的周期，其余路口按比例拉长绿灯；相位差使每个路口协调方向直行的绿灯开始时刻
  * = 第一个路口这个时刻 + 沿线距离 / 车速（取整到 1 s）。第一个路口的相位差不变。
  * 自动配时、感应控制的路口先转为定时方案。
+ * waveId 为 null 时新建一条绿波记录，否则更新这条记录；两种情况下变更集里都带上设定的修改，撤销时记录一起回退。
  */
-export function planGreenWave(net: RoadNetwork, nodeIds: readonly NodeId[], speedKmh: number): ControlEditResult {
+export function planGreenWave(net: RoadNetwork, nodeIds: readonly NodeId[], speedKmh: number, waveId: GreenWaveId | null = null): GreenWavePlanResult {
   if (!(speedKmh >= GREEN_WAVE_SPEED_MIN && speedKmh <= GREEN_WAVE_SPEED_MAX)) {
     return fail(`绿波车速要在 ${GREEN_WAVE_SPEED_MIN}–${GREEN_WAVE_SPEED_MAX} km/h 之间`);
   }
@@ -171,6 +189,143 @@ export function planGreenWave(net: RoadNetwork, nodeIds: readonly NodeId[], spee
     if (problems.length) return fail(`第 ${i + 1} 个路口：${problems[0]}`);
     if (!sameNode(before, after)) modified.push({ before, after });
   }
-  const changeset: Changeset = { nodes: { added: [], removed: [], modified }, segments: { added: [], removed: [], modified: [] } };
-  return { ok: true, changeset, warnings: [] };
+  const before = net.settings;
+  // 同样的一串路口再生成一次（比如改了车速）是更新原来那条，不是又建一条
+  const same = before.greenWaves?.find((w) => sameNodes(w.nodes, nodeIds));
+  const id = waveId ?? same?.id ?? net.peekNextGreenWaveId();
+  const record: GreenWaveRecord = {
+    id,
+    nodes: [...nodeIds],
+    speedKmh,
+    stops: plans.map((p, i) => ({ node: stops[i]!.nodeId, signature: planSignature(p) })),
+  };
+  const waves = [...(before.greenWaves ?? [])];
+  const at = waves.findIndex((w) => w.id === id);
+  if (at >= 0) waves[at] = record;
+  else waves.push(record);
+  const change = settingsChange(before, withGreenWaves(before, waves));
+  const changeset: Changeset = {
+    nodes: { added: [], removed: [], modified },
+    segments: { added: [], removed: [], modified: [] },
+    ...(change ?? {}),
+  };
+  return { ok: true, changeset, warnings: [], waveId: id };
 }
+
+/** 删除一条绿波记录；各路口配时不变。 */
+export function planRemoveGreenWave(net: RoadNetwork, waveId: GreenWaveId): ControlEditResult {
+  const before = net.settings;
+  const waves = before.greenWaves ?? [];
+  if (!waves.some((w) => w.id === waveId)) return fail('这条绿波不存在');
+  const change = settingsChange(before, withGreenWaves(before, waves.filter((w) => w.id !== waveId)));
+  return { ok: true, changeset: { ...emptyChangeset(), ...(change ?? {}) }, warnings: [] };
+}
+
+/** 存档里一条绿波记录的结构检查；不要求路口还存在（路口被拆后记录保留为失效）。 */
+export function greenWaveRecordProblems(w: GreenWaveRecord): string[] {
+  const out: string[] = [];
+  if (!Number.isInteger(w.id) || w.id <= 0) out.push('id 不是正整数');
+  if (w.nodes.length < 2) out.push('至少要有 2 个路口');
+  if (new Set(w.nodes).size !== w.nodes.length) out.push('路口有重复');
+  if (!(w.speedKmh >= GREEN_WAVE_SPEED_MIN && w.speedKmh <= GREEN_WAVE_SPEED_MAX)) {
+    out.push(`车速 ${w.speedKmh} 不在 ${GREEN_WAVE_SPEED_MIN}–${GREEN_WAVE_SPEED_MAX} km/h 之间`);
+  }
+  if (w.stops.length !== w.nodes.length) out.push('配时指纹的个数与路口数不一致');
+  else if (w.stops.some((s, i) => s.node !== w.nodes[i])) out.push('配时指纹与路口对不上');
+  return out;
+}
+
+/** 绿波在列表里的状态和说法。路口被拆、不再是信号路口是失效；配时被单独改过是"配时已改"。 */
+export interface GreenWaveStatus {
+  readonly state: 'ok' | 'changed' | 'broken';
+  /** broken、changed 的原因；ok 时为 null。 */
+  readonly reason: string | null;
+  /** 所在道路：有路名用路名，没有用道路等级名，取不到时"道路"。 */
+  readonly road: string;
+  /** 协调方向，如"东向"；节点都没了时"–"。 */
+  readonly direction: string;
+}
+
+/** 节点还在的绿波节点，按原顺序。 */
+function liveNodes(view: NetworkView, nodes: readonly NodeId[]): NodeId[] {
+  return nodes.filter((id) => view.getNode(id) !== undefined);
+}
+
+function roadText(view: NetworkView, seg: Readonly<RoadSegment> | undefined): string {
+  if (!seg) return '道路';
+  if (seg.name) return seg.name;
+  const cls = view.getCrossSection(seg.crossSectionId)?.roadClass;
+  return cls ? ROAD_CLASS_NAMES[cls] : '道路';
+}
+
+/** 两个节点之间直接相连的那条路段。 */
+function segmentBetween(view: NetworkView, a: NodeId, b: NodeId): SegmentId | null {
+  for (const sid of view.getNode(a)?.segments ?? []) {
+    const seg = view.getSegment(sid);
+    if (seg && (seg.start === b || seg.end === b)) return sid;
+  }
+  return null;
+}
+
+/** 前两个还在的节点之间的路（失效记录也要给个所在道路）；找不到时返回 null。 */
+function firstSegment(view: NetworkView, nodes: readonly NodeId[]): SegmentId | null {
+  for (let i = 0; i + 1 < nodes.length; i++) {
+    const link = linkBetween(view, nodes[i]!, nodes[i + 1]!);
+    if (link) return link.depart;
+    const direct = segmentBetween(view, nodes[i]!, nodes[i + 1]!);
+    if (direct !== null) return direct;
+  }
+  return view.getNode(nodes[0] ?? -1)?.segments[0] ?? null;
+}
+
+function describe(view: NetworkView, wave: GreenWaveRecord): { road: string; direction: string } {
+  const live = liveNodes(view, wave.nodes);
+  const seg = view.getSegment(firstSegment(view, live) ?? -1);
+  let direction = '–';
+  if (live.length >= 2) {
+    const a = view.getNode(live[0]!)!.position;
+    const b = view.getNode(live[live.length - 1]!)!.position;
+    if (a.x !== b.x || a.y !== b.y) direction = `${compassName(Math.atan2(b.y - a.y, b.x - a.x))}向`;
+  }
+  return { road: roadText(view, seg), direction };
+}
+
+/** 依次相邻：有一对不相邻时返回说法。 */
+function adjacencyProblem(view: NetworkView, nodes: readonly NodeId[]): string | null {
+  for (let i = 0; i + 1 < nodes.length; i++) {
+    if (!linkBetween(view, nodes[i]!, nodes[i + 1]!)) return `第 ${i + 1} 个路口和第 ${i + 2} 个路口不沿路相邻`;
+  }
+  return null;
+}
+
+/**
+ * 绿波现在还能不能用：路口都在、都是信号路口、仍然沿路相邻，且各路口配时与生成时一致。
+ * 路口被拆、不再是信号路口时 state 为 broken；配时被单独改过（含改为自动方式）时 state 为 changed。
+ * junctionOf 默认现算路口几何；界面传几何缓存里的那一份，免得每 2 秒重算。
+ */
+export function greenWaveStatus(
+  view: NetworkView,
+  wave: GreenWaveRecord,
+  junctionOf: (id: NodeId) => JunctionGeometry | null = (id) => buildJunctionGeometry(view, id),
+): GreenWaveStatus {
+  const info = describe(view, wave);
+  const broken = (reason: string): GreenWaveStatus => ({ state: 'broken', reason, road: info.road, direction: info.direction });
+  for (let i = 0; i < wave.nodes.length; i++) {
+    const id = wave.nodes[i]!;
+    if (!view.getNode(id)) return broken(`第 ${i + 1} 个路口已不存在`);
+    const j = junctionOf(id);
+    if (!j || j.control === null) return broken(`第 ${i + 1} 个路口已不是路口`);
+    if (j.control.kind !== 'signal') return broken(`第 ${i + 1} 个路口不是信号路口`);
+  }
+  const adjacent = adjacencyProblem(view, wave.nodes);
+  if (adjacent) return broken(adjacent);
+  for (let i = 0; i < wave.nodes.length; i++) {
+    const control = junctionOf(wave.nodes[i]!)!.control;
+    const plan = control?.kind === 'signal' ? control.plan : null;
+    if (!plan || wave.stops[i]?.node !== wave.nodes[i] || wave.stops[i]?.signature !== planSignature(plan)) {
+      return { state: 'changed', reason: `第 ${i + 1} 个路口的配时改过`, road: info.road, direction: info.direction };
+    }
+  }
+  return { state: 'ok', reason: null, road: info.road, direction: info.direction };
+}
+

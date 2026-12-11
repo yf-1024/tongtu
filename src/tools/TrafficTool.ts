@@ -1,7 +1,10 @@
 import { DoubleSide, Mesh, MeshBasicMaterial, RingGeometry } from 'three';
 import { isIntersection } from '../core/geometry/types';
 import { layFlat, toThreeXY } from '../render/coords';
-import type { ApproachWidening, MidCrossingControl, NodeId, SegmentId } from '../core/network/types';
+import type { ApproachWidening, AutoSignalClass, GreenWaveId, MidCrossingControl, NodeId, RoadClass, SegmentId } from '../core/network/types';
+import { planRemoveGreenWave } from '../core/network/greenWave';
+import { ROAD_CLASS_NAMES } from '../core/network/roadClassNames';
+import { planSetAutoSignalClass, planSetClassSpeedLimit } from '../core/network/trafficRules';
 import type { SegmentEnd } from '../core/geometry/types';
 import type { Changeset } from '../core/commands/Changeset';
 import type { EditorContext } from './EditorContext';
@@ -293,10 +296,39 @@ export class TrafficTool implements Tool {
   }
 
   editGreenWave(action: GreenWaveAction): void {
+    // 从绿波列表点编辑时直接进信号页
+    if (action.kind === 'edit' && this.mode !== 'signal' && this.ctx) this.setMode('signal');
     if (this.mode !== 'signal') return;
     this.signals.applyWave(action);
     // 交通工具里信号页只用来放绿波；退出绿波回到交通统计，免得点路口选中了却没有面板
     if (action.kind === 'exit' && !this.embedded) this.setMode('stats');
+  }
+
+  removeGreenWave(id: GreenWaveId): void {
+    const r = planRemoveGreenWave(this.editor.network, id);
+    if (!r.ok) {
+      this.editor.notify(r.errors.join('；'), 'error');
+      return;
+    }
+    this.editor.execute('删除绿波', r.changeset);
+  }
+
+  setRoadClassSpeedLimit(roadClass: RoadClass, speedKmh: number | null): void {
+    const r = planSetClassSpeedLimit(this.editor.network, roadClass, speedKmh);
+    if (!r.ok) {
+      this.editor.notify(r.errors.join('；'), 'error');
+      return;
+    }
+    this.editor.execute(speedKmh === null ? `恢复${ROAD_CLASS_NAMES[roadClass]}默认限速` : `改${ROAD_CLASS_NAMES[roadClass]}默认限速`, r.changeset);
+  }
+
+  setAutoSignalClass(value: AutoSignalClass): void {
+    const r = planSetAutoSignalClass(this.editor.network, value);
+    if (!r.ok) {
+      this.editor.notify(r.errors.join('；'), 'error');
+      return;
+    }
+    this.editor.execute('改自动装灯门槛', r.changeset);
   }
 
   setApproachWidening(end: SegmentEnd, turn: ApproachWidening['turn'] | null, change?: WideningChange): void {

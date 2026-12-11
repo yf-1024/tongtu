@@ -1,5 +1,5 @@
 import { cloneControl, sameControl } from '../network/signals';
-import type { ApproachWidening, AuxLane, CrosswalkEdit, LaneLink, RoadNode, RoadSegment, SegmentId, UturnOpening } from '../network/types';
+import type { ApproachWidening, AuxLane, CrosswalkEdit, LaneLink, NetworkSettings, RoadNode, RoadSegment, SegmentId, UturnOpening } from '../network/types';
 import type { ReadonlyRoadSegment } from '../network/view';
 // 变更集：对权威数据的一次修改的完整记录（architecture.md 第 6 节）。
 // 记录完整对象快照，所以撤销 / 重做不需要任何额外信息，也不依赖当时的路网状态。
@@ -40,6 +40,8 @@ export interface Changeset {
    * 记录按"先切分、后合并"的顺序就能把旧路段对应到新路段，撤销时同样成立。临时 id 同样不再分配给别的路段。
    */
   readonly tempSegments?: readonly SegmentId[];
+  /** 全局交通设定（批量规则、绿波记录）的前后快照；应用时整体替换。没有时不写。 */
+  readonly settings?: Modification<NetworkSettings>;
 }
 
 export type ApplyDirection = 'forward' | 'backward';
@@ -58,7 +60,8 @@ export function isEmptyChangeset(cs: Changeset): boolean {
     cs.nodes.modified.length === 0 &&
     cs.segments.added.length === 0 &&
     cs.segments.removed.length === 0 &&
-    cs.segments.modified.length === 0
+    cs.segments.modified.length === 0 &&
+    cs.settings === undefined
   );
 }
 
@@ -73,6 +76,7 @@ export function invertChangeset(cs: Changeset): Changeset {
     splits: [...(cs.merges ?? [])].reverse(),
     merges: [...(cs.splits ?? [])].reverse(),
     tempSegments: cs.tempSegments ?? [],
+    ...(cs.settings ? { settings: { before: cs.settings.after, after: cs.settings.before } } : {}),
   };
 }
 
@@ -90,6 +94,9 @@ export function combineChangesets(first: Changeset, second: Changeset): Changese
     splits: rec.splits,
     merges: rec.merges,
     tempSegments: [...new Set([...rec.temps, ...(second.tempSegments ?? []), ...segments.vanished])].sort((a, b) => a - b),
+    ...(first.settings || second.settings
+      ? { settings: { before: (first.settings ?? second.settings!).before, after: (second.settings ?? first.settings!).after } }
+      : {}),
   };
 }
 

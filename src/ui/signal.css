@@ -28,6 +28,26 @@
 .tj-tag { display: inline-block; padding: 0 4px; border-radius: 3px; font-size: var(--ui-fs-key); background: var(--ui-sunken); }
 .tj-tag--auto { color: var(--ui-text-3); }
 
+/* 交通管理：绿波列表 */
+.gw-list { display: flex; flex-direction: column; gap: 2px; }
+.gw-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-gap-3);
+  padding: var(--ui-gap-2) var(--ui-gap-3);
+  border-radius: var(--ui-r-control);
+  background: var(--ui-row);
+}
+.gw-main { display: flex; flex-direction: column; gap: 1px; flex: 1 1 auto; min-width: 0; }
+.gw-title { font-size: var(--ui-fs-small); }
+.gw-stale { color: var(--ui-text-3); }
+.gw-tools { flex: none; display: flex; gap: 2px; }
+
+/* 交通管理：批量规则 */
+.rule-rows { display: flex; flex-direction: column; gap: var(--ui-gap-2); }
+.rule-row { display: flex; align-items: center; gap: var(--ui-gap-3); }
+.rule-row .ui-seg { margin-left: auto; }
+
 /* ---------- 信号与让行 ---------- */
 
 .pedestrians { display: flex; flex-direction: column; gap: var(--ui-gap-1); }

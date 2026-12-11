@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GeometryCache } from '../core/geometry/GeometryCache';
+import { planGreenWave } from '../core/network/greenWave';
 import { RoadNetwork } from '../core/network/RoadNetwork';
+import { planSetAutoSignalClass, planSetClassSpeedLimit } from '../core/network/trafficRules';
 import { addRoad, v } from '../core/testing/scenarios';
 import type { TrafficOverview } from '../sim/engine/junctionStats';
 import { nodeAt } from '../sim/engine/testing';
@@ -35,6 +37,31 @@ describe('交通管理路口清单', () => {
       { node: second, delay: 40, queueLength: 0 },
     ]);
     expect(mixed.rows.map((r) => r.delay)).toEqual([40, 5]);
+  });
+
+  it('绿波列表带所在道路、方向、路口数和状态；批量规则带各等级限速和装灯门槛', () => {
+    const { net, geo, first, second } = twoCrosses();
+    const wave = planGreenWave(net, [first, second], 50);
+    if (!wave.ok) throw new Error(wave.errors.join('；'));
+    net.applyChangeset(wave.changeset, 'forward');
+    const info = trafficRows(net, geo, true, []);
+    expect(info.greenWaves).toHaveLength(1);
+    expect(info.greenWaves[0]).toMatchObject({ state: 'ok', direction: '东向', count: 2, speedKmh: 50 });
+    expect(net.segmentIds().map((id) => net.getSegment(id)!.name)).toContain(info.greenWaves[0]!.road);
+    expect(info.rules.autoSignalClass).toBe('collector');
+
+    const speed = planSetClassSpeedLimit(net, 'collector', 40);
+    if (!speed.ok) throw new Error(speed.errors.join('；'));
+    net.applyChangeset(speed.changeset, 'forward');
+    const threshold = planSetAutoSignalClass(net, 'arterial');
+    if (!threshold.ok) throw new Error(threshold.errors.join('；'));
+    net.applyChangeset(threshold.changeset, 'forward');
+
+    const after = trafficRows(net, geo, true, []);
+    expect(after.rules.classSpeedsKmh.collector).toBe(40);
+    expect(after.rules.autoSignalClass).toBe('arterial');
+    // 绿波生成时把路口配时存成了显式方案，提高装灯门槛不影响它
+    expect(after.greenWaves[0]!.state).toBe('ok');
   });
 });
 

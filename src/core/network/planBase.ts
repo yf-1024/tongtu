@@ -112,6 +112,9 @@ class NetworkBase implements PlanBase {
   get ground() {
     return this.net.ground;
   }
+  get rules() {
+    return this.net.rules;
+  }
   querySegments(b: Bounds): SegmentId[] {
     return this.net.querySegments(b);
   }
@@ -217,6 +220,9 @@ class PendingBase implements PlanBase {
   }
   get ground() {
     return this.view.ground;
+  }
+  get rules() {
+    return this.view.rules;
   }
 
   querySegments(b: Bounds): SegmentId[] {

@@ -1,7 +1,7 @@
 import type { Ground } from '../ground';
 import { uturnSetting } from '../geometry/constants';
 import { type JunctionLayout, computeJunctionLayout } from '../geometry/junctionLayout';
-import type { CrossSection, NodeId, SegmentId } from './types';
+import type { CrossSection, NodeId, SegmentId, TrafficRules } from './types';
 import type { NetworkView, ReadonlyRoadNode, ReadonlyRoadSegment } from './view';
 
 // 规划时受影响节点的路口布局，跨规划复用（docs/modules/road-planning.md"规划的缓存"）。
@@ -17,7 +17,8 @@ type Read =
   | readonly [kind: 'segment', id: SegmentId, value: ReadonlyRoadSegment | undefined]
   | readonly [kind: 'crossSection', id: string, value: CrossSection | undefined]
   | readonly [kind: 'curve', id: SegmentId, value: CurveInputs | undefined]
-  | readonly [kind: 'ground', id: 0, value: Ground];
+  | readonly [kind: 'ground', id: 0, value: Ground]
+  | readonly [kind: 'rules', id: 0, value: TrafficRules];
 
 /** 曲线只取决于路段和两端节点（view.ts 的 segmentBezier）。 */
 type CurveInputs = readonly [ReadonlyRoadSegment, ReadonlyRoadNode | undefined, ReadonlyRoadNode | undefined];
@@ -40,6 +41,8 @@ function readNow(view: NetworkView, kind: Read[0], id: NodeId | SegmentId | stri
       return curveInputs(view, id as SegmentId);
     case 'ground':
       return view.ground;
+    case 'rules':
+      return view.rules;
   }
 }
 
@@ -97,6 +100,10 @@ class RecordingView implements NetworkView {
   get ground() {
     this.record('ground', 0);
     return this.view.ground;
+  }
+  get rules() {
+    this.record('rules', 0);
+    return this.view.rules;
   }
 }
 

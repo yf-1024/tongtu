@@ -31,7 +31,8 @@ import { parseControl } from './controlJSON';
 import { cloneControl } from './signals';
 import { SPEED_LIMIT_MAX_KMH, SPEED_LIMIT_MIN_KMH } from './rules';
 import { SpatialGrid } from './SpatialGrid';
-import type { ApproachDegrade, ApproachWidening, AuxLane, CrossSection, CrossSectionElement, CrosswalkEdit, JoinMode, JunctionControl, LaneLink, MidCrossing, MidCrossingControl, NodeId, RoadClass, RoadNode, RingInfo, RoadSegment, SegmentId, SideOpening, StoredPedestrianLevel, UturnMode, UturnOpening } from './types';
+import { EMPTY_TRAFFIC_RULES, cloneNetworkSettings, parseNetworkSettings, sameNetworkSettings, sameTrafficRules } from './trafficSettings';
+import type { ApproachDegrade, ApproachWidening, AuxLane, CrossSection, CrossSectionElement, CrosswalkEdit, GreenWaveId, JoinMode, JunctionControl, LaneLink, MidCrossing, MidCrossingControl, NetworkSettings, NodeId, RoadClass, RoadNode, RingInfo, RoadSegment, SegmentId, SideOpening, StoredPedestrianLevel, TrafficRules, UturnMode, UturnOpening } from './types';
 import { type NetworkView, type ReadonlyRoadNode, type ReadonlyRoadSegment, segmentBezier } from './view';
 
 /** 路网变更事件：只携带 id，接收方自己查最新数据。id 都是升序。 */
@@ -41,6 +42,8 @@ export interface NetworkChangeEvent {
   /** 按应用方向的切分、合并记录（撤销切分时是合并）。模拟据此把车辆和路线搬到新路段上。 */
   readonly splits: readonly SegmentSplit[];
   readonly merges: readonly SegmentSplit[];
+  /** 批量规则变了：速度、自动装灯门槛影响整个路网的几何和模拟，接收方要全部重算。没有这个字段表示没变。 */
+  readonly settingsChanged?: true;
 }
 
 export interface NetworkEvents {
@@ -56,6 +59,8 @@ export interface NetworkContentJSON {
   readonly crossSections: readonly CrossSection[];
   /** 地形参数；没有这个字段（旧存档、测试场景）就是平地。 */
   readonly terrain?: TerrainJSON;
+  /** 全局交通设定（批量规则、绿波记录）；默认状态不写这个字段。 */
+  readonly settings?: NetworkSettings;
   readonly nodes: readonly {
     readonly id: NodeId;
     readonly x: number;
@@ -109,6 +114,8 @@ export interface NetworkContentJSON {
 export interface NetworkJSON extends NetworkContentJSON {
   readonly nextNodeId: NodeId;
   readonly nextSegmentId: SegmentId;
+  /** 绿波 id 计数器；没有这个字段（旧存档）时按已有绿波的最大 id + 1。 */
+  readonly nextGreenWaveId?: GreenWaveId;
 }
 
 /**
@@ -126,6 +133,9 @@ export class RoadNetwork implements NetworkView {
   // id 只增不减：撤销不回退计数器，所以撤销后再做新操作也不会复用被撤销对象的 id
   private nextNodeId = 1;
   private nextSegmentId = 1;
+  private nextGreenWaveId = 1;
+  /** 全局交通设定；默认状态是空对象。 */
+  private settingsJSON: NetworkSettings = {};
 
   /**
    * 地面高度。有 terrain 时 ground 由它生成（fromJSON、建有地形的路网时用 groundFromTerrain 得到）；
@@ -189,6 +199,20 @@ export class RoadNetwork implements NetworkView {
     c = buildSampledCurve(segmentBezier(this, seg));
     this.curves.set(id, c);
     return c;
+  }
+
+  /** 全局交通设定（批量规则、绿波记录），只读。 */
+  get settings(): NetworkSettings {
+    return this.settingsJSON;
+  }
+
+  /** 几何、规划读的批量规则；没设定时是空对象。 */
+  get rules(): TrafficRules {
+    return this.settingsJSON.rules ?? EMPTY_TRAFFIC_RULES;
+  }
+
+  peekNextGreenWaveId(): GreenWaveId {
+    return this.nextGreenWaveId;
   }
 
   /** 节点 id，升序。 */
@@ -259,6 +283,12 @@ export class RoadNetwork implements NetworkView {
     const cs = direction === 'forward' ? changeset : invertChangeset(changeset);
     this.checkPreconditions(cs);
 
+    const settingsChanged = cs.settings !== undefined && !sameTrafficRules(cs.settings.before.rules, cs.settings.after.rules);
+    if (cs.settings) {
+      this.settingsJSON = cloneNetworkSettings(cs.settings.after);
+      for (const w of this.settingsJSON.greenWaves ?? []) if (w.id >= this.nextGreenWaveId) this.nextGreenWaveId = w.id + 1;
+    }
+
     const touchedSegments = new Set<SegmentId>();
 
     for (const s of cs.segments.removed) {
@@ -301,6 +331,7 @@ export class RoadNetwork implements NetworkView {
       },
       splits: cs.splits ?? [],
       merges: cs.merges ?? [],
+      ...(settingsChanged ? { settingsChanged: true as const } : {}),
     };
     this.events.emit('change', event);
     return event;
@@ -310,6 +341,7 @@ export class RoadNetwork implements NetworkView {
     const fail = (msg: string): never => {
       throw new Error(`变更集与路网状态不一致：${msg}`);
     };
+    if (cs.settings && !sameNetworkSettings(this.settingsJSON, cs.settings.before)) fail('待修改的全局交通设定已变化');
     for (const n of cs.nodes.removed) {
       const cur = this.nodes.get(n.id);
       if (!cur || !sameNode(cur, n)) fail(`待删除的节点 ${n.id} 不存在或已变化`);
@@ -363,7 +395,7 @@ export class RoadNetwork implements NetworkView {
 
   /** 存档：路网内容 + id 计数器。按 id 排序输出，同样的状态总是得到完全相同的 JSON。 */
   toJSON(): NetworkJSON {
-    return { ...this.contentJSON(), nextNodeId: this.nextNodeId, nextSegmentId: this.nextSegmentId };
+    return { ...this.contentJSON(), nextNodeId: this.nextNodeId, nextSegmentId: this.nextSegmentId, nextGreenWaveId: this.nextGreenWaveId };
   }
 
   /**
@@ -381,6 +413,7 @@ export class RoadNetwork implements NetworkView {
     return {
       version: NETWORK_JSON_VERSION,
       ...(this.terrain ? { terrain: { ...this.terrain } } : {}),
+      ...(Object.keys(this.settingsJSON).length > 0 ? { settings: cloneNetworkSettings(this.settingsJSON) } : {}),
       crossSections: custom.map(cloneCrossSection),
       nodes: this.nodeIds().map((id) => {
         const n = this.nodes.get(id)!;
@@ -426,6 +459,7 @@ export class RoadNetwork implements NetworkView {
     };
     if (!isObject(data)) return fail('根节点不是对象');
     if (data['version'] !== NETWORK_JSON_VERSION) fail(`不支持的版本 ${String(data['version'])}`);
+    if (data['settings'] !== undefined) net.settingsJSON = parseNetworkSettings(data['settings'], fail);
     const css = data['crossSections'];
     const nodes = data['nodes'];
     const segs = data['segments'];
@@ -600,6 +634,9 @@ export class RoadNetwork implements NetworkView {
     const savedSeg = data['nextSegmentId'];
     if (savedNode !== undefined) net.nextNodeId = Math.max(net.nextNodeId, num(savedNode, 'nextNodeId', fail));
     if (savedSeg !== undefined) net.nextSegmentId = Math.max(net.nextSegmentId, num(savedSeg, 'nextSegmentId', fail));
+    for (const w of net.settingsJSON.greenWaves ?? []) net.nextGreenWaveId = Math.max(net.nextGreenWaveId, w.id + 1);
+    const savedWave = data['nextGreenWaveId'];
+    if (savedWave !== undefined) net.nextGreenWaveId = Math.max(net.nextGreenWaveId, num(savedWave, 'nextGreenWaveId', fail));
     for (const id of net.segments.keys()) net.reindex(id);
     return net;
   }

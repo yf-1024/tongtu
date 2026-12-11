@@ -695,4 +695,4 @@
 {"id":508,"start":332,"end":270,"c1":{"x":1000,"y":-439.99999999999983},"c2":{"x":1000,"y":-359.9999999999999},"crossSectionId":"combo:local-oneway-2~r|0|mainside:arterial-3board-6-barrier|0|local-oneway-2","name":"东风大道"},
 {"id":509,"start":27,"end":333,"c1":{"x":50.000000000000036,"y":-620},"c2":{"x":100.00000000000007,"y":-620},"crossSectionId":"collector-3board-4","name":"建设路","noLaneChange":true,"startApproach":{"turn":"left","length":70,"taper":30}},
 {"id":510,"start":333,"end":285,"c1":{"x":183.33333333333337,"y":-620},"c2":{"x":216.66666666666666,"y":-620},"crossSectionId":"collector-3board-4","name":"建设路","noLaneChange":true}
-],"nextNodeId":334,"nextSegmentId":511}}
+],"nextNodeId":334,"nextSegmentId":511,"nextGreenWaveId":1}}

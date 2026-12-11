@@ -1,17 +1,18 @@
 import { GREEN_WAVE_SPEED_MAX, GREEN_WAVE_SPEED_MIN, greenWaveCorridor, phaseGreenStart } from '../core/network/greenWave';
 import { cycleLength } from '../core/network/signals';
-import type { NodeId, SignalPlan } from '../core/network/types';
+import type { GreenWaveId, NodeId, SignalPlan } from '../core/network/types';
 import { speedOf } from '../core/network/segmentSpeed';
 import type { NetworkView } from '../core/network/view';
 
 // 绿波工具（docs/modules/green-wave.md"时距图"）的面板数据：选了哪些路口、时距图。
 
-/** 子面板发回的绿波操作。index 是路口在点选顺序里的序号。 */
+/** 子面板发回的绿波操作。index 是路口在点选顺序里的序号。edit 打开一条已有的绿波记录。 */
 export type GreenWaveAction =
   | { readonly kind: 'enter' }
   | { readonly kind: 'exit' }
   | { readonly kind: 'clear' }
   | { readonly kind: 'removeLast' }
+  | { readonly kind: 'edit'; readonly waveId: GreenWaveId }
   | { readonly kind: 'speed'; readonly delta: number }
   | { readonly kind: 'offset'; readonly index: number; readonly delta: number }
   | { readonly kind: 'generate' };
@@ -45,6 +46,10 @@ export interface GreenWaveInfo {
   readonly speedKmh: number;
   readonly speedMin: number;
   readonly speedMax: number;
+  /** 正在编辑已有的绿波记录（生成后更新这条记录）；新建为 false。 */
+  readonly editing: boolean;
+  /** 正在编辑的记录 id；新建时为 null。 */
+  readonly waveId: GreenWaveId | null;
   /** 还不能生成的原因（不到 2 个、不相邻、路网变了以后不再满足条件）；可以生成时为 null。 */
   readonly problem: string | null;
   /** 选了 2 个及以上、满足条件时的时距图。 */
@@ -74,9 +79,16 @@ export function defaultWaveSpeed(view: NetworkView, nodeIds: readonly NodeId[]):
   return speedOf(view, seg);
 }
 
-/** 面板数据：nodeIds 是已经点选的路口（按点选顺序），speedKmh 是车速。 */
-export function greenWaveInfo(view: NetworkView, nodeIds: readonly NodeId[], speedKmh: number): GreenWaveInfo {
-  const base = { nodeIds, speedKmh, speedMin: GREEN_WAVE_SPEED_MIN, speedMax: GREEN_WAVE_SPEED_MAX };
+/** 面板数据：nodeIds 是已经点选的路口（按点选顺序），speedKmh 是车速，waveId 是正在编辑的记录（新建时为 null）。 */
+export function greenWaveInfo(view: NetworkView, nodeIds: readonly NodeId[], speedKmh: number, waveId: GreenWaveId | null = null): GreenWaveInfo {
+  const base = {
+    nodeIds,
+    speedKmh,
+    speedMin: GREEN_WAVE_SPEED_MIN,
+    speedMax: GREEN_WAVE_SPEED_MAX,
+    editing: waveId !== null,
+    waveId,
+  };
   if (nodeIds.length < 2) {
     return { ...base, problem: nodeIds.length === 0 ? '依次点选沿一条路相邻的信号路口' : '再点一个相邻的信号路口', diagram: null };
   }

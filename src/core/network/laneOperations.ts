@@ -382,16 +382,25 @@ export function planSetSegmentTraffic(net: RoadNetwork, segmentId: SegmentId, pa
   // 限速改了侧向净宽、槽宽跟着变，全路网的展宽都可能放不下（主幅改限速会动到别的路段的下穿槽，#290）：
   // 先拦下来，免得存档校验不过
   if (patch.speedLimitKmh !== undefined) {
-    const view = new OverlayView(net, changeset);
-    for (const sid of net.segmentIds()) {
-      const planned = view.getSegment(sid)!;
-      for (const end of ['start', 'end'] as const) {
-        const w = approachOf(planned, end);
-        if (!w) continue;
-        const approach = approachProblems(view, planned, end, w);
-        if (approach.length > 0) return fail(`改限速后一条路的进口道展宽放不下：${approach[0]}`);
-      }
-    }
+    const problem = wideningProblems(net, new OverlayView(net, changeset), '改限速后一条路的进口道展宽放不下：');
+    if (problem) return fail(problem);
   }
   return done(changeset);
+}
+
+/**
+ * 按 view 上的限速，全路网的进口道展宽（下穿槽、渐变段）是否都还放得下；放不下时返回 why 加第一条说明。
+ * 改单条路段限速和改各等级默认限速共用，免得存档校验不过。
+ */
+export function wideningProblems(net: RoadNetwork, view: NetworkView, why: string): string | null {
+  for (const sid of net.segmentIds()) {
+    const planned = view.getSegment(sid)!;
+    for (const end of ['start', 'end'] as const) {
+      const w = approachOf(planned, end);
+      if (!w) continue;
+      const approach = approachProblems(view, planned, end, w);
+      if (approach.length > 0) return `${why}${approach[0]}`;
+    }
+  }
+  return null;
 }

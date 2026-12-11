@@ -1,7 +1,7 @@
 import type { CrossingMode } from '../core/network/crossingRoad';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
 import type { JoinKind } from '../core/network/joinMode';
-import type { ApproachWidening, MidCrossingControl, NodeId, SegmentId } from '../core/network/types';
+import type { ApproachWidening, AutoSignalClass, GreenWaveId, MidCrossingControl, NodeId, RoadClass, SegmentId } from '../core/network/types';
 import type { SegmentEnd } from '../core/geometry/types';
 import type { GeneratedTerrainJSON } from '../core/terrain/terrain';
 import type { SnapSettings } from '../core/snapping/types';
@@ -165,6 +165,12 @@ export interface AppApi {
   selectSignalPhase(index: number): void;
   /** 信号模式里的绿波工具：进出、点选的路口、车速、生成，以及改单个路口的相位差。 */
   editGreenWave(action: GreenWaveAction): void;
+  /** 交通管理清单里删除一条绿波记录；各路口的配时不动。 */
+  removeGreenWave(id: GreenWaveId): void;
+  /** 交通管理清单里设定或取消一个道路等级的默认限速；null 恢复横断面预设。 */
+  setRoadClassSpeedLimit(roadClass: RoadClass, speedKmh: number | null): void;
+  /** 交通管理清单里改自动装信号灯的道路等级门槛。 */
+  setAutoSignalClass(value: AutoSignalClass): void;
   /** 选中路段的限速、进口道实线长度、整段禁止变道；null 恢复默认。 */
   /** 展宽模式里设定选中路段 end 一端的进口道展宽：turn 为 null 时取消；change 里没写的项沿用现状或默认值。 */
   setApproachWidening(end: SegmentEnd, turn: ApproachWidening['turn'] | null, change?: WideningChange): void;

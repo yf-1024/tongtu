@@ -11,7 +11,17 @@ export function partSpeedsOf(view: NetworkView, seg: ReadonlyRoadSegment): numbe
   if (!isCombinedSectionId(seg.crossSectionId)) return null;
   const parsed = parseCombinedSectionId(seg.crossSectionId);
   if (!parsed) return null;
-  return parsed.parts.map((p, i) => seg.partSpeedsKmh?.[i] ?? seg.speedLimitKmh ?? view.getCrossSection(p.crossSectionId)!.speedLimitKmh);
+  return parsed.parts.map((p, i) => {
+    if (seg.partSpeedsKmh?.[i] !== undefined) return seg.partSpeedsKmh[i]!;
+    if (seg.speedLimitKmh !== undefined) return seg.speedLimitKmh;
+    return classSpeedOf(view, p.crossSectionId) ?? view.getCrossSection(p.crossSectionId)!.speedLimitKmh;
+  });
+}
+
+/** 批量规则里这个道路等级的默认限速；没设时为 undefined（按横断面预设）。 */
+function classSpeedOf(view: NetworkView, crossSectionId: string): number | undefined {
+  const cls = view.getCrossSection(crossSectionId)?.roadClass;
+  return cls === undefined ? undefined : view.rules.classSpeedsKmh?.[cls];
 }
 
 /** 组合路段每条车道属于第几幅（车道号 → 幅序）。 */
@@ -42,11 +52,11 @@ export function laneRoadClass(classes: readonly RoadClass[] | null, cs: CrossSec
   return classes?.[laneIndex] ?? cs.roadClass;
 }
 
-/** 路段生效的限速（km/h）：路段单独设的限速，没有时取横断面预设的；组合路段取各幅里最低的。 */
+/** 路段生效的限速（km/h）：路段单独设的限速，没有时取这一等级在批量规则里的默认限速，再没有取横断面预设的；组合路段取各幅里最低的。 */
 export function speedOf(view: NetworkView, seg: ReadonlyRoadSegment): number {
   const parts = partSpeedsOf(view, seg);
   if (parts) return Math.min(...parts);
-  return seg.speedLimitKmh ?? view.getCrossSection(seg.crossSectionId)!.speedLimitKmh;
+  return seg.speedLimitKmh ?? classSpeedOf(view, seg.crossSectionId) ?? view.getCrossSection(seg.crossSectionId)!.speedLimitKmh;
 }
 
 /** 组合路段各幅的限行掩码（从左到右）：partBannedVehicleTypes，没有时每幅取 bannedVehicleTypes（没有为 0）。不是组合路段时返回 null。 */

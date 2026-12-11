@@ -65,8 +65,8 @@ export class SignalEditor {
 
   applyWave(action: GreenWaveAction): void {
     if (!this.ctx) return;
-    // 进绿波时取消选中的路口：地图上的点击改为点选绿波路口，子面板换成绿波
-    if (action.kind === 'enter') this.select(null);
+    // 进绿波（新建或从列表编辑）时取消选中的路口：地图上的点击改为点选绿波路口，子面板换成绿波
+    if (action.kind === 'enter' || action.kind === 'edit') this.select(null);
     this.wave.apply(action);
   }
 

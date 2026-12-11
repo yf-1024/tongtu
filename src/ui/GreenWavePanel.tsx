@@ -18,7 +18,7 @@ export function GreenWavePanel({ app, wave }: { app: AppApi; wave: GreenWaveInfo
   const actuated = rows?.some((r) => r.actuated);
   const note =
     wave.problem ??
-    `从第 1 个路口往第 ${n} 个路口协调：取最长周期，按车速推算相位差${actuated ? '；感应控制的路口改为定时控制' : ''}`;
+    `${wave.editing ? '更新这条绿波：' : ''}从第 1 个路口往第 ${n} 个路口协调：取最长周期，按车速推算相位差${actuated ? '；感应控制的路口改为定时控制' : ''}`;
   return (
     <div className="wave-body">
       <div className="panel-row">
@@ -42,7 +42,7 @@ export function GreenWavePanel({ app, wave }: { app: AppApi; wave: GreenWaveInfo
           清空
         </Button>
         <Button kind="primary" blocked={wave.problem ?? undefined} onClick={() => edit({ kind: 'generate' })}>
-          生成绿波
+          {wave.editing ? '更新绿波' : '生成绿波'}
         </Button>
       </div>
       {/* 不到 2 个路口时 problem 是下一步怎么点，不是错误 */}
