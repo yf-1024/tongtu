@@ -307,7 +307,7 @@ export class App extends AppActions {
     this.renderer.dispose();
   }
 
-  /** 编辑模式选中路口时查路口统计，推给右侧路口面板；浏览模式的点选仍由 vehicles.pickAt 负责。 */
+  /** 编辑模式选中路口时查路口统计，推给右侧路口面板；信息视图打开时浏览模式点路口、路段的统计由 vehicles.pickAt 负责。 */
   private syncJunctionAnalysis(): void {
     const node = this.tools.activeToolId === 'edit' ? this.junctionTool.selectedJunction : null;
     if (node === this.analysisNode) return;

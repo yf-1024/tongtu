@@ -31,6 +31,6 @@
 编辑模式选中路口后的右侧面板（`src/ui/JunctionPanel.tsx`、`junction-panel.css`）。管制方式、让行标志、配时编辑器来自 `SignalPanel.tsx`、`SignalPlanEditor.tsx` 导出的部件。
 
 - 结论：`junctionVerdict.ts`，按平均延误分五档（`src/app/junctionLevels.ts` 的 `levelOfDelay`：≤10 秒/车畅通、≤20 基本畅通、≤35 轻度拥堵、≤55 中度拥堵，更高严重拥堵），名称和颜色与路段五档路况色同一套；轻度拥堵及以上点出 `junctionPanel` 标的排队最长进口，畅通和基本畅通只写档位名称；没有延误数据写"暂无统计"。平均延误来自 `JunctionDelayWatch`（`junctionDelay`）。分界和取舍见[决策记录](../../.agents/notes/implemented/feature/2026-12-10-路口按延误分五档.md)。
-- 各进口排队来自 `roadAnalysis`：浏览模式点路口由 `vehicles.pickAt` 填，编辑模式由 `App.syncJunctionAnalysis` 按选中的路口填；编辑模式下 `RoadAnalysisPanel` 不重复显示。
+- 各进口排队来自 `roadAnalysis`：信息视图打开时浏览模式点路口由 `vehicles.pickAt` 填（信息视图关着时点路和路口不响应），编辑模式由 `App.syncJunctionAnalysis` 按选中的路口填；编辑模式下 `RoadAnalysisPanel` 不重复显示。
 - 打开车道连接、人行横道等分组时 `TrafficTool` 不在信号页，`junctionEdit.signal` 为 null。面板沿用同一个路口上一份信号数据（`useRef` 按 `nodeId` 记账），副标题、排队和操作入口保持不变，管制方式只读并注明改完这一项再改；`EditTool.openGroup(null)` 回顶层时切回信号页。关闭按钮走 `AppApi.closeEditSelection`。
 - 下方面板和时间条：`EditBottomPanel`（`src/ui/EditPanel.tsx`），`UiRoot`（`src/ui/UiRoot.tsx`）把它放进底部 dock；右侧路口面板的高度随 dock 收缩，两者不遮挡。
