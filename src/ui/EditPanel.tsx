@@ -11,6 +11,7 @@ import { ROAD_CLASS_NAMES } from './roadClassNames';
 import { JunctionMarkPanel, LaneLinksPanel, WideningPanel } from './TrafficEditPanels';
 import { useUiStore } from './store';
 import { BANNABLE_TYPES, SPEED_OPTIONS, otherSpeedOptions, setBan } from './vehicleRuleOptions';
+import { EDGE, EDGE_MAX, ITEM_H, radialRing } from './radialLayout';
 import './radial.css';
 import './signal.css';
 
@@ -18,9 +19,16 @@ import './signal.css';
 const SOLID_STEP = 10;
 const SOLID_MAX = 100;
 
-/** 圆盘半径（像素）；中心有幅选择时中心变宽，按钮排成横向的椭圆。中心离屏幕边至少半径加 46，圆盘整个在屏幕内。 */
-const RADIUS = 84;
-const RADIUS_PARTS = { x: 156, y: 100 };
+/** 窗口尺寸；窗口大小变了圆盘按新尺寸重排。 */
+function useWindowSize() {
+  const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  useEffect(() => {
+    const onResize = () => setSize({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return size;
+}
 
 interface Group {
   readonly id: string;
@@ -50,6 +58,7 @@ export function EditPanel({ app }: { app: AppApi }) {
   const radial = useUiStore((s) => s.radial);
   const info = useUiStore((s) => s.edit);
   const junction = useUiStore((s) => s.junctionEdit);
+  const view = useWindowSize();
   const [hint, setHint] = useState<string | null>(null);
   // 选中或圆盘阶段变了，上一条悬停说明不再适用
   useEffect(() => setHint(null), [info, radial.stage]);
@@ -102,32 +111,38 @@ export function EditPanel({ app }: { app: AppApi }) {
   // "进口道加车道"没有值排，和值排一样保持圆盘，再点一次这个分组退回
   const circleOpen = stage === 'menu' || groups.some((g) => g.id === stage && g.act === undefined && (values !== null || g.id === 'widen'));
   const parts = info.parts;
-  // 中心放宽（选幅、接法说明）时，按钮排成更大的椭圆，不压到中心
+  // 中心那块的实际大小：有幅选择时最宽，写原因时次之，其余最窄
   const wide = parts !== null || reason !== null || info.sectionEditReason !== null;
-  // 分组超过 11 个时按钮挤在一起，每多一个半径加 8 像素
-  const radius = RADIUS + Math.max(0, groups.length - 11) * 8;
-  const rx = wide ? RADIUS_PARTS.x : radius;
-  const ry = wide ? RADIUS_PARTS.y : radius;
+  const center = parts !== null ? { w: 232, h: 80 } : wide ? { w: 200, h: 88 } : { w: 96, h: 60 };
+  const { itemW, compact, radius } = radialRing(groups.length, center.w, center.h, view.w, view.h);
   // 圆盘往选中的路旁边挪开（挪出按钮圈的半径加一点余量），不盖住选中的路和把手
-  const px = radial.x + (radial.away ? radial.away.x * (rx + 30) : 0);
-  const py = radial.y + (radial.away ? radial.away.y * (ry + 30) : 0);
-  const cx = Math.min(Math.max(px, rx + 46), Math.max(rx + 46, window.innerWidth - rx - 46));
-  const cy = Math.min(Math.max(py, ry + 46), Math.max(ry + 46, window.innerHeight - ry - 46));
+  const px = radial.x + (radial.away ? radial.away.x * (radius + 30) : 0);
+  const py = radial.y + (radial.away ? radial.away.y * (radius + 30) : 0);
+  // 屏幕边至少留出按钮圈加半个按钮，宽窗口再多留一些
+  const marginX = Math.min(EDGE_MAX, Math.max(EDGE, view.w / 2 - radius - itemW / 2));
+  const marginY = Math.min(EDGE_MAX, Math.max(EDGE, view.h / 2 - radius - ITEM_H / 2));
+  const left = radius + itemW / 2 + marginX;
+  const top = radius + ITEM_H / 2 + marginY;
+  const cx = Math.min(Math.max(px, left), Math.max(left, view.w - left));
+  const cy = Math.min(Math.max(py, top), Math.max(top, view.h - top));
   const angleAt = (i: number) => (i / groups.length) * 2 * Math.PI - Math.PI / 2;
   // 值面板放在选中分组所在的一侧、圆盘外侧；窄窗口放不下时换到另一侧，仍放不下就夹在屏幕里
   const valuesPlacement = (() => {
     if (!values) return null;
-    const width = Math.min(300, window.innerWidth - 16);
-    const maxLeft = window.innerWidth - 8 - width;
+    const width = Math.min(300, view.w - 16);
+    const maxLeft = view.w - 8 - width;
     const cos = Math.cos(angleAt(groups.findIndex((g) => g.id === stage)));
-    const sides = cos < 0 ? [cx - rx - 70 - width, cx + rx + 70] : [cx + rx + 70, cx - rx - 70 - width];
+    const sides = cos < 0 ? [cx - radius - 70 - width, cx + radius + 70] : [cx + radius + 70, cx - radius - 70 - width];
     return { width, left: Math.max(8, Math.min(sides.find((x) => x >= 8 && x <= maxLeft) ?? sides[0]!, maxLeft)) };
   })();
   return (
     <>
       {circleOpen && (
-        <div className="radial" style={{ left: cx, top: cy }}>
-          <div className={parts ? 'radial-center parts' : wide ? 'radial-center wide' : 'radial-center'}>
+        <div className={compact ? 'radial compact' : 'radial'} style={{ left: cx, top: cy }}>
+          <div
+            className={parts ? 'radial-center parts' : wide ? 'radial-center wide' : 'radial-center'}
+            style={{ left: -center.w / 2, top: -center.h / 2, width: center.w, height: center.h }}
+          >
             <b>{title}</b>
             <span>{sub}</span>
             {(hint ?? reason) !== null && <span className="radial-reason">{hint ?? reason}</span>}
@@ -151,15 +166,15 @@ export function EditPanel({ app }: { app: AppApi }) {
           </div>
           {groups.map((g, i) => {
             const a = angleAt(i);
-            const x = Math.cos(a) * rx;
-            const y = Math.sin(a) * ry;
+            const x = Math.cos(a) * radius;
+            const y = Math.sin(a) * radius;
             const open = stage === g.id;
             return (
               <button
                 key={g.id}
                 type="button"
                 className={['radial-item', open ? 'active' : '', g.disabled ? 'disabled' : ''].join(' ').trim()}
-                style={{ left: x, top: y }}
+                style={{ left: x, top: y, width: itemW, height: ITEM_H, marginLeft: -itemW / 2, marginTop: -ITEM_H / 2 }}
                 aria-disabled={g.disabled || undefined}
                 onMouseEnter={() => g.hint !== undefined && setHint(g.hint)}
                 onMouseLeave={() => setHint(null)}
