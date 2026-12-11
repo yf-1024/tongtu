@@ -81,7 +81,7 @@ function check(spec: Spec, value: unknown, path: string, ids: IdChecker, errors:
       const input = value as Record<string, unknown>;
       const out: Record<string, unknown> = {};
       for (const key of Object.keys(input)) {
-        if (!(key in spec.fields)) errors.push({ path: join(path, key), message: `没有这个参数，可用的有：${Object.keys(spec.fields).join('、') || '（无）'}` });
+        if (!Object.hasOwn(spec.fields, key)) errors.push({ path: join(path, key), message: `没有这个参数，可用的有：${Object.keys(spec.fields).join('、') || '（无）'}` });
       }
       for (const [key, field] of Object.entries(spec.fields)) {
         const given = input[key];

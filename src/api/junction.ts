@@ -27,12 +27,19 @@ export interface MovementInfo {
   readonly turn: TurnType;
 }
 
+export interface PhaseMovementInfo {
+  readonly from: SegmentId;
+  readonly to: SegmentId;
+  /** 当前流向表里没有这个流向时为 null。 */
+  readonly turn: TurnType | null;
+}
+
 export interface SignalPhaseInfo {
   /** 绿灯秒数；感应控制时是最长绿灯。 */
   readonly green: number;
   /** 仅感应控制：最短绿灯（秒）。 */
   readonly minGreen?: number;
-  readonly movements: readonly MovementInfo[];
+  readonly movements: readonly PhaseMovementInfo[];
 }
 
 export interface JunctionInfo {
@@ -92,7 +99,8 @@ export function junctionInfo({ network, geometry }: ApiWorld, id: NodeId): Junct
       noUturn: ban?.noUturn ?? false,
     };
   });
-  const turnOf = (from: SegmentId, to: SegmentId): TurnType => movements.find((m) => m.from === from && m.to === to)!.turn;
+  // 方案里的流向可能已不在当前流向表里（改了连接或禁转后方案没跟上），此时 turn 为 null
+  const turnOf = (from: SegmentId, to: SegmentId): TurnType | null => movements.find((m) => m.from === from && m.to === to)?.turn ?? null;
   const node = network.getNode(id)!;
   const base = {
     id,
