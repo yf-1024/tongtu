@@ -291,25 +291,25 @@
 | `planMainAtGrade` | 函数 | 522 | 主路回到地面（切到平交、仅辅路或换一种分开方式时的一步）：去掉主幅单独的一段和两端合幅点，路口两侧接回组合路段穿过路口 |
 | `withMainCrossings` | 函数 | 605 | 修平行路时的交叉方式（下穿、上跨）只作用于主幅：整组按平交修，这一笔新成的主辅路路口（主幅两侧都有辅路）逐个做主路下穿或上跨 |
 
-## `src/core/network/operations.ts`（1392 行）
+## `src/core/network/operations.ts`（1395 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `SnapTarget` | 类型 | 54 | 道路端点的吸附目标 |
-| `AddRoadRequest` | 接口 | 60 |  |
-| `alignedEndPoint` | 函数 | 121 | 新路一端按对齐方式接到已有路端（断头节点 nodeId）时，新路这一端中心线端点的位置（T12b 的吸附点据此给出新路的起点或终点） |
-| `PlanResult` | 类型 | 155 |  |
-| `RemovePlanResult` | 类型 | 175 |  |
-| `SnapResult` | 接口 | 191 |  |
-| `findSnap` | 函数 | 202 | 最近的吸附目标：节点优先，其次路段上的投影点 |
-| `planAddRoad` | 函数 | 402 | 规划修一条路 |
-| `finishPlannedChange` | 函数 | 1167 | 分段规划（AddRoadRequest.deferCheck）拼好的整个变更集做 finishPlan：接缝合并、进口道展宽善后、完整校验 |
-| `planRemoveSegment` | 函数 | 1219 | 规划删除一条路段，同时删除因此变成孤立的节点 |
-| `removalGroup` | 函数 | 1286 | 拆路工具点路段 sid 时一起拆的路段：出口匝道的逐级限速段和它们降到的那一段（M5-P183），其余只有 sid 自己 |
-| `planRemoveRoad` | 函数 | 1291 | 拆路工具：拆掉 removalGroup 的各段，合成一个变更集（一步撤销） |
-| `planRemoveRoads` | 函数 | 1319 | 拖选拆除：把几段路（各自带 removalGroup）一次拆掉，合成一个变更集（一步撤销） |
-| `RoadPreviewRequest` | 接口 | 1348 |  |
-| `computeRoadPreview` | 函数 | 1366 | 不依赖路网，直接根据曲线、横断面和两端高程算出路段几何（不做路口退让），供绘制工具显示虚影 |
+| `SnapTarget` | 类型 | 55 | 道路端点的吸附目标 |
+| `AddRoadRequest` | 接口 | 61 |  |
+| `alignedEndPoint` | 函数 | 122 | 新路一端按对齐方式接到已有路端（断头节点 nodeId）时，新路这一端中心线端点的位置（T12b 的吸附点据此给出新路的起点或终点） |
+| `PlanResult` | 类型 | 156 |  |
+| `RemovePlanResult` | 类型 | 176 |  |
+| `SnapResult` | 接口 | 192 |  |
+| `findSnap` | 函数 | 203 | 最近的吸附目标：节点优先，其次路段上的投影点 |
+| `planAddRoad` | 函数 | 403 | 规划修一条路 |
+| `finishPlannedChange` | 函数 | 1170 | 分段规划（AddRoadRequest.deferCheck）拼好的整个变更集做 finishPlan：接缝合并、进口道展宽善后、完整校验 |
+| `planRemoveSegment` | 函数 | 1222 | 规划删除一条路段，同时删除因此变成孤立的节点 |
+| `removalGroup` | 函数 | 1289 | 拆路工具点路段 sid 时一起拆的路段：出口匝道的逐级限速段和它们降到的那一段（M5-P183），其余只有 sid 自己 |
+| `planRemoveRoad` | 函数 | 1294 | 拆路工具：拆掉 removalGroup 的各段，合成一个变更集（一步撤销） |
+| `planRemoveRoads` | 函数 | 1322 | 拖选拆除：把几段路（各自带 removalGroup）一次拆掉，合成一个变更集（一步撤销） |
+| `RoadPreviewRequest` | 接口 | 1351 |  |
+| `computeRoadPreview` | 函数 | 1369 | 不依赖路网，直接根据曲线、横断面和两端高程算出路段几何（不做路口退让），供绘制工具显示虚影 |
 
 ## `src/core/network/planBase.ts`（1289 行）
 
@@ -358,7 +358,7 @@
 | `mainDraft` | 函数 | 505 | 主线草稿：合掉渐变段内的接缝、在分合流点和附加车道另一端切开主线、加附加车道 |
 | `laneSeams` | 函数 | 604 | 新附加车道范围 (r0, r1) 里的延续节点，贯通时再加上另一个匝道的变速车道伸出范围、去掉附加车道的那部分的节点： 这些接缝合掉后路段划分与修的顺序无关 |
 
-## `src/core/network/RoadNetwork.ts`（725 行）
+## `src/core/network/RoadNetwork.ts`（730 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -366,8 +366,8 @@
 | `NetworkEvents` | 接口 | 46 |  |
 | `NETWORK_JSON_VERSION` | 常量 | 50 |  |
 | `NetworkContentJSON` | 接口 | 53 | 路网内容：节点、路段、横断面（不含 id 计数器） |
-| `NetworkJSON` | 接口 | 108 | 存档格式：路网内容 + id 计数器 |
-| `RoadNetwork` | 类 | 117 | 路网：权威数据的唯一持有者 |
+| `NetworkJSON` | 接口 | 109 | 存档格式：路网内容 + id 计数器 |
+| `RoadNetwork` | 类 | 118 | 路网：权威数据的唯一持有者 |
 
 ## `src/core/network/roundabout.ts`（655 行）
 

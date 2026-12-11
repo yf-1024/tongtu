@@ -20,7 +20,7 @@
     { "path": "docs/modules/road-planning-combine-main-cross.md", "maxBytes": 12100 },
     { "path": "docs/modules/vehicles.md", "maxBytes": 12300 },
     { "path": "docs/modules/sim-engine.md", "maxBytes": 20200 },
-    { "path": "docs/modules/network.md", "maxBytes": 11010 },
+    { "path": "docs/modules/network.md", "maxBytes": 11250 },
     { "path": "docs/modules/geometry.md", "maxBytes": 10700 },
     { "path": "docs/modules/uturn-zone.md", "maxBytes": 12100 },
     { "path": "docs/modules/junction-yield.md", "maxBytes": 11500 },

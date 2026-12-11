@@ -45,7 +45,7 @@ import {
   type InfoPage,
 } from '../ui/store';
 import type { AppApi, NewMapKind } from './AppApi';
-import { junctionName } from './overviewWatch';
+import { junctionName } from '../api/labels';
 import type { SectionApplyKind } from '../tools/roadEditActions';
 import { type GeneratedTerrainJSON, groundFromTerrain } from '../core/terrain/terrain';
 import { isCombinedSectionId } from '../core/network/combinedSection';
