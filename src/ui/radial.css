@@ -7,12 +7,9 @@
   z-index: 20;
 }
 
+/* 宽、高、位置由 EditPanel 按中心块内容给出（有幅选择、写原因时更大） */
 .radial-center {
   position: absolute;
-  left: -48px;
-  top: -30px;
-  width: 96px;
-  height: 60px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -34,10 +31,6 @@
 
 /* 主辅路路口：中心多一行接法的原因或悬停说明 */
 .radial-center.wide {
-  left: -100px;
-  top: -44px;
-  width: 200px;
-  height: 88px;
   padding: 0 14px;
   box-sizing: border-box;
   border-radius: 36px;
@@ -50,10 +43,6 @@
 
 /* 有幅选择时中心放大，底下一排幅按钮可点 */
 .radial-center.parts {
-  left: -116px;
-  top: -40px;
-  width: 232px;
-  height: 80px;
   border-radius: 40px;
 }
 
@@ -89,11 +78,9 @@
   background: var(--ui-accent);
 }
 
+/* 宽、高、偏移由 EditPanel 按按钮尺寸给出（窄窗口换窄按钮） */
 .radial-item {
   position: absolute;
-  width: 68px;
-  height: 28px;
-  margin: -14px 0 0 -34px;
   padding: 0;
   pointer-events: auto;
   cursor: pointer;
@@ -105,10 +92,10 @@
   box-shadow: var(--ui-shadow);
 }
 
-/* 窄窗口里正常宽度的按钮圈放不下：按钮窄一点，圆盘半径按窄按钮重算 */
-.radial.compact .radial-item {
-  width: 58px;
-  margin-left: -29px;
+/* 窄按钮里字号小一点，长标签折成两行也放得下；#ui button 的 font: inherit 优先级更高，这里要带 #ui */
+#ui .radial.compact .radial-item {
+  font-size: 11px;
+  line-height: 1.15;
 }
 
 .radial-item:hover {
