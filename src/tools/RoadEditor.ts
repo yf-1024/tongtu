@@ -279,8 +279,19 @@ export class RoadEditor implements XrayDemandSource {
     this.editor.showProfile(null);
   }
 
+  /** 选中路口时操作提示由交通工具的当前页写，点选编辑暂停改写。 */
+  private hintPaused = false;
+
+  /** 编辑工具选中路口期间暂停写操作提示；关掉时按当前选中重新写一次。 */
+  pauseHint(paused: boolean): void {
+    if (this.hintPaused === paused) return;
+    this.hintPaused = paused;
+    if (!paused) this.updateHint();
+  }
+
   private updateHint(): void {
     this.hintDragging = this.s.drag !== null;
+    if (this.hintPaused) return;
     if (this.s.drag !== null) this.editor.setHint(dragHint);
     else if (this.s.sel === null) this.editor.setHint(idleHint);
     else if (this.s.seed === null) this.editor.setHint(multiHint);

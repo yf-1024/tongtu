@@ -60,6 +60,8 @@ export class TrafficTool implements Tool {
   });
 
   private mode: TrafficMode = 'stats';
+  /** 编辑模式打开路口分组页时，操作提示跟着这一页的子编辑器写（圆盘顶层由编辑工具写）。 */
+  private hintOwner = false;
   private readonly links: LaneLinkEditor;
   private readonly marks: JunctionMarkEditor;
   private readonly segments: SegmentTrafficEditor;
@@ -71,7 +73,8 @@ export class TrafficTool implements Tool {
 
   /**
    * push：把子面板要显示的数据交给 app。
-   * embedded 为 true 时是浏览工具里"点选路口"用的那一份：不画出入口环、不改操作提示，选中的路口由浏览工具的点击决定。
+   * embedded 为 true 时是编辑工具里"点选路口"用的那一份：不画出入口环，选中的路口由编辑工具的点击决定；
+   * 操作提示默认不写，打开分组页后由 setHintOwner 交给这一页的子编辑器写。
    */
   constructor(
     private readonly editor: EditorContext,
@@ -163,6 +166,16 @@ export class TrafficTool implements Tool {
   /** 浏览工具把指针移动转来：高亮光标下的路口。 */
   hoverJunction(e: ToolPointerEvent): void {
     if (this.mode === 'signal' || this.mode === 'links' || this.mode === 'marks') this.current()!.onPointerMove(e);
+  }
+
+  /** 提示是否由这一页的子编辑器写；编辑模式打开分组页时打开，回到圆盘时关掉。 */
+  setHintOwner(on: boolean): void {
+    this.hintOwner = on;
+  }
+
+  /** 当前页现在该显示的操作提示。 */
+  hintText(): string {
+    return this.current()?.hint() ?? HINT;
   }
 
   /** 换页签，保持选中的路口。 */
@@ -375,7 +388,7 @@ export class TrafficTool implements Tool {
       this.push({ mode: 'stats', junction: null, marks: null, segment: null, signal: null, greenWave: null, uturn: null, crossing: null, side: null });
       return;
     }
-    if (!this.embedded) this.editor.setHint(this.current()?.hint() ?? HINT);
+    if (!this.embedded || this.hintOwner) this.editor.setHint(this.hintText());
     this.push({
       mode: this.mode,
       junction: this.mode === 'links' ? this.links.info() : null,
