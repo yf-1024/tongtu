@@ -3,7 +3,7 @@ import type { Vec3 } from '../core/math/types';
 import type { CameraController } from '../render/CameraController';
 import type { ScreenRect } from '../render/cameraReveal';
 import { toThree } from '../render/coords';
-import { BOTTOM_SELECTOR, NARROW_BLOCKER_SELECTOR, NARROW_WIDTH, SIDE_SELECTOR } from './uiObstacles';
+import { BOTTOM_SELECTOR, NARROW_BLOCKER_SELECTOR, NARROW_WIDTH, SIDE_SELECTOR, uiRects } from './uiObstacles';
 
 // 镜头避让：工具选中路口、路段或绿波路口后请求，被底部界面或右侧的交通面板挡住时平移镜头。
 // 子面板的高度要等 React 按新的选中状态重新排版后才知道，所以隔几帧再量。
@@ -39,11 +39,7 @@ export class ViewReveal {
       right: r.right - origin.left,
       bottom: r.bottom - origin.top,
     });
-    const rects = (selector: string) =>
-      [...this.ui.querySelectorAll(selector)]
-        .map((e) => e.getBoundingClientRect())
-        .filter((r) => r.width > 0 && r.height > 0)
-        .map(rel);
+    const rects = (selector: string) => uiRects(selector, this.ui).map(rel);
     const narrow = origin.width <= NARROW_WIDTH;
     const bottom = rects(narrow ? NARROW_BLOCKER_SELECTOR : BOTTOM_SELECTOR);
     const side = narrow ? [] : rects(SIDE_SELECTOR);

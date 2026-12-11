@@ -49,28 +49,31 @@ export function NoticeBar() {
   );
 }
 
-/** 右下角的小字：水深；开发者模式下加坐标、帧率、模拟耗时、版本号。 */
+/** 右下角的小字：光标在水面上时显示水深。 */
 export function StatusInfo() {
-  const cursor = useUiStore((s) => s.cursor);
   const waterDepth = useUiStore((s) => s.cursorWaterDepth);
+  if (waterDepth === null) return null;
+  return (
+    <div className="tongtu-status-info tongtu-status-corner">
+      <span className="tongtu-status-water">水深 {waterDepth.toFixed(1)} m</span>
+    </div>
+  );
+}
+
+/** 开发者模式的坐标、帧率、模拟耗时、版本号：放在操作提示条上方、靠右，不压住工具条。 */
+export function DevStatusInfo() {
+  const cursor = useUiStore((s) => s.cursor);
   const fps = useUiStore((s) => s.fps);
-  const devMode = useUiStore((s) => s.devMode);
   const simLoad = useUiStore((s) => s.simLoad);
   const speed = useUiStore((s) => s.simSpeed);
-  if (waterDepth === null && !devMode) return null;
   return (
-    <div className="tongtu-status-info">
-      {waterDepth !== null && <span className="tongtu-status-water">水深 {waterDepth.toFixed(1)} m</span>}
-      {devMode && (
-        <>
-          <span className="tongtu-status-coord">{coordText(cursor)}</span>
-          <span className={fps > 0 && fps < LOW_FPS ? 'tongtu-status-fps low' : 'tongtu-status-fps'}>{fps} FPS</span>
-          <SimLoadText speed={speed} load={simLoad} />
-          <span className="tongtu-status-version" title="版本 · 提交 · 编译时间（北京时间）">
-            v{__APP_VERSION__} · {__APP_COMMIT__} · {__APP_BUILD_TIME__}
-          </span>
-        </>
-      )}
+    <div className="tongtu-status-info tongtu-dev-info">
+      <span className="tongtu-status-coord">{coordText(cursor)}</span>
+      <span className={fps > 0 && fps < LOW_FPS ? 'tongtu-status-fps low' : 'tongtu-status-fps'}>{fps} FPS</span>
+      <SimLoadText speed={speed} load={simLoad} />
+      <span className="tongtu-status-version" title="版本 · 提交 · 编译时间（北京时间）">
+        v{__APP_VERSION__} · {__APP_COMMIT__} · {__APP_BUILD_TIME__}
+      </span>
     </div>
   );
 }

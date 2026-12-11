@@ -4,7 +4,7 @@ import { congestionBand } from '../app/trafficLayer';
 import type { BusiestJunctionRow } from '../app/overviewWatch';
 import { Card, GroupTitle, ListRow } from './components';
 import { useUiStore } from './store';
-import { RATIO_FLAT, SPEED_FLAT, TRIP_FLAT, type Trend, commuteParts, hexColor, trendOf } from './trafficFormat';
+import { RATIO_FLAT, SPEED_FLAT, TRIP_FLAT, type Trend, commuteParts, congestionText, hexColor, trendOf } from './trafficFormat';
 
 /** 信息面板概览页：先给结论（路况、通勤、车速，各和 5 分钟前比），再给最堵的路口和出行方式；明细在"更多数据"里。 */
 export function OverviewPage({ app }: { app: AppApi }) {
@@ -13,6 +13,8 @@ export function OverviewPage({ app }: { app: AppApi }) {
   const band = congestionBand(overview?.speedRatio ?? null);
   const before = overview?.before ?? null;
   const tripTime = info && info.averageTripTime > 0 ? info.averageTripTime : null;
+  // 车速比要等 Worker 查回来；路网上已经有车但还没查到时写"暂无统计"，别和下面的出行方式矛盾
+  const congestion = congestionText(band, info?.vehicles ?? 0);
 
   const congestionTrend = before && before.speedRatio !== null && overview?.speedRatio != null ? trendOf(overview.speedRatio - before.speedRatio, RATIO_FLAT, true) : null;
   const tripTrend = before && before.tripTime !== null && tripTime !== null ? trendOf(tripTime - before.tripTime, TRIP_FLAT, false) : null;
@@ -32,7 +34,7 @@ export function OverviewPage({ app }: { app: AppApi }) {
           <div className="ov-label">整体路况</div>
           <div className="ov-congestion">
             {band && <span className="ov-dot" style={{ background: hexColor(band.color) }} />}
-            <span className="ov-congestion-text">{band ? band.label : '没有车'}</span>
+            <span className="ov-congestion-text">{congestion}</span>
           </div>
           <TrendLine trend={congestionTrend} good="好转" bad="变堵" flat="差不多" />
         </Card>

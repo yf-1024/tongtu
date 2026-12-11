@@ -1,5 +1,12 @@
 // 交通子面板里的数字格式。
 
+import type { LegendBand } from '../app/trafficLayer';
+
+/** 整体路况的文字：有档位写档位名；路网上有车但车速比还没查回来写"暂无统计"；没车写"没有车"。概览页和右上路况条共用。 */
+export function congestionText(band: LegendBand | null, vehicles: number): string {
+  return band ? band.label : vehicles > 0 ? '暂无统计' : '没有车';
+}
+
 /** 数字颜色（0xRRGGBB）写成 CSS 的 #rrggbb。 */
 export function hexColor(color: number): string {
   return `#${color.toString(16).padStart(6, '0')}`;

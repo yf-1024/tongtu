@@ -729,10 +729,8 @@ kbd {
   color: var(--ui-text-3);
 }
 
+/* 右下角的小字（水深）：胶囊样式，贴在窗口右下角 */
 .tongtu-status-info {
-  position: absolute;
-  right: 12px;
-  bottom: 8px;
   display: flex;
   gap: 14px;
   padding: 2px 8px;
@@ -741,6 +739,20 @@ kbd {
   font-size: var(--ui-fs-small);
   white-space: nowrap;
   pointer-events: none;
+}
+
+.tongtu-status-corner {
+  position: absolute;
+  right: 12px;
+  bottom: 8px;
+}
+
+/* 开发者模式的小字是底部栏里的一行，靠右放在操作提示条上方；不定位，避免被居中的工具条压住 */
+.tongtu-dev-info {
+  align-self: flex-end;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 @media (max-width: 640px) {
