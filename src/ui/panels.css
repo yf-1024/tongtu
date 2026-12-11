@@ -172,6 +172,9 @@
 .text-input[aria-invalid='true'] { border-color: var(--ui-warning); }
 
 .shortcuts {
+  /* 菜单绝对定位在 40 px 的按钮容器里，百分比宽度会按按钮算；这里按内容取宽，超出屏幕时收窄，说明列换行 */
+  width: max-content;
+  max-width: calc(100vw - 40px);
   padding: var(--ui-gap-1);
   display: flex;
   flex-direction: column;
@@ -186,6 +189,7 @@
 .shortcuts table { border-collapse: collapse; font-size: var(--ui-fs-small); }
 .shortcuts td { padding: 3px 6px; white-space: nowrap; }
 .shortcuts td:first-child { text-align: right; }
+.shortcuts td:last-child { white-space: normal; }
 
 /* 菜单里的快照页 */
 .snapshots {
