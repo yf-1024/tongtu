@@ -1,5 +1,5 @@
 import { CELL_SIZE } from '../core/units';
-import { isWholeCells, totalWidth } from '../core/network/crossSections';
+import { isMotorUse, isWholeCells, laneInfos, totalWidth } from '../core/network/crossSections';
 import type { CrossSection, CrossSectionElement, LaneDirection, MedianStyle, RoadClass } from '../core/network/types';
 
 // 横断面编辑器里正在编辑的草稿和对它的操作（docs/modules/cross-sections.md"自定义横断面"）。都是纯函数，不改传入的草稿。
@@ -54,19 +54,87 @@ export function partKindOf(e: CrossSectionElement): PartKind {
 
 /** 新元件。车道的方向由调用方给。 */
 export function makeElement(kind: PartKind, direction: LaneDirection): CrossSectionElement {
-  const width = PARTS.find((p) => p.kind === kind)!.width;
+  const width = partWidth(kind);
   if (kind === 'sidewalk') return { kind: 'sidewalk', width };
   if (kind === 'car' || kind === 'bus' || kind === 'bike') return { kind: 'lane', direction, use: kind, width };
   return { kind: 'median', style: kind, width };
 }
 
-/** 在 index 位置插入新元件（原来 index 及之后的右移）。新车道的方向取它左边最近一条车道的方向，左边没有车道时为正向。 */
-export function insertPart(draft: SectionDraft, index: number, kind: PartKind): SectionDraft {
-  const left = draft.elements.slice(0, index).reverse().find((e) => e.kind === 'lane');
-  const direction = left?.kind === 'lane' ? left.direction : 'forward';
+function partWidth(kind: PartKind): number {
+  return PARTS.find((p) => p.kind === kind)!.width;
+}
+
+/**
+ * 在 index 位置插入新元件（原来 index 及之后的右移）。新车道的方向取它左边最近一条车道的方向，
+ * 左边没有车道时为正向；调用方给了 direction 时用它。
+ */
+export function insertPart(draft: SectionDraft, index: number, kind: PartKind, direction?: LaneDirection): SectionDraft {
+  const left = direction === undefined ? draft.elements.slice(0, index).reverse().find((e) => e.kind === 'lane') : undefined;
+  const laneDirection = direction ?? (left?.kind === 'lane' ? left.direction : 'forward');
   const elements = [...draft.elements];
-  elements.splice(index, 0, makeElement(kind, direction));
+  elements.splice(index, 0, makeElement(kind, laneDirection));
   return { ...draft, elements };
+}
+
+/** 没选中元素时可按类型插入的元件；人行道要和已有的人行道合并，单独处理。 */
+export type InsertableKind = Exclude<PartKind, 'sidewalk'>;
+
+/** 新元件插入的位置；只有车道用得着方向。 */
+export interface InsertSpot {
+  readonly index: number;
+  readonly direction?: LaneDirection;
+}
+
+function trailingSidewalkStart(els: readonly CrossSectionElement[]): number {
+  return els.findLastIndex((e) => e.kind !== 'sidewalk') + 1;
+}
+
+/**
+ * 没选中元素时车道和分隔带插在哪里。车道放在同向车道的最外侧（正向在右、反向在左）；
+ * 同向没有同类车道时，机动车道贴内侧、非机动车道贴外侧。分隔带双向时放在两向车道之间，单向时放在车道外侧。
+ */
+export function insertSpot(draft: SectionDraft, kind: InsertableKind): InsertSpot {
+  const els = draft.elements;
+  if (kind === 'car' || kind === 'bus' || kind === 'bike') {
+    const lanes = laneInfos(toCrossSection(draft, 'draft'));
+    const direction: LaneDirection = lanes.some((l) => l.direction === 'forward') ? 'forward' : 'backward';
+    const inDir = lanes.filter((l) => l.direction === direction);
+    if (inDir.length === 0) return { index: trailingSidewalkStart(els) };
+    const inGroup = inDir.filter((l) => (kind === 'bike' ? l.use === 'bike' : isMotorUse(l.use)));
+    if (inGroup.length > 0) {
+      const outer = direction === 'forward' ? inGroup.at(-1)! : inGroup[0]!;
+      return { index: direction === 'forward' ? outer.elementIndex + 1 : outer.elementIndex, direction };
+    }
+    const outer = direction === 'forward' ? inDir.at(-1)! : inDir[0]!;
+    const inner = direction === 'forward' ? inDir[0]! : inDir.at(-1)!;
+    if (kind === 'bike') return { index: direction === 'forward' ? outer.elementIndex + 1 : outer.elementIndex, direction };
+    return { index: direction === 'forward' ? inner.elementIndex : inner.elementIndex + 1, direction };
+  }
+
+  const hasForward = els.some((e) => e.kind === 'lane' && e.direction === 'forward');
+  const hasBackward = els.some((e) => e.kind === 'lane' && e.direction === 'backward');
+  if (hasForward && hasBackward) return { index: els.findIndex((e) => e.kind === 'lane' && e.direction === 'forward') };
+  if (hasForward) return { index: els.findLastIndex((e) => e.kind === 'lane' && e.direction === 'forward') + 1 };
+  if (hasBackward) return { index: els.findIndex((e) => e.kind === 'lane' && e.direction === 'backward') };
+  return { index: trailingSidewalkStart(els) };
+}
+
+/**
+ * 没选中元素时加一个元件。人行道加到最右侧；右端已经有人行道时加宽那一段：
+ * 路口、弯道和行人图都只认最外侧的一段人行道，相邻两段会被当成整条的一部分而算错位置。
+ */
+export function insertNewPart(draft: SectionDraft, kind: PartKind): { draft: SectionDraft; index: number } {
+  if (kind === 'sidewalk') {
+    const last = draft.elements.length - 1;
+    const edge = draft.elements[last];
+    if (edge?.kind === 'sidewalk') {
+      const width = Math.min(MAX_ELEMENT_WIDTH, round(edge.width + partWidth('sidewalk')));
+      return { draft: patchElement(draft, last, { width }), index: last };
+    }
+    return { draft: insertPart(draft, draft.elements.length, 'sidewalk'), index: draft.elements.length };
+  }
+  const spot = insertSpot(draft, kind);
+  return { draft: insertPart(draft, spot.index, kind, spot.direction), index: spot.index };
 }
 
 export function removeElement(draft: SectionDraft, index: number): SectionDraft {
