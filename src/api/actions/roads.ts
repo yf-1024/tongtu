@@ -1,7 +1,8 @@
 import { wholeRoad } from '../../core/network/mainSideRange';
-import { planRemoveRoad, planRemoveRoads } from '../../core/network/operations';
+import { planRemoveRoads } from '../../core/network/operations';
 import { planTrafficBatch } from '../../core/network/editSelection';
 import type { SegmentTrafficPatch } from '../../core/network/laneOperations';
+import type { Changeset } from '../../core/commands/Changeset';
 import { planSectionBatch } from '../../core/network/sectionBatch';
 import type { SegmentId } from '../../core/network/types';
 import { VEHICLE_BIKE, VEHICLE_BUS, VEHICLE_SMALL_TRUCK, VEHICLE_TRUCK } from '../../core/vehicleTypes';
@@ -10,6 +11,8 @@ import type { ActionDef, ActionPlan, ApiWorld } from '../types';
 import type { ObjectSpec, Spec } from '../schema';
 
 // 路段和道路的操作：修路、删路、限速限行、换横断面。范围 segment 只这一段，road 是整条路（wholeRoad）。
+
+const EMPTY_CHANGESET: Changeset = { nodes: { added: [], removed: [], modified: [] }, segments: { added: [], removed: [], modified: [] } };
 
 const SCOPE: Spec = {
   type: 'enum',
@@ -28,8 +31,24 @@ const point = (what: string): ObjectSpec => ({
   },
 });
 
-function targets(world: ApiWorld, id: SegmentId, scope: 'segment' | 'road'): SegmentId[] {
-  return scope === 'road' ? wholeRoad(world.network, id) : [id];
+const IDS: Spec = {
+  type: 'array',
+  items: { type: 'id', idKind: 'segment', description: '路段' },
+  description: '一批路段（界面里框选、点选的多段）；与 id 二选一，只按路段本身处理，不看 scope',
+  optional: true,
+};
+
+interface Targets {
+  id?: SegmentId;
+  ids?: SegmentId[];
+  scope: 'segment' | 'road';
+}
+
+/** 取要处理的路段：给了 ids 就是这一批；否则按 id 和 scope。id 和 ids 要且只能给一个。 */
+function targets(world: ApiWorld, a: Targets): { ok: true; ids: SegmentId[] } | { ok: false; errors: string[] } {
+  if ((a.id === undefined) === (a.ids === undefined)) return { ok: false, errors: ['id 和 ids 要且只能给一个'] };
+  if (a.ids !== undefined) return a.ids.length === 0 ? { ok: false, errors: ['ids 不能为空'] } : { ok: true, ids: a.ids };
+  return { ok: true, ids: a.scope === 'road' ? wholeRoad(world.network, a.id!) : [a.id!] };
 }
 
 interface AddRoadArgs {
@@ -63,10 +82,7 @@ export const addRoadAction: ActionDef<AddRoadArgs> = {
   },
 };
 
-interface RemoveRoadArgs {
-  id: SegmentId;
-  scope: 'segment' | 'road';
-}
+interface RemoveRoadArgs extends Targets {}
 
 export const removeRoadAction: ActionDef<RemoveRoadArgs> = {
   name: 'removeRoad',
@@ -74,12 +90,13 @@ export const removeRoadAction: ActionDef<RemoveRoadArgs> = {
   params: {
     type: 'object',
     description: '拆掉一段路或整条路',
-    fields: { id: { type: 'id', idKind: 'segment', description: '要拆的路段' }, scope: SCOPE },
+    fields: { id: { type: 'id', idKind: 'segment', description: '要拆的路段', optional: true }, ids: IDS, scope: SCOPE },
   },
   returns: '摘要里列出删除的路段、受影响的节点；extra：laneLinksReset、controlReset（臂变了、被恢复默认的路口）',
   plan(world, a): ActionPlan {
-    const ids = targets(world, a.id, a.scope);
-    const r = ids.length === 1 ? planRemoveRoad(world.network, ids[0]!) : planRemoveRoads(world.network, ids);
+    const t = targets(world, a);
+    if (!t.ok) return t;
+    const r = planRemoveRoads(world.network, t.ids);
     if (!r.ok) return { ok: false, errors: r.errors };
     return { ok: true, changeset: r.changeset, warnings: r.warnings, extra: { laneLinksReset: r.laneLinksReset, controlReset: r.controlReset } };
   },
@@ -88,9 +105,7 @@ export const removeRoadAction: ActionDef<RemoveRoadArgs> = {
 const BAN_TYPES: Readonly<Record<string, number>> = { smallTruck: VEHICLE_SMALL_TRUCK, truck: VEHICLE_TRUCK, bus: VEHICLE_BUS, bike: VEHICLE_BIKE };
 const RESETS = ['speedLimit', 'otherSpeedLimit', 'noLaneChange', 'bannedVehicles', 'approachSolidLength'] as const;
 
-interface TrafficArgs {
-  id: SegmentId;
-  scope: 'segment' | 'road';
+interface TrafficArgs extends Targets {
   speedLimitKmh?: number;
   otherSpeedLimitKmh?: number;
   noLaneChange?: boolean;
@@ -106,7 +121,8 @@ export const setSegmentTrafficAction: ActionDef<TrafficArgs> = {
     type: 'object',
     description: '限速、分车型限速、禁止变道、车型限行、进口道实线长度；至少给一项，没给的项不变',
     fields: {
-      id: { type: 'id', idKind: 'segment', description: '路段' },
+      id: { type: 'id', idKind: 'segment', description: '路段', optional: true },
+      ids: IDS,
       scope: SCOPE,
       speedLimitKmh: { type: 'number', min: 5, max: 120, unit: 'km/h', description: '路段限速', optional: true },
       otherSpeedLimitKmh: { type: 'number', min: 5, max: 120, unit: 'km/h', description: '除小客车外的限速，不低于路段限速时不起作用', optional: true },
@@ -142,16 +158,15 @@ export const setSegmentTrafficAction: ActionDef<TrafficArgs> = {
       else patch.approachSolidLength = null;
     }
     if (Object.keys(patch).length === 0) return { ok: false, errors: ['没有要改的项：至少给 speedLimitKmh、noLaneChange、bannedVehicles、approachSolidLength、otherSpeedLimitKmh 或 reset 之一'] };
-    const ids = targets(world, a.id, a.scope);
-    const r = planTrafficBatch(world.network, ids, patch);
+    const t = targets(world, a);
+    if (!t.ok) return t;
+    const r = planTrafficBatch(world.network, t.ids, patch);
     if (!r.ok) return { ok: false, errors: r.errors };
     return { ok: true, changeset: r.changeset, warnings: [] };
   },
 };
 
-interface SectionArgs {
-  id: SegmentId;
-  scope: 'segment' | 'road';
+interface SectionArgs extends Targets {
   crossSectionId: string;
 }
 
@@ -162,7 +177,8 @@ export const changeSectionAction: ActionDef<SectionArgs> = {
     type: 'object',
     description: '把一段路或整条路换成另一种横断面；类别不同、接在合幅点上等换不了的路段被跳过并写进 warnings',
     fields: {
-      id: { type: 'id', idKind: 'segment', description: '路段' },
+      id: { type: 'id', idKind: 'segment', description: '路段', optional: true },
+      ids: IDS,
       scope: SCOPE,
       crossSectionId: { type: 'string', description: '目标横断面 id' },
     },
@@ -172,16 +188,16 @@ export const changeSectionAction: ActionDef<SectionArgs> = {
     if (!network.getCrossSection(a.crossSectionId)) {
       return { ok: false, errors: [`横断面 ${a.crossSectionId} 不存在，可用的有：${network.listCrossSections().map((c) => c.id).join('、')}`] };
     }
-    const path = a.scope === 'road' ? wholeRoad(network, a.id) : [a.id];
-    const r = planSectionBatch(network, path, { kind: 'section', crossSectionId: a.crossSectionId });
+    const t = targets({ network } as ApiWorld, a);
+    if (!t.ok) return t;
+    const r = planSectionBatch(network, t.ids, { kind: 'section', crossSectionId: a.crossSectionId });
     const skipped = r.skipped.map((s) => ({ segment: s.segmentId, reason: s.reason }));
     const warnings = skipped.map((s) => `路段 ${s.segment} 没改：${s.reason}`);
-    const extra = { changed: r.changed, unchanged: r.unchanged, skipped };
-    if (!r.result) {
-      if (skipped.length > 0 && r.unchanged.length === 0) return { ok: false, errors: warnings };
-      return { ok: true, changeset: { nodes: { added: [], removed: [], modified: [] }, segments: { added: [], removed: [], modified: [] } }, warnings, extra };
-    }
+    const extra: Record<string, unknown> = { changed: r.changed, unchanged: r.unchanged, skipped };
+    if (!r.result) return { ok: true, changeset: EMPTY_CHANGESET, warnings, extra };
     if (!r.result.ok) return { ok: false, errors: r.result.errors };
+    // 界面状态栏要分开说：规划自己的警告、被恢复默认的路口、改动的路段
+    Object.assign(extra, { planWarnings: r.result.warnings, laneLinksReset: r.result.laneLinksReset, controlReset: r.result.controlReset, segmentIds: r.result.segmentIds });
     return { ok: true, changeset: r.result.changeset, warnings: [...r.result.warnings, ...warnings], extra };
   },
 };

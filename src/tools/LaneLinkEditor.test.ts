@@ -6,6 +6,7 @@ import type { RoadNetwork } from '../core/network/RoadNetwork';
 import type { NodeId } from '../core/network/types';
 import { buildScenario } from '../core/testing/scenarios';
 import type { EditorContext } from './EditorContext';
+import { createEditorActions } from '../app/editorActions';
 import { LaneLinkEditor } from './LaneLinkEditor';
 import { junctionLaneDots } from './laneLinkEdit';
 import type { ToolContext, ToolPointerEvent } from './Tool';
@@ -45,6 +46,7 @@ function setup() {
     },
     pickRoad: () => roadHit,
   } as unknown as EditorContext;
+  Object.assign(editor, { actions: createEditorActions(() => ({ network: editor.network, geometry: editor.geometry }), (label, cs) => editor.execute(label, cs)) });
   const tool = new LaneLinkEditor(editor, () => {});
   tool.enter({ overlay: new Group(), pickGround: () => ground, pickAboveGround: () => ground } as unknown as ToolContext);
   tool.select(node);

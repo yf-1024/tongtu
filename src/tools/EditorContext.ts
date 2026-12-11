@@ -1,5 +1,6 @@
 import type { ProfileData } from '../core/network/longitudinalProfile';
-import type { NodeId } from '../core/network/types';
+import type { SegmentTrafficPatch } from '../core/network/laneOperations';
+import type { ApproachSign, ApproachSignKind, NodeId, SegmentId } from '../core/network/types';
 import type { Changeset } from '../core/commands/Changeset';
 import type { GeometryCache } from '../core/geometry/GeometryCache';
 import type { Vec2, Vec3 } from '../core/math/types';
@@ -42,6 +43,32 @@ export interface VehiclePicker {
   clear(): void;
 }
 
+/** 一次路网修改操作的结果：失败给错误原文；成功时 empty 表示没有变化（没有入撤销栈）。 */
+export type ActionOutcome<T = unknown> =
+  | ({ readonly ok: true; readonly empty: boolean; readonly warnings: readonly string[]; /** 车道连接、信号配时被恢复默认的路口；操作不涉及时为空。 */ readonly laneLinksReset: readonly NodeId[]; readonly controlReset: readonly NodeId[] } & T)
+  | { readonly ok: false; readonly errors: readonly string[] };
+
+/** 换横断面的结果：改动的路段、被跳过的路段和原因、规划自己的警告（不含跳过说明）。 */
+export interface SectionOutcome {
+  readonly segmentIds: readonly SegmentId[];
+  readonly skipped: readonly { readonly segment: SegmentId; readonly reason: string }[];
+  readonly planWarnings: readonly string[];
+}
+
+/**
+ * 界面改路网的操作：app 用游戏接口的操作目录实现（src/app/editorActions.ts），和接口走同一条规划、提交路径。
+ * label 是撤销记录名。
+ */
+export interface EditorActions {
+  removeRoads(ids: readonly SegmentId[], label: string): ActionOutcome;
+  setSegmentTraffic(ids: readonly SegmentId[], patch: SegmentTrafficPatch, label: string): ActionOutcome;
+  changeSection(ids: readonly SegmentId[], crossSectionId: string, label: string): ActionOutcome<SectionOutcome>;
+  /** control 为 null 是恢复自动；信号灯只支持自动配时（手动配时的提交不走这里）。 */
+  setJunctionControl(node: NodeId, control: { readonly kind: 'signal' } | { readonly kind: 'unsignalized'; readonly signs: readonly ApproachSign[] } | null, label: string): ActionOutcome;
+  setApproachSign(node: NodeId, approach: SegmentId, sign: ApproachSignKind | null, label: string): ActionOutcome;
+  resetLaneLinks(node: NodeId, label: string): ActionOutcome;
+}
+
 /**
  * 编辑类工具从 app 拿到的东西。network / geometry 用 getter：新建地图、载入场景时实例会被替换，
  * 工具不能把它们存下来。
@@ -56,6 +83,8 @@ export interface EditorContext {
   readonly autoSignals: boolean;
   /** 唯一的修改入口：交给撤销栈执行。 */
   execute(label: string, changeset: Changeset): void;
+  /** 路网修改操作（走游戏接口的操作目录）；工具里属于这些操作的提交都从这里走。 */
+  readonly actions: EditorActions;
   /** 状态栏左侧的操作提示（工具用法），工具启用期间常驻，直到下一次调用。 */
   setHint(text: HintText): void;
   /** 状态栏操作提示左侧的读数；null 时不显示。切换工具时 app 清掉。 */
