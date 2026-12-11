@@ -24,7 +24,7 @@ const CONTROL_ITEMS: { value: SignalControlChoice; label: string; title: string 
   { value: 'auto', label: '自动', title: '自动：按各条道路的等级决定装不装信号灯，装灯时按车流配时' },
 ];
 
-/** 在地图上操作的分组：这时右侧面板只收起管制方式的可改状态，其余内容和副标题保持不变。 */
+/** 在地图上操作的分组：这时右侧面板只禁用管制方式的分段控件，其余内容和副标题保持不变。 */
 const MAP_STAGE_NAMES: Record<string, string> = { lanes: '车道方向', zone: '待转区', crosswalk: '人行横道', uturn: '掉头' };
 
 /** 点路口的操作入口：id 是 EditTool 的分组。 */
@@ -51,7 +51,7 @@ export function JunctionPanel({ app }: { app: AppApi }) {
   // 点待转区、车道方向等分组后工具不再推送信号数据，面板沿用同一个路口上一份：标题、副标题和操作入口不变
   const last = useRef<SignalEditInfo | null>(null);
   if (live) last.current = live;
-  const signal = live ?? (last.current && last.current.nodeId === nodeId ? last.current : null);
+  const signal = live ?? (last.current?.nodeId === nodeId ? last.current : null);
   const stats = analysis?.kind === 'junction' && analysis.node === nodeId ? analysis : null;
   const seconds = delay && delay.node === nodeId ? delay.seconds : null;
   const verdict = junctionVerdict(stats?.approaches ?? [], seconds);

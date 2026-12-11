@@ -1,15 +1,9 @@
 import type { LabelLine } from '../tools/EditorContext';
 import type { ScreenRect } from './labelPlacement';
+import { BOTTOM_SELECTOR, NARROW_BLOCKER_SELECTOR, NARROW_WIDTH, SIDE_SELECTOR } from './uiObstacles';
 
 /** 标签离窗口边缘、底部界面的最小距离（像素）。 */
 const EDGE_MARGIN = 4;
-/** 底部的界面：子面板（修路面板等）、下方面板、时间条、操作提示条和工具条（与 ViewReveal 相同）。 */
-const BLOCKER_SELECTOR = '.tongtu-dock .tongtu-panel, .tongtu-dock .section-editor, .tongtu-dock .radial-bottom, .tongtu-dock .timeline-bar, .tongtu-dock .profile, .tongtu-dock .ui-toolbar, .tongtu-dock .ui-hint';
-/** 右侧的界面：交通面板、路口面板（与 ViewReveal 相同）。 */
-const SIDE_SELECTOR = '.tongtu-side .traffic-panel, .tongtu-side .junction-panel';
-
-/** 不宽于这个宽度（与 ui.css 的 max-width: 640px 一致）（像素）时，长报错在标签里只留第一句，免得盖住正在画的路。 */
-export const NARROW_WIDTH = 640;
 
 /** 报错的第一句（含句号）；只有一句时原样返回。 */
 export function firstSentence(text: string): string {
@@ -104,7 +98,7 @@ export class FloatingLabel {
   private bottomLimit(x0: number, x1: number): number {
     let bottom = window.innerHeight - EDGE_MARGIN;
     const narrow = window.innerWidth <= NARROW_WIDTH;
-    for (const e of document.querySelectorAll(narrow ? `${BLOCKER_SELECTOR}, ${SIDE_SELECTOR}` : BLOCKER_SELECTOR)) {
+    for (const e of document.querySelectorAll(narrow ? NARROW_BLOCKER_SELECTOR : BOTTOM_SELECTOR)) {
       const r = e.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0 || r.right < x0 || r.left > x1) continue;
       bottom = Math.min(bottom, r.top - EDGE_MARGIN);

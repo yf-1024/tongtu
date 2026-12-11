@@ -1,5 +1,6 @@
 import type { AppApi } from '../app/AppApi';
 import { Card, Panel } from './components';
+import { hasJunctionEdit } from './junctionEdit';
 import { useUiStore } from './store';
 import { distanceText } from './trafficFormat';
 import './panels.css';
@@ -14,14 +15,17 @@ function gatewayText(node: number): string {
 
 const flowText = (n: number): string => `${Math.round(n)}`;
 
-/** 点路段（经过它的车）或路口（各进口的排队、延误和转向流量）时出现在画面左上角，位置同车辆信息面板。 */
+/** 点路段（经过它的车）或路口（各进口的排队、延误和转向流量）时的面板，位置同车辆信息面板，默认在右上角。 */
 export function RoadAnalysisPanel({ app }: { app: AppApi }) {
   const p = useUiStore((s) => s.roadAnalysis);
-  // 编辑模式选中的路口，统计在右侧路口面板（JunctionPanel）里，这里不再显示
-  const inJunctionPanel = useUiStore((s) => s.junctionEdit.signal !== null || s.junctionEdit.junction !== null || s.junctionEdit.marks !== null);
-  if (!p || (p.kind === 'junction' && inJunctionPanel)) return null;
+  // 编辑模式选中路口时统计在 JunctionPanel 里，这里不再显示
+  const junctionPanel = useUiStore((s) => hasJunctionEdit(s.junctionEdit));
+  // 右上角被交通管理面板或路口面板占用时回到左上角；左上角也有信息面板时不再显示（同一位置只放一个面板）
+  const sideTaken = useUiStore((s) => s.activeToolId === 'traffic' || hasJunctionEdit(s.junctionEdit));
+  const hide = useUiStore((s) => s.infoPage !== null) && sideTaken;
+  if (!p || (p.kind === 'junction' && junctionPanel) || hide) return null;
   return (
-    <div className="ui-scope road-analysis-panel">
+    <div className={sideTaken ? 'ui-scope road-analysis-panel is-left' : 'ui-scope road-analysis-panel'}>
       <Panel title={p.kind === 'road' ? '这条路的用车' : '路口统计'} onClose={() => app.closeRoadAnalysis()}>
         <RoadAnalysisBody p={p} />
       </Panel>

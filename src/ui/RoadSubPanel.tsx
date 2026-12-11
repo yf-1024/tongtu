@@ -47,6 +47,7 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
   const parallelOn = road.parallel && !mainSide;
   // 能不能用桥 / 隧道：不能时也占着位置，选起点后这一行出现按钮时面板高度不变
   const waterCrossing = road.overWater || road.waterCrossing;
+  const waterReserve = waterCrossing ? undefined : 'tongtu-reserve-hidden';
   const [tab, setTab] = useState<RoadClass>(roadClass);
   // 选中的道路预设换了分类（如读档后）时跟过去
   useEffect(() => setTab(roadClass), [roadClass]);
@@ -189,7 +190,7 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                       onChange={(mode) => app.setRoadProfile(mode)}
                       items={PROFILE_OPTIONS.map(([value, label, title]) => ({ value, label, title, disabled: rampSelected || parallelOn }))}
                     />
-                    <span className={waterCrossing ? undefined : 'tongtu-reserve-hidden'} aria-hidden={!waterCrossing || undefined}>
+                    <span className={waterReserve}>
                       <Segmented
                         value={road.waterCrossing ?? ''}
                         onChange={(mode) => mode && app.setRoadWaterCrossing(mode)}

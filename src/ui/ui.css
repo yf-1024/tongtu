@@ -620,7 +620,9 @@ kbd {
 /* ---------- 工具条、操作提示条、顶部通知、路况条、右下角信息 ---------- */
 
 .tongtu-bottom .ui-toolbar,
-.tongtu-bottom .ui-hint {
+.tongtu-bottom .ui-hint,
+.tongtu-bottom .radial-bottom,
+.tongtu-bottom .timeline-bar {
   pointer-events: auto;
   max-width: 100%;
   box-sizing: border-box;

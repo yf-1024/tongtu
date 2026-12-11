@@ -4,6 +4,7 @@ import type { EditPanelInfo } from '../tools/editPanelInfo';
 import { Button, Stepper } from './components';
 import { JunctionEditPanel } from './JunctionEditPanel';
 import { JunctionPanel } from './JunctionPanel';
+import { hasJunctionEdit } from './junctionEdit';
 import { SignalTimeline } from './SignalTimeline';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
 import { JunctionMarkPanel, LaneLinksPanel } from './TrafficEditPanels';
@@ -53,7 +54,7 @@ export function EditPanel({ app }: { app: AppApi }) {
   useEffect(() => setHint(null), [info, radial.stage]);
   if (toolId !== 'edit' || radial.stage === null) return null;
   const stage = radial.stage;
-  const hasJunction = junction.signal !== null || junction.junction !== null || junction.marks !== null;
+  const hasJunction = hasJunctionEdit(junction);
   if (stage === 'small') return <JunctionEditPanel app={app} edit={junction} />;
   if (hasJunction) return <JunctionPanel app={app} />;
   if (!info) return null;
@@ -104,12 +105,16 @@ export function EditPanel({ app }: { app: AppApi }) {
   const py = radial.y + (radial.away ? radial.away.y * (ry + 30) : 0);
   const cx = Math.min(Math.max(px, rx + 46), Math.max(rx + 46, window.innerWidth - rx - 46));
   const cy = Math.min(Math.max(py, ry + 46), Math.max(ry + 46, window.innerHeight - ry - 46));
-  // 值面板放在选中按钮外侧；窄窗口放不下时换到另一侧，仍放不下就夹在屏幕里
-  const valuesWidth = Math.min(300, window.innerWidth - 16);
-  const maxLeft = window.innerWidth - 8 - valuesWidth;
-  const valuesCos = Math.cos((groups.findIndex((g) => g.id === stage) / groups.length) * 2 * Math.PI - Math.PI / 2);
-  const valuesSides = valuesCos < 0 ? [cx - rx - 70 - valuesWidth, cx + rx + 70] : [cx + rx + 70, cx - rx - 70 - valuesWidth];
-  const valuesLeft = Math.max(8, Math.min(valuesSides.find((x) => x >= 8 && x <= maxLeft) ?? valuesSides[0]!, maxLeft));
+  const angleAt = (i: number) => (i / groups.length) * 2 * Math.PI - Math.PI / 2;
+  // 值面板放在选中分组所在的一侧、圆盘外侧；窄窗口放不下时换到另一侧，仍放不下就夹在屏幕里
+  const valuesPlacement = (() => {
+    if (!values) return null;
+    const width = Math.min(300, window.innerWidth - 16);
+    const maxLeft = window.innerWidth - 8 - width;
+    const cos = Math.cos(angleAt(groups.findIndex((g) => g.id === stage)));
+    const sides = cos < 0 ? [cx - rx - 70 - width, cx + rx + 70] : [cx + rx + 70, cx - rx - 70 - width];
+    return { width, left: Math.max(8, Math.min(sides.find((x) => x >= 8 && x <= maxLeft) ?? sides[0]!, maxLeft)) };
+  })();
   return (
     <>
       {circleOpen && (
@@ -137,7 +142,7 @@ export function EditPanel({ app }: { app: AppApi }) {
             )}
           </div>
           {groups.map((g, i) => {
-            const a = (i / groups.length) * 2 * Math.PI - Math.PI / 2;
+            const a = angleAt(i);
             const x = Math.cos(a) * rx;
             const y = Math.sin(a) * ry;
             const open = stage === g.id;
@@ -163,8 +168,8 @@ export function EditPanel({ app }: { app: AppApi }) {
               </button>
             );
           })}
-          {values && (
-            <div className="radial-values" style={{ left: valuesLeft - cx, width: valuesWidth }}>
+          {values && valuesPlacement && (
+            <div className="radial-values" style={{ left: valuesPlacement.left - cx, width: valuesPlacement.width }}>
               {values}
             </div>
           )}
@@ -254,7 +259,7 @@ export function EditBottomPanel({ app }: { app: AppApi }) {
   const radial = useUiStore((s) => s.radial);
   const junction = useUiStore((s) => s.junctionEdit);
   if (toolId !== 'edit' || radial.stage === null || radial.stage === 'small') return null;
-  if (junction.signal === null && junction.junction === null && junction.marks === null) return null;
+  if (!hasJunctionEdit(junction)) return null;
   const bottom = bottomPanel(app, radial.stage, junction);
   return (
     <>

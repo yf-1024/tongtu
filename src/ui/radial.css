@@ -129,7 +129,6 @@
 .radial-values {
   position: absolute;
   top: -18px;
-  max-width: calc(100vw - 16px);
   display: flex;
   flex-wrap: wrap;
   gap: var(--ui-gap-2);
@@ -151,12 +150,9 @@
   color: var(--ui-text-2);
 }
 
-/* 车道连接、掉头与人行横道等分组的面板：在底部 dock 里提示条上方，和工具条一起排布 */
+/* 车道连接、掉头与人行横道等分组的面板：在底部 dock 里提示条上方，和工具条一起排布（dock 子项布局见 ui.css） */
 .radial-bottom {
-  pointer-events: auto;
   border-radius: var(--ui-r-panel);
-  box-sizing: border-box;
-  flex: none;
   width: min(920px, 100%);
   max-height: 40vh;
   overflow: auto;
