@@ -261,6 +261,10 @@ export function mergeRoad(view: NetworkView, seam: NodeId, alsoMerge: ReadonlySe
     s0 = s1;
   }
   const segment: RoadSegment = { ...cloneSegment(first as RoadSegment), id, start: n1, end: n2, c1: bez!.p1, c2: bez!.p2 };
+  // 合并后名字取最长的一段的；长度相同取靠前的
+  const longest = steps.reduce((best, s) => (lengthOf(s) > lengthOf(best) ? s : best), steps[0]!);
+  if (longest.seg.name !== undefined) segment.name = longest.seg.name;
+  else delete segment.name;
   delete segment.startShift;
   delete segment.endShift;
   delete segment.startApproach;
