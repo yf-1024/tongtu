@@ -1,0 +1,13 @@
+/** 镜头避让（ViewReveal）和浮动标签（FloatingLabel）共用的界面遮挡范围。 */
+
+/** 挡住画面的底部界面：道路子面板、下方面板、时间条、操作提示条和工具条。 */
+export const BOTTOM_SELECTOR = '.tongtu-dock .tongtu-panel, .tongtu-dock .section-editor, .tongtu-dock .radial-bottom, .tongtu-dock .timeline-bar, .tongtu-dock .profile, .tongtu-dock .ui-toolbar, .tongtu-dock .ui-hint';
+
+/** 挡住画面的右侧界面：交通面板、路口面板。 */
+export const SIDE_SELECTOR = '.tongtu-side .traffic-panel, .tongtu-side .junction-panel';
+
+/** 窄窗口里右侧面板贴在底部，和底部界面一起算遮挡。 */
+export const NARROW_BLOCKER_SELECTOR = `${BOTTOM_SELECTOR}, ${SIDE_SELECTOR}`;
+
+/** 与 ui.css 的 max-width: 640px 一致（像素）。 */
+export const NARROW_WIDTH = 640;

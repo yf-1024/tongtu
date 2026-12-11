@@ -1,15 +1,9 @@
 import type { LabelLine } from '../tools/EditorContext';
 import type { ScreenRect } from './labelPlacement';
+import { BOTTOM_SELECTOR, NARROW_BLOCKER_SELECTOR, NARROW_WIDTH, SIDE_SELECTOR } from './uiObstacles';
 
 /** 标签离窗口边缘、底部界面的最小距离（像素）。 */
 const EDGE_MARGIN = 4;
-/** 底部的界面：子面板（修路面板等）、操作提示条和工具条（与 ViewReveal 相同）。 */
-const BLOCKER_SELECTOR = '.tongtu-dock .tongtu-panel, .tongtu-dock .section-editor, .tongtu-side .radial-bottom, .tongtu-side .timeline-bar, .tongtu-dock .profile, .tongtu-dock .ui-toolbar, .tongtu-dock .ui-hint';
-/** 右侧的界面：交通面板（与 ViewReveal 相同）。 */
-const SIDE_SELECTOR = '.tongtu-side .tongtu-panel, .tongtu-side .traffic-panel .ui-panel, .tongtu-side .junction-panel .ui-panel';
-
-/** 不宽于这个宽度（与 ui.css 的 max-width: 640px 一致）（像素）时，长报错在标签里只留第一句，免得盖住正在画的路。 */
-export const NARROW_WIDTH = 640;
 
 /** 报错的第一句（含句号）；只有一句时原样返回。 */
 export function firstSentence(text: string): string {
@@ -91,6 +85,8 @@ export class FloatingLabel {
   /** 光标在 x、标签可能占据纵向范围 [y0, y1] 时能往右放到哪里：窗口右边，或这个范围里光标右边的右侧面板的左沿。 */
   private rightLimit(x: number, y0: number, y1: number): number {
     let right = window.innerWidth - EDGE_MARGIN;
+    // 窄窗口里右侧面板贴在底部，算在 bottomLimit 里，不算这里的右沿
+    if (window.innerWidth <= NARROW_WIDTH) return right;
     for (const e of document.querySelectorAll(SIDE_SELECTOR)) {
       const r = e.getBoundingClientRect();
       if (r.width > 0 && r.left > x && r.bottom > y0 && r.top < y1) right = Math.min(right, r.left - EDGE_MARGIN);
@@ -101,7 +97,8 @@ export class FloatingLabel {
   /** 横向范围 [x0, x1] 里标签能往下放到哪里：窗口底边，或与这个范围重叠的底部界面的上沿。 */
   private bottomLimit(x0: number, x1: number): number {
     let bottom = window.innerHeight - EDGE_MARGIN;
-    for (const e of document.querySelectorAll(BLOCKER_SELECTOR)) {
+    const narrow = window.innerWidth <= NARROW_WIDTH;
+    for (const e of document.querySelectorAll(narrow ? NARROW_BLOCKER_SELECTOR : BOTTOM_SELECTOR)) {
       const r = e.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0 || r.right < x0 || r.left > x1) continue;
       bottom = Math.min(bottom, r.top - EDGE_MARGIN);

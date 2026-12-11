@@ -1,10 +1,11 @@
 /* 横断面编辑器：颜色和字号全部读 components 的变量 */
+/* 高度固定：选中车道、出现校验结果时内容变多变少，面板和按钮都不动 */
 .section-editor {
   pointer-events: auto;
   border-radius: var(--ui-r-panel);
   width: min(880px, 100%);
   box-sizing: border-box;
-  max-height: 60vh;
+  height: min(60vh, 440px);
   overflow-y: auto;
   padding: var(--ui-gap-5);
   display: flex;
@@ -34,7 +35,7 @@
 .se-problems button:disabled { cursor: default; }
 .se-problems li.reject button { background: var(--ui-error-soft); color: var(--ui-error-text); }
 .se-problems li.advise button { background: var(--ui-row); color: var(--ui-warning-text); }
-.se-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--ui-gap-4); }
+.se-foot { margin-top: auto; display: flex; align-items: center; justify-content: flex-end; gap: var(--ui-gap-4); }
 .se-foot > .se-muted { margin-right: auto; }
 
 /* 修路面板里"我的预设"组的新建按钮：和卡片同宽、虚线框 */

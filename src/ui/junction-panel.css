@@ -28,4 +28,6 @@
 .jp-queue.is-worst .jp-bar > i { background: var(--ui-warning); }
 
 .jp-control { display: flex; align-items: center; gap: var(--ui-gap-5); flex-wrap: wrap; }
+/* 面板只有 340 px：管制方式的选项内边距收窄，整条留在槽里 */
+.jp-control .ui-seg-item { padding: 0 var(--ui-gap-3); }
 .jp-actions { display: flex; flex-wrap: wrap; gap: var(--ui-gap-4); }

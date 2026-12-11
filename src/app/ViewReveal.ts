@@ -3,6 +3,7 @@ import type { Vec3 } from '../core/math/types';
 import type { CameraController } from '../render/CameraController';
 import type { ScreenRect } from '../render/cameraReveal';
 import { toThree } from '../render/coords';
+import { BOTTOM_SELECTOR, NARROW_BLOCKER_SELECTOR, NARROW_WIDTH, SIDE_SELECTOR } from './uiObstacles';
 
 // 镜头避让：工具选中路口、路段或绿波路口后请求，被底部界面或右侧的交通面板挡住时平移镜头。
 // 子面板的高度要等 React 按新的选中状态重新排版后才知道，所以隔几帧再量。
@@ -11,10 +12,6 @@ import { toThree } from '../render/coords';
 const WAIT_FRAMES = 2;
 /** 可见区域四周的留白（像素）。 */
 const FREE_MARGIN = 16;
-/** 挡住画面的底部界面：道路子面板、操作提示条和工具条。左上角的车辆面板很小，不算。 */
-const BOTTOM_SELECTOR = '.tongtu-dock .tongtu-panel, .tongtu-dock .section-editor, .tongtu-side .radial-bottom, .tongtu-side .timeline-bar, .tongtu-dock .profile, .tongtu-dock .ui-toolbar, .tongtu-dock .ui-hint';
-/** 挡住画面的右侧界面：交通面板。 */
-const SIDE_SELECTOR = '.tongtu-side .tongtu-panel, .tongtu-side .traffic-panel .ui-panel, .tongtu-side .junction-panel .ui-panel';
 
 export class ViewReveal {
   private pending: { points: Vector3[]; frames: number } | null = null;
@@ -47,8 +44,9 @@ export class ViewReveal {
         .map((e) => e.getBoundingClientRect())
         .filter((r) => r.width > 0 && r.height > 0)
         .map(rel);
-    const bottom = rects(BOTTOM_SELECTOR);
-    const side = rects(SIDE_SELECTOR);
+    const narrow = origin.width <= NARROW_WIDTH;
+    const bottom = rects(narrow ? NARROW_BLOCKER_SELECTOR : BOTTOM_SELECTOR);
+    const side = narrow ? [] : rects(SIDE_SELECTOR);
     if (bottom.length + side.length === 0) return;
     const free = {
       left: FREE_MARGIN,

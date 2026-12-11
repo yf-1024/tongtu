@@ -417,7 +417,7 @@ kbd {
   .info-view {
     width: calc(100% - 32px);
     /* 不盖住左上角的指北针和地下按钮（12 + 64 + 8 px） */
-    max-height: min(34vh, calc(100% - 84px));
+    max-height: calc(100% - 92px);
   }
   /* 375 px 下工具条分行，按钮收窄 */
   .tongtu-bottom .ui-toolbar {
@@ -478,6 +478,11 @@ kbd {
   visibility: hidden;
 }
 
+/* 还没出现的内容先占着位置：面板高度不随状态变化 */
+.tongtu-reserve-hidden {
+  visibility: hidden;
+}
+
 /* 立交形式卡片：左侧平面示意，右侧名称和适用条件；不比道路卡片高，叠在一起时面板高度由道路卡片定 */
 .tongtu-card.tongtu-ic-card {
   flex-direction: row;
@@ -515,13 +520,12 @@ kbd {
   color: var(--tongtu-text);
 }
 
-/* 手机宽度：交通面板放到指北针下面并限制高度（内容在面板内滚动），不挡住地图中央 */
+/* 手机宽度：交通面板、路口面板贴在底部并限制高度（内容在面板内滚动），不挡住画面中部选中的对象 */
 @media (max-width: 640px) {
-  .tongtu-side:has(.traffic-panel) {
-    padding-top: 84px;
-  }
-  .traffic-panel {
-    max-height: min(100%, 34vh);
+  .tongtu-side .traffic-panel,
+  .tongtu-side .junction-panel {
+    align-self: flex-end;
+    max-height: min(100%, 40vh);
   }
 }
 
@@ -616,7 +620,9 @@ kbd {
 /* ---------- 工具条、操作提示条、顶部通知、路况条、右下角信息 ---------- */
 
 .tongtu-bottom .ui-toolbar,
-.tongtu-bottom .ui-hint {
+.tongtu-bottom .ui-hint,
+.tongtu-bottom .radial-bottom,
+.tongtu-bottom .timeline-bar {
   pointer-events: auto;
   max-width: 100%;
   box-sizing: border-box;

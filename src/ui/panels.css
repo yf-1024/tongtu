@@ -1,19 +1,28 @@
 /* 浮动面板（车辆、路段统计、菜单、纵断面等）的布局；颜色、字号、圆角全部取 components/tokens.css 的变量。
    通用控件在 components/components.css，这里只写各面板自己的排布。 */
 
-/* 左上角的车辆信息面板，指北针下方（12 + 64 + 8） */
+/* 车辆信息面板：右上角，路况条和菜单按钮下方（12 + 40 + 8）；右侧被工具面板占用时回到左上角 */
 .vehicle-panel {
   position: absolute;
-  top: 84px;
-  left: 12px;
+  top: 60px;
+  right: 12px;
   width: 200px;
-  max-height: calc(100% - 96px);
+  max-height: calc(100% - 68px);
   display: flex;
   flex-direction: column;
   pointer-events: auto;
 }
 .vehicle-panel > .ui-panel { min-height: 0; }
 .vehicle-panel .ui-panel-body { min-height: 0; overflow-y: auto; gap: var(--ui-gap-3); }
+
+/* 右上角被交通面板或路口面板占用时，车辆、路段统计面板回到左上角（指北针下方） */
+.vehicle-panel.is-left,
+.road-analysis-panel.is-left {
+  top: 84px;
+  left: 12px;
+  right: auto;
+  max-height: calc(100% - 96px);
+}
 
 /* 信息面板的性能页：一组一张定义列表 */
 .perf-page { display: flex; flex-direction: column; gap: var(--ui-gap-4); }
@@ -51,10 +60,10 @@
 /* 路段用车、路口统计面板，位置同车辆信息面板 */
 .road-analysis-panel {
   position: absolute;
-  top: 84px;
-  left: 12px;
+  top: 60px;
+  right: 12px;
   width: 260px;
-  max-height: calc(100% - 96px);
+  max-height: calc(100% - 68px);
   display: flex;
   flex-direction: column;
   pointer-events: auto;

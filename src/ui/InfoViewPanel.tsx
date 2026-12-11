@@ -22,7 +22,7 @@ const LAYER_BY_ITEMS: { value: TrafficLayerBy; label: string; title: string }[] 
   { value: 'lane', label: '按车道', title: '每条车道画一条窄色带，能看出转向车道排队' },
 ];
 
-/** 点"信息视图"后出现在左下角：按分页看全城的交通数据；流量、拥堵页同时在地图上画对应图层。 */
+/** 点"信息视图"后出现在左上角：按分页看全城的交通数据；流量、拥堵页同时在地图上画对应图层。 */
 export function InfoViewPanel({ app }: { app: AppApi }) {
   const page = useUiStore((s) => s.infoPage);
   const devMode = useUiStore((s) => s.devMode);

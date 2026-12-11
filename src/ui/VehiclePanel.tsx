@@ -2,6 +2,7 @@ import { vehicleTypeName } from '../core/vehicleTypes';
 import type { AppApi } from '../app/AppApi';
 import { Panel, Switch } from './components';
 import { type VehicleDetails, useUiStore } from './store';
+import { hasJunctionEdit } from './junctionEdit';
 import { distanceText, minSecText } from './trafficFormat';
 import './panels.css';
 
@@ -39,10 +40,13 @@ function gatewayText(node: number, ring: string): string {
   return node < 0 ? '路边' : `出入口（${ring}）`;
 }
 
-/** 选中一辆车或一个行人时出现在画面左上角：车型（车辆）、速度、已用时间、剩余路程、状态和"跟随"开关。 */
+/** 选中一辆车或一个行人时出现：车型（车辆）、速度、已用时间、剩余路程、状态和"跟随"开关；默认在右上角。 */
 export function VehiclePanel({ app }: { app: AppApi }) {
   const v = useUiStore((s) => s.vehicle);
-  if (!v) return null;
+  // 右上角被交通管理面板或路口面板占用时回到左上角；左上角也有信息面板时不再显示（同一位置只放一个面板）
+  const sideTaken = useUiStore((s) => s.activeToolId === 'traffic' || hasJunctionEdit(s.junctionEdit));
+  const hide = useUiStore((s) => s.infoPage !== null) && sideTaken;
+  if (!v || hide) return null;
   const gone = v.status === 'gone';
   const person = v.kind === 'person';
   const rows: [string, string][] = gone
@@ -56,7 +60,7 @@ export function VehiclePanel({ app }: { app: AppApi }) {
         ...detailRows(v.details),
       ];
   return (
-    <div className="ui-scope vehicle-panel">
+    <div className={sideTaken ? 'ui-scope vehicle-panel is-left' : 'ui-scope vehicle-panel'}>
       <Panel title={`${person ? '行人' : '车辆'} #${v.id}`} onClose={() => app.closeVehiclePanel()}>
         <dl className="stat-grid single">
           {rows.map(([k, val]) => (

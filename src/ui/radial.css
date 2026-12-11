@@ -125,10 +125,10 @@
   border-color: var(--ui-border);
 }
 
+/* 宽度由 EditPanel 按窗口宽度给出（最多 300 px），保证窄窗口里也在屏幕内 */
 .radial-values {
   position: absolute;
   top: -18px;
-  width: 230px;
   display: flex;
   flex-wrap: wrap;
   gap: var(--ui-gap-2);
@@ -150,17 +150,11 @@
   color: var(--ui-text-2);
 }
 
-/* 车道连接、掉头与人行横道等分组的面板：屏幕下方，操作栏上方 */
+/* 车道连接、掉头与人行横道等分组的面板：在底部 dock 里提示条上方，和工具条一起排布（dock 子项布局见 ui.css） */
 .radial-bottom {
-  pointer-events: auto;
   border-radius: var(--ui-r-panel);
-  position: fixed;
-  left: 50%;
-  bottom: 96px;
-  transform: translateX(-50%);
-  width: min(920px, 94vw);
+  width: min(920px, 100%);
   max-height: 40vh;
   overflow: auto;
-  z-index: 15;
   padding: var(--ui-gap-3) var(--ui-pad-panel);
 }
