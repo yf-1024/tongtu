@@ -11,7 +11,7 @@ import { GreenWaveEditor } from './GreenWaveEditor';
 import type { GreenWaveAction, GreenWaveInfo } from './greenWaveInfo';
 import { JunctionPick } from './JunctionPick';
 import { SIGNAL_TEMPLATE_LABELS, type SignalControlChoice, type SignalEditAction, type SignalEditInfo } from './signalEditTypes';
-import { allYieldSigns, pedestrianInfo, priorityRoadSigns, signalEditInfo } from './signalEditInfo';
+import { allYieldSigns, keepControl, pedestrianInfo, priorityRoadSigns, signalEditInfo } from './signalEditInfo';
 import { editPlan, planActionLabel } from './signalPlanEdit';
 import type { ToolContext, ToolPointerEvent } from './Tool';
 
@@ -154,6 +154,13 @@ export class SignalEditor {
       this.run(action.sign ? (action.sign === 'yield' ? '设减速让行' : '设停车让行') : '去掉让行标志', () =>
         planSetApproachSign(net, id, action.approach, action.sign),
       );
+      return;
+    }
+    if (action.kind === 'keepControl') {
+      // 四选一比自动实际生效的控制粗：按当前生效的控制原样存，停车让行、自动配时都不变
+      const kept = keepControl(j.control);
+      if (!this.run('关掉自动，保留当前控制', () => planSetJunctionControl(net, id, kept))) return;
+      this.notifyResult('已关掉自动，保留当前控制', false);
       return;
     }
     if (action.kind === 'control') {

@@ -99,9 +99,9 @@ export function JunctionPanel({ app }: { app: AppApi }) {
             <div className="jp-auto">
               <Switch
                 on={signal.auto}
-                title="开着时按各条道路的等级决定装不装信号灯，装灯时按车流配时"
+                title="开着时按各条道路的等级决定装不装信号灯，装灯时按车流配时；关掉时保留现在的控制"
                 blocked={controlNote ?? undefined}
-                onChange={(on) => app.editSignal({ kind: 'control', choice: on ? 'auto' : signal.mode })}
+                onChange={(on) => app.editSignal(on ? { kind: 'control', choice: 'auto' } : { kind: 'keepControl' })}
               >
                 由游戏自动决定
               </Switch>

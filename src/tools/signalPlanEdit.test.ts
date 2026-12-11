@@ -9,7 +9,7 @@ import type { NodeId, SignalPlan } from '../core/network/types';
 import { addRoad, buildScenario, v } from '../core/testing/scenarios';
 import { signalTemplate } from '../core/geometry/junctionControl';
 import { armAt, junctionFrom } from '../core/testing/junctions';
-import { STRAIGHT_ZONE_ISSUES, WAITING_TOO_SMALL, modeOfSigns, priorityRoadSigns, signalEditInfo } from './signalEditInfo';
+import { STRAIGHT_ZONE_ISSUES, WAITING_TOO_SMALL, keepControl, modeOfSigns, priorityRoadSigns, signalEditInfo } from './signalEditInfo';
 import { editPlan } from './signalPlanEdit';
 
 function setup(name: 'cross' | 'mixedClass' | 'tee' | 'fiveWay' | 'threeBoard' | RoadNetwork) {
@@ -247,6 +247,35 @@ describe('配时编辑器的纯函数', () => {
     expect(after.mode).toBe('priority');
     expect(after.approaches.find((a) => a.segmentId === side.segmentId)!.sign).toBe('yield');
   });
+  it('关掉自动保留当前控制：自动无信号路口的停车让行不变', () => {
+    const { net, node, j } = setup('mixedClass');
+    const before = signalEditInfo(net, j(), true, [])!;
+    expect(before.auto).toBe(true);
+    expect(before.approaches.filter((a) => a.sign === 'stop')).toHaveLength(2);
+    const r = planSetJunctionControl(net, node, keepControl(j().control!));
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    const after = signalEditInfo(net, j(), true, [])!;
+    expect(after.auto).toBe(false);
+    expect(after.mode).toBe(before.mode);
+    expect(after.approaches.map((a) => [a.segmentId, a.sign])).toEqual(before.approaches.map((a) => [a.segmentId, a.sign]));
+  });
+
+  it('关掉自动保留当前控制：自动信号路口的配时不变', () => {
+    const { net, node, j } = setup('cross');
+    const before = signalEditInfo(net, j(), true, [])!;
+    expect(before.auto).toBe(true);
+    const r = planSetJunctionControl(net, node, keepControl(j().control!));
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    net.applyChangeset(r.changeset, 'forward');
+    const after = signalEditInfo(net, j(), true, [])!;
+    expect(after.auto).toBe(false);
+    expect(after.plan!.autoPlan).toBe(false);
+    expect(after.plan!.cycle).toBe(before.plan!.cycle);
+    expect(after.plan!.phases.map((p) => p.green)).toEqual(before.plan!.phases.map((p) => p.green));
+    expect(after.plan!.timeline).toEqual(before.plan!.timeline);
+  });
+
   it('主路优先：十字两条同级路取一对相对的臂做主路，另一对减速让行；主干路 × 支路丁字只有支路让行', () => {
     const cross = setup('cross');
     const cj = cross.j();
