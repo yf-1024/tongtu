@@ -34,7 +34,8 @@ describe('createEditorActions', () => {
   it('没有变化时 empty 为 true，不提交', () => {
     const { network, actions, done } = setup();
     const id = network.segmentIds()[0]!;
-    expect(actions.setSegmentTraffic([id], { noLaneChange: false }, '改').ok && done.length).toBe(0);
+    expect(actions.setSegmentTraffic([id], { noLaneChange: false }, '改')).toMatchObject({ ok: true, empty: true });
+    expect(done).toEqual([]);
   });
 
   it('删除一批路段：一次提交，路段没了', () => {
