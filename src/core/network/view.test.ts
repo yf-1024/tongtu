@@ -12,6 +12,7 @@ function view(nodes: RoadNode[]): NetworkView {
     getCrossSection: (): CrossSection | undefined => undefined,
     getCurve: () => undefined,
     ground: FLAT_GROUND,
+    rules: {},
   };
 }
 

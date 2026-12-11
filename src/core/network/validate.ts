@@ -13,6 +13,8 @@ import { midCrossingProblems } from './midCrossings';
 import { splitPointProblems } from './splitPoints';
 import { junctionDetailProblems } from './junctionDetail';
 import { sideOpeningProblems } from './sideOpenings';
+import { greenWaveRecordProblems } from './greenWave';
+import { settingsProblems } from './trafficSettings';
 import { uturnOpeningProblems } from './uturnOpenings';
 import type { RoadNetwork } from './RoadNetwork';
 import {
@@ -134,6 +136,15 @@ export function validateNetwork(net: RoadNetwork): string[] {
         }
       }
     }
+  }
+
+  // 11. 全局交通设定：批量规则的取值范围、绿波记录的 id 唯一和结构
+  errors.push(...settingsProblems(net.settings));
+  const seenWaves = new Set<number>();
+  for (const w of net.settings.greenWaves ?? []) {
+    if (seenWaves.has(w.id)) errors.push(`绿波 id ${w.id} 重复`);
+    seenWaves.add(w.id);
+    errors.push(...greenWaveRecordProblems(w).map((m) => `绿波 ${w.id}：${m}`));
   }
   return errors;
 }

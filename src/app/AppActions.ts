@@ -2,7 +2,7 @@ import type { CrossingMode } from '../core/network/crossingRoad';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
 import type { JoinKind } from '../core/network/joinMode';
-import type { ApproachWidening, MidCrossingControl, NodeId, SegmentId } from '../core/network/types';
+import type { ApproachWidening, AutoSignalClass, GreenWaveId, MidCrossingControl, NodeId, RoadClass, SegmentId } from '../core/network/types';
 import type { SegmentEnd } from '../core/geometry/types';
 import type { SnapSettings } from '../core/snapping/types';
 import type { SceneRenderer } from '../render/SceneRenderer';
@@ -608,6 +608,18 @@ export abstract class AppActions implements AppApi {
 
   editGreenWave(action: GreenWaveAction): void {
     this.trafficTool.editGreenWave(action);
+  }
+
+  removeGreenWave(id: GreenWaveId): void {
+    this.trafficTool.removeGreenWave(id);
+  }
+
+  setRoadClassSpeedLimit(roadClass: RoadClass, speedKmh: number | null): void {
+    this.trafficTool.setRoadClassSpeedLimit(roadClass, speedKmh);
+  }
+
+  setAutoSignalClass(value: AutoSignalClass): void {
+    this.trafficTool.setAutoSignalClass(value);
   }
 
   setScrollMode(mode: ScrollMode): void {

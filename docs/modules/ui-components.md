@@ -39,8 +39,10 @@
 - "地图按管制方式着色"开关（默认开，store 的 `trafficColoring`）下面一行图例：三种管制方式各给手动设置和自动两个色块，颜色取 `CONTROL_COLORS`（和 `JunctionControlOverlay` 同一张表）。
 - 路口清单：`Segmented` 按全部、信号、让行筛选，列表每行用 `ListRow`，左边是路况圆点（`levelOfDelay`／`levelStyle`），中间是路口名和管制方式小标签（自动的另加"自动"），右边是等待秒数；没有观测写"暂无统计"。清单有高度上限，路口多时在里面滚动。
 - 点一行 `AppApi.showJunction`：切到编辑模式、选中路口（`EditTool.selectJunction` → `TrafficTool.selectJunction`），镜头飞过去，右侧换成路口面板。
-- 数据：`TrafficPanelWatch`（`src/app/TrafficPanelWatch.ts`）在清单打开时每 2 秒查一次 `inspectOverview`（`limit` 为 null），用 `GeometryCache` 的全路网路口、`displayedControl` 的管制方式和查回来的平均延误拼成 store 的 `trafficPanel`；路网版本变了也重新拼。
-- 清单下面是"新建绿波"。进口道加车道不在这里，在编辑模式的路段圆盘里，见 [traffic-edit](traffic-edit.md#选中路段的交通属性进口道加车道)。
+- 数据：`TrafficPanelWatch`（`src/app/TrafficPanelWatch.ts`）在清单打开时每 2 秒查一次 `inspectOverview`（`limit` 为 null），用 `GeometryCache` 的全路网路口、`displayedControl` 的管制方式和查回来的平均延误拼成 store 的 `trafficPanel`；路网版本变了也重新拼。同一份数据里还有绿波列表和批量规则的当前值。
+- 绿波：一条记录一行（`TrafficGreenWaveRow`），写路名、方向、路口数、车速；状态不是 `ok` 时下面写"配时已改"或"失效"和原因。行尾"编辑"调 `AppApi.editGreenWave({ kind: 'edit', waveId })`，"删除"调 `AppApi.removeGreenWave`。下面是"新建绿波"。
+- 批量规则：每个道路等级一行 `Segmented`（"预设"加这个等级预设用到的限速），自动装灯门槛一行（"次干路及以上""主干路及以上"），调 `AppApi.setRoadClassSpeedLimit`、`AppApi.setAutoSignalClass`。
+- 进口道加车道不在这里，在编辑模式的路段圆盘里，见 [traffic-edit](traffic-edit.md#选中路段的交通属性进口道加车道)。
 
 ## 限制
 

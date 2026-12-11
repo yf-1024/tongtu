@@ -2,7 +2,8 @@ import { normalizeAngle } from '../math/vec';
 import { isCombinedSectionId } from '../network/combinedSection';
 import { mainCrossTrench } from '../network/mainCrossTrench';
 import { RAMP_TANGENT_TOLERANCE } from '../network/rampConstants';
-import type { MidCrossingControl, NodeId } from '../network/types';
+import { DEFAULT_AUTO_SIGNAL_CLASS } from '../network/trafficSettings';
+import type { AutoSignalClass, MidCrossingControl, NodeId } from '../network/types';
 import type { NetworkView, ReadonlyRoadNode } from '../network/view';
 import {
   CUTBACK_FREE_END_MARGIN,
@@ -67,9 +68,10 @@ export interface JunctionLayout {
   /** 分合流节点、分幅点的形状问题、变宽点的渐变段放不下（规划时拒绝）；没有问题时为 null。 */
   readonly problem: string | null;
   /** 节点处的地面高程（view.ground）：路口桥墩按离地高度判断。 */
-  readonly groundHeight: number;
-  /** 有贴地路段（RoadSegment.profile = terrain）接在这个节点上：路口按地面路口画，不立桥墩。 */
+  readonly groundHeight: number;  /** 有贴地路段（RoadSegment.profile = terrain）接在这个节点上：路口按地面路口画，不立桥墩。 */
   readonly onGround: boolean;
+  /** 这个节点按批量规则自动装信号灯的道路等级门槛（capControl、junctionControlData 读它）。 */
+  readonly autoSignalClass: AutoSignalClass;
   /** 节点处的路面高程：节点高程加竖曲线修正（verticalCurve.ts）；没有竖曲线时等于节点高程。路口、端口、车道连接的 z 都取它。只有 computeJunctionLayout 的结果带修正，核心布局里等于节点高程。 */
   readonly surfaceZ: number;
   /** ≥ 3 条臂的路口每个转角（臂 c 与臂 c+1 之间）的路缘弧，没有弧的转角为 null；其他节点为空数组。 */
@@ -271,6 +273,7 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
     problem: null,
     groundHeight,
     onGround: arms.some((a) => isTerrainSegment(view, a.segment)),
+    autoSignalClass: view.rules.autoSignalClass ?? DEFAULT_AUTO_SIGNAL_CLASS,
     surfaceZ: node.elevation,
     curbs: [] as readonly (CornerCurb | null)[],
     opening: null,

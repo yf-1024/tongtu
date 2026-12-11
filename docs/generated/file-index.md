@@ -4,7 +4,7 @@
 
 覆盖 `src/` 下超过 600 行的非测试源文件，共 30 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
 
-## `src/app/AppActions.ts`（658 行）
+## `src/app/AppActions.ts`（670 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -311,26 +311,26 @@
 | `RoadPreviewRequest` | 接口 | 1351 |  |
 | `computeRoadPreview` | 函数 | 1369 | 不依赖路网，直接根据曲线、横断面和两端高程算出路段几何（不做路口退让），供绘制工具显示虚影 |
 
-## `src/core/network/planBase.ts`（1289 行）
+## `src/core/network/planBase.ts`（1295 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
 | `PlanBase` | 接口 | 66 | 规划时读取的路网状态 |
 | `cachedLayout` | 函数 | 82 |  |
-| `networkBase` | 函数 | 133 | 路网本身作为规划基座（同一个路网总是返回同一个对象） |
-| `extendBase` | 函数 | 253 | 在基座上叠加一个尚未应用的变更集（正向），得到新的基座 |
-| `toPlanBase` | 函数 | 258 | 规划函数的参数：路网本身或已经叠加了变更集的基座 |
-| `forbidsAtGrade` | 函数 | 268 | 不允许平面相交的道路：高速公路（全部控制出入） |
-| `advisesAgainstAtGrade` | 函数 | 273 | 平交时给建议的道路：快速路等级的横断面，包括单幅、双向的 expressway-6 和含快速路幅的组合横断面 |
-| `urbanRunWarnings` | 函数 | 305 | 新路的线形与规范对照：只提示、不拦（M5-P58 调查问题 5 定 (a)） |
-| `expresswayAtGradeProblem` | 函数 | 343 | 快速路平交的检查：这次修改让节点的臂数增加到 ≥ 3、其中有高速公路或快速路、并且不是分合流节点或分幅点时， 有高速公路返回错误（拒绝），只有快速路返回建议 |
-| `OUTSIDE_MAP_MESSAGE` | 常量 | 365 | 路超出地图范围时的提示 |
-| `SIDE_JOIN_DEFAULT_WARNING` | 常量 | 368 | 规划让一个节点按默认变成仅辅路时给玩家的提示 |
-| `checkPlannedChange` | 函数 | 376 | 校验一个规划好的变更集，问题写进 errors、warnings |
-| `BAND_MARGIN` | 常量 | 745 | 路面带外扩的余量：两条同层道路之间至少留出这么宽的空隙，也覆盖路口圆角略微超出路面带的部分 |
-| `TRENCH_OVERLAP_MESSAGE` | 常量 | 806 | 主路下穿链路的敞开槽上方修地面道路、路口、路段人行横道或掉头开口时的拒绝说明（决策记录"主路下穿暗埋段盖住路口和掉头段"） |
-| `surfaceProfile` | 函数 | 1193 | 路段的路面高程剖面（弧长 → 高程），与几何层相同：裁剪区间内线性、路口内等于节点高程，平坡段（SegmentEndCap.flat）按几何层的规则 |
-| `tangentAt` | 函数 | 1262 | 曲线在参数 t 处的单位切向 |
+| `networkBase` | 函数 | 136 | 路网本身作为规划基座（同一个路网总是返回同一个对象） |
+| `extendBase` | 函数 | 259 | 在基座上叠加一个尚未应用的变更集（正向），得到新的基座 |
+| `toPlanBase` | 函数 | 264 | 规划函数的参数：路网本身或已经叠加了变更集的基座 |
+| `forbidsAtGrade` | 函数 | 274 | 不允许平面相交的道路：高速公路（全部控制出入） |
+| `advisesAgainstAtGrade` | 函数 | 279 | 平交时给建议的道路：快速路等级的横断面，包括单幅、双向的 expressway-6 和含快速路幅的组合横断面 |
+| `urbanRunWarnings` | 函数 | 311 | 新路的线形与规范对照：只提示、不拦（M5-P58 调查问题 5 定 (a)） |
+| `expresswayAtGradeProblem` | 函数 | 349 | 快速路平交的检查：这次修改让节点的臂数增加到 ≥ 3、其中有高速公路或快速路、并且不是分合流节点或分幅点时， 有高速公路返回错误（拒绝），只有快速路返回建议 |
+| `OUTSIDE_MAP_MESSAGE` | 常量 | 371 | 路超出地图范围时的提示 |
+| `SIDE_JOIN_DEFAULT_WARNING` | 常量 | 374 | 规划让一个节点按默认变成仅辅路时给玩家的提示 |
+| `checkPlannedChange` | 函数 | 382 | 校验一个规划好的变更集，问题写进 errors、warnings |
+| `BAND_MARGIN` | 常量 | 751 | 路面带外扩的余量：两条同层道路之间至少留出这么宽的空隙，也覆盖路口圆角略微超出路面带的部分 |
+| `TRENCH_OVERLAP_MESSAGE` | 常量 | 812 | 主路下穿链路的敞开槽上方修地面道路、路口、路段人行横道或掉头开口时的拒绝说明（决策记录"主路下穿暗埋段盖住路口和掉头段"） |
+| `surfaceProfile` | 函数 | 1199 | 路段的路面高程剖面（弧长 → 高程），与几何层相同：裁剪区间内线性、路口内等于节点高程，平坡段（SegmentEndCap.flat）按几何层的规则 |
+| `tangentAt` | 函数 | 1268 | 曲线在参数 t 处的单位切向 |
 
 ## `src/core/network/rampPlan.ts`（691 行）
 
@@ -358,16 +358,16 @@
 | `mainDraft` | 函数 | 505 | 主线草稿：合掉渐变段内的接缝、在分合流点和附加车道另一端切开主线、加附加车道 |
 | `laneSeams` | 函数 | 604 | 新附加车道范围 (r0, r1) 里的延续节点，贯通时再加上另一个匝道的变速车道伸出范围、去掉附加车道的那部分的节点： 这些接缝合掉后路段划分与修的顺序无关 |
 
-## `src/core/network/RoadNetwork.ts`（730 行）
+## `src/core/network/RoadNetwork.ts`（767 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `NetworkChangeEvent` | 接口 | 38 | 路网变更事件：只携带 id，接收方自己查最新数据 |
-| `NetworkEvents` | 接口 | 46 |  |
-| `NETWORK_JSON_VERSION` | 常量 | 50 |  |
-| `NetworkContentJSON` | 接口 | 53 | 路网内容：节点、路段、横断面（不含 id 计数器） |
-| `NetworkJSON` | 接口 | 109 | 存档格式：路网内容 + id 计数器 |
-| `RoadNetwork` | 类 | 118 | 路网：权威数据的唯一持有者 |
+| `NetworkChangeEvent` | 接口 | 39 | 路网变更事件：只携带 id，接收方自己查最新数据 |
+| `NetworkEvents` | 接口 | 49 |  |
+| `NETWORK_JSON_VERSION` | 常量 | 53 |  |
+| `NetworkContentJSON` | 接口 | 56 | 路网内容：节点、路段、横断面（不含 id 计数器） |
+| `NetworkJSON` | 接口 | 114 | 存档格式：路网内容 + id 计数器 |
+| `RoadNetwork` | 类 | 125 | 路网：权威数据的唯一持有者 |
 
 ## `src/core/network/roundabout.ts`（655 行）
 

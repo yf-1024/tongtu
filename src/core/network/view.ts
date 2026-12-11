@@ -6,7 +6,8 @@ import type { Changeset } from '../commands/Changeset';
 import { terrainSurface } from '../geometry/terrainProfile';
 import { terrainOf } from './terrainSegment';
 import { curvesOffsetAt, hasVerticalCurve, segmentVerticalCurves } from './verticalCurve';
-import type { ApproachDegrade, CrosswalkEdit, CrossSection, JoinMode, JunctionControl, LaneLink, MidCrossing, NodeId, RoadNode, RoadSegment, SegmentId, SideOpening, StoredPedestrianLevel, UturnMode, UturnOpening } from './types';
+import type { ApproachDegrade, CrosswalkEdit, CrossSection, JoinMode, JunctionControl, LaneLink, MidCrossing, NodeId, RoadNode, RoadSegment, SegmentId, SideOpening, StoredPedestrianLevel, TrafficRules, UturnMode, UturnOpening } from './types';
+import { EMPTY_TRAFFIC_RULES } from './trafficSettings';
 
 // 路网的只读视图。几何推导和规划校验都只依赖这个接口，
 // 所以规划时可以把"路网 + 尚未应用的变更集"包装成视图，直接复用几何代码做校验。
@@ -40,6 +41,8 @@ export interface NetworkView {
   getCurve(id: SegmentId): SampledCurve | undefined;
   /** 地面高度。节点高程是绝对高度，离地高度 = 高程 − ground.heightAt(x, y)（见 src/core/ground.ts）。 */
   readonly ground: Ground;
+  /** 批量规则（各等级默认限速、自动装灯门槛）；没有设定时是空对象。 */
+  readonly rules: TrafficRules;
 }
 
 /**
@@ -130,11 +133,13 @@ export class OverlayView implements NetworkView {
   private readonly curves = new Map<SegmentId, SampledCurve>();
   /** 位置变了的节点：它们关联路段的曲线不能用基础视图的缓存。 */
   private readonly movedNodes = new Set<NodeId>();
+  private readonly rulesJSON: TrafficRules;
 
   constructor(
     private readonly base: NetworkView,
     cs: Changeset,
   ) {
+    this.rulesJSON = cs.settings ? (cs.settings.after.rules ?? EMPTY_TRAFFIC_RULES) : base.rules;
     for (const n of cs.nodes.removed) this.nodes.set(n.id, null);
     for (const s of cs.segments.removed) this.segments.set(s.id, null);
     for (const n of cs.nodes.added) this.nodes.set(n.id, n);
@@ -166,6 +171,10 @@ export class OverlayView implements NetworkView {
 
   get ground(): Ground {
     return this.base.ground;
+  }
+
+  get rules(): TrafficRules {
+    return this.rulesJSON;
   }
 
   getCurve(id: SegmentId): SampledCurve | undefined {

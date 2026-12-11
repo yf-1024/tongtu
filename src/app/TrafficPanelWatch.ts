@@ -1,8 +1,10 @@
 import { junctionName } from '../api/labels';
 import type { GeometryCache } from '../core/geometry/GeometryCache';
 import { isIntersection } from '../core/geometry/types';
+import { greenWaveStatus } from '../core/network/greenWave';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
-import type { NodeId } from '../core/network/types';
+import { DEFAULT_AUTO_SIGNAL_CLASS, ROAD_CLASS_ORDER } from '../core/network/trafficSettings';
+import type { AutoSignalClass, GreenWaveId, NodeId, RoadClass } from '../core/network/types';
 import { type ControlCategory, controlCategory } from '../render/signals/JunctionControlOverlay';
 import { displayedControl } from '../render/signals/displayControl';
 import type { BusyJunction } from '../sim/engine/junctionStats';
@@ -36,10 +38,32 @@ export interface TrafficPanelCounts {
   readonly none: number;
 }
 
+/** 绿波列表里的一行。state 为 ok 以外的行有 reason：失效的原因或"配时改过"。 */
+export interface TrafficGreenWaveRow {
+  readonly id: GreenWaveId;
+  readonly state: 'ok' | 'changed' | 'broken';
+  readonly reason: string | null;
+  /** 所在道路。 */
+  readonly road: string;
+  /** 协调方向，如"东向"；节点都没了时是"–"。 */
+  readonly direction: string;
+  readonly count: number;
+  readonly speedKmh: number;
+}
+
+/** 批量规则的当前值；各等级限速为 null 表示按横断面预设。 */
+export interface TrafficRulesInfo {
+  readonly classSpeedsKmh: Readonly<Record<RoadClass, number | null>>;
+  readonly autoSignalClass: AutoSignalClass;
+}
+
 export interface TrafficPanelInfo {
   readonly counts: TrafficPanelCounts;
   /** 全路网路口，按平均等待从高到低；没有观测的排在最后。 */
   readonly rows: readonly TrafficJunctionRow[];
+  /** 玩家建的绿波，按建立顺序。 */
+  readonly greenWaves: readonly TrafficGreenWaveRow[];
+  readonly rules: TrafficRulesInfo;
 }
 
 interface World {
@@ -63,7 +87,14 @@ export function trafficRows(network: RoadNetwork, geometry: GeometryCache, autoS
     rows.push({ node, name: junctionName(network, node), category, auto: control?.auto ?? false, delay: delayOf.get(node) ?? null });
   }
   rows.sort((a, b) => (b.delay ?? -1) - (a.delay ?? -1) || a.node - b.node);
-  return { counts, rows };
+  const greenWaves = (network.settings.greenWaves ?? []).map((w): TrafficGreenWaveRow => {
+    const s = greenWaveStatus(network, w, (id) => geometry.getJunction(id) ?? null);
+    return { id: w.id, state: s.state, reason: s.reason, road: s.road, direction: s.direction, count: w.nodes.length, speedKmh: w.speedKmh };
+  });
+  const classSpeedsKmh = {} as Record<RoadClass, number | null>;
+  for (const c of ROAD_CLASS_ORDER) classSpeedsKmh[c] = network.rules.classSpeedsKmh?.[c] ?? null;
+  const rules: TrafficRulesInfo = { classSpeedsKmh, autoSignalClass: network.rules.autoSignalClass ?? DEFAULT_AUTO_SIGNAL_CLASS };
+  return { counts, rows, greenWaves, rules };
 }
 
 export class TrafficPanelWatch {

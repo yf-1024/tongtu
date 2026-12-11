@@ -329,3 +329,39 @@ export type JunctionControl =
   | { readonly kind: 'signal'; readonly plan?: SignalPlan }
   | { readonly kind: 'unsignalized'; readonly signs: readonly ApproachSign[] };
 
+
+export type GreenWaveId = number;
+
+/** 自动装信号灯的道路等级门槛：次干路及以上（默认）或主干路及以上。 */
+export type AutoSignalClass = 'collector' | 'arterial';
+
+/** 批量规则（docs/design/junctions.md"默认控制"）：各等级默认限速、自动装灯门槛。没有值的项用默认。 */
+export interface TrafficRules {
+  /** 各道路等级的默认限速（km/h）。设了的等级里，没单独设过限速的路段用这个值；没设的等级沿用横断面预设。 */
+  readonly classSpeedsKmh?: Readonly<Partial<Record<RoadClass, number>>>;
+  /** 自动装信号灯的道路等级门槛；没有值时是 'collector'（次干路及以上）。 */
+  readonly autoSignalClass?: AutoSignalClass;
+}
+
+/** 绿波记录里一个路口的配时指纹。 */
+export interface GreenWaveStopStamp {
+  readonly node: NodeId;
+  /** 生成时这个路口的配时方案（clonePlan 的 JSON 文本），与现在不同表示配时被单独改过。 */
+  readonly signature: string;
+}
+
+/** 玩家建的绿波（docs/modules/green-wave.md）：沿协调方向依次相邻的信号路口、车速，以及生成时的配时指纹。 */
+export interface GreenWaveRecord {
+  readonly id: GreenWaveId;
+  /** 沿协调方向依次相邻的信号路口。路口被拆、不再是信号路口后记录仍在，只在列表里标为失效。 */
+  readonly nodes: readonly NodeId[];
+  readonly speedKmh: number;
+  /** 与 nodes 一一对应的配时指纹，顺序相同。 */
+  readonly stops: readonly GreenWaveStopStamp[];
+}
+
+/** 路网的全局交通设定，存进存档：批量规则和玩家建的绿波。没有的项用默认值。 */
+export interface NetworkSettings {
+  readonly rules?: TrafficRules;
+  readonly greenWaves?: readonly GreenWaveRecord[];
+}

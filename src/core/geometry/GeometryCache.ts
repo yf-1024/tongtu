@@ -186,6 +186,11 @@ export class GeometryCache {
   }
 
   private onNetworkChange(e: NetworkChangeEvent): void {
+    // 批量规则（默认限速、自动装灯门槛）影响所有路段和路口：全部重算
+    if (e.settingsChanged) {
+      this.rebuildAll();
+      return;
+    }
     const net = this.network;
     const dirtyNodes = new Set<NodeId>();
     const dirtySegs = new Set<SegmentId>();

@@ -16,6 +16,8 @@
 | `RoadSegment.noLaneChange` | 整段禁止变道 | 允许变道 |
 | `RoadSegment.otherSpeedLimitKmh` | 小客车以外车型（"除小客车外"）的限速，只在低于路段生效限速时有值 | 各车型都按路段限速 |
 | `RoadSegment.bannedVehicleTypes` | 限行车型掩码，位 i 为车型 i（`vehicleTypes.ts`） | 不限行 |
+| `RoadNetwork.settings.rules` | 批量规则：各等级默认限速 `classSpeedsKmh`、自动装灯门槛 `autoSignalClass`（`'collector'` 次干路及以上、`'arterial'` 主干路及以上） | 横断面预设的限速；门槛次干路 |
+| `RoadNetwork.settings.greenWaves` | 玩家建的绿波记录 `GreenWaveRecord`：`id`、路口顺序、车速、各路口生成时的配时指纹 | 还没有绿波 |
 
 - 车道连接和控制方式只对路口有效（`laneLinks.ts` 的 `isIntersectionNode`：至少 3 条臂，分合流节点、分幅点、变宽点都不是）。
 - 都是可选字段，没有值时不写键。
@@ -26,6 +28,8 @@
 - **车道连接**（`laneLinks.ts` 的 `laneLinkProblems`，`validateNetwork` 和修改操作共用）：只在路口上；from 是驶入节点的机动车道，to 是驶离节点的机动车道，车道存在；没有重复；每条驶入的机动车道至少一条连接；快速路的臂不能掉头（组合路段按起终车道所在幅判断）。
 - **掉头开口**（`uturnOpenings.ts` 的 `uturnOpeningProblems`）：`from` 非空、升序不重复、都是这个节点的臂。
 - **路段交通属性**（`validate.ts` 的 `segmentTrafficProblems`）：限速在 `SPEED_LIMIT_MIN_KMH`～`SPEED_LIMIT_MAX_KMH`（10～120 km/h）；实线长度在 0～`APPROACH_SOLID_MAX`（100 m）；除小客车外的限速与限速范围相同；限行掩码是大于 0 的整数，只含 `BANNABLE_VEHICLE_TYPES`（小货车、大货车、大客车，小客车不能禁）。
+- **批量规则**（`trafficSettings.ts` 的 `settingsProblems`）：各等级默认限速是 10～120 km/h 的整数；自动装灯门槛只接受两个值（读档时检查）。
+- **绿波记录**（`greenWave.ts` 的 `greenWaveRecordProblems`）：id 是正整数且互不重复，至少 2 个路口、不重复，车速 10～120 km/h，配时指纹的个数和路口对得上。路口被拆、不再是信号路口不算存档错误，记录保留为失效。
 - **控制的结构规则**（`controlRules.ts` 的 `junctionSettingsProblems`，`validateNetwork` 和修改操作共用，只看数据）：只在路口上；引用的路段是这个路口的臂，`from`、`approach` 有驶入的机动车道，`to` 有驶出的机动车道；至少 2 个相位；同一相位里没有重复的流向、没有掉头；绿灯、最短绿灯、相位差在范围内；受灯控右转、待转区、让行标志的列表里同一进口道不出现两次。
 - **配时方案的几何规则**（`src/core/geometry/signalPlanCheck.ts` 的 `signalPlanProblems`，只在修改操作里检查，存档不查）：每个受灯控的流向至少在一个相位里亮绿灯（不受灯控的右转和掉头除外）；同一相位里有冲突的两个流向只能来自相对的臂；不受灯控的右转不能放进相位；待转区的进口道恰好一个左转流向，它第一次亮绿灯的相位之前的相位放行同一进口的直行、不放行左转；受灯控右转的进口道有右转流向。
 
@@ -44,7 +48,11 @@
 - **行人档位**：`planSetPedestrianLevel(net, nodeId, level)`，`'medium'` 存为没有值；没有人行横道的节点拒绝。
 - **路口接法**（`joinMode.ts` 的 `planSetJoinMode`）：见[辅路接入口](side-join.md)"界面"。
 - **掉头开口**（`uturnOpenings.ts`）：`planAddUturnOpening(net, segmentId, s)` 在弧长 s 处切开路段、加开口，两个方向都能掉头；`planSetUturnOpening(net, nodeId, from)` 改允许掉头的方向，不能为空；`planRemoveUturnOpening(net, nodeId)` 去掉开口，两侧路段能无损合成一段时合回去。
-- **绿波**（`greenWave.ts` 的 `planGreenWave(net, nodeIds, speedKmh)`）：`nodeIds` 是沿一条路依次相邻的信号路口，从第一个往最后一个协调一个方向；车速 `GREEN_WAVE_SPEED_MIN`～`GREEN_WAVE_SPEED_MAX`（10～120 km/h）。公共周期取最长的周期，其余路口按比例拉长绿灯；相位差按"第一个路口协调直行的绿灯开始时刻 + 沿线距离 / 车速"对齐；自动配时、感应控制的路口转为玩家的定时方案。不是信号路口、不相邻、方向上没有直行时拒绝。
+- **绿波**（`greenWave.ts` 的 `planGreenWave(net, nodeIds, speedKmh, waveId = null)`）：`nodeIds` 是沿一条路依次相邻的信号路口，从第一个往最后一个协调一个方向；车速 `GREEN_WAVE_SPEED_MIN`～`GREEN_WAVE_SPEED_MAX`（10～120 km/h）。公共周期取最长的周期，其余路口按比例拉长绿灯；相位差按"第一个路口协调直行的绿灯开始时刻 + 沿线距离 / 车速"对齐；自动配时、感应控制的路口转为玩家的定时方案。不是信号路口、不相邻、方向上没有直行时拒绝。
+  - 同一个变更集里写绿波记录（`NetworkSettings.greenWaves`）：`waveId` 为 null 时新建（同样一串路口已有记录时更新那一份），否则更新指定记录；记录存各路口生成后的配时指纹（`planSignature`），编号单调递增、不复用，随存档保存。`planRemoveGreenWave(net, waveId)` 只删记录，配时不动。`greenWaveStatus` 给列表状态：`ok`、`changed`（配时被单独改过）、`broken`（路口被拆、不再是信号路口或不再相邻）；记录不自动清理。
+- **批量规则**（`trafficRules.ts`）：`planSetClassSpeedLimit(net, roadClass, speedKmh | null)` 设或取消一个等级的默认限速，只作用于没单独设过限速的路段，`null` 恢复横断面预设；限速变了可能让进口道展宽放不下，先按 `wideningProblems` 拦下。`planSetAutoSignalClass(net, value)` 改自动装灯门槛。
+
+全局设定为什么放在变更集里、绿波记录为什么保留失效不自动清理，见[决策记录](../../.agents/notes/implemented/architecture/2026-12-11-全局交通设定走变更集.md)。
 
 ## 路网修改时的联动
 
@@ -60,6 +68,7 @@
 - **切分路段、接缝合并**：设定里指向原路段的引用改指现在接着这个节点的路段；车道连接在与合成方向相反的一段上翻转车道号（`carryLaneLinks`）。切出来的每段路沿用原路段的交通属性。
 - **车道连接变了**（`planSetLaneLinks`、`planSetTurnBan`、`planResetLaneLinks`）：已存方案按 `reconcileControl` 整理：去掉不再存在的流向、空相位、不再满足条件的待转区和受灯控右转，新出现的受灯控流向放进同一进口道直行所在的相位；不到 2 个相位或仍不合法时去掉 `plan`，恢复自动配时，控制方式仍是信号灯。
 - **改横断面、反转方向**（`changeSection.ts`）：臂不变，设定保留；这条路的车道列表变了的一端清掉车道连接和进口道展宽，配时按 `reconcileControl` 整理（见 [road-planning](road-planning.md)"路链重画和拖节点"）。
+- **批量规则变了**：变更事件带 `settingsChanged: true`，`GeometryCache` 整体重算（自动装灯和配时随之改变，玩家存过的方案不变）。绿波记录不随路网修改，状态在读取时由 `greenWaveStatus` 算出，由玩家手动删除。
 - **通知界面**：成功结果带 `laneLinksReset`、`controlReset`（升序节点 id），由 `laneLinksResetBy`、`controlResetBy` 从变更集算出。
 
 ## 掉头开口

@@ -42,13 +42,15 @@ const lines = [
   '{',
   `"format":${JSON.stringify(data.format)},"version":${data.version},"name":${JSON.stringify(data.name)},"savedAt":${JSON.stringify(data.savedAt)},`,
   `"network":{"version":${data.network.version},`,
+  ...(data.network.terrain ? [`"terrain":${JSON.stringify(data.network.terrain)},`] : []),
+  ...(data.network.settings ? [`"settings":${JSON.stringify(data.network.settings)},`] : []),
   `"crossSections":${JSON.stringify(data.network.crossSections)},`,
   '"nodes":[',
   data.network.nodes.map((n) => JSON.stringify(n)).join(',\n'),
   '],',
   '"segments":[',
   data.network.segments.map((s) => JSON.stringify(s)).join(',\n'),
-  `],"nextNodeId":${data.network.nextNodeId},"nextSegmentId":${data.network.nextSegmentId}}}`,
+  `],"nextNodeId":${data.network.nextNodeId},"nextSegmentId":${data.network.nextSegmentId},"nextGreenWaveId":${data.network.nextGreenWaveId}}}`,
   '',
 ];
 // 拼出来的文本必须仍是同一份数据（键的顺序也相同），不一致时不写文件

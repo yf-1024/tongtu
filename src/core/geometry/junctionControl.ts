@@ -1,7 +1,8 @@
 import { isMotorUse, laneInfos } from '../network/crossSections';
 import type { SignalGap } from '../network/signals';
+import { DEFAULT_AUTO_SIGNAL_CLASS, signalClassesOf } from '../network/trafficSettings';
 import type { NetworkView } from '../network/view';
-import type { ApproachSign, CrossSection, JunctionControl, Movement, RoadClass, SegmentId, SignalPhase, SignalPlan } from '../network/types';
+import type { ApproachSign, AutoSignalClass, CrossSection, JunctionControl, Movement, RoadClass, SegmentId, SignalPhase, SignalPlan } from '../network/types';
 import type { JunctionLayout } from './junctionLayout';
 import { junctionCrosswalks } from './crosswalkFlow';
 import { armLaneTable, lanePart, mainSideArm } from './laneConnections';
@@ -37,7 +38,7 @@ export type SignalTemplateKind = 'twoPhase' | 'fourPhase' | 'tee' | 'rotation';
 
 export const SIGNAL_TEMPLATE_KINDS: readonly SignalTemplateKind[] = ['twoPhase', 'fourPhase', 'tee', 'rotation'];
 
-/** 默认装灯要数的道路等级：次干路及以上，加匝道。 */
+/** 让行标志规则里的主要道路等级：次干路及以上（GB 51038-2015 第 13.6.2 条），加匝道。 */
 const MAJOR_CLASSES: ReadonlySet<RoadClass> = new Set<RoadClass>(['collector', 'arterial', 'expressway', 'highway', 'ramp']);
 const FREEWAY_CLASSES: ReadonlySet<RoadClass | undefined> = new Set<RoadClass | undefined>(['expressway', 'highway', 'ramp']);
 
@@ -63,21 +64,23 @@ export function isFreewayLink(classes: readonly (RoadClass | undefined)[]): bool
 }
 
 /**
- * 按道路等级的默认控制方式：臂 ≥ 3 条且有快速路臂的路口装信号灯；否则次干路、主干路、匝道的臂 ≥ 3 条，
- * 或者正好 2 条且不是相对的臂（两条不同的路相交，不是一条路穿过）时装信号灯。
- * classOf 给出每条臂所在路段的道路等级。
+ * 按道路等级的默认控制方式：臂 ≥ 3 条且有快速路臂的路口装信号灯；否则门槛等级及以上（默认次干路）的臂 ≥ 3 条，
+ * 或者正好 2 条且不是相对的臂（两条不同的路相交，不是一条路穿过）时装信号灯。匝道始终算作要装灯。
+ * classOf 给出每条臂所在路段的道路等级，minClass 是批量规则里的自动装灯门槛。
  */
 export function defaultControlKindBy(
   basis: Pick<ControlBasis, 'arms' | 'oppositePairs'>,
   classOf: (s: SegmentId) => RoadClass | undefined,
+  minClass: AutoSignalClass = DEFAULT_AUTO_SIGNAL_CLASS,
 ): 'signal' | 'unsignalized' {
   const classes = basis.arms.map((a) => classOf(a.segmentId));
   if (isFreewayLink(classes)) return 'unsignalized';
   // 快速路平交：主路车要停车等灯，3 条臂及以上都装灯（不走下面"主干路直行、支路让行"的优先规则）
   if (basis.arms.length >= 3 && classes.includes('expressway')) return 'signal';
+  const majorClasses = signalClassesOf(minClass);
   const major = basis.arms.filter((a) => {
     const c = classOf(a.segmentId);
-    return c !== undefined && MAJOR_CLASSES.has(c);
+    return c !== undefined && majorClasses.has(c);
   });
   if (major.length >= 3) return 'signal';
   if (major.length === 2 && !isOppositePair(basis.oppositePairs, major[0]!.segmentId, major[1]!.segmentId)) return 'signal';
@@ -85,10 +88,14 @@ export function defaultControlKindBy(
 }
 
 export function defaultControlKind(view: NetworkView, basis: ControlBasis): 'signal' | 'unsignalized' {
-  return defaultControlKindBy(basis, (s) => {
-    const seg = view.getSegment(s);
-    return seg ? view.getCrossSection(seg.crossSectionId)?.roadClass : undefined;
-  });
+  return defaultControlKindBy(
+    basis,
+    (s) => {
+      const seg = view.getSegment(s);
+      return seg ? view.getCrossSection(seg.crossSectionId)?.roadClass : undefined;
+    },
+    view.rules.autoSignalClass ?? DEFAULT_AUTO_SIGNAL_CLASS,
+  );
 }
 
 /**
@@ -155,7 +162,7 @@ export function capControl(layout: JunctionLayout, segmentId: SegmentId): Pick<S
     signs = control.signs;
   } else {
     const classOf = classOfArms(layout);
-    if (defaultControlKindBy({ arms: layout.arms, oppositePairs: findOppositePairs(layout.arms) }, classOf) === 'signal') return {};
+    if (defaultControlKindBy({ arms: layout.arms, oppositePairs: findOppositePairs(layout.arms) }, classOf, layout.autoSignalClass) === 'signal') return {};
     signs = defaultApproachSigns(layout.arms, inboundMotorArms(layout.arms), classOf);
   }
   const sign = signs.find((s) => s.approach === segmentId)?.sign;
@@ -331,11 +338,12 @@ export function effectiveControlBy(
   approachesIn: readonly SegmentId[],
   connections?: readonly LaneConnection[],
   crosswalks?: readonly SignalCrosswalk[],
+  minClass: AutoSignalClass = DEFAULT_AUTO_SIGNAL_CLASS,
 ): EffectiveControl {
   const auto = control === undefined;
   if (control?.kind === 'unsignalized') return { kind: 'unsignalized', signs: control.signs, auto };
   if (control?.kind === 'signal' && control.plan) return { kind: 'signal', plan: control.plan, auto, autoPlan: false };
-  const kind = control?.kind ?? defaultControlKindBy(basis, classOf);
+  const kind = control?.kind ?? defaultControlKindBy(basis, classOf, minClass);
   if (kind === 'signal') {
     const plan = defaultSignalPlan({ ...basis, connections, crosswalks });
     if (plan) return { kind: 'signal', plan, auto, autoPlan: true };
@@ -399,6 +407,7 @@ export function junctionControlData(layout: JunctionLayout, connections: readonl
       inboundMotorArms(arms),
       connections,
       timedCrosswalks(junctionCrosswalks(layout)),
+      layout.autoSignalClass,
     ),
   };
 }

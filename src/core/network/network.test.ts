@@ -325,7 +325,7 @@ describe('RoadNetwork', () => {
     expect(back.peekNextNodeId()).toBe(net.peekNextNodeId());
     expect(back.peekNextSegmentId()).toBe(net.peekNextSegmentId());
     // contentJSON 就是去掉计数器的 toJSON
-    const { nextNodeId: _n, nextSegmentId: _s, ...content } = json;
+    const { nextNodeId: _n, nextSegmentId: _s, nextGreenWaveId: _g, ...content } = json;
     expect(net.contentJSON()).toEqual(content);
   });
 

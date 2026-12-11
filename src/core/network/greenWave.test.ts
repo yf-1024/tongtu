@@ -7,15 +7,16 @@ import { signalTemplate } from '../geometry/junctionControl';
 import { fixedTimeState } from '../geometry/signalState';
 import { addRoad, buildScenario, v } from '../testing/scenarios';
 import { type ControlEditResult, planSetJunctionControl } from './controlOperations';
-import { greenWaveCorridor, phaseGreenStart, planGreenWave } from './greenWave';
+import { greenWaveCorridor, greenWaveStatus, phaseGreenStart, planGreenWave, planRemoveGreenWave } from './greenWave';
 import { RoadNetwork } from './RoadNetwork';
 import { SIGNAL_ALL_RED, SIGNAL_YELLOW, cycleLength } from './signals';
 import type { NodeId, SignalPlan } from './types';
 import { validateNetwork } from './validate';
 
-function ok(r: ControlEditResult): Extract<ControlEditResult, { ok: true }> {
-  if (!r.ok) throw new Error(r.errors.join('；'));
-  return r;
+function ok<T>(r: T): Extract<T, { ok: true }> {
+  const r0 = r as { ok: boolean; errors?: readonly string[] };
+  if (!r0.ok) throw new Error((r0.errors ?? []).join('；'));
+  return r as Extract<T, { ok: true }>;
 }
 
 function errorsOf(r: ControlEditResult): string {
@@ -167,5 +168,70 @@ describe('planGreenWave', () => {
     const at = (x: number, y: number) => turn.nodeIds().find((id) => Math.hypot(turn.getNode(id)!.position.x - x, turn.getNode(id)!.position.y - y) < 0.5)!;
     expect(errorsOf(planGreenWave(turn, [at(0, 0), at(0, 250), at(250, 250)], 50))).toBe('第 2 个路口沿绿波方向没有直行');
     expect(planGreenWave(turn, [at(0, 0), at(0, 250)], 50).ok).toBe(true);
+  });
+});
+
+describe('绿波记录', () => {
+  it('生成时记下路口、车速和配时指纹；同样路口再生成是更新同一条；撤销重做记录和配时一起回退', () => {
+    const { net, ids } = corridor();
+    const stack = new UndoStack(net);
+    const empty = JSON.stringify(net.contentJSON());
+    const r1 = ok(planGreenWave(net, ids, 50));
+    expect(r1.waveId).toBe(1);
+    stack.execute('绿波', r1.changeset);
+    const wave = net.settings.greenWaves![0]!;
+    expect(wave.nodes).toEqual(ids);
+    expect(wave.speedKmh).toBe(50);
+    expect(wave.stops.map((s) => s.node)).toEqual(ids);
+    expect(greenWaveStatus(net, wave).state).toBe('ok');
+
+    const r2 = ok(planGreenWave(net, ids, 40));
+    expect(r2.waveId).toBe(1);
+    stack.execute('绿波', r2.changeset);
+    expect(net.settings.greenWaves).toHaveLength(1);
+    expect(net.settings.greenWaves![0]!.speedKmh).toBe(40);
+
+    stack.undo();
+    expect(net.settings.greenWaves![0]!.speedKmh).toBe(50);
+    stack.undo();
+    expect(JSON.stringify(net.contentJSON())).toBe(empty);
+    stack.redo();
+    expect(net.settings.greenWaves![0]!.speedKmh).toBe(50);
+    expect(validateNetwork(net)).toEqual([]);
+  });
+
+  it('存档往返保留绿波和下一个编号；删除只删记录，配时不变，删除后的新记录编号更大', () => {
+    const { net, ids } = corridor();
+    apply(net, planGreenWave(net, ids, 50));
+    const saved = JSON.parse(JSON.stringify(net.toJSON()));
+    expect(saved.nextGreenWaveId).toBe(2);
+    const back = RoadNetwork.fromJSON(saved);
+    expect(back.toJSON()).toEqual(net.toJSON());
+
+    const plans = ids.map((id) => JSON.stringify(planOf(net, id)));
+    apply(net, planRemoveGreenWave(net, 1));
+    expect(net.settings.greenWaves).toBeUndefined();
+    expect(ids.map((id) => JSON.stringify(planOf(net, id)))).toEqual(plans);
+
+    expect(ok(planGreenWave(net, [...ids].reverse(), 50)).waveId).toBe(2);
+  });
+
+  it('配时改过标"配时已改"，路口不再是信号路口或已不存在标"失效"，原因指出第几个路口', () => {
+    const { net, ids } = corridor();
+    apply(net, planGreenWave(net, ids, 50));
+    const wave = () => net.settings.greenWaves![0]!;
+    const three = planOf(net, ids[2]!);
+    apply(net, planSetJunctionControl(net, ids[2]!, { kind: 'signal', plan: { ...three, offset: three.offset + 5 } }));
+    expect(greenWaveStatus(net, wave())).toMatchObject({ state: 'changed', reason: '第 3 个路口的配时改过' });
+    apply(net, planSetJunctionControl(net, ids[2]!, { kind: 'signal', plan: three }));
+    expect(greenWaveStatus(net, wave()).state).toBe('ok');
+
+    const w = wave();
+    expect(greenWaveStatus(net, { ...w, nodes: [...ids.slice(0, 2), 999], stops: w.stops.slice(0, 2) })).toMatchObject({
+      state: 'broken',
+      reason: '第 3 个路口已不存在',
+    });
+    apply(net, planSetJunctionControl(net, ids[1]!, { kind: 'unsignalized', signs: [] }));
+    expect(greenWaveStatus(net, wave())).toMatchObject({ state: 'broken', reason: '第 2 个路口不是信号路口' });
   });
 });
