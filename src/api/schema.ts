@@ -111,7 +111,7 @@ export function toJsonSchema(spec: Spec): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   let description = spec.description;
   if (spec.type === 'id') description += `（${ID_KIND_NAMES[spec.idKind]} id）`;
-  if (spec.type === 'enum' && spec.valueNotes) description += `。${spec.values.map((v) => `${v}：${spec.valueNotes![v] ?? ''}`).join('；')}`;
+  if (spec.type === 'enum' && spec.valueNotes) description += `。${spec.values.filter((v) => spec.valueNotes![v]).map((v) => `${v}：${spec.valueNotes![v]}`).join('；')}`;
   if (spec.type === 'number' && spec.unit) description += `（${spec.unit}）`;
   out.description = description;
   switch (spec.type) {

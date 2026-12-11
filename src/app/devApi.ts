@@ -135,7 +135,7 @@ export function createDevApi(app: App): DevApi {
   };
 
   return {
-    api: createGameApi(world),
+    api: createGameApi(world, () => app.gameHost()),
     find: { nodes: (q) => findNodes(world(), q), segments: (q) => findSegments(world(), q) },
     toScreen,
     click: (x, y) => drag([[x, y]]),
