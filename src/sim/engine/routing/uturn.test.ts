@@ -93,6 +93,8 @@ describe('掉头按车型（M5-P61）', () => {
     expect(g.edgeTurn[forCar]).toBe(TURN_UTURN);
     expect(nav.offRoute).toBe(false);
     st.store.type[slot] = VEHICLE_TRUCK;
+    // 车型只在生成时定，下一条边缓存按路线版本号失效；测试中途改车型要手动让缓存失效
+    st.store.routeVersion[slot]!++;
     const forTruck = nav.next(slot, leftmost, cursor);
     expect(g.edgeTurn[forTruck]).not.toBe(TURN_UTURN);
     expect(nav.offRoute).toBe(true);
