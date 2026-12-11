@@ -84,7 +84,7 @@ export class TrafficTool implements Tool {
   ) {
     this.links = new LaneLinkEditor(editor, () => this.changed());
     this.marks = new JunctionMarkEditor(editor, () => this.changed(), (id, action) => this.signals.apply(action, id));
-    this.segments = new SegmentTrafficEditor(editor, () => this.changed());
+    this.segments = new SegmentTrafficEditor(editor, () => this.changed(), (cs) => this.onNodeEdit(cs));
     this.signals = new SignalEditor(editor, () => this.changed());
     this.uturns = new UturnOpeningEditor(editor, () => this.changed(), (cs) => this.onNodeEdit(cs));
     this.crossings = new MidCrossingEditor(editor, () => this.changed(), (cs) => this.onNodeEdit(cs));

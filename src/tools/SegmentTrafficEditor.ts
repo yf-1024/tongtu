@@ -5,6 +5,7 @@ import { approachShortName } from '../core/geometry/directions';
 import { WIDENING_METHOD_NAMES } from '../core/network/approachLayout';
 import { TURN_NAMES, approachOf, approachOptions } from '../core/network/approachRules';
 import { planApproachWidening } from '../core/network/laneOperations';
+import type { Changeset } from '../core/commands/Changeset';
 import type { SegmentEnd } from '../core/geometry/types';
 import type { ApproachWidening, SegmentId } from '../core/network/types';
 import type { ReadonlyRoadSegment } from '../core/network/view';
@@ -37,6 +38,8 @@ export class SegmentTrafficEditor {
   constructor(
     private readonly editor: EditorContext,
     private readonly changed: () => void,
+    /** 改完路网后通知：组合路段被加长或缩短会换掉这段的 id，选中的路要跟着换。 */
+    private readonly onEdit: (cs: Changeset) => void = () => {},
   ) {}
 
   enter(ctx: ToolContext): void {
@@ -176,6 +179,7 @@ export class SegmentTrafficEditor {
     this.editor.execute(label, r.changeset);
     // 组合路段加长或缩短后换了 id，面板跟着选中新的一段
     this.segmentId = r.segmentId;
+    this.onEdit(r.changeset);
     if (r.warnings.length > 0) this.editor.notify(r.warnings.join('；'), 'warn');
   }
 
