@@ -54,20 +54,18 @@ export function StatusInfo() {
   const waterDepth = useUiStore((s) => s.cursorWaterDepth);
   if (waterDepth === null) return null;
   return (
-    <div className="tongtu-status-info">
+    <div className="tongtu-status-info tongtu-status-corner">
       <span className="tongtu-status-water">水深 {waterDepth.toFixed(1)} m</span>
     </div>
   );
 }
 
-/** 开发者模式的坐标、帧率、模拟耗时、版本号：放在工具条上方一行的右侧，不压住工具条。 */
+/** 开发者模式的坐标、帧率、模拟耗时、版本号：放在操作提示条上方、靠右，不压住工具条。 */
 export function DevStatusInfo() {
   const cursor = useUiStore((s) => s.cursor);
   const fps = useUiStore((s) => s.fps);
-  const devMode = useUiStore((s) => s.devMode);
   const simLoad = useUiStore((s) => s.simLoad);
   const speed = useUiStore((s) => s.simSpeed);
-  if (!devMode) return null;
   return (
     <div className="tongtu-status-info tongtu-dev-info">
       <span className="tongtu-status-coord">{coordText(cursor)}</span>

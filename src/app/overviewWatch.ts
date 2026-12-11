@@ -93,8 +93,8 @@ export class OverviewWatch {
       if (serial !== this.serial) return;
       this.waited = null;
       const info = this.latest();
-      // 还没有车速比时（刚开局还没车，或车速比还没查回来）2 秒后再查，别等关着时 10 秒的定时
-      if ((overview === null || overview.speedRatio === null) && (!info || info.vehicles > 0)) this.timer = Math.min(this.timer, OPEN_INTERVAL);
+      // 查询成功但还没有车速比、而且已经有车时 2 秒后再查，别等关着时 10 秒的定时；查询出错（结果为 null）不加速
+      if (overview !== null && overview.speedRatio === null && info !== null && info.vehicles > 0) this.timer = Math.min(this.timer, OPEN_INTERVAL);
       if (!overview || !info) {
         this.push(null);
         return;

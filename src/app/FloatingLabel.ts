@@ -1,6 +1,6 @@
 import type { LabelLine } from '../tools/EditorContext';
 import type { ScreenRect } from './labelPlacement';
-import { BOTTOM_SELECTOR, NARROW_BLOCKER_SELECTOR, NARROW_WIDTH, SIDE_SELECTOR, TOP_SELECTOR } from './uiObstacles';
+import { BOTTOM_SELECTOR, NARROW_BLOCKER_SELECTOR, NARROW_WIDTH, SIDE_SELECTOR, TOP_SELECTOR, uiRects } from './uiObstacles';
 
 /** 标签离窗口边缘、底部界面的最小距离（像素）。 */
 const EDGE_MARGIN = 4;
@@ -72,9 +72,11 @@ export class FloatingLabel {
     const aboveSide = y - 18 - h;
     const belowSide = y + 18;
     let top = toTop ? (aboveSide < EDGE_MARGIN ? belowSide : aboveSide) : belowSide + h > bottom ? aboveSide : belowSide;
-    // 放在光标上方时别盖住右上的路况条和菜单
-    top = Math.max(top, this.topLimit(left, left + w));
     top = Math.max(EDGE_MARGIN, Math.min(top, bottom - h));
+    // 窗口太矮、上下放不下时优先不盖住右上的路况条和菜单；被挤下来正好压住光标、下方又放得下时改放到下方，别挡住正在编辑的点
+    const ceiling = this.topLimit(left, left + w);
+    const pushedOntoCursor = toTop && ceiling > aboveSide && ceiling + h > y && belowSide >= ceiling && belowSide + h <= bottom;
+    top = pushedOntoCursor ? belowSide : Math.max(top, ceiling);
     this.el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
     this.rect = {
       left: Math.min(x, left),
@@ -89,19 +91,17 @@ export class FloatingLabel {
     let right = window.innerWidth - EDGE_MARGIN;
     // 窄窗口里右侧面板贴在底部，算在 bottomLimit 里，不算这里的右沿
     if (window.innerWidth <= NARROW_WIDTH) return right;
-    for (const e of document.querySelectorAll(SIDE_SELECTOR)) {
-      const r = e.getBoundingClientRect();
-      if (r.width > 0 && r.left > x && r.bottom > y0 && r.top < y1) right = Math.min(right, r.left - EDGE_MARGIN);
+    for (const r of uiRects(SIDE_SELECTOR)) {
+      if (r.left > x && r.bottom > y0 && r.top < y1) right = Math.min(right, r.left - EDGE_MARGIN);
     }
     return right;
   }
 
-  /** 横向范围 [x0, x1] 里标签最多能放到多高的下沿：窗口顶边，或与这个范围重叠的顶部界面（路况条、菜单）的下沿。 */
+  /** 横向范围 [x0, x1] 里与顶部界面（路况条、菜单）重叠时，标签上沿至少要放到它们下方；没有重叠为 0。 */
   private topLimit(x0: number, x1: number): number {
-    let top = EDGE_MARGIN;
-    for (const e of document.querySelectorAll(TOP_SELECTOR)) {
-      const r = e.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0 || r.right < x0 || r.left > x1) continue;
+    let top = 0;
+    for (const r of uiRects(TOP_SELECTOR)) {
+      if (r.right < x0 || r.left > x1) continue;
       top = Math.max(top, r.bottom + EDGE_MARGIN);
     }
     return top;
@@ -111,9 +111,8 @@ export class FloatingLabel {
   private bottomLimit(x0: number, x1: number): number {
     let bottom = window.innerHeight - EDGE_MARGIN;
     const narrow = window.innerWidth <= NARROW_WIDTH;
-    for (const e of document.querySelectorAll(narrow ? NARROW_BLOCKER_SELECTOR : BOTTOM_SELECTOR)) {
-      const r = e.getBoundingClientRect();
-      if (r.width <= 0 || r.height <= 0 || r.right < x0 || r.left > x1) continue;
+    for (const r of uiRects(narrow ? NARROW_BLOCKER_SELECTOR : BOTTOM_SELECTOR)) {
+      if (r.right < x0 || r.left > x1) continue;
       bottom = Math.min(bottom, r.top - EDGE_MARGIN);
     }
     return bottom;

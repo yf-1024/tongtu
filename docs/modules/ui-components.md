@@ -17,7 +17,7 @@
 
 `OverviewPage.tsx`：三个结论块（整体路况、平均通勤、平均车速，箭头是和 5 分钟前比）、最堵的路口列表（只列轻度拥堵及以上的路口，行内给档位名称和颜色；点一行调 `AppApi.focusJunction`，镜头平滑飞到路口上方，距离不超过 120 m，朝向不变，不改选中）、出行方式分段条；下面"更多数据"收起原来的明细（`TrafficStats.tsx` 的 `StatsMode`）。结论块的数字用大字、分/秒和 km/h 用小字，值再长也只在卡片内换行，不遮挡相邻卡片。
 
-- 数据：`OverviewWatch`（`src/app/overviewWatch.ts`）每帧调用，概览页打开时每 2 s、关着时每 10 s（让 5 分钟对比一直有数据）发 Worker 消息 `inspectOverview`，结果推到 store 的 `overview`。Worker 侧 `Simulation.overview` → `junctionStats.ts` 的 `trafficOverview`：整体车速比（有观测的车道边按边长加权平均车速比，见[决策记录](../../.agents/notes/implemented/feature/2026-12-10-整体路况按路段长度加权.md)）和延误前 N 名路口（一遍遍历机动车边，路口延误口径与 `junctionStats` 相同）。
+- 数据：`OverviewWatch`（`src/app/overviewWatch.ts`）每帧调用，概览页打开时每 2 s、关着时每 10 s（让 5 分钟对比一直有数据）发 Worker 消息 `inspectOverview`；刚打开概览页时立即查一次，有车但车速比还没查回来时 2 秒后重查。结果推到 store 的 `overview`。Worker 侧 `Simulation.overview` → `junctionStats.ts` 的 `trafficOverview`：整体车速比（有观测的车道边按边长加权平均车速比，见[决策记录](../../.agents/notes/implemented/feature/2026-12-10-整体路况按路段长度加权.md)）和延误前 N 名路口（一遍遍历机动车边，路口延误口径与 `junctionStats` 相同）。
 - 对比：`TrendHistory`（`src/app/trendHistory.ts`）按模拟时间每 10 s 记一份，模拟时间倒退（换图）时清空。
 - 阈值和取舍见[决策记录](../../.agents/notes/proposed/feature/2026-12-10-界面风格和组件库.md)。
 
