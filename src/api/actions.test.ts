@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { UndoStack } from '../core/commands/UndoStack';
 import { GeometryCache } from '../core/geometry/GeometryCache';
-import { buildScenario } from '../core/testing/scenarios';
+import { type ScenarioName, buildScenario } from '../core/testing/scenarios';
 import { createGameApi } from './GameApi';
 import type { ActionResult } from './executor';
 import type { RuntimeSettings } from './types';
 
-function setup() {
-  const network = buildScenario('cross');
+function setup(scene: ScenarioName = 'cross') {
+  const network = buildScenario(scene);
   const geometry = new GeometryCache(network);
   const undoStack = new UndoStack(network);
   let settings: RuntimeSettings = { demandPerMinute: 60, speed: 1, walkMultiplier: 2, bikeMultiplier: null, time: 0 };
@@ -37,10 +37,22 @@ const centerId = (network: ReturnType<typeof setup>['network']) => network.nodeI
 const snapshot = (network: ReturnType<typeof setup>['network']) => JSON.stringify([network.nodeIds().map((i) => network.getNode(i)), network.segmentIds().map((i) => network.getSegment(i))]);
 
 describe('操作目录', () => {
-  it('目录列出 10 项操作，带 JSON Schema', () => {
+  it('目录列出 11 项操作，带 JSON Schema', () => {
     const { api } = setup();
     const names = api.catalog().actions.map((a) => a.name);
-    expect(names).toEqual(['addRoad', 'removeRoad', 'setSegmentTraffic', 'changeSection', 'setJunctionControl', 'setApproachSign', 'setTurnBan', 'resetLaneLinks', 'greenWave', 'setRuntime']);
+    expect(names).toEqual([
+      'addRoad',
+      'removeRoad',
+      'setSegmentTraffic',
+      'changeSection',
+      'setJunctionControl',
+      'setApproachSign',
+      'setTurnBan',
+      'resetLaneLinks',
+      'greenWave',
+      'removeGreenWave',
+      'setRuntime',
+    ]);
     expect(api.catalog().actions.every((a) => (a.params as { type: string }).type === 'object')).toBe(true);
   });
 
@@ -143,6 +155,28 @@ describe('操作目录', () => {
     const { api, network } = setup();
     const j = centerId(network);
     expect(await api.preview('greenWave', { ids: [j] })).toMatchObject({ ok: false, errors: [{ message: '绿波至少要 2 个路口' }] });
+  });
+
+  it('绿波结果带 waveId；删除记录不动配时，删除可以撤销', async () => {
+    const { api, network } = setup('corridor');
+    const ids = network
+      .nodeIds()
+      .filter((id) => network.getNode(id)!.segments.length >= 3)
+      .sort((a, b) => network.getNode(a)!.position.x - network.getNode(b)!.position.x)
+      .slice(0, 3);
+    const g = await api.apply('greenWave', { ids, speedKmh: 50 });
+    expect(value(g)).toMatchObject({ applied: true, extra: { waveId: 1 } });
+    expect(network.settings.greenWaves![0]!.nodes).toEqual(ids);
+
+    const plans = ids.map((id) => JSON.stringify(network.getNode(id)!.control));
+    const rm = await api.apply('removeGreenWave', { waveId: 1 });
+    expect(value(rm)).toMatchObject({ applied: true, extra: { waveId: 1 } });
+    expect(network.settings.greenWaves).toBeUndefined();
+    expect(ids.map((id) => JSON.stringify(network.getNode(id)!.control))).toEqual(plans);
+    api.undo();
+    expect(network.settings.greenWaves![0]!.id).toBe(1);
+
+    expect(await api.preview('removeGreenWave', { waveId: 99 })).toMatchObject({ ok: false, errors: [{ message: '这条绿波不存在' }] });
   });
 
   it('参数错误：带路径，不抛错', async () => {

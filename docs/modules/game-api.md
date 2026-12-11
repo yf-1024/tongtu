@@ -68,7 +68,8 @@
 | `setApproachSign` | `id`、`approach`（进口路段）、`sign`（`yield`、`stop`、`none`） | `planSetApproachSign` |
 | `setTurnBan` | `id`、`approach`、`turn`（`left`、`uturn`）、`banned`（默认 true） | `planSetTurnBan` |
 | `resetLaneLinks` | `id` | `planResetLaneLinks` |
-| `greenWave` | `ids`（依次相邻的信号路口，至少 2 个）、`speedKmh`（默认 40） | `planGreenWave` |
+| `greenWave` | `ids`（依次相邻的信号路口，至少 2 个）、`speedKmh`（默认 40）；结果带 `extra.waveId` | `planGreenWave` |
+| `removeGreenWave` | `waveId` | `planRemoveGreenWave` |
 | `setRuntime` | `demandPerMinute`、`speed`（`"0"` 暂停、`"1"`、`"2"`、`"4"`、`"6"`）、`walkMultiplier`、`bikeMultiplier`、`fastForwardSeconds` | `TrafficSim`（经 `App.gameHost()`） |
 
 结果摘要（路网修改，预览和提交相同）：`applied`（是否已提交）、`empty`（变更集为空，不入撤销栈）、`nodes` 和 `segments` 的 `added`、`removed` id 和 `modified`（每项 `id` 与 `fields`：字段名、改前值、改后值）、`splits`、`merges`、`warnings`、`extra`（操作特有，如 `addRoad` 的 `newSegmentIds`）、`undoLabel`。规划失败返回 `{ ok: false, errors: [{ path: '', message }] }`，`message` 是 `planXxx` 的错误原文；参数错误的 `path` 指到出错参数。
