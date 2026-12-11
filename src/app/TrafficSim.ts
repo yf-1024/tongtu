@@ -16,6 +16,7 @@ import { TrafficLayerOverlay } from '../render/TrafficLayerOverlay';
 import { type LaneGraph, ROAD_CLASS_RANK } from '../sim/graph/types';
 import type { WalkGraph } from '../sim/graph/walkTypes';
 import { WalkNetworkOverlay } from '../render/WalkNetworkOverlay';
+import { type LaneData, buildLaneTable, type LaneTable } from '../api';
 import { SimClient, type SimSpeed } from '../sim/SimClient';
 import { borderTrafficRows } from './borderTraffic';
 import { FastForward } from './fastForward';
@@ -130,6 +131,8 @@ export class TrafficSim {
   private layerTimer = 0;
   /** 最近一次发出的车道图里图层要画的车道；车道图转移给 Worker 之前抽出，图层随时打开都能建几何。 */
   private lanes: LayerLanes | null = null;
+  /** 车道图机动车道边和路网车道的对应（接口的车道查询用）；车道图转移给 Worker 之前抽出。 */
+  private laneTable: LaneTable | null = null;
   /** 上一次查询还没回来：Worker 一次推进超过查询间隔时不堆积请求。 */
   private layerQueryPending = false;
   /** 最近一次查询结果和它所属的车道图版本；切换图层时直接用它上色，不必等下一次查询。 */
@@ -216,6 +219,7 @@ export class TrafficSim {
     this.walkOverlay.clear();
     this.levelOverlay.clear();
     this.lanes = null;
+    this.laneTable = null;
     this.lastTraffic = null;
     this.layerQueryPending = false;
     this.layerOverlay.clear();
@@ -252,6 +256,13 @@ export class TrafficSim {
   /** 查询路口各进口的统计（SimClient.inspectJunction）；还没有模拟时立即回调 null。 */
   inspectJunction(node: NodeId, callback: (stats: JunctionStats | null) => void): void {
     if (this.client && this.started) this.client.inspectJunction(node, callback);
+    else callback(null);
+  }
+
+  /** 查询每条机动车边的负载（SimClient.inspectLaneLoad），连同发出请求时的车道表；还没有模拟时立即回调 null。 */
+  inspectLaneLoad(callback: (data: LaneData | null) => void): void {
+    const table = this.laneTable;
+    if (this.client && this.started && table) this.client.inspectLaneLoad((load) => callback(load ? { table, load } : null));
     else callback(null);
   }
 
@@ -540,6 +551,7 @@ export class TrafficSim {
     this.bikeOverlay?.show(bikeOverlayCurves(graph));
     this.graphRevision++;
     this.lanes = layerLanes(graph, this.geometry!);
+    this.laneTable = buildLaneTable(graph);
     this.refreshLayerGeometry();
     this.layerTimer = 0;
     this.walk = graph.walk ?? null;

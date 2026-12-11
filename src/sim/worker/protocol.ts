@@ -2,6 +2,7 @@ import type { SimConfig } from '../engine/config';
 import type { BorderTraffic } from '../engine/Simulation';
 import type { EdgeTraffic } from '../engine/edgeStats';
 import type { JunctionStats, TrafficOverview } from '../engine/junctionStats';
+import type { LaneLoad } from '../engine/laneLoad';
 import type { RoadUse } from '../engine/roadUse';
 import type { CrosswalkReading } from '../engine/pedestrians/pedestrians';
 import type { WalkTripStats } from '../engine/walking/walking';
@@ -41,6 +42,8 @@ export type ToWorker =
   | { readonly type: 'inspectWalkLevels' }
   /** 查询机动车边的车速比和流量（Simulation.edgeTraffic），分析图层用。 */
   | { readonly type: 'inspectEdgeTraffic' }
+  /** 查询每条机动车边的车速、流量、车数和排队数（Simulation.laneLoad），车道查询用。 */
+  | { readonly type: 'inspectLaneLoad' }
   /** 查询经过路段 segment 的车（Simulation.roadUse）。 */
   | { readonly type: 'inspectRoadUse'; readonly segment: number }
   /** 查询路口 node 各进口的排队、延误和转向流量（Simulation.junctionStats）。 */
@@ -78,6 +81,8 @@ export type FromWorker =
   | { readonly type: 'walkLevels'; readonly levels: Uint8Array | null }
   /** 车速比和流量查询的结果，两个数组的缓冲区转移过来。 */
   | { readonly type: 'edgeTraffic'; readonly traffic: EdgeTraffic }
+  /** 车道负载查询的结果，数组的缓冲区转移过来。 */
+  | { readonly type: 'laneLoad'; readonly load: LaneLoad }
   /** 路段用车查询的结果。 */
   | { readonly type: 'roadUse'; readonly use: RoadUse }
   /** 路口统计查询的结果。 */
