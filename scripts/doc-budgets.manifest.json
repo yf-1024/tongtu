@@ -10,6 +10,7 @@
     { "path": "docs/process/worker-delivery.md", "maxBytes": 4950 },
     { "path": "docs/process/router-ops.md", "maxBytes": 3400 },
     { "path": "docs/process/task-split.md", "maxBytes": 2700 },
+    { "path": "docs/design/ui.md", "maxBytes": 6200 },
     { "path": "docs/design/*.md", "maxBytes": 6100 },
     { "path": "docs/design/roads.md", "maxBytes": 9600 },
     { "path": "docs/modules/*.md", "maxBytes": 11600 },

@@ -129,7 +129,7 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
           <RoundaboutCards shown={rb} />
         </div>
         <div className="tongtu-options ui-scope">
-          {/* 修路选项和立交选项叠在同一格里、只显示当前的：选项栏的宽度和高度在两种模式下相同 */}
+          {/* 立交、环岛的选项比修路的少：不渲染修路选项，由选项区的最小高度保证切换模式时面板高度不变 */}
           <div className="tongtu-options-stack">
             {ic && (
               <div className="tongtu-options-layer">
@@ -141,111 +141,113 @@ export function RoadSubPanel({ app }: { app: AppApi }) {
                 <RoundaboutOptions app={app} info={roundabout} />
               </div>
             )}
-            <div className={other ? 'tongtu-options-layer inactive' : 'tongtu-options-layer'} aria-hidden={other}>
-              {/* 形状：匝道笔的线形一律两端相切，没有模式；开平行时匝道类路按平行路画，模式照常生效 */}
-              <div className="tongtu-options-grid">
-                <OptionRow label="形状">
-                  <Segmented
-                    value={road.mode}
-                    onChange={(mode) => app.setRoadMode(mode)}
-                    items={[
-                      { value: 'straight', label: '直线', keyHint: '1', disabled: rampSelected && !parallelOn, title: '直线（1）' },
-                      { value: 'curve', label: '曲线', keyHint: '2', disabled: rampSelected && !parallelOn, title: '曲线（2）' },
-                    ]}
-                  />
-                  <Chip
-                    selected={road.curveFree}
-                    onChange={(on) => app.setRoadCurveFree(on)}
-                    disabled={rampSelected || road.mode !== 'curve'}
-                    title="自由曲线：手放控制点，三次点击（曲线下再按 2 切换）"
-                  >
-                    自由
-                  </Chip>
-                  <Chip
-                    selected={parallelOn}
-                    onChange={(on) => app.setRoadParallel({ parallel: on })}
-                    disabled={mainSide}
-                    title={mainSide ? '平行：主辅路卡片不能用，主辅路一笔修成' : '平行：一笔同时修 2～4 条独立的平行路'}
-                  >
-                    平行
-                  </Chip>
-                </OptionRow>
-                {/* 遇到别的路 / 设计速度叠在同一格：选匝道时换内容，格子宽度和面板高度不变 */}
-                <div className="tongtu-options-stack">
-                  <div className={rampSelected ? 'tongtu-options-layer inactive' : 'tongtu-options-layer'} aria-hidden={rampSelected}>
-                    <OptionRow label="遇到别的路">
-                      <Segmented
-                        value={road.crossing}
-                        onChange={(mode) => app.setRoadCrossing(mode)}
-                        items={CROSSING_OPTIONS.map(([value, label, title]) => ({ value, label, title, disabled: rampSelected || parallelOn }))}
-                      />
-                      <kbd className="ui-kbd" title="按 3 切换">3</kbd>
-                    </OptionRow>
-                  </div>
-                  <div className={rampSelected ? 'tongtu-options-layer' : 'tongtu-options-layer inactive'} aria-hidden={!rampSelected}>
-                    <OptionRow label="设计速度" title="匝道设计速度（km/h），决定最小半径、最大纵坡和限速">
-                      <Segmented
-                        value={String(rampSpeed ?? '')}
-                        onChange={(v) => app.setRampSpeed(Number(v))}
-                        items={RAMP_DESIGN_SPEEDS.map((v) => ({ value: String(v), label: String(v), title: `设计速度 ${v} km/h`, disabled: !rampSelected }))}
-                      />
-                    </OptionRow>
-                  </div>
-                </div>
-                <OptionRow label="离地高度">
-                  <Stepper
-                    text={`${road.height.toFixed(0)} m${road.height < 0 ? '（隧道）' : road.height > 0 ? '（高架）' : ''}`}
-                    title="路面离地：正为高架，负为隧道（Shift 一次 5 m）"
-                    minusDisabled={road.height <= MIN_HEIGHT_ABOVE_GROUND}
-                    plusDisabled={road.height >= 30}
-                    onMinus={() => app.adjustRoadHeight(-1)}
-                    onPlus={() => app.adjustRoadHeight(1)}
-                  />
-                  <kbd className="ui-kbd" title="PageDown 降低，PageUp 升高">PgDn/PgUp</kbd>
-                </OptionRow>
-                {/* 纵断面 / 出入口车道叠在同一格：选匝道时换内容，格子宽度和面板高度不变 */}
-                <div className="tongtu-options-stack">
-                  <div className={rampSelected ? 'tongtu-options-layer inactive' : 'tongtu-options-layer'} aria-hidden={rampSelected}>
-                    <OptionRow label="纵断面">
-                      <Segmented
-                        value={road.profile}
-                        onChange={(mode) => app.setRoadProfile(mode)}
-                        items={PROFILE_OPTIONS.map(([value, label, title]) => ({ value, label, title, disabled: rampSelected || parallelOn }))}
-                      />
-                    </OptionRow>
-                  </div>
-                  <div className={rampSelected ? 'tongtu-options-layer' : 'tongtu-options-layer inactive'} aria-hidden={!rampSelected}>
-                    <OptionRow label="出入口车道">
-                      <Segmented
-                        value={road.junctionLanes}
-                        onChange={(v) => app.setJunctionLanes(v)}
-                        items={[
-                          { value: 'single', label: '1车道', title: '出入口单车道变速车道', disabled: !rampSelected || rampLanes !== 2 },
-                          { value: 'double', label: '2车道', title: '出入口双车道变速车道（双车道匝道，JTG/T D21 第 7.3.1 条）', disabled: !rampSelected || rampLanes !== 2 },
-                        ]}
-                      />
-                    </OptionRow>
-                  </div>
-                </div>
-                <OptionRow label="吸附">
-                  {SNAP_TOGGLES.map((t) => (
-                    <Chip key={t.key} selected={snap[t.key]} onChange={(on) => app.setSnapSetting(t.key, on)} title={t.title}>
-                      {t.label}
+            {!other && (
+              <div className="tongtu-options-layer">
+                {/* 形状：匝道笔的线形一律两端相切，没有模式；开平行时匝道类路按平行路画，模式照常生效 */}
+                <div className="tongtu-options-grid">
+                  <OptionRow label="形状">
+                    <Segmented
+                      value={road.mode}
+                      onChange={(mode) => app.setRoadMode(mode)}
+                      items={[
+                        { value: 'straight', label: '直线', keyHint: '1', disabled: rampSelected && !parallelOn, title: '直线（1）' },
+                        { value: 'curve', label: '曲线', keyHint: '2', disabled: rampSelected && !parallelOn, title: '曲线（2）' },
+                      ]}
+                    />
+                    <Chip
+                      selected={road.curveFree}
+                      onChange={(on) => app.setRoadCurveFree(on)}
+                      disabled={rampSelected || road.mode !== 'curve'}
+                      title="自由曲线：手放控制点，三次点击（曲线下再按 2 切换）"
+                    >
+                      自由
                     </Chip>
-                  ))}
-                </OptionRow>
-                <OptionRow label="过水" title={waterTitle}>
-                  <Segmented
-                    value={road.waterCrossing ?? ''}
-                    onChange={(mode) => mode && app.setRoadWaterCrossing(mode)}
-                    items={[
-                      { value: 'bridge', label: '桥', title: waterCrossing ? waterBridgeTitle : '路线经过水面时才能选', disabled: !waterCrossing },
-                      { value: 'tunnel', label: '隧道', title: waterCrossing ? waterTunnelTitle : '路线经过水面时才能选', disabled: !waterCrossing },
-                    ]}
-                  />
-                </OptionRow>
+                    <Chip
+                      selected={parallelOn}
+                      onChange={(on) => app.setRoadParallel({ parallel: on })}
+                      disabled={mainSide}
+                      title={mainSide ? '平行：主辅路卡片不能用，主辅路一笔修成' : '平行：一笔同时修 2～4 条独立的平行路'}
+                    >
+                      平行
+                    </Chip>
+                  </OptionRow>
+                  {/* 遇到别的路 / 设计速度叠在同一格：选匝道时换内容，格子宽度和面板高度不变 */}
+                  <div className="tongtu-options-stack">
+                    <div className={rampSelected ? 'tongtu-options-layer inactive' : 'tongtu-options-layer'} aria-hidden={rampSelected}>
+                      <OptionRow label="遇到别的路">
+                        <Segmented
+                          value={road.crossing}
+                          onChange={(mode) => app.setRoadCrossing(mode)}
+                          items={CROSSING_OPTIONS.map(([value, label, title]) => ({ value, label, title, disabled: rampSelected || parallelOn }))}
+                        />
+                        <kbd className="ui-kbd" title="按 3 切换">3</kbd>
+                      </OptionRow>
+                    </div>
+                    <div className={rampSelected ? 'tongtu-options-layer' : 'tongtu-options-layer inactive'} aria-hidden={!rampSelected}>
+                      <OptionRow label="设计速度" title="匝道设计速度（km/h），决定最小半径、最大纵坡和限速">
+                        <Segmented
+                          value={String(rampSpeed ?? '')}
+                          onChange={(v) => app.setRampSpeed(Number(v))}
+                          items={RAMP_DESIGN_SPEEDS.map((v) => ({ value: String(v), label: String(v), title: `设计速度 ${v} km/h`, disabled: !rampSelected }))}
+                        />
+                      </OptionRow>
+                    </div>
+                  </div>
+                  <OptionRow label="离地高度">
+                    <Stepper
+                      text={`${road.height.toFixed(0)} m${road.height < 0 ? '（隧道）' : road.height > 0 ? '（高架）' : ''}`}
+                      title="路面离地：正为高架，负为隧道（Shift 一次 5 m）"
+                      minusDisabled={road.height <= MIN_HEIGHT_ABOVE_GROUND}
+                      plusDisabled={road.height >= 30}
+                      onMinus={() => app.adjustRoadHeight(-1)}
+                      onPlus={() => app.adjustRoadHeight(1)}
+                    />
+                    <kbd className="ui-kbd" title="PageDown 降低，PageUp 升高">PgDn/PgUp</kbd>
+                  </OptionRow>
+                  {/* 纵断面 / 出入口车道叠在同一格：选匝道时换内容，格子宽度和面板高度不变 */}
+                  <div className="tongtu-options-stack">
+                    <div className={rampSelected ? 'tongtu-options-layer inactive' : 'tongtu-options-layer'} aria-hidden={rampSelected}>
+                      <OptionRow label="纵断面">
+                        <Segmented
+                          value={road.profile}
+                          onChange={(mode) => app.setRoadProfile(mode)}
+                          items={PROFILE_OPTIONS.map(([value, label, title]) => ({ value, label, title, disabled: rampSelected || parallelOn }))}
+                        />
+                      </OptionRow>
+                    </div>
+                    <div className={rampSelected ? 'tongtu-options-layer' : 'tongtu-options-layer inactive'} aria-hidden={!rampSelected}>
+                      <OptionRow label="出入口车道">
+                        <Segmented
+                          value={road.junctionLanes}
+                          onChange={(v) => app.setJunctionLanes(v)}
+                          items={[
+                            { value: 'single', label: '1车道', title: '出入口单车道变速车道', disabled: !rampSelected || rampLanes !== 2 },
+                            { value: 'double', label: '2车道', title: '出入口双车道变速车道（双车道匝道，JTG/T D21 第 7.3.1 条）', disabled: !rampSelected || rampLanes !== 2 },
+                          ]}
+                        />
+                      </OptionRow>
+                    </div>
+                  </div>
+                  <OptionRow label="吸附">
+                    {SNAP_TOGGLES.map((t) => (
+                      <Chip key={t.key} selected={snap[t.key]} onChange={(on) => app.setSnapSetting(t.key, on)} title={t.title}>
+                        {t.label}
+                      </Chip>
+                    ))}
+                  </OptionRow>
+                  <OptionRow label="过水" title={waterTitle}>
+                    <Segmented
+                      value={road.waterCrossing ?? ''}
+                      onChange={(mode) => mode && app.setRoadWaterCrossing(mode)}
+                      items={[
+                        { value: 'bridge', label: '桥', title: waterCrossing ? waterBridgeTitle : '路线经过水面时才能选', disabled: !waterCrossing },
+                        { value: 'tunnel', label: '隧道', title: waterCrossing ? waterTunnelTitle : '路线经过水面时才能选', disabled: !waterCrossing },
+                      ]}
+                    />
+                  </OptionRow>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
       </div>
