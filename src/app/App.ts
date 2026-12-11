@@ -1,5 +1,6 @@
 import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import type { ActionHost } from '../api';
 import type { UndoStack } from '../core/commands/UndoStack';
 import type { GeometryCache } from '../core/geometry/GeometryCache';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
@@ -273,6 +274,27 @@ export class App extends AppActions {
 
   get undoStack(): UndoStack {
     return this.world.undoStack;
+  }
+
+  /** 游戏接口的操作目录用：当前撤销栈（读档换地图后会换）和运行设置（接 TrafficSim 和界面状态）。 */
+  gameHost(): ActionHost {
+    return {
+      undoStack: this.world.undoStack,
+      runtime: {
+        get: () => ({
+          demandPerMinute: this.traffic.demandPerMinute,
+          speed: this.traffic.simSpeed,
+          walkMultiplier: useUiStore.getState().walkMultiplier,
+          bikeMultiplier: useUiStore.getState().bikeMultiplier,
+          time: this.traffic.latestTime(),
+        }),
+        setDemandPerMinute: (v) => this.setDemandRate(v),
+        setSpeed: (v) => this.setSimSpeed(v),
+        setWalkMultiplier: (v) => this.setWalkMultiplier(v),
+        setBikeMultiplier: (v) => this.setBikeMultiplier(v),
+        fastForward: (seconds) => this.traffic.fastForward(seconds),
+      },
+    };
   }
 
   start(): void {

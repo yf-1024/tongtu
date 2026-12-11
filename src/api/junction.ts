@@ -3,6 +3,7 @@ import { isMotorUse } from '../core/network/crossSections';
 import { cycleLength, planGap } from '../core/network/signals';
 import type { ApproachSignKind, NodeId, RoadClass, SegmentId } from '../core/network/types';
 import { nodeLabel, segmentLabel } from './labels';
+import { type JunctionRunStats, junctionRunStats } from './junctionStats';
 import type { ApiWorld, QueryDef } from './types';
 
 export interface JunctionArmInfo {
@@ -136,7 +137,7 @@ export function junctionInfo({ network, geometry }: ApiWorld, id: NodeId): Junct
   };
 }
 
-export const junctionQuery: QueryDef<{ id: NodeId }, JunctionInfo> = {
+export const junctionQuery: QueryDef<{ id: NodeId }, JunctionInfo & { readonly stats?: JunctionRunStats }> = {
   name: 'junction',
   title: '读一个平面路口的结构和控制：各臂、流向、信号配时或让行标志',
   params: {
@@ -149,8 +150,16 @@ export const junctionQuery: QueryDef<{ id: NodeId }, JunctionInfo> = {
     'bearing（离开路口方向的方位角，度，0 为正北顺时针）、inLanes、outLanes（机动车道数）、noLeft、noUturn（进口禁左、禁掉头）。' +
     'movements 每项：from（驶入路段 id）、to（驶出路段 id）、turn（left / straight / right / uturn）。' +
     'control：kind（signal / unsignalized）、auto（未设定，按道路等级自动）。signal：autoPlan、actuated（感应控制）、phases（每项 green 秒、minGreen 秒、放行的 movements）、' +
-    'yellow、allRed、cycle、offset（秒）、controlledRight、waitingZones、straightWaitingZones（路段 id）。signs 每项：approach、sign（yield / stop）。当前相位和统计在运行数据查询里。',
-  run: (world, a) => junctionInfo(world, a.id),
+    'yellow、allRed、cycle、offset（秒）、controlledRight、waitingZones、straightWaitingZones（路段 id）。signs 每项：approach、sign（yield / stop）。' +
+    '有模拟快照时另有 stats：{ time（模拟秒）, delaySeconds（平均延误，秒/车，无观测 null）, ' +
+    'signal（信号路口当前的 phase 序号、stage green / yellow / allRed、elapsedSeconds 绿灯开始以来的秒数、remainingSeconds 当前阶段剩余秒数，感应控制为 null；非信号路口 null）, ' +
+    'approaches 每个进口：segment、label、direction（forward 为驶入方向 start → end）、queuedVehicles（车速低于 1 m/s 的车数）、queueMeters（排队长度，米）、delaySeconds（秒/车，无观测 null）、' +
+    'flowPerHour（left、straight、right、uturn，辆/小时）}。',
+  async run(world, a) {
+    const info = junctionInfo(world, a.id);
+    const time = world.sim?.time() ?? null;
+    return time === null ? info : { ...info, stats: await junctionRunStats(world, a.id, time) };
+  },
 };
 
 /** 路口类 id 的检查：存在且是平面路口。 */
