@@ -61,7 +61,7 @@ export class TrafficTool implements Tool {
   });
 
   private mode: TrafficMode = 'stats';
-  /** 编辑模式打开路口分组页时，操作提示跟着这一页的子编辑器写（圆盘顶层由编辑工具写）。 */
+  /** 编辑模式打开路口分组页或路段放置页时，操作提示跟着这一页的子编辑器写（圆盘顶层由编辑工具写）。 */
   private hintOwner = false;
   private readonly links: LaneLinkEditor;
   private readonly marks: JunctionMarkEditor;
@@ -75,7 +75,7 @@ export class TrafficTool implements Tool {
   /**
    * push：把子面板要显示的数据交给 app。
    * embedded 为 true 时是编辑工具里"点选路口"用的那一份：不画出入口环，选中的路口由编辑工具的点击决定；
-   * 操作提示默认不写，打开分组页后由 setHintOwner 交给这一页的子编辑器写。
+   * 操作提示默认不写，打开分组页或路段放置页后由 setHintOwner 交给这一页的子编辑器写。
    */
   constructor(
     private readonly editor: EditorContext,
@@ -190,7 +190,7 @@ export class TrafficTool implements Tool {
     if (this.mode === 'signal' || this.mode === 'links' || this.mode === 'marks') this.current()!.onPointerMove(e);
   }
 
-  /** 提示是否由这一页的子编辑器写；编辑模式打开分组页时打开，回到圆盘时关掉。 */
+  /** 提示是否由这一页的子编辑器写；编辑模式打开分组页或路段放置页时打开，回到圆盘时关掉。 */
   setHintOwner(on: boolean): void {
     this.hintOwner = on;
   }
