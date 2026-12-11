@@ -57,4 +57,14 @@ describe('无界面游戏', () => {
     b.run(20);
     expect(b.stateHash()).toBe(a.stateHash());
   });
+
+  it('交通组成：setRuntime 设置后能读回，模拟收到新比例', async () => {
+    const a = make();
+    const r = await a.api.apply('setRuntime', { vehicleMixPercent: [50, 20, 20, 10] });
+    expect(r).toMatchObject({ ok: true, value: { after: { vehicleMixPercent: [50, 20, 20, 10] } } });
+    a.run(60);
+    const v = (await a.api.call('vehicles', { limit: 500 })) as { ok: true; value: { items: { type: number | string }[] } };
+    const types = new Set(v.value.items.map((x) => x.type));
+    expect(types.size).toBeGreaterThan(1);
+  });
 });

@@ -450,7 +450,11 @@ export abstract class AppActions implements AppApi {
   }
 
   setVehicleMixShare(index: number, percent: number): void {
-    const percents = setMixShare(useUiStore.getState().vehicleMixPercent, index, percent);
+    this.setVehicleMix(setMixShare(useUiStore.getState().vehicleMixPercent, index, percent));
+  }
+
+  /** 设交通组成（整数百分比，和为 100），记进玩家偏好；界面拖滑块和游戏接口共用。 */
+  setVehicleMix(percents: readonly number[]): void {
     this.traffic.setVehicleMix(mixFromPercents(percents));
     useUiStore.setState({ vehicleMixPercent: percents });
     saveVehicleMix(percents);

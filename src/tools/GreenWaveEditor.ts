@@ -1,8 +1,5 @@
-import { type Changeset, combineChangesets, emptyChangeset } from '../core/commands/Changeset';
-import { planSetJunctionControl } from '../core/network/controlOperations';
-import { GREEN_WAVE_SPEED_MAX, GREEN_WAVE_SPEED_MIN, greenWaveCorridor, planGreenWave, planSignature } from '../core/network/greenWave';
+import { GREEN_WAVE_SPEED_MAX, GREEN_WAVE_SPEED_MIN, greenWaveCorridor } from '../core/network/greenWave';
 import { cycleLength } from '../core/network/signals';
-import { settingsChange, withGreenWaves } from '../core/network/trafficSettings';
 import type { GreenWaveId, NodeId } from '../core/network/types';
 import { junctionOverlayGeometry } from '../render/roads/overlayGeometry';
 import type { EditorContext } from './EditorContext';
@@ -122,14 +119,13 @@ export class GreenWaveEditor {
         this.offset(action.index, action.delta);
         return;
       case 'generate': {
-        const r = planGreenWave(this.editor.network, this.nodeIds, this.speedKmh(), this.editingId);
+        const n = this.nodeIds.length;
+        const kmh = this.speedKmh();
+        const r = this.editor.actions.greenWave(this.nodeIds, kmh, this.editingId, `${this.editingId === null ? '新建' : '更新'}绿波（${n} 个路口，${kmh} km/h）`);
         if (!r.ok) {
           this.editor.notify(r.errors.join('；'), 'error');
           return;
         }
-        const n = this.nodeIds.length;
-        const kmh = this.speedKmh();
-        this.editor.execute(`${this.editingId === null ? '新建' : '更新'}绿波（${n} 个路口，${kmh} km/h）`, r.changeset);
         this.editingId = r.waveId;
         const first = this.editor.geometry.getJunction(this.nodeIds[0]!)?.control;
         const cycle = first?.kind === 'signal' ? `，周期 ${cycleLength(first.plan)} s` : '';
@@ -171,24 +167,9 @@ export class GreenWaveEditor {
       this.editor.notify(plan, 'warn');
       return;
     }
-    const r = planSetJunctionControl(this.editor.network, id, { kind: 'signal', plan });
-    if (!r.ok) {
-      this.editor.notify(r.errors.join('；'), 'error');
-      return;
-    }
     // 编辑已有记录时把新的配时指纹一起存下，这条记录才不会立刻变成"配时已改"
-    const net = this.editor.network;
-    const wave = this.editingId === null ? undefined : net.settings.greenWaves?.find((w) => w.id === this.editingId);
-    const after = r.changeset.nodes.modified[0]?.after;
-    const newPlan = after?.control?.kind === 'signal' ? after.control.plan : undefined;
-    let changeset: Changeset = r.changeset;
-    if (wave && newPlan) {
-      const stops = wave.stops.map((s, i) => (i === index ? { node: id, signature: planSignature(newPlan) } : s));
-      const afterSettings = withGreenWaves(net.settings, (net.settings.greenWaves ?? []).map((w) => (w.id === wave.id ? { ...wave, stops } : w)));
-      const change = settingsChange(net.settings, afterSettings);
-      if (change) changeset = combineChangesets(changeset, { ...emptyChangeset(), ...change });
-    }
-    this.editor.execute('改相位差', changeset);
+    const r = this.editor.actions.setSignalPlan(id, plan, '改相位差', this.editingId);
+    if (!r.ok) this.editor.notify(r.errors.join('；'), 'error');
   }
 
   private redraw(): void {

@@ -70,6 +70,8 @@ export interface RuntimeSettings {
   readonly walkMultiplier: number | null;
   /** 自行车倍数；自行车出行关闭时为 null。 */
   readonly bikeMultiplier: number | null;
+  /** 交通组成：小客车、小货车、大货车、大客车各占的整数百分比，和为 100。 */
+  readonly vehicleMixPercent: readonly number[];
   /** 当前模拟时间（秒）；还没有模拟时为 null。 */
   readonly time: number | null;
 }
@@ -81,6 +83,8 @@ export interface RuntimeHost {
   setSpeed(speed: 0 | 1 | 2 | 4 | 6): void;
   setWalkMultiplier(multiplier: number): void;
   setBikeMultiplier(multiplier: number): void;
+  /** 设交通组成（四项整数百分比，和为 100）。 */
+  setVehicleMix(percents: readonly number[]): void;
   /** 不按真实时间限速快进 seconds 秒，推进完成后返回模拟时间。 */
   fastForward(seconds: number): Promise<number>;
 }

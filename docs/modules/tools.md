@@ -38,7 +38,7 @@
 
 文件分工见 [tools-road-files](tools-road-files.md)。
 
-`RoadTool`、`TrafficTool` 的构造参数里有推给界面的回调（设置、子面板数据）；界面的操作经 `App` 转调工具的方法（如 `TrafficTool.editSignal`）。子面板数据的类型在 `trafficEditTypes.ts`、`signalEditTypes.ts`、`greenWaveInfo.ts`；从路网算出这些数据的纯函数在 `signalEditInfo.ts`、`greenWaveInfo.ts`，配时的修改在 `signalPlanEdit.ts`，车道连接的修改在 `laneLinkEdit.ts`。
+`RoadTool`、`TrafficTool` 的构造参数里有推给界面的回调（设置、子面板数据）；界面的操作经 `App` 转调工具的方法（如 `TrafficTool.editSignal`）。子面板数据的类型在 `trafficEditTypes.ts`、`signalEditTypes.ts`、`greenWaveInfo.ts`；从路网算出这些数据的纯函数在 `signalEditInfo.ts`、`greenWaveInfo.ts`，配时的修改在 `signalPlanEdit.ts`，车道连接端点在 `laneLinkEdit.ts`。
 
 ## 语义
 

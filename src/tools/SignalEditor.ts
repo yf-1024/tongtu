@@ -1,6 +1,5 @@
 import { defaultSignalPlan } from '../core/geometry/junctionControl';
 import { timedCrosswalks } from '../core/geometry/pedestrianSignal';
-import { planSetJunctionControl } from '../core/network/controlOperations';
 import type { NodeId } from '../core/network/types';
 import { cycleLength } from '../core/network/signals';
 import { LaneLinkOverlay } from '../render/LaneLinkOverlay';
@@ -11,7 +10,7 @@ import { GreenWaveEditor } from './GreenWaveEditor';
 import type { GreenWaveAction, GreenWaveInfo } from './greenWaveInfo';
 import { JunctionPick } from './JunctionPick';
 import { SIGNAL_TEMPLATE_LABELS, type SignalControlChoice, type SignalEditAction, type SignalEditInfo } from './signalEditTypes';
-import { allYieldSigns, keepControl, pedestrianInfo, priorityRoadSigns, signalEditInfo } from './signalEditInfo';
+import { allYieldSigns, pedestrianInfo, priorityRoadSigns, signalEditInfo } from './signalEditInfo';
 import { editPlan, planActionLabel } from './signalPlanEdit';
 import type { ToolContext, ToolPointerEvent } from './Tool';
 
@@ -156,8 +155,7 @@ export class SignalEditor {
     }
     if (action.kind === 'keepControl') {
       // 四选一比自动实际生效的控制粗：按当前生效的控制原样存，停车让行、自动配时都不变
-      const kept = keepControl(j.control);
-      if (!this.runPlan('关掉自动，保留当前控制', () => planSetJunctionControl(net, id, kept))) return;
+      if (!this.report(this.editor.actions.keepControl(id, '关掉自动，保留当前控制'))) return;
       this.notifyResult('已关掉自动，保留当前控制', false);
       return;
     }
@@ -189,7 +187,7 @@ export class SignalEditor {
       this.editor.notify(plan, 'warn');
       return;
     }
-    const done = this.runPlan(planActionLabel(action), () => planSetJunctionControl(net, id, { kind: 'signal', plan }));
+    const done = this.report(this.editor.actions.setSignalPlan(id, plan, planActionLabel(action)));
     // 一次改很多值的操作在状态栏说一句结果
     if (done && action.kind === 'template') this.notifyResult(`已套用${SIGNAL_TEMPLATE_LABELS[action.template]}模板`, false);
   }
@@ -210,17 +208,6 @@ export class SignalEditor {
   private report(r: ActionOutcome): boolean {
     if (!r.ok) this.editor.notify(r.errors.join('；'), 'error');
     return r.ok;
-  }
-
-  /** 手动配时和"保留当前控制"带的是完整的控制数据，操作目录的路口管制方式（只支持自动配时）装不下，规划后直接提交。成功时返回 true。 */
-  private runPlan(label: string, plan: () => ReturnType<typeof planSetJunctionControl>): boolean {
-    const r = plan();
-    if (!r.ok) {
-      this.editor.notify(r.errors.join('；'), 'error');
-      return false;
-    }
-    this.editor.execute(label, r.changeset);
-    return true;
   }
 
   /** 点时间条上的相位：选中并在地图上亮出它放行的流向，再点一次取消。 */

@@ -1,11 +1,10 @@
 import type { LaneConnection } from '../core/geometry/types';
 import type { Vec2 } from '../core/math/types';
-import { planSetLaneLinks } from '../core/network/laneOperations';
-import type { LaneLink, LaneRef, NodeId } from '../core/network/types';
+import type { LaneRef, NodeId } from '../core/network/types';
 import { LaneLinkOverlay, coloredRibbonGeometry } from '../render/LaneLinkOverlay';
-import type { EditorContext } from './EditorContext';
+import type { ActionOutcome, EditorContext } from './EditorContext';
 import { resetNotice } from './hints';
-import { type LaneDot, type LinkEditResult, addLaneLink, distanceToPath, junctionLaneDots, laneEndShape, motorConnections, nearestDot, primaryLinks, removeLaneLink } from './laneLinkEdit';
+import { type LaneDot, distanceToPath, junctionLaneDots, laneEndShape, motorConnections, nearestDot } from './laneLinkEdit';
 import { JunctionPick } from './JunctionPick';
 import { OverlayHighlight } from './OverlayHighlight';
 import type { ToolContext, ToolPointerEvent } from './Tool';
@@ -132,7 +131,7 @@ export class LaneLinkEditor {
       this.connect(over.dot);
       return true;
     }
-    this.commit(removeLaneLink(this.primary(), over.link.from, over.link.to), '删除车道连接');
+    this.report(this.editor.actions.removeLaneLink(this.nodeId, over.link.from, over.link.to, '删除车道连接'));
     this.redraw();
     return true;
   }
@@ -215,7 +214,7 @@ export class LaneLinkEditor {
       this.editor.notify('先点进口车道的连接点选中它，再点出口车道的连接点', 'info');
       return;
     }
-    this.commit(addLaneLink(this.primary(), from.ref, to.ref), '增加车道连接');
+    this.report(this.editor.actions.addLaneLink(this.nodeId!, from.ref, to.ref, '增加车道连接'));
     this.redraw();
   }
 
@@ -225,23 +224,13 @@ export class LaneLinkEditor {
     if (text) this.editor.notify(text, 'info');
   }
 
-  private commit(t: LinkEditResult, label: string): void {
-    if (!t.ok) {
-      this.editor.notify(t.error, 'warn');
-      return;
-    }
-    const r = planSetLaneLinks(this.editor.network, this.nodeId!, t.links);
+  /** 失败时在状态栏说原因；成功时把被恢复自动的信号配时告诉玩家。 */
+  private report(r: ActionOutcome): void {
     if (!r.ok) {
       this.editor.notify(r.errors.join('；'), 'error');
       return;
     }
-    this.editor.execute(label, r.changeset);
     this.notifyReset(r);
-  }
-
-  private primary(): LaneLink[] {
-    const j = this.editor.geometry.getJunction(this.nodeId!);
-    return j ? primaryLinks(this.editor.network, j) : [];
   }
 
   /** 选中的进口车道是不是已经连着这条出口车道。 */

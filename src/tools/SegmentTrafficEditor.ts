@@ -4,7 +4,6 @@ import { climbGradeLimit } from '../core/network/climbGrade';
 import { approachShortName } from '../core/geometry/directions';
 import { WIDENING_METHOD_NAMES } from '../core/network/approachLayout';
 import { TURN_NAMES, approachOf, approachOptions } from '../core/network/approachRules';
-import { planApproachWidening } from '../core/network/laneOperations';
 import type { Changeset } from '../core/commands/Changeset';
 import type { SegmentEnd } from '../core/geometry/types';
 import type { ApproachWidening, SegmentId } from '../core/network/types';
@@ -169,14 +168,13 @@ export class SegmentTrafficEditor {
         ...(o.exitLanes ? { exitLanes: o.exitLanes } : {}),
       };
     }
-    const r = planApproachWidening(this.editor.network, seg.id, end, w);
+    const before = approachOf(seg, end);
+    const label = w === null ? '取消进口道加车道' : before?.turn === w.turn ? (change.method !== undefined ? '改进口道展宽做法' : change.taper !== undefined ? '修改渐变段长度' : '修改展宽段长度') : `加${TURN_NAMES[w.turn]}专用车道`;
+    const r = this.editor.actions.setApproachWidening(seg.id, end, w, label);
     if (!r.ok) {
       this.editor.notify(r.errors.join('；'), 'error');
       return;
     }
-    const before = approachOf(seg, end);
-    const label = w === null ? '取消进口道加车道' : before?.turn === w.turn ? (change.method !== undefined ? '改进口道展宽做法' : change.taper !== undefined ? '修改渐变段长度' : '修改展宽段长度') : `加${TURN_NAMES[w.turn]}专用车道`;
-    this.editor.execute(label, r.changeset);
     // 组合路段加长或缩短后换了 id，面板跟着选中新的一段
     this.segmentId = r.segmentId;
     this.onEdit(r.changeset);

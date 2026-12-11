@@ -3,7 +3,9 @@ import { planRemoveRoads } from '../../core/network/operations';
 import { planTrafficBatch } from '../../core/network/editSelection';
 import type { SegmentTrafficPatch } from '../../core/network/laneOperations';
 import type { Changeset } from '../../core/commands/Changeset';
-import { planSectionBatch } from '../../core/network/sectionBatch';
+import { type SectionBatchPlan, planSectionApply, planSectionBatch } from '../../core/network/sectionBatch';
+import { parseCombinedSectionId } from '../../core/network/combinedSection';
+import { planSetPartTraffic } from '../../core/network/partEdit';
 import type { SegmentId } from '../../core/network/types';
 import { VEHICLE_BIKE, VEHICLE_BUS, VEHICLE_SMALL_TRUCK, VEHICLE_TRUCK } from '../../core/vehicleTypes';
 import { planStraightRoadResult } from '../addRoad';
@@ -166,6 +168,22 @@ export const setSegmentTrafficAction: ActionDef<TrafficArgs> = {
   },
 };
 
+
+/** 批量改横断面或反转的规划结果转成操作规划：跳过的路段写进 warnings，全部跳过或已是目标时变更集为空。 */
+function batchPlan(r: SectionBatchPlan): ActionPlan {
+  const skipped = r.skipped.map((s) => ({ segment: s.segmentId, reason: s.reason }));
+  const warnings = skipped.map((s) => `路段 ${s.segment} 没改：${s.reason}`);
+  const extra: Record<string, unknown> = { changed: r.changed, unchanged: r.unchanged, skipped };
+  if (!r.result) return { ok: true, changeset: EMPTY_CHANGESET, warnings, extra };
+  if (!r.result.ok) return { ok: false, errors: r.result.errors };
+  // 界面状态栏要分开说：规划自己的警告、被恢复默认的路口、改动的路段
+  Object.assign(extra, { planWarnings: r.result.warnings, laneLinksReset: r.result.laneLinksReset, controlReset: r.result.controlReset, segmentIds: r.result.segmentIds });
+  return { ok: true, changeset: r.result.changeset, warnings: [...r.result.warnings, ...warnings], extra };
+}
+
+const sectionExists = (network: ApiWorld['network'], id: string): string[] =>
+  network.getCrossSection(id) ? [] : [`横断面 ${id} 不存在，可用的有：${network.listCrossSections().map((c) => c.id).join('、')}`];
+
 interface SectionArgs extends Targets {
   crossSectionId: string;
 }
@@ -185,19 +203,110 @@ export const changeSectionAction: ActionDef<SectionArgs> = {
   },
   returns: '摘要里列出换了横断面的路段；extra：changed、unchanged、skipped（跳过的路段和原因）',
   plan({ network }, a): ActionPlan {
-    if (!network.getCrossSection(a.crossSectionId)) {
-      return { ok: false, errors: [`横断面 ${a.crossSectionId} 不存在，可用的有：${network.listCrossSections().map((c) => c.id).join('、')}`] };
-    }
+    const missing = sectionExists(network, a.crossSectionId);
+    if (missing.length > 0) return { ok: false, errors: missing };
     const t = targets({ network } as ApiWorld, a);
     if (!t.ok) return t;
-    const r = planSectionBatch(network, t.ids, { kind: 'section', crossSectionId: a.crossSectionId });
-    const skipped = r.skipped.map((s) => ({ segment: s.segmentId, reason: s.reason }));
-    const warnings = skipped.map((s) => `路段 ${s.segment} 没改：${s.reason}`);
-    const extra: Record<string, unknown> = { changed: r.changed, unchanged: r.unchanged, skipped };
-    if (!r.result) return { ok: true, changeset: EMPTY_CHANGESET, warnings, extra };
-    if (!r.result.ok) return { ok: false, errors: r.result.errors };
-    // 界面状态栏要分开说：规划自己的警告、被恢复默认的路口、改动的路段
-    Object.assign(extra, { planWarnings: r.result.warnings, laneLinksReset: r.result.laneLinksReset, controlReset: r.result.controlReset, segmentIds: r.result.segmentIds });
-    return { ok: true, changeset: r.result.changeset, warnings: [...r.result.warnings, ...warnings], extra };
+    return batchPlan(planSectionBatch(network, t.ids, { kind: 'section', crossSectionId: a.crossSectionId }));
+  },
+};
+
+export const reverseRoadAction: ActionDef<Targets> = {
+  name: 'reverseRoad',
+  title: '反转方向',
+  params: {
+    type: 'object',
+    description: '反转单向路的行车方向：路径上方向相反的段一起反过来，统一成第一条单向段反过来的方向；不是单向路、双幅成对等反转不了的路段被跳过并写进 warnings',
+    fields: { id: { type: 'id', idKind: 'segment', description: '路段', optional: true }, ids: IDS, scope: SCOPE },
+  },
+  returns: '摘要里列出反转了的路段；extra：changed、unchanged、skipped（跳过的路段和原因）、segmentIds、planWarnings、laneLinksReset、controlReset',
+  plan(world, a): ActionPlan {
+    const t = targets(world, a);
+    if (!t.ok) return t;
+    return batchPlan(planSectionBatch(world.network, t.ids, { kind: 'reverse' }));
+  },
+};
+
+interface ApplySectionArgs {
+  crossSectionId: string;
+  paths: SegmentId[][];
+}
+
+export const applySectionAction: ActionDef<ApplySectionArgs> = {
+  name: 'applySection',
+  title: '套用横断面',
+  params: {
+    type: 'object',
+    description: '把一种横断面套用到多条互不相连的路（如所有用了某种横断面的路）：每条路径分别规划，合成一个变更集，一条不合法时整批不改；单向横断面的行车方向按各自那条路的现有方向定',
+    fields: {
+      crossSectionId: { type: 'string', description: '目标横断面 id' },
+      paths: {
+        type: 'array',
+        description: '要改的路，每条是沿道路方向排列、依次相邻的路段',
+        items: { type: 'array', items: { type: 'id', idKind: 'segment', description: '路段' }, description: '一条路的路段' },
+      },
+    },
+  },
+  returns: '摘要里列出换了横断面的路段；extra：changed、unchanged、skipped（跳过的路段和原因）、segmentIds、planWarnings、laneLinksReset、controlReset',
+  plan({ network }, a): ActionPlan {
+    const missing = sectionExists(network, a.crossSectionId);
+    if (missing.length > 0) return { ok: false, errors: missing };
+    if (a.paths.every((p) => p.length === 0)) return { ok: false, errors: ['paths 不能为空'] };
+    return batchPlan(planSectionApply(network, a.crossSectionId, a.paths));
+  },
+};
+
+interface PartTrafficArgs {
+  pieces: { id: SegmentId; part?: number }[];
+  speedLimitKmh?: number;
+  bannedVehicles?: string[];
+  noLaneChange?: boolean;
+}
+
+export const setPartTrafficAction: ActionDef<PartTrafficArgs> = {
+  name: 'setPartTraffic',
+  title: '修改分幅交通属性',
+  params: {
+    type: 'object',
+    description: '只改组合路段（主辅路合在一起的路段）里某一幅的限速、限行、禁止变道；没给的项不变。给了 part 的路段只改这一幅，没给 part 的路段改整段',
+    fields: {
+      pieces: {
+        type: 'array',
+        description: '要改的各段：同一幅在路链上的各段',
+        items: {
+          type: 'object',
+          description: '一段',
+          fields: {
+            id: { type: 'id', idKind: 'segment', description: '路段' },
+            part: { type: 'integer', min: 0, description: '组合路段上的第几幅，从左到右（面向 start → end）；普通路段不给', optional: true },
+          },
+        },
+      },
+      speedLimitKmh: { type: 'number', min: 5, max: 120, unit: 'km/h', description: '这一幅的限速', optional: true },
+      bannedVehicles: {
+        type: 'array',
+        items: { type: 'enum', values: Object.keys(BAN_TYPES), valueNotes: { smallTruck: '小货车', truck: '大货车', bus: '大客车', bike: '自行车' }, description: '车型' },
+        description: '这一幅禁止驶入的车型（小客车不能禁）；空数组表示不限',
+        optional: true,
+      },
+      noLaneChange: { type: 'boolean', description: '这一幅是否禁止变道', optional: true },
+    },
+  },
+  returns: '摘要里列出每段路段改前改后的字段（speedLimitKmh、partSpeedsKmh、bannedVehicleTypes、noLaneChange 等）',
+  plan({ network }, a): ActionPlan {
+    if (a.pieces.length === 0) return { ok: false, errors: ['pieces 不能为空'] };
+    const pieces = a.pieces.map((p) => ({ segmentId: p.id, part: p.part ?? null }));
+    for (const [i, p] of pieces.entries()) {
+      if (p.part === null) continue;
+      const parts = parseCombinedSectionId(network.getSegment(p.segmentId)!.crossSectionId)?.parts.length;
+      if (parts === undefined) return { ok: false, errors: [`pieces[${i}]：路段 ${p.segmentId} 不是组合路段，不能给 part`] };
+      if (p.part >= parts) return { ok: false, errors: [`pieces[${i}]：路段 ${p.segmentId} 只有 ${parts} 幅，part 不能是 ${p.part}`] };
+    }
+    const r = planSetPartTraffic(network, pieces, {
+      ...(a.speedLimitKmh !== undefined ? { speedLimitKmh: a.speedLimitKmh } : {}),
+      ...(a.bannedVehicles !== undefined ? { bannedVehicleTypes: a.bannedVehicles.reduce((m, t) => m | (1 << BAN_TYPES[t]!), 0) } : {}),
+      ...(a.noLaneChange !== undefined ? { noLaneChange: a.noLaneChange } : {}),
+    });
+    return r.ok ? { ok: true, changeset: r.changeset, warnings: [], extra: { segmentIds: r.segmentIds } } : { ok: false, errors: r.errors };
   },
 };

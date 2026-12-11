@@ -2,7 +2,7 @@ import { type Changeset, cloneNode, emptyChangeset, sameNode } from '../commands
 import { crosswalksAt } from '../geometry/crosswalkFlow';
 import { buildJunctionGeometry } from '../geometry/junction';
 import { signalPlanProblems } from '../geometry/signalPlanCheck';
-import type { JunctionGeometry, StraightZoneIssue } from '../geometry/types';
+import type { EffectiveControl, JunctionGeometry, StraightZoneIssue } from '../geometry/types';
 import { junctionSettingsProblems } from './controlRules';
 import { armMotorLanes } from './laneLinks';
 import type { RoadNetwork } from './RoadNetwork';
@@ -135,4 +135,12 @@ export function straightZoneIssueIfSet(view: NetworkView, nodeId: NodeId, plan: 
   after.control = { kind: 'signal', plan: { ...plan, straightWaitingZones: [...(plan.straightWaitingZones ?? []), approach] } };
   const overlay = new OverlayView(view, { nodes: { added: [], removed: [], modified: [{ before, after }] }, segments: { added: [], removed: [], modified: [] } });
   return buildJunctionGeometry(overlay, nodeId)!.straightZoneIssues?.find((x) => x.approach === approach)?.issue ?? null;
+}
+
+/**
+ * 把当前生效的控制原样存成玩家的设定：自动配时的方案、自动无信号路口的默认标志都带上。
+ * ?signals=off 只改画面和模拟是否启用自动装的灯，这里仍按 core 里生效的控制写，不写成"无信号"。
+ */
+export function keepControl(control: EffectiveControl): JunctionControl {
+  return control.kind === 'signal' ? { kind: 'signal', plan: control.plan } : { kind: 'unsignalized', signs: control.signs };
 }
