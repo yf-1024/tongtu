@@ -93,7 +93,7 @@ export class JunctionControl extends JunctionStats {
   constructor(st: EngineState) {
     super(st);
     const g: LaneGraph = st.g;
-    this.claims = new ConnectionClaims(g.edgeCount);
+    this.claims = new ConnectionClaims(g);
     const control = conflictControl(g, st.signals);
     this.winner = control.winner;
     this.atSignal = control.atSignal;

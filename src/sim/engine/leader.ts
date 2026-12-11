@@ -61,6 +61,10 @@ export class LeaderFinder {
   private readonly feeders = new Map<number, number[]>();
   /** 驶出车道是否在 feeders 里（找前车每辆车每步都查，不用 Map）。 */
   private readonly hasFeeder: Uint8Array;
+  /** 边 e 本身有掉头相关的特殊处理（分流并行、有 feeders、掉头连接汇入）：为 0 时 findLeader 不用逐项检查。 */
+  private readonly special: Uint8Array;
+  /** 边 e 的某个后继在 feeders 里：为 0 时 find 不用查路线下一条边。 */
+  private readonly succHasFeeder: Uint8Array;
   /** 汇入驶出车道的掉头连接 → 它横跨或汇入的驶出车道（目标车道，和路径离中线不到 MERGE_CLEAR_DISTANCE 的同向车道）。 */
   private readonly crossed = new Map<number, number[]>();
   /** 掉头连接 c 汇入时路径压到的驶出车道（含目标车道）。 */
@@ -117,6 +121,17 @@ export class LeaderFinder {
       const up = g.pred[g.predStart[z]!]!;
       for (let k = g.succStart[up]!; k < g.succStart[up + 1]!; k++) this.splitFrom[g.succ[k]!] = up;
     }
+    this.special = new Uint8Array(g.edgeCount);
+    this.succHasFeeder = new Uint8Array(g.edgeCount);
+    for (let e = 0; e < g.edgeCount; e++) {
+      if (this.splitFrom[e] !== -1 || this.hasFeeder[e] === 1 || g.edgeEntryS[e]! > 0) this.special[e] = 1;
+      // 路线下一条边：连接边是它接的驶出车道，车道边是它的某个后继
+      if (g.edgeKind[e] === EDGE_CONNECTION) {
+        if (this.hasFeeder[g.edgeOutLane[e]!] === 1) this.succHasFeeder[e] = 1;
+      } else {
+        for (let k = g.succStart[e]!; k < g.succStart[e + 1]!; k++) if (this.hasFeeder[g.succ[k]!] === 1) this.succHasFeeder[e] = 1;
+      }
+    }
   }
 
   /**
@@ -138,7 +153,7 @@ export class LeaderFinder {
       return;
     }
     // 还在路线下一条车道之前（多是路口里的连接边）：按换算到那条车道上的位置判断，车速高时在驶入之前就要开始减速
-    if (this.g.edgeEntryS[e]! > 0) return;
+    if (this.g.edgeEntryS[e]! > 0 || this.succHasFeeder[e] === 0) return;
     const next = this.nav.next(slot, e, cursor);
     if (next === -1 || this.hasFeeder[next] !== 1) return;
     const before = s - this.g.edgeLength[e]!;
@@ -151,9 +166,11 @@ export class LeaderFinder {
     this.leaderSpeed = 0;
     this.leader = -1;
     if (firstAhead !== -1) this.consider(st.s[firstAhead]! - st.length[firstAhead]! - s, firstAhead);
-    if (this.splitFrom[e] !== -1) this.considerSibling(this.splitFrom[e]!, e, s);
-    if (this.hasFeeder[e] === 1) for (const c of this.feeders.get(e)!) this.considerFeeder(c, e, s);
-    if (this.g.edgeEntryS[e]! > 0) this.considerMerge(slot, e, s);
+    if (this.special[e] === 1) {
+      if (this.splitFrom[e] !== -1) this.considerSibling(this.splitFrom[e]!, e, s);
+      if (this.hasFeeder[e] === 1) for (const c of this.feeders.get(e)!) this.considerFeeder(c, e, s);
+      if (this.g.edgeEntryS[e]! > 0) this.considerMerge(slot, e, s);
+    }
     this.considerStops(slot, e, s, 0);
     const g = this.g;
     let dist = g.edgeLength[e]! - s;

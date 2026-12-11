@@ -2,7 +2,55 @@
 // 放行判定和路口里的避让只看登记表，不用每次沿三条边（进口车道、连接边、出口车道）分别查找。
 // 一辆车可以同时出现在两条连接边的登记里：车尾还在上一个路口、车头已经在接近下一个路口。
 
+import type { LaneGraph } from '../../graph/types';
+
+/** 一条连接边上筛出的冲突：只留对方边上有登记（或有已承诺的车）的冲突，顺序与 edgeConflicts 相同。 */
+export class ConflictSubset {
+  /** 第 conn 条边的筛选结果存在 conflict[edgeConflictStart[conn] …] 里，个数是 count[conn]。 */
+  readonly conflict: Int32Array;
+  readonly other: Int32Array;
+  readonly count: Int32Array;
+  private readonly version: Int32Array;
+
+  constructor(
+    g: LaneGraph,
+    /** true：留对方边上有已承诺的车的冲突（committedOn）；false：留对方边上有登记的冲突（head）。 */
+    private readonly byCommitted: boolean,
+    private readonly committedOn: Uint8Array,
+    private readonly head: Int32Array,
+  ) {
+    this.conflict = new Int32Array(g.edgeConflicts.length);
+    this.other = new Int32Array(g.edgeConflicts.length);
+    this.count = new Int32Array(g.edgeCount);
+    this.version = new Int32Array(g.edgeCount).fill(-1);
+  }
+
+  /** 连接边 conn 的筛选结果个数；登记表的版本变了才重新筛。 */
+  fill(g: LaneGraph, conn: number, claimsVersion: number): number {
+    if (this.version[conn] === claimsVersion) return this.count[conn]!;
+    const start = g.edgeConflictStart[conn]!;
+    let n = 0;
+    for (let i = start; i < g.edgeConflictStart[conn + 1]!; i++) {
+      const k = g.edgeConflicts[i]!;
+      const other = g.conflictA[k] === conn ? g.conflictB[k]! : g.conflictA[k]!;
+      if (this.byCommitted ? this.committedOn[other] === 0 : this.head[other] === -1) continue;
+      this.conflict[start + n] = k;
+      this.other[start + n] = other;
+      n++;
+    }
+    this.version[conn] = claimsVersion;
+    this.count[conn] = n;
+    return n;
+  }
+}
+
 export class ConnectionClaims {
+  /** 登记表每变一次加一：按版本缓存的筛选结果（ConflictSubset）据此失效。 */
+  version = 0;
+  /** 对方边上有已承诺的车的冲突（避让已承诺的车时只看这些）。 */
+  readonly committedConflicts: ConflictSubset;
+  /** 对方边上有登记的冲突。 */
+  readonly occupiedConflicts: ConflictSubset;
   /** 每条边的第一条登记；没有为 -1。 */
   readonly head: Int32Array;
   /**
@@ -26,9 +74,12 @@ export class ConnectionClaims {
   private readonly touched: Int32Array;
   private touchedCount = 0;
 
-  constructor(edgeCount: number) {
+  constructor(private readonly g: LaneGraph) {
+    const edgeCount = g.edgeCount;
     this.head = new Int32Array(edgeCount).fill(-1);
     this.committedOn = new Uint8Array(edgeCount);
+    this.committedConflicts = new ConflictSubset(g, true, this.committedOn, this.head);
+    this.occupiedConflicts = new ConflictSubset(g, false, this.committedOn, this.head);
     this.slow = new Uint8Array(edgeCount);
     this.nextPos = new Float64Array(edgeCount).fill(-Infinity);
     this.nextSlow = new Uint8Array(edgeCount);
@@ -40,7 +91,18 @@ export class ConnectionClaims {
     this.next = new Int32Array(256);
   }
 
+  /** 连接边 conn 上对方边有已承诺的车的冲突个数；冲突编号在 committedConflicts.conflict[edgeConflictStart[conn] + j]。 */
+  fillCommitted(conn: number): number {
+    return this.committedConflicts.fill(this.g, conn, this.version);
+  }
+
+  /** 连接边 conn 上对方边有登记的冲突个数；个数写在返回值里，存放方式同 fillCommitted。 */
+  fillOccupied(conn: number): number {
+    return this.occupiedConflicts.fill(this.g, conn, this.version);
+  }
+
   clear(): void {
+    this.version++;
     for (let i = 0; i < this.touchedCount; i++) {
       this.head[this.touched[i]!] = -1;
       this.committedOn[this.touched[i]!] = 0;
@@ -53,6 +115,7 @@ export class ConnectionClaims {
   }
 
   add(edge: number, slot: number, pos: number, committed: boolean): void {
+    this.version++;
     if (this.count === this.vehicle.length) this.grow();
     const k = this.count++;
     this.vehicle[k] = slot;
@@ -89,6 +152,7 @@ export class ConnectionClaims {
 
   /** 边上已有登记的车被防死锁兜底选中，视为已承诺。 */
   markCommitted(edge: number): void {
+    this.version++;
     this.committedOn[edge] = 1;
   }
 

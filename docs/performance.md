@@ -254,6 +254,15 @@ Node 里的分步耗时（`node scripts/measure-load.mjs --scene demo,stress-gri
 - 寻路和重新寻路的次数是行为，减少它们会改变结果，没有动。
 - 多 Worker 并行不在本任务范围。
 
+### #519 第二步：路口冲突筛选和找前车快路径（未达 10 ms）
+
+- `ConnectionClaims` 带版本号（登记、清空、标记承诺时加一）；`ConflictSubset` 按版本缓存"对方边上有登记 / 有已承诺的车"的冲突子集，顺序同 `edgeConflicts`。`guard.computeVehicles` 和 `rules.conflictsClear` 只遍历子集，不再对每辆车扫全部冲突。
+- `LeaderFinder`：预先标出没有掉头特殊处理的边（`special`）和后继没有 feeders 的边（`succHasFeeder`），`find` 不再对它们逐项检查、不再多查一次路线下一条边。
+- 结果与改前逐位相同（`scenario-hash` 全量 0 行不同）。
+- 耗时（Apple M4，10 核，同机 4 轮交替，平均负载 14.5 降到 4.4，噪声大）：每步中位数 15.96 → 15.03 ms（约 6%），各轮最小 15.08 → 14.58 ms。负载高于 #452 的测量，绝对值不能和上节比，只看同批对比。**1 万辆车每步 ≤ 10 ms 没有达到。**
+- 剩余耗时仍是分散的：找前车和 `slowEdgeLimit` 各沿路线走一遍、`Navigator.next` 每车每步约 5 次、`decideAll` 扫整条车道队列、行人 `occupied`/`crosses`、A*（已是桶队列）。没有单一大头，再降需要改变数据布局（例如每车缓存前方边序列，让找前车、`slowEdgeLimit` 共用）。
+- `?stress=traffic` 1× 未实测。
+
 ### `?stress=traffic`（`perf:check -- --scene traffic`，4×，负载 3.4 → 7.8）
 
 16010～17472 辆车，帧侧全部在门槛内（含 #440 的渲染优化，不单独归功于模拟）。模拟侧：每步耗时"无"、实际倍速 0.0（4× 下 1 秒内仍推不完一步），请求往返中位数 348 ms（全景）、717 ms（近景），基线是 768～1333 ms；快照 1.41～1.42 MB；传输中位数 3.6～4.0 ms。1× 没有量：`perf-run.mjs` 目前不能设速度，空闲机器上 1× 是否跟得上待量。
