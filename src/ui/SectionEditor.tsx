@@ -14,7 +14,7 @@ import {
   type SectionDraft,
   elementName,
   insertPart,
-  insertSpot,
+  insertNewPart,
   moveElement,
   padTarget,
   padToWholeCell,
@@ -61,12 +61,11 @@ function Editing({ app, baseId, apply }: { app: AppApi; baseId: string; apply: b
     setSelected(nextSelected);
   };
   const add = (kind: (typeof PARTS)[number]['kind']) => {
-    if (selected !== null) {
-      edit(insertPart(draft, selected + 1, kind), selected + 1);
-      return;
-    }
-    const spot = insertSpot(draft, kind);
-    edit(insertPart(draft, spot.index, kind, spot.direction), spot.index);
+    const next =
+      selected === null
+        ? insertNewPart(draft, kind)
+        : { draft: insertPart(draft, selected + 1, kind), index: selected + 1 };
+    edit(next.draft, next.index);
   };
   // 保存会重做卡片列表并关掉编辑器；apply 为真时接着打开"套用到已建道路"确认框
   const save = (apply: boolean) => {
@@ -176,7 +175,7 @@ function Editing({ app, baseId, apply }: { app: AppApi; baseId: string; apply: b
             <Button kind="danger" onClick={() => edit(removeElement(draft, selected), null)}>删除</Button>
           </div>
         ) : (
-          <span className="se-muted">点上面的条选一段，新加的元件放在选中那段的右边；不选时车道加在同向车道外侧、分隔带加在两向车道之间、人行道加在最右侧</span>
+          <span className="se-muted">点上面的条选一段，新加的元件放在选中那段的右边；不选时车道加在同向车道外侧、分隔带加在两向车道之间、人行道加在最右侧（已有人行道时加宽它）</span>
         )}
       </div>
 

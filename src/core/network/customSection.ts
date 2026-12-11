@@ -87,7 +87,7 @@ export function crossSectionProblems(cs: CrossSection): SectionProblem[] {
     } else if (e.kind === 'lane' && e.use === 'bike' && e.width < MIN_BIKE_LANE_WIDTH) {
       no(`非机动车道 ${fmt(e.width)} m 太窄，至少 ${MIN_BIKE_LANE_WIDTH} m`, i);
     }
-    if (e.kind === 'sidewalk' && !isEdgeSidewalk(els, i)) no('人行道只能在横断面最外侧', i);
+    if (e.kind === 'sidewalk' && i !== 0 && i !== els.length - 1) no('人行道只能在横断面最外侧', i);
   });
 
   // 行驶方向：左侧是反向（backward）车道、右侧是正向（forward）车道，不能交错
@@ -141,11 +141,6 @@ export function crossSectionProblems(cs: CrossSection): SectionProblem[] {
   }
 
   return [...reject, ...advise];
-}
-
-/** 人行道在最外侧：从它往左或往右的元素全是人行道，连续几段也当一段宽的看。 */
-function isEdgeSidewalk(els: readonly Element[], i: number): boolean {
-  return els.slice(0, i + 1).every((e) => e.kind === 'sidewalk') || els.slice(i).every((e) => e.kind === 'sidewalk');
 }
 
 export function rejectProblems(problems: readonly SectionProblem[]): SectionProblem[] {
