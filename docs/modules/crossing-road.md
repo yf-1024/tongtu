@@ -2,16 +2,15 @@
 
 [network](network.md) 的子页，规划规则见 [road-planning](road-planning.md)。
 
-修路工具的 `settings.crossing`（平交 / 下穿 / 上跨，按 3 切换，跨笔保留）。选下穿或上跨时，`planCrossingRoad`（`crossingRoad.ts`）先找这一笔与已有道路的交点，只处理按基准线高差不足 `MIN_CLEARANCE` 的；每个交点给一个约束区间（被交路路面在笔线上的投影，下穿加挡墙，两头各加竖曲线切线长），`crossingProfile`（`crossingProfile.ts`，纯函数）求包络：区间内路面低于（下穿）或高于（上跨）被交路 5.5 m，区间两侧按坡度升起或降下，与基准线取下（上）包络，折点就是变坡点。下穿时单独一个交点、区间半长小于坡底竖曲线切线长（`crossingDesign` 的 `vertexTangent`，坡度差 2 倍坡度的凹形竖曲线一般值）时，坡底不做平底、不外扩切线长，改成交点处一个变坡点（V 形），深度只由"竖曲线不把区间端点抬进 5.5 m 净空"决定（[主路下穿暗埋段盖住路口和掉头段](../../.agents/notes/implemented/feature/2026-12-08-主路下穿暗埋段盖住路口和掉头段.md)），暗埋段只比被交路长出爬回洞口深度的一段（[主路下穿暗埋段缩短](../../.agents/notes/implemented/feature/2026-12-06-主路下穿暗埋段缩短.md)）；几个交点并成一段时仍是平底。坡度：下穿 CJJ 221 表 5.2.2 一般值，上跨 CJJ 37 表 6.3.1，G 输入过的坡度优先。笔线按变坡点切段，经 `planAlongRoad`（带 `elevations`、逐段的 `profiles`）逐段规划成一个变更集，一步撤销；生成的是普通路段和节点，存档里没有标记。没有要处理的交点时 `planCrossingRoad` 返回 null，按平交规划。包络回不到端点高程时报"放不下"，写明差多少米、至少再延长多少米，不自动延长笔线。靠得很近的两个交点区间合并成一段连续下穿。
-选主辅路卡片修路时只作用于主幅（`planSingle`（`roadPenPlan.ts`）调 `withMainCrossings`），辅路与已有道路平交（[主路单独下穿、上跨](road-planning-combine-main-cross.md)）。不支持：匝道类横断面、平行修成几条独立的路、沿已有道路修（双层）、变宽相接对齐的端点；这些情况设置不生效。平交模式因净空不足、高速公路禁止平交被拒时，提示后面加"用 PageUp/PageDown 调两端高度做立体交叉，或按 3 用下穿/上跨"（`withCrossingHint`）。预览标签写"下穿 / 上跨 本路 … 对方 … 净空"。限制：被交路路口里的交点按交点处宽度算区间，进口道展宽处可能偏短，会报与敞开段重叠，由玩家改。
+修路工具不再有全局交叉方式：预览里每个与已有道路的交点（含平交）、每个水段是一个 `CrossingMark`（`crossingRoad.ts`），点标签或按 3 只切换当前这一个。逐交点选择存在 `RoadTool` 的 `crossingChoices`（`segmentId` 加同一条被交路沿笔线的 `index` 指向 `under` / `over`，循环 平交→下穿→上跨→平交），逐水段存在 `waterChoices`（水段 `index` 指向 `bridge` / `tunnel`，默认桥）；修完一笔清空。`detectCrossingRoad(network, req)` 找出这一笔的全部交点和水段，返回 `{ marks, planned }`；`planned` 为 null 表示全平交且不过水，调用方按普通路规划。`planCrossingRoad` 是它的 wrapper，只返回 `planned`。
 
-## 逐点定高度（默认）
+每个下穿 / 上跨交点、桥 / 隧道水段给一个约束区间（被交路路面在笔线上的投影，下穿加挡墙，两头各加竖曲线切线长；水段由 `waterCrossingConstraintList`（`waterCrossing.ts`）给出，桥按最高水面 + 净空 + 桥面厚，隧道按最深河床 − `TUNNEL_BELOW_BED`（6.7 m），两头各留 13 m），`crossingProfile`（`crossingProfile.ts`，纯函数）求包络：区间内路面低于（下穿、隧道）或高于（上跨、桥）被交路 5.5 m，区间两侧按坡度升起或降下，折点就是变坡点。约束都同向时走原来的单方向包络（下穿与上跨各自的结果与逐交点功能加入前逐位一致）；同一笔里既有下穿又有上跨时按实际高程求：下穿的约束是上限、上跨的约束是下限，默认沿基准线，取 `max(下限, min(基准线, 上限))`，上下限交叉时返回 `conflict: true`。下穿时单独一个交点、区间半长小于坡底竖曲线切线长（`crossingDesign` 的 `vertexTangent`，坡度差 2 倍坡度的凹形竖曲线一般值）时，坡底不做平底、不外扩切线长，改成交点处一个变坡点（V 形），深度只由净空决定（决策记录"主路下穿暗埋段盖住路口和掉头段"），暗埋段只比被交路长出爬回洞口深度的一段（决策记录"主路下穿暗埋段缩短"）；几个交点并成一段时仍是平底。坡度：下穿 CJJ 221 表 5.2.2 一般值，上跨 CJJ 37 表 6.3.1，G 输入过的坡度优先；混合时取两者较小的坡度、较大的切线长。笔线按变坡点切段，经 `planAlongRoad`（带 `elevations`、逐段的 `profiles`）逐段规划成一个变更集，一步撤销；生成的是普通路段和节点，存档里没有标记。包络回不到端点高程时报"放不下"，写明哪一端、差多少米、按当前坡度需延长多少米，不自动延长笔线；上下限交叉时报"上跨和下穿相距太近，坡度放不下"。靠得很近的两个交点区间合并成一段连续下穿。
 
-默认的平交模式下，玩家用 PageUp/PageDown 逐点定高度（可为负，下限 −20 m），`planAddRoad` 对每个交点按两路实际高差决定：不超过 1 m 生成路口，不少于 5 m 立体交叉，中间拒绝。拒绝提示写明高差和还差多少米（位置由交叉点标签和纵断面图标出）；平交被拒后追加 `CROSSING_HINT`，指向 PageUp/PageDown 和按 3 的快捷方式。下穿、上跨只是整笔自动算纵断面的快捷方式，放不下时的提示也指向逐点定高度。不自动退让、不改玩家定的高度。
+主辅路卡片在修路工具里一律按平交规划（`planSingle`（`roadPenPlan.ts`）直接走 `planAddRoad` / `planAlongRoad`），交点标签不作用于主辅路；主路下穿、上跨在路口圆盘用 `planMainCross`（[主路单独下穿、上跨](road-planning-combine-main-cross.md)）。不支持：匝道类横断面（过水一律按桥，没有逐段隧道）、平行修成几条独立的路（整组过水按桥）、沿已有道路修（双层）、变宽相接对齐的端点、主辅路逐交点选择；这些情况没有交点标签。平交被拒时提示后面加"（点交点标签或按 3 改为下穿、上跨）"（`withCrossingHint`，`CROSSING_HINT`）。预览里每个交点、水段的标签写 平交 / 下穿 / 上跨 / 桥 / 隧道，鼠标指向的那个高亮并加按键 3（`RoadToolOverlay.setCrossingLabels`、`setCrossingActive`，命中由 `RoadTool` 每帧用 `overlay.screenPoint` 投影按屏幕距离找最近标签；指针进入标签命中范围时先不更新悬停、保留上一次终点和标签，否则终点会跟着光标靠近交点让标签消失），点标签不落点。限制：被交路路口里的交点按交点处宽度算区间，进口道展宽处可能偏短，会报与敞开段重叠，由玩家改。
 
 ## 测试入口
 
-`crossingProfile.test.ts`（包络纯函数）、`crossingRoad.test.ts`（规划、变更集、撤销、逐点定高度）、`src/tools/RoadTool.test.ts` 的"交叉方式"组（按键、标签、提示）。
+`crossingProfile.test.ts`（包络纯函数、混合上下界与冲突）、`crossingRoad.test.ts`（规划、变更集、撤销、逐点定高度、逐交点与逐水段选择）、`src/tools/RoadTool.test.ts` 的"交叉方式"和"过水"组（标签、按键、点击切换、提示）。
 
 ## 纵断面图
 
@@ -21,4 +20,4 @@
 
 测试：`longitudinalProfile.test.ts`；`RoadTool.test.ts` 的"交叉方式"组里有发布纵断面的用例。
 
-起伏地形：这一笔用贴地纵断面且两端在地面带内时，基准线取沿笔线平顺的地形，包络跟随基线的地面一侧写 `profile: 'terrain'`、贴地，下穿 / 上跨段按包络直线，交叉处净空照常；直线纵断面仍按两端高程连线。见 [terrain](terrain.md)。
+起伏地形：这一笔自动选贴地纵断面（两端在地面带内且不过水）时，基准线取沿笔线平顺的地形，包络跟随基线的地面一侧写 `profile: 'terrain'`、贴地，下穿 / 上跨段按包络直线，交叉处净空照常；直线纵断面仍按两端高程连线。贴地校验被拒时 `planAddRoad` 自动去掉 `profile` 按直线重试。见 [terrain](terrain.md)。

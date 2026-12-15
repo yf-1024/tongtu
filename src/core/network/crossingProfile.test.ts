@@ -111,6 +111,52 @@ describe('crossingProfile', () => {
     for (let i = 1; i < r.points.length; i++) expect(r.points[i]!.s - r.points[i - 1]!.s).toBeGreaterThanOrEqual(8.5);
   });
 
+  it('同一笔里既有下穿又有上跨：分别满足净空、两端回到端点高程', () => {
+    const r = crossingProfile({
+      ...base,
+      length: 1200,
+      grade: 0.05,
+      kind: 'under',
+      constraints: [
+        { s: 300, half: 20, elevation: 0, kind: 'under' },
+        { s: 900, half: 20, elevation: 0, kind: 'over' },
+      ],
+    });
+    if (!r.ok) throw new Error('应放得下');
+    expect(r.at(300)).toBeLessThanOrEqual(-CROSSING_CLEARANCE + 1e-9);
+    expect(r.at(900)).toBeGreaterThanOrEqual(CROSSING_CLEARANCE - 1e-9);
+    expect(r.at(0)).toBe(0);
+    expect(r.at(1200)).toBe(0);
+  });
+
+  it('下穿和上跨的坡道刚好在基准线附近相接时，不留出不到最短路段长度的短段', () => {
+    const r = crossingProfile({
+      ...base,
+      length: 1400,
+      grade: 0.05,
+      kind: 'under',
+      constraints: [
+        { s: 402, half: 20, elevation: 0, kind: 'under' },
+        { s: 703, half: 20, elevation: 0, kind: 'over' },
+      ],
+    });
+    if (!r.ok) throw new Error('应放得下');
+    for (let i = 1; i < r.points.length; i++) expect(r.points[i]!.s - r.points[i - 1]!.s).toBeGreaterThanOrEqual(8.5);
+  });
+
+  it('下穿和上跨离得太近、坡度放不下时报冲突', () => {
+    const r = crossingProfile({
+      ...base,
+      kind: 'under',
+      constraints: [
+        { s: 280, half: 20, elevation: 0, kind: 'under' },
+        { s: 340, half: 20, elevation: 0, kind: 'over' },
+      ],
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.conflict).toBe(true);
+  });
+
   it('基线是直线时与不给基线相同', () => {
     const constraints = [{ s: 300, half: 20, elevation: 6 }];
     const plain = crossingProfile({ ...base, kind: 'under', endElevation: 10, constraints });

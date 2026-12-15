@@ -2,15 +2,15 @@
 
 本文由 `node scripts/gen-file-index.mjs` 从代码生成，不要手改；`npm run verify-file-index` 检查它与代码一致（行号变化也算不一致）。改了下列源文件后重新运行该命令并一起提交。
 
-覆盖 `src/` 下超过 600 行的非测试源文件，共 30 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
+覆盖 `src/` 下超过 600 行的非测试源文件，共 29 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
 
-## `src/app/AppActions.ts`（680 行）
+## `src/app/AppActions.ts`（667 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `ToolMeta` | 接口 | 68 |  |
-| `HistoryHandlers` | 接口 | 76 | 撤销 / 重做的实际实现 |
-| `AppActions` | 类 | 85 |  |
+| `ToolMeta` | 接口 | 67 |  |
+| `HistoryHandlers` | 接口 | 75 | 撤销 / 重做的实际实现 |
+| `AppActions` | 类 | 84 |  |
 
 ## `src/app/TrafficSim.ts`（688 行）
 
@@ -291,25 +291,25 @@
 | `planMainAtGrade` | 函数 | 522 | 主路回到地面（切到平交、仅辅路或换一种分开方式时的一步）：去掉主幅单独的一段和两端合幅点，路口两侧接回组合路段穿过路口 |
 | `withMainCrossings` | 函数 | 605 | 修平行路时的交叉方式（下穿、上跨）只作用于主幅：整组按平交修，这一笔新成的主辅路路口（主幅两侧都有辅路）逐个做主路下穿或上跨 |
 
-## `src/core/network/operations.ts`（1405 行）
+## `src/core/network/operations.ts`（1417 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `SnapTarget` | 类型 | 55 | 道路端点的吸附目标 |
-| `AddRoadRequest` | 接口 | 61 |  |
-| `alignedEndPoint` | 函数 | 122 | 新路一端按对齐方式接到已有路端（断头节点 nodeId）时，新路这一端中心线端点的位置（T12b 的吸附点据此给出新路的起点或终点） |
-| `PlanResult` | 类型 | 156 |  |
-| `RemovePlanResult` | 类型 | 176 |  |
-| `SnapResult` | 接口 | 192 |  |
-| `findSnap` | 函数 | 203 | 最近的吸附目标：节点优先，其次路段上的投影点 |
-| `planAddRoad` | 函数 | 403 | 规划修一条路 |
-| `finishPlannedChange` | 函数 | 1180 | 分段规划（AddRoadRequest.deferCheck）拼好的整个变更集做 finishPlan：接缝合并、进口道展宽善后、完整校验 |
-| `planRemoveSegment` | 函数 | 1232 | 规划删除一条路段，同时删除因此变成孤立的节点 |
-| `removalGroup` | 函数 | 1299 | 拆路工具点路段 sid 时一起拆的路段：出口匝道的逐级限速段和它们降到的那一段（M5-P183），其余只有 sid 自己 |
-| `planRemoveRoad` | 函数 | 1304 | 拆路工具：拆掉 removalGroup 的各段，合成一个变更集（一步撤销） |
-| `planRemoveRoads` | 函数 | 1332 | 拖选拆除：把几段路（各自带 removalGroup）一次拆掉，合成一个变更集（一步撤销） |
-| `RoadPreviewRequest` | 接口 | 1361 |  |
-| `computeRoadPreview` | 函数 | 1379 | 不依赖路网，直接根据曲线、横断面和两端高程算出路段几何（不做路口退让），供绘制工具显示虚影 |
+| `SnapTarget` | 类型 | 56 | 道路端点的吸附目标 |
+| `AddRoadRequest` | 接口 | 62 |  |
+| `alignedEndPoint` | 函数 | 123 | 新路一端按对齐方式接到已有路端（断头节点 nodeId）时，新路这一端中心线端点的位置（T12b 的吸附点据此给出新路的起点或终点） |
+| `PlanResult` | 类型 | 157 |  |
+| `RemovePlanResult` | 类型 | 177 |  |
+| `SnapResult` | 接口 | 193 |  |
+| `findSnap` | 函数 | 204 | 最近的吸附目标：节点优先，其次路段上的投影点 |
+| `planAddRoad` | 函数 | 406 | 规划修一条路 |
+| `finishPlannedChange` | 函数 | 1192 | 分段规划（AddRoadRequest.deferCheck）拼好的整个变更集做 finishPlan：接缝合并、进口道展宽善后、完整校验 |
+| `planRemoveSegment` | 函数 | 1244 | 规划删除一条路段，同时删除因此变成孤立的节点 |
+| `removalGroup` | 函数 | 1311 | 拆路工具点路段 sid 时一起拆的路段：出口匝道的逐级限速段和它们降到的那一段（M5-P183），其余只有 sid 自己 |
+| `planRemoveRoad` | 函数 | 1316 | 拆路工具：拆掉 removalGroup 的各段，合成一个变更集（一步撤销） |
+| `planRemoveRoads` | 函数 | 1344 | 拖选拆除：把几段路（各自带 removalGroup）一次拆掉，合成一个变更集（一步撤销） |
+| `RoadPreviewRequest` | 接口 | 1373 |  |
+| `computeRoadPreview` | 函数 | 1391 | 不依赖路网，直接根据曲线、横断面和两端高程算出路段几何（不做路口退让），供绘制工具显示虚影 |
 
 ## `src/core/network/planBase.ts`（1295 行）
 
@@ -513,63 +513,8 @@
 |---|---|---|---|
 | `RoadEditor` | 类 | 56 |  |
 
-## `src/tools/RoadTool.ts`（822 行）
+## `src/tools/RoadTool.ts`（879 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
 | `RoadTool` | 类 | 44 | 修路工具：直线（起点、终点）或曲线（线形自动求解，或自由子模式手放控制点），连续绘制 |
-
-## `src/ui/store.ts`（605 行）
-
-| 名称 | 种类 | 行号 | 说明 |
-|---|---|---|---|
-| `InfoPage` | 类型 | 23 | 信息视图的分页：概览是交通统计和出行率，流量和拥堵各开一个分析图层，路线说明怎么看车的路线，性能显示 App.perf() 的当前值 |
-| `MenuView` | 类型 | 26 | 右上角菜单的页 |
-| `ToolInfo` | 接口 | 28 |  |
-| `HistoryInfo` | 接口 | 36 |  |
-| `StripPart` | 接口 | 45 | 横断面示意条的一段：一个横断面元素 |
-| `CrossSectionInfo` | 接口 | 54 |  |
-| `RoadModeUi` | 类型 | 71 |  |
-| `RoadPanelInfo` | 接口 | 73 |  |
-| `JunctionLanesUi` | 类型 | 100 |  |
-| `NoticeTone` | 类型 | 102 |  |
-| `Notice` | 接口 | 104 |  |
-| `SaveStatus` | 类型 | 112 | 自动保存状态 |
-| `SimSpeedUi` | 类型 | 115 | 模拟速度档位：0 为暂停 |
-| `TrafficDevStats` | 接口 | 118 | 交通子面板"开发者数据"里的数字 |
-| `TrafficInfo` | 接口 | 144 | 状态栏和交通子面板用到的交通统计 |
-| `BikeTrafficInfo` | 接口 | 168 | 交通面板的自行车出行一组（Simulation.bikeStats） |
-| `WalkTrafficInfo` | 接口 | 187 | 交通面板的步行出行一组（Simulation.walkStats） |
-| `BorderTrafficRow` | 接口 | 209 | 交通面板里一个对外出入口的一行（双幅路的两幅合成一行） |
-| `CrosswalkReadingInfo` | 接口 | 219 | 一条横道的行人统计（模拟实测，Simulation.crosswalkStats），横道用横穿的臂标识 |
-| `CrosswalkReadings` | 接口 | 233 | 一个路口有行人的横道的统计 |
-| `VehiclePanelInfo` | 接口 | 239 | 车辆信息面板的数据（点一辆车） |
-| `VehicleDetails` | 接口 | 262 | 车辆面板里的详情（VehicleInfo 的 wait 等字段折成界面用的形式） |
-| `SimLoadInfo` | 接口 | 279 | 最近约 1 秒的模拟负载（SimClient.load） |
-| `UiState` | 接口 | 290 |  |
-| `wheelDeviceForHints` | 函数 | 392 | 操作说明按哪种设备写：手动指定的设备，自动时用最近一次识别的结果，还没识别过时按鼠标 |
-| `loadSnapSettings` | 函数 | 400 | 吸附开关是玩家偏好，跨地图、跨会话记住 |
-| `saveSnapSettings` | 函数 | 412 |  |
-| `loadScrollMode` | 函数 | 423 | 滚动操作是玩家偏好，跨会话记住 |
-| `saveScrollMode` | 函数 | 432 |  |
-| `loadDevMode` | 函数 | 443 | 开发者模式记在本机 |
-| `saveDevMode` | 函数 | 451 |  |
-| `readDevParam` | 函数 | 460 | URL 参数 ?dev=1 打开开发者模式（并记在本机） |
-| `DEMAND_STEPS` | 常量 | 465 | 交通子面板滑块的出行率档位（每分钟出行次数） |
-| `DEFAULT_DEMAND` | 常量 | 466 |  |
-| `loadDemandRate` | 函数 | 470 | 出行率是玩家偏好，跨会话记住 |
-| `saveDemandRate` | 函数 | 479 |  |
-| `MULTIPLIER_STEPS` | 常量 | 488 | 交通子面板步行倍数、自行车倍数滑块共用的档位 |
-| `DEFAULT_WALK_MULTIPLIER` | 常量 | 489 |  |
-| `DEFAULT_BIKE_MULTIPLIER` | 常量 | 490 |  |
-| `WALK_KEY` | 常量 | 491 |  |
-| `BIKE_KEY` | 常量 | 492 |  |
-| `isMultiplier` | 函数 | 495 | 外部读入的步行倍数、自行车倍数是否合法：0～5 的数 |
-| `loadMultiplier` | 函数 | 500 | 步行倍数、自行车倍数是玩家偏好，跨会话记住 |
-| `saveMultiplier` | 函数 | 510 |  |
-| `DEFAULT_MIX_PERCENT` | 常量 | 519 |  |
-| `mixFromPercents` | 函数 | 522 | 交通组成的整数百分比换成模拟用的比例 |
-| `isVehicleMixPercent` | 函数 | 527 | 外部读入的交通组成是否合法：每种车型一个非负整数百分比，和为 100 |
-| `loadVehicleMix` | 函数 | 532 | 交通组成是玩家偏好，跨会话记住 |
-| `saveVehicleMix` | 函数 | 542 |  |
-| `useUiStore` | 常量 | 554 | UI 状态 |

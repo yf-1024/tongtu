@@ -1,4 +1,3 @@
-import type { CrossingMode } from '../core/network/crossingRoad';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
 import type { JoinKind } from '../core/network/joinMode';
@@ -418,18 +417,6 @@ export abstract class AppActions implements AppApi {
 
   cancelProfileDrag(): void {
     this.roadEditor.cancelProfileDrag();
-  }
-
-  setRoadCrossing(mode: CrossingMode): void {
-    this.roadTool.setCrossing(mode);
-  }
-
-  setRoadProfile(profile: 'terrain' | 'straight'): void {
-    this.roadTool.setProfile(profile);
-  }
-
-  setRoadWaterCrossing(mode: 'bridge' | 'tunnel'): void {
-    this.roadTool.setWaterCrossing(mode);
   }
 
   setSnapSetting(key: keyof SnapSettings, value: boolean): void {

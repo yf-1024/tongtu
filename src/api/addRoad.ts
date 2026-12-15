@@ -1,7 +1,7 @@
 import type { RoadNetwork } from '../core/network/RoadNetwork';
 import { type PlanResult, planAddRoad } from '../core/network/operations';
 
-/** 两个端点修一条直路：端点高程是 地面高程 + elevation（离地高度，默认 0）；返回规划结果，不抛错。 */
+/** 两个端点修一条直路：端点高程是 地面高程 + elevation（离地高度，0 为地面，默认 0）；返回规划结果，不抛错。 */
 export function planStraightRoadResult(
   network: RoadNetwork,
   a: readonly [number, number],

@@ -38,9 +38,10 @@ export function planDraft(pen: RampPenState, far: SnapTarget, farElevation: numb
   // 不接主线的匝道类路：选的设计速度写成路段限速
   const designSpeed = inputs.designSpeedKmh;
   const speed = designSpeed !== null ? { speedLimitKmh: designSpeed } : {};
-  const water = inputs.waterCrossing;
+  // 过水默认按桥求纵断面；不过水时 waterAdjustedPath 原样返回
+  const water = 'bridge' as const;
   const waterCs = current.getCrossSection(pen.cs());
-  const waterCode = water ? rampCode(pen) : null;
+  const waterCode = rampCode(pen);
   for (let k = 0; k < strokes.length; k++) {
     const st = strokes[k]!;
     const last = k === strokes.length - 1;
@@ -99,7 +100,7 @@ export function exitRequest(pen: RampPenState, far: SnapResult['target'], farEle
     junctionLanes: inputs.junctionLanes,
     side: sideOf(site),
     ...pen.speedField(),
-    ...(inputs.waterCrossing ? { water: inputs.waterCrossing } : {}),
+    water: 'bridge',
   };
 }
 
@@ -125,7 +126,7 @@ export function entryRequest(pen: RampPenState): { ok: true; request: RampReques
     junctionLanes: inputs.junctionLanes,
     ...pen.speedField(),
     side: sideOf(site),
-    ...(inputs.waterCrossing ? { water: inputs.waterCrossing } : {}),
+    water: 'bridge',
   });
   if (pen.strokes.length === 0) {
     // 起点吸在对齐点上时位置不是节点位置，线形终点要落在远端节点上
@@ -149,8 +150,7 @@ export function forkRequest(pen: RampPenState, far: SnapResult['target'], farEle
   if (!fork) return null;
   const side: ForkSide = pen.forkFirst ? (pen.forkFirst.side === 'left' ? 'right' : 'left') : pen.forkSide;
   const branch: RampForkBranch = { side, far, farElevation, strokes };
-  const water = pen.host.inputs().waterCrossing;
-  return { kind: fork.kind, nodeId: fork.nodeId, branches: pen.forkFirst ? [pen.forkFirst, branch] : [branch], ...pen.speedField(), ...(water ? { water } : {}) };
+  return { kind: fork.kind, nodeId: fork.nodeId, branches: pen.forkFirst ? [pen.forkFirst, branch] : [branch], ...pen.speedField(), water: 'bridge' as const };
 }
 
 /**
@@ -170,8 +170,6 @@ export function planConnect(pen: RampPenState): ConnectPlan {
   const inputs = pen.host.inputs();
   if (pen.hoverSite && pen.isCollector(pen.hoverSite)) {
     pen.solve = null;
-    // 集散车道不接 water：选了桥 / 隧道要明确说，不能悄悄按平路修
-    if (inputs.waterCrossing) return { ok: false, errors: ['集散车道不支持过水，改画出口和入口'], warnings: [] };
     return planCollectorLane(pen.editor.network, { exit: pen.site!, entry: pen.hoverSite, crossSectionId: inputs.crossSectionId, junctionLanes: inputs.junctionLanes });
   }
   const req = connectRequest(pen);
@@ -193,6 +191,6 @@ export function planConnect(pen: RampPenState): ConnectPlan {
     ...pen.speedField(),
     exitSide: sideOf(site),
     entrySide: sideOf(req.endSite),
-    ...(inputs.waterCrossing ? { water: inputs.waterCrossing } : {}),
+    water: 'bridge',
   });
 }

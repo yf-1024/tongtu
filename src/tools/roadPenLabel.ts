@@ -3,16 +3,13 @@ import { TANGENT_SHAPE_NAMES } from '../core/math/tangentPath';
 import type { Vec2 } from '../core/math/types';
 import { distance, normalize, signedAngle, sub } from '../core/math/vec';
 import { RADIUS_TOLERANCE, urbanCurveLength, urbanCurveRadius, urbanMaxGrade } from '../core/network/alignment';
-import { CROSSING_MODE_NAMES } from '../core/network/crossingRoad';
+import type { CrossingMark } from '../core/network/crossingRoad';
 import { totalWidth } from '../core/network/crossSections';
 import type { PlanResult } from '../core/network/operations';
 import type { ParallelPlanResult } from '../core/network/parallelRoad';
 import { GRADE_MAX, GRADE_WARN, MIN_CLEARANCE, STANDARD_CLEARANCE } from '../core/network/rules';
 import { ALIGN_NOTES, measureRoad } from '../core/snapping/snap';
-import type { PlacedPoint, RoadCrossing, SnapResult } from '../core/snapping/types';
-import { GROUND_BAND } from '../core/geometry/tunnel';
-import { DECK_THICKNESS } from '../core/geometry/constants';
-import { TUNNEL_BELOW_BED } from '../core/water';
+import type { PlacedPoint, SnapResult } from '../core/snapping/types';
 import { heightAboveGround, waterDepthAt } from '../core/ground';
 import type { LabelLine } from './EditorContext';
 import { angleText, bearingText, clearanceText, gradeText, lengthText, limitLine, radiusText, turnText } from './format';
@@ -76,49 +73,23 @@ function freeLines(p: PenState, s: PlacedPoint, c: TangentCandidate): LabelLine[
   return out;
 }
 
-/**
- * 笔线过水的提示：水段长度、最大水深，以及按两端高程连直线算的桥底净空（桥）或隧道覆土；不够写红色并写差多少。
- * 用了桥 / 隧道快捷按钮时纵断面由规划定，只提示按什么算。length 是笔线弧长。
- */
-function waterLines(p: PenState, s: PlacedPoint, h: SnapResult, length: number): LabelLine[] {
+/** 笔线过水的提示：水段总长和最大水深；桥 / 隧道按各水段的交点标签切换。 */
+function waterLines(p: PenState, s: PlacedPoint, h: SnapResult): LabelLine[] {
   const spans = penWaterSpans(p, s, h);
   if (spans.length === 0) return [];
-  const out: LabelLine[] = [];
   const wetLength = spans.reduce((a, x) => a + (x.s1 - x.s0), 0);
-  out.push({ text: `过水 ${wetLength.toFixed(0)} m · 最大水深 ${Math.max(...spans.map((x) => x.maxDepth)).toFixed(1)} m`, tone: 'info' });
-  const quick = p.settings.waterCrossing;
-  // 用了下穿 / 上跨时纵断面也由规划定，两端连直线的算法不适用
-  if (quick || p.settings.crossing !== 'level') {
-    if (quick) out.push({ text: quick === 'bridge' ? '桥：过水段抬高，两岸自动起坡' : '隧道：过水段压低，两岸自动下坡', tone: 'info' });
-    return out;
-  }
-  const zAt = (x: number) => s.elevation + ((h.elevation - s.elevation) * x) / Math.max(length, 1e-9);
-  for (const span of spans) {
-    const zLow = Math.min(zAt(span.s0), zAt(span.s1));
-    const zHigh = Math.max(zAt(span.s0), zAt(span.s1));
-    if (zHigh < span.minBed - GROUND_BAND) {
-      const cover = span.minBed - zHigh;
-      out.push(cover >= TUNNEL_BELOW_BED ? { text: `隧道路面低于河床 ${cover.toFixed(1)} m`, tone: 'info' } : { text: `隧道路面低于河床 ${cover.toFixed(1)} m，需 ≥ ${TUNNEL_BELOW_BED} m`, tone: 'error' });
-      continue;
-    }
-    const gap = zLow - DECK_THICKNESS - span.maxLevel;
-    if (gap >= span.clearance) out.push({ text: `桥底离水面 ${gap.toFixed(1)} m`, tone: 'info' });
-    else out.push({ text: `${gap >= 0 ? `桥底离水面 ${gap.toFixed(1)} m` : `桥底在水面下 ${(-gap).toFixed(1)} m`}，要 ≥ ${span.clearance} m`, tone: 'error' });
-  }
-  return out;
+  return [{ text: `过水 ${wetLength.toFixed(0)} m · 最大水深 ${Math.max(...spans.map((x) => x.maxDepth)).toFixed(1)} m`, tone: 'info' }];
 }
 
-/** 浮动标签的内容，以及标签里要标的交叉点（name 为下穿、上跨时的叫法，平交时不给）。 */
+/** 浮动标签的内容，以及预览里要标的交点和更新段（每个交点含平交、每个水段一条）。 */
 export interface PenLabel {
   readonly lines: LabelLine[];
-  readonly crossings: readonly RoadCrossing[];
-  readonly crossingName?: string;
+  readonly crossings: readonly CrossingMark[];
 }
 
 /** 光标处的浮动标签：测量读数、规范对照、规划的警告和错误。h 是当前吸附结果。 */
 export function penLabel(p: PenState, h: SnapResult, plan: PlanResult | ParallelPlanResult | null, notes: CrossingNotes, tapers: readonly number[]): PenLabel {
   const lines: LabelLine[] = [];
-  let crossings: readonly RoadCrossing[] = [];
   const s = p.actualStart;
   const role = penRole(p);
   const path = p.alongPath ?? curvePieces(p);
@@ -178,8 +149,7 @@ export function penLabel(p: PenState, h: SnapResult, plan: PlanResult | Parallel
     const gradeTone = Math.abs(m.grade) / 100 > GRADE_MAX ? 'error' : Math.abs(m.grade) > gradeWarn ? 'warn' : undefined;
     lines.push({ text: `坡度 ${gradeText(m.grade)}`, tone: gradeTone });
     if (m.clearance !== null) lines.push({ text: `净空 ${clearanceText(m.clearance, MIN_CLEARANCE, STANDARD_CLEARANCE)}` });
-    lines.push(...waterLines(p, s, h, m.length));
-    crossings = m.crossings;
+    lines.push(...waterLines(p, s, h));
   }
   lines.push(...entryLines(p, role === 'end'));
   const attached = h.target.kind !== 'point';
@@ -210,11 +180,8 @@ export function penLabel(p: PenState, h: SnapResult, plan: PlanResult | Parallel
   }
   const marks = notes.marks;
   if (marks.length > 0) {
-    const name = CROSSING_MODE_NAMES[marks[0]!.kind];
-    lines.push({ text: `${name} ${marks.length} 处（3 切换交叉方式）`, tone: 'info' });
-    const marked = marks.map((m) => ({ position: m.position, newElevation: m.newElevation, otherElevation: m.otherElevation, clearance: Math.abs(m.newElevation - m.otherElevation) }));
-    return { lines, crossings: marked, crossingName: name };
+    lines.push({ text: '点标签或按 3 切换', tone: 'info' });
+    return { lines, crossings: marks };
   }
-  if (notes.none && plan) lines.push({ text: `交叉方式 ${CROSSING_MODE_NAMES[p.settings.crossing]}：这一笔没有立体交叉交点`, tone: 'info' });
-  return { lines, crossings };
+  return { lines, crossings: [] };
 }

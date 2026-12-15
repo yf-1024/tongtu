@@ -60,8 +60,6 @@ export interface RampPenInputs {
   readonly height: number;
   readonly lockedRadius: number | null;
   readonly gradePercent: number | null;
-  /** 过水快捷方式（桥 / 隧道）；null 为不用。 */
-  readonly waterCrossing: 'bridge' | 'tunnel' | null;
   readonly snap: SnapSettings;
   /** 浮动标签末尾追加的行（R、G 键入框的提示）。 */
   readonly extraLines: readonly LabelLine[];

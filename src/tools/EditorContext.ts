@@ -21,6 +21,8 @@ export interface WorldLabel {
   readonly text: string;
   /** 文字说明的那条线：position 处会被光标旁的浮动标签盖住时，沿这条线挪到不被盖住的位置。 */
   readonly line?: { readonly from: Vec2; readonly to: Vec2 };
+  /** 高亮的标签（鼠标指向的交点）。 */
+  readonly active?: boolean;
 }
 
 /**
