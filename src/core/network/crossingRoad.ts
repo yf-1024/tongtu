@@ -224,8 +224,8 @@ export function detectCrossingRoad(network: RoadNetwork | PlanBase, req: Crossin
     const mode: CrossingMode = req.choices
       ? (req.choices.find((x) => x.segmentId === c.segmentId && x.index === index)?.mode ?? 'level')
       : (req.kind ?? 'level');
-    // 已经是立体交叉（高差不小于平交上限）且没选下穿、上跨的交点不标也不改
-    if (mode === 'level' && Math.abs(zBase(c.s) - c.elevation) >= MIN_CLEARANCE) continue;
+    // 已经是立体交叉（高差不小于平交上限）的交点不标也不改
+    if (Math.abs(zBase(c.s) - c.elevation) >= MIN_CLEARANCE) continue;
     // 下穿要再让出隧道侧墙和余量
     const lateral = hw + (mode === 'under' ? TUNNEL_WALL_THICKNESS + 0.5 : 0);
     const half = c.baseHalf + lateral * c.cot;

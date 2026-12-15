@@ -457,7 +457,33 @@ function mixedProfile(input: ProfileInput): ProfileResult {
   }
   pts[0] = { s: 0, z: input.startElevation };
   pts[pts.length - 1] = { s: last.s, z: input.endElevation };
-  const out = dropCollinear(pts);
+  // 上下界刚好在基准线附近相接时会切出相隔不到 MIN_POINT_GAP 的两个拐点，去掉一个仍守约束的点，避免切出过短路段
+  const lineAt = (list: readonly ProfilePoint[], s: number): number => {
+    for (let i = 0; i + 1 < list.length; i++) {
+      const a = list[i]!;
+      const c = list[i + 1]!;
+      if (s <= c.s) return a.z + ((c.z - a.z) * (s - a.s)) / (c.s - a.s);
+    }
+    return list[list.length - 1]!.z;
+  };
+  const feasible = (list: readonly ProfilePoint[]): boolean =>
+    sorted.every((s) => {
+      const z = lineAt(list, s);
+      return z <= upper(s) + 1e-6 && z >= lower(s) - 1e-6;
+    });
+  let clean = pts;
+  for (let again = true; again; ) {
+    again = false;
+    for (let i = 1; i < clean.length - 1; i++) {
+      if (clean[i]!.s - clean[i - 1]!.s >= MIN_POINT_GAP && clean[i + 1]!.s - clean[i]!.s >= MIN_POINT_GAP) continue;
+      const trial = clean.filter((_, k) => k !== i);
+      if (!feasible(trial)) continue;
+      clean = trial;
+      again = true;
+      break;
+    }
+  }
+  const out = dropCollinear(clean);
   if (straight) {
     return {
       ok: true,

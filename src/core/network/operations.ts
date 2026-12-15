@@ -400,9 +400,7 @@ function sameTarget(a: Stop['target'], b: Stop['target']): boolean {
  * 规划修一条路。读取路网（或叠加了未应用变更集的规划基座），返回变更集（或错误），不修改路网。
  * 处理：端点吸附到节点 / 路段中间（分割路段）、与已有路段相交（平面交叉生成路口、立体交叉跳过、
  * 净空不足报错）、交点复用附近节点、新路按路口点分割，以及长度、坡度、夹角、弯道半径、路口退让等校验。
- */
-/**
- * 规划一段新路。贴地（profile: 'terrain'）被贴地规则拒绝（坡太陡、路基太高）时自动按直线重试：
+ * 贴地（profile: 'terrain'）被贴地规则拒绝（坡太陡、路基太高）时自动按直线重试：
  * 两端高程不变，中间不再顺着地形起伏，避免山地常见的修不了。
  */
 export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest): PlanResult {
@@ -413,6 +411,7 @@ export function planAddRoad(network: RoadNetwork | PlanBase, req: AddRoadRequest
   return planAddRoadOnce(network, straight);
 }
 
+/** 规划一段新路，不自动改纵断面重试。 */
 function planAddRoadOnce(network: RoadNetwork | PlanBase, req: AddRoadRequest): PlanResult {
   const base = toPlanBase(network);
   const errors: string[] = [];

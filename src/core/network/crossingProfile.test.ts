@@ -129,6 +129,21 @@ describe('crossingProfile', () => {
     expect(r.at(1200)).toBe(0);
   });
 
+  it('下穿和上跨的坡道刚好在基准线附近相接时，不留出不到最短路段长度的短段', () => {
+    const r = crossingProfile({
+      ...base,
+      length: 1400,
+      grade: 0.05,
+      kind: 'under',
+      constraints: [
+        { s: 402, half: 20, elevation: 0, kind: 'under' },
+        { s: 703, half: 20, elevation: 0, kind: 'over' },
+      ],
+    });
+    if (!r.ok) throw new Error('应放得下');
+    for (let i = 1; i < r.points.length; i++) expect(r.points[i]!.s - r.points[i - 1]!.s).toBeGreaterThanOrEqual(8.5);
+  });
+
   it('下穿和上跨离得太近、坡度放不下时报冲突', () => {
     const r = crossingProfile({
       ...base,
