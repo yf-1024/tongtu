@@ -631,8 +631,9 @@ function planAddRoadOnce(network: RoadNetwork | PlanBase, req: AddRoadRequest): 
         overlapClearance(res.overlaps, zNew, (s) => segmentElevationAt(base, seg, s, ec.length)),
       );
       if (dz < AT_GRADE_MAX_DZ) {
+        const overlapLength = res.overlaps.reduce((n, o) => n + (o.sb1 - o.sb0), 0);
         errors.push('与已有道路重叠');
-        blockers.push(collinearBlocker(sid, ec, res.overlaps, '与已有道路重叠', '路面完全重合：改到旁边，或调整高差满足净空'));
+        blockers.push(collinearBlocker(sid, ec, res.overlaps, '与已有道路重叠', `路面完全重合 ${overlapLength.toFixed(1)} m：改到旁边，或调整高差满足净空`));
         continue;
       }
       if (dz < MIN_CLEARANCE) {
