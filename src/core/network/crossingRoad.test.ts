@@ -166,7 +166,8 @@ describe('planCrossingRoad', () => {
     const r = planCrossingRoad(net, stroke(0, -60, 300, 'under'));
     expect(r?.ok).toBe(false);
     if (!r || r.ok) return;
-    expect(r.errors.join('')).toMatch(/下穿放不下：到起点.*低于端点 \d+\.\d m.*需延长 \d+ m/);
+    expect(r.errors).toEqual(['这一端放不下下穿']);
+    expect(r.blocker?.detail ?? '').toMatch(/到起点.*低于端点 \d+\.\d m.*需延长 \d+ m/);
   });
 
   it('G 坡度更陡时放得下', () => {
@@ -354,9 +355,9 @@ describe('过水快捷方式（桥 / 隧道）', () => {
     expect(Math.min(...mid)).toBeLessThanOrEqual(-4 - TUNNEL_BELOW_BED);
   });
 
-  it('笔线太短放不下起坡：报桥放不下并写要延长多少', () => {
+  it('笔线太短放不下起坡：报起点放不下桥', () => {
     const r = bridge(riverNet(), { path: [straightBezier(v(0, -60), v(0, 60))], start: { kind: 'point', position: v(0, -60) }, end: { kind: 'point', position: v(0, 60) } });
-    expect(r && !r.ok ? r.errors.join('；') : '').toMatch(/桥放不下.*需延长/);
+    expect(r && !r.ok ? r.errors.join('；') : '').toContain('这一端放不下桥');
   });
 
   it('笔线不过水：返回 null', () => {

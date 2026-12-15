@@ -82,7 +82,7 @@ export interface CrossingRoadRequest extends Omit<AlongRoadRequest, 'elevations'
 /** 平交模式被拒时在提示后追加的建议；不相关的错误返回原句。 */
 export const CROSSING_HINT = '（点交点标签或按 3 改为下穿、上跨）';
 export function withCrossingHint(errors: readonly string[]): string[] {
-  return errors.map((e) => (e.startsWith('净空不足') || e === EXPRESSWAY_AT_GRADE_MESSAGE || e.includes('与已有道路重叠，净空不足') ? e + CROSSING_HINT : e));
+  return errors.map((e) => (e.includes('净空不足') || e === EXPRESSWAY_AT_GRADE_MESSAGE ? e + CROSSING_HINT : e));
 }
 
 function positionAt(points: readonly Vec2[], stations: readonly number[], s: number): Vec2 {
@@ -293,7 +293,7 @@ export function detectCrossingRoad(network: RoadNetwork | PlanBase, req: Crossin
   if (!profile.ok) {
     const c = constraints[profile.constraint]!;
     if (profile.conflict) {
-      const msg = '上跨和下穿相距太近，坡度放不下';
+      const msg = '上跨与下穿间距不足';
       const blocker =
         c.segmentId !== undefined
           ? withElevation(base, markBlocker({ kind: 'segment', id: c.segmentId }, c.position, Math.max(8, c.half + 2), msg))
@@ -302,9 +302,10 @@ export function detectCrossingRoad(network: RoadNetwork | PlanBase, req: Crossin
     }
     const where = profile.end === 'start' ? `起点（交点 ${c.s.toFixed(0)} m 处）` : `终点（距终点 ${(L - c.s).toFixed(0)} m）`;
     const way = c.water ? (c.water === 'bridge' ? '桥' : '隧道') : c.kind === 'under' ? '下穿' : '上跨';
-    const msg = `${way}放不下：到${where}路面还${c.kind === 'under' ? '低' : '高'}于端点 ${profile.deficit.toFixed(1)} m，按 ${(grade * 100).toFixed(1)}% 坡度需延长 ${Math.ceil(profile.extraLength)} m`;
+    const msg = `这一端放不下${way}`;
+    const detail = `到${where}路面还${c.kind === 'under' ? '低' : '高'}于端点 ${profile.deficit.toFixed(1)} m，按 ${(grade * 100).toFixed(1)}% 坡度需延长 ${Math.ceil(profile.extraLength)} m`;
     if (c.segmentId === undefined) return { marks: marksOf(zBase), planned: { ok: false, errors: [msg], warnings: [], marks: marksOf(zBase) } };
-    const blocker = withElevation(base, markBlocker({ kind: 'segment', id: c.segmentId }, c.position, Math.max(8, c.half + 2), msg));
+    const blocker = withElevation(base, markBlocker({ kind: 'segment', id: c.segmentId }, c.position, Math.max(8, c.half + 2), msg, detail));
     return { marks: marksOf(zBase), planned: { ok: false, errors: [msg], warnings: [], marks: marksOf(zBase), blocker } };
   }
 
