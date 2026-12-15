@@ -29,24 +29,24 @@ export class SeamFixes {
   constructor(private readonly net: NetworkView) {}
 
   /**
-   * 交点离路段的端点不到 8 m（离最近的端点超过 3 m）。路段很短时两端可能都不到 8 m。
-   * 能处理时记下并返回 null，否则返回错误提示。
+   * 交点离路段的端点不到 8 m（离最近的端点超过 3 m）。路段端点是断头或能合成的接缝时记下，
+   * 之后按分割处理并截断或合成；端点是路口或合不成的接缝时并入最近的节点；
+   * 两端都是断头时整段会被去掉，仍拒绝。
    */
-  accept(ends: readonly { readonly node: NodeId; readonly d: number }[]): string | null {
+  accept(ends: readonly { readonly node: NodeId; readonly d: number }[]): 'split' | { readonly nodeId: NodeId } | { readonly error: string } {
     const trims: NodeId[] = [];
     const seams: NodeId[] = [];
-    for (const { node, d } of [...ends].sort((a, b) => a.d - b.d)) {
+    const sorted = [...ends].sort((a, b) => a.d - b.d);
+    for (const { node } of sorted) {
       const count = this.net.getNode(node)!.segments.length;
       if (count === 1) trims.push(node);
       else if (count === 2 && this.canMerge(node)) seams.push(node);
-      else if (count === 2) return seamMessage(d);
-      else return '离已有路口过近';
+      else return { nodeId: sorted[0]!.node };
     }
-    // 两端都是断头：整段都会被去掉
-    if (trims.length > 1) return `路段长度不足 ${MIN_SEGMENT_LENGTH} m`;
+    if (trims.length > 1) return { error: `路段长度不足 ${MIN_SEGMENT_LENGTH} m` };
     for (const n of trims) this.trims.add(n);
     for (const n of seams) this.seams.add(n);
-    return null;
+    return 'split';
   }
 
   get active(): boolean {
@@ -69,7 +69,7 @@ export class SeamFixes {
   apply(stops: readonly SplitStop[], errors: string[]): void {
     for (const st of stops) {
       if (st.target.kind !== 'node') continue;
-      if (this.seams.has(st.target.nodeId)) errors.push(seamMessage(null));
+      if (this.seams.has(st.target.nodeId)) errors.push(seamMessage());
       if (this.trims.has(st.target.nodeId)) errors.push('离路端过近');
     }
     if (errors.length) return;
@@ -80,7 +80,7 @@ export class SeamFixes {
       const id = this.nextMergedId--;
       const m = mergeRoad(this.net, seam, this.seams, id);
       if (!m) {
-        errors.push(seamMessage(null));
+        errors.push(seamMessage());
         return;
       }
       this.merged.set(id, m);
@@ -130,6 +130,6 @@ export class SeamFixes {
   }
 }
 
-function seamMessage(d: number | null): string {
-  return d === null ? '接缝无法合并' : '离接缝过近';
+function seamMessage(): string {
+  return '接缝无法合并';
 }

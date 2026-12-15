@@ -270,7 +270,7 @@ function surfaceGap(c: SampledCurve, pr: Projection, p: Vec2, halfWidth: number)
  * 路段上弧长 s 处如果在某个端点的范围内，返回那个节点。s 必须用 lengthAtT 由结果的 t 求出，与 planAddRoad 一致。
  * - 路口节点：端口退让距离以内（宽路路口里光标大多落在这里），在那里分割路段会与路口重叠，修路必然失败；
  *   离节点不超过 NODE_REUSE_DISTANCE 时修路本来就会复用节点。
- * - 延续节点和断头：离节点不到 MIN_SEGMENT_LENGTH，在那里分割会留下过短的路段，修路必然报"离已有路口太近"。
+ * - 延续节点和断头：离节点不到 MIN_SEGMENT_LENGTH，在那里分割会留下过短的路段；吸附到节点上直接接过去。
  */
 function junctionAreaNode(net: RoadNetwork, sid: SegmentId, s: number, elevation: number): NodeId | null {
   const seg = net.getSegment(sid)!;

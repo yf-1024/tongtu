@@ -165,17 +165,23 @@ describe('planAddRoad', () => {
     expectValid(net);
   });
 
-  it('交点离已有节点 ≤ 3 m 时复用节点，离路口 3–8 m 报"离已有路口太近"', () => {
+  it('交点离已有节点 ≤ 3 m 时复用节点，端点离路口 3–8 m 时并入路口', () => {
     const net = new RoadNetwork();
     addRoad(net, v(0, 0), v(200, 0));
     const ok = addRoad(net, v(2, -100), v(2, 100));
     expect(net.getNode(1)!.segments.length).toBe(3);
     expect(ok.newSegmentIds.length).toBe(2);
+    // 新路端点落在东西向道路上、离路口 5 m：并入路口，不切出 5 m 的短路段
     const net2 = new RoadNetwork();
     addRoad(net2, v(0, 0), v(200, 0));
     addRoad(net2, v(0, 0), v(-200, 0));
-    addRoad(net2, v(0, 0), v(0, -100));
-    expectError(planRoad(net2, v(5, -100), v(5, 100)), /离已有路口过近/);
+    addRoad(net2, v(0, 0), v(0, 100));
+    const r = planRoad(net2, v(5, -100), v(5, 0));
+    expect(r.ok).toBe(true);
+    if (r.ok) net2.applyChangeset(r.changeset, 'forward');
+    const junction = net2.nodeIds().map((id) => net2.getNode(id)!).find((n) => Math.abs(n.position.x) < 1e-6 && Math.abs(n.position.y) < 1e-6)!;
+    expect(junction.segments.length).toBe(4);
+    expect(net2.nodeIds().some((id) => Math.abs(net2.getNode(id)!.position.x - 5) < 1e-6 && Math.abs(net2.getNode(id)!.position.y) < 1e-6)).toBe(false);
   });
 
   it('曲线路两次穿过同一条路', () => {

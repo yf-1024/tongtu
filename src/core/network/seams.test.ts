@@ -196,16 +196,19 @@ describe('修路穿过接缝附近', () => {
     expect(map.has(b)).toBe(false);
   });
 
-  it('单行道（横断面不对称）反向相接：合不成，报接缝的提示', () => {
+  it('单行道（横断面不对称）反向相接：合不成，新路并入接缝节点', () => {
     const net = new RoadNetwork();
     addRoad(net, v(0, 0), v(100, 0), { cs: 'local-oneway-2' });
     addRoad(net, v(200, 0), v(100, 0), { cs: 'local-oneway-2' });
     const r = planRoad(net, v(104, -50), v(104, 50), { cs: 'local-2' });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.join('；')).toMatch(/离接缝过近/);
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    executeWithUndo(net, r.changeset);
+    const seam = nodeAt(net, v(100, 0))!;
+    expect(net.getNode(seam)!.segments.length).toBe(4);
+    expect(nodeAt(net, v(104, 0))).toBeUndefined();
   });
 
-  it('曲线接缝合不成时报接缝的提示', () => {
+  it('曲线接缝合不成时新路并入接缝节点', () => {
     const net = new RoadNetwork();
     // 弯道接直路：切线连续，但一条三次曲线拟合不了
     addRoad(net, v(0, 0), v(100, 100), { control: v(100, 0) });
@@ -213,16 +216,20 @@ describe('修路穿过接缝附近', () => {
     const seam = nodeAt(net, v(100, 100))!;
     expect(mergeRoad(net, seam, new Set(), 99)).toBeNull();
     const r = planRoad(net, v(50, 104), v(150, 104));
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors).toContain('离接缝过近');
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    executeWithUndo(net, r.changeset);
+    expect(net.getNode(seam)!.segments.length).toBe(4);
   });
 
-  it('路口附近照旧报离路口太近', () => {
+  it('路口附近修路并入路口', () => {
     const net = seamRoad();
     addRoad(net, v(100, 0), v(100, 100));
+    const junction = nodeAt(net, v(100, 0))!;
     const r = planRoad(net, v(104, 0), v(104, -80));
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.join('；')).toMatch(/离已有路口过近/);
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    executeWithUndo(net, r.changeset);
+    expect(net.getNode(junction)!.segments.length).toBe(4);
+    expect(nodeAt(net, v(104, 0))).toBeUndefined();
   });
 
   it('端点吸附在接缝附近的路段上：丁字路口，接缝合掉', () => {
