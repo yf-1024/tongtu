@@ -2,7 +2,7 @@
 
 本文由 `node scripts/gen-file-index.mjs` 从代码生成，不要手改；`npm run verify-file-index` 检查它与代码一致（行号变化也算不一致）。改了下列源文件后重新运行该命令并一起提交。
 
-覆盖 `src/` 下超过 600 行的非测试源文件，共 28 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
+覆盖 `src/` 下超过 600 行的非测试源文件，共 29 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
 
 ## `src/app/AppActions.ts`（667 行）
 
@@ -279,7 +279,7 @@
 | `TemplateRun` | 类 | 934 | 逐步规划（预览每帧走一步）：step 返回后看 finished，结果在 result() |
 | `planInterchange` | 函数 | 1062 | 一次规划整座立交 |
 
-## `src/core/network/mainCross.ts`（627 行）
+## `src/core/network/mainCross.ts`（660 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -289,7 +289,8 @@
 | `mainCrossSite` | 函数 | 67 | 路口 nid 能做主路下穿、上跨时返回它 |
 | `planMainCross` | 函数 | 213 | 主路下穿或上跨路口 nid（路口圆盘"主路下穿""主路上跨"）：主幅在路口前后单独成路段，按交叉方式的默认坡度和净空 （crossingDesign，与修路的下穿、上跨相同）下穿或上跨路口，两端合幅点放在主幅离开地面处（第一个变坡点再往外一个竖曲线切线长） |
 | `planMainAtGrade` | 函数 | 517 | 主路回到地面（切到平交、仅辅路或换一种分开方式时的一步）：去掉主幅单独的一段和两端合幅点，路口两侧接回组合路段穿过路口 |
-| `withMainCrossings` | 函数 | 600 | 修平行路时的交叉方式（下穿、上跨）只作用于主幅：整组按平交修，这一笔新成的主辅路路口（主幅两侧都有辅路）逐个做主路下穿或上跨 |
+| `withMainCrossings` | 函数 | 600 | 修主辅路或平行路时的交叉方式（下穿、上跨）只作用于主幅：整笔按平交修，这一笔新成的主辅路路口（主幅两侧都有辅路）逐个做主路下穿或上跨 |
+| `withMainCrossChoices` | 函数 | 609 | 按交点标签选的交叉方式：新成的主辅路路口取离它最近的非平交标签（2 m 内），没标或平交的路口保持平交 |
 
 ## `src/core/network/operations.ts`（1418 行）
 
@@ -310,6 +311,32 @@
 | `planRemoveRoads` | 函数 | 1345 | 拖选拆除：把几段路（各自带 removalGroup）一次拆掉，合成一个变更集（一步撤销） |
 | `RoadPreviewRequest` | 接口 | 1374 |  |
 | `computeRoadPreview` | 函数 | 1392 | 不依赖路网，直接根据曲线、横断面和两端高程算出路段几何（不做路口退让），供绘制工具显示虚影 |
+
+## `src/core/network/parallelRoad.ts`（641 行）
+
+| 名称 | 种类 | 行号 | 说明 |
+|---|---|---|---|
+| `PARALLEL_MIN` | 常量 | 31 | 一组平行路最少、最多几条 |
+| `PARALLEL_MAX` | 常量 | 32 |  |
+| `GROUP_MAX_GAP` | 常量 | 34 | 识别一组路端时，相邻两条路红线之间允许的最大间距（米）和最小间距（负值：红线可以有这么多重叠，容误差） |
+| `isOneWay` | 函数 | 46 | 全部车道同向：单向路 |
+| `ParallelRoadSpec` | 接口 | 51 |  |
+| `layoutParallel` | 函数 | 66 | 整组的布局：横断面从左到右，相邻红线间距 gap，整组关于笔线居中 |
+| `ParallelRequest` | 接口 | 77 |  |
+| `ParallelRoadResult` | 接口 | 102 |  |
+| `ParallelPlanResult` | 类型 | 112 |  |
+| `ParallelLine` | 接口 | 124 |  |
+| `parallelLines` | 函数 | 131 | 各条路的偏移线 |
+| `planParallelRoads` | 函数 | 148 | 规划一组平行路 |
+| `ParallelGroupEnd` | 接口 | 436 |  |
+| `ParallelGroup` | 接口 | 445 |  |
+| `findParallelGroup` | 函数 | 487 | 以断头节点 nodeId 为起点，找同一组平行路的路端：高程相同、方向一致、沿路方向位置相同、 沿横向排成一串，相邻红线间距在 [0, GROUP_MAX_GAP] |
+| `findParallelGroupNear` | 函数 | 553 | point 附近 radius 内（按整组中心算）最近的一组平行路的路端，续画用 |
+| `groupRoads` | 函数 | 581 | 组的整组起点转成规划请求里的各条路（起点接各自的路端） |
+| `DualCarriagewayRequest` | 接口 | 587 |  |
+| `CarriagewayResult` | 接口 | 599 |  |
+| `DualCarriagewayResult` | 类型 | 606 |  |
+| `planDualCarriageway` | 函数 | 617 | 单幅快速路开平行、两条、间距 0 |
 
 ## `src/core/network/planBase.ts`（1299 行）
 
@@ -333,14 +360,14 @@
 | `surfaceProfile` | 函数 | 1203 | 路段的路面高程剖面（弧长 → 高程），与几何层相同：裁剪区间内线性、路口内等于节点高程，平坡段（SegmentEndCap.flat）按几何层的规则 |
 | `tangentAt` | 函数 | 1272 | 曲线在参数 t 处的单位切向 |
 
-## `src/core/network/rampPlan.ts`（682 行）
+## `src/core/network/rampPlan.ts`（683 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `planRamp` | 函数 | 53 | 规划修一个出口或入口 |
-| `rampShapeOf` | 函数 | 403 | 匝道的线形数据（M5-P65）：curves、pieces 按行车顺序，多段时按整条匝道算，纵坡逐段对照 |
-| `resolveFar` | 函数 | 630 | 解析匝道远端：已有节点、在已有路段上切出的节点或空地新节点 |
-| `farAlignDirection` | 函数 | 673 | 远端接已有匝道的端头（只连着这一条匝道路段，车流接得上：出口接从这里驶出的匝道，入口接驶入这里的匝道）时， 到达远端后接着走的方向（绘制方向）：最后一笔曲线的终点切向与它一致，两条匝道在端头处不折 |
+| `planRamp` | 函数 | 54 | 规划修一个出口或入口 |
+| `rampShapeOf` | 函数 | 404 | 匝道的线形数据（M5-P65）：curves、pieces 按行车顺序，多段时按整条匝道算，纵坡逐段对照 |
+| `resolveFar` | 函数 | 631 | 解析匝道远端：已有节点、在已有路段上切出的节点或空地新节点 |
+| `farAlignDirection` | 函数 | 674 | 远端接已有匝道的端头（只连着这一条匝道路段，车流接得上：出口接从这里驶出的匝道，入口接驶入这里的匝道）时， 到达远端后接着走的方向（绘制方向）：最后一笔曲线的终点切向与它一致，两条匝道在端头处不折 |
 
 ## `src/core/network/RoadNetwork.ts`（766 行）
 
@@ -497,7 +524,7 @@
 |---|---|---|---|
 | `RoadEditor` | 类 | 56 |  |
 
-## `src/tools/RoadTool.ts`（879 行）
+## `src/tools/RoadTool.ts`（897 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|

@@ -11,7 +11,7 @@
 | `roadPenQueries.ts` | 由设置推出的判断和取值：`parallelOn`、`isRamp`、`penRole`、`penRoads`、`innerLimit`、`penPieces` |
 | `roadPenHover.ts` | 光标处吸附：`computeHover`（实际起点、沿线路径、曲线求解、按坡度改高程） |
 | `roadCurveSolve.ts` | 曲线线形：`solveCurve`、`solveFree`、`offsetPathTo`、起向与路端方向 |
-| `roadPenPlan.ts` | 规划与虚影：`planSingle`（逐交点规划）、`planAlong`、`planParallel`、`roadPreview`、`parallelPreview` |
+| `roadPenPlan.ts` | 规划与虚影：`planSingle`（逐交点规划、主辅路主幅立体交叉）、`planAlong`、`planParallel`（逐交点标签）、`roadPreview`、`parallelPreview` |
 | `roadPlanPreview.ts` | 规划结果的虚影几何（变宽点、弯道、合幅）和只读纵断面数据 |
 | `roadPenLabel.ts` | 光标处浮动标签的内容：`penLabel`、键入框提示 `entryLines` |
 | `roadPenEntry.ts` | R、G 共用键入框的状态和按键处理 `PenEntry` |
@@ -22,9 +22,9 @@
 | `rampPenState.ts` | 匝道笔的常量、类型和全部可变状态 `RampPenState` |
 | `rampPenLine.ts` | 匝道线形：起点与方向、半径、绕行避让、`solvePath` |
 | `rampPenHover.ts` | 匝道笔悬停判定：分合流点、分岔点、远端 |
-| `rampPenRequest.ts` | 出口、入口、分岔、连接匝道、draft 的请求组装与纯规划 |
-| `rampPenPlan.ts` | 每帧规划与预览、半径超限条带、交叉点 |
-| `rampPenLabel.ts` | 标记圈和浮动标签行 |
+| `rampPenRequest.ts` | 出口、入口、分岔、连接匝道、draft 的请求组装（含逐水段过水选择换算）与纯规划 |
+| `rampPenPlan.ts` | 每帧规划与预览、半径超限条带、交叉点、水段标签（`waterMarksFor`） |
+| `rampPenLabel.ts` | 标记圈和浮动标签行（水段提示点标签或按 3 切换） |
 | `rampPenConfirm.ts` | 点击确认并提交各类匝道 |
 | `rampPenShape.ts` | 条带、带状几何的小工具 |
 | `RoadEditor.ts` | 点选编辑主类：指针、悬停、拖动、预览、`update`、提交 |

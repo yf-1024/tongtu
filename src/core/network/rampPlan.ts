@@ -17,6 +17,7 @@ import { RAMP_WIDENING_TAPER, narrowingTaperLength } from '../geometry/transitio
 import { CUTBACK_FREE_END_MARGIN, GORE_END_MARGIN } from '../geometry/constants';
 import { rampJunction, rampProblems } from './rampRules';
 import { waterAdjustedPath } from './rampWater';
+import { waterRequested } from './waterCrossing';
 import type { RoadNetwork } from './RoadNetwork';
 import { GROUND_TOLERANCE, MIN_HEIGHT_ABOVE_GROUND, MIN_RADIUS_MARGIN, MIN_SEGMENT_LENGTH, NODE_REUSE_DISTANCE, tooDeepMessage } from './rules';
 import { mergeSeams } from './seamCleanup';
@@ -289,7 +290,7 @@ function planOnce(
   });
   if (!path.ok) throw new PlanError(path.error);
   const waterSpeed = req.designSpeedKmh ?? designCs.speedLimitKmh;
-  const water = req.water ? waterAdjustedPath(base.ground, path.pieces, hw, req.water, zN, far.elevation, waterSpeed, req.kind, code) : null;
+  const water = waterRequested(req) ? waterAdjustedPath(base.ground, path.pieces, hw, req, zN, far.elevation, waterSpeed, req.kind, code) : null;
   if (water && !water.ok) throw new PlanError(water.error);
   const pathPieces = water ? water.pieces : path.pieces;
   const waterApplied = water?.applied ?? false;

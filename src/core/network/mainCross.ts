@@ -14,7 +14,7 @@ import { type CombinedPart, combinedSectionId, isCombinedSectionId, oppositeShif
 import { carryJunctionSettings } from './controlLinkage';
 import { approachProblems, approachRoom, defaultLength, defaultTaper, RANK } from './approachRules';
 import { type CrossingKind, type ProfileResult, crossingProfile } from './crossingProfile';
-import { crossingDesign } from './crossingRoad';
+import { type CrossingMark, crossingDesign } from './crossingRoad';
 import { totalWidth } from './crossSections';
 import { mainParts } from './mainSideRange';
 import { type PlanBase, checkPlannedChange, extendBase, toPlanBase } from './planBase';
@@ -594,13 +594,42 @@ export function planMainAtGrade(network: RoadNetwork | PlanBase, nid: NodeId): M
 
 
 /**
- * 修平行路时的交叉方式（下穿、上跨）只作用于主幅：整组按平交修，这一笔新成的主辅路路口（主幅两侧都有辅路）逐个做主路下穿或上跨。
+ * 修主辅路或平行路时的交叉方式（下穿、上跨）只作用于主幅：整笔按平交修，这一笔新成的主辅路路口（主幅两侧都有辅路）逐个做主路下穿或上跨。
  * 某个路口做不了时整笔报错，写明原因。
  */
 export function withMainCrossings<T extends { readonly changeset: Changeset; readonly warnings: string[] }>(
   network: RoadNetwork | PlanBase,
   plan: T,
   kind: CrossingKind,
+): (T & { readonly ok: true; readonly degrades?: readonly Degrade[] }) | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] } {
+  return applyMainCrosses(network, plan, () => kind);
+}
+
+/** 按交点标签选的交叉方式：新成的主辅路路口取离它最近的非平交标签（2 m 内），没标或平交的路口保持平交。 */
+export function withMainCrossChoices<T extends { readonly changeset: Changeset; readonly warnings: string[] }>(
+  network: RoadNetwork | PlanBase,
+  plan: T,
+  marks: readonly CrossingMark[],
+): (T & { readonly ok: true; readonly degrades?: readonly Degrade[] }) | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] } {
+  return applyMainCrosses(network, plan, (position) => {
+    let best: CrossingKind | null = null;
+    let bestD = 2;
+    for (const m of marks) {
+      if (m.water !== undefined || m.mode === 'level') continue;
+      const d = Math.hypot(m.position.x - position.x, m.position.y - position.y);
+      if (d < bestD) {
+        bestD = d;
+        best = m.mode;
+      }
+    }
+    return best;
+  });
+}
+
+function applyMainCrosses<T extends { readonly changeset: Changeset; readonly warnings: string[] }>(
+  network: RoadNetwork | PlanBase,
+  plan: T,
+  kindAt: (position: Vec2) => CrossingKind | null,
 ): (T & { readonly ok: true; readonly degrades?: readonly Degrade[] }) | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] } {
   const base = toPlanBase(network);
   let cs = plan.changeset;
@@ -616,6 +645,10 @@ export function withMainCrossings<T extends { readonly changeset: Changeset; rea
   const degrades: Degrade[] = [];
   for (const nid of [...touched].sort((a, b) => a - b)) {
     if (!mainCrossSite(view, nid)) continue;
+    const node = view.getNode(nid);
+    if (!node) continue;
+    const kind = kindAt(node.position);
+    if (!kind) continue;
     const r = planMainCross(view, nid, kind, (id) => !base.getNode(id));
     if (!r.ok) return { ok: false, errors: [r.error], warnings };
     cs = combineChangesets(cs, r.changeset);

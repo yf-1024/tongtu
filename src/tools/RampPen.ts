@@ -1,5 +1,6 @@
 import { distance } from '../core/math/vec';
 import { isCollectorSection } from '../core/network/crossSections';
+import type { CrossingMark } from '../core/network/crossingRoad';
 import type { RampForkResult } from '../core/network/rampFork';
 import type { RampSiteCheck } from '../core/network/rampSite';
 import type { RampPlanResult } from '../core/network/rampTypes';
@@ -97,6 +98,16 @@ export class RampPen {
   /** 预览线形与已有道路的立体交叉，给 RoadTool 画高差标注。 */
   get crossings(): readonly RoadCrossing[] {
     return this.pen.crossingList;
+  }
+
+  /** 预览线形的水段标签（桥 / 隧道），给 RoadTool 显示和点击切换。 */
+  get waterMarks(): readonly CrossingMark[] {
+    return this.pen.waterMarks;
+  }
+
+  /** 切换第 index 个水段的桥 / 隧道。 */
+  toggleWater(index: number): void {
+    this.pen.toggleWater(index);
   }
 
   /** 状态栏的立交占地：本笔规划通过时含预览中的匝道，否则是起点或光标处主线附近的那座；没有时 null。 */
@@ -249,11 +260,11 @@ export class RampPen {
     return false;
   }
 
-  /** 每帧调用：刷新悬停、规划和预览；返回是否认领指针（false 时 RoadTool 按普通路处理）。 */
-  update(pointer: PointerState | null, start: PlacedPoint | null): boolean {
+  /** 每帧调用：刷新悬停、规划和预览；返回是否认领指针（false 时 RoadTool 按普通路处理）。holdPointer 时不动光标位置（指针在水段标签上）。 */
+  update(pointer: PointerState | null, start: PlacedPoint | null, holdPointer = false): boolean {
     if (!this.pen.ctx) return false;
-    const moved = pointer?.x !== this.pen.pointer?.x || pointer?.y !== this.pen.pointer?.y || pointer?.alt !== this.pen.pointer?.alt;
-    this.pen.pointer = pointer;
+    const moved = !holdPointer && (pointer?.x !== this.pen.pointer?.x || pointer?.y !== this.pen.pointer?.y || pointer?.alt !== this.pen.pointer?.alt);
+    if (!holdPointer) this.pen.pointer = pointer;
     if (start !== this.pen.start) {
       this.pen.start = start;
       // 起点换了（修完、取消或撤销）：draft 的中间点属于原来的起点

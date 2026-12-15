@@ -4,6 +4,7 @@ import { type RampRadiusSpan, type RampStroke } from './rampPath';
 import type { SnapTarget } from './operations';
 import type { NodeId, SegmentId } from './types';
 import type { RampCode } from './alignment';
+import type { WaterChoice, WaterMode } from './waterCrossing';
 
 // 匝道规划的请求、结果类型和共用常数（docs/modules/ramp-data.md"匝道操作"）。
 
@@ -83,9 +84,13 @@ export interface RampRequest {
   readonly codeRoads?: readonly SegmentId[];
   /**
    * 过水快捷方式：笔线过水时按最低净空（桥）或最低覆土（隧道）定纵断面，坡度取匝道最大纵坡；
-   * 不过水时不起作用。修完一条匝道后由工具复位。
+   * water 是旧整笔方式，不给 waterDefault / waterChoices 时每个水段都按它；不过水时不起作用。
    */
-  readonly water?: 'bridge' | 'tunnel';
+  readonly water?: WaterMode;
+  /** 逐水段：给了就处理笔线上全部水段，没被 waterChoices 列出的按它（默认桥）。 */
+  readonly waterDefault?: WaterMode;
+  /** 逐水段选择：按沿笔线从起点数的水段序号覆盖默认过水方式。 */
+  readonly waterChoices?: readonly WaterChoice[];
 }
 
 /** 出入口在主线行车方向的哪一侧。 */

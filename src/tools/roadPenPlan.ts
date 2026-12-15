@@ -1,6 +1,7 @@
 import { type CubicBezier, straightBezier } from '../core/math/bezier';
 import { buildSampledCurve } from '../core/math/curve';
 import { type CrossingMark, detectCrossingRoad, withCrossingHintResult } from '../core/network/crossingRoad';
+import { withMainCrossChoices } from '../core/network/mainCross';
 import { type AddRoadRequest, type PlanResult, computeRoadPreview, planAddRoad } from '../core/network/operations';
 import { type ParallelPlanResult, parallelLines, planParallelRoads } from '../core/network/parallelRoad';
 import { canHugTerrain } from '../core/network/terrainSegment';
@@ -53,22 +54,37 @@ export function planSingle(p: PenState, notes: CrossingNotes, s: PlacedPoint, h:
   if (p.curve && !p.curve.ok) return { ok: false, errors: [p.curve.error], warnings: [] };
   const net = p.editor.network;
   const path = p.alongPath ?? curvePieces(p);
-  if (isMainSide(p)) return path ? planAlong(p, s, h, path) : planAddRoad(net, request(p, s, h));
+  // 交叉方式检测：普通路用于求整笔纵断面，主辅路用于交点标签和主幅逐个下穿 / 上跨；都在两端没对齐、不沿已有路时做
+  const crossingReq = !p.alongPath && !s.align && !h.align && !isRamp(p)
+    ? {
+        start: s.target,
+        end: h.target,
+        path: path ?? [straightBezier(s.position, h.position)],
+        crossSectionId: p.settings.crossSectionId,
+        startElevation: s.elevation,
+        endElevation: h.elevation,
+        ...(p.gradePercent !== null ? { grade: Math.abs(p.gradePercent) / 100 } : {}),
+        choices: p.crossingChoices,
+        ...profileField(p, s, h),
+        ...rampSpeedField(p),
+      }
+    : null;
+  if (isMainSide(p)) {
+    // 整笔先按平交修（主辅路与横路成普通路口、辅路平交），选了主幅下穿 / 上跨的交点再逐个换
+    const crossed = crossingReq ? detectCrossingRoad(net, crossingReq) : null;
+    const marks = crossed?.marks ?? [];
+    if (crossed) notes.marks = marks;
+    const plan = path ? planAlong(p, s, h, path) : planAddRoad(net, request(p, s, h));
+    if (!plan.ok) return crossed ? withCrossingHintResult(plan) : plan;
+    if (!marks.some((m) => m.mode !== 'level')) return plan;
+    return withMainCrossChoices(net, plan, marks);
+  }
   // 单幅普通道路：逐个交点按选择的交叉方式、逐水段按桥 / 隧道（默认桥）求纵断面；全平交且不过水时检测结果没有规划
-  if (!p.alongPath && !s.align && !h.align && !isRamp(p)) {
+  if (crossingReq) {
     const crossed = detectCrossingRoad(net, {
-      start: s.target,
-      end: h.target,
-      path: path ?? [straightBezier(s.position, h.position)],
-      crossSectionId: p.settings.crossSectionId,
-      startElevation: s.elevation,
-      endElevation: h.elevation,
-      ...(p.gradePercent !== null ? { grade: Math.abs(p.gradePercent) / 100 } : {}),
-      choices: p.crossingChoices,
+      ...crossingReq,
       waterDefault: 'bridge',
       waterChoices: p.waterChoices,
-      ...profileField(p, s, h),
-      ...rampSpeedField(p),
     });
     if (crossed) {
       notes.marks = crossed.marks;
@@ -84,11 +100,28 @@ export function planSingle(p: PenState, notes: CrossingNotes, s: PlacedPoint, h:
   return along.ok || !hint ? along : withCrossingHintResult(along);
 }
 
-export function planParallel(p: PenState, s: PlacedPoint, h: SnapResult): ParallelPlanResult {
+export function planParallel(p: PenState, notes: CrossingNotes, s: PlacedPoint, h: SnapResult): ParallelPlanResult {
   if (p.curve && !p.curve.ok) return { ok: false, errors: [p.curve.error], warnings: [] };
-  const plan = planParallelRoads(p.editor.network, {
-    pieces: penPieces(p, s, h),
-    roads: parallelRoads(p),
+  const pieces = penPieces(p, s, h);
+  const roads = parallelRoads(p);
+  const hasRamp = roads.some((r) => p.editor.network.getCrossSection(r.crossSectionId)?.roadClass === 'ramp');
+  // 交点标签按笔线中心线算；平行路里含匝道类时不标（匝道按自己的纵坡规划，不用这个选择）
+  if (!hasRamp) {
+    const crossed = detectCrossingRoad(p.editor.network, {
+      start: s.target,
+      end: h.target,
+      path: pieces,
+      crossSectionId: p.settings.crossSectionId,
+      startElevation: s.elevation,
+      endElevation: h.elevation,
+      choices: p.crossingChoices,
+      ...profileField(p, s, h),
+    });
+    if (crossed) notes.marks = crossed.marks;
+  }
+  return planParallelRoads(p.editor.network, {
+    pieces,
+    roads,
     startElevation: s.elevation,
     endElevation: h.elevation,
     junctionLanes: p.settings.junctionLanes,
@@ -96,8 +129,8 @@ export function planParallel(p: PenState, s: PlacedPoint, h: SnapResult): Parall
     ...profileField(p, s, h),
     // 过水：每条平行路按自己的水段架桥（只有整组确实过水时才给，否则不挡合幅）
     ...(penWaterSpans(p, s, h).length > 0 ? { water: 'bridge' as const } : {}),
+    ...(hasRamp ? {} : { choices: p.crossingChoices, penCrossSectionId: p.settings.crossSectionId }),
   });
-  return plan;
 }
 
 /** 沿已有道路正上方的新路虚影：每段一个，高程与 planAlongRoad 相同（贴地时中间节点落在地面上）。 */

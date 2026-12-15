@@ -1,4 +1,4 @@
-import { Group, Mesh, type MeshBasicMaterial } from 'three';
+import { Group, Mesh, type MeshBasicMaterial, MathUtils, PerspectiveCamera } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Changeset } from '../core/commands/Changeset';
 import { splitMiddle } from '../core/network/rampPath';
@@ -9,13 +9,26 @@ import { addRoad } from '../core/testing/scenarios';
 import { riverGround } from '../core/testing/grounds';
 import { LEFT_RAMP_WARNING } from '../core/network/rampTypes';
 import { RoadNetwork } from '../core/network/RoadNetwork';
-import type { EditorContext, HintText, LabelLine, StatusReading } from './EditorContext';
+import type { EditorContext, HintText, LabelLine, StatusReading, WorldLabel } from './EditorContext';
 import { RoadTool } from './RoadTool';
 import type { ToolPointerEvent } from './Tool';
 
 // 屏幕坐标直接当作 core 坐标（pickGround 原样返回、pickRoad 拾取不到），在 Node 里驱动匝道工具。
 
 const v = (x: number, y: number): Vec2 => ({ x, y });
+
+/** 画面 1280 × 800、视角 50° 的相机；与 RoadTool.test.ts 相同，给交点标签的屏幕投影用。 */
+function testCamera() {
+  const camera = new PerspectiveCamera(50, 1280 / 800, 1, 10000);
+  camera.position.set(100, 250, 150);
+  camera.lookAt(100, 0, 0);
+  camera.updateMatrixWorld();
+  return {
+    distance: 300,
+    camera,
+    metersPerPixel: (depth: number) => (2 * depth * Math.tan(MathUtils.degToRad(camera.fov) / 2)) / 800,
+  };
+}
 
 /** 一条 1200 m 向东的单幅 3 车道快速路：行车方向右侧是 y < 0。 */
 function mainNet(): RoadNetwork {
@@ -28,6 +41,7 @@ function setup(net = mainNet(), picked: { id: number | null } = { id: null }) {
   let label: readonly LabelLine[] = [];
   let hint: HintText = '';
   let reading: StatusReading | null = null;
+  let worldLabels: readonly WorldLabel[] = [];
   let exited = 0;
   const executed: { label: string; cs: Changeset }[] = [];
   const notices: string[] = [];
@@ -36,7 +50,7 @@ function setup(net = mainNet(), picked: { id: number | null } = { id: null }) {
     get revision() {
       return revision;
     },
-    camera: { distance: 300 },
+    camera: testCamera(),
     execute(l: string, cs: Changeset) {
       net.applyChangeset(cs, 'forward');
       executed.push({ label: l, cs });
@@ -59,7 +73,9 @@ function setup(net = mainNet(), picked: { id: number | null } = { id: null }) {
       label = [];
     },
     showProfile() {},
-    showWorldLabels() {},
+    showWorldLabels(labels: readonly WorldLabel[]) {
+      worldLabels = labels;
+    },
     reveal() {},
     exitTool() {
       exited++;
@@ -87,6 +103,7 @@ function setup(net = mainNet(), picked: { id: number | null } = { id: null }) {
     notices,
     overlay,
     label: () => label.map((l) => l.text),
+    worldLabels: () => worldLabels,
     labelLines: () => label,
     labelTones: () => label.map((l) => l.tone ?? 'plain'),
     hint: () => (typeof hint === 'string' ? hint : hint('mouse')),
@@ -841,5 +858,24 @@ describe('修路笔选匝道：过水', () => {
     // 匝道在河上抬起来了（净空和坡度的具体数值在 rampWater.test.ts 锁）
     const wet = [...t.net.nodeIds()].map((id) => t.net.getNode(id)!).filter((n) => Math.abs(n.position.y) <= 90);
     expect(wet.filter((n) => n.elevation > 0).length).toBeGreaterThan(0);
+  });
+
+  it('出口匝道过河：水段标签在桥和隧道之间切换，切到隧道后按河床下穿', () => {
+    const net = new RoadNetwork(riverGround(80, 4));
+    addRoad(net, v(-500, 200), v(500, 200), { cs: 'expressway-1way-3' });
+    const t = setup(net);
+    t.move(0, 195);
+    t.click(0, 195);
+    t.move(400, -200);
+    expect(t.worldLabels().some((l) => l.text.startsWith('桥'))).toBe(true);
+    expect(t.label().some((l) => l.includes('点标签或按 3 切换'))).toBe(true);
+    expect(t.tool.toggleCrossing(0)).toBe(true);
+    t.tool.update();
+    expect(t.worldLabels().some((l) => l.text.startsWith('隧道'))).toBe(true);
+    expect(pen(t).lastPlan?.ok).toBe(true);
+    t.dbl(400, -200);
+    expect(t.executed.map((e) => e.label)).toEqual(['修出口']);
+    const wet = [...t.net.nodeIds()].map((id) => t.net.getNode(id)!).filter((n) => Math.abs(n.position.y) <= 40);
+    expect(wet.some((n) => n.elevation < -4)).toBe(true);
   });
 });

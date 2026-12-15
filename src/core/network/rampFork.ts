@@ -18,6 +18,7 @@ import { Draft, PlanError } from './rampDraft';
 import { type RampStroke, drivingPieces, rampPath } from './rampPath';
 import { farAlignDirection, rampShapeOf, resolveFar } from './rampPlan';
 import { waterAdjustedPath } from './rampWater';
+import { type WaterChoice, type WaterMode, waterRequested } from './waterCrossing';
 import { rampProblems } from './rampRules';
 import { type RampKind, type RampShape, SINGLE_LANE_RAMP } from './rampTypes';
 import type { RoadNetwork } from './RoadNetwork';
@@ -118,6 +119,8 @@ export interface RampForkBranch {
   readonly farElevation: number;
   /** 按绘制顺序（从分岔节点往远端）的笔，与 RampRequest.strokes 相同。 */
   readonly strokes: readonly RampStroke[];
+  /** 逐水段选择，含义同 RampRequest；不给时用整个请求的 waterChoices。 */
+  readonly waterChoices?: readonly WaterChoice[];
 }
 
 export interface RampForkRequest {
@@ -129,7 +132,10 @@ export interface RampForkRequest {
   /** 分支的设计速度（km/h，M5-P144）：不给时按单车道匝道的预设限速，给了且不同于预设时分支各段限速写成它。 */
   readonly designSpeedKmh?: number;
   /** 过水快捷方式：分支过水时按最低净空（桥）或最低覆土（隧道）定纵断面，坡度取匝道最大纵坡。 */
-  readonly water?: 'bridge' | 'tunnel';
+  readonly water?: WaterMode;
+  /** 逐水段默认方式，含义同 RampRequest.waterDefault。 */
+  readonly waterDefault?: WaterMode;
+  readonly waterChoices?: readonly WaterChoice[];
 }
 
 export type RampForkResult =
@@ -185,7 +191,12 @@ export function planRampFork(network: RoadNetwork | PlanBase, req: RampForkReque
       });
       if (!path.ok) throw new PlanError(path.error);
       const hw = totalWidth(branchCs) / 2;
-      const water = req.water ? waterAdjustedPath(base.ground, path.pieces, hw, req.water, zN, far.elevation, speedKmh, req.kind, code) : null;
+      const selection = {
+        ...(req.water !== undefined ? { water: req.water } : {}),
+        ...(req.waterDefault !== undefined ? { waterDefault: req.waterDefault } : {}),
+        ...((b.waterChoices ?? req.waterChoices) ? { waterChoices: b.waterChoices ?? req.waterChoices } : {}),
+      };
+      const water = waterRequested(selection) ? waterAdjustedPath(base.ground, path.pieces, hw, selection, zN, far.elevation, speedKmh, req.kind, code) : null;
       if (water && !water.ok) throw new PlanError(water.error);
       const pathPieces = water ? water.pieces : path.pieces;
       const waterApplied = water?.applied ?? false;

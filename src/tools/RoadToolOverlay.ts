@@ -94,6 +94,7 @@ export class RoadToolOverlay {
   private readonly controlMarker: Mesh;
   private guideLabels: WorldLabel[] = [];
   private crossingLabels: WorldLabel[] = [];
+  private rampLabels: WorldLabel[] = [];
   private crossingMarks: readonly CrossingMark[] = [];
   private crossingActive = -1;
 
@@ -146,6 +147,7 @@ export class RoadToolOverlay {
     for (const m of Object.values(this.markers)) m.removeFromParent();
     for (const m of this.alignDots) m.removeFromParent();
     this.crossingLabels = [];
+    this.rampLabels = [];
     this.blockerRing.hide();
     this.setGuides([], 0, null);
     this.preview.clear();
@@ -284,7 +286,7 @@ export class RoadToolOverlay {
   }
 
   private flushWorldLabels(): void {
-    this.editor.showWorldLabels([...this.guideLabels, ...this.crossingLabels]);
+    this.editor.showWorldLabels([...this.guideLabels, ...this.crossingLabels, ...this.rampLabels]);
   }
 
   /** 预览里每个与已有道路的交点、每个水段的小标签：写交叉方式（平交、下穿、上跨）或过水方式（桥、隧道），鼠标指向的那个带按键 3。 */
@@ -311,9 +313,7 @@ export class RoadToolOverlay {
 
   /** 匝道笔与已有道路的交叉点：标出净空，低于最小净空时写"不足"。 */
   setRampCrossings(crossings: readonly RoadCrossing[]): void {
-    this.crossingMarks = [];
-    this.crossingActive = -1;
-    this.crossingLabels = crossings.map((c) => ({
+    this.rampLabels = crossings.map((c) => ({
       position: c.position,
       elevation: Math.max(c.newElevation, c.otherElevation),
       text: `${clearanceText(c.clearance, MIN_CLEARANCE, STANDARD_CLEARANCE)}${c.clearance < MIN_CLEARANCE ? '（不足）' : c.clearance < STANDARD_CLEARANCE ? '（低于规范）' : ''}`,

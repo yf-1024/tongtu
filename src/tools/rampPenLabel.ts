@@ -126,11 +126,12 @@ export function refreshLabel(pen: RampPenState): void {
   pen.editor.showLabel(p.x, p.y, lines);
 }
 
-/** 匝道过水：水段长度、最大水深（过水段默认架桥）。 */
+/** 匝道过水：水段长度、最大水深；桥 / 隧道按各水段的标签切换。 */
 function waterLines(pen: RampPenState, lines: LabelLine[]): void {
   const wet = pen.waterSpans.reduce((sum, span) => sum + (span.s1 - span.s0), 0);
   const depth = Math.max(...pen.waterSpans.map((span) => span.maxDepth));
   lines.push({ text: `过水 ${wet.toFixed(0)} m · 最大水深 ${depth.toFixed(1)} m`, tone: 'info' });
+  lines.push({ text: '点标签或按 3 切换', tone: 'info' });
 }
 
 /** draft 模式：中间点笔数、远端离地高度、线形和不接主线时的规划结果。 */

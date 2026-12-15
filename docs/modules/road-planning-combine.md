@@ -4,7 +4,7 @@
 
 ## 整条主辅路
 
-`planAddRoad` 的横断面是组合横断面 id，走普通修路流程，与已有道路平交处是普通路口；没有合幅点，不在路口前后另外拆开。修路工具选主辅路卡片时平行开关不生效（`parallelOn`（`roadPenQueries.ts`），与已有道路一律平交；主路下穿、上跨在路口圆盘用 `planMainCross`，见[主路单独下穿、上跨](road-planning-combine-main-cross.md)）。场景和测试搭非预设的主辅路用 `src/core/testing/combined.ts` 的 `planMainSideRoad`（横断面按平行布局拼出）。
+`planAddRoad` 的横断面是组合横断面 id，走普通修路流程，与已有道路平交处是普通路口；没有合幅点，不在路口前后另外拆开。修路工具选主辅路卡片时平行开关不生效（`parallelOn`（`roadPenQueries.ts`），与已有道路默认平交；交点标签选下穿、上跨时由 `withMainCrossChoices` 把主幅换成 `planMainCross` 的立体交叉，辅路仍平交，见[主路单独下穿、上跨](road-planning-combine-main-cross.md)）。场景和测试搭非预设的主辅路用 `src/core/testing/combined.ts` 的 `planMainSideRoad`（横断面按平行布局拼出）。
 
 - **续画**：单条修路笔从组合路段断头续画，`planAddRoad` 合并接缝，接成一段。`findParallelGroup` 在组合路段断头上返回 null，平行开关不从它续画。
 - **拆路不拆回**：`fitTrunk` 对两端都是路口的组合路段，沿路口另一侧同方向的组合路段走（`reachesFuse`），走得到合幅点才按路口缩短或拆回；走不到（两头是断头）的是整条主辅路，不拆。一端路口一端断头、两端断头本来就不拆。
@@ -14,7 +14,7 @@
 
 主辅路与横路平交处默认是一个普通路口：组合横断面是一条臂，主幅、辅幅的车道都算这条臂的进口道，一条停止线、一套信号，人行横道横跨整条臂（[车道与标线](../design/lanes.md)）。横路从一侧丁字接上来、满足条件时默认是[辅路接入口](side-join.md)，不看横路等级。默认车道连接按幅分配（`laneConnections.ts` 的 `mainSideArm`、`defaultPairs`，规则见 [junction-control](junction-control.md#默认规则)）：主幅可左转，横路左右转可进主幅或辅幅。玩家在车道连接编辑器里增删的 `laneLinks` 不受这条默认限制，可以手动把横路接到主幅。
 
-平交按[修路规则](road-planning.md)第 4 条：主干路的主辅路照建；有快速路幅时只给建议（`expresswayAtGradeProblem`）；高速公路拒绝。主路不想被横路打断时用[主路单独下穿、上跨](road-planning-combine-main-cross.md)，地面路口只剩两侧辅路。
+平交按[修路规则](road-planning.md)第 4 条：主干路的主辅路照建；有快速路幅时只给建议（`expresswayAtGradeProblem`）；高速公路拒绝。主路不想被横路打断时，修路时点交点标签选下穿或上跨（或建成后在路口圆盘切换）用[主路单独下穿、上跨](road-planning-combine-main-cross.md)，地面路口只剩两侧辅路。
 
 ## 平行路组
 
@@ -35,7 +35,7 @@
 ## 修路
 
 - **`planAddRoad`**：规划前调用 `combineForRoad`；合幅被拒绝时退回不合幅的规划，不合幅也不行才报合幅的错误。新路平面穿过、或端点吸附在组里的一条路上时合幅；新路穿过已有组合路段、离它端上的合幅点不到 `COMBINE_REACH` 时，把合幅点往外推（`growTrunk`，接长组合路段）。差多少在组合路段自己身上量（`bandSpan`），差不到 `PUSH_TOLERANCE`（3 m）不推。每次处理一处，在合幅后的路网上递归规划，全部合成一个变更集，撤销一次撤回。端点吸附的路段被合掉时，改为吸附到组合路段上的投影点。
-- **`planParallelRoads`**（`parallelCombine.ts` 的 `planParallelCombined`）：新的一组整组能合（各条都通过 `canCombine`、间距在范围内、都在地图内）并且与已有道路平交时，沿笔线分段：平交范围（按上一节加长，相邻两段之间短于 `COMBINE_MIN_RUN` 的连成一段）修成组合路段，其余各条分开修，在分界处用 `fuseAt` 放合幅点接上。被新组穿过的已有平行路组由 `planAddRoad` 那一步合幅，两组相交时只有一个路口。整组不能合时逐条规划（[平行修路](ramp-data.md#平行修路)）。带 `ParallelRequest.water`（修路工具整组过水时传 `bridge`）时不合幅，每条路各自按自己的水段求桥的纵断面。
+- **`planParallelRoads`**（`parallelCombine.ts` 的 `planParallelCombined`）：新的一组整组能合（各条都通过 `canCombine`、间距在范围内、都在地图内）并且与已有道路平交时，沿笔线分段：平交范围（按上一节加长，相邻两段之间短于 `COMBINE_MIN_RUN` 的连成一段）修成组合路段，其余各条分开修，在分界处用 `fuseAt` 放合幅点接上。被新组穿过的已有平行路组由 `planAddRoad` 那一步合幅，两组相交时只有一个路口。整组不能合时逐条规划（[平行修路](ramp-data.md#平行修路)）。带 `ParallelRequest.water`（修路工具整组过水时传 `bridge`）时不合幅，每条路各自按自己的水段求桥的纵断面。带 `ParallelRequest.choices`（逐交点选平交 / 下穿 / 上跨，按笔线中心线的 `penCrossSectionId` 识别）时，每条平行路按同一被交路段和位置对应笔线交点的选择：选了立体交叉的已有道路不参与平交合幅，剩下的平交处仍合幅；含立体交叉的分开段或组合段用 `planCrossingRoad` 求纵断面（`planParallelCombined` 的 `liftedChoicesFor`，`src/core/snapping/alongRoad.ts` 的 `AlongRoadRequest` 透传 `ignoreSegments`、`ignoreNodes`、`mergeSeams`、`deferCheck`），笔线交点全平交且不过水时走原来的逐段规划。
 
 ## 拆路
 

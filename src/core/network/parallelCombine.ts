@@ -8,6 +8,7 @@ import { cross, dot, normalize, rightNormal, sub } from '../math/vec';
 import { COMBINE_MAX_GAP, COMBINE_MIN_RUN, COMBINE_REACH } from './autoCombine';
 import { canCombineAll, combinedSectionId, oppositeShift, partOffsets } from './combinedSection';
 import { controlResetBy } from './controlLinkage';
+import { type CrossingChoice, type CrossingMark, type CrossingMode, detectCrossingRoad, planCrossingRoad } from './crossingRoad';
 import { totalWidth } from './crossSections';
 import { laneLinksResetBy } from './laneLinks';
 import { type SnapTarget, finishPlannedChange, planAddRoad } from './operations';
@@ -92,7 +93,12 @@ interface Leg {
  * 一组平行路的分段规划。各条都能合幅（canCombineAll）、相邻间距不超过 COMBINE_MAX_GAP、笔线与已有道路有平交时用它；
  * 不需要时返回 null，由 planParallelRoads 按原来的办法逐条规划。
  */
-export function planParallelCombined(base: PlanBase, req: ParallelRequest, lines: readonly ParallelLine[]): ParallelPlanResult | null {
+export function planParallelCombined(
+  base: PlanBase,
+  req: ParallelRequest,
+  lines: readonly ParallelLine[],
+  penMarks: readonly CrossingMark[] = [],
+): ParallelPlanResult | null {
   const sections = req.roads.map((r) => base.getCrossSection(r.crossSectionId)!);
   if (!canCombineAll(sections)) return null;
   if (!req.pieces.every((p) => insideMap(p.p0) && insideMap(p.p3))) return null;
@@ -108,6 +114,12 @@ export function planParallelCombined(base: PlanBase, req: ParallelRequest, lines
   const half = Math.max(Math.abs(left), Math.abs(right));
   const pen = buildPath(req.pieces);
   const L = pen.length;
+  // 选了立体交叉的笔线交点（按被交路段和沿笔线位置）；对应的已有道路在笔线范围内的这一段不合并
+  const liftedPen: { segmentId: SegmentId; u: number }[] = [];
+  for (const m of penMarks) {
+    if (m.water !== undefined || m.segmentId === undefined || m.mode === 'level') continue;
+    liftedPen.push({ segmentId: m.segmentId, u: project(pen, m.position).u });
+  }
   const startNodes = req.roads.flatMap((r) => (r.startNode !== undefined ? [r.startNode] : []));
   const z0 = startNodes.length ? base.getNode(startNodes[0]!)!.elevation : req.startElevation;
   const z1 = req.endElevation;
@@ -146,13 +158,16 @@ export function planParallelCombined(base: PlanBase, req: ParallelRequest, lines
       if (Math.abs(dot(rel, pr.tangent)) > END_ALONG_TOL) continue;
       const lat = dot(rel, rightNormal(pr.tangent));
       if (lat < left || lat > right) continue;
+      const kk = Math.min(k, c.points.length - 2);
+      const tq = normalize(sub(c.points[kk + 1]!, c.points[kk]!));
+      const sin = Math.max(Math.abs(cross(tq, pr.tangent)), MIN_SIN);
+      const cot = Math.abs(dot(tq, pr.tangent)) / sin;
+      if (liftedPen.some((l) => l.segmentId === sid && Math.abs(pr.u - l.u) <= half * cot + 2)) continue;
       const zq = isTerrainSegment(base, seg)
         ? segmentElevationAt(base, seg, c.stations[k]!, c.length)
         : base.getNode(seg.start)!.elevation + ((base.getNode(seg.end)!.elevation - base.getNode(seg.start)!.elevation) * c.stations[k]!) / c.length;
       if (Math.abs(zq - zAt(pr.u)) >= AT_GRADE_MAX_DZ) continue;
-      const kk = Math.min(k, c.points.length - 2);
-      const tq = normalize(sub(c.points[kk + 1]!, c.points[kk]!));
-      const ext = hw / Math.max(Math.abs(cross(tq, pr.tangent)), MIN_SIN);
+      const ext = hw / sin;
       lo = Math.min(lo, pr.u - ext);
       hi = Math.max(hi, pr.u + ext);
     }
@@ -198,6 +213,33 @@ export function planParallelCombined(base: PlanBase, req: ParallelRequest, lines
 
   /** 按 pieces 逐段规划一条路（行车方向），两端目标给定。 */
   const planLeg = (pieces: readonly CubicBezier[], crossSectionId: string, start: SnapTarget, end: SnapTarget, zs: readonly number[], label: string): { start: NodeId; end: NodeId; ids: SegmentId[] } | null => {
+    const legReq = {
+      start,
+      end,
+      path: pieces,
+      crossSectionId,
+      startElevation: zs[0]!,
+      endElevation: zs[zs.length - 1]!,
+      ...(hug ? { profile: 'terrain' as const } : {}),
+    };
+    const choices = liftedChoicesFor(current, penMarks, legReq);
+    if (choices.length > 0) {
+      const res = planCrossingRoad(current, { ...legReq, choices, mergeSeams: false, ignoreSegments: ignoreSegs, ignoreNodes, deferCheck: true });
+      if (res) {
+        warnings.push(...res.warnings);
+        if (!res.ok) {
+          errors.push(...res.errors.map((e) => `${label}：${e}`));
+          blocker = res.blocker;
+          return null;
+        }
+        changeset = changeset ? combineChangesets(changeset, res.changeset) : res.changeset;
+        current = extendBase(current, res.changeset);
+        for (const n of res.changeset.nodes.added) ignoreNodes.add(n.id);
+        for (const s of res.changeset.segments.added) ignoreSegs.add(s.id);
+        allIds.push(...res.newSegmentIds);
+        return { start: res.startNodeId, end: res.endNodeId, ids: res.newSegmentIds };
+      }
+    }
     let prev: NodeId | null = null;
     let first: NodeId | null = null;
     let ids: SegmentId[] = [];
@@ -320,6 +362,32 @@ export function planParallelCombined(base: PlanBase, req: ParallelRequest, lines
   });
   for (const r of results) warnings.push(...urbanRunWarnings(view, r.segmentIds));
   return { ok: true, changeset: cs, warnings: [...new Set(warnings)], roads: results, laneLinksReset: laneLinksResetBy(cs), controlReset: controlResetBy(cs) };
+}
+
+/** 这一段路上的交点里选了立体交叉的（按笔线交点的选择，同一被交路段取位置最近的笔线交点）。 */
+function liftedChoicesFor(
+  current: PlanBase,
+  penMarks: readonly CrossingMark[],
+  req: { readonly start: SnapTarget; readonly end: SnapTarget; readonly path: readonly CubicBezier[]; readonly crossSectionId: string; readonly startElevation: number; readonly endElevation: number; readonly profile?: 'terrain' },
+): CrossingChoice[] {
+  if (!penMarks.some((m) => m.water === undefined && m.mode !== 'level')) return [];
+  const marks = detectCrossingRoad(current, { ...req, choices: [] })?.marks ?? [];
+  const choices: CrossingChoice[] = [];
+  for (const rm of marks) {
+    if (rm.water !== undefined || rm.segmentId === undefined) continue;
+    let mode: CrossingMode = 'level';
+    let bestD = Infinity;
+    for (const pm of penMarks) {
+      if (pm.water !== undefined || pm.segmentId !== rm.segmentId) continue;
+      const d = Math.hypot(pm.position.x - rm.position.x, pm.position.y - rm.position.y);
+      if (d < bestD) {
+        bestD = d;
+        mode = pm.mode;
+      }
+    }
+    if (mode !== 'level') choices.push({ segmentId: rm.segmentId, index: rm.index, mode });
+  }
+  return choices;
 }
 
 /**

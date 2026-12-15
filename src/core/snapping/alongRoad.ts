@@ -112,6 +112,11 @@ export interface AlongRoadRequest {
    * 给了时不再用 profile。
    */
   readonly profiles?: readonly ('terrain' | undefined)[];
+  /** 与已有路段求交、重叠时忽略的路段（分段规划一组平行路时忽略同组已规划的段）。 */
+  readonly ignoreSegments?: ReadonlySet<SegmentId>;
+  readonly ignoreNodes?: ReadonlySet<NodeId>;
+  readonly mergeSeams?: boolean;
+  readonly deferCheck?: boolean;
 }
 
 /**
@@ -185,6 +190,10 @@ export function planAlongRoad(network: RoadNetwork | PlanBase, req: AlongRoadReq
       ...(last && req.endAlign ? { endAlign: req.endAlign } : {}),
       ...(req.speedLimitKmh !== undefined ? { speedLimitKmh: req.speedLimitKmh } : {}),
       ...(pieceProfile(k) ? { profile: pieceProfile(k) } : {}),
+      ...(req.ignoreSegments ? { ignoreSegments: req.ignoreSegments } : {}),
+      ...(req.ignoreNodes ? { ignoreNodes: req.ignoreNodes } : {}),
+      ...(req.mergeSeams === false ? { mergeSeams: false } : {}),
+      ...(req.deferCheck ? { deferCheck: true } : {}),
     });
     warnings.push(...res.warnings);
     if (!res.ok) return { ok: false, errors: res.errors, warnings: [...new Set(warnings)], ...(res.blocker ? { blocker: res.blocker } : {}) };

@@ -309,12 +309,12 @@ export class RoadTool implements Tool, XrayDemandSource {
   onPointerDown(e: ToolPointerEvent): void {
     if (e.button !== 0) return;
     this.pointer = { x: e.screenX, y: e.screenY, alt: e.altKey, shift: e.shiftKey };
-    if (rampPenOn(this.pen) && this.ramp.pointerDown(e, this.start)) {
+    // 点在交点标签上：只切换这一个交点（平交 / 下穿 / 上跨，水面桥 / 隧道），不落点
+    if (this.toggleCrossingAt(e.screenX, e.screenY)) {
       this.markDirty();
       return;
     }
-    // 点在交点标签上：只切换这一个交点（平交 / 下穿 / 上跨，水面桥 / 隧道），不落点
-    if (this.toggleCrossingAt(e.screenX, e.screenY)) {
+    if (rampPenOn(this.pen) && this.ramp.pointerDown(e, this.start)) {
       this.markDirty();
       return;
     }
@@ -528,8 +528,9 @@ export class RoadTool implements Tool, XrayDemandSource {
     }
     if (rampPenOn(this.pen)) {
       this.profileStale = false;
-      if (this.ramp.update(this.pointer, this.start)) {
+      if (this.ramp.update(this.pointer, this.start, this.overCrossingLabel())) {
         this.showRampState();
+        this.updateCrossingFocus();
         return;
       }
     } else if (this.ramp.mode !== 'none') {
@@ -539,6 +540,9 @@ export class RoadTool implements Tool, XrayDemandSource {
     if (this.rampState.hide(this.editor, this.overlay)) {
       // 匝道笔不再认领：普通路的悬停、预览、标签重新算
       this.editor.setHint(this.start ? this.continueHint() : this.idleHint());
+      this.crossingMarks = [];
+      this.crossingActive = -1;
+      this.overlay.setCrossingLabels([], -1);
       this.markDirty();
     }
     if (this.inputDirty) {
@@ -621,6 +625,9 @@ export class RoadTool implements Tool, XrayDemandSource {
     this.candidateIndex = 0;
     this.prevDir = null;
     this.plan = null;
+    this.crossingMarks = [];
+    this.crossingActive = -1;
+    if (this.overlay.hasCrossingLabels) this.overlay.setCrossingLabels([], -1);
     this.markDirty();
   }
 
@@ -677,12 +684,13 @@ export class RoadTool implements Tool, XrayDemandSource {
 
   /** 地下视图自动打开：高度为负、这一笔预览有隧道部分，或某个交点是下穿、水段是隧道。 */
   xrayDemand(): XrayDemand | null {
-    const under = this.crossingNotes.marks.some((m) => m.mode === 'under');
+    const marks = rampPenOn(this.pen) ? this.ramp.waterMarks : this.crossingNotes.marks;
+    const under = marks.some((m) => m.mode === 'under');
     return this.settings.height < 0 || this.overlay.previewUnderground || under ? { circle: true, segments: [] } : null;
   }
 
   private confirmParallel(s: PlacedPoint, h: SnapResult): void {
-    const result = planParallel(this.pen, s, h);
+    const result = planParallel(this.pen, this.crossingNotes, s, h);
     if (!result.ok) {
       this.editor.notify(result.blocker?.text ?? result.errors.join('；'), 'error', result.blocker?.detail);
       this.plan = result;
@@ -729,7 +737,7 @@ export class RoadTool implements Tool, XrayDemandSource {
       return;
     }
     const t0 = performance.now();
-    this.plan = parallelOn(this.pen) ? planParallel(this.pen, s, h) : planSingle(this.pen, this.crossingNotes, s, h);
+    this.plan = parallelOn(this.pen) ? planParallel(this.pen, this.crossingNotes, s, h) : planSingle(this.pen, this.crossingNotes, s, h);
     this.lastPlanMs = performance.now() - t0;
     this.publishProfile();
     const tone = !this.plan.ok ? 'error' : this.plan.warnings.length > 0 ? 'warn' : 'ok';
@@ -779,7 +787,12 @@ export class RoadTool implements Tool, XrayDemandSource {
       this.hover = null;
       this.plan = null;
     }
-    this.crossingMarks = [];
+    const marks = this.ramp.waterMarks;
+    if (marks !== this.crossingMarks) {
+      this.crossingMarks = marks;
+      this.crossingActive = -1;
+      this.overlay.setCrossingLabels(marks, -1);
+    }
   }
 
   private refreshLabel(): void {
@@ -825,9 +838,10 @@ export class RoadTool implements Tool, XrayDemandSource {
     return best;
   }
 
-  /** 正在画终点且指针在某个交点标签上（这时保留上一次悬停和标签，只切换交点）。 */
+  /** 正在画终点（或匝道笔有可点水段标签）且指针在某个交点标签上（这时保留上一次悬停和标签，只切换交点）。 */
   private overCrossingLabel(): boolean {
-    if (!this.start || !this.pointer || penRole(this.pen) !== 'end' || this.crossingMarks.length === 0) return false;
+    if (!this.pointer || this.crossingMarks.length === 0) return false;
+    if (!rampPenOn(this.pen) && (!this.start || penRole(this.pen) !== 'end')) return false;
     return this.crossingAt(this.pointer.x, this.pointer.y) >= 0;
   }
 
@@ -865,6 +879,10 @@ export class RoadTool implements Tool, XrayDemandSource {
   /** 道路交点：平交 → 下穿 → 上跨 → 平交；水段：桥 ⇄ 隧道。 */
   private toggleMark(m: CrossingMark): void {
     if (m.water !== undefined) {
+      if (rampPenOn(this.pen)) {
+        this.ramp.toggleWater(m.index);
+        return;
+      }
       const mode = m.water === 'bridge' ? 'tunnel' : 'bridge';
       this.waterChoices = [...this.waterChoices.filter((c) => c.index !== m.index), { index: m.index, mode }];
       return;

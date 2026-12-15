@@ -6,7 +6,7 @@ import { type ProfilePoint, crossingProfile } from './crossingProfile';
 import { crossingDesign } from './crossingRoad';
 import type { RampPathPiece } from './rampPath';
 import type { RampKind } from './rampTypes';
-import { mergeCurves, waterCrossingConstraints } from './waterCrossing';
+import { type WaterSelection, mergeCurves, waterCrossingConstraintList, waterModeAt, waterRequested } from './waterCrossing';
 import { MIN_SEGMENT_LENGTH } from './rules';
 
 // 匝道过水：沿匝道中心线求水段，按水段求纵断面（坡度、竖曲线都按匝道规范），
@@ -26,12 +26,12 @@ interface SolvedWater {
   readonly profile: { readonly points: readonly ProfilePoint[]; readonly at: (s: number) => number };
 }
 
-/** 匝道按水段求纵断面：桥（上跨）或隧道（下穿），坡度取匝道最大纵坡。 */
+/** 匝道按水段求纵断面：逐水段选桥（上跨）或隧道（下穿），坡度取匝道最大纵坡。 */
 export function waterAdjustedPath(
   ground: Ground,
   pieces: readonly RampPathPiece[],
   halfWidth: number,
-  water: 'bridge' | 'tunnel',
+  water: WaterSelection,
   startElevation: number,
   endElevation: number,
   speedKmh: number,
@@ -70,7 +70,7 @@ export function waterProfileAt(
   ground: Ground,
   pieces: readonly RampPathPiece[],
   halfWidth: number,
-  water: 'bridge' | 'tunnel',
+  water: WaterSelection,
   startElevation: number,
   endElevation: number,
   speedKmh: number,
@@ -88,25 +88,32 @@ function solveWater(
   ground: Ground,
   pieces: readonly RampPathPiece[],
   halfWidth: number,
-  water: 'bridge' | 'tunnel',
+  water: WaterSelection,
   startElevation: number,
   endElevation: number,
   speedKmh: number,
   rampKind: RampKind,
   code: RampCode,
 ): { readonly ok: true; readonly water: SolvedWater | null } | { readonly ok: false; readonly error: string } {
-  if (pieces.length === 0) return { ok: true, water: null };
+  if (pieces.length === 0 || !waterRequested(water)) return { ok: true, water: null };
   const curves = pieces.map((p) => buildSampledCurve(p.bezier));
   const { points, stations } = mergeCurves(curves);
   const L = stations[stations.length - 1] ?? 0;
-  const constraints = waterCrossingConstraints(ground, points, stations, halfWidth, water);
-  if (constraints.length === 0 || L <= 0) return { ok: true, water: null };
-  const kind = water === 'bridge' ? 'over' : 'under';
+  const items = waterCrossingConstraintList(ground, points, stations, halfWidth, (index) => waterModeAt(water, index));
+  if (items.length === 0 || L <= 0) return { ok: true, water: null };
+  const constraints = items.map(({ s, half, elevation, water: mode }) => ({ s, half, elevation, kind: mode === 'bridge' ? ('over' as const) : ('under' as const) }));
+  const hasUnder = items.some((it) => it.water === 'tunnel');
+  const hasOver = items.some((it) => it.water === 'bridge');
   const limit = rampMaxGrade(speedKmh, rampKind, code);
   // 包络两侧一上一下，取上坡、下坡限值里小的那个，两侧都不超限
-  const { grade, tangent, vertexTangent } = crossingDesign(kind, true, speedKmh, undefined, Math.min(limit.up, limit.down));
+  const percent = Math.min(limit.up, limit.down);
+  const under = crossingDesign('under', true, speedKmh, undefined, percent);
+  const over = crossingDesign('over', true, speedKmh, undefined, percent);
+  const grade = hasUnder && hasOver ? Math.min(under.grade, over.grade) : hasUnder ? under.grade : over.grade;
+  const tangent = hasUnder && hasOver ? Math.max(under.tangent, over.tangent) : hasUnder ? under.tangent : over.tangent;
+  const vertexTangent = hasUnder ? under.vertexTangent : undefined;
   const profile = crossingProfile({
-    kind,
+    kind: hasUnder && !hasOver ? 'under' : 'over',
     length: L,
     startElevation,
     endElevation,
@@ -116,7 +123,9 @@ function solveWater(
     constraints,
   });
   if (!profile.ok) {
-    return { ok: false, error: `这一端放不下上跨或下穿` };
+    const c = items[profile.constraint]!;
+    if (profile.conflict) return { ok: false, error: `桥与隧道间距不足` };
+    return { ok: false, error: `这一端放不下${c.water === 'bridge' ? '桥' : '隧道'}` };
   }
   return { ok: true, water: { curves, profile } };
 }
