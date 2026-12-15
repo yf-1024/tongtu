@@ -121,23 +121,23 @@ export class RampPen {
       case 'site':
         if (isCollectorSection(this.pen.host.inputs().crossSectionId) && !this.pen.hoverFork) {
           return (d) =>
-            `点单幅快速路右侧放起点 · ${cancelKeys(d)} 退出`;
+            `修集散车道：点单幅快速路右侧放起点 · ${cancelKeys(d)} 退出`;
         }
         return (d) => `点单幅快速路放分流点修出口（点左侧为左侧出口）· ${cancelKeys(d)} 退出`;
       case 'entry':
         return (d) => `点快速路放合流点修入口 · R 半径 · ${cancelKeys(d)} 取消`;
       case 'connect':
-        if (this.pen.hoverSite !== null && this.pen.isCollector(this.pen.hoverSite)) return (d) => `点主线右侧下游放终点 · ${cancelKeys(d)} 撤回`;
+        if (this.pen.hoverSite !== null && this.pen.isCollector(this.pen.hoverSite)) return (d) => `修集散车道：点主线右侧下游放终点 · ${cancelKeys(d)} 撤回`;
         return (d) => `点合流点修连接匝道 · R 半径 · ${cancelKeys(d)} 撤回`;
       case 'fork':
         return (d) =>
-          `点空地放中间点，双击或 Enter 完成 · ${cancelKeys(d)} 撤回`;
+          `第 ${this.pen.forkFirst ? 2 : 1} 条分支：点空地放中间点，双击或 Enter 完成 · ${cancelKeys(d)} 撤回`;
       case 'draft':
         return (d) =>
           `修匝道：点空地放中间点，点主线修入口，双击或 Enter 完成 · R 半径 · G 坡度 · ${cancelKeys(d)} 撤回`;
       case 'exit':
         if (this.pen.collectorStart()) {
-          return (d) => `在同一条主线右侧下游放终点 · ${cancelKeys(d)} 撤回`;
+          return (d) => `修集散车道：在同一条主线右侧下游放终点 · ${cancelKeys(d)} 撤回`;
         }
         return (d) =>
           `修出口：点空地放中间点，点已有道路或另一处主线完成 · R 半径 · G 坡度 · ${cancelKeys(d)} 撤回`;

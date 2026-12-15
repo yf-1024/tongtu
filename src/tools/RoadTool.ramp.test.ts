@@ -598,7 +598,7 @@ describe('修路笔选匝道：在双车道匝道断头上修分岔', () => {
     const t = setup(trunk());
     t.tool.setCrossSection('ramp-2-12m');
     t.move(2, 1);
-    expect(t.label()[0]).toMatch(/断头：修匝道分岔/);
+    expect(t.label()[0]).toMatch(/断头：修分岔/);
     t.click(2, 1);
     expect(pen(t).mode).toBe('fork');
     t.move(800, 60);
