@@ -89,13 +89,14 @@ describe('贴地路段', () => {
     expect(net.getSegment(net.segmentIds()[0]!)!.profile).toBeUndefined();
   });
 
-  it('横坡大的宽路：贴地路基太高时自动按直线重试', () => {
+  it('横坡大的宽路：贴地路基太高只警告，不改成直线', () => {
     const net = new RoadNetwork(tiltedGround(0, 0, 0.4));
     const r = strokeOf(net, v(0, 0), v(200, 0), true, 'arterial-3board-6');
     expect(r.ok).toBe(true);
     if (!r.ok) return;
+    expect(r.warnings).toContain('路基高度超过上限');
     net.applyChangeset(r.changeset, 'forward');
-    expect(net.getSegment(net.segmentIds()[0]!)!.profile).toBeUndefined();
+    expect(net.getSegment(net.segmentIds()[0]!)!.profile).toBe('terrain');
   });
 
   it('坡上路口：进口道纵坡超过 3% 警告，2.5%～3% 提示', () => {

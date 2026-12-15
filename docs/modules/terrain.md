@@ -15,11 +15,11 @@
 - `RoadSegment.profile = 'terrain'`（存档字段 `profile`，没有字段是直线）。`isTerrainSegment`（`network/terrainSegment.ts`）判定：profile 为 terrain、地面不是平地、两端节点离地高度绝对值 ≤ 6 m（`TERRAIN_END_BAND`）。贴地路段中间切出的节点取路面高程，离原始地形可达数米，所以端点上限与路基高度上限同取 6 m；离地更高的端点（引桥、下穿坡道）按直线走，字段保留。
 - 路面高程：`z(s) = 节点高程线性插值 + P(s) − P 在两端的线性插值`（`geometry/terrainProfile.ts` 的 `terrainSurface`）。P 是沿中心线、窗口 `terrainWindow(限速)`（限速 × 1.5 m，夹在 40～120 m）内原始地形的平均，间距 4 m，按曲线对象缓存。`segmentElevationAt`（区间 0..长度）、`surfaceProfile`（规划）和 `buildSegmentGeometry`（区间为路口裁剪后的 s0..s1，路口内保持节点高程）用同一个函数。
 - 贴地路段：两端节点上不生成竖曲线；几何不立桥墩、没有隧道部分（`SegmentGeometry.onGround`）；接贴地路段的路口不立墩（`JunctionLayout.onGround`、`JunctionGeometry.onGround`）；渲染按地面画（`roadPieces.ts` 的 `onGround`）；纵断面图的层按地面。
-- 规划（`checkPlannedChange`）：`terrainSegmentErrors` 平顺后最大坡度超过 `GRADE_MAX` 拒绝，路面（中心线和两侧路缘）与原始地形高差超过 `EMBANKMENT_MAX`（6 m）拒绝，提示调整高度改用高架或隧道（`isTerrainRuleError` 认出这两类错误）；修路时 `planAddRoad` 遇到贴地被这两条拒绝会自动去掉 `profile` 按直线重试一次，仍放不下才报错；坡度对照 CJJ 37 的警告沿用原有逻辑（取最大坡度）；`approachGradeWarnings` 对路口相连的贴地路段取靠路口 30 m 的坡度，2.5%～3% 提示，超过 3% 警告。
+- 规划（`checkPlannedChange`）：`terrainSegmentProblems` 平顺后最大坡度超过 `GRADE_MAX` 拒绝，路面（中心线和两侧路缘）与原始地形高差超过 `EMBANKMENT_MAX`（6 m）拒绝，提示调整高度改用高架或隧道（`isTerrainRuleError` 认出这两类错误）；修路时 `planAddRoad` 遇到贴地被这两条拒绝会自动去掉 `profile` 按直线重试一次，仍放不下才报错；坡度对照 CJJ 37 的警告沿用原有逻辑（取最大坡度）；`approachGradeWarnings` 对路口相连的贴地路段取靠路口 30 m 的坡度，2.5%～3% 提示，超过 3% 警告。
 - 写入：`AddRoadRequest.profile`（修路工具 `profileField`（`roadPenQueries.ts`）按自动规则给：不在匝道、两端离地 ≤ `GROUND_BAND`（0.5 m）且这一笔不过水时给 `terrain`；面板没有纵断面开关；平地不写）；`planAlongRoad` 在贴地时把中间节点放在该处地面上；切分继承原路段的 `profile`。接缝合并要求两段 `profile` 相同。
 - 节点连着贴地路段时不算隧道（`nodeOnTerrain`）：掉头开口、横道、平面路口按地面判断。
 - 并行路和匝道：`ParallelRequest.profile`、匝道（`rampPlan`、`rampFork`、`RampPen`）在两端和中间点都离地 ≤ 0.5 m（`canHugTerrain`、`rampHugsTerrain`）时写 `terrain`，中间节点取地面高程；主线是贴地路段时匝道也按贴地。任一端抬高（跨线桥一类）按直线；过水按桥抬高（`waterAdjustedPath` 改了高程）时也按直线。
-- 切分后检查：`checkPlannedChange` 对被切开或改动的已有贴地路段重新跑 `terrainSegmentErrors`，不满足时拒绝整个改动。
+- 切分后检查：`checkPlannedChange` 对被切开或改动的已有贴地路段重新跑 `terrainSegmentProblems`，不满足时拒绝整个改动。
 - 约定：规划区间（0..长度）与几何区间（路口裁剪后的 s0..s1）不同，这是全项目对所有路段的约定。贴地路段在路口附近两者的路面高程差约为"路段坡度 × 路口裁剪距离"，丘陵（坡度 ≤ 8%）下不超过数十厘米，不单独处理。
 - 下穿、上跨：这一笔用贴地纵断面且两端在地面带内时，纵断面基线取沿笔线平顺的地形（`smoothedTerrainLine`、`terrainSurface`，与建成后的贴地路段同一个公式），包络跟着基线的地面一侧各段写 `profile: 'terrain'`，下穿 / 上跨段仍按包络直线；净空、坡度、放不下的检查不变。直线纵断面仍按两端高程连线，平地上逐位不变。
 - 修路预览（`computeRoadPreview`）：带同一个 `profile` 时按建成路段的 `terrainSurface` 画虚影，平行修路按每条路自己的两端判断贴地，沿已有道路的预览按段贴地；平地上不写字段、结果与原来相同。
@@ -27,7 +27,7 @@
 
 ## 测试
 
-`src/core/terrain/terrain.test.ts`：锁定若干格点高度、高差和坡度分布、插值、存档往返、不认识的来源报错、没有 `terrain` 字段读成平地。贴地路段的测试在 `src/core/network/terrainProfile.test.ts`：贴地与直线对比、端点高程、平地不写字段、存档往返、坡度和路基高度拒绝、坡上路口的进口道纵坡。
+`src/core/terrain/terrain.test.ts`：锁定若干格点高度、高差和坡度分布、插值、存档往返、不认识的来源报错、没有 `terrain` 字段读成平地。贴地路段的测试在 `src/core/network/terrainProfile.test.ts`：贴地与直线对比、端点高程、平地不写字段、存档往返、坡度拒绝、路基高度警告、坡上路口的进口道纵坡。
 并行路、匝道贴地在 `network/terrainLimits.test.ts`。
 
 ## 渲染

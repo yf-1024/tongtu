@@ -4,6 +4,7 @@ import { CHANNEL_HALF_WIDTH, PIER_MAX_WATER_DEPTH, waterLevelOf } from '../water
 import { riverGround } from '../testing/grounds';
 import { addRoad, buildScenario, planRoad, v } from '../testing/scenarios';
 import { RoadNetwork } from './RoadNetwork';
+import { planMoveNode } from './moveNode';
 
 // 水上修路规则：河沿 x 轴，大河宽 80 m、深 4 m，小河宽 40 m、深 2 m，水面高程 0，岸上地面高 0。
 // 路沿 y 方向穿过河（x = 0，从 y = -200 到 200）。
@@ -23,9 +24,22 @@ describe('地面路不能压在水里', () => {
     expect(planRoad(big(), v(0, -300), v(0, -52)).ok).toBe(true);
   });
 
-  it('离岸线不到 10 m：拒绝并写差多少', () => {
+  it('离岸线不到 10 m：能修，警告离岸太近', () => {
     const r = planRoad(big(), v(0, -300), v(0, -45));
-    expect(errorsOf(r)).toMatch(/路尽头距水岸过近/);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.warnings.join('；')).toMatch(/路尽头距水岸过近/);
+  });
+
+  it('改动前只离岸近的旧路段，改动后压进水里仍拒绝', () => {
+    const net = big();
+    const r = planRoad(net, v(0, -300), v(0, -45));
+    if (!r.ok) throw new Error(r.errors.join('；'));
+    expect(r.warnings.join('；')).toMatch(/路尽头距水岸过近/);
+    net.applyChangeset(r.changeset, 'forward');
+    const end = net.nodeIds().map((id) => net.getNode(id)!).find((n) => Math.abs(n.position.y + 45) < 1e-6)!;
+    const m = planMoveNode(net, { nodeId: end.id, position: v(0, -20) });
+    expect(m.ok).toBe(false);
+    if (!m.ok) expect(m.errors.join('；')).toMatch(/路面位于水面以下/);
   });
 
   it('路口离岸线太近：拒绝', () => {
@@ -33,7 +47,8 @@ describe('地面路不能压在水里', () => {
     const net = big();
     addRoad(net, v(-300, -60), v(300, -60), { cs: 'local-2' });
     const r = planRoad(net, v(0, -300), v(0, -60), { cs: 'local-2' });
-    expect(errorsOf(r)).toMatch(/路口距水岸过近/);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.warnings.join('；')).toMatch(/路口距水岸过近/);
     const far = new RoadNetwork(riverGround(80, 4));
     addRoad(far, v(-300, -64), v(300, -64), { cs: 'local-2' });
     expect(errorsOf(planRoad(far, v(0, -300), v(0, -64), { cs: 'local-2' }))).toBe('');

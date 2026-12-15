@@ -15,20 +15,26 @@ export const APPROACH_GRADE_GENERAL = 0.025;
 /** 进口道纵坡超过此值（小数）警告。 */
 export const APPROACH_GRADE_HARD = 0.03;
 
-/** 贴地规则被拒的错误：规划层据此改为直线重试（两道防线，文案给仍看到错误时的人看）。 */
-export function isTerrainRuleError(text: string): boolean {
-  return text.startsWith('地形坡度超过') || text.startsWith('路基高度超过');
+/** 贴地问题的拒绝项和警告项：坡度超过上限拒绝，路基太高只警告。 */
+export interface TerrainProblems {
+  readonly errors: string[];
+  readonly warnings: string[];
 }
 
-/** 贴地路段的错误：平顺后坡度超过物理上限，或路面与原始地形高差超过路基高度上限。不是贴地路段时为空。 */
-export function terrainSegmentErrors(view: NetworkView, seg: ReadonlyRoadSegment): string[] {
+/** 贴地规则被拒的错误：规划层据此改为直线重试（两道防线，文案给仍看到错误时的人看）。 */
+export function isTerrainRuleError(text: string): boolean {
+  return text.startsWith('地形坡度超过');
+}
+
+/** 贴地路段的问题：平顺后坡度超过物理上限拒绝，路面与原始地形高差超过路基高度上限只警告。不是贴地路段时都为空。 */
+export function terrainSegmentProblems(view: NetworkView, seg: ReadonlyRoadSegment): TerrainProblems {
   const g = terrainMaxGrade(view, seg);
-  if (g === null) return [];
-  if (Math.abs(g) > GRADE_MAX) return [`地形坡度超过 ${GRADE_MAX * 100}%`];
+  if (g === null) return { errors: [], warnings: [] };
+  if (Math.abs(g) > GRADE_MAX) return { errors: [`地形坡度超过 ${GRADE_MAX * 100}%`], warnings: [] };
   const cs = view.getCrossSection(seg.crossSectionId);
   const cut = terrainCutFill(view, seg, cs ? totalWidth(cs) / 2 : 0);
-  if (cut > EMBANKMENT_MAX) return ['路基高度超过上限'];
-  return [];
+  if (cut > EMBANKMENT_MAX) return { errors: [], warnings: ['路基高度超过上限'] };
+  return { errors: [], warnings: [] };
 }
 
 /** 路口节点上相连的贴地路段，靠路口一侧的进口道纵坡提示、警告；不是平面路口时为空。 */

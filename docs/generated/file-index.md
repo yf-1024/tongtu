@@ -311,7 +311,7 @@
 | `RoadPreviewRequest` | 接口 | 1374 |  |
 | `computeRoadPreview` | 函数 | 1392 | 不依赖路网，直接根据曲线、横断面和两端高程算出路段几何（不做路口退让），供绘制工具显示虚影 |
 
-## `src/core/network/planBase.ts`（1296 行）
+## `src/core/network/planBase.ts`（1299 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -327,11 +327,11 @@
 | `OUTSIDE_MAP_MESSAGE` | 常量 | 370 | 路超出地图范围时的提示 |
 | `SIDE_JOIN_DEFAULT_WARNING` | 常量 | 373 | 规划让一个节点按默认变成仅辅路时给玩家的提示 |
 | `checkPlannedChange` | 函数 | 381 | 校验一个规划好的变更集，问题写进 errors、warnings |
-| `BAND_MARGIN` | 常量 | 746 | 路面带外扩的余量：两条同层道路之间至少留出这么宽的空隙，也覆盖路口圆角略微超出路面带的部分 |
-| `TRENCH_OVERLAP_MESSAGE` | 常量 | 807 | 主路下穿链路的敞开槽上方修地面道路、路口、路段人行横道或掉头开口时的拒绝说明（决策记录"主路下穿暗埋段盖住路口和掉头段"） |
-| `TRENCH_OVERLAP_DETAIL` | 常量 | 808 |  |
-| `surfaceProfile` | 函数 | 1200 | 路段的路面高程剖面（弧长 → 高程），与几何层相同：裁剪区间内线性、路口内等于节点高程，平坡段（SegmentEndCap.flat）按几何层的规则 |
-| `tangentAt` | 函数 | 1269 | 曲线在参数 t 处的单位切向 |
+| `BAND_MARGIN` | 常量 | 749 | 路面带外扩的余量：两条同层道路之间至少留出这么宽的空隙，也覆盖路口圆角略微超出路面带的部分 |
+| `TRENCH_OVERLAP_MESSAGE` | 常量 | 810 | 主路下穿链路的敞开槽上方修地面道路、路口、路段人行横道或掉头开口时的拒绝说明（决策记录"主路下穿暗埋段盖住路口和掉头段"） |
+| `TRENCH_OVERLAP_DETAIL` | 常量 | 811 |  |
+| `surfaceProfile` | 函数 | 1203 | 路段的路面高程剖面（弧长 → 高程），与几何层相同：裁剪区间内线性、路口内等于节点高程，平坡段（SegmentEndCap.flat）按几何层的规则 |
+| `tangentAt` | 函数 | 1272 | 曲线在参数 t 处的单位切向 |
 
 ## `src/core/network/rampPlan.ts`（682 行）
 

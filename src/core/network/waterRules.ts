@@ -25,15 +25,24 @@ const JUNCTION_DIRECTIONS = 8;
 
 export const WATER_ADVICE = '改桥或改隧道';
 
+/** 水上问题的拒绝项和警告项：路面在水里、桥底净空、隧道覆土拒绝，离岸线过近只警告。 */
+export interface WaterProblems {
+  readonly errors: string[];
+  readonly warnings: string[];
+}
+
 /** 同一类问题只留差得最多的一处，最后每类写一句。 */
 class Worst {
-  private readonly worst = new Map<string, { amount: number; text: (amount: number) => string }>();
-  add(kind: string, amount: number, text: (amount: number) => string): void {
+  private readonly worst = new Map<string, { amount: number; text: (amount: number) => string; warning: boolean }>();
+  add(kind: string, amount: number, text: (amount: number) => string, warning = false): void {
     const old = this.worst.get(kind);
-    if (!old || amount > old.amount) this.worst.set(kind, { amount, text });
+    if (!old || amount > old.amount) this.worst.set(kind, { amount, text, warning });
   }
-  messages(): string[] {
-    return [...this.worst.values()].map((w) => w.text(w.amount));
+  errors(): string[] {
+    return [...this.worst.values()].filter((w) => !w.warning).map((w) => w.text(w.amount));
+  }
+  warnings(): string[] {
+    return [...this.worst.values()].filter((w) => w.warning).map((w) => w.text(w.amount));
   }
 }
 
@@ -65,12 +74,12 @@ function nearGround(h: number): boolean {
 }
 
 /** 路段的水上问题；没有水系的地面直接返回空。 */
-export function segmentWaterProblems(view: NetworkView, seg: ReadonlyRoadSegment): string[] {
+export function segmentWaterProblems(view: NetworkView, seg: ReadonlyRoadSegment): WaterProblems {
   const ground = view.ground;
-  if (!hasWater(ground)) return [];
+  if (!hasWater(ground)) return { errors: [], warnings: [] };
   const curve = view.getCurve(seg.id);
   const cs = view.getCrossSection(seg.crossSectionId);
-  if (!curve || !cs) return [];
+  if (!curve || !cs) return { errors: [], warnings: [] };
   const half = totalWidth(cs) / 2;
   const L = curve.length;
   const n = Math.max(1, Math.ceil(L / SAMPLE_STEP));
@@ -93,28 +102,29 @@ export function segmentWaterProblems(view: NetworkView, seg: ReadonlyRoadSegment
     if (deadEnd) {
       const dir = k === 0 ? -1 : 1;
       const gap = shoreGap(ground, f.point.x, f.point.y, f.tangent.x * dir, f.tangent.y * dir);
-      if (gap < SHORE_MARGIN) worst.add('shore', SHORE_MARGIN - gap, () => '路尽头距水岸过近');
+      if (gap < SHORE_MARGIN) worst.add('shore', SHORE_MARGIN - gap, () => '路尽头距水岸过近', true);
     }
     for (const side of [-1, 1]) {
       const edge = at(side * half);
       const gap = shoreGap(ground, edge.x, edge.y, right.x * side, right.y * side);
-      if (gap < SHORE_MARGIN) worst.add('shore', SHORE_MARGIN - gap, () => '道路距水岸过近');
+      if (gap < SHORE_MARGIN) worst.add('shore', SHORE_MARGIN - gap, () => '道路距水岸过近', true);
     }
   }
-  return worst.messages();
+  return { errors: worst.errors(), warnings: worst.warnings() };
 }
 
 /** 节点上的水上问题：平面路口离水岸，水下隧道里的掉头开口和路段人行横道。 */
-export function nodeWaterProblems(view: NetworkView, nid: NodeId): string[] {
+export function nodeWaterProblems(view: NetworkView, nid: NodeId): WaterProblems {
   const ground = view.ground;
-  if (!hasWater(ground)) return [];
+  if (!hasWater(ground)) return { errors: [], warnings: [] };
   const node = view.getNode(nid);
-  if (!node) return [];
+  if (!node) return { errors: [], warnings: [] };
   const { x, y } = node.position;
   const h = node.elevation - ground.heightAt(x, y);
-  const out: string[] = [];
+  const errors: string[] = [];
+  const warnings: string[] = [];
   const wet = waterLevelOf(ground, x, y) > -Infinity;
-  if ((node.uturnOpening || node.midCrossing) && h < -GROUND_BAND && wet) out.push('水下隧道不能设掉头开口或人行横道');
+  if ((node.uturnOpening || node.midCrossing) && h < -GROUND_BAND && wet) errors.push('水下隧道不能设掉头开口或人行横道');
   if (nodeType(view, nid)?.kind === 'junction' && nearGround(h)) {
     const reach = JUNCTION_RADIUS + SHORE_MARGIN;
     let gap = reach;
@@ -122,31 +132,36 @@ export function nodeWaterProblems(view: NetworkView, nid: NodeId): string[] {
       const a = (2 * Math.PI * i) / JUNCTION_DIRECTIONS;
       gap = Math.min(gap, shoreGap(ground, x, y, Math.cos(a), Math.sin(a), reach));
     }
-    if (wet) out.push('路口位于水面以下');
-    else if (gap < reach) out.push('路口距水岸过近');
+    if (wet) errors.push('路口位于水面以下');
+    else if (gap < reach) warnings.push('路口距水岸过近');
   }
-  return out;
+  return { errors, warnings };
 }
 
 /**
- * 一次规划的水上检查：新路段、被改动的已有路段和被改动的节点；返回拒绝原因。
+ * 一次规划的水上检查：新路段、被改动的已有路段和被改动的节点；返回拒绝项和警告项。
  * 已有路段、节点规划前就不合格（旧存档、水系改版）的不因相邻编辑被拦。
  */
-export function planWaterErrors(base: NetworkView, view: NetworkView, changeset: Changeset, newSegmentIds: readonly SegmentId[]): string[] {
-  if (!hasWater(view.ground)) return [];
-  const out: string[] = [];
+export function planWaterProblems(base: NetworkView, view: NetworkView, changeset: Changeset, newSegmentIds: readonly SegmentId[]): WaterProblems {
+  if (!hasWater(view.ground)) return { errors: [], warnings: [] };
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const has = (p: WaterProblems): boolean => p.errors.length > 0 || p.warnings.length > 0;
   const isNew = new Set(newSegmentIds);
   const changed = [...changeset.segments.added.map((x) => x.id), ...changeset.segments.modified.map((m) => m.after.id)];
   for (const sid of new Set([...newSegmentIds, ...changed])) {
     const seg = view.getSegment(sid);
     if (!seg) continue;
     const problems = segmentWaterProblems(view, seg);
-    if (problems.length === 0) continue;
-    if (isNew.has(sid)) out.push(...problems);
-    else {
+    if (!has(problems)) continue;
+    if (isNew.has(sid)) {
+      errors.push(...problems.errors);
+      warnings.push(...problems.warnings);
+    } else {
       const before = base.getSegment(sid);
-      if (before && segmentWaterProblems(base, before).length > 0) continue;
-      out.push(...problems.map((p) => `改动的道路：${p}`));
+      const old = before ? segmentWaterProblems(base, before) : { errors: [], warnings: [] };
+      if (old.errors.length === 0) errors.push(...problems.errors.map((p) => `改动的道路：${p}`));
+      if (old.warnings.length === 0) warnings.push(...problems.warnings.map((p) => `改动的道路：${p}`));
     }
   }
   const nodes = new Set<NodeId>();
@@ -158,9 +173,10 @@ export function planWaterErrors(base: NetworkView, view: NetworkView, changeset:
   for (const m of changeset.nodes.modified) nodes.add(m.after.id);
   for (const nid of [...nodes].sort((a, b) => a - b)) {
     const problems = nodeWaterProblems(view, nid);
-    if (problems.length === 0) continue;
-    if (base.getNode(nid) && nodeWaterProblems(base, nid).length > 0) continue;
-    out.push(...problems);
+    if (!has(problems)) continue;
+    const old = base.getNode(nid) ? nodeWaterProblems(base, nid) : { errors: [], warnings: [] };
+    if (old.errors.length === 0) errors.push(...problems.errors);
+    if (old.warnings.length === 0) warnings.push(...problems.warnings);
   }
-  return [...new Set(out)];
+  return { errors: [...new Set(errors)], warnings: [...new Set(warnings)] };
 }
