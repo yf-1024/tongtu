@@ -17,6 +17,7 @@ import {
 import { Line2 } from 'three/examples/jsm/lines/Line2.js';
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js';
 import type { Vec2 } from '../core/math/types';
+import { CROSSING_MODE_NAMES, type CrossingMark } from '../core/network/crossingRoad';
 import { MIN_CLEARANCE, STANDARD_CLEARANCE } from '../core/network/rules';
 import { roadEndAlignPoints } from '../core/snapping/snap';
 import type { GuideLine, PlacedPoint, RoadCrossing, SnapResult, SnapRole } from '../core/snapping/types';
@@ -93,6 +94,8 @@ export class RoadToolOverlay {
   private readonly controlMarker: Mesh;
   private guideLabels: WorldLabel[] = [];
   private crossingLabels: WorldLabel[] = [];
+  private crossingMarks: readonly CrossingMark[] = [];
+  private crossingActive = -1;
 
   constructor(private readonly editor: EditorContext) {
     const flat = layFlat;
@@ -284,14 +287,48 @@ export class RoadToolOverlay {
     this.editor.showWorldLabels([...this.guideLabels, ...this.crossingLabels]);
   }
 
-  /** 新路与已有道路的交叉点：标出两条路在该处的高程和高差，高差低于最小净空时用警告色（标签文字里带"不足"）。 */
-  setCrossingLabels(crossings: readonly RoadCrossing[], name = '交叉'): void {
+  /** 预览里每个与已有道路的交点、每个水段的小标签：写交叉方式（平交、下穿、上跨）或过水方式（桥、隧道），鼠标指向的那个带按键 3。 */
+  setCrossingLabels(marks: readonly CrossingMark[], active = -1): void {
+    this.crossingMarks = marks;
+    this.crossingActive = active;
+    this.crossingLabels = marks.map((m, i) => {
+      const name = m.water ? (m.water === 'bridge' ? '桥' : '隧道') : CROSSING_MODE_NAMES[m.mode];
+      return {
+        position: m.position,
+        elevation: Math.max(m.newElevation, m.otherElevation),
+        text: i === active ? `${name}  3` : name,
+        ...(i === active ? { active: true } : {}),
+      };
+    });
+    this.flushWorldLabels();
+  }
+
+  /** 鼠标指向的交点标签（高亮并显示按键 3）；-1 为没有。 */
+  setCrossingActive(active: number): void {
+    if (active === this.crossingActive) return;
+    this.setCrossingLabels(this.crossingMarks, active);
+  }
+
+  /** 匝道笔与已有道路的交叉点：标出净空，低于最小净空时写"不足"。 */
+  setRampCrossings(crossings: readonly RoadCrossing[]): void {
+    this.crossingMarks = [];
+    this.crossingActive = -1;
     this.crossingLabels = crossings.map((c) => ({
       position: c.position,
       elevation: Math.max(c.newElevation, c.otherElevation),
-      text: `${name} 本路 ${c.newElevation.toFixed(1)} m · 对方 ${c.otherElevation.toFixed(1)} m · ${clearanceText(c.clearance, MIN_CLEARANCE, STANDARD_CLEARANCE)}${c.clearance < MIN_CLEARANCE ? '（不足）' : c.clearance < STANDARD_CLEARANCE ? '（低于规范）' : ''}`,
+      text: `${clearanceText(c.clearance, MIN_CLEARANCE, STANDARD_CLEARANCE)}${c.clearance < MIN_CLEARANCE ? '（不足）' : c.clearance < STANDARD_CLEARANCE ? '（低于规范）' : ''}`,
     }));
     this.flushWorldLabels();
+  }
+
+  /** 画面上 core 点 → 画布像素（左上角原点，CSS 像素）；相机背后或视锥外为 null。交点标签的鼠标命中用。 */
+  screenPoint(position: Vec2, elevation: number): { x: number; y: number } | null {
+    const camera = this.editor.camera.camera;
+    const halfH = Math.tan(MathUtils.degToRad(camera.fov) / 2) / this.editor.camera.metersPerPixel(1);
+    const halfW = halfH * camera.aspect;
+    const v = toThreeXY(position, elevation, PROJECT_TMP).project(camera);
+    if (v.z > 1 || v.z < -1) return null;
+    return { x: halfW + v.x * halfW, y: halfH - v.y * halfH };
   }
 
   /** 同一高程上的 core 点 → 屏幕像素（原点在画面中心，y 向上），在相机背后时为 null。 */

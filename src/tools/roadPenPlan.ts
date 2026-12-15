@@ -1,7 +1,6 @@
 import { type CubicBezier, straightBezier } from '../core/math/bezier';
 import { buildSampledCurve } from '../core/math/curve';
-import { type CrossingMark, planCrossingRoad, withCrossingHintResult } from '../core/network/crossingRoad';
-import { withMainCrossings } from '../core/network/mainCross';
+import { type CrossingMark, detectCrossingRoad, withCrossingHintResult } from '../core/network/crossingRoad';
 import { type AddRoadRequest, type PlanResult, computeRoadPreview, planAddRoad } from '../core/network/operations';
 import { type ParallelPlanResult, parallelLines, planParallelRoads } from '../core/network/parallelRoad';
 import { canHugTerrain } from '../core/network/terrainSegment';
@@ -10,13 +9,12 @@ import type { PlacedPoint, SnapResult } from '../core/snapping/types';
 import type { BufferGeometry } from 'three';
 import type { CrossSection } from '../core/network/types';
 import { segmentOverlayGeometry } from '../render/roads/overlayGeometry';
-import { curvePieces, isMainSide, isRamp, parallelOn, parallelRoads, penPieces, profileField, rampSpeedField } from './roadPenQueries';
+import { curvePieces, isMainSide, isRamp, parallelOn, parallelRoads, penPieces, penWaterSpans, profileField, rampSpeedField } from './roadPenQueries';
 import type { PenState } from './roadPenTypes';
 
-/** 规划时顺带记下的交叉信息：最近一次规划里按下穿、上跨处理的交点（预览标签用），以及查过交点但没有要处理的。 */
+/** 规划时顺带记下的交叉信息：这一笔和已有道路的每个交点（含平交）和每个水段，预览标签用。 */
 export interface CrossingNotes {
   marks: readonly CrossingMark[];
-  none: boolean;
 }
 
 export function request(p: PenState, s: PlacedPoint, h: SnapResult): AddRoadRequest {
@@ -55,18 +53,10 @@ export function planSingle(p: PenState, notes: CrossingNotes, s: PlacedPoint, h:
   if (p.curve && !p.curve.ok) return { ok: false, errors: [p.curve.error], warnings: [] };
   const net = p.editor.network;
   const path = p.alongPath ?? curvePieces(p);
-  const mode = p.settings.crossing;
-  if (isMainSide(p)) {
-    // 交叉方式只作用于主路：整条按平交修，新成的主辅路路口做主路下穿或上跨
-    const plan = path ? planAlong(p, s, h, path) : planAddRoad(net, request(p, s, h));
-    if (!plan.ok || mode === 'level') return plan;
-    const crossed = withMainCrossings(net, plan, mode);
-    if (crossed.ok && crossed.changeset === plan.changeset) notes.none = true;
-    return crossed;
-  }
-  const water = p.settings.waterCrossing;
-  if ((mode !== 'level' || water) && !p.alongPath && !s.align && !h.align && !isRamp(p)) {
-    const crossed = planCrossingRoad(net, {
+  if (isMainSide(p)) return path ? planAlong(p, s, h, path) : planAddRoad(net, request(p, s, h));
+  // 单幅普通道路：逐个交点按选择的交叉方式、逐水段按桥 / 隧道（默认桥）求纵断面；全平交且不过水时检测结果没有规划
+  if (!p.alongPath && !s.align && !h.align && !isRamp(p)) {
+    const crossed = detectCrossingRoad(net, {
       start: s.target,
       end: h.target,
       path: path ?? [straightBezier(s.position, h.position)],
@@ -74,18 +64,18 @@ export function planSingle(p: PenState, notes: CrossingNotes, s: PlacedPoint, h:
       startElevation: s.elevation,
       endElevation: h.elevation,
       ...(p.gradePercent !== null ? { grade: Math.abs(p.gradePercent) / 100 } : {}),
-      kind: mode === 'level' ? 'over' : mode,
-      ...(water ? { water } : {}),
+      choices: p.crossingChoices,
+      waterDefault: 'bridge',
+      waterChoices: p.waterChoices,
       ...profileField(p, s, h),
       ...rampSpeedField(p),
     });
     if (crossed) {
       notes.marks = crossed.marks;
-      return crossed;
+      if (crossed.planned) return crossed.planned;
     }
-    if (mode !== 'level') notes.none = true;
   }
-  const hint = mode === 'level' && !p.alongPath && !isRamp(p);
+  const hint = !p.alongPath && !isRamp(p);
   if (!path) {
     const plain = planAddRoad(net, request(p, s, h));
     return plain.ok || !hint ? plain : withCrossingHintResult(plain);
@@ -104,12 +94,10 @@ export function planParallel(p: PenState, s: PlacedPoint, h: SnapResult): Parall
     junctionLanes: p.settings.junctionLanes,
     ...(p.settings.rampSpeedKmh !== null ? { rampSpeedKmh: p.settings.rampSpeedKmh } : {}),
     ...profileField(p, s, h),
-    // 过水快捷方式：每条平行路按自己的水段求纵断面
-    ...(p.settings.waterCrossing ? { water: p.settings.waterCrossing } : {}),
+    // 过水：每条平行路按自己的水段架桥（只有整组确实过水时才给，否则不挡合幅）
+    ...(penWaterSpans(p, s, h).length > 0 ? { water: 'bridge' as const } : {}),
   });
-  // 交叉方式只作用于主幅：整组平交，新成的主辅路路口做主路下穿或上跨。过水时纵断面由过水快捷方式定，不再叠加
-  const crossing = p.settings.crossing;
-  return plan.ok && crossing !== 'level' && !p.settings.waterCrossing ? withMainCrossings(p.editor.network, plan, crossing) : plan;
+  return plan;
 }
 
 /** 沿已有道路正上方的新路虚影：每段一个，高程与 planAlongRoad 相同（贴地时中间节点落在地面上）。 */

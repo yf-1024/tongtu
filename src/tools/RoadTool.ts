@@ -3,7 +3,7 @@ import { type CubicBezier, bezierTangent } from '../core/math/bezier';
 import type { Vec2 } from '../core/math/types';
 import { distance, normalize, sub } from '../core/math/vec';
 import { BUILTIN_CROSS_SECTIONS, isCollectorSection } from '../core/network/crossSections';
-import { CROSSING_MODE_NAMES, type CrossingMode } from '../core/network/crossingRoad';
+import type { CrossingChoice, CrossingMark, WaterChoice } from '../core/network/crossingRoad';
 import { isCombinedSectionId } from '../core/network/combinedSection';
 import { type PlanResult, findSnap } from '../core/network/operations';
 import { type ParallelGroup, type ParallelPlanResult, findParallelGroup, findParallelGroupNear } from '../core/network/parallelRoad';
@@ -22,7 +22,7 @@ import type { RefLineCache } from './roadCurveSolve';
 import { type CrossingNotes, planParallel, planSingle, roadPreview } from './roadPenPlan';
 import { PenEntry, type EntryHost } from './roadPenEntry';
 import { entryLines, penLabel } from './roadPenLabel';
-import { curvePieces, freeChosen, freeOn, isMainSide, isRamp, parallelOn, penPieces, penRole, penWaterSpans, radiusPresets, rampPenOn } from './roadPenQueries';
+import { curvePieces, freeChosen, freeOn, isRamp, parallelOn, penPieces, penRole, radiusPresets, rampPenOn } from './roadPenQueries';
 import { MAX_DRAW_HEIGHT, MIN_PICK_DISTANCE, type CurveSolve, type DragEnd, type PenState, type PointerState, type RoadMode, type RoadToolSettings } from './roadPenTypes';
 import { changesetPreview, plannedPreview, planProfile } from './roadPlanPreview';
 import {
@@ -53,10 +53,6 @@ export class RoadTool implements Tool, XrayDemandSource {
     junctionLanes: 'double',
     rampSpeedKmh: null,
     height: 0,
-    crossing: 'level',
-    profile: 'terrain',
-    waterCrossing: null,
-    overWater: false,
   };
   private ctx: ToolContext | null = null;
 
@@ -110,8 +106,14 @@ export class RoadTool implements Tool, XrayDemandSource {
   private plan: PlanResult | ParallelPlanResult | null = null;
   /** 新路接在宽度不同的路端上、规划通过时，变宽点两侧路段的渐变段长度（米），给浮动标签用。 */
   private taperLengths: number[] = [];
-  /** 最近一次规划里的交叉信息（下穿、上跨的交点），预览标签用。 */
-  private readonly crossingNotes: CrossingNotes = { marks: [], none: false };
+  /** 最近一次规划里的交叉信息（每个道路交点和每个水段），预览标签用。 */
+  private readonly crossingNotes: CrossingNotes = { marks: [] };
+  /** 这一笔各交点、各水段选定的交叉方式；修完一笔、放弃或复位时清空。 */
+  private crossingChoices: CrossingChoice[] = [];
+  private waterChoices: WaterChoice[] = [];
+  /** 预览里当前显示的标签数据（和鼠标指向的序号）。 */
+  private crossingMarks: readonly CrossingMark[] = [];
+  private crossingActive = -1;
   private readonly typed = new PenEntry();
   private readonly rampState = new RampStateView();
   private readonly overlay: RoadToolOverlay;
@@ -148,6 +150,8 @@ export class RoadTool implements Tool, XrayDemandSource {
       get entry() { return t.typed.entry; },
       get freeFallback() { return t.freeFallback; },
       get alongSkipped() { return t.alongSkipped; },
+      get crossingChoices() { return t.crossingChoices; },
+      get waterChoices() { return t.waterChoices; },
     };
     this.ramp = new RampPen({
       editor,
@@ -158,7 +162,6 @@ export class RoadTool implements Tool, XrayDemandSource {
         height: this.settings.height,
         lockedRadius: this.typed.lockedRadius,
         gradePercent: this.typed.gradePercent,
-        waterCrossing: this.settings.waterCrossing,
         snap: this.getSnapSettings(),
         extraLines: entryLines(this.pen),
       }),
@@ -202,26 +205,6 @@ export class RoadTool implements Tool, XrayDemandSource {
     // 换了横断面：正在画的匝道（按旧横断面规划）放弃
     this.ramp.reset();
     if (this.ctx && !this.start) this.editor.setHint(this.idleHint());
-  }
-
-  /** 交叉方式。匝道类横断面、平行修路、沿已有道路修（双层）不支持，设置照存但规划时不生效。 */
-  setCrossing(crossing: CrossingMode): void {
-    if (crossing === this.settings.crossing) return;
-    this.updateSettings({ crossing });
-    if (isRamp(this.pen) && !parallelOn(this.pen)) this.editor.notify(`交叉方式「${CROSSING_MODE_NAMES[crossing]}」只对单幅的普通道路生效`, 'info');
-    else if (parallelOn(this.pen) && crossing !== 'level') this.editor.notify(`修平行路时「${CROSSING_MODE_NAMES[crossing]}」只作用于主路，辅路与横路平交`, 'info');
-    else if (isMainSide(this.pen) && crossing !== 'level') this.editor.notify(`修主辅路时「${CROSSING_MODE_NAMES[crossing]}」只作用于主路，辅路与横路平交`, 'info');
-  }
-
-  /** 纵断面方式：贴地或直线。匝道、平行修路、下穿上跨不用，设置照存。 */
-  setProfile(profile: 'terrain' | 'straight'): void {
-    if (profile === this.settings.profile) return;
-    this.updateSettings({ profile });
-  }
-
-  /** 过水快捷方式：再点一次同一个按钮取消。 */
-  setWaterCrossing(mode: 'bridge' | 'tunnel' | null): void {
-    this.updateSettings({ waterCrossing: mode === this.settings.waterCrossing ? null : mode });
   }
 
   setJunctionLanes(junctionLanes: JunctionLanes): void {
@@ -330,6 +313,11 @@ export class RoadTool implements Tool, XrayDemandSource {
       this.markDirty();
       return;
     }
+    // 点在交点标签上：只切换这一个交点（平交 / 下穿 / 上跨，水面桥 / 隧道），不落点
+    if (this.toggleCrossingAt(e.screenX, e.screenY)) {
+      this.markDirty();
+      return;
+    }
     this.refreshHover();
     const h = this.hover;
     if (!h) return;
@@ -407,7 +395,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     } else if (reset) {
       this.editor.notify(reset, 'info');
     }
-    this.patchSettings({ waterCrossing: null });
+    this.clearCrossingChoices();
     this.start = this.continueFrom(result.endNodeId, h);
     // 终点在已有道路正上方：新节点不与下层相连，接着画时仍从下层的这一点沿路走
     this.startAlong = this.start ? (h.along ?? null) : null;
@@ -438,8 +426,7 @@ export class RoadTool implements Tool, XrayDemandSource {
       return;
     }
     if (this.ramp.cancel()) {
-      // 整笔放弃（不是撤回中间点）时过水快捷方式跟着复位
-      if (!this.ramp.active) this.patchSettings({ waterCrossing: null });
+      if (!this.ramp.active) this.clearCrossingChoices();
       return;
     }
     if (this.dragEnd) {
@@ -492,8 +479,7 @@ export class RoadTool implements Tool, XrayDemandSource {
         return this.ramp.back();
       case 'Digit3':
       case 'Numpad3':
-        this.setCrossing(this.settings.crossing === 'level' ? 'under' : this.settings.crossing === 'under' ? 'over' : 'level');
-        return true;
+        return this.toggleFocusedCrossing();
       case 'Digit4':
       case 'Numpad4':
         // 出入口车道数只对 2 车道匝道有意义（面板上也只在这时出现开关）
@@ -557,8 +543,11 @@ export class RoadTool implements Tool, XrayDemandSource {
     }
     if (this.inputDirty) {
       this.inputDirty = false;
-      this.refreshHover();
-      this.refreshPreview();
+      // 指针移到交点标签上时不动终点：标签在交点上，光标落到标签处会让终点跟着靠近交点、标签消失，点不到它
+      if (!this.overCrossingLabel()) {
+        this.refreshHover();
+        this.refreshPreview();
+      }
       this.planDirty = true;
     }
     if (this.planDirty) {
@@ -571,6 +560,7 @@ export class RoadTool implements Tool, XrayDemandSource {
         this.refreshLabel();
       }
     }
+    this.updateCrossingFocus();
     // 节流时跳过的最后一次纵断面，鼠标停下后补上
     if (this.profileStale && performance.now() - this.profileAt >= PROFILE_INTERVAL_MS) this.publishProfile();
   }
@@ -581,13 +571,6 @@ export class RoadTool implements Tool, XrayDemandSource {
     this.settings = { ...this.settings, ...patch };
     this.onSettingsChange(this.settings);
     this.markDirty();
-  }
-
-  /** 改设置并通知面板，但不触发重新规划（用于复位和预览算出的状态）。 */
-  private patchSettings(patch: Partial<RoadToolSettings>): void {
-    if ((Object.keys(patch) as (keyof RoadToolSettings)[]).every((k) => this.settings[k] === patch[k])) return;
-    this.settings = { ...this.settings, ...patch };
-    this.onSettingsChange(this.settings);
   }
 
   private markDirty(): void {
@@ -622,7 +605,7 @@ export class RoadTool implements Tool, XrayDemandSource {
   }
 
   private reset(): void {
-    this.patchSettings({ waterCrossing: null });
+    this.clearCrossingChoices();
     this.ramp.reset();
     this.editor.setHint(this.idleHint());
     this.start = null;
@@ -692,10 +675,10 @@ export class RoadTool implements Tool, XrayDemandSource {
     this.overlay.setPreview(p?.geoms ?? [], p?.underground ?? false);
   }
 
-  /** 地下视图自动打开：离地高度为负、这一笔预览有隧道部分，或交叉方式是下穿（对单幅普通道路和主辅路的主路生效）。 */
+  /** 地下视图自动打开：高度为负、这一笔预览有隧道部分，或某个交点是下穿、水段是隧道。 */
   xrayDemand(): XrayDemand | null {
-    const underpass = this.settings.crossing === 'under' && !isRamp(this.pen) && !parallelOn(this.pen);
-    return this.settings.height < 0 || this.overlay.previewUnderground || underpass ? { circle: true, segments: [] } : null;
+    const under = this.crossingNotes.marks.some((m) => m.mode === 'under');
+    return this.settings.height < 0 || this.overlay.previewUnderground || under ? { circle: true, segments: [] } : null;
   }
 
   private confirmParallel(s: PlacedPoint, h: SnapResult): void {
@@ -708,7 +691,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     }
     const pieces = penPieces(this.pen, s, h);
     const dir = bezierTangent(pieces[pieces.length - 1]!, 1);
-    this.patchSettings({ waterCrossing: null });
+    this.clearCrossingChoices();
     this.editor.execute('修平行路', result.changeset);
     const reset = resetNotice(result);
     if (result.warnings.length > 0) {
@@ -736,11 +719,9 @@ export class RoadTool implements Tool, XrayDemandSource {
   private runPlan(): void {
     this.profileStale = false;
     this.crossingNotes.marks = [];
-    this.crossingNotes.none = false;
     const h = this.hover;
     const s = this.actualStart;
     if (!s || !h || penRole(this.pen) !== 'end' || distance(s.position, h.position) < MIN_PICK_DISTANCE) {
-      this.patchSettings({ overWater: false });
       this.plan = null;
       this.taperLengths = [];
       this.overlay.setTone('info');
@@ -750,7 +731,6 @@ export class RoadTool implements Tool, XrayDemandSource {
     const t0 = performance.now();
     this.plan = parallelOn(this.pen) ? planParallel(this.pen, s, h) : planSingle(this.pen, this.crossingNotes, s, h);
     this.lastPlanMs = performance.now() - t0;
-    this.patchSettings({ overWater: penWaterSpans(this.pen, s, h).length > 0 });
     this.publishProfile();
     const tone = !this.plan.ok ? 'error' : this.plan.warnings.length > 0 ? 'warn' : 'ok';
     this.overlay.setTone(tone);
@@ -799,8 +779,7 @@ export class RoadTool implements Tool, XrayDemandSource {
       this.hover = null;
       this.plan = null;
     }
-    // 匝道笔自己算过水的线形：面板的桥 / 隧道按钮按它显示
-    if (this.settings.overWater !== this.ramp.overWater) this.patchSettings({ overWater: this.ramp.overWater });
+    this.crossingMarks = [];
   }
 
   private refreshLabel(): void {
@@ -809,14 +788,92 @@ export class RoadTool implements Tool, XrayDemandSource {
     if (!p || !h) {
       this.editor.hideLabel();
       this.overlay.blockerRing.hide();
+      this.crossingMarks = [];
+      this.crossingActive = -1;
       if (this.overlay.hasCrossingLabels) this.overlay.setCrossingLabels([]);
       return;
     }
     const label = penLabel(this.pen, h, this.plan, this.crossingNotes, this.taperLengths);
-    this.overlay.setCrossingLabels(label.crossings, label.crossingName);
+    this.crossingMarks = label.crossings;
+    this.crossingActive = -1;
+    this.overlay.setCrossingLabels(label.crossings, -1);
     const plan = this.plan;
     const s = this.actualStart;
     this.overlay.blockerRing.show(this.ctx?.overlay ?? null, plan && !plan.ok && 'blocker' in plan ? plan.blocker : null, this.editor.network.ground);
     this.editor.showLabel(p.x, p.y, label.lines, s ? screenDirectionTo(this.ctx, p, h.elevation, s.position) : null);
+  }
+
+  /** 清掉这一笔的逐交点选择（修完一笔、放弃或复位）。 */
+  private clearCrossingChoices(): void {
+    this.crossingChoices = [];
+    this.waterChoices = [];
+  }
+
+  /** 指针在哪个交点标签上（标签画在交点正上方，命中范围按标签大小留余量）；没有时为 -1。 */
+  private crossingAt(x: number, y: number): number {
+    let best = -1;
+    let bestD = 28;
+    this.crossingMarks.forEach((m, i) => {
+      const p = this.overlay.screenPoint(m.position, Math.max(m.newElevation, m.otherElevation));
+      if (!p) return;
+      const d = Math.hypot(x - p.x, y - (p.y - 14));
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    return best;
+  }
+
+  /** 正在画终点且指针在某个交点标签上（这时保留上一次悬停和标签，只切换交点）。 */
+  private overCrossingLabel(): boolean {
+    if (!this.start || !this.pointer || penRole(this.pen) !== 'end' || this.crossingMarks.length === 0) return false;
+    return this.crossingAt(this.pointer.x, this.pointer.y) >= 0;
+  }
+
+  /** 每帧更新鼠标指向的交点标签（高亮并显示 3）。 */
+  private updateCrossingFocus(): void {
+    if (this.crossingMarks.length === 0) return;
+    const p = this.pointer;
+    const active = p ? this.crossingAt(p.x, p.y) : -1;
+    if (active === this.crossingActive) return;
+    this.crossingActive = active;
+    this.overlay.setCrossingActive(active);
+  }
+
+  /** 切换预览里第 index 个交点（标签、按 3 都走这里）；没指向任何交点时返回 false。 */
+  toggleCrossing(index: number): boolean {
+    const m = this.crossingMarks[index];
+    if (!m) return false;
+    this.toggleMark(m);
+    this.markDirty();
+    return true;
+  }
+
+  /** 按 3：切换鼠标指向的交点；没有指向的返回 false。 */
+  private toggleFocusedCrossing(): boolean {
+    const p = this.pointer;
+    if (!p) return false;
+    return this.toggleCrossing(this.crossingAt(p.x, p.y));
+  }
+
+  /** 点在标签上：切换这个交点，返回 true（这一下不落点）。 */
+  private toggleCrossingAt(x: number, y: number): boolean {
+    return this.toggleCrossing(this.crossingAt(x, y));
+  }
+
+  /** 道路交点：平交 → 下穿 → 上跨 → 平交；水段：桥 ⇄ 隧道。 */
+  private toggleMark(m: CrossingMark): void {
+    if (m.water !== undefined) {
+      const mode = m.water === 'bridge' ? 'tunnel' : 'bridge';
+      this.waterChoices = [...this.waterChoices.filter((c) => c.index !== m.index), { index: m.index, mode }];
+      return;
+    }
+    if (m.segmentId === undefined) return;
+    const mode = m.mode === 'level' ? 'under' : m.mode === 'under' ? 'over' : 'level';
+    this.crossingChoices = [
+      ...this.crossingChoices.filter((c) => !(c.segmentId === m.segmentId && c.index === m.index)),
+      { segmentId: m.segmentId, index: m.index, mode },
+    ];
   }
 }
