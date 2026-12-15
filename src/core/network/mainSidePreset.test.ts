@@ -146,7 +146,7 @@ describe('分段换幅：续画另一种主路等级的预设', () => {
     const r = planAddRoad(net, { start: { kind: 'node', nodeId: first.endNodeId }, end: { kind: 'point', position: v(380, 0) }, crossSectionId: arterial(), startElevation: 0, endElevation: 0 });
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.errors.join('；')).toContain('渐变段至少要 92.9 m');
+    expect(r.errors.join('；')).toContain('车道变少的渐变段长度不足');
   });
 });
 

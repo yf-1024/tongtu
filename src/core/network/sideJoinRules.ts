@@ -21,7 +21,7 @@ export const SIDE_JOIN_OPENING_SPACING = 80;
 export const SIDE_JOIN_CROSSING_MAX = 1000;
 
 /** 两侧之间过不去时的建议。 */
-export const SIDE_JOIN_CROSSING_WARNING = '这段主辅路两侧之间没有可以掉头或过街的路口，车辆和行人要绕远';
+export const SIDE_JOIN_CROSSING_WARNING = '这段主辅路两侧互相过不去，车辆和行人要绕远';
 
 /** 3 条臂以上的平面路口布局；其他节点（进出口、掉头开口、分合流点等）返回 null。 */
 function junctionLayoutAt(view: NetworkView, nodeId: NodeId): JunctionLayout | null {
@@ -139,14 +139,13 @@ function openingWarnings(view: NetworkView, node: ReadonlyRoadNode, layout: Junc
   const n = parseCombinedSectionId(layout.arms[sj.through[0]]!.crossSection.id)!.parts.length;
   const out: string[] = [];
   for (const side of sj.sides) {
-    const { aux, median } = auxParts(n, side.side);
+    const { median } = auxParts(n, side.side);
     for (const i of sj.through) {
       const arm = layout.arms[i]!;
       const found = walkToSideOpening(view, node.id, arm.segment, arm.crossSection.id, n, median, SIDE_JOIN_OPENING_SPACING);
       if (!found || found.distance >= SIDE_JOIN_OPENING_SPACING - 1e-6) continue;
       // 驶入辅幅是入口，驶出辅幅是出口
-      const name = found.from === aux ? '入口' : '出口';
-      out.push(`与同侧的${name}相距 ${Math.round(found.distance)} m，建议不少于 ${SIDE_JOIN_OPENING_SPACING} m`);
+      out.push(`接入口距同侧路口过近`);
     }
   }
   return out;
@@ -181,7 +180,7 @@ export function sideJoinNearOpeningWarnings(view: NetworkView, nodeId: NodeId): 
           return mapped === median;
         });
         if (!hit || distance >= SIDE_JOIN_OPENING_SPACING - 1e-6) return;
-        out.push(`与同侧的辅路接入口相距 ${Math.round(distance)} m，建议不少于 ${SIDE_JOIN_OPENING_SPACING} m`);
+        out.push(`接入口距同侧接入口过近`);
         return true;
       },
       cs.id,

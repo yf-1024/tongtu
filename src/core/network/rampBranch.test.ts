@@ -218,8 +218,8 @@ describe('父匝道上的交织段和间距警告（CJJ 152-2010 表 5.3.5-4，�
       const r = apply(net, branch(net, rampChain(net, exit.nodeId), 400 + d, 'exit'));
       expect(r.through).toBe(true);
       expectHealthy(net);
-      const msg = r.warnings.find((w) => w.startsWith('交织段过短'));
-      if (warn) expect(msg).toMatch(/匝道上合流点到下游分流点 120 m，建议不小于 138 m/);
+      const msg = r.warnings.find((w) => w.startsWith('匝道交织段'));
+      if (warn) expect(msg).toBe('匝道交织段过短');
       else expect(msg).toBeUndefined();
     }
   });
@@ -228,7 +228,7 @@ describe('父匝道上的交织段和间距警告（CJJ 152-2010 表 5.3.5-4，�
     const { net, exit } = longExit();
     apply(net, branch(net, exit.rampSegmentIds, 400, 'exit'));
     const near = branch(net, rampChain(net, exit.nodeId), 550, 'exit');
-    expect(near.warnings).toContain('匝道上与相邻分流点间距 150 m，小于 190 m（JTG/T D21 表 10.5.1）');
+    expect(near.warnings).toContain('匝道上与相邻分流点间距不足');
     const far = branch(net, rampChain(net, exit.nodeId), 600, 'exit');
     expect(far.warnings.filter((w) => w.includes('相邻'))).toEqual([]);
   });
@@ -239,9 +239,9 @@ describe('父匝道上的交织段和间距警告（CJJ 152-2010 表 5.3.5-4，�
     const exit = mainRamp(net, 'exit', 300, v(2000, -400), v(450, 0));
     const near = branch(net, exit.rampSegmentIds, 150, 'exit');
     if (!near.ok) throw new Error(near.errors.join());
-    expect(near.warnings.some((w) => /离上游分流点（匝道从这里分出） 150 m，小于一般值 165 m/.test(w))).toBe(true);
+    expect(near.warnings.some((w) => /距上游分流点过近/.test(w))).toBe(true);
     const far = branch(net, exit.rampSegmentIds, 200, 'exit');
-    expect(far.warnings.filter((w) => w.includes('离上游分流点'))).toEqual([]);
+    expect(far.warnings.filter((w) => w.includes('上游分流点'))).toEqual([]);
   });
 
   it('图 (a) 看的是父匝道上第一个分流点，前面有合流点也照样警告', () => {
@@ -250,7 +250,7 @@ describe('父匝道上的交织段和间距警告（CJJ 152-2010 表 5.3.5-4，�
     apply(net, branch(net, exit.rampSegmentIds, 120, 'entry'));
     const r = branch(net, rampChain(net, exit.nodeId), 150, 'exit');
     if (!r.ok) throw new Error(r.errors.join());
-    expect(r.warnings.some((w) => /离上游分流点（匝道从这里分出） 150 m，小于一般值 165 m/.test(w))).toBe(true);
+    expect(r.warnings.some((w) => /距上游分流点过近/.test(w))).toBe(true);
   });
 
   it('主线上的间距警告不变：父匝道上的分合流点不算主线上的出入口', () => {
@@ -388,7 +388,7 @@ describe('三角区伸进已有匝道鼻端后的路肩过渡段（M5-P193）', 
   /** 规划结果：要么被拒并说明是路肩过渡段，要么修出来路网健康。返回是否被拒。 */
   const rejectedOrHealthy = (net: RoadNetwork, r: ReturnType<typeof planRamp>, what: string, dir: '上游' | '下游'): boolean => {
     if (!r.ok) {
-      expect(r.errors.join(), what).toMatch(new RegExp(`鼻端后的路肩过渡段.*往${dir}挪 \\d+ m 以上`));
+      expect(r.errors.join(), what).toMatch(/与已有匝道三角区重叠/);
       return true;
     }
     net.applyChangeset(r.changeset, 'forward');

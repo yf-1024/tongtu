@@ -7,10 +7,10 @@ export type ToastKind = 'info' | 'success' | 'warning' | 'error';
 const ICONS = { info: null, success: CheckCircleIcon, warning: WarningIcon, error: ErrorIcon };
 
 /** 提示条（通知）：用阴影，不用边框 */
-export function Toast({ kind, onClose, children }: { kind: ToastKind; onClose?: () => void; children: ReactNode }) {
+export function Toast({ kind, onClose, title, children }: { kind: ToastKind; onClose?: () => void; title?: string; children: ReactNode }) {
   const Icon = ICONS[kind];
   return (
-    <div className={`ui-toast ui-toast--${kind}`} role={kind === 'success' || kind === 'info' ? 'status' : 'alert'}>
+    <div className={`ui-toast ui-toast--${kind}`} role={kind === 'success' || kind === 'info' ? 'status' : 'alert'} title={title}>
       {Icon && <Icon />}
       <span>{children}</span>
       {onClose && (

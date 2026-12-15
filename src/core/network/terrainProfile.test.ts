@@ -110,8 +110,8 @@ describe('贴地路段', () => {
       expect(validateNetwork(net)).toEqual([]);
       return r.warnings.filter((m) => m.includes('进口道'));
     };
-    expect(cross(-1500, -254)).toEqual(['路口进口道纵坡 3.5%，超过困难情况的 3%（CJJ 152 第 4.3.4 条）']);
-    expect(cross(-1500, 1259)).toEqual(['路口进口道纵坡 2.6%，超过一般值 2.5%，属困难情况（CJJ 152 第 4.3.4 条）']);
+    expect(cross(-1500, -254)).toEqual(['路口进口道纵坡超过 3%']);
+    expect(cross(-1500, 1259)).toEqual(['路口进口道纵坡偏大']);
   });
 
   it('丘陵上两条贴地路相交：规划按贴地路面判断，切开后四段都是贴地且路网合法', () => {
@@ -140,6 +140,6 @@ describe('贴地路段', () => {
     amp = 5;
     const r = planRoad(net, v(-100, -200), v(-100, 200), { z0: 0, z1: 0, profile: 'terrain' });
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.join()).toMatch(/切开或改动后的已有道路：地形太陡/);
+    if (!r.ok) expect(r.errors.join()).toMatch(/改动的道路：地形坡度超过 12%/);
   });
 });

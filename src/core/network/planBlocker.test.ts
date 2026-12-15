@@ -22,7 +22,8 @@ describe('拒绝时带冲突对象、差值和方向', () => {
     const b = blockerOf(planRoad(net, v(5, -100), v(5, 100)));
     expect(b).toMatchObject({ object: { kind: 'node' }, amount: 3 });
     expect(b!.direction!.x).toBeGreaterThan(0.99);
-    expect(b!.text).toBe('离路口太近，还差 3.0 m：往东挪远 3.0 m 以上');
+    expect(b!.text).toBe('距路口过近');
+    expect(b!.detail).toBe('还差 3.0 m：往东挪远 3.0 m 以上');
   });
 
   it('路口退让放不下：圈出路口，写路段还要加长多少', () => {
@@ -32,7 +33,8 @@ describe('拒绝时带冲突对象、差值和方向', () => {
     const b = blockerOf(planRoad(net, v(30, 0), v(30, -100), { cs: 'arterial-3board-6' }));
     expect(b).toMatchObject({ object: { kind: 'node' } });
     expect(b!.amount!).toBeGreaterThan(0);
-    expect(b!.text).toMatch(/侧路段太短，路口放不下：还差 \d+\.\d m，往.+挪远 \d+\.\d m 以上/);
+    expect(b!.text).toBe('东侧路段长度不足，路口无法布置');
+    expect(b!.detail).toMatch(/还差 \d+\.\d m：往.+挪远 \d+\.\d m 以上/);
   });
 
   it('路口形状无法生成（拖一条臂的端点靠近另一条臂）：圈出路口，写原因，差值算不出为 null', () => {
@@ -40,7 +42,7 @@ describe('拒绝时带冲突对象、差值和方向', () => {
     const end = net.nodeIds().map((i) => net.getNode(i)!).find((n) => Math.abs(n.position.x - 100) < 1 && Math.abs(n.position.y) < 1)!;
     const m = planMoveNode(net, { nodeId: end.id, position: v(40, 40) });
     expect(m.ok).toBe(false);
-    if (!m.ok) expect(m.blocker).toMatchObject({ object: { kind: 'node' }, amount: null, text: '路口形状无法生成（道路宽度或角度差异太大）' });
+    if (!m.ok) expect(m.blocker).toMatchObject({ object: { kind: 'node' }, amount: null, text: '路口形状无法生成' });
   });
 
   it('路面与已有路段重叠：圈出被压的路段，往远离它的方向挪够重叠的距离', () => {
@@ -49,7 +51,8 @@ describe('拒绝时带冲突对象、差值和方向', () => {
     const b = blockerOf(planRoad(net, v(0, 15), v(200, 15)));
     expect(b).toMatchObject({ object: { kind: 'segment' }, amount: 10 });
     expect(b!.direction!.y).toBeGreaterThan(0.99);
-    expect(b!.text).toBe('与南侧的道路路面重叠 10.0 m：往北挪 10.0 m 以上，或改成上跨 / 下穿');
+    expect(b!.text).toBe('与南侧道路路面重叠');
+    expect(b!.detail).toBe('重叠 10.0 m：往北挪 10.0 m 以上，或改为上跨 / 下穿');
   });
 
   it('拖动节点被拒时同样带冲突对象', () => {
@@ -67,7 +70,7 @@ describe('拒绝时带冲突对象、差值和方向', () => {
     const b = blockerOf(planRoad(net, v(-250, 0), v(250, 0)));
     expect(b).toMatchObject({ object: { kind: 'segment' } });
     expect(Math.abs(b!.position.y)).toBeLessThan(1);
-    expect(b!.text).toMatch(/压在一起/);
+    expect(b!.text).toMatch(/重叠/);
   });
 
   it('沿已有路修路被拒：同样带冲突对象', () => {

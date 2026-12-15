@@ -50,7 +50,6 @@ export type MainCrossResult =
   | { readonly ok: false; readonly error: string };
 
 const fail = (error: string): MainCrossResult => ({ ok: false, error });
-const fmt = (x: number) => x.toFixed(0);
 
 /** 路口 nid 建成时记下的、仍然有效的"辅路没设进口道展宽"说明：那条路段还在路口上，并且这一端仍没有展宽。 */
 export function approachDegradeTexts(view: NetworkView, nid: NodeId): string[] {
@@ -191,8 +190,8 @@ function underWidening(
   // （原来渐变段放在下坡点外侧，楔形末端约 0.5 m 压在主幅绿化带上，#291）
   const full = descent - cut - taper;
   const room = approachRoom(view, seg, end);
-  if (!(full > 0)) return { problem: `满宽段放不下：主路开始下坡处离路口只剩 ${Math.round(descent - cut)} m，渐变段要 ${Math.round(taper)} m` };
-  if (room - taper < full - 1e-6) return { problem: `满宽段和渐变段要 ${Math.round(full + taper)} m，路段只剩 ${Math.round(room)} m` };
+  if (!(full > 0)) return { problem: `主路下穿空间不足：距路口过近，无法布置满宽段和渐变段` };
+  if (room - taper < full - 1e-6) return { problem: `路段长度不足，无法布置主路下穿满宽段和渐变段` };
   return {
     turn: 'left',
     length: full,
@@ -214,7 +213,7 @@ function underWidening(
 export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind: CrossingKind, isNewNode: (id: NodeId) => boolean = () => false): MainCrossResult {
   const base = toPlanBase(network);
   const site = mainCrossSite(base, nid);
-  if (!site) return fail('这个路口没有穿过的主辅路，或主路在最外侧（两侧都要有辅路）');
+  if (!site) return fail('这个路口没有可分开的主辅路，或主路在最外侧');
   const s1 = base.getSegment(site.inSeg)! as RoadSegment;
   const s2 = base.getSegment(site.outSeg)! as RoadSegment;
   const c1 = base.getCurve(site.inSeg)!;
@@ -225,7 +224,6 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
   const pieces = piecesOf(base, s1.crossSectionId, site.first, site.last);
   const speed = Math.min(...pieces.main.parts.map((i) => partSpeedsOf(base, s1)![i]!));
   const design = crossingDesign(kind, false, speed, undefined);
-  const way = kind === 'under' ? '下穿' : '上跨';
 
   // 沿主辅路的弧长 u：从 s1 起点量起，路口在 L1，s2 终点在 L1 + L2
   const at = (u: number): { point: Vec2; tangent: Vec2; elevation: number } => {
@@ -268,11 +266,8 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
   const shortMessage = (end: 'start' | 'end', extra: number) => {
     const farId = end === 'start' ? s1.start : s2.end;
     const far = base.getNode(farId)!;
-    const side = end === 'start' ? '驶入一侧' : '驶出一侧';
-    const which = isNewNode(farId) ? '本次新修的主辅路' : '已有的主辅路';
-    const distance = fmt(Math.round(end === 'start' ? L1 : L2));
-    const opening = far.sideOpening ? `，那里是进出口，分开段里不能有进出口` : '';
-    return `主路${way}放不下：路口${side}是${which}（离路口 ${distance} m），这一段至少还要长 ${extra} m${opening}${far.sideOpening ? '' : '；把这一端延长，或把路口挪离这一端'}`;
+    void far;
+    return `主路下穿或上跨空间不足`;
   };
   if (!profile || !profile.ok) {
     const end = profile && !profile.ok ? profile.end : 'start';
@@ -419,12 +414,12 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
     // 某一臂没能设展宽的原因：preview 标签、建成后圆盘中心都写它；segment 记在路口节点上（RoadNode.approachDegrades）
     const noWidening: { segment: SegmentId; degrade: Degrade }[] = [];
     const skip = (seg: RoadSegment, text: string) => {
-      const degrade: Degrade = { code: 'approach-widening', part: 'approach', text: `路口一侧的辅路不设进口道展宽：${text}` };
+      const degrade: Degrade = { code: 'approach-widening', part: 'approach', text: `辅路这一侧不设进口道展宽` };
       notes.push(degrade);
       noWidening.push({ segment: seg.id, degrade });
     };
     if (!under && !approach) {
-      for (const seg of [near1, near2]) skip(seg, `路段放不下进口道展宽${widening ? `（主路${way}段不够长）` : ''}`);
+      for (const seg of [near1, near2]) skip(seg, `路段放不下进口道展宽，辅路不设展宽`);
     }
     const arms = [
       [near1, 'end', 'endApproach'],

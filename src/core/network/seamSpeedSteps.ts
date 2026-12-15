@@ -86,8 +86,7 @@ function stepPlan(view: NetworkView, nid: NodeId): StepPlan | string | null {
   // 放不下时从最高一档（最远）去掉
   let kept = nearFirst.length;
   while (kept > 0 && minLen.slice(0, kept).reduce((a, b) => a + b, 0) > room) kept--;
-  const need = minLen[0]!;
-  if (!kept) return `高速公路接 ${downKmh} km/h 道路处放不下逐级限速过渡段（${nearFirst[0]} km/h 一档至少 ${need} m，上游只有 ${Math.max(0, Math.floor(room))} m，GB 5768.5-2017 第 6.13 条）`;
+  if (!kept) return `这里放不下逐级限速过渡段`;
   // 先给每档最短长度，余下的从近到远补到目标长度
   const lens = minLen.slice(0, kept);
   let spare = room - lens.reduce((a, b) => a + b, 0);
@@ -103,7 +102,7 @@ function stepPlan(view: NetworkView, nid: NodeId): StepPlan | string | null {
   }, 0);
   const levels = nearFirst.slice(0, kept);
   const dropped =
-    kept === all.length ? null : `上游太短，逐级限速只设了 ${[...levels].reverse().join('、')} km/h（高速公路 ${upKmh} km/h 接 ${downKmh} km/h，GB 5768.5-2017 第 6.13 条）`;
+    kept === all.length ? null : `上游长度不足，逐级限速仅设置部分档位`;
   return { chain, cuts, levels, dropped };
 }
 

@@ -123,7 +123,7 @@ export function planSetLaneLinks(net: RoadNetwork, nodeId: NodeId, links: readon
     const crossSegs = new Set(layout.sideJoin.sides.map((s) => layout.arms[s.cross]!.segmentId));
     for (const l of links) {
       if (!crossSegs.has(l.from.segment) || !crossSegs.has(l.to.segment)) continue;
-      return fail(l.from.segment === l.to.segment ? '接入口的横路不能掉头，要掉头先切到平交' : '两条横路之间不能直接相连，横路不能直穿主辅路');
+      return fail(l.from.segment === l.to.segment ? '接入口横路不能掉头' : '两条横路不能直接相连');
     }
   }
   const data = junctionLaneData(net, nodeId);
@@ -137,7 +137,7 @@ export function planSetLaneLinks(net: RoadNetwork, nodeId: NodeId, links: readon
     const s = laneEnd(arm, 'inbound', l.from.laneIndex)!;
     const d = laneEnd(arm, 'outbound', l.to.laneIndex)!;
     if (!uturnPath(s.point, arm.inDir, d.point, zone ? zone.polygon : data.polygon)) {
-      return fail(`这个方向的车道掉头放不下（路口太小）`);
+      return fail('路口内掉头空间不足');
     }
   }
   return done(nodeLinksChange(net, nodeId, normalize(net, nodeId, links)));
@@ -159,7 +159,7 @@ export function planRemoveLaneLink(net: RoadNetwork, nodeId: NodeId, from: LaneR
   const links = motorConnections(net, nodeId).map(toLink);
   const i = links.findIndex((l) => sameLane(l.from, from) && sameLane(l.to, to));
   if (i < 0) return fail('没有这条连接');
-  if (links.filter((l) => sameLane(l.from, from)).length <= 1) return fail('不能删掉这条车道的最后一条连接：车开到停止线会没有去处');
+  if (links.filter((l) => sameLane(l.from, from)).length <= 1) return fail('不能删除车道的最后一条连接');
   return planSetLaneLinks(net, nodeId, links.filter((_, k) => k !== i));
 }
 
@@ -186,7 +186,7 @@ export function planSetTurnBan(
   if (!node) return fail(`这个路口不存在`);
   if (!isIntersectionNode(net, nodeId)) return fail(`这里不是路口`);
   const approach = armMotorLanes(net, nodeId).find((a) => a.segmentId === approachSegment);
-  if (!approach || approach.inbound.length === 0) return fail(`这个方向没有驶入这个路口的机动车道`);
+  if (!approach || approach.inbound.length === 0) return fail('这个方向没有驶入的机动车道');
   const name = TURN_NAMES[turn];
   const current = motorConnections(net, nodeId);
   const isTarget = (c: LaneConnection) => c.from.segment === approachSegment && c.turn === turn;
@@ -202,7 +202,7 @@ export function planSetTurnBan(
       const k = s.lane.laneIndex;
       if (links.some((l) => l.from.segment === approachSegment && l.from.laneIndex === k)) continue;
       const to = nearestExit(data.lanes, src, s);
-      if (!to) return fail(`这个方向有车道禁止${name}后没有去向（这个进口道没有直行或右转出口）`);
+      if (!to) return fail(`禁止${name}后该方向没有出口`);
       links.push({ from: { segment: approachSegment, laneIndex: k }, to });
     }
   } else {
@@ -259,7 +259,7 @@ export function planApproachWidening(net: RoadNetwork, segmentId: SegmentId, end
   const room = approachRoom(net, seg, end);
   if (w && w.length + w.taper > room + 1e-6) {
     const grown = growTrunk(base, segmentId, end, w.length + w.taper - room + APPROACH_MARGIN);
-    if (grown && !grown.ok) return { ok: false, errors: [`组合路段加长不了：${grown.error}`], warnings: [] };
+    if (grown && !grown.ok) return { ok: false, errors: [`组合路段无法加长：${grown.error}`], warnings: [] };
     if (grown) {
       pre = grown.changeset;
       sid = grown.trunk;
@@ -322,10 +322,8 @@ function approachChange(base: PlanBase, segmentId: SegmentId, end: SegmentEnd, w
     before[key]?.method === after[key]?.method &&
     (before[key]?.lanes ?? 1) === (after[key]?.lanes ?? 1) &&
     (before[key]?.exitLanes ?? 0) === (after[key]?.exitLanes ?? 0);
-  const warnings: string[] = [];
   if (links && !sameLanes) {
     cs = combineChangesets(cs, nodeLinksChange(view, nodeId, armLinksAfterWidening(view, nodeId, segmentId, links)));
-    warnings.push('这个进口的车道连接已按新的车道恢复默认');
   }
   // 起点一端加出来的条数变了，终点一端加出来的车道编号跟着变
   const oldLanes = approachLaneAt(net, seg, seg.end);
@@ -338,7 +336,7 @@ function approachChange(base: PlanBase, segmentId: SegmentId, end: SegmentEnd, w
     };
     cs = combineChangesets(cs, nodeLinksChange(view, seg.end, farLinks.map((l) => ({ from: ref(l.from), to: ref(l.to) }))));
   }
-  return { ...done(cs), warnings };
+  return done(cs);
 }
 
 /** 只删这一段一端的进口道展宽，车道连接的改动照 planApproachWidening（含远端车道编号）：路口切到仅辅路时用。 */
@@ -402,7 +400,7 @@ export function planSetSegmentTraffic(net: RoadNetwork, segmentId: SegmentId, pa
   // 限速改了侧向净宽、槽宽跟着变，全路网的展宽都可能放不下（主幅改限速会动到别的路段的下穿槽，#290）：
   // 先拦下来，免得存档校验不过
   if (patch.speedLimitKmh !== undefined) {
-    const problem = wideningProblems(net, new OverlayView(net, changeset), '改限速后一条路的进口道展宽放不下：');
+    const problem = wideningProblems(net, new OverlayView(net, changeset), '改限速后展宽放不下：');
     if (problem) return fail(problem);
   }
   return done(changeset);

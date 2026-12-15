@@ -20,7 +20,7 @@ export type AuxSplitResult =
 export function splitAuxLanes(seg: ReadonlyRoadSegment, length: number, at: readonly number[]): AuxSplitResult {
   const count = at.length + 1;
   if (seg.startShift !== undefined || seg.endShift !== undefined) {
-    return { ok: false, error: '匝道接主线的一端带偏移，不能在中间切开' };
+    return { ok: false, error: '匝道接主线的一端带偏移，不能在这里切开' };
   }
   const aux = seg.auxLanes;
   if (!aux) return { ok: true, auxLanes: new Array<undefined>(count).fill(undefined) };

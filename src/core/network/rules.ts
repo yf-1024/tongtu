@@ -26,8 +26,8 @@ export const MIN_RADIUS_MARGIN = 2;
  */
 export const MIN_HEIGHT_ABOVE_GROUND = -20;
 /** 节点低于下限时的提示；what 是"起点"、"道路"之类的主语。 */
-export function tooDeepMessage(what: string): string {
-  return `${what}太深（离地不能低于 ${MIN_HEIGHT_ABOVE_GROUND} m）`;
+export function tooDeepMessage(_what: string): string {
+  return `离地不能低于 ${MIN_HEIGHT_ABOVE_GROUND} m`;
 }
 /**
  * 离地高度下限检查的浮点余量（米）：贴着起伏地面修的路，在路段中间切出的节点高程是沿路段插值算出来的，
@@ -47,9 +47,9 @@ export const GUARDRAIL_TOUCH_TOLERANCE = 0.05;
 /** 外侧不是护栏的两条路按红线贴合豁免重叠时，两小段方向的最大夹角（弧度）：斜着碰到的不算贴合。 */
 export const PARALLEL_TOUCH_ANGLE = (10 * Math.PI) / 180;
 /** 高速公路禁止平交的提示（JTG B01-2014 第 3.1.1 条：高速公路全部控制出入）。 */
-export const EXPRESSWAY_AT_GRADE_MESSAGE = '高速公路不能与其他道路平面相交，请修高架或下穿；接入用匝道工具';
+export const EXPRESSWAY_AT_GRADE_MESSAGE = '高速公路不能平面交叉，改上跨或下穿';
 /** 快速路平交的建议（CJJ 37-2012 第 3.1.1 条要求快速路控制出入，平交是局部降级，不拒绝）。 */
-export const EXPRESSWAY_AT_GRADE_ADVICE = '快速路在这里平交，主路车要停车等灯，通行能力明显下降；做下穿或上跨可避免';
+export const EXPRESSWAY_AT_GRADE_ADVICE = '快速路平交，建议改上跨或下穿';
 
 const oneDecimal = (x: number): string => x.toFixed(1);
 /**

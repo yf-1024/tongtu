@@ -636,8 +636,8 @@ export abstract class AppActions implements AppApi {
   }
 
   /** 屏幕顶部的通知；新通知替换旧通知，info 几秒后自动消失，warn 和 error 留到玩家关掉。 */
-  notify(text: string, tone: NoticeTone = 'warn'): void {
-    this.status.notify(text, tone);
+  notify(text: string, tone: NoticeTone = 'warn', detail?: string): void {
+    this.status.notify(text, tone, detail);
   }
 
   /** 全局快捷键：E 进出道路编辑，B 切到拆除工具，U 地下视图，空格暂停 / 继续，? 打开快捷键清单。 */

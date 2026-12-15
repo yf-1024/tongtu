@@ -110,13 +110,13 @@ export const DEMAND_UNREACHABLE = 4;
 export function demandDisabledText(code: number, gateways: number): string | null {
   switch (code) {
     case DEMAND_TOO_FEW_GATEWAYS:
-      return `出入口（断头路端点）只有 ${gateways} 个，至少需要 2 个`;
+      return `出入口不足 2 个（当前 ${gateways} 个）`;
     case DEMAND_NO_LANES:
-      return '出入口没有可以驶出或驶入的车道';
+      return '出入口没有能进出的车道';
     case DEMAND_SINGLE_GATEWAY:
-      return '只有一个出入口可以驶出和驶入';
+      return '只有一个出入口，至少需要 2 个';
     case DEMAND_UNREACHABLE:
-      return '从任何一个出入口出发都到不了其他出入口';
+      return '出入口之间无法互通';
     default:
       return null;
   }

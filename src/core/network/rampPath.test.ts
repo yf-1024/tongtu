@@ -85,7 +85,7 @@ describe('圆弧', () => {
     const r = rampPath({ start: v(0, 0), direction: v(1, 0), elevation: 0, strokes: [...strokes, { type: 'curve' }], far: { position: v(100, -250), elevation: 0 }, farDirection: null, exit: true });
     expect(r.ok).toBe(true);
     const bad = rampPath({ start: v(0, 0), direction: v(1, 0), elevation: 0, strokes: [strokes[0]!, { type: 'curve' }], far: { position: v(50, -20), elevation: 0 }, farDirection: null, exit: true });
-    expect(bad).toEqual({ ok: false, error: '第 2 笔的终点必须在上一笔末端的前方' });
+    expect(bad).toEqual({ ok: false, error: '第 2 笔终点不在上一笔前方' });
   });
 });
 
@@ -124,7 +124,7 @@ describe('多笔匝道的规划', () => {
   it('双车道匝道、单车道出入口：过渡节点落在多笔匝道的某一段上，近主线一侧单车道', () => {
     const net = mainNet();
     const short = planRamp(net, loopExit(net, 400, { crossSectionId: 'ramp-2-12m', junctionLanes: 'single' }));
-    expect(short.ok ? '' : short.errors[0]).toMatch(/不分段的匝道放车道数过渡/);
+    expect(short.ok ? '' : short.errors[0]).toMatch(/匝道长度不足，无法布置车道数过渡/);
     const r = apply(net, planRamp(net, loopExit(net, 400, { crossSectionId: 'ramp-2-12m', junctionLanes: 'single' }, 260)));
     const cs = r.rampSegmentIds.map((id) => net.getSegment(id)!.crossSectionId);
     expect(cs[0]).toBe('ramp-1-8m');

@@ -21,8 +21,10 @@ export interface PlanBlocker {
   readonly amount: number | null;
   /** 建议往哪挪（单位向量，地图坐标）；挪一挪解决不了或方向不唯一时为 null。 */
   readonly direction: Vec2 | null;
-  /** 面向玩家的一句话：写差多少、往哪挪，不含内部编号。 */
+  /** 面向玩家的一行短句：写挡住了什么，不含内部编号。 */
   readonly text: string;
+  /** 悬停说明：差值、往哪挪、规范条文和办法；没有补充时为缺省。 */
+  readonly detail?: string;
 }
 
 const COMPASS = ['东', '东北', '北', '西北', '西', '西南', '南', '东南'] as const;
@@ -119,13 +121,14 @@ export function overlapBlocker(
     radius,
     amount: Number(amount),
     direction: sep.dir,
-    text: `与${from}侧的${what}路面重叠 ${amount} m：往${to}挪 ${amount} m 以上，或改成上跨 / 下穿`,
+    text: `与${from}侧${what}路面重叠`,
+    detail: `重叠 ${amount} m：往${to}挪 ${amount} m 以上，或改为上跨 / 下穿`,
   };
 }
 
 /** 重叠净空不足、敞开槽这类挪不开的冲突：圈出对象，文字用规划已有的说明。 */
-export function markBlocker(object: PlanBlocker['object'], position: Vec2, radius: number, text: string): PlanBlocker {
-  return { object, position, radius, amount: null, direction: null, text };
+export function markBlocker(object: PlanBlocker['object'], position: Vec2, radius: number, text: string, detail?: string): PlanBlocker {
+  return { object, position, radius, amount: null, direction: null, text, ...(detail !== undefined ? { detail } : {}) };
 }
 
 /**
@@ -152,14 +155,15 @@ export function cutbackBlocker(layout: JunctionLayout): PlanBlocker | null {
     radius: Math.max(8, reach + 4),
     amount: Number(amount),
     direction: dir,
-    text: `${to}侧路段太短，${what}放不下：还差 ${amount} m，往${to}挪远 ${amount} m 以上`,
+    text: `${to}侧路段长度不足，${what}无法布置`,
+    detail: `还差 ${amount} m：往${to}挪远 ${amount} m 以上`,
   };
 }
 
 /** 路口形状无法生成（道路宽度或角度差异太大）：退让没被截断，算不出差多少米，只圈出路口并写原因。 */
-export function shapeBlocker(layout: JunctionLayout, text: string): PlanBlocker {
+export function shapeBlocker(layout: JunctionLayout, text: string, detail?: string): PlanBlocker {
   const reach = Math.max(0, ...layout.cuts.map((c) => c.cutback));
-  return markBlocker({ kind: 'node', id: layout.nodeId }, layout.node.position, Math.max(8, reach + 4), text);
+  return markBlocker({ kind: 'node', id: layout.nodeId }, layout.node.position, Math.max(8, reach + 4), text, detail);
 }
 
 /** 补上冲突对象所在处的路面高程（已有 elevation 的不改）：节点取节点高程，路段取 position 在中心线上投影处的高程。 */

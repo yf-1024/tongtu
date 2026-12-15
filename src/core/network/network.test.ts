@@ -199,12 +199,12 @@ describe('横断面预设', () => {
     // 总宽 4 + 2 × side：side = 4 → 12 m（半格），side = 3 → 10 m
     net.registerCrossSection(one('exp-12', 'expressway', 4));
     net.registerCrossSection(one('ramp-12', 'ramp', 4));
-    expect(() => net.registerCrossSection(one('exp-10', 'expressway', 3))).toThrow(/半格的整数倍/);
-    expect(() => net.registerCrossSection(one('ramp-10', 'ramp', 3))).toThrow(/半格的整数倍/);
+    expect(() => net.registerCrossSection(one('exp-10', 'expressway', 3))).toThrow(/4 m 的整数倍/);
+    expect(() => net.registerCrossSection(one('ramp-10', 'ramp', 3))).toThrow(/4 m 的整数倍/);
     // 支路、双向快速路仍要整格
-    expect(() => net.registerCrossSection(one('local-12', 'local', 4))).toThrow(/必须是整格/);
+    expect(() => net.registerCrossSection(one('local-12', 'local', 4))).toThrow(/整数倍/);
     const twoWay = [barrier, shoulder(5), lane(3), { ...lane(3), direction: 'backward' as const }, barrier];
-    expect(() => net.registerCrossSection({ ...one('exp2-12', 'expressway', 0), elements: twoWay })).toThrow(/必须是整格/);
+    expect(() => net.registerCrossSection({ ...one('exp2-12', 'expressway', 0), elements: twoWay })).toThrow(/整数倍/);
   });
   it('注册不是整格宽度的横断面会被拒绝', () => {
     const net = new RoadNetwork();

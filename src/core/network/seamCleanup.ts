@@ -2,9 +2,9 @@ import { type Changeset, cloneNode, cloneSegment, combineChangesets, emptyChange
 import { CUTBACK_FREE_END_MARGIN } from '../geometry/constants';
 import { nextAcrossNode } from '../geometry/approachChain';
 import { plannedLayout } from './planLayouts';
+import { alignAdvice } from './taperAdvice';
 import { junctionShapeProblem } from '../geometry/junctionProblems';
 import { nodeType } from '../geometry/nodeType';
-import { alignAdvice } from './taperAdvice';
 import { carryJunctionSettings } from './controlLinkage';
 import { type MergedRoad, isSeam, mergeRoad, replaceRecords } from './seamMerge';
 import type { NodeId, RoadNode, RoadSegment, SegmentId } from './types';
@@ -12,6 +12,8 @@ import { mirrorLaneCount } from './laneLinks';
 import { type NetworkView, OverlayView } from './view';
 
 // 拆路后不留接缝；续画时合成一段、变宽点的渐变段跨过接缝时合掉接缝（docs/modules/road-planning.md"接缝和断头附近""变宽相接"）。
+
+const fmt = (x: number) => x.toFixed(1);
 
 /** 合成的一段和它替换掉的原有路段。 */
 export interface MergeGroup {
@@ -111,7 +113,12 @@ function taperFits(view: NetworkView, nodeId: NodeId): boolean {
   return !t || t.required <= t.available + 1e-6;
 }
 
-const fmt = (x: number) => x.toFixed(1);
+
+/** 合接缝失败：error 是给玩家看的一行短句，detail 是悬停里的数值和办法。 */
+export interface SeamFailure {
+  readonly error: string;
+  readonly detail?: string;
+}
 
 /** 沿路合接缝的回调。 */
 interface SeamWalk {
@@ -120,9 +127,9 @@ interface SeamWalk {
   /** 合了这个接缝仍放不下，继续往远处合之前（记下最新的问题和可用长度）。 */
   readonly progress?: (after: NetworkView) => void;
   /** 接缝两侧合不成一段：d 是这个接缝离路口（变宽点）的距离。 */
-  readonly blocked: (d: number) => string;
+  readonly blocked: (d: number) => SeamFailure;
   /** 走到路口、变宽点、分合流点、路的尽头仍放不下。 */
-  readonly exhausted: () => string;
+  readonly exhausted: () => SeamFailure;
 }
 
 /**
@@ -137,7 +144,7 @@ function mergeAlongRoad(
   arm: { readonly segmentId: SegmentId; readonly end: 'start' | 'end' },
   firstId: SegmentId,
   walk: SeamWalk,
-): SeamMergeResult | { readonly error: string } {
+): SeamMergeResult | SeamFailure {
   const seams: NodeId[] = [];
   const first = view.getSegment(arm.segmentId)!;
   let sid = arm.segmentId;
@@ -147,7 +154,7 @@ function mergeAlongRoad(
   while (at !== nodeId && isSeam(view, at) && nodeType(view, at)?.kind === 'continuation') {
     seams.push(at);
     const m = mergeRoad(view, seams[0]!, new Set(seams), firstId);
-    if (!m) return { error: walk.blocked(d) };
+    if (!m) return walk.blocked(d);
     const { step } = mergeStep(view, m, firstId);
     const after = new OverlayView(view, step);
     if (walk.fits(after)) return { changeset: step, groups: [{ id: m.segment.id, parts: m.parts.map((p) => p.segmentId) }] };
@@ -162,7 +169,7 @@ function mergeAlongRoad(
     at = next.end === 'start' ? seg.end : seg.start;
     d += view.getCurve(sid)!.length;
   }
-  return { error: walk.exhausted() };
+  return walk.exhausted();
 }
 
 /**
@@ -170,7 +177,7 @@ function mergeAlongRoad(
  * 渐变段画在一条路段里，所以范围内的接缝必须合掉。返回在 view 上应用的变更集（放得下时为空）；
  * 合不成或走到路口、变宽点、分合流点、路的尽头仍放不下时返回错误，写明挡住的是什么、离变宽点多远。
  */
-export function mergeForTaper(view: NetworkView, nodeId: NodeId, firstId: SegmentId): SeamMergeResult | { readonly error: string } {
+export function mergeForTaper(view: NetworkView, nodeId: NodeId, firstId: SegmentId): SeamMergeResult | SeamFailure {
   const layout = plannedLayout(view, nodeId);
   const t = layout?.transition;
   if (!layout || !t || taperFits(view, nodeId)) return { changeset: emptyChangeset(), groups: [] };
@@ -186,11 +193,13 @@ export function mergeForTaper(view: NetworkView, nodeId: NodeId, firstId: Segmen
       available = next?.transition?.available ?? available;
     },
     blocked: (d) => {
-      // 办法：渐变段连同端头余量要落在一段顺直、设置一致的路上
       const need = Math.ceil(t.required + CUTBACK_FREE_END_MARGIN);
-      return `车道变少的渐变段至少要 ${fmt(t.required)} m（GB 5768.3 第 7.1.2 条），较宽的路离变宽点 ${fmt(d)} m 处的接缝两侧合不成一段（转弯、坡度变化或路段设置不同），渐变段跨不过去。办法：让变宽点前 ${need} m 内的较宽的路不转弯、坡度和设置一致，${alignAdvice(layout.arms, t, available)}`;
+      return {
+        error: '接缝无法合并，渐变段无法跨越',
+        detail: `渐变段至少要 ${fmt(t.required)} m（GB 5768.3 第 7.1.2 条），较宽的路离变宽点 ${fmt(d)} m 处的接缝两侧合不成一段，可用 ${fmt(available)} m。让变宽点前 ${need} m 内的较宽的路不转弯、坡度和设置一致，${alignAdvice(layout.arms, t, available)}`,
+      };
     },
-    exhausted: () => lastProblem ?? `车道变少的渐变段至少要 ${fmt(t.required)} m，较宽的路只够 ${fmt(t.available)} m`,
+    exhausted: () => ({ error: '车道变少的渐变段长度不足', detail: lastProblem ?? `渐变段至少 ${fmt(t.required)} m，较宽的路只够 ${fmt(t.available)} m` }),
   });
 }
 
@@ -200,7 +209,7 @@ export function mergeForTaper(view: NetworkView, nodeId: NodeId, firstId: Segmen
  * （没有这样的臂、或一开始就放得下时为空）。合不成时返回错误，写明路口需要多少退让、挡住的接缝离路口多远。
  * 合完仍放不下（例如走到另一个路口）不报错，交给规划的完整校验。
  */
-export function mergeForJunction(view: NetworkView, nodeId: NodeId, firstId: SegmentId): SeamMergeResult | { readonly error: string } {
+export function mergeForJunction(view: NetworkView, nodeId: NodeId, firstId: SegmentId): SeamMergeResult | SeamFailure {
   let acc = emptyChangeset();
   const groups: MergeGroup[] = [];
   let nextId = firstId;
@@ -228,9 +237,11 @@ export function mergeForJunction(view: NetworkView, nodeId: NodeId, firstId: Seg
         const k = l ? l.arms.findIndex((x) => x.segmentId === mergedId) : -1;
         return k >= 0 && !l!.cuts[k]!.capped;
       },
-      blocked: (d) =>
-        `路口需要退让 ${fmt(required)} m，这条路离路口 ${fmt(d)} m 处的接缝两侧合不成一段（转弯、坡度变化或路段设置不同），路口放不下。办法：让路口前 ${Math.ceil(required + CUTBACK_FREE_END_MARGIN)} m 内的路不转弯、坡度和设置一致`,
-      exhausted: () => '',
+      blocked: (d) => ({
+        error: '接缝无法合并，路口空间不足',
+        detail: `路口需要退让 ${fmt(required)} m，这条路离路口 ${fmt(d)} m 处的接缝两侧合不成一段（转弯、坡度变化或路段设置不同），路口放不下。让路口前 ${Math.ceil(required + CUTBACK_FREE_END_MARGIN)} m 内的路不转弯、坡度和设置一致`,
+      }),
+      exhausted: () => ({ error: '' }),
     });
     if ('error' in r) {
       if (r.error) return r;

@@ -130,17 +130,6 @@ function siteNames(exit: boolean): { point: string; lane: string; dir: string; e
     : { point: '合流点', lane: '加速车道', dir: '下游', end: '主线尽头' };
 }
 
-/** "分合流点上游 / 下游要有 x m 主线放 xx（主线 v km/h）"：变速车道一类错误的前半句，写明需要多长；纵坡修正过的注明坡度。 */
-function laneNeedText(exit: boolean, need: number, speedKmh: number, grade: number, corrected: boolean, onRamp = false): string {
-  const n = siteNames(exit);
-  if (onRamp) {
-    const lane = exit ? '分流渐变段' : '合流的辅助车道和渐变段';
-    return `${n.point}${n.dir}要有 ${fmt(need, 0)} m 匝道放${lane}（匝道 ${speedKmh} km/h，参照公路规范 JTG/T D21 表 10.4.3）`;
-  }
-  const slope = corrected ? `、纵坡 ${fmt(grade * 100)}%` : '';
-  return `${n.point}${n.dir}要有 ${fmt(need, 0)} m 主线放${n.lane}（主线 ${speedKmh} km/h${slope}）`;
-}
-
 /**
  * 选点阶段的校验：分合流点离节点、已有匝道、附加车道是否太近，变速车道在主线上放不放得下，范围里有没有别的匝道。
  * 不合格时抛 PlanError，文字写明需要多长、现在有多长。
@@ -186,7 +175,7 @@ export function siteStage(base: PlanBase, req: SiteRequest, nearCs: CrossSection
       uN = n.u;
       break;
     }
-    if (n.kind === 'merge' || n.kind === 'diverge') throw new PlanError(`离已有匝道的分合流点太近（${fmt(d)} m，至少 ${MIN_SEGMENT_LENGTH} m）`);
+    if (n.kind === 'merge' || n.kind === 'diverge') throw new PlanError('距已有匝道分合流点过近');
     if (n.kind === 'continuation' && mergeRoad(base, n.id, new Set(), -1)) {
       siteSeams.push(n.id);
       continue;
@@ -195,14 +184,13 @@ export function siteStage(base: PlanBase, req: SiteRequest, nearCs: CrossSection
     if (n.kind === 'continuation') {
       const arms = base.getNode(n.id)!.segments.map((id) => base.getSegment(id)!.crossSectionId);
       if (arms.length === 2 && arms[0] === arms[1]) {
-        warnings.push(`${names.point}离主线上的接缝 ${fmt(d)} m，已吸附到接缝上`);
         nodeAt = n;
         uN = n.u;
         siteSeams.length = 0;
         break;
       }
     }
-    throw new PlanError(`离主线上的节点太近（${fmt(d)} m，至少 ${MIN_SEGMENT_LENGTH} m）`);
+    throw new PlanError('距主线节点过近');
   }
   const first = chain.pieces[0]!;
   const last = chain.pieces[chain.pieces.length - 1]!;
@@ -224,23 +212,17 @@ export function siteStage(base: PlanBase, req: SiteRequest, nearCs: CrossSection
   const wanted = setting.length === undefined ? nominal : lengthsForSetting(nominal, form, setting.length, names.lane);
   let lengths = wanted;
   let shortened: SiteStage['shortened'] = null;
-  const flat = laneLengthsOn(base, sitePiece.seg, req.kind, 0, count, form);
-  const need = nominal.span;
-  const needText = laneNeedText(exit, need, speed, grade, Math.abs(flat.total - nominal.total) > 1e-9, onRamp);
-  /** 从分合流点沿附加车道的方向量到 u 的距离。 */
-  const away = (u: number) => (exit ? uN - u : u - uN);
-
   // ---- 已有的附加车道、三角区 ----
   const runs = auxRuns(base, chain);
   const gores = goreIntervals(base, chain);
   for (const g of gores) {
-    if (g.node !== existing && uN > g.u0 - U_EPS && uN < g.u1 + U_EPS) throw new PlanError(`${names.point}落在已有匝道的三角区内`);
+    if (g.node !== existing && uN > g.u0 - U_EPS && uN < g.u1 + U_EPS) throw new PlanError(`${names.point}位于已有匝道三角区内`);
   }
   const partner = setting.through === false ? null : throughPartner(chain, runs, uN, exit, width, count, speed, mainSeg.crossSectionId, left, setting.through === true);
   for (const r of runs) {
     if (r === partner || uN <= r.u0 + U_EPS || uN >= r.u1 - U_EPS) continue;
     const inTaper = (r.startTaper > 0 && uN < r.u0 + r.startTaper) || (r.endTaper > 0 && uN > r.u1 - r.endTaper);
-    throw new PlanError(inTaper ? `${names.point}落在已有附加车道的渐变段内` : `${names.point}落在已有的附加车道上`);
+    throw new PlanError(inTaper ? `${names.point}位于已有附加车道渐变段内` : `${names.point}位于已有附加车道上`);
   }
 
   // ---- 新附加车道的范围 [r0, r1]：与相邻匝道贯通时是两个分合流点之间，否则是自己的变速车道 ----
@@ -268,12 +250,11 @@ export function siteStage(base: PlanBase, req: SiteRequest, nearCs: CrossSection
       if (existing === null || setting.length !== undefined) {
         const have = Math.max(0, room);
         const lack = fmt(lengths.span - have, 0);
-        const own = setting.length === undefined ? '' : `（已设长度 ${fmt(lengths.span, 0)} m）`;
-        throw new PlanError(`${needText}${own}，${names.point}${names.dir}到障碍只有 ${fmt(have, 0)} m，还差 ${lack} m：把${names.point}往${exit ? '下游' : '上游'}挪至少 ${lack} m，或把变速车道改短`);
+        throw new PlanError(`变速车道空间不足：还差 ${lack} m，往${exit ? '下游' : '上游'}挪远或缩短`);
       }
       const floor = shortLaneFloor(nominal);
       if (room < floor - U_EPS) {
-        throw new PlanError(`${needText}，缩短到下限 ${fmt(floor, 0)} m 也放不下，${names.point}${names.dir}到障碍只有 ${fmt(Math.max(0, room), 0)} m`);
+        throw new PlanError('变速车道缩短到下限仍放不下');
       }
       lengths = shrinkLengths(nominal, room);
       shortened = { need: nominal.span, actual: room };
@@ -292,7 +273,7 @@ export function siteStage(base: PlanBase, req: SiteRequest, nearCs: CrossSection
       const deadEnd = best.kind === 'end' && base.getNode(best.id)!.segments.length === 1;
       if (best.kind !== 'continuation' && !deadEnd) {
         const what = exit ? '渐变段起点' : '加速车道末端';
-        throw new PlanError(`${needText}，${what}离主线端点或已有匝道只有 ${fmt(Math.abs(best.u - uc))} m（至少 ${MIN_SEGMENT_LENGTH} m）`);
+        throw new PlanError(`${what}距主线端点或已有匝道过近`);
       }
       farCutNode = best;
       if (exit) r0 = best.u;
@@ -304,24 +285,24 @@ export function siteStage(base: PlanBase, req: SiteRequest, nearCs: CrossSection
     const actual = r1 - r0;
     const least = laneLeast(form);
     if (actual < Math.min(least, nominal.span) - U_EPS) {
-      throw new PlanError(`${needText}，${names.lane}离主线节点太近，吸附后只有 ${fmt(actual, 0)} m，至少 ${fmt(least, 0)} m`);
+      throw new PlanError(`${names.lane}离主线节点过近`);
     }
     if (Math.abs(actual - lengths.span) > U_EPS) lengths = shortened ? shrinkLengths(nominal, actual) : lengthsForSetting(nominal, form, actual, names.lane);
     if (lengths.span < nominal.span - U_EPS) {
       shortened = { need: nominal.span, actual: lengths.span };
-      warnings.push(`${names.lane}只有 ${fmt(lengths.span, 0)} m，短于规范的 ${fmt(nominal.span, 0)} m（${laneSource(onRamp, speed)}），${exit ? '驶出' : '汇入'}更难、容易排队`);
+      warnings.push(`${names.lane}短于规范长度`);
     }
   }
   // 放不下：范围伸出主线两端（伸出不到一个最小路段长、那一端是断头时上面已经收到断头上）
-  if (r0 < first.u0 - U_EPS) throw new PlanError(`${needText}，到${names.end}只有 ${fmt(uN - first.u0, 0)} m`);
-  if (r1 > chainEnd + U_EPS) throw new PlanError(`${needText}，到${names.end}只有 ${fmt(chainEnd - uN, 0)} m`);
+  if (r0 < first.u0 - U_EPS) throw new PlanError(`放不下${names.lane}：距主线端点过近`);
+  if (r1 > chainEnd + U_EPS) throw new PlanError(`放不下${names.lane}：距主线端点过近`);
   // 范围内的节点只能是延续节点。渐变段必须在一条路段里：渐变段内的接缝先合掉（合不成时拒绝）
   const seams = new Set<NodeId>([...extraSeams, ...siteSeams]);
   for (const n of chain.nodes) {
     if (n.u <= r0 + U_EPS || n.u >= r1 - U_EPS) continue;
     if (n.kind !== 'continuation') {
       const what = n.kind === 'end' ? '主线端点' : '别的匝道';
-      throw new PlanError(`${needText}，${names.point}${names.dir} ${fmt(away(n.u), 0)} m 处有${what}`);
+      throw new PlanError(`变速车道范围内有${what}`);
     }
     if (!through) {
       // 主线车道数增减时只有双车道的外侧一条在变宽点一端渐变
@@ -334,7 +315,7 @@ export function siteStage(base: PlanBase, req: SiteRequest, nearCs: CrossSection
   if (farCutNode) seams.delete(farCutNode.id);
   for (const g of gores) {
     if (g.u1 > r0 + U_EPS && g.u0 < r1 - U_EPS) {
-      throw new PlanError(`${needText}，${names.point}${names.dir} ${fmt(Math.max(0, away(exit ? g.u1 : g.u0)), 0)} m 处是已有匝道的三角区`);
+      throw new PlanError('变速车道范围内有已有匝道三角区');
     }
   }
   // 新切点离已有三角区至少留一个最小路段长：三角区所在的主线臂要比三角区长（鼻端离路段另一端 ≥ 8 m）
@@ -342,18 +323,12 @@ export function siteStage(base: PlanBase, req: SiteRequest, nearCs: CrossSection
   for (const u of cutsU) {
     for (const g of gores) {
       if (u > g.u0 - MIN_SEGMENT_LENGTH && u < g.u1 + MIN_SEGMENT_LENGTH) {
-        const d = Math.max(0, u < g.u0 ? g.u0 - u : u - g.u1);
-        throw new PlanError(`离已有匝道的三角区太近（${fmt(d)} m，至少 ${MIN_SEGMENT_LENGTH} m）`);
+        throw new PlanError('距已有匝道三角区过近');
       }
     }
   }
   if (left) warnings.push(LEFT_RAMP_WARNING);
   return { exit, left, width, count, chain, uN, nodeAt, lengths, runs, gores, r0, r1, through, basic, farCutNode, seams, first, last, form, shortened, warnings };
-}
-
-/** 变速车道规范来源的说明，写进警告。 */
-function laneSource(onRamp: boolean, speedKmh: number): string {
-  return onRamp ? `匝道 ${speedKmh} km/h，参照公路规范 JTG/T D21 表 10.4.3` : `主线 ${speedKmh} km/h，参照公路规范 JTG/T D21 表 10.2.5`;
 }
 
 /** 新切点离障碍（别的匝道、三角区、附加车道、非断头的端点）至少留的距离：一个最小路段长，加一点余量避免浮点边界。 */
@@ -403,7 +378,7 @@ function shortLaneLeast(l: { total: number; taper: number }): number {
  */
 function lengthsForSetting(nominal: { total: number; taper: number; span: number }, form: LaneForm, span: number, lane: string): { total: number; taper: number; span: number } {
   const least = laneLeast(form);
-  if (span < least - U_EPS) throw new PlanError(`${lane}长度 ${fmt(span, 0)} m 太短，${form === 'direct' ? '直接式' : '平行式'}至少 ${fmt(least, 0)} m`);
+  if (span < least - U_EPS) throw new PlanError(`${lane}长度不足`);
   if (form === 'direct') return { total: span, taper: span, span };
   return { total: span, taper: Math.min(Math.max(nominal.taper, AUX_TAPER_MIN), span - AUX_FULL_MIN), span };
 }
@@ -461,9 +436,7 @@ function laneChangeSite(
     const need = (l.change + l.taper) * speedChangeGradeFactor(k, grade);
     if (d < need - U_EPS) {
       const what = exit ? '变宽点到分流点' : '合流点到变宽点';
-      throw new PlanError(
-        `双车道${exit ? '出口外侧的减速' : '入口外侧的加速'}车道要 ${fmt(need, 0)} m（主线 ${speedKmh} km/h，参照公路规范 JTG/T D21 表 10.2.5），${what}只有 ${fmt(d, 0)} m`,
-      );
+      throw new PlanError(`${what}长度不足`);
     }
   }
   return { kind, node };
@@ -521,7 +494,7 @@ export function mainDraft(base: PlanBase, st: SiteStage): { draft: Draft; nodeId
     }
     const m = mergeRoad(base, p.seg.end, seams, -1);
     if (!m || m.parts.some((x) => x.reversed) || m.parts[0]!.segmentId !== p.seg.id) {
-      throw new PlanError('渐变段或三角区跨过了主线上的接缝，接缝两侧合不成一段，请把匝道挪开一点');
+      throw new PlanError('接缝无法合并，匝道需挪开');
     }
     vpieces.push({ seg: m.segment, merged: m, u0: p.u0, length: m.curve.length });
     i += m.parts.length - 1;
@@ -531,7 +504,7 @@ export function mainDraft(base: PlanBase, st: SiteStage): { draft: Draft; nodeId
       const p = vpieces[i]!;
       if (u >= p.u0 - U_EPS && u <= p.u0 + p.length + U_EPS) return i;
     }
-    throw new PlanError(exit ? '主线太短，放不下减速车道' : '主线太短，放不下加速车道');
+    throw new PlanError(exit ? '主线长度不足，放不下减速车道' : '主线长度不足，放不下加速车道');
   };
   const cutsByPiece = new Map<number, { local: number; u: number }[]>();
   const wantCut = (u: number) => {
@@ -554,7 +527,7 @@ export function mainDraft(base: PlanBase, st: SiteStage): { draft: Draft; nodeId
     }
     for (const c of cuts) {
       const d = Math.min(c.local, p.length - c.local);
-      if (d < MIN_SEGMENT_LENGTH) throw new PlanError(`离主线上的节点太近（${fmt(d)} m，至少 ${MIN_SEGMENT_LENGTH} m）`);
+      if (d < MIN_SEGMENT_LENGTH) throw new PlanError('距主线节点过近');
     }
     const at = cuts.map((c) => c.local);
     // 贯通时切开的只可能是另一个匝道的变速车道（或没有附加车道的主线），切开后按满宽重写
@@ -589,11 +562,11 @@ export function mainDraft(base: PlanBase, st: SiteStage): { draft: Draft; nodeId
     if (!through && exit && Math.abs(sp.u0 - r0) < U_EPS) lane.startTaper = st.form === 'direct' ? len : Math.min(lengths.taper, len);
     if (!through && !exit && Math.abs(sp.u1 - r1) < U_EPS) lane.endTaper = Math.min(lengths.taper, len);
     if (lane.startTaper !== undefined && lane.endTaper !== undefined && lane.startTaper + lane.endTaper > len) {
-      throw new PlanError('附加车道太短，放不下两端的渐变段');
+      throw new PlanError('路段长度不足，放不下两端渐变段');
     }
     setAuxLanes(seg, count === 2 ? [lane, { ...lane }] : [lane]);
   }
-  if (auxSegmentIds.length === 0) throw new PlanError('主线太短，放不下变速车道');
+  if (auxSegmentIds.length === 0) throw new PlanError('主线长度不足，放不下变速车道');
   return { draft, nodeId, auxSegmentIds };
 }
 

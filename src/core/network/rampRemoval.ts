@@ -129,7 +129,7 @@ export function rampRemovalFix(net: RoadNetwork | PlanBase, removal: Changeset):
     ...new Set([...fix.segments.added.map((s) => s.id), ...fix.segments.modified.map((m) => m.after.id), ...[...affected].flatMap((n) => final.getNode(n)?.segments ?? [])]),
   ].filter((s) => final.getSegment(s));
   const problems = rampProblems(final, segIds, [...affected].filter((n) => final.getNode(n)));
-  if (problems.length) return { ok: false, error: `拆除后匝道或附加车道不合法：${problems[0]}` };
+  if (problems.length) return { ok: false, error: `这个匝道拆不掉，连着别的匝道或附加车道` };
   for (const nid of [...seams]) if (final.getNode(nid)?.segments.length !== 2) seams.delete(nid);
   return { ok: true, changeset: fix, seams: [...seams].sort((a, b) => a - b) };
 }
@@ -187,7 +187,7 @@ function restoreSpeedChangeLane(
   const laneCount = seg.auxLanes!.length;
   const other = entry ? auxTaperAt(lane, 'start') : auxTaperAt(lane, 'end');
   if (t < AUX_TAPER_MIN || (other > 0 && t + other > len)) {
-    return { ok: false, error: '拆掉以后剩下的附加车道太短，放不下渐变段；请先拆掉另一端的匝道' };
+    return { ok: false, error: '拆除后剩余变速车道长度不足，需先拆除另一端匝道' };
   }
   const after = cloneSegment(seg as RoadSegment);
   after.auxLanes = Array.from({ length: laneCount }, () => (entry ? { ...cloneLane(lane), endTaper: t } : { ...cloneLane(lane), startTaper: t }));

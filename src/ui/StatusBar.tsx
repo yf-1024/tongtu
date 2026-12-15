@@ -40,7 +40,7 @@ export function NoticeBar() {
         </div>
       ) : (
         notice && (
-          <Toast key={notice.id} kind={TOAST_KIND[notice.tone]} onClose={notice.tone === 'info' ? undefined : () => useUiStore.setState({ notice: null })}>
+          <Toast key={notice.id} kind={TOAST_KIND[notice.tone]} title={notice.detail} onClose={notice.tone === 'info' ? undefined : () => useUiStore.setState({ notice: null })}>
             {notice.text}
           </Toast>
         )

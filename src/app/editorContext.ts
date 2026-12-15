@@ -28,7 +28,7 @@ export interface EditorParts {
   execute(label: string, changeset: Changeset): void;
   setHint(text: HintText): void;
   setStatusReading(reading: StatusReading | null): void;
-  notify(text: string, tone?: NoticeTone): void;
+  notify(text: string, tone?: NoticeTone, detail?: string): void;
   exitTool(): void;
 }
 
@@ -54,7 +54,7 @@ export function createEditorContext(p: EditorParts): EditorContext {
     actions,
     setHint: (text) => p.setHint(text),
     setStatusReading: (reading) => p.setStatusReading(reading),
-    notify: (text, tone) => p.notify(text, tone),
+    notify: (text, tone, detail) => p.notify(text, tone, detail),
     pickRoad: (x, y) => pickRoad(p.renderer, p.roads, x, y),
     showLabel: (x, y, lines, away) => p.label.show(x, y, lines, away),
     hideLabel: () => p.label.hide(),

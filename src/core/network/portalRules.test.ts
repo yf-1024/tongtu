@@ -49,7 +49,7 @@ describe('洞口内外 3 s 线形一致', () => {
   }
 
   it('坡底变坡点的竖曲线低于一般值：纵坡不一致', () => {
-    expect(portalWarnings(shortCurveNet(), [1]).join('；')).toMatch(/纵坡不一致（-5\.0%～0\.0%/);
+    expect(portalWarnings(shortCurveNet(), [1]).join('；')).toMatch(/洞口前后纵坡不一致/);
   });
 
   it('变坡点没有竖曲线且坡差超过 2%：纵坡不一致', () => {
@@ -62,7 +62,7 @@ describe('洞口内外 3 s 线形一致', () => {
       ],
       { 1: { elevation: 0 }, 2: { elevation: -5.5, midCrossing: { control: 'button' } }, 3: { elevation: -5.5 } },
     );
-    expect(portalWarnings(net, [1]).join('；')).toMatch(/纵坡不一致（-5\.0%～0\.0%/);
+    expect(portalWarnings(net, [1]).join('；')).toMatch(/洞口前后纵坡不一致/);
   });
 
   it('洞口外侧的变坡点也查：竖曲线低于一般值时纵坡不一致', () => {
@@ -76,7 +76,7 @@ describe('洞口内外 3 s 线形一致', () => {
       ],
       { 1: { elevation: -3.5 }, 2: { elevation: -3.5 }, 3: { elevation: -5.5 }, 4: { elevation: -5.5 } },
     );
-    expect(portalWarnings(net, [2]).join('；')).toMatch(/纵坡不一致（-4\.0%～0\.0%/);
+    expect(portalWarnings(net, [2]).join('；')).toMatch(/洞口前后纵坡不一致/);
   });
 
   it('洞口离坡底够远：没有纵坡提示', () => {
@@ -89,7 +89,7 @@ describe('洞口内外 3 s 线形一致', () => {
 
   it('洞外是直线、洞内是弯道：平面不一致', () => {
     const net = shortSlope();
-    expect(warningsOf(planRoad(net, v(-190, 0), v(0, 60), { z0: -5.5, control: v(-100, 0) }))).toMatch(/平面线形不一致（洞外直线，洞内半径/);
+    expect(warningsOf(planRoad(net, v(-190, 0), v(0, 60), { z0: -5.5, control: v(-100, 0) }))).toMatch(/洞口前后弯道曲率不一致/);
   });
 
   it('没有隧道的路不检查', () => {
@@ -106,7 +106,7 @@ describe('接地点离路口', () => {
     addRoad(net, v(-100, 0), v(100, 0), { cs: 'local-2' });
     addRoad(net, v(0, -100), v(0, 0), { cs: 'local-2' });
     const r = planRoad(net, v(0, 0), v(0, 200), { z0: 0, z1: -7 });
-    expect(warningsOf(r)).toMatch(/接地点离无信号路口只有 \d+ m，不足 2 倍停车视距 \d+ m/);
+    expect(warningsOf(r)).toMatch(/隧道出口距路口过近，停车视距不足/);
   });
 });
 
@@ -117,6 +117,6 @@ describe('洞口与汇流鼻端', () => {
     addRoad(net, v(-500, 0), v(500, 0), { cs: 'expressway-1way-3', z0: -8 });
     // 洞口在坡上离地 −4.7 m 处（约 −620 m），入口接在洞口后 20 m 左右（洞口约在 −583 m）
     const r = addRampAt(net, 'entry', v(-560, 0), v(-760, -150), { farZ: 0 });
-    expect(r.warnings.join('；')).toMatch(/进洞后汇流鼻端离洞口只有/);
+    expect(r.warnings.join('；')).toMatch(/出洞后汇流点距洞口过近/);
   });
 });

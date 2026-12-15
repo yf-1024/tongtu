@@ -130,7 +130,7 @@ export function parallelLines(pieces: readonly CubicBezier[], roads: readonly Pa
   for (let i = 0; i < roads.length; i++) {
     const r = roads[i]!;
     const off = offsetPathLine(line, r.offset);
-    if (!off) return `第 ${i + 1} 条平行路（偏移 ${r.offset.toFixed(1)} m）内侧半径太小或折角太大，偏移线折叠`;
+    if (!off) return `第 ${i + 1} 条平行路空间不足或转弯半径不足`;
     out.push({ pieces: r.reversed ? [...off.pieces].reverse().map(reverseBezier) : [...off.pieces], reversed: r.reversed });
   }
   return out;
@@ -190,7 +190,7 @@ export function planParallelRoads(network: RoadNetwork | PlanBase, req: Parallel
   const lengths = req.pieces.map((p) => buildSampledCurve(p).length);
   const total = lengths.reduce((a, b) => a + b, 0);
   if (total < 1e-6) {
-    errors.push('道路太短');
+    errors.push('道路长度不足');
     return fail();
   }
 
@@ -550,7 +550,7 @@ export function planDualCarriageway(network: RoadNetwork | PlanBase, req: DualCa
   let a = req.start;
   if (req.from) {
     const group = findParallelGroup(base, req.from[0]);
-    if (!group || !group.ends.some((e) => e.nodeId === req.from![1])) return { ok: false, errors: ['起点不是一组平行路的路端'], warnings: [] };
+    if (!group || !group.ends.some((e) => e.nodeId === req.from![1])) return { ok: false, errors: ['这里不是一组平行路的路端'], warnings: [] };
     roads = groupRoads(group);
     a = group.position;
   } else {

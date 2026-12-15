@@ -11,8 +11,6 @@ import type { NetworkView, ReadonlyRoadSegment } from './view';
 // 端点是接缝（只连两段路）且两侧能无损合成时，先合成一段，再在交点处分割；
 // 端点是断头时，去掉断头外剩下的一截，交点成为路口；端点是路口时照旧拒绝。
 
-const fmt = (x: number) => x.toFixed(1);
-
 /** 分割已有路段时要分出去的一处。 */
 export interface SplitStop {
   target: { kind: 'node'; nodeId: NodeId } | { kind: 'split'; segmentId: SegmentId; t: number } | { kind: 'free' };
@@ -42,10 +40,10 @@ export class SeamFixes {
       if (count === 1) trims.push(node);
       else if (count === 2 && this.canMerge(node)) seams.push(node);
       else if (count === 2) return seamMessage(d);
-      else return `离已有路口太近（${fmt(d)} m，至少 ${MIN_SEGMENT_LENGTH} m）`;
+      else return '离已有路口过近';
     }
     // 两端都是断头：整段都会被去掉
-    if (trims.length > 1) return '离断头太近，这段路太短';
+    if (trims.length > 1) return `路段长度不足 ${MIN_SEGMENT_LENGTH} m`;
     for (const n of trims) this.trims.add(n);
     for (const n of seams) this.seams.add(n);
     return null;
@@ -72,7 +70,7 @@ export class SeamFixes {
     for (const st of stops) {
       if (st.target.kind !== 'node') continue;
       if (this.seams.has(st.target.nodeId)) errors.push(seamMessage(null));
-      if (this.trims.has(st.target.nodeId)) errors.push('离断头太近');
+      if (this.trims.has(st.target.nodeId)) errors.push('离路端过近');
     }
     if (errors.length) return;
     const owner = new Map<SegmentId, SegmentId>();
@@ -133,5 +131,5 @@ export class SeamFixes {
 }
 
 function seamMessage(d: number | null): string {
-  return d === null ? '离两段路的接缝太近' : `离两段路的接缝太近（${fmt(d)} m，至少 ${MIN_SEGMENT_LENGTH} m）`;
+  return d === null ? '接缝无法合并' : '离接缝过近';
 }

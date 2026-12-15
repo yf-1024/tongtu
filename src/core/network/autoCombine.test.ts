@@ -447,7 +447,7 @@ describe('合幅点随进口道展宽加长', () => {
     }
     // 离变宽点太近：推不过去
     const near = narrowTip(420);
-    expect(errorsOf(planApproachWidening(near.b, near.t.id, 'start', { turn: 'left', length: 70, taper: 25 }))).toMatch(/加长不了/);
+    expect(errorsOf(planApproachWidening(near.b, near.t.id, 'start', { turn: 'left', length: 70, taper: 25 }))).toMatch(/无法加长/);
     // 离得远：界面给的上限推得开
     const far = narrowTip(520);
     const max = approachOptions(far.b, far.t, 'start')!.find((o) => o.turn === 'left')!;

@@ -125,8 +125,8 @@ function edit(base: PlanBase, nodeId: NodeId, patch: RampLanePatch): EditRampLan
   const side = site.left ? 'left' : 'right';
   const nearCs = base.getCrossSection(base.getSegment(j.ramp)!.crossSectionId)!;
   const st = siteStage(base2, { kind: exit ? 'exit' : 'entry', segmentId: j.auxSide, s: 0, side, lane: setting }, nearCs, [], nodeId);
-  if (setting.laneChange === true && !st.basic) throw new PlanError('这里不能做主线车道数增减：变速车道另一端要在自动贯通距离内有左红线对齐、车道数相差一条的变宽点，且中间没有别的匝道');
-  if (setting.through === true && !st.through) throw new PlanError('这里没有可以贯通的变速车道：入口下游要有一个还没贯通的出口（或出口上游有入口），且两点之间主线横断面相同');
+  if (setting.laneChange === true && !st.basic) throw new PlanError('这里不能增减主线车道：另一端要有可对齐的变宽点且中间没有别的匝道');
+  if (setting.through === true && !st.through) throw new PlanError('这里没有可以贯通的变速车道');
   const warnings = [...st.warnings];
   const { draft } = mainDraft(base2, st);
   let cs = combineChangesets(strip, draft.changeset());
@@ -161,9 +161,9 @@ function edit(base: PlanBase, nodeId: NodeId, patch: RampLanePatch): EditRampLan
   const touchedSegs = [...cs.segments.added, ...cs.segments.modified.map((m) => m.after)].map((s) => s.id);
   const touchedNodes = [...cs.nodes.added, ...cs.nodes.modified.map((m) => m.after)].map((n) => n.id);
   const problems = rampProblems(after, touchedSegs, touchedNodes);
-  if (problems.length) throw new PlanError(`改完后附加车道不合法：${problems[0]}`);
+  if (problems.length) throw new PlanError(`改完后变速车道不合规`);
   const layout = computeJunctionLayout(after, nodeId);
-  if (!layout?.gore) throw new PlanError(layout?.problem ?? '改完后分合流点做不出三角区');
+  if (!layout?.gore) throw new PlanError(layout?.problem ?? '改完后做不出三角区');
   return { ok: true, changeset: cs, warnings: [...new Set(warnings)] };
 }
 

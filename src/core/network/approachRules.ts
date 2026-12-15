@@ -133,7 +133,6 @@ export function approachRoadClass(view: NetworkView, seg: ReadonlyRoadSegment, e
 }
 
 const fmt = (x: number): string => String(Math.round(x));
-const fmt1 = (x: number): string => (Math.round(x * 10) / 10).toFixed(1);
 
 /**
  * 主路下穿后的辅路组合路段上进口道展宽的额外限制（#267）：槽墙不能动，新车道只能靠压缩中央分隔带让出来，
@@ -145,14 +144,14 @@ function trenchProblem(view: NetworkView, seg: ReadonlyRoadSegment, end: Segment
   if (fit.layout.method !== 'median') return '主路下穿段只能压缩中央分隔带';
   const left = fit.layout.medianWidth;
   if (left !== null && left < trench.medianMin - 1e-6) {
-    return `压缩后中央分隔带只剩 ${fmt1(left)} m，槽和护栏带要 ${fmt1(trench.medianMin)} m`;
+    return `压缩后分隔带放不下槽和护栏带`;
   }
   return null;
 }
 
 /** 路段的这一端能不能有进口道展宽（不看转向和长度）；不能时给出原因。 */
 function siteProblem(view: NetworkView, seg: ReadonlyRoadSegment, end: SegmentEnd): string | null {
-  if (seg.auxLanes?.length || seg.startShift || seg.endShift) return '有附加车道或端点偏移的路段不能设进口道展宽';
+  if (seg.auxLanes?.length || seg.startShift || seg.endShift) return '带附加车道或偏移的路段不能设进口道展宽';
   if (!isIntersectionNode(view, endNode(seg, end))) return '这一端不是平面路口';
   return null;
 }
@@ -172,14 +171,14 @@ export function approachProblems(view: NetworkView, seg: ReadonlyRoadSegment, en
     const trench = trenchProblem(view, seg, end, fit);
     if (trench) out.push(trench);
   }
-  if ((w.lanes ?? 1) > 1 && w.turn !== 'left') out.push('多条新车道只用于左转');
+  if ((w.lanes ?? 1) > 1 && w.turn !== 'left') out.push('多条新车道不能只给左转用');
   if (!turnExits(view, seg, end).has(w.turn)) out.push(`这个路口没有${TURN_NAMES[w.turn]}出口`);
   const [lo] = lengthRange(approachRoadClass(view, seg, end, w.turn));
   if (!(w.length >= lo)) out.push(`展宽段不能短于 ${lo} m`);
   if (!(w.taper > 0)) out.push('渐变段长度必须大于 0');
   else if (w.taper > TAPER_MAX) out.push(`渐变段不能长于 ${TAPER_MAX} m`);
   const room = approachRoom(view, seg, end);
-  if (w.length + w.taper > room + 1e-6) out.push(`路段太短：可用 ${fmt(room)} m，需要 ${fmt(w.length + w.taper)} m`);
+  if (w.length + w.taper > room + 1e-6) out.push(`路段长度不足：可用 ${fmt(room)} m，需要 ${fmt(w.length + w.taper)} m`);
   return out;
 }
 
@@ -251,7 +250,7 @@ export function approachOptions(view: NetworkView, seg: ReadonlyRoadSegment, end
       if (trench) reasons.push(trench);
     }
     if (!exits.has(turn)) reasons.push(`这个路口没有${TURN_NAMES[turn]}出口`);
-    if (lo + taper > room + 1e-6) reasons.push(`路段太短：可用 ${fmt(room)} m，需要 ${fmt(lo + taper)} m`);
+    if (lo + taper > room + 1e-6) reasons.push(`路段长度不足：可用 ${fmt(room)} m，需要 ${fmt(lo + taper)} m`);
     return {
       turn,
       reasons,
@@ -289,7 +288,7 @@ export function approachFixes(view: NetworkView, nodeIds: Iterable<NodeId>): { c
         const entry = segs.get(sid) ?? { before: cloneSegment(seg as RoadSegment), after: cloneSegment(seg as RoadSegment) };
         delete entry.after[end === 'start' ? 'startApproach' : 'endApproach'];
         segs.set(sid, entry);
-        warnings.push(`一条路的进口道展宽已取消：${problems[0]}`);
+        warnings.push(`进口道展宽放不下，已取消`);
         // 起点一端的新车道没了，终点一端新车道的编号跟着变
         const linked = end === 'start' && seg.endApproach ? [nid, seg.end] : [nid];
         for (const id of linked) {

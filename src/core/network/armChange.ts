@@ -49,7 +49,7 @@ function completeNode(view: NetworkView, after: RoadNode, change: ArmChange, war
     const result = normalize(view, nid, links);
     if (result) after.laneLinks = result;
     else delete after.laneLinks;
-    if (change.removed.length > 0 && kept.length < total) warnings.push('路口的车道连接已去掉连向被拆路段的部分');
+    if (change.removed.length > 0 && kept.length < total) warnings.push('已清理连向被拆路段的车道连接');
   }
   completeControl(view, after, added, warnings);
 }
@@ -119,6 +119,6 @@ function completeControl(view: NetworkView, after: RoadNode, added: ReadonlySet<
   after.control = { kind: 'signal', plan: result };
   const count = (p: { controlledRight?: readonly unknown[]; waitingZones?: readonly unknown[]; straightWaitingZones?: readonly unknown[] }) =>
     (p.controlledRight?.length ?? 0) + (p.waitingZones?.length ?? 0) + (p.straightWaitingZones?.length ?? 0);
-  if (count(result) < count(old)) warnings.push('路口不再满足条件的右转灯控、待转区或待行区已取消');
-  if (fresh.length > 0) warnings.push('路口接上新路，信号配时里加了一个新路的相位');
+  if (count(result) < count(old)) warnings.push('已取消不再适用的右转灯控和待转区');
+  if (fresh.length > 0) warnings.push('信号配时已为新路增加一个相位');
 }

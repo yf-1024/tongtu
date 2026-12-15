@@ -35,7 +35,9 @@ function wideRoad(length: number, farJunction = true): RoadNetwork {
 function error(net: RoadNetwork, align: 'center' | 'left' | 'right'): string {
   const r = planAddRoad(net, narrowRequest(net, align));
   expect(r.ok).toBe(false);
-  return r.ok ? '' : r.errors.join('；');
+  if (r.ok) return '';
+  expect(r.errors).toEqual(['车道变少的渐变段长度不足']);
+  return r.blocker?.detail ?? '';
 }
 
 describe('变宽相接放不下：报错里的办法', () => {

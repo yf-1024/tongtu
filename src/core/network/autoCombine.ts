@@ -257,7 +257,6 @@ export type CombineResult =
   | { readonly ok: true; readonly changeset: Changeset; readonly trunk: SegmentId; readonly removed: ReadonlySet<SegmentId> }
   | { readonly ok: false; readonly error: string };
 
-const fmt = (x: number) => x.toFixed(0);
 /**
  * 合幅点离新路只差这么多（米）时不再往外推：合幅范围在参考路链上量，再算一次时在组合路段上量，
  * 曲线组上两者差 1～2 m（半径 150 m 实测不到 2 m）。
@@ -265,7 +264,7 @@ const fmt = (x: number) => x.toFixed(0);
 const PUSH_TOLERANCE = 3;
 /** 合幅点为避开接缝最多往外挪的距离（m）：平行路的曲线段一般长几十米，挪两倍最短路段长总能越过一个接缝。 */
 const CUT_SHIFT_MAX = 2 * MIN_SEGMENT_LENGTH + 2;
-const TOO_CLOSE = `主辅路合幅要在交点两侧各留出 ${COMBINE_REACH} m（到对方红线）`;
+const TOO_CLOSE = `主辅路合幅处空间不足`;
 
 /**
  * 新建组合路段（两端都不接已有组合路段）时取哪个方向：同一组路先后几次合幅要取同一个方向，相邻两段才能接长成一段。
@@ -309,7 +308,7 @@ export function combineRun(base: PlanBase, run: GroupRun, u0: number, u1: number
       ends.push({ kind: 'absorb', u: at, node: nid });
       continue;
     }
-    return { ok: false, error: `${TOO_CLOSE}，这一侧 ${fmt(side === 0 ? Math.max(0, u0 + COMBINE_REACH) : Math.max(0, refChain.length - u1 + COMBINE_REACH))} m 内有路口或别的路` };
+    return { ok: false, error: `主辅路合幅处旁边有路口或别的路` };
   }
   // 组合路段的方向：接长已有组合路段时与它相同（新的一段按参考方向从 side 0 走到 side 1），否则按参考方向
   const flips = ends.flatMap((e, side) => {
@@ -317,7 +316,7 @@ export function combineRun(base: PlanBase, run: GroupRun, u0: number, u1: number
     const k = base.getSegment(dualSplitNode(base, e.node)!.trunk)!;
     return [side === 0 ? k.end !== e.node : k.start !== e.node];
   });
-  if (flips.length === 2 && flips[0] !== flips[1]) return { ok: false, error: '交点两侧的组合路段方向不同，合不成一段' };
+  if (flips.length === 2 && flips[0] !== flips[1]) return { ok: false, error: '交点两侧的组合路方向不同，合不成一段' };
   const absorbed = ends.find((e) => e.kind === 'absorb');
   const old = absorbed?.kind === 'absorb' ? parseCombinedSectionId(base.getSegment(dualSplitNode(base, absorbed.node)!.trunk)!.crossSectionId)! : null;
   // asMainSection（合成一条）时主路换成主路横断面；局部合幅不换，否则合幅点两侧这一幅横断面不同，路口生成不了。
@@ -381,7 +380,7 @@ export function combineRun(base: PlanBase, run: GroupRun, u0: number, u1: number
         if (u < 0 || u > refChain.length) break;
         found = cutAt(u);
       }
-      if (!found) return { ok: false, error: `${TOO_CLOSE}，组里有一条路在合幅点附近到了路口、接缝或路端` };
+      if (!found) return { ok: false, error: `合幅处附近有路口、接缝或路端，合不成一段` };
       found.at.forEach((c, i) => cuts[i]!.push(c));
     }
     const left = found.lat[0]! - widths[0]! / 2;

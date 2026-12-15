@@ -546,7 +546,7 @@ export class RoadEditor implements XrayDemandSource {
       return;
     }
     if (!o.ok) {
-      this.editor.notify(o.blocker?.text ?? o.errors.join("；"), "error");
+      this.editor.notify(o.blocker?.text ?? o.errors.join("；"), "error", o.blocker?.detail);
       this.blockerRing.hide();
       this.s.dirty = true;
       return;
@@ -774,7 +774,7 @@ export class RoadEditor implements XrayDemandSource {
     } else {
       this.preview.clear();
       // 有冲突对象时写差值和方向，并在地图上圈出对象；没有就写规划的原因
-      if (o.blocker) lines.push({ text: o.blocker.text, tone: "error" });
+      if (o.blocker) lines.push({ text: o.blocker.text, tone: "error", ...(o.blocker.detail ? { detail: o.blocker.detail } : {}) });
       else for (const m of o.errors) lines.push({ text: m, tone: "error" });
     }
     this.blockerRing.show(this.group, o && !o.ok ? o.blocker : null, this.editor.network.ground);

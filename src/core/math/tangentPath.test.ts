@@ -119,9 +119,7 @@ describe('tangentPath 两端相切连接', () => {
     const r = solve({ end: v(-2, 3), endDirection: WEST });
     expect(r.ok).toBe(false);
     if (!r.ok) {
-      expect(r.error).toContain('接不上');
-      expect(r.error).toContain('至少要 6.0 m');
-      expect(r.error).toContain('方向相差 180°');
+      expect(r.error).toContain('两端间距不足或方向相反');
     }
   });
 

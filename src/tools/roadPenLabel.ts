@@ -168,7 +168,7 @@ export function penLabel(p: PenState, h: SnapResult, plan: PlanResult | Parallel
     if (!plan.ok) {
       // 有冲突对象时写差值和方向，地图上圈出对象；没有就写规划的原因
       const blocker = 'blocker' in plan ? plan.blocker : undefined;
-      if (blocker) lines.push({ text: blocker.text, tone: 'error' });
+      if (blocker) lines.push({ text: blocker.text, tone: 'error', ...(blocker.detail ? { detail: blocker.detail } : {}) });
       else for (const e of plan.errors) lines.push({ text: e, tone: 'error' });
     }
     for (const w of plan.warnings) {

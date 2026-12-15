@@ -41,7 +41,8 @@ describe('接缝紧挨路口', () => {
     const r = planRoad(net, v(0, -150), v(0, 150), { cs: CS });
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.errors.join(';')).toMatch(/路口需要退让 31\.0 m.*离路口 20\.0 m 处的接缝/);
+    expect(r.errors).toEqual(['接缝无法合并，路口空间不足']);
+    expect(r.blocker?.detail ?? '').toMatch(/路口需要退让 31\.0 m.*离路口 20\.0 m 处的接缝/);
   });
 
   it('接缝离路口够远时合不成的接缝不挡路', () => {

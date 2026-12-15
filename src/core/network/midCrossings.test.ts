@@ -44,8 +44,8 @@ describe('路段人行横道：放置', () => {
       return r.ok ? '' : r.errors.join('；');
     };
     expect(fails('expressway-6', 200)).toContain('快速路');
-    expect(fails('local-oneway-2', 200)).toContain('单向路');
-    expect(fails('arterial-3board-6', 10)).toContain('不能设路段人行横道');
+    expect(fails('local-oneway-2', 200)).toContain('单行路');
+    expect(fails('arterial-3board-6', 10)).toContain('不能设置人行横道');
     expect(fails('arterial-3board-6', 200, 8)).toContain('桥上');
   });
 });

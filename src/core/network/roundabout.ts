@@ -199,9 +199,9 @@ function circleCrossings(bz: CubicBezier, center: Vec2, radius: number): number[
 }
 
 function rejectReason(seg: RoadSegment): string | null {
-  if (seg.ring) return '与另一个环岛重叠，不能在环岛上再建环岛';
-  if (seg.startShift !== undefined || seg.endShift !== undefined || (seg.auxLanes?.length ?? 0) > 0) return '接匝道、带变速车道的路段不能并入环岛';
-  if (isCombinedSectionId(seg.crossSectionId)) return '主辅路路段不能并入环岛';
+  if (seg.ring) return '这里已经有环岛，不能叠在一起';
+  if (seg.startShift !== undefined || seg.endShift !== undefined || (seg.auxLanes?.length ?? 0) > 0) return '匝道和变速车道不能并入环岛';
+  if (isCombinedSectionId(seg.crossSectionId)) return '主辅路不能并入环岛';
   return null;
 }
 
@@ -252,7 +252,7 @@ export function planAddRoundabout(network: RoadNetwork | PlanBase, req: Roundabo
       continue;
     } else if (aIn || bIn) {
       if (ts.length === 0) {
-        errors.push('环内有道路没有穿出圆周，请先调整道路或圆心');
+        errors.push('环内有道路未穿出圆周');
         continue;
       }
       if (aIn) {
@@ -311,7 +311,7 @@ export function planAddRoundabout(network: RoadNetwork | PlanBase, req: Roundabo
   for (const nid of removedNodes) {
     const n = base.getNode(nid)!;
     for (const sid of n.segments) {
-      if (!touched.has(sid) && !removeSegments.has(sid)) errors.push('环内的节点连着环外没有穿出圆周的道路，请先调整道路或圆心');
+      if (!touched.has(sid) && !removeSegments.has(sid)) errors.push('环内节点连有未穿出圆周的道路');
     }
   }
   if (errors.length > 0) return fail(dedupe(errors), warnings);
@@ -320,8 +320,8 @@ export function planAddRoundabout(network: RoadNetwork | PlanBase, req: Roundabo
   const armCuts: { cut: ArmCut; touched: TouchedSegment }[] = [];
   for (const t of touched.values()) for (const cut of t.cuts) armCuts.push({ cut, touched: t });
   const armCount = armCuts.length;
-  if (armCount < 2) return fail(['环岛至少要接 2 条道路：圆周附近没有足够的道路穿过或指向圆心'], warnings);
-  if (armCount > ROUNDABOUT_MAX_ARMS) return fail([`环岛最多接 ${ROUNDABOUT_MAX_ARMS} 条道路（现在有 ${armCount} 条）`], warnings);
+  if (armCount < 2) return fail(['环岛至少要接 2 条道路'], warnings);
+  if (armCount > ROUNDABOUT_MAX_ARMS) return fail([`环岛最多接 8 条道路`], warnings);
 
   const piecesOf = (c: ArmCut): CubicBezier => {
     const bz = base.getCurve(c.segmentId)!.bezier;
@@ -544,9 +544,10 @@ function advise(
   warnings: string[],
 ): void {
   const speed = ringSpeedKmh(islandRadius);
-  if (islandRadius < ROUNDABOUT_ADVISED_RADIUS_MIN) warnings.push(`中心岛半径 ${islandRadius.toFixed(0)} m 小于 GB 50647 建议的 ${ROUNDABOUT_ADVISED_RADIUS_MIN}～${ROUNDABOUT_ADVISED_RADIUS_MAX} m`);
-  if (islandRadius < RING_SPEEDS[0]!.radius) warnings.push(`中心岛半径小于 CJJ 152 表 4.6.2-1 的最小值 ${RING_SPEEDS[0]!.radius} m（环道设计速度 ${speed} km/h）`);
-  if (arms.length > ROUNDABOUT_ADVISED_ARMS) warnings.push(`环岛接了 ${arms.length} 条道路，新建不宜多于 ${ROUNDABOUT_ADVISED_ARMS} 条（JTG/T 3322 第 5.1.3 条）`);
+  if (islandRadius < ROUNDABOUT_ADVISED_RADIUS_MIN) warnings.push('中心岛半径偏小');
+  void speed;
+  if (islandRadius < RING_SPEEDS[0]!.radius) warnings.push(`中心岛半径小于 ${RING_SPEEDS[0]!.radius} m`);
+  if (arms.length > ROUNDABOUT_ADVISED_ARMS) warnings.push(`接入道路偏多，建议不超过 6 条`);
   // 夹角和交织长度
   const gaps: number[] = [];
   for (let i = 0; i < arms.length; i++) {
@@ -556,8 +557,8 @@ function advise(
   }
   const weave = minWeavingLength(speed);
   const tooShort = gaps.filter((d) => d * islandRadius < weave).length;
-  if (tooShort > 0) warnings.push(`${tooShort} 处相邻两条道路之间的交织段短于 ${weave} m（环道设计速度 ${speed} km/h，CJJ 152 表 4.6.2-2）`);
-  if (arms.length > 2 && Math.max(...gaps) > ANGLE_IMBALANCE * Math.min(...gaps)) warnings.push('相邻道路的夹角相差较大，环岛宜接夹角大致相等的道路（CJJ 152 第 4.6.1 条）');
+  if (tooShort > 0) warnings.push(`相邻道路间交织段长度不足`);
+  if (arms.length > 2 && Math.max(...gaps) > ANGLE_IMBALANCE * Math.min(...gaps)) warnings.push('相邻道路夹角相差较大，环岛最好接夹角相近的路');
   // 道路等级、进口车道数、纵坡
   const classes = new Set<string>();
   let wide = false;
@@ -577,9 +578,9 @@ function advise(
     if (curve.length > 0 && Math.abs(zb - za) / curve.length >= ARM_GRADE_ADVISED) steep = true;
   }
   if (classes.has('expressway') || classes.has('highway')) errors.push('快速路、高速公路不能接环岛');
-  else if (classes.has('arterial')) warnings.push('常规环形交叉口不宜用于主干路相交的路口（CJJ 152 第 4.6.1 条、GB 50647 第 4.4.1 条）');
-  if (wide) warnings.push(`有道路单向车道数多于环道的 ${lanes} 条，环道车道数不应少于进口车道数（JTG/T 3322 第 5.6.1 条）`);
-  if (steep) warnings.push(`有道路纵坡不小于 ${ARM_GRADE_ADVISED * 100}%，不宜采用环形平面交叉（CJJ 152 第 4.6.1 条）`);
+  else if (classes.has('arterial')) warnings.push('主干路相交不宜用环形交叉口');
+  if (wide) warnings.push(`有道路车道比环道多，环道车道不少于进口车道`);
+  if (steep) warnings.push(`有道路纵坡超过上限，不适合设置环形交叉口`);
 }
 
 // ---------- 拆除、修改 ----------

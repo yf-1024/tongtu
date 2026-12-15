@@ -151,7 +151,7 @@ describe('planGreenWave', () => {
   it('拒绝：不到 2 个、重复、不是信号路口、不相邻、方向上没有直行、车速超出范围', () => {
     const { net, ids } = corridor();
     expect(errorsOf(planGreenWave(net, [ids[0]!], 50))).toBe('绿波至少要选 2 个相邻的信号路口');
-    expect(errorsOf(planGreenWave(net, [ids[0]!, ids[1]!, ids[0]!], 50))).toBe('同一个路口选了两次');
+    expect(errorsOf(planGreenWave(net, [ids[0]!, ids[1]!, ids[0]!], 50))).toBe('同一个路口重复选择');
     expect(errorsOf(planGreenWave(net, [ids[0]!, ids[2]!], 50))).toBe('第 1 个路口和第 2 个路口不沿路相邻');
     expect(errorsOf(planGreenWave(net, ids, 5))).toBe('绿波车速要在 10–120 km/h 之间');
     apply(net, planSetJunctionControl(net, ids[3]!, { kind: 'unsignalized', signs: [] }));

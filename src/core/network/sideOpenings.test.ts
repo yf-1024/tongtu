@@ -106,12 +106,12 @@ describe('主辅路进出口：放置', () => {
     const plain = new RoadNetwork();
     addRoad(plain, v(-200, 0), v(200, 0), { cs: 'arterial-4board-6' });
     const r = planAddSideOpening(plain, plain.segmentIds()[0]!, 200, { from: 0, to: 1 });
-    expect(r.ok ? '' : r.errors.join('；')).toContain('只有主辅路能设出口、入口');
+    expect(r.ok ? '' : r.errors.join('；')).toContain('只有主辅路能设出口和入口');
 
     const net = buildScenario('mainSideRoad');
     const near = plan(net, -150, true, 'exit');
     // 路口默认是辅路接入口，没有展宽进口道；新增车道放不下退回加长开口（86 m），一半退让比 50 m 的路段还长
-    expect(near.ok ? '' : near.errors.join('；')).toMatch(/放不下|重叠/);
+    expect(near.ok ? '' : near.errors.join('；')).toMatch(/距路口过近/);
 
     place(net, 50, true, 'exit');
     expect(plan(net, 100, false, 'entry').ok).toBe(false);
@@ -121,9 +121,9 @@ describe('主辅路进出口：放置', () => {
     const net = buildScenario('mainSideRoad');
     place(net, -30, true, 'exit');
     const same = ok(plan(net, 130, true, 'entry'));
-    expect(same.warnings.join('；')).toContain('相距 160 m，建议不少于 300 m');
+    expect(same.warnings.join('；')).toContain('距同侧路口或进出口过近');
     const other = ok(plan(net, 130, false, 'exit'));
-    expect(other.warnings.join('；')).not.toContain('建议不少于');
+    expect(other.warnings.join('；')).not.toContain('过近');
   });
 });
 
@@ -133,14 +133,14 @@ describe('主辅路进出口：接入口附近的间距', () => {
     addRoad(net, v(0, 120), v(0, 0), { cs: 'local-2' });
     // 北侧车辆向西，出口的新增车道在开口西侧：开口放在接入口西边，车道不会盖住接入口
     const far = ok(plan(net, -70, true, 'exit'));
-    expect(far.warnings.join('；')).toContain('与同侧的辅路接入口相距 70 m，建议不少于 80 m');
+    expect(far.warnings.join('；')).toContain('接入口距同侧接入口过近');
     const near = plan(net, -20, true, 'exit');
-    expect(near.ok ? '' : near.errors.join('；')).toContain('与路口进口道重叠');
+    expect(near.ok ? '' : near.errors.join('；')).toContain('距路口过近');
     const other = ok(plan(net, -120, false, 'exit'));
-    expect(other.warnings.join('；')).not.toContain('辅路接入口');
+    expect(other.warnings.join('；')).not.toContain('接入口距同侧');
     // 正好 80 m 不算太近，不给建议
     const edge = ok(plan(net, -80, true, 'exit'));
-    expect(edge.warnings.join('；')).not.toContain('建议不少于 80 m');
+    expect(edge.warnings.join('；')).not.toContain('接入口距同侧路口过近');
   });
 
   it('进出口先有：接入口开在同侧 80 m 内给建议，重叠时拒绝', () => {
@@ -148,12 +148,12 @@ describe('主辅路进出口：接入口附近的间距', () => {
     // 北侧车辆向西，出口的新增车道在开口西侧：开口放在接入口西边，车道不会盖住接入口
     place(net, -70, true, 'exit');
     const tee = addRoad(net, v(0, 120), v(0, 0), { cs: 'local-2' });
-    expect(tee.warnings.join('；')).toContain('与同侧的出口相距 70 m，建议不少于 80 m');
+    expect(tee.warnings.join('；')).toContain('接入口距同侧路口过近');
 
     const close = buildScenario('mainSideRoad');
     place(close, -20, true, 'exit');
     const blocked = planRoad(close, v(0, 120), v(0, 0), { cs: 'local-2' });
-    expect(blocked.ok ? '' : blocked.errors.join('；')).toContain('放不下进出口');
+    expect(blocked.ok ? '' : blocked.errors.join('；')).toContain('进出口距路口或相邻开口过近');
   });
 });
 
@@ -597,7 +597,7 @@ describe('主辅路进出口：变速车道', () => {
     expect(text(planWith(narrowSideRoad(), -450, false, 'exit', { length: 2000 }))).not.toBe('');
 
     const short = ok(planWith(net, 200, false, 'exit', { length: 60 }));
-    expect(short.warnings.join('；')).toContain('短于规范建议');
+    expect(short.warnings.join('；')).toContain('变速车道偏短');
     net.applyChangeset(short.changeset, 'forward');
     expect(validateNetwork(net)).toEqual([]);
   });
@@ -605,8 +605,7 @@ describe('主辅路进出口：变速车道', () => {
   it('离路段端点放不下新增车道时，仍建不带新增车道的开口并说明原因', () => {
     const net = buildScenario('mainSideRoad');
     const r = ok(plan(net, 555, false, 'exit'));
-    expect(r.warnings.join('；')).toContain('路段放不下');
-    expect(r.warnings.join('；')).toContain('已按加长开口加导流线建出口');
+    expect(r.warnings.join('；')).toContain('路段不够长');
     net.applyChangeset(r.changeset, 'forward');
     expect(validateNetwork(net)).toEqual([]);
   });
@@ -710,9 +709,7 @@ describe('主辅路进出口：分隔带窄（#387）', () => {
     const r = planWith(net, 200, false, 'exit', {});
     expect(r.ok).toBe(false);
     const text = r.ok ? '' : r.errors.join('；');
-    expect(text).toContain('分隔带窄，主路没有变速车道');
-    expect(text).toMatch(/差 \d+\.\d+ m/);
-    expect(text).toContain('已按加长开口加导流线建出口');
+    expect(text).toContain('分隔带宽度不足');
   });
 
   it('降级说明带类型和差值：主路变速车道因分隔带窄退到加长开口，差值与分隔带宽相符，建成后选中能重算出同样的说明', () => {
@@ -721,7 +718,7 @@ describe('主辅路进出口：分隔带窄（#387）', () => {
     const main = r.degrades!.find((d) => d.part === 'main')!;
     expect(main.code).toBe('median-narrow');
     expect(main.gap).toBeGreaterThan(0);
-    expect(main.text).toContain(`差 ${main.gap!.toFixed(2)} m`);
+    expect(main.text).toContain('分隔带宽度不足');
     expect(main.footprint!.s1 - main.footprint!.s0).toBeGreaterThan(20);
     expect(r.warnings).toContain(main.text);
     const id = place(net, 200, false, 'exit', 'auto');

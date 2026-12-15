@@ -51,7 +51,7 @@ describe('附加车道加在哪里', () => {
   it('最多 2 条且同宽；空数组不写；宽度为正', () => {
     expect(errorsOf(lone([...both(60, 60), ...both(60, 60), ...both(60, 60)]))).toMatch(/最多 2 条/);
     expect(errorsOf(lone([...both(60, 60), ...both(60, 60, 3.5)]))).toMatch(/宽度必须相同/);
-    expect(errorsOf(lone([]))).toMatch(/空数组/);
+    expect(errorsOf(lone([]))).toMatch(/列表为空/);
     expect(errorsOf(lone(both(60, 60, 0)))).toMatch(/宽度 0 m 不是正数/);
   });
 });
@@ -83,26 +83,26 @@ describe('附加车道每一端接什么', () => {
       { id: 1, from: 1, to: 2, cs: 'expressway-1way-2-12m' },
       { id: 2, from: 2, to: 3, aux: both(60, 60) },
     ]);
-    expect(errorsOf(net)).toMatch(/起点渐变到 0，这一端（节点 2）必须是延续节点或断头/);
+    expect(errorsOf(net)).toMatch(/附加车道渐变为 0 的一端要接延续路段或断头/);
   });
 
   it('(b) 满宽接分合流节点：只能是匝道驶出（分流的上游）或驶入（合流的下游）的那一段', () => {
     // 分流节点下游那一段在起点满宽：匝道不从它驶出
     const net = divergeNet({ otherAux: [{ width: 4, endTaper: 60 }] });
-    expect(errorsOf(net)).toMatch(/路段 3：附加车道在起点满宽，但这一端（节点 3）的匝道不从这条路段驶出/);
+    expect(errorsOf(net)).toMatch(/路段 3：附加车道满宽端的匝道方向不对/);
     // 合流节点上游那一段在终点满宽
-    expect(errorsOf(mergeNet({ otherAux: [{ width: 4, startTaper: 60 }] }))).toMatch(/路段 1：.*匝道不从这条路段驶入/);
+    expect(errorsOf(mergeNet({ otherAux: [{ width: 4, startTaper: 60 }] }))).toMatch(/路段 1：附加车道满宽端的匝道方向不对/);
   });
 
   it('(b) 满宽接断头、接路口：拒绝', () => {
     const dead = lone([{ width: 4, startTaper: 60 }]);
-    expect(errorsOf(dead)).toMatch(/终点满宽，这一端（节点 2）必须是接匝道的分合流节点，或与相邻路段同宽的附加车道贯通/);
+    expect(errorsOf(dead)).toMatch(/附加车道满宽端要接匝道或接上同宽的相邻附加车道/);
     const cross = buildNet({ 1: { x: 0, y: 0 }, 2: { x: 300, y: 0 }, 3: { x: 300, y: 200 }, 4: { x: 300, y: -200 } }, [
       { id: 1, from: 1, to: 2, aux: [{ width: 4, startTaper: 60 }] },
       { id: 2, from: 2, to: 3, cs: 'collector-4' },
       { id: 3, from: 2, to: 4, cs: 'collector-4' },
     ]);
-    expect(errorsOf(cross)).toMatch(/路段 1：附加车道在终点满宽/);
+    expect(errorsOf(cross)).toMatch(/附加车道满宽端要接匝道或接上同宽的相邻附加车道/);
   });
 
   it('(c) 满宽接延续节点：相邻路段同宽、在这里也满宽时通过（贯通或被切分过）', () => {
@@ -112,9 +112,9 @@ describe('附加车道每一端接什么', () => {
         { id: 2, from: 2, to: 3, aux: second },
       ]);
     expect(validateNetwork(chain([{ width: 4, endTaper: 60 }]))).toEqual([]);
-    expect(errorsOf(chain(undefined))).toMatch(/路段 1：附加车道在终点满宽/);
-    expect(errorsOf(chain([{ width: 3.75, endTaper: 60 }]))).toMatch(/路段 1：附加车道在终点满宽/);
-    expect(errorsOf(chain([{ width: 4, startTaper: 40, endTaper: 60 }]))).toMatch(/路段 1：附加车道在终点满宽/);
+    expect(errorsOf(chain(undefined))).toMatch(/附加车道满宽端要接匝道或接上同宽的相邻附加车道/);
+    expect(errorsOf(chain([{ width: 3.75, endTaper: 60 }]))).toMatch(/附加车道满宽端要接匝道或接上同宽的相邻附加车道/);
+    expect(errorsOf(chain([{ width: 4, startTaper: 40, endTaper: 60 }]))).toMatch(/附加车道满宽端要接匝道或接上同宽的相邻附加车道/);
   });
 });
 
@@ -134,10 +134,10 @@ describe('匝道端点偏移和分合流节点', () => {
   it('偏移只出现在恰好 3 条臂的节点上', () => {
     // 匝道接在断头上
     const net = buildNet({ 1: { x: 0, y: 0 }, 2: { x: 300, y: -100 } }, [{ id: 1, from: 1, to: 2, cs: 'ramp-1', startShift: 6.5 }]);
-    expect(errorsOf(net)).toMatch(/节点 1：分合流节点（有路段在这里带端点偏移）必须恰好 3 条臂，现在 1 条/);
+    expect(errorsOf(net)).toMatch(/节点 1：分合流节点要正好接 3 条路/);
     // 偏移为 0 也算带偏移
     const zero = buildNet({ 1: { x: 0, y: 0 }, 2: { x: 300, y: 0 } }, [{ id: 1, from: 1, to: 2, startShift: 0 }]);
-    expect(errorsOf(zero)).toMatch(/必须恰好 3 条臂/);
+    expect(errorsOf(zero)).toMatch(/要正好接 3 条路/);
   });
 
   it('两条同为驶离的臂带偏移时按匝道分岔节点检查', () => {
@@ -155,7 +155,7 @@ describe('匝道端点偏移和分合流节点', () => {
     const s3 = json.segments.find((s: { id: number }) => s.id === 3);
     [s3.start, s3.end] = [s3.end, s3.start];
     [s3.c1, s3.c2] = [s3.c2, s3.c1];
-    expect(errorsOf(RoadNetwork.fromJSON(json))).toMatch(/两条主线臂必须同向直通/);
+    expect(errorsOf(RoadNetwork.fromJSON(json))).toMatch(/主线在分合流点要直通/);
 
     expect(errorsOf(divergeNet({ otherCs: 'expressway-1way-2-12m' }))).toMatch(/基本横断面不同/);
     const angle = (deg: number) => {
@@ -168,9 +168,9 @@ describe('匝道端点偏移和分合流节点', () => {
 
   it('匝道单向，机动车道与满宽的附加车道一一对应、同宽', () => {
     expect(errorsOf(divergeNet({ rampCs: 'local-2', shift: 6.5 }))).toMatch(/必须是单向的/);
-    expect(errorsOf(divergeNet({ aux: null }))).toMatch(/匝道（路段 4）有 1 条机动车道，主线路段 2 在这一端满宽的附加车道有 0 条/);
-    expect(errorsOf(divergeNet({ rampCs: 'ramp-2-12m' }))).toMatch(/有 2 条机动车道/);
-    expect(errorsOf(divergeNet({ aux: [{ width: 3.75, startTaper: 80 }], shift: 6.375 }))).toMatch(/附加车道宽 3.75 m，与匝道车道宽 4 m 不同/);
+    expect(errorsOf(divergeNet({ aux: null }))).toMatch(/匝道车道数和主线附加车道数对不上/);
+    expect(errorsOf(divergeNet({ rampCs: 'ramp-2-12m' }))).toMatch(/匝道车道数和主线附加车道数对不上/);
+    expect(errorsOf(divergeNet({ aux: [{ width: 3.75, startTaper: 80 }], shift: 6.375 }))).toMatch(/匝道车道宽.*不同/);
   });
 
   it('分合流节点不能设定车道连接、控制方式', () => {

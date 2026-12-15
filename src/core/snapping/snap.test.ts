@@ -370,7 +370,7 @@ describe('路口对位', () => {
     const r = computeSnap(net, query({ cursor: v(12, 1), role: 'end', start: south }));
     expect(r.kind).toBe('junction-align');
     expect(r.target).toEqual({ kind: 'node', nodeId: nodeAt(v(0, 0)) });
-    expect(r.notes).toContain('对位：与对面道路成十字');
+    expect(r.notes).toContain('已对齐到对面路口');
     expect(r.notes).toContain('距相邻路口 160 m');
   });
 
@@ -649,7 +649,7 @@ describe('交角', () => {
     expect(at(70).warnings.some((w) => w.startsWith('交角'))).toBe(false);
     const r10 = at(10);
     expect(r10.ok).toBe(false);
-    if (!r10.ok) expect(r10.errors.some((e) => e.includes('夹角太小'))).toBe(true);
+    if (!r10.ok) expect(r10.errors.some((e) => e.includes('夹角过小'))).toBe(true);
   });
 
   it('中途斜穿已有道路、延续断头都不提示交角', () => {

@@ -72,7 +72,7 @@ describe('退回路口里掉头的臂', () => {
 
   it('设成路段掉头段时的提示写进口道名字，路口内掉头不提示', () => {
     const { net, id } = setup(40);
-    expect(planSetUturn(net, id, 'zone').warnings).toEqual(['东进口放不下这么长的掉头段，在路口里掉头']);
+    expect(planSetUturn(net, id, 'zone').warnings).toEqual(['东进口放不下掉头段，改在路口里掉头']);
     expect(planSetUturn(net, id, 'inside').warnings).toEqual([]);
   });
 });

@@ -94,7 +94,7 @@ export function planConnectRamp(network: RoadNetwork | PlanBase, req: ConnectRam
   // 出口把主线切开后，合流点所在路段的编号和弧长可能变了：在出口之后的路网上按位置重新找
   const base2 = extendBase(base, r1.changeset);
   const again = findRampSite(base2, req.entryPosition, 0.5);
-  if (!again) return { ok: false, errors: ['出口修出后找不到合流点所在的主线'], warnings: r1.warnings };
+  if (!again) return { ok: false, errors: ['出口接不上主线，换个位置重试'], warnings: r1.warnings };
   const r2 = planRamp(base2, {
     kind: 'entry',
     segmentId: again.segmentId,

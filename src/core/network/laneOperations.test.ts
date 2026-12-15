@@ -202,7 +202,7 @@ describe('planSetTurnBan', () => {
     addRoad(net, v(0, 0), v(0, 150));
     const nid = centerNode(net);
     const west = net.getNode(nid)!.segments.find((sid) => net.getCurve(sid)!.bounds.minX < -100)!;
-    expect(errorsOf(planSetTurnBan(net, nid, west, 'left', true))).toMatch(/没有去向/);
+    expect(errorsOf(planSetTurnBan(net, nid, west, 'left', true))).toMatch(/没有出口/);
   });
 
   it('不是路口、进口道不存在：拒绝', () => {
@@ -282,7 +282,7 @@ describe('planSetSegmentTraffic', () => {
       const s = net.getSegment(id)!;
       return s.startApproach?.newLaneWidth !== undefined || s.endApproach?.newLaneWidth !== undefined;
     })!;
-    expect(errorsOf(planSetSegmentTraffic(net, sid, { speedLimitKmh: 80 }))).toMatch(/进口道展宽放不下/);
+    expect(errorsOf(planSetSegmentTraffic(net, sid, { speedLimitKmh: 80 }))).toMatch(/展宽放不下/);
   });
 });
 
@@ -312,7 +312,7 @@ describe('修路、删路时车道连接的联动', () => {
     const gone = net.getNode(nid)!.segments[0]!;
     const r = planRemoveSegment(net, gone);
     expect(r.ok && r.laneLinksReset).toEqual([]);
-    expect(r.ok && r.warnings).toContain('路口的车道连接已去掉连向被拆路段的部分');
+    expect(r.ok && r.warnings).toContain('已清理连向被拆路段的车道连接');
     if (r.ok) net.applyChangeset(r.changeset, 'forward');
     const now = net.getNode(nid)!.laneLinks!;
     for (const l of stored.filter((x) => x.from.segment !== gone && x.to.segment !== gone)) expect(now).toContainEqual(l);

@@ -257,7 +257,7 @@ export class App extends AppActions {
 
     this.uiRoot = createRoot(uiContainer);
     this.uiRoot.render(createElement(UiRoot, { app: this }));
-    if (start.notice) this.notify(start.notice.text, start.notice.tone);
+    if (start.notice) this.notify(start.notice.text, start.notice.tone, start.notice.detail);
     if (this.source.kind === 'stress') {
       // 先让界面把"正在生成"画出来，再阻塞主线程生成
       setTimeout(() => this.buildStress(), 100);
@@ -480,7 +480,7 @@ export class App extends AppActions {
       execute: (label, cs) => this.world.execute(label, cs),
       setHint: (text) => this.setHint(text),
       setStatusReading: (reading) => this.status.setReading(reading),
-      notify: (text, tone) => this.notify(text, tone),
+      notify: (text, tone, detail) => this.notify(text, tone, detail),
       exitTool: () => this.setActiveTool('browse'),
     });
   }

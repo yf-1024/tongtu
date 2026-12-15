@@ -98,8 +98,8 @@ export interface SideOpeningLane {
 
 /** 路段能不能设进出口：要是组合路段（主辅路），没有附加车道。 */
 export function sideOpeningSegmentProblem(seg: ReadonlyRoadSegment, cs: CrossSection): string | null {
-  if (!parseCombinedSectionId(cs.id)) return '只有主辅路能设出口、入口';
-  if (seg.auxLanes?.length) return '有附加车道的路段不能设出口、入口';
+  if (!parseCombinedSectionId(cs.id)) return '只有主辅路能设出口和入口';
+  if (seg.auxLanes?.length) return '带附加车道的路段不能设出口和入口';
   return null;
 }
 
@@ -126,7 +126,7 @@ export function sideOpeningPlacementProblem(view: NetworkView, nodeId: NodeId): 
   for (const sid of node.segments) {
     const seg = view.getSegment(sid)!;
     const reach = approachReach(view, seg, seg.start === nodeId ? 'end' : 'start');
-    if (reach > 0 && view.getCurve(sid)!.length < reach + half) return `与路口进口道重叠：放不下 ${layout.side.length.toFixed(0)} m 的开口，路段还差 ${(reach + half - view.getCurve(sid)!.length).toFixed(0)} m`;
+    if (reach > 0 && view.getCurve(sid)!.length < reach + half) return `此处无法布置进出口，距路口过近`;
   }
   return junctionShapeProblem(layout);
 }
@@ -171,8 +171,7 @@ export function sideOpeningSpacingWarnings(view: NetworkView, nodeId: NodeId): s
     const [first, second] = downstream ? [kind, foundKind] : [foundKind, kind];
     const d = need(first, second);
     if (found.distance >= d - 1e-6) continue;
-    const where = downstream ? '下游' : '上游';
-    out.push(`与同侧${where}的${SIDE_OPENING_NAMES[foundKind]}相距 ${Math.round(found.distance)} m，建议不少于 ${d} m`);
+    out.push(`距同侧路口或进出口过近`);
   }
   out.push(...sideJoinNearOpeningWarnings(view, nodeId));
   return out;
@@ -283,11 +282,11 @@ function openingLanePlan(
   const mainAnchor = lane ? partAuxAnchor(lookup, cs, mainIdx, mainLeft) : null;
   if (lane) {
     if (!mainAnchor) {
-      const text = `主幅在${mainLeft ? '左' : '右'}侧没有可占用的绿化分隔带，放不下${what}的变速车道`;
+      const text = `这一侧没有绿化分隔带，放不下变速车道`;
       return { error: text, degrade: { code: 'no-median', part: 'main', text } };
     }
     if ((mainAnchor.forward !== false) !== forward) {
-      const text = `主幅贴紧分隔带的车道与开口的行驶方向不一致，放不下${what}的变速车道`;
+      const text = `贴分隔带的车道方向不对，放不下变速车道`;
       return { error: text, degrade: { code: 'direction-mismatch', part: 'main', text } };
     }
     const median = cs.elements[mainAnchor.medianAt]!;
@@ -300,7 +299,7 @@ function openingLanePlan(
     const length = lane.length ?? standard.span;
     if (median.width < SIDE_LANES_MIN_MEDIAN - 1e-9) {
       const gap = SIDE_LANES_MIN_MEDIAN - median.width;
-      const text = `分隔带窄，主路没有变速车道：分隔带宽 ${median.width.toFixed(2)} m，${SIDE_SPEED_LANE_WIDTH} m 的变速车道要分隔带至少 ${SIDE_LANES_MIN_MEDIAN} m，差 ${gap.toFixed(2)} m，已按加长开口加导流线建${what}`;
+      const text = `分隔带宽度不足，已改为加长开口并设置导流线`;
       const fp = footprint(true, auxCenter(cs, mainAnchor.medianAt, mainLeft, SIDE_SPEED_LANE_WIDTH), SIDE_SPEED_LANE_WIDTH, length);
       return { error: text, degrade: { code: 'median-narrow', part: 'main', text, gap, footprint: fp } };
     }
@@ -314,7 +313,7 @@ function openingLanePlan(
     };
     if (length < standard.span - 0.5) {
       // 玩家给的长度短于规范：车道照建，只建议；不算缺车道
-      advice.push(`变速车道长 ${length.toFixed(0)} m，短于规范建议的 ${standard.span.toFixed(0)} m（主幅 ${speed} km/h${Math.abs(grade) > 0.02 ? `、纵坡 ${(grade * 100).toFixed(1)}%` : ''}）`);
+      advice.push(`变速车道偏短`);
     }
   }
   // 辅路一侧的新增车道：出口在开口下游、入口在开口上游，与变速车道在纵向上错开，分隔带同一处只放一条，宽度只扣它自己
@@ -324,7 +323,7 @@ function openingLanePlan(
   if (lane !== null && sideAnchor && sameMedian) {
     const median = cs.elements[sideAnchor.medianAt]!;
     if ((sideAnchor.forward !== false) !== forward) {
-      degrades.push({ code: 'direction-mismatch', part: 'side', text: `辅幅贴紧分隔带的车道与开口的行驶方向不一致，放不下辅路一侧的新增车道，已建不带新增车道的${what}` });
+      degrades.push({ code: 'direction-mismatch', part: 'side', text: `车道方向不对，辅路不设新增车道` });
     } else if (median.width >= SIDE_LANES_MIN_MEDIAN - 1e-9) {
       const speed = speeds[sideIdx]!;
       const taper = decel ? sideLaneExitTaper(speed, SIDE_LANE_WIDTH) : SIDE_LANE_ENTRY_TAPER;
@@ -341,7 +340,7 @@ function openingLanePlan(
       degrades.push({
         code: 'median-narrow',
         part: 'side',
-        text: `分隔带窄，辅路一侧没有新增车道：分隔带宽 ${median.width.toFixed(2)} m，至少 ${SIDE_LANES_MIN_MEDIAN} m，差 ${gap.toFixed(2)} m，已按加长开口加导流线建${what}`,
+        text: `分隔带宽度不足，辅路不设新增车道`,
         gap,
         footprint: footprint(false, auxCenter(cs, sideAnchor.medianAt, sideLeft, SIDE_LANE_WIDTH), SIDE_LANE_WIDTH, SIDE_LANE_FULL + taper),
       });
@@ -364,7 +363,7 @@ function openingLanePlan(
       degrades.push({
         code: 'segment-short',
         part: 'side',
-        text: `路段放不下 ${side.length.toFixed(0)} m 的辅路新增车道（${decel === forward ? '离路段终点' : '离路段起点'}至少要 ${need.toFixed(0)} m，差 ${gap.toFixed(0)} m），已按加长开口加导流线建${what}`,
+        text: `路段不够长，辅路不设新增车道`,
         gap,
         footprint: footprint(false, side.center, side.width, side.length),
       });
@@ -379,7 +378,7 @@ function openingLanePlan(
     if (at < MIN_SEGMENT_LENGTH || c.length - at < MIN_SEGMENT_LENGTH) {
       const need = half + main.length + MIN_SEGMENT_LENGTH;
       const gap = need - (mainBelow ? s : c.length - s);
-      const text = `路段放不下 ${main.length.toFixed(0)} m 的变速车道：${mainBelow ? '离路段起点' : '离路段终点'}至少要 ${need.toFixed(0)} m，差 ${gap.toFixed(0)} m`;
+      const text = `路段放不下变速车道`;
       return { error: text, degrade: { code: 'segment-short', part: 'main', text, gap, footprint: footprint(true, main.center, main.width, main.length) } };
     }
   }
@@ -409,10 +408,10 @@ export function planAddSideOpening(net: RoadNetwork, segmentId: SegmentId, s: nu
   if (problem) return fail(problem);
   const kind = sideOpeningKind(lookup, cs, opening);
   const what = SIDE_OPENING_NAMES[kind];
-  if (seg.start === seg.end) return fail(`首尾相接的环形路段上不能设${what}`);
+  if (seg.start === seg.end) return fail(`环形路段上不能设这个`);
   const base = sideOpeningLanes(lookup, cs, opening);
   if (!base) return fail(`这两幅之间不能设${what}`);
-  if (s < MIN_SEGMENT_LENGTH || c.length - s < MIN_SEGMENT_LENGTH) return fail(`离路段端点太近，放不下${what}`);
+  if (s < MIN_SEGMENT_LENGTH || c.length - s < MIN_SEGMENT_LENGTH) return fail(`距路段端点过近，空间不足`);
   const forward = base.from.direction === 'forward';
   const plan = openingLanePlan(net, seg, c, s, opening, kind, base, lane, what, forward);
   if ('error' in plan) return { ok: false, errors: [plan.error], warnings: [], ...(plan.degrade ? { degrades: [plan.degrade] } : {}) };

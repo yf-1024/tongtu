@@ -97,7 +97,7 @@ describe('平行匝道：端点落在主线右侧触发分合流', () => {
       endElevation: 0,
     });
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.join('；')).toContain('要求的行车方向相反');
+    if (!r.ok) expect(r.errors.join('；')).toContain('两端方向相反');
   });
 
   it('两端落在同一条主线同一侧、集散车道横断面：修成集散车道', () => {

@@ -37,8 +37,8 @@ export interface Degrade {
 /** 每种降级对应的改法（一句话）。 */
 export const DEGRADE_FIX: Readonly<Record<DegradeCode, string>> = {
   'median-narrow': '把分隔带加宽到够放车道',
-  'no-median': '换到有绿化分隔带的一侧放',
-  'direction-mismatch': '换到车道方向一致的一侧放',
-  'segment-short': '挪到离路口、路段端点更远处，或延长这段路',
-  'approach-widening': '延长这条辅路，或加长主路下穿段',
+  'no-median': '换到有绿化分隔带的一侧',
+  'direction-mismatch': '换到车道方向一致的一侧',
+  'segment-short': '把路延长，或离路口和端点远一些',
+  'approach-widening': '延长这条辅路或主路下穿段',
 };

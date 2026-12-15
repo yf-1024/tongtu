@@ -123,7 +123,7 @@ describe('planAddRoad', () => {
   });
 
   it('路太短', () => {
-    expectError(planRoad(new RoadNetwork(), v(0, 0), v(5, 0)), /道路太短/);
+    expectError(planRoad(new RoadNetwork(), v(0, 0), v(5, 0)), /路段长度不足 8 m/);
   });
 
   it('坡度：> 6% 警告，> 12% 报错', () => {
@@ -132,14 +132,14 @@ describe('planAddRoad', () => {
     expect(warn.ok).toBe(true);
     // 城市道路按 CJJ 37 表 6.3.1 对照，不再是统一的 6%
     expect(warn.warnings.join()).toMatch(/纵坡 8\.0%/);
-    expectError(planRoad(net, v(0, 0), v(100, 0), { z0: 0, z1: 13 }), /坡度过大/);
+    expectError(planRoad(net, v(0, 0), v(100, 0), { z0: 0, z1: 13 }), /纵坡超过 12%/);
   });
 
   it('夹角太小', () => {
     const net = new RoadNetwork();
     addRoad(net, v(0, 0), v(100, 0));
     const a = (10 * Math.PI) / 180;
-    expectError(planRoad(net, v(0, 0), v(100 * Math.cos(a), 100 * Math.sin(a))), /夹角太小/);
+    expectError(planRoad(net, v(0, 0), v(100 * Math.cos(a), 100 * Math.sin(a))), /与已有道路夹角过小/);
   });
 
   it('一条路穿过多条路：每个交点都生成路口', () => {
@@ -175,7 +175,7 @@ describe('planAddRoad', () => {
     addRoad(net2, v(0, 0), v(200, 0));
     addRoad(net2, v(0, 0), v(-200, 0));
     addRoad(net2, v(0, 0), v(0, -100));
-    expectError(planRoad(net2, v(5, -100), v(5, 100)), /离已有路口太近（5\.0 m，至少 8 m）/);
+    expectError(planRoad(net2, v(5, -100), v(5, 100)), /离已有路口过近/);
   });
 
   it('曲线路两次穿过同一条路', () => {
@@ -191,7 +191,7 @@ describe('planAddRoad', () => {
     const net = new RoadNetwork();
     addRoad(net, v(0, 0), v(200, 0));
     // collector-4 宽 24 m：中心线相距 15 m 路面重叠；相距 32 m 时红线之间正好空一格
-    expectError(planRoad(net, v(0, 15), v(200, 15)), /靠得太近/);
+    expectError(planRoad(net, v(0, 15), v(200, 15)), /与相邻道路路面重叠/);
     expect(planRoad(net, v(0, 32), v(200, 32)).ok).toBe(true);
   });
 
@@ -202,7 +202,7 @@ describe('planAddRoad', () => {
   });
 
   it('弯道半径太小', () => {
-    expectError(planRoad(new RoadNetwork(), v(0, 0), v(30, 0), { control: v(15, 80), cs: 'arterial-3board-6' }), /弯道半径太小/);
+    expectError(planRoad(new RoadNetwork(), v(0, 0), v(30, 0), { control: v(15, 80), cs: 'arterial-3board-6' }), /转弯半径不足/);
   });
 
   it('路口放不下：两个路口太近', () => {
@@ -210,11 +210,11 @@ describe('planAddRoad', () => {
     addRoad(net, v(-100, 0), v(100, 0), { cs: 'arterial-3board-6' });
     addRoad(net, v(0, 0), v(0, 100), { cs: 'arterial-3board-6' });
     // 第二个 T 形离第一个只有 30 m，宽路口的退让放不下
-    expectError(planRoad(net, v(30, 0), v(30, -100), { cs: 'arterial-3board-6' }), /放不下|太近/);
+    expectError(planRoad(net, v(30, 0), v(30, -100), { cs: 'arterial-3board-6' }), /放不下|间距不足/);
   });
 
   it('起点太深报错；横断面不存在报错', () => {
-    expectError(planRoad(new RoadNetwork(), v(0, 0), v(100, 0), { z0: -21, z1: 0 }), /起点太深/);
+    expectError(planRoad(new RoadNetwork(), v(0, 0), v(100, 0), { z0: -21, z1: 0 }), /离地不能低于 -20 m/);
     expectError(planRoad(new RoadNetwork(), v(0, 0), v(100, 0), { cs: 'nope' }), /横断面/);
   });
 
@@ -279,7 +279,7 @@ describe('接缝和断头附近接路（路段另一端不需要退让）', () =
     const east = fixed.segmentIds().find((id) => fixed.getCurve(id)!.bezier.p0.x === 100)!;
     const before = fixed.getSegment(east)!;
     fixed.applyChangeset({ nodes: { added: [], removed: [], modified: [] }, segments: { added: [], removed: [], modified: [{ before, after: { ...before, speedLimitKmh: 33 } }] }, splits: [], tempSegments: [] }, 'forward');
-    expectError(planRoad(fixed, v(108.5, 0), v(108.5, 80), { cs: 'local-2' }), /放不下/);
+    expectError(planRoad(fixed, v(108.5, 0), v(108.5, 80), { cs: 'local-2' }), /空间不足/);
     expect(planRoad(seamRoad(), v(108.5, 0), v(108.5, 80), { cs: 'local-2' }).ok).toBe(true);
     const net = seamRoad();
     addRoad(net, v(108.5, 0), v(108.5, 80), { cs: 'ramp-1' });
@@ -323,7 +323,7 @@ describe('接缝和断头附近接路（路段另一端不需要退让）', () =
       return net;
     };
     // collector-4 半宽 12 m：转角路缘弧起点离节点 16 m，17 m 处上限 = 17 − 1 − 12 × tan(2.5°) ≈ 15.48 m，放不下；18 m 处放得下
-    expectError(planRoad(build('collector-4'), v(83, 0), v(83, -80), { cs: 'local-2' }), /放不下/);
+    expectError(planRoad(build('collector-4'), v(83, 0), v(83, -80), { cs: 'local-2' }), /空间不足/);
     const net = build('collector-4');
     addRoad(net, v(82, 0), v(82, -80), { cs: 'local-2' });
     expectValid(net);
@@ -345,16 +345,16 @@ describe('接缝和断头附近接路（路段另一端不需要退让）', () =
   it('丁字路口离接缝 12 m 建好后，在接缝处再接路：接缝成了路口，12 m 路段两端都要退让，报错', () => {
     const net = seamRoad();
     addRoad(net, v(112, 0), v(112, 80), { cs: 'local-2' });
-    expectError(planRoad(net, v(100, 0), v(100, -80), { cs: 'local-2' }), /放不下/);
+    expectError(planRoad(net, v(100, 0), v(100, -80), { cs: 'local-2' }), /间距不足/);
     // 接缝处接窄路 ramp-1（半宽 4 m）：接缝自己的东臂只需退让 4.5 m ≤ 12 × 45%，
     // 放不下的是相邻丁字路口的西臂（必需 8.5 m），要靠检查相邻节点发现
-    expectError(planRoad(net, v(100, 0), v(100, -80), { cs: 'ramp-1' }), /放不下/);
+    expectError(planRoad(net, v(100, 0), v(100, -80), { cs: 'ramp-1' }), /间距不足/);
   });
 
   it('先在接缝处接路，再在 12 m 处接丁字路：报错', () => {
     const net = seamRoad();
     addRoad(net, v(100, 0), v(100, -80), { cs: 'local-2' });
-    expectError(planRoad(net, v(112, 0), v(112, 80), { cs: 'local-2' }), /放不下/);
+    expectError(planRoad(net, v(112, 0), v(112, 80), { cs: 'local-2' }), /间距不足/);
   });
 });
 

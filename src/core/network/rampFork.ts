@@ -19,7 +19,7 @@ import { type RampStroke, drivingPieces, rampPath } from './rampPath';
 import { farAlignDirection, rampShapeOf, resolveFar } from './rampPlan';
 import { waterAdjustedPath } from './rampWater';
 import { rampProblems } from './rampRules';
-import { type RampKind, type RampShape, SINGLE_LANE_RAMP, fmt } from './rampTypes';
+import { type RampKind, type RampShape, SINGLE_LANE_RAMP } from './rampTypes';
 import type { RoadNetwork } from './RoadNetwork';
 import { MIN_RADIUS_MARGIN, MIN_SEGMENT_LENGTH } from './rules';
 import type { NodeId, SegmentId } from './types';
@@ -156,7 +156,7 @@ export function planRampFork(network: RoadNetwork | PlanBase, req: RampForkReque
   const warnings: string[] = [];
   try {
     const site = rampForkSiteAt(base, req.nodeId, req.kind);
-    if (!site) throw new PlanError(`分岔点必须是双车道匝道的断头（${req.kind === 'exit' ? '匝道终点' : '匝道起点'}，没有附加车道）`);
+    if (!site) throw new PlanError(`分岔点要接在双车道匝道的断头处`);
     if (req.branches.length === 2 && req.branches[0]!.side === req.branches[1]!.side) throw new PlanError('两条分支要分在主干左右两侧');
     const exit = req.kind === 'exit';
     const branchCs = base.getCrossSection(SINGLE_LANE_RAMP)!;
@@ -193,7 +193,7 @@ export function planRampFork(network: RoadNetwork | PlanBase, req: RampForkReque
       const curves = pieces.map((p) => buildSampledCurve(p.bez));
       for (const c of curves) {
         if (c.maxCurvature > 0 && 1 / c.maxCurvature < hw + MIN_RADIUS_MARGIN) {
-          throw new PlanError(`分支弯道半径太小（${fmt(1 / c.maxCurvature)} m，至少 ${fmt(hw + MIN_RADIUS_MARGIN)} m）`);
+          throw new PlanError(`分支转弯半径不足`);
         }
       }
       const shape = rampShapeOf(curves, pieces, speedKmh, req.kind, 'single', code);
@@ -243,7 +243,7 @@ function checkFork(base: PlanBase, changeset: Changeset, site: RampForkSite, bra
   const problems = rampProblems(view, touchedSegs, touchedNodes);
   if (problems.length) throw new PlanError(`分支接不上主干：${problems[0]}`);
   const layout = computeJunctionLayout(view, site.nodeId);
-  if (!layout || layout.kind !== 'ramp-fork' || !layout.gore || layout.problem) throw new PlanError(layout?.problem ?? '分支与主干的形状做不出匝道分岔节点');
+  if (!layout || layout.kind !== 'ramp-fork' || !layout.gore || layout.problem) throw new PlanError(layout?.problem ?? '分支和主干的形状做不出分岔');
   const gore = layout.gore;
   // 分支近端一段要放得下三角区，远端路口的退让不能伸进三角区
   for (const ids of branchSegmentIds) {
@@ -254,7 +254,7 @@ function checkFork(base: PlanBase, changeset: Changeset, site: RampForkSite, bra
     const farLayout = computeJunctionLayout(view, farOfNear);
     const farArm = farLayout ? farLayout.arms.findIndex((a) => a.segmentId === near && a.end === (exit ? 'end' : 'start')) : -1;
     const farCut = farArm >= 0 ? farLayout!.cuts[farArm]!.cutback : 0;
-    if (clip + farCut + MIN_SEGMENT_LENGTH > view.getCurve(near)!.length) throw new PlanError('分支太短：远端路口与三角区挤在一起');
+    if (clip + farCut + MIN_SEGMENT_LENGTH > view.getCurve(near)!.length) throw new PlanError('分支长度不足，远端路口与三角区空间不足');
   }
   // 连接部：分岔节点到鼻端（两条分支上取较短的一侧），按主干限速查表 10.4.3
   const speed = speedOf(view, view.getSegment(site.trunkId)!);
@@ -262,7 +262,7 @@ function checkFork(base: PlanBase, changeset: Changeset, site: RampForkSite, bra
   const len = Math.min(gore.mainClip, gore.rampClip);
   if (len < need) {
     warnings.push(
-      `匝道${exit ? '分岔' : '汇合'}的连接部渐变段只有 ${fmt(len, 0)} m，短于 JTG/T D21 表 10.4.3 的 ${need} m（主干 ${speed} km/h，${exit ? '分流' : '合流'}）；两条分支分开得缓一些可以加长`,
+      `连接部渐变段偏短，两条分支分开得缓一些`,
     );
   }
 }

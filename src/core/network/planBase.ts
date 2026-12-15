@@ -1,4 +1,4 @@
-import { MAP_HALF_SIZE, insideMap } from '../mapBounds';
+import { insideMap } from '../mapBounds';
 import { nodeHeightAboveGround } from '../ground';
 import type { Vec2 } from '../math/types';
 import { bezierDerivative } from '../math/bezier';
@@ -11,7 +11,7 @@ import { hasJunctionSettings, resetJunctionSettings } from './controlLinkage';
 import { endCapFor } from '../geometry/junctionEndCap';
 import { type JunctionLayout, computeJunctionLayout } from '../geometry/junctionLayout';
 import { junctionOutlineShapes } from '../geometry/junctionOutline';
-import { junctionShapeProblem } from '../geometry/junctionProblems';
+import { junctionShapeDetail, junctionShapeProblem } from '../geometry/junctionProblems';
 import { COVER_MIN_DEPTH, GROUND_BAND } from '../geometry/tunnel';
 import { nodeType, sameNodeType } from '../geometry/nodeType';
 import { sideJoinAt, sideJoinSite } from '../geometry/sideJoin';
@@ -268,7 +268,6 @@ export function toPlanBase(x: RoadNetwork | PlanBase): PlanBase {
 // ---------- 规划结果的校验 ----------
 
 const fmt = (x: number, digits = 1) => x.toFixed(digits);
-const deg = (rad: number) => (rad * 180) / Math.PI;
 
 /** 不允许平面相交的道路：高速公路（全部控制出入）。快速路平交只给建议（advisesAgainstAtGrade）。 */
 export function forbidsAtGrade(cs: CrossSection): boolean {
@@ -368,10 +367,10 @@ export function expresswayAtGradeProblem(
 }
 
 /** 路超出地图范围时的提示。 */
-export const OUTSIDE_MAP_MESSAGE = `道路不能超出地图边界（地图范围 ±${MAP_HALF_SIZE / 1000} km）`;
+export const OUTSIDE_MAP_MESSAGE = '超出地图边界';
 
 /** 规划让一个节点按默认变成仅辅路时给玩家的提示。 */
-export const SIDE_JOIN_DEFAULT_WARNING = '路口改为仅辅路，点路口可切换接法';
+export const SIDE_JOIN_DEFAULT_WARNING = '路口已改为仅辅路';
 
 /**
  * 校验一个规划好的变更集，问题写进 errors、warnings。newSegmentIds 是这次新修的路段
@@ -407,7 +406,7 @@ function checkPlannedChangeInner(
   for (const n of changeset.nodes.added) {
     const above = nodeHeightAboveGround(base, n);
     if (above < MIN_HEIGHT_ABOVE_GROUND - GROUND_TOLERANCE) {
-      errors.push(`${tooDeepMessage('道路')}（离地 ${fmt(above)} m）`);
+      errors.push(tooDeepMessage('道路'));
       return;
     }
   }
@@ -448,14 +447,14 @@ function checkPlannedChangeInner(
     const before = base.getSegment(sid);
     if (before && terrainSegmentErrors(base, before).length) continue;
     const terrainErrors = terrainSegmentErrors(view, view.getSegment(sid)!);
-    if (terrainErrors.length) errors.push(...terrainErrors.map((e) => `切开或改动后的已有道路：${e}`));
+    if (terrainErrors.length) errors.push(...terrainErrors.map((e) => `改动的道路：${e}`));
   }
   if (errors.length) return;
   const urbanGrades: { grade: number; speedKmh: number; tunnel: boolean }[] = [];
   for (const sid of newSegmentIds) {
     const seg = view.getSegment(sid)!;
     const c = view.getCurve(sid)!;
-    if (c.length < MIN_SEGMENT_LENGTH - 1e-3) errors.push(`路段太短（${fmt(c.length)} m，至少 ${MIN_SEGMENT_LENGTH} m）`);
+    if (c.length < MIN_SEGMENT_LENGTH - 1e-3) errors.push(`路段长度不足 ${MIN_SEGMENT_LENGTH} m`);
     const terrainErrors = terrainSegmentErrors(view, seg);
     if (terrainErrors.length) {
       errors.push(...terrainErrors);
@@ -467,13 +466,11 @@ function checkPlannedChangeInner(
     const slope = terrainGrade ?? rise / c.length;
     const grade = Math.abs(slope);
     if (grade > GRADE_MAX) {
-      // 往哪挪：高差不变时路段要拉长到多少，或两端高差减到多少；贴地路段的坡度是最陡一处，平均坡度的算法不适用
-      const fix = terrainGrade !== null ? '' : `：两端高差 ${fmt(Math.abs(rise))} m，路段至少要 ${Math.ceil(Math.abs(rise) / GRADE_MAX)} m 长，或高差减到 ${fmt(Math.floor(c.length * GRADE_MAX * 10) / 10)} m 以内`;
-      errors.push(`坡度过大（${fmt(grade * 100)}%，最大 ${GRADE_MAX * 100}%，超 ${fmt((grade - GRADE_MAX) * 100)} 个百分点）${fix}`);
+      errors.push(`纵坡超过 ${GRADE_MAX * 100}%`);
     }
     else if (view.getCrossSection(seg.crossSectionId)?.roadClass === 'ramp') {
       // 匝道按 CJJ 152 表 5.3.3-1 或 JTG/T D21 表 8.3.1 逐段对照（rampCode.ts），由匝道规划给出；这里只留不分等级的粗提示
-      if (grade > GRADE_WARN) warnings.push(`坡度较大（${fmt(grade * 100)}%，超过 ${GRADE_WARN * 100}%）`);
+      if (grade > GRADE_WARN) warnings.push(`坡度较大（${fmt(grade * 100)}%）`);
     } else {
       // 带方向的纵坡（上坡为正）：双向路段总有一个方向是上坡；单向路段只看行车方向，下坡不降速
       const cs = view.getCrossSection(seg.crossSectionId)!;
@@ -543,7 +540,7 @@ function checkPlannedChangeInner(
   // 带偏移的变宽点（边缘对齐）上不能再接路：带偏移的一端只在变宽点（2 条臂）上合法
   for (const nid of touched) {
     if (isShiftedTransition(base, nid) && armCount(view, nid) > armCount(base, nid)) {
-      errors.push('边缘对齐的变宽点上不能再接路（先改成中心对齐，或把接点挪开）');
+      errors.push('边缘对齐的变宽点不能接路');
       return;
     }
   }
@@ -568,7 +565,7 @@ function checkPlannedChangeInner(
     if (minAngle < MIN_ANGLE) {
       // 分合流节点的匝道与主线、分幅点的两幅与双向路近乎平行，不受最小夹角限制
       if (!passesThrough(nodeType(view, nid)?.kind)) {
-        errors.push(`与已有道路夹角太小（${fmt(deg(minAngle))}°，至少 ${fmt(deg(MIN_ANGLE), 0)}°，还差 ${fmt(deg(MIN_ANGLE - minAngle))}°）`);
+        errors.push('与已有道路夹角过小');
       }
     }
   }
@@ -630,9 +627,7 @@ function checkPlannedChangeInner(
     // 接法变了，原来按接入口设的车道连接、控制、掉头、人行横道和新接法对不上，同圆盘切换
     const reset = resetJunctionSettings(entry.after);
     warnings.push(
-      reset
-        ? '路口的辅路接入口已取消：横路接主辅路的条件不再满足，车道连接、信号与让行、掉头、人行横道设定已恢复默认'
-        : '路口的辅路接入口已取消：横路接主辅路的条件不再满足',
+      reset ? '辅路接入口已取消，相关设定已恢复默认' : '辅路接入口已取消',
     );
     cleared = true;
   }
@@ -722,7 +717,7 @@ function checkPlannedChangeInner(
       const clash = surfaceConflict(ctx, sid, oid);
       if (clash) {
         if ((globalThis as any).__planDebug) console.log('clash', sid, oid, clash.kind, 'dz', 'dz' in clash ? clash.dz.toFixed(3) : '-');
-        errors.push(clash.kind === 'trench' ? TRENCH_OVERLAP_MESSAGE : conflictMessage(clash.dz, '道路'));
+        errors.push(clash.kind === 'trench' ? TRENCH_OVERLAP_MESSAGE : conflictText(clash.dz, '道路'));
         blockers?.push(segmentBlocker(clash, sid, oid, newSegSet));
         return;
       }
@@ -731,7 +726,7 @@ function checkPlannedChangeInner(
   // 路口多边形（尤其是外侧圆角）会略微超出路面带：新路口 vs 旁边的路段、旁边的路口 vs 新路段
   const jclash = junctionConflict(ctx, touched, [...checkSet].sort((a, b) => a - b), others, inBox, newSegSet);
   if (jclash !== null) {
-    errors.push(conflictMessage(jclash.dz, '路口'));
+    errors.push(conflictText(jclash.dz, '路口'));
     blockers?.push(jclash.blocker);
     return;
   }
@@ -743,7 +738,7 @@ function checkPlannedChangeInner(
 /** 路口放不下：退让被截断时记下要加长多少、往哪挪；形状退化（没有退让被截断）这类算不出差值的，只圈出路口并写原因。 */
 function noteCutback(blockers: PlanBlocker[] | undefined, layout: JunctionLayout | null | undefined, problem: string): void {
   if (!blockers || !layout) return;
-  const b = cutbackBlocker(layout) ?? shapeBlocker(layout, problem);
+  const b = cutbackBlocker(layout) ?? shapeBlocker(layout, problem, junctionShapeDetail(layout) ?? undefined);
   blockers.push(b);
 }
 
@@ -809,7 +804,8 @@ type SurfaceClash =
   | { readonly kind: 'trench'; readonly at: Vec2 };
 
 /** 主路下穿链路的敞开槽上方修地面道路、路口、路段人行横道或掉头开口时的拒绝说明（决策记录"主路下穿暗埋段盖住路口和掉头段"）。 */
-export const TRENCH_OVERLAP_MESSAGE = '与主路下穿的敞开槽重叠（槽上方不能修地面道路、路口、路段人行横道或掉头开口）';
+export const TRENCH_OVERLAP_MESSAGE = '敞开槽上方不能设地面道路';
+export const TRENCH_OVERLAP_DETAIL = '主路下穿的敞开槽上方不能修地面道路、路口、路段人行横道或掉头开口';
 
 /**
  * 两条路段的路面（中心线左右各到外缘）是否在同一层上重叠。
@@ -1092,14 +1088,14 @@ function segmentBlocker(clash: SurfaceClash, sid: SegmentId, oid: SegmentId, new
   const moverIsA = newSegs.has(sid) || !newSegs.has(oid);
   const fixedId = moverIsA ? oid : sid;
   const object = { kind: 'segment', id: fixedId } as const;
-  if (clash.kind === 'trench') return markBlocker(object, clash.at, 6, TRENCH_OVERLAP_MESSAGE);
+  if (clash.kind === 'trench') return markBlocker(object, clash.at, 6, TRENCH_OVERLAP_MESSAGE, TRENCH_OVERLAP_DETAIL);
   const box = overlapBox(clash.overlap);
   const radius = Math.max(6, box.r + 3);
   const at = { x: box.cx, y: box.cy };
-  if (clash.dz >= AT_GRADE_MAX_DZ) return markBlocker(object, at, radius, conflictMessage(clash.dz, '道路'));
+  if (clash.dz >= AT_GRADE_MAX_DZ) return markBlocker(object, at, radius, conflictText(clash.dz, '道路'), conflictDetail(clash.dz));
   const axes = [normalOf(clash.dirA), normalOf(clash.dirB)].filter((n): n is Vec2 => n !== null);
   const sep = moverIsA ? separation(clash.quadA, clash.quadB, axes) : separation(clash.quadB, clash.quadA, axes);
-  if (!sep) return markBlocker(object, at, radius, conflictMessage(clash.dz, '道路'));
+  if (!sep) return markBlocker(object, at, radius, conflictText(clash.dz, '道路'), conflictDetail(clash.dz));
   return overlapBlocker(object, '道路', clash.overlap, sep, radius);
 }
 
@@ -1126,18 +1122,23 @@ function junctionClashBlocker(
   const position = segmentMoves ? junctionAt : at;
   const radius = segmentMoves ? Math.max(8, reach + 2) : Math.max(6, box.r + 3);
   const what = segmentMoves ? '路口' : '道路';
-  if (dz >= AT_GRADE_MAX_DZ) return markBlocker(object, position, radius, conflictMessage(dz, '路口'));
+  if (dz >= AT_GRADE_MAX_DZ) return markBlocker(object, position, radius, conflictText(dz, '路口'), conflictDetail(dz));
   // 路段小段四边形只取垂直于路的轴；路口轮廓取凸包各边的轴
   const pieceAxis = normalOf(pieceDir);
   const axes = [...(pieceAxis ? [pieceAxis] : []), ...edgeNormals(shape)];
   const sep = segmentMoves ? separation(quad, shape, axes) : separation(shape, quad, axes);
-  if (!sep) return markBlocker(object, position, radius, conflictMessage(dz, '路口'));
+  if (!sep) return markBlocker(object, position, radius, conflictText(dz, '路口'), conflictDetail(dz));
   return overlapBlocker(object, what, overlap, sep, radius, position);
 }
 
-function conflictMessage(dz: number, what: string): string {
-  if (dz < AT_GRADE_MAX_DZ) return `与旁边的${what}靠得太近（路面会重叠）`;
-  return `与旁边的${what}净空不足：${clearanceShortText(dz)}`;
+function conflictText(dz: number, what: string): string {
+  if (dz < AT_GRADE_MAX_DZ) return `与相邻${what}路面重叠`;
+  return `与相邻${what}净空不足`;
+}
+
+function conflictDetail(dz: number): string {
+  if (dz < AT_GRADE_MAX_DZ) return '路面位于同一层，需挪开或改为上跨 / 下穿';
+  return clearanceShortText(dz);
 }
 
 /**
@@ -1291,5 +1292,5 @@ function laneStepProblem(layout: JunctionLayout): string | null {
   const count = (cs: CrossSection) => laneInfos(cs).filter((l) => isMotorUse(l.use)).length;
   const d = Math.abs(count(a.crossSection) - count(b.crossSection));
   if (d <= 1) return null;
-  return `快速路相邻两段的车道数相差 ${d} 条，每次只能增减 1 条（参照公路规范 JTG D20 第 11.4.1 条），请中间接一段车道数居中的快速路`;
+  return '快速路相邻路段车道数差超过 1';
 }

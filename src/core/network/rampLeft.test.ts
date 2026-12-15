@@ -93,6 +93,6 @@ describe('左侧出入口', () => {
     // 选点阶段只看主线链本身，放不下由规划时的路面重叠检查拒绝
     const r = planRamp(net, { kind: 'exit', segmentId: site.segmentId, s: site.s, far: { kind: 'point', position: v(-100, 150) }, farElevation: 8, crossSectionId: 'ramp-1', side: 'left' });
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors).toContain('与旁边的道路靠得太近（路面会重叠）');
+    if (!r.ok) expect(r.errors).toContain('与相邻道路路面重叠');
   });
 });

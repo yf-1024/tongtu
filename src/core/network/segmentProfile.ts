@@ -165,7 +165,7 @@ export function segmentProfile(view: NetworkView, seg: ReadonlyRoadSegment): Seg
   const baseLanes = laneInfos(cs);
   const onLeft = auxOnLeft(seg);
   const anchor = auxAnchor(view, cs, seg);
-  if (!anchor) throw new Error(`路段 ${seg.id} 没有机动车道（或这一幅这一侧没有分隔带），不能加附加车道`);
+  if (!anchor) throw new Error(`这条路没有机动车道，不能加附加车道`);
   const { insertAt, medianAt } = anchor;
   const inMedian = aux[0]!.part !== undefined;
   // 占用分隔带的变速车道与它贴着的最外侧机动车道同向：贴着反向车道（路段方向相反的一幅）时车辆从终点驶向起点
@@ -328,7 +328,7 @@ function layoutAt(elements: readonly CrossSectionElement[], end: SegmentEnd, ins
 /** 路段这一端的进口道展宽按横断面放不放得下（不看路口和长度）。w 只读条数和固定宽度（没有时按 1 条新车道、没有出口道展宽）。 */
 export function approachFits(cs: CrossSection, end: SegmentEnd, method?: WideningMethod, w?: Pick<ApproachWidening, 'lanes' | 'exitLanes' | 'newLaneWidth' | 'exitLaneWidth'>) {
   const i = insertAt(cs, end);
-  if (i < 0) return { ok: false as const, reasons: ['这一端没有驶入路口的机动车道'] };
+  if (i < 0) return { ok: false as const, reasons: ['这一端没有驶入路口的车道'] };
   const one: ApproachWidening = { turn: 'left', length: 0, taper: 0, ...w };
   const { elements, at } = withNewLanes(cs, { [end]: one });
   return layoutAt(elements, end, at.get(end)!, method, one);

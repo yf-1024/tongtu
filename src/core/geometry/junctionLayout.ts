@@ -350,7 +350,7 @@ function coreLayout(view: NetworkView, nodeId: NodeId, cores: CoreLayouts | unde
     const miters = rampMiters(arms, r);
     const grade = (i: number) => armGrade(view, node, arms[i]!);
     const g = computeGore({ node, arms, roles: r, miters, mainGrade: grade(r.gore), fork: true });
-    const problem = type.bend > RAMP_TANGENT_TOLERANCE ? '匝道分岔节点处分支与主干的方向不一致（必须相切）' : g.problem;
+    const problem = type.bend > RAMP_TANGENT_TOLERANCE ? '分支与主干夹角超过允许值' : g.problem;
     return { nodeId, node, kind: 'ramp-fork', bend: type.bend, arms, cuts: zeroCuts(), miters, ...none, fork: f, gore: g.gore, problem };
   }
   if (type.split) {

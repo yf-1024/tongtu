@@ -171,7 +171,7 @@ describe('分幅点和修路的配合', () => {
       endElevation: 0,
     });
     expect(res.ok).toBe(false);
-    expect(!res.ok && res.errors.join()).toMatch(/不能在中间切开/);
+    expect(!res.ok && res.errors.join()).toMatch(/不能在这里切开/);
   });
 });
 

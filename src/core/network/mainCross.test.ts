@@ -358,7 +358,7 @@ describe('主路下穿、上跨', () => {
     // 验证拒绝的是敞开槽重叠（槽上方没有暗埋段顶），不是净空不足
     const r = planRoad(net, v(jx - 50, 8), v(jx - 41, 8), { cs: 'local-2', z0: 0.4, z1: 0.4 });
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.join('；')).toMatch(/与主路下穿的敞开槽重叠/);
+    if (!r.ok) expect(r.errors.join('；')).toMatch(/敞开槽上方不能设地面道路/);
     // 盖板顶上有暗埋段的顶板，地面路压在上面可以修
     const over = planRoad(net, v(jx - 38, 8), v(jx - 22, 8), { cs: 'local-2' });
     expect(over.ok).toBe(true);
@@ -434,7 +434,7 @@ describe('主路下穿、上跨', () => {
     net.applyChangeset(o.changeset, 'forward');
     const r = planMainCross(net, junction, 'under');
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toMatch(/那里是进出口，分开段里不能有进出口/);
+    if (!r.ok) expect(r.error).toMatch(/主路下穿或上跨空间不足/);
   });
 
   it('换成主辅路得到的派生主幅下穿：槽同样只容主路，辅路加车道（#283）', () => {
@@ -500,7 +500,7 @@ describe('主路下穿、上跨', () => {
     net.applyChangeset(slower.changeset, 'forward');
     const faster = planSetSegmentTraffic(net, main, { speedLimitKmh: 80 });
     expect(faster.ok).toBe(false);
-    if (!faster.ok) expect(faster.errors.join('；')).toMatch(/进口道展宽放不下/);
+    if (!faster.ok) expect(faster.errors.join('；')).toMatch(/展宽放不下/);
   });
 
   it('下穿处新车道宽：余宽不到 1.5 m 并进车道，否则留绿化带（#290）', () => {
@@ -572,6 +572,6 @@ describe('主路下穿放不下的提示', () => {
     if (!plan.ok) throw new Error(plan.errors.join('；'));
     const r = withMainCrossings(net, plan, 'under');
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors[0]).toMatch(/路口驶入一侧是本次新修的主辅路（离路口 60 m），这一段至少还要长 \d+ m/);
+    if (!r.ok) expect(r.errors[0]).toMatch(/主路下穿或上跨空间不足/);
   });
 });

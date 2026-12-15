@@ -385,6 +385,12 @@ kbd {
   color: #ff8a80;
 }
 
+/* 有悬停说明的行允许指针停留，读数值和条文；标签其余部分仍让事件穿到画布 */
+.tongtu-float-label > div[title] {
+  pointer-events: auto;
+  cursor: help;
+}
+
 .tongtu-float-label .tone-warn {
   color: #ffd27a;
 }

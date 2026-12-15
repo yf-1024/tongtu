@@ -100,15 +100,15 @@ describe('高程下限：离地不低于 −20 m（隧道）', () => {
     const net = new RoadNetwork();
     addRoad(net, v(0, 0), v(400, 0), { z0: -20 });
     expect(validateNetwork(net)).toEqual([]);
-    expect(errorsOf(planRoad(net, v(0, 50), v(400, 50), { z0: -21, z1: -20 }))).toMatch(/起点太深/);
+    expect(errorsOf(planRoad(net, v(0, 50), v(400, 50), { z0: -21, z1: -20 }))).toMatch(/离地不能低于 -20 m/);
   });
 
   it('地面抬高 25 m：高程 5 合法；在平地上修好的路换成丘陵地形后报"太深"', () => {
     const net = new RoadNetwork(raisedGround(25));
     addRoad(net, v(0, 0), v(400, 0), { z0: 5 });
     expect(validateNetwork(net)).toEqual([]);
-    expect(errorsOf(planRoad(net, v(0, 50), v(400, 50), { z0: 4, z1: 5 }))).toMatch(/起点太深/);
-    expect(errorsOf(planRoad(net, v(0, 50), v(400, 50), { z0: 5, z1: 4 }))).toMatch(/终点太深/);
+    expect(errorsOf(planRoad(net, v(0, 50), v(400, 50), { z0: 4, z1: 5 }))).toMatch(/离地不能低于 -20 m/);
+    expect(errorsOf(planRoad(net, v(0, 50), v(400, 50), { z0: 5, z1: 4 }))).toMatch(/离地不能低于 -20 m/);
 
     const flat = new RoadNetwork();
     addRoad(flat, v(0, 0), v(100, 0));
@@ -121,7 +121,7 @@ describe('高程下限：离地不低于 −20 m（隧道）', () => {
     const g = tiltedGround(0, 0.05, 0);
     const net = new RoadNetwork(g);
     // 终点处地面 5 m：高程 −16 太深，高程 5 合法
-    expect(errorsOf(planRoad(net, v(0, 0), v(100, 0), { z0: 0, z1: -16 }))).toMatch(/终点太深/);
+    expect(errorsOf(planRoad(net, v(0, 0), v(100, 0), { z0: 0, z1: -16 }))).toMatch(/离地不能低于 -20 m/);
     roadOnGround(net, v(0, 0), v(100, 0));
     // 起点处地面 −5 m：高程 −5 合法（绝对高程可以是负的）
     roadOnGround(net, v(-100, 30), v(0, 30));
@@ -138,7 +138,7 @@ describe('高程下限：离地不低于 −20 m（隧道）', () => {
     const r = planRoad(net, v(0, 0), v(100, 0));
     expect(r.ok).toBe(false);
     // 交点在隧道里：先报"不能修平面路口"，不再报"道路太深"
-    expect(errorsOf(r)).toMatch(/隧道里不能修平面路口/);
+    expect(errorsOf(r)).toMatch(/隧道内不能设平面路口/);
   });
 });
 

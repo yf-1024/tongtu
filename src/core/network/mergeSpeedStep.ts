@@ -28,7 +28,7 @@ export function isSpeedStepNode(network: RoadNetwork | PlanBase, nodeId: NodeId)
 
 export function planMergeSpeedStep(network: RoadNetwork | PlanBase, nodeId: NodeId): MergeSpeedStepResult {
   const base = toPlanBase(network);
-  if (!isSpeedStepNode(base, nodeId)) return { ok: false, errors: ['这个点两侧限速相同，不是限速分段点'] };
+  if (!isSpeedStepNode(base, nodeId)) return { ok: false, errors: ['两侧限速相同，这里不是限速分段点'] };
   const segs = base.getNode(nodeId)!.segments.map((s) => base.getSegment(s)! as RoadSegment);
   const speed = Math.min(...segs.map((s) => speedOf(base, s)));
   const unify: Changeset = {
@@ -47,7 +47,7 @@ export function planMergeSpeedStep(network: RoadNetwork | PlanBase, nodeId: Node
   const view = new OverlayView(base, unify);
   const merged = mergeSeamsDetailed(view, [nodeId], extendBase(base, unify).peekNextSegmentId(), DELETE_CURVE_TOLERANCE);
   const added = merged.changeset.segments.added[0];
-  if (!added) return { ok: false, errors: ['这两段合不成一段（合成的曲线与原来两段偏差超过 6 m，或接缝处有渐变段、偏移）'] };
+  if (!added) return { ok: false, errors: ['两段无法合并：曲线差异过大或接缝存在渐变'] };
   const changeset = combineChangesets(unify, merged.changeset);
   const errors: string[] = [];
   const warnings: string[] = [];

@@ -29,7 +29,7 @@ import { defaultOtherSpeedLimit, totalWidth } from './crossSections';
 import { completeArmChanges } from './armChange';
 import { type ArmChange, carryJunctionSettings, controlResetBy } from './controlLinkage';
 import { laneLinksResetBy } from './laneLinks';
-import { type PlanBlocker, ceilTenth, compassName, markBlocker, withElevation } from './planBlocker';
+import { type PlanBlocker, ceilTenth, compassName, markBlocker, shapeBlocker, withElevation } from './planBlocker';
 import { OUTSIDE_MAP_MESSAGE, type PlanBase, checkPlannedChange, extendBase, surfaceProfile, toPlanBase, urbanRunWarnings } from './planBase';
 import { isTerrainRuleError } from './terrainRules';
 import { speedStepGroup } from './rampChain';
@@ -38,6 +38,8 @@ import { rampRemovalFix } from './rampRemoval';
 import { TUNNEL_JUNCTION_MESSAGE, junctionInTunnel } from './tunnelRules';
 import { type MergeGroup, mergeForJunction, mergeForTaper, mergeSeams, mergeSeamsDetailed } from './seamCleanup';
 import { nodeType } from '../geometry/nodeType';
+import { junctionShapeDetail } from '../geometry/junctionProblems';
+import { plannedLayout } from './planLayouts';
 import { SeamFixes } from './seamFixes';
 import { planSeamSpeedSteps } from './seamSpeedSteps';
 import { type MergePart, type NewPiece } from './seamMerge';
@@ -129,7 +131,7 @@ function alignEnd(view: NetworkView, nodeId: NodeId, crossSectionId: string, ali
   const node = view.getNode(nodeId);
   const cs = view.getCrossSection(crossSectionId);
   if (!node || !cs) return '对齐的路端不存在';
-  if (node.segments.length !== 1) return '只有接在路端（断头）上时才能选择对齐方式';
+  if (node.segments.length !== 1) return '只有接在路端时才能选择对齐方式';
   const old = view.getSegment(node.segments[0]!)!;
   const ocs = view.getCrossSection(old.crossSectionId)!;
   const c = view.getCurve(old.id)!;
@@ -185,8 +187,6 @@ export type RemovePlanResult =
       readonly controlReset: NodeId[];
     }
   | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] };
-
-const fmt = (x: number, digits = 1) => x.toFixed(digits);
 
 // ---------- 吸附 ----------
 
@@ -436,7 +436,7 @@ function planAddRoadOnce(network: RoadNetwork | PlanBase, req: AddRoadRequest): 
   ] as const) {
     if (!align || align === 'center') continue;
     if (e.ref.kind !== 'node') {
-      errors.push('只有接在路端（断头）上时才能选择对齐方式');
+      errors.push('只有接在路端才能选对齐方式');
       continue;
     }
     const r = alignEnd(base, e.ref.nodeId, req.crossSectionId, align, role);
@@ -449,10 +449,10 @@ function planAddRoadOnce(network: RoadNetwork | PlanBase, req: AddRoadRequest): 
     if (role === 'start') A = { ...A, position: r.position };
     else B = { ...B, position: r.position };
   }
-  if (aligned.size === 2 && aligned.get('start')!.nodeId === aligned.get('end')!.nodeId) errors.push('起点和终点不能是同一个节点');
+  if (aligned.size === 2 && aligned.get('start')!.nodeId === aligned.get('end')!.nodeId) errors.push('起点与终点重合');
   if (errors.length) return fail();
   if (A.ref.kind === 'node' && B.ref.kind === 'node' && A.ref.nodeId === B.ref.nodeId) {
-    errors.push('起点和终点不能是同一个节点');
+    errors.push('起点与终点重合');
     return fail();
   }
   let bez: CubicBezier = req.cubic
@@ -490,11 +490,11 @@ function planAddRoadOnce(network: RoadNetwork | PlanBase, req: AddRoadRequest): 
   const curve = buildSampledCurve(bez);
   const L = curve.length;
   if (L < MIN_SEGMENT_LENGTH) {
-    errors.push(`道路太短（${fmt(L)} m，至少 ${MIN_SEGMENT_LENGTH} m）`);
+    errors.push(`路段长度不足 ${MIN_SEGMENT_LENGTH} m`);
     return fail();
   }
   if (curve.maxCurvature > 0 && 1 / curve.maxCurvature < hw + MIN_RADIUS_MARGIN) {
-    errors.push(`弯道半径太小（${fmt(1 / curve.maxCurvature)} m，此横断面至少 ${fmt(hw + MIN_RADIUS_MARGIN)} m）`);
+    errors.push('转弯半径不足');
     return fail();
   }
   // 贴地新路：规划用的路面高程与写入后的贴地路段一致（交叉、重叠、复用节点都按它判断）
@@ -546,7 +546,7 @@ function planAddRoadOnce(network: RoadNetwork | PlanBase, req: AddRoadRequest): 
     const start = retarget(req.start, A);
     const end = retarget(req.end, B);
     if (!start || !end) {
-      errors.push('端点所在的路端在合幅时被合进了组合路段');
+      errors.push('接点已并入合幅路段');
       return fail();
     }
     const inner = planAddRoad(next, { ...req, start, end });
@@ -631,13 +631,14 @@ function planAddRoadOnce(network: RoadNetwork | PlanBase, req: AddRoadRequest): 
         overlapClearance(res.overlaps, zNew, (s) => segmentElevationAt(base, seg, s, ec.length)),
       );
       if (dz < AT_GRADE_MAX_DZ) {
+        const overlapLength = res.overlaps.reduce((n, o) => n + (o.sb1 - o.sb0), 0);
         errors.push('与已有道路重叠');
-        blockers.push(collinearBlocker(sid, ec, res.overlaps, '路面和已有道路完全压在一起：改到旁边，或抬高 / 降低到高差够净空'));
+        blockers.push(collinearBlocker(sid, ec, res.overlaps, '与已有道路重叠', `路面完全重合 ${overlapLength.toFixed(1)} m：改到旁边，或调整高差满足净空`));
         continue;
       }
       if (dz < MIN_CLEARANCE) {
-        errors.push(`与已有道路重叠，净空不足：${clearanceShortText(dz)}`);
-        blockers.push(collinearBlocker(sid, ec, res.overlaps, `与已有道路重叠，净空不足：${clearanceShortText(dz)}`));
+        errors.push('与已有道路重叠，净空不足');
+        blockers.push(collinearBlocker(sid, ec, res.overlaps, '与已有道路重叠，净空不足', clearanceShortText(dz)));
         continue;
       }
       if (dz < STANDARD_CLEARANCE) warnings.push(clearanceBelowStandardText(dz));
@@ -655,9 +656,8 @@ function planAddRoadOnce(network: RoadNetwork | PlanBase, req: AddRoadRequest): 
         continue;
       }
       if (dz >= AT_GRADE_MAX_DZ) {
-        const text = `净空不足：${clearanceShortText(dz)}；或降到高差不超过 ${AT_GRADE_MAX_DZ} m 改成平面交叉`;
-        errors.push(text);
-        blockers.push(markBlocker({ kind: 'segment', id: sid }, p, 8, text));
+        errors.push('与已有道路净空不足');
+        blockers.push(markBlocker({ kind: 'segment', id: sid }, p, 8, '与已有道路净空不足', `${clearanceShortText(dz)}；或降到高差不超过 ${AT_GRADE_MAX_DZ} m 改为平面交叉`));
         continue;
       }
       const target = resolveOnSegment(base, sid, te, se, errors, fixes, blockers);
@@ -711,13 +711,13 @@ function planAddRoadOnce(network: RoadNetwork | PlanBase, req: AddRoadRequest): 
       prev.isEndpoint = true;
       continue;
     }
-    errors.push(`离已有路口太近（${fmt(st.s - prev.s)} m）`);
+    errors.push('离已有路口过近');
     const near = stopGapBlocker(base, prev, st, st.s - prev.s, NODE_REUSE_DISTANCE);
     if (near) blockers.push(near);
   }
   if (errors.length) return fail();
   if (merged.length < 2) {
-    errors.push('道路太短');
+    errors.push(`路段长度不足 ${MIN_SEGMENT_LENGTH} m`);
     return fail();
   }
   for (let i = 1; i < merged.length; i++) {
@@ -726,18 +726,14 @@ function planAddRoadOnce(network: RoadNetwork | PlanBase, req: AddRoadRequest): 
       const bothEnds = merged[i]!.role !== 'cross' && merged[i - 1]!.role !== 'cross';
       const near = stopGapBlocker(base, merged[i - 1]!, merged[i]!, gap, MIN_SEGMENT_LENGTH);
       if (near) blockers.push(near);
-      errors.push(
-        bothEnds
-          ? `道路太短（${fmt(gap)} m，至少 ${MIN_SEGMENT_LENGTH} m）`
-          : `离已有路口太近（新路段只有 ${fmt(gap)} m，至少 ${MIN_SEGMENT_LENGTH} m）`,
-      );
+      errors.push(bothEnds ? `路段长度不足 ${MIN_SEGMENT_LENGTH} m` : '离已有路口过近');
     }
   }
   // 同一个已有节点出现两次（新路绕回来又经过它）会产生环
   const nodeSeen = new Set<NodeId>();
   for (const st of merged) {
     if (st.target.kind !== 'node') continue;
-    if (nodeSeen.has(st.target.nodeId)) errors.push('新路两次经过同一个路口');
+    if (nodeSeen.has(st.target.nodeId)) errors.push('新路重复经过同一路口');
     nodeSeen.add(st.target.nodeId);
   }
   if (errors.length) return fail();
@@ -792,7 +788,7 @@ function planAddRoadOnce(network: RoadNetwork | PlanBase, req: AddRoadRequest): 
     const dropLast = fixes.trims.has(seg.end) && c.length - at[at.length - 1]! < MIN_SEGMENT_LENGTH;
     const gaps = [...(dropFirst ? [] : [at[0]!]), ...at.slice(1).map((x, k) => x - at[k]!), ...(dropLast ? [] : [c.length - at[at.length - 1]!])];
     for (const gap of gaps) {
-      if (gap < MIN_SEGMENT_LENGTH) errors.push(`离已有路口太近（被分割的路段只剩 ${fmt(gap)} m）`);
+      if (gap < MIN_SEGMENT_LENGTH) errors.push('切出的路段过短');
     }
     // 被分割的路段靠近端点的那一截太短：圈出那个端点的路口，往远离它的方向挪
     const nearStart = !dropFirst && at[0]! < MIN_SEGMENT_LENGTH;
@@ -1051,17 +1047,18 @@ function stopGapBlocker(base: PlanBase, a: Stop, b: Stop, gap: number, need: num
     const len = Math.hypot(d.x, d.y);
     if (len > 1e-6) direction = { x: d.x / len, y: d.y / len };
   }
-  const head = `离${what}太近（${fmt(gap)} m），还差 ${amount.toFixed(1)} m`;
-  const text = direction ? `${head}：往${compassName(direction)}挪远 ${amount.toFixed(1)} m 以上` : `${head}：把新路换个位置，两处至少隔 ${need} m`;
-  return { object, position: anchor.position, radius: 8, amount, direction, text };
+  const detail = direction
+    ? `还差 ${amount.toFixed(1)} m：往${compassName(direction)}挪远 ${amount.toFixed(1)} m 以上`
+    : `还差 ${amount.toFixed(1)} m：两处至少间隔 ${need} m`;
+  return { object, position: anchor.position, radius: 8, amount, direction, text: `距${what}过近`, detail };
 }
 
 /** 新路与已有路段共线重叠：圈出被压的那一段（取第一处重叠的中点），长度作半径。 */
-function collinearBlocker(sid: SegmentId, ec: { readonly points: readonly Vec2[]; readonly stations: readonly number[] }, overlaps: readonly { readonly sb0: number; readonly sb1: number }[], text: string): PlanBlocker {
+function collinearBlocker(sid: SegmentId, ec: { readonly points: readonly Vec2[]; readonly stations: readonly number[] }, overlaps: readonly { readonly sb0: number; readonly sb1: number }[], text: string, detail: string): PlanBlocker {
   const o = overlaps[0]!;
   const mid = (o.sb0 + o.sb1) / 2;
   const at = projectAtStation(ec, mid);
-  return markBlocker({ kind: 'segment', id: sid }, at, Math.min(30, Math.max(6, (o.sb1 - o.sb0) / 2 + 2)), text);
+  return markBlocker({ kind: 'segment', id: sid }, at, Math.min(30, Math.max(6, (o.sb1 - o.sb0) / 2 + 2)), text, detail);
 }
 
 function projectAtStation(c: { readonly points: readonly Vec2[]; readonly stations: readonly number[] }, s: number): Vec2 {
@@ -1084,15 +1081,15 @@ function nodeGapBlocker(node: { readonly id: NodeId; readonly position: Vec2; re
   const len = Math.hypot(d.x, d.y);
   const direction = len > 1e-6 ? { x: d.x / len, y: d.y / len } : null;
   const amount = Math.max(0.1, Number(ceilTenth(shortBy)));
-  const what = node.segments.length >= 3 ? '路口' : '路的端头';
-  const head = `离${what}太近，还差 ${amount.toFixed(1)} m`;
+  const what = node.segments.length >= 3 ? '路口' : '路端';
   return {
     object: { kind: 'node', id: node.id },
     position: node.position,
     radius: 8,
     amount,
     direction,
-    text: direction ? `${head}：往${compassName(direction)}挪远 ${amount.toFixed(1)} m 以上` : head,
+    text: `距${what}过近`,
+    detail: direction ? `还差 ${amount.toFixed(1)} m：往${compassName(direction)}挪远 ${amount.toFixed(1)} m 以上` : `还差 ${amount.toFixed(1)} m`,
   };
 }
 
@@ -1167,7 +1164,11 @@ function finishPlan(base: PlanBase, planned: Planned, errors: string[], warnings
     const firstId = extendBase(base, cs).peekNextSegmentId();
     const r = kind === 'transition' ? mergeForTaper(view, nid, firstId) : mergeForJunction(view, nid, firstId);
     if ('error' in r) {
-      errors.push(r.error);
+      if (r.error) errors.push(r.error);
+      if (r.error) {
+        const layout = plannedLayout(view, nid);
+        if (layout) blockers?.push(shapeBlocker(layout, r.error, r.detail ?? junctionShapeDetail(layout) ?? undefined));
+      }
       return { ...planned, groups };
     }
     if (isEmptyChangeset(r.changeset)) continue;

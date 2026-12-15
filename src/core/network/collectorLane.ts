@@ -45,26 +45,26 @@ export function planCollectorLane(network: RoadNetwork | PlanBase, req: Collecto
   const base = toPlanBase(network);
   const fail = (...errors: string[]): ConnectRampResult => ({ ok: false, errors, warnings: [] });
   const { exit, entry } = req;
-  if (!exit.rightSide || !entry.rightSide) return fail('集散车道只能修在主线右侧（CJJ 37 第 7.3.4 条）');
+  if (!exit.rightSide || !entry.rightSide) return fail('集散车道只能修在主线右侧');
   const mainCs = base.getCrossSection(base.getSegment(exit.segmentId)!.crossSectionId)!;
-  if (mainCs.roadClass === 'ramp') return fail('集散车道接在单幅快速路主线上，不接在匝道上');
+  if (mainCs.roadClass === 'ramp') return fail('集散车道要接在单幅快速路主线上，不能接匝道');
   const cs = base.getCrossSection(req.crossSectionId)!;
 
   // 两点在同一条主线链上，B 在 A 下游
   const chain = walkChain(base, exit.segmentId, COLLECTOR_MAX_LENGTH);
   const piece = chain.pieces.find((p) => p.seg.id === entry.segmentId);
-  if (!piece) return fail('起点、终点不在同一条主线上（或相隔超过 3 km）');
+  if (!piece) return fail('起终点须在同一条主线上，且间距不超过 3 km');
   const u0 = chain.pieces[0]!.u0;
   const sA = exit.s - u0;
   const sB = piece.u0 + entry.s - u0;
-  if (sB <= sA) return fail('终点要在起点的下游（沿主线行车方向）');
+  if (sB <= sA) return fail('终点要在起点的下游');
 
   // 偏移线：主线链按行车方向，向右偏移
   const mainLine = buildPathLine(chain.pieces.map((p) => base.getCurve(p.seg.id)!.bezier));
   const half = totalWidth(cs) / 2;
   const offset = totalWidth(mainCs) / 2 + COLLECTOR_DIVIDER + half;
   const line = offsetPathLine(mainLine, offset);
-  if (!line) return fail('主线弯道半径太小，集散车道的偏移线折叠');
+  if (!line) return fail('主线转弯半径不足，无法布置集散车道');
 
   const jl = req.junctionLanes;
   type Draw = { position: Vec2; direction: Vec2; elevation: number };
@@ -97,9 +97,9 @@ export function planCollectorLane(network: RoadNetwork | PlanBase, req: Collecto
   const plan = (extraExit: number, extraEntry: number): ConnectRampResult => {
     const start = transition(a.draw, 1, extraExit);
     const end = transition(b.draw, -1, extraEntry);
-    if (!start || !end) return fail('分合流处接不到集散车道上（主线太短或弯道太急）');
+    if (!start || !end) return fail('分合流处无法衔接，主线长度不足或转弯半径不足');
     if (end.s - start.s < MIN_SEGMENT_LENGTH) {
-      return fail(`起点、终点太近，放不下两端的过渡段（沿主线还差约 ${Math.ceil(MIN_SEGMENT_LENGTH - (end.s - start.s))} m）`);
+      return fail(`集散车道起终点间距不足`);
     }
     const middle = sliceLine(line, start.s, end.s)!;
     const pieces = [start.piece, ...mergeShortPieces(middle.pieces, MIN_SEGMENT_LENGTH), reverseBezier(end.piece)];

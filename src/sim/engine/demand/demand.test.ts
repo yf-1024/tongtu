@@ -91,7 +91,7 @@ describe('终点只在能到达的出入口里选', () => {
     const s = sim.stats();
     expect(s.gateways).toBe(2);
     expect(sim.engine.demand.disabledCode).toBe(DEMAND_UNREACHABLE);
-    expect(s.demandDisabledReason).toContain('到不了');
+    expect(s.demandDisabledReason).toContain('无法互通');
     expect(s.queued + s.vehicles + s.unroutable).toBe(0);
   });
 });

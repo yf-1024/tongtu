@@ -91,7 +91,7 @@ describe('planSetJunctionControl', () => {
     const { e, n } = crossArms(j);
     const two = signalTemplate('twoPhase', j)!;
     const missing: SignalPlan = { ...two, phases: [{ ...two.phases[0]!, movements: two.phases[0]!.movements.slice(1) }, two.phases[1]!] };
-    expect(errorsOf(planSetJunctionControl(net, j.nodeId, signal(missing)))).toMatch(/没有在任何相位里亮绿灯/);
+    expect(errorsOf(planSetJunctionControl(net, j.nodeId, signal(missing)))).toMatch(/没有任何相位亮绿灯/);
     const withRight: SignalPlan = { ...two, phases: [{ ...two.phases[0]!, movements: [...two.phases[0]!.movements, mv(j, e, 'right')] }, two.phases[1]!] };
     expect(errorsOf(planSetJunctionControl(net, j.nodeId, signal(withRight)))).toContain('东进口右转不受灯控，不能放进相位');
     const withU: SignalPlan = { ...two, phases: [{ ...two.phases[0]!, movements: [...two.phases[0]!.movements, { from: n, to: n }] }, two.phases[1]!] };
@@ -103,11 +103,11 @@ describe('planSetJunctionControl', () => {
     const { e } = crossArms(j);
     checkUndoRedo(net, planSetJunctionControl(net, j.nodeId, signal(signalTemplate('fourPhase', j, { controlledRight: [e] })!)));
     const noRightInPhase = { ...signalTemplate('fourPhase', j)!, controlledRight: [e] };
-    expect(errorsOf(planSetJunctionControl(net, j.nodeId, signal(noRightInPhase)))).toContain('东进口右转没有在任何相位里亮绿灯');
+    expect(errorsOf(planSetJunctionControl(net, j.nodeId, signal(noRightInPhase)))).toContain('东进口右转没有任何相位亮绿灯');
     const tee = junctionOf('tee');
     const w = armAt(tee.j, 180);
     const plan = { ...signalTemplate('tee', tee.j)!, controlledRight: [w] };
-    expect(errorsOf(planSetJunctionControl(tee.net, tee.j.nodeId, signal(plan)))).toContain('西进口没有右转，不能设右转受灯控');
+    expect(errorsOf(planSetJunctionControl(tee.net, tee.j.nodeId, signal(plan)))).toContain('这个方向没有右转，不能设右转灯控');
   });
 
   it('待转区：前一个相位里同一进口道直行亮绿灯、左转不亮', () => {
@@ -115,11 +115,11 @@ describe('planSetJunctionControl', () => {
     const { e } = crossArms(j);
     checkUndoRedo(net, planSetJunctionControl(net, j.nodeId, signal({ ...signalTemplate('fourPhase', j)!, waitingZones: [e] })));
     const two = { ...signalTemplate('twoPhase', j)!, waitingZones: [e] };
-    expect(errorsOf(planSetJunctionControl(net, j.nodeId, signal(two)))).toContain('东进口左转第一次亮绿灯的前一个相位里');
+    expect(errorsOf(planSetJunctionControl(net, j.nodeId, signal(two)))).toContain('前一个相位没有先放行直行');
     // 左转在前、直行在后：前一个相位（循环意义上是最后一个）没有东进口直行
     const four = signalTemplate('fourPhase', j)!;
     const leftFirst = { ...four, phases: [four.phases[1]!, four.phases[0]!, four.phases[2]!, four.phases[3]!], waitingZones: [e] };
-    expect(errorsOf(planSetJunctionControl(net, j.nodeId, signal(leftFirst)))).toMatch(/待转区/);
+    expect(errorsOf(planSetJunctionControl(net, j.nodeId, signal(leftFirst)))).toContain('前一个相位没有先放行直行');
   });
 
   it('结构规则：相位数、绿灯、最短绿灯、相位差、重复', () => {

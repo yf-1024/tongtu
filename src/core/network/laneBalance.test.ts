@@ -156,7 +156,7 @@ describe('入口处主线增加一条车道', () => {
     const { net } = lanesChange(ONE_WAY_3, ONE_WAY_4);
     const p = planRamp(net, rampReq(net, 'entry', -300, { crossSectionId: 'ramp-2-12m', junctionLanes: 'double' }));
     expect(p.ok).toBe(false);
-    if (!p.ok) expect(p.errors[0]).toMatch(/外侧的加速车道要 460 m.*只有 300 m/);
+    if (!p.ok) expect(p.errors[0]).toMatch(/合流点到变宽点长度不足/);
   });
 
   it('拆掉入口：附加车道整段去掉，变宽点恢复成普通的加宽；撤销逐位回到原样', () => {
@@ -204,7 +204,7 @@ describe('入口处主线增加一条车道', () => {
     const drop = lanesChange(ONE_WAY_4, ONE_WAY_3);
     const q = planRamp(drop.net, rampReq(drop.net, 'entry', -100));
     expect(q.ok).toBe(false);
-    if (!q.ok) expect(q.errors[0]).toMatch(/还差 \d+ m：把合流点往上游挪至少 \d+ m/);
+    if (!q.ok) expect(q.errors[0]).toMatch(/变速车道空间不足：还差 \d+ m，往上游挪远或缩短/);
   });
 });
 
@@ -274,7 +274,7 @@ describe('基本车道数的渐变和步长', () => {
     road(net, v(-1000, 0), v(0, 0), ONE_WAY_2);
     const r = planAddRoad(net, { ...roadRequest(net, v(0, 0), v(1000, 0), { cs: ONE_WAY_4 }), startAlign: 'left' });
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.join('；')).toMatch(/每次只能增减 1 条/);
+    if (!r.ok) expect(r.errors.join('；')).toMatch(/车道数差超过 1/);
   });
 });
 
@@ -312,17 +312,17 @@ describe('警告', () => {
   it('入口加速车道终点到下游收掉车道的渐变段不足 500 m', () => {
     const { net } = lanesChange(ONE_WAY_4, ONE_WAY_3, 'left', 1000, 2000);
     const near = planRamp(net, rampReq(net, 'entry', -800));
-    expect(near.ok && near.warnings.some((w) => /渐变段起点离加速车道终点 .* m，宜不小于 500 m/.test(w))).toBe(true);
+    expect(near.ok && near.warnings.some((w) => w.includes('减车道渐变段距加速车道终点过近'))).toBe(true);
     const far = planRamp(net, rampReq(net, 'entry', -1500));
-    expect(far.ok && far.warnings.some((w) => /宜不小于 500 m/.test(w))).toBe(false);
+    expect(far.ok && !far.warnings.some((w) => w.includes('减车道渐变段距加速车道终点过近'))).toBe(true);
   });
 
   it('出口分流鼻端到下游收掉车道的渐变段不足 150 m', () => {
     const { net } = lanesChange(ONE_WAY_4, ONE_WAY_3, 'left', 1000, 2000);
     const near = planRamp(net, rampReq(net, 'exit', -280));
-    expect(near.ok && near.warnings.some((w) => /离分流鼻端 .* m，宜不小于 150 m/.test(w))).toBe(true);
+    expect(near.ok && near.warnings.some((w) => w.includes('减车道渐变段距分流鼻端过近'))).toBe(true);
     const far = planRamp(net, rampReq(net, 'exit', -700));
-    expect(far.ok && far.warnings.some((w) => /宜不小于 150 m/.test(w))).toBe(false);
+    expect(far.ok && !far.warnings.some((w) => w.includes('减车道渐变段距分流鼻端过近'))).toBe(true);
   });
 
   it('双车道出入口（不增减车道）不报车道不平衡', () => {

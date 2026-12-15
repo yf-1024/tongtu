@@ -145,7 +145,7 @@ describe('自动贯通', () => {
     expect(net.getSegment(id)!.auxLanes).toEqual([{ width: 4 }]);
     expect(net.getNode(entry.nodeId)!.segments).toContain(id);
     expect(net.getNode(exit.nodeId)!.segments).toContain(id);
-    expect(exit.warnings).toContain('交织段过短（入口到下游出口 300 m，建议不小于 600 m）');
+    expect(exit.warnings).toContain('交织段过短');
     expect(exit.warnings.some((w) => w.includes('应贯通辅助车道'))).toBe(false);
   });
 
@@ -212,14 +212,14 @@ describe('自动贯通', () => {
   it('重叠但不能贯通：加速车道伸到下游入口的加速车道上、减速车道伸到上游出口的减速车道上，放不下规范长度就拒绝，写明还差多少、往哪挪', () => {
     const a = mainNet();
     apply(a, planRamp(a, entryReq(a, 500)));
-    expect(errorOf(planRamp(a, entryReq(a, 300)))).toMatch(/还差 \d+ m：把合流点往上游挪至少 \d+ m/);
-    expect(errorOf(planRamp(a, entryReq(a, 400)))).toMatch(/还差 \d+ m：把合流点往上游挪至少 \d+ m/);
+    expect(errorOf(planRamp(a, entryReq(a, 300)))).toMatch(/变速车道空间不足：还差 \d+ m，往上游挪远或缩短/);
+    expect(errorOf(planRamp(a, entryReq(a, 400)))).toMatch(/变速车道空间不足：还差 \d+ m，往上游挪远或缩短/);
     // 上游出口匝道急转离开（三角区短），新出口 D = 470 的渐变段从 390 开始，伸到上游出口的减速车道上
     const b = mainNet();
     const up = apply(b, planRamp(b, exitReq(b, 400, v(470, -160), { control: v(450, -6.5) })));
     expect(computeJunctionLayout(b, up.nodeId)!.gore!.mainClip).toBeLessThan(70 - 8);
-    expect(errorOf(planRamp(b, exitReq(b, 470)))).toMatch(/还差 \d+ m：把分流点往下游挪至少 \d+ m/);
-    expect(errorOf(planRamp(b, exitReq(b, 440)))).toMatch(/还差 \d+ m：把分流点往下游挪至少 \d+ m/);
+    expect(errorOf(planRamp(b, exitReq(b, 470)))).toMatch(/变速车道空间不足：还差 \d+ m，往下游挪远或缩短/);
+    expect(errorOf(planRamp(b, exitReq(b, 440)))).toMatch(/变速车道空间不足：还差 \d+ m，往下游挪远或缩短/);
   });
 });
 
@@ -270,8 +270,7 @@ describe('拒绝的情况', () => {
   it('鼻端超出主线路段：说主线太短和分流点下游还剩多长', () => {
     const net = mainNet();
     const err = errorOf(planRamp(net, exitReq(net, 1150, v(1600, -80))));
-    expect(err).toMatch(/^主线太短，放不下三角区/);
-    expect(err).toMatch(/分流点下游到主线下一个节点只有 50 m/);
+    expect(err).toMatch(/^主线长度不足，无法布置三角区/);
   });
 
   it('匝道第一笔贴着主线直走：说匝道离主线不够远，提示 Tab 换线形或加中间点，不说主线太短', () => {
@@ -279,8 +278,8 @@ describe('拒绝的情况', () => {
     // 第一笔终点在匝道起点（主线中心线右侧 6.5 m）正前方：这一笔是贴着主线的直线
     const strokes = [{ type: 'curve' as const, end: { position: v(650, -6.5), elevation: 0 } }, { type: 'curve' as const }];
     const err = errorOf(planRamp(net, exitReq(net, 500, v(850, -150), { strokes })));
-    expect(err).toMatch(/^匝道到第一个节点为止离主线不够远，放不下三角区/);
-    expect(err).toMatch(/加一个中间点/);
+    expect(err).toMatch(/^匝道距主线过近，无法布置三角区/);
+    expect(err).toMatch(/增加中间点/);
     expect(err).not.toMatch(/主线太短|下一个节点只有/);
   });
 
@@ -297,10 +296,10 @@ describe('拒绝的情况', () => {
     // 入口加速车道上再接入口；已贯通的辅助车道上再接出口
     const m = mainNet();
     apply(m, planRamp(m, entryReq(m, 300)));
-    expect(errorOf(planRamp(m, entryReq(m, 400)))).toMatch(/落在已有的附加车道上/);
+    expect(errorOf(planRamp(m, entryReq(m, 400)))).toMatch(/位于已有附加车道上/);
     expect(errorOf(planRamp(m, entryReq(m, 530)))).toMatch(/渐变段内/);
     apply(m, planRamp(m, exitReq(m, 900)));
-    expect(errorOf(planRamp(m, exitReq(m, 600)))).toMatch(/落在已有的附加车道上/);
+    expect(errorOf(planRamp(m, exitReq(m, 600)))).toMatch(/位于已有附加车道上/);
   });
 
   it('只能接在单幅快速路或单向匝道上', () => {
@@ -341,7 +340,7 @@ describe('匝道线形数据与规范对照（M5-P65）', () => {
     const tinyNet = mainNet();
     const tiny = planRamp(tinyNet, exitReq(tinyNet, 500, v(504, -4)));
     expect(tiny.ok).toBe(false);
-    expect(errorOf(tiny)).toContain('匝道弯道半径太小');
+    expect(errorOf(tiny)).toContain('匝道转弯半径不足');
   });
 
   it('城市快速路的匝道按 CJJ 152 表 5.3.3-1：40 km/h 最大纵坡 8%，不分出入口和上下坡', () => {

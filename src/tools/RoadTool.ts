@@ -381,7 +381,7 @@ export class RoadTool implements Tool, XrayDemandSource {
     const path = this.alongPath ?? curvePieces(this.pen);
     const result = planSingle(this.pen, this.crossingNotes, s, h);
     if (!result.ok) {
-      this.editor.notify(result.blocker?.text ?? result.errors.join('；'), 'error');
+      this.editor.notify(result.blocker?.text ?? result.errors.join('；'), 'error', result.blocker?.detail);
       this.plan = result;
       this.planDirty = false;
       return;
@@ -684,7 +684,7 @@ export class RoadTool implements Tool, XrayDemandSource {
   private confirmParallel(s: PlacedPoint, h: SnapResult): void {
     const result = planParallel(this.pen, s, h);
     if (!result.ok) {
-      this.editor.notify(result.blocker?.text ?? result.errors.join('；'), 'error');
+      this.editor.notify(result.blocker?.text ?? result.errors.join('；'), 'error', result.blocker?.detail);
       this.plan = result;
       this.planDirty = false;
       return;

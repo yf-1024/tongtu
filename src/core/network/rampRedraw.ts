@@ -65,7 +65,7 @@ export function rampChainOf(network: RoadNetwork | PlanBase, sid: SegmentId): Ra
     return { node: nid, kind: j.kind === 'diverge' ? 'exit' : 'entry', junctionLanes: lanes.length >= 2 ? 'double' : 'single', left: lanes[0]?.left === true };
   };
   for (const nid of [chain.nodes[0]!, chain.nodes[chain.nodes.length - 1]!]) {
-    if (rampFork(base, nid) || dualSplitNode(base, nid)) return { error: '匝道分岔、分幅点上的匝道不支持重画（拆了重修）' };
+    if (rampFork(base, nid) || dualSplitNode(base, nid)) return { error: '分岔或分幅点处的匝道不能重画，需拆除后重修' };
   }
   return { chain, ends: [goreOf(chain.nodes[0]!), goreOf(chain.nodes[chain.nodes.length - 1]!)] };
 }
@@ -113,7 +113,7 @@ function planRedrawRamp(base: PlanBase, info: RampChainInfo, req: AnyRedrawReque
   const last = chain.nodes.length - 1;
   const warnings: string[] = [];
   const goreEnds = ends.filter((e): e is GoreEnd => e !== null);
-  if (goreEnds.length === 2 && goreEnds[0]!.kind === goreEnds[1]!.kind) return fail(['两端都是出口或都是入口的匝道不支持重画（拆了重修）']);
+  if (goreEnds.length === 2 && goreEnds[0]!.kind === goreEnds[1]!.kind) return fail(['两端均为出口或均为入口的匝道不能重画，需拆除后重修']);
   // 重修需要的原数据：在拆除之前读出
   const csId = fullSection(base, chain);
   const cs = base.getCrossSection(csId)!;
@@ -159,7 +159,7 @@ function planRedrawRamp(base: PlanBase, info: RampChainInfo, req: AnyRedrawReque
     const e = goreEnds[0]!;
     const goreAtStart = ends[0] === e;
     const site = siteOf(e);
-    if (!site) return fail(['找不到分合流点所在的主线']);
+    if (!site) return fail(['找不到匝道接的主线']);
     const start = rampDrawStart(stripped, site, e.kind, csId, e.junctionLanes);
     if (!start) return fail(['找不到匝道的起点']);
     // 绘制顺序：从分合流点往远端；弯点按这个顺序
@@ -191,7 +191,7 @@ function planRedrawRamp(base: PlanBase, info: RampChainInfo, req: AnyRedrawReque
   const exitAtStart = ends[0] === exitEnd;
   const exitSite = siteOf(exitEnd);
   const entrySite = siteOf(entryEnd);
-  if (!exitSite || !entrySite) return fail(['找不到分合流点所在的主线']);
+  if (!exitSite || !entrySite) return fail(['找不到匝道接的主线']);
   const from = rampDrawStart(stripped, exitSite, 'exit', csId, exitEnd.junctionLanes);
   const to = rampDrawStart(stripped, entrySite, 'entry', csId, entryEnd.junctionLanes);
   if (!from || !to) return fail(['找不到匝道的起点']);
@@ -205,7 +205,7 @@ function planRedrawRamp(base: PlanBase, info: RampChainInfo, req: AnyRedrawReque
   if (!r1.ok) return fail(r1.errors.map((m) => `出口一侧：${m}`), r1.warnings);
   const base2 = extendBase(stripped, r1.changeset);
   const again = findRampSite(base2, entrySite.position, 0.5);
-  if (!again) return fail(['出口修出后找不到合流点所在的主线']);
+  if (!again) return fail(['找不到匝道接的主线']);
   const r2 = planRamp(base2, { kind: 'entry', segmentId: again.segmentId, s: interiorS(base2, again), far: { kind: 'node', nodeId: r1.farNodeId }, farElevation: z, strokes: [{ type: 'path', beziers: second.map(reverseBezier).reverse() }], crossSectionId: csId, junctionLanes: entryEnd.junctionLanes, side: sideOf(entryEnd), designSpeedKmh, lane: laneOf(entryEnd) });
   if (!r2.ok) return fail(r2.errors.map((m) => `入口一侧：${m}`), [...r1.warnings, ...r2.warnings]);
   warnings.push(...r1.warnings, ...r2.warnings);
