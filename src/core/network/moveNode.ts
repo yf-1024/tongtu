@@ -188,7 +188,7 @@ export function planMoveNode(network: RoadNetwork | PlanBase, req: MoveNodeReque
   const elevation = req.elevation ?? node.elevation;
   const next: RoadNode = { ...cloneNode(node), position: { x: position.x, y: position.y }, elevation };
   const above = nodeHeightAboveGround(base, next);
-  if (above < MIN_HEIGHT_ABOVE_GROUND - GROUND_TOLERANCE) return { ok: false, errors: [`${tooDeepMessage('道路')}（离地 ${above.toFixed(1)} m）`], warnings: [] };
+  if (above < MIN_HEIGHT_ABOVE_GROUND - GROUND_TOLERANCE) return { ok: false, errors: [tooDeepMessage('道路')], warnings: [] };
   const along = new Set(slideOf(base, req.nodeId)?.along);
   const modified: { before: RoadSegment; after: RoadSegment }[] = [];
   const ids: SegmentId[] = [];

@@ -116,8 +116,6 @@ function solveWater(
     constraints,
   });
   if (!profile.ok) {
-    const c = constraints[profile.constraint]!;
-    void c;
     return { ok: false, error: `这一端放不下上跨或下穿` };
   }
   return { ok: true, water: { curves, profile } };
