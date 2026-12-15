@@ -14,7 +14,6 @@ import {
   sameNode,
   sameSegment,
 } from '../commands/Changeset';
-import { CELL_SIZE } from '../units';
 import { BANNABLE_VEHICLE_TYPES } from '../vehicleTypes';
 import {
   BUILTIN_CROSS_SECTIONS,
@@ -257,7 +256,7 @@ export class RoadNetwork implements NetworkView {
   registerCrossSection(cs: CrossSection): void {
     if (BUILTIN_CROSS_SECTION_IDS.has(cs.id)) throw new Error(`不能覆盖内置横断面 ${cs.id}`);
     if (isCustomSectionId(cs.id)) {
-      if (this.crossSections.has(cs.id)) throw new Error(`自定义横断面 ${cs.id} 已存在，内容不能改，请存成新的一份`);
+      if (this.crossSections.has(cs.id)) throw new Error('横断面名称已存在');
       const rejects = rejectProblems(crossSectionProblems(cs));
       if (rejects.length > 0) throw new Error(`横断面 ${cs.id} 不合格：${rejects.map((p) => p.message).join('；')}`);
       this.crossSections.set(cs.id, cs);
@@ -267,8 +266,8 @@ export class RoadNetwork implements NetworkView {
       const w = totalWidth(cs);
       throw new Error(
         allowsHalfCell(cs)
-          ? `横断面 ${cs.id} 的总宽度 ${w} m 不是 ${HALF_CELL} m 的整数倍（单幅快速路、匝道的红线宽度必须是半格的整数倍）`
-          : `横断面 ${cs.id} 的总宽度 ${w} m 不是 ${CELL_SIZE} m 的整数倍（红线宽度必须是整格）`,
+          ? `横断面 ${cs.id} 的总宽度 ${w} m 不是 ${HALF_CELL} m 的整数倍`
+          : `横断面总宽度要是 ${HALF_CELL} m 的整数倍`,
       );
     }
     this.crossSections.set(cs.id, cs);

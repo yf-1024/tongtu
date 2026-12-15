@@ -84,10 +84,10 @@ export function rampDirection(
   };
   const atStart = startFixed ? null : need(first.p0, bezierTangent(first, 0), z0);
   const atEnd = need(last.p3, bezierTangent(last, 1), z1);
-  if (atStart !== null && atEnd !== null && atStart !== atEnd) return '两端都落在主线右侧，但两处要求的行车方向相反，接不成连接匝道';
+  if (atStart !== null && atEnd !== null && atStart !== atEnd) return '两端方向相反，接不成连接匝道';
   const want = atStart ?? atEnd;
   if (want === null) return defaultReversed;
-  if (startFixed && want !== defaultReversed) return '接着已有路端续画，行车方向已定，落在主线右侧的一端与主线反向';
+  if (startFixed && want !== defaultReversed) return '这端方向与主线相反，接不成出口或入口';
   return want;
 }
 
@@ -108,7 +108,7 @@ export function planParallelRamp(origin: PlanBase, current: PlanBase, input: Par
   const siteB = input.endNodeId !== undefined ? null : mainSite(origin, b, db, input.endElevation, half);
   if (!siteA && !siteB) return null;
   const fail = (errors: string[], warnings: string[] = []): ParallelRampResult => ({ ok: false, errors, warnings });
-  if (siteA === 'against' || siteB === 'against') return fail(['端点落在主线右侧，但行车方向与主线相反，接不成出口或入口']);
+  if (siteA === 'against' || siteB === 'against') return fail(['方向与主线相反，接不成出口或入口']);
   const jl = input.junctionLanes;
   // 主线在 current 上可能已被本组前面的匝道切开：按主线上的位置重新找（半径 0.5 m 只会落在主线中心线上）。
   // 点在主线中心线上，按位置分不出左右；平行开关只修右侧出入口
@@ -121,12 +121,12 @@ export function planParallelRamp(origin: PlanBase, current: PlanBase, input: Par
   const sameMain =
     siteA && siteB && (siteA.segmentId === siteB.segmentId || (collector && walkChain(origin, siteA.segmentId, COLLECTOR_MAX_LENGTH).pieces.some((p) => p.seg.id === siteB.segmentId)));
   if (sameMain) {
-    if (!collector) return fail(['两端落在同一条主线的同一侧：要修集散车道，请选匝道 → 集散车道横断面']);
+    if (!collector) return fail(['两端在同一侧，修集散车道要选匝道里的集散车道横断面']);
     // 集散车道按主线偏移线一次修成，没有按水段重求纵断面的入口
-    if (input.water) return fail(['集散车道不支持过水快捷方式：改画出口和入口，或用 PageUp/PageDown 逐点定高度']);
+    if (input.water) return fail(['集散车道不能用过水快捷方式，改画出口和入口或逐点定高度']);
     const exit = relocate(siteA);
     const entry = relocate(siteB);
-    if (!exit || !entry) return fail(['找不到分合流点所在的主线']);
+    if (!exit || !entry) return fail(['找不到匝道接的主线']);
     const r = planCollectorLane(current, { exit, entry, crossSectionId: input.crossSectionId, ...(jl ? { junctionLanes: jl } : {}) });
     if (!r.ok) return r;
     return connected(current, r);
@@ -135,7 +135,7 @@ export function planParallelRamp(origin: PlanBase, current: PlanBase, input: Par
   type Located = { readonly errors: string[] } | { readonly site: RampSite; readonly draw: { position: Vec2; direction: Vec2; elevation: number } };
   const locate = (site: RampSite, kind: RampKind): Located => {
     const again = relocate(site);
-    if (!again) return { errors: ['找不到分合流点所在的主线'] };
+    if (!again) return { errors: ['找不到匝道接的主线'] };
     const check = checkRampSite(current, { kind, segmentId: again.segmentId, s: again.s, crossSectionId: input.crossSectionId, ...(jl ? { junctionLanes: jl } : {}) });
     if (check.errors.length > 0 || !check.at) return { errors: check.errors };
     const draw = rampDrawStart(current, { ...again, ...check.at }, kind, input.crossSectionId, jl);
@@ -152,7 +152,7 @@ export function planParallelRamp(origin: PlanBase, current: PlanBase, input: Par
     );
     return pick ? [...pick.pieces] : null;
   };
-  const noPath = '分合流处与另一端接不上（两端太近或方向相背）';
+  const noPath = '分合流处无法衔接另一端：两端间距不足或方向相反';
   const extra = { ...(jl ? { junctionLanes: jl } : {}), ...(input.designSpeedKmh !== undefined ? { designSpeedKmh: input.designSpeedKmh } : {}), ...(input.water ? { water: input.water } : {}) };
 
   if (siteA && siteB) {

@@ -92,7 +92,7 @@ export interface RampRequest {
 export type RampSide = 'left' | 'right';
 
 /** 左侧出入口的警告（JTG/T D21 第 5.6.2 条：次交通流宜统一于主交通流右侧分流；第 6.3.1 条：左转弯匝道不宜采用左出、左进）。 */
-export const LEFT_RAMP_WARNING = '左侧出入口：规范不鼓励（JTG/T D21 第 5.6.2、6.3.1 条），车辆要从最左侧车道驶出或汇入';
+export const LEFT_RAMP_WARNING = '左侧出入口，车辆从最左侧车道进出';
 
 /**
  * 匝道的线形数据（沿行车方向，M5-P65）：浮动标签上的匝道长度、转角、最小半径、纵坡和出入口车道数都取这里，

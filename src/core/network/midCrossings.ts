@@ -31,17 +31,17 @@ export function planAddMidCrossing(net: RoadNetwork, segmentId: SegmentId, s: nu
   const cs = seg && net.getCrossSection(seg.crossSectionId);
   const c = net.getCurve(segmentId);
   if (!seg || !cs || !c) return fail(`这条路不存在`);
-  if (seg.start === seg.end) return fail('首尾相接的环形路段上不能设路段人行横道');
+  if (seg.start === seg.end) return fail('环形路段上不能设路段人行横道');
   const problem = midCrossingArmProblem(seg, cs, segmentProfile(net, seg));
   if (problem) return fail(problem);
-  if (s < MID_CROSSING_END_GAP || c.length - s < MID_CROSSING_END_GAP) return fail(`离路段端点不到 ${MID_CROSSING_END_GAP} m，不能设路段人行横道`);
+  if (s < MID_CROSSING_END_GAP || c.length - s < MID_CROSSING_END_GAP) return fail(`距路段端点过近，不能设置人行横道`);
   const split = splitSegmentWithNode(net, seg, c, s, () => ({ midCrossing: { control } }), '路段人行横道');
   if (typeof split === 'string') return fail(split);
   const { base, node, a, b, changeset } = split;
   // 横道带画不出来（两侧没有人行道、退让放不下）时，停止线和灯会画出来但没有横道，拒绝
   const layout = computeJunctionLayout(new OverlayView(net, changeset), node.id);
   if (!layout?.crossing) return fail('这里不能设路段人行横道');
-  if (junctionCrossings(layout).bands.length === 0) return fail('这条路两侧没有人行道或位置太窄，放不下人行横道');
+  if (junctionCrossings(layout).bands.length === 0) return fail('两侧人行道缺失或宽度不足，无法布置人行横道');
   const errors: string[] = [];
   const warnings: string[] = [];
   checkPlannedChange(base, changeset, [a.id, b.id], errors, warnings);

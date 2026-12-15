@@ -150,7 +150,7 @@ function shortAuxWarnings(view: NetworkView, nodeId: NodeId): string[] {
   const speed = speedOf(view, main);
   const need = speedChangeLength(j.kind === 'diverge' ? 'decel' : 'accel', speed, aux.length >= 2 ? 2 : 1).total;
   if (have >= need - 1e-6) return [];
-  return [`变速车道偏短：现长 ${have.toFixed(0)} m，规范 ${need.toFixed(0)} m，差 ${(need - have).toFixed(0)} m，车辆的变道距离不够`];
+  return [`变速车道偏短，变道距离不够`];
 }
 
 /** 掉头开口、路段人行横道、主辅路进出口拖到新位置后，与新建时同样的放置条件；不满足返回原因。 */
@@ -160,16 +160,16 @@ function placementProblem(view: NetworkView, node: RoadNode): string | null {
   if (!node.uturnOpening && !node.midCrossing) return null;
   const layout = computeJunctionLayout(view, node.id);
   if (node.midCrossing) {
-    if (node.segments.some((sid) => view.getCurve(sid)!.length < MID_CROSSING_END_GAP)) return `离路段端点不到 ${MID_CROSSING_END_GAP} m，不能设路段人行横道`;
+    if (node.segments.some((sid) => view.getCurve(sid)!.length < MID_CROSSING_END_GAP)) return `距路段端点过近，不能设置人行横道`;
     if (!layout?.crossing) return '这里不能设路段人行横道';
-    if (junctionCrossings(layout).bands.length === 0) return '这条路两侧没有人行道或位置太窄，放不下人行横道';
+    if (junctionCrossings(layout).bands.length === 0) return '两侧人行道缺失或宽度不足，无法布置人行横道';
     return null;
   }
   if (!layout?.opening) return '这里不能设掉头开口';
   const own = junctionShapeProblem(layout);
   if (own) return own;
   const possible = new Set(openingUturns(view, node.id));
-  if (node.uturnOpening!.from.some((sid) => !possible.has(sid))) return '路面太窄，放不下掉头路径';
+  if (node.uturnOpening!.from.some((sid) => !possible.has(sid))) return '路面宽度不足，无法布置掉头';
   return null;
 }
 
@@ -220,7 +220,7 @@ export function planMoveNode(network: RoadNetwork | PlanBase, req: MoveNodeReque
     touched.add(s.end);
   }
   const fix = approachFixes(view, touched);
-  if (!isEmptyChangeset(fix.changeset)) return { ok: false, errors: ['进口道展宽或掉头开口在新位置放不下（先去掉再拖动）'], warnings };
+  if (!isEmptyChangeset(fix.changeset)) return { ok: false, errors: ['新位置无法布置进口道展宽或掉头开口，需先取消'], warnings };
   const placement = placementProblem(view, view.getNode(node.id)! as RoadNode);
   if (placement) return { ok: false, errors: [placement], warnings };
   // 带变速车道、匝道偏移的路段：渐变段放得下、匝道仍与主线相切等规则；偏短的变速车道只建议

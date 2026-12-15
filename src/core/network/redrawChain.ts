@@ -60,7 +60,7 @@ export function chainRedrawBlocker(
 ): string | null {
   for (const sid of chain.segments) {
     const s = view.getSegment(sid)!;
-    if ((s.auxLanes as unknown[] | undefined)?.length || s.startShift !== undefined || s.endShift !== undefined) return '带变速车道或匝道偏移的路段不能按普通路重画（先拆了重修，或在匝道上重画整条匝道）';
+    if ((s.auxLanes as unknown[] | undefined)?.length || s.startShift !== undefined || s.endShift !== undefined) return '带变速车道或偏移的路段不能按普通路重画，需拆除后重修';
   }
   return null;
 }
@@ -103,7 +103,7 @@ export function solvePath(input: PathSolveInput): PathSolve {
     const pick = pickTangentCandidate(list);
     if (!pick) {
       const where = input.vias.length > 0 ? `第 ${i + 1} 段` : '这条路';
-      return { ok: false, error: input.radius !== undefined ? `锁定半径 ${input.radius.toFixed(0)} m 放不下（${where}）` : `${where}两端太近或方向相背，接不上` };
+      return { ok: false, error: input.radius !== undefined ? `锁定半径 ${input.radius.toFixed(0)} m 放不下（${where}）` : `两端间距不足或方向相反，无法衔接` };
     }
     let chosen = pick;
     if (isLast) {
@@ -131,8 +131,8 @@ export function solveChain(base: PlanBase, chain: RoadChain, req: Pick<RedrawReq
   if (req.vertex) {
     const floor = totalWidth(cs) / 2 + MIN_RADIUS_MARGIN;
     const cand = vertexArc({ start: startNode.position, vertex: req.vertex, end: endNode.position, minRadius: limit.general, ...(req.radius !== undefined ? { radius: req.radius } : {}), minPieceLength: MIN_SEGMENT_LENGTH });
-    if (!cand) return { ok: false, error: req.radius !== undefined ? `锁定半径 ${req.radius.toFixed(0)} m 放不下` : '交点在两端的后面，接不上' };
-    if (cand.radius < floor) return { ok: false, error: `半径 ${cand.radius.toFixed(0)} m 太小，路面放不下（至少 ${floor.toFixed(0)} m）` };
+    if (!cand) return { ok: false, error: req.radius !== undefined ? `锁定半径 ${req.radius.toFixed(0)} m 放不下` : '交点位置不对，接不上' };
+    if (cand.radius < floor) return { ok: false, error: `转弯半径不足` };
     return { ok: true, pieces: [...cand.pieces], count: 1, index: 0, radius: cand.radius };
   }
   return solvePath({

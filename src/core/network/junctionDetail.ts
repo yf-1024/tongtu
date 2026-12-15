@@ -1,6 +1,5 @@
 import { junctionCrossings } from '../geometry/crossings';
 import { CROSSWALK_SHIFT_MAX, UTURN_ZONE_LENGTH, UTURN_ZONE_LENGTH_MAX, UTURN_ZONE_LENGTH_MIN } from '../geometry/constants';
-import { approachShortName } from '../geometry/directions';
 import { buildJunctionGeometry } from '../geometry/junction';
 import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { type ControlEditResult, nodeEdit } from './controlOperations';
@@ -75,7 +74,7 @@ export function planSetUturn(net: RoadNetwork, nodeId: NodeId, choice: UturnChoi
   const j = buildJunctionGeometry(view, nodeId);
   const warnings = (j?.arms ?? []).flatMap((a) =>
     j!.connections.some((c) => c.turn === 'uturn' && !c.uturnZone && c.from.segment === a.segmentId)
-      ? [`${approachShortName(a.angle)}放不下这么长的掉头段，在路口里掉头`]
+      ? [`这一侧放不下掉头段，改在路口里掉头`]
       : [],
   );
   return { ...result, warnings };
@@ -91,9 +90,9 @@ export type CrosswalkChange = { readonly removed: true } | { readonly shift: num
 export function planSetCrosswalk(net: RoadNetwork, nodeId: NodeId, segment: SegmentId, change: CrosswalkChange): ControlEditResult {
   const node = net.getNode(nodeId);
   if (!node || !isIntersectionNode(net, nodeId)) return fail(`这里不是路口`);
-  if (!node.segments.includes(segment)) return fail(`这条路不在这个路口上`);
+  if (!node.segments.includes(segment)) return fail(`这条路不接在这个路口上`);
   if (change && 'shift' in change && !(change.shift >= 0 && change.shift <= CROSSWALK_SHIFT_MAX)) {
-    return fail(`人行横道最多往路口里挪 ${CROSSWALK_SHIFT_MAX} m`);
+    return fail(`人行横道最多向路口内移动 ${CROSSWALK_SHIFT_MAX} m`);
   }
   const hadBand = bandOf(net, nodeId, segment);
   const result = nodeEdit(net, nodeId, (after) => {
@@ -105,7 +104,7 @@ export function planSetCrosswalk(net: RoadNetwork, nodeId: NodeId, segment: Segm
   });
   if (!result.ok) return result;
   if (change && 'shift' in change && change.shift > 0 && hadBand && !bandOf(new OverlayView(net, result.changeset), nodeId, segment)) {
-    return fail('人行横道挪到这里放不下（路口里没有这么大的地方，或会碰到相邻的人行横道）');
+    return fail('人行横道挪到这里放不下');
   }
   return result;
 }

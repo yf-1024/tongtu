@@ -173,7 +173,7 @@ describe('高速公路禁止平交、快速路平交给建议', () => {
     addRoad(net, v(0, 0), v(300, 0), HIGHWAY);
     const r = planAddRoad(net, roadRequest(net, v(150, -100), v(150, 100)));
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors).toEqual(['高速公路不能与其他道路平面相交，请修高架或下穿；接入用匝道工具']);
+    if (!r.ok) expect(r.errors).toEqual(['高速公路不能平面交叉，改上跨或下穿']);
   });
 });
 

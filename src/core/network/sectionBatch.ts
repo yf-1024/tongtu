@@ -52,11 +52,11 @@ function pathForward(base: PlanBase, path: readonly SegmentId[]): boolean[] {
 }
 
 const NOT_ONE_WAY = '不是单向路';
-const OTHER_GROUP = '类别不同（城市道路、单幅快速路和高速公路、匝道之间不能互换，拆了重修）';
-const COMBINED = '主辅路合幅或接在合幅点上（单选其中一幅再换）';
-const SHIFTED = '带变速车道、匝道偏移或接在变宽点上，不能改方向（拆了重修）';
-const PAIRED = '双幅成对，不能反转（拆了重修）';
-const GORE = '接在分合流点、匝道分岔点或分幅点上，反转后与主线方向不符（拆了重修）';
+const OTHER_GROUP = '不能跨类别更换横断面，需拆除后重修';
+const COMBINED = '主辅路或合幅点上的路不能批量换，单选其中一幅再换';
+const SHIFTED = '带变速车道、偏移或变宽点的路不能改方向，需拆除后重修';
+const PAIRED = '双幅成对的路不能反转';
+const GORE = '接在分合流、分岔或分幅点上的路反转后方向不对';
 
 /** 一段要怎么改：null = 已经是目标。 */
 interface SegmentPlan {
@@ -117,7 +117,7 @@ export function planSectionBatch(network: RoadNetwork | PlanBase, path: readonly
   }
   if (result?.ok) {
     const headOn = newHeadOnNodes(base, result);
-    if (headOn > 0) result.warnings.push(`有 ${headOn} 处方向相反的单向路对头`);
+    if (headOn > 0) result.warnings.push(`有 ${headOn} 处单向路方向相反`);
   }
   skipped.sort((a, b) => path.indexOf(a.segmentId) - path.indexOf(b.segmentId));
   return { changed, unchanged, skipped, result };

@@ -2,11 +2,11 @@ import { computeJunctionLayout } from '../geometry/junctionLayout';
 import { bezierCurvature, tAtLength } from '../math/bezier';
 import type { SegmentEnd } from '../geometry/types';
 import { isCollectorSection, isMotorUse, laneInfos } from './crossSections';
-import { COLLECTOR_MAX_LENGTH, COLLECTOR_MERGE_GAP, RAMP_DIVERGE_GAP, SPEED_STEP_MAX, collectorGap, LANE_REDUCTION_AFTER_ACCEL, LANE_REDUCTION_AFTER_NOSE, RAMP_GAP_FACTOR, WEAVE_MIN_LENGTH, mainRadiusAtSpeedChange, rampGap, rampSpacing, speedSteps } from './rampConstants';
+import { COLLECTOR_MAX_LENGTH, COLLECTOR_MERGE_GAP, RAMP_DIVERGE_GAP, collectorGap, LANE_REDUCTION_AFTER_ACCEL, LANE_REDUCTION_AFTER_NOSE, RAMP_GAP_FACTOR, WEAVE_MIN_LENGTH, mainRadiusAtSpeedChange, rampGap, rampSpacing, speedSteps } from './rampConstants';
 import { type RampJunction, fullAuxCountAt, rampJunction } from './rampRules';
 import type { NodeId, SegmentId } from './types';
 import { type NetworkView, type ReadonlyRoadSegment } from './view';
-import { U_EPS, fmt } from './rampTypes';
+import { U_EPS } from './rampTypes';
 import { type ChainNode, auxRuns, isRampClass, walkChain } from './rampChain';
 import { speedOf } from './segmentSpeed';
 
@@ -26,24 +26,21 @@ export function rampSpacingWarnings(view: NetworkView, nodeId: NodeId): string[]
   const ramps = chain.nodes.filter((n) => n.kind === 'merge' || n.kind === 'diverge');
   const i = ramps.findIndex((n) => n.id === nodeId);
   const out: string[] = [];
-  const name = (k: ChainNode['kind']) => (k === 'diverge' ? '出口' : '入口');
   const speedBetween = (u0: number, u1: number) =>
     Math.max(...chain.pieces.filter((p) => p.u0 < u1 - U_EPS && p.u0 + p.length > u0 + U_EPS).map((p) => speedOf(view, p.seg)));
   const pair = (a: ChainNode, b: ChainNode) => {
     const d = b.u - a.u;
-    const at = `${fmt(d, 0)} m`;
     const speed = speedBetween(a.u, b.u);
     const row = rampSpacing(speed);
-    const src = `（主线 ${speed} km/h）`;
     if (a.kind === b.kind) {
-      if (d < row.sameType.min) out.push(`与相邻${name(a.kind)}间距 ${at}，小于最小值 ${row.sameType.min} m${src}`);
-      else if (d < row.sameType.normal) out.push(`与相邻${name(a.kind)}间距 ${at}，小于一般值 ${row.sameType.normal} m${src}`);
+      if (d < row.sameType.min) out.push(`相邻出入口间距不足`);
+      else if (d < row.sameType.normal) out.push(`相邻出入口间距不足`);
     } else if (a.kind === 'diverge') {
-      if (d < row.exitToEntry.min) out.push(`出口到下游入口间距 ${at}，小于最小值 ${row.exitToEntry.min} m${src}`);
-      else if (d < row.exitToEntry.normal) out.push(`出口到下游入口间距 ${at}，小于一般值 ${row.exitToEntry.normal} m${src}`);
+      if (d < row.exitToEntry.min) out.push(`出口距下游入口过近`);
+      else if (d < row.exitToEntry.normal) out.push(`出口到下游入口间距不足`);
     } else {
       // 不足 JTG/T D21 表 10.6.3 的距离时修匝道已经自动贯通（M5-T15），不再提示"应贯通辅助车道"
-      if (d < WEAVE_MIN_LENGTH) out.push(`交织段过短（入口到下游出口 ${at}，建议不小于 ${WEAVE_MIN_LENGTH} m）`);
+      if (d < WEAVE_MIN_LENGTH) out.push(`交织段过短`);
     }
   };
   if (i > 0) pair(ramps[i - 1]!, ramps[i]!);
@@ -67,13 +64,11 @@ function branchSpacingWarnings(view: NetworkView, j: RampJunction): string[] {
   if (i < 0) return [];
   const here = ramps[i]!;
   const out: string[] = [];
-  const src = '（CJJ 152-2010 表 5.3.5-4）';
   const twoLevel = (what: string, d: number, factor: number, gap: { limit: number; normal: number }) => {
-    const at = `${fmt(d, 0)} m`;
     const min = Math.round(factor * gap.limit);
     const normal = Math.round(factor * gap.normal);
-    if (d < min) out.push(`${what} ${at}，小于最小值 ${min} m${src}`);
-    else if (d < normal) out.push(`${what} ${at}，小于一般值 ${normal} m${src}`);
+    if (d < min) out.push(what);
+    else if (d < normal) out.push(`${what}，建议再拉开`);
   };
   const parent = view.getSegment(j.downstream)!;
   const parentSpeed = speedOf(view, parent);
@@ -91,21 +86,21 @@ function branchSpacingWarnings(view: NetworkView, j: RampJunction): string[] {
       // 匝道上相邻分流鼻端（JTG/T D21 表 10.5.1，集散车道见第 10.7.2 条第 2 款）：按主线设计速度
       const need = collectorGap(RAMP_DIVERGE_GAP, main.mainSpeed);
       const where = collector ? '集散车道上' : '匝道上';
-      if (d < need) out.push(`${where}与相邻${name(a.kind)}间距 ${fmt(d, 0)} m，小于 ${need} m（JTG/T D21 表 10.5.1）`);
+      if (d < need) out.push(`${where}与相邻${name(a.kind)}间距不足`);
     } else if (a.kind === b.kind && a.kind === 'merge' && collector) {
       // 集散车道上相邻合流鼻端：按集散车道设计速度查表 10.5.2
       const need = collectorGap(COLLECTOR_MERGE_GAP, parentSpeed);
-      if (d < need) out.push(`集散车道上与相邻${name(a.kind)}间距 ${fmt(d, 0)} m，小于 ${need} m（JTG/T D21 表 10.5.2）`);
+      if (d < need) out.push(`集散车道相邻合流点间距不足`);
     } else if (a.kind === b.kind) {
       // 图 (b) 连续驶入或驶出：不宜用极限值，只比一般值
       const normal = Math.round(RAMP_GAP_FACTOR.sameType * L.normal);
-      if (d < normal) out.push(`匝道上与相邻${name(a.kind)}间距 ${fmt(d, 0)} m，小于一般值 ${normal} m${src}`);
+      if (d < normal) out.push(`匝道上相邻出入口间距不足`);
     } else if (a.kind === 'diverge') {
-      twoLevel('匝道上分流点到下游合流点间距', d, RAMP_GAP_FACTOR.exitToEntry, L);
+      twoLevel('匝道分流点距下游合流点过近', d, RAMP_GAP_FACTOR.exitToEntry, L);
     } else {
       // 图 (d) 先驶入后驶出：不宜用极限值，一般立交取下限 1.25L
       const need = Math.round(RAMP_GAP_FACTOR.weave * L.normal);
-      if (d < need) out.push(`交织段过短（匝道上合流点到下游分流点 ${fmt(d, 0)} m，建议不小于 ${need} m${src}）`);
+      if (d < need) out.push(`匝道交织段过短`);
     }
   };
   if (i > 0) pair(ramps[i - 1]!, here);
@@ -113,11 +108,11 @@ function branchSpacingWarnings(view: NetworkView, j: RampJunction): string[] {
   // 图 (a)：父匝道起点是它分出来的分流节点、这是父匝道上第一个分流点；终点是它汇入的合流节点、这是父匝道上最后一个合流点
   if (here.kind === 'diverge' && ramps.findIndex((n) => n.kind === 'diverge') === i && js && js.kind === 'diverge' && js.ramp === first.seg.id) {
     const gap = rampGap(speedOf(view, view.getSegment(js.upstream)!));
-    twoLevel('离上游分流点（匝道从这里分出）', here.u - first.u0, RAMP_GAP_FACTOR.mainToRamp, gap);
+    twoLevel('距上游分流点过近', here.u - first.u0, RAMP_GAP_FACTOR.mainToRamp, gap);
   }
   if (here.kind === 'merge' && ramps.findLastIndex((n) => n.kind === 'merge') === i && je && je.kind === 'merge' && je.ramp === last.seg.id) {
     const gap = rampGap(speedOf(view, view.getSegment(je.downstream)!));
-    twoLevel('离下游合流点（匝道在那里汇入）', last.u0 + last.length - here.u, RAMP_GAP_FACTOR.mainToRamp, gap);
+    twoLevel('距下游合流点过近', last.u0 + last.length - here.u, RAMP_GAP_FACTOR.mainToRamp, gap);
   }
   return out;
 }
@@ -173,7 +168,7 @@ export function laneBalanceProblem(view: NetworkView, nodeId: NodeId): string | 
   const ramp = lanes(j.ramp, null);
   const [wide, narrow] = j.kind === 'diverge' ? [up, down] : [down, up];
   if (wide >= narrow + ramp - 1) return null;
-  return `车道不平衡：${j.kind === 'diverge' ? '分流前' : '合流后'}主线 ${wide} 条车道，少于${j.kind === 'diverge' ? '分流后' : '合流前'}主线 ${narrow} 条加匝道 ${ramp} 条减 1`;
+  return `主线车道数不平衡，分合流后对不上`;
 }
 
 /**
@@ -198,14 +193,14 @@ export function laneReductionWarnings(view: NetworkView, nodeId: NodeId): string
     const accelEnd = run ? run.u1 : here.u;
     const d = taperStart - accelEnd;
     if (d < LANE_REDUCTION_AFTER_ACCEL) {
-      return [`主线车道数减少的渐变段起点离加速车道终点 ${fmt(Math.max(0, d), 0)} m，宜不小于 ${LANE_REDUCTION_AFTER_ACCEL} m（参照公路规范 JTG/T D21 第 10.6.4 条）`];
+      return [`减车道渐变段距加速车道终点过近`];
     }
     return [];
   }
   const nose = here.u + (computeJunctionLayout(view, nodeId)?.gore?.mainClip ?? 0);
   const d = taperStart - nose;
   if (d < LANE_REDUCTION_AFTER_NOSE) {
-    return [`主线车道数减少的渐变段起点离分流鼻端 ${fmt(Math.max(0, d), 0)} m，宜不小于 ${LANE_REDUCTION_AFTER_NOSE} m（参照公路规范 JTG/T D21 第 10.6.4 条）`];
+    return [`减车道渐变段距分流鼻端过近`];
   }
   return [];
 }
@@ -229,7 +224,7 @@ export function speedStepWarnings(view: NetworkView, nodeId: NodeId): string[] {
     const v = speedOf(view, seg);
     if (v >= prev) return [];
     if (speedSteps(prev, v).length) {
-      return [`${k === 0 ? '主线' : '匝道'}限速 ${prev} km/h 到匝道 ${v} km/h，差超过 ${SPEED_STEP_MAX} km/h，宜逐级限速（GB 5768.5-2017 第 6.13 条）`];
+      return [`限速差过大，需分段降速`];
     }
     prev = v;
     seg = nextOnRamp(view, seg);
@@ -275,8 +270,7 @@ export function mainRadiusWarnings(view: NetworkView, nodeId: NodeId): string[] 
   }
   if (maxK <= 1e-9) return [];
   const r = 1 / maxK;
-  const src = `（主线 ${speed} km/h，JTG/T D21 表 5.5.1）`;
-  if (r < need.limit) return [`${exit ? '减速' : '加速'}车道所在主线圆曲线半径 ${fmt(r, 0)} m，小于极限值 ${need.limit} m${src}`];
-  if (r < need.normal) return [`${exit ? '减速' : '加速'}车道所在主线圆曲线半径 ${fmt(r, 0)} m，小于一般值 ${need.normal} m${src}`];
+  if (r < need.limit) return [`变速车道处主线转弯半径不足`];
+  if (r < need.normal) return [`变速车道处主线转弯半径不足`];
   return [];
 }

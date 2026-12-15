@@ -130,7 +130,7 @@ describe('拖动升级', () => {
     const p = planSectionBatch(net, [ids[0]!], { kind: 'section', crossSectionId: 'expressway-1way-2-12m' });
     expect(p.changed).toEqual([]);
     expect(p.result).toBeNull();
-    expect(p.skipped[0]!.reason).toMatch(/类别不同/);
+    expect(p.skipped[0]!.reason).toMatch(/跨类别/);
   });
 
   it('只改一段造成单向路对头时警告', () => {
@@ -140,7 +140,7 @@ describe('拖动升级', () => {
     const [w] = axis(net);
     const p = planSectionBatch(net, [w!], { kind: 'reverse' });
     const pr = okResult(p);
-    expect(pr.warnings).toContain('有 1 处方向相反的单向路对头');
+    expect(pr.warnings).toContain('有 1 处单向路方向相反');
   });
 });
 

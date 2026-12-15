@@ -106,6 +106,8 @@ export interface Notice {
   readonly id: number;
   readonly text: string;
   readonly tone: NoticeTone;
+  /** 悬停时显示的数值、方向和规范条文。 */
+  readonly detail?: string;
 }
 
 /** 自动保存状态；off 表示当前地图不读写存档（测试场景、压力场景）。 */

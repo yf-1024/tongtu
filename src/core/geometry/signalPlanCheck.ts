@@ -49,7 +49,7 @@ export function isControlledMovement(m: JunctionMovement, controlledRight: Reado
 
 /** 进口道能不能设右转受灯控：要有右转流向。可以时为 null。 */
 export function controlledRightProblem(j: Junction, approach: SegmentId): string | null {
-  return j.movements.some((m) => m.from === approach && m.turn === 'right') ? null : `${approachName(j, approach)}没有右转，不能设右转受灯控`;
+  return j.movements.some((m) => m.from === approach && m.turn === 'right') ? null : `这个方向没有右转，不能设右转灯控`;
 }
 
 /**
@@ -57,18 +57,17 @@ export function controlledRightProblem(j: Junction, approach: SegmentId): string
  * 前一个相位（循环意义上）里同一进口道的直行亮绿灯、左转不亮。可以时为 null。
  */
 export function waitingZoneProblem(j: ZoneBasis, plan: SignalPlan, approach: SegmentId): string | null {
-  const name = approachName(j, approach);
   const lefts = j.movements.filter((m) => m.from === approach && m.turn === 'left');
-  if (lefts.length !== 1) return `${name}${lefts.length === 0 ? '没有左转' : '有不止一个左转流向'}，不能设左转待转区`;
+  if (lefts.length !== 1) return '这个方向没有唯一的左转';
   const left = lefts[0]!;
   const straights = j.movements.filter((m) => m.from === approach && m.turn === 'straight');
   const has = (p: SignalPhase, m: JunctionMovement) => p.movements.some((x) => x.from === m.from && x.to === m.to);
   const n = plan.phases.length;
   const first = plan.phases.findIndex((p) => has(p, left));
-  if (first < 0) return `${name}左转没有亮绿灯的相位，不能设左转待转区`;
+  if (first < 0) return `左转没有绿灯相位，不能设左转待转区`;
   const prev = plan.phases[(first - 1 + n) % n]!;
   if (has(prev, left) || !straights.some((s) => has(prev, s))) {
-    return `${name}左转第一次亮绿灯的前一个相位里，同一进口的直行要亮绿灯、左转不亮，才能设左转待转区`;
+    return '前一个相位没有先放行直行';
   }
   return null;
 }
@@ -80,18 +79,17 @@ export function waitingZoneProblem(j: ZoneBasis, plan: SignalPlan, approach: Seg
  * 有没有专用直行车道、放不放得下、与其他待行区交不交叉是几何的事，见 waitingZones.ts 的 placeWaitingZones。
  */
 export function straightWaitingZoneProblem(j: ZoneBasis, plan: SignalPlan, approach: SegmentId): string | null {
-  const name = approachName(j, approach);
   const straights = j.movements.filter((m) => m.from === approach && m.turn === 'straight');
-  if (straights.length === 0) return `${name}没有直行，不能设直行待行区`;
+  if (straights.length === 0) return `这个方向没有直行，不能设直行待行区`;
   const has = (p: SignalPhase, m: JunctionMovement) => p.movements.some((x) => x.from === m.from && x.to === m.to);
   const n = plan.phases.length;
   const first = plan.phases.findIndex((p) => straights.some((s) => has(p, s)));
-  if (first < 0) return `${name}直行没有亮绿灯的相位，不能设直行待行区`;
+  if (first < 0) return `直行没有绿灯相位，不能设直行待行区`;
   const prev = plan.phases[(first - 1 + n) % n]!;
   const turnOf = (x: Movement) => j.movements.find((m) => m.from === x.from && m.to === x.to)?.turn;
   const crossLeft = prev.movements.some((x) => x.from !== approach && turnOf(x) === 'left');
   if (prev.movements.some((x) => x.from === approach || turnOf(x) === 'straight') || !crossLeft) {
-    return `${name}直行第一次亮绿灯的前一个相位要是别的进口的左转相位（这个进口没有流向、任何进口没有直行亮绿灯），才能设直行待行区`;
+    return '前一个相位不是左转相位';
   }
   return null;
 }
@@ -106,7 +104,7 @@ export function signalPlanProblems(j: Junction, plan: SignalPlan): string[] {
     for (const m of p.movements) {
       const jm = j.movements[indexOf(j, m)];
       if (!jm) {
-        errors.push(`第 ${i + 1} 个相位里有流向在这个路口不存在`);
+        errors.push(`第 ${i + 1} 个相位包含不存在的流向`);
         continue;
       }
       if (jm.turn === 'right' && !right.has(m.from)) {
@@ -124,7 +122,7 @@ export function signalPlanProblems(j: Junction, plan: SignalPlan): string[] {
     }
   });
   for (const m of j.movements) {
-    if (isControlledMovement(m, right) && !lit.has(movementKey(m))) errors.push(`${movementName(j, m)}没有在任何相位里亮绿灯`);
+    if (isControlledMovement(m, right) && !lit.has(movementKey(m))) errors.push(`${movementName(j, m)}没有任何相位亮绿灯`);
   }
   for (const s of plan.controlledRight ?? []) {
     const r = controlledRightProblem(j, s);

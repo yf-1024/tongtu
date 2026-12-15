@@ -24,7 +24,7 @@ import { segmentProfile } from './segmentProfile';
 import type { CrossSection, NodeId, RoadSegment, SegmentId } from './types';
 import { heightAboveGround } from '../ground';
 import { OverlayView, tangentControlPoint } from './view';
-import { ENTRY_TRANSITION_BEFORE_NOSE, EXIT_TRANSITION_AFTER_NOSE, type JunctionLanes, type RampKind, type RampPlanResult, type RampRequest, type RampShape, U_EPS, fmt } from './rampTypes';
+import { ENTRY_TRANSITION_BEFORE_NOSE, EXIT_TRANSITION_AFTER_NOSE, type JunctionLanes, type RampKind, type RampPlanResult, type RampRequest, type RampShape, U_EPS } from './rampTypes';
 import { Draft, PlanError } from './rampDraft';
 import { goreIntervals, goreReach, isRampClass, orderOnChain, speedStepGroup, walkChain } from './rampChain';
 import { speedOf } from './segmentSpeed';
@@ -211,7 +211,7 @@ function planWithGoreSeams(
     return planOnce(base, req, nearCs, transition, steps, warnings);
   } catch (e) {
     if (e instanceof PlanError && e.message === GORE_RAMP_TOO_CLOSE) {
-      throw new PlanError(`${GORE_RAMP_TOO_CLOSE}（匝道在${req.kind === 'exit' ? '分流点下游' : '合流点上游'}贴着主线走了一段；加一个中间点让匝道早点离开主线）`);
+      throw new PlanError(`匝道距主线过近，无法布置三角区；增加中间点提前离开主线`);
     }
     if (!(e instanceof PlanError) || e.message !== GORE_MAIN_TOO_SHORT) throw e;
     const chain = walkChain(base, req.segmentId);
@@ -234,14 +234,11 @@ function planWithGoreSeams(
     // 匝道贴着主线一直走到接缝时也走到这里（先用完的是主线臂），两种改法都写上
     if (near.length) {
       throw new PlanError(
-        `${GORE_MAIN_TOO_SHORT}（三角区跨过了主线上的接缝：匝道在${exit ? '分流点下游' : '合流点上游'}贴着主线走时，加一个中间点让匝道早点离开主线；否则把${exit ? '分流点往上游' : '合流点往下游'}挪一点）`,
+        `三角区跨越主线接缝；提前离开主线或移开分合流点`,
       );
     }
     // 三角区在分流点下游、合流点上游的主线臂上：写明那一侧到主线下一个节点有多长
-    const side = chain.nodes.filter((n) => (exit ? n.u > u + U_EPS : n.u < u - U_EPS)).map((n) => Math.abs(n.u - u));
-    const room = side.length ? Math.min(...side) : 0;
-    const point = exit ? '分流点下游' : '合流点上游';
-    throw new PlanError(`${GORE_MAIN_TOO_SHORT}（${point}到主线下一个节点只有 ${fmt(room, 0)} m；匝道越短、离开主线越缓，三角区越长）`);
+    throw new PlanError(`主线长度不足，无法布置三角区`);
   }
 }
 
@@ -300,7 +297,7 @@ function planOnce(
   const curves = pieces.map((p) => buildSampledCurve(p.bez));
   for (const curve of curves) {
     if (curve.maxCurvature > 0 && 1 / curve.maxCurvature < hw + MIN_RADIUS_MARGIN) {
-      throw new PlanError(`匝道弯道半径太小（${fmt(1 / curve.maxCurvature)} m，至少 ${fmt(hw + MIN_RADIUS_MARGIN)} m）`);
+      throw new PlanError(`匝道转弯半径不足`);
     }
   }
   // 线形数据与规范对照（M5-P65）：只警告、不拦，原有"半径 < 半路宽 + 2 m"是错误，范围比这只严不宽。多段时按整条匝道算
@@ -309,7 +306,7 @@ function planOnce(
 
   // 双车道匝道近主线一端换单车道：过渡节点按绘制顺序（离分合流点的弧长）找位置，再换到行车顺序
   if (transition && transition.at > shape.length - MIN_SEGMENT_LENGTH) {
-    throw new PlanError(`匝道太短，放不下双车道与单车道的过渡（离${exit ? '分流' : '合流'}点至少 ${fmt(transition.at + (exit ? RAMP_WIDENING_TAPER : 0) + MIN_SEGMENT_LENGTH)} m）`);
+    throw new PlanError(`匝道长度不足，无法布置双车道与单车道过渡`);
   }
   const n = pieces.length;
   const drawLengths = pathPieces.map((_, k) => curves[exit ? k : n - 1 - k]!.length);
@@ -318,7 +315,7 @@ function planOnce(
   if (spot && 'fallback' in spot && n > 1) {
     // 一段的匝道放不下时由规划检查报出（与旧版相同）；多段时直接说明要多长、不分段的一笔
     throw new PlanError(
-      `双车道匝道近主线一端换单车道，要在离${exit ? '分流' : '合流'}点 ${fmt(transition!.at, 0)} m 以外有一段至少 ${fmt(need, 0)} m 不分段的匝道放车道数过渡；把那一笔画长一些（圆弧每 45° 分一段），或出入口改用双车道`,
+      `匝道长度不足，无法布置车道数过渡；延长该段或两端均用双车道`,
     );
   }
   // 行车顺序：splitAt 是要切开的段和段内弧长，jointAt 是过渡节点所在的段间节点（parts 里它之前的段数）
@@ -486,10 +483,10 @@ function checkRamp(base: PlanBase, changeset: Changeset, st: SiteStage, nodeId: 
   const problems = rampProblems(view, touchedSegs, touchedNodes);
   if (problems.length) throw new PlanError(`匝道接不上主线：${problems[0]}`);
   const layout = computeJunctionLayout(view, nodeId);
-  if (!layout || layout.kind !== (exit ? 'diverge' : 'merge') || !layout.gore) throw new PlanError(layout?.problem ?? '匝道与主线的形状做不出分合流点');
+  if (!layout || layout.kind !== (exit ? 'diverge' : 'merge') || !layout.gore) throw new PlanError(layout?.problem ?? '匝道和主线的形状做不出分合流点');
   // 切开父匝道接主线的一段后，那里的三角区仍要放得下（选点阶段已按 rampClip 挡住，这里兜底）
   for (const nid of touchedNodes) {
-    if (nid !== nodeId && rampJunction(view, nid) && !computeJunctionLayout(view, nid)?.gore) throw new PlanError('离已有匝道的三角区太近，切开后那里放不下三角区');
+    if (nid !== nodeId && rampJunction(view, nid) && !computeJunctionLayout(view, nid)?.gore) throw new PlanError('距已有匝道三角区过近，切分后空间不足');
   }
   // 匝道远端路口的退让不能伸进三角区（匝道很短时）
   const nearRamp = exit ? rampSegmentIds[0]! : rampSegmentIds[rampSegmentIds.length - 1]!;
@@ -498,7 +495,7 @@ function checkRamp(base: PlanBase, changeset: Changeset, st: SiteStage, nodeId: 
   const farArm = farLayout ? farLayout.arms.findIndex((a) => a.segmentId === nearRamp && a.end === (exit ? 'end' : 'start')) : -1;
   const farCut = farArm >= 0 ? farLayout!.cuts[farArm]!.cutback : 0;
   const nearLen = view.getCurve(nearRamp)!.length;
-  if (layout.gore.rampClip + farCut + MIN_SEGMENT_LENGTH > nearLen) throw new PlanError('匝道太短：远端路口与三角区挤在一起');
+  if (layout.gore.rampClip + farCut + MIN_SEGMENT_LENGTH > nearLen) throw new PlanError('匝道长度不足，远端路口与三角区空间不足');
   // 新三角区不能盖住别的匝道和附加车道（贯通的那条变速车道伸出范围的部分已经去掉）
   const g = exit ? { u0: uN, u1: uN + layout.gore.mainClip } : { u0: uN - layout.gore.mainClip, u1: uN };
   // 三角区之间还要算上各自鼻端后的路肩过渡段（goreReach）
@@ -510,20 +507,14 @@ function checkRamp(base: PlanBase, changeset: Changeset, st: SiteStage, nodeId: 
   const wide = goreIntervals(base, st.chain, side).filter((o) => overlaps(o, g));
   if (pure.length || wide.length) {
     // 往离开已有三角区的方向挪：已有三角区在上游就往下游挪
-    const all = [...pure.map((o) => ({ o, me: gr })), ...wide.map((o) => ({ o, me: g }))];
-    const down = all.every(({ o, me }) => o.u0 + o.u1 < me.u0 + me.u1);
-    const up = all.every(({ o, me }) => o.u0 + o.u1 > me.u0 + me.u1);
-    const move = down ? Math.max(...all.map(({ o, me }) => o.u1 - me.u0)) : up ? Math.max(...all.map(({ o, me }) => me.u1 - o.u0)) : null;
-    const hint = move === null ? '' : `，${exit ? '分流点' : '合流点'}往${down ? '下游' : '上游'}挪 ${fmt(Math.ceil(move), 0)} m 以上`;
-    throw new PlanError(`三角区与已有匝道的三角区（含鼻端后的路肩过渡段）重叠${hint}`);
+    throw new PlanError(`与已有匝道三角区重叠`);
   }
   for (const r of runs) {
     if (through && r === through) continue;
-    if (r.u1 > g.u0 + U_EPS && r.u0 < g.u1 - U_EPS) throw new PlanError('三角区盖住了已有的附加车道');
+    if (r.u1 > g.u0 + U_EPS && r.u0 < g.u1 - U_EPS) throw new PlanError('三角区覆盖已有附加车道');
   }
   if (g.u1 > last.u0 + last.length || g.u0 < first.u0) {
-    const room = exit ? last.u0 + last.length - uN : uN - first.u0;
-    throw new PlanError(`三角区沿主线要 ${fmt(layout.gore.mainClip, 0)} m，${exit ? '分流点下游到主线尽头' : '合流点上游到主线起点'}只有 ${fmt(room, 0)} m`);
+      throw new PlanError(`主线长度不足，无法布置三角区`);
   }
 
   const balance = laneBalanceProblem(view, nodeId);
@@ -602,7 +593,7 @@ function speedStepPlan(
   if (!kept) return null;
   const levels = all.slice(0, kept);
   const dropped =
-    kept === all.length ? null : `匝道太短，逐级限速只设了 ${levels.join('、')} km/h（主线 ${mainKmh} km/h、匝道 ${rampKmh} km/h，GB 5768.5-2017 第 6.13 条）`;
+    kept === all.length ? null : `匝道长度不足，逐级限速仅设置部分档位`;
   return { cuts, levels, dropped };
 }
 
@@ -647,21 +638,21 @@ export function resolveFar(
   if (t.kind === 'node') {
     const n = base.getNode(t.nodeId);
     if (!n) throw new PlanError('匝道远端吸附的节点不存在');
-    if (n.segments.some((s) => onChain.has(s))) throw new PlanError('匝道远端不能接在同一条主线上');
+    if (n.segments.some((s) => onChain.has(s))) throw new PlanError('匝道远端不能接回同一条主线');
     return { nodeId: n.id, position: n.position, elevation: n.elevation };
   }
   if (t.kind === 'segment') {
     const seg = base.getSegment(t.segmentId);
     const c = base.getCurve(t.segmentId);
     if (!seg || !c) throw new PlanError('匝道远端吸附的路段不存在');
-    if (onChain.has(seg.id)) throw new PlanError('匝道远端不能接在同一条主线上');
+    if (onChain.has(seg.id)) throw new PlanError('匝道远端不能接回同一条主线');
     const s = lengthAtT(c.table, Math.min(1, Math.max(0, t.t)));
     const dEnd = Math.min(s, c.length - s);
     if (dEnd <= NODE_REUSE_DISTANCE) {
       const n = base.getNode(s <= c.length - s ? seg.start : seg.end)!;
       return { nodeId: n.id, position: n.position, elevation: n.elevation };
     }
-    if (dEnd < MIN_SEGMENT_LENGTH) throw new PlanError(`匝道远端离已有节点太近（${fmt(dEnd)} m，至少 ${MIN_SEGMENT_LENGTH} m）`);
+    if (dEnd < MIN_SEGMENT_LENGTH) throw new PlanError(`匝道远端距已有节点过近`);
     const res = draft.split(seg.id, [s]);
     const nid = res.nodes[0]!;
     return { nodeId: nid, position: draft.position(nid), elevation: draft.node(nid).elevation };

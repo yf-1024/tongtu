@@ -27,7 +27,7 @@ describe('匝道分岔节点的数据规则', () => {
   });
 
   it('两条分支偏移相同时分不出左右', () => {
-    expect(errorsOf(forkNet('diverge', { leftShift: 1.875 }))).toMatch(/偏移相同，分不出左右/);
+    expect(errorsOf(forkNet('diverge', { leftShift: 1.875 }))).toMatch(/两条分支位于同一侧/);
   });
 
   it('分支与主干相切', () => {
@@ -90,6 +90,6 @@ describe('匝道分岔节点的几何', () => {
   it('分支与主干不相切时做不成匝道分岔节点', () => {
     const layout = computeJunctionLayout(forkNet('diverge', { turnDeg: 3 }), 2)!;
     expect(layout.kind).toBe('ramp-fork');
-    expect(layout.problem).toMatch(/必须相切/);
+    expect(layout.problem).toBe('分支与主干夹角超过允许值');
   });
 });

@@ -109,7 +109,7 @@ export function planSplitRange(network: RoadNetwork | PlanBase, ids: readonly Se
       const keep = kind === 'junction' ? junctionReach(base, trunk, end) : 0;
       range.push(end === 'start' ? keep : L - keep);
     }
-    if (range[1]! - range[0]! < COMBINE_MIN_RUN) return fail(`能拆开的部分不到 ${COMBINE_MIN_RUN} m，分不开`);
+    if (range[1]! - range[0]! < COMBINE_MIN_RUN) return fail(`可分离部分长度不足，无法分离`);
     const r = uncombineRange(base, trunk, range[0]!, range[1]!);
     if (!r) return fail('这段主辅路分不开');
     cs = cs ? combineChangesets(cs, r) : r;
@@ -181,7 +181,7 @@ export function planChangePartSection(
   if (!to) return failEdit('没有这种道路');
   if (to.id === from.id) return failEdit('已经是这种道路');
   if (!canCombine(to) || sectionGroup(from) !== 'city' || sectionGroup(to) !== 'city' || isOneWay(to) !== isOneWay(from)) {
-    return failEdit('只有城市道路的幅能换，且只能换成同样单双向的城市道路');
+    return failEdit('只有城市道路的幅能换，且只能换成同样单双向的道路');
   }
   const segments = new Map<SegmentId, RoadSegment>();
   const nodes = new Set<NodeId>();
@@ -227,7 +227,7 @@ export function planChangePartSection(
       if (dualSplitNode(base, node)?.trunk !== seg) continue;
       for (const pe of partEnds(base, node, seg) ?? []) {
         const j = partIndexAt(oldOffsets, pe.lateral);
-        if (j < 0) return failEdit('合幅点上各幅的位置与组合横断面对不上');
+        if (j < 0) return failEdit('合幅点上各幅的位置对不上组合横断面');
         const sign = parsed.parts[j]!.reversed ? -1 : 1;
         const after = edit(pe.seg.id);
         reshift(base, after, pe.end, sign === 1 ? newOffsets[j]! : oppositeShift(newOffsets[j]!));
@@ -239,7 +239,7 @@ export function planChangePartSection(
         partChains.add(partChain.segments[0]!);
         for (const sid of partChain.segments) {
           const s = edit(sid);
-          if (s.crossSectionId !== from.id) return failEdit('这一幅接的路段横断面与组合路段上的不一致');
+          if (s.crossSectionId !== from.id) return failEdit('这一幅接的路段横断面和组合路段不一致');
           setSection(s, from, to);
         }
         for (const nid of partChain.nodes) nodes.add(nid);

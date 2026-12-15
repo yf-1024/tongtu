@@ -66,8 +66,8 @@ describe('掉头开口：放置', () => {
       return r.ok ? '' : r.errors.join('；');
     };
     expect(fails('expressway-6', 100)).toContain('快速路');
-    expect(fails('local-oneway-2', 100)).toContain('单向路');
-    expect(fails('arterial-3board-6', 2)).toContain('太近');
+    expect(fails('local-oneway-2', 100)).toContain('单行路');
+    expect(fails('arterial-3board-6', 2)).toContain('距路段端点过近');
   });
 
   it('桥上被拒绝', () => {

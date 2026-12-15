@@ -95,7 +95,7 @@ describe('planCollectorLane：直主线', () => {
     net.applyChangeset(r1.changeset, 'forward');
     const r2 = exitAt(500, v(760, -260));
     if (!r2.ok) throw new Error(r2.errors.join('；'));
-    expect(r2.warnings.join('；')).toContain('JTG/T D21 表 10.5.1');
+    expect(r2.warnings.join('；')).toContain('集散车道上与相邻分流点间距不足');
   });
 
   it('2 车道集散车道（两端是单车道段）上相邻两个分流点太近：同样按表 10.5.1 警告', () => {
@@ -111,7 +111,7 @@ describe('planCollectorLane：直主线', () => {
     net.applyChangeset(r1.changeset, 'forward');
     const r2 = exitAt(500, v(760, -260));
     if (!r2.ok) throw new Error(r2.errors.join('；'));
-    expect(r2.warnings.join('；')).toContain('JTG/T D21 表 10.5.1');
+    expect(r2.warnings.join('；')).toContain('集散车道上与相邻分流点间距不足');
   });
 
   it('终点在起点上游、左侧、太近、不在同一条主线上：报错', () => {
@@ -120,7 +120,7 @@ describe('planCollectorLane：直主线', () => {
     const err = (r: ReturnType<typeof plan>) => (r.ok ? '' : r.errors.join('；'));
     expect(err(plan(v(900, -10), v(200, -10)))).toContain('下游');
     expect(err(plan(v(200, 10), v(900, 10)))).toContain('右侧');
-    expect(err(plan(v(400, -10), v(440, -10)))).toContain('太近');
+    expect(err(plan(v(400, -10), v(440, -10)))).toContain('间距不足');
     addRoad(net, v(0, -400), v(1200, -400), { cs: 'expressway-1way-3' });
     expect(err(plan(v(200, -10), v(900, -410)))).toContain('同一条主线');
   });

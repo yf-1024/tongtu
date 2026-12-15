@@ -54,7 +54,6 @@ export function fixedLaneWidths(w: Pick<ApproachWidening, 'newLaneWidth' | 'exit
   return { newLane: w.newLaneWidth, exitLane: w.exitLaneWidth ?? w.newLaneWidth };
 }
 
-const fmt = (x: number): string => String(Math.round(x * 100) / 100);
 
 /**
  * 按"终点一端"的方向算布置：elements 是路段中段的元素（从左到右，宽度为 0 的元素当作不存在），
@@ -82,7 +81,7 @@ export function chooseWidening(elements: readonly CrossSectionElement[], newLane
     if (isMotor(i, 'backward')) exits.push(i);
   });
   const n = inbound.length;
-  if (n === 0) return { ok: false, reasons: ['这一端没有驶入路口的机动车道'] };
+  if (n === 0) return { ok: false, reasons: ['这一端没有驶入路口的车道'] };
   let W = 0;
   for (const i of inbound) W += widths[i]!;
   const roadLane = W / n;
@@ -103,7 +102,7 @@ export function chooseWidening(elements: readonly CrossSectionElement[], newLane
   for (const i of exits) X += widths[i]!;
   const exitWidth = exits.length > 0 ? X / exits.length : 0;
   const e = exitLanes.length;
-  if (e > 0 && exits.length === 0) return { ok: false, reasons: ['单行道没有出口道，不能出口道展宽'] };
+  if (e > 0 && exits.length === 0) return { ok: false, reasons: ['单行道没有出口道，不能做出口道展宽'] };
   const onlyMedian = k > 1 || e > 0;
 
   // 压缩中央分隔带：只压实体部分（绿化带、护栏），路缘带不动
@@ -121,9 +120,9 @@ export function chooseWidening(elements: readonly CrossSectionElement[], newLane
     for (const i of center) M += widths[i]!;
     const need = k * fixed.newLane + e * fixed.exitLane;
     if (M <= MEDIAN_MIN + EPS) {
-      reasons.push(`中央分隔带只有 ${fmt(M)} m，压缩后不能小于 ${fmt(MEDIAN_MIN)} m`);
+      reasons.push(`中央分隔带不够宽，不能再压缩`);
     } else if (M - need < MEDIAN_MIN - EPS) {
-      reasons.push(`中央分隔带压到 ${fmt(MEDIAN_MIN)} m 后放不下新增车道（要 ${fmt(need)} m，只有 ${fmt(M - MEDIAN_MIN)} m）`);
+      reasons.push(`中央分隔带压到最窄也放不下新车道`);
     } else {
       const out = [...widths];
       for (const i of newLanes) out[i] = fixed.newLane;
@@ -141,9 +140,9 @@ export function chooseWidening(elements: readonly CrossSectionElement[], newLane
     for (const i of center) M += widths[i]!;
     const w = Math.min(roadLane, (W + M - MEDIAN_MIN - e * exitWidth) / (n + k));
     if (M <= MEDIAN_MIN + EPS) {
-      reasons.push(`中央分隔带只有 ${fmt(M)} m，压缩后不能小于 ${fmt(MEDIAN_MIN)} m`);
+      reasons.push(`中央分隔带不够宽，不能再压缩`);
     } else if (w < APPROACH_LANE_MIN - EPS) {
-      reasons.push(`中央分隔带压到 ${fmt(MEDIAN_MIN)} m 后进口车道每条只有 ${fmt(w)} m，低于 ${fmt(APPROACH_LANE_MIN)} m`);
+      reasons.push(`中央分隔带压缩至下限后进口车道宽度不足`);
     } else {
       const need = (n + k) * w - W + e * exitWidth;
       let solidTotal = 0;
@@ -160,13 +159,13 @@ export function chooseWidening(elements: readonly CrossSectionElement[], newLane
 
   // 中线偏移：从对向出口道让出宽度，中央分隔带或中心线整体平移
   const m = exits.length;
-  const median = '多条新车道和出口道展宽只能压缩中央分隔带';
+  const median = '多条新车道和出口展宽不能只靠压缩中央分隔带';
   if (!want('shift')) {
     // 玩家指定了别的做法
   } else if (onlyMedian) {
     reasons.push(median);
   } else if (m === 0) {
-    reasons.push('单行道没有对向车道，不能中线偏移');
+    reasons.push('单行道没有对向车道，不能偏移中线');
   } else {
     const T = X + W;
     const tryKeep = (keep: number): number => Math.min(roadLane, (T - keep * EXIT_LANE_MIN) / (n + 1));
@@ -186,8 +185,8 @@ export function chooseWidening(elements: readonly CrossSectionElement[], newLane
     }
     reasons.push(
       m === 1
-        ? `出口道只有 1 条车道，缩到 ${fmt(EXIT_LANE_MIN)} m 后进口车道每条只有 ${fmt(w)} m，低于 ${fmt(APPROACH_LANE_MIN)} m`
-        : `出口道减少一条后进口车道每条只有 ${fmt(w)} m，低于 ${fmt(APPROACH_LANE_MIN)} m`,
+        ? `出口道仅一条，缩窄后进口车道宽度不足`
+        : `出口道减少一条后进口车道宽度不足`,
     );
   }
 
@@ -201,6 +200,6 @@ export function chooseWidening(elements: readonly CrossSectionElement[], newLane
   if (w >= APPROACH_LANE_HARD_MIN - EPS) {
     return { ok: true, layout: { method: 'narrow', laneWidth: w, widths: withInbound(w, widths), exitBefore: m, exitAfter: m, droppedExit: -1, medianWidth: null } };
   }
-  reasons.push(`缩窄后进口车道每条只有 ${fmt(w)} m，低于 ${fmt(APPROACH_LANE_HARD_MIN)} m`);
+  reasons.push(`缩窄后进口车道宽度不足`);
   return { ok: false, reasons };
 }

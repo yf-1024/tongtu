@@ -190,8 +190,7 @@ export function tangentPath(input: TangentPathInput): TangentPathResult {
   const usable = candidates.filter((c) => c.radius >= floor);
   if (usable.length === 0) {
     const best = Math.max(0, ...candidates.map((c) => c.radius));
-    const most = best > 0 ? `最大只能放下半径 ${best.toFixed(1)} m 的弯道，` : '';
-    return { ok: false, error: `两端太近或方向相背，接不上：${most}至少要 ${floorRadius.toFixed(1)} m（${why}）` };
+    return { ok: false, error: `两端间距不足或方向相反${best > 0 ? `，可用半径约 ${best.toFixed(1)} m` : ''}` };
   }
   const larger = (a: Candidate, b: Candidate) => a.radius > b.radius * (1 + RADIUS_TIE);
   const better = (a: Candidate, b: Candidate) => (Math.abs(a.turnAngle - b.turnAngle) > TURN_TIE ? a.turnAngle < b.turnAngle : larger(a, b));

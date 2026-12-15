@@ -101,15 +101,17 @@ describe('渐变段长度（GB 5768.3-2025 第 7.1.2 条、表 4）', () => {
     const r = planAddRoad(net, roadRequest(net, v(0, 0), v(150, 0)));
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.errors.join()).toContain('至少要 104.8 m');
-    expect(r.errors.join()).toContain('从变宽点到路的尽头只有 100.0 m');
+    expect(r.errors).toEqual(['车道变少的渐变段长度不足']);
+    const detail = r.blocker?.detail ?? '';
+    expect(detail).toContain('至少要 104.8 m');
+    expect(detail).toContain('从变宽点到路的尽头只有 100.0 m');
     // 另一端是路口时按那个路口占去的长度（到转角路缘弧起点，这里 24.5 m）算：120 m 不够，140 m 够（M5-P2 之前固定按 45%，要约 233 m）
     const net2 = new RoadNetwork();
     addRoad(net2, v(-120, 0), v(0, 0), { cs: 'arterial-3board-6' });
     addRoad(net2, v(-120, -100), v(-120, 100));
     const r2 = planAddRoad(net2, roadRequest(net2, v(0, 0), v(150, 0)));
     expect(r2.ok).toBe(false);
-    if (!r2.ok) expect(r2.errors.join()).toContain('较宽的路从变宽点到路口只有 120.0 m，路口（到转角路缘弧起点）占去 24.5 m，只够 94.5 m');
+    if (!r2.ok) expect(r2.blocker?.detail ?? '').toContain('较宽的路从变宽点到路口只有 120.0 m，路口（到转角路缘弧起点）占去 24.5 m，只够 94.5 m');
     const net3 = new RoadNetwork();
     addRoad(net3, v(-140, 0), v(0, 0), { cs: 'arterial-3board-6' });
     addRoad(net3, v(-140, -100), v(-140, 100));

@@ -99,7 +99,7 @@ describe('修路规则', () => {
   it('离地 −20 m 是下限', () => {
     const net = new RoadNetwork();
     expect(planRoad(net, v(0, 0), v(400, 0), { z0: -20, z1: -20 }).ok).toBe(true);
-    expect(errorsOf(planRoad(net, v(0, 0), v(400, 0), { z0: -21, z1: -20 }))).toMatch(/起点太深/);
+    expect(errorsOf(planRoad(net, v(0, 0), v(400, 0), { z0: -21, z1: -20 }))).toMatch(/离地不能低于 -20 m/);
   });
 
   it('隧道比地面路浅于 5 m 时净空不足；7 m 时立体交叉', () => {
@@ -162,7 +162,7 @@ describe('修路规则', () => {
     addRoad(net, v(0, -200), v(0, 0));
     // 从路口往北下坡：接地点就在路口边上
     const r = planRoad(net, v(0, 0), v(0, 200), { z0: 0, z1: -7 });
-    expect(r.ok && r.warnings.join()).toMatch(/接地点离信号路口只有 14 m，不足 1 倍停车视距 40 m/);
+    expect(r.ok && r.warnings.join()).toMatch(/隧道出口距路口过近，停车视距不足/);
   });
 
   it('带人行道的隧道：暗埋段超过 500 m 警告，超过 1000 m 拒绝；快速路横断面不受限', () => {
@@ -170,8 +170,8 @@ describe('修路规则', () => {
     addRoad(net, v(-1300, 0), v(-1100, 0), { z0: 0, z1: -7 });
     addRoad(net, v(-1100, 0), v(-500, 0), { z0: -7 });
     const warn = planRoad(net, v(-500, 0), v(-300, 0), { z0: -7, z1: 0 });
-    expect(warn.ok && warn.warnings.join()).toMatch(/宜不超过 500 m/);
-    expect(errorsOf(planRoad(net, v(-500, 0), v(100, 0), { z0: -7 }))).toMatch(/超过 1000 m 时不能设人行道/);
+    expect(warn.ok && warn.warnings.join()).toMatch(/不宜设人行道或非机动车道/);
+    expect(errorsOf(planRoad(net, v(-500, 0), v(100, 0), { z0: -7 }))).toMatch(/不能设人行道或非机动车道/);
   });
 });
 

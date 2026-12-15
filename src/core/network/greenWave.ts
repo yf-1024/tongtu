@@ -72,7 +72,7 @@ type Corridor = { readonly stops: GreenWaveStop[]; readonly junctions: JunctionG
  */
 export function greenWaveCorridor(view: NetworkView, nodeIds: readonly NodeId[]): Corridor | string {
   if (nodeIds.length < 2) return '绿波至少要选 2 个相邻的信号路口';
-  if (new Set(nodeIds).size !== nodeIds.length) return '同一个路口选了两次';
+  if (new Set(nodeIds).size !== nodeIds.length) return '同一个路口重复选择';
   const junctions: JunctionGeometry[] = [];
   for (let i = 0; i < nodeIds.length; i++) {
     const j = buildJunctionGeometry(view, nodeIds[i]!);
@@ -161,7 +161,7 @@ export function planGreenWave(net: RoadNetwork, nodeIds: readonly NodeId[], spee
     if (cycleLength(p) === cycle) continue;
     p.phases = stretch(p.phases, cycle, planGap(p));
     if (p.phases.some((ph) => ph.green > SIGNAL_GREEN_MAX)) {
-      return fail(`第 ${i + 1} 个路口的绿灯拉长到公共周期 ${cycle} s 后超过 ${SIGNAL_GREEN_MAX} s`);
+      return fail(`第 ${i + 1} 个路口绿灯超过上限`);
     }
   }
   const greenStart = plans.map((p, i) => {
@@ -170,7 +170,7 @@ export function planGreenWave(net: RoadNetwork, nodeIds: readonly NodeId[], spee
     return k < 0 ? null : phaseGreenStart(p, k);
   });
   const missing = greenStart.findIndex((t) => t === null);
-  if (missing >= 0) return fail(`第 ${missing + 1} 个路口沿绿波方向的直行没有绿灯`);
+  if (missing >= 0) return fail(`第 ${missing + 1} 个路口绿波方向无直行绿灯`);
   const speed = speedKmh / 3.6;
   const anchor = plans[0]!.offset + greenStart[0]!;
   for (let i = 1; i < plans.length; i++) {
@@ -230,8 +230,8 @@ export function greenWaveRecordProblems(w: GreenWaveRecord): string[] {
   if (!(w.speedKmh >= GREEN_WAVE_SPEED_MIN && w.speedKmh <= GREEN_WAVE_SPEED_MAX)) {
     out.push(`车速 ${w.speedKmh} 不在 ${GREEN_WAVE_SPEED_MIN}–${GREEN_WAVE_SPEED_MAX} km/h 之间`);
   }
-  if (w.stops.length !== w.nodes.length) out.push('配时指纹的个数与路口数不一致');
-  else if (w.stops.some((s, i) => s.node !== w.nodes[i])) out.push('配时指纹与路口对不上');
+  if (w.stops.length !== w.nodes.length) out.push('绿波记录和路口对不上，重新生成绿波');
+  else if (w.stops.some((s, i) => s.node !== w.nodes[i])) out.push('绿波记录和路口不匹配，重新生成绿波');
   return out;
 }
 
@@ -293,7 +293,7 @@ function describe(view: NetworkView, wave: GreenWaveRecord): { road: string; dir
 /** 依次相邻：有一对不相邻时返回说法。 */
 function adjacencyProblem(view: NetworkView, nodes: readonly NodeId[]): string | null {
   for (let i = 0; i + 1 < nodes.length; i++) {
-    if (!linkBetween(view, nodes[i]!, nodes[i + 1]!)) return `第 ${i + 1} 个路口和第 ${i + 2} 个路口不沿路相邻`;
+    if (!linkBetween(view, nodes[i]!, nodes[i + 1]!)) return `绿波经过的路口不沿路相邻`;
   }
   return null;
 }

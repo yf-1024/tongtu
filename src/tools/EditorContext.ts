@@ -111,7 +111,7 @@ export interface EditorContext {
   /** 状态栏操作提示左侧的读数；null 时不显示。切换工具时 app 清掉。 */
   setStatusReading(reading: StatusReading | null): void;
   /** 状态栏中间的通知（操作失败、警告），几秒后自动消失，不覆盖操作提示。 */
-  notify(text: string, tone?: NoticeTone): void;
+  notify(text: string, tone?: NoticeTone, detail?: string): void;
   /** 屏幕坐标（相对画布，CSS 像素）处的道路对象。 */
   pickRoad(screenX: number, screenY: number): RoadPick | null;
   /** 光标旁的浮动标签；lines 为空时隐藏。 */
@@ -150,4 +150,6 @@ export interface ProfileUi {
 export interface LabelLine {
   readonly text: string;
   readonly tone?: LabelTone;
+  /** 悬停时显示的数值、方向和规范条文。 */
+  readonly detail?: string;
 }

@@ -42,10 +42,10 @@ export function makeMainSideProblem(network: RoadNetwork | PlanBase, segmentId: 
   const cs = base.getCrossSection(seg.crossSectionId)!;
   if (isCombinedSectionId(cs.id)) return '这条路已经是主辅路';
   if (cs.roadClass === 'ramp') return '匝道不能换成主辅路';
-  if (cs.roadClass === 'highway') return '高速公路不能换成主辅路（做不出两侧辅路）';
-  if (isOneWay(cs)) return '单向路不能换成主辅路（两侧辅路的方向由主路的双向车道定）';
+  if (cs.roadClass === 'highway') return '高速公路不能换成主辅路，做不出两侧辅路';
+  if (isOneWay(cs)) return '单向路不能换成主辅路';
   // 组合横断面按 id 现生成，生成时会先派生主幅；派生不出来时这里也查不到
-  if (!base.getCrossSection(mainSideComboId(cs))) return '这种横断面不能换成主辅路（派生不出主幅）';
+  if (!base.getCrossSection(mainSideComboId(cs))) return '这种横断面不能换成主辅路';
   return chainEndProblem(base, findRoadChain(base, segmentId)!, '换成主辅路');
 }
 
@@ -72,7 +72,7 @@ function convertedPlain(base: PlanBase, segmentId: SegmentId): CrossSection | nu
 export function restorePlainProblem(network: RoadNetwork | PlanBase, segmentId: SegmentId): string | null {
   const base = toPlanBase(network);
   if (!base.getSegment(segmentId)) return `这条路不存在`;
-  if (!convertedPlain(base, segmentId)) return '这条路不是用「换成主辅路」换出来的，没有原来的路型';
+  if (!convertedPlain(base, segmentId)) return '这条路不是从主辅路换出来的，没有原路型';
   return chainEndProblem(base, findRoadChain(base, segmentId)!, '还原原来的路型');
 }
 
@@ -81,12 +81,12 @@ export function restorePlainProblem(network: RoadNetwork | PlanBase, segmentId: 
  * 换掉横断面会拆散合幅点（先合成一条、把主路改回地面）；变宽点的偏移记在较窄的一臂上，另一边也查一遍。
  */
 function chainEndProblem(base: PlanBase, chain: RoadChain, what: string): string | null {
-  if (chain.nodes.some((nid) => dualSplitNode(base, nid) !== null)) return `这条路接在主辅路的合幅点上，不能${what}（先把各幅合成一条）`;
-  if (chain.nodes.some((nid) => isShiftedTransition(base, nid))) return `这条路接在变宽点上，不能${what}（先把那一端的横断面改成一样）`;
+  if (chain.nodes.some((nid) => dualSplitNode(base, nid) !== null)) return `这条路接在主辅路合幅点上，先把各幅合成一条`;
+  if (chain.nodes.some((nid) => isShiftedTransition(base, nid))) return `这条路接在变宽点上，先把那端横断面改成一样`;
   for (const sid of chain.segments) {
     const seg = base.getSegment(sid)!;
-    if (seg.startShift !== undefined || seg.endShift !== undefined) return `这条路接在合幅点或变宽点上，不能${what}`;
-    if (seg.auxLanes?.length) return `带变速车道的路不能${what}（先拆掉变速车道）`;
+    if (seg.startShift !== undefined || seg.endShift !== undefined) return `这条路没有接在合幅点或变宽点上`;
+    if (seg.auxLanes?.length) return `带变速车道的路要先拆掉变速车道`;
   }
   return null;
 }
@@ -114,7 +114,7 @@ function replaceChainSection(base: PlanBase, chain: RoadChain, from: CrossSectio
   // 路链中间的节点都是 2 条臂的接缝，车道逐条相同，不用改
   const ends = new Set<NodeId>([chain.nodes[0]!, chain.nodes[chain.nodes.length - 1]!]);
   const r = finishSectionEdit(base, { segments, nodes: [...new Set(chain.nodes)], lanesChanged: ends });
-  if (r.ok && clearedPartTraffic) return { ...r, warnings: [...r.warnings, '辅路单独的限速、限行、禁止变道已取消'] };
+  if (r.ok && clearedPartTraffic) return { ...r, warnings: [...r.warnings, '辅路单独的限速、限行和禁变道已取消'] };
   return r;
 }
 

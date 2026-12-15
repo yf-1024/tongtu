@@ -28,9 +28,9 @@ export class StatusText {
   }
 
   /** 屏幕顶部居中的通知；新通知替换旧通知。info 过 NOTICE_MS 自动消失，warn 和 error 一直留着。 */
-  notify(text: string, tone: NoticeTone): void {
+  notify(text: string, tone: NoticeTone, detail?: string): void {
     const id = ++this.noticeId;
-    useUiStore.setState({ notice: { id, text, tone } });
+    useUiStore.setState({ notice: { id, text, tone, ...(detail ? { detail } : {}) } });
     if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
     this.noticeTimer = null;
     if (tone !== 'info') return;

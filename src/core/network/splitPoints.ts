@@ -60,7 +60,7 @@ export function splitPointPlacementProblem(view: NetworkView, nodeId: NodeId): s
 /** 这条路段上不能放分段点时的原因（圆盘灰掉用，放置时也先查）；能放返回 null。只有环形路段不能放：首尾同一个节点，切开后这个节点要同时接两段的两端。 */
 export function splitPointRefusal(view: NetworkView, segmentId: SegmentId): string | null {
   const seg = view.getSegment(segmentId);
-  return seg && seg.start === seg.end ? '首尾相接的环形路段上不能设分段点' : null;
+  return seg && seg.start === seg.end ? '环形路段上不能设分段点' : null;
 }
 
 /** 附加车道在分段点这一侧不渐变：分段点处两侧都是满宽，渐变只留在原路段的两端。 */

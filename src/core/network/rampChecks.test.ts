@@ -13,8 +13,8 @@ describe('间距警告', () => {
     return build(net).warnings;
   };
   it('相邻出口：< 260 m 最小值，< 310 m 一般值', () => {
-    expect(warningsOf((n) => (apply(n, planRamp(n, exitReq(n, 300))), apply(n, planRamp(n, exitReq(n, 540)))))).toContain('与相邻出口间距 240 m，小于最小值 260 m（主线 80 km/h）');
-    expect(warningsOf((n) => (apply(n, planRamp(n, exitReq(n, 300))), apply(n, planRamp(n, exitReq(n, 580)))))).toContain('与相邻出口间距 280 m，小于一般值 310 m（主线 80 km/h）');
+    expect(warningsOf((n) => (apply(n, planRamp(n, exitReq(n, 300))), apply(n, planRamp(n, exitReq(n, 540)))))).toContain('相邻出入口间距不足');
+    expect(warningsOf((n) => (apply(n, planRamp(n, exitReq(n, 300))), apply(n, planRamp(n, exitReq(n, 580)))))).toContain('相邻出入口间距不足');
     expect(warningsOf((n) => (apply(n, planRamp(n, exitReq(n, 300))), apply(n, planRamp(n, exitReq(n, 620)))))).toEqual([]);
   });
   it('相邻入口：同一组阈值', () => {
@@ -22,9 +22,9 @@ describe('间距警告', () => {
     // 单车道加速车道全长 250 m，加下游入口的三角区约 44 m 和 8 m 余量：相邻入口近于约 302 m 修不出来（不缩短），最小值 260 m 的警告用不上
     apply(net, planRamp(net, entryReq(net, 1000)));
     const tight = planRamp(net, entryReq(net, 700));
-    expect(!tight.ok && tight.errors[0]).toMatch(/还差 \d+ m：把合流点往上游挪至少 \d+ m/);
+    expect(!tight.ok && tight.errors[0]).toMatch(/变速车道空间不足：还差 \d+ m，往上游挪远或缩短/);
     const r = planRamp(net, entryReq(net, 695));
-    expect(r.ok && r.warnings).toContain('与相邻入口间距 305 m，小于一般值 310 m（主线 80 km/h）');
+    expect(r.ok && r.warnings).toContain('相邻出入口间距不足');
   });
   it('出口到下游入口：< 120 m 最小值，< 150 m 一般值', () => {
     // 出口匝道急转离开，入口匝道从更远处绕进来，两条匝道不交叉
@@ -33,12 +33,12 @@ describe('间距警告', () => {
         apply(n, planRamp(n, exitReq(n, 300, v(360, -200))));
         return apply(n, planRamp(n, entryReq(n, m, v(m - 10, -300), { control: v(m - 40, -6.5) })));
       });
-    expect(pair(410)).toContain('出口到下游入口间距 110 m，小于最小值 120 m（主线 80 km/h）');
-    expect(pair(440)).toContain('出口到下游入口间距 140 m，小于一般值 150 m（主线 80 km/h）');
+    expect(pair(410)).toContain('出口距下游入口过近');
+    expect(pair(440)).toContain('出口到下游入口间距不足');
   });
   it('入口到下游出口：< 600 m 交织段过短；不足 1000 m 时已经自动贯通，不再提示"应贯通辅助车道"', () => {
     const w1 = warningsOf((n) => (apply(n, planRamp(n, entryReq(n, 200))), apply(n, planRamp(n, exitReq(n, 750)))));
-    expect(w1).toEqual(['交织段过短（入口到下游出口 550 m，建议不小于 600 m）']);
+    expect(w1).toEqual(['交织段过短']);
     const w2 = warningsOf((n) => (apply(n, planRamp(n, entryReq(n, 200))), apply(n, planRamp(n, exitReq(n, 900)))));
     expect(w2).toEqual([]);
   });
@@ -46,6 +46,6 @@ describe('间距警告', () => {
     const net = mainNet();
     const a = apply(net, planRamp(net, exitReq(net, 300)));
     apply(net, planRamp(net, exitReq(net, 540)));
-    expect(rampSpacingWarnings(net, a.nodeId)).toEqual(['与相邻出口间距 240 m，小于最小值 260 m（主线 80 km/h）']);
+    expect(rampSpacingWarnings(net, a.nodeId)).toEqual(['相邻出入口间距不足']);
   });
 });

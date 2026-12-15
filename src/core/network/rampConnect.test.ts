@@ -26,7 +26,7 @@ describe('rampPath：path 笔端点一致', () => {
     const base = { start: v(0, 0), direction: v(1, 0), elevation: 0, far: { position: v(100, 0), elevation: 0 }, farDirection: null, radius: { min: 0, floor: 0 }, exit: true };
     const bad = rampPath({ ...base, strokes: [{ type: 'path', beziers: [line(3, 100)] }] });
     expect(bad.ok).toBe(false);
-    if (!bad.ok) expect(bad.error).toContain('接不上');
+    if (!bad.ok) expect(bad.error).toContain('未接上');
     const badEnd = rampPath({
       ...base,
       strokes: [

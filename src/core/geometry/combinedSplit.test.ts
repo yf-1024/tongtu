@@ -63,7 +63,7 @@ describe('合幅点：主路加两侧辅路', () => {
 
   it('一幅与组合路段不相切：几何报方向不一致，validateNetwork 报夹角', () => {
     const { net, node } = mainAndSideRoads(3, { turnDeg: [0, 3, 0] });
-    expect(junctionShapeProblem(computeJunctionLayout(net, node)!)).toBe('分幅点处各幅与主干方向不一致（必须相切）');
+    expect(junctionShapeProblem(computeJunctionLayout(net, node)!)).toBe('分幅与主干夹角超过允许值');
     expect(validateNetwork(net).join('\n')).toMatch(/幅（路段 11）与主干（路段 1）夹角 3.00°/);
   });
 

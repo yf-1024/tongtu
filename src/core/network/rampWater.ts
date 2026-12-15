@@ -117,13 +117,8 @@ function solveWater(
   });
   if (!profile.ok) {
     const c = constraints[profile.constraint]!;
-    const where = profile.end === 'start' ? `起点（水段在 ${c.s.toFixed(0)} m 处）` : `终点（水段距终点 ${(L - c.s).toFixed(0)} m）`;
-    const way = water === 'bridge' ? '桥' : '隧道';
-    const dir = kind === 'under' ? '低' : '高';
-    return {
-      ok: false,
-      error: `${way}放不下：到${where}路面还${dir}于端点 ${profile.deficit.toFixed(1)} m，按 ${(grade * 100).toFixed(1)}% 的坡度这一端至少还要延长 ${Math.ceil(profile.extraLength)} m；也可以不用这个快捷方式，改用 PageUp/PageDown 逐点定高度修`,
-    };
+    void c;
+    return { ok: false, error: `这一端放不下上跨或下穿` };
   }
   return { ok: true, water: { curves, profile } };
 }

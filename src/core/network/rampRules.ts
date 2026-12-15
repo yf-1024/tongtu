@@ -123,13 +123,13 @@ function rampStructure(view: NetworkView, nodeId: NodeId): RampStructure {
   if (shifted.length === 0) return none(null);
   const segs = node.segments.map((sid) => view.getSegment(sid));
   if (segs.some((s) => !s || s.start === s.end) || new Set(node.segments).size !== node.segments.length) {
-    return none('分合流节点的路段不能首尾同点或重复');
+    return none('分合流节点的路段接得不对');
   }
   if (node.segments.length === 2 && shifted.length === 1) return none(transitionShiftProblem(view, nodeId, shifted[0]!.seg, shifted[0]!.end));
   if (shifted.length >= 2) {
     const trunk = segs.find((s) => !shifted.some((x) => x.seg.id === s!.id));
     if (shifted.length > 4 || !trunk || node.segments.length !== shifted.length + 1) {
-      return none(`分幅点必须是 1 条不带端点偏移的路段加 2～4 幅带偏移的路段，现在 ${node.segments.length} 条臂、${shifted.length} 条带偏移`);
+      return none(`分幅点要由一条主干和 2～4 幅组成`);
     }
     const [a, b] = shifted as [(typeof shifted)[0], (typeof shifted)[0]];
     // 两幅同为驶离或驶入、主干是快速路或匝道时按匝道分岔节点检查；主干是普通道路时是一组同向单行路的合幅点
@@ -138,20 +138,20 @@ function rampStructure(view: NetworkView, nodeId: NodeId): RampStructure {
       // 匝道分岔节点：两条分支同为驶离（起点在节点上）或同为驶入，按偏移分左右
       const sa = shiftAt(a.seg, a.end)!;
       const sb = shiftAt(b.seg, b.end)!;
-      if (Math.abs(sa - sb) <= RAMP_SHIFT_TOLERANCE) return none('匝道分岔节点的两条分支偏移相同，分不出左右');
+      if (Math.abs(sa - sb) <= RAMP_SHIFT_TOLERANCE) return none('匝道分岔的两条分支位于同一侧');
       const [left, right] = sa < sb ? [a.seg, b.seg] : [b.seg, a.seg];
       const kind = a.end === 'start' ? 'diverge' : 'merge';
       return { junction: null, split: null, fork: { node: nodeId, kind, trunk: trunk.id, left: left.id, right: right.id }, problem: null };
     }
     return { junction: null, split: { node: nodeId, trunk: trunk.id, parts: shifted.map((x) => x.seg.id) }, fork: null, problem: null };
   }
-  if (node.segments.length !== 3) return none(`分合流节点（有路段在这里带端点偏移）必须恰好 3 条臂，现在 ${node.segments.length} 条`);
+  if (node.segments.length !== 3) return none(`分合流节点要正好接 3 条路`);
   const ramp = shifted[0]!;
   const main = segs.filter((s) => s!.id !== ramp.seg.id) as ReadonlyRoadSegment[];
   const upstream = main.find((s) => s.end === nodeId);
   const downstream = main.find((s) => s.start === nodeId);
   if (!upstream || !downstream || upstream === downstream) {
-    return none('两条主线臂必须同向直通（一条终点、一条起点在这个节点上）');
+    return none('主线在分合流点要直通');
   }
   const kind = ramp.end === 'start' ? 'diverge' : 'merge';
   return {
@@ -201,11 +201,11 @@ function transitionShiftProblem(view: NetworkView, nodeId: NodeId, seg: Readonly
   if (!other || !cs || !ocs || other.id === seg.id) return null;
   const half = (totalWidth(ocs) - totalWidth(cs)) / 2;
   const shift = shiftAt(seg, end)!;
-  if (!(half > TRANSITION_SHIFT_TOLERANCE) && shift !== 0) return `变宽点：带偏移的路段 ${seg.id} 必须比另一条窄`;
+  if (!(half > TRANSITION_SHIFT_TOLERANCE) && shift !== 0) return `变宽点两边宽窄与偏移对不上`;
   const ok = [0, half, -half].some((v) => Math.abs(shift - v) <= TRANSITION_SHIFT_TOLERANCE);
-  if (!ok) return `变宽点：路段 ${seg.id} 的${END_NAME[end]}偏移 ${shift} m 只能是 0 或 ±${half} m（中心或左右红线对齐）`;
-  if (node.laneLinks || node.control) return '变宽点不是路口，不能设定车道连接或控制方式';
-  if (nodeType(view, nodeId)?.kind !== 'transition') return '带偏移的两条路在这里接不成变宽点（横断面对应不上或折角 ≥ 10°）';
+  if (!ok) return `变宽点的偏移只能是中心对齐或左右红线对齐`;
+  if (node.laneLinks || node.control) return '变宽点不能设车道连接或路口控制';
+  if (nodeType(view, nodeId)?.kind !== 'transition') return '两条路无法形成变宽点：横断面不匹配或折角过大';
   return null;
 }
 
@@ -272,7 +272,7 @@ export function rampNodeProblems(view: NetworkView, nodeId: NodeId): string[] {
   const full = (side.auxLanes ?? []).map((a, k) => ({ a, k })).filter(({ a }) => auxTaperAt(a, sideEnd) === 0);
   if (full.length !== rampLanes.length) {
     errors.push(
-      `${at}：匝道（路段 ${ramp.id}）有 ${rampLanes.length} 条机动车道，主线路段 ${side.id} 在这一端满宽的附加车道有 ${full.length} 条，必须一一对应`,
+      `匝道车道数和主线附加车道数对不上`,
     );
     return errors;
   }
@@ -441,26 +441,25 @@ function auxEndProblem(view: NetworkView, seg: ReadonlyRoadSegment, end: Segment
   if (!node) return null;
   const aux = seg.auxLanes ?? [];
   const tapered = aux.map((a) => auxTaperAt(a, end) > 0);
-  const name = END_NAME[end];
   if (aux[0]!.part !== undefined && !tapered[0]) {
     // 占用分隔带的变速车道满宽的一端必须接主辅路进出口，不能贯通到别的路段
-    return node.sideOpening && nodeType(view, nid)?.kind === 'junction' ? null : `变速车道在${name}满宽，这一端（节点 ${nid}）必须是主辅路进出口`;
+    return node.sideOpening && nodeType(view, nid)?.kind === 'junction' ? null : `变速车道满宽端要接在主辅路进出口上`;
   }
   if (tapered.every((t) => t)) {
     if (node.segments.length === 1) return null;
     if (nodeType(view, nid)?.kind === 'continuation') return null;
-    return `附加车道在${name}渐变到 0，这一端（节点 ${nid}）必须是延续节点或断头`;
+    return `附加车道渐变为 0 的一端要接延续路段或断头`;
   }
   // (d) 主线车道数增减：满宽到变宽点、接较宽一条的基本车道。几何层只在满宽的在内侧、渐变的在外侧、左红线对齐、
   // 两边车道一一对应时才判成变宽点（transition.ts 的 transitionRoles）
-  if (nodeType(view, nid)?.kind === 'transition') return aux[0]!.left ? `左侧附加车道不能接变宽点（节点 ${nid}）` : null;
-  if (tapered.some((t) => t)) return `附加车道在${name}有的渐变、有的满宽`;
+  if (nodeType(view, nid)?.kind === 'transition') return aux[0]!.left ? `左侧附加车道不能接变宽点` : null;
+  if (tapered.some((t) => t)) return `附加车道两端渐变方式要一致`;
   const j = rampJunction(view, nid);
   if (j) {
     if (j.auxSide === seg.id) return null;
-    return `附加车道在${name}满宽，但这一端（节点 ${nid}）的匝道不从这条路段${j.kind === 'diverge' ? '驶出' : '驶入'}`;
+    return `附加车道满宽端的匝道方向不对`;
   }
-  const bad = `附加车道在${name}满宽，这一端（节点 ${nid}）必须是接匝道的分合流节点，或与相邻路段同宽的附加车道贯通`;
+  const bad = `附加车道满宽端要接匝道或接上同宽的相邻附加车道`;
   if (node.segments.length !== 2) return bad;
   const oid = node.segments[0] === seg.id ? node.segments[1]! : node.segments[0]!;
   const other = view.getSegment(oid);
@@ -479,17 +478,16 @@ function auxEndProblem(view: NetworkView, seg: ReadonlyRoadSegment, end: Segment
 
 /** 占用分隔带的变速车道（AuxLane.part）自己的约束：只有 1 条、在组合横断面里找得到位置、剩下的分隔带不窄于 SIDE_GORE_MIN_WIDTH。 */
 function partAuxProblems(view: NetworkView, seg: ReadonlyRoadSegment): string[] {
-  const at = `路段 ${seg.id}`;
   const aux = seg.auxLanes!;
   const cs = view.getCrossSection(seg.crossSectionId);
   if (!cs) return [];
-  if (aux.length !== 1) return [`${at}：占用分隔带的变速车道只能有 1 条`];
+  if (aux.length !== 1) return [`占用分隔带的变速车道只能有一条`];
   const a = aux[0]!;
-  if (a.part === undefined) return [`${at}：占用分隔带的变速车道和普通附加车道不能混用`];
+  if (a.part === undefined) return [`占用分隔带的变速车道不能和普通附加车道混用`];
   const anchor = partAuxAnchor((id) => view.getCrossSection(id), cs, a.part, a.left === true);
-  if (!anchor) return [`${at}：第 ${a.part + 1} 幅在${a.left ? '左' : '右'}侧没有可占用的绿化分隔带`];
+  if (!anchor) return [`这一侧没有可占用的绿化分隔带`];
   const median = cs.elements[anchor.medianAt]!;
-  if (!(median.width - a.width >= SIDE_GORE_MIN_WIDTH - 1e-9)) return [`${at}：变速车道占用后分隔带只剩 ${(median.width - a.width).toFixed(2)} m，至少 ${SIDE_GORE_MIN_WIDTH} m`];
+  if (!(median.width - a.width >= SIDE_GORE_MIN_WIDTH - 1e-9)) return [`变速车道占用后中央分隔带宽度不足`];
   return [];
 }
 
@@ -499,7 +497,7 @@ export function segmentRampProblems(view: NetworkView, sid: SegmentId): string[]
   if (!seg || seg.auxLanes === undefined) return [];
   const at = `路段 ${sid}`;
   const aux = seg.auxLanes;
-  if (aux.length === 0) return [`${at}：auxLanes 是空数组（没有附加车道时不写这个键）`];
+  if (aux.length === 0) return [`附加车道列表为空，就不该带这个字段`];
   const errors: string[] = [];
   if (aux[0]!.part !== undefined) errors.push(...partAuxProblems(view, seg));
   if (aux.length > 2) errors.push(`${at}：附加车道 ${aux.length} 条，最多 2 条`);

@@ -175,7 +175,7 @@ function alignmentWarnings(view: NetworkView, p: Portal): string[] {
   }
   if (worst) {
     out.push(
-      `洞口前后 ${PORTAL_SECONDS} s 行程（${Math.round(limit)} m）内纵坡不一致（${(worst.lo * 100).toFixed(1)}%～${(worst.hi * 100).toFixed(1)}%，变坡点没有达到一般值的竖曲线过渡），CJJ 221 第 5.2.6 条要求线形一致，条件困难时需采取安全措施`,
+      `洞口前后纵坡不一致`,
     );
   }
   const kIn = maxCurvature(view, inside);
@@ -183,8 +183,7 @@ function alignmentWarnings(view: NetworkView, p: Portal): string[] {
   const curved = (k: number) => Math.abs(k) > 1 / STRAIGHT_RADIUS;
   const radiusBad = curved(kIn) && curved(kOut) && (Math.max(Math.abs(kIn), Math.abs(kOut)) / Math.min(Math.abs(kIn), Math.abs(kOut)) > PORTAL_RADIUS_RATIO || kIn * kOut < 0);
   if (curved(kIn) !== curved(kOut) || radiusBad) {
-    const text = (k: number) => (curved(k) ? `半径 ${Math.round(1 / Math.abs(k))} m 的弯道` : '直线');
-    out.push(`洞口前后 ${PORTAL_SECONDS} s 行程（${Math.round(limit)} m）内平面线形不一致（洞外${text(kOut)}，洞内${text(kIn)}），CJJ 221 第 5.2.6 条要求线形一致，条件困难时需采取安全措施`);
+    out.push(`洞口前后弯道曲率不一致`);
   }
   return out;
 }
@@ -203,7 +202,7 @@ function mergeWarnings(view: NetworkView, p: Portal): string[] {
   if (!walk.end || walk.end.dist >= required || nodeType(view, walk.end.node)?.kind !== 'merge') return [];
   // 汇流点前的主线路段要朝洞里的走向有行车道：驶出隧道方向的汇流不在"进入洞口后的适应范围"里
   if (!flowsAlong(view, last.seg, last.s1 >= last.s0 ? 1 : -1)) return [];
-  return [`进洞后汇流鼻端离洞口只有 ${Math.round(walk.end.dist)} m，不足 ${required} m（CJJ 221 表 6.3.5）`];
+  return [`出洞后汇流点距洞口过近`];
 }
 
 /** 路口是不是信号控制（玩家设定的，没设定时按道路等级自动决定）。 */
@@ -229,7 +228,7 @@ function junctionWarnings(view: NetworkView, p: Portal): string[] {
   const required = sight * (signal ? 1 : UNSIGNALIZED_SIGHT_FACTOR);
   if (walk.end.dist >= required) return [];
   return [
-    `隧道接地点离${signal ? '信号' : '无信号'}路口只有 ${Math.round(walk.end.dist)} m，不足 ${signal ? 1 : UNSIGNALIZED_SIGHT_FACTOR} 倍停车视距 ${Math.round(required)} m（CJJ 221 第 6.5.1 条条文说明表 17）`,
+    `隧道出口距路口过近，停车视距不足`,
   ];
 }
 

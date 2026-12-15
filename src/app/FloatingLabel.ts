@@ -44,7 +44,7 @@ export class FloatingLabel {
       lines = lines.map((l) => (l.tone === 'error' ? { ...l, text: firstSentence(l.text) } : l));
     } else this.setDetail(null);
     this.el.style.display = 'block';
-    const key = lines.map((l) => `${l.tone ?? ''}|${l.text}`).join('\n');
+    const key = lines.map((l) => `${l.tone ?? ''}|${l.text}|${l.detail ?? ''}`).join('\n');
     if (key !== this.lastKey) {
       this.lastKey = key;
       this.el.replaceChildren(
@@ -52,6 +52,7 @@ export class FloatingLabel {
           const d = document.createElement('div');
           d.textContent = l.text;
           if (l.tone) d.className = `tone-${l.tone}`;
+          if (l.detail) d.title = l.detail;
           return d;
         }),
       );

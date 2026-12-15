@@ -21,7 +21,7 @@ export interface StartWorld {
   readonly network: RoadNetwork;
   /** 是否把整张路网放进画面（示例城市和测试场景）。 */
   readonly frameAll: boolean;
-  readonly notice: { text: string; tone: NoticeTone } | null;
+  readonly notice: { text: string; tone: NoticeTone; detail?: string } | null;
 }
 
 /** 开局的路网：测试场景、压力场景先给空地图（之后再生成），普通存档读本地存储。 */

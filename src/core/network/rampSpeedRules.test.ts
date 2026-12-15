@@ -91,10 +91,10 @@ describe('修匝道时自动设逐级限速', () => {
     };
     const nMid = view(mid);
     expect(limits(nMid, mid.rampSegmentIds)).toEqual([80, 40]);
-    expect(mid.warnings).toContain('匝道太短，逐级限速只设了 80 km/h（主线 120 km/h、匝道 40 km/h，GB 5768.5-2017 第 6.13 条）');
+    expect(mid.warnings).toContain('匝道长度不足，逐级限速仅设置部分档位');
     const nShort = view(short);
     expect(limits(nShort, short.rampSegmentIds)).toEqual([40]);
-    expect(short.warnings).toContain('主线限速 120 km/h 到匝道 40 km/h，差超过 30 km/h，宜逐级限速（GB 5768.5-2017 第 6.13 条）');
+    expect(short.warnings).toContain('限速差过大，需分段降速');
   });
 
   it('匝道之间的分合流不设（不是主线和匝道）', () => {
@@ -110,7 +110,7 @@ describe('修匝道时自动设逐级限速', () => {
     const r = apply(net, planRamp(net, exitReq(net, 600, v(1100, -300))));
     const first = net.getSegment(r.rampSegmentIds[0]!)!;
     net.applyChangeset({ nodes: { added: [], removed: [], modified: [] }, segments: { added: [], removed: [], modified: [{ before: { ...first }, after: { ...first, speedLimitKmh: 40 } }] } }, 'forward');
-    expect(speedStepWarnings(net, r.nodeId)).toEqual(['主线限速 120 km/h 到匝道 40 km/h，差超过 30 km/h，宜逐级限速（GB 5768.5-2017 第 6.13 条）']);
+    expect(speedStepWarnings(net, r.nodeId)).toEqual(['限速差过大，需分段降速']);
   });
 
   it('双车道匝道：逐级限速段不切在车道数过渡处，路网合法', () => {
@@ -168,8 +168,8 @@ describe('出入口间距按主线限速分档', () => {
       apply(net, planRamp(net, exitReq(net, 600 + d, v(1100 + d, -300))));
       return rampSpacingWarnings(net, a.nodeId);
     };
-    expect(at(380)).toEqual(['与相邻出口间距 380 m，小于一般值 400 m（主线 120 km/h）']);
-    expect(at(340)).toEqual(['与相邻出口间距 340 m，小于最小值 350 m（主线 120 km/h）']);
+    expect(at(380)).toEqual(['相邻出入口间距不足']);
+    expect(at(340)).toEqual(['相邻出入口间距不足']);
     expect(at(410)).toEqual([]);
   });
 });
@@ -189,7 +189,7 @@ describe('设变速车道路段的主线半径（JTG/T D21 表 5.5.1）', () => 
   it('主线 120：半径小于极限值 1500 m 时警告；直线主线不警告', () => {
     const net = curved(120, 600);
     const r = apply(net, exitOnCurve(net, 700));
-    expect(mainRadiusWarnings(net, r.nodeId).join()).toMatch(/^减速车道所在主线圆曲线半径 \d+ m，小于极限值 1500 m（主线 120 km\/h，JTG\/T D21 表 5\.5\.1）$/);
+    expect(mainRadiusWarnings(net, r.nodeId).join()).toBe('变速车道处主线转弯半径不足');
     const flat = longNet(2000, 120);
     const r2 = apply(flat, planRamp(flat, exitReq(flat, 900, v(1300, -300))));
     expect(mainRadiusWarnings(flat, r2.nodeId)).toEqual([]);

@@ -157,7 +157,7 @@
 - **混行惩罚**：自行车寻路时在混行车道上多算的代价，按混行车道长度的 0.5 倍折成时间。见 [bikes](modules/bikes.md#自行车出行)。
 - **相邻车道**：同一路段内紧挨着、同方向的两条机动车道，关系可以是单向的（加速车道只能并入主线）。见 [sim/graph](modules/sim-graph.md)。
 - **变道窗口**：附加车道等处允许变道的弧长范围，实线段以外。进口道实线区内禁止变道。见 [sim/graph](modules/sim-graph.md)。
-- **冲突对象**：规划被拒时挡住它的那个路口或路段（`PlanBlocker`），带差多少米和往哪挪；预览在地图上用红圈标出。见 [plan-blocker](modules/plan-blocker.md)。
+- **冲突对象**：规划被拒时挡住它的那个路口或路段（`PlanBlocker`），带一行短句 `text` 和悬停说明 `detail`（差多少米、往哪挪、办法和条文）；预览在地图上用红圈标出。见 [plan-blocker](modules/plan-blocker.md)。
 - **冲突点**：同一路口两条连接边的轨迹交汇处。见 [sim/graph](modules/sim-graph.md)。
 - **优先方**：冲突点上先走的一方，按固定规则排序决定（掉头 → 让行标志 → 道路等级 → 转向 → 右方来车 → 边编号）。见 [sim/graph](modules/sim-graph.md)。
 - **增量编译**：车道图按路段和按节点缓存中间结果，只重算几何变更事件涉及的部分。见 [sim/graph](modules/sim-graph.md)。

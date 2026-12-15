@@ -2,7 +2,7 @@
 
 本文由 `node scripts/gen-file-index.mjs` 从代码生成，不要手改；`npm run verify-file-index` 检查它与代码一致（行号变化也算不一致）。改了下列源文件后重新运行该命令并一起提交。
 
-覆盖 `src/` 下超过 600 行的非测试源文件，共 30 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
+覆盖 `src/` 下超过 600 行的非测试源文件，共 29 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
 
 ## `src/app/AppActions.ts`（674 行）
 
@@ -167,7 +167,7 @@
 | `AuxLaneRole` | 类型 | 750 | 附加车道的角色 |
 | `AuxLaneGeometry` | 接口 | 753 | 附加车道的行驶规则 |
 
-## `src/core/math/tangentPath.ts`（896 行）
+## `src/core/math/tangentPath.ts`（895 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -179,16 +179,16 @@
 | `TangentPathInput` | 接口 | 77 |  |
 | `TangentPathResult` | 类型 | 99 |  |
 | `tangentPath` | 函数 | 150 | 求两端相切的平曲线 |
-| `elementEnd` | 函数 | 314 | 元素的终点 |
-| `TangentCandidatesInput` | 接口 | 458 |  |
-| `TangentAvoid` | 接口 | 481 | 绕行候选不能进入的圆：线形上每一点离 center 不小于 radius |
-| `TangentCandidate` | 类型 | 486 |  |
-| `tangentCandidates` | 函数 | 504 | 求候选线形，按总转角升序（转角相同取半径大的），已去重 |
-| `pickTangentCandidate` | 函数 | 537 | 默认候选：不含绕行（只有它时才选）、环形、绕圈（只有它们时才选） |
-| `VertexArcInput` | 接口 | 548 |  |
-| `vertexArc` | 函数 | 566 | 交点法圆弧：两条切线 start → vertex、vertex → end 中间一段与两者都相切的圆弧，前后可带直线（lineArcLine） |
+| `elementEnd` | 函数 | 313 | 元素的终点 |
+| `TangentCandidatesInput` | 接口 | 457 |  |
+| `TangentAvoid` | 接口 | 480 | 绕行候选不能进入的圆：线形上每一点离 center 不小于 radius |
+| `TangentCandidate` | 类型 | 485 |  |
+| `tangentCandidates` | 函数 | 503 | 求候选线形，按总转角升序（转角相同取半径大的），已去重 |
+| `pickTangentCandidate` | 函数 | 536 | 默认候选：不含绕行（只有它时才选）、环形、绕圈（只有它们时才选） |
+| `VertexArcInput` | 接口 | 547 |  |
+| `vertexArc` | 函数 | 565 | 交点法圆弧：两条切线 start → vertex、vertex → end 中间一段与两者都相切的圆弧，前后可带直线（lineArcLine） |
 
-## `src/core/network/autoCombine.ts`（1082 行）
+## `src/core/network/autoCombine.ts`（1081 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -201,21 +201,21 @@
 | `runParts` | 函数 | 127 | 组合横断面的各条（面向参考方向从左到右） |
 | `hermite` | 函数 | 132 | 三次曲线从 p0 以切向 t0 出发、到 p3 时切向 t3（圆弧近似：控制点距离按弦长和转角取） |
 | `CombineResult` | 类型 | 256 |  |
-| `combineRun` | 函数 | 285 | 把一组平行路在参考路链弧长 [u0, u1] 之间合成一条组合路段 |
-| `CombineSpan` | 接口 | 555 | 要合幅的组和范围（参考路链上的弧长） |
-| `spanAgainst` | 函数 | 588 | 一条曲线（新路中线，半宽 halfWidth，高程 z(s)）与组 run 的路面带平面相交的范围，换成参考路链上的弧长区间， 两侧各加上新路红线在组方向上的投影长度和 COMBINE_REACH |
-| `combineForRoad` | 函数 | 626 | 修一条路之前的合幅：新路（曲线 curve、半宽 halfWidth、高程 z）平面穿过、或端点落在一组已有平行路上时，返回把这组路合幅的变更集 |
-| `PartEnd` | 接口 | 672 | 合幅点上的一幅：路段、在组合路段坐标系里的横向位置、在这一幅上的端点位置 |
-| `partEnds` | 函数 | 682 |  |
-| `uncombineRange` | 函数 | 743 | 组合路段 trunk 上弧长 [s0, s1] 这一截拆回各条平行路 |
-| `splitBackRun` | 函数 | 910 | 组合路段 trunk 两端都是只接这条组合路段和各幅的合幅点（或一端是组合路段的断头）时，拆回各条平行路： 每条路补上中间一截，与两端的路在新的接缝上接上，能无损合成的合成一段 |
-| `trunkEndKind` | 函数 | 919 | 组合路段一端的节点：以它为主干的合幅点、断头、路口，或别的（不能接缝合并的接缝等） |
-| `APPROACH_MARGIN` | 常量 | 958 | 合幅点离进口道展宽上游端（渐变段起点）的余量，与离对方红线时"进口道实线 + 10 m"的余量相同 |
-| `junctionReach` | 函数 | 966 | 组合路段 trunk 在 end 一端的路口需要它有多长（从路口节点量起的弧长）：与合幅时相同， 相交道路红线在组合路段方向上的投影加 COMBINE_REACH |
-| `fitTrunk` | 函数 | 997 | 组合路段 trunk 按两端的路口重新定长度（拆路、改进口道展宽之后调用）： - 两端都不是路口（合幅点或断头，至少一端是合幅点）：整段拆回 |
-| `trunkGrowRoom` | 函数 | 1029 | 把合幅点往外推、组合路段加长，大约还能加长多少（米）：对面合幅点上各幅的路链至少留 COMBINE_MIN_RUN，并扣掉展宽时多推的 APPROACH_MARGIN |
-| `growTrunk` | 函数 | 1037 | 把组合路段 trunk 在 end 一端对面的合幅点往外推 by 米（接长组合路段） |
-| `splitBackAfter` | 函数 | 1054 | 变更集里臂变少的节点上的组合路段按路口重新定长度：没有路口的拆回，路口少了的缩短（拆路、拆路后合接缝之后调用） |
+| `combineRun` | 函数 | 284 | 把一组平行路在参考路链弧长 [u0, u1] 之间合成一条组合路段 |
+| `CombineSpan` | 接口 | 554 | 要合幅的组和范围（参考路链上的弧长） |
+| `spanAgainst` | 函数 | 587 | 一条曲线（新路中线，半宽 halfWidth，高程 z(s)）与组 run 的路面带平面相交的范围，换成参考路链上的弧长区间， 两侧各加上新路红线在组方向上的投影长度和 COMBINE_REACH |
+| `combineForRoad` | 函数 | 625 | 修一条路之前的合幅：新路（曲线 curve、半宽 halfWidth、高程 z）平面穿过、或端点落在一组已有平行路上时，返回把这组路合幅的变更集 |
+| `PartEnd` | 接口 | 671 | 合幅点上的一幅：路段、在组合路段坐标系里的横向位置、在这一幅上的端点位置 |
+| `partEnds` | 函数 | 681 |  |
+| `uncombineRange` | 函数 | 742 | 组合路段 trunk 上弧长 [s0, s1] 这一截拆回各条平行路 |
+| `splitBackRun` | 函数 | 909 | 组合路段 trunk 两端都是只接这条组合路段和各幅的合幅点（或一端是组合路段的断头）时，拆回各条平行路： 每条路补上中间一截，与两端的路在新的接缝上接上，能无损合成的合成一段 |
+| `trunkEndKind` | 函数 | 918 | 组合路段一端的节点：以它为主干的合幅点、断头、路口，或别的（不能接缝合并的接缝等） |
+| `APPROACH_MARGIN` | 常量 | 957 | 合幅点离进口道展宽上游端（渐变段起点）的余量，与离对方红线时"进口道实线 + 10 m"的余量相同 |
+| `junctionReach` | 函数 | 965 | 组合路段 trunk 在 end 一端的路口需要它有多长（从路口节点量起的弧长）：与合幅时相同， 相交道路红线在组合路段方向上的投影加 COMBINE_REACH |
+| `fitTrunk` | 函数 | 996 | 组合路段 trunk 按两端的路口重新定长度（拆路、改进口道展宽之后调用）： - 两端都不是路口（合幅点或断头，至少一端是合幅点）：整段拆回 |
+| `trunkGrowRoom` | 函数 | 1028 | 把合幅点往外推、组合路段加长，大约还能加长多少（米）：对面合幅点上各幅的路链至少留 COMBINE_MIN_RUN，并扣掉展宽时多推的 APPROACH_MARGIN |
+| `growTrunk` | 函数 | 1036 | 把组合路段 trunk 在 end 一端对面的合幅点往外推 by 米（接长组合路段） |
+| `splitBackAfter` | 函数 | 1053 | 变更集里臂变少的节点上的组合路段按路口重新定长度：没有路口的拆回，路口少了的缩短（拆路、拆路后合接缝之后调用） |
 
 ## `src/core/network/crossSections.ts`（686 行）
 
@@ -255,7 +255,7 @@
 | `openedMedianRuns` | 函数 | 648 | 对向机动车道之间连续的一串分隔带：两侧最近的车道是方向相反的机动车道，其中至少一条是实体（绿化带、护栏）， 两侧的路缘带也算在内 |
 | `solidSeparatorRuns` | 函数 | 670 | 两侧都是机动车道、连续的一串实体分隔带（绿化带、护栏），不管两侧车道方向是否相反：行人在横道上可以站上去过街 |
 
-## `src/core/network/interchangeTemplate.ts`（1065 行）
+## `src/core/network/interchangeTemplate.ts`（1064 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -271,35 +271,35 @@
 | `findCrossing` | 函数 | 178 | 点 p 附近（CROSSING_SNAP_RADIUS 内）最近的两条道路的交点：两条路在平面上相交、没有共享节点 |
 | `crossingProblem` | 函数 | 281 | 这种形式能不能放在这个交点上 |
 | `bendProblem` | 函数 | 332 | 被交路弯曲时，端部路口处被交路与主线的交角也要满足 MAX_SKEW_DEG（与交点处相同）：端部路口的单行路、匝道按主线方向布置， 交角再小时路口交角低于 70°，弯得更急时单行路接不到被交路上 |
-| `TemplateStep` | 接口 | 405 | 模板的一步：label 是这一步修的是什么 |
-| `SPUI_GREEN` | 常量 | 544 | 单点菱形三相位的绿灯（秒，感应控制时是最长绿灯）：被交路直行、被交路左转上匝道、下匝道左转 |
-| `spuiPlan` | 函数 | 603 | 单点菱形三相位（感应控制）：被交路双向直行 |
-| `templateSteps` | 函数 | 759 | 这种形式、规格档在交点上的全部步骤 |
-| `TemplatePlan` | 类型 | 772 |  |
-| `TemplateRun` | 类 | 933 | 逐步规划（预览每帧走一步）：step 返回后看 finished，结果在 result() |
-| `planInterchange` | 函数 | 1061 | 一次规划整座立交 |
+| `TemplateStep` | 接口 | 404 | 模板的一步：label 是这一步修的是什么 |
+| `SPUI_GREEN` | 常量 | 543 | 单点菱形三相位的绿灯（秒，感应控制时是最长绿灯）：被交路直行、被交路左转上匝道、下匝道左转 |
+| `spuiPlan` | 函数 | 602 | 单点菱形三相位（感应控制）：被交路双向直行 |
+| `templateSteps` | 函数 | 758 | 这种形式、规格档在交点上的全部步骤 |
+| `TemplatePlan` | 类型 | 771 |  |
+| `TemplateRun` | 类 | 932 | 逐步规划（预览每帧走一步）：step 返回后看 finished，结果在 result() |
+| `planInterchange` | 函数 | 1060 | 一次规划整座立交 |
 
-## `src/core/network/mainCross.ts`（632 行）
+## `src/core/network/mainCross.ts`（627 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
 | `MainCrossSite` | 接口 | 38 | 主路下穿、上跨能做的路口：一条组合路段穿过路口（驶入、驶出各一段，横断面相同），主幅两侧都有辅路 |
 | `MainCrossResult` | 类型 | 48 |  |
-| `approachDegradeTexts` | 函数 | 56 | 路口 nid 建成时记下的、仍然有效的"辅路没设进口道展宽"说明：那条路段还在路口上，并且这一端仍没有展宽 |
-| `mainCrossSite` | 函数 | 68 | 路口 nid 能做主路下穿、上跨时返回它 |
-| `planMainCross` | 函数 | 214 | 主路下穿或上跨路口 nid（路口圆盘"主路下穿""主路上跨"）：主幅在路口前后单独成路段，按交叉方式的默认坡度和净空 （crossingDesign，与修路的下穿、上跨相同）下穿或上跨路口，两端合幅点放在主幅离开地面处（第一个变坡点再往外一个竖曲线切线长） |
-| `planMainAtGrade` | 函数 | 522 | 主路回到地面（切到平交、仅辅路或换一种分开方式时的一步）：去掉主幅单独的一段和两端合幅点，路口两侧接回组合路段穿过路口 |
-| `withMainCrossings` | 函数 | 605 | 修平行路时的交叉方式（下穿、上跨）只作用于主幅：整组按平交修，这一笔新成的主辅路路口（主幅两侧都有辅路）逐个做主路下穿或上跨 |
+| `approachDegradeTexts` | 函数 | 55 | 路口 nid 建成时记下的、仍然有效的"辅路没设进口道展宽"说明：那条路段还在路口上，并且这一端仍没有展宽 |
+| `mainCrossSite` | 函数 | 67 | 路口 nid 能做主路下穿、上跨时返回它 |
+| `planMainCross` | 函数 | 213 | 主路下穿或上跨路口 nid（路口圆盘"主路下穿""主路上跨"）：主幅在路口前后单独成路段，按交叉方式的默认坡度和净空 （crossingDesign，与修路的下穿、上跨相同）下穿或上跨路口，两端合幅点放在主幅离开地面处（第一个变坡点再往外一个竖曲线切线长） |
+| `planMainAtGrade` | 函数 | 517 | 主路回到地面（切到平交、仅辅路或换一种分开方式时的一步）：去掉主幅单独的一段和两端合幅点，路口两侧接回组合路段穿过路口 |
+| `withMainCrossings` | 函数 | 600 | 修平行路时的交叉方式（下穿、上跨）只作用于主幅：整组按平交修，这一笔新成的主辅路路口（主幅两侧都有辅路）逐个做主路下穿或上跨 |
 
 ## `src/core/network/operations.ts`（1405 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `SnapTarget` | 类型 | 55 | 道路端点的吸附目标 |
-| `AddRoadRequest` | 接口 | 61 |  |
-| `alignedEndPoint` | 函数 | 122 | 新路一端按对齐方式接到已有路端（断头节点 nodeId）时，新路这一端中心线端点的位置（T12b 的吸附点据此给出新路的起点或终点） |
-| `PlanResult` | 类型 | 156 |  |
-| `RemovePlanResult` | 类型 | 176 |  |
+| `SnapTarget` | 类型 | 57 | 道路端点的吸附目标 |
+| `AddRoadRequest` | 接口 | 63 |  |
+| `alignedEndPoint` | 函数 | 124 | 新路一端按对齐方式接到已有路端（断头节点 nodeId）时，新路这一端中心线端点的位置（T12b 的吸附点据此给出新路的起点或终点） |
+| `PlanResult` | 类型 | 158 |  |
+| `RemovePlanResult` | 类型 | 178 |  |
 | `SnapResult` | 接口 | 192 |  |
 | `findSnap` | 函数 | 203 | 最近的吸附目标：节点优先，其次路段上的投影点 |
 | `planAddRoad` | 函数 | 403 | 规划修一条路 |
@@ -311,7 +311,7 @@
 | `RoadPreviewRequest` | 接口 | 1361 |  |
 | `computeRoadPreview` | 函数 | 1379 | 不依赖路网，直接根据曲线、横断面和两端高程算出路段几何（不做路口退让），供绘制工具显示虚影 |
 
-## `src/core/network/planBase.ts`（1295 行）
+## `src/core/network/planBase.ts`（1296 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -320,56 +320,40 @@
 | `networkBase` | 函数 | 136 | 路网本身作为规划基座（同一个路网总是返回同一个对象） |
 | `extendBase` | 函数 | 259 | 在基座上叠加一个尚未应用的变更集（正向），得到新的基座 |
 | `toPlanBase` | 函数 | 264 | 规划函数的参数：路网本身或已经叠加了变更集的基座 |
-| `forbidsAtGrade` | 函数 | 274 | 不允许平面相交的道路：高速公路（全部控制出入） |
-| `advisesAgainstAtGrade` | 函数 | 279 | 平交时给建议的道路：快速路等级的横断面，包括单幅、双向的 expressway-6 和含快速路幅的组合横断面 |
-| `urbanRunWarnings` | 函数 | 311 | 新路的线形与规范对照：只提示、不拦（M5-P58 调查问题 5 定 (a)） |
-| `expresswayAtGradeProblem` | 函数 | 349 | 快速路平交的检查：这次修改让节点的臂数增加到 ≥ 3、其中有高速公路或快速路、并且不是分合流节点或分幅点时， 有高速公路返回错误（拒绝），只有快速路返回建议 |
-| `OUTSIDE_MAP_MESSAGE` | 常量 | 371 | 路超出地图范围时的提示 |
-| `SIDE_JOIN_DEFAULT_WARNING` | 常量 | 374 | 规划让一个节点按默认变成仅辅路时给玩家的提示 |
-| `checkPlannedChange` | 函数 | 382 | 校验一个规划好的变更集，问题写进 errors、warnings |
-| `BAND_MARGIN` | 常量 | 751 | 路面带外扩的余量：两条同层道路之间至少留出这么宽的空隙，也覆盖路口圆角略微超出路面带的部分 |
-| `TRENCH_OVERLAP_MESSAGE` | 常量 | 812 | 主路下穿链路的敞开槽上方修地面道路、路口、路段人行横道或掉头开口时的拒绝说明（决策记录"主路下穿暗埋段盖住路口和掉头段"） |
-| `surfaceProfile` | 函数 | 1199 | 路段的路面高程剖面（弧长 → 高程），与几何层相同：裁剪区间内线性、路口内等于节点高程，平坡段（SegmentEndCap.flat）按几何层的规则 |
-| `tangentAt` | 函数 | 1268 | 曲线在参数 t 处的单位切向 |
+| `forbidsAtGrade` | 函数 | 273 | 不允许平面相交的道路：高速公路（全部控制出入） |
+| `advisesAgainstAtGrade` | 函数 | 278 | 平交时给建议的道路：快速路等级的横断面，包括单幅、双向的 expressway-6 和含快速路幅的组合横断面 |
+| `urbanRunWarnings` | 函数 | 310 | 新路的线形与规范对照：只提示、不拦（M5-P58 调查问题 5 定 (a)） |
+| `expresswayAtGradeProblem` | 函数 | 348 | 快速路平交的检查：这次修改让节点的臂数增加到 ≥ 3、其中有高速公路或快速路、并且不是分合流节点或分幅点时， 有高速公路返回错误（拒绝），只有快速路返回建议 |
+| `OUTSIDE_MAP_MESSAGE` | 常量 | 370 | 路超出地图范围时的提示 |
+| `SIDE_JOIN_DEFAULT_WARNING` | 常量 | 373 | 规划让一个节点按默认变成仅辅路时给玩家的提示 |
+| `checkPlannedChange` | 函数 | 381 | 校验一个规划好的变更集，问题写进 errors、warnings |
+| `BAND_MARGIN` | 常量 | 746 | 路面带外扩的余量：两条同层道路之间至少留出这么宽的空隙，也覆盖路口圆角略微超出路面带的部分 |
+| `TRENCH_OVERLAP_MESSAGE` | 常量 | 807 | 主路下穿链路的敞开槽上方修地面道路、路口、路段人行横道或掉头开口时的拒绝说明（决策记录"主路下穿暗埋段盖住路口和掉头段"） |
+| `TRENCH_OVERLAP_DETAIL` | 常量 | 808 |  |
+| `surfaceProfile` | 函数 | 1200 | 路段的路面高程剖面（弧长 → 高程），与几何层相同：裁剪区间内线性、路口内等于节点高程，平坡段（SegmentEndCap.flat）按几何层的规则 |
+| `tangentAt` | 函数 | 1269 | 曲线在参数 t 处的单位切向 |
 
-## `src/core/network/rampPlan.ts`（691 行）
+## `src/core/network/rampPlan.ts`（682 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
 | `planRamp` | 函数 | 53 | 规划修一个出口或入口 |
-| `rampShapeOf` | 函数 | 406 | 匝道的线形数据（M5-P65）：curves、pieces 按行车顺序，多段时按整条匝道算，纵坡逐段对照 |
-| `resolveFar` | 函数 | 639 | 解析匝道远端：已有节点、在已有路段上切出的节点或空地新节点 |
-| `farAlignDirection` | 函数 | 682 | 远端接已有匝道的端头（只连着这一条匝道路段，车流接得上：出口接从这里驶出的匝道，入口接驶入这里的匝道）时， 到达远端后接着走的方向（绘制方向）：最后一笔曲线的终点切向与它一致，两条匝道在端头处不折 |
+| `rampShapeOf` | 函数 | 403 | 匝道的线形数据（M5-P65）：curves、pieces 按行车顺序，多段时按整条匝道算，纵坡逐段对照 |
+| `resolveFar` | 函数 | 630 | 解析匝道远端：已有节点、在已有路段上切出的节点或空地新节点 |
+| `farAlignDirection` | 函数 | 673 | 远端接已有匝道的端头（只连着这一条匝道路段，车流接得上：出口接从这里驶出的匝道，入口接驶入这里的匝道）时， 到达远端后接着走的方向（绘制方向）：最后一笔曲线的终点切向与它一致，两条匝道在端头处不折 |
 
-## `src/core/network/rampStage.ts`（608 行）
-
-| 名称 | 种类 | 行号 | 说明 |
-|---|---|---|---|
-| `effectiveJunctionLanes` | 函数 | 25 | 实际采用的出入口车道数 |
-| `nearRampSection` | 函数 | 33 | 匝道在主线一端的横断面：多车道匝道换成单车道 |
-| `rampLaneLengths` | 函数 | 40 | 变速车道长度（含主线纵坡修正，摘要表 2.3、2.4）：出口的渐变段 L2 |
-| `defaultLaneForm` | 函数 | 55 | 自动取的变速车道形式：单车道出口直接式，其余平行式（JTG/T D21-2014 表 10.2.5，CJJ 37 第 7.3.6 条） |
-| `laneLengthsOn` | 函数 | 64 | 主线（或父匝道）seg 上变速车道的长度 |
-| `OncePlan` | 接口 | 76 |  |
-| `SiteStage` | 接口 | 89 | 选分合流点阶段就能定下来的东西：主线链、分合流点、变速车道长度和在主线上的范围（与远端无关） |
-| `siteStage` | 函数 | 149 | 选点阶段的校验：分合流点离节点、已有匝道、附加车道是否太近，变速车道在主线上放不放得下，范围里有没有别的匝道 |
-| `shortLaneFloor` | 函数 | 391 | 变速车道缩短的下限（span 的长度）：规范长度的 SHORT_LANE_MIN_RATIO，且渐变段不短于 AUX_TAPER_MIN、有满宽段时它不短于 AUX_FULL_MIN |
-| `shrinkLengths` | 函数 | 417 | 拆除后恢复时缩短到 span：渐变段按比例缩但不短于 AUX_TAPER_MIN，也给满宽段留出 AUX_FULL_MIN |
-| `mainDraft` | 函数 | 505 | 主线草稿：合掉渐变段内的接缝、在分合流点和附加车道另一端切开主线、加附加车道 |
-| `laneSeams` | 函数 | 604 | 新附加车道范围 (r0, r1) 里的延续节点，贯通时再加上另一个匝道的变速车道伸出范围、去掉附加车道的那部分的节点： 这些接缝合掉后路段划分与修的顺序无关 |
-
-## `src/core/network/RoadNetwork.ts`（767 行）
+## `src/core/network/RoadNetwork.ts`（766 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `NetworkChangeEvent` | 接口 | 39 | 路网变更事件：只携带 id，接收方自己查最新数据 |
-| `NetworkEvents` | 接口 | 49 |  |
-| `NETWORK_JSON_VERSION` | 常量 | 53 |  |
-| `NetworkContentJSON` | 接口 | 56 | 路网内容：节点、路段、横断面（不含 id 计数器） |
-| `NetworkJSON` | 接口 | 114 | 存档格式：路网内容 + id 计数器 |
-| `RoadNetwork` | 类 | 125 | 路网：权威数据的唯一持有者 |
+| `NetworkChangeEvent` | 接口 | 38 | 路网变更事件：只携带 id，接收方自己查最新数据 |
+| `NetworkEvents` | 接口 | 48 |  |
+| `NETWORK_JSON_VERSION` | 常量 | 52 |  |
+| `NetworkContentJSON` | 接口 | 55 | 路网内容：节点、路段、横断面（不含 id 计数器） |
+| `NetworkJSON` | 接口 | 113 | 存档格式：路网内容 + id 计数器 |
+| `RoadNetwork` | 类 | 124 | 路网：权威数据的唯一持有者 |
 
-## `src/core/network/roundabout.ts`（655 行）
+## `src/core/network/roundabout.ts`（656 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -390,9 +374,9 @@
 | `roundaboutIdOf` | 函数 | 124 | 路段所属环岛的 id |
 | `findRoundabout` | 函数 | 129 | 读环岛 id 对应的环岛 |
 | `planAddRoundabout` | 函数 | 220 |  |
-| `planRemoveRoundabout` | 函数 | 588 | 拆掉环岛的环道：环道路段和只连环道的分段点删掉，臂接环处的节点留下，变成断头（原来的臂保持原样） |
-| `RoundaboutChange` | 接口 | 622 |  |
-| `planChangeRoundabout` | 函数 | 629 | 改中心岛半径、车道数：先拆环道，再按新参数在同一个圆心重建 |
+| `planRemoveRoundabout` | 函数 | 589 | 拆掉环岛的环道：环道路段和只连环道的分段点删掉，臂接环处的节点留下，变成断头（原来的臂保持原样） |
+| `RoundaboutChange` | 接口 | 623 |  |
+| `planChangeRoundabout` | 函数 | 630 | 改中心岛半径、车道数：先拆环道，再按新参数在同一个圆心重建 |
 
 ## `src/core/snapping/snap.ts`（953 行）
 
@@ -519,7 +503,7 @@
 |---|---|---|---|
 | `RoadTool` | 类 | 44 | 修路工具：直线（起点、终点）或曲线（线形自动求解，或自由子模式手放控制点），连续绘制 |
 
-## `src/ui/store.ts`（605 行）
+## `src/ui/store.ts`（607 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -534,42 +518,42 @@
 | `JunctionLanesUi` | 类型 | 100 |  |
 | `NoticeTone` | 类型 | 102 |  |
 | `Notice` | 接口 | 104 |  |
-| `SaveStatus` | 类型 | 112 | 自动保存状态 |
-| `SimSpeedUi` | 类型 | 115 | 模拟速度档位：0 为暂停 |
-| `TrafficDevStats` | 接口 | 118 | 交通子面板"开发者数据"里的数字 |
-| `TrafficInfo` | 接口 | 144 | 状态栏和交通子面板用到的交通统计 |
-| `BikeTrafficInfo` | 接口 | 168 | 交通面板的自行车出行一组（Simulation.bikeStats） |
-| `WalkTrafficInfo` | 接口 | 187 | 交通面板的步行出行一组（Simulation.walkStats） |
-| `BorderTrafficRow` | 接口 | 209 | 交通面板里一个对外出入口的一行（双幅路的两幅合成一行） |
-| `CrosswalkReadingInfo` | 接口 | 219 | 一条横道的行人统计（模拟实测，Simulation.crosswalkStats），横道用横穿的臂标识 |
-| `CrosswalkReadings` | 接口 | 233 | 一个路口有行人的横道的统计 |
-| `VehiclePanelInfo` | 接口 | 239 | 车辆信息面板的数据（点一辆车） |
-| `VehicleDetails` | 接口 | 262 | 车辆面板里的详情（VehicleInfo 的 wait 等字段折成界面用的形式） |
-| `SimLoadInfo` | 接口 | 279 | 最近约 1 秒的模拟负载（SimClient.load） |
-| `UiState` | 接口 | 290 |  |
-| `wheelDeviceForHints` | 函数 | 392 | 操作说明按哪种设备写：手动指定的设备，自动时用最近一次识别的结果，还没识别过时按鼠标 |
-| `loadSnapSettings` | 函数 | 400 | 吸附开关是玩家偏好，跨地图、跨会话记住 |
-| `saveSnapSettings` | 函数 | 412 |  |
-| `loadScrollMode` | 函数 | 423 | 滚动操作是玩家偏好，跨会话记住 |
-| `saveScrollMode` | 函数 | 432 |  |
-| `loadDevMode` | 函数 | 443 | 开发者模式记在本机 |
-| `saveDevMode` | 函数 | 451 |  |
-| `readDevParam` | 函数 | 460 | URL 参数 ?dev=1 打开开发者模式（并记在本机） |
-| `DEMAND_STEPS` | 常量 | 465 | 交通子面板滑块的出行率档位（每分钟出行次数） |
-| `DEFAULT_DEMAND` | 常量 | 466 |  |
-| `loadDemandRate` | 函数 | 470 | 出行率是玩家偏好，跨会话记住 |
-| `saveDemandRate` | 函数 | 479 |  |
-| `MULTIPLIER_STEPS` | 常量 | 488 | 交通子面板步行倍数、自行车倍数滑块共用的档位 |
-| `DEFAULT_WALK_MULTIPLIER` | 常量 | 489 |  |
-| `DEFAULT_BIKE_MULTIPLIER` | 常量 | 490 |  |
-| `WALK_KEY` | 常量 | 491 |  |
-| `BIKE_KEY` | 常量 | 492 |  |
-| `isMultiplier` | 函数 | 495 | 外部读入的步行倍数、自行车倍数是否合法：0～5 的数 |
-| `loadMultiplier` | 函数 | 500 | 步行倍数、自行车倍数是玩家偏好，跨会话记住 |
-| `saveMultiplier` | 函数 | 510 |  |
-| `DEFAULT_MIX_PERCENT` | 常量 | 519 |  |
-| `mixFromPercents` | 函数 | 522 | 交通组成的整数百分比换成模拟用的比例 |
-| `isVehicleMixPercent` | 函数 | 527 | 外部读入的交通组成是否合法：每种车型一个非负整数百分比，和为 100 |
-| `loadVehicleMix` | 函数 | 532 | 交通组成是玩家偏好，跨会话记住 |
-| `saveVehicleMix` | 函数 | 542 |  |
-| `useUiStore` | 常量 | 554 | UI 状态 |
+| `SaveStatus` | 类型 | 114 | 自动保存状态 |
+| `SimSpeedUi` | 类型 | 117 | 模拟速度档位：0 为暂停 |
+| `TrafficDevStats` | 接口 | 120 | 交通子面板"开发者数据"里的数字 |
+| `TrafficInfo` | 接口 | 146 | 状态栏和交通子面板用到的交通统计 |
+| `BikeTrafficInfo` | 接口 | 170 | 交通面板的自行车出行一组（Simulation.bikeStats） |
+| `WalkTrafficInfo` | 接口 | 189 | 交通面板的步行出行一组（Simulation.walkStats） |
+| `BorderTrafficRow` | 接口 | 211 | 交通面板里一个对外出入口的一行（双幅路的两幅合成一行） |
+| `CrosswalkReadingInfo` | 接口 | 221 | 一条横道的行人统计（模拟实测，Simulation.crosswalkStats），横道用横穿的臂标识 |
+| `CrosswalkReadings` | 接口 | 235 | 一个路口有行人的横道的统计 |
+| `VehiclePanelInfo` | 接口 | 241 | 车辆信息面板的数据（点一辆车） |
+| `VehicleDetails` | 接口 | 264 | 车辆面板里的详情（VehicleInfo 的 wait 等字段折成界面用的形式） |
+| `SimLoadInfo` | 接口 | 281 | 最近约 1 秒的模拟负载（SimClient.load） |
+| `UiState` | 接口 | 292 |  |
+| `wheelDeviceForHints` | 函数 | 394 | 操作说明按哪种设备写：手动指定的设备，自动时用最近一次识别的结果，还没识别过时按鼠标 |
+| `loadSnapSettings` | 函数 | 402 | 吸附开关是玩家偏好，跨地图、跨会话记住 |
+| `saveSnapSettings` | 函数 | 414 |  |
+| `loadScrollMode` | 函数 | 425 | 滚动操作是玩家偏好，跨会话记住 |
+| `saveScrollMode` | 函数 | 434 |  |
+| `loadDevMode` | 函数 | 445 | 开发者模式记在本机 |
+| `saveDevMode` | 函数 | 453 |  |
+| `readDevParam` | 函数 | 462 | URL 参数 ?dev=1 打开开发者模式（并记在本机） |
+| `DEMAND_STEPS` | 常量 | 467 | 交通子面板滑块的出行率档位（每分钟出行次数） |
+| `DEFAULT_DEMAND` | 常量 | 468 |  |
+| `loadDemandRate` | 函数 | 472 | 出行率是玩家偏好，跨会话记住 |
+| `saveDemandRate` | 函数 | 481 |  |
+| `MULTIPLIER_STEPS` | 常量 | 490 | 交通子面板步行倍数、自行车倍数滑块共用的档位 |
+| `DEFAULT_WALK_MULTIPLIER` | 常量 | 491 |  |
+| `DEFAULT_BIKE_MULTIPLIER` | 常量 | 492 |  |
+| `WALK_KEY` | 常量 | 493 |  |
+| `BIKE_KEY` | 常量 | 494 |  |
+| `isMultiplier` | 函数 | 497 | 外部读入的步行倍数、自行车倍数是否合法：0～5 的数 |
+| `loadMultiplier` | 函数 | 502 | 步行倍数、自行车倍数是玩家偏好，跨会话记住 |
+| `saveMultiplier` | 函数 | 512 |  |
+| `DEFAULT_MIX_PERCENT` | 常量 | 521 |  |
+| `mixFromPercents` | 函数 | 524 | 交通组成的整数百分比换成模拟用的比例 |
+| `isVehicleMixPercent` | 函数 | 529 | 外部读入的交通组成是否合法：每种车型一个非负整数百分比，和为 100 |
+| `loadVehicleMix` | 函数 | 534 | 交通组成是玩家偏好，跨会话记住 |
+| `saveVehicleMix` | 函数 | 544 |  |
+| `useUiStore` | 常量 | 556 | UI 状态 |

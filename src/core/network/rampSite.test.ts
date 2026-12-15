@@ -32,7 +32,7 @@ describe('选分合流点时的校验', () => {
   it('入口离主线尽头不够规范长度：拒绝并写明还差多少、往哪挪；放不下的一截标红', () => {
     const net = mainNet();
     const { site, result } = check(net, 'entry', 1000);
-    expect(result.errors).toEqual(['合流点下游要有 250 m 主线放加速车道（主线 80 km/h），合流点下游到障碍只有 200 m，还差 50 m：把合流点往上游挪至少 50 m，或把变速车道改短']);
+    expect(result.errors).toEqual(['变速车道空间不足：还差 50 m，往上游挪远或缩短']);
     const bad = result.strips.filter((s) => s.level === 'blocked');
     expect(bad.length).toBe(1);
     const [b0, b1] = xRange(bad[0]!);
@@ -50,14 +50,14 @@ describe('选分合流点时的校验', () => {
 
   it('入口离尽头更近：拒绝，还差的长度随位置变', () => {
     const { result } = check(mainNet(), 'entry', 1100);
-    expect(result.errors).toEqual(['合流点下游要有 250 m 主线放加速车道（主线 80 km/h），合流点下游到障碍只有 100 m，还差 150 m：把合流点往上游挪至少 150 m，或把变速车道改短']);
+    expect(result.errors).toEqual(['变速车道空间不足：还差 150 m，往上游挪远或缩短']);
     expect(result.strips.some((s) => s.level === 'ok')).toBe(true);
     expect(result.strips.some((s) => s.level === 'blocked')).toBe(true);
   });
 
   it('出口离主线起点不够规范长度：拒绝并写明还差多少、往哪挪，渐变段伸出起点的部分标红', () => {
     const { result } = check(mainNet(), 'exit', 50);
-    expect(result.errors).toEqual(['分流点上游要有 80 m 主线放减速车道渐变段（主线 80 km/h），分流点上游到障碍只有 50 m，还差 30 m：把分流点往下游挪至少 30 m，或把变速车道改短']);
+    expect(result.errors).toEqual(['变速车道空间不足：还差 30 m，往下游挪远或缩短']);
     const bad = result.strips.filter((s) => s.level === 'blocked');
     expect(bad.length).toBe(1);
     const [b0, b1] = xRange(bad[0]!);
@@ -84,7 +84,7 @@ describe('选分合流点时的校验', () => {
     ]);
     const { result } = check(net, 'exit', 605);
     expect(result.errors).toEqual([]);
-    expect(result.warnings[0]).toBe('分流点离主线上的接缝 5.0 m，已吸附到接缝上');
+    expect(result.warnings.some((w) => w.includes('吸附'))).toBe(false);
   });
 
   it('离看不见的接缝 5 m：接缝能合成一段时照样能选点，修出来时接缝被合掉（docs/modules/ramp-data.md"匝道操作"）', () => {
@@ -120,7 +120,7 @@ describe('选分合流点时的校验', () => {
     net.applyChangeset(entry.changeset, 'forward');
     const { result } = check(net, 'entry', 500);
     expect(result.errors.length).toBe(1);
-    expect(result.errors[0]).toMatch(/还差 \d+ m：把合流点往上游挪至少 \d+ m/);
+    expect(result.errors[0]).toMatch(/变速车道空间不足：还差 \d+ m，往上游挪远或缩短/);
   });
 
   it('rampSiteRanges：按档位分段标出主线上各处，够长、放不下都有', () => {

@@ -5,7 +5,7 @@ import { COVER_MIN_DEPTH, GROUND_BAND } from '../geometry/tunnel';
 import type { Ground } from '../ground';
 import { frameAt } from '../math/curve';
 import { rightNormal } from '../math/vec';
-import { CLEARANCE_BIG, CLEARANCE_SMALL, SHORE_MARGIN, TUNNEL_BELOW_BED, clearanceAt, hasWater, isBigWater, shoreGap, waterLevelOf } from '../water';
+import { SHORE_MARGIN, TUNNEL_BELOW_BED, clearanceAt, hasWater, shoreGap, waterLevelOf } from '../water';
 import { totalWidth } from './crossSections';
 import type { NodeId, SegmentId } from './types';
 import { type NetworkView, type ReadonlyRoadSegment, segmentElevationAt } from './view';
@@ -22,9 +22,6 @@ const JUNCTION_RADIUS = 12;
 /** 路口四周找水的方向数。 */
 const JUNCTION_DIRECTIONS = 8;
 
-const fmt = (x: number): string => x.toFixed(1);
-/** 差值向上取到 0.1，避免显示"还差 0.0 m"。 */
-const short = (x: number): string => (Math.ceil(x * 10 - 1e-9) / 10).toFixed(1);
 
 export const WATER_ADVICE = '改桥或改隧道';
 
@@ -49,16 +46,15 @@ function checkWet(worst: Worst, ground: Ground, x: number, y: number, z: number)
   const bed = ground.heightAt(x, y);
   const h = z - bed;
   if (h < -GROUND_BAND) {
-    if (h > -TUNNEL_BELOW_BED) worst.add('cover', TUNNEL_BELOW_BED + h, (lack) => `水下隧道路面只低于河床 ${fmt(-h)} m，要 ≥ ${TUNNEL_BELOW_BED} m（暗埋段深度加 2 m 覆土），还差 ${short(lack)} m：再往下压`);
+    if (h > -TUNNEL_BELOW_BED) worst.add('cover', TUNNEL_BELOW_BED + h, () => '隧道覆土不足');
   } else if (h <= GROUND_BAND || z <= level) {
     // 贴着河床的路，或路面低于水面（没有桥底可言）：路在水里
-    worst.add('inWater', level - bed, (depth) => `路面压在水里（水深 ${fmt(depth)} m），${WATER_ADVICE}：桥底离水面 ≥ ${CLEARANCE_BIG} m（小河 ≥ ${CLEARANCE_SMALL} m），隧道路面低于河床 ≥ ${TUNNEL_BELOW_BED} m`);
+    worst.add('inWater', level - bed, () => '路面位于水面以下');
   } else {
     const need = clearanceAt(ground, x, y);
     const gap = z - DECK_THICKNESS - level;
     if (gap < need) {
-      const name = isBigWater(ground, x, y) ? '大河' : '小河';
-      worst.add('clearance', need - gap, (lack) => `桥底${gap >= 0 ? `离水面 ${fmt(gap)} m` : `在水面下 ${fmt(-gap)} m`}，${name}要 ≥ ${need} m，还差 ${short(lack)} m：抬高桥面，或改隧道`);
+      worst.add('clearance', need - gap, () => '桥底净空不足');
     }
   }
 }
@@ -97,12 +93,12 @@ export function segmentWaterProblems(view: NetworkView, seg: ReadonlyRoadSegment
     if (deadEnd) {
       const dir = k === 0 ? -1 : 1;
       const gap = shoreGap(ground, f.point.x, f.point.y, f.tangent.x * dir, f.tangent.y * dir);
-      if (gap < SHORE_MARGIN) worst.add('shore', SHORE_MARGIN - gap, (lack) => `地面路的断头离水岸只有 ${fmt(gap)} m，要 ≥ ${SHORE_MARGIN} m，还差 ${short(lack)} m，${WATER_ADVICE}`);
+      if (gap < SHORE_MARGIN) worst.add('shore', SHORE_MARGIN - gap, () => '路尽头距水岸过近');
     }
     for (const side of [-1, 1]) {
       const edge = at(side * half);
       const gap = shoreGap(ground, edge.x, edge.y, right.x * side, right.y * side);
-      if (gap < SHORE_MARGIN) worst.add('shore', SHORE_MARGIN - gap, (lack) => `地面路离水岸只有 ${fmt(gap)} m，要 ≥ ${SHORE_MARGIN} m，还差 ${short(lack)} m，${WATER_ADVICE}`);
+      if (gap < SHORE_MARGIN) worst.add('shore', SHORE_MARGIN - gap, () => '道路距水岸过近');
     }
   }
   return worst.messages();
@@ -118,7 +114,7 @@ export function nodeWaterProblems(view: NetworkView, nid: NodeId): string[] {
   const h = node.elevation - ground.heightAt(x, y);
   const out: string[] = [];
   const wet = waterLevelOf(ground, x, y) > -Infinity;
-  if ((node.uturnOpening || node.midCrossing) && h < -GROUND_BAND && wet) out.push('水下隧道里不能设掉头开口和路段人行横道');
+  if ((node.uturnOpening || node.midCrossing) && h < -GROUND_BAND && wet) out.push('水下隧道不能设掉头开口或人行横道');
   if (nodeType(view, nid)?.kind === 'junction' && nearGround(h)) {
     const reach = JUNCTION_RADIUS + SHORE_MARGIN;
     let gap = reach;
@@ -126,8 +122,8 @@ export function nodeWaterProblems(view: NetworkView, nid: NodeId): string[] {
       const a = (2 * Math.PI * i) / JUNCTION_DIRECTIONS;
       gap = Math.min(gap, shoreGap(ground, x, y, Math.cos(a), Math.sin(a), reach));
     }
-    if (wet) out.push(`路口压在水里，${WATER_ADVICE}`);
-    else if (gap < reach) out.push(`路口离水岸只有约 ${fmt(Math.max(0, gap - JUNCTION_RADIUS))} m，要 ≥ ${SHORE_MARGIN} m（路口占地半径按 ${JUNCTION_RADIUS} m 算），${WATER_ADVICE}`);
+    if (wet) out.push('路口位于水面以下');
+    else if (gap < reach) out.push('路口距水岸过近');
   }
   return out;
 }
@@ -150,7 +146,7 @@ export function planWaterErrors(base: NetworkView, view: NetworkView, changeset:
     else {
       const before = base.getSegment(sid);
       if (before && segmentWaterProblems(base, before).length > 0) continue;
-      out.push(...problems.map((p) => `切开或改动后的已有道路：${p}`));
+      out.push(...problems.map((p) => `改动的道路：${p}`));
     }
   }
   const nodes = new Set<NodeId>();

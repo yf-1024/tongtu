@@ -236,7 +236,7 @@ export function findCrossing(base: PlanBase, p: Vec2): Crossing | string | null 
   const list = hits.get(best.key)!;
   const h = list[0]!;
   const dz = Math.min(...list.map((x) => Math.abs(x.za - x.zb)));
-  if (dz < MIN_CLEARANCE - 0.01) return `两条路在这里高差 ${dz.toFixed(1)} m，不是立体交叉（至少 ${MIN_CLEARANCE} m）：立交模板只放在已经修好的跨线处`;
+  if (dz < MIN_CLEARANCE - 0.01) return `这里还不是立体交叉，先修出跨线再套立交`;
   const aUpper = h.za > h.zb;
   const upper = aUpper ? h.a : h.b;
   const lower = aUpper ? h.b : h.a;
@@ -281,31 +281,31 @@ const EXISTING_REACH = 250;
 export function crossingProblem(base: PlanBase, c: Crossing, form: InterchangeForm): string | null {
   const name = INTERCHANGE_FORM_NAMES[form];
   const skew = skewDeg(c, c.w);
-  if (skew > MAX_SKEW_DEG) return `交角 ${(90 - skew).toFixed(0)}°，立交模板要求两条路交角在 ${90 - MAX_SKEW_DEG}° 以上`;
-  if (!c.main.dual) return `${name}要求上层是双幅快速路或高速公路`;
+  if (skew > MAX_SKEW_DEG) return `两条路交角过小，无法布置立交`;
+  if (!c.main.dual) return `这个立交要求上层是双幅快速路或高速公路`;
   if (c.mainBelow) {
-    if (form === 'cloverleaf') return `${name}还不支持主线下穿；下穿时用菱形、单点菱形或部分苜蓿叶`;
-    if (Math.abs(c.cross.elevation - base.ground.heightAt(c.center.x, c.center.y)) > GROUND_BAND) return `${name}下穿时被交路要在地面上（匝道在地面落地接被交路）`;
+    if (form === 'cloverleaf') return `紧凑苜蓿叶不能主线下穿，改用菱形或部分苜蓿叶`;
+    if (Math.abs(c.cross.elevation - base.ground.heightAt(c.center.x, c.center.y)) > GROUND_BAND) return `主线下穿时，被交路要在地面上`;
   }
   if (form === 'cloverleaf') {
-    if (!c.cross.dual) return `${name}要求两条路都是双幅快速路或高速公路`;
+    if (!c.cross.dual) return `这个立交要求两条路都是双幅快速路或高速公路`;
   } else {
     const cs = base.getCrossSection(c.cross.crossSectionId)!;
-    if (c.cross.dual || cs.roadClass === 'expressway' || cs.roadClass === 'highway') return `${name}的下层要是快速路、高速公路以外的道路（端部路口与它平交）；两条快速路相交用紧凑苜蓿叶`;
+    if (c.cross.dual || cs.roadClass === 'expressway' || cs.roadClass === 'highway') return `这个立交的下层要是普通道路，两条快速路相交用紧凑苜蓿叶`;
     if (isOneWay(cs)) return `${name}的下层要是双向道路`;
   }
   if (form === 'spui' && c.mainBelow && !spuiCovered(base, c)) {
-    return `${name}下穿时主线在交点两侧 ${SPUI.pairEnd} m 内要是暗埋段（离地深度至少 ${COVER_MIN_DEPTH.toFixed(1)} m）：主线下方的单行路在隧道顶上`;
+    return `主线下穿要埋得够深，交点两侧得是暗埋段`;
   }
   if (form === 'spui' && !c.mainBelow && c.main.elevation - c.cross.elevation < SPUI_MIN_RISE - 0.01) {
-    return `${name}要求主线比被交路高 ${SPUI_MIN_RISE} m 以上（匝道在主线下方的单行路旁落地，太低时与单行路净空不足）`;
+    return `主线需高于被交路 ${SPUI_MIN_RISE} m 以上`;
   }
   // 已有立交：交点附近已有匝道
   const reach = EXISTING_REACH;
   for (const sid of base.querySegments({ minX: c.center.x - reach, minY: c.center.y - reach, maxX: c.center.x + reach, maxY: c.center.y + reach })) {
     const cs = base.getCrossSection(base.getSegment(sid)!.crossSectionId)!;
     if (cs.roadClass !== RAMP_CLASS) continue;
-    if (base.getCurve(sid)!.points.some((q) => Math.hypot(q.x - c.center.x, q.y - c.center.y) <= reach)) return `这里已有立交（交点 ${EXISTING_REACH} m 内有匝道）`;
+    if (base.getCurve(sid)!.points.some((q) => Math.hypot(q.x - c.center.x, q.y - c.center.y) <= reach)) return '此处已有立交';
   }
   return null;
 }
@@ -334,7 +334,7 @@ export function bendProblem(c: Crossing, form: InterchangeForm, tier: Interchang
   const t = c.main.width + (form === 'diamond' ? DIAMOND.terminal : PARCLO[tier].terminal);
   const skew = Math.max(skewDeg(c, crossPathAt(c.crossPath, t).tangent), skewDeg(c, crossPathAt(c.crossPath, -t).tangent));
   if (skew <= MAX_SKEW_DEG) return null;
-  return `被交路弯得太急：端部路口处（离交点 ${t.toFixed(0)} m）被交路与主线的交角只有 ${Math.floor(90 - skew)}°，${INTERCHANGE_FORM_NAMES[form]}要求 ${90 - MAX_SKEW_DEG}° 以上；换一处被交路较直的跨线，或用单点菱形（只在交点处与被交路相交）`;
+  return `被交路转弯半径不足，端部路口无法布置；改为较直路段或单点菱形`;
 }
 
 /**
@@ -346,8 +346,7 @@ function bendNote(c: Crossing): string | null {
   const a = crossPathAt(c.crossPath, -BEND_SPAN).tangent;
   const b = crossPathAt(c.crossPath, BEND_SPAN).tangent;
   const turn = Math.acos(Math.min(1, dot(a, b)));
-  const radius = turn > 0 ? `半径约 ${Math.round((2 * BEND_SPAN) / turn)} m` : '有弯';
-  return `被交路在交点附近是弯的（${radius}），匝道和端部路口按弯道布置后放不下；换一处被交路较直的跨线，或用单点菱形`;
+  return `被交路转弯半径不足${turn > 0 ? `（半径约 ${Math.round((2 * BEND_SPAN) / turn)} m）` : ''}，无法布置；改为较直路段或单点菱形`;
 }
 
 /** bendNote 量半径时交点前后各取的弧长（米）。 */
@@ -510,7 +509,7 @@ function placeAlongMain(b: InterchangeBuilder, f: Frame, from: number, sign: 1 |
     b.restore(start);
   }
   if (best !== null) return place(best.x);
-  throw last ?? new BuildStepError('出入口', [`主线在交点 ${UNDERPASS_RAMP_REACH} m 内没有离地深度不超过 ${UNDERPASS_RAMP_DEPTH} m 的位置，匝道爬不到地面`]);
+  throw last ?? new BuildStepError('出入口', [`主线附近没有位置让匝道爬回地面`]);
 }
 
 interface SpuiParams {
@@ -921,7 +920,7 @@ function undergroundRamp(base: PlanBase, added: readonly RoadSegment[]): string 
     }
   }
   if (worst >= -RAMP_CUT_MAX) return null;
-  return `匝道在地形高点处钻进地下（最低离地 ${worst.toFixed(1)} m）；立交模板按平地布置，坡太陡时匝道接不上地面：换到坡缓处，或逐条修匝道`;
+  return '匝道纵坡超过上限，部分低于地面；改缓坡或逐条修匝道';
 }
 
 /**
@@ -956,7 +955,7 @@ export class TemplateRun {
     const relief = base.ground.flat ? 0 : terrainRelief(base, c, templateReach(c, form, tier));
     this.terrainNote =
       relief > TERRAIN_RELIEF_NOTE
-        ? `（这一带地形起伏 ${relief.toFixed(0)} m，立交模板按平地布置，坡地上匝道接不上地面；换到坡缓处，或逐条修匝道）`
+        ? '地形起伏较大，匝道可能无法接入地面'
         : null;
     const problem = crossingProblem(base, c, form) ?? bendProblem(c, form, tier);
     if (problem) {
@@ -1015,7 +1014,7 @@ export class TemplateRun {
       ? this.cleared.filter((sid) => entersPolygon(this.root.getCurve(sid)!.points, footprint.outline))
       : [];
     if (blocked.length > 0) {
-      this.failed = { label: '', errors: [`占地范围内有 ${blocked.length} 条已有道路（立交模板不拆路）`], blocked, footprint, note: null };
+      this.failed = { label: '', errors: [`占地范围内有 ${blocked.length} 条现有道路，需先拆除`], blocked, footprint, note: null };
       return;
     }
     this.pass = 2;

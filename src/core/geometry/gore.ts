@@ -100,9 +100,9 @@ export type GoreResult = { readonly gore: GoreLayout; readonly problem: null } |
 const fail = (problem: string): GoreResult => ({ gore: null, problem });
 
 /** 三角区一侧的主线臂到下一个节点为止放不下三角区。 */
-export const GORE_MAIN_TOO_SHORT = '主线太短，放不下三角区';
+export const GORE_MAIN_TOO_SHORT = '主线长度不足，无法布置三角区';
 /** 匝道臂到下一个节点为止离主线不够远（贴着主线走或这一段太短），放不下三角区。 */
-export const GORE_RAMP_TOO_CLOSE = '匝道到第一个节点为止离主线不够远，放不下三角区';
+export const GORE_RAMP_TOO_CLOSE = '匝道距主线过近，无法布置三角区';
 
 /** 最右（side = 'right'）或最左车道元素的外边缘偏移（路段坐标，向右为正）；没有车道时取外缘。 */
 function laneEdge(spans: readonly ElementSpan[], side: 'left' | 'right'): number {
@@ -217,7 +217,7 @@ function computeRightGore(input: GoreInput, swapped: boolean, extra: { main: num
   const { node, arms, roles, miters } = input;
   const R = arms[roles.ramp]!;
   const M = arms[roles.gore]!;
-  if (swapped ? !(M.shift! < 0) : !(R.shift! > 0)) return fail(input.fork ? '匝道分岔节点的右分支偏移必须为正' : '匝道偏移与三角区的一侧不符');
+  if (swapped ? !(M.shift! < 0) : !(R.shift! > 0)) return fail(input.fork ? '匝道偏移方向不对，放不下三角区' : '匝道偏移与三角区的一侧不符');
   const LR = R.curve.length;
   const LM = M.curve.length;
   // 匝道左缘、主线右缘（路段坐标）；三角区在主线路段右侧、匝道路段左侧
@@ -334,7 +334,7 @@ function computeRightGore(input: GoreInput, swapped: boolean, extra: { main: num
   }
   const flat = ring.map(xy);
   const area = signedArea(flat);
-  if (ring.length < 3 || Math.abs(area) <= 1e-9 || isSelfIntersecting(flat)) return fail('三角区形状无法生成（匝道与主线的走向不合适）');
+  if (ring.length < 3 || Math.abs(area) <= 1e-9 || isSelfIntersecting(flat)) return fail('三角区形状做不出来');
   if (area < 0) ring.reverse();
 
   // 外侧路肩在匝道外侧：右侧出入口在右，左侧出入口（交换过角色）在左；匝道分岔节点两侧都有

@@ -37,10 +37,10 @@ export function planAddUturnOpening(net: RoadNetwork, segmentId: SegmentId, s: n
   const cs = seg && net.getCrossSection(seg.crossSectionId);
   const c = net.getCurve(segmentId);
   if (!seg || !cs || !c) return fail(`这条路不存在`);
-  if (seg.start === seg.end) return fail('首尾相接的环形路段上不能设掉头开口');
+  if (seg.start === seg.end) return fail('环形路段上不能设掉头开口');
   const problem = openingArmProblem(seg, cs, segmentProfile(net, seg));
   if (problem) return fail(problem);
-  if (s < MIN_SEGMENT_LENGTH || c.length - s < MIN_SEGMENT_LENGTH) return fail('离路段端点太近，放不下掉头开口');
+  if (s < MIN_SEGMENT_LENGTH || c.length - s < MIN_SEGMENT_LENGTH) return fail('距路段端点过近，无法布置掉头开口');
   const split = splitSegmentWithNode(net, seg, c, s, (first, second) => ({ uturnOpening: { from: [first, second] } }), '掉头开口');
   if (typeof split === 'string') return fail(split);
   const { base, node, a, b, changeset } = split;
@@ -50,13 +50,13 @@ export function planAddUturnOpening(net: RoadNetwork, segmentId: SegmentId, s: n
   if (!layout?.opening) return fail('这里不能设掉头开口');
   const own = junctionShapeProblem(layout);
   if (own) return fail(own);
-  if (approachFixes(view, [seg.start, seg.end]).warnings.length) return fail('离进口道加车道的位置太近，放不下掉头开口');
+  if (approachFixes(view, [seg.start, seg.end]).warnings.length) return fail('距进口道加车道位置过近，无法布置掉头开口');
   const errors: string[] = [];
   const warnings: string[] = [];
   checkPlannedChange(base, changeset, [a.id, b.id], errors, warnings);
   if (errors.length) return { ok: false, errors, warnings };
   const opening = openingUturns(view, node.id);
-  if (opening.length === 0) return fail('路面太窄，放不下掉头路径');
+  if (opening.length === 0) return fail('路面宽度不足，无法布置掉头');
   node.uturnOpening = { from: opening };
   return done(changeset, warnings);
 }
@@ -73,7 +73,7 @@ export function planSetUturnOpening(net: RoadNetwork, nodeId: NodeId, from: read
   const n = net.getNode(nodeId);
   if (!n?.uturnOpening) return fail('这里没有掉头开口');
   const sorted = [...new Set(from)].sort((x, y) => x - y);
-  if (sorted.length === 0) return fail('至少要留一个方向能掉头；不要开口时删除它');
+  if (sorted.length === 0) return fail('至少要留一个方向能掉头；不要开口就删掉它');
   const before = cloneNode(n as RoadNode);
   const after: RoadNode = { ...cloneNode(before), uturnOpening: { from: sorted } };
   const problems = uturnOpeningProblems(net, nodeId, after.uturnOpening!);
@@ -84,7 +84,7 @@ export function planSetUturnOpening(net: RoadNetwork, nodeId: NodeId, from: read
     segments: { added: [], removed: [], modified: [] },
   };
   const possible = new Set(openingUturns(new OverlayView(net, changeset), nodeId));
-  if (sorted.some((s) => !possible.has(s))) return fail('这个方向放不下掉头路径');
+  if (sorted.some((s) => !possible.has(s))) return fail('这个方向放不下掉头');
   return done(changeset);
 }
 

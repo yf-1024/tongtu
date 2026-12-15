@@ -531,8 +531,8 @@ describe('分幅点', () => {
   });
 
   it('方向偏差超过 0.5°、两幅重叠：规划时拒绝', () => {
-    expect(problemOf(splitNet({ turnDeg: 3 }), 2)).toBe('分幅点处各幅与主干方向不一致（必须相切）');
-    expect(problemOf(splitNet({ shiftOut: 4, shiftIn: 4 }), 2)).toBe('分幅点处相邻两幅路面重叠（偏移太小）');
+    expect(problemOf(splitNet({ turnDeg: 3 }), 2)).toBe('分幅与主干夹角超过允许值');
+    expect(problemOf(splitNet({ shiftOut: 4, shiftIn: 4 }), 2)).toBe('分幅处路面重叠');
   });
 });
 

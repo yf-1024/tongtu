@@ -11,7 +11,7 @@ import type { NetworkView, ReadonlyRoadSegment } from './view';
 // 规划时用路网数据（节点高程按路段线性插值，不含竖曲线）：这里的长度只用来和 100 m、500 m、1000 m、3 s 行程比较，竖曲线的差别可以忽略。
 
 /** 隧道里修平面路口时的提示。 */
-export const TUNNEL_JUNCTION_MESSAGE = '隧道里不能修平面路口（只能分流、合流或接匝道）';
+export const TUNNEL_JUNCTION_MESSAGE = '隧道内不能设平面路口';
 /** 同孔设人行道、非机动车道的隧道，暗埋段总长超过此值（米）时拒绝（GB 55011-2021 第 3.4.7 条"严禁"）。 */
 export const TUNNEL_SHARED_MAX = 1000;
 /** 超过此值（米）时警告（CJJ 221-2015 第 4.3.3 条"宜不超过"）。 */
@@ -148,9 +148,9 @@ export function checkTunnels(view: NetworkView, newSegmentIds: readonly SegmentI
     if (covered >= TUNNEL_GRADE_MIN_LENGTH) for (const id of run) result.tunnelGrade.add(id);
     if (segs.some((s) => sharesTube(view, s))) {
       if (covered > TUNNEL_SHARED_MAX) {
-        result.errors.push(`隧道暗埋段 ${Math.round(covered)} m，超过 ${TUNNEL_SHARED_MAX} m 时不能设人行道和非机动车道（GB 55011 第 3.4.7 条），请换横断面`);
+        result.errors.push(`隧道暗埋段超过 ${TUNNEL_SHARED_MAX / 1000} km，不能设人行道或非机动车道`);
       } else if (covered > TUNNEL_SHARED_WARN) {
-        result.warnings.push(`隧道暗埋段 ${Math.round(covered)} m，带人行道或非机动车道的隧道宜不超过 ${TUNNEL_SHARED_WARN} m（CJJ 221 第 4.3.3 条）`);
+        result.warnings.push(`隧道暗埋段超过 ${TUNNEL_SHARED_WARN} m，不宜设人行道或非机动车道`);
       }
     }
   }

@@ -4,7 +4,7 @@ import { type SampledCurve, buildSampledCurve } from '../math/curve';
 import { insideMap } from '../mapBounds';
 import { projectOnPolyline } from '../math/polyline';
 import type { Vec2 } from '../math/types';
-import { cross, distance, dot, normalize, rightNormal, sub } from '../math/vec';
+import { cross, dot, normalize, rightNormal, sub } from '../math/vec';
 import { COMBINE_MAX_GAP, COMBINE_MIN_RUN, COMBINE_REACH } from './autoCombine';
 import { canCombineAll, combinedSectionId, oppositeShift, partOffsets } from './combinedSection';
 import { controlResetBy } from './controlLinkage';
@@ -262,7 +262,7 @@ export function planParallelCombined(base: PlanBase, req: ParallelRequest, lines
       const to = project(path, toP);
       const pieces = cutPath(path, from, to);
       if (pieces.length === 0) {
-        errors.push(`第 ${i + 1} 条平行路：合幅点之间的分开段太短`);
+        errors.push(`第 ${i + 1} 条平行路：合幅点之间的分开段过短`);
         return fail();
       }
       const startNode = req.roads[i]!.startNode;
@@ -333,15 +333,15 @@ function fuseAt(view: PlanBase, trunkNode: NodeId, parts: readonly NodeId[], shi
   const modified: { before: RoadSegment; after: RoadSegment }[] = [];
   for (const nid of parts) {
     const node = view.getNode(nid)!;
-    if (node.segments.length !== 1) return '合幅点上的路端要是断头';
+    if (node.segments.length !== 1) return '合幅点只能接在断头的路端上';
     const seg = cloneSegment(view.getSegment(node.segments[0]!)! as RoadSegment);
     const end = seg.start === nid ? 'start' : 'end';
     const p = node.position;
     const dir = normalize(end === 'start' ? sub(seg.c1, p) : sub(p, seg.c2));
     const rel = sub(p, trunk.position);
-    if (Math.abs(dot(rel, dir)) > FUSE_TOL) return `合幅点上第 ${parts.indexOf(nid) + 1} 条路的端点偏离组合路段端点的法向 ${distance(p, trunk.position).toFixed(2)} m`;
+    if (Math.abs(dot(rel, dir)) > FUSE_TOL) return `这条路对不上合幅点的位置`;
     const shift = shifts[parts.indexOf(nid)]!;
-    if (Math.abs(dot(rel, rightNormal(dir)) - shift) > FUSE_TOL) return `合幅点上第 ${parts.indexOf(nid) + 1} 条路的端点偏移与组合横断面对不上`;
+    if (Math.abs(dot(rel, rightNormal(dir)) - shift) > FUSE_TOL) return `这条路对不上合幅点的横断面`;
     const next = cloneSegment(seg);
     if (end === 'start') {
       next.start = trunkNode;

@@ -74,7 +74,7 @@ describe('臂变了：保留还有效的设定', () => {
     const r = planRoad(net, v(0, 0), v(80, -80));
     if (!r.ok) throw new Error(r.errors.join('；'));
     expect(r.controlReset).toEqual([]);
-    expect(r.warnings).toContain('路口接上新路，信号配时里加了一个新路的相位');
+    expect(r.warnings).toContain('信号配时已为新路增加一个相位');
     net.applyChangeset(r.changeset, 'forward');
     const plan = planOf(net, j.nodeId)!;
     expect(plan.offset).toBe(old.offset);
@@ -256,7 +256,7 @@ describe('validateNetwork：路口控制的结构', () => {
       control: { kind: 'unsignalized', signs: [{ approach: e, sign: 'yield' }, { approach: e, sign: 'stop' }, { approach: 99999, sign: 'stop' }] },
     });
     const msg = validateNetwork(net).join('；');
-    expect(msg).toMatch(/让行标志里进口道 \d+ 出现了两次/);
+    expect(msg).toMatch(/让行标志里进口道 \d+ 重复/);
     expect(msg).toMatch(/路段 99999 不是这个路口的臂/);
   });
 });

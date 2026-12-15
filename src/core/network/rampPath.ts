@@ -151,7 +151,7 @@ export function rampPath(input: RampPathInput): RampPathResult {
     const beziers: CubicBezier[] = [];
     if (st.type === 'arc') {
       const a = arcThrough(P, d, F);
-      if (!a) return { ok: false, error: first ? (exit ? '匝道终点不能在分流点正后方' : '匝道起点不能在合流点正前方') : `第 ${k + 1} 笔圆弧的终点不能在上一笔末端的正后方` };
+      if (!a) return { ok: false, error: first ? (exit ? '匝道终点不能在分流点正后方' : '匝道起点不能在合流点正前方') : `匝道起点或终点方向相反` };
       if (a.angle === 0) beziers.push({ p0: P, p1: addScaled(P, d, a.length / 3), p2: addScaled(F, d, -a.length / 3), p3: F });
       else beziers.push(...arcBeziers(P, d, a.radius, a.angle, a.turn, F));
     } else if (st.type === 'path') {
@@ -160,10 +160,10 @@ export function rampPath(input: RampPathInput): RampPathResult {
       const gap0 = distance(st.beziers[0]!.p0, P);
       const gap1 = distance(st.beziers[st.beziers.length - 1]!.p3, F);
       if (gap0 > PATH_END_TOLERANCE) {
-        return { ok: false, error: first ? `匝道线形的起点离${exit ? '分流' : '合流'}处 ${gap0.toFixed(1)} m，接不上` : `第 ${k + 1} 笔的起点离上一笔末端 ${gap0.toFixed(1)} m，接不上` };
+        return { ok: false, error: first ? `匝道笔线未接上` : `第 ${k + 1} 笔的起点离上一笔末端 ${gap0.toFixed(1)} m，接不上` };
       }
       // 远端可能换成 3 m 以内的已有节点（resolveFar），只检查中间点
-      if (!last && gap1 > PATH_END_TOLERANCE) return { ok: false, error: `第 ${k + 1} 笔的终点离中间点 ${gap1.toFixed(1)} m，接不上` };
+      if (!last && gap1 > PATH_END_TOLERANCE) return { ok: false, error: `匝道笔线没有接上，终点离中间点有间隙` };
       beziers.push(...st.beziers);
     } else {
       // 控制点投影到切线上：出口在 D 前方，入口在 M 后方（绘制方向）
@@ -175,10 +175,10 @@ export function rampPath(input: RampPathInput): RampPathResult {
       const chord = distance(P, F);
       const h = st.control ? along(st.control) : aligned ? (meet ? meet.s : chord / 2) : along(F) / 2;
       if (!(along(F) > 0)) {
-        return { ok: false, error: first ? (exit ? '匝道终点必须在分流点前方' : '匝道起点必须在合流点后方') : `第 ${k + 1} 笔的终点必须在上一笔末端的前方` };
+        return { ok: false, error: first ? (exit ? '匝道终点必须在分流点前方' : '匝道起点必须在合流点后方') : `第 ${k + 1} 笔终点不在上一笔前方` };
       }
       if (!(h > 1)) {
-        return { ok: false, error: first ? (exit ? '形状控制点必须在分流点前方' : '形状控制点必须在合流点后方') : `第 ${k + 1} 笔的控制点必须在上一笔末端的前方` };
+        return { ok: false, error: first ? (exit ? '形状控制点必须在分流点前方' : '形状控制点必须在合流点后方') : `形状控制点方向相反，需位于行车方向前方` };
       }
       const handle = (2 / 3) * h;
       const p1 = first && input.firstHandle ? input.firstHandle(handle) : addScaled(P, d, handle);

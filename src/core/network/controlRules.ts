@@ -26,23 +26,23 @@ export function junctionSettingsProblems(
   const node = view.getNode(nodeId);
   if (!node) return [`节点 ${nodeId} 不存在`];
   const at = `节点 ${nodeId}`;
-  if (!isIntersectionNode(view, nodeId)) return [`${at} 不是路口（分合流点、分幅点和少于 3 条臂的节点都不是），不能设定路口控制`];
+  if (!isIntersectionNode(view, nodeId)) return [`${at} 不是路口，不能设路口控制`];
   const arms = new Map(armMotorLanes(view, nodeId).map((a) => [a.segmentId, a]));
   const errors: string[] = [];
   const inbound = (s: SegmentId, what: string) => {
     const a = arms.get(s);
     if (!a) errors.push(`${at}：${what}引用的路段 ${s} 不是这个路口的臂`);
-    else if (a.inbound.length === 0) errors.push(`${at}：${what}引用的路段 ${s} 没有驶入路口的机动车道`);
+    else if (a.inbound.length === 0) errors.push(`${at}：${what}引用的路段 ${s} 没有驶入机动车道`);
   };
   const outbound = (s: SegmentId, what: string) => {
     const a = arms.get(s);
     if (!a) errors.push(`${at}：${what}引用的路段 ${s} 不是这个路口的臂`);
-    else if (a.outbound.length === 0) errors.push(`${at}：${what}引用的路段 ${s} 没有驶离路口的机动车道`);
+    else if (a.outbound.length === 0) errors.push(`${at}：${what}引用的路段 ${s} 没有驶离机动车道`);
   };
   const unique = (xs: readonly SegmentId[], what: string) => {
     const seen = new Set<SegmentId>();
     for (const s of xs) {
-      if (seen.has(s)) errors.push(`${at}：${what}里进口道 ${s} 出现了两次`);
+      if (seen.has(s)) errors.push(`${at}：${what}里进口道 ${s} 重复`);
       seen.add(s);
     }
   };
@@ -76,7 +76,7 @@ function planStructureProblems(
     for (const m of p.movements) {
       inbound(m.from, name);
       outbound(m.to, name);
-      if (m.from === m.to) errors.push(`${at}：${name}里有掉头（掉头跟随左转或直行的灯，不放进相位）`);
+      if (m.from === m.to) errors.push(`${at}：${name}里有掉头`);
       const key = movementKey(m);
       if (seen.has(key)) errors.push(`${at}：${name}里流向 ${key} 重复`);
       seen.add(key);

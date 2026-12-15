@@ -227,7 +227,7 @@ describe('换成主辅路：整条路两侧各一条辅路', () => {
 
   it('不能还原的情况：普通路、「换成主辅路」之外的主辅路（预设卡片修的）没有原来的路型', () => {
     const { net, mid } = betweenJunctions();
-    expect(restorePlainProblem(net, mid)).toContain('不是用');
+    expect(restorePlainProblem(net, mid)).toContain('不是从主辅路换出');
     // 主辅路预设卡片一笔修出来的：主幅是主路预设，不是派生的，没有原来的路型
     const preset = new RoadNetwork();
     const r = planAddRoad(preset, {
@@ -239,7 +239,7 @@ describe('换成主辅路：整条路两侧各一条辅路', () => {
     });
     if (!r.ok) throw new Error(r.errors.join('；'));
     preset.applyChangeset(r.changeset, 'forward');
-    expect(restorePlainProblem(preset, preset.segmentIds()[0]!)).toContain('不是用');
+    expect(restorePlainProblem(preset, preset.segmentIds()[0]!)).toContain('没有原路型');
     expect(planRestorePlain(preset, preset.segmentIds()[0]!).ok).toBe(false);
   });
 

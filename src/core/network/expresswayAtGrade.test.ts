@@ -19,7 +19,7 @@ describe('快速路平交', () => {
     net.applyChangeset(r.changeset, 'forward');
     const x = planRoad(net, v(600, -200), v(600, 200), { cs: 'arterial-4board-6' });
     expect(x.ok).toBe(false);
-    if (!x.ok) expect(x.errors).toEqual(['路口离得太近或夹角太小，路口放不下（路面会重叠）']);
+    if (!x.ok) expect(x.errors).toEqual(['路口间距不足或夹角过小']);
   });
 
   it('单幅快速路被横路穿过：修得出、建议、几何合法', () => {

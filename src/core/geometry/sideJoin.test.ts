@@ -324,7 +324,7 @@ describe('辅路接入口', () => {
     expect(kept.net.getNode(kept.node)!.control).toBeDefined();
 
     const changed = plan(false);
-    expect(changed.warnings.join('；')).toContain('路口改为仅辅路，点路口可切换接法');
+    expect(changed.warnings.join('；')).toContain('路口已改为仅辅路');
     changed.net.applyChangeset(changed.cs, 'forward');
     expect(changed.net.getNode(changed.node)!.joinMode).toBeUndefined();
     expect(computeJunctionLayout(changed.net, changed.node)!.sideJoin).not.toBeNull();
@@ -387,7 +387,7 @@ describe('辅路接入口', () => {
     const warnings: string[] = [];
     checkPlannedChange(toPlanBase(net), cs, [], errors, warnings);
     expect(errors).toEqual([]);
-    expect(warnings.join('；')).toContain('路口的辅路接入口已取消');
+    expect(warnings.join('；')).toContain('辅路接入口已取消');
     net.applyChangeset(cs, 'forward');
     expect(net.getNode(node)!.laneLinks).toBeUndefined();
     expect(computeJunctionLayout(net, node)!.sideJoin).toBeNull();
@@ -489,7 +489,7 @@ describe('辅路接入口：十字', () => {
       ...base,
       { from: { segment: north!.segmentId, laneIndex: north!.inbound[0]! }, to: { segment: south!.segmentId, laneIndex: south!.outbound[0]! } },
     ]);
-    expect(straight.ok ? '' : straight.errors.join('；')).toContain('两条横路之间不能直接相连');
+    expect(straight.ok ? '' : straight.errors.join('；')).toContain('两条横路不能直接相连');
     const uturn = planSetLaneLinks(net, node, [
       ...base,
       { from: { segment: north!.segmentId, laneIndex: north!.inbound[0]! }, to: { segment: north!.segmentId, laneIndex: north!.outbound[0]! } },
@@ -918,12 +918,12 @@ describe('主辅路路口圆盘：切换的变更集', () => {
     expect(currentJoinKind(net, node)).toBe('full');
     expect(joinTargetsOf(net, node)).not.toContain('side');
     const info = joinInfoOf(net, node)!;
-    expect(info.reason).toContain('做不了仅辅路');
-    expect(info.options[0]!.reason).toContain('做不了仅辅路');
+    expect(info.reason).toContain('无法设置仅辅路');
+    expect(info.options[0]!.reason).toContain('无法设置仅辅路');
     const before = JSON.stringify(net.contentJSON());
     const res = planSetJoinMode(net, node, 'side');
     expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.errors.join('；')).toContain('做不了仅辅路');
+    if (!res.ok) expect(res.errors.join('；')).toContain('无法设置仅辅路');
     expect(JSON.stringify(net.contentJSON())).toBe(before);
   });
 

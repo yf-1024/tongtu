@@ -179,7 +179,7 @@ export abstract class SegmentNodeEditor {
         this.editor.hideLabel();
         this.blockerRing.hide();
       } else {
-        this.editor.showLabel(e.screenX, e.screenY, [{ text: r.blocker?.text ?? r.errors.join('；'), tone: 'error' }]);
+        this.editor.showLabel(e.screenX, e.screenY, [{ text: r.blocker?.text ?? r.errors.join('；'), tone: 'error', ...(r.blocker?.detail ? { detail: r.blocker.detail } : {}) }]);
         this.blockerRing.show(this.ctx?.overlay ?? null, r.blocker, this.editor.network.ground);
       }
     }
@@ -201,7 +201,7 @@ export abstract class SegmentNodeEditor {
     if (Math.hypot(d.target.x - node.position.x, d.target.y - node.position.y) < 0.5) return;
     const r = planMoveNode(this.editor.network, { nodeId: d.id, position: d.target });
     if (!r.ok) {
-      this.editor.notify(r.blocker?.text ?? r.errors.join('；'), 'error');
+      this.editor.notify(r.blocker?.text ?? r.errors.join('；'), 'error', r.blocker?.detail);
       return;
     }
     this.editor.execute(this.text.moveAction, r.changeset);

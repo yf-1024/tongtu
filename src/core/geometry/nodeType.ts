@@ -362,11 +362,11 @@ export function crossingFrom(view: NetworkView, node: ReadonlyRoadNode, arms: re
  * 要有两个方向的机动车道；快速路、匝道不能（lanes.md"快速路的臂除外"，实施条例第八十二条）；带附加车道或端点偏移的不能。
  */
 export function openingArmProblem(seg: ReadonlyRoadSegment, cs: CrossSection, profile: SegmentProfile): string | null {
-  if (isExpresswayOrHighway(cs.roadClass) || cs.roadClass === 'ramp') return '快速路、高速公路和匝道上不能设掉头开口';
+  if (isExpresswayOrHighway(cs.roadClass) || cs.roadClass === 'ramp') return '快速路、高速公路和匝道不能设掉头开口';
   const motor = cs.elements.filter((e) => e.kind === 'lane' && e.use !== 'bike');
   const dirs = new Set(motor.map((e) => (e.kind === 'lane' ? e.direction : null)));
-  if (dirs.size < 2) return '单向路上不能设掉头开口';
-  if (profile.firstAuxLane < profile.lanes.length) return '带附加车道的路段上不能设掉头开口';
+  if (dirs.size < 2) return '单行路不能设掉头开口';
+  if (profile.firstAuxLane < profile.lanes.length) return '带附加车道的路段不能设掉头开口';
   if (seg.startShift !== undefined || seg.endShift !== undefined) return '接在匝道或变宽点上的路段不能设掉头开口';
   return null;
 }
@@ -376,11 +376,11 @@ export function openingArmProblem(seg: ReadonlyRoadSegment, cs: CrossSection, pr
  * 要有两个方向的机动车道（单向路不做）；快速路、高速公路、匝道不能（行人不得进入）；带附加车道或端点偏移的不能（横道要跨过整个车行道，附加车道在这里变宽会让横道长度不定）。
  */
 export function midCrossingArmProblem(seg: ReadonlyRoadSegment, cs: CrossSection, profile: SegmentProfile): string | null {
-  if (isExpresswayOrHighway(cs.roadClass) || cs.roadClass === 'ramp') return '快速路、高速公路和匝道上不能设路段人行横道';
+  if (isExpresswayOrHighway(cs.roadClass) || cs.roadClass === 'ramp') return '快速路、高速公路和匝道不能设路段人行横道';
   const motor = cs.elements.filter((e) => e.kind === 'lane' && e.use !== 'bike');
   const dirs = new Set(motor.map((e) => (e.kind === 'lane' ? e.direction : null)));
-  if (dirs.size < 2) return '单向路上不能设路段人行横道';
-  if (profile.firstAuxLane < profile.lanes.length) return '带附加车道的路段上不能设路段人行横道';
+  if (dirs.size < 2) return '单行路不能设路段人行横道';
+  if (profile.firstAuxLane < profile.lanes.length) return '带附加车道的路段不能设路段人行横道';
   if (seg.startShift !== undefined || seg.endShift !== undefined) return '接在匝道或变宽点上的路段不能设路段人行横道';
   return null;
 }

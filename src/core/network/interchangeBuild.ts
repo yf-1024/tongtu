@@ -165,7 +165,7 @@ export class InterchangeBuilder {
       ...(avoid ? { avoid } : {}),
     });
     const pick = endDirection && o.shape ? list.find((c) => c.shape === o.shape) : pickTangentCandidate(list);
-    if (!pick) throw new BuildStepError(label, [`求不出线形${o.shape === 'bypass' ? '（绕不过已有匝道）' : ''}`]);
+    if (!pick) throw new BuildStepError(label, [`这里排不出匝道线形`]);
     return pick;
   }
 

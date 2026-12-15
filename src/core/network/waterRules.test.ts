@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GeometryCache } from '../geometry/GeometryCache';
-import { CHANNEL_HALF_WIDTH, PIER_MAX_WATER_DEPTH, SHORE_MARGIN, waterLevelOf } from '../water';
+import { CHANNEL_HALF_WIDTH, PIER_MAX_WATER_DEPTH, waterLevelOf } from '../water';
 import { riverGround } from '../testing/grounds';
 import { addRoad, buildScenario, planRoad, v } from '../testing/scenarios';
 import { RoadNetwork } from './RoadNetwork';
@@ -16,7 +16,7 @@ describe('地面路不能压在水里', () => {
   it('贴地穿过大河：拒绝，提示改桥或改隧道', () => {
     const r = planRoad(big(), v(0, -200), v(0, 200));
     expect(r.ok).toBe(false);
-    expect(errorsOf(r)).toMatch(/压在水里（水深 4\.0 m）.*改桥或改隧道/);
+    expect(errorsOf(r)).toMatch(/路面位于水面以下/);
   });
 
   it('只在岸上、离岸线够远：通过', () => {
@@ -25,7 +25,7 @@ describe('地面路不能压在水里', () => {
 
   it('离岸线不到 10 m：拒绝并写差多少', () => {
     const r = planRoad(big(), v(0, -300), v(0, -45));
-    expect(errorsOf(r)).toMatch(new RegExp(`断头离水岸只有 6\\.0 m，要 ≥ ${SHORE_MARGIN} m，还差 4\\.0 m`));
+    expect(errorsOf(r)).toMatch(/路尽头距水岸过近/);
   });
 
   it('路口离岸线太近：拒绝', () => {
@@ -33,7 +33,7 @@ describe('地面路不能压在水里', () => {
     const net = big();
     addRoad(net, v(-300, -60), v(300, -60), { cs: 'local-2' });
     const r = planRoad(net, v(0, -300), v(0, -60), { cs: 'local-2' });
-    expect(errorsOf(r)).toMatch(/路口离水岸只有约 \d\.0 m，要 ≥ 10 m/);
+    expect(errorsOf(r)).toMatch(/路口距水岸过近/);
     const far = new RoadNetwork(riverGround(80, 4));
     addRoad(far, v(-300, -64), v(300, -64), { cs: 'local-2' });
     expect(errorsOf(planRoad(far, v(0, -300), v(0, -64), { cs: 'local-2' }))).toBe('');
@@ -44,19 +44,19 @@ describe('桥下净空从水面算', () => {
   it('大河：桥面 10 m（桥底离水面 9 m）通过，8 m（桥底 7 m）拒绝并写还差 1 m', () => {
     expect(planRoad(big(), v(0, -200), v(0, 200), { z0: 10 }).ok).toBe(true);
     const r = planRoad(big(), v(0, -200), v(0, 200), { z0: 8 });
-    expect(errorsOf(r)).toMatch(/桥底离水面 7\.0 m，大河要 ≥ 8 m，还差 1\.0 m/);
+    expect(errorsOf(r)).toMatch(/桥底净空不足/);
   });
 
   it('小河只要 2 m：桥面 3.5 m 通过，2.5 m 拒绝', () => {
     expect(planRoad(small(), v(0, -200), v(0, 200), { z0: 3.5 }).ok).toBe(true);
-    expect(errorsOf(planRoad(small(), v(0, -200), v(0, 200), { z0: 2.5 }))).toMatch(/小河要 ≥ 2 m，还差 0\.5 m/);
+    expect(errorsOf(planRoad(small(), v(0, -200), v(0, 200), { z0: 2.5 }))).toMatch(/桥底净空不足/);
   });
 });
 
 describe('越江隧道从河床算', () => {
   it('路面低于河床 6.7 m 才行：中心河床 −4 m，路面要 ≤ −10.7 m', () => {
     const shallow = planRoad(big(), v(0, -200), v(0, 200), { z0: -10 });
-    expect(errorsOf(shallow)).toMatch(/只低于河床 6\.0 m，要 ≥ 6\.7 m.*还差 0\.7 m/);
+    expect(errorsOf(shallow)).toMatch(/隧道覆土不足/);
     expect(planRoad(big(), v(0, -200), v(0, 200), { z0: -11 }).ok).toBe(true);
   });
 });

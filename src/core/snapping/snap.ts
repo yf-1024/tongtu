@@ -312,7 +312,7 @@ function objectResult(net: RoadNetwork, q: SnapQuery, hit: ObjectHit): SnapResul
     // 光标在路口范围内就接这个路口，不对位到别的节点；这个路口本身就是对位目标时仍按对位给出说明
     if (area !== null && area !== align?.node) return nodeResult(net, area, 'node', []);
     if (walks && align) {
-      return nodeResult(net, align.node, 'junction-align', ['对位：与对面道路成十字', ...junctionDistanceNote(net, walks, align)]);
+      return nodeResult(net, align.node, 'junction-align', ['已对齐到对面路口', ...junctionDistanceNote(net, walks, align)]);
     }
   } else if (area !== null) {
     return nodeResult(net, area, 'node', []);

@@ -131,7 +131,7 @@ describe('立交模板：四种形式放在空地图的跨线处', () => {
     const net = curvedCrossScene(1200);
     const r = planInterchange(networkBase(net), crossingAt(net, 0, 0), 'parclo', 'standard');
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors).toEqual([expect.stringMatching(/^被交路弯得太急：端部路口处.*交角只有 \d+°/)]);
+    if (!r.ok) expect(r.errors).toEqual([expect.stringMatching(/^被交路转弯半径不足/)]);
     placeAndCheck(net, 'diamond', 'standard');
   });
 
@@ -141,7 +141,7 @@ describe('立交模板：四种形式放在空地图的跨线处', () => {
     addRoad(net, v(-525, -450), v(-525, 450), { cs: CROSS, control: v(525, 0) });
     const r = planInterchange(networkBase(net), crossingAt(net, 0, 0), 'diamond', 'standard');
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.at(-1)).toMatch(/^被交路在交点附近是弯的（半径约 \d+ m）/);
+    if (!r.ok) expect(r.errors.at(-1)).toMatch(/^被交路转弯半径不足（半径约 \d+ m）/);
   });
 
   it('紧凑档占地比标准档小', () => {
@@ -278,7 +278,7 @@ describe('立交模板：不能放的情形', () => {
     const r = planInterchange(networkBase(net), crossingAt(net), 'parclo', 'standard');
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.errors[0]).toMatch(/占地范围内有 \d+ 条已有道路/);
+    expect(r.errors[0]).toMatch(/占地范围内有 \d+ 条现有道路/);
     expect(r.blocked.length).toBeGreaterThan(0);
     // 平行路与被交路平交，被切成两段；挡路的都是它
     for (const sid of r.blocked) expect(net.getSegment(sid)!.crossSectionId).toBe('local-2');
@@ -361,7 +361,7 @@ describe('立交模板：主线下穿被交路（下穿式）', () => {
     const net = underpassNet();
     const base = networkBase(net);
     const c = crossingAt(net);
-    expect(crossingProblem(base, c, 'cloverleaf')).toMatch(/还不支持主线下穿/);
+    expect(crossingProblem(base, c, 'cloverleaf')).toMatch(/紧凑苜蓿叶不能主线下穿/);
     for (const form of ['diamond', 'spui', 'parclo'] as const) expect(crossingProblem(base, c, form)).toBeNull();
   });
 
@@ -445,7 +445,7 @@ describe('立交模板：坡地和起伏地形', () => {
       const before = new Set(net.segmentIds());
       const r = planInterchange(networkBase(net), crossingAt(net), form, 'standard');
       if (!r.ok) {
-        expect(r.errors.join('')).toMatch(/地形起伏|钻进地下/);
+        expect(r.errors.join('')).toMatch(/地形起伏|低于地面/);
         continue;
       }
       net.applyChangeset(r.changeset, 'forward');

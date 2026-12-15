@@ -56,7 +56,7 @@ describe('直行待行区的条件', () => {
     const e = four.phases[0]!.movements[0]!.from;
     const leftFirst = { ...four, phases: [four.phases[1]!, four.phases[0]!, four.phases[2]!, four.phases[3]!] };
     expect(straightWaitingZoneProblem(j, leftFirst, e)).toMatch(/左转相位/);
-    expect(signalPlanProblems(j, { ...two, straightWaitingZones: [e] })).toEqual([expect.stringMatching(/直行待行区/)]);
+    expect(signalPlanProblems(j, { ...two, straightWaitingZones: [e] })).toEqual([expect.stringContaining('前一个相位不是左转相位')]);
   });
 });
 
@@ -235,7 +235,7 @@ describe('直行待行区的联动、存档和撤销', () => {
     const plan = planOf(net, j.nodeId)!;
     const bad = planSetJunctionControl(net, j.nodeId, { kind: 'signal', plan: { ...plan, straightWaitingZones: [e, e] } });
     expect(bad.ok).toBe(false);
-    if (!bad.ok) expect(bad.errors.join('；')).toMatch(/直行待行区/);
+    if (!bad.ok) expect(bad.errors.join('；')).toContain('直行待行区里进口道');
   });
 
   it('车道连接变了、不再满足条件时同一变更集里去掉', () => {

@@ -75,7 +75,7 @@ describe('匝道分岔：规划', () => {
     const arc = (side: 'left' | 'right', y: number) => branch(side, 120, y, { strokes: [{ type: 'arc' }] });
     const r = planRampFork(net, req('exit', [arc('left', 120), arc('right', -120)]));
     expect(r.ok, r.ok ? '' : r.errors.join('；')).toBe(true);
-    expect(r.warnings.join('；')).toMatch(/匝道分岔的连接部渐变段只有 \d+ m，短于 JTG\/T D21 表 10.4.3 的 55 m（主干 50 km\/h，分流）/);
+    expect(r.warnings.join('；')).toContain('连接部渐变段偏短');
   });
 
   it('只给一条分支时只算形状，不检查分岔节点', () => {
@@ -88,7 +88,7 @@ describe('匝道分岔：规划', () => {
     const same = planRampFork(trunkNet('exit'), req('exit', [branch('left', 400, 150), branch('left', 400, 100)]));
     expect(same.ok ? '' : same.errors[0]).toBe('两条分支要分在主干左右两侧');
     const wrong = planRampFork(trunkNet('entry'), req('exit', [branch('left', 400, 150), branch('right', 400, -150)]));
-    expect(wrong.ok ? '' : wrong.errors[0]).toMatch(/分岔点必须是双车道匝道的断头/);
+    expect(wrong.ok ? '' : wrong.errors[0]).toMatch(/分岔点要接在双车道匝道的断头处/);
     const single = planRampFork(trunkNet('exit', 'ramp-1-8m'), req('exit', [branch('left', 400, 150), branch('right', 400, -150)]));
     expect(single.ok).toBe(false);
   });

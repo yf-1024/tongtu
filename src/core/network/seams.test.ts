@@ -202,7 +202,7 @@ describe('修路穿过接缝附近', () => {
     addRoad(net, v(200, 0), v(100, 0), { cs: 'local-oneway-2' });
     const r = planRoad(net, v(104, -50), v(104, 50), { cs: 'local-2' });
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.join('；')).toMatch(/离两段路的接缝太近（4\.0 m，至少 8 m）/);
+    if (!r.ok) expect(r.errors.join('；')).toMatch(/离接缝过近/);
   });
 
   it('曲线接缝合不成时报接缝的提示', () => {
@@ -214,7 +214,7 @@ describe('修路穿过接缝附近', () => {
     expect(mergeRoad(net, seam, new Set(), 99)).toBeNull();
     const r = planRoad(net, v(50, 104), v(150, 104));
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors).toContain('离两段路的接缝太近（4.0 m，至少 8 m）');
+    if (!r.ok) expect(r.errors).toContain('离接缝过近');
   });
 
   it('路口附近照旧报离路口太近', () => {
@@ -222,7 +222,7 @@ describe('修路穿过接缝附近', () => {
     addRoad(net, v(100, 0), v(100, 100));
     const r = planRoad(net, v(104, 0), v(104, -80));
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.join('；')).toMatch(/离已有路口太近（4\.0 m/);
+    if (!r.ok) expect(r.errors.join('；')).toMatch(/离已有路口过近/);
   });
 
   it('端点吸附在接缝附近的路段上：丁字路口，接缝合掉', () => {
@@ -305,7 +305,7 @@ describe('修路穿过断头附近', () => {
     addRoad(net, v(0, 0), v(12, 0));
     const r = planRoad(net, v(7, -50), v(7, 50));
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.join('；')).toMatch(/离断头太近/);
+    if (!r.ok) expect(r.errors.join('；')).toMatch(/路段长度不足 8 m/);
   });
 });
 

@@ -170,7 +170,8 @@ describe('变宽相接按整条路量长度', () => {
     const r = planAddRoad(net, narrowRequest(net));
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.errors.join()).toMatch(/^车道变少的渐变段至少要 499\.4 m（GB 5768\.3 第 7\.1\.2 条），较宽的路从变宽点到路口只有 300\.0 m，路口（到转角路缘弧起点）占去 [\d.]+ m，只够 [\d.]+ m。办法：把路口挪到离变宽点 \d+ m 以外，或改用中心对齐（渐变段 221 m）$/);
+    expect(r.errors).toEqual(['车道变少的渐变段长度不足']);
+    expect(r.blocker?.detail ?? '').toMatch(/^车道变少的渐变段至少要 499\.4 m（GB 5768\.3 第 7\.1\.2 条），较宽的路从变宽点到路口只有 300\.0 m，路口（到转角路缘弧起点）占去 [\d.]+ m，只够 [\d.]+ m。办法：把路口挪到离变宽点 \d+ m 以外，或改用中心对齐（渐变段 221 m）$/);
   });
 
   it('渐变段范围内的接缝合不成一段（折角）：报错写明接缝离变宽点多远', () => {
@@ -182,9 +183,11 @@ describe('变宽相接按整条路量长度', () => {
     const r = planAddRoad(net, narrowRequest(net));
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.errors.join()).toContain('较宽的路离变宽点 300.0 m 处的接缝两侧合不成一段');
-    // 办法：渐变段 499.4 m 加端头余量 1 m 落在一段顺直的路上；接缝之前只有约 299 m，中心对齐的 221 m 放得下
-    expect(r.errors.join()).toMatch(/。办法：让变宽点前 501 m 内的较宽的路不转弯、坡度和设置一致，或改用中心对齐（渐变段 221 m）$/);
+    expect(r.errors).toEqual(['接缝无法合并，渐变段无法跨越']);
+    const detail = r.blocker?.detail ?? '';
+    expect(detail).toContain('较宽的路离变宽点 300.0 m 处的接缝两侧合不成一段');
+    // 渐变段 499.4 m 加端头余量 1 m 落在一段顺直的路上；接缝之前只有约 299 m，中心对齐的 221 m 放得下
+    expect(detail).toMatch(/让变宽点前 501 m 内的较宽的路不转弯、坡度和设置一致，或改用中心对齐（渐变段 221 m）$/);
   });
 
   it('接缝之外是路口：合掉接缝后仍按那个路口的实际退让量', () => {
@@ -263,6 +266,7 @@ describe('变宽相接按整条路量长度', () => {
     const r = diagonal(net, -130, 45);
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.errors.join()).toMatch(/较宽的路从变宽点到路口只有 130\.0 m，路口（到转角路缘弧起点）占去 60\.7 m，只够 68\.3 m/);
+    expect(r.errors).toEqual(['车道变少的渐变段长度不足']);
+    expect(r.blocker?.detail ?? '').toMatch(/较宽的路从变宽点到路口只有 130\.0 m，路口（到转角路缘弧起点）占去 60\.7 m，只够 68\.3 m/);
   });
 });

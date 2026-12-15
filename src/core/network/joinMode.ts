@@ -53,18 +53,18 @@ export interface JoinInfo {
 }
 
 const COSTS: Readonly<Record<JoinKind, string>> = {
-  side: '横路车只能右进右出，要左转或直行得绕行；主路车不受影响',
-  full: '主路车要停车等灯，横路车可以左转、直行',
-  under: '要挖槽，占地变长；主路车不停车，横路车在地面平交',
-  over: '要架桥，占地变长；主路车不停车，横路车在地面平交',
+  side: '横路右进右出，主路不受影响',
+  full: '主路等信号，横路可左转和直行',
+  under: '主路下穿，横路地面平交',
+  over: '主路上跨，横路地面平交',
 };
 
-const NO_CROSS = '主路没有从这里穿过，不能分开';
+const NO_CROSS = '主路未从此处穿过';
 
 function currentReason(kind: JoinKind, sideError: string | null): string {
-  if (kind === 'side') return '默认只接辅路，横路右进右出';
-  if (kind === 'full') return sideError ?? '玩家选的平交';
-  return `主路${kind === 'under' ? '下穿' : '上跨'}，横路在地面平交`;
+  if (kind === 'side') return '仅接辅路，横路右进右出';
+  if (kind === 'full') return sideError ?? '平面交叉';
+  return kind === 'under' ? '主路下穿，横路地面平交' : '主路上跨，横路地面平交';
 }
 
 /** 路口 nid 圆盘要显示的接法信息；不是主辅路路口时为 null。 */
@@ -157,8 +157,8 @@ function planJoin(net: RoadNetwork, nodeId: NodeId, current: JoinKind, target: J
       return {
         ok: false,
         error: site
-          ? '这个路口做不了仅辅路：开口放不下，把两条组合路臂或横路拉长，或者把路口挪开再试'
-          : '这个路口做不了仅辅路：横路要是一条普通道路、从一侧接到辅路上、交角不小于 45°，这一侧最外侧要是单向辅路',
+          ? '无法设置仅辅路：开口空间不足，延长道路或移开路口'
+          : '无法设置仅辅路：横路需为普通道路，接在一侧辅路且夹角不小于 45°',
       };
     }
   }
@@ -168,9 +168,9 @@ function planJoin(net: RoadNetwork, nodeId: NodeId, current: JoinKind, target: J
     checkPlannedChange(toPlanBase(net), all, [], errors, []);
     if (errors.length) return { ok: false, error: errors[0]! };
   }
-  if (widened) warnings.push('两条组合路臂在这一端的进口道展宽已删除');
+  if (widened) warnings.push('两条组合路臂的进口道展宽已删除');
   if (reset || ((current === 'under' || current === 'over') && hadSettings)) {
-    warnings.push('路口的车道连接、信号与让行、掉头、人行横道设定已恢复默认');
+    warnings.push('路口的车道连接、信号、掉头和横道设定已恢复默认');
   }
   return { ok: true, changeset: all, warnings };
 }

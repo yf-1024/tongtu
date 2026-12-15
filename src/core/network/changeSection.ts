@@ -86,7 +86,7 @@ export function finishSectionEdit(base: PlanBase, edit: SectionEdit): SectionEdi
       const key = end === 'start' ? 'startApproach' : 'endApproach';
       if (after[key] && edit.lanesChanged.has(after[end])) {
         delete after[key];
-        warnings.push('车道变了，这一端的进口道展宽已取消');
+        warnings.push('车道数变化，进口道展宽已取消');
       }
     }
   }
@@ -165,7 +165,7 @@ export function finishSectionEdit(base: PlanBase, edit: SectionEdit): SectionEdi
   const nearby = new Set<SegmentId>(segIds);
   for (const nid of edit.nodes) for (const sid of view.getNode(nid)!.segments) nearby.add(sid);
   const ramp = rampProblems(view, [...nearby].sort((a, b) => a - b), edit.nodes);
-  if (ramp.length > 0) return fail([`匝道或变速车道接不上：${ramp[0]}`], warnings);
+  if (ramp.length > 0) return fail([`换完后匝道或变速车道接不上`], warnings);
   const errors: string[] = [];
   checkPlannedChange(base, changeset, segIds, errors, warnings);
   if (errors.length > 0) return fail(errors, warnings);

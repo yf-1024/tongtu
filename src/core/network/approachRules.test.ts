@@ -42,16 +42,16 @@ describe('可行性表（任务说明"可行性计算规则和结果"）', () =>
   it('支路、单行道放不下，原因逐种给出', () => {
     const r = fit('local-2');
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reasons).toEqual(['没有中央分隔带', '出口道只有 1 条车道，缩到 3.25 m 后进口车道每条只有 1.88 m，低于 3.25 m', '缩窄后进口车道每条只有 1.75 m，低于 3 m']);
+    if (!r.ok) expect(r.reasons).toEqual(['没有中央分隔带', '出口道仅一条，缩窄后进口车道宽度不足', '缩窄后进口车道宽度不足']);
     expect(fit('local-oneway-2').ok).toBe(false);
-    expect(approachFits(net.getCrossSection('local-oneway-2')!, 'start')).toEqual({ ok: false, reasons: ['这一端没有驶入路口的机动车道'] });
+    expect(approachFits(net.getCrossSection('local-oneway-2')!, 'start')).toEqual({ ok: false, reasons: ['这一端没有驶入路口的车道'] });
   });
 
   it('多条新车道、出口道展宽只能压缩中央分隔带', () => {
     const cs = net.getCrossSection('arterial-4board-8')!;
     const r = approachFits(cs, 'end', 'shift', { lanes: 2 });
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reasons).toEqual(['多条新车道和出口道展宽只能压缩中央分隔带']);
+    if (!r.ok) expect(r.reasons).toEqual(['多条新车道和出口展宽不能只靠压缩中央分隔带']);
     expect(approachFits(cs, 'end', 'narrow', { exitLanes: 1 }).ok).toBe(false);
   });
 
@@ -114,7 +114,7 @@ describe('planApproachWidening', () => {
     const r1 = planApproachWidening(net, sid, 'end', { turn: 'left', length: 40, taper: 25 });
     expect(r1.ok ? '' : r1.errors.join('；')).toMatch(/展宽段不能短于 50 m/);
     const r2 = planApproachWidening(net, sid, 'end', { turn: 'left', length: 200, taper: 25 });
-    expect(r2.ok ? '' : r2.errors.join('；')).toMatch(/路段太短/);
+    expect(r2.ok ? '' : r2.errors.join('；')).toMatch(/路段长度不足/);
     const tee = buildScenario('tee');
     const branch = tee.segmentIds().find((s) => tee.getCrossSection(tee.getSegment(s)!.crossSectionId)!.id === 'local-2')!;
     const end = tee.getNode(tee.getSegment(branch)!.start)!.segments.length === 3 ? 'start' : 'end';
@@ -133,7 +133,7 @@ describe('planApproachWidening', () => {
     const branch = net.getNode(nid)!.segments.find((s) => net.getCrossSection(net.getSegment(s)!.crossSectionId)!.id === 'collector-4')!;
     const r = planRemoveSegment(net, branch);
     if (!r.ok) throw new Error(r.errors.join('；'));
-    expect(r.warnings.join('；')).toMatch(/进口道展宽已取消/);
+    expect(r.warnings.join('；')).toMatch(/进口道展宽放不下，已取消/);
     net.applyChangeset(r.changeset, 'forward');
     expect(validateNetwork(net)).toEqual([]);
     expect(net.segmentIds().every((s) => !net.getSegment(s)!.endApproach && !net.getSegment(s)!.startApproach)).toBe(true);
@@ -179,7 +179,7 @@ describe('planApproachWidening', () => {
     const longer = ok(planApproachWidening(net, sid, 'end', { turn: 'left', length: 80, taper: 35 }));
     expect(longer.warnings).toEqual([]);
     expect(longer.changeset.nodes.modified).toEqual([]);
-    expect(ok(planApproachWidening(net, sid, 'end', { turn: 'right', length: 70, taper: 35 })).warnings.join('；')).toMatch(/恢复默认/);
+    expect(ok(planApproachWidening(net, sid, 'end', { turn: 'right', length: 70, taper: 35 })).warnings).toEqual([]);
 
     const check = () => {
       expect(validateNetwork(net)).toEqual([]);
@@ -214,7 +214,7 @@ describe('玩家选做法和渐变段长度', () => {
     const by = Object.fromEntries(left.methods.map((m) => [m.method, m.reasons]));
     expect(by['median']!.length).toBeGreaterThan(0);
     expect(by['shift']).toEqual([]);
-    expect(by['narrow']!.join('；')).toContain('低于 3 m');
+    expect(by['narrow']!.join('；')).toContain('缩窄后进口车道宽度不足');
     expect(left.method).toBeUndefined();
     expect(left.minTaper).toBe(25);
     expect(left.maxTaper).toBeGreaterThanOrEqual(left.taper);
@@ -257,14 +257,15 @@ describe('玩家选做法和渐变段长度', () => {
     expect(net.getSegment(sid)!.endApproach!.taper).toBe(30);
   });
 
-  it('换做法时车道位置变了：这个进口的车道连接恢复默认并提示', () => {
+  it('换做法时车道位置变了：这个进口的车道连接恢复默认，不另播报', () => {
     const net = arterialCross();
     const { nid, sid } = crossArm(net);
     net.applyChangeset(ok(planApproachWidening(net, sid, 'end', { turn: 'left', length: 90, taper: 35 })).changeset, 'forward');
     net.applyChangeset(ok(planSetTurnBan(net, nid, sid, 'uturn', true)).changeset, 'forward');
     expect(net.getNode(nid)!.laneLinks).toBeDefined();
     const r = ok(planApproachWidening(net, sid, 'end', { turn: 'left', length: 90, taper: 35, method: 'shift' }));
-    expect(r.warnings.join('；')).toContain('恢复默认');
+    expect(r.warnings).toEqual([]);
+    expect(r.changeset.nodes.modified.length).toBeGreaterThan(0);
   });
 });
 
@@ -279,7 +280,7 @@ describe('主路下穿段的展宽（#267）', () => {
     expect(segmentProfile(net, seg).approaches.end!.layout.medianWidth).toBeCloseTo(29.5, 9);
     expect(approachProblems(net, seg, 'end', w)).toEqual([]);
     expect(approachProblems(net, seg, 'end', { ...w, lanes: 3, exitLanes: 3 })).toContain(
-      '压缩后中央分隔带只剩 22.3 m，槽和护栏带要 29.5 m',
+      '压缩后分隔带放不下槽和护栏带',
     );
     expect(approachProblems(net, seg, 'end', { ...w, lanes: 1, exitLanes: 0, method: 'shift' })).toContain(
       '主路下穿段只能压缩中央分隔带',
