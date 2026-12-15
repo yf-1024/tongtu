@@ -1,6 +1,5 @@
 import { type Changeset, combineChangesets } from '../commands/Changeset';
 import { type CubicBezier, reverseBezier } from '../math/bezier';
-import { buildSampledCurve } from '../math/curve';
 import type { Vec2 } from '../math/types';
 import { totalWidth } from './crossSections';
 import { type PlanBase, extendBase, toPlanBase } from './planBase';
@@ -12,7 +11,7 @@ import { findRampSite } from './rampSite';
 import type { JunctionLanes, RampLaneSetting, RampPlanResult, RampSide } from './rampTypes';
 import type { RoadNetwork } from './RoadNetwork';
 import type { SegmentId } from './types';
-import { type WaterChoice, type WaterMode, pathWaterSpans, waterRequested } from './waterCrossing';
+import { type WaterChoice, type WaterMode, partWaterChoices, pathWaterSpans, waterRequested } from './waterCrossing';
 
 // 连接匝道（docs/design/roads.md"立交与匝道"）：从分流点到合流点的一条两端相切的线形，在中间节点分成出口和入口，
 // 数据与分两次修出口、入口相同，不新增存档字段。修路笔选匝道横断面时点两处主线，和平行开关里两端都落在主线侧的匝道共用。
@@ -68,15 +67,13 @@ export function planConnectRamp(network: RoadNetwork | PlanBase, req: ConnectRam
   if (waterOn && cs) {
     const hw = totalWidth(cs) / 2;
     const prefixBeziers = req.strokes.flatMap((st) => st.beziers ?? []);
-    const prefixArc = prefixBeziers.reduce((sum, bz) => sum + buildSampledCurve(bz).length, 0);
     const spans = pathWaterSpans(base.ground, [...prefixBeziers, ...req.pieces], hw);
-    const prefixCount = spans.filter((sp) => (sp.s0 + sp.s1) / 2 < prefixArc).length;
     // 出口一半按整条线绘制顺序，入口一半的绘制顺序与整条线相反
     if (req.waterChoices) {
       const total = spans.length;
       r2WaterChoices = req.waterChoices.map((c) => ({ index: total - 1 - c.index, mode: c.mode }));
     }
-    const lastChoices = req.waterChoices?.filter((c) => c.index >= prefixCount).map((c) => ({ index: c.index - prefixCount, mode: c.mode }));
+    const lastChoices = req.waterChoices ? partWaterChoices(base.ground, prefixBeziers, req.pieces, hw, req.waterChoices) : undefined;
     const code = rampCodeOf(base, [req.exitSegmentId, ...(entryMain ? [entryMain.segmentId] : [])]);
     const whole = waterProfileAt(
       base.ground,

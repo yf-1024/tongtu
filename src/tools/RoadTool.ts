@@ -611,6 +611,7 @@ export class RoadTool implements Tool, XrayDemandSource {
   private reset(): void {
     this.clearCrossingChoices();
     this.ramp.reset();
+    this.overlay.setRampCrossings([]);
     this.editor.setHint(this.idleHint());
     this.start = null;
     this.startGroup = null;

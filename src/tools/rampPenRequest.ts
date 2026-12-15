@@ -1,13 +1,11 @@
 import { type Changeset, combineChangesets } from '../core/commands/Changeset';
 import { type CubicBezier, reverseBezier } from '../core/math/bezier';
-import { buildSampledCurve } from '../core/math/curve';
 import type { Vec2 } from '../core/math/types';
 import { scale } from '../core/math/vec';
 import { planCollectorLane } from '../core/network/collectorLane';
 import { controlResetBy } from '../core/network/controlLinkage';
 import { totalWidth } from '../core/network/crossSections';
-import type { WaterChoice } from '../core/network/waterCrossing';
-import { pathWaterSpans } from '../core/network/waterCrossing';
+import { type WaterChoice, partWaterChoices } from '../core/network/waterCrossing';
 import { laneLinksResetBy } from '../core/network/laneLinks';
 import { extendBase, toPlanBase } from '../core/network/planBase';
 import { planConnectRamp } from '../core/network/rampConnect';
@@ -120,24 +118,13 @@ export function exitRequest(pen: RampPenState, far: SnapResult['target'], farEle
 
 /** draft 模式按整条线（各笔绘制顺序）的水段序号，换成每一笔自己的水段序号。 */
 function draftWaterChoices(ground: ReturnType<typeof toPlanBase>['ground'], strokes: readonly RampStroke[], halfWidth: number, choices: readonly WaterChoice[]): WaterChoice[][] {
-  const all = strokes.flatMap((st) => st.beziers ?? []);
-  const local: WaterChoice[][] = strokes.map(() => []);
-  if (all.length === 0) return local;
-  const spans = pathWaterSpans(ground, all, halfWidth);
-  const bounds: number[] = [];
-  let acc = 0;
-  for (const st of strokes) {
-    for (const bz of st.beziers ?? []) acc += buildSampledCurve(bz).length;
-    bounds.push(acc);
-  }
-  spans.forEach((span, globalIndex) => {
-    const mid = (span.s0 + span.s1) / 2;
-    let k = bounds.findIndex((b) => b > mid);
-    if (k < 0) k = strokes.length - 1;
-    const mode = choices.find((c) => c.index === globalIndex)?.mode ?? 'bridge';
-    local[k]!.push({ index: local[k]!.length, mode });
+  const prior: CubicBezier[] = [];
+  return strokes.map((st) => {
+    const part = st.beziers ?? [];
+    const local = partWaterChoices(ground, prior, part, halfWidth, choices);
+    prior.push(...part);
+    return local;
   });
-  return local;
 }
 
 /**

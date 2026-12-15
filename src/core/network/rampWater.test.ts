@@ -10,6 +10,7 @@ import { RoadNetwork } from './RoadNetwork';
 import { planConnectRamp } from './rampConnect';
 import { planRamp } from './rampPlan';
 import { waterAdjustedPath } from './rampWater';
+import { partWaterChoices } from './waterCrossing';
 import { findRampSite, rampDrawStart } from './rampSite';
 import { validateNetwork } from './validate';
 
@@ -134,6 +135,13 @@ describe('匝道过水快捷方式', () => {
     const zs = r.pieces.flatMap((p) => [p.z0, p.z1]);
     expect(Math.min(...zs)).toBeLessThanOrEqual(-4 - TUNNEL_BELOW_BED);
     expect(Math.max(...zs)).toBeGreaterThanOrEqual(CLEARANCE_BIG + DECK_THICKNESS);
+  });
+
+  it('逐水段选择换算到后半笔：接缝落在水里时，后半笔按整条线的同一个水段选中隧道', () => {
+    const ground = riverGround(80, 4);
+    const prior = [straightBezier(v(0, -100), v(0, 20))];
+    const part = [straightBezier(v(0, 20), v(0, 100))];
+    expect(partWaterChoices(ground, prior, part, 4, [{ index: 0, mode: 'tunnel' }])).toEqual([{ index: 0, mode: 'tunnel' }]);
   });
 
   it('连接匝道选隧道：两半都按河床下穿', () => {

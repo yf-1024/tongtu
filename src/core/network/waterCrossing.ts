@@ -173,3 +173,36 @@ export function pathWaterSpans(ground: Ground, path: readonly CubicBezier[], hal
   const { points, stations } = mergeCurves(path.map((bz) => buildSampledCurve(bz)));
   return waterSpans(ground, points, stations, halfWidth);
 }
+
+/**
+ * 把整条线（prior + part）的逐水段选择换算成 part 自己的水段序号。
+ * 水段跨过 prior 和 part 的接缝时，两边的局部水段都对应整条线的同一个水段，按整条线上的位置取同一个选择。
+ */
+export function partWaterChoices(
+  ground: Ground,
+  prior: readonly CubicBezier[],
+  part: readonly CubicBezier[],
+  halfWidth: number,
+  choices: readonly WaterChoice[],
+): WaterChoice[] {
+  if (choices.length === 0 || part.length === 0) return [];
+  const priorArc = prior.reduce((sum, bz) => sum + buildSampledCurve(bz).length, 0);
+  const all = pathWaterSpans(ground, [...prior, ...part], halfWidth);
+  const local = pathWaterSpans(ground, part, halfWidth);
+  const out: WaterChoice[] = [];
+  local.forEach((span, index) => {
+    const s = priorArc + (span.s0 + span.s1) / 2;
+    let best = -1;
+    let bestD = Infinity;
+    all.forEach((g, i) => {
+      const d = s < g.s0 ? g.s0 - s : s > g.s1 ? s - g.s1 : 0;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    const choice = best >= 0 ? choices.find((c) => c.index === best) : undefined;
+    if (choice) out.push({ index, mode: choice.mode });
+  });
+  return out;
+}
