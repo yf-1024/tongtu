@@ -32,6 +32,7 @@ export class WorldLabels {
     this.els.forEach((el, i) => {
       const l = labels[i];
       el.style.display = l ? 'block' : 'none';
+      el.classList.toggle('tongtu-world-label--active', !!l?.active);
       if (l && el.textContent !== l.text) {
         el.textContent = l.text;
         this.sizes[i] = { w: el.offsetWidth, h: el.offsetHeight };

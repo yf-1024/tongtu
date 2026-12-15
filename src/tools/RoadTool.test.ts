@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { type Changeset, invertChangeset } from '../core/commands/Changeset';
 import { bezierPoint, bezierTangent, straightBezier } from '../core/math/bezier';
 import { isCombinedSectionId, MAIN_SIDE_PRESETS } from '../core/network/combinedSection';
-import { mainSplitSite } from '../core/network/mainCrossSite';
 import { layoutParallel, planParallelRoads } from '../core/network/parallelRoad';
 import { distance, scale, signedAngle } from '../core/math/vec';
 import { nodeType } from '../core/geometry/nodeType';
@@ -435,10 +434,6 @@ describe('修路工具：按离地高度放点', () => {
     expect(t.tool.xrayDemand()).toEqual({ circle: true, segments: [] });
     t.tool.adjustHeight(5);
     expect(t.tool.xrayDemand()).toBeNull();
-    t.tool.setCrossing('under');
-    expect(t.tool.xrayDemand()).toEqual({ circle: true, segments: [] });
-    t.tool.setCrossing('over');
-    expect(t.tool.xrayDemand()).toBeNull();
   });
 });
 
@@ -474,7 +469,7 @@ describe('修路工具：按坡度建造与交叉点标注（M5-P142）', () => 
     expect(t.tool.gradeSetting).toBe(-12);
   });
 
-  it('新路从已有路上方跨过：交叉点上标出两路高程和高差，高差不足 5 m 标"不足"', () => {
+  it('新路从已有路上方跨过：交叉点标出平交标签，浮动标签写净空不足', () => {
     const net = new RoadNetwork();
     addRoad(net, v(0, 0), v(200, 0), { cs: 'local-2' });
     const t = setup(net);
@@ -482,12 +477,10 @@ describe('修路工具：按坡度建造与交叉点标注（M5-P142）', () => 
     t.move(100, -80);
     t.click(100, -80);
     t.move(100, 80);
-    const labels = t.worldLabels().filter((l) => l.text.startsWith('交叉'));
+    const labels = t.worldLabels().filter((l) => l.text.startsWith('平交'));
     expect(labels.length).toBe(1);
     expect(labels[0]!.position.x).toBeCloseTo(100, 3);
-    expect(labels[0]!.text).toContain('本路 3.0 m');
-    expect(labels[0]!.text).toContain('对方 0.0 m');
-    expect(labels[0]!.text).toContain('不足');
+    expect(t.label().some((l) => l.includes('净空') && l.includes('不足'))).toBe(true);
   });
 });
 
@@ -747,18 +740,6 @@ describe('修路工具：平行开关', () => {
     expect(t.executed.length).toBe(2);
     expect(t.net.segmentCount).toBe(1);
     expect(t.net.getSegment(t.net.segmentIds()[0]!)!.crossSectionId).toBe(MAIN_SIDE);
-  });
-
-  it('主辅路卡片选下穿：只有主路下穿，辅路与横路平交', () => {
-    const t = setup(new RoadNetwork());
-    addRoad(t.net, v(300, -300), v(300, 300));
-    t.tool.setCrossSection(MAIN_SIDE);
-    t.tool.setCrossing('under');
-    expect(t.notices.some((n) => n.includes('只作用于主路'))).toBe(true);
-    t.click(0, 0);
-    t.click(600, 0);
-    expect(t.errors).toEqual([]);
-    expect(t.net.nodeIds().filter((id) => mainSplitSite(t.net, id))).toHaveLength(1);
   });
 
   it('曲线模式：第二笔起相切，主辅路是一条弯的组合路段；R 键可用', () => {
@@ -1219,9 +1200,9 @@ describe('修路工具：曲线模式（M5-P150）', () => {
     t.tool.adjustHeight(3);
     t.click(100, -80);
     t.move(100, 80);
-    const labels = t.worldLabels().filter((l) => l.text.startsWith('交叉'));
+    const labels = t.worldLabels().filter((l) => l.text.startsWith('平交'));
     expect(labels.length).toBe(1);
-    expect(labels[0]!.text).toContain('不足');
+    expect(t.label().some((l) => l.includes('净空') && l.includes('不足'))).toBe(true);
   });
 
   it('起点是路端、终点太近且方向相背：只能绕环形，路面重叠时点击不修', () => {
@@ -1500,36 +1481,65 @@ describe('修路工具：交叉方式', () => {
     addRoad(net, v(-300, 0), v(300, 0), { cs: 'arterial-3board-6' });
     return net;
   }
+  const toggle = (t: ReturnType<typeof setup>, i = 0) => {
+    expect(t.tool.toggleCrossing(i)).toBe(true);
+    t.tool.update();
+  };
+  const modeText = (t: ReturnType<typeof setup>, mode: string) => t.worldLabels().some((l) => l.text.startsWith(mode));
 
-  it('按 3 在平交、下穿、上跨间切换，设置保留到下一笔', () => {
+  it('默认平交并显示交点标签；切换只改这一个交点：平交 → 下穿 → 上跨 → 平交', () => {
     const t = setup(crossNet());
-    expect(t.tool.getSettings().crossing).toBe('level');
-    t.key('Digit3');
-    expect(t.tool.getSettings().crossing).toBe('under');
-    t.key('Digit3');
-    expect(t.tool.getSettings().crossing).toBe('over');
-    t.key('Digit3');
-    expect(t.tool.getSettings().crossing).toBe('level');
+    t.click(0, -300, true);
+    t.move(0, 300, true);
+    expect(modeText(t, '平交')).toBe(true);
+    toggle(t);
+    expect(modeText(t, '下穿')).toBe(true);
+    expect(modeText(t, '平交')).toBe(false);
+    toggle(t);
+    expect(modeText(t, '上跨')).toBe(true);
+    toggle(t);
+    expect(modeText(t, '平交')).toBe(true);
   });
 
-  it('平交：穿过地面主干路高差够净空时被拒，提示指向 PageUp/PageDown', () => {
+  it('平交：穿过地面主干路高差够净空时被拒，提示指向交点标签和按 3', () => {
     const t = setup(crossNet());
     t.tool.adjustHeight(-3);
     t.click(0, -300, true);
     t.move(0, 300, true);
-    expect(t.label().some((l) => l.includes('净空不足') && l.includes('PageUp/PageDown'))).toBe(true);
+    expect(t.label().some((l) => l.includes('净空不足') && l.includes('点交点标签或按 3'))).toBe(true);
   });
 
-  it('下穿：一笔修成，交点标签写"下穿"，修好后路网里没有平面路口', () => {
+  it('下穿：切成下穿后一笔修成，路网里没有平面路口；修完下一笔恢复默认平交', () => {
     const t = setup(crossNet());
-    t.key('Digit3');
     t.click(0, -300, true);
     t.move(0, 300, true);
-    expect(t.label().some((l) => l.startsWith('下穿 1 处'))).toBe(true);
-    expect(t.worldLabels().some((l) => l.text.startsWith('下穿 本路'))).toBe(true);
+    toggle(t);
+    expect(t.label().some((l) => l.includes('点标签或按 3 切换'))).toBe(true);
+    expect(modeText(t, '下穿')).toBe(true);
     t.click(0, 300, true);
     expect(t.executed).toHaveLength(1);
     expect(t.net.nodeIds().filter((id) => t.net.getNode(id)!.segments.length >= 3)).toEqual([]);
+    // 接着从终点延长出去，还没经过交点：新一笔的选择已清空
+    t.move(0, 600, true);
+    expect(modeText(t, '下穿')).toBe(false);
+  });
+
+  it('一笔穿过两条路：只把其中一个交点切成下穿，另一个保持平交', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-300, 0), v(300, 0), { cs: 'arterial-3board-6' });
+    addRoad(net, v(-300, 150), v(300, 150), { cs: 'arterial-3board-6' });
+    const t = setup(net);
+    t.click(0, -400, true);
+    t.move(0, 400, true);
+    expect(t.worldLabels().filter((l) => l.text.startsWith('平交'))).toHaveLength(2);
+    toggle(t, 0);
+    expect(t.worldLabels().some((l) => l.text.startsWith('下穿'))).toBe(true);
+    expect(t.worldLabels().filter((l) => l.text.startsWith('平交'))).toHaveLength(1);
+    t.click(0, 400, true);
+    expect(t.errors).toEqual([]);
+    const junctions = t.net.nodeIds().map((id) => t.net.getNode(id)!).filter((n) => n.segments.length >= 3);
+    expect(junctions.some((n) => Math.abs(n.position.y) < 20)).toBe(false);
+    expect(junctions.some((n) => Math.abs(n.position.y - 150) < 20)).toBe(true);
   });
 
   it('下穿：预览时发布只读纵断面图，平路不发布', () => {
@@ -1537,14 +1547,22 @@ describe('修路工具：交叉方式', () => {
     t.click(-300, 100);
     t.move(300, 100);
     expect(t.profiles.filter(Boolean)).toHaveLength(0);
-    const u = setup(crossNet());
-    u.key('Digit3');
-    u.click(0, -300, true);
-    u.move(0, 300, true);
-    const last = u.profiles[u.profiles.length - 1] as { editable: boolean; data: { crossings: unknown[]; portals: number[] } } | null;
-    expect(last?.editable).toBe(false);
-    expect(last?.data.crossings).toHaveLength(1);
-    expect(last?.data.portals).toHaveLength(2);
+    let now = 1000;
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      const u = setup(crossNet());
+      u.click(0, -300, true);
+      u.move(0, 300, true);
+      toggle(u);
+      now += 200;
+      u.tool.update();
+      const last = u.profiles[u.profiles.length - 1] as { editable: boolean; data: { crossings: unknown[]; portals: number[] } } | null;
+      expect(last?.editable).toBe(false);
+      expect(last?.data.crossings).toHaveLength(1);
+      expect(last?.data.portals).toHaveLength(2);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('纵断面图节流：间隔内的规划不重建，间隔过后 update 补建最后一次', () => {
@@ -1552,9 +1570,9 @@ describe('修路工具：交叉方式', () => {
     const spy = vi.spyOn(performance, 'now').mockImplementation(() => now);
     try {
       const u = setup(crossNet());
-      u.key('Digit3');
       u.click(0, -300, true);
       u.move(0, 300, true);
+      toggle(u);
       const built = u.profiles.length;
       now += 10;
       u.move(0, 310, true);
@@ -1597,47 +1615,54 @@ describe('修路工具：起点、终点吸在同一条偏移线上（P27）', (
   });
 });
 
-describe('修路工具：过水辅助', () => {
-  const across = () => {
+describe('修路工具：过水', () => {
+  const across = (from = -300, to = 300) => {
     const t = setup(new RoadNetwork(riverGround(80, 4)));
-    t.move(0, -300);
-    t.click(0, -300);
-    t.move(0, 300);
+    t.move(0, from);
+    t.click(0, from);
+    t.move(0, to);
     return t;
   };
+  const hasLabel = (t: ReturnType<typeof setup>, prefix: string) => t.worldLabels().some((l) => l.text.startsWith(prefix));
 
-  it('笔线两端在岸上、中间过水：纵断面自动直线，标签写水段和桥底净空，面板标记过水', () => {
+  it('默认架桥：水段标签写桥，纵断面自动直线，标签写水段', () => {
     const t = across();
-    expect(t.tool.getSettings().overWater).toBe(true);
-    const text = t.label().join("\n");
+    expect(hasLabel(t, '桥')).toBe(true);
+    const text = t.label().join('\n');
     expect(text).toMatch(/过水 \d+ m · 最大水深 4\.0 m/);
-    expect(text).toContain(`桥底在水面下 1.0 m，要 ≥ ${CLEARANCE_BIG} m，还差 ${(CLEARANCE_BIG + 1).toFixed(1)} m`);
-  });
-
-  it('点桥按钮：按最低净空建桥，修完一笔后按钮复位', () => {
-    const t = across();
-    t.tool.setWaterCrossing('bridge');
     t.click(0, 300);
+    expect(t.errors).toEqual([]);
     expect(t.executed.length).toBe(1);
     const top = Math.max(...[...t.net.nodeIds()].map((id) => t.net.getNode(id)!.elevation));
     expect(top).toBeGreaterThanOrEqual(CLEARANCE_BIG + DECK_THICKNESS);
-    expect(t.tool.getSettings().waterCrossing).toBeNull();
   });
 
-  it('平行路：两条都过水时一次建两座桥，修完按钮复位', () => {
+  it('切成隧道：水段标签在桥和隧道间切换，按最低覆土压低', () => {
+    const t = across(-400, 400);
+    expect(hasLabel(t, '桥')).toBe(true);
+    expect(t.tool.toggleCrossing(0)).toBe(true);
+    t.tool.update();
+    expect(hasLabel(t, '隧道')).toBe(true);
+    expect(hasLabel(t, '桥')).toBe(false);
+    expect(t.tool.xrayDemand()).not.toBeNull();
+    t.click(0, 400);
+    expect(t.errors).toEqual([]);
+    const low = Math.min(...[...t.net.nodeIds()].map((id) => t.net.getNode(id)!.elevation));
+    expect(low).toBeLessThan(-4);
+  });
+
+  it('平行路：两条都过水时一次建两座桥', () => {
     const t = setup(new RoadNetwork(riverGround(80, 4)));
     t.tool.setCrossSection('collector-4');
     t.tool.setParallel({ parallel: true, parallelGap: 0, parallelSections: [null, null] });
     t.move(0, -300);
     t.click(0, -300);
     t.move(0, 300);
-    expect(t.tool.getSettings().overWater).toBe(true);
-    t.tool.setWaterCrossing('bridge');
     t.click(0, 300);
+    expect(t.errors).toEqual([]);
     expect(t.executed.length).toBe(1);
     // 两条路都抬起来了（净空的具体数值在 parallelRoad.test.ts 锁）
     const wet = [...t.net.nodeIds()].map((id) => t.net.getNode(id)!).filter((n) => Math.abs(n.position.y) <= 100);
     expect(wet.filter((n) => n.elevation > 0).length).toBeGreaterThan(0);
-    expect(t.tool.getSettings().waterCrossing).toBeNull();
   });
 });

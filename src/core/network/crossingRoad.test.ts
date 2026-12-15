@@ -98,6 +98,45 @@ describe('planCrossingRoad', () => {
     for (const n of mid) expect(n.elevation).toBeLessThan(-CROSSING_CLEARANCE + 1e-6);
   });
 
+  it('逐交点选择：同一个选择里一条下穿、另一条平交，修好后一个是立体交叉、一个是路口', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-300, 0), v(300, 0), { cs: 'arterial-3board-6' });
+    const first = net.segmentIds()[0]!;
+    addRoad(net, v(-300, 400), v(300, 400), { cs: 'arterial-3board-6' });
+    const r = planCrossingRoad(net, stroke(0, -400, 800, 'under', { choices: [{ segmentId: first, index: 0, mode: 'under' }] }));
+    expect(r?.ok).toBe(true);
+    if (!r?.ok) return;
+    expect(r.marks.map((m) => m.mode)).toEqual(['under', 'level']);
+    apply(net, r);
+    expect(validateNetwork(net)).toEqual([]);
+    const junctions = net.nodeIds().map((id) => net.getNode(id)!).filter((n) => n.segments.length >= 3);
+    expect(junctions.some((n) => Math.abs(n.position.y) < 20)).toBe(false);
+    expect(junctions.some((n) => Math.abs(n.position.y - 400) < 20)).toBe(true);
+  });
+
+  it('同一笔里一个下穿、一个上跨，纵断面同时满足', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-300, 0), v(300, 0), { cs: 'arterial-3board-6' });
+    const first = net.segmentIds()[0]!;
+    addRoad(net, v(-300, 400), v(300, 400), { cs: 'arterial-3board-6' });
+    const second = net.segmentIds().find((id) => id !== first)!;
+    const r = planCrossingRoad(
+      net,
+      stroke(0, -300, 600, 'under', {
+        choices: [
+          { segmentId: first, index: 0, mode: 'under' },
+          { segmentId: second, index: 0, mode: 'over' },
+        ],
+      }),
+    );
+    expect(r?.ok).toBe(true);
+    if (!r?.ok) return;
+    expect(r.marks[0]!.newElevation).toBeLessThanOrEqual(-CROSSING_CLEARANCE);
+    expect(r.marks[1]!.newElevation).toBeGreaterThanOrEqual(CROSSING_CLEARANCE);
+    apply(net, r);
+    expect(validateNetwork(net)).toEqual([]);
+  });
+
   it('曲线笔同样成立', () => {
     const net = crossRoadNet();
     const a = v(-30, -300);
@@ -127,7 +166,7 @@ describe('planCrossingRoad', () => {
     const r = planCrossingRoad(net, stroke(0, -60, 300, 'under'));
     expect(r?.ok).toBe(false);
     if (!r || r.ok) return;
-    expect(r.errors.join('')).toMatch(/下穿放不下：到起点.*低于端点 \d+\.\d m.*至少还要延长 \d+ m/);
+    expect(r.errors.join('')).toMatch(/下穿放不下：到起点.*低于端点 \d+\.\d m.*需延长 \d+ m/);
   });
 
   it('G 坡度更陡时放得下', () => {
@@ -317,10 +356,31 @@ describe('过水快捷方式（桥 / 隧道）', () => {
 
   it('笔线太短放不下起坡：报桥放不下并写要延长多少', () => {
     const r = bridge(riverNet(), { path: [straightBezier(v(0, -60), v(0, 60))], start: { kind: 'point', position: v(0, -60) }, end: { kind: 'point', position: v(0, 60) } });
-    expect(r && !r.ok ? r.errors.join('；') : '').toMatch(/桥放不下.*至少还要延长/);
+    expect(r && !r.ok ? r.errors.join('；') : '').toMatch(/桥放不下.*需延长/);
   });
 
   it('笔线不过水：返回 null', () => {
     expect(planCrossingRoad(riverNet(), stroke(0, -400, -100, 'over', { water: 'bridge' }))).toBeNull();
+  });
+
+  it('逐水段：两个水段分别选隧道和桥（默认桥）', () => {
+    const riverAt = (y: number) => Math.min(Math.abs(y), Math.abs(y - 800));
+    const ground = {
+      flat: false,
+      heightAt: (_x: number, y: number) => {
+        const d = riverAt(y);
+        return d < 40 ? -4 * (1 - (d / 40) ** 2) : 0;
+      },
+      waterLevelAt: (_x: number, y: number) => (riverAt(y) < 40 ? 0 : -Infinity),
+    };
+    const net = new RoadNetwork(ground);
+    const r = planCrossingRoad(net, stroke(0, -400, 1200, 'over', { waterDefault: 'bridge', waterChoices: [{ index: 0, mode: 'tunnel' }] }));
+    expect(r?.ok).toBe(true);
+    if (!r?.ok) return;
+    expect(r.marks.map((m) => m.water)).toEqual(['tunnel', 'bridge']);
+    expect(r.marks[0]!.newElevation).toBeLessThanOrEqual(-4 - TUNNEL_BELOW_BED);
+    expect(r.marks[1]!.newElevation).toBeGreaterThan(0);
+    apply(net, r);
+    expect(validateNetwork(net)).toEqual([]);
   });
 });

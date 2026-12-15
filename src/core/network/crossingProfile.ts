@@ -22,6 +22,8 @@ export interface CrossingConstraint {
   readonly half: number;
   /** 被交路在交点的路面高程（绝对高度）。 */
   readonly elevation: number;
+  /** 这个交点是下穿还是上跨；不给时按 ProfileInput.kind。 */
+  readonly kind?: CrossingKind;
 }
 
 export interface ProfileInput {
@@ -65,6 +67,8 @@ export type ProfileResult =
       readonly deficit: number;
       /** 按当前坡度，笔线在这一端至少还要延长多少米。 */
       readonly extraLength: number;
+      /** 上跨和下穿的坡道互相挤住、放不下时标出（这时 extraLength 为 0）。 */
+      readonly conflict?: boolean;
     };
 
 interface Line {
@@ -87,7 +91,12 @@ interface Well {
  * 内部统一按"下穿"算：上跨把高程取负。
  */
 export function crossingProfile(input: ProfileInput): ProfileResult {
-  return input.base === undefined ? straightProfile(input) : terrainProfile(input);
+  const kinds = new Set(input.constraints.map((c) => c.kind ?? input.kind));
+  if (kinds.size > 1) return mixedProfile(input);
+  // 所有约束同一种方向时走原来的单方向算法（结果与逐交点方向功能加入前完全一致）
+  const only = [...kinds][0];
+  const same = only === undefined || only === input.kind ? input : { ...input, kind: only };
+  return same.base === undefined ? straightProfile(same) : terrainProfile(same);
 }
 
 /** 约束区间按坡度向两侧展开成井，空隙放不下两个变坡点时并成一段（取较低的一个高程）。 */
@@ -325,3 +334,143 @@ function terrainProfile(input: ProfileInput): ProfileResult {
 }
 
 
+
+
+/** 混合方向（同一笔里既有下穿又有上跨）的井：按实际高程求，下穿的井压在上限、上跨的井顶在下限。 */
+interface ActualWell {
+  /** 井底/井顶高程（下穿是路面高程减净空，上跨是加净空）。 */
+  zc: number;
+  A: number;
+  B: number;
+  ids: number[];
+  kind: CrossingKind;
+}
+
+function actualWells(input: ProfileInput, kind: CrossingKind, g: number): ActualWell[] {
+  const wells: ActualWell[] = [];
+  const tv = kind === 'under' ? input.vertexTangent : undefined;
+  const sorted = input.constraints
+    .map((c, id) => ({ c, id }))
+    .filter(({ c }) => (c.kind ?? input.kind) === kind)
+    .map(({ c, id }) => ({
+      zc: kind === 'under' ? c.elevation - CROSSING_CLEARANCE : c.elevation + CROSSING_CLEARANCE,
+      A: c.s - c.half - input.tangent,
+      B: c.s + c.half + input.tangent,
+      ids: [id],
+      kind,
+    }))
+    .sort((a, b) => a.A - b.A);
+  for (const w of sorted) {
+    const prev = wells[wells.length - 1];
+    if (prev && w.A - prev.B < 2 * MIN_POINT_GAP) {
+      // 下穿并成一段取最低，上跨并成一段取最高
+      prev.zc = kind === 'under' ? Math.min(prev.zc, w.zc) : Math.max(prev.zc, w.zc);
+      prev.B = Math.max(prev.B, w.B);
+      prev.ids.push(...w.ids);
+    } else wells.push({ ...w });
+  }
+  if (tv === undefined) return wells;
+  return wells.map((w) => {
+    const c = input.constraints[w.ids[0]!]!;
+    if (w.ids.length > 1 || c.half >= tv) return w;
+    const rise = g * c.half + (g * (tv - c.half) ** 2) / (2 * tv);
+    return { ...w, zc: w.zc - rise, A: c.s, B: c.s };
+  });
+}
+
+/** 井的函数：下穿是高出井底两侧坡向井底（取小是约束），上跨是低于井顶两侧坡向井顶（取大是约束）。 */
+function wellBound(w: ActualWell, g: number, s: number): number {
+  const d = g * Math.max(0, w.A - s, s - w.B);
+  return w.kind === 'under' ? w.zc + d : w.zc - d;
+}
+
+/** 井的三条直线（上下界函数在各段的取值线），供求拐点用。 */
+function boundLines(wells: readonly ActualWell[], g: number): Line[] {
+  const out: Line[] = [];
+  for (const w of wells) {
+    if (w.kind === 'under') out.push({ a: w.zc + g * w.A, b: -g }, { a: w.zc, b: 0 }, { a: w.zc - g * w.B, b: g });
+    else out.push({ a: w.zc - g * w.A, b: g }, { a: w.zc, b: 0 }, { a: w.zc + g * w.B, b: -g });
+  }
+  return out;
+}
+
+/**
+ * 既有下穿又有上跨：上跨处取较低界（不超过它）、下穿处取较高界（不低于它），
+ * 默认沿基准线走，上下界打架时报冲突，端点跟不上时报哪一端差多少。
+ */
+function mixedProfile(input: ProfileInput): ProfileResult {
+  const L = input.length;
+  const g = input.grade;
+  const straight = input.base === undefined;
+  const baseAt = input.base ?? ((s: number) => input.startElevation + ((input.endElevation - input.startElevation) * s) / L);
+  const under = actualWells(input, 'under', g);
+  const over = actualWells(input, 'over', g);
+  const upper = (s: number): number => {
+    let z = Infinity;
+    for (const w of under) z = Math.min(z, wellBound(w, g, s));
+    return z;
+  };
+  const lower = (s: number): number => {
+    let z = -Infinity;
+    for (const w of over) z = Math.max(z, wellBound(w, g, s));
+    return z;
+  };
+  const at = (s: number): number => Math.max(lower(s), Math.min(baseAt(s), upper(s)));
+
+  const bound = boundLines(under, g).concat(boundLines(over, g));
+  const baseLine: Line | null = straight ? { a: input.startElevation, b: (input.endElevation - input.startElevation) / L } : null;
+  const lines = baseLine ? [baseLine, ...bound] : bound;
+  const candidates = [0, L];
+  for (const w of under) candidates.push(w.A, w.B);
+  for (const w of over) candidates.push(w.A, w.B);
+  candidates.push(...lineCrossings(lines));
+  if (!straight) for (const line of bound) candidates.push(...lineBaseCrossings((s) => line.a + line.b * s - baseAt(s), L));
+  const sorted = dedupeSorted(candidates, L);
+  // 上下界打架：找最严重的一处报冲突
+  let conflict: { s: number; gap: number } | null = null;
+  for (const s of sorted) {
+    const span = upper(s) - lower(s);
+    const gap = -span;
+    if (gap > 1e-6 && (!conflict || gap > conflict.gap)) conflict = { s, gap };
+  }
+  if (conflict) {
+    const near = [...input.constraints.keys()].sort(
+      (a, b) => Math.abs(input.constraints[a]!.s - conflict!.s) - Math.abs(input.constraints[b]!.s - conflict!.s),
+    )[0]!;
+    return { ok: false, end: conflict.s < L / 2 ? 'start' : 'end', constraint: near, deficit: conflict.gap, extraLength: 0, conflict: true };
+  }
+  const pts = dropCollinear(sorted.map((s) => ({ s, z: at(s) })));
+  const first = pts[0]!;
+  const last = pts[pts.length - 1]!;
+  const tol = 1e-6;
+  for (const [end, p, z] of [
+    ['start', first, input.startElevation],
+    ['end', last, input.endElevation],
+  ] as const) {
+    if (Math.abs(p.z - z) <= tol) continue;
+    const s = end === 'start' ? 0 : L;
+    const near = [...input.constraints.keys()].sort(
+      (a, b) => Math.abs(input.constraints[a]!.s - s) - Math.abs(input.constraints[b]!.s - s),
+    )[0]!;
+    const deficit = Math.abs(p.z - z);
+    return { ok: false, end, constraint: near, deficit, extraLength: deficit / g };
+  }
+  pts[0] = { s: 0, z: input.startElevation };
+  pts[pts.length - 1] = { s: last.s, z: input.endElevation };
+  const out = dropCollinear(pts);
+  if (straight) {
+    return {
+      ok: true,
+      points: out,
+      at: (s) => {
+        for (let i = 0; i + 1 < out.length; i++) {
+          const a = out[i]!;
+          const c = out[i + 1]!;
+          if (s <= c.s) return a.z + ((c.z - a.z) * (s - a.s)) / (c.s - a.s);
+        }
+        return out[out.length - 1]!.z;
+      },
+    };
+  }
+  return { ok: true, points: out, at };
+}

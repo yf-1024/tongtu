@@ -1,4 +1,3 @@
-import type { CrossingMode } from '../core/network/crossingRoad';
 import { create } from 'zustand';
 import type { Vec2 } from '../core/math/types';
 import { DEFAULT_VEHICLE_MIX, MOTOR_TYPE_COUNT } from '../core/vehicleTypes';
@@ -85,16 +84,8 @@ export interface RoadPanelInfo {
   readonly junctionLanes: JunctionLanesUi;
   /** 匝道设计速度（km/h）；null 表示按所选匝道横断面的预设限速。 */
   readonly rampSpeedKmh: number | null;
-  /** 绘制的离地高度（米）。 */
+  /** 绘制的高度（米，相对地面）。 */
   readonly height: number;
-  /** 交叉方式：平交、下穿、上跨。 */
-  readonly crossing: CrossingMode;
-  /** 纵断面方式：贴地、直线。 */
-  readonly profile: 'terrain' | 'straight';
-  /** 过水快捷方式：桥、隧道，null 为不用。 */
-  readonly waterCrossing: 'bridge' | 'tunnel' | null;
-  /** 预览的笔线过水（桥 / 隧道按钮只在过水时出现）。 */
-  readonly overWater: boolean;
 }
 
 export type JunctionLanesUi = 'single' | 'double';
@@ -567,7 +558,7 @@ export const useUiStore = create<UiState>()(() => ({
   crossSections: [],
   sectionEditor: null,
   sectionApply: null,
-  road: { crossSectionId: 'collector-4', parallel: false, parallelGap: 0, parallelSections: [null, null], mode: 'straight', curveFree: false, junctionLanes: 'double', rampSpeedKmh: null, height: 0, crossing: 'level', profile: 'terrain', waterCrossing: null, overWater: false },
+  road: { crossSectionId: 'collector-4', parallel: false, parallelGap: 0, parallelSections: [null, null], mode: 'straight', curveFree: false, junctionLanes: 'double', rampSpeedKmh: null, height: 0 },
   edit: null,
   profile: null,
   snap: loadSnapSettings(),

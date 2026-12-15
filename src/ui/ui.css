@@ -375,6 +375,12 @@ kbd {
   background: rgba(20, 25, 32, 0.7);
 }
 
+.tongtu-world-label--active {
+  color: #14181f;
+  background: #ffc861;
+  box-shadow: 0 0 0 2px rgba(255, 200, 97, 0.35);
+}
+
 .tongtu-float-label .tone-error {
   color: #ff8a80;
 }
@@ -483,11 +489,15 @@ kbd {
   visibility: hidden;
 }
 
-/* 修路选项 3 行 × 2 列：每格一组 */
+/* 修路选项 3 行 × 2 列：每格一组；普通道路单列（形状、高度、吸附），选匝道时右列多出设计速度、出入口车道 */
 .tongtu-options-grid {
   display: grid;
   grid-template-columns: auto auto;
   gap: 4px 12px;
+}
+
+.tongtu-options-grid.single-col {
+  grid-template-columns: auto;
 }
 
 /* 两列选项要让出一半宽度，窗口窄于 880 时卡片区放不下一张卡片，选项退回单列 */

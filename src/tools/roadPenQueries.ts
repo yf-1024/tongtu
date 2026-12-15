@@ -59,9 +59,12 @@ export function rampCode(p: PenState, s: PlacedPoint | null, h: SnapResult | nul
   return rampCodeOf(net, [...(s ? targetSegments(net, s.target) : []), ...(h ? targetSegments(net, h.target) : [])]);
 }
 
-/** 纵断面方式：选了贴地、两端在地面带内时写 terrain（匝道笔不写）；平地上 planAddRoad 不写。下穿上跨用它取贴地基线。 */
+/**
+ * 贴地：两端在地面带内、不过水时写 terrain（匝道笔不写），平地上 planAddRoad 不写。
+ * 抬高、压低（离地超过地面带）或过水时不给，纵断面按两端高程连直线；贴地校验被拒时规划层会按直线重试。
+ */
 export function profileField(p: PenState, s: PlacedPoint, h: SnapResult): { profile?: 'terrain' } {
-  if (p.settings.profile !== 'terrain' || isRamp(p)) return {};
+  if (isRamp(p)) return {};
   // 笔线过水时自动用直线：贴地会顺着河床下去，路面落在水里
   return canHugTerrain(p.editor.network.ground, [s, h]) && penWaterSpans(p, s, h).length === 0 ? { profile: 'terrain' } : {};
 }

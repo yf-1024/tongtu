@@ -11,11 +11,11 @@
 | `roadPenQueries.ts` | 由设置推出的判断和取值：`parallelOn`、`isRamp`、`penRole`、`penRoads`、`innerLimit`、`penPieces` |
 | `roadPenHover.ts` | 光标处吸附：`computeHover`（实际起点、沿线路径、曲线求解、按坡度改高程） |
 | `roadCurveSolve.ts` | 曲线线形：`solveCurve`、`solveFree`、`offsetPathTo`、起向与路端方向 |
-| `roadPenPlan.ts` | 规划与虚影：`planSingle`、`planAlong`、`planParallel`、`roadPreview`、`parallelPreview` |
+| `roadPenPlan.ts` | 规划与虚影：`planSingle`（逐交点规划）、`planAlong`、`planParallel`、`roadPreview`、`parallelPreview` |
 | `roadPlanPreview.ts` | 规划结果的虚影几何（变宽点、弯道、合幅）和只读纵断面数据 |
 | `roadPenLabel.ts` | 光标处浮动标签的内容：`penLabel`、键入框提示 `entryLines` |
 | `roadPenEntry.ts` | R、G 共用键入框的状态和按键处理 `PenEntry` |
-| `RoadToolOverlay.ts` | 场景里的临时图形：吸附标记、引导线、高度线、切线、虚影、阻挡圈 |
+| `RoadToolOverlay.ts` | 场景里的临时图形：吸附标记、引导线、高度线、切线、虚影、阻挡圈；交点和水段标签（`setCrossingLabels`、`setCrossingActive`）、匝道净空标签、坐标投影 `screenPoint` |
 | `roadRampState.ts` | 匝道笔接管指针期间修路笔显示的提示、高差标注、状态栏读数 |
 | `roadToolHints.ts` | 状态栏提示文案 |
 | `RampPen.ts` | 匝道笔主类：对外读取、生命周期、点击、完成与撤回、每帧 `update` |
