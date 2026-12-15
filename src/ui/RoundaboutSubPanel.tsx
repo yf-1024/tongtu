@@ -23,7 +23,7 @@ export function RoundaboutOptions({ app, info }: { app: AppApi; info: Roundabout
       <OptionRow label="中心岛半径" title={`建议中心岛半径 ${ROUNDABOUT_ADVISED_RADIUS_MIN}～${ROUNDABOUT_ADVISED_RADIUS_MAX} m；环道限速 20～40 km/h（GB 50647）`}>
         <Stepper
           text={`${info.radius} m · ${ringSpeedKmh(info.radius)} km/h`}
-          title="中心岛半径和环道设计速度（[ ] 调整）"
+          title="中心岛半径和环道设计速度（[ ] 调整，Shift ±5 m）"
           minusDisabled={info.radius <= ROUNDABOUT_RADIUS_LIMITS.min}
           plusDisabled={info.radius >= ROUNDABOUT_RADIUS_LIMITS.max}
           onMinus={() => app.setRoundaboutRadius(info.radius - 1)}

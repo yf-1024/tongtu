@@ -56,7 +56,7 @@ import type { AutoSave } from './AutoSave';
 import { loadDemoCity } from './savedWorld';
 import type { PerfReport } from './perfReport';
 import { type Snapshot, type SnapshotTraffic, defaultSnapshotName, parseSnapshot, snapshotFileName, snapshotJSON } from './snapshot';
-import { addSnapshot, listSnapshots, readSnapshot, removeSnapshot, snapshotText } from './snapshotStore';
+import { addSnapshot, listSnapshots, readSnapshot, removeSnapshot, snapshotText, STORAGE_FULL_TEXT } from './snapshotStore';
 import { StatusText } from './StatusText';
 import type { TrafficSim } from './TrafficSim';
 import type { TrafficLayerBy, TrafficLayerKind } from './trafficLayer';
@@ -163,7 +163,7 @@ export abstract class AppActions implements AppApi {
       this.notify(`已存快照"${data.name}"`, 'info');
     } catch (err) {
       console.error('存快照失败', err);
-      this.notify(`存快照失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      this.notify(err instanceof Error && err.message === STORAGE_FULL_TEXT ? STORAGE_FULL_TEXT : '存快照失败', 'error');
     }
   }
 
@@ -184,7 +184,7 @@ export abstract class AppActions implements AppApi {
       useUiStore.setState({ snapshots: removeSnapshot(localStorage, id) });
     } catch (err) {
       console.error('删除快照失败', err);
-      this.notify(`删除快照失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      this.notify('删除快照失败', 'error');
     }
   }
 
@@ -281,7 +281,7 @@ export abstract class AppActions implements AppApi {
       this.network.registerCrossSection(cs);
     } catch (err) {
       console.error('保存预设失败', err);
-      this.notify(`保存预设失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      this.notify('保存预设失败', 'error');
       return null;
     }
     this.refreshCrossSections();

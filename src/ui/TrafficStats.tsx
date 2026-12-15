@@ -21,7 +21,7 @@ function WalkOverlayToggle({ app }: { app: AppApi }) {
       title="按步行区域着色，红点为走不通的尽头"
       onChange={(v) => app.setWalkOverlay(v)}
     >
-      {enabled ? '显示步行网络' : '显示步行网络'}
+      显示步行网络
     </Switch>
   );
 }
@@ -143,7 +143,7 @@ function WalkStats({ app, walk }: { app: AppApi; walk: WalkTrafficInfo }) {
   const rows: [string, string][] = [
     ['路上的行人', fmt(walk.walkers)],
     ['已走到', fmt(walk.completed)],
-    ['平均多绕的路（实际 ÷ 直线）', walk.averageDetour === null ? '—' : walk.averageDetour.toFixed(2)],
+    ['平均绕行（实际 ÷ 直线）', walk.averageDetour === null ? '—' : walk.averageDetour.toFixed(2)],
     ['绕路超过一倍的占比', walk.detourOver2Share === null ? '—' : `${(walk.detourOver2Share * 100).toFixed(0)}%`],
     ['走不到而放弃的出行', fmt(walk.unreachable)],
     ...(walk.overflow > 0 ? ([['行人太多而放弃', fmt(walk.overflow)]] as [string, string][]) : []),

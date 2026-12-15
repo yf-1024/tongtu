@@ -507,7 +507,7 @@
 | `buildNetwork` | 函数 | 255 |  |
 | `measure` | 函数 | 1528 | 按选项跑全部场景，每行调用一次 emit |
 
-## `src/tools/RoadEditor.ts`（785 行）
+## `src/tools/RoadEditor.ts`（786 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|

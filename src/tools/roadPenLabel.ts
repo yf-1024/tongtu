@@ -49,7 +49,7 @@ function foldLine(p: PenState, s: PlacedPoint, control: Vec2): LabelLine | null 
   if (deg < FOLD_SHOW_DEG) return null;
   return deg > FOLD_WARN_DEG
     ? { text: `节点折角 ${deg.toFixed(0)}°，车辆会减速`, tone: 'warn' }
-    : { text: `节点处折角 ${deg.toFixed(0)}°`, tone: 'info' };
+    : { text: `节点折角 ${deg.toFixed(0)}°`, tone: 'info' };
 }
 
 /** 自由子模式的线形标签：半径、切线长；半径低于一般值时写出达到一般值要的切线长；本笔折角。 */

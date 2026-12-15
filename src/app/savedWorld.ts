@@ -42,12 +42,14 @@ export function loadSave(storage: Pick<Storage, 'getItem' | 'setItem'>): LoadedW
     if (problems.length > 0) throw new Error(problems[0]);
     return { network: net, demo: false };
   } catch (err) {
+    let backedUp = false;
     try {
       storage.setItem(`${SAVE_KEY}.corrupt`, raw);
+      backedUp = true;
     } catch {
       /* 备份失败也只能从空地图开始 */
     }
-    console.error(`存档损坏（原存档已备份到 ${SAVE_KEY}.corrupt）`, err);
+    console.error(backedUp ? `存档损坏（原存档已备份到 ${SAVE_KEY}.corrupt）` : `存档损坏（原存档备份到 ${SAVE_KEY}.corrupt 失败）`, err);
     return {
       network: new RoadNetwork(),
       demo: false,

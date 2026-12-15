@@ -220,7 +220,7 @@ export function JunctionMarkPanel({ app, marks }: { app: AppApi; marks: Junction
       </div>
       {marks.uturn === 'zone' && (
         <div className="panel-note">
-          掉头段长 {marks.zoneLength} m{marks.zoneArms > 0 ? '· 拖末端方块改长度' : ''}
+          掉头段长 {marks.zoneLength} m{marks.zoneArms > 0 ? ' · 拖末端方块改长度' : ''}
         </div>
       )}
       {marks.uturn === 'zone' && marks.fallbackArms.length > 0 && (

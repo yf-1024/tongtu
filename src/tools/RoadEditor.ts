@@ -243,6 +243,7 @@ export class RoadEditor implements XrayDemandSource {
     this.s.sel = segmentId === null ? null : { level, seeds: [segmentId] };
     this.s.clickAt = null;
     this.s.resetEditState();
+    if (this.ctx !== null) this.updateHint();
   }
 
   /** 每帧由 EditTool 调用；不在编辑工具下（如修路时）由 App 调用，保持右侧面板与路网同步。 */

@@ -344,7 +344,7 @@ describe('配时编辑器里的行人', () => {
     expect(editPlan(j(), planOf(j()), { kind: 'addWalkPhase' })).toBe('这个路口没有过街行人');
   });
 
-  it('行人灯行：每条有流量的横道一行；绿灯调短到不够时标出差多少，方案照常合法', () => {
+  it('行人灯行：每条有流量的横道一行；绿灯调短到不够时标出所需过街时间，方案照常合法', () => {
     const { net, geo, node, j } = setup('cross');
     const crosswalks = geo.getCrosswalks(node);
     const info = signalEditInfo(net, j(), true, crosswalks)!;

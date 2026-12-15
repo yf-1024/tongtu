@@ -95,7 +95,7 @@ export class SignalEditor {
 
   hint(): string {
     if (this.wave.on) return this.wave.hint();
-    if (this.nodeId !== null) return `在面板里改控制方式或配时`;
+    if (this.nodeId !== null) return this.info()?.plan ? '在面板里改控制方式或配时' : '在面板里改控制方式或让行标志';
     return '点路口设置管制方式';
   }
 

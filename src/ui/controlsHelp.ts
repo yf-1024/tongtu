@@ -56,7 +56,7 @@ export function shortcutRows(device: WheelDevice): readonly HelpRow[] {
     ['PageUp / PageDown', '调离地高度（修路、修匝道、编辑节点时；Shift ±5 m）'],
     ['按住 ⌥ / Alt', '自由放置（只吸附已有道路；修匝道时不对齐）'],
     ['Shift', '本笔折角（自由曲线、曲线终点，修路时）'],
-    ['[ / ]', '调环岛中心岛半径'],
+    ['[ / ]', '调环岛中心岛半径（Shift ±5 m）'],
     ['Enter / 双击', '完成本笔或分支（修匝道时）'],
     ['Ctrl+Z / Ctrl+Y', '撤销 / 重做'],
     [CANCEL_KEY[device], '取消当前操作或选中；再按一次回到浏览'],
