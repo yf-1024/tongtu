@@ -57,7 +57,7 @@ export function Compass({ app }: { app: AppApi }) {
       <button
         type="button"
         className={xray ? 'ui-glass xray-button is-on' : 'ui-glass xray-button'}
-        title="地下视图：整个画面透视，看隧道（U）"
+        title="地下视图：透视画面查看隧道（U）"
         aria-label="地下视图"
         aria-pressed={xray}
         onClick={(e) => {

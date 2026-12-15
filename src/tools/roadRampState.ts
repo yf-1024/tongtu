@@ -28,7 +28,7 @@ export class RampStateView {
     }
     if (ramp.crossings !== this.crossings) {
       this.crossings = ramp.crossings;
-      overlay.setCrossingLabels(ramp.crossings);
+      overlay.setRampCrossings(ramp.crossings);
     }
     const reading = ramp.statusReading;
     if (reading?.text !== this.reading?.text) {
@@ -45,7 +45,7 @@ export class RampStateView {
     this.crossings = null;
     this.reading = null;
     editor.setStatusReading(null);
-    overlay.setCrossingLabels([]);
+    overlay.setRampCrossings([]);
     return true;
   }
 }

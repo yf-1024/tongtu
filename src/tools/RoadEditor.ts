@@ -46,12 +46,12 @@ const SLOW_PLAN_INTERVAL_MS = 100;
 
 // 状态栏一行放不下时末尾被截断（800 px 宽约 50 个汉字）：只写当前状态最常用的操作，完整按键在菜单"快捷键说明"。
 const idleHint = (d: WheelDevice): string =>
-  `点道路选中整条路，再点缩到一段 · Shift 点多选 · ${cancelKeys(d)} 取消选中`;
+  `点道路选中整条路，再点缩到一段 · ${cancelKeys(d)} 取消`;
 const selectedHint = (d: WheelDevice): string =>
-  `拖方块重画 · 点圆盘改限速、限行 · V 加弯点 · Delete 删除 · ${cancelKeys(d)} 退回一级`;
+  `拖方块重画 · 点圆盘改限速、限行等 · ${cancelKeys(d)} 退回`;
 const multiHint = (d: WheelDevice): string =>
-  `已多选：点圆盘一起改限速、限行 · Shift 点增减 · Delete 删除 · ${cancelKeys(d)} 取消`;
-const dragHint = (d: WheelDevice): string => `松开确认 · Tab 换线形 · ${cancelKeys(d)} 放弃这次拖动`;
+  `已多选：点圆盘一起改限速、限行等 · ${cancelKeys(d)} 取消`;
+const dragHint = (d: WheelDevice): string => `松开确认 · Tab 换线形 · ${cancelKeys(d)} 放弃`;
 
 export class RoadEditor implements XrayDemandSource {
   private ctx: ToolContext | null = null;
@@ -243,6 +243,7 @@ export class RoadEditor implements XrayDemandSource {
     this.s.sel = segmentId === null ? null : { level, seeds: [segmentId] };
     this.s.clickAt = null;
     this.s.resetEditState();
+    if (this.ctx !== null) this.updateHint();
   }
 
   /** 每帧由 EditTool 调用；不在编辑工具下（如修路时）由 App 调用，保持右侧面板与路网同步。 */
@@ -303,7 +304,7 @@ export class RoadEditor implements XrayDemandSource {
     else {
       const r = this.s.radius;
       this.editor.setHint(
-        (d) => `半径已锁定 ${r} m（R 后 Enter 取消）· 拖方块重画 · ${cancelKeys(d)} 退回`,
+        (d) => `半径已锁定 ${r} m · 拖方块重画 · ${cancelKeys(d)} 退回`,
       );
     }
   }

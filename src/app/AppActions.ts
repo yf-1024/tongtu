@@ -1,4 +1,3 @@
-import type { CrossingMode } from '../core/network/crossingRoad';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
 import type { JoinKind } from '../core/network/joinMode';
@@ -56,7 +55,7 @@ import type { AutoSave } from './AutoSave';
 import { loadDemoCity } from './savedWorld';
 import type { PerfReport } from './perfReport';
 import { type Snapshot, type SnapshotTraffic, defaultSnapshotName, parseSnapshot, snapshotFileName, snapshotJSON } from './snapshot';
-import { addSnapshot, listSnapshots, readSnapshot, removeSnapshot, snapshotText } from './snapshotStore';
+import { addSnapshot, listSnapshots, readSnapshot, removeSnapshot, snapshotText, STORAGE_FULL_TEXT } from './snapshotStore';
 import { StatusText } from './StatusText';
 import type { TrafficSim } from './TrafficSim';
 import type { TrafficLayerBy, TrafficLayerKind } from './trafficLayer';
@@ -162,7 +161,8 @@ export abstract class AppActions implements AppApi {
       useUiStore.setState({ snapshots: addSnapshot(localStorage, data) });
       this.notify(`已存快照"${data.name}"`, 'info');
     } catch (err) {
-      this.notify(`存快照失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      console.error('存快照失败', err);
+      this.notify(err instanceof Error && err.message === STORAGE_FULL_TEXT ? STORAGE_FULL_TEXT : '存快照失败', 'error');
     }
   }
 
@@ -171,17 +171,19 @@ export abstract class AppActions implements AppApi {
     try {
       r = readSnapshot(localStorage, id);
     } catch (err) {
-      r = { ok: false as const, error: err instanceof Error ? err.message : String(err) };
+      console.error('读取快照失败', err);
+      r = { ok: false as const, error: '无法读取本地存储' };
     }
     if (r.ok) this.applySnapshot(r.snapshot);
-    else this.notify(`载入快照失败，当前地图没有改动：${r.error}`, 'error');
+    else this.notify(`载入快照失败：${r.error}`, 'error');
   }
 
   deleteSnapshot(id: number): void {
     try {
       useUiStore.setState({ snapshots: removeSnapshot(localStorage, id) });
     } catch (err) {
-      this.notify(`删除快照失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      console.error('删除快照失败', err);
+      this.notify('删除快照失败', 'error');
     }
   }
 
@@ -197,11 +199,13 @@ export abstract class AppActions implements AppApi {
       try {
         text = snapshotText(localStorage, id);
       } catch (err) {
-        this.notify(`导出失败：无法读取本地存储（${err instanceof Error ? err.message : String(err)}）`, 'error');
+        console.error('导出快照失败', err);
+        this.notify('导出失败：无法读取本地存储', 'error');
         return;
       }
       if (text === null || !entry) {
-        this.notify('导出失败：这份快照的内容不在本地存储里了', 'error');
+        console.error('导出快照失败：本地存储里没有这份快照', id);
+        this.notify('导出失败：快照数据已丢失', 'error');
         return;
       }
       name = entry.name;
@@ -218,7 +222,7 @@ export abstract class AppActions implements AppApi {
   parseSnapshotFile(text: string): Snapshot | null {
     const r = parseSnapshot(text);
     if (r.ok) return r.snapshot;
-    this.notify(`导入失败，当前地图没有改动：${r.error}`, 'error');
+    this.notify(`导入失败：${r.error}`, 'error');
     return null;
   }
 
@@ -275,14 +279,15 @@ export abstract class AppActions implements AppApi {
     try {
       this.network.registerCrossSection(cs);
     } catch (err) {
-      this.notify(`保存预设失败：${err instanceof Error ? err.message : String(err)}`, 'error');
+      console.error('保存预设失败', err);
+      this.notify('保存预设失败', 'error');
       return null;
     }
     this.refreshCrossSections();
     // 注册不进变更集，也要写进存档
     this.save.schedule();
     this.roadTool.setCrossSection(cs.id);
-    this.notify(`已存预设"${cs.name}"；已建的路在编辑模式点"改横断面"套用`, 'info');
+    this.notify(`已保存预设「${cs.name}」`, 'info');
     return cs.id;
   }
 
@@ -291,7 +296,7 @@ export abstract class AppActions implements AppApi {
     const seg = seed === null ? undefined : this.network.getSegment(seed);
     const cs = seg && this.network.getCrossSection(seg.crossSectionId);
     if (!cs) {
-      this.notify('先选中一条支路、次干路或主干路', 'info');
+      this.notify('先选中一条道路', 'info');
       return;
     }
     const problem = sectionEditProblem(cs);
@@ -412,18 +417,6 @@ export abstract class AppActions implements AppApi {
 
   cancelProfileDrag(): void {
     this.roadEditor.cancelProfileDrag();
-  }
-
-  setRoadCrossing(mode: CrossingMode): void {
-    this.roadTool.setCrossing(mode);
-  }
-
-  setRoadProfile(profile: 'terrain' | 'straight'): void {
-    this.roadTool.setProfile(profile);
-  }
-
-  setRoadWaterCrossing(mode: 'bridge' | 'tunnel'): void {
-    this.roadTool.setWaterCrossing(mode);
   }
 
   setSnapSetting(key: keyof SnapSettings, value: boolean): void {

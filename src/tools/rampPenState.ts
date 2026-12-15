@@ -35,8 +35,8 @@ export const FINISH_PICK_DISTANCE = 2;
 
 /** 主线车道数增减的说明（写明来源：城市快速路参照公路规范，提案第 4 条）。 */
 export const LANE_CHANGE_TEXT: Readonly<Record<LaneChange, string>> = {
-  add: '加速车道延伸为主线新增车道（参照公路规范 JTG/T D21 第 10.6.4 条）',
-  drop: '主线收掉的车道延续为出口车道（GB 51038 第 12.11.4 条）',
+  add: '加速车道延伸为主线新增车道',
+  drop: '主线收掉的车道延续为出口车道',
 };
 
 export const KIND_NAMES: Readonly<Record<RampKind, { ramp: string; point: string }>> = {
@@ -60,8 +60,6 @@ export interface RampPenInputs {
   readonly height: number;
   readonly lockedRadius: number | null;
   readonly gradePercent: number | null;
-  /** 过水快捷方式（桥 / 隧道）；null 为不用。 */
-  readonly waterCrossing: 'bridge' | 'tunnel' | null;
   readonly snap: SnapSettings;
   /** 浮动标签末尾追加的行（R、G 键入框的提示）。 */
   readonly extraLines: readonly LabelLine[];

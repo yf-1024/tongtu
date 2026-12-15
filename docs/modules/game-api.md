@@ -40,7 +40,7 @@
 
 | 操作 | 参数 | 包装的规划函数 |
 | --- | --- | --- |
-| `addRoad` | `from`、`to`（`{x, y}` 米）、`crossSectionId`、`elevation`（离地高度，默认 0） | `planAddRoad`（`addRoad.ts`） |
+| `addRoad` | `from`、`to`（`{x, y}` 米）、`crossSectionId`、`elevation`（高度，离地高度，默认 0，0 为地面，正为高架，负为隧道） | `planAddRoad`（`addRoad.ts`） |
 | `removeRoad` | `id`（路段）或 `ids`（一批路段，二选一）、`scope`（默认 `segment`，给了 `ids` 时不看） | `planRemoveRoads` |
 | `setSegmentTraffic` | `id` 或 `ids`、`scope`；`speedLimitKmh`、`otherSpeedLimitKmh`、`noLaneChange`、`bannedVehicles`（`smallTruck`、`truck`、`bus`、`bike`）、`approachSolidLength`；`reset`（要恢复默认的项）。至少给一项 | `planTrafficBatch` |
 | `changeSection` | `id` 或 `ids`、`scope`、`crossSectionId`；换不了的路段被跳过，原因写进 `warnings` | `planSectionBatch` |

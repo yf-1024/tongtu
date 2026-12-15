@@ -352,7 +352,7 @@ export class TrafficSim {
 
     if (!this.overflowShown && client.walk && client.walk.overflow > 0) {
       this.overflowShown = true;
-      this.opts.notify('路网上的行人太多，新的步行出行暂停生成；调低步行倍数或出行率可恢复', 'warn');
+      this.opts.notify('行人过多，已暂停生成步行出行；调低出行率可恢复', 'warn');
     }
 
     this.queryLevels(client, dt);
@@ -473,7 +473,10 @@ export class TrafficSim {
   private colorLayer(kind: TrafficLayerKind, traffic: EdgeTraffic): void {
     const colors = layerColors(kind, this.lanes!, traffic, this.layerBy);
     if (colors) this.layerOverlay.setColors(colors);
-    else this.opts.notify('图层数据与车道图对不上，图层没有更新', 'error');
+    else {
+      console.error('图层更新失败：图层数据与车道图不一致');
+      this.opts.notify('图层更新失败', 'error');
+    }
   }
 
   private refreshLayerGeometry(): void {
@@ -574,7 +577,8 @@ export class TrafficSim {
       this.compileMs = performance.now() - t0;
       return graph;
     } catch (err) {
-      this.opts.notify(`车道图编译出错，车流按修改前的路网继续：${err instanceof Error ? err.message : String(err)}`, 'error');
+      console.error('车道图编译失败', err);
+      this.opts.notify('路网更新失败，车流仍按修改前的路网运行', 'error');
       return null;
     }
   }

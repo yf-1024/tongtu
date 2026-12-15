@@ -9,7 +9,7 @@ import type { RampKind } from './rampTypes';
 import { mergeCurves, waterCrossingConstraints } from './waterCrossing';
 import { MIN_SEGMENT_LENGTH } from './rules';
 
-// 匝道过水快捷方式：沿匝道中心线求水段，按水段求纵断面（坡度、竖曲线都按匝道规范），
+// 匝道过水：沿匝道中心线求水段，按水段求纵断面（坡度、竖曲线都按匝道规范），
 // 在变坡点把线形切开，各段高程取纵断面。与普通路的桥 / 隧道按钮（crossingRoad.ts）同一个包络算法。
 
 export type RampWaterResult =

@@ -8,15 +8,15 @@ import type { EditorContext, HintText } from './EditorContext';
 import { cancelKeys, resetNotice } from './hints';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
 
-const HINT: HintText = (d) => `点击路段拆除，按住拖到另一段可连续选中 · ${cancelKeys(d)} 退出`;
+const HINT: HintText = (d) => `点击路段拆除 · ${cancelKeys(d)} 退出`;
 const dragHint =
   (n: number): HintText =>
   (d) =>
     `已选 ${n} 段，松开拆除 · ${cancelKeys(d)} 放弃`;
 /** 按下后指针离开按下点这么多像素才算拖动。 */
 const DRAG_PX = 5;
-const HINT_DRAG_ONE: HintText = (d) => `拖到终点路段，起点到终点之间的路一起选中 · ${cancelKeys(d)} 放弃`;
-const JUNCTION_HINT: HintText = (d) => `请点击路段 · ${cancelKeys(d)} 退出`;
+const HINT_DRAG_ONE: HintText = (d) => `拖到终点路段 · ${cancelKeys(d)} 放弃`;
+const JUNCTION_HINT: HintText = (d) => `点击路段 · ${cancelKeys(d)} 退出`;
 
 /** 删除工具：悬停高亮路段，点击删除，按住左键拖过多段则选中起点到当前路段之间连通的整条路、松开一次删（一个变更集）；出口匝道的逐级限速段和它们降到的那一段一起高亮、一起拆。 */
 export class BulldozeTool implements Tool {

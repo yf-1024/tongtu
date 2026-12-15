@@ -104,12 +104,34 @@ export function waterCrossingConstraints(
   halfWidth: number,
   water: 'bridge' | 'tunnel',
 ): WaterCrossingConstraint[] {
-  return waterSpans(ground, points, stations, halfWidth).map((span) => {
+  return waterCrossingConstraintList(ground, points, stations, halfWidth, () => water).map(({ s, half, elevation }) => ({ s, half, elevation }));
+}
+
+/** 一个水段的约束连同它的过水方式和沿笔线的序号（逐段切换桥 / 隧道用）。 */
+export interface WaterCrossingItem extends WaterCrossingConstraint {
+  readonly water: 'bridge' | 'tunnel';
+  readonly index: number;
+  readonly span: WaterSpan;
+}
+
+/** 逐水段按 modeFor 选桥或隧道折成约束；index 是水段沿笔线从起点数的序号。 */
+export function waterCrossingConstraintList(
+  ground: Ground,
+  points: readonly Vec2[],
+  stations: readonly number[],
+  halfWidth: number,
+  modeFor: (index: number, span: WaterSpan) => 'bridge' | 'tunnel',
+): WaterCrossingItem[] {
+  return waterSpans(ground, points, stations, halfWidth).map((span, index) => {
+    const water = modeFor(index, span);
     const required = water === 'bridge' ? span.maxLevel + span.clearance + DECK_THICKNESS + WATER_EPS : span.minBed - TUNNEL_BELOW_BED - WATER_EPS;
     return {
       s: (span.s0 + span.s1) / 2,
       half: (span.s1 - span.s0) / 2 + WATER_SPAN_MARGIN,
       elevation: water === 'bridge' ? required - CROSSING_CLEARANCE : required + CROSSING_CLEARANCE,
+      water,
+      index,
+      span,
     };
   });
 }

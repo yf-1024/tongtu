@@ -92,7 +92,7 @@ function SimLoadText({ speed, load }: { speed: SimSpeedUi; load: SimLoadInfo | n
   const speedText = load.fastForward
     ? `快进中，实际 ${load.actualSpeed.toFixed(1)}×`
     : `设定 ${speed}×，实际 ${load.actualSpeed.toFixed(1)}×${slow ? '：模拟跟不上' : ''}`;
-  const title = `${speedText}；每步耗时是模拟线程算一步的平均 CPU 时间（最近约 1 秒），括号里是其中寻路的部分；等寻路是每步寻路次数用完后排到下一步的车数（改道请求和出入口排头）`;
+  const title = `${speedText}；每步耗时为最近 1 s 的平均单步 CPU 时间，括号内为寻路耗时；等寻路为排队到下一步的车辆数`;
   return (
     <span className={slow ? 'tongtu-status-load slow' : 'tongtu-status-load'} title={title}>
       模拟 {stepText} · {load.actualSpeed.toFixed(1)}×

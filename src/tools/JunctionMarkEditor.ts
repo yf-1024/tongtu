@@ -136,7 +136,7 @@ export class JunctionMarkEditor {
   hint(): string {
     if (this.hover) return this.hover.hint;
     if (this.nodeId === null) return '点路口选中';
-    return { crosswalk: '点人行横道标记加上或去掉', uturn: '点路口中心允许或禁止掉头，拖掉头段末端的方块改长度', zone: '点标记打开或关闭待转区、待行区' }[this.kind];
+    return { crosswalk: '点人行横道标记开关', uturn: '点中心开关掉头，拖末端改长度', zone: '点标记开关待转区、待行区' }[this.kind];
   }
 
   /** 光标在标记上：能拖的是 'grab'，只能点的是 'pointer'。 */
@@ -396,7 +396,7 @@ export class JunctionMarkEditor {
         });
       } else if (edit?.removed) {
         const c = { x: arm.portCenter.x - arm.direction.x * 3, y: arm.portCenter.y - arm.direction.y * 3 };
-        marks.push({ id: `cw${arm.segmentId}:${arm.end}`, center: c, kind: 'click', state: 'off', segment: arm.segmentId, hint: `${name}人行横道已去掉 · 点击恢复` });
+        marks.push({ id: `cw${arm.segmentId}:${arm.end}`, center: c, kind: 'click', state: 'off', segment: arm.segmentId, hint: `${name}人行横道已删除 · 点击恢复` });
       }
     });
     return marks;
@@ -415,7 +415,7 @@ export class JunctionMarkEditor {
         center: { x: j.position.x, y: j.position.y },
         kind: 'click',
         state: choice === 'none' ? 'off' : 'on',
-        hint: `掉头方式：${names} · 点击${choice === 'none' ? '允许掉头（路段掉头段）' : '禁止掉头'}`,
+        hint: `掉头方式：${names} · 点击${choice === 'none' ? '改为路段掉头' : '改为禁止掉头'}`,
       },
     ];
     if (choice !== 'zone') return marks;
@@ -436,7 +436,7 @@ export class JunctionMarkEditor {
           kind: 'click',
           state: 'blocked',
           segment: arm.segmentId,
-          hint: `${name}：路段太短，放不下掉头段，在路口里掉头`,
+          hint: `${name}：路段太短，在路口内掉头`,
         });
         continue;
       }
@@ -447,7 +447,7 @@ export class JunctionMarkEditor {
         axis: arm.direction,
         state: 'on',
         segment: arm.segmentId,
-        hint: `掉头段长 ${length} m（${UTURN_ZONE_LENGTH_MIN}–${UTURN_ZONE_LENGTH_MAX} m）· 拖动末端改长度，所有进口一起改`,
+        hint: `掉头段长 ${length} m · 拖末端改长度，所有进口相同`,
         under: [{ type: 'bar', from: at(UTURN_ZONE_NEAR), to: at(uturnZoneFar(length)), width: 3, color: 0xb36bff, opacity: 0.4 }],
       });
     }
@@ -472,7 +472,7 @@ export class JunctionMarkEditor {
         const d = 3.5 + along;
         return { x: lane.point.x + dir.x * d + left.x * side, y: lane.point.y + dir.y * d + left.y * side };
       };
-      const noPlan = info?.plan === null ? '这个路口没有信号灯，没有待转区、待行区' : null;
+      const noPlan = info?.plan === null ? '非信号灯路口，没有待转区、待行区' : null;
       const single = sorted.length === 1;
       const state = (on: boolean, problem: string | null): Mark['state'] => (on ? 'on' : problem || noPlan ? 'blocked' : 'off');
       // 单车道时两个圆点斜着错开（左转的靠左、靠前），圆心相距约 3.4 m，比两个圆的直径大一截
@@ -485,7 +485,7 @@ export class JunctionMarkEditor {
         kind: 'click',
         state: state(a.waitingZone, a.waitingProblem),
         segment: a.segmentId,
-        hint: `${a.name}左转待转区：${a.waitingZone ? (a.waitingNote ?? '已打开 · 点击关闭') : (a.waitingProblem ?? noPlan ?? '点击打开')}`,
+        hint: `${a.name}左转待转区：${a.waitingZone ? (a.waitingNote ?? '已开启 · 点击关闭') : (a.waitingProblem ?? noPlan ?? '点击开启')}`,
       });
       marks.push({
         id: `straight${a.segmentId}`,
@@ -493,7 +493,7 @@ export class JunctionMarkEditor {
         kind: 'click',
         state: state(a.straightZone, a.straightProblem),
         segment: a.segmentId,
-        hint: `${a.name}直行待行区：${a.straightZone ? (a.straightNote ?? '已打开 · 点击关闭') : (a.straightProblem ?? noPlan ?? '点击打开')}`,
+        hint: `${a.name}直行待行区：${a.straightZone ? (a.straightNote ?? '已开启 · 点击关闭') : (a.straightProblem ?? noPlan ?? '点击开启')}`,
       });
     }
     return marks;

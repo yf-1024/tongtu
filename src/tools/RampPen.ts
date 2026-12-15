@@ -5,7 +5,7 @@ import type { RampSiteCheck } from '../core/network/rampSite';
 import type { RampPlanResult } from '../core/network/rampTypes';
 import type { PlacedPoint, RoadCrossing, SnapResult } from '../core/snapping/types';
 import type { HintText, StatusReading } from './EditorContext';
-import { HEIGHT_KEYS, cancelKeys } from './hints';
+import { cancelKeys } from './hints';
 import type { ToolContext, ToolPointerEvent } from './Tool';
 import { addVia, confirmConnect, confirmEntry, confirmFar, finishAtLastVia, pickStart } from './rampPenConfirm';
 import { refreshHover, validateSite } from './rampPenHover';
@@ -99,10 +99,6 @@ export class RampPen {
     return this.pen.crossingList;
   }
 
-  /** 预览的匝道过水：面板据此显示桥 / 隧道按钮。 */
-  get overWater(): boolean {
-    return this.pen.waterSpans.length > 0;
-  }
   /** 状态栏的立交占地：本笔规划通过时含预览中的匝道，否则是起点或光标处主线附近的那座；没有时 null。 */
   get statusReading(): StatusReading | null {
     return this.pen.reading;
@@ -121,26 +117,26 @@ export class RampPen {
       case 'site':
         if (isCollectorSection(this.pen.host.inputs().crossSectionId) && !this.pen.hoverFork) {
           return (d) =>
-            `修集散车道：点击放下起点（单幅快速路右侧，从这里分出；靠近对面匝道口时对齐，按住 Alt 不对齐）· 点在中心线左侧是左侧出口，不是集散车道 · 点双车道匝道的断头修分岔 · ${HEIGHT_KEYS} · ${cancelKeys(d)} 退出`;
+            `修集散车道：点单幅快速路右侧放起点 · ${cancelKeys(d)} 退出`;
         }
-        return (d) => `点击放下分流点修出口（单幅快速路或匝道上，点左侧是左侧出口；右侧靠近对面匝道口时对齐，按住 Alt 不对齐）· 点双车道匝道的断头修分岔 · ${cancelKeys(d)} 退出`;
+        return (d) => `点单幅快速路放分流点修出口（点左侧为左侧出口）· ${cancelKeys(d)} 退出`;
       case 'entry':
-        return (d) => `点击放下合流点，修入口 · 靠近对面匝道口时对齐 · R 半径 · ${cancelKeys(d)} 取消`;
+        return (d) => `点快速路放合流点修入口 · R 半径 · ${cancelKeys(d)} 取消`;
       case 'connect':
-        if (this.pen.hoverSite !== null && this.pen.isCollector(this.pen.hoverSite)) return (d) => `点击放下终点，修集散车道 · ${cancelKeys(d)} 撤回`;
-        return (d) => `点击放下合流点，修连接匝道（两端相切）· R 半径 · ${cancelKeys(d)} 撤回`;
+        if (this.pen.hoverSite !== null && this.pen.isCollector(this.pen.hoverSite)) return (d) => `修集散车道：点主线右侧下游放终点 · ${cancelKeys(d)} 撤回`;
+        return (d) => `点合流点修连接匝道 · R 半径 · ${cancelKeys(d)} 撤回`;
       case 'fork':
         return (d) =>
-          `修匝道分岔 第 ${this.pen.forkFirst ? 2 : 1} 条分支：点空地放中间点；点在已有道路上或双击、Enter 画完这条分支 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
+          `第 ${this.pen.forkFirst ? 2 : 1} 条分支：点空地放中间点，双击或 Enter 完成 · ${cancelKeys(d)} 撤回`;
       case 'draft':
         return (d) =>
-          `修匝道：点空地放中间点；点主线修入口（光标点在路面上就接主线，用主线高程；上跨、下穿的中间点放在路面外）；不接主线时点已有道路、双击或 Enter 在空地完成 · R 半径 · G 坡度 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
+          `修匝道：点空地放中间点，点主线修入口，双击或 Enter 完成 · R 半径 · G 坡度 · ${cancelKeys(d)} 撤回`;
       case 'exit':
         if (this.pen.collectorStart()) {
-          return (d) => `修集散车道：在同一条主线右侧下游点击放下终点（从这里汇回主线）；点空地按出口画 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
+          return (d) => `修集散车道：在同一条主线右侧下游放终点 · ${cancelKeys(d)} 撤回`;
         }
         return (d) =>
-          `修出口：点空地放中间点、接着画下一笔；点已有道路的端头、路段，双击或 Enter 在空地完成；点另一处主线修连接匝道（光标点在路面上就接主线；上跨、下穿的中间点放在路面外）· R 半径 · G 坡度 · ${HEIGHT_KEYS} · Backspace 或 ${cancelKeys(d)} 撤回`;
+          `修出口：点空地放中间点，点已有道路或另一处主线完成 · R 半径 · G 坡度 · ${cancelKeys(d)} 撤回`;
     }
   }
 

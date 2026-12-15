@@ -37,6 +37,7 @@ function setup(sectionB = 'local-2', build?: (net: RoadNetwork) => void) {
   let picked: SegmentId | null = null;
   const infos: (EditPanelInfo | null)[] = [];
   const labels: string[] = [];
+  const hints: string[] = [];
   const errors: string[] = [];
   const editor = {
     network: net,
@@ -56,7 +57,9 @@ function setup(sectionB = 'local-2', build?: (net: RoadNetwork) => void) {
     showProfile() {},
     showLabel() {},
     hideLabel() {},
-    setHint() {},
+    setHint(hint: string | ((device: 'mouse' | 'trackpad') => string)) {
+      hints.push(typeof hint === 'function' ? hint('mouse') : hint);
+    },
     reveal() {},
   } as unknown as EditorContext;
   Object.assign(editor, { actions: createEditorActions(() => ({ network: editor.network, geometry: editor.geometry }), (label, cs) => editor.execute(label, cs)) });
@@ -73,7 +76,7 @@ function setup(sectionB = 'local-2', build?: (net: RoadNetwork) => void) {
     return infos[infos.length - 1] ?? null;
   };
   const section = (id: SegmentId) => net.getSegment(id)!.crossSectionId;
-  return { net, tool, a1, a2, b, click, info, section, labels, errors, overlay };
+  return { net, tool, a1, a2, b, click, info, section, labels, hints, errors, overlay };
 }
 
 /** 覆盖层里的方向指示网格（颜色即方向指示的绿色）。 */
@@ -94,6 +97,13 @@ describe('RoadEditor 点选', () => {
     expect(t.info()).toBeNull();
   });
 
+  it('直接清空选中（如编辑工具按 Esc 关圆盘）也会恢复未选中时的提示', () => {
+    const t = setup();
+    t.click(t.a1);
+    expect(t.hints.at(-1)).toBe('拖方块重画 · 点圆盘改限速、限行等 · 右键 / Esc 退回');
+    t.tool.select(null);
+    expect(t.hints.at(-1)).toBe('点道路选中整条路，再点缩到一段 · 右键 / Esc 取消');
+  });
   it('替换工具悬停的范围是整条路（点击后被换的范围），不只点中的一段', () => {
     const t = setup();
     expect(t.tool.replaceArea(t.a1, v(100, 0)).map((a) => a.segmentId)).toEqual([t.a1, t.a2]);

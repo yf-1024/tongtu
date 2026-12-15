@@ -164,7 +164,7 @@ export abstract class SegmentNodeEditor {
   }
 
   hint(): string {
-    if (this.placing) return `${this.text.hoverOk}，点已有的删除，按住拖动挪位置，右键结束`;
+    if (this.placing) return `${this.text.hoverOk} · 拖动移动，点已有标记删除 · 右键结束`;
     return this.nodeId !== null ? this.text.hintSelected : this.text.hintIdle;
   }
 

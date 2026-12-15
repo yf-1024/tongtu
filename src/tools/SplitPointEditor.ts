@@ -20,14 +20,14 @@ const PICK_RADIUS = 6;
 
 export class SplitPointEditor extends SegmentNodeEditor {
   protected readonly text: SegmentNodeText = {
-    hintSelected: '按住分段点可沿路拖动',
+    hintSelected: '按住可沿路拖动',
     hintIdle: '点路段放分段点',
-    notInJunction: '路口里不能放分段点，请点击路段',
+    notInJunction: '路口内不能放分段点，点路段放置',
     addAction: '放分段点',
     removeAction: '删除分段点',
     moveAction: '移动分段点',
     hoverOk: '点击放分段点',
-    hoverExisting: '点击删除，按住拖动挪位置',
+    hoverExisting: '点击删除，拖动可移动',
   };
 
   protected isMine(node: ReadonlyRoadNode): boolean {

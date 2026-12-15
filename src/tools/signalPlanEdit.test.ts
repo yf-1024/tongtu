@@ -341,10 +341,10 @@ describe('配时编辑器里的行人', () => {
     apply(net, node, plan);
     const info = signalEditInfo(net, j(), true, crosswalks)!;
     expect(info.plan!.phases[plan.phases.length - 1]!.walkOnly).toBe(true);
-    expect(editPlan(j(), planOf(j()), { kind: 'addWalkPhase' })).toBe('这个路口没有要过街的行人');
+    expect(editPlan(j(), planOf(j()), { kind: 'addWalkPhase' })).toBe('这个路口没有过街行人');
   });
 
-  it('行人灯行：每条有流量的横道一行；绿灯调短到不够时标出差多少，方案照常合法', () => {
+  it('行人灯行：每条有流量的横道一行；绿灯调短到不够时标出所需过街时间，方案照常合法', () => {
     const { net, geo, node, j } = setup('cross');
     const crosswalks = geo.getCrosswalks(node);
     const info = signalEditInfo(net, j(), true, crosswalks)!;
@@ -358,7 +358,7 @@ describe('配时编辑器里的行人', () => {
     expect(signalPlanProblems(j(), plan)).toEqual([]);
     apply(net, node, plan);
     const short = signalEditInfo(net, j(), true, crosswalks)!.plan!.pedestrians;
-    for (const r of short) expect(r.short).toBe('行人绿灯 8 s（含绿闪），过街要 24 s，差 16 s');
+    for (const r of short) expect(r.short).toBe('行人绿灯 8 s（含绿闪），过街需 24 s');
   });
 
   it('模板按横道加长绿灯：感应控制的最短绿灯也满足', () => {

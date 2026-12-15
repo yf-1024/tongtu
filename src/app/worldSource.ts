@@ -45,7 +45,7 @@ export function startWorld(source: WorldSource): StartWorld {
     return {
       network: new RoadNetwork(),
       frameAll: false,
-      notice: { text: `正在生成压力测试路网（40 × 40 网格${source.traffic ? '，160 个出入口' : ''}）…`, tone: 'info' },
+      notice: { text: `正在生成压力测试路网…`, tone: 'info' },
     };
   }
   // 访问 localStorage 本身也可能抛错（存储被禁用），放进函数里由 loadSave 捕获
@@ -55,7 +55,7 @@ export function startWorld(source: WorldSource): StartWorld {
   });
   let notice: StartWorld['notice'] = null;
   if (loaded.error) notice = { text: loaded.error, tone: 'error' };
-  else if (loaded.demo) notice = { text: '已载入示例城市；菜单里可以新建空地图', tone: 'info' };
+  else if (loaded.demo) notice = { text: '已载入示例城市', tone: 'info' };
   return { network: loaded.network, frameAll: loaded.demo, notice };
 }
 

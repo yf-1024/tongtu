@@ -1,7 +1,7 @@
 import type { CubicBezier } from '../core/math/bezier';
 import type { TangentCandidate } from '../core/math/tangentPath';
 import type { Vec2 } from '../core/math/types';
-import type { CrossingMode } from '../core/network/crossingRoad';
+import type { CrossingChoice, WaterChoice } from '../core/network/crossingRoad';
 import type { ParallelGroup } from '../core/network/parallelRoad';
 import type { JunctionLanes } from '../core/network/rampTypes';
 import type { AlongPoint, PlacedPoint, SnapResult } from '../core/snapping/types';
@@ -28,19 +28,8 @@ export interface RoadToolSettings {
   readonly junctionLanes: JunctionLanes;
   /** 匝道设计速度（km/h，RAMP_DESIGN_SPEEDS 之一）；null 表示按所选匝道横断面的预设限速。只对匝道类横断面生效。 */
   readonly rampSpeedKmh: number | null;
-  /** 当前绘制的离地高度（米）：新放的点高程 = 该处地面 + 它。吸附到已有道路时用道路的高程。 */
+  /** 当前绘制的高度（米，相对地面）：新放的点高程 = 该处地面 + 它。吸附到已有道路时用道路的高程。 */
   readonly height: number;
-  /** 交叉方式：平交（默认）、下穿、上跨。下穿、上跨时这一笔与已有道路的平交点（或净空不足处）自动算纵断面做立体交叉。 */
-  readonly crossing: CrossingMode;
-  /** 纵断面方式：贴地（默认，两端在地面上时路面沿平顺后的地形起伏）或直线（两端高程连直线，跨谷的桥用它）。 */
-  readonly profile: 'terrain' | 'straight';
-  /**
-   * 过水快捷方式：桥（按最低净空抬高）或隧道（按最低覆土压低），null 为不用。笔线不过水时不生效；
-   * 修完一笔或换工具后复位，只是快捷方式，不是默认。
-   */
-  readonly waterCrossing: 'bridge' | 'tunnel' | null;
-  /** 预览的笔线是否过水（由预览算出，面板据此显示桥 / 隧道按钮）。 */
-  readonly overWater: boolean;
 }
 
 /** 绘制离地高度的上限（米）。 */
@@ -93,4 +82,8 @@ export interface PenState {
   readonly entry: EntryState | null;
   readonly freeFallback: boolean;
   readonly alongSkipped: boolean;
+  /** 这一笔各交点的交叉方式（没列出的交点平交）；笔线移动、切换交点后重新规划用。 */
+  readonly crossingChoices: readonly CrossingChoice[];
+  /** 这一笔各水段的过水方式（没列出的水段默认桥）。 */
+  readonly waterChoices: readonly WaterChoice[];
 }

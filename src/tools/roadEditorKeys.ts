@@ -136,7 +136,7 @@ export class RoadEditorKeys {
     const text = this.s.entry ?? "";
     this.editor.showLabel(this.host.pointer.x, this.host.pointer.y, [
       {
-        text: `半径 ${text === "" ? "（空为取消锁定）" : text} m · Enter 确认`,
+        text: `半径 ${text === '' ? '（留空取消锁定）' : text} m · Enter 确认`,
       },
     ]);
   }
@@ -159,7 +159,7 @@ export class RoadEditorKeys {
       : pointAtLength(points, cum, cum[cum.length - 1]! / 2).point;
     const ends = [this.s.nodePosition(chain.nodes[0]!), this.s.nodePosition(chain.nodes[chain.nodes.length - 1]!)];
     if (ends.some((p) => distance(p, at) < MIN_SEGMENT_LENGTH)) {
-      this.editor.notify(`弯点要离路的两端至少 ${MIN_SEGMENT_LENGTH} m`, "info");
+      this.editor.notify(`弯点离路端至少 ${MIN_SEGMENT_LENGTH} m`, "info");
       return true;
     }
     if (this.s.vias.some((p) => distance(p, at) < MIN_DRAG)) {

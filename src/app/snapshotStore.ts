@@ -15,7 +15,7 @@ export interface SnapshotEntry {
 
 export type SnapshotStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-export const STORAGE_FULL_TEXT = '本地存储已满，删掉几份快照或导出成文件后再存';
+export const STORAGE_FULL_TEXT = '本地存储已满，删掉一些快照后再存';
 
 /** 读索引；索引不存在或损坏时为空列表（损坏的索引不影响自动存档，下次存快照时重写）。 */
 export function listSnapshots(storage: SnapshotStorage): SnapshotEntry[] {
@@ -58,7 +58,7 @@ export function addSnapshot(storage: SnapshotStorage, data: SnapshotJSON): Snaps
 
 export function readSnapshot(storage: SnapshotStorage, id: number): ParsedSnapshot {
   const raw = storage.getItem(ENTRY_PREFIX + id);
-  if (raw === null) return { ok: false, error: '这份快照的内容不在本地存储里了' };
+  if (raw === null) return { ok: false, error: '本地存储里没有这份快照' };
   return parseSnapshot(raw);
 }
 

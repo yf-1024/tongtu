@@ -122,7 +122,7 @@ export function commitRamp(pen: RampPenState, result: RampPlanResult, name: stri
   }
   pen.editor.execute(`修${name}`, result.changeset);
   const notes = [...result.warnings];
-  if (result.through) notes.unshift('已与相邻匝道的变速车道贯通成辅助车道');
+  if (result.through) notes.unshift('已与相邻匝道贯通为辅助车道');
   if (result.laneChange) notes.unshift(LANE_CHANGE_TEXT[result.laneChange]);
   const reset = resetNotice(result);
   if (reset) notes.push(reset);

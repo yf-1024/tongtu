@@ -78,21 +78,24 @@ describe('贴地路段', () => {
     expect(back.getSegment(back.segmentIds()[0]!)!.profile).toBe('terrain');
   });
 
-  it('山地：平顺后坡度超过 12% 拒绝，提示改用桥、高架或隧道；直线照常能修', () => {
+  it('山地：贴地校验被拒（坡度超过 12%）时自动按直线重试，建成直线路段', () => {
     const net = terrainNet('mountains');
     const a = v(-1500, 116);
     const b = v(-1250, 116);
     const r = strokeOf(net, a, b, true);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.join()).toMatch(/地形坡度超过 12%/);
-    expect(strokeOf(net, a, b, false).ok).toBe(true);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    net.applyChangeset(r.changeset, 'forward');
+    expect(net.getSegment(net.segmentIds()[0]!)!.profile).toBeUndefined();
   });
 
-  it('路面与地面高差超过 6 m 拒绝（横坡大的宽路）', () => {
+  it('横坡大的宽路：贴地路基太高时自动按直线重试', () => {
     const net = new RoadNetwork(tiltedGround(0, 0, 0.4));
     const r = strokeOf(net, v(0, 0), v(200, 0), true, 'arterial-3board-6');
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors.join()).toMatch(/路基高度超过上限/);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    net.applyChangeset(r.changeset, 'forward');
+    expect(net.getSegment(net.segmentIds()[0]!)!.profile).toBeUndefined();
   });
 
   it('坡上路口：进口道纵坡超过 3% 警告，2.5%～3% 提示', () => {

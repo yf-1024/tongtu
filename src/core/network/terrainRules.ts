@@ -15,6 +15,11 @@ export const APPROACH_GRADE_GENERAL = 0.025;
 /** 进口道纵坡超过此值（小数）警告。 */
 export const APPROACH_GRADE_HARD = 0.03;
 
+/** 贴地规则被拒的错误：规划层据此改为直线重试（两道防线，文案给仍看到错误时的人看）。 */
+export function isTerrainRuleError(text: string): boolean {
+  return text.startsWith('地形坡度超过') || text.startsWith('路基高度超过');
+}
+
 /** 贴地路段的错误：平顺后坡度超过物理上限，或路面与原始地形高差超过路基高度上限。不是贴地路段时为空。 */
 export function terrainSegmentErrors(view: NetworkView, seg: ReadonlyRoadSegment): string[] {
   const g = terrainMaxGrade(view, seg);

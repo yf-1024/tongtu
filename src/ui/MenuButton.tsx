@@ -93,7 +93,7 @@ export function MenuButton({ app }: { app: AppApi }) {
                 <Segmented value={scrollMode} onChange={(mode) => app.setScrollMode(mode)} items={SCROLL_MODE_ITEMS} />
               </div>
               <div className="menu-row">
-                <span title="显示坐标、帧率、模拟耗时、版本号、性能页和出行率等调试滑杆">开发者模式</span>
+                <span title="显示坐标、帧率、性能页等开发信息">开发者模式</span>
                 <Segmented
                   value={devMode ? 'on' : 'off'}
                   onChange={(v) => app.setDevMode(v === 'on')}
@@ -117,7 +117,7 @@ export function MenuButton({ app }: { app: AppApi }) {
             <div className="shortcuts">
               <div className="shortcuts-note">
                 {hintDevice === 'mouse' ? '鼠标' : '触控板'}操作
-                {scrollMode === 'auto' ? '（自动识别，按最近一次滚动的设备显示）' : '（在菜单的“滚动操作”里切换）'}
+                {scrollMode === 'auto' ? '（自动识别）' : '（在“滚动操作”里切换）'}
               </div>
               {/* 表格单独滚动，"返回"按钮固定留在菜单底部 */}
               <div className="shortcuts-scroll">

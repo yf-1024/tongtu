@@ -38,14 +38,14 @@ export class SideOpeningEditor extends SegmentNodeEditor {
   protected get text(): SegmentNodeText {
     const name = SIDE_OPENING_NAMES[this.kind];
     return {
-      hintSelected: '在面板里删除；按住可沿路拖动',
-      hintIdle: `点主辅路的分隔带放${name}，点已有的选中`,
-      notInJunction: `路口里不能放${name}，请点击主辅路`,
+      hintSelected: '按住可拖动 · 在面板里删除',
+      hintIdle: `点主辅路分隔带放${name}，点已有选中`,
+      notInJunction: `路口内不能放${name}，点主辅路放置`,
       addAction: `放${name}`,
       removeAction: '删除进出口',
       moveAction: '移动进出口',
       hoverOk: `点击放${name}`,
-      hoverExisting: '点击删除，按住拖动挪位置',
+      hoverExisting: '点击删除，拖动可移动',
     };
   }
 

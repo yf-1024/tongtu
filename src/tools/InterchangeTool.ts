@@ -37,7 +37,7 @@ function createWorkerPort(notify: (message: string) => void): PlanPort {
   return worker as unknown as PlanPort;
 }
 
-const HINT: HintText = (d) => `把光标移到两条路的跨线处预览立交 · 左键放下 · ${cancelKeys(d)} 退出`;
+const HINT: HintText = (d) => `移到跨线处预览立交 · 左键放下 · ${cancelKeys(d)} 退出`;
 
 /** 预览颜色：生成中、成功、有警告、失败（与修路笔一致）。 */
 const TONE_COLORS = { busy: 0x5aa0f0, ok: 0x3ccf6e, warn: 0xf0a830, error: 0xe04848 } as const;
@@ -280,7 +280,7 @@ export class InterchangeTool implements Tool {
       const r = this.result;
       if (r.ok) lines.push({ text: '点击放下', tone: 'ok' });
       else for (const e of r.errors) lines.push({ text: e, tone: 'error' });
-      if (!r.ok && r.blocked.length > 0) lines.push({ text: '挡路的道路已标红，拆掉后再放', tone: 'error' });
+      if (!r.ok && r.blocked.length > 0) lines.push({ text: '标红的道路挡路，拆掉后再放', tone: 'error' });
       // 紧凑档每条匝道都报"低于一般值"，合成一行，免得标签占去半屏
       const low = r.warnings.filter((w) => w.includes('低于一般值'));
       for (const w of r.warnings) if (low.length <= 1 || !low.includes(w)) lines.push({ text: w, tone: 'warn' });

@@ -92,7 +92,7 @@ function GreenWaveList({ app, info }: { app: AppApi; info: TrafficPanelInfo | nu
       {info === null ? (
         <div className="panel-note">正在读取绿波…</div>
       ) : rows.length === 0 ? (
-        <div className="panel-note">还没有绿波。新建时沿一条路依次点信号路口，自动算相位差。</div>
+        <div className="panel-note">还没有绿波。新建时依次点选沿路信号路口</div>
       ) : (
         <div className="gw-list">
           {rows.map((w) => (
@@ -106,9 +106,7 @@ function GreenWaveList({ app, info }: { app: AppApi; info: TrafficPanelInfo | nu
           app.setTrafficMode('signal');
           app.editGreenWave({ kind: 'enter' });
         }}
-      >
-        新建绿波：沿一条路串联信号灯
-      </Button>
+      >新建绿波</Button>
     </>
   );
 }
@@ -132,7 +130,7 @@ function GreenWaveRow({ row, app }: { row: TrafficGreenWaveRow; app: AppApi }) {
         <Button kind="text" onClick={() => app.editGreenWave({ kind: 'edit', waveId: row.id })}>
           编辑
         </Button>
-        <Button kind="text" onClick={() => app.removeGreenWave(row.id)} title="只删这条绿波记录，各路口的配时不动">
+        <Button kind="text" onClick={() => app.removeGreenWave(row.id)} title="只删除绿波记录，不改配时">
           删除
         </Button>
       </div>
@@ -150,7 +148,7 @@ function BatchRules({ app, rules }: { app: AppApi; rules: TrafficRulesInfo | und
   return (
     <>
       <GroupTitle>批量规则</GroupTitle>
-      <div className="panel-note">默认限速只作用于这个等级里没单独设过限速的路段；不设时用横断面预设。</div>
+      <div className="panel-note">默认限速只作用于未单独设限速的路段</div>
       <div className="rule-rows">
         {ROAD_CLASS_ORDER.map((c) => (
           <ClassSpeedRow key={c} roadClass={c} value={rules.classSpeedsKmh[c]} app={app} />
@@ -192,7 +190,7 @@ function ControlLegend() {
           {CONTROL_NAMES[c]}
         </span>
       ))}
-      <span className="tj-legend-note">深色为手动设置，浅色为自动</span>
+      <span className="tj-legend-note">深色手动，浅色自动</span>
     </div>
   );
 }
@@ -206,7 +204,7 @@ function JunctionRow({ row, onClick }: { row: TrafficJunctionRow; onClick: () =>
         <span className={style ? 'tj-dot' : 'tj-dot is-unknown'} style={style ? { background: hexColor(style.color) } : undefined} />
       }
       meta={row.delay === null ? '暂无统计' : `等 ${Math.round(row.delay)} 秒`}
-      title="点一下，镜头飞过去并选中这个路口"
+      title="点击定位并选中这个路口"
       onClick={onClick}
     >
       <span className="tj-row-name">{row.name}</span>

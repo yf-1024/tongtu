@@ -20,8 +20,8 @@ const BAR_FULL = 40;
 /** 四选一：label 是按钮上的短名，name 是副标题里的全名。 */
 const CONTROL_ITEMS: { value: ControlMode; label: string; name: string; title: string }[] = [
   { value: 'signal', label: '信号', name: '信号灯', title: '装信号灯，按相位放行' },
-  { value: 'allYield', label: '让行', name: '让行', title: '每个进口都设减速让行标志' },
-  { value: 'priority', label: '主路优先', name: '主路优先', title: '主路进口不设标志，其余进口减速让行' },
+  { value: 'allYield', label: '让行', name: '让行', title: '各进口设减速让行标志' },
+  { value: 'priority', label: '主路优先', name: '主路优先', title: '主路进口不设标志，其余让行' },
   { value: 'none', label: '无控制', name: '无控制', title: '不设标志，先到先走' },
 ];
 
@@ -77,7 +77,7 @@ export function JunctionPanel({ app }: { app: AppApi }) {
   const toggle = (id: string) => blurAfter(() => app.setRadialGroup(stage === id ? null : id));
   // 只有信号编辑模式能改管制方式；在地图上点分组时控件灰掉并说明原因
   const mapStage = stage !== null && stage !== 'signal' ? MAP_STAGE_NAMES[stage] : undefined;
-  const controlNote = live === null && mapStage ? `在${mapStage}编辑里改不了管制方式，改完这一项再回来改` : null;
+  const controlNote = live === null && mapStage ? `正在编辑${mapStage}，改完后再改管制方式` : null;
 
   return (
     <div className="ui-scope junction-panel">
@@ -99,7 +99,7 @@ export function JunctionPanel({ app }: { app: AppApi }) {
             <div className="jp-auto">
               <Switch
                 on={signal.auto}
-                title="开着时按各条道路的等级决定装不装信号灯，装灯时按车流配时；关掉时保留现在的控制"
+                title="按道路等级自动决定信号灯和配时；关闭时保留当前控制"
                 blocked={controlNote ?? undefined}
                 onChange={(on) => app.editSignal(on ? { kind: 'control', choice: 'auto' } : { kind: 'keepControl' })}
               >
@@ -113,7 +113,7 @@ export function JunctionPanel({ app }: { app: AppApi }) {
                   return {
                     value: c.value,
                     label: c.label,
-                    title: problem ?? (live !== null && signal.auto ? `开着自动；点它关掉自动，固定为${c.label}` : c.title),
+                    title: problem ?? (live !== null && signal.auto ? `自动已开启；点击关闭并固定为${c.label}` : c.title),
                     disabled: live === null || problem !== null,
                   };
                 })}
@@ -208,7 +208,7 @@ function PlanSummary({ plan }: { plan: SignalPlanInfo }) {
   return (
     <div className="jp-plan">
       <div className="jp-plan-line">{line}</div>
-      <div className="jp-plan-strip" aria-hidden title="一个周期里各相位绿灯、黄灯、全红占的比例">
+      <div className="jp-plan-strip" aria-hidden title="各相位绿灯、黄灯、全红占比">
         {plan.phases.map((p, i) => (
           <Fragment key={i}>
             <i className="jp-plan-green" style={{ flexGrow: p.green }} />

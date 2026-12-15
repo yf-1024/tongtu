@@ -90,7 +90,7 @@ export function greenWaveInfo(view: NetworkView, nodeIds: readonly NodeId[], spe
     waveId,
   };
   if (nodeIds.length < 2) {
-    return { ...base, problem: nodeIds.length === 0 ? '依次点选沿一条路相邻的信号路口' : '再点一个相邻的信号路口', diagram: null };
+    return { ...base, problem: nodeIds.length === 0 ? '依次点选相邻信号路口' : '再点一个相邻信号路口', diagram: null };
   }
   const c = greenWaveCorridor(view, nodeIds);
   if (typeof c === 'string') return { ...base, problem: c, diagram: null };

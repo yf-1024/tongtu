@@ -67,7 +67,7 @@ export function refreshLabel(pen: RampPenState): void {
   const lines: LabelLine[] = [];
   if (pen.mode === 'site') {
     if (pen.hoverFork) {
-      lines.push({ text: `双车道匝道${pen.hoverFork.kind === 'exit' ? '终点' : '起点'}的断头：修匝道${pen.hoverFork.kind === 'exit' ? '分岔' : '汇合'}（两条单车道分支）` });
+      lines.push({ text: `双车道匝道断头：修${pen.hoverFork.kind === 'exit' ? '分岔' : '汇合'}（两条单车道分支）` });
     } else {
       siteLines(pen, lines, pen.hoverSite, 'exit');
     }
@@ -86,7 +86,7 @@ export function refreshLabel(pen: RampPenState): void {
       siteLines(pen, lines, pen.hoverSite, 'entry', true);
     } else {
       lines.push({ text: `出口 · 匝道 ${cs?.name ?? ''}${pen.strokes.length > 0 ? ` · 第 ${pen.strokes.length + 1} 笔` : ''}` });
-      if (pen.collectorStart() && pen.strokes.length === 0) lines.push({ text: '集散车道：在同一条主线右侧下游点终点', tone: 'info' });
+      if (pen.collectorStart() && pen.strokes.length === 0) lines.push({ text: '集散车道：在主线下游右侧点终点', tone: 'info' });
       if (far) {
         const attached = far.target.kind !== 'point';
         lines.push({ text: `${attached ? '终点' : '光标处'}离地 ${heightAboveGround(net, far.position, far.elevation).toFixed(1)} m${attached ? '（吸附）' : ''}` });
@@ -108,7 +108,7 @@ export function refreshLabel(pen: RampPenState): void {
       lines.push(gradeLimitLine(sh.grade, rampMaxGrade(sh.speedKmh, kind, sh.code), kind));
       lines.push({ text: `出入口 ${sh.junctionLanes === 'double' ? '双车道' : '单车道'}变速车道` });
       lines.push({ text: `${laneName(pen, kind)} ${plan.length.toFixed(0)} m` });
-      if (plan.through) lines.push({ text: '与相邻匝道贯通成辅助车道', tone: 'info' });
+      if (plan.through) lines.push({ text: '与相邻匝道贯通为辅助车道', tone: 'info' });
       if (plan.laneChange) lines.push({ text: LANE_CHANGE_TEXT[plan.laneChange], tone: 'info' });
     }
     if (plan) {
@@ -126,14 +126,11 @@ export function refreshLabel(pen: RampPenState): void {
   pen.editor.showLabel(p.x, p.y, lines);
 }
 
-/** 匝道过水：水段长度、最大水深；用了桥 / 隧道快捷方式时说明纵断面按什么求。 */
+/** 匝道过水：水段长度、最大水深（过水段默认架桥）。 */
 function waterLines(pen: RampPenState, lines: LabelLine[]): void {
   const wet = pen.waterSpans.reduce((sum, span) => sum + (span.s1 - span.s0), 0);
   const depth = Math.max(...pen.waterSpans.map((span) => span.maxDepth));
   lines.push({ text: `过水 ${wet.toFixed(0)} m · 最大水深 ${depth.toFixed(1)} m`, tone: 'info' });
-  const quick = pen.host.inputs().waterCrossing;
-  if (!quick) return;
-  lines.push({ text: quick === 'bridge' ? '桥：过水段按最低净空抬高，两岸之间自动起坡' : '隧道：过水段按最低覆土压低，两岸之间自动下坡', tone: 'info' });
 }
 
 /** draft 模式：中间点笔数、远端离地高度、线形和不接主线时的规划结果。 */
@@ -159,8 +156,8 @@ export function overLines(pen: RampPenState, lines: LabelLine[]): void {
   if (!o) return;
   const cs = pen.editor.network.getCrossSection(pen.editor.network.getSegment(o.site.segmentId)?.crossSectionId ?? '');
   const where = o.dz > 0 ? '上方' : '下方';
-  lines.push({ text: `中间点：在「${cs?.name ?? '主线'}」${where} ${Math.abs(o.dz).toFixed(1)} m（不小于净空 ${MIN_CLEARANCE} m）`, tone: 'info' });
-  lines.push({ text: `要接这条主线，把光标直接点在它的路面上`, tone: 'info' });
+  lines.push({ text: `中间点：在「${cs?.name ?? '主线'}」${where} ${Math.abs(o.dz).toFixed(1)} m（净空 ≥ ${MIN_CLEARANCE} m）`, tone: 'info' });
+  lines.push({ text: `点路面可直接接入主线`, tone: 'info' });
 }
 
 /** 分合流点的校验、附加车道长度和主线车道数增减。 */
@@ -200,7 +197,7 @@ export function spanLines(pen: RampPenState, lines: LabelLine[]): void {
 export function connectLines(pen: RampPenState, lines: LabelLine[]): void {
   const plan = pen.connectPlan;
   const collector = pen.hoverSite !== null && pen.isCollector(pen.hoverSite);
-  lines.push({ text: collector ? '集散车道 · 隔 2 m 分隔带沿主线，两端以出口、入口接主线' : '连接匝道 · 出口 + 入口，中间节点相接' });
+  lines.push({ text: collector ? '集散车道 · 平行主线，两端接出口、入口' : '连接匝道 · 出口 + 入口相接' });
   siteLines(pen, lines, pen.hoverSite, 'entry', true);
   solveLines(pen, lines);
   spanLines(pen, lines);
@@ -230,7 +227,7 @@ export function forkLabel(pen: RampPenState, lines: LabelLine[]): void {
   const fork = pen.fork!;
   const second = pen.forkFirst !== null;
   const side = second ? (pen.forkFirst!.side === 'left' ? 'right' : 'left') : pen.forkSide;
-  lines.push({ text: `匝道${fork.kind === 'exit' ? '分岔' : '汇合'} · 第 ${second ? 2 : 1} 条分支（${side === 'left' ? '左' : '右'}侧，单车道匝道）` });
+  lines.push({ text: `匝道${fork.kind === 'exit' ? '分岔' : '汇合'} · 第 ${second ? 2 : 1} 条分支（${side === 'left' ? '左' : '右'}侧，单车道）` });
   solveLines(pen, lines);
   spanLines(pen, lines);
   const plan = pen.forkPlan;

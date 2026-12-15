@@ -80,20 +80,20 @@ export class LaneLinkEditor {
   }
 
   hint(): string {
-    if (this.nodeId === null) return '点路口查看和编辑车道连接';
+    if (this.nodeId === null) return '点路口编辑车道连接';
     const dead = this.deadLanes();
     if (dead.inbound + dead.outbound > 0 && !this.picked) {
-      const parts = [...(dead.inbound ? [`${dead.inbound} 条进口车道没有去向`] : []), ...(dead.outbound ? [`${dead.outbound} 条出口车道没有车驶入`] : [])];
-      return `${parts.join('、')}（红色）· 点进口连接点选中，再点出口连接点连上`;
+      const parts = [...(dead.inbound ? [`${dead.inbound} 条进口车道无去向`] : []), ...(dead.outbound ? [`${dead.outbound} 条出口车道无车驶入`] : [])];
+      return `${parts.join('、')}（红色）· 先点进口连接点，再点出口连接点`;
     }
     if (this.hover?.kind === 'link') return `${TURN_NAMES[this.hover.link.turn]}连线 · 点击删除`;
     if (this.picked) {
       return this.hover?.kind === 'out'
-        ? '点击这条出口车道的连接点连上'
-        : '点出口车道的连接点连上 · 点连线删除 · 点空白或 Esc 取消';
+        ? '点这个出口连接点连上'
+        : '点出口连接点连上 · 点空白或 Esc 取消';
     }
-    if (this.hover?.kind === 'in' || this.hover?.kind === 'out') return '点进口车道的连接点选中它，再点出口车道的连接点连上';
-    return '点进口车道的连接点选中，再点出口车道的连接点连上；点连线删除';
+    if (this.hover?.kind === 'in' || this.hover?.kind === 'out') return '点进口连接点选中，再点出口连接点连上';
+    return '点进口连接点选中，再点出口连接点连上；点连线删除';
   }
 
   /** 光标样式：连接点和连线都能点。 */
@@ -211,7 +211,7 @@ export class LaneLinkEditor {
   private connect(to: LaneDot): void {
     const from = this.picked;
     if (!from) {
-      this.editor.notify('先点进口车道的连接点选中它，再点出口车道的连接点', 'info');
+      this.editor.notify('先选进口连接点，再选出口连接点', 'info');
       return;
     }
     this.report(this.editor.actions.addLaneLink(this.nodeId!, from.ref, to.ref, '增加车道连接'));

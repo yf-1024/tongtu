@@ -95,7 +95,7 @@ describe('点选编辑：加弯点（V 键）', () => {
     t.tool.onPointerMove(t.ev(v(2, 0)));
     expect(t.key('KeyV')).toBe(true);
     expect(t.labels).toEqual([]);
-    expect(t.notes).toContain('info:弯点要离路的两端至少 8 m');
+    expect(t.notes).toContain('info:弯点离路端至少 8 m');
   });
 
   it('已经有弯点时，新弯点按路链顺序插进去', () => {

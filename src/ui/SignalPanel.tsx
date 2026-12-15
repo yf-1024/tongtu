@@ -18,7 +18,7 @@ const SIGN_ITEMS: readonly { readonly value: 'none' | ApproachSignKind; readonly
 export function SignsEditor({ app, signal }: { app: AppApi; signal: SignalEditInfo }) {
   return (
     <>
-      <div className="panel-note">{signal.signsBlocked ?? '没有标志的进口先到先走；有标志的进口让其他进口的车先走'}</div>
+      <div className="panel-note">{signal.signsBlocked ?? '无标志进口先到先走，有标志进口让行'}</div>
       <div className="panel-stack">
         {signal.approaches.map((a) => (
           <div key={a.segmentId} className="panel-row">
