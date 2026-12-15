@@ -25,10 +25,10 @@ export function OverviewPage({ app }: { app: AppApi }) {
       {info?.demandDisabledReason && (
         <div className="ov-warn">
           <div>不生成车辆：{info.demandDisabledReason}</div>
-          <div>道路的断头端会自动成为出入口，至少需要两个</div>
+          <div>断头路端自动成为出入口，至少需要两个</div>
         </div>
       )}
-      <GroupTitle>现在的交通（箭头是和 5 分钟前相比）</GroupTitle>
+      <GroupTitle>现在的交通（对比 5 分钟前）</GroupTitle>
       <div className="ov-blocks">
         <Card>
           <div className="ov-label">整体路况</div>
@@ -54,7 +54,7 @@ export function OverviewPage({ app }: { app: AppApi }) {
       </div>
       <GroupTitle>最堵的路口</GroupTitle>
       <BusiestList app={app} rows={overview?.busiest ?? []} />
-      <GroupTitle>出行方式（路网上现在的数量）</GroupTitle>
+      <GroupTitle>出行方式（当前数量）</GroupTitle>
       <ModeBar cars={info?.vehicles ?? 0} walkers={info?.walk?.walkers ?? 0} riders={info?.bike?.riders ?? 0} />
     </>
   );
@@ -86,13 +86,13 @@ function CommuteValue({ seconds }: { seconds: number | null }) {
 }
 
 function BusiestList({ app, rows }: { app: AppApi; rows: readonly BusiestJunctionRow[] }) {
-  if (rows.length === 0) return <div className="ov-empty">现在没有明显拥堵的路口</div>;
+  if (rows.length === 0) return <div className="ov-empty">没有明显拥堵的路口</div>;
   return (
     <div className="ov-list">
       {rows.map((r, i) => {
         const level = levelStyle(r.level)!;
         return (
-          <ListRow key={r.node} title="点一下，镜头飞到这个路口" meta={`${level.label} · 平均等 ${Math.round(r.delay)} 秒`} onClick={() => app.focusJunction(r.node)}>
+          <ListRow key={r.node} title="点击定位到这个路口" meta={`${level.label} · 平均等 ${Math.round(r.delay)} 秒`} onClick={() => app.focusJunction(r.node)}>
             <span className="ov-rank">{i + 1}</span>
             <span className="ov-dot" style={{ background: hexColor(level.color) }} />
             {r.name}

@@ -74,8 +74,8 @@ export function solveCurve(p: PenState, s: PlacedPoint, h: SnapResult, shift: bo
       p.lockedRadius !== null
         ? `锁定半径 ${p.lockedRadius.toFixed(0)} m 放不下（R 取消锁定）`
         : endDir
-          ? '两端太近或方向相背，接不上（Tab 换线形，Shift 本笔折角）'
-          : '终点在起点方向的侧后方，圆弧半径太小（Shift 本笔折角，或换个位置）';
+          ? '两端太近或方向相背，接不上'
+          : '终点在起点侧后方，圆弧半径太小；换个位置或折角';
     return { ok: false, error };
   }
   const ordered = [pick, ...list.filter((c: TangentCandidate) => c !== pick)];
@@ -108,7 +108,7 @@ export function solveFree(p: PenState, s: PlacedPoint, h: SnapResult, fallback: 
     minPieceLength: MIN_SEGMENT_LENGTH,
   });
   if (!cand) {
-    const error = p.lockedRadius !== null ? `锁定半径 ${p.lockedRadius.toFixed(0)} m 放不下（R 取消锁定）` : '终点折回到控制点后面，接不上（换个位置，或撤回控制点）';
+    const error = p.lockedRadius !== null ? `锁定半径 ${p.lockedRadius.toFixed(0)} m 放不下（R 取消锁定）` : '终点折回到控制点后面，接不上；换个位置或撤回控制点';
     return { ok: false, error };
   }
   return { ok: true, cand, index: 0, count: 1 };

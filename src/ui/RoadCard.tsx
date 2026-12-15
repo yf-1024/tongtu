@@ -10,7 +10,7 @@ export function RoadCard({ info, selected, disabled = false, onSelect }: { info:
     <button
       type="button"
       className={selected ? 'tongtu-card active' : 'tongtu-card'}
-      title={disabled ? `${info.fullName}（不能换成这一类，拆了重修）` : info.fullName}
+      title={disabled ? `${info.fullName}（不能替换为这一类，需先拆除）` : info.fullName}
       disabled={disabled}
       onClick={onSelect}
     >

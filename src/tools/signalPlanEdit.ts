@@ -124,10 +124,10 @@ function attachRight(j: PlanJunction, plan: MutablePlan, approach: SegmentId): v
 /** 模板不适用的原因；适用时为 null。 */
 export function templateProblem(kind: SignalTemplateKind, j: PlanJunction, plan: SignalPlan): string | null {
   if (!templateApplies(kind, j)) {
-    if (kind === 'tee') return '只适用于丁字路口（三条路，其中两条相对）';
-    return '只适用于十字路口（四条路，两两相对）';
+    if (kind === 'tee') return '只适用于丁字路口（三条路，两条相对）';
+    return '只适用于十字路口（四条路两两相对）';
   }
-  if (!signalTemplate(kind, j, { controlledRight: plan.controlledRight })) return '这个路口按这个模板排不出 2 个以上的相位';
+  if (!signalTemplate(kind, j, { controlledRight: plan.controlledRight })) return '这个路口用这个模板排不出两个以上相位';
   return null;
 }
 
@@ -170,7 +170,7 @@ export function editPlan(j: PlanJunction, current: SignalPlan, action: SignalPla
     case 'greenShift': {
       // 时间条上拖相位 phase 和下一个相位之间的分界线：前一个相位的绿灯加 delta，后一个减 delta，周期不变
       const next = plan.phases[action.phase + 1];
-      if (!next) return '最后一个相位的右边没有分界线';
+      if (!next) return '最后一个相位右侧没有分界线';
       const a = phase!.green + action.delta;
       const b = next.green - action.delta;
       if (a < SIGNAL_GREEN_MIN || b < SIGNAL_GREEN_MIN) return `绿灯至少 ${SIGNAL_GREEN_MIN} s`;
@@ -190,7 +190,7 @@ export function editPlan(j: PlanJunction, current: SignalPlan, action: SignalPla
       return tidy(plan);
     }
     case 'minGreen': {
-      if (phase!.minGreen === undefined) return '定时控制没有最短绿灯';
+      if (phase!.minGreen === undefined) return '定时控制不能设最短绿灯';
       phase!.minGreen = Math.min(phase!.green, Math.max(SIGNAL_GREEN_MIN, phase!.minGreen + action.delta));
       return tidy(plan);
     }
@@ -213,7 +213,7 @@ export function editPlan(j: PlanJunction, current: SignalPlan, action: SignalPla
     }
     case 'addWalkPhase': {
       const crosswalks = j.crosswalks ?? [];
-      if (crosswalks.length === 0) return '这个路口没有要过街的行人';
+      if (crosswalks.length === 0) return '这个路口没有过街行人';
       // 单独一个相位放行：绿灯 + 绿闪（黄灯）≥ 最长横道的行人最短绿灯；按"加减绿灯"的步长取整
       const need = Math.max(...crosswalks.map((c) => pedestrianGreenNeed(c.walkLength))) - planGap(current).yellow;
       const p: MutablePhase = { movements: [], green: clampGreen(Math.ceil(need / WALK_PHASE_STEP) * WALK_PHASE_STEP) };

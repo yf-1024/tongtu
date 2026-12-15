@@ -24,7 +24,7 @@ export function SnapshotPanel(props: { app: AppApi; onBack: () => void; onDone: 
     const text =
       confirm.kind === 'delete'
         ? `删除快照"${confirm.entry.name}"？不能撤销。`
-        : `载入快照"${confirm.kind === 'load' ? confirm.entry.name : confirm.snapshot.name}"？当前地图会被替换，不能撤销。`;
+        : `载入快照「${confirm.kind === 'load' ? confirm.entry.name : confirm.snapshot.name}」？当前地图会被替换，不能撤销。`;
     const run = () => {
       if (confirm.kind === 'load') app.loadSnapshot(confirm.entry.id);
       else if (confirm.kind === 'import') app.applySnapshot(confirm.snapshot);

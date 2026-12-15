@@ -52,8 +52,8 @@ export class GreenWaveEditor {
   }
 
   hint(): string {
-    if (this.nodeIds.length === 0) return '绿波：依次点选沿一条路相邻的信号路口';
-    return '绿波：点下一个相邻的信号路口，再点最后一个可取消';
+    if (this.nodeIds.length === 0) return '依次点选相邻信号路口';
+    return '点下一个相邻信号路口';
   }
 
   /** 绿波模式里点了路口 id。 */
@@ -62,16 +62,16 @@ export class GreenWaveEditor {
     if (this.nodeIds[this.nodeIds.length - 1] === id) {
       this.nodeIds.pop();
     } else if (this.nodeIds.includes(id)) {
-      this.editor.notify('这个路口已经选了；只能从最后一个往回取消', 'info');
+      this.editor.notify('只能从最后一个路口往回取消', 'info');
       return;
     } else if (this.editor.geometry.getJunction(id)?.control?.kind !== 'signal') {
-      this.editor.notify('绿波只能选信号路口：这个路口不是信号灯', 'warn');
+      this.editor.notify('这个路口不是信号灯路口', 'warn');
       return;
     } else if (this.nodeIds.length > 0) {
       const c = greenWaveCorridor(net, [...this.nodeIds, id]);
       if (typeof c === 'string') {
         // 新点的路口总是最后一个，"第 n 个和第 n+1 个不相邻"说成"和上一个"更直接；其余原因里的序号与地图上"绿波 n"的标签一致
-        this.editor.notify(/不沿路相邻/.test(c) ? '选不上：这个路口和上一个选的路口不沿路相邻' : `选不上：${c}`, 'warn');
+        this.editor.notify(/不沿路相邻/.test(c) ? '与上一个路口不沿路相邻' : `选不上：${c}`, 'warn');
         return;
       }
       this.nodeIds.push(id);
@@ -129,7 +129,7 @@ export class GreenWaveEditor {
         this.editingId = r.waveId;
         const first = this.editor.geometry.getJunction(this.nodeIds[0]!)?.control;
         const cycle = first?.kind === 'signal' ? `，周期 ${cycleLength(first.plan)} s` : '';
-        this.editor.notify(`已生成绿波：${n} 个路口${cycle}，车速 ${kmh} km/h`, 'info');
+        this.editor.notify(`已生成绿波：${n} 个路口${cycle}，${kmh} km/h`, 'info');
         return;
       }
     }

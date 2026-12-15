@@ -98,14 +98,14 @@ export function SignalTimeline({ app, plan, selected }: { app: AppApi; plan: Sig
   };
   const cursorLeft = cursor === null || drag ? null : pct(Math.min(Math.max(cursor, 0), plan.cycle), span);
   const kind = plan.autoPlan ? '自动配时' : '自定义配时';
-  const period = plan.actuated ? `最长周期 ${cycle} s（感应控制按来车缩短）` : `周期 ${cycle} s`;
+  const period = plan.actuated ? `最长周期 ${cycle} s` : `周期 ${cycle} s`;
   const beyond = cycle < span && <i className="beyond" style={{ left: pct(cycle, span), width: pct(span - cycle, span) }} />;
   return (
     <div className="timeline">
       <div className="timeline-caption">
         {kind} · {period} · 黄灯 {yellow} s · 全红 {allRed} s
-        {plan.autoPlan && '（改动后存为自定义方案）'}
-        <span className="timeline-tip">拖绿灯末端改绿灯，拖黄色、红色块改黄灯、全红，拖条尾改周期</span>
+        {plan.autoPlan && '（改动后存为自定义配时）'}
+        <span className="timeline-tip">拖色块改绿灯、黄灯、全红，拖条尾改周期</span>
       </div>
       <div className="timeline-row">
         <span className="timeline-label">相位</span>
@@ -118,7 +118,7 @@ export function SignalTimeline({ app, plan, selected }: { app: AppApi; plan: Sig
                 <i
                   className={i === selected ? 'green pick selected' : 'green pick'}
                   style={{ left: pct(s0, span), width: pct(g, span) }}
-                  title={`相位 ${i + 1}：绿灯 ${g} s · 点击在地图上亮出放行的流向`}
+                  title={`相位 ${i + 1}：绿灯 ${g} s · 点击查看放行流向`}
                   onClick={() => app.selectSignalPhase(i)}
                 >
                   {i + 1} · {g}s
@@ -128,20 +128,20 @@ export function SignalTimeline({ app, plan, selected }: { app: AppApi; plan: Sig
                 <b
                   className="timeline-grip"
                   style={{ left: pct(s0 + g + yellow / 2, span), width: pct(yellow, span) }}
-                  title={`黄灯 ${yellow} s（各相位共用）· 左右拖动改黄灯`}
+                  title={`黄灯 ${yellow} s（共用）· 左右拖动调整`}
                   onPointerDown={startDrag({ kind: 'yellow', delta: 0 })}
                 />
                 <b
                   className="timeline-grip"
                   style={{ left: pct(s0 + g + yellow + allRed / 2, span), width: pct(allRed, span) }}
-                  title={`全红 ${allRed} s（各相位共用）· 左右拖动改全红`}
+                  title={`全红 ${allRed} s（共用）· 左右拖动调整`}
                   onPointerDown={startDrag({ kind: 'allRed', delta: 0 })}
                 />
                 {i < plan.phases.length - 1 && (
                   <b
                     className="timeline-divider"
                     style={{ left: pct(s0 + g, span) }}
-                    title="拖动改相位绿灯，周期不变"
+                    title="拖动改绿灯，周期不变"
                     onPointerDown={startDrag({ kind: 'shift', index: i, delta: 0 })}
                   />
                 )}
@@ -149,7 +149,7 @@ export function SignalTimeline({ app, plan, selected }: { app: AppApi; plan: Sig
             );
           })}
           {beyond}
-          <b className="timeline-end" style={{ left: pct(cycle, span) }} title="拖动改周期，各相位绿灯按比例变" onPointerDown={startDrag({ kind: 'cycle', delta: 0 })} />
+          <b className="timeline-end" style={{ left: pct(cycle, span) }} title="拖动改周期，绿灯按比例调整" onPointerDown={startDrag({ kind: 'cycle', delta: 0 })} />
           {cursorLeft && <b className="timeline-cursor" style={{ left: cursorLeft }} />}
         </div>
       </div>
@@ -200,7 +200,7 @@ function PedestrianTrack({ row, cycle, cursorLeft }: { row: SignalPedestrianRow;
   const note = [row.short, row.longRed].filter((x) => x !== null).join('；');
   return (
     <div className={row.short ? 'timeline-row short' : 'timeline-row'} title={note || undefined}>
-      <span className="timeline-label" title={`行人 ${row.name}：过街要 ${row.need} s`}>
+      <span className="timeline-label" title={`行人 ${row.name}：过街需 ${row.need} s`}>
         行人 {row.name} {row.need}s
       </span>
       <div className="timeline-track movement walk">

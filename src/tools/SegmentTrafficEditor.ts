@@ -55,7 +55,7 @@ export class SegmentTrafficEditor {
   }
 
   hint(): string {
-    return this.segmentId !== null ? '在面板里设定这段路的进口道加车道' : '点路段设定进口道加车道';
+    return this.segmentId !== null ? '在右侧面板设置加车道' : '点路段设置加车道';
   }
 
   onPointerMove(e: ToolPointerEvent): void {
@@ -70,7 +70,7 @@ export class SegmentTrafficEditor {
       const changed = pick.id !== this.segmentId;
       this.select(pick.id);
       if (changed) this.editor.reveal(segmentRevealPoints(this.editor.geometry.getSegment(pick.id), e.ground));
-    } else if (pick?.kind === 'junction') this.editor.notify('请点击路段', 'info');
+    } else if (pick?.kind === 'junction') this.editor.notify('点击路段', 'info');
   }
 
   cancel(): boolean {
@@ -143,7 +143,7 @@ export class SegmentTrafficEditor {
       maxTaper: picked?.maxTaper ?? 0,
       methods: (picked ?? options[0]!).methods.map((m) => ({ method: m.method, name: WIDENING_METHOD_NAMES[m.method], reasons: m.reasons })),
       chosenMethod: picked?.method ?? null,
-      exitNote: layout && layout.exitAfter < layout.exitBefore ? `对向出口道由 ${layout.exitBefore} 条减为 ${layout.exitAfter} 条` : null,
+      exitNote: layout && layout.exitAfter < layout.exitBefore ? `对向出口道 ${layout.exitBefore} → ${layout.exitAfter} 条` : null,
     };
   }
 

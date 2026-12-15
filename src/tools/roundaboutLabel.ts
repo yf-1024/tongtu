@@ -13,6 +13,6 @@ export function roundaboutLabelLines(plan: RoundaboutPlanResult, islandRadius: n
     return lines;
   }
   for (const w of plan.warnings) lines.push({ text: w, tone: 'warn' });
-  lines.push({ text: placed ? '点击放下环岛' : '点击确定圆心，再移动鼠标定半径', tone: 'ok' });
+  lines.push({ text: placed ? '点击放下环岛' : '点圆心，移动鼠标定半径', tone: 'ok' });
   return lines;
 }

@@ -6,7 +6,7 @@ import type { RoadNetwork } from '../core/network/RoadNetwork';
 import { useUiStore } from '../ui/store';
 import { markLoad } from './loadMarks';
 
-const DEGRADED_HINT = '有路口形状不理想，建议调整附近的道路';
+const DEGRADED_HINT = '部分路口形状异常，建议调整附近道路';
 
 export interface WorldHooks {
   /** 换上新路网、建好几何缓存后，订阅变更事件前调用。 */

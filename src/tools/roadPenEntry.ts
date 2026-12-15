@@ -34,7 +34,7 @@ export class PenEntry {
       if (isG) this.entry = { kind: 'grade', text: '' };
       else if (isR) {
         if (!host.radiusAllowed()) {
-          host.notify('半径只在曲线模式（2）下用');
+          host.notify('半径只在曲线模式下有效');
           return true;
         }
         if (this.lockedRadius !== null) {

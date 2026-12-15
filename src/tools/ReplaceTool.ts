@@ -9,7 +9,7 @@ import { stripsOverlayGeometry } from '../render/roads/overlayGeometry';
 import { PreviewMeshes } from './PreviewMeshes';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
 
-const HINT: HintText = (d) => `点击已有的路，换成建造菜单里选中的路型 · ${cancelKeys(d)} 退出`;
+const HINT: HintText = (d) => `点击道路换成选中的路型 · ${cancelKeys(d)} 退出`;
 
 /**
  * 替换道路：在建造菜单选好路型，点地图上已有的路，把那条路（两个路口之间）换成这个路型。
@@ -64,7 +64,7 @@ export class ReplaceTool implements Tool {
     if (pick?.kind === 'segment') {
       this.replace(pick.id, this.groundAt(pick.id, screenX, screenY));
     }
-    else if (pick?.kind === 'junction') this.editor.notify('请点击路段', 'info');
+    else if (pick?.kind === 'junction') this.editor.notify('点击路段', 'info');
   }
 
   /** 事件里的 ground 是射线与地面的交点；高架、下穿的路要在路段高程上取点才能判断点在哪一幅。 */

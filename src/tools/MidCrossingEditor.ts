@@ -11,14 +11,14 @@ import type { MidCrossingInfo } from './trafficEditTypes';
 
 export class MidCrossingEditor extends SegmentNodeEditor {
   protected readonly text: SegmentNodeText = {
-    hintSelected: '在面板里改控制方式或删除横道；按住横道可沿路拖动',
-    hintIdle: '点路段放人行横道，点已有横道选中',
-    notInJunction: '路口里不能放路段人行横道，请点击路段',
+    hintSelected: '拖动可移动 · 在面板里改控制方式或删除',
+    hintIdle: '点路段放人行横道，点已有选中',
+    notInJunction: '路口内不能放人行横道，点路段放置',
     addAction: '放路段人行横道',
     removeAction: '删除路段人行横道',
     moveAction: '移动路段人行横道',
     hoverOk: '点击放人行横道',
-    hoverExisting: '点击删除，按住拖动挪位置',
+    hoverExisting: '点击删除，拖动可移动',
   };
 
   protected isMine(node: ReadonlyRoadNode): boolean {
@@ -49,6 +49,6 @@ export class MidCrossingEditor extends SegmentNodeEditor {
   protected extraLabel(segmentId: SegmentId): LabelLine[] {
     const length = this.editor.network.getCurve(segmentId)?.length ?? 0;
     if (length <= MID_CROSSING_SPACING_MAX) return [];
-    return [{ text: `这段路长 ${Math.ceil(length)} m，超过 ${MID_CROSSING_SPACING_MAX} m 没有过街设施`, tone: 'info' }];
+    return [{ text: `路段长 ${Math.ceil(length)} m，超过 ${MID_CROSSING_SPACING_MAX} m 无过街设施`, tone: 'info' }];
   }
 }

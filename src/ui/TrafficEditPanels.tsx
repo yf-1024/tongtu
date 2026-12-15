@@ -8,7 +8,7 @@ import './panels.css';
 
 /** 车道连接页：点选式，连线在地图上点；这里只有恢复默认。 */
 export function LaneLinksPanel({ app, junction }: { app: AppApi; junction: JunctionEditInfo | null }) {
-  if (!junction) return <div className="panel-note">点击一个路口，查看和编辑车道连接</div>;
+  if (!junction) return <div className="panel-note">点击路口，编辑车道连接</div>;
   return (
     <div className="panel-stack">
       <div className="panel-row">
@@ -36,12 +36,12 @@ const TAPER_STEP = 5;
 
 /** 展宽模式：路段两端各一行，选加左转或右转专用车道、调展宽段长度（docs/modules/approach-widening.md）。 */
 export function WideningPanel({ app, segment }: { app: AppApi; segment: SegmentEditInfo | null }) {
-  if (!segment) return <div className="panel-note">点击一段路，在它连着路口的一端加左转或右转专用车道</div>;
+  if (!segment) return <div className="panel-note">点路段，在路口端加左转或右转专用车道</div>;
   return (
     <div className="panel-stack">
       <SegmentTitle segment={segment} />
       {segment.widening.length === 0 && (
-        <div className="panel-note">这段路两端的进口道都不能加车道：要连着平面路口、有驶入路口的机动车道，并且没有附加车道和端点偏移</div>
+        <div className="panel-note">这段路不能加车道：需接平面路口、有驶入机动车道，且无附加车道和端点偏移</div>
       )}
       {segment.widening.map((w) => (
         <WideningRow key={w.end} app={app} w={w} />
@@ -103,7 +103,7 @@ function WideningRow({ app, w }: { app: AppApi; w: WideningEndInfo }) {
               value={w.chosenMethod ?? 'auto'}
               onChange={(v) => app.setApproachWidening(w.end, cur.turn, { method: v === 'auto' ? null : v })}
               items={[
-                { value: 'auto', label: '自动', title: '按压缩中央分隔带、中线偏移、缩窄进口车道的次序选第一个放得下的' },
+                { value: 'auto', label: '自动', title: '按压缩中央分隔带、中线偏移、缩窄进口车道的顺序自动选择' },
                 ...w.methods.map((m) => ({ value: m.method, label: m.name, disabled: m.reasons.length > 0, title: m.reasons.length > 0 ? m.reasons.join('；') : undefined })),
               ]}
             />
@@ -126,7 +126,7 @@ function WideningRow({ app, w }: { app: AppApi; w: WideningEndInfo }) {
 }
 
 export function UturnOpeningPanel({ app, opening }: { app: AppApi; opening: UturnOpeningInfo | null }) {
-  if (!opening) return <div className="panel-note">点击路段放掉头开口，点已有开口选中</div>;
+  if (!opening) return <div className="panel-note">点路段放掉头开口，点已有选中</div>;
   return (
     <div className="panel-stack">
       <div className="panel-stack">
@@ -135,7 +135,7 @@ export function UturnOpeningPanel({ app, opening }: { app: AppApi; opening: Utur
             <span className="row-label">{d.name}</span>
             <Switch
               on={d.on}
-              blocked={d.canToggle ? undefined : '至少留一个方向能掉头；不要开口时删除它'}
+              blocked={d.canToggle ? undefined : '至少保留一个掉头方向'}
               onChange={(on) => app.setUturnDirection(d.segmentId, on)}
             >
               允许掉头
@@ -144,7 +144,7 @@ export function UturnOpeningPanel({ app, opening }: { app: AppApi; opening: Utur
         ))}
       </div>
       <div className="panel-row">
-        <span className="panel-note">掉头车让对向直行车，不受信号灯控制</span>
+        <span className="panel-note">掉头车让对向直行，不受信号控制</span>
         <Button kind="danger" onClick={() => app.removeUturnOpening()}>
           删除开口
         </Button>
@@ -154,7 +154,7 @@ export function UturnOpeningPanel({ app, opening }: { app: AppApi; opening: Utur
 }
 
 export function MidCrossingPanel({ app, crossing }: { app: AppApi; crossing: MidCrossingInfo | null }) {
-  if (!crossing) return <div className="panel-note">点击路段放人行横道，点已有横道选中。路段超过 300 m 没有过街设施时，光标旁会提示</div>;
+  if (!crossing) return <div className="panel-note">点路段放人行横道，点已有选中</div>;
   return (
     <div className="panel-stack">
       <div className="panel-row">
@@ -169,7 +169,7 @@ export function MidCrossingPanel({ app, crossing }: { app: AppApi; crossing: Mid
         />
       </div>
       <div className="panel-row">
-        <span className="panel-note">{crossing.control === 'zebra' ? '车辆在横道前让行人' : '没人按按钮时车辆一直绿灯，有人按了才放行行人'}</span>
+        <span className="panel-note">{crossing.control === 'zebra' ? '车辆在横道前让行人' : '无人按按钮时车辆绿灯，有人按按钮后放行行人'}</span>
         <Button kind="danger" onClick={() => app.removeMidCrossing()}>
           删除横道
         </Button>
@@ -179,7 +179,7 @@ export function MidCrossingPanel({ app, crossing }: { app: AppApi; crossing: Mid
 }
 
 export function SideOpeningPanel({ app, side }: { app: AppApi; side: SideOpeningInfo | null }) {
-  if (!side) return <div className="panel-note">点主辅路的分隔带放出口、入口，点已有的选中</div>;
+  if (!side) return <div className="panel-note">点主辅路分隔带放出口或入口，点已有选中</div>;
   return (
     <div className="panel-stack">
       {side.degrades.map((d) => (
@@ -187,7 +187,7 @@ export function SideOpeningPanel({ app, side }: { app: AppApi; side: SideOpening
           {d.text}；改法：{d.fix}
         </span>
       ))}
-      <span className="panel-note">{side.name === '出口' ? '主路车辆经开口驶入辅路，让辅路直行车' : '辅路车辆经开口驶入主路，让主路直行车'}</span>
+      <span className="panel-note">{side.name === '出口' ? '主路车辆经开口驶入辅路，让辅路直行' : '辅路车辆经开口驶入主路，让主路直行'}</span>
       <div className="panel-actions">
         <Button kind="danger" onClick={() => app.removeSideOpening()}>
           删除{side.name}
@@ -198,16 +198,16 @@ export function SideOpeningPanel({ app, side }: { app: AppApi; side: SideOpening
 }
 
 const UTURN_CHOICES = [
-  { id: 'zone', label: '路段掉头段', hint: '在进口道前一段路上掉头，路口里不掉头（默认）' },
+  { id: 'zone', label: '路段掉头段', hint: '在进口道前掉头，路口内不掉头' },
   { id: 'inside', label: '路口内掉头', hint: '在路口路面里掉头' },
-  { id: 'none', label: '禁止掉头', hint: '这个路口所有进口道都不能掉头' },
+  { id: 'none', label: '禁止掉头', hint: '所有进口道禁止掉头' },
 ] as const;
 
 /** 路口标记页的底部小面板：地图上点、拖标记；这里只放掉头方式（人行横道、待转区全在地图上）。 */
 export function JunctionMarkPanel({ app, marks }: { app: AppApi; marks: JunctionMarkInfo | null }) {
-  if (!marks) return <div className="panel-note">点击一个路口，在地图上编辑标记</div>;
-  if (marks.kind === 'crosswalk') return <div className="panel-note">点人行横道上的圆圈去掉或恢复</div>;
-  if (marks.kind === 'zone') return <div className="panel-note">点进口道上的圆圈打开或关闭左转待转区、直行待行区；红圈表示这里放不下</div>;
+  if (!marks) return <div className="panel-note">点击路口编辑地图标记</div>;
+  if (marks.kind === 'crosswalk') return <div className="panel-note">点圆圈删除或恢复人行横道</div>;
+  if (marks.kind === 'zone') return <div className="panel-note">点圆圈开关待转区、待行区；红圈表示放不下</div>;
   return (
     <div className="panel-stack">
       <div className="panel-row">
@@ -220,7 +220,7 @@ export function JunctionMarkPanel({ app, marks }: { app: AppApi; marks: Junction
       </div>
       {marks.uturn === 'zone' && (
         <div className="panel-note">
-          掉头段长 {marks.zoneLength} m{marks.zoneArms > 0 ? ' · 拖地图上掉头段末端的方块改长度' : ''}
+          掉头段长 {marks.zoneLength} m{marks.zoneArms > 0 ? ' · 拖末端方块改长度' : ''}
         </div>
       )}
       {marks.uturn === 'zone' && marks.fallbackArms.length > 0 && (

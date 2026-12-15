@@ -31,7 +31,7 @@ const TONE_COLORS = { ok: 0x3ccf6e, warn: 0xf0a830, error: 0xe04848 } as const;
 const OUTLINE_LIFT = 0.4;
 const OUTLINE_SEGMENTS = 96;
 
-const HINT: HintText = (d) => `点击确定圆心，再移动鼠标定半径，再点击放下（或按住拖动、松开放下）· [ ] 调半径 · ${cancelKeys(d)} 退出`;
+const HINT: HintText = (d) => `点圆心，移动鼠标定半径，再点击放下 · [ ] 调半径 · ${cancelKeys(d)} 退出`;
 
 export class RoundaboutTool implements Tool {
   readonly id = 'roundabout';

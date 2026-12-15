@@ -13,7 +13,7 @@ export interface JunctionVerdict {
 
 export function junctionVerdict(approaches: readonly JunctionPanel['approaches'][number][], delay: number | null): JunctionVerdict {
   const level = levelOfDelay(delay);
-  if (level === 'unknown') return { level, text: approaches.length === 0 ? '暂无统计' : '还没有车通过，暂无统计', wait: null };
+  if (level === 'unknown') return { level, text: approaches.length === 0 ? '暂无统计' : '还没有车通过', wait: null };
   const worst = approaches.find((a) => a.worst);
   const wait = `平均等待 ${Math.round(delay!)} 秒/车`;
   const label = levelStyle(level)!.label;

@@ -235,7 +235,7 @@ export class RoadEditActions {
   replaceSection(segmentId: SegmentId, id: string, ground: Vec2 | null = null): void {
     if (this.s.drag) return;
     if (isCombinedSectionId(id)) {
-      this.s.editor.notify("主辅路卡片不能用来替换：选中整条路后点圆盘的「换成主辅路」", "info");
+      this.s.editor.notify("主辅路卡片不能替换；选中整条路后点「换成主辅路」", "info");
       return;
     }
     const part = this.replacePart(segmentId, ground);

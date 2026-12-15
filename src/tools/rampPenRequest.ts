@@ -173,7 +173,7 @@ export function planConnect(pen: RampPenState): ConnectPlan {
     return planCollectorLane(pen.editor.network, { exit: pen.site!, entry: pen.hoverSite, crossSectionId: inputs.crossSectionId, junctionLanes: inputs.junctionLanes });
   }
   const req = connectRequest(pen);
-  if (!req) return { ok: false, errors: ['找不到连接匝道的起点或终点'], warnings: [] };
+  if (!req) return { ok: false, errors: ['连接匝道缺少起点或终点'], warnings: [] };
   const solved = solvePath(pen, req.from, req.end.position, scale(req.end.direction, -1), req.end.elevation);
   pen.solve = solved;
   if (!solved.ok) return { ok: false, errors: [solved.error], warnings: [] };

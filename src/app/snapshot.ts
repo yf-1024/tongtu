@@ -81,6 +81,10 @@ function readSnapshot(data: unknown): Snapshot {
   const fail = (msg: string): never => {
     throw new Error(msg);
   };
+  const failField = (msg: string, detail: string): never => {
+    console.warn(`快照校验失败：${detail}`);
+    return fail(msg);
+  };
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return fail('不是通途快照文件');
   const d = data as Record<string, unknown>;
   if (d['format'] !== SNAPSHOT_FORMAT && d['format'] !== LEGACY_SNAPSHOT_FORMAT) fail('不是通途快照文件');
@@ -99,12 +103,12 @@ function readSnapshot(data: unknown): Snapshot {
   if (traffic !== undefined) {
     const t = (typeof traffic === 'object' && traffic !== null ? traffic : {}) as Record<string, unknown>;
     const demand = t['demandPerMinute'];
-    if (typeof demand !== 'number' || !Number.isFinite(demand) || demand < 0) fail('快照的出行率不是非负数');
-    if (!isVehicleMixPercent(t['vehicleMixPercent'])) fail('快照的交通组成不对：应为每种车型一个非负整数百分比，和为 100');
+    if (typeof demand !== 'number' || !Number.isFinite(demand) || demand < 0) failField('快照的出行率无效', '出行率应为非负数');
+    if (!isVehicleMixPercent(t['vehicleMixPercent'])) failField('快照的交通组成无效', '应为每种车型一个非负整数百分比，和为 100');
     const walk = t['walkMultiplier'];
-    if (walk !== undefined && !isMultiplier(walk)) fail('快照的步行倍数不对：应为 0～5 的数');
+    if (walk !== undefined && !isMultiplier(walk)) failField('快照的步行倍数无效', '应为 0～5 的数');
     const bike = t['bikeMultiplier'];
-    if (bike !== undefined && !isMultiplier(bike)) fail('快照的自行车倍数不对：应为 0～5 的数');
+    if (bike !== undefined && !isMultiplier(bike)) failField('快照的自行车倍数无效', '应为 0～5 的数');
     snapshot.traffic = {
       demandPerMinute: demand as number,
       vehicleMixPercent: t['vehicleMixPercent'] as number[],

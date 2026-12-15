@@ -18,8 +18,8 @@ const PAGES: readonly (readonly [InfoPage, string])[] = [
 ];
 
 const LAYER_BY_ITEMS: { value: TrafficLayerBy; label: string; title: string }[] = [
-  { value: 'road', label: '按道路', title: '每个行驶方向画成一整条色带，取各车道里最拥堵的' },
-  { value: 'lane', label: '按车道', title: '每条车道画一条窄色带，能看出转向车道排队' },
+  { value: 'road', label: '按道路', title: '每个方向画一整条色带，取最拥堵车道' },
+  { value: 'lane', label: '按车道', title: '每条车道画一条色带' },
 ];
 
 /** 点"信息视图"后出现在左上角：按分页看全城的交通数据；流量、拥堵页同时在地图上画对应图层。 */
@@ -52,9 +52,9 @@ export function InfoViewPanel({ app }: { app: AppApi }) {
         {page === 'perf' && devMode && <PerfPage app={app} />}
         {page === 'routes' && (
           <div className="panel-stack">
-            <div className="panel-note">点地图上的车：看它的起终点、路线和速度，车辆信息面板里可以让镜头跟随。</div>
-            <div className="panel-note">点路口：看各进口的排队、延误和转向流量。</div>
-            <div className="panel-note">要看哪些路上车多，切到“交通流量”或“拥堵”页。</div>
+            <div className="panel-note">点车查看起终点、路线和速度，可让镜头跟随</div>
+            <div className="panel-note">点路口查看各进口排队、延误和转向流量</div>
+            <div className="panel-note">看哪些路车多，切到“交通流量”或“拥堵”页</div>
           </div>
         )}
       </Panel>
