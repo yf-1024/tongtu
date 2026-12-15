@@ -330,8 +330,9 @@ function refineIntersection(b1: CubicBezier, t1: number, b2: CubicBezier, t2: nu
 }
 
 /**
- * 把已有路段上的分割点解析为"复用端点节点 / 分割 / 太近"。
- * 离端点 3–8 m 时交给 fixes：端点是能合掉的接缝或断头时照样分割，之后由 fixes 合成或修剪。
+ * 把已有路段上的分割点解析为"复用端点节点 / 分割"。
+ * 离端点 3–8 m 时交给 fixes：端点是能合掉的接缝或断头时照样分割，之后由 fixes 合成或修剪；
+ * 端点是路口或合不成的接缝时并入最近的节点，不分割已有路段；两端都是断头时仍拒绝。
  */
 function resolveOnSegment(
   net: NetworkView,
@@ -340,7 +341,6 @@ function resolveOnSegment(
   s: number,
   errors: string[],
   fixes: SeamFixes,
-  blockers: PlanBlocker[],
 ): Stop['target'] | null {
   const seg = net.getSegment(sid)!;
   const c = net.getCurve(sid)!;
@@ -354,13 +354,13 @@ function resolveOnSegment(
       { node: seg.start, d: dStart },
       { node: seg.end, d: dEnd },
     ].filter((e) => e.d < MIN_SEGMENT_LENGTH);
-    const problem = fixes.accept(ends);
-    if (problem) {
-      errors.push(problem);
-      const nearNode = net.getNode(near);
-      if (nearNode) blockers.push(nodeGapBlocker(nearNode, bezierPoint(c.bezier, t), MIN_SEGMENT_LENGTH - d));
+    const fix = fixes.accept(ends);
+    if (fix === 'split') return { kind: 'split', segmentId: sid, t };
+    if ('error' in fix) {
+      errors.push(fix.error);
       return null;
     }
+    return { kind: 'node', nodeId: fix.nodeId };
   }
   return { kind: 'split', segmentId: sid, t };
 }
@@ -576,7 +576,7 @@ function planAddRoadOnce(network: RoadNetwork | PlanBase, req: AddRoadRequest): 
     if (ref.kind === 'node') target = { kind: 'node', nodeId: ref.nodeId };
     else if (ref.kind === 'free') target = { kind: 'free' };
     else {
-      const r = resolveOnSegment(base, ref.segmentId, ref.t, ref.s, errors, fixes, blockers);
+      const r = resolveOnSegment(base, ref.segmentId, ref.t, ref.s, errors, fixes);
       if (!r) return null;
       target = r;
       if (r.kind === 'node') {
@@ -660,7 +660,7 @@ function planAddRoadOnce(network: RoadNetwork | PlanBase, req: AddRoadRequest): 
         blockers.push(markBlocker({ kind: 'segment', id: sid }, p, 8, '与已有道路净空不足', `${clearanceShortText(dz)}；或降到高差不超过 ${AT_GRADE_MAX_DZ} m 改为平面交叉`));
         continue;
       }
-      const target = resolveOnSegment(base, sid, te, se, errors, fixes, blockers);
+      const target = resolveOnSegment(base, sid, te, se, errors, fixes);
       if (!target) continue;
       let position = p;
       let elevation = ze;

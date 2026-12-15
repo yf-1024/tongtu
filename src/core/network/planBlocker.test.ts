@@ -14,18 +14,6 @@ function blockerOf(r: ReturnType<typeof planRoad>) {
 }
 
 describe('拒绝时带冲突对象、差值和方向', () => {
-  it('新路离已有路口太近：圈出路口，写差多少、往哪挪', () => {
-    const net = new RoadNetwork();
-    addRoad(net, v(0, 0), v(200, 0));
-    addRoad(net, v(0, 0), v(-200, 0));
-    addRoad(net, v(0, 0), v(0, -100));
-    const b = blockerOf(planRoad(net, v(5, -100), v(5, 100)));
-    expect(b).toMatchObject({ object: { kind: 'node' }, amount: 3 });
-    expect(b!.direction!.x).toBeGreaterThan(0.99);
-    expect(b!.text).toBe('距路口过近');
-    expect(b!.detail).toBe('还差 3.0 m：往东挪远 3.0 m 以上');
-  });
-
   it('路口退让放不下：圈出路口，写路段还要加长多少', () => {
     const net = new RoadNetwork();
     addRoad(net, v(-100, 0), v(100, 0), { cs: 'arterial-3board-6' });
