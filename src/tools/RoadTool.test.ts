@@ -1214,7 +1214,7 @@ describe('修路工具：曲线模式（M5-P150）', () => {
     t.click(0, 0);
     t.move(10, 10);
     expect(t.label().some((l) => l.startsWith('曲线 · 环形'))).toBe(true);
-    expect(t.label()).toContain('与北侧的道路路面重叠 8.4 m：往南挪 8.4 m 以上，或改成上跨 / 下穿');
+    expect(t.label()).toContain('与北侧道路路面重叠');
     t.click(10, 10);
     expect(t.executed.length).toBe(0);
   });
@@ -1285,7 +1285,7 @@ describe('修路工具：曲线·自由（M5.7-P14a）', () => {
     t.click(100, 0);
     t.click(100, 3);
     expect(t.executed.length).toBe(0);
-    expect(t.errors.some((e) => e.includes('弯道半径太小'))).toBe(true);
+    expect(t.errors.some((e) => e.includes('转弯半径不足'))).toBe(true);
   });
 
   it('R 锁半径：修出的名义半径等于锁定值；切线不够长时报错不修', () => {

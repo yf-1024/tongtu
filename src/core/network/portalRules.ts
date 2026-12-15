@@ -25,6 +25,9 @@ export const PORTAL_GRADE_DIFF = 0.02;
 export const STRAIGHT_RADIUS = 2000;
 /** 洞口内外都是曲线时，最小半径之比超过此值算不一致：游戏取值。 */
 export const PORTAL_RADIUS_RATIO = 2;
+/** 接地点离路口太近的警告：规划和纵断面图共用这一句判断。 */
+export const PORTAL_JUNCTION_WARNING = '隧道出口距路口过近，停车视距不足';
+
 /** 无信号路口按 2 倍停车视距；视线条件好、标志明显时可降到 1.5 倍（表 17，不单独判断）。 */
 export const UNSIGNALIZED_SIGHT_FACTOR = 2;
 
@@ -228,7 +231,7 @@ function junctionWarnings(view: NetworkView, p: Portal): string[] {
   const required = sight * (signal ? 1 : UNSIGNALIZED_SIGHT_FACTOR);
   if (walk.end.dist >= required) return [];
   return [
-    `隧道出口距路口过近，停车视距不足`,
+    PORTAL_JUNCTION_WARNING,
   ];
 }
 

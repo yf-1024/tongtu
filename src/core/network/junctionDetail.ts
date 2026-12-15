@@ -1,4 +1,5 @@
 import { junctionCrossings } from '../geometry/crossings';
+import { approachShortName } from '../geometry/directions';
 import { CROSSWALK_SHIFT_MAX, UTURN_ZONE_LENGTH, UTURN_ZONE_LENGTH_MAX, UTURN_ZONE_LENGTH_MIN } from '../geometry/constants';
 import { buildJunctionGeometry } from '../geometry/junction';
 import { computeJunctionLayout } from '../geometry/junctionLayout';
@@ -74,7 +75,7 @@ export function planSetUturn(net: RoadNetwork, nodeId: NodeId, choice: UturnChoi
   const j = buildJunctionGeometry(view, nodeId);
   const warnings = (j?.arms ?? []).flatMap((a) =>
     j!.connections.some((c) => c.turn === 'uturn' && !c.uturnZone && c.from.segment === a.segmentId)
-      ? [`这一侧放不下掉头段，改在路口里掉头`]
+      ? [`${approachShortName(a.angle)}放不下掉头段，改在路口里掉头`]
       : [],
   );
   return { ...result, warnings };

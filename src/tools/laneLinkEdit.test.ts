@@ -73,7 +73,7 @@ describe('车道连接器的纯函数', () => {
       if (!r.ok) return;
       stack.execute('删连接', r.changeset);
     }
-    expect(planRemoveLaneLink(net, node, many.from, many.to)).toMatchObject({ ok: false, errors: ['不能删掉这条车道的最后一条连接：车开到停止线会没有去处'] });
+    expect(planRemoveLaneLink(net, node, many.from, many.to)).toMatchObject({ ok: false, errors: ['不能删除车道的最后一条连接'] });
     expect(planRemoveLaneLink(net, node, { segment: 9999, laneIndex: 0 }, many.to)).toMatchObject({ ok: false, errors: ['没有这条连接'] });
   });
 

@@ -255,7 +255,7 @@
 | `openedMedianRuns` | 函数 | 648 | 对向机动车道之间连续的一串分隔带：两侧最近的车道是方向相反的机动车道，其中至少一条是实体（绿化带、护栏）， 两侧的路缘带也算在内 |
 | `solidSeparatorRuns` | 函数 | 670 | 两侧都是机动车道、连续的一串实体分隔带（绿化带、护栏），不管两侧车道方向是否相反：行人在横道上可以站上去过街 |
 
-## `src/core/network/interchangeTemplate.ts`（1064 行）
+## `src/core/network/interchangeTemplate.ts`（1066 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -276,8 +276,8 @@
 | `spuiPlan` | 函数 | 602 | 单点菱形三相位（感应控制）：被交路双向直行 |
 | `templateSteps` | 函数 | 758 | 这种形式、规格档在交点上的全部步骤 |
 | `TemplatePlan` | 类型 | 771 |  |
-| `TemplateRun` | 类 | 932 | 逐步规划（预览每帧走一步）：step 返回后看 finished，结果在 result() |
-| `planInterchange` | 函数 | 1060 | 一次规划整座立交 |
+| `TemplateRun` | 类 | 934 | 逐步规划（预览每帧走一步）：step 返回后看 finished，结果在 result() |
+| `planInterchange` | 函数 | 1062 | 一次规划整座立交 |
 
 ## `src/core/network/mainCross.ts`（627 行）
 

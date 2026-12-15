@@ -903,6 +903,8 @@ function terrainRelief(base: PlanBase, c: Crossing, reach: number): number {
   return high - low;
 }
 
+const UNDERGROUND_RAMP_ERROR = '匝道纵坡超过上限，部分低于地面；改缓坡或逐条修匝道';
+
 /** 这一批新路段里匝道中心线低于地面超过 RAMP_CUT_MAX 的，返回说明；没有时 null。 */
 function undergroundRamp(base: PlanBase, added: readonly RoadSegment[]): string | null {
   let worst = Infinity;
@@ -920,7 +922,7 @@ function undergroundRamp(base: PlanBase, added: readonly RoadSegment[]): string 
     }
   }
   if (worst >= -RAMP_CUT_MAX) return null;
-  return '匝道纵坡超过上限，部分低于地面；改缓坡或逐条修匝道';
+  return UNDERGROUND_RAMP_ERROR;
 }
 
 /**
@@ -1036,7 +1038,7 @@ export class TemplateRun {
       const f = this.failed;
       const errors = f.errors.map((x) => (f.label ? `${f.label}：${x}` : x));
       // 只给规划到一半失败的步骤加地形说明：不能放、挡路这些原因已经说清楚了，再加会误导
-      const terrain = this.terrainNote !== null && f.label !== '' && f.blocked.length === 0 && !f.errors.some((e) => e.includes('钻进地下')) ? [this.terrainNote] : [];
+      const terrain = this.terrainNote !== null && f.label !== '' && f.blocked.length === 0 && !f.errors.some((e) => e === UNDERGROUND_RAMP_ERROR) ? [this.terrainNote] : [];
       return { ok: false, errors: [...errors, ...(f.note === null ? [] : [f.note]), ...terrain], warnings, blocked: f.blocked, footprint: f.footprint };
     }
     const cs = this.builder.changeset!;

@@ -9,6 +9,7 @@ import { rampCodeOf } from './rampCode';
 import type { RoadChain } from './roadChain';
 import { AT_GRADE_MAX_DZ, MIN_CLEARANCE } from './rules';
 import { speedOf } from './segmentSpeed';
+import { PORTAL_JUNCTION_WARNING } from './portalRules';
 import { checkTunnels } from './tunnelRules';
 import type { NodeId, SegmentId } from './types';
 import { isTerrainSegment, terrainMaxGrade } from './terrainSegment';
@@ -244,7 +245,7 @@ export function buildProfile(view: NetworkView, chain: RoadChain, queryOthers: (
     return roadAt(i, Math.min(curves[i]!.length, s - offsets[i]!));
   }, queryOthers);
 
-  return { length, samples, nodes, segments, layers, portals, crossings, verticalCurves, warnings: tunnel.warnings, portalWarn: tunnel.warnings.some((w) => w.startsWith('隧道接地点离路口')) };
+  return { length, samples, nodes, segments, layers, portals, crossings, verticalCurves, warnings: tunnel.warnings, portalWarn: tunnel.warnings.some((w) => w.startsWith(PORTAL_JUNCTION_WARNING)) };
 }
 
 function findCrossings(
