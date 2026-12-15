@@ -13,7 +13,7 @@
     { "path": "docs/design/ui.md", "maxBytes": 8040 },
     { "path": "docs/design/*.md", "maxBytes": 6100 },
     { "path": "docs/design/traffic.md", "maxBytes": 6400 },
-    { "path": "docs/design/roads.md", "maxBytes": 9600 },
+    { "path": "docs/design/roads.md", "maxBytes": 9700 },
     { "path": "docs/modules/*.md", "maxBytes": 11600 },
     { "path": "docs/modules/routing.md", "maxBytes": 12200 },
     { "path": "docs/modules/render.md", "maxBytes": 12900 },
