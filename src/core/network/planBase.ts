@@ -23,8 +23,8 @@ import { newMissingPiers } from '../geometry/piers';
 import { FREE_END, profileElevation } from '../geometry/segment';
 import { terrainSurface } from '../geometry/terrainProfile';
 import { terrainMaxGrade, terrainOf } from './terrainSegment';
-import { approachGradeWarnings, terrainSegmentErrors } from './terrainRules';
-import { planWaterErrors } from './waterRules';
+import { approachGradeWarnings, terrainSegmentProblems } from './terrainRules';
+import { planWaterProblems } from './waterRules';
 import { curvesOffsetAt, hasVerticalCurve, segmentVerticalCurves, verticalCurveWarnings } from './verticalCurve';
 import { urbanGradeWarnings } from './alignment';
 import type { JunctionKind } from '../geometry/types';
@@ -435,19 +435,21 @@ function checkPlannedChangeInner(
   warnings.push(...tunnels.warnings);
   for (const run of tunnels.runs) warnings.push(...portalWarnings(view, run));
   // 水上：路不能压在水里，桥底净空、隧道覆土、离岸线（waterRules.ts）
-  const waterErrors = planWaterErrors(base, view, changeset, newSegmentIds);
-  if (waterErrors.length) {
-    errors.push(...waterErrors);
+  const water = planWaterProblems(base, view, changeset, newSegmentIds);
+  if (water.errors.length) {
+    errors.push(...water.errors);
     return;
   }
+  warnings.push(...water.warnings);
   // 变更集里不是新修的贴地路段（被新路切开的旧路各段、挪动节点后改变的路段）：路面按各自的新长度重新平顺，路基高度和坡度要重新检查
   for (const sid of [...changeset.segments.added.map((x) => x.id), ...changeset.segments.modified.map((m) => m.after.id)]) {
     if (newSegSet.has(sid)) continue;
     // 原来就不合格的路段（旧存档）不因相邻编辑被拦
     const before = base.getSegment(sid);
-    if (before && terrainSegmentErrors(base, before).length) continue;
-    const terrainErrors = terrainSegmentErrors(view, view.getSegment(sid)!);
-    if (terrainErrors.length) errors.push(...terrainErrors.map((e) => `改动的道路：${e}`));
+    const old = before ? terrainSegmentProblems(base, before) : { errors: [], warnings: [] };
+    const terrain = terrainSegmentProblems(view, view.getSegment(sid)!);
+    if (old.errors.length === 0 && terrain.errors.length) errors.push(...terrain.errors.map((e) => `改动的道路：${e}`));
+    if (old.warnings.length === 0 && terrain.warnings.length) warnings.push(...terrain.warnings.map((w) => `改动的道路：${w}`));
   }
   if (errors.length) return;
   const urbanGrades: { grade: number; speedKmh: number; tunnel: boolean }[] = [];
@@ -455,11 +457,12 @@ function checkPlannedChangeInner(
     const seg = view.getSegment(sid)!;
     const c = view.getCurve(sid)!;
     if (c.length < MIN_SEGMENT_LENGTH - 1e-3) errors.push(`路段长度不足 ${MIN_SEGMENT_LENGTH} m`);
-    const terrainErrors = terrainSegmentErrors(view, seg);
-    if (terrainErrors.length) {
-      errors.push(...terrainErrors);
+    const terrain = terrainSegmentProblems(view, seg);
+    if (terrain.errors.length) {
+      errors.push(...terrain.errors);
       continue;
     }
+    warnings.push(...terrain.warnings);
     const rise = view.getNode(seg.end)!.elevation - view.getNode(seg.start)!.elevation;
     // 贴地路段按平顺后路面上坡度最大的一处对照规范
     const terrainGrade = terrainMaxGrade(view, seg);
