@@ -85,6 +85,32 @@ export function waterSpans(ground: Ground, points: readonly Vec2[], stations: re
 /** 水段约束比要求的高程多留（米），避开浮点取整恰好差一点。 */
 const WATER_EPS = 0.05;
 
+/** 水段过水方式：桥（上跨）或隧道（下穿）。 */
+export type WaterMode = 'bridge' | 'tunnel';
+
+/** 一个水段的过水方式：按沿笔线从起点数的序号识别。 */
+export interface WaterChoice {
+  readonly index: number;
+  readonly mode: WaterMode;
+}
+
+/** 逐水段选择：整笔旧方式 water、默认方式 waterDefault、逐段 waterChoices，优先级从低到高。 */
+export interface WaterSelection {
+  readonly water?: WaterMode;
+  readonly waterDefault?: WaterMode;
+  readonly waterChoices?: readonly WaterChoice[];
+}
+
+/** 请求里是否启用了过水处理（桥 / 隧道快捷方式）。 */
+export function waterRequested(sel: WaterSelection): boolean {
+  return sel.water !== undefined || sel.waterDefault !== undefined || sel.waterChoices !== undefined;
+}
+
+/** 沿笔线序号为 index 的水段用桥还是隧道。 */
+export function waterModeAt(sel: WaterSelection, index: number): WaterMode {
+  return sel.waterChoices?.find((x) => x.index === index)?.mode ?? sel.waterDefault ?? sel.water ?? 'bridge';
+}
+
 /** 一个水段按桥或隧道折成的纵断面约束（弧长、半长、被交路高程），与 crossingProfile 的约束含义相同。 */
 export interface WaterCrossingConstraint {
   readonly s: number;
@@ -92,35 +118,24 @@ export interface WaterCrossingConstraint {
   readonly elevation: number;
 }
 
-/**
- * 每个水段折成一个 crossingProfile 约束：桥取最高水面 + 净空 + 桥面厚，隧道取最深河床 − TUNNEL_BELOW_BED；
- * elevation 按 CROSSING_CLEARANCE 反推，使 crossingProfile 求出的路面正好落在要求的高程上。
- * 区间两头各多出 WATER_SPAN_MARGIN，起坡在离岸线 10 m 之内就完成。
- */
-export function waterCrossingConstraints(
-  ground: Ground,
-  points: readonly Vec2[],
-  stations: readonly number[],
-  halfWidth: number,
-  water: 'bridge' | 'tunnel',
-): WaterCrossingConstraint[] {
-  return waterCrossingConstraintList(ground, points, stations, halfWidth, () => water).map(({ s, half, elevation }) => ({ s, half, elevation }));
-}
-
 /** 一个水段的约束连同它的过水方式和沿笔线的序号（逐段切换桥 / 隧道用）。 */
 export interface WaterCrossingItem extends WaterCrossingConstraint {
-  readonly water: 'bridge' | 'tunnel';
+  readonly water: WaterMode;
   readonly index: number;
   readonly span: WaterSpan;
 }
 
-/** 逐水段按 modeFor 选桥或隧道折成约束；index 是水段沿笔线从起点数的序号。 */
+/**
+ * 逐水段按 modeFor 选桥或隧道折成约束：桥取最高水面 + 净空 + 桥面厚，隧道取最深河床 − TUNNEL_BELOW_BED；
+ * elevation 按 CROSSING_CLEARANCE 反推，使 crossingProfile 求出的路面正好落在要求的高程上。
+ * 区间两头各多出 WATER_SPAN_MARGIN，起坡在离岸线 10 m 之内就完成；index 是水段沿笔线从起点数的序号。
+ */
 export function waterCrossingConstraintList(
   ground: Ground,
   points: readonly Vec2[],
   stations: readonly number[],
   halfWidth: number,
-  modeFor: (index: number, span: WaterSpan) => 'bridge' | 'tunnel',
+  modeFor: (index: number, span: WaterSpan) => WaterMode,
 ): WaterCrossingItem[] {
   return waterSpans(ground, points, stations, halfWidth).map((span, index) => {
     const water = modeFor(index, span);
@@ -157,4 +172,37 @@ export function pathWaterSpans(ground: Ground, path: readonly CubicBezier[], hal
   if (!ground.waterLevelAt) return [];
   const { points, stations } = mergeCurves(path.map((bz) => buildSampledCurve(bz)));
   return waterSpans(ground, points, stations, halfWidth);
+}
+
+/**
+ * 把整条线（prior + part）的逐水段选择换算成 part 自己的水段序号。
+ * 水段跨过 prior 和 part 的接缝时，两边的局部水段都对应整条线的同一个水段，按整条线上的位置取同一个选择。
+ */
+export function partWaterChoices(
+  ground: Ground,
+  prior: readonly CubicBezier[],
+  part: readonly CubicBezier[],
+  halfWidth: number,
+  choices: readonly WaterChoice[],
+): WaterChoice[] {
+  if (choices.length === 0 || part.length === 0) return [];
+  const priorArc = prior.reduce((sum, bz) => sum + buildSampledCurve(bz).length, 0);
+  const all = pathWaterSpans(ground, [...prior, ...part], halfWidth);
+  const local = pathWaterSpans(ground, part, halfWidth);
+  const out: WaterChoice[] = [];
+  local.forEach((span, index) => {
+    const s = priorArc + (span.s0 + span.s1) / 2;
+    let best = -1;
+    let bestD = Infinity;
+    all.forEach((g, i) => {
+      const d = s < g.s0 ? g.s0 - s : s > g.s1 ? s - g.s1 : 0;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    const choice = best >= 0 ? choices.find((c) => c.index === best) : undefined;
+    if (choice) out.push({ index, mode: choice.mode });
+  });
+  return out;
 }

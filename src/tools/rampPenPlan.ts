@@ -1,9 +1,12 @@
 import type { Changeset } from '../core/commands/Changeset';
+import { DECK_THICKNESS } from '../core/geometry/constants';
 import type { SegmentGeometry } from '../core/geometry/types';
+import { buildSampledCurve } from '../core/math/curve';
 import type { Vec2 } from '../core/math/types';
 import { normalize, sub } from '../core/math/vec';
 import { rampCurveRadius } from '../core/network/alignment';
 import { totalWidth } from '../core/network/crossSections';
+import type { CrossingMark, WaterChoice } from '../core/network/crossingRoad';
 import { computeRoadPreview } from '../core/network/operations';
 import { type RampPathPiece, type RampPoint, type RampRadiusSpan, type RampStroke, rampPath, rampRadiusSpans } from '../core/network/rampPath';
 import { planRampFork } from '../core/network/rampFork';
@@ -12,7 +15,8 @@ import { findInterchanges, interchangeNear, interchangeWith } from '../core/netw
 import { OverlayView } from '../core/network/view';
 import { type RampLaneStrip, type RampSite, rampDrawStart, rampPreviewGeometry, rampSiteRanges } from '../core/network/rampSite';
 import { type RampKind, type RampPlanResult, SINGLE_LANE_RAMP } from '../core/network/rampTypes';
-import { pathWaterSpans } from '../core/network/waterCrossing';
+import { type WaterSpan, mergeCurves, pathWaterSpans } from '../core/network/waterCrossing';
+import { TUNNEL_BELOW_BED } from '../core/water';
 import { MIN_RADIUS_MARGIN } from '../core/network/rules';
 import { measureRoad } from '../core/snapping/measure';
 import type { RoadCrossing, SnapResult } from '../core/snapping/types';
@@ -83,6 +87,7 @@ export function clearVisuals(pen: RampPenState): void {
   pen.crossingList = [];
   pen.clearance = null;
   pen.waterSpans = [];
+  pen.waterMarks = [];
   pen.plan = null;
   pen.connectPlan = null;
   pen.forkPlan = null;
@@ -130,6 +135,7 @@ export function runPlan(pen: RampPenState): void {
   pen.crossingList = [];
   pen.clearance = null;
   pen.waterSpans = [];
+  pen.waterMarks = [];
   switch (pen.mode) {
     case 'none':
       return;
@@ -351,11 +357,14 @@ export function computeCrossings(pen: RampPenState, path: ReturnType<typeof path
   pen.crossingList = [];
   pen.clearance = null;
   pen.waterSpans = [];
+  pen.waterMarks = [];
   if (!path?.ok) return;
-  // 预览线形的水段：面板据此显示桥 / 隧道按钮。匝道笔用自己规划的线形，不按 RoadTool 放下的起点算
+  // 预览线形的水段：标签和逐水段选择都按这里的序号。匝道笔用自己规划的线形，不按 RoadTool 放下的起点算
   const cs = pen.editor.network.getCrossSection(pen.fork ? SINGLE_LANE_RAMP : pen.cs());
   if (cs) {
-    pen.waterSpans = pathWaterSpans(pen.editor.network.ground, path.pieces.map((p) => p.bezier), totalWidth(cs) / 2);
+    const spans = pathWaterSpans(pen.editor.network.ground, path.pieces.map((p) => p.bezier), totalWidth(cs) / 2);
+    pen.waterSpans = spans;
+    pen.waterMarks = waterMarksFor(path.pieces, spans, pen.waterChoices);
   }
   const byStroke = new Map<number, RampPathPiece[]>();
   for (const piece of path.pieces) {
@@ -382,4 +391,31 @@ export function computeCrossings(pen: RampPenState, path: ReturnType<typeof path
     }
   }
   pen.crossingList = crossings;
+}
+
+/** 水段中点的平面位置和每个水段的桥 / 隧道标签（位置、方式、桥面或隧道底所需的高程）。 */
+export function waterMarksFor(pieces: readonly RampPathPiece[], spans: readonly WaterSpan[], choices: readonly WaterChoice[]): CrossingMark[] {
+  if (spans.length === 0) return [];
+  const { points, stations } = mergeCurves(pieces.map((p) => buildSampledCurve(p.bezier)));
+  const positionAt = (s: number): Vec2 => {
+    let i = 0;
+    while (i + 2 < points.length && stations[i + 1]! <= s) i++;
+    const a = points[i]!;
+    const b = points[i + 1]!;
+    const len = stations[i + 1]! - stations[i]! || 1;
+    const t = Math.min(1, Math.max(0, (s - stations[i]!) / len));
+    return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+  };
+  return spans.map((span, index) => {
+    const mode = choices.find((c) => c.index === index)?.mode ?? 'bridge';
+    const newElevation = mode === 'bridge' ? span.maxLevel + span.clearance + DECK_THICKNESS : span.minBed - TUNNEL_BELOW_BED;
+    return {
+      position: positionAt((span.s0 + span.s1) / 2),
+      mode: mode === 'bridge' ? 'over' : 'under',
+      index,
+      water: mode,
+      newElevation,
+      otherElevation: span.maxLevel,
+    };
+  });
 }

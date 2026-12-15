@@ -18,6 +18,7 @@ import { validateNetwork } from './validate';
 import { GeometryCache } from '../geometry/GeometryCache';
 import { checkGeometryInvariants } from '../geometry/invariants';
 import { riverGround } from '../testing/grounds';
+import { addRoad } from '../testing/scenarios';
 import type { Ground } from '../ground';
 import { CLEARANCE_BIG } from '../water';
 import { DECK_THICKNESS } from '../geometry/constants';
@@ -277,6 +278,29 @@ describe('平行路过水快捷方式', () => {
     expect(overWater.length).toBeGreaterThan(0);
     for (const n of overWater) expect(n.elevation).toBeGreaterThanOrEqual(CLEARANCE_BIG + DECK_THICKNESS);
     for (const n of nodes.filter((n) => n.position.x >= 30)) expect(n.elevation).toBeCloseTo(0, 6);
+  });
+
+  it('逐交点选择：两条平行路只在下穿的被交路处下穿，另一条被交路保持平交', () => {
+    const net = new RoadNetwork();
+    const a = addRoad(net, v(-300, 0), v(300, 0), { cs: 'collector-4' });
+    addRoad(net, v(-300, 400), v(300, 400), { cs: 'collector-4' });
+    const plan = planParallelRoads(net, {
+      pieces: [straightBezier(v(0, -400), v(0, 800))],
+      roads: specs(net, ['collector-4', 'collector-4'], 0),
+      startElevation: 0,
+      endElevation: 0,
+      choices: [{ segmentId: a.newSegmentIds[0]!, index: 0, mode: 'under' }],
+      penCrossSectionId: 'collector-4',
+    });
+    expect(plan.ok, plan.ok ? '' : plan.errors.join('；')).toBe(true);
+    if (!plan.ok) throw new Error(plan.errors.join('；'));
+    apply(net, plan);
+    expect(validateNetwork(net)).toEqual([]);
+    const junctions = net.nodeIds().map((id) => net.getNode(id)!).filter((n) => n.segments.length >= 3);
+    expect(junctions.length).toBeGreaterThan(0);
+    for (const n of junctions) expect(n.position.y).toBeGreaterThan(300);
+    const under = net.nodeIds().map((id) => net.getNode(id)!).filter((n) => Math.abs(n.position.y) < 20);
+    expect(under.some((n) => n.elevation < -4)).toBe(true);
   });
 
   it('双向各一幅的单向快速路各成一座桥：反向那一幅的高程和路段顺序不弄反', () => {

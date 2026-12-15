@@ -5,6 +5,7 @@ import { scale } from '../core/math/vec';
 import { planCollectorLane } from '../core/network/collectorLane';
 import { controlResetBy } from '../core/network/controlLinkage';
 import { totalWidth } from '../core/network/crossSections';
+import { type WaterChoice, partWaterChoices } from '../core/network/waterCrossing';
 import { laneLinksResetBy } from '../core/network/laneLinks';
 import { extendBase, toPlanBase } from '../core/network/planBase';
 import { planConnectRamp } from '../core/network/rampConnect';
@@ -39,9 +40,9 @@ export function planDraft(pen: RampPenState, far: SnapTarget, farElevation: numb
   const designSpeed = inputs.designSpeedKmh;
   const speed = designSpeed !== null ? { speedLimitKmh: designSpeed } : {};
   // 过水默认按桥求纵断面；不过水时 waterAdjustedPath 原样返回
-  const water = 'bridge' as const;
   const waterCs = current.getCrossSection(pen.cs());
   const waterCode = rampCode(pen);
+  const strokeWater = waterCs ? draftWaterChoices(current.ground, strokes, totalWidth(waterCs) / 2, pen.waterChoices) : null;
   for (let k = 0; k < strokes.length; k++) {
     const st = strokes[k]!;
     const last = k === strokes.length - 1;
@@ -59,8 +60,18 @@ export function planDraft(pen: RampPenState, far: SnapTarget, farElevation: numb
       return null;
     };
     // 过水快捷方式：这一笔按水段求纵断面，在变坡点切开逐段规划。坡度按设计速度算，与 planRamp 相同
-    const waterPlan = water && waterCode && waterCs
-      ? waterAdjustedPath(current.ground, bz.map((bezier) => ({ bezier, z0, z1, stroke: 0 })), totalWidth(waterCs) / 2, water, z0, z1, designSpeed ?? waterCs.speedLimitKmh, 'exit', waterCode)
+    const waterPlan = waterCode && waterCs && strokeWater
+      ? waterAdjustedPath(
+          current.ground,
+          bz.map((bezier) => ({ bezier, z0, z1, stroke: 0 })),
+          totalWidth(waterCs) / 2,
+          { waterDefault: 'bridge', waterChoices: strokeWater[k]! },
+          z0,
+          z1,
+          designSpeed ?? waterCs.speedLimitKmh,
+          'exit',
+          waterCode,
+        )
       : null;
     if (waterPlan && !waterPlan.ok) return { ok: false, errors: [waterPlan.error], warnings: [...new Set(warnings)] };
     // 过水时这一笔按水段求出的各段和逐段高程规划，段间节点落在变坡点上；不过水时按原样一笔
@@ -100,8 +111,20 @@ export function exitRequest(pen: RampPenState, far: SnapResult['target'], farEle
     junctionLanes: inputs.junctionLanes,
     side: sideOf(site),
     ...pen.speedField(),
-    water: 'bridge',
+    waterDefault: 'bridge',
+    waterChoices: pen.waterChoices,
   };
+}
+
+/** draft 模式按整条线（各笔绘制顺序）的水段序号，换成每一笔自己的水段序号。 */
+function draftWaterChoices(ground: ReturnType<typeof toPlanBase>['ground'], strokes: readonly RampStroke[], halfWidth: number, choices: readonly WaterChoice[]): WaterChoice[][] {
+  const prior: CubicBezier[] = [];
+  return strokes.map((st) => {
+    const part = st.beziers ?? [];
+    const local = partWaterChoices(ground, prior, part, halfWidth, choices);
+    prior.push(...part);
+    return local;
+  });
 }
 
 /**
@@ -126,7 +149,8 @@ export function entryRequest(pen: RampPenState): { ok: true; request: RampReques
     junctionLanes: inputs.junctionLanes,
     ...pen.speedField(),
     side: sideOf(site),
-    water: 'bridge',
+    waterDefault: 'bridge',
+    waterChoices: pen.waterChoices,
   });
   if (pen.strokes.length === 0) {
     // 起点吸在对齐点上时位置不是节点位置，线形终点要落在远端节点上
@@ -149,8 +173,8 @@ export function forkRequest(pen: RampPenState, far: SnapResult['target'], farEle
   const fork = pen.fork;
   if (!fork) return null;
   const side: ForkSide = pen.forkFirst ? (pen.forkFirst.side === 'left' ? 'right' : 'left') : pen.forkSide;
-  const branch: RampForkBranch = { side, far, farElevation, strokes };
-  return { kind: fork.kind, nodeId: fork.nodeId, branches: pen.forkFirst ? [pen.forkFirst, branch] : [branch], ...pen.speedField(), water: 'bridge' as const };
+  const branch: RampForkBranch = { side, far, farElevation, strokes, waterChoices: [...pen.waterChoices] };
+  return { kind: fork.kind, nodeId: fork.nodeId, branches: pen.forkFirst ? [pen.forkFirst, branch] : [branch], ...pen.speedField(), waterDefault: 'bridge' as const };
 }
 
 /**
@@ -191,6 +215,7 @@ export function planConnect(pen: RampPenState): ConnectPlan {
     ...pen.speedField(),
     exitSide: sideOf(site),
     entrySide: sideOf(req.endSite),
-    water: 'bridge',
+    waterDefault: 'bridge',
+    waterChoices: pen.waterChoices,
   });
 }

@@ -161,6 +161,8 @@ export function confirmFork(pen: RampPenState, far: SnapResult['target'], farEle
     pen.strokes = [];
     pen.viaDirections = [];
     pen.lastViaCursor = null;
+    pen.waterChoices = [];
+    pen.waterMarks = [];
     pen.markDirty();
     return;
   }

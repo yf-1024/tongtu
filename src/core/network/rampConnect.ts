@@ -11,6 +11,7 @@ import { findRampSite } from './rampSite';
 import type { JunctionLanes, RampLaneSetting, RampPlanResult, RampSide } from './rampTypes';
 import type { RoadNetwork } from './RoadNetwork';
 import type { SegmentId } from './types';
+import { type WaterChoice, type WaterMode, partWaterChoices, pathWaterSpans, waterRequested } from './waterCrossing';
 
 // 连接匝道（docs/design/roads.md"立交与匝道"）：从分流点到合流点的一条两端相切的线形，在中间节点分成出口和入口，
 // 数据与分两次修出口、入口相同，不新增存档字段。修路笔选匝道横断面时点两处主线，和平行开关里两端都落在主线侧的匝道共用。
@@ -39,7 +40,10 @@ export interface ConnectRampRequest {
   readonly exitLane?: RampLaneSetting;
   readonly entryLane?: RampLaneSetting;
   /** 过水快捷方式，含义同 RampRequest.water：两半各自按水段求纵断面。 */
-  readonly water?: 'bridge' | 'tunnel';
+  readonly water?: WaterMode;
+  /** 逐水段选择，含义同 RampRequest：序号按整条线（已放的笔加最后一笔）绘制顺序的水段数。 */
+  readonly waterDefault?: WaterMode;
+  readonly waterChoices?: readonly WaterChoice[];
 }
 
 type OkRamp = Extract<RampPlanResult, { ok: true }>;
@@ -57,13 +61,25 @@ export function planConnectRamp(network: RoadNetwork | PlanBase, req: ConnectRam
   let z = req.startElevation + (req.endElevation - req.startElevation) * ratio;
   // 中点过水时按整条线的过水纵断面取高程，两半才能在桥面或隧道里接上
   const cs = base.getCrossSection(req.crossSectionId);
-  if (req.water && cs) {
+  const waterOn = Boolean(cs) && waterRequested(req);
+  let r1WaterChoices: WaterChoice[] | undefined = req.waterChoices ? [...req.waterChoices] : undefined;
+  let r2WaterChoices: WaterChoice[] | undefined = req.waterChoices ? [...req.waterChoices] : undefined;
+  if (waterOn && cs) {
+    const hw = totalWidth(cs) / 2;
+    const prefixBeziers = req.strokes.flatMap((st) => st.beziers ?? []);
+    const spans = pathWaterSpans(base.ground, [...prefixBeziers, ...req.pieces], hw);
+    // 出口一半按整条线绘制顺序，入口一半的绘制顺序与整条线相反
+    if (req.waterChoices) {
+      const total = spans.length;
+      r2WaterChoices = req.waterChoices.map((c) => ({ index: total - 1 - c.index, mode: c.mode }));
+    }
+    const lastChoices = req.waterChoices ? partWaterChoices(base.ground, prefixBeziers, req.pieces, hw, req.waterChoices) : undefined;
     const code = rampCodeOf(base, [req.exitSegmentId, ...(entryMain ? [entryMain.segmentId] : [])]);
     const whole = waterProfileAt(
       base.ground,
       req.pieces.map((bezier) => ({ bezier, z0: req.startElevation, z1: req.endElevation, stroke: 0 })),
-      totalWidth(cs) / 2,
-      req.water,
+      hw,
+      { ...(req.water !== undefined ? { water: req.water } : {}), ...(req.waterDefault !== undefined ? { waterDefault: req.waterDefault } : {}), ...(lastChoices ? { waterChoices: lastChoices } : {}) },
       req.startElevation,
       req.endElevation,
       req.designSpeedKmh ?? cs.speedLimitKmh,
@@ -88,7 +104,9 @@ export function planConnectRamp(network: RoadNetwork | PlanBase, req: ConnectRam
     ...(req.designSpeedKmh !== undefined ? { designSpeedKmh: req.designSpeedKmh } : {}),
     ...(req.exitSide ? { side: req.exitSide } : {}),
     ...(req.exitLane ? { lane: req.exitLane } : {}),
-    ...(req.water ? { water: req.water } : {}),
+    ...(req.water !== undefined ? { water: req.water } : {}),
+    ...(req.waterDefault !== undefined ? { waterDefault: req.waterDefault } : {}),
+    ...(r1WaterChoices ? { waterChoices: r1WaterChoices } : {}),
   });
   if (!r1.ok) return { ok: false, errors: r1.errors.map((e) => `出口一侧：${e}`), warnings: r1.warnings };
   // 出口把主线切开后，合流点所在路段的编号和弧长可能变了：在出口之后的路网上按位置重新找
@@ -107,7 +125,9 @@ export function planConnectRamp(network: RoadNetwork | PlanBase, req: ConnectRam
     ...(req.designSpeedKmh !== undefined ? { designSpeedKmh: req.designSpeedKmh } : {}),
     ...(req.entrySide ? { side: req.entrySide } : {}),
     ...(req.entryLane ? { lane: req.entryLane } : {}),
-    ...(req.water ? { water: req.water } : {}),
+    ...(req.water !== undefined ? { water: req.water } : {}),
+    ...(req.waterDefault !== undefined ? { waterDefault: req.waterDefault } : {}),
+    ...(r2WaterChoices ? { waterChoices: r2WaterChoices } : {}),
   });
   if (!r2.ok) return { ok: false, errors: r2.errors.map((e) => `入口一侧：${e}`), warnings: [...r1.warnings, ...r2.warnings] };
   return { ok: true, changeset: combineChangesets(r1.changeset, r2.changeset), warnings: [...new Set([...r1.warnings, ...r2.warnings])], first: r1, second: r2 };

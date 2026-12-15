@@ -8,7 +8,7 @@ import { type AlongRoadRequest, planAlongRoad } from '../snapping/alongRoad';
 import { rampMaxGrade, tunnelMaxGrade, urbanMaxGrade, verticalCurveLimit } from './alignment';
 import { totalWidth } from './crossSections';
 import { type CrossingConstraint, type CrossingKind, crossingProfile } from './crossingProfile';
-import { mergeCurves, waterCrossingConstraintList } from './waterCrossing';
+import { type WaterChoice, type WaterMode, mergeCurves, waterCrossingConstraintList, waterModeAt, waterRequested } from './waterCrossing';
 import type { PlanResult } from './operations';
 import { type PlanBase, toPlanBase } from './planBase';
 import { type PlanBlocker, markBlocker, withElevation } from './planBlocker';
@@ -33,11 +33,7 @@ export interface CrossingChoice {
   readonly mode: CrossingMode;
 }
 
-/** 一个水段的过水方式：按沿笔线从起点数的序号识别。 */
-export interface WaterChoice {
-  readonly index: number;
-  readonly mode: 'bridge' | 'tunnel';
-}
+export type { WaterChoice, WaterMode } from './waterCrossing';
 
 /** 一个交点的处理结果，预览标签用；道路交点（含平交）和每个水段各一条。 */
 export interface CrossingMark {
@@ -69,13 +65,13 @@ export interface CrossingRoadRequest extends Omit<AlongRoadRequest, 'elevations'
   /**
    * 旧整笔过水方式：没给 waterDefault / waterChoices 时笔线每个水段都按它；都不给时不过水处理。
    */
-  readonly water?: 'bridge' | 'tunnel';
+  readonly water?: WaterMode;
   /** 玩家用 G 输入过的坡度（小数，绝对值）；给了就用它代替设计速度下的一般值。 */
   readonly grade?: number;
   /** 逐交点的交叉方式；给了就处理全部能切换的交点（没列出的平交）。 */
   readonly choices?: readonly CrossingChoice[];
   /** 逐水段：给了就处理笔线上全部水段，没被 waterChoices 列出的按它（默认桥）。 */
-  readonly waterDefault?: 'bridge' | 'tunnel';
+  readonly waterDefault?: WaterMode;
   readonly waterChoices?: readonly WaterChoice[];
 }
 
@@ -231,16 +227,10 @@ export function detectCrossingRoad(network: RoadNetwork | PlanBase, req: Crossin
     const half = c.baseHalf + lateral * c.cot;
     roads.push({ ...c, half, index, mode });
   }
-  const waterOn = req.waterDefault !== undefined || req.water !== undefined || req.waterChoices !== undefined;
-  const waters = waterOn
-    ? waterCrossingConstraintList(base.ground, points, stations, hw, (index) => {
-        const chosen = req.waterChoices?.find((x) => x.index === index)?.mode;
-        return chosen ?? req.waterDefault ?? req.water ?? 'bridge';
-      })
-    : [];
+  const waters = waterRequested(req) ? waterCrossingConstraintList(base.ground, points, stations, hw, (index) => waterModeAt(req, index)) : [];
   if (roads.length === 0 && waters.length === 0) return null;
 
-  type Constraint = CrossingConstraint & { position: Vec2; segmentId?: SegmentId; water?: 'bridge' | 'tunnel'; kind: CrossingKind };
+  type Constraint = CrossingConstraint & { position: Vec2; segmentId?: SegmentId; water?: WaterMode; kind: CrossingKind };
   const constraints: Constraint[] = [];
   for (const c of roads) {
     if (c.mode === 'level') continue;

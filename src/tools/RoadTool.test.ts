@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { type Changeset, invertChangeset } from '../core/commands/Changeset';
 import { bezierPoint, bezierTangent, straightBezier } from '../core/math/bezier';
 import { isCombinedSectionId, MAIN_SIDE_PRESETS } from '../core/network/combinedSection';
+import { mainSplitSite } from '../core/network/mainCrossSite';
 import { layoutParallel, planParallelRoads } from '../core/network/parallelRoad';
 import { distance, scale, signedAngle } from '../core/math/vec';
 import { nodeType } from '../core/geometry/nodeType';
@@ -566,6 +567,24 @@ describe('修路工具：平行开关', () => {
     expect(t.hint('mouse')).toContain('平行');
   });
 
+  it('平行路穿越已有道路：交点有标签，选下穿后两条路都不与横路形成平面路口', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-300, 0), v(300, 0), { cs: 'arterial-3board-6' });
+    const t = setup(net);
+    t.tool.setCrossSection('collector-4');
+    t.tool.setParallel({ parallel: true, parallelGap: 0, parallelSections: [null, null] });
+    t.click(0, -400, true);
+    t.move(0, 400, true);
+    expect(t.worldLabels().some((l) => l.text.startsWith('平交'))).toBe(true);
+    t.tool.toggleCrossing(0);
+    t.tool.update();
+    expect(t.worldLabels().some((l) => l.text.startsWith('下穿'))).toBe(true);
+    t.click(0, 400, true);
+    expect(t.errors).toEqual([]);
+    const junctions = t.net.nodeIds().map((id) => t.net.getNode(id)!).filter((n) => n.segments.length >= 3);
+    expect(junctions).toHaveLength(0);
+  });
+
   it('选匝道横断面也能开平行：离主线远时修成两条单向匝道类路', () => {
     const t = parallelSetup(2, 0, 'ramp-1-8m');
     expect(t.hint('mouse')).toContain('平行');
@@ -757,6 +776,23 @@ describe('修路工具：平行开关', () => {
     expect(t.executed.length).toBe(2);
     expect(t.net.segmentCount).toBeGreaterThanOrEqual(2);
     expect(t.net.segmentIds().every((id) => isCombinedSectionId(t.net.getSegment(id)!.crossSectionId))).toBe(true);
+  });
+
+  it('主辅路穿越已有道路：交点有标签，选下穿只把主幅下穿', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-300, 0), v(300, 0), { cs: 'arterial-3board-6' });
+    const t = setup(net);
+    t.tool.setCrossSection(MAIN_SIDE);
+    t.click(0, -400);
+    t.move(0, 400);
+    expect(t.worldLabels().some((l) => l.text.startsWith('平交'))).toBe(true);
+    expect(t.label().some((l) => l.includes('点标签或按 3 切换'))).toBe(true);
+    t.tool.toggleCrossing(0);
+    t.tool.update();
+    expect(t.worldLabels().some((l) => l.text.startsWith('下穿'))).toBe(true);
+    t.click(0, 400);
+    expect(t.errors).toEqual([]);
+    expect(t.net.nodeIds().filter((id) => mainSplitSite(t.net, id))).toHaveLength(1);
   });
 
   it('内侧偏移折叠：小半径弯道拒绝，标签写原因，不修', () => {

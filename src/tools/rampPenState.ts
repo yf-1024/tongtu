@@ -5,6 +5,7 @@ import type { Vec2 } from '../core/math/types';
 import { BUILTIN_CROSS_SECTIONS, isCollectorSection, isMotorUse, laneInfos } from '../core/network/crossSections';
 import type { ConnectRampResult } from '../core/network/rampConnect';
 import type { WaterSpan } from '../core/network/waterCrossing';
+import type { CrossingMark, WaterChoice } from '../core/network/crossingRoad';
 import type { RampRadiusSpan, RampStroke } from '../core/network/rampPath';
 import type { ForkSide, RampForkBranch, RampForkResult, RampForkSite } from '../core/network/rampFork';
 import type { Interchange } from '../core/network/interchangeFootprint';
@@ -158,8 +159,12 @@ export class RampPenState {
 
   /** 预览线形与已有道路立体交叉处的最小净空（米）。 */
   clearance: number | null = null;
-  /** 预览线形经过的水段；面板据它显示桥 / 隧道按钮，标签写水段和最大水深。 */
+  /** 预览线形经过的水段；标签写水段和最大水深。 */
   waterSpans: readonly WaterSpan[] = [];
+  /** 逐水段的桥 / 隧道选择；序号是水段沿绘制顺序从起点数的序号。 */
+  waterChoices: WaterChoice[] = [];
+  /** 各水段的标签位置和过水方式，RoadTool 显示可点标签。 */
+  waterMarks: readonly CrossingMark[] = [];
 
   readonly previewMaterial = new MeshBasicMaterial({
     color: TONE_COLORS.info,
@@ -219,11 +224,21 @@ export class RampPenState {
     this.strokes = [];
     this.viaDirections = [];
     this.lastViaCursor = null;
+    this.waterChoices = [];
+    this.waterMarks = [];
     this.plan = null;
     this.connectPlan = null;
     this.draftPlan = null;
     this.solve = null;
     this.siteCheck = null;
+    this.markDirty();
+  }
+
+  /** 切换第 index 个水段的桥 / 隧道。 */
+  toggleWater(index: number): void {
+    const cur = this.waterChoices.find((c) => c.index === index)?.mode ?? 'bridge';
+    const mode = cur === 'bridge' ? 'tunnel' : 'bridge';
+    this.waterChoices = [...this.waterChoices.filter((c) => c.index !== index), { index, mode }];
     this.markDirty();
   }
 

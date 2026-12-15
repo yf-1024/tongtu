@@ -9,7 +9,7 @@ import { controlResetBy } from './controlLinkage';
 import { isSingleCarriageway, laneInfos, totalWidth } from './crossSections';
 import { laneLinksResetBy } from './laneLinks';
 import { type SnapTarget, planAddRoad } from './operations';
-import { planCrossingRoad } from './crossingRoad';
+import { type CrossingChoice, type CrossingMark, type CrossingMode, detectCrossingRoad, planCrossingRoad } from './crossingRoad';
 import { isCombinedSectionId } from './combinedSection';
 import { planParallelCombined } from './parallelCombine';
 import { planParallelRamp, rampDirection } from './parallelRamp';
@@ -93,6 +93,10 @@ export interface ParallelRequest {
    * 与已有道路的交点也按这个方向做上跨 / 下穿。匝道类的平行路按匝道纵坡求，集散车道不支持。
    */
   readonly water?: 'bridge' | 'tunnel';
+  /** 逐交点的交叉方式，按笔线中心线的交点识别；给了就每条普通平行路按对应的交点做平交 / 下穿 / 上跨，没列出的平交。 */
+  readonly choices?: readonly CrossingChoice[];
+  /** 检测笔线交点用的横断面（笔线标签和 choices 的序号按它算）；缺省用第一条平行路的横断面。 */
+  readonly penCrossSectionId?: string;
 }
 
 export interface ParallelRoadResult {
@@ -195,8 +199,9 @@ export function planParallelRoads(network: RoadNetwork | PlanBase, req: Parallel
   }
 
   // 与已有道路平交、各条都能合幅时分段规划：交点前后合成组合路段（合并路口决策记录）。
-  // 过水时不合并：桥面或隧道的纵断面按每条路自己的水段求，保持各条独立
-  const combined = req.water ? null : planParallelCombined(base, req, lines);
+  // 选了立体交叉的已有道路不合幅，其余平交处仍合幅；过水时各条独立求纵断面，不合并
+  const penMarks = req.choices ? detectPenMarks(base, req) : [];
+  const combined = req.water ? null : planParallelCombined(base, req, lines, penMarks);
   if (combined) return combined;
   const specs = req.roads;
   const planLines = lines;
@@ -265,10 +270,23 @@ export function planParallelRoads(network: RoadNetwork | PlanBase, req: Parallel
       });
       continue;
     }
-    // 过水快捷方式：这条路的偏移线自己过水时按桥 / 隧道求纵断面；不过水时退回逐段规划（planCrossingRoad 返回 null）
-    if (req.water) {
-      const startTarget: SnapTarget = !line.reversed && startNode ? { kind: 'node', nodeId: startNode.id } : { kind: 'point', position: curves[0]!.p0 };
-      const endTarget: SnapTarget = line.reversed && startNode ? { kind: 'node', nodeId: startNode.id } : { kind: 'point', position: curves[curves.length - 1]!.p3 };
+    const startTarget: SnapTarget = !line.reversed && startNode ? { kind: 'node', nodeId: startNode.id } : { kind: 'point', position: curves[0]!.p0 };
+    const endTarget: SnapTarget = line.reversed && startNode ? { kind: 'node', nodeId: startNode.id } : { kind: 'point', position: curves[curves.length - 1]!.p3 };
+    const terrain = hug ? { profile: 'terrain' as const } : {};
+    const speed = rampCs && req.rampSpeedKmh !== undefined ? { speedLimitKmh: req.rampSpeedKmh } : {};
+    // 笔线交点的选择按位置对应到这条偏移线的交点；偏移线的交点在当前路网上重新识别，前面道路切开了被交路也能对上
+    const desired = penMarks.length > 0
+      ? desiredRoadModes(base, penMarks, { start: startTarget, end: endTarget, path: curves, crossSectionId: spec.crossSectionId, startElevation: zs[0]!, endElevation: zs[zs.length - 1]!, ...terrain, ...speed })
+      : [];
+    const lifted = desired.some((d) => d.mode !== 'level');
+    // 过水快捷方式或选了立体交叉：这条路的偏移线按纵断面求；全平交且不过水时退回逐段规划（planCrossingRoad 返回 null）
+    if (req.water || lifted) {
+      let choices: CrossingChoice[] | undefined;
+      if (req.choices) {
+        const baseReq = { start: startTarget, end: endTarget, path: curves, crossSectionId: spec.crossSectionId, startElevation: zs[0]!, endElevation: zs[zs.length - 1]!, ...terrain, ...speed, choices: [] };
+        const currentMarks = detectCrossingRoad(current, baseReq)?.marks ?? [];
+        choices = currentMarks.filter((m) => m.water === undefined).map((m) => ({ segmentId: m.segmentId!, index: m.index, mode: modeNear(desired, m.position) }));
+      }
       const crossed = planCrossingRoad(current, {
         start: startTarget,
         end: endTarget,
@@ -276,12 +294,10 @@ export function planParallelRoads(network: RoadNetwork | PlanBase, req: Parallel
         crossSectionId: spec.crossSectionId,
         startElevation: zs[0]!,
         endElevation: zs[zs.length - 1]!,
-        kind: req.water === 'bridge' ? 'over' : 'under',
-        water: req.water,
-        // 与不过水的那几条一样保留贴地的纵断面基准
-        ...(req.profile && !rampCs ? { profile: req.profile } : {}),
-        // 设计速度只对匝道类写成路段限速，与下面逐段规划的判断一致
-        ...(rampCs && req.rampSpeedKmh !== undefined ? { speedLimitKmh: req.rampSpeedKmh } : {}),
+        ...(choices ? { choices } : { kind: req.water === 'bridge' ? 'over' : 'under' }),
+        ...(req.water ? { water: req.water } : {}),
+        ...terrain,
+        ...speed,
       });
       if (crossed) {
         warnings.push(...crossed.warnings);
@@ -359,6 +375,60 @@ export function planParallelRoads(network: RoadNetwork | PlanBase, req: Parallel
     laneLinksReset: laneLinksResetBy(cs),
     controlReset: controlResetBy(cs),
   };
+}
+
+/** 笔线中心线与已有道路的交点（按 choices 取方式），序号与 RoadTool 的标签一致。 */
+function detectPenMarks(base: PlanBase, req: ParallelRequest): readonly CrossingMark[] {
+  const first = req.pieces[0]!;
+  const last = req.pieces[req.pieces.length - 1]!;
+  const crossSectionId = req.penCrossSectionId ?? req.roads[0]!.crossSectionId;
+  return detectCrossingRoad(base, {
+    start: { kind: 'point', position: first.p0 },
+    end: { kind: 'point', position: last.p3 },
+    path: req.pieces,
+    crossSectionId,
+    startElevation: req.startElevation,
+    endElevation: req.endElevation,
+    ...(req.profile ? { profile: req.profile } : {}),
+    choices: req.choices ?? [],
+  })?.marks ?? [];
+}
+
+interface DesiredMode {
+  readonly position: Vec2;
+  readonly mode: CrossingMode;
+}
+
+/** 一条偏移线在原始路网上的交点各自取哪个交叉方式：先按同一被交路段找笔线上最近的交点。 */
+function desiredRoadModes(base: PlanBase, penMarks: readonly CrossingMark[], req: Parameters<typeof detectCrossingRoad>[1]): DesiredMode[] {
+  const roadMarks = detectCrossingRoad(base, req)?.marks ?? [];
+  return roadMarks.map((rm) => {
+    let best: CrossingMode = 'level';
+    let bestD = Infinity;
+    for (const pm of penMarks) {
+      if (pm.water !== undefined || pm.segmentId !== rm.segmentId) continue;
+      const d = Math.hypot(pm.position.x - rm.position.x, pm.position.y - rm.position.y);
+      if (d < bestD) {
+        bestD = d;
+        best = pm.mode;
+      }
+    }
+    return { position: rm.position, mode: best };
+  });
+}
+
+/** 当前路网上的交点按位置找回原始交点的选择（被交路被前面的平行路切开后仍对得上）。 */
+function modeNear(desired: readonly DesiredMode[], position: Vec2): CrossingMode {
+  let best: CrossingMode = 'level';
+  let bestD = 3;
+  for (const d of desired) {
+    const dist = Math.hypot(d.position.x - position.x, d.position.y - position.y);
+    if (dist < bestD) {
+      bestD = dist;
+      best = d.mode;
+    }
+  }
+  return best;
 }
 
 // ---------- 识别一组平行路的路端 ----------
