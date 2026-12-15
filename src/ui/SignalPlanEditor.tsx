@@ -39,15 +39,15 @@ export function SignalPlanEditor({ app, signal, plan }: Props) {
       <div className="panel-actions">
         <Button onClick={() => edit({ kind: 'addPhase' })}>＋ 加一个相位</Button>
         {plan.pedestrians.length > 0 && (
-          <Button title="各方向行人同时过街，机动车全部红灯（不受灯控的右转让行）" onClick={() => edit({ kind: 'addWalkPhase' })}>
+          <Button title="各方向行人同时过街，机动车全红" onClick={() => edit({ kind: 'addWalkPhase' })}>
             ＋ 行人专用相位
           </Button>
         )}
-        <span className="panel-note">点箭头切换这个相位放行的流向；灰色表示会冲突，悬停查看原因</span>
+        <span className="panel-note">点箭头切换放行流向；灰色表示冲突</span>
       </div>
       <ApproachTable app={app} signal={signal} />
       <div className="signal-extra">
-        <Switch on={plan.actuated} onChange={(on) => edit({ kind: 'actuated', on })} title="有车才放行、按来车延长绿灯；不参与绿波">
+        <Switch on={plan.actuated} onChange={(on) => edit({ kind: 'actuated', on })} title="按来车延长绿灯，不参与绿波">
           感应控制
         </Switch>
         <div className="panel-row">
@@ -97,7 +97,7 @@ function ApproachTable({ app, signal }: { app: AppApi; signal: SignalEditInfo })
               on={a.controlledRight}
               blocked={a.rightProblem ?? undefined}
               aria-label={`${a.name}右转受灯控`}
-              title="打开后右转跟随灯色；关闭时红灯也能右转，让行通过"
+              title="右转跟随灯色；关闭后可红灯右转并让行"
               onChange={(on) => edit({ kind: 'controlledRight', approach: a.segmentId, on })}
             />
           </span>

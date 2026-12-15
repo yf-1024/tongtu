@@ -12,11 +12,9 @@ export function cancelKeys(device: WheelDevice): string {
 export function resetNotice(r: { readonly laneLinksReset: readonly unknown[]; readonly controlReset: readonly unknown[] }): string | null {
   const links = r.laneLinksReset.length > 0;
   const control = r.controlReset.length > 0;
-  if (links && control) return '路口的车道连接和信号配时已恢复默认';
-  if (links) return '路口的车道连接已恢复默认';
-  if (control) return '路口的信号配时已恢复默认';
+  if (links && control) return '车道连接和信号配时已恢复默认';
+  if (links) return '车道连接已恢复默认';
+  if (control) return '信号配时已恢复默认';
   return null;
 }
 
-/** 状态栏里调离地高度的按键说明（RoadTool.adjustHeight：一次 1 m，按住 Shift 一次 5 m）。 */
-export const HEIGHT_KEYS = 'PageUp/PageDown 离地高度（Shift 一次 5 m）';

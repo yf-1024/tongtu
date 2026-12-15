@@ -111,7 +111,7 @@ describe('车道连接的点选', () => {
     expect(t.click(blank)).toBe(true);
     expect(t.labels).toEqual([]);
     expect(t.click(b.point)).toBe(true);
-    expect(t.notices.at(-1)).toBe('先点进口车道的连接点选中它，再点出口车道的连接点');
+    expect(t.notices.at(-1)).toBe('先选进口连接点，再选出口连接点');
     expect(t.labels).toEqual([]);
   });
 
@@ -136,7 +136,7 @@ describe('车道连接的点选', () => {
     // 换选之后没有选中的进口车道，再点出口只会说明要先点进口
     t.setRoadHit(null);
     expect(t.click(t.dots().outbound[0]!.point)).toBe(true);
-    expect(t.notices.at(-1)).toBe('先点进口车道的连接点选中它，再点出口车道的连接点');
+    expect(t.notices.at(-1)).toBe('先选进口连接点，再选出口连接点');
   });
 
   it('再点同一个进口连接点取消选中，点空白在没有选中时不算处理', () => {

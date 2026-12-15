@@ -95,8 +95,8 @@ export class SignalEditor {
 
   hint(): string {
     if (this.wave.on) return this.wave.hint();
-    if (this.nodeId !== null) return `在面板里改控制方式和${this.info()?.plan ? '配时' : '让行标志'}`;
-    return '点路口设定信号灯或让行标志';
+    if (this.nodeId !== null) return `在面板里改控制方式或配时`;
+    return '点路口设置管制方式';
   }
 
   onPointerMove(e: ToolPointerEvent): void {
@@ -156,7 +156,7 @@ export class SignalEditor {
     if (action.kind === 'keepControl') {
       // 四选一比自动实际生效的控制粗：按当前生效的控制原样存，停车让行、自动配时都不变
       if (!this.report(this.editor.actions.keepControl(id, '关掉自动，保留当前控制'))) return;
-      this.notifyResult('已关掉自动，保留当前控制', false);
+      this.notifyResult('已关闭自动，保留当前控制', false);
       return;
     }
     if (action.kind === 'control') {
@@ -164,7 +164,7 @@ export class SignalEditor {
       const c = action.choice;
       if (c === 'signal') {
         if (!defaultSignalPlan(j) && !(j.control.kind === 'signal' && !j.control.autoPlan)) {
-          this.editor.notify('这个路口没有能放进相位的流向，装不了信号灯', 'warn');
+          this.editor.notify('这个路口无法设置信号灯', 'warn');
           return;
         }
         control = { kind: 'signal' };
@@ -174,7 +174,7 @@ export class SignalEditor {
       // 手动设置过配时的信号灯改成别的控制方式，配时会丢掉
       const lostPlan = j.control.kind === 'signal' && !j.control.autoPlan && c !== 'signal' ? j.control.plan.phases.length : 0;
       if (!this.report(this.editor.actions.setJunctionControl(id, control, CONTROL_LABELS[c]))) return;
-      const undo = lostPlan > 0 ? `，原来手动设置的信号配时（${lostPlan} 个相位）已丢掉，Ctrl+Z 可撤销` : '';
+      const undo = lostPlan > 0 ? `；原手动配时（${lostPlan} 个相位）已丢失，Ctrl+Z 可撤销` : '';
       if (c === 'auto') this.notifyResult('已恢复自动', true, undo);
       else if (c === 'signal') this.notifyResult('已改为信号灯', false);
       else this.editor.notify(`已${CONTROL_LABELS[c]}${undo}`, lostPlan > 0 ? 'warn' : 'info');

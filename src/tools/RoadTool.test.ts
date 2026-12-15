@@ -327,8 +327,8 @@ describe('操作提示按设备写', () => {
     const t = setup();
     const tool = new BulldozeTool(t.editor);
     tool.activate({ overlay: new Group(), pickGround: (x, y) => ({ x, y }), pickAboveGround: (x, y) => ({ x, y }) });
-    expect(t.hint('mouse')).toBe('点击路段拆除，按住拖到另一段可连续选中 · 右键 / Esc 退出');
-    expect(t.hint('trackpad')).toBe('点击路段拆除，按住拖到另一段可连续选中 · 双指轻点 / Esc 退出');
+    expect(t.hint('mouse')).toBe('点击路段拆除 · 右键 / Esc 退出');
+    expect(t.hint('trackpad')).toBe('点击路段拆除 · 双指轻点 / Esc 退出');
   });
 });
 
@@ -1266,7 +1266,7 @@ describe('修路工具：曲线·自由（M5.7-P14a）', () => {
     t.click(100, 0);
     expect(t.hint('mouse')).toContain('放下终点');
     t.move(100, 100);
-    expect(t.label()).toContain('自由曲线 · 交点法圆弧 · 半径 100 m · 切线长 100.0 m');
+    expect(t.label()).toContain('自由曲线 · 圆弧 · 半径 100 m · 切线长 100.0 m');
     t.click(100, 100);
     expect(t.errors).toEqual([]);
     expect(t.executed.length).toBe(1);
@@ -1284,12 +1284,12 @@ describe('修路工具：曲线·自由（M5.7-P14a）', () => {
     t.click(0, 0);
     t.click(200, 0);
     t.move(200, 30);
-    expect(t.label()).toContain('自由曲线 · 交点法圆弧 · 半径 30 m · 切线长 30.0 m');
+    expect(t.label()).toContain('自由曲线 · 圆弧 · 半径 30 m · 切线长 30.0 m');
     // 转角 90°：达到一般值要的切线长就等于一般值；30 m 低于极限值，红色
     const lim = urbanCurveRadius(t.net.getCrossSection('local-2')!.speedLimitKmh);
     expect(lim.limit).toBeGreaterThan(30);
-    const hint = t.labelLines().find((l) => l.text.startsWith('控制点离起点、终点各至少'));
-    expect(hint).toMatchObject({ text: `控制点离起点、终点各至少 ${lim.general} m 才能达到一般值 ${lim.general} m`, tone: 'error' });
+    const hint = t.labelLines().find((l) => l.text.startsWith('控制点离两端至少'));
+    expect(hint).toMatchObject({ text: `控制点离两端至少 ${lim.general} m 才能达到一般值 ${lim.general} m`, tone: 'error' });
     t.click(200, 30);
     expect(t.errors).toEqual([]);
     const ps = built(t);
@@ -1314,7 +1314,7 @@ describe('修路工具：曲线·自由（M5.7-P14a）', () => {
     for (const k of ['KeyR', 'Digit5', 'Digit0', 'Enter']) t.key(k, k === 'KeyR' ? 'r' : k === 'Enter' ? 'Enter' : k.slice(-1));
     expect(t.tool.radiusSetting).toBe(50);
     t.move(100, 100);
-    expect(t.label()).toContain('自由曲线 · 交点法圆弧 · 半径 50 m · 切线长 50.0 m');
+    expect(t.label()).toContain('自由曲线 · 圆弧 · 半径 50 m · 切线长 50.0 m');
     t.click(100, 100);
     expect(t.errors).toEqual([]);
     expect(t.executed.length).toBe(1);
@@ -1343,7 +1343,7 @@ describe('修路工具：曲线·自由（M5.7-P14a）', () => {
     expect(angleTo(arriving(ps, v(200, 200)), v(1, 0))).toBeLessThan(0.1);
     // 第三笔按住 Shift 放控制点：折 45°
     t.moveShift(300, 300);
-    expect(t.label()).toContain('节点处折角 45°，车辆在这里会减速');
+    expect(t.label()).toContain('节点折角 45°，车辆会减速');
     t.clickShift(300, 300);
     t.click(400, 300);
     expect(t.errors).toEqual([]);
@@ -1366,8 +1366,8 @@ describe('修路工具：曲线·自由（M5.7-P14a）', () => {
     t.click(200, 0);
     t.click(300, 0);
     t.move(400, 200);
-    expect(t.hint('mouse')).toContain('终点接路端：两端相切，按自动求');
-    expect(t.label()).toContain('终点接路端：两端相切，按自动求');
+    expect(t.hint('mouse')).toContain('终点接路端：按自动线形');
+    expect(t.label()).toContain('终点接路端，按自动线形');
     expect(t.label().some((l) => l.startsWith('曲线 · '))).toBe(true);
     t.click(400, 200);
     expect(t.errors).toEqual([]);
@@ -1388,13 +1388,13 @@ describe('修路工具：曲线·自由（M5.7-P14a）', () => {
     t.key('Digit2');
     expect(t.tool.getSettings().curveFree).toBe(false);
     expect(t.tool.startPoint).not.toBeNull();
-    expect(t.hint('mouse')).toContain('按住拖出终点方向');
+    expect(t.hint('mouse')).toContain('点击放下终点');
   });
 
   it('匝道不开放自由：切横断面时给提示，按 2 照常切子模式', () => {
     const r = freeTool();
     r.tool.setCrossSection('ramp-1-8m');
-    expect(r.notices).toContain('匝道的线形按两端相切自动求，没有自由曲线');
+    expect(r.notices).toContain('匝道线形按两端相切自动求解');
     r.key('Digit2');
     expect(r.tool.getSettings().curveFree).toBe(true);
   });
@@ -1418,7 +1418,7 @@ describe('修路工具：曲线·自由（M5.7-P14a）', () => {
       expect(t.hint('mouse')).toContain('放下控制点');
       t.click(200, 0);
       t.move(200, 200);
-      expect(t.label()).toContain('自由曲线 · 交点法圆弧 · 半径 200 m · 切线长 200.0 m');
+      expect(t.label()).toContain('自由曲线 · 圆弧 · 半径 200 m · 切线长 200.0 m');
       t.click(200, 200);
       expect(t.errors).toEqual([]);
       expect(t.executed.length).toBe(1);
@@ -1434,7 +1434,7 @@ describe('修路工具：曲线·自由（M5.7-P14a）', () => {
       t.move(200, 40);
       expect(t.labelLines().map((l) => l.text)).toContain('最内侧路半径 32 m');
       const lim = urbanCurveRadius(t.net.getCrossSection('expressway-1way-3')!.speedLimitKmh);
-      expect(t.labelLines().map((l) => l.text)).toContain(`控制点离起点、终点各至少 ${lim.general + 8} m 才能达到最内侧路的一般值 ${lim.general} m`);
+      expect(t.labelLines().map((l) => l.text)).toContain(`控制点离两端至少 ${lim.general + 8} m 才能达到最内侧路一般值 ${lim.general} m`);
     });
 
     it('内侧折叠：半径比内侧偏移还小时不能修', () => {
@@ -1611,7 +1611,7 @@ describe('修路工具：过水辅助', () => {
     expect(t.tool.getSettings().overWater).toBe(true);
     const text = t.label().join("\n");
     expect(text).toMatch(/过水 \d+ m · 最大水深 4\.0 m/);
-    expect(text).toContain(`桥底在水面下 1.0 m，要 ≥ ${CLEARANCE_BIG} m，还差 ${(CLEARANCE_BIG + 1).toFixed(1)} m`);
+    expect(text).toContain(`桥底在水面下 1.0 m，要 ≥ ${CLEARANCE_BIG} m`);
   });
 
   it('点桥按钮：按最低净空建桥，修完一笔后按钮复位', () => {

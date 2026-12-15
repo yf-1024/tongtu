@@ -20,7 +20,7 @@ export interface LoadedWorld {
  */
 export function loadDemoCity(): RoadNetwork {
   const r = parseSnapshot(demoCityText);
-  if (!r.ok) throw new Error(`示例城市文件读取失败：${r.error}`);
+  if (!r.ok) throw new Error(`示例城市读取失败：${r.error}`);
   return r.snapshot.network;
 }
 
@@ -33,7 +33,7 @@ export function loadSave(storage: Pick<Storage, 'getItem' | 'setItem'>): LoadedW
   try {
     raw = storage.getItem(SAVE_KEY);
   } catch {
-    return { network: loadDemoCity(), demo: true, error: '无法访问本地存储，本次不会自动保存' };
+    return { network: loadDemoCity(), demo: true, error: '无法访问本地存储，自动保存已关闭' };
   }
   if (raw === null) return { network: loadDemoCity(), demo: true };
   try {
@@ -47,11 +47,11 @@ export function loadSave(storage: Pick<Storage, 'getItem' | 'setItem'>): LoadedW
     } catch {
       /* 备份失败也只能从空地图开始 */
     }
-    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`存档损坏（原存档已备份到 ${SAVE_KEY}.corrupt）`, err);
     return {
       network: new RoadNetwork(),
       demo: false,
-      error: `存档损坏，已从空地图开始（原存档备份在 ${SAVE_KEY}.corrupt）：${msg}`,
+      error: '存档损坏，已从空地图开始',
     };
   }
 }

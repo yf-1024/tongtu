@@ -29,10 +29,10 @@ const FOLD_SHOW_DEG = 0.5;
 /** R、G 键入框的提示，以及半径锁定、按坡度建造的状态（匝道笔的标签也用）。 */
 export function entryLines(p: PenState, showGrade = true): LabelLine[] {
   const lines: LabelLine[] = [];
-  if (p.entry?.kind === 'grade') lines.push({ text: `输入坡度 ${p.entry.text}% · 回车确认，空值回车取消按坡度建造 · R 改输半径`, tone: 'info' });
+  if (p.entry?.kind === 'grade') lines.push({ text: `输入坡度 ${p.entry.text}% · 回车确认，留空取消 · R 改输半径`, tone: 'info' });
   else if (p.entry?.kind === 'radius') {
     const preset = p.entry.preset ? `（${p.entry.preset}）` : '';
-    lines.push({ text: `输入半径 ${p.entry.text} m${preset} · 回车锁定 · R 在规范档位间切换 · G 改输坡度`, tone: 'info' });
+    lines.push({ text: `输入半径 ${p.entry.text} m${preset} · 回车锁定 · R 切换规范档位 · G 改输坡度`, tone: 'info' });
   } else if (p.lockedRadius !== null && (p.settings.mode === 'curve' || rampPenOn(p))) {
     lines.push({ text: `半径已锁定 ${p.lockedRadius.toFixed(0)} m（R 取消锁定）`, tone: 'info' });
   }
@@ -48,7 +48,7 @@ function foldLine(p: PenState, s: PlacedPoint, control: Vec2): LabelLine | null 
   const deg = Math.abs((signedAngle(dir, normalize(sub(control, s.position))) * 180) / Math.PI);
   if (deg < FOLD_SHOW_DEG) return null;
   return deg > FOLD_WARN_DEG
-    ? { text: `节点处折角 ${deg.toFixed(0)}°，车辆在这里会减速`, tone: 'warn' }
+    ? { text: `节点折角 ${deg.toFixed(0)}°，车辆会减速`, tone: 'warn' }
     : { text: `节点处折角 ${deg.toFixed(0)}°`, tone: 'info' };
 }
 
@@ -57,11 +57,11 @@ function freeLines(p: PenState, s: PlacedPoint, c: TangentCandidate): LabelLine[
   const out: LabelLine[] = [];
   const fold = foldLine(p, s, p.control!);
   if (!Number.isFinite(c.radius)) {
-    out.push({ text: '自由曲线 · 直线（控制点在两点连线上）', tone: 'info' });
+    out.push({ text: '自由曲线 · 直线', tone: 'info' });
     return fold ? [...out, fold] : out;
   }
   const half = Math.tan(c.turnAngle / 2);
-  out.push({ text: `自由曲线 · 交点法圆弧 · 半径 ${c.radius.toFixed(0)} m · 切线长 ${(c.radius * half).toFixed(1)} m`, tone: 'info' });
+  out.push({ text: `自由曲线 · 圆弧 · 半径 ${c.radius.toFixed(0)} m · 切线长 ${(c.radius * half).toFixed(1)} m`, tone: 'info' });
   const parallel = parallelOn(p);
   const inner = innerLimit(p, signedAngle(c.startDirection, c.endDirection) > 0);
   // 平行时中心线半径不是各路的半径：按最内侧那条路（笔线半径减内侧偏移）对照
@@ -70,7 +70,7 @@ function freeLines(p: PenState, s: PlacedPoint, c: TangentCandidate): LabelLine[
   if (c.belowMin) {
     const tone = limitLine('半径', innerRadius, 'm', inner.limit, RADIUS_TOLERANCE).tone;
     const need = inner.limit.general + inner.offset;
-    out.push({ text: `控制点离起点、终点各至少 ${(need * half).toFixed(0)} m 才能达到${parallel ? '最内侧路的' : ''}一般值 ${inner.limit.general} m`, tone });
+    out.push({ text: `控制点离两端至少 ${(need * half).toFixed(0)} m 才能达到${parallel ? '最内侧路' : ''}一般值 ${inner.limit.general} m`, tone });
   }
   if (fold) out.push(fold);
   return out;
@@ -89,7 +89,7 @@ function waterLines(p: PenState, s: PlacedPoint, h: SnapResult, length: number):
   const quick = p.settings.waterCrossing;
   // 用了下穿 / 上跨时纵断面也由规划定，两端连直线的算法不适用
   if (quick || p.settings.crossing !== 'level') {
-    if (quick) out.push({ text: quick === 'bridge' ? '桥：过水段按最低净空抬高，两岸之间自动起坡' : '隧道：过水段按最低覆土压低，两岸之间自动下坡', tone: 'info' });
+    if (quick) out.push({ text: quick === 'bridge' ? '桥：过水段抬高，两岸自动起坡' : '隧道：过水段压低，两岸自动下坡', tone: 'info' });
     return out;
   }
   const zAt = (x: number) => s.elevation + ((h.elevation - s.elevation) * x) / Math.max(length, 1e-9);
@@ -98,12 +98,12 @@ function waterLines(p: PenState, s: PlacedPoint, h: SnapResult, length: number):
     const zHigh = Math.max(zAt(span.s0), zAt(span.s1));
     if (zHigh < span.minBed - GROUND_BAND) {
       const cover = span.minBed - zHigh;
-      out.push(cover >= TUNNEL_BELOW_BED ? { text: `隧道路面低于河床 ${cover.toFixed(1)} m`, tone: 'info' } : { text: `隧道路面低于河床 ${cover.toFixed(1)} m，要 ≥ ${TUNNEL_BELOW_BED} m，还差 ${(TUNNEL_BELOW_BED - cover).toFixed(1)} m`, tone: 'error' });
+      out.push(cover >= TUNNEL_BELOW_BED ? { text: `隧道路面低于河床 ${cover.toFixed(1)} m`, tone: 'info' } : { text: `隧道路面低于河床 ${cover.toFixed(1)} m，需 ≥ ${TUNNEL_BELOW_BED} m`, tone: 'error' });
       continue;
     }
     const gap = zLow - DECK_THICKNESS - span.maxLevel;
     if (gap >= span.clearance) out.push({ text: `桥底离水面 ${gap.toFixed(1)} m`, tone: 'info' });
-    else out.push({ text: `${gap >= 0 ? `桥底离水面 ${gap.toFixed(1)} m` : `桥底在水面下 ${(-gap).toFixed(1)} m`}，要 ≥ ${span.clearance} m，还差 ${(span.clearance - gap).toFixed(1)} m`, tone: 'error' });
+    else out.push({ text: `${gap >= 0 ? `桥底离水面 ${gap.toFixed(1)} m` : `桥底在水面下 ${(-gap).toFixed(1)} m`}，要 ≥ ${span.clearance} m`, tone: 'error' });
   }
   return out;
 }
@@ -190,10 +190,10 @@ export function penLabel(p: PenState, h: SnapResult, plan: PlanResult | Parallel
   if (s && s !== p.start) lines.push({ text: '从路端延长', tone: 'info' });
   if (s?.align && role !== 'start') lines.push({ text: `起点${ALIGN_NOTES[s.align]}`, tone: 'info' });
   for (const t of tapers) lines.push({ text: `渐变段 ${t.toFixed(0)} m`, tone: 'info' });
-  if (parallelOn(p) && s) lines.push({ text: `平行 ${parallelRoads(p).length} 条${p.startGroup ? ' · 从已有路端续画整组' : ` · 间距 ${p.settings.parallelGap} m`}`, tone: 'info' });
+  if (parallelOn(p) && s) lines.push({ text: `平行 ${parallelRoads(p).length} 条${p.startGroup ? ' · 整组续画' : ` · 间距 ${p.settings.parallelGap} m`}`, tone: 'info' });
   for (const n of h.notes) lines.push({ text: n, tone: 'info' });
-  if (p.freeFallback && role === 'end') lines.push({ text: '终点接路端：两端相切，按自动求', tone: 'info' });
-  if (p.alongSkipped) lines.push({ text: '自由曲线不沿已有路走（2 切回自动可沿线修）', tone: 'info' });
+  if (p.freeFallback && role === 'end') lines.push({ text: '终点接路端，按自动线形', tone: 'info' });
+  if (p.alongSkipped) lines.push({ text: '自由曲线不沿已有路走', tone: 'info' });
   if (plan) {
     if (!plan.ok) {
       // 有冲突对象时写差值和方向，地图上圈出对象；没有就写规划的原因
@@ -215,6 +215,6 @@ export function penLabel(p: PenState, h: SnapResult, plan: PlanResult | Parallel
     const marked = marks.map((m) => ({ position: m.position, newElevation: m.newElevation, otherElevation: m.otherElevation, clearance: Math.abs(m.newElevation - m.otherElevation) }));
     return { lines, crossings: marked, crossingName: name };
   }
-  if (notes.none && plan) lines.push({ text: `交叉方式 ${CROSSING_MODE_NAMES[p.settings.crossing]}：这一笔没有要立体交叉的交点`, tone: 'info' });
+  if (notes.none && plan) lines.push({ text: `交叉方式 ${CROSSING_MODE_NAMES[p.settings.crossing]}：这一笔没有立体交叉交点`, tone: 'info' });
   return { lines, crossings };
 }

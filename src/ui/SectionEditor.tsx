@@ -79,7 +79,7 @@ function Editing({ app, baseId, apply }: { app: AppApi; baseId: string; apply: b
         <div>
           <div className="se-title">{applyMode ? '改横断面' : '新建预设'}</div>
           <div className="se-sub">
-            {applyMode ? '从这条路现在的横断面改起，存成新的一份再套用；原来的预设不会被改' : '从选中的路型改起，存成新的一份；已有的预设不会被改'}
+            {applyMode ? '在道路当前横断面上修改，另存为新预设，原预设不变' : '从选中的路型新建一份，原预设不变'}
           </div>
         </div>
         <Button kind="text" aria-label="关闭" onClick={close}>关闭</Button>
@@ -106,7 +106,7 @@ function Editing({ app, baseId, apply }: { app: AppApi; baseId: string; apply: b
         <span>
           红线 {trim(total)} m · {trim(widthCells(cs))} 格
           {!isWholeCells(total) && (
-            <Button kind="text" onClick={() => edit(padToWholeCell(draft, padTarget(draft)), selected)} title="把最宽的非车道元素加宽，让红线正好是整格">
+            <Button kind="text" onClick={() => edit(padToWholeCell(draft, padTarget(draft)), selected)} title="加宽最宽的非车道元素，使红线为整格">
               补到整格
             </Button>
           )}
@@ -145,7 +145,7 @@ function Editing({ app, baseId, apply }: { app: AppApi; baseId: string; apply: b
                   onChange={(use) => edit(patchElement(draft, selected, { use }))}
                   items={[
                     { value: 'car', label: '机动车道' },
-                    { value: 'bus', label: '公交专用道', title: '暂不限行：模拟里和机动车道一样' },
+                    { value: 'bus', label: '公交专用道', title: '暂不限行，与机动车道相同' },
                     { value: 'bike', label: '非机动车道' },
                   ]}
                 />
@@ -153,8 +153,8 @@ function Editing({ app, baseId, apply }: { app: AppApi; baseId: string; apply: b
                   value={sel.direction}
                   onChange={(direction) => edit(patchElement(draft, selected, { direction }))}
                   items={[
-                    { value: 'backward', label: '向左行驶', title: '反向车道，必须都在正向车道左边' },
-                    { value: 'forward', label: '向右行驶', title: '正向车道，沿修路方向行驶' },
+                    { value: 'backward', label: '向左行驶', title: '反向车道，位于正向车道左侧' },
+                    { value: 'forward', label: '向右行驶', title: '正向车道，沿道路方向' },
                   ]}
                 />
               </>
@@ -175,7 +175,7 @@ function Editing({ app, baseId, apply }: { app: AppApi; baseId: string; apply: b
             <Button kind="danger" onClick={() => edit(removeElement(draft, selected), null)}>删除</Button>
           </div>
         ) : (
-          <span className="se-muted">点上面的条选一段，新加的元件放在选中那段的右边；不选时车道加在同向车道外侧、分隔带加在两向车道之间、人行道加在最右侧（已有人行道时加宽它）</span>
+          <span className="se-muted">点上方色条选择插入位置；不选时按默认位置添加</span>
         )}
       </div>
 
@@ -218,16 +218,14 @@ function Editing({ app, baseId, apply }: { app: AppApi; baseId: string; apply: b
 
       <div className="se-foot">
         <span className="se-muted">
-          {rejects.length > 0 ? `有 ${rejects.length} 处必须改才能保存` : problems.length > 0 ? '黄色的只是提醒，不影响保存' : '检查通过'}
+          {rejects.length > 0 ? `有 ${rejects.length} 处必须改才能保存` : problems.length > 0 ? '黄色仅为提醒，不影响保存' : '检查通过'}
         </span>
         <Button onClick={close}>取消</Button>
-        <Button kind={applyMode ? 'secondary' : 'primary'} disabled={rejects.length > 0} onClick={() => save(false)} title={rejects.length > 0 ? '先改掉红色的问题' : '存成新的预设，只在当前存档里'}>
+        <Button kind={applyMode ? 'secondary' : 'primary'} disabled={rejects.length > 0} onClick={() => save(false)} title={rejects.length > 0 ? '先改掉红色的问题' : '存为新预设，仅保存在当前存档'}>
           保存预设
         </Button>
         {applyMode && (
-          <Button kind="primary" disabled={rejects.length > 0} onClick={() => save(true)} title={rejects.length > 0 ? '先改掉红色的问题' : '存成新的预设，选好范围后套用到选中的路'}>
-            保存并套用到选中的路
-          </Button>
+          <Button kind="primary" disabled={rejects.length > 0} onClick={() => save(true)} title={rejects.length > 0 ? '先改掉红色的问题' : '另存为新预设并套用到选中的路'}>保存并套用</Button>
         )}
       </div>
     </div>

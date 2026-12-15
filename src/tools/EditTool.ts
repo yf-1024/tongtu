@@ -13,7 +13,7 @@ import type { WheelDevice } from './wheelInput';
 import type { XrayDemand, XrayDemandSource } from './xrayDemand';
 
 /** 选中路口：状态栏只写当前能做的操作。 */
-const JUNCTION_HINT = (d: WheelDevice): string => `在右侧面板改信号、让行、车道方向 · 点路口外或 ${cancelKeys(d)} 取消选中`;
+const JUNCTION_HINT = (d: WheelDevice): string => `在右侧面板修改 · 点路口外或 ${cancelKeys(d)} 取消`;
 
 /** Alt + 滚轮改节点高度：滚动量累计这么多像素算一格。 */
 const WHEEL_STEP_PX = 40;
@@ -208,8 +208,6 @@ export class EditTool implements Tool, XrayDemandSource {
             this.roads.select(null);
             return;
           }
-          // 在分组（车道连接、信号等）里点到路口的空白处会退回圆盘，说一声免得误以为操作丢了
-          if (this.stage !== null && this.stage !== 'menu' && this.stage !== 'idle' && this.junction.selectedJunction === pick.id) this.editor.notify('点在空白处，已退回圆盘；要继续请再点分组', 'info');
           this.junction.pickJunction(e);
           this.junction.switchJunctionPage('signal');
           this.setStage('menu', at, UP);
@@ -229,11 +227,8 @@ export class EditTool implements Tool, XrayDemandSource {
         }
         return;
       }
-      // 在分组（车道连接、信号等）里点空白会取消选中；说一句，并告诉怎样只退回圆盘
-      const inGroup = this.stage !== null && this.stage !== 'menu' && this.stage !== 'idle' && this.stage !== 'small' && this.junction.selectedJunction !== null;
       this.junction.clearJunction();
       this.roads.onPointerDown(e);
-      if (inGroup && pick === null) this.editor.notify('已取消选中路口；按 Esc 或右键只退回圆盘', 'info');
       this.setStage(pick?.kind === 'segment' ? 'menu' : null, { x: e.screenX, y: e.screenY }, pick?.kind === 'segment' ? this.awayFromRoad(pick.id, e) : null);
       return;
     }

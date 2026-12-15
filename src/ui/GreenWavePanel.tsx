@@ -18,7 +18,7 @@ export function GreenWavePanel({ app, wave }: { app: AppApi; wave: GreenWaveInfo
   const actuated = rows?.some((r) => r.actuated);
   const note =
     wave.problem ??
-    `${wave.editing ? '更新这条绿波：' : ''}从第 1 个路口往第 ${n} 个路口协调：取最长周期，按车速推算相位差${actuated ? '；感应控制的路口改为定时控制' : ''}`;
+    `${wave.editing ? '更新绿波：' : ''}取最长周期，按车速计算相位差${actuated ? '；感应控制改为定时控制' : ''}`;
   return (
     <div className="wave-body">
       <div className="panel-row">

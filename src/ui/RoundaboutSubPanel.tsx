@@ -10,15 +10,7 @@ export function RoundaboutCards({ shown }: { shown: boolean }) {
     <div className={shown ? 'tongtu-cards' : 'tongtu-cards inactive'} aria-hidden={!shown}>
       <div className="tongtu-card-group">
         <div className="tongtu-card-group-title">建环岛</div>
-        <p className="tongtu-hint-text">
-          1. 点圆心（通常在几条路交汇处）
-          <br />
-          2. 移动鼠标定中心岛半径，也可按 [ ] 调整
-          <br />
-          3. 再点一下放下；按住拖动、松开也可放下
-          <br />
-          绿色可建，黄色有规范建议，红色不能建
-        </p>
+        <p className="tongtu-hint-text">1. 点圆心<br />2. 移动鼠标定半径，[ ] 调整<br />3. 点击放下<br />绿色可建，黄色低于建议值，红色不能建</p>
       </div>
     </div>
   );
@@ -28,10 +20,10 @@ export function RoundaboutCards({ shown }: { shown: boolean }) {
 export function RoundaboutOptions({ app, info }: { app: AppApi; info: RoundaboutPanelInfo }) {
   return (
     <>
-      <OptionRow label="中心岛半径" title={`GB 50647 建议 ${ROUNDABOUT_ADVISED_RADIUS_MIN}～${ROUNDABOUT_ADVISED_RADIUS_MAX} m；环道限速按半径取 20～40 km/h`}>
+      <OptionRow label="中心岛半径" title={`建议中心岛半径 ${ROUNDABOUT_ADVISED_RADIUS_MIN}～${ROUNDABOUT_ADVISED_RADIUS_MAX} m；环道限速 20～40 km/h（GB 50647）`}>
         <Stepper
           text={`${info.radius} m · ${ringSpeedKmh(info.radius)} km/h`}
-          title="中心岛半径和环道设计速度（[ ] 一次 1 m，Shift 一次 5 m）"
+          title="中心岛半径和环道设计速度（[ ] 调整）"
           minusDisabled={info.radius <= ROUNDABOUT_RADIUS_LIMITS.min}
           plusDisabled={info.radius >= ROUNDABOUT_RADIUS_LIMITS.max}
           onMinus={() => app.setRoundaboutRadius(info.radius - 1)}
@@ -44,7 +36,7 @@ export function RoundaboutOptions({ app, info }: { app: AppApi; info: Roundabout
           onChange={(v) => app.setRoundaboutLanes(v === '2' ? 2 : 1)}
           items={[
             { value: '1', label: '1 车道', title: '单车道环道' },
-            { value: '2', label: '2 车道', title: '双车道环道（环道车道数不应少于进口车道数）' },
+            { value: '2', label: '2 车道', title: '双车道环道（不应少于进口车道数）' },
           ]}
         />
       </OptionRow>

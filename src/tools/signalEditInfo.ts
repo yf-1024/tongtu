@@ -63,7 +63,7 @@ function tooSmall(j: JunctionGeometry, plan: SignalPlan, s: SegmentId): string |
 export const STRAIGHT_ZONE_ISSUES: Readonly<Record<StraightZoneIssue, string>> = {
   noLane: '没有专用直行车道，不能设直行待行区',
   tooSmall: '路口太小，放不下直行待行区',
-  crossing: '会与其他待行区的标线交叉，不能设直行待行区',
+  crossing: '会与其他待行区标线交叉',
 };
 
 /** 有驶入流向的臂，按 arms 的顺序（方位角逆时针）。 */
@@ -97,7 +97,7 @@ function phaseRows(j: JunctionGeometry, plan: SignalPlan, labels: ReadonlyMap<Se
         const on = p.movements.some((x) => x.from === m.from && x.to === m.to);
         let blocked: string | null = null;
         if (!on && m.turn === 'right' && !right.has(m.from)) {
-          blocked = '右转不受灯控（红灯时让行通过）：先在进口设置里打开这个进口的“右转受灯控”';
+          blocked = '右转不受灯控，先在进口设置中开启“右转受灯控”';
         } else if (!on) {
           const reasons = p.movements.map((x) => conflictReason(j, m, x)).filter((r): r is string => r !== null);
           if (reasons.length > 0) blocked = reasons.join('；');
@@ -152,8 +152,7 @@ function pedestrianRows(j: JunctionGeometry, plan: SignalPlan, crosswalks: reado
     let short: string | null = null;
     if (walk === 0) short = '没有放行这条横道的相位';
     else if (walk < need - 1e-9) {
-      const by = plan.actuated ? '按最短绿灯算' : '';
-      short = `行人绿灯 ${walk} s（含绿闪${by ? `，${by}` : ''}），过街要 ${Math.ceil(need)} s，差 ${Math.ceil(need - walk)} s`;
+      short = `行人绿灯 ${walk} s（含绿闪），过街需 ${Math.ceil(need)} s`;
     }
     return {
       name: names[crosswalks.indexOf(c)]!,
@@ -271,10 +270,10 @@ export function signalEditInfo(
       rightProblem: controlledRight ? null : controlledRightProblem(j, s),
       waitingZone,
       waitingProblem: waitingZone || !plan ? null : (waitingZoneProblem(j, plan, s) ?? tooSmall(j, plan, s)),
-      waitingNote: waitingZone && plan && waitingZoneStops(j, plan, s).size === 0 ? `${WAITING_TOO_SMALL}：现在没有画出，左转车照常在停止线前等` : null,
+      waitingNote: waitingZone && plan && waitingZoneStops(j, plan, s).size === 0 ? `${WAITING_TOO_SMALL}，未绘制；左转车在停止线前等待` : null,
       straightZone,
       straightProblem: straightZone || !plan ? null : (straightRule ?? (issue ? STRAIGHT_ZONE_ISSUES[issue] : null)),
-      straightNote: straightZone && issue ? `${STRAIGHT_ZONE_ISSUES[issue]}：现在没有画出，直行车照常在停止线前等` : null,
+      straightNote: straightZone && issue ? `${STRAIGHT_ZONE_ISSUES[issue]}，未绘制；直行车在停止线前等待` : null,
     };
   });
   return {
@@ -284,8 +283,8 @@ export function signalEditInfo(
     autoKind,
     approaches,
     plan: plan && shown.kind === 'signal' ? planInfo(j, plan, shown.autoPlan, labels, crosswalks) : null,
-    signsBlocked: actual.kind === 'signal' && shown.kind === 'unsignalized' ? '自动装的灯已被调试参数 signals=off 关掉；要设让行标志，先在面板顶上选“让行”“主路优先”或“无控制”' : null,
-    signalProblem: plan || autoPlanAvailable ? null : '这个路口没有能放进相位的流向，装不了信号灯',
+    signsBlocked: actual.kind === 'signal' && shown.kind === 'unsignalized' ? '调试参数 signals=off 已关闭自动信号灯；先选择“让行”“主路优先”或“无控制”' : null,
+    signalProblem: plan || autoPlanAvailable ? null : '这个路口无法设置信号灯',
   };
 }
 

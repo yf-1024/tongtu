@@ -14,7 +14,7 @@ export function notJunctionText(kind: JunctionKind | undefined, what: string): s
   if (kind === 'dual-split') return `分幅点不是路口，不能${what}`;
   if (kind === 'ramp-fork') return `匝道分岔节点不是路口，不能${what}`;
   if (kind === 'transition') return `变宽点不是路口，不能${what}`;
-  return `这里不是路口（至少 3 条路相交才能${what}）`;
+  return `这里不是路口`;
 }
 
 /** 悬停和选中的高亮：颜色、不透明度。 */

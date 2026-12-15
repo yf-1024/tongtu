@@ -40,18 +40,18 @@ function Applying({ app, targetId }: { app: AppApi; targetId: string }) {
   const oneSegment = edit !== null && edit.level === 'segment' && edit.itemCount === 1;
   const noSelection = edit === null;
   const items = [
-    { value: 'road' as const, label: '整条路', disabled: noSelection, title: noSelection ? '先在编辑模式选中一条路' : '选中的整条路（到路口或路头为止）' },
+    { value: 'road' as const, label: '整条路', disabled: noSelection, title: noSelection ? '先在编辑模式选中道路' : '整条路（到路口或路头为止）' },
     {
       value: 'segment' as const,
       label: '只这一段',
       disabled: !oneSegment,
-      title: oneSegment ? '只改选中的这一段' : '先点圆盘「在此分段」切出这一段，或者再点一次这条路缩到一段',
+      title: oneSegment ? '只改选中的这一段' : '先在圆盘「在此分段」，或再点一次这条路缩到一段',
     },
     {
       value: 'sameSection' as const,
-      label: sourceName === null ? '所有用了这一种横断面的路' : `所有用了「${sourceName}」的路`,
+      label: sourceName === null ? '所有用这种横断面的路' : `所有用了「${sourceName}」的路`,
       disabled: noSelection,
-      title: noSelection ? '先在编辑模式选中一条路' : '这个存档里所有现在用这种横断面的路，和这条路一起改',
+      title: noSelection ? '先在编辑模式选中道路' : '所有用这种横断面的路，和这条路一起改',
     },
   ];
 
@@ -60,19 +60,19 @@ function Applying({ app, targetId }: { app: AppApi; targetId: string }) {
       ? info.changed === 0
         ? info.skipped > 0
           ? null
-          : '选中的路已经是这种横断面，不用改'
-        : `改动 ${info.changed} 段${info.laneLinksReset > 0 ? `，${info.laneLinksReset} 个路口的车道连接恢复默认` : '，车道连接保留'}`
+          : '选中的路已是这种横断面，无需更改'
+        : `改动 ${info.changed} 段；${info.laneLinksReset > 0 ? `${info.laneLinksReset} 个路口车道连接恢复默认` : '保留车道连接'}`
       : null;
   const widthNote = sourceInfo && targetInfo ? widthChange(sourceInfo.width, targetInfo.width) : '';
   const applyTitle = !info
-    ? '先在编辑模式选中一条路'
+    ? '先在编辑模式选中道路'
     : !info.ok
       ? '先处理红色的问题'
       : info.changed === 0
         ? info.skipped > 0
-          ? '选中的路改不了这种横断面，原因见上'
-          : '选中的路已经是这种横断面'
-        : '改成这种横断面，一次改完';
+          ? '选中的路无法改为这种横断面，原因见上'
+          : '选中的路已是这种横断面'
+        : '改为这种横断面';
 
   return (
     <div className="sa-backdrop" onPointerDown={(e) => e.target === e.currentTarget && close()}>
@@ -80,7 +80,7 @@ function Applying({ app, targetId }: { app: AppApi; targetId: string }) {
         <div className="sa-head">
           <div>
             <div className="sa-title">套用到已建道路</div>
-            <div className="sa-sub">改动先在这里看清楚；套用后一次改完，可以一步撤销</div>
+            <div className="sa-sub">确认改动后一次套用，可一步撤销</div>
           </div>
           <Button kind="text" aria-label="关闭" onClick={close}>关闭</Button>
         </div>
@@ -105,7 +105,7 @@ function Applying({ app, targetId }: { app: AppApi; targetId: string }) {
             </div>
           </div>
         ) : (
-          <div className="sa-empty">先回到地图，在编辑模式选中一条路</div>
+          <div className="sa-empty">回到地图，在编辑模式选中道路</div>
         )}
 
         <ul className="sa-lines">
@@ -147,7 +147,7 @@ function Applying({ app, targetId }: { app: AppApi; targetId: string }) {
         </ul>
 
         <div className="sa-foot">
-          <span className="sa-note">有拒绝项时整批不改；成功后是一个变更集，一步撤销。</span>
+          <span className="sa-note">有拒绝项时整批不改；套用后可一步撤销</span>
           <Button onClick={close}>取消</Button>
           <Button kind="primary" disabled={!info || !info.ok || info.changed === 0} onClick={() => app.applySection(targetId, kind)} title={applyTitle}>
             套用

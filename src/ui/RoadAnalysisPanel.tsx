@@ -36,7 +36,7 @@ export function RoadAnalysisPanel({ app }: { app: AppApi }) {
 function RoadAnalysisBody({ p }: { p: NonNullable<ReturnType<typeof useUiStore.getState>['roadAnalysis']> }) {
   if (p.kind === 'road') {
     return p.directions.length === 0 ? (
-      <div className="panel-note">现在没有车的路线经过这里</div>
+      <div className="panel-note">没有车辆经过这里</div>
     ) : (
       <>
         {p.directions.map((d) => (

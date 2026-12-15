@@ -171,11 +171,11 @@ export function planConnect(pen: RampPenState): ConnectPlan {
   if (pen.hoverSite && pen.isCollector(pen.hoverSite)) {
     pen.solve = null;
     // 集散车道不接 water：选了桥 / 隧道要明确说，不能悄悄按平路修
-    if (inputs.waterCrossing) return { ok: false, errors: ['集散车道不支持过水快捷方式：改画出口和入口，或用 PageUp/PageDown 逐点定高度'], warnings: [] };
+    if (inputs.waterCrossing) return { ok: false, errors: ['集散车道不支持过水，改画出口和入口'], warnings: [] };
     return planCollectorLane(pen.editor.network, { exit: pen.site!, entry: pen.hoverSite, crossSectionId: inputs.crossSectionId, junctionLanes: inputs.junctionLanes });
   }
   const req = connectRequest(pen);
-  if (!req) return { ok: false, errors: ['找不到连接匝道的起点或终点'], warnings: [] };
+  if (!req) return { ok: false, errors: ['连接匝道缺少起点或终点'], warnings: [] };
   const solved = solvePath(pen, req.from, req.end.position, scale(req.end.direction, -1), req.end.elevation);
   pen.solve = solved;
   if (!solved.ok) return { ok: false, errors: [solved.error], warnings: [] };

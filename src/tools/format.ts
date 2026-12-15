@@ -95,9 +95,6 @@ export function interchangeReading(ic: Interchange): StatusReading {
   return {
     text: `立交占地 ${hm2.toFixed(1)} hm²（${name}宜 ${land.min}～${land.max} hm²）`,
     tone: 'info',
-    title:
-      `GB/T 51328-2018 第 12.4.8 条：城市道路立体交叉用地宜按枢纽立交 ${INTERCHANGE_LAND.hub.min}～${INTERCHANGE_LAND.hub.max} hm²、` +
-      `一般立交 ${INTERCHANGE_LAND.general.min}～${INTERCHANGE_LAND.general.max} hm² 控制。` +
-      `占地按本座立交全部匝道路面的凸包算，不含主线上的变速车道；匝道接到主干路及以下道路（有平面交叉）的算一般立交。`,
+    title: '按全部匝道路面的外缘计算，不含主线上的变速车道；匝道接主干路及以下的算一般立交（GB/T 51328-2018 第 12.4.8 条）',
   };
 }

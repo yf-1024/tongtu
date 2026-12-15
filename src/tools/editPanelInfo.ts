@@ -128,7 +128,7 @@ export class EditPanelPublisher {
         part: ref === null ? null : this.s.part,
         hintPart: ref === null ? null : this.s.hintPart,
         splitReason: splitReasonOf(net, ids),
-        sectionEditReason: this.s.sel.seeds.length > 1 ? '一次只改一条路的横断面' : ref !== null ? '主辅路不能直接改横断面，先「分开」' : sectionEditProblem(seedCs),
+        sectionEditReason: this.s.sel.seeds.length > 1 ? '一次只改一条路的横断面' : ref !== null ? '主辅路先「分开」才能改横断面' : sectionEditProblem(seedCs),
         canSplit: ref !== null,
         canJoin: this.canJoin(ids),
         canMakeMainSide: seedOf !== null && makeMainSideProblem(net, seedOf) === null,

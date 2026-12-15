@@ -17,11 +17,11 @@ function WalkOverlayToggle({ app }: { app: AppApi }) {
   return (
     <Switch
       on={on && enabled}
-      blocked={enabled ? undefined : '已关闭行人（?pedestrians=off），车道图里没有步行网络'}
-      title="颜色区分互相走不到的步行区域，红点是走不通的尽头"
+      blocked={enabled ? undefined : '已关闭行人（?pedestrians=off），无步行网络'}
+      title="按步行区域着色，红点为走不通的尽头"
       onChange={(v) => app.setWalkOverlay(v)}
     >
-      {enabled ? '显示步行网络（颜色区分互相走不到的区域，红点是尽头）' : '显示步行网络（已关闭行人，不可用）'}
+      {enabled ? '显示步行网络' : '显示步行网络'}
     </Switch>
   );
 }
@@ -63,7 +63,7 @@ export function StatsMode(props: {
         </div>
       )}
       {devMode && walk !== null && (
-        <MultiplierSlider label="步行倍数" title="步行出行率 = 步行倍数 × 出行率；为 0 时横道上的行人按估计的过街流量随机到达" value={walk} onChange={(v) => app.setWalkMultiplier(v)} />
+        <MultiplierSlider label="步行倍数" title="步行出行率 = 步行倍数 × 出行率；为 0 时按过街流量随机到达" value={walk} onChange={(v) => app.setWalkMultiplier(v)} />
       )}
       {devMode && bike !== null && (
         <MultiplierSlider label="自行车倍数" title="自行车出行率 = 自行车倍数 × 出行率" value={bike} onChange={(v) => app.setBikeMultiplier(v)} />
@@ -115,7 +115,7 @@ function Stats({ info }: { info: TrafficInfo | null }) {
         ['进出城的路口', fmt(info.gateways)],
         ['排队等着进城的出行', fmt(info.queued)],
         // 出入口排队满（出行率超过路网能放进去的）时出行被丢弃：不显示的话出行率拉高后车辆稀疏却没有任何解释
-        ...(info.dev.droppedTrips > 0 ? ([['放弃的出行（进城口排队已满）', fmt(info.dev.droppedTrips)]] as [string, string][]) : []),
+        ...(info.dev.droppedTrips > 0 ? ([['放弃的出行（进城口排队满）', fmt(info.dev.droppedTrips)]] as [string, string][]) : []),
         ['已到达的出行', fmt(info.completedTrips)],
         ['近 5 分钟平均出行时间', info.completedTrips > 0 && info.averageTripTime > 0 ? minSecText(info.averageTripTime) : '—'],
         ['模拟时间', hourMinSecText(info.simTime)],
@@ -128,7 +128,7 @@ function Stats({ info }: { info: TrafficInfo | null }) {
 function BorderStats({ rows }: { rows: readonly BorderTrafficRow[] }) {
   return (
     <div className="stat-block">
-      <div className="stat-title" title="地图边界上的断头：累计进城车数 / 出城车数">
+      <div className="stat-title" title="地图边界断头累计进 / 出城车数">
         进出城的路口<span>进 / 出</span>
       </div>
       <Grid rows={rows.map((r): [string, string] => [r.label, `${fmt(r.departed)} / ${fmt(r.arrived)}`])} single />
@@ -154,10 +154,10 @@ function WalkStats({ app, walk }: { app: AppApi; walk: WalkTrafficInfo }) {
   return (
     <div className="stat-block">
       <div className="stat-title-row">
-        <span className="stat-title" title="人行道各级：服务水平一至四级的人行道长度占比">
+        <span className="stat-title" title="各服务水平人行道长度占比">
           步行出行
         </span>
-        <Switch on={levelOn} title="按近 1 分钟的人均面积着色（CJJ 37 表 4.5.2）：绿一级、黄绿二级、橙三级、红四级，横道灰色" onChange={(v) => app.setWalkLevelOverlay(v)}>
+        <Switch on={levelOn} title="按近 1 分钟人均面积着色：绿一级、黄绿二级、橙三级、红四级，横道灰色（CJJ 37 表 4.5.2）" onChange={(v) => app.setWalkLevelOverlay(v)}>
           服务水平
         </Switch>
       </div>

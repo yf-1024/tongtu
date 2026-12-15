@@ -24,12 +24,12 @@ export interface PartInfo {
 
 export const PARTS: readonly PartInfo[] = [
   { kind: 'car', label: '机动车道', title: '机动车道，默认 3.5 m', width: 3.5 },
-  { kind: 'bus', label: '公交专用道', title: '公交专用道，默认 3.5 m。暂不限行：模拟里和机动车道一样，只是路面画成红色', width: 3.5 },
+  { kind: 'bus', label: '公交专用道', title: '公交专用道，默认 3.5 m（暂按机动车道模拟）', width: 3.5 },
   { kind: 'bike', label: '非机动车道', title: '自行车道，默认 2.5 m', width: 2.5 },
-  { kind: 'sidewalk', label: '人行道', title: '人行道，只能放在最外侧，默认 2 m', width: 2 },
+  { kind: 'sidewalk', label: '人行道', title: '人行道，放在最外侧，默认 2 m', width: 2 },
   { kind: 'green', label: '绿化带', title: '绿化分隔带，默认 1.5 m', width: 1.5 },
   { kind: 'barrier', label: '护栏', title: '护栏分隔，默认 0.5 m', width: 0.5 },
-  { kind: 'paint', label: '路缘带', title: '路缘带（标线隔离的铺装），默认 0.25 m', width: 0.25 },
+  { kind: 'paint', label: '路缘带', title: '路缘带，默认 0.25 m', width: 0.25 },
 ];
 
 /** 宽度调整一次的步长（米）、最小和最大值。 */

@@ -142,7 +142,7 @@ export function solvePath(pen: RampPenState, from: DrawPoint, end: Vec2, endDire
         ? `锁定半径 ${inputs.lockedRadius.toFixed(0)} m 放不下（R 取消锁定）`
         : endDirection
           ? '两端太近或方向相背，接不上'
-          : '终点在起点方向的侧后方，圆弧半径太小（换个位置）';
+          : '终点在起点侧后方，圆弧半径太小；换个位置';
     return { ok: false, error };
   }
   return { ok: true, cand: pick };
