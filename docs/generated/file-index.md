@@ -506,16 +506,16 @@
 | `RouteCosts` | 接口 | 71 |  |
 | `RouteSearch` | 类 | 92 |  |
 
-## `src/sim/engine/Simulation.ts`（673 行）
+## `src/sim/engine/Simulation.ts`（684 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `OpCounts` | 接口 | 35 |  |
-| `SimStats` | 接口 | 52 |  |
-| `ModeTripStats` | 接口 | 122 | 一种出行方式的出行统计（ParcelTripStats） |
-| `ParcelTripStats` | 接口 | 134 | 地块出行的统计（Simulation.tripStats） |
-| `BorderTraffic` | 接口 | 147 | 一个对外出入口的累计车数（Simulation.borderTraffic） |
-| `Simulation` | 类 | 156 |  |
+| `OpCounts` | 接口 | 36 |  |
+| `SimStats` | 接口 | 53 |  |
+| `ModeTripStats` | 接口 | 123 | 一种出行方式的出行统计（ParcelTripStats） |
+| `ParcelTripStats` | 接口 | 135 | 地块出行的统计（Simulation.tripStats） |
+| `BorderTraffic` | 接口 | 148 | 一个对外出入口的累计车数（Simulation.borderTraffic） |
+| `Simulation` | 类 | 157 |  |
 
 ## `src/sim/graph/nodePart.ts`（719 行）
 

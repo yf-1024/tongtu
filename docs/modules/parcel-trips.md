@@ -17,10 +17,22 @@
 
 ## 目的地和方式
 
-- 目的地：`DESTINATION_KINDS[目的]` 列出能去的类型，`attraction` 是吸引量（岗位数或建筑面积）。权重 = 吸引量 × `gravityDecay`（按直线距离和 `GRAVITY_SPEED` 折成用时，再按目的的 `GRAVITY_DECAY` 衰减）。每个（起点地块，目的）的累计权重表第一次用到时建好缓存，抽一次是二分查找；计划变了就清掉。
-- 方式：`estimateTimes` 按直线距离 × `DETOUR` 估算步行、骑车、开车的用时，加门内步行、骑车取放车、开车的停车时间；`modeProbabilities` 按 logit 选（`MODE_SCALE`，骑车另加 `BIKE_PENALTY`），不能用的方式（没有人行门、没有车行门、没有步行网络）概率为 0。三种都不能用时计入 `noMode`。
+- 目的地：`DESTINATION_KINDS[目的]` 列出能去的类型，`attraction` 是吸引量（岗位数或建筑面积）。权重 = 吸引量 × `gravityDecay`（按目的的 `GRAVITY_DECAY` 对用时衰减）；用时取[路网用时](#路网用时)里三种方式最短的路上用时，表里没有这两个地块时用直线距离除以 `GRAVITY_SPEED`（`straightGravityTime`），到不了的权重为 0。每个（起点地块，目的）的累计权重表第一次用到时建好缓存，抽一次是二分查找；计划变了、路网用时表换了一张就清掉。
+- 方式：`estimateTimes` 把路上用时（路网用时表；表里没有时 `straightRoadTimes` 按直线距离 × `DETOUR` 估）加上门内步行、骑车取放车、开车的停车时间，路上用时为 Infinity 的方式不能用；`modeProbabilities` 按 logit 选（`MODE_SCALE`，骑车另加 `BIKE_PENALTY`），不能用的方式（没有人行门、没有车行门、没有步行网络）概率为 0。三种都不能用时计入 `noMode`。
 - 停车：`parkingSpaces`（居住每户 1 个，GB/T 51149 第 6.0.4 条；其余按类型）和出行量决定 `parkingTime`，只影响用时和选方式，不限制容量。
 - 选定后：步行交给 `Walking`，骑车交给 `Biking`，开车放进门的排队（`Doors.push`）；断头路成的门用出入口排队。步行、骑车的起终点按人行门所在位置找最近的人行道、自行车车道，换图后重新找。
+
+## 路网用时
+
+决策理由见[地块之间的路网用时](../../.agents/notes/proposed/feature/2026-12-18-地块之间的路网用时.md)。实现在 `src/sim/engine/trips/networkTimes.ts` 的 `NetworkTimes`，一对多最短用时是同目录 `timeSearch.ts` 的 `TimeSearch`（CSR 图上的 Dijkstra，`run(最多处理的顶点数)` 可分批）。
+
+- 一张表：每对地块（标记点 id）步行、骑车、开车的路上用时（秒，不含门内步行、取放车、停车），`Float32Array` 三张，大小 地块数² × 12 字节；到不了或超过 `TIME_HORIZON`（步行 1200 s、骑车 1800 s、开车 3600 s）为 Infinity。
+- 三张图：开车用寻路图（`RouteGraph`），弧 u → w 的用时 = `EdgeStats.dsTime[w]`（当前路况）+ `turnExtra` + 转向惩罚（`SimConfig.turnPenalty*`，同寻路），不含信号等待；步行用步行网络，边的用时 = 长度 ÷ `WALK_SPEED` + `Walking.extraCost`（横道等待，不能走为 Infinity）；骑车用 `BikeRoutes.timeGraph(BIKE_SPEED)`（连接边的转向惩罚和路口等待、混行惩罚同自行车寻路）。位置：开车是门（或断头路成的出入口）所在的有向路段和路段内的位置；步行、骑车是 `endpoint` 找到的最近人行道、自行车车道。
+- 一轮：每个地块依次做步行、骑车、开车三次搜索，每次读一行填表。每步最多处理 `NETWORK_BUDGET`（4000）个图顶点（算位置、填一行也折成工作量），按顶点数计、不看墙钟，同样输入逐位相同。一轮开始时快照开车用的路况。
+- 换表时机：一轮全部算完才换，`NetworkTimes.version` 加一，`ParcelTrips.update` 看到版本变了就清重力累计权重表。一轮没算完时沿用上一张表；表里没有的地块（新放的）按直线距离估。
+- 新一轮开始：出行计划变了（`setPlan`，正在算的一轮作废重来）、换图（`EngineState` 变了）、距上一轮开始满 `REFRESH_INTERVAL`（1800 模拟秒，跟上路况）。没有地块、出行倍数为 0 时不算。
+- 查询：`Simulation.networkTimesInfo()`（地块数、表字节数、已算完的轮数、最近一轮的步数、顶点数和耗时、进度）、`Simulation.roadTimesBetween(起点地块, 终点地块)`；探针 `src/sim/probes/parcelTrips.ts` 在网格场景里刷用地并输出方式比例、平均出行用时。
+- 限制：开车不含信号等待；骑车用固定速度；表随地块数平方增长。
 
 ## 城外
 
@@ -39,4 +51,4 @@
 
 ## 测试
 
-`src/core/trips/tripModel.test.ts`（出行量、曲线、方式概率、停车）、`src/sim/engine/trips/parcelTrips.test.ts`（没有地块时不生成、早高峰居住到办公、晚高峰回家、倍数为 0）。
+`src/core/trips/tripModel.test.ts`（出行量、曲线、方式概率、停车）、`src/sim/engine/trips/timeSearch.test.ts`（分批、不可达、horizon）、`src/sim/engine/trips/networkTimes.test.ts`（分批算完、用时量级、地块变了沿用旧表、限速降低后重算、定期重算）、`src/sim/engine/trips/parcelTrips.test.ts`（没有地块时不生成、早高峰居住到办公、晚高峰回家、倍数为 0）。

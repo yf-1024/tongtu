@@ -187,6 +187,11 @@ export class Walking {
     if (!on) this.nextTrip = this.ratePerMinute > 0 ? now + this.rng.exponential(60 / this.ratePerMinute) : Infinity;
   }
 
+  /** 步行网络边 e 的额外代价（秒）：横道的预计等待，不能走的横道为 Infinity，其余为 0。路网用时表用。 */
+  extraCost(e: number): number {
+    return this.crossCost[e]!;
+  }
+
   /** 步行网络上离 (x, y) 最近的人行道位置：边和弧长；没有人行道时为 null。 */
   nearestSidewalk(x: number, y: number): { edge: number; s: number } | null {
     const walk = this.walk;
