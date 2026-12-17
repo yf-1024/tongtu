@@ -16,7 +16,7 @@
 
 街坊被切分线切成地块，见 [parcels](parcels.md)。
 
-持有方：`src/app/World.ts` 的 `World.blocks`（浏览器里随路网一起换，经 `App.blocks` 读）、`src/api/headless.ts` 的 `HeadlessGame.blocks`。游戏接口的 `blocks` 查询读它（[game-api](game-api.md)）。
+持有方：`src/app/World.ts` 的 `World.blocks`（浏览器里随路网一起换，经 `App.blocks` 读）、`src/api/headless.ts` 的 `HeadlessGame.blocks`。游戏接口的 `blocks` 查询读它（[game-api](game-api.md)），返回 `count`、`totalArea`（米²）、`items`（每项 `key`、`area`、`holes` 洞数、`corners`、`segments` 边界路段、`bounds`）。
 
 ## 规则
 

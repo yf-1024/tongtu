@@ -33,7 +33,7 @@ const NO_JUNCTION_SLACK = 1000;
 const STOP_KINDS: ReadonlySet<MarkingKind> = new Set(['stop-line', 'yield-line', 'stop-sign-line']);
 /** 干路：主干路、次干路；快速路的地面辅路路口按干路口算。 */
 const TRUNK: ReadonlySet<RoadClass> = new Set(['arterial', 'collector', 'expressway']);
-/** 能开车行门的道路等级：支路、次干路（主干路不开车行门，GB 50647 第 4.1.2 条）。 */
+/** 能开车行门的道路等级：支路、次干路（主干路不开车行门，docs/design/zoning.md"门"）。 */
 const VEHICLE_CLASSES: ReadonlySet<RoadClass> = new Set(['local', 'collector']);
 /** 不开任何门的道路等级。 */
 const NO_DOOR_CLASSES: ReadonlySet<RoadClass> = new Set(['expressway', 'highway', 'ramp']);
