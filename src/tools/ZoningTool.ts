@@ -209,9 +209,9 @@ export class ZoningTool implements Tool {
       const r = this.editor.actions.placeFacility(p, this.brush.facility, `放设施：${facilityName(this.brush.facility)}`);
       if (!r.ok) this.editor.notify(r.errors.join('；'), 'error');
       else {
-        // 选中新放的设施地块：id 最大的标记点
-        const last = this.editor.parcels.network.parcelData.markers().at(-1);
-        this.selectedAt = last ? last.position : p;
+        // 选中新放的设施地块：id 最大的设施标记点（切开的剩余地块可能复制出更大 id 的普通标记点）
+        const last = this.editor.parcels.network.parcelData.markers().filter((m) => m.facility).at(-1);
+        this.selectedAt = last!.position;
       }
       this.dirty = true;
       return;
