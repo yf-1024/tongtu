@@ -1,8 +1,10 @@
 import type { FacilityKind, ParcelFacility } from './types';
 
 // 公共设施的规模档（docs/design/zoning.md"三种放法"）。
-// GB 50180-2018 附录 C 的原文没有收进 docs/standards，下面的用地面积、容积率、限高全是暂定值（source 为 null）；
-// 拿到原文后在这里替换数值并填写 source。
+// 数值来源：GB 50180-2018 表 C.0.1（十五分钟、十分钟生活圈居住区配套设施）。
+// 表里只有社区医院、街道办事处、派出所给了用地面积和建筑面积，容积率 = 建筑面积 ÷ 用地面积；
+// 小学、初中表中规模栏为"—"（只写学校不宜超过 36 班），综合医院、区级政务、消防站表中没有对应项，
+// 这些档的用地面积、容积率、限高是暂定值（source 为 null）。限高表中没有，全部是暂定值。
 
 export interface FacilityScale {
   /** 规模档 id，存进标记点。 */
@@ -42,22 +44,22 @@ export const FACILITIES: Readonly<Record<FacilityKind, FacilitySpec>> = {
   hospital: {
     name: '医院',
     scales: [
-      { id: 'community', label: '社区医院', landArea: 6000, far: 1.2, height: 24, source: null },
+      { id: 'community', label: '社区医院', landArea: 2860, far: 0.7, height: 24, source: 'GB 50180-2018 表 C.0.1 卫生服务中心（社区医院）：用地 1420～2860 m²取上限，建筑 1700～2000 m²取上限' },
       { id: 'general', label: '综合医院 300 床', landArea: 30000, far: 1.5, height: 50, source: null },
     ],
   },
   government: {
     name: '政务中心',
     scales: [
-      { id: 'street', label: '街道级', landArea: 4000, far: 1.5, height: 24, source: null },
+      { id: 'street', label: '街道级', landArea: 1500, far: 1.3, height: 24, source: 'GB 50180-2018 表 C.0.1 街道办事处：用地 800～1500 m²取上限，建筑 1000～2000 m²取上限' },
       { id: 'district', label: '区级', landArea: 9000, far: 2.0, height: 36, source: null },
     ],
   },
   police: {
     name: '派出所',
     scales: [
-      { id: 'standard', label: '标准', landArea: 2500, far: 1.2, height: 18, source: null },
-      { id: 'large', label: '大型', landArea: 4000, far: 1.2, height: 18, source: null },
+      { id: 'standard', label: '标准', landArea: 1000, far: 1.0, height: 18, source: 'GB 50180-2018 表 C.0.1 派出所：用地 1000～2000 m²取下限，建筑 1000～1600 m²取下限' },
+      { id: 'large', label: '大型', landArea: 2000, far: 0.8, height: 18, source: 'GB 50180-2018 表 C.0.1 派出所：用地 1000～2000 m²取上限，建筑 1000～1600 m²取上限' },
     ],
   },
   fire: {
