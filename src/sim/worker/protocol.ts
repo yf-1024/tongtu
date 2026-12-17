@@ -11,6 +11,8 @@ import type { BikeTripStats } from '../engine/biking/biking';
 import type { SplitRecord } from '../engine/segmentSplits';
 import type { VehicleInfo } from '../engine/vehicleInfo';
 import type { DoorOp, DoorResult } from '../engine/doors/doors';
+import type { ParcelTripStats } from '../engine/Simulation';
+import type { TripParcel } from '../../core/trips/tripParcels';
 import type { LaneGraph } from '../graph/types';
 import type { PeopleView } from '../snapshot';
 import type { WalkerInfo } from '../engine/walking/walkerSnapshot';
@@ -60,7 +62,11 @@ export type ToWorker =
    */
   | { readonly type: 'inspectOverview'; readonly limit: number | null }
   /** 门的测试操作（Simulation.doorOp）。 */
-  | { readonly type: 'doors'; readonly op: DoorOp };
+  | { readonly type: 'doors'; readonly op: DoorOp }
+  /** 同步地块出行计划（Simulation.syncTripParcels），车行门要先同步。 */
+  | { readonly type: 'tripParcels'; readonly parcels: readonly TripParcel[] }
+  /** 出行倍数（Simulation.setTripMultiplier）。 */
+  | { readonly type: 'setTripMultiplier'; readonly multiplier: number };
 
 export type FromWorker =
   /**
@@ -78,6 +84,8 @@ export type FromWorker =
       readonly borderTraffic: readonly BorderTraffic[];
       readonly walk: WalkTripStats | null;
       readonly bike: BikeTripStats;
+      /** 地块出行的统计（Simulation.tripStats）。 */
+      readonly trips: ParcelTripStats;
     }
   /** 查询的结果；车辆不存在或已到达时 info 为 null。 */
   | { readonly type: 'vehicleInfo'; readonly id: number; readonly info: VehicleInfo | null }

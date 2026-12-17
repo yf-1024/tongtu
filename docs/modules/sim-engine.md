@@ -24,6 +24,7 @@
 - [寻路](routing.md)：路线图、代价、A*、短进口道、路口里选连接、重新寻路、终点不可达。
 - [出行生成与出入口](demand.md)：出入口、泊松到达、排队与放车、平均出行时间、换图时的出入口。
 - [门](doors.md)：路段上的出发和到达点。
+- [地块出行生成](parcel-trips.md)：地块按时段放出行、重力模型选目的地、按用时选方式。
 - [换图](graph-change.md)：路网修改后车辆、路线、状态搬到新车道图。
 - [路口通行](junction-yield.md)、[信号](junction-signals.md)、[行人过街](pedestrians.md)、[步行出行](walk-trips.md)、[自行车出行](bikes.md#自行车出行)、[匝道](ramp-driving.md)。
 

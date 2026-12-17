@@ -1,6 +1,6 @@
 # 模块页：sim/engine 门
 
-[sim/engine 主页](sim-engine.md)的子页：[车行门](../glossary.md)在模拟里的实现。门是路段一个方向最右车道上的一个位置，出行可以从门出发、到门结束。实现在 `src/sim/engine/doors/`（`doors.ts` 的 `Doors`，`doorSpawning.ts` 的 `spawnFromDoors`）。玩法见[区域规划](../design/zoning.md#门)；地块的门放在哪、怎么同步进模拟见[地块的门](parcels-doors.md)，地块出行生成是 #590。
+[sim/engine 主页](sim-engine.md)的子页：[车行门](../glossary.md)在模拟里的实现。门是路段一个方向最右车道上的一个位置，出行可以从门出发、到门结束。实现在 `src/sim/engine/doors/`（`doors.ts` 的 `Doors`，`doorSpawning.ts` 的 `spawnFromDoors`）。玩法见[区域规划](../design/zoning.md#门)；地块的门放在哪、怎么同步进模拟见[地块的门](parcels-doors.md)，地块出行生成见[地块出行生成](parcel-trips.md)。
 
 ## 位置
 
@@ -54,4 +54,4 @@
 
 - 用 `addDoor` 放的门只在车道图上，不画在画面上；地块的门由[地块的门](parcels-doors.md)画出和拖动。
 - 错过门的车绕不回来时走失或改去出入口，不计入门的到达数。
-- 门内排队没有上限，也不统计等待时间。
+- 门内排队没有长度上限；排在最前面的出行等待超过 600 模拟秒放弃（`Doors.gaveUp`，等待起点 `DoorRecord.since`），机动车总数到 `vehicleLimit` 时不放车，见[地块出行生成](parcel-trips.md#总量上限和放弃)。

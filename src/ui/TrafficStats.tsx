@@ -4,7 +4,8 @@ import { MOTOR_TYPE_COUNT, VEHICLE_SPECS } from '../core/vehicleTypes';
 import type { AppApi } from '../app/AppApi';
 import { ROAD_CLASS_NAMES } from './roadClassNames';
 import { Button, Switch } from './components';
-import { type BikeTrafficInfo, type BorderTrafficRow, DEMAND_STEPS, MULTIPLIER_STEPS, type TrafficDevStats, type TrafficInfo, type WalkTrafficInfo, useUiStore } from './store';
+import type { ParcelTripStats } from '../sim/engine/Simulation';
+import { type BikeTrafficInfo, type BorderTrafficRow, DEMAND_STEPS, MULTIPLIER_STEPS, TRIP_MULTIPLIER_STEPS, type TrafficDevStats, type TrafficInfo, type WalkTrafficInfo, useUiStore } from './store';
 import { demandText, hourMinSecText, minSecText, nearestStep } from './trafficFormat';
 import './panels.css';
 
@@ -41,11 +42,19 @@ export function StatsMode(props: {
   const mix = useUiStore((s) => s.vehicleMixPercent);
   const walk = useUiStore((s) => s.walkMultiplier);
   const bike = useUiStore((s) => s.bikeMultiplier);
+  const tripMultiplier = useUiStore((s) => s.tripMultiplier);
   const devMode = useUiStore((s) => s.devMode);
   const step = nearestStep(DEMAND_STEPS, demand);
 
   return (
     <>
+      <MultiplierSlider
+        label="出行倍数"
+        title="乘在全部地块出行、货运和过境车流上；0.1～2 倍，默认 1 倍（真实规模）"
+        steps={TRIP_MULTIPLIER_STEPS}
+        value={tripMultiplier}
+        onChange={(v) => app.setTripMultiplier(v)}
+      />
       {devMode && (
         <div className="rate-row">
           <span className="row-label">出行率</span>
@@ -64,13 +73,14 @@ export function StatsMode(props: {
         </div>
       )}
       {devMode && walk !== null && (
-        <MultiplierSlider label="步行倍数" title="步行出行率 = 步行倍数 × 出行率；为 0 时按过街流量随机到达" value={walk} onChange={(v) => app.setWalkMultiplier(v)} />
+        <MultiplierSlider steps={MULTIPLIER_STEPS} label="步行倍数" title="步行出行率 = 步行倍数 × 出行率；为 0 时按过街流量随机到达" value={walk} onChange={(v) => app.setWalkMultiplier(v)} />
       )}
       {devMode && bike !== null && (
-        <MultiplierSlider label="自行车倍数" title="自行车出行率 = 自行车倍数 × 出行率" value={bike} onChange={(v) => app.setBikeMultiplier(v)} />
+        <MultiplierSlider steps={MULTIPLIER_STEPS} label="自行车倍数" title="自行车出行率 = 自行车倍数 × 出行率" value={bike} onChange={(v) => app.setBikeMultiplier(v)} />
       )}
       <div className="traffic-summary">
         <Stats info={info} />
+        {info?.trips && <TripStats trips={info.trips} />}
         {info && info.borders.length > 0 && <BorderStats rows={info.borders} />}
         {info?.walk && <WalkStats app={app} walk={info.walk} />}
         {info?.bike && <BikeStats bike={info.bike} />}
@@ -134,6 +144,28 @@ function BorderStats({ rows }: { rows: readonly BorderTrafficRow[] }) {
         进出城的路口<span>进 / 出</span>
       </div>
       <Grid rows={rows.map((r): [string, string] => [r.label, `${fmt(r.departed)} / ${fmt(r.arrived)}`])} single />
+    </div>
+  );
+}
+
+/** 地块出行：各方式的出行量、完成数、不可达数、放弃数，门内等待的车数。开车的完成数、不可达数含过境和货运。 */
+function TripStats({ trips }: { trips: ParcelTripStats }) {
+  const row = (name: string, m: ParcelTripStats['walk']): [string, string][] => [
+    [`${name}出行 / 完成`, `${fmt(m.generated)} / ${fmt(m.completed)}`],
+    [`${name}不可达 / 放弃`, `${fmt(m.unreachable)} / ${fmt(m.gaveUp)}`],
+  ];
+  const rows: [string, string][] = [
+    ['门内等待', `${fmt(trips.doorWaiting)} 辆`],
+    ...row('步行', trips.walk),
+    ...row('骑车', trips.bike),
+    ...row('开车', trips.car),
+  ];
+  return (
+    <div className="stat-block">
+      <div className="stat-title" title="按地块的出行量、重力模型和用时选出的出行；开车的完成、不可达含过境、货运">
+        地块出行
+      </div>
+      <Grid rows={rows} single />
     </div>
   );
 }
@@ -237,19 +269,19 @@ function fmt(n: number): string {
   return Math.round(n).toLocaleString('en-US');
 }
 
-/** 步行倍数、自行车倍数共用的档位滑块。 */
-function MultiplierSlider({ label, title, value, onChange }: { label: string; title: string; value: number; onChange: (multiplier: number) => void }) {
+/** 出行倍数、步行倍数、自行车倍数共用的档位滑块。 */
+function MultiplierSlider({ label, title, steps, value, onChange }: { label: string; title: string; steps: readonly number[]; value: number; onChange: (multiplier: number) => void }) {
   return (
     <div className="rate-row" title={title}>
       <span className="row-label">{label}</span>
       <input
         type="range"
         min={0}
-        max={MULTIPLIER_STEPS.length - 1}
+        max={steps.length - 1}
         step={1}
-        value={nearestStep(MULTIPLIER_STEPS, value)}
+        value={nearestStep(steps, value)}
         aria-label={label}
-        onChange={(e) => onChange(MULTIPLIER_STEPS[Number(e.currentTarget.value)]!)}
+        onChange={(e) => onChange(steps[Number(e.currentTarget.value)]!)}
         onPointerUp={(e) => e.currentTarget.blur()}
       />
       <span className="rate-value">{value} 倍</span>

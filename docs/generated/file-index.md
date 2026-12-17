@@ -4,22 +4,22 @@
 
 覆盖 `src/` 下超过 600 行的非测试源文件，共 31 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
 
-## `src/app/AppActions.ts`（711 行）
+## `src/app/AppActions.ts`（718 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `ToolMeta` | 接口 | 70 |  |
-| `HistoryHandlers` | 接口 | 78 | 撤销 / 重做的实际实现 |
-| `AppActions` | 类 | 87 |  |
+| `ToolMeta` | 接口 | 71 |  |
+| `HistoryHandlers` | 接口 | 79 | 撤销 / 重做的实际实现 |
+| `AppActions` | 类 | 88 |  |
 
-## `src/app/TrafficSim.ts`（757 行）
+## `src/app/TrafficSim.ts`（779 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `DEFAULT_UTURN_SHARE` | 常量 | 46 | 掉头出行占小客车出行的比例（SimConfig.uturnShare） |
-| `TrafficSimOptions` | 接口 | 48 |  |
-| `TrafficSim` | 类 | 78 |  |
-| `readTrafficParams` | 函数 | 712 | URL 参数 ?seed=N（随机种子，默认 1）、?demand=N（本次的初始出行率，不写入本地存储）、&walk=倍数（本次的初始步行倍数，0～5，不写入本地存储）、&bike=倍数（本次的初始自行车倍数，0～5，不写入本地存储）、 ?checkInvariants=1（每步检查不变量，默认关闭）、?junction=priority（无信号路口主干路优先，用于和默认的先到先走对比）、 ?signals=off（自动装的信号灯不生效，见 autoSignals）、?pedestrians=off（不考虑行人，见 pedestrians）、?bikes=off（不考虑自行车，见 bikes）、 ?overlay=bikes（调试叠加层画自行车能走的边）、?clock=7:30（开局时刻） |
+| `DEFAULT_UTURN_SHARE` | 常量 | 47 | 掉头出行占小客车出行的比例（SimConfig.uturnShare） |
+| `TrafficSimOptions` | 接口 | 49 |  |
+| `TrafficSim` | 类 | 81 |  |
+| `readTrafficParams` | 函数 | 734 | URL 参数 ?seed=N（随机种子，默认 1）、?demand=N（本次的初始出行率，不写入本地存储）、&walk=倍数（本次的初始步行倍数，0～5，不写入本地存储）、&bike=倍数（本次的初始自行车倍数，0～5，不写入本地存储）、 ?checkInvariants=1（每步检查不变量，默认关闭）、?junction=priority（无信号路口主干路优先，用于和默认的先到先走对比）、 ?signals=off（自动装的信号灯不生效，见 autoSignals）、?pedestrians=off（不考虑行人，见 pedestrians）、?bikes=off（不考虑自行车，见 bikes）、 ?overlay=bikes（调试叠加层画自行车能走的边）、?clock=7:30（开局时刻） |
 
 ## `src/core/geometry/bend.ts`（715 行）
 
@@ -493,14 +493,16 @@
 | `RouteCosts` | 接口 | 71 |  |
 | `RouteSearch` | 类 | 92 |  |
 
-## `src/sim/engine/Simulation.ts`（601 行）
+## `src/sim/engine/Simulation.ts`（673 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `OpCounts` | 接口 | 33 |  |
-| `SimStats` | 接口 | 50 |  |
-| `BorderTraffic` | 接口 | 120 | 一个对外出入口的累计车数（Simulation.borderTraffic） |
-| `Simulation` | 类 | 129 |  |
+| `OpCounts` | 接口 | 35 |  |
+| `SimStats` | 接口 | 52 |  |
+| `ModeTripStats` | 接口 | 122 | 一种出行方式的出行统计（ParcelTripStats） |
+| `ParcelTripStats` | 接口 | 134 | 地块出行的统计（Simulation.tripStats） |
+| `BorderTraffic` | 接口 | 147 | 一个对外出入口的累计车数（Simulation.borderTraffic） |
+| `Simulation` | 类 | 156 |  |
 
 ## `src/sim/graph/nodePart.ts`（719 行）
 
@@ -539,57 +541,62 @@
 |---|---|---|---|
 | `RoadTool` | 类 | 44 | 修路工具：直线（起点、终点）或曲线（线形自动求解，或自由子模式手放控制点），连续绘制 |
 
-## `src/ui/store.ts`（605 行）
+## `src/ui/store.ts`（631 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `InfoPage` | 类型 | 24 | 信息视图的分页：概览是交通统计和出行率，流量和拥堵各开一个分析图层，路线说明怎么看车的路线，性能显示 App.perf() 的当前值 |
-| `MenuView` | 类型 | 27 | 右上角菜单的页 |
-| `ToolInfo` | 接口 | 29 |  |
-| `HistoryInfo` | 接口 | 37 |  |
-| `StripPart` | 接口 | 46 | 横断面示意条的一段：一个横断面元素 |
-| `CrossSectionInfo` | 接口 | 55 |  |
-| `RoadModeUi` | 类型 | 72 |  |
-| `RoadPanelInfo` | 接口 | 74 |  |
-| `JunctionLanesUi` | 类型 | 93 |  |
-| `NoticeTone` | 类型 | 95 |  |
-| `Notice` | 接口 | 97 |  |
-| `SaveStatus` | 类型 | 107 | 自动保存状态 |
-| `SimSpeedUi` | 类型 | 110 | 模拟速度档位：0 为暂停 |
-| `TrafficDevStats` | 接口 | 113 | 交通子面板"开发者数据"里的数字 |
-| `TrafficInfo` | 接口 | 139 | 状态栏和交通子面板用到的交通统计 |
-| `BikeTrafficInfo` | 接口 | 165 | 交通面板的自行车出行一组（Simulation.bikeStats） |
-| `WalkTrafficInfo` | 接口 | 184 | 交通面板的步行出行一组（Simulation.walkStats） |
-| `BorderTrafficRow` | 接口 | 206 | 交通面板里一个对外出入口的一行（双幅路的两幅合成一行） |
-| `CrosswalkReadingInfo` | 接口 | 216 | 一条横道的行人统计（模拟实测，Simulation.crosswalkStats），横道用横穿的臂标识 |
-| `CrosswalkReadings` | 接口 | 230 | 一个路口有行人的横道的统计 |
-| `VehiclePanelInfo` | 接口 | 236 | 车辆信息面板的数据（点一辆车） |
-| `VehicleDetails` | 接口 | 259 | 车辆面板里的详情（VehicleInfo 的 wait 等字段折成界面用的形式） |
-| `SimLoadInfo` | 接口 | 276 | 最近约 1 秒的模拟负载（SimClient.load） |
-| `UiState` | 接口 | 287 |  |
-| `wheelDeviceForHints` | 函数 | 391 | 操作说明按哪种设备写：手动指定的设备，自动时用最近一次识别的结果，还没识别过时按鼠标 |
-| `loadSnapSettings` | 函数 | 399 | 吸附开关是玩家偏好，跨地图、跨会话记住 |
-| `saveSnapSettings` | 函数 | 411 |  |
-| `loadScrollMode` | 函数 | 422 | 滚动操作是玩家偏好，跨会话记住 |
-| `saveScrollMode` | 函数 | 431 |  |
-| `loadDevMode` | 函数 | 442 | 开发者模式记在本机 |
-| `saveDevMode` | 函数 | 450 |  |
-| `readDevParam` | 函数 | 459 | URL 参数 ?dev=1 打开开发者模式（并记在本机） |
-| `DEMAND_STEPS` | 常量 | 464 | 交通子面板滑块的出行率档位（每分钟出行次数） |
-| `DEFAULT_DEMAND` | 常量 | 465 |  |
-| `loadDemandRate` | 函数 | 469 | 出行率是玩家偏好，跨会话记住 |
-| `saveDemandRate` | 函数 | 478 |  |
-| `MULTIPLIER_STEPS` | 常量 | 487 | 交通子面板步行倍数、自行车倍数滑块共用的档位 |
-| `DEFAULT_WALK_MULTIPLIER` | 常量 | 488 |  |
-| `DEFAULT_BIKE_MULTIPLIER` | 常量 | 489 |  |
-| `WALK_KEY` | 常量 | 490 |  |
-| `BIKE_KEY` | 常量 | 491 |  |
-| `isMultiplier` | 函数 | 494 | 外部读入的步行倍数、自行车倍数是否合法：0～5 的数 |
-| `loadMultiplier` | 函数 | 499 | 步行倍数、自行车倍数是玩家偏好，跨会话记住 |
-| `saveMultiplier` | 函数 | 509 |  |
-| `DEFAULT_MIX_PERCENT` | 常量 | 518 |  |
-| `mixFromPercents` | 函数 | 521 | 交通组成的整数百分比换成模拟用的比例 |
-| `isVehicleMixPercent` | 函数 | 526 | 外部读入的交通组成是否合法：每种车型一个非负整数百分比，和为 100 |
-| `loadVehicleMix` | 函数 | 531 | 交通组成是玩家偏好，跨会话记住 |
-| `saveVehicleMix` | 函数 | 541 |  |
-| `useUiStore` | 常量 | 553 | UI 状态 |
+| `InfoPage` | 类型 | 25 | 信息视图的分页：概览是交通统计和出行率，流量和拥堵各开一个分析图层，路线说明怎么看车的路线，性能显示 App.perf() 的当前值 |
+| `MenuView` | 类型 | 28 | 右上角菜单的页 |
+| `ToolInfo` | 接口 | 30 |  |
+| `HistoryInfo` | 接口 | 38 |  |
+| `StripPart` | 接口 | 47 | 横断面示意条的一段：一个横断面元素 |
+| `CrossSectionInfo` | 接口 | 56 |  |
+| `RoadModeUi` | 类型 | 73 |  |
+| `RoadPanelInfo` | 接口 | 75 |  |
+| `JunctionLanesUi` | 类型 | 94 |  |
+| `NoticeTone` | 类型 | 96 |  |
+| `Notice` | 接口 | 98 |  |
+| `SaveStatus` | 类型 | 108 | 自动保存状态 |
+| `SimSpeedUi` | 类型 | 111 | 模拟速度档位：0 为暂停 |
+| `TrafficDevStats` | 接口 | 114 | 交通子面板"开发者数据"里的数字 |
+| `TrafficInfo` | 接口 | 140 | 状态栏和交通子面板用到的交通统计 |
+| `BikeTrafficInfo` | 接口 | 168 | 交通面板的自行车出行一组（Simulation.bikeStats） |
+| `WalkTrafficInfo` | 接口 | 187 | 交通面板的步行出行一组（Simulation.walkStats） |
+| `BorderTrafficRow` | 接口 | 209 | 交通面板里一个对外出入口的一行（双幅路的两幅合成一行） |
+| `CrosswalkReadingInfo` | 接口 | 219 | 一条横道的行人统计（模拟实测，Simulation.crosswalkStats），横道用横穿的臂标识 |
+| `CrosswalkReadings` | 接口 | 233 | 一个路口有行人的横道的统计 |
+| `VehiclePanelInfo` | 接口 | 239 | 车辆信息面板的数据（点一辆车） |
+| `VehicleDetails` | 接口 | 262 | 车辆面板里的详情（VehicleInfo 的 wait 等字段折成界面用的形式） |
+| `SimLoadInfo` | 接口 | 279 | 最近约 1 秒的模拟负载（SimClient.load） |
+| `UiState` | 接口 | 290 |  |
+| `wheelDeviceForHints` | 函数 | 396 | 操作说明按哪种设备写：手动指定的设备，自动时用最近一次识别的结果，还没识别过时按鼠标 |
+| `loadSnapSettings` | 函数 | 404 | 吸附开关是玩家偏好，跨地图、跨会话记住 |
+| `saveSnapSettings` | 函数 | 416 |  |
+| `loadScrollMode` | 函数 | 427 | 滚动操作是玩家偏好，跨会话记住 |
+| `saveScrollMode` | 函数 | 436 |  |
+| `loadDevMode` | 函数 | 447 | 开发者模式记在本机 |
+| `saveDevMode` | 函数 | 455 |  |
+| `readDevParam` | 函数 | 464 | URL 参数 ?dev=1 打开开发者模式（并记在本机） |
+| `DEMAND_STEPS` | 常量 | 469 | 交通子面板滑块的出行率档位（每分钟出行次数） |
+| `DEFAULT_DEMAND` | 常量 | 470 |  |
+| `loadDemandRate` | 函数 | 474 | 出行率是玩家偏好，跨会话记住 |
+| `saveDemandRate` | 函数 | 483 |  |
+| `MULTIPLIER_STEPS` | 常量 | 492 | 交通子面板步行倍数、自行车倍数滑块共用的档位 |
+| `DEFAULT_WALK_MULTIPLIER` | 常量 | 493 |  |
+| `DEFAULT_BIKE_MULTIPLIER` | 常量 | 494 |  |
+| `WALK_KEY` | 常量 | 495 |  |
+| `BIKE_KEY` | 常量 | 496 |  |
+| `TRIP_MULTIPLIER_STEPS` | 常量 | 499 | 交通面板"出行倍数"滑块的档位（0.1～2，docs/design/trips.md"出行量"） |
+| `DEFAULT_TRIP_MULTIPLIER` | 常量 | 500 |  |
+| `TRIP_KEY` | 常量 | 501 |  |
+| `isTripMultiplier` | 函数 | 504 | 外部读入的出行倍数是否合法：0.1～2 的数 |
+| `loadTripMultiplier` | 函数 | 509 | 出行倍数是玩家偏好，跨会话记住 |
+| `isMultiplier` | 函数 | 519 | 外部读入的步行倍数、自行车倍数是否合法：0～5 的数 |
+| `loadMultiplier` | 函数 | 524 | 步行倍数、自行车倍数是玩家偏好，跨会话记住 |
+| `saveMultiplier` | 函数 | 534 |  |
+| `DEFAULT_MIX_PERCENT` | 常量 | 543 |  |
+| `mixFromPercents` | 函数 | 546 | 交通组成的整数百分比换成模拟用的比例 |
+| `isVehicleMixPercent` | 函数 | 551 | 外部读入的交通组成是否合法：每种车型一个非负整数百分比，和为 100 |
+| `loadVehicleMix` | 函数 | 556 | 交通组成是玩家偏好，跨会话记住 |
+| `saveVehicleMix` | 函数 | 566 |  |
+| `useUiStore` | 常量 | 578 | UI 状态 |

@@ -84,6 +84,10 @@ export interface SimConfig {
   readonly gatewayQueueLimit: number;
   /** 从门驶出的车汇入最右车道时的车速（m/s，右转出门）；门前后车的让行判定也按这个车速（docs/modules/doors.md）。 */
   readonly doorExitSpeed: number;
+  /** 路网里的机动车数上限：到了以后从门出发的出行留在门内排队（docs/design/trips.md"规模"，按满图约 5800 辆高峰车辆取整）。不含自行车。 */
+  readonly vehicleLimit: number;
+  /** 出行倍数：乘在全部地块出行、货运和过境车流上（交通面板"出行倍数"，docs/design/trips.md"出行量"）；运行中用 Simulation.setTripMultiplier 改。 */
+  readonly tripMultiplier: number;
   /** 边统计：车速、流量滑动平均的时间常数（秒）和更新间隔（秒）。 */
   readonly edgeStatsTau: number;
   readonly edgeStatsInterval: number;
@@ -313,6 +317,8 @@ export const DEFAULT_CONFIG: SimConfig = {
   routeBudget: 50,
   gatewayQueueLimit: 500,
   doorExitSpeed: 4,
+  vehicleLimit: 6000,
+  tripMultiplier: 1,
   edgeStatsTau: 30,
   edgeStatsInterval: 1,
   junctionRule: 'firstCome',
