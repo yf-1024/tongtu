@@ -29,7 +29,7 @@
 
 ## 总量上限和放弃
 
-- 机动车总数达到 `SimConfig.vehicleLimit`（默认 6000）时，门不再放车，出行留在门内（`doorSpawning.ts`）。
+- 机动车总数达到 `SimConfig.vehicleLimit`（默认 6000）时，门不再放车，出行留在门内（`doorSpawning.ts`）。上限只作用于从门出发的车；从出入口排队放出的车（城外来的通勤、购物，进城货运，过境）不受它限制。
 - 门内排在最前面的出行等待超过 `DOOR_WAIT_MAX`（600 模拟秒）时放弃，计入 `Doors.gaveUp`。等待起点记在 `DoorRecord.since`，换图时随门保留。出入口排队的上限仍是 `gatewayQueueLimit`。
 
 ## 统计和界面
