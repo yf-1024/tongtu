@@ -202,6 +202,26 @@ export class BikeRoutes {
     return true;
   }
 
+  /**
+   * 用时图（路网用时表，sim/engine/trips/networkTimes.ts）：期望速度 speed（m/s）时，顶点是车道边（只有第 0 列有出边被走到），
+   * 弧 e → 第 0 列的后继 x 的用时 = 连接边的用时 + 骑完 x 的用时，所以到顶点的用时是到它末端的用时。
+   * edgeTime[e] 是骑完车道边 e 全长的用时（不能骑的边为 0）。
+   */
+  timeGraph(speed: number): { start: Int32Array; to: Int32Array; weight: Float64Array; edgeTime: Float64Array } {
+    const first = this.g.edgeFirstColumn;
+    const edgeTime = new Float64Array(this.meters.length);
+    for (let e = 0; e < edgeTime.length; e++) edgeTime[e] = this.lane[e] === 1 ? this.meters[e]! / speed : 0;
+    const to = new Int32Array(this.succTo.length);
+    const weight = new Float64Array(this.succTo.length);
+    for (let k = 0; k < to.length; k++) {
+      const x = first[this.succTo[k]!]!;
+      const via = this.succVia[k]!;
+      to[k] = x;
+      weight[k] = (via === -1 ? 0 : this.meters[via]! / speed + this.seconds[via]!) + edgeTime[x]!;
+    }
+    return { start: this.succStart, to, weight, edgeTime };
+  }
+
   /** 车道边 e 上弧长 s 处的水平位置。 */
   pointX(e: number, s: number): number {
     return pointX(this.g, e, s);

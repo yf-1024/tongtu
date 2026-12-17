@@ -21,11 +21,15 @@ import {
   modeProbabilities,
   parkingSpaces,
   parkingTime,
+  straightGravityTime,
+  straightRoadTimes,
   throughCurve,
+  type RoadTimes,
 } from '../../../core/trips/tripModel';
 import type { TripParcel } from '../../../core/trips/tripParcels';
 import { VEHICLE_CAR, VEHICLE_SMALL_TRUCK, VEHICLE_TRUCK } from '../../../core/vehicleTypes';
 import { STEP_SECONDS } from '../config';
+import { NETWORK_BUDGET, NetworkTimes, type NetworkTimesInfo, type PlaceAnchor } from './networkTimes';
 import { PERSON_SPEED_MAX, PERSON_SPEED_MIN } from '../pedestrians/pedestrians';
 import { type Random } from '../random';
 import type { EngineState } from '../state';
@@ -109,6 +113,10 @@ export class ParcelTrips {
   private need = -1;
   /** 重力模型的累计权重表：(起点计划项 × 目的数 + 目的序号) → 候选项的累计权重。 */
   private gravity = new Map<number, Float64Array>();
+  /** 地块之间的路网用时（networkTimes.ts）：每步分批更新，换表后重力表作废。 */
+  private readonly network = new NetworkTimes();
+  private networkVersion = 0;
+  private readonly roadScratch: RoadTimes = { walk: 0, bike: 0, car: 0 };
   /** 步行、自行车的出入口缓存，属于某一个引擎状态（换图后作废）。 */
   private endpoints = new Map<number, Endpoint>();
   private endpointsOf: EngineState | null = null;
@@ -156,10 +164,26 @@ export class ParcelTrips {
       });
       return list;
     });
+    const first = new Map<number, number>();
+    plan.forEach((p, i) => {
+      if (!first.has(p.parcel)) first.set(p.parcel, i);
+    });
+    this.network.setPlaces([...first.keys()], [...first.values()]);
     this.gravity.clear();
     this.endpoints.clear();
     this.entriesStale = true;
     this.dirty = true;
+  }
+
+  /** 路网用时表的状态（测试和测量用）。 */
+  networkTimesInfo(): NetworkTimesInfo {
+    return this.network.info();
+  }
+
+  /** 路网用时表里两个地块（标记点 id）之间的路上用时；表里没有时为 null（测试、测量用）。 */
+  roadTimesBetween(from: number, to: number): RoadTimes | null {
+    const out = { walk: 0, bike: 0, car: 0 };
+    return this.network.lookup(from, to, out) ? out : null;
   }
 
   /** 路网或门变了：步行、自行车的出入口要重新找。 */
@@ -174,6 +198,12 @@ export class ParcelTrips {
   /** 推进一步：按钟点 clock（秒）算出行率，放出这一步到达的出行。 */
   update(st: EngineState, clock: number): void {
     if (this.plan.length === 0 || this.multiplier <= 0) return;
+    this.refreshEndpoints(st);
+    this.network.tick(st, NETWORK_BUDGET, (i) => this.anchor(st, i));
+    if (this.network.version !== this.networkVersion) {
+      this.networkVersion = this.network.version;
+      this.gravity.clear();
+    }
     if (this.dirty || Math.abs(clock - this.tableAt) >= RATE_REFRESH || clock < this.tableAt) this.rebuild(st, clock);
     if (this.total <= 0) return;
     this.acc += this.total * STEP_SECONDS;
@@ -372,7 +402,7 @@ export class ParcelTrips {
       for (let k = 0; k < list.length; k++) {
         const to = this.plan[list[k]!]!;
         // 同一地块里的商住混合两项互相不去
-        if (to.parcel !== from.parcel) total += attraction(purpose, to.kind, to.area) * gravityDecay(purpose, Math.hypot(to.x - from.x, to.y - from.y));
+        if (to.parcel !== from.parcel) total += attraction(purpose, to.kind, to.area) * gravityDecay(purpose, this.gravityTime(from, to));
         cum[k] = total;
       }
       this.gravity.set(key, cum);
@@ -390,6 +420,34 @@ export class ParcelTrips {
     return list[lo]!;
   }
 
+  /** 路上用时：路网用时表里有这两个地块时取表，否则按直线距离估。 */
+  private roadTimes(from: TripParcel, to: TripParcel): Readonly<RoadTimes> {
+    if (this.network.lookup(from.parcel, to.parcel, this.roadScratch)) return this.roadScratch;
+    return straightRoadTimes(Math.hypot(to.x - from.x, to.y - from.y));
+  }
+
+  /** 重力模型用的用时：三种方式里最短的路上用时；表里没有这两个地块时按直线距离折算。 */
+  private gravityTime(from: TripParcel, to: TripParcel): number {
+    if (!this.network.lookup(from.parcel, to.parcel, this.roadScratch)) return straightGravityTime(Math.hypot(to.x - from.x, to.y - from.y));
+    const t = this.roadScratch;
+    return Math.min(t.walk, t.bike, t.car);
+  }
+
+  /** 计划项 i 的地块在三张图上的位置，路网用时表用。 */
+  private anchor(st: EngineState, i: number): PlaceAnchor {
+    const e = this.endpoint(st, i);
+    const g = st.g;
+    const frac = (door: number): number => Math.min(1, Math.max(0, st.doors.s(door) / g.edgeLength[st.doors.lane(door)]!));
+    const from = this.driveEnd(st, i, true);
+    const to = this.driveEnd(st, i, false);
+    return {
+      carFrom: from === null ? null : 'door' in from ? { ds: st.doors.ds(from.door), frac: frac(from.door) } : { ds: st.gateways.outDs[from.gateway]!, frac: 0 },
+      carTo: to === null ? null : 'door' in to ? { ds: st.doors.ds(to.door), frac: frac(to.door) } : { ds: st.gateways.inDs[to.gateway]!, frac: 1 },
+      walk: e.walk,
+      bike: e.bike,
+    };
+  }
+
   // ---- 选方式、交给对应模块 ----
 
   private travel(st: EngineState, i: number, j: number): void {
@@ -401,13 +459,15 @@ export class ParcelTrips {
     const driveFrom = this.driveEnd(st, i, true);
     const driveTo = this.driveEnd(st, j, false);
     const inside = (p: TripParcel): number => (p.walk ? Math.hypot(p.walk.x - p.x, p.walk.y - p.y) : 0);
+    const road = this.roadTimes(from, to);
     const times = estimateTimes({
-      distance: Math.hypot(to.x - from.x, to.y - from.y),
+      road: {
+        walk: st.walking !== null && a.walk !== null && b.walk !== null ? road.walk : Infinity,
+        bike: a.bike !== null && b.bike !== null ? road.bike : Infinity,
+        car: driveFrom !== null && driveTo !== null ? road.car : Infinity,
+      },
       walkInside: [inside(from), inside(to)],
       parkingAtDestination: parkingTime(this.spaces[j]!, this.hourly[j]!),
-      canWalk: st.walking !== null && a.walk !== null && b.walk !== null,
-      canBike: a.bike !== null && b.bike !== null,
-      canDrive: driveFrom !== null && driveTo !== null,
     });
     const prob = modeProbabilities(times);
     let r = this.rng.next();
