@@ -87,6 +87,8 @@ interface DoorRecord {
   dest: number[];
   destDoor: number[];
   type: number[];
+  /** 与 dest 同位置：出行进入门内排队的模拟时刻。 */
+  since: number[];
   head: number;
   departed: number;
   arrived: number;
@@ -105,6 +107,8 @@ export class Doors {
   queued = 0;
   /** 开过门所在车道末端仍没到达、绕行回来的次数。 */
   missed = 0;
+  /** 在门内等得太久（spawnFromDoors 的 DOOR_WAIT_MAX）而放弃的出行数。 */
+  gaveUp = 0;
   /** 本步从哪个门开始放车（spawnFromDoors 每步轮换，寻路额度不会总被 id 小的门用光）。 */
   spawnTurn = 0;
   /** 最近一次 laneNeed 返回非负数时：车头到门的距离（米）。 */
@@ -141,7 +145,7 @@ export class Doors {
     const at = this.locate(spec);
     if (typeof at === 'string') throw new Error(at);
     const id = this.nextId++;
-    this.records.set(id, { key, segment: spec.segment, direction: spec.direction, x: spec.x, y: spec.y, hx: at.hx, hy: at.hy, dest: [], destDoor: [], type: [], head: 0, departed: 0, arrived: 0 });
+    this.records.set(id, { key, segment: spec.segment, direction: spec.direction, x: spec.x, y: spec.y, hx: at.hx, hy: at.hy, dest: [], destDoor: [], type: [], since: [], head: 0, departed: 0, arrived: 0 });
     if (key !== null) this.keyed.set(key, id);
     this.grow(id + 1);
     this.setPlace(id, at.ds, at.lane, at.s);
@@ -213,7 +217,14 @@ export class Doors {
     r.dest.push(dest);
     r.destDoor.push(destDoor);
     r.type.push(type);
+    r.since.push(this.st.time);
     this.queued++;
+  }
+
+  /** 门 id 排在最前面的出行进入门内的模拟时刻；队列为空时为 Infinity。 */
+  frontSince(id: number): number {
+    const r = this.record(id);
+    return r.head < r.since.length ? r.since[r.head]! : Infinity;
   }
 
   /** 门 id 排在最前面的出行；队列为空时 dest、destDoor 都是 -1。 */
@@ -246,6 +257,7 @@ export class Doors {
       r.dest.splice(0, r.head);
       r.destDoor.splice(0, r.head);
       r.type.splice(0, r.head);
+      r.since.splice(0, r.head);
       r.head = 0;
     }
   }
@@ -338,10 +350,11 @@ export class Doors {
     this.nextId = old.nextId;
     for (const [k, id] of old.keyed) this.keyed.set(k, id);
     this.missed = old.missed;
+    this.gaveUp = old.gaveUp;
     this.spawnTurn = old.spawnTurn;
     this.grow(old.dsOf.length);
     for (const [id, r] of old.records) {
-      const kept: DoorRecord = { ...r, dest: [], destDoor: [], type: [], head: 0 };
+      const kept: DoorRecord = { ...r, dest: [], destDoor: [], type: [], since: [], head: 0 };
       for (let k = r.head; k < r.dest.length; k++) {
         const dest = r.dest[k]! >= 0 ? gwMap[r.dest[k]!]! : -1;
         if (dest < 0 && r.destDoor[k]! < 0) {
@@ -351,6 +364,7 @@ export class Doors {
         kept.dest.push(dest);
         kept.destDoor.push(r.destDoor[k]!);
         kept.type.push(r.type[k]!);
+        kept.since.push(r.since[k]!);
       }
       this.queued += kept.dest.length;
       this.records.set(id, kept);

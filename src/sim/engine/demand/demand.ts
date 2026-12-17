@@ -146,6 +146,14 @@ export class DemandGenerator {
   private readonly destIds: Int32Array;
   /** 出入口作为终点的权重；没有对外出入口时为 null，终点均匀抽取。 */
   private readonly destWeight: Float64Array | null;
+  /** 有地块出行时为真：不再按出入口随机生成出行，由 ParcelTrips 生成（docs/design/trips.md"从哪里进出路网"）。 */
+  parcelMode = false;
+  /** 对外出入口作为起点、终点的抽样表（地块出行的城外出行和过境车流用）；没有对外出入口时为空。 */
+  private readonly borderOriginIds: Int32Array;
+  private readonly borderOriginCum: Float64Array;
+  private readonly borderDestIds: Int32Array;
+  /** 每个出入口作为城外终点的权重：对外出入口 = 驶入车道数 × 道路等级系数，内部断头 0。 */
+  private readonly borderDestWeight: Float64Array;
 
   constructor(
     private readonly gw: Gateways,
@@ -168,6 +176,27 @@ export class DemandGenerator {
       }
       if (gw.inDs[i]! >= 0) dests.push(i);
     }
+    const bo: number[] = [];
+    const boCum: number[] = [];
+    const bd: number[] = [];
+    let boTotal = 0;
+    this.borderDestWeight = new Float64Array(gw.count);
+    for (let i = 0; i < gw.count; i++) {
+      if (gw.side[i]! < 0) continue;
+      const lanes = gw.outLaneStart[i + 1]! - gw.outLaneStart[i]!;
+      if (lanes > 0) {
+        boTotal += lanes * border(i);
+        bo.push(i);
+        boCum.push(boTotal);
+      }
+      if (gw.inDs[i]! >= 0) {
+        bd.push(i);
+        this.borderDestWeight[i] = gw.inLaneCount[i]! * border(i);
+      }
+    }
+    this.borderOriginIds = Int32Array.from(bo);
+    this.borderOriginCum = Float64Array.from(boCum);
+    this.borderDestIds = Int32Array.from(bd);
     this.originIds = Int32Array.from(origins);
     this.originCum = Float64Array.from(cum);
     this.destIds = Int32Array.from(dests);
@@ -198,10 +227,50 @@ export class DemandGenerator {
     this.uturnShare = share;
   }
 
-  /** 换图时沿用旧生成器的交通组成和掉头比例。 */
+  /** 换图时沿用旧生成器的交通组成、掉头比例和地块出行状态。 */
   copyMix(from: DemandGenerator): void {
     this.mix = from.mix;
     this.uturnShare = from.uturnShare;
+    this.parcelMode = from.parcelMode;
+  }
+
+  /** 按交通组成把 [0, 1) 的随机数折成车型。 */
+  pickType(r: number): number {
+    return pickVehicleType(this.mix, r);
+  }
+
+  /** 按驶出车道数和道路等级抽一个对外出入口作为城外来的起点（取 1 个随机数）；没有时返回 -1，不取随机数。 */
+  pickBorderOrigin(rng: Random): number {
+    const cum = this.borderOriginCum;
+    if (cum.length === 0) return -1;
+    const x = rng.next() * cum[cum.length - 1]!;
+    let i = 0;
+    while (i < cum.length - 1 && cum[i]! <= x) i++;
+    return this.borderOriginIds[i]!;
+  }
+
+  /**
+   * 按驶入车道数和道路等级抽一个对外出入口作为城外去的终点（取 1 个随机数）。origin 是从出入口进城的车的起点（只在它能到达的对外出入口里抽，排除自己），
+   * origin 为 -1（从地块出发）时在全部对外出入口里抽。没有可选的返回 -1，不取随机数。
+   */
+  pickBorderDest(origin: number, rng: Random): number {
+    const all = origin < 0;
+    const ids = all ? this.borderDestIds : this.gw.reach;
+    const a = all ? 0 : this.gw.reachStart[origin]!;
+    const b = all ? ids.length : this.gw.reachStart[origin + 1]!;
+    let total = 0;
+    for (let i = a; i < b; i++) if (ids[i] !== origin) total += this.borderDestWeight[ids[i]!]!;
+    if (total <= 0) return -1;
+    let x = rng.next() * total;
+    let last = -1;
+    for (let i = a; i < b; i++) {
+      const w = ids[i] === origin ? 0 : this.borderDestWeight[ids[i]!]!;
+      if (w <= 0) continue;
+      last = ids[i]!;
+      x -= w;
+      if (x < 0) return last;
+    }
+    return last;
   }
 
   /**
@@ -209,6 +278,7 @@ export class DemandGenerator {
    * 出行序列被取用的次数只取决于到达的出行数，改交通组成不会改变出行的时间、起点和终点。
    */
   generate(now: number, queues: TripQueues): void {
+    if (this.parcelMode) return;
     while (this.nextArrival <= now) {
       const origin = this.pickOrigin();
       const dest = this.pickDest(origin, -1, this.rng);

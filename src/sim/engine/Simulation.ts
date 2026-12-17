@@ -9,7 +9,7 @@ import { Rerouter } from './routing/rerouter';
 import { edgeTargetDs } from './routing/routeGraph';
 import { moveToGraph } from './graphChange';
 import type { SplitRecord } from './segmentSplits';
-import { BIKE_STREAM, DEMAND_STREAM, PEDESTRIAN_STREAM, WALK_STREAM, deriveSeed, Random } from './random';
+import { BIKE_STREAM, DEMAND_STREAM, PEDESTRIAN_STREAM, TRIP_STREAM, WALK_STREAM, deriveSeed, Random } from './random';
 import { type PeopleView, SIGNAL_FLOATS, personViews, recordViews, signalView, snapshotBytes, walkerViews, writeHeader } from '../snapshot';
 import { RecentTrips } from './recentTrips';
 import { SnapshotWriter } from './snapshotWriter';
@@ -17,6 +17,8 @@ import { initVehicle, setEntrySpeed, spawnFromQueues } from './spawning';
 import { type DoorOp, type DoorReading, type DoorResult, type DoorSpec, type KeyedDoor, type TripEnd } from './doors/doors';
 import { spawnFromDoors } from './doors/doorSpawning';
 import { EngineState } from './state';
+import { ParcelTrips, type ParcelTripCounts } from './trips/parcelTrips';
+import type { TripParcel } from '../../core/trips/tripParcels';
 import { FLAG_ROUTE_INVALID } from './vehicles';
 import { type VehicleInfo, vehicleInfo } from './vehicleInfo';
 import type { CrosswalkReading } from './pedestrians/pedestrians';
@@ -116,6 +118,31 @@ export interface SimStats {
   readonly stepMs: number;
 }
 
+/** 一种出行方式的出行统计（ParcelTripStats）。 */
+export interface ModeTripStats {
+  /** 地块出行抽中这种方式的出行数。 */
+  readonly generated: number;
+  /** 完成数：步行、自行车是各自模块的累计；开车是全部机动车出行（含过境、货运和测试里直接加的）。 */
+  readonly completed: number;
+  /** 不可达：起终点没有可用的门或路，或寻路找不到路线。开车的部分是全部机动车出行。 */
+  readonly unreachable: number;
+  /** 放弃：步行是行人数上限；自行车是等出发过久；开车是在门内等过久。 */
+  readonly gaveUp: number;
+}
+
+/** 地块出行的统计（Simulation.tripStats）。 */
+export interface ParcelTripStats {
+  /** 有地块出行（出行计划不为空）。 */
+  readonly active: boolean;
+  readonly multiplier: number;
+  /** 门内等待出发的机动车出行数。 */
+  readonly doorWaiting: number;
+  readonly walk: ModeTripStats;
+  readonly bike: ModeTripStats;
+  readonly car: ModeTripStats;
+  readonly counts: ParcelTripCounts;
+}
+
 /** 一个对外出入口的累计车数（Simulation.borderTraffic）。 */
 export interface BorderTraffic {
   /** 出入口的节点 id。 */
@@ -144,6 +171,8 @@ export class Simulation {
   /** 一天里的时刻（秒，core/dayClock.ts）；属于模拟而不是某一张车道图。锁定时不走。 */
   private clockTime = DEFAULT_CLOCK;
   private clockLocked = false;
+  /** 地块出行生成（trips/parcelTrips.ts）；属于模拟而不是某一张车道图，换图后继续用。 */
+  private readonly parcelTrips: ParcelTrips;
 
   constructor(graph: LaneGraph, config: Partial<SimConfig> = {}, seed = 1) {
     this.config = { ...DEFAULT_CONFIG, ...config };
@@ -168,6 +197,8 @@ export class Simulation {
     this.st.walking?.setRates(this.config.walkMultiplier, this.config.demandPerMinute, 0);
     this.st.biking.setRates(this.config.bikeMultiplier, this.config.demandPerMinute, 0);
     this.recentTrips = new RecentTrips(this.config.recentTripWindow);
+    this.parcelTrips = new ParcelTrips(new Random(deriveSeed(seed, TRIP_STREAM)));
+    this.parcelTrips.setMultiplier(this.config.tripMultiplier);
   }
 
   /** 引擎内部状态。测试和调试用，外部只读；setGraph 之后换成新车道图上的状态。 */
@@ -181,6 +212,45 @@ export class Simulation {
    */
   setGraph(graph: LaneGraph, splits: readonly SplitRecord[] = []): void {
     this.st = moveToGraph(this.st, graph, this.rerouter, splits);
+    this.parcelTrips.reset();
+    this.applyParcelMode();
+  }
+
+  /**
+   * 同步地块出行计划（core/trips/tripParcels.ts）：有计划时出入口随机出行、随机步行、随机自行车关闭，由地块出行生成；计划为空时恢复。
+   * 车行门要先用 syncDoors 同步。
+   */
+  syncTripParcels(plan: readonly TripParcel[]): void {
+    this.parcelTrips.setPlan(plan);
+    this.applyParcelMode();
+  }
+
+  /** 出行倍数（SimConfig.tripMultiplier）：乘在全部地块出行、货运和过境车流上。 */
+  setTripMultiplier(multiplier: number): void {
+    this.parcelTrips.setMultiplier(multiplier);
+  }
+
+  private applyParcelMode(): void {
+    const st = this.st;
+    const on = this.parcelTrips.active;
+    st.demand.parcelMode = on;
+    st.walking?.setParcelMode(on, st.time);
+    st.biking.setParcelMode(on, st.time);
+  }
+
+  /** 地块出行的统计：各方式的出行数、完成数、不可达数、放弃数，门内等待数。walk、bike 是同一时刻的 walkStats()、bikeStats()（调用方已取过时传进来，免得重复计算）。 */
+  tripStats(walk: WalkTripStats | null, bike: BikeTripStats): ParcelTripStats {
+    const st = this.st;
+    const c = this.parcelTrips.counters();
+    return {
+      active: this.parcelTrips.active,
+      multiplier: this.parcelTrips.tripMultiplier,
+      doorWaiting: st.doors.queued,
+      walk: { generated: c.walk.generated, completed: walk?.completed ?? 0, unreachable: (walk?.unreachable ?? 0) + c.walk.noRoute, gaveUp: c.walk.gaveUp },
+      bike: { generated: c.bike.generated, completed: bike.completed, unreachable: bike.unreachable + c.bike.noRoute, gaveUp: bike.gaveUp },
+      car: { generated: c.car.generated, completed: st.completedTrips, unreachable: st.unroutable + c.car.noRoute, gaveUp: st.doors.gaveUp },
+      counts: c,
+    };
   }
 
   get time(): number {
@@ -282,6 +352,7 @@ export class Simulation {
     const st = this.engine;
     st.routeBudget = this.config.routeBudget;
     st.demand.generate(st.time, st.queues);
+    this.parcelTrips.update(st, this.clockTime);
     this.rerouter.processUrgent();
     const spawnWaiting = spawnFromQueues(st);
     spawnFromDoors(st);
@@ -365,6 +436,7 @@ export class Simulation {
         this.rerouteToDoor(id);
       }
     }
+    this.parcelTrips.invalidate();
   }
 
   /** 正开往门 id 的车路线作废、尽快重新寻路（门挪了位置）。 */

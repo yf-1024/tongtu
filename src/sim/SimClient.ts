@@ -13,7 +13,8 @@ import type { RoadUse } from './engine/roadUse';
 import { transferList } from './graph/query';
 import type { LaneGraph } from './graph/types';
 import { LoadMeter, type SimLoad } from './loadMeter';
-import type { BorderTraffic } from './engine/Simulation';
+import type { BorderTraffic, ParcelTripStats } from './engine/Simulation';
+import type { TripParcel } from '../core/trips/tripParcels';
 import { type PeopleView, SnapshotView, snapshotBytes } from './snapshot';
 import type { WalkerInfo } from './engine/walking/walkerSnapshot';
 import type { FromWorker, SimPort } from './worker/protocol';
@@ -76,6 +77,8 @@ export class SimClient {
   walk: WalkTripStats | null = null;
   /** 最近一份快照时自行车出行的统计（Simulation.bikeStats）；还没有快照时为 null。 */
   bike: BikeTripStats | null = null;
+  /** 最近一份快照时地块出行的统计（Simulation.tripStats）；还没有快照时为 null。 */
+  trips: ParcelTripStats | null = null;
   /** Worker 报告的最近一个错误；没有为 null。 */
   lastError: string | null = null;
   /** 最近一次推进请求发出的时刻（performance.now）。 */
@@ -165,6 +168,16 @@ export class SimClient {
 
   setBikeMultiplier(multiplier: number): void {
     this.port.postMessage({ type: 'setBikeMultiplier', multiplier }, []);
+  }
+
+  /** 出行倍数（Simulation.setTripMultiplier）。 */
+  setTripMultiplier(multiplier: number): void {
+    this.port.postMessage({ type: 'setTripMultiplier', multiplier }, []);
+  }
+
+  /** 同步地块出行计划（Simulation.syncTripParcels）；要在同步车行门之后发。 */
+  syncTripParcels(parcels: readonly TripParcel[]): void {
+    this.port.postMessage({ type: 'tripParcels', parcels }, []);
   }
 
   /** 查询节点 node 上横道的行人统计；回调按请求的顺序调用，不考虑行人或出错时收到 null。 */
@@ -347,6 +360,7 @@ export class SimClient {
     this.borderTraffic = msg.borderTraffic;
     this.walk = msg.walk;
     this.bike = msg.bike;
+    this.trips = msg.trips;
     this.answered = this.requests;
     const view = new SnapshotView(msg.buffer);
     // 1× 时每帧只请求约 0.017 s，多数请求不足一步，回来的快照与 latest 同一时刻。
