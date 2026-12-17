@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { ActionHost } from '../api';
 import type { UndoStack } from '../core/commands/UndoStack';
 import type { BlockCache } from '../core/blocks/BlockCache';
+import type { ParcelCache } from '../core/parcels/ParcelCache';
 import type { GeometryCache } from '../core/geometry/GeometryCache';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
 import { RoadRenderer } from '../render/roads/RoadRenderer';
@@ -220,6 +221,7 @@ export class App extends AppActions {
         this.traffic.markDirty();
         this.save.schedule();
       },
+      parcelsChanged: () => this.save.schedule(),
       warn: (text) => this.notify(text, 'warn'),
     });
     const start = startWorld(this.source);
@@ -282,6 +284,10 @@ export class App extends AppActions {
 
   get blocks(): BlockCache {
     return this.world.blocks;
+  }
+
+  get parcels(): ParcelCache {
+    return this.world.parcels;
   }
 
   get undoStack(): UndoStack {

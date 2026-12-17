@@ -30,13 +30,22 @@ export class UndoStack {
   private readonly done: UndoEntry[] = [];
   private readonly undone: UndoEntry[] = [];
 
-  constructor(private readonly network: RoadNetwork) {}
+  /**
+   * run：执行一个变更集，返回实际应用的变更集（入栈的是它）。默认原样应用；
+   * 带地块时由 ParcelCache.execute 在同一个变更集里补上地块修改，撤销、重做时整体应用，不再重新推算。
+   */
+  constructor(
+    private readonly network: RoadNetwork,
+    private readonly run: (changeset: Changeset) => Changeset = (cs) => {
+      network.applyChangeset(cs, 'forward');
+      return cs;
+    },
+  ) {}
 
   /** 执行一次修改并入栈；清空重做栈。空变更集不入栈。 */
   execute(label: string, changeset: Changeset): void {
     if (isEmptyChangeset(changeset)) return;
-    this.network.applyChangeset(changeset, 'forward');
-    this.done.push({ label, changeset });
+    this.done.push({ label, changeset: this.run(changeset) });
     if (this.done.length > UNDO_LIMIT) this.done.splice(0, this.done.length - UNDO_LIMIT);
     this.undone.length = 0;
     this.notify();

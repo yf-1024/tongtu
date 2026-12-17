@@ -11,10 +11,12 @@ import {
   cloneNode,
   cloneSegment,
   invertChangeset,
+  isParcelOnlyChangeset,
   sameNode,
   sameSegment,
 } from '../commands/Changeset';
 import { BANNABLE_VEHICLE_TYPES } from '../vehicleTypes';
+import { type ParcelDataJSON, ParcelStore } from '../parcels/ParcelStore';
 import {
   BUILTIN_CROSS_SECTIONS,
   BUILTIN_CROSS_SECTION_IDS,
@@ -46,7 +48,10 @@ export interface NetworkChangeEvent {
 }
 
 export interface NetworkEvents {
+  /** 路段、节点或交通设定变了。只改切分线、标记点的变更集不发这个事件。 */
   change: NetworkChangeEvent;
+  /** 切分线或标记点变了。 */
+  parcels: void;
 }
 
 export const NETWORK_JSON_VERSION = 1;
@@ -60,6 +65,10 @@ export interface NetworkContentJSON {
   readonly terrain?: TerrainJSON;
   /** 全局交通设定（批量规则、绿波记录）；默认状态不写这个字段。 */
   readonly settings?: NetworkSettings;
+  /** 切分线；没有时不写。 */
+  readonly splitLines?: ParcelDataJSON['splitLines'];
+  /** 地块标记点；没有时不写。 */
+  readonly parcelMarkers?: ParcelDataJSON['parcelMarkers'];
   readonly nodes: readonly {
     readonly id: NodeId;
     readonly x: number;
@@ -115,6 +124,8 @@ export interface NetworkJSON extends NetworkContentJSON {
   readonly nextSegmentId: SegmentId;
   /** 绿波 id 计数器；没有这个字段（旧存档）时按已有绿波的最大 id + 1。 */
   readonly nextGreenWaveId?: GreenWaveId;
+  readonly nextSplitLineId?: number;
+  readonly nextParcelMarkerId?: number;
 }
 
 /**
@@ -135,6 +146,8 @@ export class RoadNetwork implements NetworkView {
   private nextGreenWaveId = 1;
   /** 全局交通设定；默认状态是空对象。 */
   private settingsJSON: NetworkSettings = {};
+  /** 地块的切分线和标记点（只读；修改走 applyChangeset）。 */
+  readonly parcelData = new ParcelStore();
 
   /**
    * 地面高度。有 terrain 时 ground 由它生成（fromJSON、建有地形的路网时用 groundFromTerrain 得到）；
@@ -281,6 +294,7 @@ export class RoadNetwork implements NetworkView {
   applyChangeset(changeset: Changeset, direction: ApplyDirection): NetworkChangeEvent {
     const cs = direction === 'forward' ? changeset : invertChangeset(changeset);
     this.checkPreconditions(cs);
+    const parcelsChanged = this.parcelData.apply(cs.splitLines, cs.parcelMarkers);
 
     const settingsChanged = cs.settings !== undefined && !sameTrafficRules(cs.settings.before.rules, cs.settings.after.rules);
     if (cs.settings) {
@@ -332,7 +346,8 @@ export class RoadNetwork implements NetworkView {
       merges: cs.merges ?? [],
       ...(settingsChanged ? { settingsChanged: true as const } : {}),
     };
-    this.events.emit('change', event);
+    if (!isParcelOnlyChangeset(cs)) this.events.emit('change', event);
+    if (parcelsChanged) this.events.emit('parcels', undefined);
     return event;
   }
 
@@ -341,6 +356,8 @@ export class RoadNetwork implements NetworkView {
       throw new Error(`变更集与路网状态不一致：${msg}`);
     };
     if (cs.settings && !sameNetworkSettings(this.settingsJSON, cs.settings.before)) fail('待修改的全局交通设定已变化');
+    const parcelProblem = this.parcelData.problem(cs.splitLines, cs.parcelMarkers);
+    if (parcelProblem) fail(parcelProblem);
     for (const n of cs.nodes.removed) {
       const cur = this.nodes.get(n.id);
       if (!cur || !sameNode(cur, n)) fail(`待删除的节点 ${n.id} 不存在或已变化`);
@@ -394,7 +411,15 @@ export class RoadNetwork implements NetworkView {
 
   /** 存档：路网内容 + id 计数器。按 id 排序输出，同样的状态总是得到完全相同的 JSON。 */
   toJSON(): NetworkJSON {
-    return { ...this.contentJSON(), nextNodeId: this.nextNodeId, nextSegmentId: this.nextSegmentId, nextGreenWaveId: this.nextGreenWaveId };
+    const { nextSplitLineId, nextParcelMarkerId } = this.parcelData.toJSON();
+    return {
+      ...this.contentJSON(),
+      nextNodeId: this.nextNodeId,
+      nextSegmentId: this.nextSegmentId,
+      nextGreenWaveId: this.nextGreenWaveId,
+      ...(nextSplitLineId !== undefined ? { nextSplitLineId } : {}),
+      ...(nextParcelMarkerId !== undefined ? { nextParcelMarkerId } : {}),
+    };
   }
 
   /**
@@ -413,6 +438,7 @@ export class RoadNetwork implements NetworkView {
       version: NETWORK_JSON_VERSION,
       ...(this.terrain ? { terrain: { ...this.terrain } } : {}),
       ...(Object.keys(this.settingsJSON).length > 0 ? { settings: cloneNetworkSettings(this.settingsJSON) } : {}),
+      ...this.parcelData.contentJSON(),
       crossSections: custom.map(cloneCrossSection),
       nodes: this.nodeIds().map((id) => {
         const n = this.nodes.get(id)!;
@@ -636,6 +662,7 @@ export class RoadNetwork implements NetworkView {
     for (const w of net.settingsJSON.greenWaves ?? []) net.nextGreenWaveId = Math.max(net.nextGreenWaveId, w.id + 1);
     const savedWave = data['nextGreenWaveId'];
     if (savedWave !== undefined) net.nextGreenWaveId = Math.max(net.nextGreenWaveId, num(savedWave, 'nextGreenWaveId', fail));
+    net.parcelData.load(data, fail);
     for (const id of net.segments.keys()) net.reindex(id);
     return net;
   }
