@@ -9,6 +9,8 @@ import type { RoadNetwork } from '../core/network/RoadNetwork';
 import { RoadRenderer } from '../render/roads/RoadRenderer';
 import { SceneRenderer } from '../render/SceneRenderer';
 import { TreeLayer } from '../render/trees/TreeLayer';
+import { DoorPlanner } from '../core/parcels/doors';
+import { simDoors } from '../sim/parcelDoorSync';
 import { ApproachSigns } from '../render/signs/ApproachSigns';
 import { BrowseTool } from '../tools/BrowseTool';
 import { EditTool } from '../tools/EditTool';
@@ -168,6 +170,7 @@ export class App extends AppActions {
       peopleView: () => this.renderer.cameraController.groundViewRect(PEOPLE_VIEW_HEIGHT, PEOPLE_VIEW_REACH),
       groundHeight: (x, y) => this.network.ground.heightAt(x, y),
       clock,
+      doors: () => simDoors(new DoorPlanner(this.world.parcels, this.world.geometry).all()),
     });
     this.selection = new VehicleSelection({
       traffic: this.traffic,
@@ -223,7 +226,10 @@ export class App extends AppActions {
         this.traffic.markDirty();
         this.save.schedule();
       },
-      parcelsChanged: () => this.save.schedule(),
+      parcelsChanged: () => {
+        this.traffic.markDoorsDirty();
+        this.save.schedule();
+      },
       warn: (text) => this.notify(text, 'warn'),
     });
     const start = startWorld(this.source);

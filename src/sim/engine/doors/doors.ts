@@ -16,6 +16,12 @@ export interface DoorSpec {
   readonly y: number;
 }
 
+/** 地块的门在模拟里的登记：key 是"标记点 id:门序号"，同一个 key 再次同步时按新位置挪门。 */
+export interface KeyedDoor {
+  readonly key: string;
+  readonly spec: DoorSpec;
+}
+
 /** 出行的一端：出入口节点，或门。 */
 export type TripEnd = { readonly node: number } | { readonly door: number };
 
@@ -24,6 +30,8 @@ export type DoorOp =
   | { readonly kind: 'list' }
   | { readonly kind: 'add'; readonly spec: DoorSpec }
   | { readonly kind: 'remove'; readonly id: number }
+  /** 地块的门（Simulation.syncDoors）：没有的 key 放门，位置变了的挪门，不在列表里的 key 拆门；不带 key 的门（测试放的）不动。 */
+  | { readonly kind: 'sync'; readonly doors: readonly KeyedDoor[] }
   /** 增加 count 次从 from 到 to 的出行，车型 vehicleType。 */
   | { readonly kind: 'trips'; readonly from: TripEnd; readonly to: TripEnd; readonly count: number; readonly vehicleType: number };
 
@@ -36,6 +44,8 @@ export interface DoorResult {
 /** 一个门的读数。 */
 export interface DoorReading {
   readonly id: number;
+  /** 地块的门的 key（KeyedDoor）；测试放的门为 null。 */
+  readonly key: string | null;
   /** 所在路段和方向；路段已不存在时是最后所在的路段。 */
   readonly segment: number;
   readonly direction: number;
@@ -64,10 +74,12 @@ const MAX_LANE_STEPS = 8;
 
 /** 门的登记记录：位置按放门时的平面点和行驶方向记，排队的出行和累计计数跟着门走，不属于某一张车道图。 */
 interface DoorRecord {
+  /** 地块的门的 key；测试放的门为 null。 */
+  readonly key: string | null;
   segment: number;
   direction: number;
-  readonly x: number;
-  readonly y: number;
+  x: number;
+  y: number;
   /** 行驶方向的单位向量（放门时门所在车道在门处的切向）。 */
   hx: number;
   hy: number;
@@ -82,6 +94,8 @@ interface DoorRecord {
 
 export class Doors {
   private readonly records = new Map<number, DoorRecord>();
+  /** 地块的门：key → 门 id。 */
+  private readonly keyed = new Map<string, number>();
   private nextId = 1;
   /** 按门 id：当前车道图上门所在的有向路段、车道边、车头在门前的弧长；没找到位置时 ds、lane 为 -1。 */
   private dsOf = new Int32Array(0);
@@ -122,21 +136,64 @@ export class Doors {
     return this.sOf[id]!;
   }
 
-  /** 放一个门，返回 id（不复用）。这个方向没有小客车能走的车道、或平面位置离车道太远时抛错。 */
-  add(spec: DoorSpec): number {
+  /** 放一个门，返回 id（不复用）。这个方向没有小客车能走的车道、或平面位置离车道太远时抛错。key 是地块的门的 key。 */
+  add(spec: DoorSpec, key: string | null = null): number {
+    const at = this.locate(spec);
+    if (typeof at === 'string') throw new Error(at);
+    const id = this.nextId++;
+    this.records.set(id, { key, segment: spec.segment, direction: spec.direction, x: spec.x, y: spec.y, hx: at.hx, hy: at.hy, dest: [], destDoor: [], type: [], head: 0, departed: 0, arrived: 0 });
+    if (key !== null) this.keyed.set(key, id);
+    this.grow(id + 1);
+    this.setPlace(id, at.ds, at.lane, at.s);
+    return id;
+  }
+
+  /** 地块的门 key 对应的门 id；没有为 undefined。 */
+  idOf(key: string): number | undefined {
+    return this.keyed.get(key);
+  }
+
+  /** 带 key 的门（地块的门）：key → id。 */
+  keyedDoors(): ReadonlyMap<string, number> {
+    return this.keyed;
+  }
+
+  /** 门 id 记录的位置和 spec 相同（平面点、方向）。 */
+  sameSpot(id: number, spec: DoorSpec): boolean {
+    const r = this.record(id);
+    return r.x === spec.x && r.y === spec.y && r.direction === spec.direction;
+  }
+
+  /** 把门 id 挪到 spec：门内排队和计数不变。找不到车道时抛错，门留在原处。 */
+  move(id: number, spec: DoorSpec): void {
+    const at = this.locate(spec);
+    if (typeof at === 'string') throw new Error(at);
+    const r = this.record(id);
+    r.segment = spec.segment;
+    r.direction = spec.direction;
+    r.x = spec.x;
+    r.y = spec.y;
+    r.hx = at.hx;
+    r.hy = at.hy;
+    this.setPlace(id, at.ds, at.lane, at.s);
+  }
+
+  /** spec 在当前车道图上找得到位置。 */
+  canPlace(spec: DoorSpec): boolean {
+    return typeof this.locate(spec) !== 'string';
+  }
+
+  /** spec 在当前车道图上的位置；找不到时返回原因。 */
+  private locate(spec: DoorSpec): { ds: number; lane: number; s: number; hx: number; hy: number } | string {
     const { g } = this.st;
     const ds = this.findDs(spec.segment, spec.direction);
     const lane = ds >= 0 ? this.rightmostLane(ds) : -1;
-    if (lane < 0) throw new Error(`路段 ${spec.segment} 的${spec.direction === DIR_FORWARD ? '正向' : '反向'}没有能放门的车道`);
+    if (lane < 0) return `路段 ${spec.segment} 的${spec.direction === DIR_FORWARD ? '正向' : '反向'}没有能放门的车道`;
     const s = nearestS(g, lane, spec.x, spec.y);
     const p = pointAt(g, lane, s);
-    if (Math.hypot(p.x - spec.x, p.y - spec.y) > PLACE_TOLERANCE) throw new Error(`门的位置离路段 ${spec.segment} 的车道超过 ${PLACE_TOLERANCE} m`);
+    if (Math.hypot(p.x - spec.x, p.y - spec.y) > PLACE_TOLERANCE) return `门的位置离路段 ${spec.segment} 的车道超过 ${PLACE_TOLERANCE} m`;
     const [hx, hy] = this.heading(lane, s);
-    const id = this.nextId++;
-    this.records.set(id, { segment: spec.segment, direction: spec.direction, x: spec.x, y: spec.y, hx, hy, dest: [], destDoor: [], type: [], head: 0, departed: 0, arrived: 0 });
-    this.grow(id + 1);
-    this.setPlace(id, ds, lane, s);
-    return id;
+    return { ds, lane, s, hx, hy };
   }
 
   /** 拆掉门：门内排队的出行丢弃（计入 editDroppedTrips）。正开往它的车由调用方改去别处（toGateway）。 */
@@ -145,6 +202,7 @@ export class Doors {
     const n = r.dest.length - r.head;
     this.queued -= n;
     this.st.editDroppedTrips += n;
+    if (r.key !== null) this.keyed.delete(r.key);
     this.records.delete(id);
     this.setPlace(id, -1, -1, 0);
   }
@@ -207,6 +265,7 @@ export class Doors {
       const placed = this.ds(id) >= 0;
       out.push({
         id,
+        key: r.key,
         segment: r.segment,
         direction: r.direction,
         placed,
@@ -277,6 +336,7 @@ export class Doors {
    */
   inherit(old: Doors, segMap: ReadonlyMap<number, readonly number[]>, gwMap: Int32Array): void {
     this.nextId = old.nextId;
+    for (const [k, id] of old.keyed) this.keyed.set(k, id);
     this.missed = old.missed;
     this.spawnTurn = old.spawnTurn;
     this.grow(old.dsOf.length);

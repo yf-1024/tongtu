@@ -3,7 +3,7 @@ import type { Bounds } from '../math/curve';
 import type { Vec2 } from '../math/types';
 import { ringBounds } from '../blocks/ring';
 import { FAR_RANGE, HEIGHT_RANGE, INTENSITIES, LAND_USES, SHARE_RANGE } from './landUse';
-import type { Intensity, LandUse, ParcelMarker, ParcelMarkerId, SplitLine, SplitLineId } from './types';
+import type { DoorKind, Intensity, LandUse, ParcelDoor, ParcelMarker, ParcelMarkerId, SplitLine, SplitLineId } from './types';
 
 // 地块的权威数据：切分线和标记点。由 RoadNetwork 持有，跟路网一起进存档、走变更集。
 
@@ -23,6 +23,7 @@ export interface ParcelMarkerJSON {
   readonly far: number;
   readonly height: number;
   readonly commercialShare?: number;
+  readonly doors?: readonly ParcelDoor[];
 }
 
 export class ParcelStore {
@@ -164,6 +165,15 @@ export class ParcelStore {
         if (!INTENSITIES.includes(intensity as Intensity)) fail(`标记点 ${id} 的强度档 ${String(intensity)} 不认识`);
         const share = m['commercialShare'];
         if ((use === 'mixed') !== (share !== undefined)) fail(`标记点 ${id}：商业占比只有商住混合有，且必须有`);
+        const doors =
+          m['doors'] === undefined
+            ? undefined
+            : arr(m['doors'], `标记点 ${id} 的 doors`).map((raw): ParcelDoor => {
+                const d = obj(raw, `标记点 ${id} 的门`);
+                const kind = d['kind'];
+                if (kind !== 'vehicle' && kind !== 'pedestrian') fail(`标记点 ${id} 的门种类 ${String(kind)} 不认识`);
+                return { kind: kind as DoorKind, x: num(d['x'], 'door.x'), y: num(d['y'], 'door.y') };
+              });
         markers.push({
           id,
           position: { x: num(m['x'], 'parcelMarker.x'), y: num(m['y'], 'parcelMarker.y') },
@@ -172,6 +182,7 @@ export class ParcelStore {
           far: inRange(num(m['far'], 'parcelMarker.far'), FAR_RANGE, `标记点 ${id} 的容积率`),
           height: inRange(num(m['height'], 'parcelMarker.height'), HEIGHT_RANGE, `标记点 ${id} 的限高`),
           ...(share !== undefined ? { commercialShare: inRange(num(share, 'parcelMarker.commercialShare'), SHARE_RANGE, `标记点 ${id} 的商业占比`) } : {}),
+          ...(doors ? { doors } : {}),
         });
       }
     }

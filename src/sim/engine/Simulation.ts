@@ -14,9 +14,10 @@ import { type PeopleView, SIGNAL_FLOATS, personViews, recordViews, signalView, s
 import { RecentTrips } from './recentTrips';
 import { SnapshotWriter } from './snapshotWriter';
 import { initVehicle, setEntrySpeed, spawnFromQueues } from './spawning';
-import { type DoorOp, type DoorReading, type DoorResult, type DoorSpec, type TripEnd } from './doors/doors';
+import { type DoorOp, type DoorReading, type DoorResult, type DoorSpec, type KeyedDoor, type TripEnd } from './doors/doors';
 import { spawnFromDoors } from './doors/doorSpawning';
 import { EngineState } from './state';
+import { FLAG_ROUTE_INVALID } from './vehicles';
 import { type VehicleInfo, vehicleInfo } from './vehicleInfo';
 import type { CrosswalkReading } from './pedestrians/pedestrians';
 import type { WalkTripStats } from './walking/walking';
@@ -348,6 +349,36 @@ export class Simulation {
   }
 
   /**
+   * 同步地块的门（docs/modules/doors.md"地块的门"）：列表里新的 key 放门，平面点或方向变了的挪门（门内排队保留，开往它的车重新寻路），
+   * 不在列表里的 key 拆门。这个方向找不到车道的门这次不放（已有的留在原处），下次同步再试。没有带 key 的门、列表为空时什么也不做。
+   */
+  syncDoors(list: readonly KeyedDoor[]): void {
+    const doors = this.engine.doors;
+    const want = new Set(list.map((d) => d.key));
+    for (const [key, id] of [...doors.keyedDoors()]) if (!want.has(key)) this.removeDoor(id);
+    for (const d of list) {
+      const id = doors.idOf(d.key);
+      if (id === undefined) {
+        if (doors.canPlace(d.spec)) doors.add(d.spec, d.key);
+      } else if (!doors.sameSpot(id, d.spec) && doors.canPlace(d.spec)) {
+        doors.move(id, d.spec);
+        this.rerouteToDoor(id);
+      }
+    }
+  }
+
+  /** 正开往门 id 的车路线作废、尽快重新寻路（门挪了位置）。 */
+  private rerouteToDoor(id: number): void {
+    const st = this.engine;
+    const store = st.store;
+    for (let v = 0; v < store.highWater; v++) {
+      if (store.alive[v] !== 1 || store.destDoor[v] !== id) continue;
+      store.flags[v]! |= FLAG_ROUTE_INVALID;
+      this.rerouter.requestUrgent(v);
+    }
+  }
+
+  /**
    * 增加一次出行：起点、终点是出入口（节点 id）或门（门 id），至少一端是门；车型默认小客车。
    * 起点是门的出行排在门内，起点是出入口的排在出入口的排队里。
    */
@@ -387,6 +418,9 @@ export class Simulation {
       case 'remove':
         if (!this.engine.doors.has(op.id)) throw new Error(`门 ${op.id} 不存在`);
         this.removeDoor(op.id);
+        break;
+      case 'sync':
+        this.syncDoors(op.doors);
         break;
       case 'trips': {
         // 出入口的排队满了会丢弃出行：放不下时整批不加，报出原因
