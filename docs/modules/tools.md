@@ -11,7 +11,7 @@
 | 入口 | 文件 | 说明 |
 |---|---|---|
 | `Tool`、`ToolContext`、`ToolPointerEvent` | `Tool.ts` | 工具接口：`id`、`activate(ctx)`、`deactivate()`，其余回调都可选（指针、取消、右键单击、按键、每帧 `update`） |
-| `EditorContext` | `EditorContext.ts` | 编辑类工具从 app 拿到的全部能力：`network`、`geometry`、`revision`、`execute`、提示与通知、拾取、浮动标签、镜头避让、选中车辆（`VehiclePicker`） |
+| `EditorContext` | `EditorContext.ts` | 编辑类工具从 app 拿到的全部能力：`network`、`geometry`、`parcels`、`revision`、`execute`、提示与通知、拾取、浮动标签、镜头避让、选中车辆（`VehiclePicker`） |
 | `ToolManager` | `ToolManager.ts` | 注册与切换（`register`、`setActive`）、输入分派、`pickGround`、`pickAboveGround`、`syncPointerToCamera` |
 | 具体工具 | 见下表 | 都由 `src/app/App.ts` 构造、经 `AppActions.registerTool` 注册；操作栏按注册顺序显示 |
 
@@ -32,6 +32,7 @@
 | `RoadTool` | `RoadTool.ts` | 修路：1 直线、2 曲线（Shift 折角），再按 2 切自动 / 自由（`setCurveFree`）。自动：续画、接路端时相切，终点在空地是圆弧、在路端两端相切，第一笔没有起向时是直线（`solveCurve`）；Tab 切候选，终点按住拖出方向。自由：`penRole` 多一个 `'control'`，交点法 `vertexArc`（`solveFree`）；起点有方向时控制点经 `projectOntoRay` 锁在切线上；终点在路端时按自动；匝道、沿线不用（`freeOn`）；平行时按最内侧路对照半径（`innerLimit`）；R、G 共用键入框；曲线用 `planAlongRoad` 一次修出；主辅路卡片下平行不生效，与已有道路默认平交，标签可改主幅；平行开关（`setParallel`）打开时笔线是整组中心线，起点在一组路端上整组续画（`findParallelGroupNear`），预览用 `parallelLines`；同一偏移线上两点沿它修；规划交给 `planAddRoad`、`planParallelRoads`，预览用 `PreviewMeshes` |
 | `RampPen` | `RampPen.ts` | `RoadTool` 选匝道类横断面、没开平行时接管指针的匝道笔，按点的位置决定修什么：起点点主线（或单向匝道）是出口（点在中心线左边是左侧出口）；起点在空地或路端、终点点主线是入口，之前可放中间点（`draft` 模式，不接主线修匝道类路）；光标直接落在主线路面上（`pickSite` 的 `direct`）一律接这条主线、用它的高程；只有光标没落在路面上、按绘制高度吸到主线平面位置时，与主线高差够净空才是中间点（`passesOver`）；起点点一条主线、终点点另一处主线是连接匝道（`planConnectRamp`，一条撤销记录）；集散车道横断面同侧两点是集散车道；点双车道匝道断头是修分岔（`planRampFork`，先后画两条分支，一起提交）。线形一律用 `tangentCandidates` 解两端相切的线（出口、入口的另一端自由），两端都有方向时传入 `bypassObstacles` 取的障碍，取默认候选（没有 Tab 换线形），以 `path` 笔交给 `planRamp`；点已有道路、双击或 Enter 完成；R 半径、G 坡度、PageUp / Down 高度由 `RoadTool` 持有；4 切换出入口车道数；设计速度随请求传入；右键 / Esc / Backspace 逐个撤回 |
 | `InterchangeTool` | `InterchangeTool.ts` | 立交模板，见 [interchange-template](interchange-template.md#工具) |
+| `ZoningTool` | `ZoningTool.ts` | 画、删切分线，见 [parcels](parcels.md#区划工具) |
 | `BulldozeTool` | `BulldozeTool.ts` | 点击删除，或按住拖动选起点到当前段的最短路径（`core/network/segmentPath.ts`）后删除（`planRemoveRoads`） |
 | `RoadEditor` | `RoadEditor.ts`、`ChainHandles.ts`、`roadSelection.ts` | 点选编辑，不是注册工具，由 `EditTool` 托管（`onBuilt` 选中刚修的路，App 每帧 `syncPanel`）。选中两级：点一次选整条路（`findRoadChain`），再点缩到一段，Shift 增减多选（`roadSelection.ts` 的纯函数）；选中一项时显示节点、弯点手柄（方形），按 V 在光标处加弯点：拖弯点重画整条路链，拖交点（`chainVertex`）改半径和切点，拖节点（`slideTarget`）改形状，拖节点旁箭头改高度，拖变速车道自由端（ramp-lane），限速点 Delete 合并。右侧 `EditPanel`（`EditPanelInfo`）：反转方向走 `planSectionBatch`，限速、限行、禁止变道走 `planTrafficBatch`，删除走 `planRemoveRoads`；换路型：`ReplaceTool`（组合路段按幅换） |
 | `TrafficTool` | `TrafficTool.ts` | 交通工具，交通面板的页决定点击做什么，各页的编辑器见 [traffic-edit](traffic-edit.md) |
@@ -54,7 +55,6 @@
 - **浮动标签的线形数据**：`RoadTool`（含 `RampPen`）的标签写宽度、弧长、圆心角、转角、最小半径、平曲线长度、坡度、净空、匝道长度和出入口车道数；与规范的对照行由 `format.ts` 的 `limitLine`、`gradeLimitLine` 生成，颜色按 `alignment.ts` 的档位，规划和标签共用同一份阈值，已在标签上按档位显示过的警告不再重复一行。
 - **镜头避让**：选中对象后调 `reveal(points)`，点由 `revealPoints.ts` 给出；app 在子面板排好后平移镜头。
 - **吸附与引导线**：`RoadTool`（含 `RampPen`）用 `src/core/snapping/` 的 `computeSnap`，开关由界面持有、每次查询时读取（`getSnapSettings`）。规则见 [snapping](snapping.md)。
-- 信号、车道连接、绿波的界面行为见 [traffic-edit](traffic-edit.md)、[green-wave](green-wave.md)。
 
 ## 限制
 
@@ -79,7 +79,7 @@
 - `RoadTool.test.ts`、`RoadTool.ramp.test.ts`：用手写的假 `EditorContext` 驱动工具，检查规划、提示、预览和提交的变更集；不用 `vi.mock`。
 - 纯函数各有同名测试：`signalPlanEdit.test.ts`、`laneLinkEdit.test.ts`、`guideLine.test.ts`、`greenWaveInfo.test.ts`、`wheelInput.test.ts`、`format.test.ts`。
 - 覆盖层的线宽、颜色、透明度不进单元测试，在浏览器里看。
-- `RoadEditor.select.test.ts` 管选中和面板，`RoadEditor.vertex.test.ts`、`RoadEditor.profile.test.ts` 管手柄，`RoadEditor.via.test.ts` 管加弯点；`BulldozeTool`、`TrafficTool`、`InterchangeTool` 和各 `*Editor` 类没有单测，靠 core 规划函数测试和试玩覆盖。
+- `RoadEditor.select.test.ts` 管选中和面板，`RoadEditor.vertex.test.ts`、`RoadEditor.profile.test.ts` 管手柄，`RoadEditor.via.test.ts` 管加弯点；其余工具和各 `*Editor` 类没有单测，靠 core 规划函数测试和试玩覆盖。
 
 ## 子页
 

@@ -1,5 +1,6 @@
 import { BlockCache } from '../core/blocks/BlockCache';
 import { GeometryCache } from '../core/geometry/GeometryCache';
+import { ParcelCache } from '../core/parcels/ParcelCache';
 import { UndoStack } from '../core/commands/UndoStack';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import { captureState, hashState, restoreState } from '../sim/checkpoint';
@@ -34,6 +35,8 @@ export interface HeadlessGame {
   readonly geometry: GeometryCache;
   /** 街坊缓存：路网修改后按几何变更增量更新。 */
   readonly blocks: BlockCache;
+  /** 地块缓存：按街坊和切分线算出地块。 */
+  readonly parcels: ParcelCache;
   /** 模拟引擎；测试和自定义统计直接读 sim.engine。 */
   readonly sim: Simulation;
   /** 当前模拟时间（秒）。 */
@@ -66,6 +69,7 @@ const STEP_SECONDS = 0.1;
 class Game implements HeadlessGame {
   readonly api: GameApi;
   readonly blocks: BlockCache;
+  readonly parcels: ParcelCache;
   private readonly undoStack: UndoStack;
   private table: LaneTable;
   private view: SnapshotView | null = null;
@@ -85,12 +89,13 @@ class Game implements HeadlessGame {
     mixPercent?: readonly number[],
   ) {
     this.blocks = new BlockCache(network, geometry);
+    this.parcels = new ParcelCache(network, this.blocks);
     network.events.on('change', () => (this.dirty = true));
-    this.undoStack = new UndoStack(network);
+    this.undoStack = new UndoStack(network, (cs) => this.parcels.execute(cs));
     this.table = buildLaneTable(graph);
     this.mixPercent = mixPercent ? [...mixPercent] : sim.config.vehicleMix.map((x) => Math.round(x * 100));
     const host: ActionHost = { undoStack: this.undoStack, runtime: this.runtimeHost() };
-    this.api = createGameApi(() => ({ network, geometry, blocks: this.blocks, sim: this.backend() }), () => host);
+    this.api = createGameApi(() => ({ network, geometry, blocks: this.blocks, parcels: this.parcels, sim: this.backend() }), () => host);
   }
 
   get time(): number {

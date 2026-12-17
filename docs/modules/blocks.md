@@ -14,6 +14,8 @@
 | `isGroundRoad` | `groundRoad.ts` | 路段是否参与围合 |
 | `checkBlockInvariants`、`checkBlocksClearOfRoads` | `invariants.ts` | 不变量检查（测试用）：轮廓方向、不自相交、洞在外轮廓内、面积和 key 与边界一致；街坊不压在地面道路上 |
 
+街坊被切分线切成地块，见 [parcels](parcels.md)。
+
 持有方：`src/app/World.ts` 的 `World.blocks`（浏览器里随路网一起换，经 `App.blocks` 读）、`src/api/headless.ts` 的 `HeadlessGame.blocks`。游戏接口的 `blocks` 查询读它（[game-api](game-api.md)）。
 
 ## 规则
@@ -43,3 +45,4 @@
 - 平行修建、红线间距 2 m 以上的两条路之间的长条是街坊。
 - 两端在地面、中间穿山或跨谷的路段按地面道路围合。
 - 不看水系：道路围住的水面算在街坊里，面积也计入。
+- 上面三种街坊都能作地块（[parcels](parcels.md#限制)）。

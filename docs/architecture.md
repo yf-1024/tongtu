@@ -56,16 +56,17 @@ src/
   main.tsx                入口，只调用 app
   app/                    组装根、游戏循环
   core/
-    math/                 Vec2/Vec3、贝塞尔、弧长参数化、折线、相交测试、两端相切连接（tangentPath.ts）
+    math/                 Vec2/Vec3、贝塞尔、弧长参数化、折线、相交测试、两端相切连接
     network/              路网模型（RoadNetwork）、横断面与预设、修改操作
     geometry/             从路网推导几何：路段、路口、车道曲线、标线（纯函数 + 缓存）
     blocks/               街坊识别（缓存，增量更新）
+    parcels/              地块、切分线、标记点
     commands/             变更集（Changeset）、命令、撤销栈
     snapping/             吸附与对齐引擎、修路测量
-    events.ts             类型安全的事件发射器
-    units.ts              格子边长等单位常量
+    events.ts             事件发射器
+    units.ts              单位常量
   render/                 Three.js：场景、相机、地面、道路网格、标线
-  tools/                  Tool 接口、ToolManager、各种工具
+  tools/                  Tool 接口和各种工具
   ui/                     React 组件、zustand store
   sim/                    模拟 Worker
 docs/

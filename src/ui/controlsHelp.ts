@@ -58,6 +58,8 @@ export function shortcutRows(device: WheelDevice): readonly HelpRow[] {
     ['Shift', '本笔折角（自由曲线、曲线终点，修路时）'],
     ['[ / ]', '调环岛中心岛半径（Shift ±5 m）'],
     ['Enter / 双击', '完成本笔或分支（修匝道时）'],
+    ['Backspace', '退回上一个折点（画切分线时）'],
+    ['Delete', '删除光标指向的切分线（区划时）'],
     ['Ctrl+Z / Ctrl+Y', '撤销 / 重做'],
     [CANCEL_KEY[device], '取消当前操作或选中；再按一次回到浏览'],
     ['Esc', '没选中时：关闭信息视图，再按打开菜单'],

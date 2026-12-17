@@ -84,7 +84,7 @@ export type DevApp = App & DevApi;
 
 export function createDevApi(app: App): DevApi {
   const sim = createBrowserSimBackend(app.traffic);
-  const world = () => ({ network: app.network, geometry: app.geometry, blocks: app.blocks, sim });
+  const world = () => ({ network: app.network, geometry: app.geometry, blocks: app.blocks, parcels: app.parcels, sim });
   const canvas = () => app.renderer.renderer.domElement;
   const camera = () => app.renderer.camera;
   const toScreen: DevApi['toScreen'] = (x, y, z) => {

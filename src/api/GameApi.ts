@@ -2,6 +2,7 @@ import { networkActions } from './actions';
 import { RUNTIME_ACTION, type RuntimeArgs } from './actions/runtime';
 import { type ActionResult, type HistoryResult, runNetworkAction, runRuntimeAction, stepHistory } from './executor';
 import { blocksQuery } from './blocks';
+import { parcelsQuery } from './parcels';
 import { findQuery } from './find';
 import { junctionProblem, junctionQuery } from './junction';
 import { lanesQuery } from './lanes';
@@ -45,7 +46,7 @@ export function createGameApi(world: () => ApiWorld, host: () => ActionHost | nu
     returns: '{ queries, actions }：每项 name、title、returns（返回字段说明）、params（JSON Schema）',
     run: catalog,
   };
-  const queries = [findQuery, junctionQuery, segmentQuery, overviewQuery, junctionsQuery, lanesQuery, vehicleQuery, vehiclesQuery, blocksQuery, catalogQuery] as readonly QueryDef<never, unknown>[];
+  const queries = [findQuery, junctionQuery, segmentQuery, overviewQuery, junctionsQuery, lanesQuery, vehicleQuery, vehiclesQuery, blocksQuery, parcelsQuery, catalogQuery] as readonly QueryDef<never, unknown>[];
   const byName = new Map(queries.map((q) => [q.name, q]));
 
   const checkId: IdChecker = (kind, id) => {
