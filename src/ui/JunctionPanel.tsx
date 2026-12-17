@@ -99,11 +99,11 @@ export function JunctionPanel({ app }: { app: AppApi }) {
             <div className="jp-auto">
               <Switch
                 on={signal.auto}
-                title="按道路等级自动决定信号灯和配时；关闭时保留当前控制"
+                title="按道路等级自动决定管制方式和配时；关闭时保留当前管制方式"
                 blocked={controlNote ?? undefined}
                 onChange={(on) => app.editSignal(on ? { kind: 'control', choice: 'auto' } : { kind: 'keepControl' })}
               >
-                由游戏自动决定
+                管制方式自动
               </Switch>
             </div>
             <div className={signal.auto ? 'jp-control is-auto' : 'jp-control'}>
@@ -113,7 +113,7 @@ export function JunctionPanel({ app }: { app: AppApi }) {
                   return {
                     value: c.value,
                     label: c.label,
-                    title: problem ?? (live !== null && signal.auto ? `自动已开启；点击关闭并固定为${c.label}` : c.title),
+                    title: problem ?? (live !== null && signal.auto ? `管制方式自动已开启；点击关闭并固定为${c.label}` : c.title),
                     disabled: live === null || problem !== null,
                   };
                 })}

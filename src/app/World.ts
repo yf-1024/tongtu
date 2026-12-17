@@ -59,12 +59,12 @@ export class World {
     this.undoStack.execute(label, changeset);
   }
 
-  undo(): void {
-    this.undoStack.undo();
+  undo(): boolean {
+    return this.undoStack.undo();
   }
 
-  redo(): void {
-    this.undoStack.redo();
+  redo(): boolean {
+    return this.undoStack.redo();
   }
 
   dispose(): void {

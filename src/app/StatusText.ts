@@ -40,6 +40,13 @@ export class StatusText {
     }, NOTICE_MS);
   }
 
+  /** 清掉当前通知（撤销、重做后旧操作的提示不再适用）。 */
+  clearNotice(): void {
+    if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
+    this.noticeTimer = null;
+    if (useUiStore.getState().notice !== null) useUiStore.setState({ notice: null });
+  }
+
   dispose(): void {
     if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
   }

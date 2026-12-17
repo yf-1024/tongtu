@@ -71,10 +71,10 @@ export interface ToolMeta {
   readonly parent?: string;
 }
 
-/** 撤销 / 重做的实际实现。 */
+/** 撤销 / 重做的实际实现；返回是否撤销或重做了一步。 */
 export interface HistoryHandlers {
-  undo(): void;
-  redo(): void;
+  undo(): boolean;
+  redo(): boolean;
 }
 
 /** 给界面和工具的操作（AppApi 的实现）：多数转给工具、模拟和状态栏。App（App.ts）继承它并负责创建这些对象。 */
@@ -121,11 +121,11 @@ export abstract class AppActions implements AppApi {
   }
 
   undo(): void {
-    this.history?.undo();
+    if (this.history?.undo()) this.status.clearNotice();
   }
 
   redo(): void {
-    this.history?.redo();
+    if (this.history?.redo()) this.status.clearNotice();
   }
 
   newMap(kind: NewMapKind, terrain?: GeneratedTerrainJSON): void {
