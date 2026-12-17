@@ -42,18 +42,18 @@
 
 ### 快照（`src/sim/snapshot.ts`）
 
-小端二进制，由 `SNAPSHOT_VERSION` 标识版本，依次为：头部（版本、时间、车数、累计步数、`STAT_FIELDS` 顺序的统计、路口延误与通过次数分段、不生成原因码、信号路口数、过街人数、人行道行人数）、车辆记录（`RECORD_FLOATS` 个 4 字节数：id、x、y、z、朝向、速度、车型；记录区补到 8 字节的倍数）、信号记录（节点 id、相位序号、阶段、相位已进行秒数，按节点 id 升序）、过街记录（横道上每个过街的人，见 [pedestrians](pedestrians.md#画面)）、人行道行人记录（人行道和转角上走的步行出行的人，只写 `setPeopleView` 范围内的，见 [walk-trips](walk-trips.md#画面)）。车辆按槽位顺序排列，两次快照之间顺序可能变，渲染层按 id 对应。每次 `advance` 请求完成后写一次，不是每步。渲染层经 `SnapshotView` 读取，在最近两份快照间插值。
+小端二进制，由 `SNAPSHOT_VERSION` 标识版本，依次为：头部（版本、时间、车数、累计步数、`STAT_FIELDS` 顺序的统计、路口延误与通过次数分段、不生成原因码、信号路口数、过街人数、人行道行人数、时刻和锁定）、车辆记录（`RECORD_FLOATS` 个 4 字节数：id、x、y、z、朝向、速度、车型；记录区补到 8 字节的倍数）、信号记录（节点 id、相位序号、阶段、相位已进行秒数，按节点 id 升序）、过街记录（横道上每个过街的人，见 [pedestrians](pedestrians.md#画面)）、人行道行人记录（人行道和转角上走的步行出行的人，只写 `setPeopleView` 范围内的，见 [walk-trips](walk-trips.md#画面)）。车辆按槽位顺序排列，两次快照之间顺序可能变，渲染层按 id 对应。每次 `advance` 请求完成后写一次，不是每步。渲染层经 `SnapshotView` 读取，在最近两份快照间插值。
 
 ### SimClient 与 Worker
 
 - `src/sim/SimClient.ts`（主线程）：不自己创建 Worker，接收一个有 `postMessage` 和 `onmessage` 的对象（浏览器里是 Worker，测试里是同一进程里运行模拟的替身）。`init`、`updateGraph` 会 transfer 车道图，调用后主线程那份不能再用；`tick(realDt)` 每帧调用，上一次推进未返回时不发新请求，时间累计到下次，暂停时不累计，每次请求至多 `MAX_STEPS_PER_REQUEST` 步；`setSpeed` 取 0、1、2、4、6；`inspect(id, cb)`、`inspectWalker(id, cb)`、`inspectCrosswalks(node, cb)`、`inspectWalkLevels(cb)`、`inspectEdgeTraffic(cb)`、`inspectRoadUse(segment, cb)`、`inspectJunction(node, cb)`、`inspectLaneLoad(cb)` 回调按请求顺序触发，出错得 `null`；`lastError` 记最近一次 Worker 错误。
 - `latest()`、`previous()` 供插值：`previous()` 的模拟时间早于 `latest()`。新快照与 `latest()` 同一时刻（1× 时多数请求不足一步）时只替换 `latest()`，`previous()` 保留更早的一份；时间不同时才轮换。
 - 3 块快照缓冲区在线程间 transfer：一块在 Worker 写，主线程留最近两份；放不下时 Worker 按所需大小的 1.5 倍新分配。暂停或换图后强制取一次快照。
-- `src/sim/worker/protocol.ts`：`ToWorker`（init、updateGraph、advance（带人行道行人的地面范围 `view`）、setDemandRate、setVehicleMix、setWalkMultiplier、setBikeMultiplier、inspect、inspectWalker、inspectCrosswalks、inspectWalkLevels、inspectEdgeTraffic、inspectRoadUse、inspectJunction、inspectLaneLoad）与 `FromWorker`（snapshot、vehicleInfo、walkerInfo、crosswalkStats、walkLevels、edgeTraffic（两个数组的缓冲区转移过来）、roadUse、junctionStats、laneLoad（五个数组的缓冲区转移过来）、error）。出错时 error 消息把 advance 收到的缓冲区送回，客户端可以继续。`simHost.ts` 的 `createSimHost` 分发消息，`simWorker.ts` 只做入口转发。
+- `src/sim/worker/protocol.ts`：`ToWorker`（init、updateGraph、advance（带人行道行人的地面范围 `view`）、setDemandRate、setClockTime、setClockLocked、setVehicleMix、setWalkMultiplier、setBikeMultiplier、inspect、inspectWalker、inspectCrosswalks、inspectWalkLevels、inspectEdgeTraffic、inspectRoadUse、inspectJunction、inspectLaneLoad）与 `FromWorker`（snapshot、vehicleInfo、walkerInfo、crosswalkStats、walkLevels、edgeTraffic（两个数组的缓冲区转移过来）、roadUse、junctionStats、laneLoad（五个数组的缓冲区转移过来）、error）。出错时 error 消息把 advance 收到的缓冲区送回，客户端可以继续。`simHost.ts` 的 `createSimHost` 分发消息，`simWorker.ts` 只做入口转发。
 
 ### 主线程接线（`src/app/TrafficSim.ts`、`src/app/VehicleSelection.ts`）
 
-- 换地图（读档、新建地图、测试场景、压力场景）时终止旧 Worker，新建 Worker、`SimClient` 和增量编译器 `LaneGraphCompiler`，编译后 `init`。
+- 换地图（读档、新建地图、测试场景、压力场景）时终止旧 Worker，新建 Worker、`SimClient` 和增量编译器 `LaneGraphCompiler`，编译后 `init`（带时刻，见 [day-clock](day-clock.md)）。
 - 路网的 `change` 事件只做标记（`markDirty`）并累积切分记录；`frame()` 里在道路网格刷新之后、推进模拟之前，有标记就重新编译并 `updateGraph`，同一帧内的多次修改只编译一次。编译出错时状态栏提示，Worker 继续用原来的车道图。
 - 每帧 `tick(dt)`，dt 用截断过的帧间隔；页面在后台时不推进，回到前台不补跑。`lastError` 变化时状态栏提示"模拟出错：…"，同一条只提示一次。
 - URL 参数：`?seed=N`（默认 1）、`?demand=N`、`?uturn=比例`（掉头出行占小客车出行的比例，0 关闭）、`?checkInvariants=1`、`?junction=priority`、`?signals=off`（`readTrafficParams`）。

@@ -827,3 +827,25 @@ kbd {
   color: var(--ui-text-dim, inherit);
   white-space: nowrap;
 }
+
+/* ---------- 工具条的时刻 ---------- */
+
+.clock-wrap { position: relative; display: flex; }
+.clock-button { min-width: 64px; }
+.clock-time { font-size: var(--ui-fs-body); font-weight: var(--ui-fw-strong); font-variant-numeric: tabular-nums; }
+.clock-menu {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 12px);
+  z-index: 2;
+  min-width: 180px;
+  padding: var(--ui-gap-2);
+  border-radius: var(--ui-r-panel);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.clock-menu > .ui-switch { padding: var(--ui-gap-1) var(--ui-gap-3); }
+.clock-menu-title { padding: var(--ui-gap-2) var(--ui-gap-3) 0; color: var(--ui-text-3); font-size: var(--ui-fs-small); }
+.clock-menu > .ui-btn--text { justify-content: space-between; width: 100%; }
+.clock-menu-start { color: var(--ui-text-2); font-variant-numeric: tabular-nums; }

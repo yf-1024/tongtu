@@ -50,7 +50,7 @@ import { type Corridor, corridorOf } from '../render/xray';
 import { xrayDemandOf } from '../tools/xrayDemand';
 import { World } from './World';
 import { WorldLabels } from './WorldLabels';
-import { type WorldSource, frameCamera, frameWholeNetwork, parseCamera, parseSource, startWorld } from './worldSource';
+import { type WorldSource, frameCamera, frameWholeNetwork, parseCamera, parseSource, startClock, startWorld } from './worldSource';
 
 /** 镜头离地高于这么多米时不画人行道上的人（提案"行人和自行车全路径出行"第 8 节），模拟不写他们的快照记录。 */
 const PEOPLE_VIEW_HEIGHT = 800;
@@ -150,6 +150,8 @@ export class App extends AppActions {
     const vehicleMixPercent = loadVehicleMix();
     const walkMultiplier = trafficParams.walk ?? loadMultiplier(WALK_KEY, DEFAULT_WALK_MULTIPLIER);
     const bikeMultiplier = trafficParams.bike ?? loadMultiplier(BIKE_KEY, DEFAULT_BIKE_MULTIPLIER);
+    this.source = parseSource(location.search);
+    const clock = startClock(trafficParams.clock, this.source);
     this.traffic = new TrafficSim({
       layer: this.renderer.layers.vehicles,
       overlayLayer: this.renderer.layers.overlay,
@@ -162,6 +164,7 @@ export class App extends AppActions {
       params: trafficParams,
       peopleView: () => this.renderer.cameraController.groundViewRect(PEOPLE_VIEW_HEIGHT, PEOPLE_VIEW_REACH),
       groundHeight: (x, y) => this.network.ground.heightAt(x, y),
+      clock,
     });
     this.selection = new VehicleSelection({
       traffic: this.traffic,
@@ -201,8 +204,12 @@ export class App extends AppActions {
       trafficParams.pedestrians,
     );
 
-    this.source = parseSource(location.search);
-    this.save = new AutoSave(this.source.kind === 'save', () => this.network, (text, tone) => this.notify(text, tone));
+    this.save = new AutoSave(
+      this.source.kind === 'save',
+      () => this.network,
+      (text, tone) => this.notify(text, tone),
+      () => this.traffic.clock(),
+    );
     this.world = new World({
       replaced: (network, geometry) => {
         this.selection.clear();

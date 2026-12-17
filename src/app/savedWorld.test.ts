@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import { addRoad, v } from '../core/testing/scenarios';
-import { SAVE_KEY, loadSave } from './savedWorld';
+import { CLOCK_KEY, SAVE_KEY, loadClock, loadSave } from './savedWorld';
+import { DEFAULT_CLOCK } from '../core/dayClock';
 
 function memoryStorage(init: Record<string, string> = {}) {
   const data = new Map(Object.entries(init));
@@ -54,5 +55,16 @@ describe('开局读档', () => {
     });
     expect(r.demo).toBe(true);
     expect(r.error).toContain('无法访问本地存储');
+  });
+});
+
+describe('读存档里的时刻', () => {
+  it('存过的时刻和锁定状态原样读回；没有或内容不对时从默认时刻开始、不锁定', () => {
+    expect(loadClock(memoryStorage({ [CLOCK_KEY]: JSON.stringify({ time: 25200, locked: true }) }))).toEqual({ time: 25200, locked: true });
+    const fallback = { time: DEFAULT_CLOCK, locked: false };
+    expect(loadClock(memoryStorage())).toEqual(fallback);
+    expect(loadClock(memoryStorage({ [CLOCK_KEY]: '{' }))).toEqual(fallback);
+    expect(loadClock(memoryStorage({ [CLOCK_KEY]: JSON.stringify({ time: 90000, locked: false }) }))).toEqual(fallback);
+    expect(loadClock(memoryStorage({ [CLOCK_KEY]: JSON.stringify({ time: 25200 }) }))).toEqual(fallback);
   });
 });

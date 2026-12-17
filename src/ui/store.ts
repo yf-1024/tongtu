@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { Vec2 } from '../core/math/types';
+import type { ClockState } from '../core/dayClock';
 import { DEFAULT_VEHICLE_MIX, MOTOR_TYPE_COUNT } from '../core/vehicleTypes';
 import type { NodeId, RoadClass, SegmentId } from '../core/network/types';
 import type { SegmentEnd } from '../core/geometry/types';
@@ -146,6 +147,8 @@ export interface TrafficInfo {
   readonly averageTripTime: number;
   /** 已运行的模拟时间（秒）。 */
   readonly simTime: number;
+  /** 一天里的时刻（秒）和时钟是否锁定。 */
+  readonly clock: ClockState;
   /** 不生成车辆的原因；正常时为 null。 */
   readonly demandDisabledReason: string | null;
   /** 对外出入口（地图边界上的断头）的累计进出车数；没有对外出入口时为空。 */

@@ -3,7 +3,8 @@ import { SCENARIOS, type ScenarioName, buildScenario } from '../core/testing/sce
 import { toThreeXY } from '../render/coords';
 import type { SceneRenderer } from '../render/SceneRenderer';
 import type { NoticeTone } from '../ui/store';
-import { loadSave } from './savedWorld';
+import { type ClockState, DEFAULT_CLOCK } from '../core/dayClock';
+import { loadClock, loadSave } from './savedWorld';
 
 /** 地图来源：普通存档，或者调试用的测试场景 / 压力场景（这两种不读写存档）。 */
 export type WorldSource = { kind: 'save' } | { kind: 'scene'; name: string } | { kind: 'stress'; traffic: boolean };
@@ -57,6 +58,17 @@ export function startWorld(source: WorldSource): StartWorld {
   if (loaded.error) notice = { text: loaded.error, tone: 'error' };
   else if (loaded.demo) notice = { text: '已载入示例城市', tone: 'info' };
   return { network: loaded.network, frameAll: loaded.demo, notice };
+}
+
+/**
+ * 开局时刻：URL 参数 ?clock= 优先（不锁定），其次普通存档里存的时刻和锁定状态，
+ * 测试场景、压力场景不读存档，从默认时刻开始。
+ */
+export function startClock(urlClock: number | null, source: WorldSource): ClockState {
+  if (urlClock !== null) return { time: urlClock, locked: false };
+  if (source.kind !== 'save') return { time: DEFAULT_CLOCK, locked: false };
+  // 访问 localStorage 本身也可能抛错（存储被禁用），放进函数里由 loadClock 捕获
+  return loadClock({ getItem: (k) => localStorage.getItem(k) });
 }
 
 /**

@@ -104,6 +104,10 @@ export interface AppApi {
   setSimSpeed(speed: SimSpeedUi): void;
   /** 暂停 / 继续；继续时回到暂停前的档位。 */
   togglePause(): void;
+  /** 时钟跳到时刻 time（秒）；只改时刻，路上的车不变；记进存档。 */
+  setClockTime(time: number): void;
+  /** 锁定时时钟停在当前时刻，车照常跑；记进存档。 */
+  setClockLocked(locked: boolean): void;
   /** 出行率（每分钟出行次数）；会记在本地存储里。 */
   setDemandRate(perMinute: number): void;
   /** 交通组成：把车型 index（0 小客车、1 小货车、2 大货车、3 大客车）的份额拖到 percent，其余按原比例分摊；会记在本地存储里。 */
