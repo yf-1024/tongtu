@@ -245,6 +245,7 @@ function crossEdges(st: EngineState, rerouter: Rerouter): void {
       if (g.edgeKind[e] === EDGE_CONNECTION) store.tailEdge[v] = e;
       lists.remove(store, v);
       store.s[v]! += g.edgeEntryS[e]! - g.edgeLength[e]!;
+      const onLastDs = store.cursor[v] === store.routeLength[v]! - 1;
       store.cursor[v] = nav.nextCursor;
       if (g.edgeKind[next] === EDGE_CONNECTION && g.edgeTurn[next] === TURN_UTURN) {
         if (bike) biking.onRide();
@@ -260,7 +261,7 @@ function crossEdges(st: EngineState, rerouter: Rerouter): void {
         // 所在车道接不上路线的下一条有向路段：沿本车道通过路口，再从新的有向路段重新寻路
         if (!bike) {
           // 终点是门的车在最后一段上没到门：错过门，不算走错车道
-          if (store.destDoor[v]! >= 0 && store.cursor[v] === store.routeLength[v]! - 1) st.doors.missed++;
+          if (store.destDoor[v]! >= 0 && onLastDs) st.doors.missed++;
           else st.wrongLaneReroutes++;
         }
         store.flags[v]! |= FLAG_ROUTE_INVALID;
