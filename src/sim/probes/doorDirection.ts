@@ -7,9 +7,11 @@ export default async function doorDirection({ network, game, args, steps }: Prob
   const { sim } = game;
   sim.setClockTime(Number(args.hour ?? 7) * 3600);
   sim.setClockLocked(args.lock !== '0');
-  game.run(steps / 10);
+  game.run(Math.round(steps / 10));
   const use = new Map(network.parcelData.markers().map((m) => [m.id, m.facility ? `${m.use}:${m.facility.kind}` : m.use]));
-  const doors = ((await game.api.call('doors')) as { value: { doors: { key: string | null; departed: number; arrived: number }[] } }).value.doors;
+  const res = (await game.api.call('doors')) as { ok: boolean; errors?: unknown; value: { doors: { key: string | null; departed: number; arrived: number }[] } };
+  if (!res.ok) throw new Error(`doors 查询失败：${JSON.stringify(res.errors)}`);
+  const doors = res.value.doors;
   const byUse: Record<string, { doors: number; departed: number; arrived: number }> = {};
   for (const d of doors) {
     if (d.key === null) continue;

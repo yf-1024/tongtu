@@ -8,8 +8,8 @@ import { planSetParcelShops, planZoneParcels, type ParcelPlan } from '../parcels
 import { ParcelCache } from '../parcels/ParcelCache';
 import type { Intensity, LandUse, ParcelFacility } from '../parcels/types';
 
-// 示例城市的用地规划：中心（立交一带和内环周围）办公、商业，往外是居住，居住片区里放学校、医院等设施，
-// 外环和南侧条形街坊是工业。点是各地块里的一个点（路网不变时地块不变）。
+// 示例城市的用地规划：内环一带是办公、商业，往外是居住（低档），四个大居住街坊里放学校、医院等设施，
+// 立交两端和南侧条形街坊是工业，北、南外圈和立交东侧的街坊是绿地。点是各地块里的一个点（路网不变时地块不变）。
 // 布局理由见决策记录"示例城市的用地规划"。
 
 interface ZoneSpec {
@@ -27,7 +27,7 @@ const ZONES: readonly ZoneSpec[] = [
   // 立交两侧的大街坊：西侧办公，东侧绿地
   z(225, -185, 'green', 'low'),
   z(-225, 106, 'office', 'low'),
-  // 内环里南北两侧：办公
+  // 内环里南北两侧：办公、商业
   z(-281, -336, 'office', 'mid'),
   z(282, -336, 'office', 'mid'),
   z(-75, -363, 'commercial', 'low'),
@@ -42,7 +42,7 @@ const ZONES: readonly ZoneSpec[] = [
   z(133, 490, 'commercial', 'low'),
   z(-133, -490, 'office', 'mid'),
   z(133, -510, 'office', 'mid'),
-  // 中环外侧斜角：居住中档，沿街带底商
+  // 中环外侧斜角：居住低档，沿街带底商
   z(-410, 582, 'residential', 'low', true),
   z(406, 582, 'residential', 'low', true),
   z(-529, 425, 'residential', 'low', true),
