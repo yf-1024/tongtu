@@ -2,7 +2,8 @@ import { Fragment } from 'react';
 import type { AppApi } from '../app/AppApi';
 import { FAR_RANGE, HEIGHT_RANGE, INTENSITIES, INTENSITY_NAMES, LAND_USE_CODES, LAND_USE_NAMES, LAND_USES, SHARE_RANGE } from '../core/parcels/landUse';
 import { ROAD_CLASS_NAMES } from '../core/network/roadClassNames';
-import type { Intensity, LandUse } from '../core/parcels/types';
+import { defaultLayout, LAYOUT_NAMES, LAYOUTS } from '../core/parcels/layouts';
+import type { Intensity, LandUse, Layout } from '../core/parcels/types';
 import { LAND_USE_COLORS } from '../render/ParcelOverlay';
 import { areaText, floorAreaText } from '../tools/ZoningTool';
 import type { SelectedParcelInfo, ZoningBrush } from '../tools/zoningPanel';
@@ -60,6 +61,15 @@ function ParcelSection({ app, parcel }: { app: AppApi; parcel: SelectedParcelInf
           <OptionRow label="强度档" title={spec.source ? `${spec.label}，${spec.source}` : '暂定值'}>
             <IntensityPicker value={m.intensity} onChange={(i) => app.setParcelIntensity(i)} />
           </OptionRow>
+          {m.use !== 'green' && (
+            <OptionRow label="排法" title="楼栋、内部路、花园、配套的排布方式；默认按性质和档取">
+              <Segmented
+                items={LAYOUTS.map((l) => ({ value: l, label: LAYOUT_NAMES[l] }))}
+                value={m.layout ?? defaultLayout(m.use, m.intensity)}
+                onChange={(l: Layout) => app.setParcelLayout(l)}
+              />
+            </OptionRow>
+          )}
           <OptionRow label="容积率" title={`本档 ${spec.farMin}～${spec.farMax}${spec.source ? `（${spec.source}）` : '（暂定）'}；可改到档外，超出上限时提示`}>
             <Stepper
               text={String(m.far)}

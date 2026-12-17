@@ -10,7 +10,7 @@ import type { Vec2, Vec3 } from '../core/math/types';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
 import type { ParcelCache } from '../core/parcels/ParcelCache';
 import type { Zoning } from '../core/parcels/landUse';
-import type { ParcelMarkerId, SplitLineId } from '../core/parcels/types';
+import type { Layout, ParcelMarkerId, SplitLineId } from '../core/parcels/types';
 import type { CameraController } from '../render/CameraController';
 import type { RoadPick } from '../render/roads/RoadRenderer';
 import type { WheelDevice } from './wheelInput';
@@ -104,6 +104,8 @@ export interface EditorActions {
   moveParcelDoor(marker: ParcelMarkerId, door: number, p: Vec2, label: string): ActionOutcome;
   /** 去掉存的门，地块的门重新自动开。 */
   resetParcelDoors(marker: ParcelMarkerId, label: string): ActionOutcome;
+  /** 改地块的排法；null 是按性质和档取默认。 */
+  setParcelLayout(marker: ParcelMarkerId, layout: Layout | null, label: string): ActionOutcome;
 }
 
 /**

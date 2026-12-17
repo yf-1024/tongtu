@@ -132,4 +132,21 @@ describe('无界面游戏', () => {
     expect(after.id).toBe(1);
     expect(after.segment).not.toBe(doors[index]!.segment);
   });
+  it('体块建筑：刷用地后 parcelMassing 排出楼，容积率不超；改排法后排法变化并可撤销', async () => {
+    const network = new RoadNetwork();
+    buildGrid(network, 2, 200, 'collector-4', 60);
+    const game = createHeadlessGame({ network, config: { demandPerMinute: 0, autoSignals: false } });
+    await game.api.apply('zoneParcels', { points: [{ x: 0, y: 0 }], use: 'residential', intensity: 'low' });
+    const marker = network.parcelData.markers()[0]!.id;
+    type Row = { layout: string; far: number; targetFloorArea: number; floorArea: number; buildings: unknown[] };
+    const read = async () => ((await game.api.call('parcelMassing')) as { value: { parcels: Row[] } }).value.parcels[0]!;
+    const before = await read();
+    expect(before.layout).toBe('rows');
+    expect(before.buildings.length).toBeGreaterThan(0);
+    expect(before.floorArea).toBeLessThanOrEqual(before.targetFloorArea * 1.08);
+    expect((await game.api.apply('setParcelLayout', { id: marker, layout: 'points' })).ok).toBe(true);
+    expect((await read()).layout).toBe('points');
+    game.api.undo();
+    expect((await read()).layout).toBe('rows');
+  });
 });

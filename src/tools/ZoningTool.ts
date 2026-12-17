@@ -2,7 +2,7 @@ import type { Vec2 } from '../core/math/types';
 import { FAR_RANGE, floorArea, HEIGHT_RANGE, indicatorWarnings, intensitySpec, LAND_USE_NAMES, SHARE_RANGE, zoningOf } from '../core/parcels/landUse';
 import { DoorPlanner, doorWarnings } from '../core/parcels/doors';
 import { snapToBoundary, splitLineNear } from '../core/parcels/operations';
-import type { Intensity, LandUse, Parcel, ParcelMarker, SplitLineId } from '../core/parcels/types';
+import type { Intensity, LandUse, Layout, Parcel, ParcelMarker, SplitLineId } from '../core/parcels/types';
 import { ParcelOverlay } from '../render/ParcelOverlay';
 import { EMPTY_ZONING_PANEL, type ZoningBrush, type ZoningBrushPatch, type ZoningPanelInfo } from './zoningPanel';
 import type { EditorContext, HintText } from './EditorContext';
@@ -55,6 +55,14 @@ export class ZoningTool implements Tool {
     private readonly onPanel: (info: ZoningPanelInfo) => void,
   ) {
     this.doorDrag = new DoorDrag(editor);
+  }
+
+  /** 改选中地块的排法；null 按性质和档取默认。 */
+  setSelectedLayout(layout: Layout | null): void {
+    const m = this.selectedMarker();
+    if (!m) return;
+    const r = this.editor.actions.setParcelLayout(m.id, layout, '改排法');
+    if (!r.ok) this.editor.notify(r.errors.join('；'), 'error');
   }
 
   /** 选中地块的门恢复按规则自动开。 */
