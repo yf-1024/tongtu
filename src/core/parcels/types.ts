@@ -16,13 +16,26 @@ export interface SplitLine {
   readonly points: readonly Vec2[];
 }
 
+/** 用地性质（docs/design/zoning.md"三种放法"）：居住、商业、办公、工业、绿地、商住混合。 */
+export type LandUse = 'residential' | 'commercial' | 'office' | 'industrial' | 'green' | 'mixed';
+/** 强度档：低、中、高。 */
+export type Intensity = 'low' | 'mid' | 'high';
+
 /**
  * 标记点：所在地块的规划数据。没有标记点的地块是未规划的地块。
- * 用地性质、指标、排法、门由后续任务（#586、#588）加字段；复制标记点时除 id 和 position 外的字段原样复制。
+ * 复制标记点时除 id 和 position 外的字段原样复制；排法、门由后续任务加字段。
  */
 export interface ParcelMarker {
   readonly id: ParcelMarkerId;
   readonly position: Vec2;
+  readonly use: LandUse;
+  readonly intensity: Intensity;
+  /** 容积率：选档时取档的上限，玩家可改到档外。 */
+  readonly far: number;
+  /** 限高（米）。 */
+  readonly height: number;
+  /** 商业建筑面积占地上建筑面积的比例（0～1），只有商住混合有。 */
+  readonly commercialShare?: number;
 }
 
 /** 一个地块：街坊被切分线切开后的一块。由街坊和切分线算出，不进存档。 */

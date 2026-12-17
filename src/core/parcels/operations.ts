@@ -5,7 +5,9 @@ import { pointInPolygon } from '../math/polygon';
 import type { Vec2 } from '../math/types';
 import type { ParcelCache } from './ParcelCache';
 import { splitRegion } from './splitBlock';
-import type { ParcelMarkerId, SplitLineId } from './types';
+import { indicatorWarnings, type Zoning } from './landUse';
+import { sameMarker } from './ParcelStore';
+import type { Parcel, ParcelMarker, ParcelMarkerId, SplitLineId } from './types';
 
 // 切分线和标记点的规划：只出变更集，不修改；提交走撤销栈（ParcelCache.execute 补上标记点的复制）。
 
@@ -16,7 +18,7 @@ const SPLIT_CLEARANCE = 0.2;
 /** 切分线沿线检查的步长（米）。 */
 const CHECK_STEP = 0.5;
 
-export type ParcelPlan = { readonly ok: true; readonly changeset: Changeset } | { readonly ok: false; readonly errors: readonly string[] };
+export type ParcelPlan = { readonly ok: true; readonly changeset: Changeset; readonly warnings?: readonly string[] } | { readonly ok: false; readonly errors: readonly string[] };
 
 /** 街坊边界上离 p 最近的点：红线（含洞）和起作用的切分线。 */
 export interface BoundarySnap {
@@ -74,15 +76,52 @@ export function planRemoveSplitLine(parcels: ParcelCache, id: SplitLineId): Parc
   return { ok: true, changeset: { ...emptyChangeset(), splitLines: { added: [], removed: [line], modified: [] } } };
 }
 
-/** 给 p 所在的地块加一个标记点（规划数据由后续任务的操作写入）。 */
-export function planAddMarker(parcels: ParcelCache, p: Vec2): ParcelPlan {
-  const parcel = parcels.parcelAt(p);
-  if (!parcel) return fail('这里不是地块');
-  if (parcels.markersIn(parcel).length > 0) return fail('这个地块已有标记点');
-  const id = parcels.network.parcelData.peekNextMarkerId();
-  return { ok: true, changeset: { ...emptyChangeset(), parcelMarkers: { added: [{ id, position: { x: p.x, y: p.y } }], removed: [], modified: [] } } };
+/**
+ * 刷用地：points 落到的每个地块（同一地块只算一次）写入 zoning；zoning 为 null 时清除规划（删掉标记点）。
+ * 未规划的地块在它的第一个点处新建标记点；已规划的改生效的那个标记点，位置不动。没有变化时返回空变更集。
+ */
+export function planZoneParcels(parcels: ParcelCache, points: readonly Vec2[], zoning: Zoning | null): ParcelPlan {
+  const store = parcels.network.parcelData;
+  const seen = new Set<Parcel>();
+  const added: ParcelMarker[] = [];
+  const removed: ParcelMarker[] = [];
+  const modified: { before: ParcelMarker; after: ParcelMarker }[] = [];
+  let next = store.peekNextMarkerId();
+  for (const p of points) {
+    const parcel = parcels.parcelAt(p);
+    if (!parcel || seen.has(parcel)) continue;
+    seen.add(parcel);
+    const marker = parcels.markersIn(parcel)[0];
+    if (!zoning) {
+      if (marker) removed.push(marker);
+    } else if (!marker) {
+      added.push({ id: next++, position: { x: p.x, y: p.y }, ...zoning });
+    } else {
+      // 别的字段（以后的排法、门）保留；不是商住混合时去掉商业占比
+      const after: ParcelMarker = { ...marker, ...zoning };
+      if (zoning.use !== 'mixed') delete (after as { commercialShare?: number }).commercialShare;
+      if (!sameMarker(after, marker)) modified.push({ before: marker, after });
+    }
+  }
+  if (seen.size === 0) return fail('这里不是地块');
+  return { ok: true, changeset: { ...emptyChangeset(), parcelMarkers: { added, removed, modified } } };
 }
 
+/** 改一个地块的指标：容积率、限高、商业占比（只有商住混合能改）。超出档的上限时只给提示。 */
+export function planSetParcelIndicators(
+  parcels: ParcelCache,
+  id: ParcelMarkerId,
+  patch: { readonly far?: number; readonly height?: number; readonly commercialShare?: number },
+): ParcelPlan {
+  const m = parcels.network.parcelData.getMarker(id);
+  if (!m) return fail(`标记点 ${id} 不存在`);
+  if (patch.commercialShare !== undefined && m.use !== 'mixed') return fail('只有商住混合地块有商业占比');
+  const after: ParcelMarker = { ...m, ...patch };
+  const modified = sameMarker(after, m) ? [] : [{ before: m, after }];
+  return { ok: true, changeset: { ...emptyChangeset(), parcelMarkers: { added: [], removed: [], modified } }, warnings: indicatorWarnings(after) };
+}
+
+/** 删掉一个标记点，地块回到未规划。 */
 export function planRemoveMarker(parcels: ParcelCache, id: ParcelMarkerId): ParcelPlan {
   const m = parcels.network.parcelData.getMarker(id);
   if (!m) return fail(`标记点 ${id} 不存在`);

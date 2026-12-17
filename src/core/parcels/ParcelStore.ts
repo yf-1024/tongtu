@@ -2,15 +2,27 @@ import type { EntityChanges } from '../commands/Changeset';
 import type { Bounds } from '../math/curve';
 import type { Vec2 } from '../math/types';
 import { ringBounds } from '../blocks/ring';
-import type { ParcelMarker, ParcelMarkerId, SplitLine, SplitLineId } from './types';
+import { INTENSITIES, LAND_USES } from './landUse';
+import type { Intensity, LandUse, ParcelMarker, ParcelMarkerId, SplitLine, SplitLineId } from './types';
 
 // 地块的权威数据：切分线和标记点。由 RoadNetwork 持有，跟路网一起进存档、走变更集。
 
 export interface ParcelDataJSON {
   readonly splitLines?: readonly { readonly id: SplitLineId; readonly points: readonly { readonly x: number; readonly y: number }[] }[];
-  readonly parcelMarkers?: readonly { readonly id: ParcelMarkerId; readonly x: number; readonly y: number }[];
+  readonly parcelMarkers?: readonly ParcelMarkerJSON[];
   readonly nextSplitLineId?: SplitLineId;
   readonly nextParcelMarkerId?: ParcelMarkerId;
+}
+
+export interface ParcelMarkerJSON {
+  readonly id: ParcelMarkerId;
+  readonly x: number;
+  readonly y: number;
+  readonly use: LandUse;
+  readonly intensity: Intensity;
+  readonly far: number;
+  readonly height: number;
+  readonly commercialShare?: number;
 }
 
 export class ParcelStore {
@@ -103,7 +115,7 @@ export class ParcelStore {
     const markers = this.markers();
     return {
       ...(lines.length > 0 ? { splitLines: lines.map((l) => ({ id: l.id, points: l.points.map((p) => ({ x: p.x, y: p.y })) })) } : {}),
-      ...(markers.length > 0 ? { parcelMarkers: markers.map((m) => ({ id: m.id, x: m.position.x, y: m.position.y })) } : {}),
+      ...(markers.length > 0 ? { parcelMarkers: markers.map(markerJSON) } : {}),
       ...(this.nextLineId > 1 ? { nextSplitLineId: this.nextLineId } : {}),
       ...(this.nextMarkerId > 1 ? { nextParcelMarkerId: this.nextMarkerId } : {}),
     };
@@ -144,7 +156,21 @@ export class ParcelStore {
         const m = obj(raw, '标记点');
         const id = num(m['id'], 'parcelMarker.id');
         if (markers.some((x) => x.id === id)) fail(`标记点 id ${id} 重复`);
-        markers.push({ id, position: { x: num(m['x'], 'parcelMarker.x'), y: num(m['y'], 'parcelMarker.y') } });
+        const use = m['use'];
+        if (!LAND_USES.includes(use as LandUse)) fail(`标记点 ${id} 的用地性质 ${String(use)} 不认识`);
+        const intensity = m['intensity'];
+        if (!INTENSITIES.includes(intensity as Intensity)) fail(`标记点 ${id} 的强度档 ${String(intensity)} 不认识`);
+        const share = m['commercialShare'];
+        if ((use === 'mixed') !== (share !== undefined)) fail(`标记点 ${id}：商业占比只有商住混合有，且必须有`);
+        markers.push({
+          id,
+          position: { x: num(m['x'], 'parcelMarker.x'), y: num(m['y'], 'parcelMarker.y') },
+          use: use as LandUse,
+          intensity: intensity as Intensity,
+          far: num(m['far'], 'parcelMarker.far'),
+          height: num(m['height'], 'parcelMarker.height'),
+          ...(share !== undefined ? { commercialShare: num(share, 'parcelMarker.commercialShare') } : {}),
+        });
       }
     }
     this.apply({ added, removed: [], modified: [] }, { added: markers, removed: [], modified: [] });
@@ -178,6 +204,11 @@ export function cloneSplitLine(l: SplitLine): SplitLine {
 /** 复制全部字段（后续任务加的规划字段也一起复制）。 */
 export function cloneMarker(m: ParcelMarker): ParcelMarker {
   return { ...m, position: { x: m.position.x, y: m.position.y } };
+}
+
+function markerJSON(m: ParcelMarker): ParcelMarkerJSON {
+  const { id, position, ...plan } = m;
+  return { id, x: position.x, y: position.y, ...plan };
 }
 
 export function sameSplitLine(a: SplitLine, b: SplitLine): boolean {
