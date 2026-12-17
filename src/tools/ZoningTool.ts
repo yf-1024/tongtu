@@ -3,7 +3,7 @@ import { FAR_RANGE, floorArea, HEIGHT_RANGE, indicatorWarnings, intensitySpec, L
 import { snapToBoundary, splitLineNear } from '../core/parcels/operations';
 import type { Intensity, LandUse, Parcel, ParcelMarker, SplitLineId } from '../core/parcels/types';
 import { ParcelOverlay } from '../render/ParcelOverlay';
-import { EMPTY_ZONING_PANEL, type ZoningBrush, type ZoningPanelInfo } from './zoningPanel';
+import { EMPTY_ZONING_PANEL, type ZoningBrush, type ZoningBrushPatch, type ZoningPanelInfo } from './zoningPanel';
 import type { EditorContext, HintText } from './EditorContext';
 import { cancelKeys } from './hints';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
@@ -47,9 +47,11 @@ export class ZoningTool implements Tool {
     private readonly onPanel: (info: ZoningPanelInfo) => void,
   ) {}
 
-  /** 选画笔的性质、档或占比；use 设为 null 放下画笔。 */
-  setBrush(patch: Partial<ZoningBrush>): void {
-    this.brush = { ...this.brush, ...patch };
+  /** 改画笔；use 设为 null 放下画笔。 */
+  setBrush(patch: ZoningBrushPatch): void {
+    const { shareDelta, ...rest } = patch;
+    const share = this.brush.commercialShare + (shareDelta ?? 0);
+    this.brush = { ...this.brush, ...rest, commercialShare: Math.round(Math.min(SHARE_RANGE.max, Math.max(SHARE_RANGE.min, share)) * 100) / 100 };
     this.stroke = null;
     if (this.brush.use !== null) this.cancelDraft();
     this.editor.setHint(this.brush.use !== null ? BRUSH_HINT : HINT);

@@ -2,7 +2,7 @@ import type { EntityChanges } from '../commands/Changeset';
 import type { Bounds } from '../math/curve';
 import type { Vec2 } from '../math/types';
 import { ringBounds } from '../blocks/ring';
-import { INTENSITIES, LAND_USES } from './landUse';
+import { FAR_RANGE, HEIGHT_RANGE, INTENSITIES, LAND_USES, SHARE_RANGE } from './landUse';
 import type { Intensity, LandUse, ParcelMarker, ParcelMarkerId, SplitLine, SplitLineId } from './types';
 
 // 地块的权威数据：切分线和标记点。由 RoadNetwork 持有，跟路网一起进存档、走变更集。
@@ -132,6 +132,8 @@ export class ParcelStore {
     const num = (x: unknown, what: string): number => (typeof x === 'number' && Number.isFinite(x) ? x : fail(`${what} 不是有限数字`));
     const obj = (x: unknown, what: string): Record<string, unknown> =>
       typeof x === 'object' && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : fail(`${what} 不是对象`);
+    const inRange = (x: number, r: { readonly min: number; readonly max: number }, what: string): number =>
+      x >= r.min && x <= r.max ? x : fail(`${what} ${x} 不在 ${r.min}～${r.max} 之间`);
     const arr = (x: unknown, what: string): unknown[] => (Array.isArray(x) ? x : fail(`${what} 不是数组`));
     const added: SplitLine[] = [];
     if (data['splitLines'] !== undefined) {
@@ -167,9 +169,9 @@ export class ParcelStore {
           position: { x: num(m['x'], 'parcelMarker.x'), y: num(m['y'], 'parcelMarker.y') },
           use: use as LandUse,
           intensity: intensity as Intensity,
-          far: num(m['far'], 'parcelMarker.far'),
-          height: num(m['height'], 'parcelMarker.height'),
-          ...(share !== undefined ? { commercialShare: num(share, 'parcelMarker.commercialShare') } : {}),
+          far: inRange(num(m['far'], 'parcelMarker.far'), FAR_RANGE, `标记点 ${id} 的容积率`),
+          height: inRange(num(m['height'], 'parcelMarker.height'), HEIGHT_RANGE, `标记点 ${id} 的限高`),
+          ...(share !== undefined ? { commercialShare: inRange(num(share, 'parcelMarker.commercialShare'), SHARE_RANGE, `标记点 ${id} 的商业占比`) } : {}),
         });
       }
     }

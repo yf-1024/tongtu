@@ -11,7 +11,7 @@ import type { TrafficMode, WideningChange } from '../tools/trafficEditTypes';
 import type { InterchangeForm, InterchangeTier } from '../core/network/interchangeTemplate';
 import type { RingLanes } from '../core/network/roundabout';
 import type { Intensity, LandUse } from '../core/parcels/types';
-import type { ZoningBrush } from '../tools/zoningPanel';
+import type { ZoningBrushPatch } from '../tools/zoningPanel';
 import type { ScrollMode } from '../tools/wheelInput';
 import type { PerfReport } from './perfReport';
 import type { Snapshot } from './snapshot';
@@ -96,7 +96,7 @@ export interface AppApi {
   setRoundaboutRadius(radius: number): void;
   setRoundaboutLanes(lanes: RingLanes): void;
   /** 区划工具的画笔：性质（null 放下画笔，'none' 清除规划）、档、商住混合的商业占比。 */
-  setZoningBrush(patch: Partial<ZoningBrush>): void;
+  setZoningBrush(patch: ZoningBrushPatch): void;
   /** 区划工具选中地块：改性质（'none' 清除）、改档（指标换成档的默认值）、容积率、限高、商业占比在当前值上加减。 */
   setParcelUse(use: LandUse | 'none'): void;
   setParcelIntensity(intensity: Intensity): void;

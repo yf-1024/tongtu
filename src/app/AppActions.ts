@@ -20,7 +20,7 @@ import type { TrafficTool } from '../tools/TrafficTool';
 import type { InterchangeTool } from '../tools/InterchangeTool';
 import type { RoundaboutTool } from '../tools/RoundaboutTool';
 import type { ZoningTool } from '../tools/ZoningTool';
-import type { ZoningBrush } from '../tools/zoningPanel';
+import type { ZoningBrushPatch } from '../tools/zoningPanel';
 import type { Intensity, LandUse } from '../core/parcels/types';
 import type { RingLanes } from '../core/network/roundabout';
 import type { InterchangeForm, InterchangeTier } from '../core/network/interchangeTemplate';
@@ -397,7 +397,7 @@ export abstract class AppActions implements AppApi {
     this.roundaboutTool.setLanes(lanes);
   }
 
-  setZoningBrush(patch: Partial<ZoningBrush>): void {
+  setZoningBrush(patch: ZoningBrushPatch): void {
     this.zoningTool.setBrush(patch);
   }
 

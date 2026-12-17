@@ -10,6 +10,9 @@ export interface ZoningBrush {
   readonly commercialShare: number;
 }
 
+/** 改画笔：性质、档；shareDelta 是商业占比在当前值上的加减。 */
+export type ZoningBrushPatch = Partial<Omit<ZoningBrush, 'commercialShare'>> & { readonly shareDelta?: number };
+
 /** 选中地块的读数（面板用）。 */
 export interface SelectedParcelInfo {
   readonly area: number;

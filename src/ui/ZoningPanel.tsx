@@ -35,7 +35,7 @@ function BrushSection({ app, brush }: { app: AppApi; brush: ZoningBrush }) {
       </OptionRow>
       {brush.use === 'mixed' && (
         <OptionRow label="商业占比" title="商业建筑面积占地上建筑面积的比例">
-          <ShareStepper value={brush.commercialShare} onStep={(d) => app.setZoningBrush({ commercialShare: Math.round((brush.commercialShare + d) * 100) / 100 })} />
+          <ShareStepper value={brush.commercialShare} onStep={(d) => app.setZoningBrush({ shareDelta: d })} />
         </OptionRow>
       )}
       <div className="panel-note">
