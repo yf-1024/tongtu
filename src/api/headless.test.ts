@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildScenario } from '../core/testing/scenarios';
+import { RoadNetwork } from '../core/network/RoadNetwork';
+import { buildGrid, buildScenario } from '../core/testing/scenarios';
 import { createHeadlessGame } from './headless';
 
 // Node 无界面游戏：同一个脚本两次逐位相同；复制出来的两份互相独立；复制不改变结果。
@@ -66,5 +67,18 @@ describe('无界面游戏', () => {
     const v = (await a.api.call('vehicles', { limit: 500 })) as { ok: true; value: { items: { type: number | string }[] } };
     const types = new Set(v.value.items.map((x) => x.type));
     expect(types.size).toBeGreaterThan(1);
+  });
+
+  it('blocks 查询读街坊缓存：拆掉中间一段路两个街坊合成一个，撤销后恢复', async () => {
+    const network = new RoadNetwork();
+    buildGrid(network, 3, 100);
+    const game = createHeadlessGame({ network });
+    const count = async () => ((await game.api.call('blocks')) as { value: { count: number } }).value.count;
+    expect(await count()).toBe(4);
+    const found = (await game.api.call('find', { kind: 'segment', near: { x: 0, y: 50, radius: 5 } })) as { value: { items: { id: number }[] } };
+    expect((await game.api.apply('removeRoad', { id: found.value.items[0]!.id })).ok).toBe(true);
+    expect(await count()).toBe(3);
+    game.api.undo();
+    expect(await count()).toBe(4);
   });
 });

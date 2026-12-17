@@ -1,3 +1,4 @@
+import type { BlockCache } from '../core/blocks/BlockCache';
 import type { GeometryCache } from '../core/geometry/GeometryCache';
 import type { Changeset } from '../core/commands/Changeset';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
@@ -8,6 +9,8 @@ import type { SimBackend } from './simBackend';
 export interface ApiWorld {
   readonly network: RoadNetwork;
   readonly geometry: GeometryCache;
+  /** 街坊缓存；没有的会话 blocks 查询报错。 */
+  readonly blocks?: BlockCache;
   /** 模拟后端；没有模拟的会话为空，运行数据查询会报错。 */
   readonly sim?: SimBackend;
 }

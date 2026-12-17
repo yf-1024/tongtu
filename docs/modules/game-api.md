@@ -28,6 +28,7 @@
 | `find` | `kind`（`node` / `segment`）；`near: { x, y, radius }`、`degree`、`control`（只找节点）；`roadClass`、`crossSection`（只找路段）；`limit`（默认 100） | `{ total, items }` |
 | `junction` | `id`（要是平面路口：3 条及以上的臂） | 各臂（路段、方位角、进出口机动车道数、禁左禁掉头）、流向、控制方式；信号路口有相位、绿灯、黄灯、全红、周期、相位差、待转区；无信号路口有让行标志 |
 | `segment` | `id` | 两端节点和类型、长度、横断面、机动车道数、限速、限行、进口道实线长度 |
+| `blocks` | 无 | 全部[街坊](blocks.md)：`count`、`totalArea`（米²）、`items`（每项 `key`、`area`、`holes` 洞数、`corners`、`segments` 边界路段、`bounds`）；没有街坊缓存的会话报错 |
 | `catalog` | 无 | 目录 |
 
 ### 运行数据查询

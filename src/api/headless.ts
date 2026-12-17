@@ -1,3 +1,4 @@
+import { BlockCache } from '../core/blocks/BlockCache';
 import { GeometryCache } from '../core/geometry/GeometryCache';
 import { UndoStack } from '../core/commands/UndoStack';
 import { RoadNetwork } from '../core/network/RoadNetwork';
@@ -31,6 +32,8 @@ export interface HeadlessGame {
   readonly api: GameApi;
   readonly network: RoadNetwork;
   readonly geometry: GeometryCache;
+  /** 街坊缓存：路网修改后按几何变更增量更新。 */
+  readonly blocks: BlockCache;
   /** 模拟引擎；测试和自定义统计直接读 sim.engine。 */
   readonly sim: Simulation;
   /** 当前模拟时间（秒）。 */
@@ -62,6 +65,7 @@ const STEP_SECONDS = 0.1;
 
 class Game implements HeadlessGame {
   readonly api: GameApi;
+  readonly blocks: BlockCache;
   private readonly undoStack: UndoStack;
   private table: LaneTable;
   private view: SnapshotView | null = null;
@@ -80,12 +84,13 @@ class Game implements HeadlessGame {
     private readonly bikes: boolean,
     mixPercent?: readonly number[],
   ) {
+    this.blocks = new BlockCache(network, geometry);
     network.events.on('change', () => (this.dirty = true));
     this.undoStack = new UndoStack(network);
     this.table = buildLaneTable(graph);
     this.mixPercent = mixPercent ? [...mixPercent] : sim.config.vehicleMix.map((x) => Math.round(x * 100));
     const host: ActionHost = { undoStack: this.undoStack, runtime: this.runtimeHost() };
-    this.api = createGameApi(() => ({ network, geometry, sim: this.backend() }), () => host);
+    this.api = createGameApi(() => ({ network, geometry, blocks: this.blocks, sim: this.backend() }), () => host);
   }
 
   get time(): number {
