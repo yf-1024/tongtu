@@ -71,10 +71,10 @@ export interface ToolMeta {
   readonly parent?: string;
 }
 
-/** 撤销 / 重做的实际实现。 */
+/** 撤销 / 重做的实际实现；返回是否撤销或重做了一步。 */
 export interface HistoryHandlers {
-  undo(): void;
-  redo(): void;
+  undo(): boolean;
+  redo(): boolean;
 }
 
 /** 给界面和工具的操作（AppApi 的实现）：多数转给工具、模拟和状态栏。App（App.ts）继承它并负责创建这些对象。 */
@@ -121,11 +121,13 @@ export abstract class AppActions implements AppApi {
   }
 
   undo(): void {
-    this.history?.undo();
+    const prior = useUiStore.getState().notice;
+    if (this.history?.undo() && prior !== null) this.status.clearNotice(prior.id);
   }
 
   redo(): void {
-    this.history?.redo();
+    const prior = useUiStore.getState().notice;
+    if (this.history?.redo() && prior !== null) this.status.clearNotice(prior.id);
   }
 
   newMap(kind: NewMapKind, terrain?: GeneratedTerrainJSON): void {
@@ -635,7 +637,7 @@ export abstract class AppActions implements AppApi {
     this.status.setHint(text);
   }
 
-  /** 屏幕顶部的通知；新通知替换旧通知，info 几秒后自动消失，warn 和 error 留到玩家关掉。 */
+  /** 屏幕顶部的通知；新通知替换旧通知，info 几秒后自动消失，warn 和 error 留到玩家关掉，撤销、重做时清掉。 */
   notify(text: string, tone: NoticeTone = 'warn', detail?: string): void {
     this.status.notify(text, tone, detail);
   }

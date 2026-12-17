@@ -13,7 +13,7 @@ import type { WheelDevice } from './wheelInput';
 import type { XrayDemand, XrayDemandSource } from './xrayDemand';
 
 /** 选中路口：状态栏只写当前能做的操作。 */
-const JUNCTION_HINT = (d: WheelDevice): string => `在右侧面板修改 · 点路口外或 ${cancelKeys(d)} 取消`;
+const JUNCTION_HINT = (d: WheelDevice): string => `在面板里改 · ${cancelKeys(d)} 取消`;
 
 /** Alt + 滚轮改节点高度：滚动量累计这么多像素算一格。 */
 const WHEEL_STEP_PX = 40;
