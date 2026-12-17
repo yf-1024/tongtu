@@ -1,4 +1,5 @@
 import type { Changeset } from '../core/commands/Changeset';
+import { BlockCache } from '../core/blocks/BlockCache';
 import { UndoStack } from '../core/commands/UndoStack';
 import type { Unsubscribe } from '../core/events';
 import { GeometryCache } from '../core/geometry/GeometryCache';
@@ -17,10 +18,11 @@ export interface WorldHooks {
   warn(text: string): void;
 }
 
-/** 当前的世界：路网（权威数据）、几何缓存、撤销栈。 */
+/** 当前的世界：路网（权威数据）、几何缓存、街坊缓存、撤销栈。 */
 export class World {
   network!: RoadNetwork;
   geometry!: GeometryCache;
+  blocks!: BlockCache;
   undoStack!: UndoStack;
   /** 换地图和每次路网修改时加 1；工具和标志按它判断要不要重算。 */
   revision = 0;
@@ -28,12 +30,13 @@ export class World {
 
   constructor(private readonly hooks: WorldHooks) {}
 
-  /** 换上一个新路网：几何缓存、撤销栈全部重建。 */
+  /** 换上一个新路网：几何缓存、街坊缓存、撤销栈全部重建。 */
   replace(network: RoadNetwork): void {
     this.dispose();
     this.network = network;
     this.geometry = new GeometryCache(network);
     markLoad('几何');
+    this.blocks = new BlockCache(network, this.geometry);
     this.undoStack = new UndoStack(network);
     this.revision++;
     this.hooks.replaced(network, this.geometry);
@@ -70,6 +73,7 @@ export class World {
   dispose(): void {
     for (const d of this.disposers) d();
     this.disposers = [];
+    this.blocks?.dispose();
     this.geometry?.dispose();
   }
 }

@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { ActionHost } from '../api';
 import type { UndoStack } from '../core/commands/UndoStack';
+import type { BlockCache } from '../core/blocks/BlockCache';
 import type { GeometryCache } from '../core/geometry/GeometryCache';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
 import { RoadRenderer } from '../render/roads/RoadRenderer';
@@ -270,6 +271,10 @@ export class App extends AppActions {
 
   get geometry(): GeometryCache {
     return this.world.geometry;
+  }
+
+  get blocks(): BlockCache {
+    return this.world.blocks;
   }
 
   get undoStack(): UndoStack {

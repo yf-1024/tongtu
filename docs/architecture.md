@@ -59,6 +59,7 @@ src/
     math/                 Vec2/Vec3、贝塞尔、弧长参数化、折线、相交测试、两端相切连接（tangentPath.ts）
     network/              路网模型（RoadNetwork）、横断面与预设、修改操作
     geometry/             从路网推导几何：路段、路口、车道曲线、标线（纯函数 + 缓存）
+    blocks/               街坊识别（缓存，增量更新）
     commands/             变更集（Changeset）、命令、撤销栈
     snapping/             吸附与对齐引擎、修路测量
     events.ts             类型安全的事件发射器
