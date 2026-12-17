@@ -23,14 +23,14 @@ export function simDoors(list: readonly ParcelDoors[]): KeyedDoor[] {
   return out;
 }
 
-/** 已规划的地块（ParcelCache）的车行门和出行计划同步进模拟：先门后计划。无界面会话、measure、scenario-hash 和测试共用这一处。 */
+/** 已规划的地块（ParcelCache）的车行门和出行计划同步进模拟：先门后计划。无界面会话和 syncNetworkParcels 共用这一处。 */
 export function syncParcelsToSim(sim: Simulation, parcels: ParcelCache, geometry: GeometryCache): void {
   const planned = new DoorPlanner(parcels, geometry).all();
   sim.syncDoors(simDoors(planned));
   sim.syncTripParcels(tripParcels(planned));
 }
 
-/** 路网里有地块标记点时，为它新建街坊和地块缓存并同步进模拟（路网不再修改的场景：measure、scenario-hash、测试）；没有标记点时什么也不做，模拟保持按出入口随机出车。 */
+/** 路网里有地块标记点时，为它新建街坊和地块缓存并同步进模拟（路网不再修改的入口：measure、scenario-hash、探针）；没有标记点时什么也不做，模拟保持按出入口随机出车。 */
 export function syncNetworkParcels(sim: Simulation, network: RoadNetwork, geometry: GeometryCache): void {
   if (network.parcelData.markerCount === 0) return;
   const blocks = new BlockCache(network, geometry);
