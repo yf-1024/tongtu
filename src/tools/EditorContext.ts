@@ -9,7 +9,8 @@ import type { GeometryCache } from '../core/geometry/GeometryCache';
 import type { Vec2, Vec3 } from '../core/math/types';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
 import type { ParcelCache } from '../core/parcels/ParcelCache';
-import type { SplitLineId } from '../core/parcels/types';
+import type { Zoning } from '../core/parcels/landUse';
+import type { ParcelMarkerId, SplitLineId } from '../core/parcels/types';
 import type { CameraController } from '../render/CameraController';
 import type { RoadPick } from '../render/roads/RoadRenderer';
 import type { WheelDevice } from './wheelInput';
@@ -95,6 +96,10 @@ export interface EditorActions {
   /** 画切分线：两端吸附到红线或别的切分线上，要切出新地块。 */
   addSplitLine(points: readonly Vec2[], label: string): ActionOutcome;
   removeSplitLine(id: SplitLineId, label: string): ActionOutcome;
+  /** 刷用地：points 落到的地块写入 zoning；null 是清除规划。 */
+  zoneParcels(points: readonly Vec2[], zoning: Zoning | null, label: string): ActionOutcome;
+  /** 改一个地块的容积率、限高、商业占比；超出档上限时 warnings 有提示。 */
+  setParcelIndicators(id: ParcelMarkerId, patch: { readonly far?: number; readonly height?: number; readonly commercialShare?: number }, label: string): ActionOutcome;
 }
 
 /**

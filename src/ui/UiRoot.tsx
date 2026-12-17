@@ -13,6 +13,7 @@ import { DevStatusInfo, HintBar, NoticeBar, StatusInfo } from './StatusBar';
 import { TrafficBar } from './TrafficBar';
 import { TrafficSubPanel } from './TrafficSubPanel';
 import { VehiclePanel } from './VehiclePanel';
+import { ZoningPanel } from './ZoningPanel';
 import { useUiStore } from './store';
 import './ui.css';
 
@@ -37,6 +38,7 @@ export function UiRoot({ app }: { app: AppApi }) {
           <InfoViewPanel app={app} />
           <EditPanel app={app} />
           <TrafficSubPanel app={app} />
+          <ZoningPanel app={app} />
         </div>
         <div className="tongtu-dock">
           <div className="tongtu-bottom">
