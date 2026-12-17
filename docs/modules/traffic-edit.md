@@ -36,7 +36,7 @@
 - **限速**：20～120 km/h（`SPEED_OPTIONS`）；"除小客车外"：同路段限速和低于路段生效限速的档位（`otherSpeedOptions`），路段限速改到不高于它时 core 在同一个变更集里清掉它。
 - **车型限行**：禁止小货车、大货车、大客车（`BANNABLE_TYPES`，小客车不能禁），存成车型掩码 `bannedVehicleTypes`；多选时统一设到所有段。
 - 设成与默认相同的值时存成"没有值"（`planTrafficBatch`）。
-- **进口道加车道**（`widen` 模式，规则见 [进口道展宽](approach-widening.md)）：入口是路段圆盘的"进口道加车道"分组（多选时不可用）。点它时 `EditTool.openGroup` 用选中的那一段调 `TrafficTool.startWidening`（嵌入的那份），下方 `EditBottomPanel` 显示 `WideningPanel`；圆盘保留，再点一次分组退回。
+- **进口道加车道**（`widen` 模式，规则见 [进口道展宽](approach-widening.md)）：入口是路段圆盘的"进口道加车道"分组（多选时不可用）。点它时 `EditTool.openGroup` 用选中的那一段调 `TrafficTool.startWidening`（嵌入的那份），下方 `EditBottomPanel` 显示 `WideningPanel`；圆盘保留，再点一次分组退回。圆盘排在底部 dock 以上的区域，不被底部面板挡住。
 
 ## 路段掉头页
 
