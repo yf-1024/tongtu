@@ -36,6 +36,18 @@ export interface ParcelMarker {
   readonly height: number;
   /** 商业建筑面积占地上建筑面积的比例（0～1），只有商住混合有。 */
   readonly commercialShare?: number;
+  /** 玩家拖过的门（按平面点记，落在地块临路的红线上）；没有这个字段时门全部按规则自动开（core/parcels/doors.ts）。 */
+  readonly doors?: readonly ParcelDoor[];
+}
+
+/** 门的种类：车行门、人行门（docs/design/zoning.md"门"）。 */
+export type DoorKind = 'vehicle' | 'pedestrian';
+
+/** 存在标记点上的一个门：种类和平面位置（米）。 */
+export interface ParcelDoor {
+  readonly kind: DoorKind;
+  readonly x: number;
+  readonly y: number;
 }
 
 /** 一个地块：街坊被切分线切开后的一块。由街坊和切分线算出，不进存档。 */

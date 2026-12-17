@@ -413,6 +413,10 @@ export abstract class AppActions implements AppApi {
     this.zoningTool.adjustSelectedIndicators(delta);
   }
 
+  resetParcelDoors(): void {
+    this.zoningTool.resetSelectedDoors();
+  }
+
   setRoadMode(mode: RoadModeUi): void {
     this.roadTool.setMode(mode);
   }

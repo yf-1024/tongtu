@@ -1,13 +1,13 @@
 # parcels：地块、切分线和标记点
 
-位置：`src/core/parcels/`。[街坊](blocks.md)被切分线切成[地块](../glossary.md)；存档只存切分线和标记点，地块形状每次由街坊和切分线算出。玩法规则见[区域规划](../design/zoning.md#街坊和地块)，决策理由见[地块制区域规划](../../.agents/notes/proposed/feature/2026-10-28-地块制区域规划.md)。
+位置：`src/core/parcels/`；子页：[地块的门](parcels-doors.md)。[街坊](blocks.md)被切分线切成[地块](../glossary.md)；存档只存切分线和标记点，地块形状每次由街坊和切分线算出。玩法规则见[区域规划](../design/zoning.md#街坊和地块)，决策理由见[地块制区域规划](../../.agents/notes/proposed/feature/2026-10-28-地块制区域规划.md)。
 
 ## 数据放在哪
 
 - **切分线、标记点**是权威数据，放在路网里：`RoadNetwork.parcelData`（`ParcelStore`）。随路网 JSON 存档（`splitLines`、`parcelMarkers`、`nextSplitLineId`、`nextParcelMarkerId`，没有时不写），修改走[变更集](network.md)的 `splitLines`、`parcelMarkers` 两组，id 永不复用。
 - 只改切分线、标记点的变更集不发路网的 `change` 事件（几何、车道图、模拟不重建），发 `parcels` 事件；`World` 收到后 `revision` 加一、写自动存档。
 - **地块**是缓存：`ParcelCache` 按街坊对象和切分线版本（`ParcelStore.lineRevision`）缓存每个街坊的切分结果，街坊变了就删。
-- 标记点记位置、用地性质 `use`、强度档 `intensity`、容积率 `far`、限高 `height`，商住混合还有商业占比 `commercialShare`；#588 的门等字段也挂在 `ParcelMarker` 上。复制标记点用 `{ ...marker, id, position }`，新字段自动跟着复制。没有标记点的地块是未规划地块。存档里每个标记点是 `{ id, x, y, use, intensity, far, height, commercialShare? }`，读档时校验性质和档的取值。
+- 标记点记位置、用地性质 `use`、强度档 `intensity`、容积率 `far`、限高 `height`，商住混合还有商业占比 `commercialShare`，玩家拖过门时还有门 `doors`（见[地块的门](parcels-doors.md)）。复制标记点用 `{ ...marker, id, position }`，新字段自动跟着复制。没有标记点的地块是未规划地块。存档里每个标记点是 `{ id, x, y, use, intensity, far, height, commercialShare?, doors? }`，读档时校验性质、档和门种类的取值。
 
 ## 对外接口
 
@@ -20,7 +20,7 @@
 | `planAddSplitLine`、`planRemoveSplitLine`、`planZoneParcels`、`planSetParcelIndicators`、`planRemoveMarker` | `operations.ts` | 规划一次修改，返回变更集或中文错误（改指标超出档上限时带警告）；`snapToBoundary`（吸附到红线、洞边、切分线）、`splitLineNear`（光标附近的切分线） |
 | `LAND_USES`、`intensitySpec`、`zoningOf`、`floorArea`、`indicatorWarnings` | `landUse.ts` | 用地性质和名称、分类代码；各性质各档的指标（居住取 GB 50180-2018 表 4.0.2，其余暂定）；选档的默认指标（容积率取档的上限）；建筑面积；超出档上限的提示 |
 
-持有方：`src/app/World.ts` 的 `World.parcels`（经 `App.parcels`、`EditorContext.parcels` 读）、`src/api/headless.ts` 的 `HeadlessGame.parcels`。游戏接口的 `parcels` 查询和四项操作读它（[game-api](game-api.md)）。
+持有方：`src/app/World.ts` 的 `World.parcels`（经 `App.parcels`、`EditorContext.parcels` 读）、`src/api/headless.ts` 的 `HeadlessGame.parcels`。游戏接口的 `parcels` 查询和地块操作读它（[game-api](game-api.md)）。`parcels` 查询返回 `count`、`totalArea`（米²）、`items`（每项 `block` 街坊 key、`index` 街坊内序号、`area`、`marker` 生效的标记点 id 或 null、`use`、`floorArea`、`point` 内部一点、`bounds`）、`splitLines`、`markers`（标记点的全部字段）。
 
 ## 切分规则
 

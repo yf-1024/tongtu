@@ -25,7 +25,7 @@ import type { SimConfig } from '../sim/engine/config';
 import type { JunctionStats, TrafficOverview } from '../sim/engine/junctionStats';
 import type { RoadUse } from '../sim/engine/roadUse';
 import type { VehicleInfo } from '../sim/engine/vehicleInfo';
-import type { DoorOp, DoorResult } from '../sim/engine/doors/doors';
+import type { DoorOp, DoorResult, KeyedDoor } from '../sim/engine/doors/doors';
 import type { WalkerInfo } from '../sim/engine/walking/walkerSnapshot';
 import type { SimPort } from '../sim/worker/protocol';
 import { type BikeTrafficInfo, isMultiplier, type NoticeTone, type SimLoadInfo, type TrafficInfo, type WalkTrafficInfo } from '../ui/store';
@@ -66,6 +66,8 @@ export interface TrafficSimOptions {
   readonly groundHeight: (x: number, y: number) => number;
   /** 开局的时刻和锁定状态（URL 参数、存档或默认）。 */
   readonly clock: ClockState;
+  /** 地块的车行门（按当前路网和标记点算），路网或标记点改过后发给模拟同步。 */
+  readonly doors: () => readonly KeyedDoor[];
 }
 
 /** 人行道服务水平叠加层的查询间隔（真实时间，秒）。 */
@@ -84,6 +86,9 @@ export class TrafficSim {
   /** 当前地图的车道图编译器（增量编译）和切分记录；换地图时新建。 */
   private sync: GraphSync | null = null;
   private dirty = false;
+  /** 地块的门要重新同步；lastDoors 是上次发出的列表（JSON），相同时不再发。 */
+  private doorsDirty = false;
+  private lastDoors = '';
   /** Worker 里的模拟是否已经创建（init 发出过）。 */
   private started = false;
   private speed: SimSpeed = 4;
@@ -208,6 +213,8 @@ export class TrafficSim {
     this.network = network;
     this.geometry = geometry;
     this.dirty = false;
+    this.doorsDirty = true;
+    this.lastDoors = '';
     this.displayTime = 0;
     this.lastErrorShown = null;
     this.overflowShown = false;
@@ -251,10 +258,7 @@ export class TrafficSim {
       callback(new Error('模拟还没有开始'));
       return;
     }
-    if (this.dirty) {
-      this.dirty = false;
-      this.sendGraph();
-    }
+    this.flush();
     this.client.doors(op, callback);
   }
 
@@ -304,9 +308,35 @@ export class TrafficSim {
     return this.client;
   }
 
+  /** 只有标记点改过（门可能变了）：下一帧重新算地块的门，有变化时发给模拟。 */
+  markDoorsDirty(): void {
+    this.doorsDirty = true;
+  }
+
+  /** 发出还没发的路网修改，再同步地块的门。 */
+  private flush(): void {
+    if (this.dirty) {
+      this.dirty = false;
+      this.sendGraph();
+    }
+    if (!this.doorsDirty || !this.client || !this.started) return;
+    this.doorsDirty = false;
+    const doors = this.opts.doors();
+    const text = JSON.stringify(doors);
+    if (text === this.lastDoors) return;
+    this.lastDoors = text;
+    this.client.doors({ kind: 'sync', doors }, (r) => {
+      if (!(r instanceof Error)) return;
+      // 下次路网或标记点修改后重发
+      this.lastDoors = '';
+      this.opts.notify(`地块的门同步失败：${r.message}`, 'error');
+    });
+  }
+
   /** 路网修改后调用：只做标记，下一帧统一重新编译，同一帧内的多次修改只编译一次。 */
   markDirty(): void {
     this.dirty = true;
+    this.doorsDirty = true;
     // 暂停时快照和显示时间都不变，路网改了也要按新的横道几何重新摆人
     this.walkers.invalidate();
   }
@@ -373,10 +403,7 @@ export class TrafficSim {
     const dt = Math.max(0, frameDt);
     const client = this.client;
     if (!client) return;
-    if (this.dirty) {
-      this.dirty = false;
-      this.sendGraph();
-    }
+    this.flush();
     client.setPeopleView(this.opts.peopleView());
     if (this.fastForwarding) {
       if (this.fastForwarding.run.step()) this.endFastForward();

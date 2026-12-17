@@ -107,4 +107,29 @@ describe('无界面游戏', () => {
     expect(await err('addDoorTrips', { from: { node: west, door: 1 }, to: { door: 1 } })).toContain('给且只给一个');
     expect(await err('removeDoor', { door: 9 })).toContain('不存在');
   });
+
+  it('地块的门接进模拟：标记地块后车行门出现在 doors 查询里，能放车；拖门后同一个门挪到新位置', async () => {
+    const network = new RoadNetwork();
+    buildGrid(network, 2, 200, 'collector-4', 60);
+    const game = createHeadlessGame({ network, config: { demandPerMinute: 0, autoSignals: false } });
+    expect((await game.api.apply('zoneParcels', { points: [{ x: 0, y: 0 }], use: 'residential' })).ok).toBe(true);
+    const marker = network.parcelData.markers()[0]!.id;
+    const list = (await game.api.call('parcelDoors')) as { value: { parcels: { doors: { kind: string; segment: number }[] }[] } };
+    const doors = list.value.parcels[0]!.doors;
+    const index = doors.findIndex((d) => d.kind === 'vehicle');
+    const read = async () => ((await game.api.call('doors')) as { value: { doors: { id: number; key: string; segment: number; placed: boolean; departed: number }[] } }).value.doors;
+    expect(await read()).toMatchObject([{ id: 1, key: `${marker}:vehicle`, segment: doors[index]!.segment, placed: true }]);
+
+    const gateway = network.nodeIds().find((id) => network.getNode(id)!.segments.length === 1)!;
+    expect((await game.api.apply('addDoorTrips', { from: { door: 1 }, to: { node: gateway }, count: 2 })).ok).toBe(true);
+    game.run(30);
+    expect((await read())[0]!.departed).toBe(2);
+
+    // 拖到对面的路上
+    const moved = await game.api.apply('moveParcelDoor', { marker, door: index, x: 0, y: -95 });
+    expect(moved.ok).toBe(true);
+    const after = (await read())[0]!;
+    expect(after.id).toBe(1);
+    expect(after.segment).not.toBe(doors[index]!.segment);
+  });
 });

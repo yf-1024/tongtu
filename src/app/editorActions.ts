@@ -6,6 +6,7 @@ import { applySectionAction, changeSectionAction, removeRoadAction, reverseRoadA
 import { greenWaveAction, resetLaneLinksAction, setApproachSignAction, setJunctionControlAction, setSignalPlanAction } from '../api/actions/junctions';
 import { addLaneLinkAction, removeLaneLinkAction, setApproachWideningAction } from '../api/actions/lanes';
 import { addSplitLineAction, removeSplitLineAction, setParcelIndicatorsAction, zoneParcelsAction } from '../api/actions/parcels';
+import { moveParcelDoorAction, resetParcelDoorsAction } from '../api/actions/parcelDoors';
 import type { ApiWorld } from '../api/types';
 import type { GreenWaveId, NodeId, SegmentId } from '../core/network/types';
 import type { ActionOutcome, EditorActions, SectionOutcome } from '../tools/EditorContext';
@@ -95,6 +96,8 @@ export function createEditorActions(world: () => ApiWorld, execute: (label: stri
       return outcome(commitAction(zoneParcelsAction, world(), args, execute, label));
     },
     setParcelIndicators: (id, patch, label) => outcome(commitAction(setParcelIndicatorsAction, world(), { id, ...patch }, execute, label)),
+    moveParcelDoor: (marker, door, p, label) => outcome(commitAction(moveParcelDoorAction, world(), { marker, door, x: p.x, y: p.y }, execute, label)),
+    resetParcelDoors: (marker, label) => outcome(commitAction(resetParcelDoorsAction, world(), { marker }, execute, label)),
     addLaneLink: (id, from, to, label) => outcome(commitAction(addLaneLinkAction, world(), { id, from, to }, execute, label)),
     removeLaneLink: (id, from, to, label) => outcome(commitAction(removeLaneLinkAction, world(), { id, from, to }, execute, label)),
     greenWave: (ids, speedKmh, waveId, label) => {

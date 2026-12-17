@@ -1,5 +1,7 @@
+import { Fragment } from 'react';
 import type { AppApi } from '../app/AppApi';
 import { FAR_RANGE, HEIGHT_RANGE, INTENSITIES, INTENSITY_NAMES, LAND_USE_CODES, LAND_USE_NAMES, LAND_USES, SHARE_RANGE } from '../core/parcels/landUse';
+import { ROAD_CLASS_NAMES } from '../core/network/roadClassNames';
 import type { Intensity, LandUse } from '../core/parcels/types';
 import { LAND_USE_COLORS } from '../render/ParcelOverlay';
 import { areaText, floorAreaText } from '../tools/ZoningTool';
@@ -107,9 +109,43 @@ function ParcelSection({ app, parcel }: { app: AppApi; parcel: SelectedParcelInf
               {w}
             </div>
           ))}
+          <DoorSection app={app} parcel={parcel} />
         </>
       )}
       {!m && <div className="panel-note">未规划。点上面的性质给它刷上</div>}
+    </>
+  );
+}
+
+const DOOR_NAMES = { vehicle: '车行门', pedestrian: '人行门', road: '断头路成的门' } as const;
+
+/** 地块的门：每个门开在哪种路上、是不是自动开的；拖过门以后可恢复自动。 */
+function DoorSection({ app, parcel }: { app: AppApi; parcel: SelectedParcelInfo }) {
+  return (
+    <>
+      <GroupTitle>门</GroupTitle>
+      <div className="zoning-facts">
+        {parcel.doors.map((d, i) => (
+          <Fragment key={i}>
+            <span>{DOOR_NAMES[d.kind]}</span>
+            <b>
+              {ROAD_CLASS_NAMES[d.roadClass]}
+              {d.kind !== 'road' && (d.auto ? ' · 自动' : ' · 玩家放的')}
+            </b>
+          </Fragment>
+        ))}
+      </div>
+      {parcel.doorWarnings.map((w) => (
+        <div key={w} className="panel-warn">
+          {w}
+        </div>
+      ))}
+      <div className="panel-note">在地图上指着门（白点车行门、绿点人行门、橙点离路口不够远）按住沿红线拖动</div>
+      {parcel.marker?.doors && (
+        <Button title="去掉拖过的门，按规则重新开门" onClick={() => app.resetParcelDoors()}>
+          门恢复自动
+        </Button>
+      )}
     </>
   );
 }

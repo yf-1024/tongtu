@@ -8,6 +8,8 @@ import { LAZY_CLASSES } from '../sim/checkpointClasses';
 import { type SimConfig } from '../sim/engine/config';
 import { Simulation } from '../sim/engine/Simulation';
 import { GraphSync } from '../sim/graphSync';
+import { simDoors } from '../sim/parcelDoorSync';
+import { DoorPlanner } from '../core/parcels/doors';
 import type { LaneGraph } from '../sim/graph/types';
 import { SnapshotView } from '../sim/snapshot';
 import { type GameApi, createGameApi } from './GameApi';
@@ -74,6 +76,8 @@ class Game implements HeadlessGame {
   private table: LaneTable;
   private view: SnapshotView | null = null;
   private dirty = false;
+  /** 路网或标记点改过，地块的门要重新同步进模拟；新建时同步一次（读进来的路网可能已有门）。 */
+  private doorsDirty = true;
   private speed: 0 | 1 | 2 | 4 | 6 = 4;
   /** 交通组成的整数百分比；Demand 只存累计阈值，读不回来，所以这里记一份。 */
   private mixPercent: number[];
@@ -90,7 +94,8 @@ class Game implements HeadlessGame {
   ) {
     this.blocks = new BlockCache(network, geometry);
     this.parcels = new ParcelCache(network, this.blocks);
-    network.events.on('change', () => (this.dirty = true));
+    network.events.on('change', () => (this.dirty = this.doorsDirty = true));
+    network.events.on('parcels', () => (this.doorsDirty = true));
     this.undoStack = new UndoStack(network, (cs) => this.parcels.execute(cs));
     this.table = buildLaneTable(graph);
     this.mixPercent = mixPercent ? [...mixPercent] : sim.config.vehicleMix.map((x) => Math.round(x * 100));
@@ -131,15 +136,20 @@ class Game implements HeadlessGame {
     return new Map<object, string>([[graph, 'laneGraph'], [sim.config, 'config']]);
   }
 
-  /** 路网修改后重新编译车道图换进模拟；编译出错直接抛出（没有界面可以提示）。 */
+  /** 路网修改后重新编译车道图换进模拟，再同步地块的门；编译出错直接抛出（没有界面可以提示）。 */
   private syncGraph(): void {
-    if (!this.dirty) return;
-    const graph = this.sync.compile();
-    this.sim.setGraph(graph, this.sync.takeSplits());
-    this.graph = graph;
-    this.table = buildLaneTable(graph);
-    this.view = null;
-    this.dirty = false;
+    if (this.dirty) {
+      const graph = this.sync.compile();
+      this.sim.setGraph(graph, this.sync.takeSplits());
+      this.graph = graph;
+      this.table = buildLaneTable(graph);
+      this.view = null;
+      this.dirty = false;
+    }
+    if (this.doorsDirty) {
+      this.sim.syncDoors(simDoors(new DoorPlanner(this.parcels, this.geometry).all()));
+      this.doorsDirty = false;
+    }
   }
 
   /** 当前步数的快照；同一步内的多次查询共用一份。 */

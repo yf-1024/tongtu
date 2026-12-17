@@ -7,7 +7,7 @@ import type { LandUse, Parcel } from '../core/parcels/types';
 import { toThreeComponents } from './coords';
 import { overlayMaterial } from './LaneLinkOverlay';
 
-// 区划工具的地图图层：按用地性质着色的地块、街坊红线、地块边界、选中和指向的地块、正在画的切分线。贴着地面画（每个顶点各取地面高度）。
+// 区划工具的地图图层：按用地性质着色的地块、街坊红线、地块边界、选中和指向的地块、正在画的切分线、地块的门。贴着地面画（每个顶点各取地面高度）。
 
 const LIFT = 0.25;
 /** 长边按这个间距加点，起伏地形上不钻进地面（米）。 */
@@ -42,6 +42,23 @@ export interface ParcelView {
   readonly brush: { readonly use: LandUse | null; readonly parcels: readonly Parcel[] } | null;
   /** 一个屏幕像素对应的地面距离（米）：线宽按像素定，远看近看一样粗。 */
   readonly pixel: number;
+}
+
+export interface DoorMark {
+  readonly point: Vec2;
+  readonly kind: 'vehicle' | 'pedestrian';
+  /** 满足离路口的距离要求。 */
+  readonly ok: boolean;
+  readonly active: boolean;
+}
+
+const DOOR_VEHICLE = 0xffffff;
+const DOOR_PEDESTRIAN = 0x3cb371;
+const DOOR_WARN = 0xff8c00;
+
+function doorColor(d: DoorMark): number {
+  if (!d.ok) return DOOR_WARN;
+  return d.kind === 'vehicle' ? DOOR_VEHICLE : DOOR_PEDESTRIAN;
 }
 
 /** 一组贴地的三角形，按颜色分网格。 */
@@ -156,6 +173,15 @@ export class ParcelOverlay {
     for (const p of points) g.disc(p, 4 * pixel);
     if (snap) g.disc(snap, 6 * pixel);
     this.add(g, ok ? DRAFT_LINE : RED_LINE, 0.95, 4);
+  }
+
+  /** 区划工具里地块的门：车行门白点、人行门绿点，离路口不够远的车行门橙点；active 的（指着或正在拖的）画大一圈。 */
+  showDoors(doors: readonly DoorMark[], ground: Ground, pixel: number): void {
+    for (const color of [DOOR_VEHICLE, DOOR_PEDESTRIAN, DOOR_WARN]) {
+      const g = new GroundShapes(ground, LIFT + 0.04);
+      for (const d of doors) if (doorColor(d) === color) g.disc(d.point, (d.active ? 9 : 6) * pixel);
+      this.add(g, color, 0.95, 5);
+    }
   }
 
   clear(): void {

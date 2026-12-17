@@ -182,6 +182,7 @@ export class ToolManager {
       if (this.pressedButtons === 0) {
         this.cursor = null;
         this.lastPointer = null;
+        this.active?.onPointerLeave?.();
       }
     });
     on(el, 'pointercancel', (e) => this.resetPointer(e));
