@@ -124,6 +124,8 @@ export interface AppApi {
   setVehicleMixShare(index: number, percent: number): void;
   /** 步行倍数（0～5）：步行出行率 = 倍数 × 出行率。 */
   setWalkMultiplier(multiplier: number): void;
+  /** 出行倍数（0.1～2）：乘在全部地块出行、货运和过境车流上；会记在本地存储里。 */
+  setTripMultiplier(multiplier: number): void;
   /** 自行车倍数（0～5）：自行车出行率 = 倍数 × 出行率。 */
   setBikeMultiplier(multiplier: number): void;
   /** 交通面板开发者数据里的"步行网络"：显示或隐藏步行网络的调试叠加层。 */

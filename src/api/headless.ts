@@ -9,6 +9,7 @@ import { type SimConfig } from '../sim/engine/config';
 import { Simulation } from '../sim/engine/Simulation';
 import { GraphSync } from '../sim/graphSync';
 import { simDoors } from '../sim/parcelDoorSync';
+import { tripParcels } from '../core/trips/tripParcels';
 import { DoorPlanner } from '../core/parcels/doors';
 import type { LaneGraph } from '../sim/graph/types';
 import { SnapshotView } from '../sim/snapshot';
@@ -147,7 +148,9 @@ class Game implements HeadlessGame {
       this.dirty = false;
     }
     if (this.doorsDirty) {
-      this.sim.syncDoors(simDoors(new DoorPlanner(this.parcels, this.geometry).all()));
+      const planned = new DoorPlanner(this.parcels, this.geometry).all();
+      this.sim.syncDoors(simDoors(planned));
+      this.sim.syncTripParcels(tripParcels(planned));
       this.doorsDirty = false;
     }
   }

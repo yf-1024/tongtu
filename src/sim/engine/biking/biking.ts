@@ -80,6 +80,8 @@ export class Biking {
   private multiplier = 0;
   private ratePerMinute = 0;
   private nextTrip = Infinity;
+  /** 有地块出行时为真：不再随机生成自行车出行，由 ParcelTrips 从地块门前的车道出发（setParcelMode）。 */
+  private parcelMode = false;
   private waiting: Departure[] = [];
   // ---- 累计计数 ----
   private departed = 0;
@@ -125,9 +127,41 @@ export class Biking {
     return this.multiplier;
   }
 
+  /** 地块出行开关：打开后不再随机生成自行车出行；关掉时从 now 起重新抽下一次到达。换图后新建的 Biking 默认是关的（继承了旧的到达时刻）。 */
+  setParcelMode(on: boolean, now: number): void {
+    if (on === this.parcelMode) return;
+    this.parcelMode = on;
+    if (!on) this.nextTrip = this.ratePerMinute > 0 ? now + this.rng.exponential(60 / this.ratePerMinute) : Infinity;
+  }
+
+  /** 自行车能骑的车道上离 (x, y) 最近的位置（取小段中点）：车道边（第 0 列）和弧长；没有自行车能骑的车道时为 null。出入口小段不算。 */
+  nearestPlace(x: number, y: number): { lane: number; s: number } | null {
+    const { st, routes } = this;
+    if (!this.places) this.places = new BikePlaces(st.g, routes, st.gateways);
+    const places = this.places;
+    let best = -1;
+    let bestD = Infinity;
+    for (let i = 0; i < places.count; i++) {
+      if (places.gateway[i] === 1) continue;
+      const s = (places.s0[i]! + places.s1[i]!) / 2;
+      const d = Math.hypot(routes.pointX(places.edge[i]!, s) - x, routes.pointY(places.edge[i]!, s) - y);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    return best < 0 ? null : { lane: places.edge[best]!, s: (places.s0[best]! + places.s1[best]!) / 2 };
+  }
+
+  /** 抽一个骑车人的期望速度和车头时距（取 2 个随机数）。 */
+  randomRider(rng: Random): { speed: number; headway: number } {
+    const spread = this.st.config.headwaySpread;
+    return { speed: rng.range(SPEED_MIN, SPEED_MAX), headway: BIKE_HEADWAY * rng.range(1 - spread, 1 + spread) };
+  }
+
   /** 生成到模拟时刻 t 为止到达的出行，再按先后放出等着出发、前后有空间的自行车。在车辆移动之前调用。 */
   update(t: number): void {
-    while (this.nextTrip <= t) {
+    while (!this.parcelMode && this.nextTrip <= t) {
       this.newTrip();
       this.nextTrip += this.rng.exponential(60 / this.ratePerMinute);
     }

@@ -115,6 +115,8 @@ export class Walking {
   private ratePerMinute = 0;
   private nextTrip = Infinity;
   private nextId = 0;
+  /** 有地块出行时为真：不再随机生成步行出行，由 ParcelTrips 从地块的人行门出发（setParcelMode）。 */
+  private parcelMode = false;
   /** 最近一次 update 的模拟时刻（换图时人的位置按它算）。 */
   private time = 0;
   private readonly at = { x: 0, y: 0 };
@@ -174,6 +176,34 @@ export class Walking {
     return this.multiplier;
   }
 
+  /**
+   * 地块出行开关：打开后不再随机生成步行出行，行人过街由地块的步行出行产生；关掉时从 now 起重新抽下一次到达。
+   * 换图后新建的 Walking 默认是关的，由调用方重新打开（打开不取随机数）。
+   */
+  setParcelMode(on: boolean, now: number): void {
+    if (on === this.parcelMode) return;
+    this.parcelMode = on;
+    this.pedestrians.setPoisson(!(on || this.multiplier > 0));
+    if (!on) this.nextTrip = this.ratePerMinute > 0 ? now + this.rng.exponential(60 / this.ratePerMinute) : Infinity;
+  }
+
+  /** 步行网络上离 (x, y) 最近的人行道位置：边和弧长；没有人行道时为 null。 */
+  nearestSidewalk(x: number, y: number): { edge: number; s: number } | null {
+    const walk = this.walk;
+    const out = { s: 0, d: 0 };
+    let best: { edge: number; s: number } | null = null;
+    let bestD = Infinity;
+    for (let e = 0; e < walk.edgeCount; e++) {
+      if (walk.edgeKind[e] !== WALK_SIDEWALK || walk.edgeLength[e]! <= 0) continue;
+      walkNearest(walk, e, x, y, out);
+      if (out.d < bestD) {
+        bestD = out.d;
+        best = { edge: e, s: out.s };
+      }
+    }
+    return best;
+  }
+
   /** 路网上的人，按编号查；只读。 */
   get persons(): ReadonlyMap<number, Person> {
     return this.people;
@@ -196,7 +226,7 @@ export class Walking {
       this.advance(p, fin[i + 1]!);
     }
     fin.length = 0;
-    while (this.nextTrip <= t) {
+    while (!this.parcelMode && this.nextTrip <= t) {
       this.newTrip(this.nextTrip);
       this.nextTrip += this.rng.exponential(60 / this.ratePerMinute);
     }

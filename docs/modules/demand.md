@@ -1,6 +1,6 @@
 # 模块页：sim/engine 出行生成与出入口
 
-[sim/engine 主页](sim-engine.md)的子页：出入口、出行生成、排队与放车、出行结束、平均出行时间。实现在 `src/sim/engine/demand/` 和 `spawning.ts`、`recentTrips.ts`。随机出行只在出入口之间产生；以[门](doors.md)为起终点的出行只由测试接口加。
+[sim/engine 主页](sim-engine.md)的子页：出入口、出行生成、排队与放车、出行结束、平均出行时间。实现在 `src/sim/engine/demand/` 和 `spawning.ts`、`recentTrips.ts`。随机出行只在出入口之间产生；以[门](doors.md)为起终点的出行由测试接口和[地块出行生成](parcel-trips.md)加；有已规划地块时（`DemandGenerator.parcelMode`）出入口之间的随机出行关闭。
 
 ## 出入口（`demand/gateways.ts`）
 

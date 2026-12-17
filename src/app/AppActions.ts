@@ -38,6 +38,7 @@ import {
   DEFAULT_WALK_MULTIPLIER,
   DEFAULT_BIKE_MULTIPLIER,
   saveMultiplier,
+  TRIP_KEY,
   WALK_KEY,
   BIKE_KEY,
   saveScrollMode,
@@ -518,6 +519,12 @@ export abstract class AppActions implements AppApi {
     this.traffic.setWalkMultiplier(multiplier);
     useUiStore.setState({ walkMultiplier: multiplier });
     saveMultiplier(WALK_KEY, multiplier);
+  }
+
+  setTripMultiplier(multiplier: number): void {
+    this.traffic.setTripMultiplier(multiplier);
+    useUiStore.setState({ tripMultiplier: multiplier });
+    saveMultiplier(TRIP_KEY, multiplier);
   }
 
   setBikeMultiplier(multiplier: number): void {

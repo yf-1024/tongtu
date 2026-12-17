@@ -12,6 +12,7 @@ import { TreeLayer } from '../render/trees/TreeLayer';
 import { DoorLayer } from '../render/doors/DoorLayer';
 import { DoorPlanner } from '../core/parcels/doors';
 import { simDoors } from '../sim/parcelDoorSync';
+import { tripParcels } from '../core/trips/tripParcels';
 import { ApproachSigns } from '../render/signs/ApproachSigns';
 import { BrowseTool } from '../tools/BrowseTool';
 import { EditTool } from '../tools/EditTool';
@@ -26,7 +27,7 @@ import { RoundaboutTool } from '../tools/RoundaboutTool';
 import { ToolManager } from '../tools/ToolManager';
 import { BROWSE_HINT } from '../ui/controlsHelp';
 import { UiRoot } from '../ui/UiRoot';
-import { BIKE_KEY, DEFAULT_BIKE_MULTIPLIER, DEFAULT_WALK_MULTIPLIER, WALK_KEY, type ToolInfo, type UiState, loadDemandRate, loadVehicleMix, loadMultiplier, mixFromPercents, readDevParam, useUiStore, wheelDeviceForHints } from '../ui/store';
+import { BIKE_KEY, DEFAULT_BIKE_MULTIPLIER, DEFAULT_WALK_MULTIPLIER, WALK_KEY, type ToolInfo, type UiState, loadDemandRate, loadVehicleMix, loadMultiplier, loadTripMultiplier, mixFromPercents, readDevParam, useUiStore, wheelDeviceForHints } from '../ui/store';
 import { AppActions } from './AppActions';
 import { AutoSave } from './AutoSave';
 import { createEditorContext } from './editorContext';
@@ -159,6 +160,7 @@ export class App extends AppActions {
     const vehicleMixPercent = loadVehicleMix();
     const walkMultiplier = trafficParams.walk ?? loadMultiplier(WALK_KEY, DEFAULT_WALK_MULTIPLIER);
     const bikeMultiplier = trafficParams.bike ?? loadMultiplier(BIKE_KEY, DEFAULT_BIKE_MULTIPLIER);
+    const tripMultiplier = loadTripMultiplier();
     this.source = parseSource(location.search);
     const clock = startClock(trafficParams.clock, this.source);
     this.traffic = new TrafficSim({
@@ -174,7 +176,11 @@ export class App extends AppActions {
       peopleView: () => this.renderer.cameraController.groundViewRect(PEOPLE_VIEW_HEIGHT, PEOPLE_VIEW_REACH),
       groundHeight: (x, y) => this.network.ground.heightAt(x, y),
       clock,
-      doors: () => simDoors(new DoorPlanner(this.world.parcels, this.world.geometry).all()),
+      parcelPlan: () => {
+        const planned = new DoorPlanner(this.world.parcels, this.world.geometry).all();
+        return { doors: simDoors(planned), parcels: tripParcels(planned) };
+      },
+      tripMultiplier,
     });
     this.selection = new VehicleSelection({
       traffic: this.traffic,
@@ -204,7 +210,7 @@ export class App extends AppActions {
     );
     this.junctionColoring = new JunctionColoring(this.renderer.layers.overlay);
     this.crosswalkWatch = new CrosswalkWatch(this.traffic, (crosswalkReadings) => useUiStore.setState({ crosswalkReadings }));
-    useUiStore.setState({ simSpeed: this.traffic.simSpeed, demandPerMinute: demand, vehicleMixPercent, walkMultiplier: trafficParams.pedestrians ? walkMultiplier : null, bikeMultiplier: trafficParams.bikes ? bikeMultiplier : null, traffic: null, vehicle: null });
+    useUiStore.setState({ simSpeed: this.traffic.simSpeed, demandPerMinute: demand, vehicleMixPercent, tripMultiplier, walkMultiplier: trafficParams.pedestrians ? walkMultiplier : null, bikeMultiplier: trafficParams.bikes ? bikeMultiplier : null, traffic: null, vehicle: null });
     // ?signals=off：自动装的灯不画、信号模式里按无信号显示。模拟那一侧的 autoSignals 也取 trafficParams.autoSignals
     this.signalDisplay = new SignalDisplay(
       this.renderer.layers.markings,

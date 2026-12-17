@@ -1,6 +1,6 @@
 # parcels：地块、切分线和标记点
 
-位置：`src/core/parcels/`；子页：[地块的门](parcels-doors.md)。[街坊](blocks.md)被切分线切成[地块](../glossary.md)；存档只存切分线和标记点，地块形状每次由街坊和切分线算出。玩法规则见[区域规划](../design/zoning.md#街坊和地块)，决策理由见[地块制区域规划](../../.agents/notes/proposed/feature/2026-10-28-地块制区域规划.md)。
+位置：`src/core/parcels/`；子页：[地块的门](parcels-doors.md)、[地块出行生成](parcel-trips.md)。[街坊](blocks.md)被切分线切成[地块](../glossary.md)；存档只存切分线和标记点，地块形状每次由街坊和切分线算出。玩法规则见[区域规划](../design/zoning.md#街坊和地块)，决策理由见[地块制区域规划](../../.agents/notes/proposed/feature/2026-10-28-地块制区域规划.md)。
 
 ## 数据放在哪
 
