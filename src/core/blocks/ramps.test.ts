@@ -4,6 +4,7 @@ import type { JunctionGeometry } from '../geometry/types';
 import { distanceToPolygonBoundary, pointInPolygon } from '../math/polygon';
 import type { Vec2 } from '../math/types';
 import { auxCenter, buildNet, type SegSpec } from '../network/rampTesting';
+import { addRoad, buildScenario, v } from '../testing/scenarios';
 import { validateNetwork } from '../network/validate';
 import type { RoadNetwork } from '../network/RoadNetwork';
 import type { RoadNode } from '../network/types';
@@ -226,5 +227,22 @@ describe('分幅点', () => {
     const bs = computeBlocks(net, geo);
     expect(bs.map((x) => x.key)).toEqual(['20-,21-,22-,23-']);
     expectValid(net, geo, bs);
+  });
+});
+
+describe('主辅路', () => {
+  it('主辅路组合路段（带进出口、辅路接入口）围出的街坊：红线沿辅路外缘，满足不变量，不压路面', () => {
+    // sideRoadOpening：东西向主辅路，x = −200、300 两条支路横穿，分隔带上 4 个进出口；南北各加一条路围成街坊，
+    // 北侧 x = 50 一条支路只接北侧辅路（辅路接入口），把北面的街坊一分为二
+    const net = buildScenario('sideRoadOpening');
+    addRoad(net, v(-300, 200), v(400, 200));
+    addRoad(net, v(-300, -200), v(400, -200));
+    addRoad(net, v(50, 200), v(50, 0), { cs: 'local-2' });
+    const geo = new GeometryCache(net);
+    const bs = computeBlocks(net, geo);
+    expect(bs).toHaveLength(3);
+    expect(checkBlockInvariants(net, bs)).toEqual([]);
+    expect(checkBlocksClearOfRoads(net, geo, bs)).toEqual([]);
+    for (const p of [v(-80, 100), v(180, 100), v(50, -100)]) expect(bs.filter((b) => pointInPolygon(p, b.polygon))).toHaveLength(1);
   });
 });
