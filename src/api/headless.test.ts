@@ -78,7 +78,11 @@ describe('无界面游戏', () => {
     const found = (await game.api.call('find', { kind: 'segment', near: { x: 0, y: 50, radius: 5 } })) as { value: { items: { id: number }[] } };
     expect((await game.api.apply('removeRoad', { id: found.value.items[0]!.id })).ok).toBe(true);
     expect(await count()).toBe(3);
+    // 拆路的撤销记录里带上了补的切分线：合并后的街坊仍是两块地
+    const parcels = async () => ((await game.api.call('parcels')) as { value: { count: number; splitLines: unknown[] } }).value;
+    expect(await parcels()).toMatchObject({ count: 4, splitLines: [{ id: 1 }] });
     game.api.undo();
     expect(await count()).toBe(4);
+    expect(await parcels()).toMatchObject({ count: 4, splitLines: [] });
   });
 });
