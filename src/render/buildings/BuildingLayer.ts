@@ -73,7 +73,7 @@ export class BuildingLayer {
       }
       lawn.fill(parcel.polygon, parcel.holes);
       for (const g of entry.massing.gardens) garden.fill(g);
-      for (const r of entry.massing.roads) road.bar(r.a, r.b, r.width);
+      for (const r of entry.massing.roads) road.bar(r.a, r.b, r.width, r.ring === true);
       entry.massing.buildings.forEach((b, i) => {
         matrices.push(placeBuilding(b, ground));
         colors.push(buildingColor(b.kind, i, b.floors));

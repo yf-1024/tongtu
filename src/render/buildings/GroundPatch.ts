@@ -25,8 +25,8 @@ export class GroundPatch {
     for (const f of faces) this.tri(all[f[0]!]!, all[f[1]!]!, all[f[2]!]!, this.ground.flat ? 0 : 6);
   }
 
-  /** 以 a→b 为中线、宽 width 的长条，两端各加半圆。 */
-  bar(a: Vec2, b: Vec2, width: number): void {
+  /** 以 a→b 为中线、宽 width 的长条；round 时两端各加六边形的圆头（环路拐角衔接用）。 */
+  bar(a: Vec2, b: Vec2, width: number, round = false): void {
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     if (len < 1e-6) return;
     const nx = (-(b.y - a.y) / len) * (width / 2);
@@ -38,12 +38,14 @@ export class GroundPatch {
       this.tri({ x: p.x + nx, y: p.y + ny }, { x: p.x - nx, y: p.y - ny }, { x: q.x - nx, y: q.y - ny }, 0);
       this.tri({ x: p.x + nx, y: p.y + ny }, { x: q.x - nx, y: q.y - ny }, { x: q.x + nx, y: q.y + ny }, 0);
     }
-    this.disc(a, width / 2);
-    this.disc(b, width / 2);
+    if (round) {
+      this.disc(a, width / 2);
+      this.disc(b, width / 2);
+    }
   }
 
   private disc(c: Vec2, r: number): void {
-    const n = 8;
+    const n = 6;
     for (let i = 0; i < n; i++) {
       const a0 = (i / n) * Math.PI * 2;
       const a1 = ((i + 1) / n) * Math.PI * 2;

@@ -31,6 +31,8 @@ export interface MassRoad {
   readonly a: Vec2;
   readonly b: Vec2;
   readonly width: number;
+  /** 环路的一段：两端画圆头，拐角衔接。 */
+  readonly ring?: boolean;
 }
 
 export interface MassStats {
@@ -525,8 +527,9 @@ class Frame {
   roads(built: Built): MassRoad[] {
     const out: MassRoad[] = [];
     const inset = this.params.setback / 2;
-    const ring = offsetRing(this.parcel.polygon, inset);
-    for (let i = 0; i < ring.length; i++) out.push({ a: ring[i]!, b: ring[(i + 1) % ring.length]!, width: ROAD_WIDTH - 1 });
+    // 街坊转角是圆弧，顶点很密；环路只留间距 8 m 以上的顶点
+    const ring = thin(offsetRing(this.parcel.polygon, inset), 8);
+    for (let i = 0; i < ring.length; i++) out.push({ a: ring[i]!, b: ring[(i + 1) % ring.length]!, width: ROAD_WIDTH - 1, ring: true });
     const boxes = built.rects.map((r) => ({ cx: r.cx, cy: r.cy, w: r.w + 2, d: r.d + 2 }));
     const free = (q: Vec2): boolean => {
       if (!this.inside(q)) return false;
@@ -702,6 +705,16 @@ function offsetRing(poly: readonly Vec2[], d: number): Vec2[] {
     const n1 = { x: -(p2.y - p1.y) / l1, y: (p2.x - p1.x) / l1 };
     const k = d / Math.max(0.35, 1 + n0.x * n1.x + n0.y * n1.y);
     out.push({ x: p1.x + (n0.x + n1.x) * k, y: p1.y + (n0.y + n1.y) * k });
+  }
+  return out;
+}
+
+/** 去掉离上一个保留点不足 minGap 的点（首点保留）。 */
+function thin(points: readonly Vec2[], minGap: number): Vec2[] {
+  const out: Vec2[] = [];
+  for (const p of points) {
+    const last = out[out.length - 1];
+    if (!last || Math.hypot(p.x - last.x, p.y - last.y) >= minGap) out.push(p);
   }
   return out;
 }
