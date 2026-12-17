@@ -36,6 +36,12 @@ export function createSimHost(post: Post): (message: ToWorker) => void {
         case 'setWalkMultiplier':
           requireSim(sim).setWalkMultiplier(msg.multiplier);
           return;
+        case 'tripParcels':
+          requireSim(sim).syncTripParcels(msg.parcels);
+          return;
+        case 'setTripMultiplier':
+          requireSim(sim).setTripMultiplier(msg.multiplier);
+          return;
         case 'setBikeMultiplier':
           requireSim(sim).setBikeMultiplier(msg.multiplier);
           return;
@@ -88,7 +94,9 @@ export function createSimHost(post: Post): (message: ToWorker) => void {
             buffer = new ArrayBuffer(Math.ceil(s.snapshotBytes() * GROWTH));
             s.writeSnapshot(buffer);
           }
-          post({ type: 'snapshot', buffer, steps, advanceMs, routeMs, routeWaiting: s.routeWaiting, borderTraffic: s.borderTraffic(), walk: s.walkStats(), bike: s.bikeStats() }, [buffer]);
+          const walk = s.walkStats();
+          const bike = s.bikeStats();
+          post({ type: 'snapshot', buffer, steps, advanceMs, routeMs, routeWaiting: s.routeWaiting, borderTraffic: s.borderTraffic(), walk, bike, trips: s.tripStats(walk, bike) }, [buffer]);
           return;
         }
       }

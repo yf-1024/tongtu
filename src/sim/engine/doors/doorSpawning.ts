@@ -1,4 +1,4 @@
-import { VEHICLE_SPECS } from '../../../core/vehicleTypes';
+import { VEHICLE_BIKE, VEHICLE_SPECS } from '../../../core/vehicleTypes';
 import { idmFor } from '../laneChange/neighbors';
 import { initVehicle, setEntrySpeed } from '../spawning';
 import type { EngineState } from '../state';
@@ -6,20 +6,41 @@ import type { EngineState } from '../state';
 // 从门放车（docs/modules/doors.md"出发"）：门内排在最前面的出行等门所在车道有空隙才汇入。
 // 先看空隙再寻路：车道固定，空隙与路线无关，没有空隙时不占寻路额度、不抽随机数。
 
+/** 出行在门内等超过这么久（模拟秒）就放弃，计入 Doors.gaveUp。 */
+export const DOOR_WAIT_MAX = 600;
+
 /** 每个有排队的门每步最多放一辆车，直到寻路额度用完；起始的门每步轮换，额度不会总被 id 小的门用光。 */
 export function spawnFromDoors(st: EngineState): void {
   const doors = st.doors;
   if (doors.queued === 0) return;
   const ids = doors.ids();
+  for (const id of ids) {
+    // 放弃的是排在最前面等得最久的出行；后面的出行进来得更晚，下一步再看
+    while (doors.queueLength(id) > 0 && st.time - doors.frontSince(id) > DOOR_WAIT_MAX) {
+      doors.pop(id);
+      doors.gaveUp++;
+    }
+  }
+  if (doors.queued === 0) return;
+  // 路网里的机动车到了上限：出行留在门内
+  let room = st.config.vehicleLimit - motorVehicles(st);
   const start = doors.spawnTurn++ % ids.length;
   for (let k = 0; k < ids.length; k++) {
-    if (st.routeBudget <= 0) return;
+    if (st.routeBudget <= 0 || room <= 0) return;
     const id = ids[(start + k) % ids.length]!;
-    if (doors.queueLength(id) > 0 && doors.lane(id) >= 0) trySpawn(st, id);
+    if (doors.queueLength(id) > 0 && doors.lane(id) >= 0 && trySpawn(st, id)) room--;
   }
 }
 
-function trySpawn(st: EngineState, id: number): void {
+function motorVehicles(st: EngineState): number {
+  const store = st.store;
+  let n = 0;
+  for (let v = 0; v < store.highWater; v++) if (store.alive[v] === 1 && store.type[v] !== VEHICLE_BIKE) n++;
+  return n;
+}
+
+/** 放出了一辆车返回 true。 */
+function trySpawn(st: EngineState, id: number): boolean {
   const { g, store, doors, search, config: c } = st;
   const lane = doors.lane(id);
   const type = doors.frontType(id);
@@ -28,10 +49,10 @@ function trySpawn(st: EngineState, id: number): void {
     // 门所在路段限行这种车型：与终点不可达一样不放车
     doors.pop(id);
     st.unroutable++;
-    return;
+    return false;
   }
   const s = Math.max(doors.s(id), len);
-  if (!hasRoom(st, lane, s, len)) return;
+  if (!hasRoom(st, lane, s, len)) return false;
 
   const dest = doors.frontDest(id);
   const destDoor = doors.frontDestDoor(id);
@@ -47,7 +68,7 @@ function trySpawn(st: EngineState, id: number): void {
     store.remove(slot);
     doors.pop(id);
     st.unroutable++;
-    return;
+    return false;
   }
   st.pool.assign(store, slot, search.path, search.pathLength);
   store.s[slot] = s;
@@ -56,6 +77,7 @@ function trySpawn(st: EngineState, id: number): void {
   store.v[slot] = Math.min(store.v[slot]!, c.doorExitSpeed);
   doors.pop(id);
   doors.countDeparted(id);
+  return true;
 }
 
 /**

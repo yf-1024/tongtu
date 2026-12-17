@@ -9,6 +9,8 @@ export const PEDESTRIAN_STREAM = 2;
 export const WALK_STREAM = 3;
 /** 自行车出行用的流编号（biking/biking.ts）：与机动车、步行的序列互不影响，自行车倍数为 0 时不取用。 */
 export const BIKE_STREAM = 4;
+/** 地块出行用的流编号（trips/parcelTrips.ts）：没有地块时不取用，其余序列不受影响。 */
+export const TRIP_STREAM = 5;
 
 /** 由原种子和流编号得到另一条随机数序列的种子：确定、可复现，不同流编号的序列互不相关。 */
 export function deriveSeed(seed: number, stream: number): number {

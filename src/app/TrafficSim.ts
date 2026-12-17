@@ -26,6 +26,7 @@ import type { JunctionStats, TrafficOverview } from '../sim/engine/junctionStats
 import type { RoadUse } from '../sim/engine/roadUse';
 import type { VehicleInfo } from '../sim/engine/vehicleInfo';
 import type { DoorOp, DoorResult, KeyedDoor } from '../sim/engine/doors/doors';
+import type { TripParcel } from '../core/trips/tripParcels';
 import type { WalkerInfo } from '../sim/engine/walking/walkerSnapshot';
 import type { SimPort } from '../sim/worker/protocol';
 import { type BikeTrafficInfo, isMultiplier, type NoticeTone, type SimLoadInfo, type TrafficInfo, type WalkTrafficInfo } from '../ui/store';
@@ -66,8 +67,10 @@ export interface TrafficSimOptions {
   readonly groundHeight: (x: number, y: number) => number;
   /** 开局的时刻和锁定状态（URL 参数、存档或默认）。 */
   readonly clock: ClockState;
-  /** 地块的车行门（按当前路网和标记点算），路网或标记点改过后发给模拟同步。 */
-  readonly doors: () => readonly KeyedDoor[];
+  /** 地块的车行门和出行计划（按当前路网和标记点算），路网或标记点改过后发给模拟同步。 */
+  readonly parcelPlan: () => { readonly doors: readonly KeyedDoor[]; readonly parcels: readonly TripParcel[] };
+  /** 出行倍数（SimConfig.tripMultiplier）。 */
+  readonly tripMultiplier: number;
 }
 
 /** 人行道服务水平叠加层的查询间隔（真实时间，秒）。 */
@@ -89,6 +92,7 @@ export class TrafficSim {
   /** 地块的门要重新同步；lastDoors 是上次发出的列表（JSON），相同时不再发。 */
   private doorsDirty = false;
   private lastDoors = '';
+  private lastParcels = '';
   /** Worker 里的模拟是否已经创建（init 发出过）。 */
   private started = false;
   private speed: SimSpeed = 4;
@@ -100,6 +104,7 @@ export class TrafficSim {
   private mix: readonly number[];
   private walkMultiplier: number;
   private bikeMultiplier: number;
+  private tripMultiplier: number;
   private displayTime = 0;
   private lastErrorShown: string | null = null;
   /** 已经提示过行人满了（每张地图一次）。 */
@@ -160,6 +165,7 @@ export class TrafficSim {
     this.mix = opts.vehicleMix;
     this.walkMultiplier = opts.walkMultiplier;
     this.bikeMultiplier = opts.bikeMultiplier;
+    this.tripMultiplier = opts.tripMultiplier;
     const params = opts.params;
     this.checkInvariants = params.checkInvariants;
     this.junctionRule = params.junctionRule;
@@ -215,6 +221,7 @@ export class TrafficSim {
     this.dirty = false;
     this.doorsDirty = true;
     this.lastDoors = '';
+    this.lastParcels = '';
     this.displayTime = 0;
     this.lastErrorShown = null;
     this.overflowShown = false;
@@ -321,16 +328,23 @@ export class TrafficSim {
     }
     if (!this.doorsDirty || !this.client || !this.started) return;
     this.doorsDirty = false;
-    const doors = this.opts.doors();
+    const { doors, parcels } = this.opts.parcelPlan();
     const text = JSON.stringify(doors);
-    if (text === this.lastDoors) return;
-    this.lastDoors = text;
-    this.client.doors({ kind: 'sync', doors }, (r) => {
-      if (!(r instanceof Error)) return;
-      // 下次路网或标记点修改后重发
-      this.lastDoors = '';
-      this.opts.notify(`地块的门同步失败：${r.message}`, 'error');
-    });
+    const parcelText = JSON.stringify(parcels);
+    if (text !== this.lastDoors) {
+      this.lastDoors = text;
+      this.client.doors({ kind: 'sync', doors }, (r) => {
+        if (!(r instanceof Error)) return;
+        // 下次路网或标记点修改后重发
+        this.lastDoors = '';
+        this.opts.notify(`地块的门同步失败：${r.message}`, 'error');
+      });
+    }
+    // 出行计划要在车行门之后同步；门没变而地块面积、性质变了时也要发
+    if (parcelText !== this.lastParcels) {
+      this.lastParcels = parcelText;
+      this.client.syncTripParcels(parcels);
+    }
   }
 
   /** 路网修改后调用：只做标记，下一帧统一重新编译，同一帧内的多次修改只编译一次。 */
@@ -390,6 +404,12 @@ export class TrafficSim {
   setBikeMultiplier(multiplier: number): void {
     this.bikeMultiplier = multiplier;
     this.client?.setBikeMultiplier(multiplier);
+  }
+
+  /** 出行倍数：乘在全部地块出行、货运和过境车流上。 */
+  setTripMultiplier(multiplier: number): void {
+    this.tripMultiplier = multiplier;
+    this.client?.setTripMultiplier(multiplier);
   }
 
   /** 车辆数达到 vehicles 后自动把出行率改为 thenDemand。 */
@@ -475,8 +495,9 @@ export class TrafficSim {
       clock: client.clock!,
       demandDisabledReason: s.demandDisabledReason,
       borders: borderTrafficRows(client.borderTraffic, this.network!),
-      walk: client.walk && client.walk.multiplier > 0 ? walkInfo(client.walk) : null,
-      bike: client.bike && client.bike.multiplier > 0 ? bikeInfo(client.bike) : null,
+      walk: client.walk && (client.walk.multiplier > 0 || client.trips?.active) ? walkInfo(client.walk) : null,
+      bike: client.bike && (client.bike.multiplier > 0 || client.trips?.active) ? bikeInfo(client.bike) : null,
+      trips: client.trips?.active ? client.trips : null,
       dev: {
         stepMs: s.stepMs,
         compileMs: this.compileMs,
@@ -624,6 +645,7 @@ export class TrafficSim {
         uturnShare: this.uturnShare,
         walkMultiplier: this.walkMultiplier,
         bikeMultiplier: this.bikeMultiplier,
+        tripMultiplier: this.tripMultiplier,
         debugInvariants: this.checkInvariants,
         autoSignals: this.autoSignals,
         pedestrians: this.pedestrians,

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Vec2 } from '../core/math/types';
 import type { ClockState } from '../core/dayClock';
+import type { ParcelTripStats } from '../sim/engine/Simulation';
 import { DEFAULT_VEHICLE_MIX, MOTOR_TYPE_COUNT } from '../core/vehicleTypes';
 import type { NodeId, RoadClass, SegmentId } from '../core/network/types';
 import type { SegmentEnd } from '../core/geometry/types';
@@ -158,6 +159,8 @@ export interface TrafficInfo {
   readonly walk: WalkTrafficInfo | null;
   /** 自行车出行的统计；自行车倍数为 0 或不考虑自行车时为 null。 */
   readonly bike: BikeTrafficInfo | null;
+  /** 地块出行的统计（各方式的出行量、完成数、不可达数、放弃数，门内等待）；地图上没有地块时为 null。 */
+  readonly trips: ParcelTripStats | null;
   readonly dev: TrafficDevStats;
 }
 
@@ -330,6 +333,8 @@ export interface UiState {
   readonly walkMultiplier: number | null;
   /** 自行车倍数：自行车出行率 = 它 × 出行率；不考虑自行车（?bikes=off）时为 null，面板不显示这一行。 */
   readonly bikeMultiplier: number | null;
+  /** 出行倍数：乘在全部地块出行、货运和过境车流上（0.1～2，默认 1）。 */
+  readonly tripMultiplier: number;
   /** 步行网络的调试叠加层是否显示（交通面板开发者数据）。 */
   readonly walkOverlay: boolean;
   /** 人行道服务水平叠加层是否显示（交通面板的步行出行一组）。 */
@@ -490,6 +495,26 @@ export const DEFAULT_BIKE_MULTIPLIER = 0.5;
 export const WALK_KEY = 'tongtu.walkMultiplier';
 export const BIKE_KEY = 'tongtu.bikeMultiplier';
 
+/** 交通面板"出行倍数"滑块的档位（0.1～2，docs/design/trips.md"出行量"）。 */
+export const TRIP_MULTIPLIER_STEPS: readonly number[] = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
+export const DEFAULT_TRIP_MULTIPLIER = 1;
+export const TRIP_KEY = 'tongtu.tripMultiplier';
+
+/** 外部读入的出行倍数是否合法：0.1～2 的数。 */
+export function isTripMultiplier(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0.1 && v <= 2;
+}
+
+/** 出行倍数是玩家偏好，跨会话记住；本地存储不可用或值不对时用默认值。 */
+export function loadTripMultiplier(): number {
+  try {
+    const v = Number(localStorage.getItem(TRIP_KEY));
+    return isTripMultiplier(v) ? v : DEFAULT_TRIP_MULTIPLIER;
+  } catch {
+    return DEFAULT_TRIP_MULTIPLIER;
+  }
+}
+
 /** 外部读入的步行倍数、自行车倍数是否合法：0～5 的数。 */
 export function isMultiplier(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 5;
@@ -578,6 +603,7 @@ export const useUiStore = create<UiState>()(() => ({
   vehicleMixPercent: DEFAULT_MIX_PERCENT,
   walkMultiplier: DEFAULT_WALK_MULTIPLIER,
   bikeMultiplier: DEFAULT_BIKE_MULTIPLIER,
+  tripMultiplier: DEFAULT_TRIP_MULTIPLIER,
   walkOverlay: false,
   walkLevelOverlay: false,
   trafficLayer: null,

@@ -9,6 +9,7 @@ import { DoorPlanner } from './doors';
 import { FACILITIES } from './facilities';
 import { planPlaceFacility } from './facilityPlacement';
 import { floorArea, zoningOf } from './landUse';
+import { tripKinds, tripParcels } from '../trips/tripParcels';
 import { planSetParcelShops, planZoneParcels } from './operations';
 import { ParcelCache } from './ParcelCache';
 
@@ -88,5 +89,25 @@ describe('沿街底商', () => {
     expect(parcels.markersIn(parcel)[0]!.shops).toBeUndefined();
     run(planZoneParcels(parcels, [v(0, 0)], zoningOf('green', 'low')));
     expect(planSetParcelShops(parcels, marker.id, true)).toMatchObject({ ok: false });
+  });
+});
+
+describe('设施和底商的出行类型', () => {
+  it('小学出小学类型、消防站没有出行；底商面积算一项商业并从居住里扣掉', () => {
+    const { parcels, geo, run } = setup();
+    run(planPlaceFacility(parcels, v(0, -100), { kind: 'primary', scale: '24' }));
+    run(planPlaceFacility(parcels, v(100, 0), { kind: 'fire', scale: 'level2' }));
+    run(planZoneParcels(parcels, [parcels.all().find((p) => parcels.markersIn(p).length === 0)!.point], zoningOf('residential', 'mid')));
+    const planner = new DoorPlanner(parcels, geo);
+    const byKind = (kind: string) => tripParcels(planner.all()).filter((t) => t.kind === kind);
+    expect(byKind('primarySchool')).toHaveLength(1);
+    expect(planner.all().some((d) => d.marker.facility?.kind === 'fire')).toBe(true);
+    expect(tripParcels(planner.all()).map((t) => t.kind).sort()).toEqual(['primarySchool', 'residential']);
+    const home = planner.all().find((d) => d.marker.use === 'residential')!;
+    run(planSetParcelShops(parcels, home.marker.id, true));
+    const kinds = tripKinds(parcels.markersIn(home.parcel)[0]!, home.parcel.area, new DoorPlanner(parcels, geo).of(home.parcel)!.shopFrontage);
+    const total = floorArea(parcels.markersIn(home.parcel)[0]!, home.parcel.area).total;
+    expect(kinds.map((k) => k.kind)).toEqual(['residential', 'commercial']);
+    expect(kinds[0]!.area + kinds[1]!.area).toBeCloseTo(total);
   });
 });
