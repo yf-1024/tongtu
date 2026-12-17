@@ -171,6 +171,10 @@ class Game implements HeadlessGame {
       roadUse: async (segment) => sim.roadUse(segment),
       lanes: async () => ({ table: this.table, load: sim.laneLoad() }),
       vehicle: async (id) => sim.vehicleInfo(id),
+      doors: async (op) => {
+        this.syncGraph();
+        return sim.doorOp(op);
+      },
     };
   }
 

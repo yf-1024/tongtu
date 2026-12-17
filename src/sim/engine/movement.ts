@@ -207,6 +207,7 @@ function integrate(st: EngineState, rerouter: Rerouter, dt: number): void {
  * 车头驶过边终点的车进入路线上的下一条边；路线走完时到达终点并移除。
  * 在有车道尽头的边（加速车道）上走到头不是完成出行：车道尽头是停车点，正常不会驶过，驶过时计入 laneEndRuns 并移除。
  * 自行车的终点在车道中间：车头到达终点弧长时完成并移除（Biking.arrive），骑过的边只记进自行车的里程，不进路段通行时间。
+ * 终点是门的车在门前到达（Doors.arrive），门所在的边不记通行时间。
  */
 function crossEdges(st: EngineState, rerouter: Rerouter): void {
   const { g, store, lists, nav, biking } = st;
@@ -214,12 +215,20 @@ function crossEdges(st: EngineState, rerouter: Rerouter): void {
     if (store.alive[v] !== 1) continue;
     const bike = store.type[v] === VEHICLE_BIKE;
     if (bike && biking.arrive(v)) continue;
+    if (store.destDoor[v]! >= 0 && st.doors.arrive(v)) continue;
     let e = store.edge[v]!;
     while (store.s[v]! >= g.edgeLength[e]!) {
-      const next = nav.next(v, e, store.cursor[v]!);
+      let next = nav.next(v, e, store.cursor[v]!);
       if (next === -1 && bike) {
         biking.endOfLane(v, e);
         break;
+      }
+      if (next === -1 && store.destDoor[v]! >= 0 && (store.flags[v]! & FLAG_ROUTE_INVALID) === 0 && g.edgeLaneEnd[e] === Infinity) {
+        // 开过门所在车道末端仍没到达（没换到门所在车道）：沿本车道通过路口，再从下一条路段寻路绕回来
+        st.doors.missed++;
+        store.flags[v]! |= FLAG_ROUTE_INVALID;
+        rerouter.requestUrgent(v);
+        next = nav.next(v, e, store.cursor[v]!);
       }
       if (next === -1) {
         if (g.edgeLaneEnd[e] !== Infinity) {

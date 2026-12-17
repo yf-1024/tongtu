@@ -3,6 +3,7 @@ import type { JunctionStats, TrafficOverview } from '../sim/engine/junctionStats
 import type { LaneLoad } from '../sim/engine/laneLoad';
 import type { RoadUse } from '../sim/engine/roadUse';
 import type { VehicleInfo } from '../sim/engine/vehicleInfo';
+import type { DoorOp, DoorResult } from '../sim/engine/doors/doors';
 import type { LaneTable } from './laneTable';
 import type { ApiWorld } from './types';
 
@@ -52,6 +53,8 @@ export interface SimBackend {
   lanes(): Promise<LaneData | null>;
   /** 车辆不在路网上（还没出发、已到达）时为 null。 */
   vehicle(id: number): Promise<VehicleInfo | null>;
+  /** 门的测试操作（Simulation.doorOp），按最新的路网执行；出错时 reject，错误信息给调用方。 */
+  doors(op: DoorOp): Promise<DoorResult>;
 }
 
 /** 运行数据查询的入口：没有后端或还没有快照时抛错，错误信息直接给调用方。 */

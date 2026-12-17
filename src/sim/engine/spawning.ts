@@ -109,13 +109,16 @@ function trySpawn(st: EngineState, i: number): boolean {
   if (!anyRoom) return false;
 
   let dest = queues.peek(i);
+  // 终点是门的出行（doors/doors.ts）：不掉头、不用"被挡住的出行"的缓存，终点不可达时不换终点
+  const door = queues.doorAt(i, 0);
   const blocked = st.blockedSpawns;
   // 掉头出行（只有小客车）的路线取决于掉头候选，不用"被挡住的出行"的缓存
   const viaPick = type === VEHICLE_CAR && st.viaRoute.pairCount > 0 ? queues.viaAt(i, 0) : -1;
-  const useCache = viaPick < 0;
+  const useCache = viaPick < 0 && door < 0;
   if (useCache && blocked.version[i] === st.edgeStats.version && blocked.dest[i] === dest && !hasRoomToward(st, i, blocked.nextDs[i]!, len)) return false;
   const slot = store.add();
   initVehicle(st, slot, i, dest, type);
+  store.destDoor[slot] = door;
   if (useCache && blocked.dest[i] === dest) store.routeSeed[slot] = blocked.seed[i]!;
   const seed = store.routeSeed[slot]!;
   let path = search.path;
@@ -132,12 +135,13 @@ function trySpawn(st: EngineState, i: number): boolean {
     store.viaTo[slot] = via.usedTo;
   }
   if (!ok) {
+    const goal = st.goalDs(slot);
     st.routeBudget--;
-    ok = search.search(gw.outDs[i]!, gw.inDs[dest]!, st.edgeStats, seed, -1, type);
+    ok = goal >= 0 && search.search(gw.outDs[i]!, goal, st.edgeStats, seed, -1, type);
     path = search.path;
     pathLength = search.pathLength;
   }
-  if (!ok) {
+  if (!ok && door < 0) {
     dest = st.demand.pickDest(i, dest, st.rng);
     if (dest >= 0) {
       st.routeBudget--;

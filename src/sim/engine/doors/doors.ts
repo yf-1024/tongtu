@@ -1,0 +1,400 @@
+import { VEHICLE_CAR } from '../../../core/vehicleTypes';
+import { nearestS, pointAt } from '../../graph/query';
+import { DIR_FORWARD } from '../../graph/types';
+import type { EngineState } from '../state';
+import { FLAG_ROUTE_INVALID } from '../vehicles';
+
+// 门（docs/modules/doors.md）：路段上的一个位置，出行从这里出发、到这里结束。车在门内排队（不占路面），
+// 等门所在的最右车道有空隙再汇入；到达的车开到门前驶离路网。只能右进右出：门属于一个方向，车只汇入、只驶离这个方向的最右车道。
+// 门按平面位置和行驶方向记录，路网修改后在接替的路段上重新找位置（inherit）。
+
+/** 放门时给的位置：路段、方向（DIR_FORWARD 从 start 到 end）、平面位置（米，core 坐标）。 */
+export interface DoorSpec {
+  readonly segment: number;
+  readonly direction: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+/** 出行的一端：出入口节点，或门。 */
+export type TripEnd = { readonly node: number } | { readonly door: number };
+
+/** 门的测试操作（游戏接口 addDoor、removeDoor、addDoorTrips 和 doors 查询，经 Worker 消息转给 Simulation.doorOp）。 */
+export type DoorOp =
+  | { readonly kind: 'list' }
+  | { readonly kind: 'add'; readonly spec: DoorSpec }
+  | { readonly kind: 'remove'; readonly id: number }
+  /** 增加 count 次从 from 到 to 的出行，车型 vehicleType。 */
+  | { readonly kind: 'trips'; readonly from: TripEnd; readonly to: TripEnd; readonly count: number; readonly vehicleType: number };
+
+/** 门操作的结果：新门的 id（只有 add 有）和操作后全部门的读数。 */
+export interface DoorResult {
+  readonly id: number | null;
+  readonly doors: readonly DoorReading[];
+}
+
+/** 一个门的读数。 */
+export interface DoorReading {
+  readonly id: number;
+  /** 所在路段和方向；路段已不存在时是最后所在的路段。 */
+  readonly segment: number;
+  readonly direction: number;
+  /** 在当前车道图上找到了位置。找不到（所在路段被删、反向）时不放车、不能到达，路网恢复后重新找。 */
+  readonly placed: boolean;
+  /** 门所在的车道边和车头在门前的弧长（米）；没找到位置时为 -1。 */
+  readonly lane: number;
+  readonly s: number;
+  /** 门内排队的出行数。 */
+  readonly queued: number;
+  /** 累计从门驶出、在门前到达的车数。 */
+  readonly departed: number;
+  readonly arrived: number;
+}
+
+/** 门离车道边两端至少留的距离（米）：车速最高时一步走约 3 m，门太靠近末端时车一步就越过门和车道边终点。 */
+const END_MARGIN = 5;
+/** 车头越过门不超过这个距离（米）时算到达：一步最多走约 3 m，变道换进门所在车道时也可能已在门前方一点。 */
+const ARRIVE_WINDOW = 15;
+/** 路网修改后重新找位置：平面位置离新的最右车道超过这个距离（米）就算找不到。 */
+const PLACE_TOLERANCE = 30;
+/** 找门所在车道时沿右侧相邻车道最多走几条。 */
+const MAX_LANE_STEPS = 8;
+
+/** 门的登记记录：位置按放门时的平面点和行驶方向记，排队的出行和累计计数跟着门走，不属于某一张车道图。 */
+interface DoorRecord {
+  segment: number;
+  direction: number;
+  readonly x: number;
+  readonly y: number;
+  /** 行驶方向的单位向量（放门时门所在车道在门处的切向）。 */
+  hx: number;
+  hy: number;
+  /** 门内排队：终点出入口编号（终点是门时为 -1）、终点门 id（终点是出入口时为 -1）、车型；从 head 起有效。 */
+  dest: number[];
+  destDoor: number[];
+  type: number[];
+  head: number;
+  departed: number;
+  arrived: number;
+}
+
+export class Doors {
+  private readonly records = new Map<number, DoorRecord>();
+  private nextId = 1;
+  /** 按门 id：当前车道图上门所在的有向路段、车道边、车头在门前的弧长；没找到位置时 ds、lane 为 -1。 */
+  private dsOf = new Int32Array(0);
+  private laneOf = new Int32Array(0);
+  private sOf = new Float64Array(0);
+  /** 全部门内排队的出行数。 */
+  queued = 0;
+  /** 开过门所在车道末端仍没到达、绕行回来的次数。 */
+  missed = 0;
+  /** 最近一次 laneNeed 返回非负数时：车头到门的距离（米）。 */
+  toDoor = 0;
+  /** 有向路段的键（路段 id × 2 + 方向）→ 编号；第一次放门时才建。 */
+  private dsByKey: Map<number, number> | null = null;
+
+  constructor(private readonly st: EngineState) {}
+
+  get count(): number {
+    return this.records.size;
+  }
+
+  /** 门 id 存在（不论是否找到位置）。 */
+  has(id: number): boolean {
+    return this.records.has(id);
+  }
+
+  /** 门所在的有向路段；没找到位置为 -1。 */
+  ds(id: number): number {
+    return id < this.dsOf.length ? this.dsOf[id]! : -1;
+  }
+
+  lane(id: number): number {
+    return id < this.laneOf.length ? this.laneOf[id]! : -1;
+  }
+
+  s(id: number): number {
+    return this.sOf[id]!;
+  }
+
+  /** 放一个门，返回 id（不复用）。这个方向没有小客车能走的车道、或平面位置离车道太远时抛错。 */
+  add(spec: DoorSpec): number {
+    const { g } = this.st;
+    const ds = this.findDs(spec.segment, spec.direction);
+    const lane = ds >= 0 ? this.rightmostLane(ds) : -1;
+    if (lane < 0) throw new Error(`路段 ${spec.segment} 的${spec.direction === DIR_FORWARD ? '正向' : '反向'}没有能放门的车道`);
+    const s = nearestS(g, lane, spec.x, spec.y);
+    const p = pointAt(g, lane, s);
+    if (Math.hypot(p.x - spec.x, p.y - spec.y) > PLACE_TOLERANCE) throw new Error(`门的位置离路段 ${spec.segment} 的车道超过 ${PLACE_TOLERANCE} m`);
+    const [hx, hy] = this.heading(lane, s);
+    const id = this.nextId++;
+    this.records.set(id, { segment: spec.segment, direction: spec.direction, x: spec.x, y: spec.y, hx, hy, dest: [], destDoor: [], type: [], head: 0, departed: 0, arrived: 0 });
+    this.grow(id + 1);
+    this.setPlace(id, ds, lane, s);
+    return id;
+  }
+
+  /** 拆掉门：门内排队的出行丢弃（计入 editDroppedTrips）。正开往它的车由调用方改去别处（toGateway）。 */
+  remove(id: number): void {
+    const r = this.record(id);
+    const n = r.dest.length - r.head;
+    this.queued -= n;
+    this.st.editDroppedTrips += n;
+    this.records.delete(id);
+    this.setPlace(id, -1, -1, 0);
+  }
+
+  /** 在门 id 内排一个出行。dest 是终点出入口编号（终点是门时 -1），destDoor 是终点门 id（终点是出入口时 -1）。 */
+  push(id: number, dest: number, destDoor: number, type = VEHICLE_CAR): void {
+    const r = this.record(id);
+    r.dest.push(dest);
+    r.destDoor.push(destDoor);
+    r.type.push(type);
+    this.queued++;
+  }
+
+  /** 门 id 排在最前面的出行；队列为空时 dest、destDoor 都是 -1。 */
+  frontDest(id: number): number {
+    const r = this.record(id);
+    return r.head < r.dest.length ? r.dest[r.head]! : -1;
+  }
+
+  frontDestDoor(id: number): number {
+    const r = this.record(id);
+    return r.head < r.dest.length ? r.destDoor[r.head]! : -1;
+  }
+
+  frontType(id: number): number {
+    const r = this.record(id);
+    return r.type[r.head]!;
+  }
+
+  queueLength(id: number): number {
+    const r = this.record(id);
+    return r.dest.length - r.head;
+  }
+
+  pop(id: number): void {
+    const r = this.record(id);
+    r.head++;
+    this.queued--;
+    // 放出去的部分攒多了再挪掉，不每次都移动数组
+    if (r.head >= 256 && r.head * 2 >= r.dest.length) {
+      r.dest.splice(0, r.head);
+      r.destDoor.splice(0, r.head);
+      r.type.splice(0, r.head);
+      r.head = 0;
+    }
+  }
+
+  countDeparted(id: number): void {
+    this.record(id).departed++;
+  }
+
+  /** 按 id 升序的门 id。 */
+  ids(): number[] {
+    return [...this.records.keys()];
+  }
+
+  readings(): DoorReading[] {
+    const out: DoorReading[] = [];
+    for (const [id, r] of this.records) {
+      const placed = this.ds(id) >= 0;
+      out.push({
+        id,
+        segment: r.segment,
+        direction: r.direction,
+        placed,
+        lane: this.lane(id),
+        s: placed ? this.sOf[id]! : -1,
+        queued: r.dest.length - r.head,
+        departed: r.departed,
+        arrived: r.arrived,
+      });
+    }
+    return out;
+  }
+
+  /**
+   * 车辆 v（终点是门）车头到达门前：路线走到最后一条有向路段、在门所在的有向路段上，在门所在车道上（或所在车道换不过去），
+   * 车头越过门不到 ARRIVE_WINDOW。到达时完成出行并移除车辆，返回 true。
+   */
+  arrive(v: number): boolean {
+    const st = this.st;
+    const { g, rg, store } = st;
+    const d = store.destDoor[v]!;
+    const ds = this.ds(d);
+    const e = store.edge[v]!;
+    if (ds < 0 || rg.edgeDs[e] !== ds || store.cursor[v] !== store.routeLength[v]! - 1 || (store.flags[v]! & FLAG_ROUTE_INVALID) !== 0) return false;
+    const lane = this.laneOf[d]!;
+    if (e !== lane && this.lanesRight(e, lane) > 0) return false;
+    const sd = e === lane ? this.sOf[d]! : (this.sOf[d]! * g.edgeLength[e]!) / g.edgeLength[lane]!;
+    const over = store.s[v]! - sd;
+    if (over < 0 || over > ARRIVE_WINDOW) return false;
+    st.completedTrips++;
+    st.tripTimeSum += st.time - store.departTime[v]!;
+    this.record(d).arrived++;
+    st.removeVehicle(v);
+    return true;
+  }
+
+  /**
+   * 车辆 v（终点是门，车头在车道边 e 的弧长 s 处）到门所在车道要向右跨几条车道；车头到门的距离写在 toDoor。
+   * 不在门所在的有向路段上、不在路线最后一段、已越过门、或从 e 换不到门所在车道时返回 -1。
+   */
+  laneNeed(v: number, e: number, s: number): number {
+    const { g, rg, store } = this.st;
+    const d = store.destDoor[v]!;
+    const ds = this.ds(d);
+    if (ds < 0 || rg.edgeDs[e] !== ds || store.cursor[v] !== store.routeLength[v]! - 1) return -1;
+    const lane = this.laneOf[d]!;
+    const need = e === lane ? 0 : this.lanesRight(e, lane);
+    if (need < 0) return -1;
+    const sd = e === lane ? this.sOf[d]! : (this.sOf[d]! * g.edgeLength[e]!) / g.edgeLength[lane]!;
+    this.toDoor = sd - s;
+    return this.toDoor > 0 ? need : -1;
+  }
+
+  /** 车辆 v 的终点门已拆、找不到位置时改去随机的出入口，路线作废等重新寻路。 */
+  toGateway(v: number): void {
+    const st = this.st;
+    const { store } = st;
+    store.destDoor[v] = -1;
+    store.dest[v] = st.demand.pickDest(store.origin[v]!, -1, st.rng);
+    store.flags[v]! |= FLAG_ROUTE_INVALID;
+  }
+
+  /**
+   * 路网修改后接过旧状态的门：按记录的平面位置和行驶方向，在原路段（被切分、合并时是接替的路段）上重新找位置。
+   * gwMap 是旧出入口编号 → 新编号；门内排队的出行终点出入口没有对应的丢弃，终点门照旧。
+   */
+  inherit(old: Doors, segMap: ReadonlyMap<number, readonly number[]>, gwMap: Int32Array): void {
+    this.nextId = old.nextId;
+    this.missed = old.missed;
+    this.grow(old.dsOf.length);
+    for (const [id, r] of old.records) {
+      const kept: DoorRecord = { ...r, dest: [], destDoor: [], type: [], head: 0 };
+      for (let k = r.head; k < r.dest.length; k++) {
+        const dest = r.dest[k]! >= 0 ? gwMap[r.dest[k]!]! : -1;
+        if (dest < 0 && r.destDoor[k]! < 0) {
+          this.st.editDroppedTrips++;
+          continue;
+        }
+        kept.dest.push(dest);
+        kept.destDoor.push(r.destDoor[k]!);
+        kept.type.push(r.type[k]!);
+      }
+      this.queued += kept.dest.length;
+      this.records.set(id, kept);
+      this.place(id, kept, segMap.get(r.segment) ?? [r.segment]);
+    }
+  }
+
+  /** 在路段 segments 里找门的位置：同向（车道切向与记录的行驶方向夹角小于 90°）的最右车道上离平面位置最近的点。 */
+  private place(id: number, r: DoorRecord, segments: readonly number[]): void {
+    const { g, rg } = this.st;
+    let best = Infinity;
+    let bestDs = -1;
+    let bestLane = -1;
+    let bestS = 0;
+    for (const seg of segments) {
+      for (let dir = 0; dir < 2; dir++) {
+        const ds = this.findDs(seg, dir);
+        const lane = ds >= 0 ? this.rightmostLane(ds) : -1;
+        if (lane < 0) continue;
+        const s = nearestS(g, lane, r.x, r.y);
+        const [hx, hy] = this.heading(lane, s);
+        if (hx * r.hx + hy * r.hy <= 0) continue;
+        const p = pointAt(g, lane, s);
+        const dist = Math.hypot(p.x - r.x, p.y - r.y);
+        if (dist < best) {
+          best = dist;
+          bestDs = ds;
+          bestLane = lane;
+          bestS = s;
+        }
+      }
+    }
+    if (best > PLACE_TOLERANCE) {
+      this.setPlace(id, -1, -1, 0);
+      return;
+    }
+    r.segment = rg.dsSegment[bestDs]!;
+    r.direction = rg.dsDirection[bestDs]!;
+    this.setPlace(id, bestDs, bestLane, bestS);
+  }
+
+  private setPlace(id: number, ds: number, lane: number, s: number): void {
+    this.dsOf[id] = ds;
+    this.laneOf[id] = lane;
+    if (lane < 0) return;
+    const len = this.st.g.edgeLength[lane]!;
+    this.sOf[id] = len > 2 * END_MARGIN ? Math.min(Math.max(s, END_MARGIN), len - END_MARGIN) : len / 2;
+  }
+
+  /** 车道边 lane 在弧长 s 处的行驶方向（单位向量）。 */
+  private heading(lane: number, s: number): [number, number] {
+    const g = this.st.g;
+    const len = g.edgeLength[lane]!;
+    const a = pointAt(g, lane, Math.max(0, s - 1));
+    const b = pointAt(g, lane, Math.min(len, s + 1));
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    return d > 0 ? [(b.x - a.x) / d, (b.y - a.y) / d] : [1, 0];
+  }
+
+  /** 有向路段 ds 上门所在的车道：行驶方向最右侧、小客车能走的基本车道（不是附加车道、不是进口道展宽的新车道）；没有为 -1。 */
+  private rightmostLane(ds: number): number {
+    const { g, rg } = this.st;
+    const forward = rg.dsDirection[ds] === DIR_FORWARD;
+    let best = -1;
+    for (let k = rg.dsLaneStart[ds]!; k < rg.dsLaneStart[ds + 1]!; k++) {
+      const e = rg.dsLanes[k]!;
+      if (g.edgeAux[e] === 1 || g.edgeChangeFrom[e]! > 0 || (g.edgeVehicleTypes[e]! & (1 << VEHICLE_CAR)) === 0) continue;
+      // 车道号从左到右数（面向 start → end）：正向车道号大的在右，反向车道号小的在右
+      if (best < 0 || (forward ? g.edgeLane[e]! > g.edgeLane[best]! : g.edgeLane[e]! < g.edgeLane[best]!)) best = e;
+    }
+    return best;
+  }
+
+  /** 从车道边 e 沿右侧相邻车道走到 lane 要几步；走不到为 -1。 */
+  private lanesRight(e: number, lane: number): number {
+    const g = this.st.g;
+    let x = e;
+    for (let k = 1; k <= MAX_LANE_STEPS; k++) {
+      x = g.edgeRight[x]!;
+      if (x === -1) return -1;
+      if (x === lane) return k;
+    }
+    return -1;
+  }
+
+  private findDs(segment: number, direction: number): number {
+    if (this.dsByKey === null) {
+      const rg = this.st.rg;
+      this.dsByKey = new Map();
+      for (let d = 0; d < rg.count; d++) this.dsByKey.set(rg.dsSegment[d]! * 2 + rg.dsDirection[d]!, d);
+    }
+    return this.dsByKey.get(segment * 2 + direction) ?? -1;
+  }
+
+  private record(id: number): DoorRecord {
+    const r = this.records.get(id);
+    if (!r) throw new Error(`门 ${id} 不存在`);
+    return r;
+  }
+
+  private grow(min: number): void {
+    if (min <= this.dsOf.length) return;
+    const n = Math.max(min, this.dsOf.length * 2, 16);
+    const ds = new Int32Array(n).fill(-1);
+    ds.set(this.dsOf);
+    const lane = new Int32Array(n).fill(-1);
+    lane.set(this.laneOf);
+    const s = new Float64Array(n);
+    s.set(this.sOf);
+    this.dsOf = ds;
+    this.laneOf = lane;
+    this.sOf = s;
+  }
+}

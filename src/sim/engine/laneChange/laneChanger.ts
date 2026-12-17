@@ -388,6 +388,17 @@ export class LaneChanger {
     const thirdDs = afterDs === -1 ? -1 : nav.routeDs(v, cursor + 3);
     let need = nextDs === -1 ? 0 : nav.targetNeed(e, nextDs, afterDs, thirdDs);
     let deadline = distSolid;
+    // 终点是门、在门所在的有向路段上还没到门：目标是门所在车道（最右车道），期限是门（doors/doors.ts）；
+    // 这时不为超车向左换出
+    let toDoor = false;
+    if (nextDs === -1 && store.destDoor[v]! >= 0) {
+      const doorNeed = this.st.doors.laneNeed(v, e, s);
+      if (doorNeed >= 0) {
+        toDoor = true;
+        need = doorNeed;
+        deadline = Math.min(deadline, this.st.doors.toDoor);
+      }
+    }
     let accel = false;
     let ahead = false;
     let laneEnd = Infinity;
@@ -594,7 +605,7 @@ export class LaneChanger {
       if (special && laneEnd === Infinity && (side === 0 ? g.edgeRight[t] : g.edgeLeft[t]) !== e) {
         if (this.approachLane[t] !== 1 || nextDs === -1 || nav.targetNeed(t, nextDs, afterDs, thirdDs) !== 0) continue;
       }
-      if (this.endsSoon(t, s)) continue;
+      if (this.endsSoon(t, s) || (toDoor && side === 0)) continue;
       if (ahead) {
         if (!this.freeAllowedAhead(side === 0 ? need + 1 : need - 1, need)) continue;
       } else if (junction) {

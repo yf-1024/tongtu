@@ -25,6 +25,7 @@ import type { SimConfig } from '../sim/engine/config';
 import type { JunctionStats, TrafficOverview } from '../sim/engine/junctionStats';
 import type { RoadUse } from '../sim/engine/roadUse';
 import type { VehicleInfo } from '../sim/engine/vehicleInfo';
+import type { DoorOp, DoorResult } from '../sim/engine/doors/doors';
 import type { WalkerInfo } from '../sim/engine/walking/walkerSnapshot';
 import type { SimPort } from '../sim/worker/protocol';
 import { type BikeTrafficInfo, isMultiplier, type NoticeTone, type SimLoadInfo, type TrafficInfo, type WalkTrafficInfo } from '../ui/store';
@@ -242,6 +243,19 @@ export class TrafficSim {
   inspectWalker(id: number, callback: (info: WalkerInfo | null) => void): void {
     if (this.client && this.started) this.client.inspectWalker(id, callback);
     else callback(null);
+  }
+
+  /** 门的测试操作（SimClient.doors）。先把还没发出的路网修改发给 Worker，门按最新的路网放；还没有模拟时回调 Error。 */
+  doors(op: DoorOp, callback: (result: DoorResult | Error) => void): void {
+    if (!this.client || !this.started) {
+      callback(new Error('模拟还没有开始'));
+      return;
+    }
+    if (this.dirty) {
+      this.dirty = false;
+      this.sendGraph();
+    }
+    this.client.doors(op, callback);
   }
 
   /** 查询经过路段的车（SimClient.inspectRoadUse）；还没有模拟时立即回调 null。 */

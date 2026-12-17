@@ -1079,7 +1079,8 @@ class RouteWatch {
         if (store.departTime[v]! < time - 1.5 * STEP_SECONDS) continue;
         const parts: number[] = [];
         for (let i = 0; i < store.routeLength[v]!; i++) parts.push(pool.get(store.routeStart[v]!, i));
-        const od = `${gateways.node[store.origin[v]!]}→${gateways.node[store.dest[v]!]}`;
+        const end = (gateway: number, door: number): string => (door >= 0 ? `门${door}` : `${gateways.node[gateway]}`);
+        const od = `${end(store.origin[v]!, store.originDoor[v]!)}→${end(store.dest[v]!, store.destDoor[v]!)}`;
         let ids = this.routeIds.get(od);
         if (!ids) this.routeIds.set(od, (ids = new Map()));
         const key = parts.join(',');

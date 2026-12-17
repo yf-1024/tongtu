@@ -8,3 +8,4 @@ export { buildLaneTable, type LaneTable } from './laneTable';
 export type { PollHandle } from './poll';
 export type { ActionDef, ActionHost, ActionPlan, RuntimeHost, RuntimeSettings } from './types';
 export type { ActionResult, HistoryResult, NetworkResult, RuntimeResult } from './executor';
+export type { DoorInfo, DoorResult } from './actions/doors';

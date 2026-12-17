@@ -69,7 +69,7 @@ export const segmentQuery: QueryDef<{ id: SegmentId }, SegmentInfo & { readonly 
     'lanes（forward 为 start → end 方向、backward 为反向的机动车道数）、speedLimitKmh、noLaneChange、bannedVehicleTypes（限行车型位掩码）、approachSolidLength（米，null 为默认）。' +
     '有模拟快照时另有 stats：{ time（模拟秒）, totalVehicles（路网机动车总数）, directions }。directions 每项：direction（forward 为 start → end）、lanes、' +
     'flowPerHour（辆/小时，滑动平均）、speedMps（m/s，无观测 null）、speedRatio（÷ 限速）、vehicles（现有车数）、queued（车速低于 1 m/s 的车数）、' +
-    'routedVehicles（剩余路线经过该方向的车数）、groups（按起终点出入口分组的前 5 组：originNode、destNode、count、route）。每条车道的数据用 lanes 查询。',
+    'routedVehicles（剩余路线经过该方向的车数）、groups（按起终点分组的前 5 组：originNode、destNode（出入口，那一端是门时 -1）、originDoor、destDoor（门，不是门时 -1）、count、route）。每条车道的数据用 lanes 查询。',
   async run(world, a) {
     const info = segmentInfo(world, a.id);
     const time = world.sim?.time() ?? null;

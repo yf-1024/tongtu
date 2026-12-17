@@ -20,6 +20,7 @@ import { FLAG_HOLD, FLAG_JUNCTION_FORCED, FLAG_JUNCTION_REQUEST, FLAG_ROUTE_INVA
 //   变道冷却和横向偏移保留：两者与所在的图无关，清零会让显示位置跳一个车道宽。
 // - 每条边的统计按稳定键迁移，切分出来的车道沿用原车道的统计；边上的障碍按稳定键迁移。
 // - 出入口、需求按新图重建；排队的出行和终点按 demand/gatewayMoves.ts 搬到对应的出入口。
+// - 门按平面位置在接替的路段上重新找位置（doors/doors.ts 的 inherit），门 id、门内排队和终点是门的车跟着门走。
 // - 自行车的位置与机动车同样对应；终点按边的稳定键和弧长比例对应，对应不上的移除，对应上的从新位置重新寻路（biking/biking.ts）。
 
 export function moveToGraph(old: EngineState, g: LaneGraph, rerouter: Rerouter, splits: readonly SplitRecord[] = []): EngineState {
@@ -43,6 +44,7 @@ export function moveToGraph(old: EngineState, g: LaneGraph, rerouter: Rerouter, 
   for (let e = 0; e < g.edgeCount; e++) if (fromOld[e]! >= 0) st.edgeStop[e] = old.edgeStop[fromOld[e]!]!;
 
   const moves = gatewayMoves(old.g, old.gateways, g, st.rg, st.gateways, segMap);
+  st.doors.inherit(old.doors, segMap, moves.map);
   moveQueues(old, st, moves.map);
   for (let i = 0; i < old.gateways.count; i++) {
     const j = moves.map[i]!;
@@ -127,6 +129,13 @@ function moveQueues(old: EngineState, st: EngineState, gwMap: Int32Array): void 
     const n = old.queues.length[i]!;
     const origin = gwMap[i]!;
     for (let k = 0; k < n; k++) {
+      // 终点是门的出行：门 id 跨图不变，门找不到位置时出发后按终点不可达处理
+      const door = old.queues.doorAt(i, k);
+      if (door >= 0) {
+        if (origin < 0 || st.gateways.outDs[origin]! < 0) st.editDroppedTrips++;
+        else st.queues.push(origin, -1, old.queues.typeAt(i, k), -1, door);
+        continue;
+      }
       let dest = gwMap[old.queues.at(i, k)]!;
       if (origin >= 0 && (dest < 0 || st.gateways.inDs[dest]! < 0)) dest = st.demand.pickDest(origin, -1, st.rng);
       if (origin < 0 || dest < 0 || st.gateways.outDs[origin]! < 0) st.editDroppedTrips++;
@@ -172,11 +181,16 @@ function moveVehicles(old: EngineState, st: EngineState, m: EdgeMapping, reroute
       continue;
     }
     const oldDest = store.dest[v]!;
-    let dest = gwMap[oldDest]!;
     const origin = store.origin[v]! >= 0 ? gwMap[store.origin[v]!]! : -1;
-    let routeOk = dest >= 0 && st.gateways.inDs[dest]! >= 0;
-    if (!routeOk && e >= 0) dest = st.demand.pickDest(origin, -1, st.rng);
-    if (e < 0 || dest < 0) {
+    // 终点是门：门 id 跨图不变；门在新图上找不到位置时改去随机的出入口
+    const door = store.destDoor[v]!;
+    let dest = door >= 0 || oldDest < 0 ? -1 : gwMap[oldDest]!;
+    let routeOk = door >= 0 ? st.doors.ds(door) >= 0 : dest >= 0 && st.gateways.inDs[dest]! >= 0;
+    if (!routeOk && e >= 0) {
+      store.destDoor[v] = -1;
+      dest = st.demand.pickDest(origin, -1, st.rng);
+    }
+    if (e < 0 || (dest < 0 && store.destDoor[v]! < 0)) {
       pool.release(store, v);
       store.remove(v);
       st.editRemovedVehicles++;
@@ -189,7 +203,7 @@ function moveVehicles(old: EngineState, st: EngineState, m: EdgeMapping, reroute
     if (routeOk) {
       const lane = g.edgeKind[e] === EDGE_LANE ? e : g.edgeOutLane[e]!;
       const valid = (store.flags[v]! & FLAG_ROUTE_INVALID) === 0;
-      routeOk = m.routes.apply(st, v, st.rg.edgeDs[lane]!, m.moves.extension[oldDest] ?? null, valid);
+      routeOk = m.routes.apply(st, v, st.rg.edgeDs[lane]!, door >= 0 ? null : (m.moves.extension[oldDest] ?? null), valid);
     } else {
       invalidateRoute(st, v);
     }

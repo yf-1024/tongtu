@@ -6,10 +6,14 @@ import type { EngineState } from './state';
 /** 每个方向最多返回的起终点组数。 */
 export const ROAD_USE_GROUPS = 5;
 
-/** 路线经过该路段的一组车：同起点出入口、同终点出入口。 */
+/** 路线经过该路段的一组车：同起点、同终点（出入口或门）。 */
 export interface RoadUseGroup {
+  /** 起点、终点出入口的节点 id；那一端是门、或起点出入口已被删掉时为 -1。 */
   readonly originNode: number;
   readonly destNode: number;
+  /** 起点、终点门的 id；那一端不是门时为 -1。 */
+  readonly originDoor: number;
+  readonly destDoor: number;
   readonly count: number;
   /** 组里一辆车的整条路线（含已走过的部分），按行驶顺序的路段 id 和方向（0 从 start 到 end，1 反向）。 */
   readonly route: readonly { readonly segment: number; readonly direction: number }[];
@@ -34,9 +38,8 @@ export interface RoadUse {
 export function roadUse(st: EngineState, segment: number): RoadUse {
   const { store, pool, rg, gateways } = st;
   const total = [0, 0];
-  const groups = [new Map<number, { count: number; slot: number }>(), new Map<number, { count: number; slot: number }>()];
+  const groups = [new Map<string, { count: number; slot: number }>(), new Map<string, { count: number; slot: number }>()];
   let vehicles = 0;
-  const gatewayCount = gateways.count;
   for (let v = 0; v < store.highWater; v++) {
     if (store.alive[v] !== 1 || store.type[v] === VEHICLE_BIKE) continue;
     vehicles++;
@@ -49,7 +52,7 @@ export function roadUse(st: EngineState, segment: number): RoadUse {
       if (seen & (1 << dir)) continue;
       seen |= 1 << dir;
       total[dir]!++;
-      const key = store.origin[v]! * (gatewayCount + 1) + store.dest[v]!;
+      const key = `${store.origin[v]!},${store.dest[v]!},${store.originDoor[v]!},${store.destDoor[v]!}`;
       const g = groups[dir]!.get(key);
       if (g) g.count++;
       else groups[dir]!.set(key, { count: 1, slot: v });
@@ -72,7 +75,9 @@ export function roadUse(st: EngineState, segment: number): RoadUse {
         }
         return {
           originNode: origin >= 0 ? gateways.node[origin]! : -1,
-          destNode: gateways.node[store.dest[slot]!]!,
+          destNode: store.dest[slot]! >= 0 ? gateways.node[store.dest[slot]!]! : -1,
+          originDoor: store.originDoor[slot]!,
+          destDoor: store.destDoor[slot]!,
           count,
           route,
         };
