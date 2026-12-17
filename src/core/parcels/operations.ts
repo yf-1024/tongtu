@@ -5,9 +5,9 @@ import { pointInPolygon } from '../math/polygon';
 import type { Vec2 } from '../math/types';
 import type { ParcelCache } from './ParcelCache';
 import { splitRegion } from './splitBlock';
-import { indicatorWarnings, type Zoning } from './landUse';
+import { indicatorWarnings, SHOP_USES, type Zoning } from './landUse';
 import { sameMarker } from './ParcelStore';
-import type { Parcel, ParcelMarker, ParcelMarkerId, SplitLineId } from './types';
+import type { Layout, Parcel, ParcelMarker, ParcelMarkerId, SplitLineId } from './types';
 
 // 切分线和标记点的规划：只出变更集，不修改；提交走撤销栈（ParcelCache.execute 补上标记点的复制）。
 
@@ -100,6 +100,8 @@ export function planZoneParcels(parcels: ParcelCache, points: readonly Vec2[], z
       // 别的字段（以后的排法、门）保留；不是商住混合时去掉商业占比
       const after: ParcelMarker = { ...marker, ...zoning };
       if (zoning.use !== 'mixed') delete (after as { commercialShare?: number }).commercialShare;
+      if (!zoning.facility) delete (after as { facility?: unknown }).facility;
+      if (!SHOP_USES.has(zoning.use)) delete (after as { shops?: boolean }).shops;
       if (!sameMarker(after, marker)) modified.push({ before: marker, after });
     }
   }
@@ -119,6 +121,28 @@ export function planSetParcelIndicators(
   const after: ParcelMarker = { ...m, ...patch };
   const modified = sameMarker(after, m) ? [] : [{ before: m, after }];
   return { ok: true, changeset: { ...emptyChangeset(), parcelMarkers: { added: [], removed: [], modified } }, warnings: indicatorWarnings(after) };
+}
+
+/** 开关一个地块的沿街底商；只有居住、商住混合、办公地块能开。 */
+export function planSetParcelShops(parcels: ParcelCache, id: ParcelMarkerId, on: boolean): ParcelPlan {
+  const m = parcels.network.parcelData.getMarker(id);
+  if (!m) return fail(`标记点 ${id} 不存在`);
+  if (on && !SHOP_USES.has(m.use)) return fail('只有居住、商住混合、办公地块能开沿街底商');
+  const after: ParcelMarker = { ...m, ...(on ? { shops: true } : {}) };
+  if (!on) delete (after as { shops?: boolean }).shops;
+  const modified = sameMarker(after, m) ? [] : [{ before: m, after }];
+  return { ok: true, changeset: { ...emptyChangeset(), parcelMarkers: { added: [], removed: [], modified } } };
+}
+
+/** 改一个地块的排法；layout 为 null 时去掉玩家选的排法，按性质和档取默认。 */
+export function planSetParcelLayout(parcels: ParcelCache, id: ParcelMarkerId, layout: Layout | null): ParcelPlan {
+  const m = parcels.network.parcelData.getMarker(id);
+  if (!m) return fail(`标记点 ${id} 不存在`);
+  const after: ParcelMarker = { ...m };
+  if (layout === null) delete (after as { layout?: Layout }).layout;
+  else (after as { layout?: Layout }).layout = layout;
+  const modified = sameMarker(after, m) ? [] : [{ before: m, after }];
+  return { ok: true, changeset: { ...emptyChangeset(), parcelMarkers: { added: [], removed: [], modified } } };
 }
 
 /** 删掉一个标记点，地块回到未规划。 */
@@ -162,7 +186,7 @@ function staysInside(block: Block, line: readonly Vec2[]): boolean {
   return true;
 }
 
-function closestOnSegment(p: Vec2, a: Vec2, b: Vec2): Vec2 {
+export function closestOnSegment(p: Vec2, a: Vec2, b: Vec2): Vec2 {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const l2 = dx * dx + dy * dy;

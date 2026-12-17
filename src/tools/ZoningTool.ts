@@ -1,8 +1,9 @@
 import type { Vec2 } from '../core/math/types';
-import { FAR_RANGE, floorArea, HEIGHT_RANGE, indicatorWarnings, intensitySpec, LAND_USE_NAMES, SHARE_RANGE, zoningOf } from '../core/parcels/landUse';
+import { facilityName } from '../core/parcels/facilities';
+import { FAR_RANGE, floorArea, HEIGHT_RANGE, indicatorWarnings, intensitySpec, LAND_USE_NAMES, SHARE_RANGE, SHOP_USES, zoningOf } from '../core/parcels/landUse';
 import { DoorPlanner, doorWarnings } from '../core/parcels/doors';
 import { snapToBoundary, splitLineNear } from '../core/parcels/operations';
-import type { Intensity, LandUse, Parcel, ParcelMarker, SplitLineId } from '../core/parcels/types';
+import type { Intensity, LandUse, Layout, Parcel, ParcelMarker, SplitLineId } from '../core/parcels/types';
 import { ParcelOverlay } from '../render/ParcelOverlay';
 import { EMPTY_ZONING_PANEL, type ZoningBrush, type ZoningBrushPatch, type ZoningPanelInfo } from './zoningPanel';
 import type { EditorContext, HintText } from './EditorContext';
@@ -17,6 +18,7 @@ const HINT: HintText = (d) => `点红线或切分线开始画切分线，点地�
 const DRAW_HINT: HintText = (d) => `点街坊内加折点，点红线或切分线结束 · Backspace 退回 · ${cancelKeys(d)} 取消`;
 const LINE_HINT: HintText = (d) => `Delete 删除切分线 · ${cancelKeys(d)} 退出`;
 const DOOR_HINT: HintText = (d) => `按住沿红线拖门，松开放下 · ${cancelKeys(d)} 取消拖动`;
+const FACILITY_HINT: HintText = (d) => `点地块里靠近红线的位置放设施，自动切出子地块 · ${cancelKeys(d)} 放下设施`;
 const BRUSH_HINT: HintText = (d) => `点地块或按住拖过几个地块刷用地 · ${cancelKeys(d)} 放下画笔`;
 /** 吸附半径（屏幕像素），换算成米后不小于 SNAP_MIN。 */
 const SNAP_PX = 12;
@@ -57,6 +59,14 @@ export class ZoningTool implements Tool {
     this.doorDrag = new DoorDrag(editor);
   }
 
+  /** 改选中地块的排法；null 按性质和档取默认。 */
+  setSelectedLayout(layout: Layout | null): void {
+    const m = this.selectedMarker();
+    if (!m) return;
+    const r = this.editor.actions.setParcelLayout(m.id, layout, '改排法');
+    if (!r.ok) this.editor.notify(r.errors.join('；'), 'error');
+  }
+
   /** 选中地块的门恢复按规则自动开。 */
   resetSelectedDoors(): void {
     const m = this.selectedMarker();
@@ -70,17 +80,37 @@ export class ZoningTool implements Tool {
     const { shareDelta, ...rest } = patch;
     const share = this.brush.commercialShare + (shareDelta ?? 0);
     this.brush = { ...this.brush, ...rest, commercialShare: Math.round(Math.min(SHARE_RANGE.max, Math.max(SHARE_RANGE.min, share)) * 100) / 100 };
+    // 刷用地和放设施互斥：选了一个就放下另一个
+    if (rest.use) this.brush = { ...this.brush, facility: null };
+    else if (rest.facility) this.brush = { ...this.brush, use: null };
     this.stroke = null;
-    if (this.brush.use !== null) this.cancelDraft();
-    this.editor.setHint(this.brush.use !== null ? BRUSH_HINT : HINT);
+    if (this.holding()) this.cancelDraft();
+    this.editor.setHint(this.hintForBrush());
     this.dirty = true;
     this.pushPanel(true);
   }
 
-  /** 改选中地块的档：性质不变，指标换成新档的默认值。 */
-  setSelectedIntensity(intensity: Intensity): void {
+  /** 手里拿着画笔或设施。 */
+  private holding(): boolean {
+    return this.brush.use !== null || this.brush.facility !== null;
+  }
+
+  private hintForBrush(): HintText {
+    return this.brush.facility !== null ? FACILITY_HINT : this.brush.use !== null ? BRUSH_HINT : HINT;
+  }
+
+  /** 开关选中地块的沿街底商。 */
+  setSelectedShops(on: boolean): void {
     const m = this.selectedMarker();
     if (!m) return;
+    const r = this.editor.actions.setParcelShops(m.id, on, on ? '开沿街底商' : '关沿街底商');
+    if (!r.ok) this.editor.notify(r.errors.join('；'), 'error');
+  }
+
+  /** 改选中地块的档：性质不变，指标换成新档的默认值。设施地块的指标由规模档定，没有档。 */
+  setSelectedIntensity(intensity: Intensity): void {
+    const m = this.selectedMarker();
+    if (!m || m.use === 'public') return;
     const r = this.editor.actions.zoneParcels([m.position], zoningOf(m.use, intensity, m.commercialShare), '改强度档');
     if (!r.ok) this.editor.notify(r.errors.join('；'), 'error');
   }
@@ -120,7 +150,7 @@ export class ZoningTool implements Tool {
     this.doorKey = '';
     this.lastRevision = -1;
     this.dirty = true;
-    this.editor.setHint(this.brush.use !== null ? BRUSH_HINT : HINT);
+    this.editor.setHint(this.hintForBrush());
     this.pushPanel(true);
   }
 
@@ -183,6 +213,17 @@ export class ZoningTool implements Tool {
   onPointerDown(e: ToolPointerEvent): void {
     if (e.button !== 0 || !e.ground) return;
     const p = e.ground;
+    if (this.brush.facility) {
+      const r = this.editor.actions.placeFacility(p, this.brush.facility, `放设施：${facilityName(this.brush.facility)}`);
+      if (!r.ok) this.editor.notify(r.errors.join('；'), 'error');
+      else {
+        // 选中新放的设施地块：id 最大的设施标记点（切开的剩余地块可能复制出更大 id 的普通标记点）
+        const last = this.editor.parcels.network.parcelData.markers().filter((m) => m.facility).at(-1);
+        this.selectedAt = last!.position;
+      }
+      this.dirty = true;
+      return;
+    }
     if (this.brush.use !== null) {
       this.stroke = [];
       this.addToStroke(p);
@@ -244,7 +285,7 @@ export class ZoningTool implements Tool {
     if (this.doorDrag.cancel()) this.dirty = true;
     else if (this.draft) this.cancelDraft();
     else if (this.stroke) this.stroke = null;
-    else if (this.brush.use !== null) this.setBrush({ use: null });
+    else if (this.holding()) this.setBrush({ use: null, facility: null });
     else if (this.selectedAt) this.selectedAt = null;
     else {
       this.editor.exitTool();
@@ -255,7 +296,7 @@ export class ZoningTool implements Tool {
   }
 
   cursor(): 'pointer' | null {
-    return this.draft || this.hoverLine !== null || this.brush.use !== null || this.doorDrag.hover || this.doorDrag.dragging ? 'pointer' : null;
+    return this.draft || this.hoverLine !== null || this.holding() || this.doorDrag.hover || this.doorDrag.dragging ? 'pointer' : null;
   }
 
   update(): void {
@@ -273,7 +314,7 @@ export class ZoningTool implements Tool {
 
     const p = this.pointer?.ground ?? null;
     const radius = this.pointer ? this.snapRadius(this.pointer.x, this.pointer.y) : SNAP_MIN;
-    const painting = this.brush.use !== null;
+    const painting = this.holding();
     this.doorDrag.pointAt(p && !painting && !this.draft ? p : null, radius);
     const onDoor = this.doorDrag.hover !== null || this.doorDrag.dragging;
     const snap = p && !painting && !onDoor ? snapToBoundary(parcels, p, radius) : null;
@@ -361,7 +402,9 @@ export class ZoningTool implements Tool {
     const key = JSON.stringify([this.brush, parcelKey(parcel), parcel?.area, marker, this.editor.revision]);
     if (!force && key === this.panelKey) return;
     this.panelKey = key;
-    const doors = parcel && marker ? new DoorPlanner(this.editor.parcels, this.editor.geometry).of(parcel) : null;
+    const planner = new DoorPlanner(this.editor.parcels, this.editor.geometry);
+    const doors = parcel && marker ? planner.of(parcel) : null;
+    const shopFrontage = parcel && marker && SHOP_USES.has(marker.use) ? planner.shopFrontage(parcel) : 0;
     this.onPanel({
       brush: this.brush,
       selected: parcel
@@ -369,7 +412,8 @@ export class ZoningTool implements Tool {
             area: parcel.area,
             marker,
             spec: marker ? intensitySpec(marker.use, marker.intensity) : null,
-            floorArea: marker ? floorArea(marker, parcel.area) : null,
+            floorArea: marker ? floorArea(marker, parcel.area, shopFrontage) : null,
+            shopFrontage,
             warnings: marker ? indicatorWarnings(marker) : [],
             doors: doors?.doors.map((d) => ({ kind: d.kind, roadClass: d.roadClass, auto: d.auto })) ?? [],
             doorWarnings: doors?.doors.flatMap(doorWarnings) ?? [],
@@ -398,7 +442,7 @@ function parcelKey(p: Parcel | null): string {
 }
 
 function parcelReading(p: Parcel, marker: ParcelMarker | null): { text: string; tone: 'info'; title: string } {
-  const text = `地块 ${areaText(p.area)} · ${marker ? LAND_USE_NAMES[marker.use] : '未规划'}`;
+  const text = `地块 ${areaText(p.area)} · ${marker ? (marker.facility ? facilityName(marker.facility) : LAND_USE_NAMES[marker.use]) : '未规划'}`;
   return { text, tone: 'info', title: text };
 }
 

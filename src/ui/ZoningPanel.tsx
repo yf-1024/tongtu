@@ -1,8 +1,10 @@
 import { Fragment } from 'react';
 import type { AppApi } from '../app/AppApi';
-import { FAR_RANGE, HEIGHT_RANGE, INTENSITIES, INTENSITY_NAMES, LAND_USE_CODES, LAND_USE_NAMES, LAND_USES, SHARE_RANGE } from '../core/parcels/landUse';
+import { FAR_RANGE, HEIGHT_RANGE, INTENSITIES, INTENSITY_NAMES, LAND_USE_CODES, LAND_USE_NAMES, BRUSH_USES, SHARE_RANGE, SHOP_USES } from '../core/parcels/landUse';
+import { FACILITIES, FACILITY_KINDS, facilityName, facilityScale } from '../core/parcels/facilities';
 import { ROAD_CLASS_NAMES } from '../core/network/roadClassNames';
-import type { Intensity, LandUse } from '../core/parcels/types';
+import { defaultLayout, LAYOUT_NAMES, LAYOUTS } from '../core/parcels/layouts';
+import type { Intensity, LandUse, Layout } from '../core/parcels/types';
 import { LAND_USE_COLORS } from '../render/ParcelOverlay';
 import { areaText, floorAreaText } from '../tools/ZoningTool';
 import type { SelectedParcelInfo, ZoningBrush } from '../tools/zoningPanel';
@@ -40,9 +42,36 @@ function BrushSection({ app, brush }: { app: AppApi; brush: ZoningBrush }) {
           <ShareStepper value={brush.commercialShare} onStep={(d) => app.setZoningBrush({ shareDelta: d })} />
         </OptionRow>
       )}
+      <FacilityBrush app={app} brush={brush} />
       <div className="panel-note">
         {brush.use === null ? '选一种性质，再点地块或按住拖过几个地块。不拿画笔时点红线画切分线' : '点地块或按住拖过几个地块；再点一次所选性质或按 Esc 放下画笔'}
       </div>
+    </>
+  );
+}
+
+/** 放设施：选种类和规模档，再点地块里靠近红线的位置，自动切出子地块。 */
+function FacilityBrush({ app, brush }: { app: AppApi; brush: ZoningBrush }) {
+  const f = brush.facility;
+  return (
+    <>
+      <GroupTitle>放设施</GroupTitle>
+      <div className="zoning-uses">
+        {FACILITY_KINDS.map((k) => (
+          <Button key={k} selected={f?.kind === k} title={`${FACILITIES[k].name}：${LAND_USE_CODES.public}`} onClick={() => app.setZoningBrush({ facility: f?.kind === k ? null : { kind: k, scale: FACILITIES[k].scales[0]!.id } })}>
+            <span className="zoning-swatch" style={{ background: hexColor(LAND_USE_COLORS.public) }} />
+            {FACILITIES[k].name}
+          </Button>
+        ))}
+      </div>
+      {f && (
+        <>
+          <OptionRow label="规模" title="用地面积：有国标依据的档来自 GB 50180-2018 表 C.0.1，其余为暂定值">
+            <Segmented items={FACILITIES[f.kind].scales.map((s) => ({ value: s.id, label: s.label }))} value={f.scale} onChange={(scale) => app.setZoningBrush({ facility: { kind: f.kind, scale } })} />
+          </OptionRow>
+          <div className="panel-note">用地约 {facilityScale(f)!.landArea} m²{facilityScale(f)!.source ? '' : '（暂定）'}。点地块里靠近红线的位置放下；再点一次所选设施或按 Esc 放下</div>
+        </>
+      )}
     </>
   );
 }
@@ -57,9 +86,24 @@ function ParcelSection({ app, parcel }: { app: AppApi; parcel: SelectedParcelInf
       <UseGrid value={m?.use ?? 'none'} onPick={(use) => app.setParcelUse(use)} />
       {m && spec && parcel.floorArea && (
         <>
-          <OptionRow label="强度档" title={spec.source ? `${spec.label}，${spec.source}` : '暂定值'}>
-            <IntensityPicker value={m.intensity} onChange={(i) => app.setParcelIntensity(i)} />
-          </OptionRow>
+          {m.facility ? (
+            <OptionRow label="设施" title="设施的容积率、限高由规模档定，可在下面微调">
+              <b>{facilityName(m.facility)}</b>
+            </OptionRow>
+          ) : (
+            <OptionRow label="强度档" title={spec.source ? `${spec.label}，${spec.source}` : '暂定值'}>
+              <IntensityPicker value={m.intensity} onChange={(i) => app.setParcelIntensity(i)} />
+            </OptionRow>
+          )}
+          {m.use !== 'green' && (
+            <OptionRow label="排法" title="楼栋、内部路、花园、配套的排布方式；默认按性质和档取">
+              <Segmented
+                items={LAYOUTS.map((l) => ({ value: l, label: LAYOUT_NAMES[l] }))}
+                value={m.layout ?? defaultLayout(m.use, m.intensity)}
+                onChange={(l: Layout) => app.setParcelLayout(l)}
+              />
+            </OptionRow>
+          )}
           <OptionRow label="容积率" title={`本档 ${spec.farMin}～${spec.farMax}${spec.source ? `（${spec.source}）` : '（暂定）'}；可改到档外，超出上限时提示`}>
             <Stepper
               text={String(m.far)}
@@ -85,15 +129,32 @@ function ParcelSection({ app, parcel }: { app: AppApi; parcel: SelectedParcelInf
               <ShareStepper value={m.commercialShare!} onStep={(d) => app.adjustParcelIndicators({ commercialShare: d })} />
             </OptionRow>
           )}
+          {SHOP_USES.has(m.use) && (
+            <OptionRow label="沿街底商" title="临次干路、支路一侧的楼栋底层是商店，面积计入商业建筑面积">
+              <Button selected={m.shops === true} disabled={parcel.shopFrontage < 1} onClick={() => app.setParcelShops(m.shops !== true)}>
+                {m.shops ? '已开' : '关'}
+              </Button>
+            </OptionRow>
+          )}
           <div className="zoning-facts">
             <span>建筑面积</span>
             <b>{floorAreaText(parcel.floorArea.total)}</b>
-            {m.use === 'mixed' && (
+            {(m.use === 'mixed' || parcel.floorArea.shop > 0) && (
               <>
                 <span>其中商业</span>
                 <b>{floorAreaText(parcel.floorArea.commercial)}</b>
-                <span>其中住宅</span>
-                <b>{floorAreaText(parcel.floorArea.residential)}</b>
+                {m.use !== 'office' && (
+                  <>
+                    <span>其中住宅</span>
+                    <b>{floorAreaText(parcel.floorArea.residential)}</b>
+                  </>
+                )}
+                {parcel.floorArea.shop > 0 && (
+                  <>
+                    <span>底商</span>
+                    <b>{floorAreaText(parcel.floorArea.shop)}</b>
+                  </>
+                )}
               </>
             )}
             <span>建筑密度</span>
@@ -154,7 +215,7 @@ function DoorSection({ app, parcel }: { app: AppApi; parcel: SelectedParcelInfo 
 function UseGrid({ value, onPick }: { value: LandUse | 'none' | null; onPick: (use: LandUse | 'none') => void }) {
   return (
     <div className="zoning-uses">
-      {LAND_USES.map((u) => (
+      {BRUSH_USES.map((u) => (
         <Button key={u} selected={value === u} title={LAND_USE_CODES[u]} onClick={() => onPick(u)}>
           <span className="zoning-swatch" style={{ background: hexColor(LAND_USE_COLORS[u]) }} />
           {LAND_USE_NAMES[u]}

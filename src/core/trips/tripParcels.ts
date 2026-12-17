@@ -1,6 +1,6 @@
 import { floorArea } from '../parcels/landUse';
 import type { ParcelDoors } from '../parcels/doors';
-import type { ParcelMarker } from '../parcels/types';
+import type { FacilityKind, ParcelMarker } from '../parcels/types';
 import type { TripKind } from './tripModel';
 
 // 地块出行计划（docs/design/trips.md）：把已规划的地块整理成模拟需要的数据，随地块修改同步给模拟（Simulation.syncTripParcels）。
@@ -24,19 +24,28 @@ export interface TripParcel {
   readonly walk: { readonly x: number; readonly y: number } | null;
 }
 
+/** 设施种类对应的出行类型；派出所、消防站没有出行（只作设施，不做出警）。 */
+const FACILITY_TRIP_KINDS: Readonly<Partial<Record<FacilityKind, TripKind>>> = {
+  primary: 'primarySchool',
+  middle: 'middleSchool',
+  hospital: 'hospital',
+  government: 'government',
+};
+
 /**
- * 标记点对应的出行类型和建筑面积。设施（小学、医院等）由 #589 给标记点加设施种类后在这里接入；
- * 绿地没有出行。
+ * 标记点对应的出行类型和建筑面积；绿地没有出行。
+ * 沿街底商（shopFrontage 是临次干路、支路的红线长度）的面积算商业，从原性质的面积里扣掉。
  */
-export function tripKinds(marker: ParcelMarker, parcelArea: number): { kind: TripKind; area: number }[] {
-  const area = floorArea(marker, parcelArea);
+export function tripKinds(marker: ParcelMarker, parcelArea: number, shopFrontage = 0): { kind: TripKind; area: number }[] {
+  const area = floorArea(marker, parcelArea, shopFrontage);
+  const shop = area.shop > 0 ? [{ kind: 'commercial' as const, area: area.shop }] : [];
   switch (marker.use) {
     case 'residential':
-      return [{ kind: 'residential', area: area.total }];
+      return [{ kind: 'residential', area: area.residential }, ...shop];
     case 'commercial':
       return [{ kind: 'commercial', area: area.total }];
     case 'office':
-      return [{ kind: 'office', area: area.total }];
+      return [{ kind: 'office', area: area.total - area.shop }, ...shop];
     case 'industrial':
       return [{ kind: 'industrial', area: area.total }];
     case 'mixed':
@@ -44,6 +53,10 @@ export function tripKinds(marker: ParcelMarker, parcelArea: number): { kind: Tri
         { kind: 'residential', area: area.residential },
         { kind: 'commercial', area: area.commercial },
       ];
+    case 'public': {
+      const kind = FACILITY_TRIP_KINDS[marker.facility!.kind];
+      return kind ? [{ kind, area: area.total }] : [];
+    }
     case 'green':
       return [];
   }
@@ -52,8 +65,8 @@ export function tripKinds(marker: ParcelMarker, parcelArea: number): { kind: Tri
 /** 全部已规划地块的出行计划，顺序按 DoorPlanner.all。 */
 export function tripParcels(list: readonly ParcelDoors[]): TripParcel[] {
   const out: TripParcel[] = [];
-  for (const { parcel, marker, doors } of list) {
-    const kinds = tripKinds(marker, parcel.area);
+  for (const { parcel, marker, doors, shopFrontage } of list) {
+    const kinds = tripKinds(marker, parcel.area, shopFrontage);
     if (kinds.length === 0) continue;
     const vehicle = doors.find((d) => d.kind === 'vehicle');
     const road = vehicle ? undefined : doors.find((d) => d.kind === 'road');
