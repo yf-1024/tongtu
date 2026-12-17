@@ -27,6 +27,12 @@ describe('模拟的 URL 参数', () => {
     expect(readTrafficParams('?walk=').walk).toBeNull();
     expect(readTrafficParams('').walk).toBeNull();
   });
+
+  it('?clock=7:30 指定开局时刻，格式不对和不写时为 null', () => {
+    expect(readTrafficParams('?clock=7:30').clock).toBe(7 * 3600 + 30 * 60);
+    expect(readTrafficParams('?clock=7').clock).toBeNull();
+    expect(readTrafficParams('').clock).toBeNull();
+  });
 });
 
 describe('?camera= 镜头参数', () => {

@@ -50,6 +50,25 @@ class FakePort implements SimPort {
 const grid = () => gridWithGateways(3, 150, 100).g;
 
 describe('SimClient', () => {
+  it('锁定、跳转后，改动之前发出的推进请求回来的快照不覆盖新状态（立即写存档读的是 clock）', () => {
+    const port = new FakePort(true);
+    const client = new SimClient(port);
+    client.init(grid(), { demandPerMinute: 120 }, 3, { time: 7 * 3600, locked: false });
+    client.setSpeed(1);
+    client.tick(1);
+    client.setClockLocked(true);
+    client.setClockTime(9 * 3600);
+    expect(client.clock).toEqual({ time: 9 * 3600, locked: true });
+    // 在途的请求先于改动发出，它的快照还是旧时刻、没锁定
+    port.flush();
+    expect(client.latest()!.clock.locked).toBe(false);
+    expect(client.clock).toEqual({ time: 9 * 3600, locked: true });
+    client.tick(1);
+    port.flush();
+    expect(client.latest()!.clock).toEqual({ time: 9 * 3600, locked: true });
+    expect(client.clock).toEqual({ time: 9 * 3600, locked: true });
+  });
+
   it('上一次结果回来之前不发新的推进请求；期间的时间累计到下一次请求里', () => {
     const port = new FakePort(true);
     const client = new SimClient(port);

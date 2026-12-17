@@ -438,6 +438,24 @@ export abstract class AppActions implements AppApi {
     useUiStore.setState({ simSpeed: this.traffic.simSpeed });
   }
 
+  setClockTime(time: number): void {
+    this.traffic.setClockTime(time);
+    this.showClock();
+  }
+
+  setClockLocked(locked: boolean): void {
+    this.traffic.setClockLocked(locked);
+    this.showClock();
+  }
+
+  /** 写存档、立即改界面，按钮不等下一次界面刷新。 */
+  private showClock(): void {
+    const clock = this.traffic.clock();
+    this.save.saveClock();
+    const traffic = useUiStore.getState().traffic;
+    if (traffic) useUiStore.setState({ traffic: { ...traffic, clock } });
+  }
+
   setDemandRate(perMinute: number): void {
     this.traffic.setDemandRate(perMinute);
     useUiStore.setState({ demandPerMinute: perMinute });

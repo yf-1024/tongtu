@@ -15,12 +15,20 @@ export function createSimHost(post: Post): (message: ToWorker) => void {
       switch (msg.type) {
         case 'init':
           sim = new Simulation(msg.graph, msg.config, msg.seed);
+          sim.setClockTime(msg.clock.time);
+          sim.setClockLocked(msg.clock.locked);
           return;
         case 'updateGraph':
           requireSim(sim).setGraph(msg.graph, msg.splits);
           return;
         case 'setDemandRate':
           requireSim(sim).setDemandRate(msg.perMinute);
+          return;
+        case 'setClockTime':
+          requireSim(sim).setClockTime(msg.time);
+          return;
+        case 'setClockLocked':
+          requireSim(sim).setClockLocked(msg.locked);
           return;
         case 'setVehicleMix':
           requireSim(sim).setVehicleMix(msg.mix);

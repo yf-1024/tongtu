@@ -1,12 +1,14 @@
 import { demandDisabledText } from './engine/demand/demand';
 import type { SimStats } from './engine/Simulation';
 import { ROAD_CLASS_COUNT } from './graph/types';
+import type { ClockState } from '../core/dayClock';
 
 // 车辆快照的二进制格式（docs/modules/sim-engine.md"快照"）。Worker 写，主线程读；缓冲区在两个线程之间来回转移，不复制。
 //
 // 布局（小端，与运行平台一致）：
 // - 头部 HEADER_BYTES 字节，按 Float64 读：版本、模拟时间、车辆数、累计步数，然后是 STAT_FIELDS 顺序的统计、
-//   按道路等级的路口延误和通过次数（各 ROAD_CLASS_COUNT 个）、不生成车辆的原因编号、启用的信号路口数。
+//   按道路等级的路口延误和通过次数（各 ROAD_CLASS_COUNT 个）、不生成车辆的原因编号、启用的信号路口数、过街人数、人行道行人数、
+//   一天里的时刻（秒）、时钟是否锁定（1 锁定、0 走）。
 // - 之后每辆车 RECORD_FLOATS 个 4 字节数：编号（Uint32），x、y、z、朝向、速度（Float32），车型（Uint32，core/vehicleTypes.ts）。
 //   x、y、z 是车身中心（车头、车尾两点的中点），已经加上变道的横向偏移（沿车道右侧法向，向右为正）；
 //   朝向是从车尾指向车头的方向角（从 +x 轴起逆时针，弧度）；速度单位 m/s。
@@ -23,7 +25,7 @@ import { ROAD_CLASS_COUNT } from './graph/types';
 //   人的编号（Uint32），快照时刻的 x、y、z（人行道中线高程，已加横向分散）、朝向（走的方向）、速度（m/s）、
 //   在这条边上已走的距离（Float32，渲染层按显示时间往回推时不超过它），外观编号（Uint32）。只写 PeopleView 范围内的人。
 
-export const SNAPSHOT_VERSION = 7;
+export const SNAPSHOT_VERSION = 8;
 
 /** 头部里按顺序存放的统计字段。 */
 export const STAT_FIELDS = [
@@ -65,7 +67,9 @@ const H_DISABLED = H_PASSES + CLASS_COUNT;
 const H_SIGNALS = H_DISABLED + 1;
 const H_PEOPLE = H_SIGNALS + 1;
 const H_WALKERS = H_PEOPLE + 1;
-const HEADER_FLOATS = 44;
+const H_CLOCK = H_WALKERS + 1;
+const H_CLOCK_LOCKED = H_CLOCK + 1;
+const HEADER_FLOATS = 46;
 export const HEADER_BYTES = HEADER_FLOATS * 8;
 export const RECORD_FLOATS = 7;
 const RECORD_BYTES = RECORD_FLOATS * 4;
@@ -87,7 +91,7 @@ export interface PeopleView {
 }
 const STAGES = ['green', 'yellow', 'allRed'] as const;
 
-if (H_WALKERS >= HEADER_FLOATS) throw new Error('快照头部放不下全部统计');
+if (H_CLOCK_LOCKED >= HEADER_FLOATS) throw new Error('快照头部放不下全部统计');
 
 /** 统计字段 field 在头部的字节偏移。 */
 export function statByteOffset(field: (typeof STAT_FIELDS)[number]): number {
@@ -115,6 +119,7 @@ export function writeHeader(
   signals: number,
   people: number,
   walkers: number,
+  clock: ClockState,
 ): void {
   const h = new Float64Array(buffer, 0, HEADER_FLOATS);
   h[H_VERSION] = SNAPSHOT_VERSION;
@@ -130,6 +135,8 @@ export function writeHeader(
   h[H_SIGNALS] = signals;
   h[H_PEOPLE] = people;
   h[H_WALKERS] = walkers;
+  h[H_CLOCK] = clock.time;
+  h[H_CLOCK_LOCKED] = clock.locked ? 1 : 0;
 }
 
 /** 信号路口记录区（在 count 辆车的记录之后）。 */
@@ -176,6 +183,8 @@ export class SnapshotView {
   readonly personCount: number;
   /** 人行道（含转角）上走的人数。 */
   readonly walkerCount: number;
+  /** 一天里的时刻（秒）和时钟是否锁定。 */
+  readonly clock: ClockState;
   private readonly header: Float64Array;
   private readonly f32: Float32Array;
   private readonly u32: Uint32Array;
@@ -202,6 +211,7 @@ export class SnapshotView {
     this.pf32 = people.f32;
     this.pu32 = people.u32;
     this.walkerCount = this.header[H_WALKERS]!;
+    this.clock = { time: this.header[H_CLOCK]!, locked: this.header[H_CLOCK_LOCKED] === 1 };
     const walkers = walkerViews(buffer, this.count, this.signalCount, this.personCount, this.walkerCount);
     this.wf32 = walkers.f32;
     this.wu32 = walkers.u32;

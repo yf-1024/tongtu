@@ -1,3 +1,4 @@
+import type { ClockState } from '../../core/dayClock';
 import type { SimConfig } from '../engine/config';
 import type { BorderTraffic } from '../engine/Simulation';
 import type { EdgeTraffic } from '../engine/edgeStats';
@@ -16,8 +17,8 @@ import type { WalkerInfo } from '../engine/walking/walkerSnapshot';
 // 主线程与模拟 Worker 之间的消息（docs/modules/sim-engine.md"SimClient 与 Worker"）。车道图和快照缓冲区都按转移（transfer）传递，不复制。
 
 export type ToWorker =
-  /** 创建模拟。车道图转移给 Worker，主线程上的那份不能再用。 */
-  | { readonly type: 'init'; readonly graph: LaneGraph; readonly config: Partial<SimConfig>; readonly seed: number }
+  /** 创建模拟，时钟从 clock 开始。车道图转移给 Worker，主线程上的那份不能再用。 */
+  | { readonly type: 'init'; readonly graph: LaneGraph; readonly config: Partial<SimConfig>; readonly seed: number; readonly clock: ClockState }
   /** 路网修改后换成重新编译的车道图（Simulation.setGraph）；splits 是上次发图以来按顺序发生的路段切分与合并。 */
   | { readonly type: 'updateGraph'; readonly graph: LaneGraph; readonly splits: readonly SplitRecord[] }
   /**
@@ -26,6 +27,10 @@ export type ToWorker =
    */
   | { readonly type: 'advance'; readonly seconds: number; readonly maxSteps: number; readonly buffer: ArrayBuffer; readonly view: PeopleView | null }
   | { readonly type: 'setDemandRate'; readonly perMinute: number }
+  /** 把时刻改成 time 秒（Simulation.setClockTime）。 */
+  | { readonly type: 'setClockTime'; readonly time: number }
+  /** 锁定或放开时钟（Simulation.setClockLocked）。 */
+  | { readonly type: 'setClockLocked'; readonly locked: boolean }
   /** 交通组成（Simulation.setVehicleMix）。 */
   | { readonly type: 'setVehicleMix'; readonly mix: readonly number[] }
   /** 步行倍数（Simulation.setWalkMultiplier）。 */
