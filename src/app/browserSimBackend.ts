@@ -28,5 +28,12 @@ export function createBrowserSimBackend(traffic: TrafficSim): SimBackend {
     roadUse: (segment) => ask((cb) => traffic.inspectRoadUse(segment, cb)),
     lanes: () => ask((cb) => traffic.inspectLaneLoad(cb)),
     vehicle: (id) => ask((cb) => traffic.inspect(id, cb)),
+    doors: (op) =>
+      new Promise((resolve, reject) =>
+        traffic.doors(op, (r) => {
+          if (r instanceof Error) reject(r);
+          else resolve(r);
+        }),
+      ),
   };
 }

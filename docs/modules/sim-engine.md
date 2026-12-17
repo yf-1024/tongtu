@@ -23,6 +23,7 @@
 - [变道](lane-change.md)：强制变道、自由变道、靠右行驶、前瞻、车道尽头、横向偏移与朝向。
 - [寻路](routing.md)：路线图、代价、A*、短进口道、路口里选连接、重新寻路、终点不可达。
 - [出行生成与出入口](demand.md)：出入口、泊松到达、排队与放车、平均出行时间、换图时的出入口。
+- [门](doors.md)：路段上的出发和到达点。
 - [换图](graph-change.md)：路网修改后车辆、路线、状态搬到新车道图。
 - [路口通行](junction-yield.md)、[信号](junction-signals.md)、[行人过街](pedestrians.md)、[步行出行](walk-trips.md)、[自行车出行](bikes.md#自行车出行)、[匝道](ramp-driving.md)。
 
@@ -72,7 +73,7 @@
 - 车辆数组、车辆 id、车型见[车辆与跟车](vehicles.md)。
 - 确定性：全部随机走 `src/sim/engine/random.ts` 的 `Random`，不用 `Math.random`；同图、同配置、同种子、同推进序列结果逐项相同。两条独立序列：出行序列 `new Random(deriveSeed(seed, DEMAND_STREAM))` 只给 `DemandGenerator` 的到达间隔、起点、终点、车型用；车辆序列 `new Random(seed)`（`EngineState.rng`）给个体参数、重新寻路抖动、换终点（`pickDest` 由调用方传入随机数）用。行人另有 `PEDESTRIAN_STREAM`（横道上随机到达）和 `WALK_STREAM`（步行出行）两条，自行车出行用 `BIKE_STREAM`。出行的时间、入口、目的地只取决于路网和流量设置，与车辆怎么跑无关（`demand/demandDecouple.test.ts`）。新增随机用途：取决于车辆行为的用车辆序列，只取决于路网和流量设置的用出行序列。车辆按槽位顺序处理；所有变道先于路口登记、按槽位顺序即时执行。
 - 编号只在一次编译内有效：边、有向路段、出入口靠稳定键跨图对应，路段 id 永不复用。
-- 只模拟机动车；出入口就是断头节点，出行起终点只能是出入口（[出行生成与出入口](demand.md)）。
+- 出入口就是断头节点，机动车出行起终点只能是出入口（[出行生成与出入口](demand.md)）或门。
 - 配置：全部在 `src/sim/engine/config.ts` 的 `SimConfig` / `DEFAULT_CONFIG`，本页不抄数值。模块私有常数写在各自文件顶部。
 
 ### 一步内的运动（`src/sim/engine/movement.ts` 的 `moveVehicles`）

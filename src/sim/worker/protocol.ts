@@ -10,6 +10,7 @@ import type { WalkTripStats } from '../engine/walking/walking';
 import type { BikeTripStats } from '../engine/biking/biking';
 import type { SplitRecord } from '../engine/segmentSplits';
 import type { VehicleInfo } from '../engine/vehicleInfo';
+import type { DoorOp, DoorResult } from '../engine/doors/doors';
 import type { LaneGraph } from '../graph/types';
 import type { PeopleView } from '../snapshot';
 import type { WalkerInfo } from '../engine/walking/walkerSnapshot';
@@ -57,7 +58,9 @@ export type ToWorker =
    * 查询全城概况：整体车速比和平均延误最大的 limit 个路口（Simulation.overview）。
    * 信息面板概览页给前 3 个；limit 为 null 时给全部有观测的路口，交通管理清单用。
    */
-  | { readonly type: 'inspectOverview'; readonly limit: number | null };
+  | { readonly type: 'inspectOverview'; readonly limit: number | null }
+  /** 门的测试操作（Simulation.doorOp）。 */
+  | { readonly type: 'doors'; readonly op: DoorOp };
 
 export type FromWorker =
   /**
@@ -94,6 +97,8 @@ export type FromWorker =
   | { readonly type: 'junctionStats'; readonly stats: JunctionStats }
   /** 全城概况查询的结果。 */
   | { readonly type: 'overview'; readonly overview: TrafficOverview }
+  /** 门操作的结果。 */
+  | { readonly type: 'doors'; readonly result: DoorResult }
   /** 处理消息时出错。推进请求出错时把收到的缓冲区原样送回，主线程可以继续发请求。 */
   | { readonly type: 'error'; readonly request: ToWorker['type']; readonly message: string; readonly buffer: ArrayBuffer | null };
 

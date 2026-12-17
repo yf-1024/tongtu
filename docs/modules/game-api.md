@@ -34,7 +34,7 @@
 
 ### 运行数据查询
 
-`overview`、`junctions`、`junction`（带 `stats`）、`segment`（带 `stats`）、`lanes`、`vehicle`、`vehicles`：需要模拟后端和至少一份快照，字段、口径和模拟后端的实现见 [game-api-run-data](game-api-run-data.md)。
+`overview`、`junctions`、`junction`（带 `stats`）、`segment`（带 `stats`）、`lanes`、`vehicle`、`vehicles`、`doors`（见[门的测试操作](#门的测试操作)）：需要模拟后端和至少一份快照，字段、口径和模拟后端的实现见 [game-api-run-data](game-api-run-data.md)。
 
 ## 操作
 
@@ -70,6 +70,10 @@
 `setRuntime` 不进撤销栈，不能撤销：预览只返回 `{ before, after }`，提交生效并返回同样的结构；`fastForwardSeconds` 在其他项设置之后执行，推进完成才返回，页面在后台时不推进。
 
 执行器要的外部能力（撤销栈、运行设置）由 `createGameApi` 的第二个参数 `host` 给出；浏览器里是 `App.gameHost()`。
+
+### 门的测试操作
+
+`addDoor`、`removeDoor`、`addDoorTrips` 和查询 `doors`（`src/api/actions/doors.ts`）：在模拟里放门、加以门为起终点的出行，不进撤销栈，参数和结果见[门](doors.md#游戏接口)。
 
 ### 加一项操作
 

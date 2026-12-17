@@ -39,7 +39,7 @@ const centerId = (network: ReturnType<typeof setup>['network']) => network.nodeI
 const snapshot = (network: ReturnType<typeof setup>['network']) => JSON.stringify([network.nodeIds().map((i) => network.getNode(i)), network.segmentIds().map((i) => network.getSegment(i))]);
 
 describe('操作目录', () => {
-  it('目录列出 22 项操作，带 JSON Schema', () => {
+  it('目录列出 25 项操作，带 JSON Schema', () => {
     const { api } = setup();
     const names = api.catalog().actions.map((a) => a.name);
     expect(names).toEqual([
@@ -66,6 +66,9 @@ describe('操作目录', () => {
       'setParcelIndicators',
       'removeParcelMarker',
       'setRuntime',
+      'addDoor',
+      'removeDoor',
+      'addDoorTrips',
     ]);
     expect(api.catalog().actions.every((a) => (a.params as { type: string }).type === 'object')).toBe(true);
   });

@@ -13,8 +13,11 @@ export interface VehicleInfo {
   readonly type: number;
   /** 起点出入口的节点 id；起点出入口已被删掉时、自行车（从路边出发）为 -1。 */
   readonly originNode: number;
-  /** 终点出入口的节点 id；自行车（到路边）为 -1。 */
+  /** 终点出入口的节点 id；自行车（到路边）、终点是门时为 -1。 */
   readonly destNode: number;
+  /** 起点、终点门的 id（doors/doors.ts）；那一端不是门时为 -1。 */
+  readonly originDoor: number;
+  readonly destDoor: number;
   /** 驶入路网的模拟时刻（秒）。 */
   readonly departTime: number;
   /** 车速（m/s）。 */
@@ -101,7 +104,9 @@ export function vehicleInfo(st: EngineState, id: number): VehicleInfo | null {
     id,
     type: store.type[slot]!,
     originNode: origin >= 0 ? gateways.node[origin]! : -1,
-    destNode: bike ? -1 : gateways.node[store.dest[slot]!]!,
+    destNode: bike || store.dest[slot]! < 0 ? -1 : gateways.node[store.dest[slot]!]!,
+    originDoor: store.originDoor[slot]!,
+    destDoor: store.destDoor[slot]!,
     departTime: store.departTime[slot]!,
     speed: store.v[slot]!,
     route,

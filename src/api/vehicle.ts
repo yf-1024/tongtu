@@ -29,6 +29,8 @@ export interface VehicleResult {
   readonly speedMps?: number;
   readonly originNode?: number | null;
   readonly destNode?: number | null;
+  readonly originDoor?: number | null;
+  readonly destDoor?: number | null;
   readonly departTime?: number;
   readonly route?: readonly { readonly segment: number; readonly direction: Direction }[];
   readonly remainingMeters?: number | null;
@@ -49,7 +51,7 @@ export const vehicleQuery: QueryDef<{ id: number }, VehicleResult> = {
     fields: { id: { type: 'id', idKind: 'vehicle', description: '车辆编号（快照里的编号，整个生命周期不变也不复用）' } },
   },
   returns:
-    '{ time（模拟秒）, id, found, … }。found 为 false 时只有 time、id。其余字段：type（车型名）、x、y（米，车身中心）、speedMps、originNode、destNode（出入口节点 id，自行车为 null）、' +
+    '{ time（模拟秒）, id, found, … }。found 为 false 时只有 time、id。其余字段：type（车型名）、x、y（米，车身中心）、speedMps、originNode、destNode（出入口节点 id，自行车、那一端是门时为 null）、originDoor、destDoor（门 id，不是门为 null）、' +
     'departTime（驶入路网的模拟秒）、route（剩余路线：segment、direction forward/backward）、remainingMeters（剩余路程，米）、routeInvalid（路线作废等重新寻路）、' +
     'wait（kind：none / signal / conflict / pedestrian / exit / queue / laneChange / laneChangeWait；text 中文说明；blocker 挡住它的车；crosswalk 挡住它的横道）、' +
     'speedLimitMps、desiredSpeedMps（m/s）、stopSeconds（本次出行累计低速秒数）、delaySeconds（比按期望速度畅通行驶多用的秒数）。',
@@ -67,6 +69,8 @@ export const vehicleQuery: QueryDef<{ id: number }, VehicleResult> = {
       speedMps: round(info.speed),
       originNode: info.originNode >= 0 ? info.originNode : null,
       destNode: info.destNode >= 0 ? info.destNode : null,
+      originDoor: info.originDoor >= 0 ? info.originDoor : null,
+      destDoor: info.destDoor >= 0 ? info.destDoor : null,
       departTime: round(info.departTime, 1),
       route: info.route.map((r) => ({ segment: r.segment, direction: directionName(r.direction) })),
       remainingMeters: info.remainingDistance === null ? null : round(info.remainingDistance, 1),

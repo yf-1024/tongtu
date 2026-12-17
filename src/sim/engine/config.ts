@@ -82,6 +82,8 @@ export interface SimConfig {
   readonly routeBudget: number;
   /** 每个出入口排队的出行数上限，超出的出行丢弃并计数。 */
   readonly gatewayQueueLimit: number;
+  /** 从门驶出的车汇入最右车道时的车速（m/s，右转出门）；门前后车的让行判定也按这个车速（docs/modules/doors.md）。 */
+  readonly doorExitSpeed: number;
   /** 边统计：车速、流量滑动平均的时间常数（秒）和更新间隔（秒）。 */
   readonly edgeStatsTau: number;
   readonly edgeStatsInterval: number;
@@ -310,6 +312,7 @@ export const DEFAULT_CONFIG: SimConfig = {
   routeBoundRefresh: 10,
   routeBudget: 50,
   gatewayQueueLimit: 500,
+  doorExitSpeed: 4,
   edgeStatsTau: 30,
   edgeStatsInterval: 1,
   junctionRule: 'firstCome',

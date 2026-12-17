@@ -72,6 +72,9 @@ export function createSimHost(post: Post): (message: ToWorker) => void {
         case 'inspectOverview':
           post({ type: 'overview', overview: requireSim(sim).overview(overviewLimit(msg.limit)) }, []);
           return;
+        case 'doors':
+          post({ type: 'doors', result: requireSim(sim).doorOp(msg.op) }, []);
+          return;
         case 'advance': {
           const s = requireSim(sim);
           const r0 = s.routeMs;

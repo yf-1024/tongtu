@@ -1,4 +1,5 @@
 import { networkActions } from './actions';
+import { DOOR_ACTIONS, doorsQuery, runDoorAction } from './actions/doors';
 import { RUNTIME_ACTION, type RuntimeArgs } from './actions/runtime';
 import { type ActionResult, type HistoryResult, runNetworkAction, runRuntimeAction, stepHistory } from './executor';
 import { blocksQuery } from './blocks';
@@ -37,6 +38,7 @@ export function createGameApi(world: () => ApiWorld, host: () => ActionHost | nu
     actions: [
       ...networkActions.map((a): CatalogItem => ({ name: a.name, title: a.title, returns: a.returns, params: toJsonSchema(a.params), undoable: true })),
       { name: RUNTIME_ACTION.name, title: RUNTIME_ACTION.title, returns: RUNTIME_ACTION.returns, params: toJsonSchema(RUNTIME_ACTION.params), undoable: false },
+      ...DOOR_ACTIONS.map((a): CatalogItem => ({ name: a.name, title: a.title, returns: a.returns, params: toJsonSchema(a.params), undoable: false })),
     ],
   });
   const catalogQuery: QueryDef<Record<string, never>, Catalog> = {
@@ -46,7 +48,7 @@ export function createGameApi(world: () => ApiWorld, host: () => ActionHost | nu
     returns: '{ queries, actions }：每项 name、title、returns（返回字段说明）、params（JSON Schema）',
     run: catalog,
   };
-  const queries = [findQuery, junctionQuery, segmentQuery, overviewQuery, junctionsQuery, lanesQuery, vehicleQuery, vehiclesQuery, blocksQuery, parcelsQuery, catalogQuery] as readonly QueryDef<never, unknown>[];
+  const queries = [findQuery, junctionQuery, segmentQuery, overviewQuery, junctionsQuery, lanesQuery, vehicleQuery, vehiclesQuery, blocksQuery, parcelsQuery, doorsQuery, catalogQuery] as readonly QueryDef<never, unknown>[];
   const byName = new Map(queries.map((q) => [q.name, q]));
 
   const checkId: IdChecker = (kind, id) => {
@@ -76,12 +78,18 @@ export function createGameApi(world: () => ApiWorld, host: () => ActionHost | nu
     }
   };
 
-  const actionNames = [...networkActions.map((a) => a.name), RUNTIME_ACTION.name];
+  const actionNames = [...networkActions.map((a) => a.name), RUNTIME_ACTION.name, ...DOOR_ACTIONS.map((a) => a.name)];
+  const doorByName = new Map<string, (typeof DOOR_ACTIONS)[number]>(DOOR_ACTIONS.map((a) => [a.name, a]));
   const networkByName = new Map(networkActions.map((a) => [a.name, a]));
 
   const act = async (name: string, args: unknown, commit: boolean): Promise<CallResult<ActionResult>> => {
     const unknown = (message: string): CallResult<never> => ({ ok: false, errors: [{ path: '', message }] });
     const def = networkByName.get(name);
+    const door = doorByName.get(name);
+    if (door) {
+      const checked = validateParams(door.params, args, checkId);
+      return checked.ok ? runDoorAction(world(), name, checked.value, commit) : checked;
+    }
     if (!def && name !== RUNTIME_ACTION.name) return unknown(`没有叫 ${name} 的操作，可用的有：${actionNames.join('、')}`);
     const h = host();
     if (!h) return unknown('当前环境没有撤销栈，不能执行操作');

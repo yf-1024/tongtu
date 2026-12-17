@@ -15,6 +15,8 @@ export class TripQueues {
   private readonly type: Uint8Array;
   /** 与 dest 同位置：掉头出行的候选序号（随机数，用来在掉头对里挑）；普通出行为 -1。 */
   private readonly via: Int32Array;
+  /** 与 dest 同位置：终点门的 id（doors/doors.ts）；终点是出入口时为 -1，终点是门时 dest 为 -1。 */
+  private readonly door: Int32Array;
   private readonly head: Int32Array;
   readonly length: Int32Array;
   total = 0;
@@ -23,16 +25,17 @@ export class TripQueues {
 
   constructor(
     count: number,
-    private readonly limit: number,
+    readonly limit: number,
   ) {
     this.dest = new Int32Array(count * limit);
     this.type = new Uint8Array(count * limit);
     this.via = new Int32Array(count * limit).fill(-1);
+    this.door = new Int32Array(count * limit).fill(-1);
     this.head = new Int32Array(count);
     this.length = new Int32Array(count);
   }
 
-  push(gateway: number, dest: number, type = 0, via = -1): void {
+  push(gateway: number, dest: number, type = 0, via = -1, door = -1): void {
     const n = this.length[gateway]!;
     if (n >= this.limit) {
       this.dropped++;
@@ -42,6 +45,7 @@ export class TripQueues {
     this.dest[at] = dest;
     this.type[at] = type;
     this.via[at] = via;
+    this.door[at] = door;
     this.length[gateway] = n + 1;
     this.total++;
   }
@@ -65,6 +69,11 @@ export class TripQueues {
   /** 出入口 gateway 排队中第 k 个出行的掉头候选序号；普通出行为 -1。 */
   viaAt(gateway: number, k: number): number {
     return this.via[gateway * this.limit + ((this.head[gateway]! + k) % this.limit)]!;
+  }
+
+  /** 出入口 gateway 排队中第 k 个出行的终点门；终点是出入口时为 -1。 */
+  doorAt(gateway: number, k: number): number {
+    return this.door[gateway * this.limit + ((this.head[gateway]! + k) % this.limit)]!;
   }
 
   /** 改写排在最前面的出行的终点（终点不可达时换终点用）。 */
