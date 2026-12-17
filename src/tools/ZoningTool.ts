@@ -169,6 +169,11 @@ export class ZoningTool implements Tool {
     else this.selectedAt = points[points.length - 1]!;
   }
 
+  onPointerLeave(): void {
+    this.pointer = null;
+    this.dirty = true;
+  }
+
   onPointerCancel(): void {
     this.stroke = null;
     this.doorDrag.cancel();
