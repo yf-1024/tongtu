@@ -63,7 +63,18 @@ function trySpawn(st: EngineState, id: number): boolean {
   st.routeBudget--;
   // 门在实线区里时只能沿门所在车道驶出
   const from = s >= g.edgeSolidStart[lane]! ? lane : -1;
-  if (goal < 0 || !search.search(doors.ds(id), goal, st.edgeStats, store.routeSeed[slot]!, from, type)) {
+  let found = goal >= 0 && search.search(doors.ds(id), goal, st.edgeStats, store.routeSeed[slot]!, from, type);
+  if (!found && destDoor < 0) {
+    // 门所在路段只能驶向少数出入口（例如右转进断头路）：终点换成能到的出入口之一，与出入口放车时终点不可达换终点一致
+    const reach = doors.reachableGateways(id).filter((i) => i !== dest);
+    if (reach.length > 0) {
+      const next = reach[st.rng.int(reach.length)]!;
+      st.routeBudget--;
+      found = search.search(doors.ds(id), st.gateways.inDs[next]!, st.edgeStats, store.routeSeed[slot]!, from, type);
+      if (found) store.dest[slot] = next;
+    }
+  }
+  if (!found) {
     store.remove(slot);
     doors.pop(id);
     st.unroutable++;
@@ -86,15 +97,28 @@ function trySpawn(st: EngineState, id: number): boolean {
  * 不超过舒适减速度 idmDecel；两侧相邻车道上刚从 lane 换出、画面上还压着 lane 的车不挡住落点（LaneChanger.ghostIn）。
  */
 function hasRoom(st: EngineState, lane: number, s: number, len: number): boolean {
-  const { g, store, config: c, laneChanger } = st;
+  const { g, store, lists, config: c, laneChanger } = st;
   const exit = c.doorExitSpeed;
   const nb = laneChanger.neighbors;
   nb.find(lane, s, len);
   const stop = st.edgeStop[lane]!;
   if (stop < s) return false;
   const a = nb.ahead;
-  const rear = a === -1 ? Infinity : store.s[a]! - store.length[a]!;
-  const leadSpeed = a === -1 || stop < rear ? 0 : store.v[a]!;
+  let rear = a === -1 ? Infinity : store.s[a]! - store.length[a]!;
+  let leadSpeed = a === -1 || stop < rear ? 0 : store.v[a]!;
+  if (a === -1) {
+    // 门所在车道边很短（断头路接出的 8 m 小段）时，前车已驶入后继边：按后继边最靠后的车算前车
+    const laneLength = g.edgeLength[lane]!;
+    for (let k = g.succStart[lane]!; k < g.succStart[lane + 1]!; k++) {
+      const r = lists.rear[g.succ[k]!]!;
+      if (r === -1) continue;
+      const pos = laneLength + store.s[r]! - store.length[r]!;
+      if (pos < rear) {
+        rear = pos;
+        leadSpeed = store.v[r]!;
+      }
+    }
+  }
   if (Math.min(rear, stop) - s < c.idmMinGap + Math.min(exit, leadSpeed) * c.idmHeadway) return false;
   const f = nb.follower;
   if (f !== -1 && (nb.followerGap < c.idmMinGap || idmFor(st, f, store.edge[f]!, nb.followerGap, exit) < -c.idmDecel)) return false;

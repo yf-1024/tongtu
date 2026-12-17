@@ -93,6 +93,7 @@ function copyCounters(old: EngineState, st: EngineState): void {
   st.uturnPasses = old.uturnPasses;
   st.tripTimeSum = old.tripTimeSum;
   st.antiOverlap = old.antiOverlap;
+  st.antiOverlapBikes = old.antiOverlapBikes;
   st.wrongLaneReroutes = old.wrongLaneReroutes;
   st.reroutes = old.reroutes;
   st.rerouteChanges = old.rerouteChanges;

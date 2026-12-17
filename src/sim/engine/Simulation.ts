@@ -65,6 +65,8 @@ export interface SimStats {
   readonly averageTripTime: number;
   /** 防重叠兜底触发的次数。 */
   readonly antiOverlap: number;
+  /** antiOverlap 里自行车的次数。 */
+  readonly antiOverlapBikes: number;
   /** 路口防死锁兜底触发的次数。 */
   readonly deadlockBreaks: number;
   /** deadlockBreaks 按类别拆分：含行人、含自行车（不含行人时）、只有机动车；三项之和等于 deadlockBreaks。 */
@@ -655,6 +657,7 @@ export class Simulation {
       completedTrips: st.completedTrips,
       averageTripTime: this.recentTrips.average(),
       antiOverlap: st.antiOverlap,
+      antiOverlapBikes: st.antiOverlapBikes,
       deadlockBreaks: st.junctions.deadlockBreaks,
       deadlockBreaksPedestrians: st.junctions.deadlockBreaksPedestrians,
       deadlockBreaksBikes: st.junctions.deadlockBreaksBikes,

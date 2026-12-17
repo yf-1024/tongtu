@@ -70,6 +70,8 @@ export class EngineState {
   uturnPasses = 0;
   tripTimeSum = 0;
   antiOverlap = 0;
+  /** antiOverlap 里自行车的次数（自行车少量重叠可接受，测试只守机动车）；测量用，不进快照。 */
+  antiOverlapBikes = 0;
   wrongLaneReroutes = 0;
   reroutes = 0;
   /** 重新寻路后路线与原来剩下的路线不同的次数（含换终点、原路线已作废）；测量用，不进快照。 */

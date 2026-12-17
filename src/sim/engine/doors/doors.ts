@@ -129,6 +129,29 @@ export class Doors {
     return this.records.size;
   }
 
+  /** 门 id → 从门所在有向路段能到的出入口（开车，惰性计算）；换图后 EngineState 重建，缓存随之清空。 */
+  private readonly reachCache = new Map<number, number[]>();
+
+  /**
+   * 从门 id 出发能到的出入口（有驶入车道的）编号。门所在路段只能右转进断头路时，只有那里的出入口可达；
+   * 出行的终点到不了时换成这里的一个（spawnFromDoors）。第一次问时逐个寻路，之后读缓存。
+   */
+  reachableGateways(id: number): readonly number[] {
+    let r = this.reachCache.get(id);
+    if (r !== undefined) return r;
+    r = [];
+    const { search, gateways, edgeStats } = this.st;
+    const ds = this.ds(id);
+    if (ds >= 0) {
+      for (let i = 0; i < gateways.inDs.length; i++) {
+        const goal = gateways.inDs[i]!;
+        if (goal >= 0 && search.search(ds, goal, edgeStats, 0, -1, VEHICLE_CAR)) r.push(i);
+      }
+    }
+    this.reachCache.set(id, r);
+    return r;
+  }
+
   /** 门 id 存在（不论是否找到位置）。 */
   has(id: number): boolean {
     return this.records.has(id);
@@ -425,6 +448,7 @@ export class Doors {
   }
 
   private setPlace(id: number, ds: number, lane: number, s: number): void {
+    this.reachCache.delete(id);
     this.dsOf[id] = ds;
     this.laneOf[id] = lane;
     if (lane < 0) return;
