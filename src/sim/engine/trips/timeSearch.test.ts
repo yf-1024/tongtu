@@ -22,6 +22,7 @@ describe('TimeSearch', () => {
     let calls = 0;
     while (!s.run(1)) calls++;
     expect(calls).toBeGreaterThan(1);
+    expect(s.popped).toBeLessThanOrEqual(1);
     expect(s.get(3)).toBe(6);
   });
 

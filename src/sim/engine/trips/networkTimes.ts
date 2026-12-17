@@ -229,12 +229,13 @@ export class NetworkTimes {
         return 1;
       }
     }
-    const before = left;
     const finished = search!.run(left);
-    if (!finished) return before;
+    const pops = search!.popped;
+    if (!finished) return Math.max(1, pops);
     this.fillRow(r, search!);
     this.advance(r);
-    return Math.max(1, n);
+    // 处理的顶点数加填一行（n 项）的工作量，都从本步预算里扣
+    return Math.max(1, pops + n);
   }
 
   private advance(r: Round): void {

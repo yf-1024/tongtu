@@ -40,10 +40,14 @@ export class TimeSearch {
     for (let k = this.start[u]!; k < this.start[u + 1]!; k++) this.relax(this.to[k]!, base + this.weight[k]!);
   }
 
-  /** 最多处理 maxPops 个顶点；返回 true 表示这次搜索已经算完。 */
+  /** 最近一次 run 处理的顶点数。 */
+  popped = 0;
+
+  /** 最多处理 maxPops 个顶点（实际数见 popped）；返回 true 表示这次搜索已经算完。 */
   run(maxPops: number): boolean {
     const { heap, stamp, closed, dist, start, to, weight } = this;
     let pops = 0;
+    this.popped = 0;
     while (heap.size > 0) {
       if (heap.peekTime() > this.horizon) {
         heap.clear();
@@ -51,6 +55,7 @@ export class TimeSearch {
       }
       if (pops >= maxPops) return false;
       pops++;
+      this.popped = pops;
       const u = heap.pop();
       if (closed[u] === stamp) continue;
       closed[u] = stamp;
