@@ -65,6 +65,8 @@ describe('操作目录', () => {
       'zoneParcels',
       'setParcelIndicators',
       'removeParcelMarker',
+      'placeFacility',
+      'setParcelShops',
       'moveParcelDoor',
       'resetParcelDoors',
       'setRuntime',
