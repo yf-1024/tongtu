@@ -9,6 +9,7 @@ import type { RoadNetwork } from '../core/network/RoadNetwork';
 import { RoadRenderer } from '../render/roads/RoadRenderer';
 import { SceneRenderer } from '../render/SceneRenderer';
 import { TreeLayer } from '../render/trees/TreeLayer';
+import { BuildingLayer } from '../render/buildings/BuildingLayer';
 import { DoorLayer } from '../render/doors/DoorLayer';
 import { DoorPlanner } from '../core/parcels/doors';
 import { simDoors } from '../sim/parcelDoorSync';
@@ -77,6 +78,7 @@ export class App extends AppActions {
   readonly trees: TreeLayer;
   /** 地块的门。 */
   private readonly doors: DoorLayer;
+  private readonly buildings: BuildingLayer;
   readonly tools: ToolManager;
   readonly roadTool: RoadTool;
   roadEditor!: RoadEditor;
@@ -125,6 +127,7 @@ export class App extends AppActions {
     this.roads = new RoadRenderer(this.renderer.layers, this.renderer.xray);
     this.trees = new TreeLayer(this.renderer.layers.ground, this.renderer.xray);
     this.doors = new DoorLayer(this.renderer.layers.ground);
+    this.buildings = new BuildingLayer(this.renderer.layers.ground);
     this.signs = new ApproachSigns(this.renderer.layers.markings);
     this.tools = new ToolManager({
       surface: this.renderer.renderer.domElement,
@@ -372,6 +375,7 @@ export class App extends AppActions {
     this.roads.dispose();
     this.trees.dispose();
     this.doors.dispose();
+    this.buildings.dispose();
     this.junctionColoring.dispose();
     this.signs.dispose();
     this.signalDisplay.dispose();
@@ -454,7 +458,11 @@ export class App extends AppActions {
     this.updateXray();
     this.renderer.syncToCamera();
     this.trees.update(this.renderer.camera.position);
-    this.doors.update(this.world.revision, () => new DoorPlanner(this.world.parcels, this.world.geometry).all(), this.network.ground);
+    if (this.doors.needsUpdate(this.world.revision) || this.buildings.needsUpdate(this.world.revision)) {
+      const planned = new DoorPlanner(this.world.parcels, this.world.geometry).all();
+      this.doors.update(this.world.revision, () => planned, this.network.ground);
+      this.buildings.update(this.world.revision, () => planned, this.network.ground);
+    }
     perf.lap('tools');
     this.renderer.render();
     perf.lap('render');

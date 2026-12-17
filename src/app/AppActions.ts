@@ -21,7 +21,7 @@ import type { InterchangeTool } from '../tools/InterchangeTool';
 import type { RoundaboutTool } from '../tools/RoundaboutTool';
 import type { ZoningTool } from '../tools/ZoningTool';
 import type { ZoningBrushPatch } from '../tools/zoningPanel';
-import type { Intensity, LandUse } from '../core/parcels/types';
+import type { Intensity, LandUse, Layout } from '../core/parcels/types';
 import type { RingLanes } from '../core/network/roundabout';
 import type { InterchangeForm, InterchangeTier } from '../core/network/interchangeTemplate';
 import type { ScrollMode } from '../tools/wheelInput';
@@ -416,6 +416,10 @@ export abstract class AppActions implements AppApi {
 
   adjustParcelIndicators(delta: { readonly far?: number; readonly height?: number; readonly commercialShare?: number }): void {
     this.zoningTool.adjustSelectedIndicators(delta);
+  }
+
+  setParcelLayout(layout: Layout | null): void {
+    this.zoningTool.setSelectedLayout(layout);
   }
 
   resetParcelDoors(): void {

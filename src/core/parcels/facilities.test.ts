@@ -7,6 +7,7 @@ import { RoadNetwork } from '../network/RoadNetwork';
 import { buildGrid, v } from '../testing/scenarios';
 import { DoorPlanner } from './doors';
 import { FACILITIES } from './facilities';
+import { planMassing } from './massing';
 import { planPlaceFacility } from './facilityPlacement';
 import { floorArea, zoningOf } from './landUse';
 import { tripKinds, tripParcels } from '../trips/tripParcels';
@@ -109,5 +110,13 @@ describe('设施和底商的出行类型', () => {
     const total = floorArea(parcels.markersIn(home.parcel)[0]!, home.parcel.area).total;
     expect(kinds.map((k) => k.kind)).toEqual(['residential', 'commercial']);
     expect(kinds[0]!.area + kinds[1]!.area).toBeCloseTo(total);
+  });
+
+  it('设施地块能排出体块', () => {
+    const { parcels, geo, run } = setup();
+    run(planPlaceFacility(parcels, v(0, -100), { kind: 'primary', scale: '24' }));
+    const school = new DoorPlanner(parcels, geo).all().find((d) => d.marker.facility)!;
+    const mass = planMassing(school.parcel, school.marker, school.doors);
+    expect(mass.buildings.length).toBeGreaterThan(0);
   });
 });

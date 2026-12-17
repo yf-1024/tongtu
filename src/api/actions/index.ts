@@ -2,6 +2,7 @@ import type { ActionDef } from '../types';
 import { greenWaveAction, removeGreenWaveAction, resetLaneLinksAction, setApproachSignAction, setJunctionControlAction, setSignalPlanAction, setTurnBanAction } from './junctions';
 import { addLaneLinkAction, removeLaneLinkAction, setApproachWideningAction } from './lanes';
 import { moveParcelDoorAction, resetParcelDoorsAction } from './parcelDoors';
+import { setParcelLayoutAction } from './parcelMassing';
 import { addSplitLineAction, placeFacilityAction, removeParcelMarkerAction, removeSplitLineAction, setParcelShopsAction, setParcelIndicatorsAction, zoneParcelsAction } from './parcels';
 import { addRoadAction, applySectionAction, changeSectionAction, removeRoadAction, reverseRoadAction, setPartTrafficAction, setSegmentTrafficAction } from './roads';
 
@@ -33,4 +34,5 @@ export const networkActions = [
   setParcelShopsAction,
   moveParcelDoorAction,
   resetParcelDoorsAction,
+  setParcelLayoutAction,
 ] as readonly ActionDef<never>[];

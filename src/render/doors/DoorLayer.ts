@@ -27,6 +27,10 @@ export class DoorLayer {
 
   constructor(private readonly parent: Group) {}
 
+  needsUpdate(revision: number): boolean {
+    return revision !== this.revision;
+  }
+
   /** revision 变了时按 doors() 重摆全部门。 */
   update(revision: number, doors: () => readonly ParcelDoors[], ground: Ground): void {
     if (revision === this.revision) return;

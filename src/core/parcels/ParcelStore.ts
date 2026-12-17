@@ -3,8 +3,9 @@ import type { Bounds } from '../math/curve';
 import type { Vec2 } from '../math/types';
 import { ringBounds } from '../blocks/ring';
 import { facilityScale, isFacilityKind } from './facilities';
+import { LAYOUTS } from './layouts';
 import { FAR_RANGE, SHOP_USES, HEIGHT_RANGE, INTENSITIES, LAND_USES, SHARE_RANGE } from './landUse';
-import type { DoorKind, Intensity, LandUse, ParcelDoor, ParcelFacility, ParcelMarker, ParcelMarkerId, SplitLine, SplitLineId } from './types';
+import type { DoorKind, Intensity, LandUse, Layout, ParcelDoor, ParcelFacility, ParcelMarker, ParcelMarkerId, SplitLine, SplitLineId } from './types';
 
 // 地块的权威数据：切分线和标记点。由 RoadNetwork 持有，跟路网一起进存档、走变更集。
 
@@ -27,6 +28,7 @@ export interface ParcelMarkerJSON {
   readonly facility?: ParcelFacility;
   readonly shops?: boolean;
   readonly doors?: readonly ParcelDoor[];
+  readonly layout?: Layout;
 }
 
 export class ParcelStore {
@@ -188,6 +190,8 @@ export class ParcelStore {
                 if (kind !== 'vehicle' && kind !== 'pedestrian') fail(`标记点 ${id} 的门种类 ${String(kind)} 不认识`);
                 return { kind: kind as DoorKind, x: num(d['x'], 'door.x'), y: num(d['y'], 'door.y') };
               });
+        const layout = m['layout'];
+        if (layout !== undefined && !LAYOUTS.includes(layout as Layout)) fail(`标记点 ${id} 的排法 ${String(layout)} 不认识`);
         markers.push({
           id,
           position: { x: num(m['x'], 'parcelMarker.x'), y: num(m['y'], 'parcelMarker.y') },
@@ -199,6 +203,7 @@ export class ParcelStore {
           ...(facility ? { facility } : {}),
           ...(shops ? { shops: true } : {}),
           ...(doors ? { doors } : {}),
+          ...(layout !== undefined ? { layout: layout as Layout } : {}),
         });
       }
     }

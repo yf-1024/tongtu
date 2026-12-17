@@ -12,6 +12,8 @@ export interface PerfStep {
   readonly warmupSeconds?: number;
   readonly seconds: number;
   readonly sampleSeconds?: number;
+  /** 测量前把全部地块刷成居住、商业、商住混合的混合用地（量满用地时的画面开销）。 */
+  readonly zoneAll?: boolean;
 }
 
 export interface PerfAutoResult {
@@ -62,6 +64,7 @@ async function runPlan(app: App, dev: DevApi, search: string, port: string): Pro
       frameCamera(app.renderer, { x, y, radius });
       await sleep(1500);
     }
+    if (step.zoneAll) await zoneAllParcels(dev);
     steps.push({ name: step.name, measure: await dev.perfMeasure(step) });
   }
   const result: PerfAutoResult = {
@@ -70,4 +73,21 @@ async function runPlan(app: App, dev: DevApi, search: string, port: string): Pro
     steps,
   };
   await fetch(`http://127.0.0.1:${port}/`, { method: 'POST', body: JSON.stringify(result) });
+}
+
+const ZONE_CYCLE = [
+  ['residential', 'mid'],
+  ['commercial', 'mid'],
+  ['mixed', 'mid'],
+  ['residential', 'low'],
+] as const;
+
+/** 全部地块轮流刷四种用地和档，每次最多 250 个点。 */
+async function zoneAllParcels(dev: DevApi): Promise<void> {
+  const items = ((await dev.api.call('parcels', {})) as { value: { items: { point: { x: number; y: number } }[] } }).value.items;
+  for (let u = 0; u < ZONE_CYCLE.length; u++) {
+    const points = items.filter((_, i) => i % ZONE_CYCLE.length === u).map((i) => i.point);
+    for (let k = 0; k < points.length; k += 250) await dev.api.apply('zoneParcels', { points: points.slice(k, k + 250), use: ZONE_CYCLE[u]![0], intensity: ZONE_CYCLE[u]![1] });
+  }
+  await sleep(2000);
 }
