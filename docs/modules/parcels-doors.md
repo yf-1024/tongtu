@@ -6,7 +6,7 @@
 
 - 规则：`src/core/parcels/doors.ts` 的 `DoorPlanner`（`all()` 全部已规划地块的门，`of(地块)` 一个地块的门，`place(地块, 种类, 点, 距离)` 拖门时的落点）。门的位置每次由路网、街坊和标记点算出，不缓存。
 - 存档：标记点的 `doors` 字段（`ParcelDoor`：`kind` 为 `vehicle` 或 `pedestrian`，平面点 `x`、`y`）。没有这个字段时全部门自动开；玩家拖过任一个门后，这个地块的车行门、人行门都按平面点存下，断头路成的门不存。
-- 每个已规划地块一个车行门、一个人行门；绿地只有人行门。`ParcelDoors.doors` 先是存着的（或自动开的）门，最后是断头路成的门；拖门、模拟里门的 key 用这个下标。
+- 每个已规划地块一个车行门、一个人行门；绿地只有人行门。`ParcelDoors.doors` 先是存着的（或自动开的）门，最后是断头路成的门；拖门用这个下标。
 
 ## 临路边
 
@@ -18,7 +18,7 @@
 
 - 车行门：沿各段临路边每 2 m 取候选点，离段两端至少 4 m；先挑满足距离要求的，再优先支路，再挑离路口最远的。
 - 人行门：优先开在车行门以外的路段上，再离车行门远（算到 40 m 为止），再优先等级低的路，再靠近临路边中段。
-- 断头路伸进地块（地面路的断头端点往外 2 m 落在已规划地块里）时，断头就是这个地块的车行门（`kind: 'road'`，`node` 是断头节点），不再自动开车行门；存着的车行门照常保留。
+- 断头路伸进地块（地面路的断头端点往外 2 m 落在已规划地块里）时，断头就是这个地块的车行门（`kind: 'road'`，`node` 是断头节点），不再自动开车行门；存着的车行门落得上时照常保留。
 - 存着的门按平面点落到 15 m（`DOOR_SNAP`）以内最近的、能开这种门的临路边上；一种门一个也落不上（路改了）时这一种重新自动开。
 
 ## 离路口的距离（CJJ 152 第 4.2.17 条）
@@ -34,8 +34,8 @@
 
 ## 接进模拟
 
-- `src/sim/parcelDoorSync.ts` 的 `simDoors`：全部车行门转成模拟里的门（`KeyedDoor`），key 是"标记点 id:门序号"。人行门、断头路成的门不进模拟。
-- `Simulation.syncDoors`（`DoorOp` 的 `sync`）：不在列表里的 key 拆门；新的 key 能找到位置时放门；位置变了的门原地挪动（门内排队保留），开往它的车路线作废、紧急重新寻路。测试里不带 key 放的门不受影响；列表为空时什么都不做。
+- `src/sim/parcelDoorSync.ts` 的 `simDoors`：全部车行门转成模拟里的门（`KeyedDoor`），key 是"标记点 id:vehicle"。人行门、断头路成的门不进模拟。
+- `Simulation.syncDoors`（`DoorOp` 的 `sync`）：不在列表里的 key 拆门；新的 key 能找到位置时放门；位置变了的门原地挪动（门内排队保留），开往它的车路线作废、紧急重新寻路。测试里不带 key 放的门不受影响；从没同步过地块的门时什么都不做。
 - 浏览器：`src/app/TrafficSim.ts` 在路网修改、地块修改（`markDoorsDirty`）后，先发路网，再发一次同步，和上次相同时不发。无界面会话：`src/api/headless.ts` 在 `syncGraph` 里同步。
 
 ## 画面和工具
@@ -53,7 +53,7 @@
 | 操作 `resetParcelDoors` | `marker` | 无 |
 | 查询 `parcelDoors` | 无 | `parcels`：每项 `marker`、`block`、`index`、`doors`（`kind`、`x`、`y`、`segment`、`direction`、`roadClass`、`auto`、`node`、`checks`、`warnings`） |
 
-模拟里的门（`doors` 查询）带 `key`，地块的门对应"标记点 id:门序号"。
+模拟里的门（`doors` 查询）带 `key`，地块的车行门是"标记点 id:vehicle"。
 
 ## 测试
 

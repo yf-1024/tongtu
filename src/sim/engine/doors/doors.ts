@@ -16,7 +16,7 @@ export interface DoorSpec {
   readonly y: number;
 }
 
-/** 地块的门在模拟里的登记：key 是"标记点 id:门序号"，同一个 key 再次同步时按新位置挪门。 */
+/** 地块的门在模拟里的登记：key 是"标记点 id:vehicle"，同一个 key 再次同步时按新位置挪门。 */
 export interface KeyedDoor {
   readonly key: string;
   readonly spec: DoorSpec;

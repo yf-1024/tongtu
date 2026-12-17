@@ -42,7 +42,7 @@
 | `removeDoor` | `door` | 门内排队丢弃，开往它的车改去随机出入口 |
 | `addDoorTrips` | `from`、`to`（各给 `node` 出入口节点或 `door` 门 id 之一，至少一端是门）、`count`（默认 1）、`vehicleType`（0 到 3，默认 0 小客车） | 门内或出入口排队增加；出入口排队放不下时整批报错 |
 
-结果都是 `{ kind: 'door', action, applied, id, doors }`，`doors` 是操作后全部门的读数；查询 `doors` 只返回 `{ time, doors }`。每个门：`id`、`key`（地块的门是"标记点 id:门序号"，用 `addDoor` 放的为 null）、`segment`、`direction`、`placed`（在当前路网上找到了位置）、`queued`、`departed`、`arrived`。
+结果都是 `{ kind: 'door', action, applied, id, doors }`，`doors` 是操作后全部门的读数；查询 `doors` 只返回 `{ time, doors }`。每个门：`id`、`key`（地块的车行门是"标记点 id:vehicle"，用 `addDoor` 放的为 null）、`segment`、`direction`、`placed`（在当前路网上找到了位置）、`queued`、`departed`、`arrived`。
 
 ## 拆门和换图
 

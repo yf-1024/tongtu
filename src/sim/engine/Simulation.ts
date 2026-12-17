@@ -349,8 +349,8 @@ export class Simulation {
   }
 
   /**
-   * 同步地块的门（docs/modules/doors.md"地块的门"）：列表里新的 key 放门，平面点或方向变了的挪门（门内排队保留，开往它的车重新寻路），
-   * 不在列表里的 key 拆门。这个方向找不到车道的门这次不放（已有的留在原处），下次同步再试。没有带 key 的门、列表为空时什么也不做。
+   * 同步地块的门（docs/modules/parcels-doors.md"接进模拟"）：列表里新的 key 放门，平面点或方向变了的挪门（门内排队保留，开往它的车重新寻路），
+   * 不在列表里的 key 拆门。这个方向找不到车道的门这次不放（已有的留在原处），下次同步再试。不带 key 的门不动；从没同步过地块的门时列表为空，什么也不做。
    */
   syncDoors(list: readonly KeyedDoor[]): void {
     const doors = this.engine.doors;

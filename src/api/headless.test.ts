@@ -118,7 +118,7 @@ describe('无界面游戏', () => {
     const doors = list.value.parcels[0]!.doors;
     const index = doors.findIndex((d) => d.kind === 'vehicle');
     const read = async () => ((await game.api.call('doors')) as { value: { doors: { id: number; key: string; segment: number; placed: boolean; departed: number }[] } }).value.doors;
-    expect(await read()).toMatchObject([{ id: 1, key: `${marker}:${index}`, segment: doors[index]!.segment, placed: true }]);
+    expect(await read()).toMatchObject([{ id: 1, key: `${marker}:vehicle`, segment: doors[index]!.segment, placed: true }]);
 
     const gateway = network.nodeIds().find((id) => network.getNode(id)!.segments.length === 1)!;
     expect((await game.api.apply('addDoorTrips', { from: { door: 1 }, to: { node: gateway }, count: 2 })).ok).toBe(true);

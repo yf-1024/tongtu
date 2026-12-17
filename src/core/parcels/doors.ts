@@ -172,8 +172,8 @@ export class DoorPlanner {
       if (placed) doors.push(placed);
     }
     const deadEnds = this.deadEndsOf(parcel);
-    // 绿地只开人行门；存着的门一个也落不上（路改了）时这一种按规则重新开；断头路伸进来时不再自动开车行门
-    const hasVehicle = marker.use === 'green' || doors.some((d) => d.kind === 'vehicle') || (!stored.some((d) => d.kind === 'vehicle') && deadEnds.length > 0);
+    // 绿地只开人行门；存着的门一个也落不上（路改了）时这一种按规则重新开；断头路伸进来时断头就是车行门，不再自动开
+    const hasVehicle = marker.use === 'green' || doors.some((d) => d.kind === 'vehicle') || deadEnds.length > 0;
     const vehicle = hasVehicle ? null : this.autoVehicle(runs);
     if (vehicle) doors.push(vehicle);
     if (!doors.some((d) => d.kind === 'pedestrian')) {

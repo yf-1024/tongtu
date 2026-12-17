@@ -11,7 +11,7 @@ import type { ApiWorld, CallResult, QueryDef } from '../types';
 
 export interface DoorInfo {
   readonly id: number;
-  /** 地块的门："标记点 id:门序号"（parcelDoors 查询的 marker 和 index）；测试放的门为 null。 */
+  /** 地块的门："标记点 id:vehicle"（parcelDoors 查询的 marker）；测试放的门为 null。 */
   readonly key: string | null;
   readonly segment: number;
   readonly direction: 'forward' | 'backward';
@@ -32,7 +32,7 @@ export interface DoorResult {
 }
 
 const DOORS_RETURNS =
-  'doors：全部门的读数，每项 id、key（地块的门是"标记点 id:门序号"，测试放的门为 null）、segment、direction（forward/backward）、placed（在当前路网上找到了位置；所在路段被删时为 false，不放车、不能到达）、queued（门内排队的出行数）、departed、arrived（累计驶出、到达的车数）';
+  'doors：全部门的读数，每项 id、key（地块的门是"标记点 id:vehicle"，测试放的门为 null）、segment、direction（forward/backward）、placed（在当前路网上找到了位置；所在路段被删时为 false，不放车、不能到达）、queued（门内排队的出行数）、departed、arrived（累计驶出、到达的车数）';
 
 const endSpec = (which: string): ObjectSpec => ({
   type: 'object',

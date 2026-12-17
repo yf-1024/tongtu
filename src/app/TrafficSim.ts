@@ -326,7 +326,10 @@ export class TrafficSim {
     if (text === this.lastDoors) return;
     this.lastDoors = text;
     this.client.doors({ kind: 'sync', doors }, (r) => {
-      if (r instanceof Error) this.opts.notify(`地块的门同步失败：${r.message}`, 'error');
+      if (!(r instanceof Error)) return;
+      // 下次路网或标记点修改后重发
+      this.lastDoors = '';
+      this.opts.notify(`地块的门同步失败：${r.message}`, 'error');
     });
   }
 
