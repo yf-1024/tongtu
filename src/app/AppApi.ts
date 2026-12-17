@@ -101,6 +101,8 @@ export interface AppApi {
   setParcelUse(use: LandUse | 'none'): void;
   setParcelIntensity(intensity: Intensity): void;
   adjustParcelIndicators(delta: { readonly far?: number; readonly height?: number; readonly commercialShare?: number }): void;
+  /** 选中地块的门恢复按规则自动开。 */
+  resetParcelDoors(): void;
   /** 修路的纵断面方式：贴地（路面沿地形起伏）、直线（两端高程连直线，跨谷的桥用它）。 */
   /** 吸附开关（格点 / 对齐 / 角度）；会记在本地存储里。 */
   setSnapSetting(key: keyof SnapSettings, value: boolean): void;

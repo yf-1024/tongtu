@@ -1,19 +1,22 @@
 import type { Vec2 } from '../core/math/types';
 import { FAR_RANGE, floorArea, HEIGHT_RANGE, indicatorWarnings, intensitySpec, LAND_USE_NAMES, SHARE_RANGE, zoningOf } from '../core/parcels/landUse';
+import { DoorPlanner, doorWarnings } from '../core/parcels/doors';
 import { snapToBoundary, splitLineNear } from '../core/parcels/operations';
 import type { Intensity, LandUse, Parcel, ParcelMarker, SplitLineId } from '../core/parcels/types';
 import { ParcelOverlay } from '../render/ParcelOverlay';
 import { EMPTY_ZONING_PANEL, type ZoningBrush, type ZoningBrushPatch, type ZoningPanelInfo } from './zoningPanel';
 import type { EditorContext, HintText } from './EditorContext';
+import { DoorDrag } from './doorDrag';
 import { cancelKeys } from './hints';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
 
 // 区划工具：显示街坊红线和地块边界，画切分线切地块，点地块选中；选了用地性质时点或拖过地块刷用地
-// （docs/design/zoning.md"街坊和地块""三种放法"）。
+// （docs/design/zoning.md"街坊和地块""三种放法"）；不拿画笔时指着地块的门按住可沿红线拖动（"门"）。
 
 const HINT: HintText = (d) => `点红线或切分线开始画切分线，点地块选中 · ${cancelKeys(d)} 退出`;
 const DRAW_HINT: HintText = (d) => `点街坊内加折点，点红线或切分线结束 · Backspace 退回 · ${cancelKeys(d)} 取消`;
 const LINE_HINT: HintText = (d) => `Delete 删除切分线 · ${cancelKeys(d)} 退出`;
+const DOOR_HINT: HintText = (d) => `按住沿红线拖门，松开放下 · ${cancelKeys(d)} 取消拖动`;
 const BRUSH_HINT: HintText = (d) => `点地块或按住拖过几个地块刷用地 · ${cancelKeys(d)} 放下画笔`;
 /** 吸附半径（屏幕像素），换算成米后不小于 SNAP_MIN。 */
 const SNAP_PX = 12;
@@ -27,6 +30,11 @@ export class ZoningTool implements Tool {
   private ctx: ToolContext | null = null;
   private overlay: ParcelOverlay | null = null;
   private draftOverlay: ParcelOverlay | null = null;
+  private doorOverlay: ParcelOverlay | null = null;
+  private readonly doorDrag: DoorDrag;
+  private doorKey = '';
+  /** 上一帧光标在门上（状态栏提示用）。 */
+  private doorHover = false;
   private pointer: { x: number; y: number; ground: Vec2 | null } | null = null;
   /** 正在画的切分线：已放下的点和所在街坊。 */
   private draft: { points: Vec2[]; blockKey: string } | null = null;
@@ -45,7 +53,17 @@ export class ZoningTool implements Tool {
   constructor(
     private readonly editor: EditorContext,
     private readonly onPanel: (info: ZoningPanelInfo) => void,
-  ) {}
+  ) {
+    this.doorDrag = new DoorDrag(editor);
+  }
+
+  /** 选中地块的门恢复按规则自动开。 */
+  resetSelectedDoors(): void {
+    const m = this.selectedMarker();
+    if (!m) return;
+    const r = this.editor.actions.resetParcelDoors(m.id, '门恢复自动');
+    if (!r.ok) this.editor.notify(r.errors.join('；'), 'error');
+  }
 
   /** 改画笔；use 设为 null 放下画笔。 */
   setBrush(patch: ZoningBrushPatch): void {
@@ -98,6 +116,8 @@ export class ZoningTool implements Tool {
     this.ctx = ctx;
     this.overlay = new ParcelOverlay(ctx.overlay);
     this.draftOverlay = new ParcelOverlay(ctx.overlay);
+    this.doorOverlay = new ParcelOverlay(ctx.overlay);
+    this.doorKey = '';
     this.lastRevision = -1;
     this.dirty = true;
     this.editor.setHint(this.brush.use !== null ? BRUSH_HINT : HINT);
@@ -107,7 +127,12 @@ export class ZoningTool implements Tool {
   deactivate(): void {
     this.overlay?.dispose();
     this.draftOverlay?.dispose();
-    this.overlay = this.draftOverlay = null;
+    this.doorOverlay?.dispose();
+    this.overlay = this.draftOverlay = this.doorOverlay = null;
+    this.doorDrag.cancel();
+    this.doorDrag.hover = null;
+    this.doorHover = false;
+    this.editor.hideLabel();
     this.draft = null;
     this.selectedAt = null;
     this.pointer = null;
@@ -122,9 +147,15 @@ export class ZoningTool implements Tool {
     this.pointer = { x: e.screenX, y: e.screenY, ground: e.ground };
     this.dirty = true;
     if (this.stroke && e.ground) this.addToStroke(e.ground);
+    if (this.doorDrag.dragging && e.ground) this.doorDrag.move(e.ground);
   }
 
   onPointerUp(e: ToolPointerEvent): void {
+    if (e.button === 0 && this.doorDrag.dragging) {
+      this.doorDrag.finish();
+      this.dirty = true;
+      return;
+    }
     if (e.button !== 0 || !this.stroke) return;
     const points = this.stroke;
     this.stroke = null;
@@ -140,6 +171,7 @@ export class ZoningTool implements Tool {
 
   onPointerCancel(): void {
     this.stroke = null;
+    this.doorDrag.cancel();
     this.dirty = true;
   }
 
@@ -152,8 +184,13 @@ export class ZoningTool implements Tool {
       this.dirty = true;
       return;
     }
-    const snap = snapToBoundary(this.editor.parcels, p, this.snapRadius(e.screenX, e.screenY));
     this.dirty = true;
+    // 门在红线上：指着门时按下是拖门，不是开始画切分线
+    if (!this.draft) {
+      this.doorDrag.pointAt(p, this.snapRadius(e.screenX, e.screenY));
+      if (this.doorDrag.start()) return;
+    }
+    const snap = snapToBoundary(this.editor.parcels, p, this.snapRadius(e.screenX, e.screenY));
     if (!this.draft) {
       if (snap) {
         this.draft = { points: [snap.point], blockKey: snap.block.key };
@@ -199,7 +236,8 @@ export class ZoningTool implements Tool {
 
   /** 画到一半先放弃这条线；拿着画笔先放下；有选中的地块再取消选中；都没有时退出。 */
   onCancel(): boolean {
-    if (this.draft) this.cancelDraft();
+    if (this.doorDrag.cancel()) this.dirty = true;
+    else if (this.draft) this.cancelDraft();
     else if (this.stroke) this.stroke = null;
     else if (this.brush.use !== null) this.setBrush({ use: null });
     else if (this.selectedAt) this.selectedAt = null;
@@ -212,11 +250,11 @@ export class ZoningTool implements Tool {
   }
 
   cursor(): 'pointer' | null {
-    return this.draft || this.hoverLine !== null || this.brush.use !== null ? 'pointer' : null;
+    return this.draft || this.hoverLine !== null || this.brush.use !== null || this.doorDrag.hover || this.doorDrag.dragging ? 'pointer' : null;
   }
 
   update(): void {
-    if (!this.ctx || !this.overlay || !this.draftOverlay) return;
+    if (!this.ctx || !this.overlay || !this.draftOverlay || !this.doorOverlay) return;
     const revised = this.editor.revision !== this.lastRevision;
     // 缩放变化超过约 40% 才按新线宽重画
     const zoom = Math.round(Math.log2(this.editor.camera.worldPerPixel) * 2);
@@ -231,11 +269,15 @@ export class ZoningTool implements Tool {
     const p = this.pointer?.ground ?? null;
     const radius = this.pointer ? this.snapRadius(this.pointer.x, this.pointer.y) : SNAP_MIN;
     const painting = this.brush.use !== null;
-    const snap = p && !painting ? snapToBoundary(parcels, p, radius) : null;
+    this.doorDrag.pointAt(p && !painting && !this.draft ? p : null, radius);
+    const onDoor = this.doorDrag.hover !== null || this.doorDrag.dragging;
+    const snap = p && !painting && !onDoor ? snapToBoundary(parcels, p, radius) : null;
     const hovered = p && !this.draft ? (parcels.parcelAt(p) ?? null) : null;
-    const prevLine = this.hoverLine;
-    this.hoverLine = p && !this.draft && !painting ? splitLineNear(parcels, p, radius) : null;
-    if (!this.draft && !painting && (prevLine === null) !== (this.hoverLine === null)) this.editor.setHint(this.hoverLine !== null ? LINE_HINT : HINT);
+    const prevHint = this.doorHover ? DOOR_HINT : this.hoverLine !== null ? LINE_HINT : HINT;
+    this.hoverLine = p && !this.draft && !painting && !onDoor ? splitLineNear(parcels, p, radius) : null;
+    this.doorHover = onDoor;
+    const hint = onDoor ? DOOR_HINT : this.hoverLine !== null ? LINE_HINT : HINT;
+    if (!this.draft && !painting && hint !== prevHint) this.editor.setHint(hint);
 
     const selected = this.selectedAt ? (parcels.parcelAt(this.selectedAt) ?? null) : null;
     if (this.selectedAt && !selected) this.selectedAt = null;
@@ -266,6 +308,7 @@ export class ZoningTool implements Tool {
       this.editor.setStatusReading(selected ? parcelReading(selected, parcels.markersIn(selected)[0] ?? null) : null);
     }
     this.pushPanel(false);
+    this.showDoors(painting, pixel);
 
     this.draftOverlay.clear();
     if (this.draft) {
@@ -275,6 +318,20 @@ export class ZoningTool implements Tool {
     } else if (snap) {
       this.draftOverlay.showDraft([], snap.point, true, ground, pixel);
     }
+  }
+
+  /** 门点和光标旁的门说明；拿着画笔时不画。 */
+  private showDoors(painting: boolean, pixel: number): void {
+    const marks = painting ? [] : this.doorDrag.marks();
+    const key = `${JSON.stringify(marks)}|${this.lastZoom}`;
+    if (key !== this.doorKey) {
+      this.doorKey = key;
+      this.doorOverlay!.clear();
+      this.doorOverlay!.showDoors(marks, this.editor.network.ground, pixel);
+    }
+    const lines = painting ? [] : this.doorDrag.label();
+    if (lines.length > 0 && this.pointer) this.editor.showLabel(this.pointer.x, this.pointer.y, lines);
+    else this.editor.hideLabel();
   }
 
   private addToStroke(p: Vec2): void {
@@ -296,9 +353,10 @@ export class ZoningTool implements Tool {
   private pushPanel(force: boolean): void {
     const parcel = this.ctx ? this.selectedParcel() : null;
     const marker = parcel ? (this.editor.parcels.markersIn(parcel)[0] ?? null) : null;
-    const key = JSON.stringify([this.brush, parcelKey(parcel), parcel?.area, marker]);
+    const key = JSON.stringify([this.brush, parcelKey(parcel), parcel?.area, marker, this.editor.revision]);
     if (!force && key === this.panelKey) return;
     this.panelKey = key;
+    const doors = parcel && marker ? new DoorPlanner(this.editor.parcels, this.editor.geometry).of(parcel) : null;
     this.onPanel({
       brush: this.brush,
       selected: parcel
@@ -308,6 +366,8 @@ export class ZoningTool implements Tool {
             spec: marker ? intensitySpec(marker.use, marker.intensity) : null,
             floorArea: marker ? floorArea(marker, parcel.area) : null,
             warnings: marker ? indicatorWarnings(marker) : [],
+            doors: doors?.doors.map((d) => ({ kind: d.kind, roadClass: d.roadClass, auto: d.auto })) ?? [],
+            doorWarnings: doors?.doors.flatMap(doorWarnings) ?? [],
           }
         : null,
     });

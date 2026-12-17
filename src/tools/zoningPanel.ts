@@ -1,5 +1,6 @@
 import { DEFAULT_COMMERCIAL_SHARE, type IntensitySpec } from '../core/parcels/landUse';
-import type { Intensity, LandUse, ParcelMarker } from '../core/parcels/types';
+import type { RoadClass } from '../core/network/types';
+import type { DoorKind, Intensity, LandUse, ParcelMarker } from '../core/parcels/types';
 
 // 区划工具推给面板的数据。
 
@@ -21,6 +22,10 @@ export interface SelectedParcelInfo {
   readonly spec: IntensitySpec | null;
   readonly floorArea: { readonly total: number; readonly commercial: number; readonly residential: number } | null;
   readonly warnings: readonly string[];
+  /** 地块的门：种类、所临道路等级、是否自动开的；kind 为 'road' 是断头路成的门。 */
+  readonly doors: readonly { readonly kind: DoorKind | 'road'; readonly roadClass: RoadClass; readonly auto: boolean }[];
+  /** 车行门离路口不够远的提示（CJJ 152 第 4.2.17 条）。 */
+  readonly doorWarnings: readonly string[];
 }
 
 export interface ZoningPanelInfo {

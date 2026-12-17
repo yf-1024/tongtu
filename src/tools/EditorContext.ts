@@ -100,6 +100,10 @@ export interface EditorActions {
   zoneParcels(points: readonly Vec2[], zoning: Zoning | null, label: string): ActionOutcome;
   /** 改一个地块的容积率、限高、商业占比；超出档上限时 warnings 有提示。 */
   setParcelIndicators(id: ParcelMarkerId, patch: { readonly far?: number; readonly height?: number; readonly commercialShare?: number }, label: string): ActionOutcome;
+  /** 把地块的第 door 个门挪到 p 附近的临路红线上；离路口不够远时 warnings 有提示。 */
+  moveParcelDoor(marker: ParcelMarkerId, door: number, p: Vec2, label: string): ActionOutcome;
+  /** 去掉存的门，地块的门重新自动开。 */
+  resetParcelDoors(marker: ParcelMarkerId, label: string): ActionOutcome;
 }
 
 /**
