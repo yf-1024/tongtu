@@ -66,10 +66,10 @@ function FacilityBrush({ app, brush }: { app: AppApi; brush: ZoningBrush }) {
       </div>
       {f && (
         <>
-          <OptionRow label="规模" title="用地面积为暂定值，GB 50180-2018 附录 C 原文未收录">
+          <OptionRow label="规模" title="用地面积：有国标依据的档来自 GB 50180-2018 表 C.0.1，其余为暂定值">
             <Segmented items={FACILITIES[f.kind].scales.map((s) => ({ value: s.id, label: s.label }))} value={f.scale} onChange={(scale) => app.setZoningBrush({ facility: { kind: f.kind, scale } })} />
           </OptionRow>
-          <div className="panel-note">用地约 {facilityScale(f)!.landArea} m²（暂定）。点地块里靠近红线的位置放下；再点一次所选设施或按 Esc 放下</div>
+          <div className="panel-note">用地约 {facilityScale(f)!.landArea} m²{facilityScale(f)!.source ? '' : '（暂定）'}。点地块里靠近红线的位置放下；再点一次所选设施或按 Esc 放下</div>
         </>
       )}
     </>
