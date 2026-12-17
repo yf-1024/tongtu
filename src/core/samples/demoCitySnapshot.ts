@@ -12,8 +12,8 @@ export function demoCityJSON(): unknown {
 }
 
 /**
- * 把示例城市加进空路网（测试场景 demo 的构建函数）。节点、路段作为一个只有新增的变更集应用，
- * 先建好的 GeometryCache 会跟着更新。id 计数器取最大 id + 1：文件里的计数器比它大时，一致性测试会失败。
+ * 把示例城市加进空路网（测试场景 demo 的构建函数）。节点、路段、切分线和地块标记点作为一个只有新增的变更集应用，
+ * 先建好的 GeometryCache 会跟着更新。id 计数器（含切分线、标记点）取最大 id + 1：文件里的计数器比它大时，一致性测试会失败。
  */
 export function addDemoCityFromFile(net: RoadNetwork): void {
   const saved = RoadNetwork.fromJSON(demoCityJSON());
@@ -22,6 +22,8 @@ export function addDemoCityFromFile(net: RoadNetwork): void {
     {
       nodes: { added: saved.nodeIds().map((id) => saved.getNode(id)! as RoadNode), removed: [], modified: [] },
       segments: { added: saved.segmentIds().map((id) => saved.getSegment(id)!), removed: [], modified: [] },
+      splitLines: { added: saved.parcelData.splitLines(), removed: [], modified: [] },
+      parcelMarkers: { added: saved.parcelData.markers(), removed: [], modified: [] },
     },
     'forward',
   );
