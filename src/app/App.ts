@@ -27,6 +27,7 @@ import { BIKE_KEY, DEFAULT_BIKE_MULTIPLIER, DEFAULT_WALK_MULTIPLIER, WALK_KEY, t
 import { AppActions } from './AppActions';
 import { AutoSave } from './AutoSave';
 import { createEditorContext } from './editorContext';
+import { ZoningTool } from '../tools/ZoningTool';
 import { FloatingLabel } from './FloatingLabel';
 import { FrameLoop, UiPushTimer } from './frameLoop';
 import { FramePerf } from './framePerf';
@@ -256,6 +257,7 @@ export class App extends AppActions {
     this.roundaboutTool = new RoundaboutTool(editor, (roundabout) => useUiStore.setState({ roundabout }));
     this.registerTool(this.roundaboutTool, { label: '环岛', parent: 'road' });
     this.registerTool(new ReplaceTool(editor, (sid, ground) => this.roadEditor.replaceSection(sid, this.roadTool.getSettings().crossSectionId, ground), (sid, ground) => this.roadEditor.replaceArea(sid, ground)), { label: '替换', parent: 'road' });
+    this.registerTool(new ZoningTool(editor), { label: '区划' });
     this.registerTool(new BulldozeTool(editor), { label: '拆除' });
     this.trafficTool = new TrafficTool(editor, (trafficEdit) => useUiStore.setState({ trafficEdit }));
     this.registerTool(this.trafficTool, { label: '交通' });
@@ -486,6 +488,7 @@ export class App extends AppActions {
     return createEditorContext({
       network: () => this.network,
       geometry: () => this.geometry,
+      parcels: () => this.world.parcels,
       revision: () => this.world.revision,
       renderer: this.renderer,
       roads: this.roads,

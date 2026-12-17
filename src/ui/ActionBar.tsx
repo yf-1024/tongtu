@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { AppApi } from '../app/AppApi';
 import { Segmented, Toolbar, ToolbarSeparator, ToolButton } from './components';
 import { ClockButton } from './ClockButton';
-import { BulldozeIcon, EditIcon, CarIcon, InfoIcon, PauseIcon, RedoIcon, RoadIcon, UndoIcon } from './icons';
+import { BulldozeIcon, EditIcon, CarIcon, InfoIcon, PauseIcon, RedoIcon, RoadIcon, UndoIcon, ZoningIcon } from './icons';
 import { type SimSpeedUi, useUiStore } from './store';
 
 const SPEEDS: readonly SimSpeedUi[] = [0, 1, 2, 4, 6];
@@ -14,8 +14,11 @@ interface ToolDef {
   title: string;
 }
 
-/** 建造类别。区划、公交、地铁做出来后加在这里，没做的不放占位。 */
-const BUILD_TOOLS: readonly ToolDef[] = [{ id: 'road', label: '道路', icon: <RoadIcon />, title: '道路' }];
+/** 建造类别。公交、地铁做出来后加在这里，没做的不放占位。 */
+const BUILD_TOOLS: readonly ToolDef[] = [
+  { id: 'road', label: '道路', icon: <RoadIcon />, title: '道路' },
+  { id: 'zoning', label: '区划', icon: <ZoningIcon />, title: '区划：画切分线，把街坊切成地块' },
+];
 
 /** 修改工具。 */
 const MODIFY_TOOLS: readonly ToolDef[] = [
@@ -24,7 +27,7 @@ const MODIFY_TOOLS: readonly ToolDef[] = [
   { id: 'bulldoze', label: '拆除', icon: <BulldozeIcon />, title: '拆除（B）' },
 ];
 
-/** 底部居中的工具条：时刻、倍速、信息、道路、编辑、交通、拆除、撤销、重做。 */
+/** 底部居中的工具条：时刻、倍速、信息、道路、区划、编辑、交通、拆除、撤销、重做。 */
 export function ActionBar({ app }: { app: AppApi }) {
   const activeToolId = useUiStore((s) => s.activeToolId);
   const tools = useUiStore((s) => s.tools);

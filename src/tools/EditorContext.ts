@@ -8,6 +8,8 @@ import type { Changeset } from '../core/commands/Changeset';
 import type { GeometryCache } from '../core/geometry/GeometryCache';
 import type { Vec2, Vec3 } from '../core/math/types';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
+import type { ParcelCache } from '../core/parcels/ParcelCache';
+import type { SplitLineId } from '../core/parcels/types';
 import type { CameraController } from '../render/CameraController';
 import type { RoadPick } from '../render/roads/RoadRenderer';
 import type { WheelDevice } from './wheelInput';
@@ -90,6 +92,9 @@ export interface EditorActions {
   removeLaneLink(node: NodeId, from: LaneRef, to: LaneRef, label: string): ActionOutcome;
   /** 沿依次相邻的信号路口生成绿波；waveId 给出时更新这条记录。成功时带记录编号。 */
   greenWave(nodes: readonly NodeId[], speedKmh: number, waveId: GreenWaveId | null, label: string): ActionOutcome<{ readonly waveId: GreenWaveId }>;
+  /** 画切分线：两端吸附到红线或别的切分线上，要切出新地块。 */
+  addSplitLine(points: readonly Vec2[], label: string): ActionOutcome;
+  removeSplitLine(id: SplitLineId, label: string): ActionOutcome;
 }
 
 /**
@@ -99,6 +104,8 @@ export interface EditorActions {
 export interface EditorContext {
   readonly network: RoadNetwork;
   readonly geometry: GeometryCache;
+  /** 地块缓存（含街坊缓存 parcels.blocks）；换地图后会换。 */
+  readonly parcels: ParcelCache;
   /** 路网每变化一次（执行、撤销、重做、换地图）加 1；工具据此判断缓存的规划结果是否过期。 */
   readonly revision: number;
   readonly camera: CameraController;

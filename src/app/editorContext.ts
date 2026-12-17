@@ -1,6 +1,7 @@
 import type { Changeset } from '../core/commands/Changeset';
 import type { GeometryCache } from '../core/geometry/GeometryCache';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
+import type { ParcelCache } from '../core/parcels/ParcelCache';
 import type { RoadPick, RoadRenderer } from '../render/roads/RoadRenderer';
 import type { SceneRenderer } from '../render/SceneRenderer';
 import type { EditorContext, HintText, NoticeTone, StatusReading } from '../tools/EditorContext';
@@ -16,6 +17,7 @@ import type { WorldLabels } from './WorldLabels';
 export interface EditorParts {
   network(): RoadNetwork;
   geometry(): GeometryCache;
+  parcels(): ParcelCache;
   revision(): number;
   readonly renderer: SceneRenderer;
   readonly roads: RoadRenderer;
@@ -35,7 +37,7 @@ export interface EditorParts {
 /** 给工具的编辑接口。 */
 export function createEditorContext(p: EditorParts): EditorContext {
   const actions = createEditorActions(
-    () => ({ network: p.network(), geometry: p.geometry() }),
+    () => ({ network: p.network(), geometry: p.geometry(), blocks: p.parcels().blocks, parcels: p.parcels() }),
     (label, cs) => p.execute(label, cs),
   );
   return {
@@ -44,6 +46,9 @@ export function createEditorContext(p: EditorParts): EditorContext {
     },
     get geometry() {
       return p.geometry();
+    },
+    get parcels() {
+      return p.parcels();
     },
     get revision() {
       return p.revision();

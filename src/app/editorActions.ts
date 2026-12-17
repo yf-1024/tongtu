@@ -5,6 +5,7 @@ import { commitAction, planAction } from '../api/commit';
 import { applySectionAction, changeSectionAction, removeRoadAction, reverseRoadAction, setPartTrafficAction, setSegmentTrafficAction } from '../api/actions/roads';
 import { greenWaveAction, resetLaneLinksAction, setApproachSignAction, setJunctionControlAction, setSignalPlanAction } from '../api/actions/junctions';
 import { addLaneLinkAction, removeLaneLinkAction, setApproachWideningAction } from '../api/actions/lanes';
+import { addSplitLineAction, removeSplitLineAction } from '../api/actions/parcels';
 import type { ApiWorld } from '../api/types';
 import type { GreenWaveId, NodeId, SegmentId } from '../core/network/types';
 import type { ActionOutcome, EditorActions, SectionOutcome } from '../tools/EditorContext';
@@ -82,6 +83,8 @@ export function createEditorActions(world: () => ApiWorld, execute: (label: stri
       if (!r.ok) return r;
       return { ...(outcome(r) as Extract<ActionOutcome, { ok: true }>), segmentId: (r.extra as { segmentId: SegmentId }).segmentId, changeset: r.changeset };
     },
+    addSplitLine: (points, label) => outcome(commitAction(addSplitLineAction, world(), { points: points.map((p) => ({ x: p.x, y: p.y })) }, execute, label)),
+    removeSplitLine: (id, label) => outcome(commitAction(removeSplitLineAction, world(), { id }, execute, label)),
     addLaneLink: (id, from, to, label) => outcome(commitAction(addLaneLinkAction, world(), { id, from, to }, execute, label)),
     removeLaneLink: (id, from, to, label) => outcome(commitAction(removeLaneLinkAction, world(), { id, from, to }, execute, label)),
     greenWave: (ids, speedKmh, waveId, label) => {
