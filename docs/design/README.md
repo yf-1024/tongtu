@@ -17,7 +17,9 @@
 | [road-presets](road-presets.md) | 默认道路：各等级的内置横断面预设和横断面图 |
 | [lanes](lanes.md) | 车道与标线：车道连接、导向箭头、实线虚线、限速、掉头 |
 | [junctions](junctions.md) | 路口控制与引导：信号灯、让行、绿波、默认控制 |
-| [zoning](zoning.md) | 区域规划（地块制） |
+| [zoning](zoning.md) | 区域规划：街坊和地块、用地性质、指标和建筑、门 |
+| [trips](trips.md) | 地块出行：出行量、目的地、出行方式、规模 |
+| [sim-time](sim-time.md) | 一天和时刻：时钟走速、锁定和跳转 |
 | [housing](housing.md) | 中式小区 |
 | [transit](transit.md) | 公共交通 |
 | [analysis](analysis.md) | 分析工具 |
