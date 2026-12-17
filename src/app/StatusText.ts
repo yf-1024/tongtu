@@ -1,7 +1,7 @@
 import type { HintText, StatusReading } from '../tools/EditorContext';
 import { type NoticeTone, useUiStore, wheelDeviceForHints } from '../ui/store';
 
-/** 提示类通知停留的时间；警告和错误不自动消失，留到玩家关掉或被新通知替换。 */
+/** 提示类通知停留的时间；警告和错误不自动消失，留到玩家关掉、被新通知替换或撤销、重做时清掉。 */
 const NOTICE_MS = 6000;
 
 /** 操作提示和顶部通知。 */
@@ -27,7 +27,7 @@ export class StatusText {
     this.setHint(this.hint);
   }
 
-  /** 屏幕顶部居中的通知；新通知替换旧通知。info 过 NOTICE_MS 自动消失，warn 和 error 一直留着。 */
+  /** 屏幕顶部居中的通知；新通知替换旧通知。info 过 NOTICE_MS 自动消失，warn 和 error 留到关掉或被撤销、重做清掉。 */
   notify(text: string, tone: NoticeTone, detail?: string): void {
     const id = ++this.noticeId;
     useUiStore.setState({ notice: { id, text, tone, ...(detail ? { detail } : {}) } });
@@ -40,11 +40,12 @@ export class StatusText {
     }, NOTICE_MS);
   }
 
-  /** 清掉当前通知（撤销、重做后旧操作的提示不再适用）。 */
-  clearNotice(): void {
+  /** 清掉编号为 id 的通知（撤销、重做前显示的那条）；期间被新通知替换时不动。 */
+  clearNotice(id: number): void {
+    if (useUiStore.getState().notice?.id !== id) return;
     if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
     this.noticeTimer = null;
-    if (useUiStore.getState().notice !== null) useUiStore.setState({ notice: null });
+    useUiStore.setState({ notice: null });
   }
 
   dispose(): void {

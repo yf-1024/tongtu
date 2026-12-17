@@ -121,11 +121,13 @@ export abstract class AppActions implements AppApi {
   }
 
   undo(): void {
-    if (this.history?.undo()) this.status.clearNotice();
+    const prior = useUiStore.getState().notice;
+    if (this.history?.undo() && prior !== null) this.status.clearNotice(prior.id);
   }
 
   redo(): void {
-    if (this.history?.redo()) this.status.clearNotice();
+    const prior = useUiStore.getState().notice;
+    if (this.history?.redo() && prior !== null) this.status.clearNotice(prior.id);
   }
 
   newMap(kind: NewMapKind, terrain?: GeneratedTerrainJSON): void {
@@ -635,7 +637,7 @@ export abstract class AppActions implements AppApi {
     this.status.setHint(text);
   }
 
-  /** 屏幕顶部的通知；新通知替换旧通知，info 几秒后自动消失，warn 和 error 留到玩家关掉。 */
+  /** 屏幕顶部的通知；新通知替换旧通知，info 几秒后自动消失，warn 和 error 留到玩家关掉，撤销、重做时清掉。 */
   notify(text: string, tone: NoticeTone = 'warn', detail?: string): void {
     this.status.notify(text, tone, detail);
   }

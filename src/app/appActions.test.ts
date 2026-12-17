@@ -74,4 +74,18 @@ describe('撤销、重做清掉通知', () => {
     app.redo();
     expect(useUiStore.getState().notice).toBeNull();
   });
+
+  it('撤销过程中新出现的通知保留', () => {
+    const app = new TestActions();
+    app.setHistoryHandlers({
+      undo: () => {
+        app.notify('部分路口形状异常，建议调整附近道路', 'warn');
+        return true;
+      },
+      redo: () => false,
+    });
+    app.notify('已改为让行', 'warn');
+    app.undo();
+    expect(useUiStore.getState().notice?.text).toBe('部分路口形状异常，建议调整附近道路');
+  });
 });
