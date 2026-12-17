@@ -53,7 +53,7 @@
 
 ### 主线程接线（`src/app/TrafficSim.ts`、`src/app/VehicleSelection.ts`）
 
-- 换地图（读档、新建地图、测试场景、压力场景）时终止旧 Worker，新建 Worker、`SimClient` 和增量编译器 `LaneGraphCompiler`，编译后 `init`，再发时刻（[day-clock](day-clock.md)）。
+- 换地图（读档、新建地图、测试场景、压力场景）时终止旧 Worker，新建 Worker、`SimClient` 和增量编译器 `LaneGraphCompiler`，编译后 `init`（带时刻，见 [day-clock](day-clock.md)）。
 - 路网的 `change` 事件只做标记（`markDirty`）并累积切分记录；`frame()` 里在道路网格刷新之后、推进模拟之前，有标记就重新编译并 `updateGraph`，同一帧内的多次修改只编译一次。编译出错时状态栏提示，Worker 继续用原来的车道图。
 - 每帧 `tick(dt)`，dt 用截断过的帧间隔；页面在后台时不推进，回到前台不补跑。`lastError` 变化时状态栏提示"模拟出错：…"，同一条只提示一次。
 - URL 参数：`?seed=N`（默认 1）、`?demand=N`、`?uturn=比例`（掉头出行占小客车出行的比例，0 关闭）、`?checkInvariants=1`、`?junction=priority`、`?signals=off`（`readTrafficParams`）。

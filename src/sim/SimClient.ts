@@ -1,3 +1,4 @@
+import { type ClockState, DEFAULT_CLOCK } from '../core/dayClock';
 import type { SimConfig } from './engine/config';
 import type { SplitRecord } from './engine/segmentSplits';
 import type { VehicleInfo } from './engine/vehicleInfo';
@@ -60,6 +61,10 @@ export class SimClient {
   private sentView: PeopleView | null = null;
   /** 已发出的推进请求数。 */
   requests = 0;
+  /** 最近一份快照是第几个推进请求的结果（同时只有一个请求在途）。 */
+  private answered = 0;
+  /** 最近一次改的时钟状态，和改的时候已发出的推进请求数：之后发出的请求的快照才带上它。 */
+  private clockAsked: { readonly state: ClockState; readonly after: number } | null = null;
   private readonly loadMeter = new LoadMeter(performance.now());
   /** 最近一份快照时因寻路额度用完还在等寻路的车数（Simulation.routeWaiting）。 */
   routeWaiting = 0;
@@ -95,8 +100,9 @@ export class SimClient {
   }
 
   /** 创建模拟。车道图的数组转移给 Worker，调用后主线程上的这份车道图不能再用。 */
-  init(graph: LaneGraph, config: Partial<SimConfig> = {}, seed = 1): void {
-    this.port.postMessage({ type: 'init', graph, config, seed }, transferList(graph));
+  init(graph: LaneGraph, config: Partial<SimConfig> = {}, seed = 1, clock: ClockState = { time: DEFAULT_CLOCK, locked: false }): void {
+    this.port.postMessage({ type: 'init', graph, config, seed, clock }, transferList(graph));
+    this.clockAsked = { state: clock, after: this.requests };
     this.initialized = true;
     this.pendingSeconds = 0;
     this.refresh = true;
@@ -121,15 +127,29 @@ export class SimClient {
     this.port.postMessage({ type: 'setDemandRate', perMinute }, []);
   }
 
-  /** 把时刻改成 time 秒；暂停时也取一次快照，界面立即显示新时刻。 */
-  setClockTime(time: number): void {
-    this.port.postMessage({ type: 'setClockTime', time }, []);
-    this.refresh = true;
+  /**
+   * 当前时刻和锁定状态：改过之后、带上改动的快照回来之前是改后的值，否则是最近一份快照的；init 之前为 null。
+   * 改动之前已发出的推进请求回来的快照还是旧值，不能用。
+   */
+  get clock(): ClockState | null {
+    const asked = this.clockAsked;
+    return asked && this.answered <= asked.after ? asked.state : (this.latestView?.clock ?? null);
   }
 
-  /** 锁定或放开时钟；暂停时也取一次快照。 */
+  /** 把时刻改成 time 秒；暂停时也取一次快照。init 之后才能调用。 */
+  setClockTime(time: number): void {
+    this.askClock({ ...this.clock!, time });
+    this.port.postMessage({ type: 'setClockTime', time }, []);
+  }
+
+  /** 锁定或放开时钟；暂停时也取一次快照。init 之后才能调用。 */
   setClockLocked(locked: boolean): void {
+    this.askClock({ ...this.clock!, locked });
     this.port.postMessage({ type: 'setClockLocked', locked }, []);
+  }
+
+  private askClock(state: ClockState): void {
+    this.clockAsked = { state, after: this.requests };
     this.refresh = true;
   }
 
@@ -314,6 +334,7 @@ export class SimClient {
     this.borderTraffic = msg.borderTraffic;
     this.walk = msg.walk;
     this.bike = msg.bike;
+    this.answered = this.requests;
     const view = new SnapshotView(msg.buffer);
     // 1× 时每帧只请求约 0.017 s，多数请求不足一步，回来的快照与 latest 同一时刻。
     // 这时只替换 latest（车辆可能变了，例如暂停时修改路网），previous 保留更早的一份，渲染层才能在两者之间插值。

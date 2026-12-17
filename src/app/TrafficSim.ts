@@ -303,21 +303,21 @@ export class TrafficSim {
     this.client?.setSpeed(speed);
   }
 
-  /** 当前时刻和锁定状态：最近一份快照里的；还没有快照时是要发给新模拟的。 */
+  /** 当前时刻和锁定状态（SimClient.clock）；模拟还没创建时是要发给新模拟的。 */
   clock(): ClockState {
-    return this.client?.latest()?.clock ?? this.startClock;
+    return (this.started ? this.client?.clock : null) ?? this.startClock;
   }
 
   /** 跳到时刻 time（秒）；路上的车不变。 */
   setClockTime(time: number): void {
-    this.startClock = { ...this.clock(), time };
-    if (this.started) this.client?.setClockTime(time);
+    if (this.started) this.client!.setClockTime(time);
+    else this.startClock = { ...this.startClock, time };
   }
 
   /** 锁定或放开时钟。 */
   setClockLocked(locked: boolean): void {
-    this.startClock = { ...this.clock(), locked };
-    if (this.started) this.client?.setClockLocked(locked);
+    if (this.started) this.client!.setClockLocked(locked);
+    else this.startClock = { ...this.startClock, locked };
   }
 
   togglePause(): void {
@@ -431,7 +431,7 @@ export class TrafficSim {
       completedTrips: s.completedTrips,
       averageTripTime: s.averageTripTime,
       simTime: s.time,
-      clock: latest.clock,
+      clock: client.clock!,
       demandDisabledReason: s.demandDisabledReason,
       borders: borderTrafficRows(client.borderTraffic, this.network!),
       walk: client.walk && client.walk.multiplier > 0 ? walkInfo(client.walk) : null,
@@ -587,9 +587,7 @@ export class TrafficSim {
         autoSignals: this.autoSignals,
         pedestrians: this.pedestrians,
       };
-      this.client.init(graph, this.junctionRule ? { ...config, junctionRule: this.junctionRule } : config, this.opts.seed);
-      this.client.setClockTime(this.startClock.time);
-      this.client.setClockLocked(this.startClock.locked);
+      this.client.init(graph, this.junctionRule ? { ...config, junctionRule: this.junctionRule } : config, this.opts.seed, this.startClock);
       this.started = true;
     }
     this.sync?.takeSplits();

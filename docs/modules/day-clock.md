@@ -17,9 +17,10 @@
 
 ## 传给界面
 
-- 快照头部带时刻和是否锁定（`SnapshotView.clock`）；Worker 消息 `setClockTime`、`setClockLocked`，`SimClient` 发出后即使暂停也取一次快照。
-- `TrafficSim`：新建模拟时 `init` 之后发时刻；`clock()` 取最近一份快照的，还没有快照时取要发的；换地图沿用当前时刻。
-- 界面：工具条最左边的 `src/ui/ClockButton.tsx`（钟点、时段名或"锁定"，点开锁定开关和跳到各时段开始）；交通面板有"时刻"一行。锁定、跳转走 `AppActions.setClockLocked`、`setClockTime`，界面和存档先按新值更新，不等快照。
+- 快照头部带时刻和是否锁定（`SnapshotView.clock`）；`init` 消息带开局时刻，`setClockTime`、`setClockLocked` 消息改时刻，`SimClient` 发出后即使暂停也取一次快照。
+- `SimClient.clock`：改过之后、改动之后发出的推进请求的快照回来之前，给改后的值（改动之前已在途的请求回来的快照还是旧值）；否则给最近一份快照的。
+- `TrafficSim.clock()` 取 `SimClient.clock`，模拟还没创建时取要发的；换地图沿用当前时刻。
+- 界面：工具条最左边的 `src/ui/ClockButton.tsx`（钟点、时段名或"锁定"，点开锁定开关和跳到各时段开始）；交通面板有"时刻"一行。锁定、跳转走 `AppActions.setClockLocked`、`setClockTime`，立即写存档、改界面。
 
 ## 开局和存档
 
@@ -28,4 +29,4 @@
 
 ## 测试入口
 
-`src/core/dayClock.test.ts`（走速、跨 24 点、写法）、`src/sim/snapshot.test.ts`（锁定、跳转、快照字段）、`src/app/savedWorld.test.ts`（读存档）、`src/app/trafficParams.test.ts`（URL 参数）。
+`src/core/dayClock.test.ts`（走速、跨 24 点、写法）、`src/sim/snapshot.test.ts`（锁定、跳转、快照字段）、`src/sim/SimClient.test.ts`（在途快照不覆盖新状态）、`src/app/savedWorld.test.ts`（读存档）、`src/app/trafficParams.test.ts`（URL 参数）。

@@ -15,6 +15,8 @@ export function createSimHost(post: Post): (message: ToWorker) => void {
       switch (msg.type) {
         case 'init':
           sim = new Simulation(msg.graph, msg.config, msg.seed);
+          sim.setClockTime(msg.clock.time);
+          sim.setClockLocked(msg.clock.locked);
           return;
         case 'updateGraph':
           requireSim(sim).setGraph(msg.graph, msg.splits);

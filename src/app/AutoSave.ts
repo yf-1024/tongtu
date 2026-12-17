@@ -58,11 +58,11 @@ export class AutoSave {
     }
   }
 
-  /** 写时刻和锁定状态：关闭页面时、玩家锁定或跳转时调用；clock 不给时取当前时刻。写不进去时下次开局从默认时刻开始，不提示。 */
-  saveClock(clock = this.clock()): void {
+  /** 写时刻和锁定状态：关闭页面时、玩家锁定或跳转时调用。写不进去时下次开局从默认时刻开始，不提示。 */
+  saveClock(): void {
     if (!this.enabled) return;
     try {
-      localStorage.setItem(CLOCK_KEY, JSON.stringify(clock));
+      localStorage.setItem(CLOCK_KEY, JSON.stringify(this.clock()));
     } catch (err) {
       console.error('时刻保存失败', err);
     }

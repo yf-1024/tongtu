@@ -1,5 +1,4 @@
 import { RoadNetwork } from '../core/network/RoadNetwork';
-import type { ClockState } from '../core/dayClock';
 import type { SegmentTrafficPatch } from '../core/network/laneOperations';
 import type { JoinKind } from '../core/network/joinMode';
 import type { ApproachWidening, AutoSignalClass, GreenWaveId, MidCrossingControl, NodeId, RoadClass, SegmentId } from '../core/network/types';
@@ -441,17 +440,18 @@ export abstract class AppActions implements AppApi {
 
   setClockTime(time: number): void {
     this.traffic.setClockTime(time);
-    this.showClock({ ...this.traffic.clock(), time });
+    this.showClock();
   }
 
   setClockLocked(locked: boolean): void {
     this.traffic.setClockLocked(locked);
-    this.showClock({ ...this.traffic.clock(), locked });
+    this.showClock();
   }
 
-  /** 新时刻要等 Worker 下一份快照才回来：先写存档、先改界面，按钮不等快照。 */
-  private showClock(clock: ClockState): void {
-    this.save.saveClock(clock);
+  /** 写存档、立即改界面，按钮不等下一次界面刷新。 */
+  private showClock(): void {
+    const clock = this.traffic.clock();
+    this.save.saveClock();
     const traffic = useUiStore.getState().traffic;
     if (traffic) useUiStore.setState({ traffic: { ...traffic, clock } });
   }
