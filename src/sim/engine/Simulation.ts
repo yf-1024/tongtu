@@ -17,6 +17,7 @@ import { initVehicle, setEntrySpeed, spawnFromQueues } from './spawning';
 import { type DoorOp, type DoorReading, type DoorResult, type DoorSpec, type KeyedDoor, type TripEnd } from './doors/doors';
 import { spawnFromDoors } from './doors/doorSpawning';
 import { EngineState } from './state';
+import { type NetworkTimesInfo } from './trips/networkTimes';
 import { ParcelTrips, type ParcelTripCounts } from './trips/parcelTrips';
 import type { TripParcel } from '../../core/trips/tripParcels';
 import { FLAG_ROUTE_INVALID } from './vehicles';
@@ -223,6 +224,16 @@ export class Simulation {
   syncTripParcels(plan: readonly TripParcel[]): void {
     this.parcelTrips.setPlan(plan);
     this.applyParcelMode();
+  }
+
+  /** 地块之间路网用时表的状态：大小、已算完的轮数、最近一轮的步数和耗时、正在算的一轮的进度（测量、测试用）。 */
+  networkTimesInfo(): NetworkTimesInfo {
+    return this.parcelTrips.networkTimesInfo();
+  }
+
+  /** 路网用时表里两个地块（标记点 id）之间步行、骑车、开车的路上用时（秒，Infinity 为到不了）；表里没有为 null。 */
+  roadTimesBetween(from: number, to: number): { walk: number; bike: number; car: number } | null {
+    return this.parcelTrips.roadTimesBetween(from, to);
   }
 
   /** 出行倍数（SimConfig.tripMultiplier）：乘在全部地块出行、货运和过境车流上。 */

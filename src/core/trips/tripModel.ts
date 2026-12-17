@@ -170,7 +170,7 @@ export function attraction(purpose: TripPurpose, kind: TripKind, floorArea: numb
   return purpose === 'commute' ? floorArea / JOB_AREA[kind] : floorArea;
 }
 
-/** 重力模型里估算用时用的平均速度（米/秒）：只用来把直线距离换成用时，路网用时由 #591 接。暂定。 */
+/** 没有路网用时时（用时表还没算完、新放的地块），重力模型把直线距离折成用时用的平均速度（米/秒）。暂定。 */
 export const GRAVITY_SPEED = 6;
 /** 重力模型的衰减时间常数（秒）：权重 = 吸引量 × exp(−用时 / 常数)，按目的分。暂定。 */
 export const GRAVITY_DECAY: Readonly<Record<TripPurpose, number>> = {
@@ -184,9 +184,17 @@ export const GRAVITY_DECAY: Readonly<Record<TripPurpose, number>> = {
 /** 两地块中心的直线距离下限（米）：太近时权重不再升高。 */
 export const MIN_DISTANCE = 100;
 
-/** 距离 distance（米）的重力衰减因子。 */
-export function gravityDecay(purpose: TripPurpose, distance: number): number {
-  return Math.exp(-Math.max(distance, MIN_DISTANCE) / GRAVITY_SPEED / GRAVITY_DECAY[purpose]);
+/** 重力模型用的用时（秒）下限：太近时权重不再升高。 */
+export const MIN_GRAVITY_TIME = MIN_DISTANCE / GRAVITY_SPEED;
+
+/** 用时 seconds（秒）的重力衰减因子；到不了（Infinity）为 0。 */
+export function gravityDecay(purpose: TripPurpose, seconds: number): number {
+  return Math.exp(-Math.max(seconds, MIN_GRAVITY_TIME) / GRAVITY_DECAY[purpose]);
+}
+
+/** 直线距离（米）折成的用时（秒），没有路网用时时给重力模型用。 */
+export function straightGravityTime(distance: number): number {
+  return distance / GRAVITY_SPEED;
 }
 
 /** 各目的有这个比例的出行去城外（对外出入口）：通勤、购物、回家。其余目的不出城。暂定。 */
@@ -208,7 +216,7 @@ export const DETOUR = 1.3;
 export const WALK_SPEED = 1.3;
 /** 骑车速度（米/秒），CJJ 37 表 4.4.4 二、三级服务水平 3.5～5.5 的中间值。 */
 export const BIKE_SPEED = 4.5;
-/** 开车的平均速度（米/秒），含路口等待；路网用时由 #591 接。暂定。 */
+/** 开车的平均速度（米/秒），含路口等待；只在没有路网用时时估算用。暂定。 */
 export const CAR_SPEED = 7;
 /** 骑车每端的取放车时间（秒）。暂定。 */
 export const BIKE_OVERHEAD = 45;
@@ -279,21 +287,31 @@ export function modeProbabilities(times: ModeTimes): Record<TripMode, number> {
   return out;
 }
 
-/** 起终点相距 distance 米（直线）时三种方式的估算用时：路上用时加两端的门内步行、取放车和停车。 */
+/** 三种方式路上部分的用时（秒，不含门内步行、取放车、停车），Infinity 表示这种方式到不了。 */
+export interface RoadTimes {
+  walk: number;
+  bike: number;
+  car: number;
+}
+
+/** 没有路网用时时，按直线距离 distance（米）估的路上用时。 */
+export function straightRoadTimes(distance: number): RoadTimes {
+  const road = distance * DETOUR;
+  return { walk: road / WALK_SPEED, bike: road / BIKE_SPEED, car: road / CAR_SPEED };
+}
+
+/** 三种方式的估算用时：路上用时（road）加两端的门内步行、取放车和停车；road 里是 Infinity 的方式不能用。 */
 export function estimateTimes(input: {
-  readonly distance: number;
+  readonly road: Readonly<RoadTimes>;
   /** 起点、终点各自从建筑走到人行门的距离（米）。 */
   readonly walkInside: readonly [number, number];
   readonly parkingAtDestination: number;
-  readonly canWalk: boolean;
-  readonly canBike: boolean;
-  readonly canDrive: boolean;
 }): ModeTimes {
-  const road = input.distance * DETOUR;
+  const { road } = input;
   const inside = (input.walkInside[0] + input.walkInside[1]) / INSIDE_WALK_SPEED;
   return {
-    walk: input.canWalk ? road / WALK_SPEED + inside : null,
-    bike: input.canBike ? road / BIKE_SPEED + inside + 2 * BIKE_OVERHEAD : null,
-    car: input.canDrive ? road / CAR_SPEED + PARK_BASE_TIME * 0.5 + input.parkingAtDestination : null,
+    walk: Number.isFinite(road.walk) ? road.walk + inside : null,
+    bike: Number.isFinite(road.bike) ? road.bike + inside + 2 * BIKE_OVERHEAD : null,
+    car: Number.isFinite(road.car) ? road.car + PARK_BASE_TIME * 0.5 + input.parkingAtDestination : null,
   };
 }

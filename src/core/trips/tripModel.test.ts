@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { departCurve, estimateTimes, freightCurve, homeCurve, hourlyTrips, modeProbabilities, parkingTime, throughCurve } from './tripModel';
+import { departCurve, estimateTimes, freightCurve, gravityDecay, homeCurve, hourlyTrips, modeProbabilities, parkingTime, straightRoadTimes, throughCurve } from './tripModel';
 
 describe('出行模型', () => {
   it('每小时出行量随建筑面积线性增加', () => {
@@ -26,12 +26,25 @@ describe('出行模型', () => {
   });
 
   it('距离近时步行比例高，距离远时开车优先', () => {
-    const base = { walkInside: [20, 20] as const, parkingAtDestination: 60, canWalk: true, canBike: true, canDrive: true };
-    const near = modeProbabilities(estimateTimes({ ...base, distance: 150 }));
-    const far = modeProbabilities(estimateTimes({ ...base, distance: 5000 }));
+    const base = { walkInside: [20, 20] as const, parkingAtDestination: 60 };
+    const near = modeProbabilities(estimateTimes({ ...base, road: straightRoadTimes(150) }));
+    const far = modeProbabilities(estimateTimes({ ...base, road: straightRoadTimes(5000) }));
     expect(near.walk).toBeGreaterThan(far.walk);
     expect(near.walk).toBeGreaterThan(near.bike);
     expect(far.car).toBeGreaterThan(far.walk);
+  });
+
+  it('路上用时是 Infinity 的方式不能用', () => {
+    const times = estimateTimes({ walkInside: [0, 0], parkingAtDestination: 60, road: { walk: 300, bike: Infinity, car: 100 } });
+    expect(times.bike).toBeNull();
+    expect(times.walk).not.toBeNull();
+    expect(times.car).not.toBeNull();
+  });
+
+  it('重力衰减：用时越长越小，太近时不再升高，到不了为 0', () => {
+    expect(gravityDecay('commute', 600)).toBeLessThan(gravityDecay('commute', 300));
+    expect(gravityDecay('commute', 1)).toBe(gravityDecay('commute', 5));
+    expect(gravityDecay('commute', Infinity)).toBe(0);
   });
 
   it('停车位少、出行多时停车时间更长，有上限', () => {
