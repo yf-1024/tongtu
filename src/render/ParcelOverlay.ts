@@ -17,7 +17,8 @@ const RED_LINE = 0xe5484d;
 const CUT_LINE = 0xffffff;
 const DRAFT_LINE = 0xffb224;
 const SELECTED_FILL = 0x3b82f6;
-const PLANNED_FILL = 0x46a758;
+const PLANNED_FILL = 0xf5d90a;
+const HOVER_FILL = 0xffffff;
 
 export interface ParcelView {
   readonly blocks: readonly Block[];
@@ -108,13 +109,13 @@ export class ParcelOverlay {
     this.clear();
     const fills = new GroundShapes(ground, LIFT);
     for (const p of view.planned) fills.fill(p.polygon);
-    this.add(fills, PLANNED_FILL, 0.18, 1);
+    this.add(fills, PLANNED_FILL, 0.3, 1);
     const sel = new GroundShapes(ground, LIFT + 0.01);
     if (view.selected) sel.fill(view.selected.polygon);
     this.add(sel, SELECTED_FILL, 0.35, 2);
     const hov = new GroundShapes(ground, LIFT + 0.01);
     if (view.hovered && view.hovered !== view.selected) hov.fill(view.hovered.polygon);
-    this.add(hov, SELECTED_FILL, 0.15, 2);
+    this.add(hov, HOVER_FILL, 0.18, 2);
     const cuts = new GroundShapes(ground, LIFT + 0.02);
     for (const [a, b] of view.cuts) cuts.bar(a, b, 2.5 * view.pixel);
     this.add(cuts, CUT_LINE, 0.9, 3);

@@ -41,7 +41,7 @@
 
 ## 区划工具
 
-`src/tools/ZoningTool.ts`（id `zoning`，底栏"区划"，在拆除之前）：点红线或切分线开始画，在街坊里点加折点，再点红线或切分线结束，失败时通知错误原文；不在画时点地块选中，状态栏显示面积和是否已规划；Backspace 退回折点，光标指着切分线时 Delete / Backspace 删除；Esc 逐级退回。画面是 `src/render/ParcelOverlay.ts`，只在区划工具里显示：街坊红线（红）、切分线（白）、已规划地块（淡绿）、选中地块（蓝）、光标所在地块（淡蓝），线宽按屏幕像素（`CameraController.worldPerPixel`）定，贴地画。
+`src/tools/ZoningTool.ts`（id `zoning`，底栏"区划"，在拆除之前）：点红线或切分线开始画，在街坊里点加折点，再点红线或切分线结束，失败时通知错误原文；不在画时点地块选中，状态栏显示面积和是否已规划；Backspace 退回折点，光标指着切分线时 Delete / Backspace 删除；Esc 逐级退回。画面是 `src/render/ParcelOverlay.ts`，只在区划工具里显示：街坊红线（红）、切分线（白）、已规划地块（淡黄）、选中地块（蓝）、光标所在地块（淡白），线宽按屏幕像素（`CameraController.worldPerPixel`）定，贴地画。
 
 ## 测试
 

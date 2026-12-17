@@ -130,7 +130,8 @@ describe('修路、拆路与地块', () => {
     })!;
     run('拆路', planRemoveRoads(net, [sid]));
     expect(blocks.blockAt(v(-100, -100))).toBe(blocks.blockAt(v(-100, 100)));
-    expect(net.parcelData.splitLines().length).toBe(1);
+    // 直路中线只留两端
+    expect(net.parcelData.splitLines().map((l) => l.points.length)).toEqual([2]);
     expect(parcels.parcelsOf(blocks.blockAt(v(-100, 0))!).length).toBe(2);
     expect(markerAt(v(-100, -100))).toBe(1);
     expect(markerAt(v(-100, 100))).toBe(2);

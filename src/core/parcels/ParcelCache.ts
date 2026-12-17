@@ -151,7 +151,7 @@ export class ParcelCache {
       const { left, right } = sides.get(sid)!;
       if (!left || !right || left === right) continue;
       const curve = this.network.getCurve(sid)!;
-      out.push({ a: this.parcelsOf(left)[0]!.point, b: this.parcelsOf(right)[0]!.point, points: curve.points.map((p) => ({ x: p.x, y: p.y })) });
+      out.push({ a: this.parcelsOf(left)[0]!.point, b: this.parcelsOf(right)[0]!.point, points: simplifyLine(curve.points.map((p) => ({ x: p.x, y: p.y }))) });
     }
     return out;
   }
@@ -195,4 +195,34 @@ export class ParcelCache {
     if (removed.length === 0 && added.length === 0) return null;
     return { added, removed, modified: [] };
   }
+}
+
+/** 中线按弧长采样，直线上也密集；去掉偏离不到 LINE_TOLERANCE 的点，存档里的切分线才不会几十个点。 */
+const LINE_TOLERANCE = 0.02;
+
+function simplifyLine(points: readonly Vec2[]): Vec2[] {
+  const keep = new Array<boolean>(points.length).fill(false);
+  keep[0] = keep[points.length - 1] = true;
+  const stack: [number, number][] = [[0, points.length - 1]];
+  while (stack.length > 0) {
+    const [i, j] = stack.pop()!;
+    const a = points[i]!;
+    const b = points[j]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    let far = -1;
+    let farDist = LINE_TOLERANCE;
+    for (let k = i + 1; k < j; k++) {
+      const p = points[k]!;
+      const d = len > 0 ? Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / len : Math.hypot(p.x - a.x, p.y - a.y);
+      if (d > farDist) {
+        far = k;
+        farDist = d;
+      }
+    }
+    if (far >= 0) {
+      keep[far] = true;
+      stack.push([i, far], [far, j]);
+    }
+  }
+  return points.filter((_, k) => keep[k]);
 }
