@@ -100,6 +100,7 @@ export interface AppApi {
   /** 区划工具选中地块：改性质（'none' 清除）、改档（指标换成档的默认值）、容积率、限高、商业占比在当前值上加减。 */
   setParcelUse(use: LandUse | 'none'): void;
   setParcelIntensity(intensity: Intensity): void;
+  setParcelShops(on: boolean): void;
   adjustParcelIndicators(delta: { readonly far?: number; readonly height?: number; readonly commercialShare?: number }): void;
   /** 选中地块的排法；null 按性质和档取默认。 */
   setParcelLayout(layout: Layout | null): void;

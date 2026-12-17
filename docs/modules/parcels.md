@@ -46,6 +46,10 @@
 - `planSetParcelIndicators`：改容积率、限高、商业占比，超出所在档上限时给警告、照常修改。
 - 强度档：居住三档是 GB 50180-2018 表 4.0.2（Ⅲ、Ⅳ、Ⅴ 气候区）的多层Ⅰ类、高层Ⅰ类、高层Ⅱ类；商住混合的容积率、限高、绿地率沿用居住的档，建筑密度放宽；商业、办公、工业、绿地是暂定值，都在 `landUse.ts`。
 
+## 放设施和沿街底商
+
+设施地块（`use` 为 `public`，标记点的 `facility` 记种类和规模档）、`planPlaceFacility`、沿街底商（标记点的 `shops`）见 [放设施和沿街底商](parcels-facilities.md)；#590 按设施种类找目的地也看那一页。
+
 ## 区划工具
 
 `src/tools/ZoningTool.ts`（id `zoning`，底栏"区划"，在拆除之前）。右侧面板 `src/ui/ZoningPanel.tsx`（数据经 `zoningPanel.ts` 的 `ZoningPanelInfo` 推进 `useUiStore` 的 `zoning`）：上面是画笔（六种性质加"未规划"、强度档、商住混合的商业占比），下面是选中地块的面积、性质、档、容积率、限高、建筑面积、建筑密度上限、绿地率下限和超限提示。

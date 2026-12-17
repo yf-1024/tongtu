@@ -16,10 +16,19 @@ export interface SplitLine {
   readonly points: readonly Vec2[];
 }
 
-/** 用地性质（docs/design/zoning.md"三种放法"）：居住、商业、办公、工业、绿地、商住混合。 */
-export type LandUse = 'residential' | 'commercial' | 'office' | 'industrial' | 'green' | 'mixed';
+/** 用地性质（docs/design/zoning.md"三种放法"）：居住、商业、办公、工业、绿地、商住混合、公共服务（设施，08 类）。 */
+export type LandUse = 'residential' | 'commercial' | 'office' | 'industrial' | 'green' | 'mixed' | 'public';
 /** 排法：行列式、围合式、点式（docs/design/zoning.md"指标和建筑"）。 */
 export type Layout = 'rows' | 'courtyard' | 'points';
+
+/** 设施种类：小学、初中、医院、政务中心、派出所、消防站（docs/design/zoning.md"三种放法"）。 */
+export type FacilityKind = 'primary' | 'middle' | 'hospital' | 'government' | 'police' | 'fire';
+
+/** 设施地块上记的设施：种类和规模档 id（core/parcels/facilities.ts 的 FacilityScale.id）。 */
+export interface ParcelFacility {
+  readonly kind: FacilityKind;
+  readonly scale: string;
+}
 /** 强度档：低、中、高。 */
 export type Intensity = 'low' | 'mid' | 'high';
 
@@ -38,6 +47,10 @@ export interface ParcelMarker {
   readonly height: number;
   /** 商业建筑面积占地上建筑面积的比例（0～1），只有商住混合有。 */
   readonly commercialShare?: number;
+  /** 设施种类和规模档；用地性质为 public 时必有，其余性质没有。 */
+  readonly facility?: ParcelFacility;
+  /** 沿街底商：临次干路、支路一侧的楼栋底层是商店（面积计入商业建筑面积）；只有居住、商住混合、办公地块能开。 */
+  readonly shops?: boolean;
   /** 玩家拖过的门（按平面点记，落在地块临路的红线上）；没有这个字段时门全部按规则自动开（core/parcels/doors.ts）。 */
   readonly doors?: readonly ParcelDoor[];
   /** 玩家选的排法；没有时按用地性质和强度档取默认（core/parcels/massing.ts 的 defaultLayout）。 */

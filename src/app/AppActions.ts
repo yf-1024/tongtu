@@ -406,6 +406,10 @@ export abstract class AppActions implements AppApi {
     this.zoningTool.setSelectedUse(use);
   }
 
+  setParcelShops(on: boolean): void {
+    this.zoningTool.setSelectedShops(on);
+  }
+
   setParcelIntensity(intensity: Intensity): void {
     this.zoningTool.setSelectedIntensity(intensity);
   }

@@ -10,7 +10,7 @@ import type { Vec2, Vec3 } from '../core/math/types';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
 import type { ParcelCache } from '../core/parcels/ParcelCache';
 import type { Zoning } from '../core/parcels/landUse';
-import type { Layout, ParcelMarkerId, SplitLineId } from '../core/parcels/types';
+import type { Layout, ParcelFacility, ParcelMarkerId, SplitLineId } from '../core/parcels/types';
 import type { CameraController } from '../render/CameraController';
 import type { RoadPick } from '../render/roads/RoadRenderer';
 import type { WheelDevice } from './wheelInput';
@@ -100,6 +100,10 @@ export interface EditorActions {
   zoneParcels(points: readonly Vec2[], zoning: Zoning | null, label: string): ActionOutcome;
   /** 改一个地块的容积率、限高、商业占比；超出档上限时 warnings 有提示。 */
   setParcelIndicators(id: ParcelMarkerId, patch: { readonly far?: number; readonly height?: number; readonly commercialShare?: number }, label: string): ActionOutcome;
+  /** 放设施：在 p 所在地块沿临街边切出符合规模档面积的子地块，写成设施地块。 */
+  placeFacility(p: Vec2, facility: ParcelFacility, label: string): ActionOutcome;
+  /** 开关地块的沿街底商。 */
+  setParcelShops(id: ParcelMarkerId, on: boolean, label: string): ActionOutcome;
   /** 把地块的第 door 个门挪到 p 附近的临路红线上；离路口不够远时 warnings 有提示。 */
   moveParcelDoor(marker: ParcelMarkerId, door: number, p: Vec2, label: string): ActionOutcome;
   /** 去掉存的门，地块的门重新自动开。 */

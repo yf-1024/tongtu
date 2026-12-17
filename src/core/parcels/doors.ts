@@ -38,7 +38,10 @@ const VEHICLE_CLASSES: ReadonlySet<RoadClass> = new Set(['local', 'collector']);
 /** 不开任何门的道路等级。 */
 const NO_DOOR_CLASSES: ReadonlySet<RoadClass> = new Set(['expressway', 'highway', 'ramp']);
 /** 有地下车库的用地性质：车行门就是车库出入口（docs/design/zoning.md"停车"）；办公、工业是普通大门。 */
-const GARAGE_USES: ReadonlySet<LandUse> = new Set(['residential', 'commercial', 'mixed']);
+const GARAGE_USES: ReadonlySet<LandUse> = new Set(['residential', 'commercial', 'mixed', 'public']);
+
+/** 沿街底商算临街的道路等级：次干路、支路。 */
+const SHOP_CLASSES: ReadonlySet<RoadClass> = new Set(['local', 'collector']);
 
 /** 这种用地的车行门是地下车库出入口（画成坡道入口），否则是普通大门。 */
 export function hasGarage(use: LandUse): boolean {
@@ -84,6 +87,8 @@ export interface ParcelDoors {
   readonly marker: ParcelMarker;
   /** 先是存在标记点上（或自动开）的车行门、人行门，按标记点里的顺序；最后是断头路成的门。 */
   readonly doors: readonly PlacedDoor[];
+  /** 临次干路、支路的红线总长（米）；只在开了沿街底商时计算，否则为 0（出行计划算底商面积用）。 */
+  readonly shopFrontage: number;
 }
 
 /** 一段临路边：沿同一条路段、同一侧的红线折线。 */
@@ -158,23 +163,30 @@ export class DoorPlanner {
     return out;
   }
 
+  /** 地块临次干路、支路的红线总长（米）：沿街底商的商店面积按它算。 */
+  shopFrontage(parcel: Parcel): number {
+    const block = this.parcels.blocks.getBlock(parcel.blockKey)!;
+    return this.runs(parcel, block).reduce((s, r) => s + (SHOP_CLASSES.has(r.roadClass) ? r.length : 0), 0);
+  }
+
   /** 一个地块的门；未规划的地块为 null。 */
   of(parcel: Parcel): ParcelDoors | null {
     const marker = this.parcels.markersIn(parcel)[0];
     if (!marker) return null;
     const block = this.parcels.blocks.getBlock(parcel.blockKey)!;
     const runs = this.runs(parcel, block);
+    const arterialOk = isFireStation(marker);
     const doors: PlacedDoor[] = [];
     const stored = marker.doors ?? [];
     for (const d of stored) {
       if (d.kind === 'vehicle' && marker.use === 'green') continue;
-      const placed = this.snap(runs, d.kind, d, DOOR_SNAP, false);
+      const placed = this.snap(runs, d.kind, d, DOOR_SNAP, false, arterialOk);
       if (placed) doors.push(placed);
     }
     const deadEnds = this.deadEndsOf(parcel);
     // 绿地只开人行门；存着的门一个也落不上（路改了）时这一种按规则重新开；断头路伸进来时断头就是车行门，不再自动开
     const hasVehicle = marker.use === 'green' || doors.some((d) => d.kind === 'vehicle') || deadEnds.length > 0;
-    const vehicle = hasVehicle ? null : this.autoVehicle(runs);
+    const vehicle = hasVehicle ? null : this.autoVehicle(runs, arterialOk);
     if (vehicle) doors.push(vehicle);
     if (!doors.some((d) => d.kind === 'pedestrian')) {
       const anchor = doors.find((d) => d.kind === 'vehicle')?.point ?? deadEnds[0]?.point ?? null;
@@ -194,19 +206,19 @@ export class DoorPlanner {
         checks: [],
       });
     }
-    return { parcel, marker, doors };
+    return { parcel, marker, doors, shopFrontage: marker.shops ? runs.reduce((sum, r) => sum + (SHOP_CLASSES.has(r.roadClass) ? r.length : 0), 0) : 0 };
   }
 
   /** p 附近 maxDistance 以内、地块临路边上能开 kind 门的最近点；落不上为 null。拖门预览和提交用。 */
   place(parcel: Parcel, kind: DoorKind, p: Vec2, maxDistance: number): PlacedDoor | null {
     const block = this.parcels.blocks.getBlock(parcel.blockKey)!;
-    return this.snap(this.runs(parcel, block), kind, p, maxDistance, false);
+    return this.snap(this.runs(parcel, block), kind, p, maxDistance, false, isFireStation(this.parcels.markersIn(parcel)[0]));
   }
 
-  private snap(runs: readonly Run[], kind: DoorKind, p: Vec2, maxDistance: number, auto: boolean): PlacedDoor | null {
+  private snap(runs: readonly Run[], kind: DoorKind, p: Vec2, maxDistance: number, auto: boolean, arterialOk: boolean): PlacedDoor | null {
     let best: { run: Run; s: number; d: number } | null = null;
     for (const run of runs) {
-      if (!this.allows(run, kind)) continue;
+      if (!this.allows(run, kind, arterialOk)) continue;
       const proj = projectOnPolyline(run.points, run.cum, p);
       if (proj.distance > maxDistance || (best && proj.distance >= best.d)) continue;
       best = { run, s: clampOnRun(run, proj.s), d: proj.distance };
@@ -214,10 +226,10 @@ export class DoorPlanner {
     return best ? this.door(best.run, best.s, kind, auto) : null;
   }
 
-  private autoVehicle(runs: readonly Run[]): PlacedDoor | null {
+  private autoVehicle(runs: readonly Run[], arterialOk: boolean): PlacedDoor | null {
     let best: { door: PlacedDoor; key: number[] } | null = null;
     for (const run of runs) {
-      if (!this.allows(run, 'vehicle')) continue;
+      if (!this.allows(run, 'vehicle', arterialOk)) continue;
       for (const s of samples(run)) {
         const door = this.door(run, s, 'vehicle', true);
         const slack = Math.min(NO_JUNCTION_SLACK, ...door.checks.map((c) => c.distance - c.required));
@@ -232,7 +244,7 @@ export class DoorPlanner {
   private autoPedestrian(runs: readonly Run[], anchor: Vec2 | null, anchorSegment: SegmentId | null): PlacedDoor | null {
     let best: { run: Run; s: number; key: number[] } | null = null;
     for (const run of runs) {
-      if (!this.allows(run, 'pedestrian')) continue;
+      if (!this.allows(run, 'pedestrian', false)) continue;
       for (const s of samples(run)) {
         const q = pointAtLength(run.points, run.cum, s).point;
         const spread = anchor ? Math.min(PEDESTRIAN_SPREAD, Math.hypot(q.x - anchor.x, q.y - anchor.y)) : 0;
@@ -244,10 +256,11 @@ export class DoorPlanner {
     return best ? this.door(best.run, best.s, 'pedestrian', true) : null;
   }
 
-  private allows(run: Run, kind: DoorKind): boolean {
+  /** arterialOk：消防站可以在主干路上开车行门（docs/design/zoning.md"门"）。 */
+  private allows(run: Run, kind: DoorKind, arterialOk: boolean): boolean {
     if (NO_DOOR_CLASSES.has(run.roadClass)) return false;
     if (kind === 'pedestrian') return true;
-    return VEHICLE_CLASSES.has(run.roadClass) && run.geo.lanes.some((l) => l.direction === run.direction && l.use === 'car');
+    return (VEHICLE_CLASSES.has(run.roadClass) || (arterialOk && run.roadClass === 'arterial')) && run.geo.lanes.some((l) => l.direction === run.direction && l.use === 'car');
   }
 
   private door(run: Run, s: number, kind: DoorKind, auto: boolean): PlacedDoor {
@@ -421,6 +434,10 @@ export class DoorPlanner {
     }
     return this.deadEnds.get(parcel) ?? [];
   }
+}
+
+function isFireStation(marker: ParcelMarker | undefined): boolean {
+  return marker?.facility?.kind === 'fire';
 }
 
 const CLASS_RANK: Readonly<Record<RoadClass, number>> = { local: 0, collector: 1, arterial: 2, expressway: 3, highway: 4, ramp: 5 };

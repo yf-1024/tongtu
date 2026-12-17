@@ -85,6 +85,8 @@ const PARAMS: Readonly<Record<Exclude<LandUse, 'green'>, UseParams>> = {
   commercial: { floorHeight: 4.5, depth: 24, maxLength: 80, setback: 5, tower: [36, 30], minGap: 12, gapPerHeight: 0.4, kind: 'commercial' },
   office: { floorHeight: 4, depth: 28, maxLength: 70, setback: 5, tower: [40, 36], minGap: 13, gapPerHeight: 0.4, kind: 'office' },
   industrial: { floorHeight: 6, depth: 30, maxLength: 90, setback: 5, tower: [60, 36], minGap: 12, gapPerHeight: 0.3, kind: 'industrial' },
+  // 设施（学校、医院等）暂用办公体块，按设施种类区分外观以后再做
+  public: { floorHeight: 4, depth: 20, maxLength: 60, setback: 8, tower: [36, 30], minGap: 12, gapPerHeight: 0.4, kind: 'office' },
 };
 
 /** 间距最大值：再高的楼也不把间距拉到这个以上（米）。 */

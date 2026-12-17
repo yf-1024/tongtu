@@ -5,7 +5,7 @@ import { commitAction, planAction } from '../api/commit';
 import { applySectionAction, changeSectionAction, removeRoadAction, reverseRoadAction, setPartTrafficAction, setSegmentTrafficAction } from '../api/actions/roads';
 import { greenWaveAction, resetLaneLinksAction, setApproachSignAction, setJunctionControlAction, setSignalPlanAction } from '../api/actions/junctions';
 import { addLaneLinkAction, removeLaneLinkAction, setApproachWideningAction } from '../api/actions/lanes';
-import { addSplitLineAction, removeSplitLineAction, setParcelIndicatorsAction, zoneParcelsAction } from '../api/actions/parcels';
+import { placeFacilityAction, setParcelShopsAction, addSplitLineAction, removeSplitLineAction, setParcelIndicatorsAction, zoneParcelsAction } from '../api/actions/parcels';
 import { moveParcelDoorAction, resetParcelDoorsAction } from '../api/actions/parcelDoors';
 import { setParcelLayoutAction } from '../api/actions/parcelMassing';
 import type { ApiWorld } from '../api/types';
@@ -97,6 +97,8 @@ export function createEditorActions(world: () => ApiWorld, execute: (label: stri
       return outcome(commitAction(zoneParcelsAction, world(), args, execute, label));
     },
     setParcelIndicators: (id, patch, label) => outcome(commitAction(setParcelIndicatorsAction, world(), { id, ...patch }, execute, label)),
+    placeFacility: (p, f, label) => outcome(commitAction(placeFacilityAction, world(), { x: p.x, y: p.y, kind: f.kind, scale: f.scale }, execute, label)),
+    setParcelShops: (id, on, label) => outcome(commitAction(setParcelShopsAction, world(), { id, on }, execute, label)),
     moveParcelDoor: (marker, door, p, label) => outcome(commitAction(moveParcelDoorAction, world(), { marker, door, x: p.x, y: p.y }, execute, label)),
     resetParcelDoors: (marker, label) => outcome(commitAction(resetParcelDoorsAction, world(), { marker }, execute, label)),
     setParcelLayout: (marker, layout, label) => outcome(commitAction(setParcelLayoutAction, world(), { id: marker, layout: layout ?? 'default' }, execute, label)),

@@ -4,7 +4,7 @@
 
 ## 出行计划（core）
 
-- `tripKinds(标记点, 地块面积)`：一个地块拆成出行类型（`TripKind`）：居住、商业、办公、工业、小学、初中、医院、政务。商住混合拆成居住和商业两项，面积按商业占比分；绿地没有出行。小学、初中、医院、政务由设施任务（#589）接入，接口已留（`tripKinds` 里的注释处），目前地块不会产生这四类。
+- `tripKinds(标记点, 地块面积)`：一个地块拆成出行类型（`TripKind`）：居住、商业、办公、工业、小学、初中、医院、政务。商住混合拆成居住和商业两项，面积按商业占比分；绿地没有出行。设施地块（`use` 为 `public`）按 `facility.kind` 对应小学、初中、医院、政务，派出所、消防站没有出行；开了沿街底商的地块，底商面积（`floorArea` 的 `shop`）算一项商业，原性质的面积扣掉它。`tripKinds` 第三个参数是临次干路、支路的红线长度（`ParcelDoors.shopFrontage`）。
 - `tripParcels(ParcelDoors[])` 给每个已规划地块出一个 `TripParcel`：标记点 id、类型、建筑面积、位置、车行门 key（`simDoors` 的同一个 key）、断头路节点（`roadNode`，断头成的门）、人行门位置。
 - 浏览器经 Worker 消息 `tripParcels` 发给模拟，内容和上次相同时不发（`TrafficSim.lastParcels`）；无界面会话在 `syncGraph` 里调 `Simulation.syncTripParcels`。
 

@@ -4,7 +4,7 @@
 
 覆盖 `src/` 下超过 600 行的非测试源文件，共 32 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
 
-## `src/app/AppActions.ts`（722 行）
+## `src/app/AppActions.ts`（726 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -405,7 +405,7 @@
 | `RoundaboutChange` | 接口 | 623 |  |
 | `planChangeRoundabout` | 函数 | 630 | 改中心岛半径、车道数：先拆环道，再按新参数在同一个圆心重建 |
 
-## `src/core/parcels/massing.ts`（720 行）
+## `src/core/parcels/massing.ts`（722 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -416,7 +416,7 @@
 | `MassStats` | 接口 | 38 |  |
 | `Massing` | 接口 | 49 |  |
 | `MassDoor` | 接口 | 59 | 排法用到的门：位置和从地块指向道路的单位向量，来自 DoorPlanner |
-| `planMassing` | 函数 | 119 |  |
+| `planMassing` | 函数 | 121 |  |
 
 ## `src/core/snapping/snap.ts`（953 行）
 
