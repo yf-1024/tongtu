@@ -102,6 +102,11 @@ export class CameraController {
     return this.current.distance;
   }
 
+  /** 目标点处一个屏幕像素对应的距离（米）。 */
+  get worldPerPixel(): number {
+    return (2 * this.current.distance * Math.tan(MathUtils.degToRad(this.camera.fov) / 2)) / this.viewportHeight;
+  }
+
   /** 换路网时调用：目标点随之落到新的地面上。 */
   setGround(ground: Ground): void {
     this.ground = ground;

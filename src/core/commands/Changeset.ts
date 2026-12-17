@@ -1,6 +1,7 @@
 import { cloneControl, sameControl } from '../network/signals';
 import type { ApproachWidening, AuxLane, CrosswalkEdit, LaneLink, NetworkSettings, RoadNode, RoadSegment, SegmentId, UturnOpening } from '../network/types';
 import type { ReadonlyRoadSegment } from '../network/view';
+import type { ParcelMarker, SplitLine } from '../parcels/types';
 // 变更集：对权威数据的一次修改的完整记录（architecture.md 第 6 节）。
 // 记录完整对象快照，所以撤销 / 重做不需要任何额外信息，也不依赖当时的路网状态。
 
@@ -42,6 +43,10 @@ export interface Changeset {
   readonly tempSegments?: readonly SegmentId[];
   /** 全局交通设定（批量规则、绿波记录）的前后快照；应用时整体替换。没有时不写。 */
   readonly settings?: Modification<NetworkSettings>;
+  /** 切分线的增删改；没有时不写。 */
+  readonly splitLines?: EntityChanges<SplitLine>;
+  /** 地块标记点的增删改；没有时不写。 */
+  readonly parcelMarkers?: EntityChanges<ParcelMarker>;
 }
 
 export type ApplyDirection = 'forward' | 'backward';
@@ -61,8 +66,19 @@ export function isEmptyChangeset(cs: Changeset): boolean {
     cs.segments.added.length === 0 &&
     cs.segments.removed.length === 0 &&
     cs.segments.modified.length === 0 &&
-    cs.settings === undefined
+    cs.settings === undefined &&
+    isEmptyEntity(cs.splitLines) &&
+    isEmptyEntity(cs.parcelMarkers)
   );
+}
+
+/** 只改了切分线、标记点：路网和交通设定都没变。 */
+export function isParcelOnlyChangeset(cs: Changeset): boolean {
+  return isEmptyChangeset({ ...cs, splitLines: undefined, parcelMarkers: undefined });
+}
+
+function isEmptyEntity<T>(c: EntityChanges<T> | undefined): boolean {
+  return !c || (c.added.length === 0 && c.removed.length === 0 && c.modified.length === 0);
 }
 
 /**
@@ -77,6 +93,8 @@ export function invertChangeset(cs: Changeset): Changeset {
     merges: [...(cs.splits ?? [])].reverse(),
     tempSegments: cs.tempSegments ?? [],
     ...(cs.settings ? { settings: { before: cs.settings.after, after: cs.settings.before } } : {}),
+    ...(cs.splitLines ? { splitLines: invertEntity(cs.splitLines) } : {}),
+    ...(cs.parcelMarkers ? { parcelMarkers: invertEntity(cs.parcelMarkers) } : {}),
   };
 }
 
@@ -97,7 +115,30 @@ export function combineChangesets(first: Changeset, second: Changeset): Changese
     ...(first.settings || second.settings
       ? { settings: { before: (first.settings ?? second.settings!).before, after: (second.settings ?? first.settings!).after } }
       : {}),
+    ...combineOptional('splitLines', first.splitLines, second.splitLines),
+    ...combineOptional('parcelMarkers', first.parcelMarkers, second.parcelMarkers),
   };
+}
+
+const NO_CHANGES = { added: [], removed: [], modified: [] };
+
+/** 在 cs 之后应用的切分线、标记点修改并进 cs（extra 只含这两项）。 */
+export function withParcelChanges(cs: Changeset, extra: Pick<Changeset, 'splitLines' | 'parcelMarkers'>): Changeset {
+  return {
+    ...cs,
+    ...combineOptional('splitLines', cs.splitLines, extra.splitLines),
+    ...combineOptional('parcelMarkers', cs.parcelMarkers, extra.parcelMarkers),
+  };
+}
+
+function combineOptional<K extends 'splitLines' | 'parcelMarkers', T extends { readonly id: number }>(
+  key: K,
+  a: EntityChanges<T> | undefined,
+  b: EntityChanges<T> | undefined,
+): Partial<Record<K, EntityChanges<T>>> {
+  if (!a && !b) return {};
+  const { added, removed, modified } = combineEntity<T>(a ?? NO_CHANGES, b ?? NO_CHANGES);
+  return { [key]: { added, removed, modified } } as Partial<Record<K, EntityChanges<T>>>;
 }
 
 type MutableSplit = { whole: SegmentId; pieces: SegmentId[]; at: number[] };

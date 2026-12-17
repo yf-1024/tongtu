@@ -37,6 +37,14 @@ export function RoadIcon() {
   );
 }
 
+export function ZoningIcon() {
+  return (
+    <Svg>
+      <path d="M4 4h16v16H4zM12 4v16M12 12h8" />
+    </Svg>
+  );
+}
+
 export function BulldozeIcon() {
   return (
     <Svg>

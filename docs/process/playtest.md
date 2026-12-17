@@ -45,6 +45,7 @@
 - `await tongtu.api.preview(名字, 参数)`：只规划，路网不变，返回摘要（改了哪些 id、字段改前改后、警告）；`await tongtu.api.apply(名字, 参数)` 提交并进撤销栈；`tongtu.api.undo()`、`tongtu.api.redo()` 撤销、重做。
 - 路段：`addRoad`、`removeRoad`、`setSegmentTraffic`、`setPartTraffic`（主辅路的一幅）、`changeSection`、`applySection`、`reverseRoad`、`setApproachWidening`。
 - 路口：`setJunctionControl`、`setSignalPlan`（给定配时，或 `keepControl` 保留当前控制）、`setApproachSign`、`setTurnBan`、`addLaneLink`、`removeLaneLink`、`resetLaneLinks`、`greenWave`、`removeGreenWave`。
+- 地块：`addSplitLine`、`removeSplitLine`、`addParcelMarker`、`removeParcelMarker`；`parcels` 查询读地块、切分线、标记点。
 - 运行设置：`setRuntime` 调出行率、倍速、交通组成、步行和自行车倍数、快进（不能撤销）。
 - 改完路网后，返回的摘要列出新增、删除的路段 id；切分、合并会换 id，后续调用用新 id。
 - 例：`await tongtu.api.apply('setSegmentTraffic', { id: 2, speedLimitKmh: 40, scope: 'road' })`；`await tongtu.api.apply('setRuntime', { demandPerMinute: 250, fastForwardSeconds: 600 })`。

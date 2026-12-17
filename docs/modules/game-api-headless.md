@@ -12,6 +12,7 @@
 | `game.fork()` | 复制一份：路网（存档 JSON 往返）、几何、车道图重建，模拟状态用检查点（`sim/checkpoint.ts`）在内存里复制。两份之后独立；撤销栈不复制。复制时刻两份的 `stateHash()` 相同，各自不改直接跑，结果与不复制相同（有测试） |
 | `game.stateHash()` | 模拟完整状态的哈希，比较两份是否逐位相同 |
 | `game.blocks` | 街坊缓存（`src/core/blocks/`，见 [blocks](blocks.md)），路网修改后增量更新；`api.call('blocks')` 读同一份 |
+| `game.parcels` | 地块缓存（`src/core/parcels/`，见 [parcels](parcels.md)），也是撤销栈的执行函数（修路切开地块、拆路合并街坊时补标记点和切分线）；`api.call('parcels')` 读同一份 |
 
 运行数据查询直接读 `Simulation`，快照按当前步数现写，不像浏览器里隔几步才有；所以 `time` 总是当前模拟时间。`pedestrianSetting.enabled` 是进程级开关，要在新建游戏前设好（`measure.mjs` 的探针已按 `--pedestrians` 设置）。
 

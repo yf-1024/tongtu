@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { ActionHost } from '../api';
 import type { UndoStack } from '../core/commands/UndoStack';
 import type { BlockCache } from '../core/blocks/BlockCache';
+import type { ParcelCache } from '../core/parcels/ParcelCache';
 import type { GeometryCache } from '../core/geometry/GeometryCache';
 import type { RoadNetwork } from '../core/network/RoadNetwork';
 import { RoadRenderer } from '../render/roads/RoadRenderer';
@@ -26,6 +27,7 @@ import { BIKE_KEY, DEFAULT_BIKE_MULTIPLIER, DEFAULT_WALK_MULTIPLIER, WALK_KEY, t
 import { AppActions } from './AppActions';
 import { AutoSave } from './AutoSave';
 import { createEditorContext } from './editorContext';
+import { ZoningTool } from '../tools/ZoningTool';
 import { FloatingLabel } from './FloatingLabel';
 import { FrameLoop, UiPushTimer } from './frameLoop';
 import { FramePerf } from './framePerf';
@@ -220,6 +222,7 @@ export class App extends AppActions {
         this.traffic.markDirty();
         this.save.schedule();
       },
+      parcelsChanged: () => this.save.schedule(),
       warn: (text) => this.notify(text, 'warn'),
     });
     const start = startWorld(this.source);
@@ -254,6 +257,7 @@ export class App extends AppActions {
     this.roundaboutTool = new RoundaboutTool(editor, (roundabout) => useUiStore.setState({ roundabout }));
     this.registerTool(this.roundaboutTool, { label: '环岛', parent: 'road' });
     this.registerTool(new ReplaceTool(editor, (sid, ground) => this.roadEditor.replaceSection(sid, this.roadTool.getSettings().crossSectionId, ground), (sid, ground) => this.roadEditor.replaceArea(sid, ground)), { label: '替换', parent: 'road' });
+    this.registerTool(new ZoningTool(editor), { label: '区划' });
     this.registerTool(new BulldozeTool(editor), { label: '拆除' });
     this.trafficTool = new TrafficTool(editor, (trafficEdit) => useUiStore.setState({ trafficEdit }));
     this.registerTool(this.trafficTool, { label: '交通' });
@@ -282,6 +286,10 @@ export class App extends AppActions {
 
   get blocks(): BlockCache {
     return this.world.blocks;
+  }
+
+  get parcels(): ParcelCache {
+    return this.world.parcels;
   }
 
   get undoStack(): UndoStack {
@@ -480,6 +488,7 @@ export class App extends AppActions {
     return createEditorContext({
       network: () => this.network,
       geometry: () => this.geometry,
+      parcels: () => this.world.parcels,
       revision: () => this.world.revision,
       renderer: this.renderer,
       roads: this.roads,

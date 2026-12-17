@@ -28,9 +28,21 @@
 ## 起终点和查询
 
 - `Simulation.addDoorTrip(from, to, type)`：起点、终点是出入口节点（`{ node }`）或门（`{ door }`），至少一端是门。起点是出入口的出行排进出入口的排队（`TripQueues` 的 `door` 字段记终点门），起点是门的排在门内。
-- `Simulation.doorOp`：放门、拆门、增加出行、读数的统一入口，Worker 消息 `doors` 和游戏接口的 `addDoor`、`removeDoor`、`addDoorTrips`、`doors` 都走它（[游戏接口](game-api.md#门的测试操作)）。
+- `Simulation.doorOp`：放门、拆门、增加出行、读数的统一入口，Worker 消息 `doors` 和游戏接口的 `addDoor`、`removeDoor`、`addDoorTrips`、`doors` 都走它（见下面"游戏接口"）。
 - `Simulation.doors()` 给每个门的读数（`DoorReading`）：所在路段和方向、是否找到位置、车道边和弧长、门内排队数、累计驶出和到达的车数。门的计数不进 `stats()`，没有门时模拟结果与没有这个模块时逐位相同。
 - 车辆的 `originDoor`、`destDoor`（`VehicleStore`）：起点、终点门 id，不是门为 -1；`vehicleInfo`、路段用车（`roadUse`）按它分组，终点是门时 `destNode` 为 -1。
+
+## 游戏接口
+
+`src/api/actions/doors.ts`：在模拟里放门、加以门为起终点的出行，给测试和出行生成用。门是模拟状态，不是路网数据：不进撤销栈，预览只校验参数、返回当前的门；要模拟后端（`SimBackend.doors`，浏览器经 Worker 消息 `doors`，先把未发出的路网修改发给 Worker）。
+
+| 操作 | 参数 | 结果 |
+| --- | --- | --- |
+| `addDoor` | `segment`、`direction`（`forward` 从 start 到 end，`backward`）、`distance`（离 start 节点的中心线弧长，米） | `id` 新门 id |
+| `removeDoor` | `door` | 门内排队丢弃，开往它的车改去随机出入口 |
+| `addDoorTrips` | `from`、`to`（各给 `node` 出入口节点或 `door` 门 id 之一，至少一端是门）、`count`（默认 1）、`vehicleType`（0 到 3，默认 0 小客车） | 门内或出入口排队增加；出入口排队放不下时整批报错 |
+
+结果都是 `{ kind: 'door', action, applied, id, doors }`，`doors` 是操作后全部门的读数；查询 `doors` 只返回 `{ time, doors }`。每个门：`id`、`segment`、`direction`、`placed`（在当前路网上找到了位置）、`queued`、`departed`、`arrived`。
 
 ## 拆门和换图
 
