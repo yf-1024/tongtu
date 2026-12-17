@@ -61,9 +61,9 @@
   - 只算几何和车道图（`--no-sim`，约 2 s）：改动文件全部在 `src/render/`、`src/ui/`、`src/app/`、`src/tools/` 下，或只改文档、脚本、测试，且验收不涉及车流。
   - 必须跑完整模拟：改动碰了 `src/sim/` 或 `src/core/` 下任何文件，或验收要求车流、统计、路口行为逐位不变。拿不准跑完整的。
 - `scripts/measure.mjs`：每行一个 JSON：`stats()` 加不变量、车身相交、急刹；`--what arms,connections` 是臂、连接的几何量；`--what trace --vehicles 23 --from 300 --to 420` 每辆指定车每秒一行（字段见文件头）；`--fields` 见 [bikes](modules/bikes.md#统计)；`--checkpoint-*` 续跑检查点；`--probe 文件.ts` 运行探针函数：一次性读值、自定义统计、对照试算（`ctx.game`：[复制后只改一份](modules/game-api-headless.md)）用它，不写临时测试（示例 `src/sim/probes/`，用法见文件头）。
-- 有地块的场景（demo）：测试用 `newSimulation`，不直接 `new Simulation`；[详见](modules/parcel-trips.md#测量)。
+- 有地块的场景（demo）：直接 `new Simulation` 的测试不同步地块；`--demand` 此时不起作用，见[测量](modules/parcel-trips.md#测量)。
 - `scripts/measure-load.mjs`、`measure-sim.mjs`：载入、编辑的分步耗时；1 万辆车每步耗时；`--profile N`、`--total N` 按自身、含子调用耗时采样。
-- `scripts/compare-modes.mjs`：示例城市各出行方式开关的对比。
+- `scripts/compare-modes.mjs`：示例城市各出行方式对比。
 
 ```bash
 node scripts/scenario-hash.mjs <主目录> <worktree> --demand 60,300

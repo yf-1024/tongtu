@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ACCEPT } from '../core/testing/tier';
 import { DEFAULT_VEHICLE_MIX } from '../core/vehicleTypes';
-import { compileScenario, newSimulation } from './graph/testing';
+import { compileScenario } from './graph/testing';
 import { type SimStats, Simulation } from './engine/Simulation';
 import { bodyOverlaps } from './engine/testing';
 import { FLAG_JUNCTION_FORCED } from './engine/vehicles';
@@ -30,9 +30,7 @@ interface DemoRun {
   readonly overlaps: number;
 }
 
-const compiled = ACCEPT ? compileScenario('demo') : null;
-const net = compiled?.net ?? null;
-const g = compiled?.g ?? null;
+const { net, g } = ACCEPT ? compileScenario('demo') : { net: null, g: null };
 const runs = new Map<string, DemoRun>();
 
 function demoRun(seed: number, autoSignals: boolean): DemoRun {
@@ -43,7 +41,7 @@ function demoRun(seed: number, autoSignals: boolean): DemoRun {
 
 function play(seed: number, autoSignals: boolean): DemoRun {
   // 不变量检查只有种子 1 的两次要（信号路口不死锁那条），它很费时
-  const sim = newSimulation(compiled!, { demandPerMinute: 300, autoSignals, debugInvariants: seed === 1 }, seed);
+  const sim = new Simulation(g!, { demandPerMinute: 300, autoSignals, debugInvariants: seed === 1 }, seed);
   const st = sim.engine;
   const { store, config: c } = st;
   const watched = new Uint8Array(g!.laneEdgeCount);
@@ -198,7 +196,7 @@ describe.runIf(ACCEPT)('示例城市每分钟 300 次出行 10 分钟（种子 1
   // 混合车型（M5-P23）：游戏里的默认交通组成（含 12 m 的大货车、大客车）跑 10 分钟。门槛只定基本正确性，
   // 货车加速慢、车身长带来的延误和走错车道增加不设门槛，数字打印出来供比较
   it('默认交通组成，种子 1：不重叠、不超速、没有丢车、没有不可达', () => {
-    const sim = newSimulation(compiled!, { demandPerMinute: 300, autoSignals: true, debugInvariants: true, vehicleMix: DEFAULT_VEHICLE_MIX }, 1);
+    const sim = new Simulation(g!, { demandPerMinute: 300, autoSignals: true, debugInvariants: true, vehicleMix: DEFAULT_VEHICLE_MIX }, 1);
     let overlaps = 0;
     for (let k = 0; k < 6000; k++) {
       sim.step();

@@ -527,7 +527,7 @@
 | `SegmentPartOf` | 类型 | 111 | 路段 id → 路段的车道边数据 |
 | `buildNodePart` | 函数 | 113 |  |
 
-## `src/sim/measure.ts`（1579 行）
+## `src/sim/measure.ts`（1585 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -540,7 +540,7 @@
 | `sceneNames` | 函数 | 120 |  |
 | `normalizeOptions` | 函数 | 125 | 校验并转换脚本传来的参数 |
 | `buildNetwork` | 函数 | 256 |  |
-| `measure` | 函数 | 1547 | 按选项跑全部场景，每行调用一次 emit |
+| `measure` | 函数 | 1553 | 按选项跑全部场景，每行调用一次 emit |
 
 ## `src/tools/RoadEditor.ts`（786 行）
 

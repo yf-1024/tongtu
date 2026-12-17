@@ -1231,6 +1231,8 @@ function traceRow(sim: Simulation, g: LaneGraph, base: Row, id: number, t: numbe
   return row;
 }
 
+let warnedDemand = false;
+
 /** 一次模拟：每隔 every 秒和结束时调用 emit。 */
 function runSim(
   net: RoadNetwork,
@@ -1255,6 +1257,10 @@ function runSim(
   };
   const sim = new Simulation(g, config, seed);
   syncNetworkParcels(sim, net, cache);
+  if (opt.demand.length > 0 && sim.tripStats(null, sim.bikeStats()).active && !warnedDemand) {
+    warnedDemand = true;
+    process.stderr.write('警告：这个场景有地块出行计划，--demand 不起作用；调出行量用 --config tripMultiplier=<倍数>\n');
+  }
   const sites = opt.fields.includes('uturnSites') ? new UturnSites(net, g) : null;
   const turns = opt.fields.includes('turns') ? new TurnFlow() : null;
   const cycles = opt.fields.includes('cycles') ? new Cycles() : null;

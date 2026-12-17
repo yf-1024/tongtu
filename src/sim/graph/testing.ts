@@ -9,9 +9,6 @@ import { isMotorUse } from '../../core/network/crossSections';
 import { segmentProfile } from '../../core/network/segmentProfile';
 import type { CrossSection, NodeId, SegmentId } from '../../core/network/types';
 import { type ScenarioName, addRoad, buildScenario, v } from '../../core/testing/scenarios';
-import { type SimConfig } from '../engine/config';
-import { Simulation } from '../engine/Simulation';
-import { syncNetworkParcels } from '../parcelDoorSync';
 import { compileLaneGraph } from './compile';
 import { EDGE_CONNECTION, type LaneGraph } from './types';
 
@@ -26,13 +23,6 @@ export interface Compiled {
 export function compileNetwork(net: RoadNetwork): Compiled {
   const cache = new GeometryCache(net);
   return { net, cache, g: compileLaneGraph(net, cache) };
-}
-
-/** 新建模拟；路网有地块（如 demo）时同步车行门和出行计划，与浏览器一致，没有地块时与直接 new Simulation 相同。 */
-export function newSimulation(c: Compiled, config: Partial<SimConfig>, seed: number): Simulation {
-  const sim = new Simulation(c.g, config, seed);
-  syncNetworkParcels(sim, c.net, c.cache);
-  return sim;
 }
 
 export function compileScenario(name: ScenarioName): Compiled {
