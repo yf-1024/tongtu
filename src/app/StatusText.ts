@@ -10,6 +10,8 @@ export class StatusText {
   private hint: HintText = '';
   private noticeId = 0;
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 当前通知是哪个工具发的；null 表示与工具操作无关（存档、快照等）。 */
+  private noticeTool: string | null = null;
 
   /** 工具条上方的操作提示。 */
   setHint(text: HintText): void {
@@ -28,8 +30,9 @@ export class StatusText {
   }
 
   /** 屏幕顶部居中的通知；新通知替换旧通知。info 过 NOTICE_MS 自动消失，warn 和 error 留到关掉或被撤销、重做清掉。 */
-  notify(text: string, tone: NoticeTone, detail?: string): void {
+  notify(text: string, tone: NoticeTone, detail?: string, tool: string | null = null): void {
     const id = ++this.noticeId;
+    this.noticeTool = tool;
     useUiStore.setState({ notice: { id, text, tone, ...(detail ? { detail } : {}) } });
     if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
     this.noticeTimer = null;
@@ -38,6 +41,13 @@ export class StatusText {
       this.noticeTimer = null;
       if (useUiStore.getState().notice?.id === id) useUiStore.setState({ notice: null });
     }, NOTICE_MS);
+  }
+
+  /** 清掉指定工具发出的警告和错误通知（该工具下一次操作成功、或切走该工具时）；info 自己会消失，其他来源的通知不动。 */
+  clearToolNotice(tool: string): void {
+    const notice = useUiStore.getState().notice;
+    if (notice === null || notice.tone === 'info' || this.noticeTool !== tool) return;
+    this.clearNotice(notice.id);
   }
 
   /** 清掉编号为 id 的通知（撤销、重做前显示的那条）；期间被新通知替换时不动。 */

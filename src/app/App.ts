@@ -526,10 +526,15 @@ export class App extends AppActions {
       reveal: this.reveal,
       selection: this.selection,
       analysis: this.analysis,
-      execute: (label, cs) => this.world.execute(label, cs),
+      execute: (label, cs) => {
+        // 先清再执行：工具成功后发的警告（"已修路：…"）要保留
+        const tool = this.tools.activeToolId;
+        if (tool !== null) this.status.clearToolNotice(tool);
+        this.world.execute(label, cs);
+      },
       setHint: (text) => this.setHint(text),
       setStatusReading: (reading) => this.status.setReading(reading),
-      notify: (text, tone, detail) => this.notify(text, tone, detail),
+      notify: (text, tone = 'warn', detail) => this.status.notify(text, tone, detail, this.tools.activeToolId),
       exitTool: () => this.setActiveTool('browse'),
     });
   }
@@ -556,6 +561,7 @@ export class App extends AppActions {
     this.renderer.ground.setGridVisible(showsGroundGrid(active));
     useUiStore.setState({ tools, activeToolId: active });
     if (active !== this.lastActiveTool) {
+      if (this.lastActiveTool !== null) this.status.clearToolNotice(this.lastActiveTool);
       this.lastActiveTool = active;
       // 编辑工具在 activate 里写自己的操作说明；浏览时显示相机操作
       if (active === 'browse') this.setHint(BROWSE_HINT);
