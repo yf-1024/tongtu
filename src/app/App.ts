@@ -9,6 +9,7 @@ import type { RoadNetwork } from '../core/network/RoadNetwork';
 import { RoadRenderer } from '../render/roads/RoadRenderer';
 import { SceneRenderer } from '../render/SceneRenderer';
 import { TreeLayer } from '../render/trees/TreeLayer';
+import { DoorLayer } from '../render/doors/DoorLayer';
 import { DoorPlanner } from '../core/parcels/doors';
 import { simDoors } from '../sim/parcelDoorSync';
 import { ApproachSigns } from '../render/signs/ApproachSigns';
@@ -73,6 +74,8 @@ export class App extends AppActions {
   readonly renderer: SceneRenderer;
   readonly roads: RoadRenderer;
   readonly trees: TreeLayer;
+  /** 地块的门。 */
+  private readonly doors: DoorLayer;
   readonly tools: ToolManager;
   readonly roadTool: RoadTool;
   roadEditor!: RoadEditor;
@@ -120,6 +123,7 @@ export class App extends AppActions {
     this.renderer = new SceneRenderer(viewport);
     this.roads = new RoadRenderer(this.renderer.layers, this.renderer.xray);
     this.trees = new TreeLayer(this.renderer.layers.ground, this.renderer.xray);
+    this.doors = new DoorLayer(this.renderer.layers.ground);
     this.signs = new ApproachSigns(this.renderer.layers.markings);
     this.tools = new ToolManager({
       surface: this.renderer.renderer.domElement,
@@ -361,6 +365,7 @@ export class App extends AppActions {
     this.traffic.dispose();
     this.roads.dispose();
     this.trees.dispose();
+    this.doors.dispose();
     this.junctionColoring.dispose();
     this.signs.dispose();
     this.signalDisplay.dispose();
@@ -443,6 +448,7 @@ export class App extends AppActions {
     this.updateXray();
     this.renderer.syncToCamera();
     this.trees.update(this.renderer.camera.position);
+    this.doors.update(this.world.revision, () => new DoorPlanner(this.world.parcels, this.world.geometry).all(), this.network.ground);
     perf.lap('tools');
     this.renderer.render();
     perf.lap('render');
