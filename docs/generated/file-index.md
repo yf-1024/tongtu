@@ -369,16 +369,16 @@
 | `resolveFar` | 函数 | 631 | 解析匝道远端：已有节点、在已有路段上切出的节点或空地新节点 |
 | `farAlignDirection` | 函数 | 674 | 远端接已有匝道的端头（只连着这一条匝道路段，车流接得上：出口接从这里驶出的匝道，入口接驶入这里的匝道）时， 到达远端后接着走的方向（绘制方向）：最后一笔曲线的终点切向与它一致，两条匝道在端头处不折 |
 
-## `src/core/network/RoadNetwork.ts`（766 行）
+## `src/core/network/RoadNetwork.ts`（793 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `NetworkChangeEvent` | 接口 | 38 | 路网变更事件：只携带 id，接收方自己查最新数据 |
-| `NetworkEvents` | 接口 | 48 |  |
-| `NETWORK_JSON_VERSION` | 常量 | 52 |  |
-| `NetworkContentJSON` | 接口 | 55 | 路网内容：节点、路段、横断面（不含 id 计数器） |
-| `NetworkJSON` | 接口 | 113 | 存档格式：路网内容 + id 计数器 |
-| `RoadNetwork` | 类 | 124 | 路网：权威数据的唯一持有者 |
+| `NetworkChangeEvent` | 接口 | 40 | 路网变更事件：只携带 id，接收方自己查最新数据 |
+| `NetworkEvents` | 接口 | 50 |  |
+| `NETWORK_JSON_VERSION` | 常量 | 57 |  |
+| `NetworkContentJSON` | 接口 | 60 | 路网内容：节点、路段、横断面（不含 id 计数器） |
+| `NetworkJSON` | 接口 | 122 | 存档格式：路网内容 + id 计数器 |
+| `RoadNetwork` | 类 | 135 | 路网：权威数据的唯一持有者 |
 
 ## `src/core/network/roundabout.ts`（656 行）
 
