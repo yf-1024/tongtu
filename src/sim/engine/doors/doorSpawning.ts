@@ -17,8 +17,7 @@ export function spawnFromDoors(st: EngineState): void {
   for (const id of ids) {
     // 放弃的是排在最前面等得最久的出行；后面的出行进来得更晚，下一步再看
     while (doors.queueLength(id) > 0 && st.time - doors.frontSince(id) > DOOR_WAIT_MAX) {
-      doors.pop(id);
-      doors.gaveUp++;
+      doors.giveUp(id);
     }
   }
   if (doors.queued === 0) return;
@@ -75,8 +74,9 @@ function trySpawn(st: EngineState, id: number): boolean {
   st.lists.insert(store, slot, lane);
   setEntrySpeed(st, slot);
   store.v[slot] = Math.min(store.v[slot]!, c.doorExitSpeed);
+  const wait = st.time - doors.frontSince(id);
   doors.pop(id);
-  doors.countDeparted(id);
+  doors.countDeparted(id, wait);
   return true;
 }
 

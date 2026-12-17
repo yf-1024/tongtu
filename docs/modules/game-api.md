@@ -35,7 +35,7 @@
 
 ### 运行数据查询
 
-`overview`、`junctions`、`junction`（带 `stats`）、`segment`（带 `stats`）、`lanes`、`vehicle`、`vehicles`、`doors`（见[门的测试操作](#门的测试操作)）：需要模拟后端和至少一份快照，字段、口径和模拟后端的实现见 [game-api-run-data](game-api-run-data.md)。
+`overview`、`junctions`、`junction`（带 `stats`）、`segment`（带 `stats`）、`lanes`、`vehicle`、`vehicles`、`doors`（见[门的测试操作](#门的测试操作)）、`parcelStats`（[地块经营数据](parcel-stats.md)，可选参数 `marker`）：需要模拟后端和至少一份快照，字段、口径和模拟后端的实现见 [game-api-run-data](game-api-run-data.md)。
 
 ## 操作
 

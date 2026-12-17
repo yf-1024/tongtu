@@ -21,6 +21,7 @@ function setup() {
   };
   const backend: SimBackend = {
     time: () => view?.time ?? null,
+    parcelStats: async () => null,
     stats: () => view?.stats() ?? null,
     signal(node) {
       for (let i = 0; i < view!.signalCount; i++) {

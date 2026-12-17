@@ -19,6 +19,7 @@ import { spawnFromDoors } from './doors/doorSpawning';
 import { EngineState } from './state';
 import { type NetworkTimesInfo } from './trips/networkTimes';
 import { ParcelTrips, type ParcelTripCounts } from './trips/parcelTrips';
+import type { ParcelStatsResult } from './trips/parcelStats';
 import type { TripParcel } from '../../core/trips/tripParcels';
 import { FLAG_ROUTE_INVALID } from './vehicles';
 import { type VehicleInfo, vehicleInfo } from './vehicleInfo';
@@ -222,8 +223,13 @@ export class Simulation {
    * 车行门要先用 syncDoors 同步。
    */
   syncTripParcels(plan: readonly TripParcel[]): void {
-    this.parcelTrips.setPlan(plan);
+    this.parcelTrips.setPlan(plan, this.st.time);
     this.applyParcelMode();
+  }
+
+  /** 地块的经营数据：每个地块的可达性、通勤、起点出行、门口排队、事件，和全城汇总（trips/parcelStats.ts）。只读，不改变模拟。 */
+  parcelStats(): ParcelStatsResult {
+    return this.parcelTrips.parcelStats(this.st, this.st.time);
   }
 
   /** 地块之间路网用时表的状态：大小、已算完的轮数、最近一轮的步数和耗时、正在算的一轮的进度（测量、测试用）。 */

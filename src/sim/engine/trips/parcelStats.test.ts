@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { RoadNetwork } from '../../../core/network/RoadNetwork';
+import { buildGrid } from '../../../core/testing/scenarios';
+import { commuteLimitMinutes, residentsOf } from '../../../core/trips/tripModel';
+import { createHeadlessGame } from '../../../api/headless';
+
+// 地块经营数据（docs/modules/parcel-trips.md"经营数据"）。
+
+function city() {
+  const network = new RoadNetwork();
+  buildGrid(network, 3, 300, 'collector-4', 60);
+  const game = createHeadlessGame({ network, config: { demandPerMinute: 0, autoSignals: false, walkMultiplier: 1 } });
+  return { game };
+}
+
+async function zone(game: ReturnType<typeof city>['game'], points: { x: number; y: number }[], use: string) {
+  const r = await game.api.apply('zoneParcels', { points, use });
+  expect(r.ok).toBe(true);
+}
+
+describe('地块经营数据', () => {
+  it('通勤限值：100 万人以上 60 分钟，其余 40 分钟', () => {
+    expect(commuteLimitMinutes(999_999)).toBe(40);
+    expect(commuteLimitMinutes(1_000_000)).toBe(60);
+    expect(residentsOf(1000)).toBeCloseTo(28);
+  });
+
+  it('居住地块能到办公地块的岗位，有通勤用时和起点出行计数，事件记下建成', async () => {
+    const { game } = city();
+    await zone(game, [{ x: -150, y: -150 }, { x: -150, y: 150 }], 'residential');
+    await zone(game, [{ x: 150, y: -150 }, { x: 150, y: 150 }], 'office');
+    game.sim.setClockTime(7.5 * 3600);
+    game.sim.setClockLocked(true);
+    game.run(180);
+    const r = await game.api.call('parcelStats', {});
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const stats = r.value as ReturnType<typeof game.sim.parcelStats>;
+    const home = stats.parcels.find((p) => p.kinds.some((k) => k.kind === 'residential'))!;
+    const work = stats.parcels.find((p) => p.kinds.some((k) => k.kind === 'office'))!;
+    expect(home.residents).toBeGreaterThan(0);
+    expect(stats.city.population).toBeGreaterThan(0);
+    expect(stats.city.commuteLimit).toBe(40);
+    expect(home.access.jobs30).toBeGreaterThan(0);
+    expect(home.access.jobs30).toBeGreaterThanOrEqual(home.access.jobs15);
+    expect(work.access.jobs15).toBeGreaterThan(0);
+    expect(home.commute?.avgMinutes).toBeGreaterThan(0);
+    expect(home.commute?.overLimit).toBeGreaterThanOrEqual(0);
+    expect(work.commute).toBeNull();
+    expect(home.trips.walk + home.trips.bike + home.trips.car).toBeGreaterThan(10);
+    expect(stats.events.filter((e) => e.kind === 'built')).toHaveLength(stats.parcels.length);
+    const one = await game.api.call('parcelStats', { marker: home.marker });
+    expect(one.ok && (one.value as { parcels: unknown[] }).parcels).toHaveLength(1);
+  });
+
+  it('改性质记一条事件', async () => {
+    const { game } = city();
+    await zone(game, [{ x: -150, y: -150 }, { x: -150, y: 150 }], 'residential');
+    game.run(1);
+    const before = game.sim.parcelStats();
+    await zone(game, [{ x: -150, y: -150 }, { x: -150, y: 150 }], 'commercial');
+    game.run(1);
+    const stats = game.sim.parcelStats();
+    expect(before.events.every((e) => e.kind === 'built')).toBe(true);
+    expect(stats.events.some((e) => e.kind === 'rezoned')).toBe(true);
+  });
+});

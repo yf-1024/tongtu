@@ -5,6 +5,7 @@ import type { EdgeTraffic } from '../engine/edgeStats';
 import type { JunctionStats, TrafficOverview } from '../engine/junctionStats';
 import type { LaneLoad } from '../engine/laneLoad';
 import type { RoadUse } from '../engine/roadUse';
+import type { ParcelStatsResult } from '../engine/trips/parcelStats';
 import type { CrosswalkReading } from '../engine/pedestrians/pedestrians';
 import type { WalkTripStats } from '../engine/walking/walking';
 import type { BikeTripStats } from '../engine/biking/biking';
@@ -61,6 +62,8 @@ export type ToWorker =
    * 信息面板概览页给前 3 个；limit 为 null 时给全部有观测的路口，交通管理清单用。
    */
   | { readonly type: 'inspectOverview'; readonly limit: number | null }
+  /** 查询地块的经营数据（Simulation.parcelStats）。 */
+  | { readonly type: 'inspectParcelStats' }
   /** 门的测试操作（Simulation.doorOp）。 */
   | { readonly type: 'doors'; readonly op: DoorOp }
   /** 同步地块出行计划（Simulation.syncTripParcels），车行门要先同步。 */
@@ -105,6 +108,8 @@ export type FromWorker =
   | { readonly type: 'junctionStats'; readonly stats: JunctionStats }
   /** 全城概况查询的结果。 */
   | { readonly type: 'overview'; readonly overview: TrafficOverview }
+  /** 地块经营数据查询的结果。 */
+  | { readonly type: 'parcelStats'; readonly stats: ParcelStatsResult }
   /** 门操作的结果。 */
   | { readonly type: 'doors'; readonly result: DoorResult }
   /** 处理消息时出错。推进请求出错时把收到的缓冲区原样送回，主线程可以继续发请求。 */

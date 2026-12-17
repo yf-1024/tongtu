@@ -9,6 +9,7 @@ import { LAND_USE_COLORS } from '../render/ParcelOverlay';
 import { areaText, floorAreaText } from '../tools/ZoningTool';
 import type { SelectedParcelInfo, ZoningBrush } from '../tools/zoningPanel';
 import { Button, GroupTitle, Panel, Segmented, Stepper } from './components';
+import { ParcelStatsSection } from './ParcelStatsSection';
 import { OptionRow } from './RoadSubPanel';
 import { useUiStore } from './store';
 import { hexColor } from './trafficFormat';
@@ -188,6 +189,7 @@ function ParcelSection({ app, parcel }: { app: AppApi; parcel: SelectedParcelInf
             </div>
           ))}
           <DoorSection app={app} parcel={parcel} />
+          <ParcelStatsSection app={app} marker={m.id} />
         </>
       )}
       {!m && <div className="panel-note">未规划。点下面的性质给它刷上</div>}
