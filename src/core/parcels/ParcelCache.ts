@@ -86,7 +86,9 @@ export class ParcelCache {
   execute(cs: Changeset): Changeset {
     const store = this.network.parcelData;
     const candidates = this.mergeCandidates(cs);
-    const marked = store.markerCount > 0 ? this.markedParcels() : [];
+    // 这次删掉的标记点不算已标记，否则删除后又被复制回来
+    const removedMarkers = new Set(cs.parcelMarkers?.removed.map((m) => m.id));
+    const marked = store.markerCount > 0 ? this.markedParcels().filter((x) => !removedMarkers.has(x.marker.id)) : [];
     this.network.applyChangeset(cs, 'forward');
     let total = cs;
 
@@ -164,21 +166,32 @@ export class ParcelCache {
     return [...out].map(([parcel, marker]) => ({ parcel, marker }));
   }
 
+  /**
+   * 修改后每个地块最多留一个标记点（id 最小的）；从修改前已标记地块切出来的未标记地块复制它的标记点。
+   * 不在任何地块里的标记点：原地块还有切出来的地块（已复制过去）时删掉，比如被新路压住；
+   * 没有时保留，比如拆路让街坊不再围合，路修回来后标记点重新生效。
+   */
   private markerFixes(marked: readonly { parcel: Parcel; marker: ParcelMarker }[]): Changeset['parcelMarkers'] | null {
     const removed: ParcelMarker[] = [];
     const added: ParcelMarker[] = [];
     const markedNow = new Set<Parcel>();
+    const outside: ParcelMarker[] = [];
     for (const m of this.network.parcelData.markers()) {
       const p = this.parcelAt(m.position);
-      if (!p || markedNow.has(p)) removed.push(m);
+      if (!p) outside.push(m);
+      else if (markedNow.has(p)) removed.push(m);
       else markedNow.add(p);
     }
+    const continued = new Set<ParcelMarker['id']>();
     let next = this.network.parcelData.peekNextMarkerId();
     for (const q of this.all()) {
-      if (markedNow.has(q)) continue;
-      const from = marked.find(({ parcel }) => this.contains(parcel, q.point));
-      if (from) added.push({ ...cloneMarker(from.marker), id: next++, position: { x: q.point.x, y: q.point.y } });
+      const from = marked.filter(({ parcel }) => this.contains(parcel, q.point));
+      for (const f of from) continued.add(f.marker.id);
+      if (!markedNow.has(q) && from.length > 0) {
+        added.push({ ...cloneMarker(from[0]!.marker), id: next++, position: { x: q.point.x, y: q.point.y } });
+      }
     }
+    for (const m of outside) if (continued.has(m.id)) removed.push(m);
     if (removed.length === 0 && added.length === 0) return null;
     return { added, removed, modified: [] };
   }

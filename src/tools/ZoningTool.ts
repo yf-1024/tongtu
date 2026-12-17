@@ -103,6 +103,7 @@ export class ZoningTool implements Tool {
       const r = this.editor.actions.removeSplitLine(this.hoverLine, '删除切分线');
       if (!r.ok) this.editor.notify(r.errors.join('；'), 'error');
       this.hoverLine = null;
+      this.editor.setHint(HINT);
       return true;
     }
     return false;

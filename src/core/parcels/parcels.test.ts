@@ -7,7 +7,7 @@ import type { Vec2 } from '../math/types';
 import { planRemoveRoads } from '../network/operations';
 import { RoadNetwork } from '../network/RoadNetwork';
 import { buildGrid, planRoad, v } from '../testing/scenarios';
-import { planAddMarker, planAddSplitLine, planRemoveSplitLine } from './operations';
+import { planAddMarker, planAddSplitLine, planRemoveMarker, planRemoveSplitLine } from './operations';
 import { ParcelCache } from './ParcelCache';
 import { splitRegion } from './splitBlock';
 
@@ -149,6 +149,21 @@ describe('修路、拆路与地块', () => {
     run('拆路口', planRemoveRoads(net, [...net.getNode(center)!.segments]));
     expect(blocks.size).toBe(1);
     expect(parcels.all().length).toBe(4);
+  });
+
+  it('删掉的标记点不会被复制回来；拆路让街坊不再围合时标记点保留，路修回来后重新生效', () => {
+    const { parcels, net, blocks, run, markerAt } = setup();
+    run('标记', planAddMarker(parcels, v(100, 100)));
+    run('删标记', planRemoveMarker(parcels, 1));
+    expect(markerAt(v(100, 100))).toBe(0);
+
+    run('标记', planAddMarker(parcels, v(-100, -100)));
+    const edge = net.querySegments({ minX: -201, minY: -120, maxX: -199, maxY: -80 })[0]!;
+    run('拆路', planRemoveRoads(net, [edge]));
+    expect(blocks.blockAt(v(-100, -100))).toBeUndefined();
+    expect(net.parcelData.getMarker(2)).toBeDefined();
+    run('修路', planRoad(net, v(-200, -200), v(-200, 0)));
+    expect(markerAt(v(-100, -100))).toBe(2);
   });
 
   it('删掉两个有标记点的地块之间的切分线：合成的地块只留 id 小的标记点', () => {
