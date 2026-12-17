@@ -7,7 +7,7 @@
 - `DAY_PERIODS`：时段名、开始钟点、1 倍速下每游戏小时的真实分钟；试玩调数值只改这里。0 点到第一个时段之间沿用最后一个时段（夜间）。`DAY_SIM_SECONDS` 是 1 倍速下一天的模拟秒数。
 - `advanceClock(time, simSeconds)`：时刻往后走若干模拟秒，跨时段分段算，过 24 点回到 0 点。
 - `periodAt`（所在时段序号）、`clockText`（"07:32"）、`parseClockText`（URL 参数"7:30"）、`isClockTime`（存档入口校验）。
-- `DEFAULT_CLOCK`：新地图和测试场景的开局时刻。
+- `DEFAULT_CLOCK`：第一次打开游戏（没有存过时刻）、测试场景和压力场景的开局时刻；换地图时钟接着走。
 
 ## 引擎（`src/sim/engine/Simulation.ts`）
 

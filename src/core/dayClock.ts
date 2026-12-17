@@ -25,7 +25,7 @@ export const DAY_PERIODS: readonly DayPeriod[] = [
   { name: '夜间', start: 22, minutesPerHour: 0.5 },
 ];
 
-/** 新地图开局的时刻：早高峰之前。 */
+/** 第一次打开游戏（没有存过时刻）和测试场景的开局时刻：早高峰之前。换地图时钟接着走。 */
 export const DEFAULT_CLOCK = 6 * 3600;
 
 /** 从 0 点起的分段：每段的开始时刻（秒）和每模拟秒走过的时刻秒数。0 点到第一个时段之间沿用最后一个时段。 */
@@ -66,6 +66,8 @@ export function advanceClock(time: number, simSeconds: number): number {
     const need = (end - t) / rate;
     if (left < need) {
       t += left * rate;
+      // 最后一段里浮点舍入可能正好得到 24 点
+      if (t >= DAY_SECONDS) t -= DAY_SECONDS;
       break;
     }
     left -= need;
