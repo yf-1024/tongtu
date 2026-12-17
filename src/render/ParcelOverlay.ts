@@ -21,7 +21,7 @@ const HOVER_FILL = 0xffffff;
 /** 清除规划的画笔经过的地块。 */
 const ERASE_FILL = 0x1f2937;
 
-/** 用地性质的颜色，按国内规划图惯例：居住黄、商业红、商务粉紫、工业褐、绿地绿，商住混合橙。面板的色块也用它。 */
+/** 用地性质的颜色，按国内规划图惯例：居住黄、商业红、商务粉紫、工业褐、绿地绿，商住混合橙，公共服务（设施）蓝。面板的色块也用它。 */
 export const LAND_USE_COLORS: Readonly<Record<LandUse, number>> = {
   residential: 0xf5d90a,
   commercial: 0xff3d3d,
@@ -29,6 +29,7 @@ export const LAND_USE_COLORS: Readonly<Record<LandUse, number>> = {
   industrial: 0x8b5a2b,
   green: 0x3cb371,
   mixed: 0xff9a3c,
+  public: 0x3b82f6,
 };
 
 export interface ParcelView {

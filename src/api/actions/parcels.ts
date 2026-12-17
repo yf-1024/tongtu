@@ -1,6 +1,8 @@
-import { FAR_RANGE, HEIGHT_RANGE, INTENSITIES, LAND_USES, SHARE_RANGE, zoningOf } from '../../core/parcels/landUse';
-import { planAddSplitLine, planRemoveMarker, planRemoveSplitLine, planSetParcelIndicators, planZoneParcels, type ParcelPlan } from '../../core/parcels/operations';
-import type { Intensity, LandUse } from '../../core/parcels/types';
+import { FACILITIES, FACILITY_KINDS, facilityScale } from '../../core/parcels/facilities';
+import { planPlaceFacility } from '../../core/parcels/facilityPlacement';
+import { BRUSH_USES, FAR_RANGE, HEIGHT_RANGE, INTENSITIES, SHARE_RANGE, zoningOf } from '../../core/parcels/landUse';
+import { planAddSplitLine, planRemoveMarker, planRemoveSplitLine, planSetParcelIndicators, planSetParcelShops, planZoneParcels, type ParcelPlan } from '../../core/parcels/operations';
+import type { FacilityKind, Intensity, LandUse } from '../../core/parcels/types';
 import type { ParcelCache } from '../../core/parcels/ParcelCache';
 import type { ObjectSpec } from '../schema';
 import type { ActionDef, ActionPlan, ApiWorld } from '../types';
@@ -59,7 +61,7 @@ export const zoneParcelsAction: ActionDef<{ points: { x: number; y: number }[]; 
       points: { type: 'array', items: point('地块里的一点'), maxItems: 256, description: '每个点所在的地块；未规划的地块在这个点新建标记点' },
       use: {
         type: 'enum',
-        values: [...LAND_USES, 'none'],
+        values: [...BRUSH_USES, 'none'],
         description: '用地性质',
         valueNotes: { residential: '居住', commercial: '商业', office: '办公', industrial: '工业', green: '绿地', mixed: '商住混合', none: '清除规划（删掉标记点）' },
       },
@@ -69,6 +71,7 @@ export const zoneParcelsAction: ActionDef<{ points: { x: number; y: number }[]; 
   },
   returns: '无；用 parcels 查询看各地块的性质和指标',
   plan: (world, a) => {
+    if (a.use === 'public') return { ok: false, errors: ['公共服务地块用 placeFacility 放设施'] };
     if (a.commercialShare !== undefined && a.use !== 'mixed') return { ok: false, errors: ['commercialShare 只用于商住混合（use: mixed）'] };
     return withParcels(world, (p) => planZoneParcels(p, a.points, a.use === 'none' ? null : zoningOf(a.use, a.intensity ?? 'mid', a.commercialShare)));
   },
@@ -104,4 +107,42 @@ export const removeParcelMarkerAction: ActionDef<{ id: number }> = {
   params: { type: 'object', description: '删掉一个标记点，地块回到未规划', fields: { id: { type: 'integer', description: '标记点 id（parcels 查询的 markers）' } } },
   returns: '无',
   plan: (world, a) => withParcels(world, (p) => planRemoveMarker(p, a.id)),
+};
+
+export const placeFacilityAction: ActionDef<{ x: number; y: number; kind: FacilityKind; scale: string }> = {
+  name: 'placeFacility',
+  title: '放设施',
+  params: {
+    type: 'object',
+    description:
+      '在点所在的地块放一个设施：沿离点最近的临街边切出符合规模档用地面积的子地块（生成一条切分线），写成公共服务地块；其余部分保持原性质。地块面积刚够时整块变成设施',
+    fields: {
+      x: { type: 'number', unit: '米', description: '地块里的位置，向东为正；子地块沿离它最近的临街边切出，以它为中心' },
+      y: { type: 'number', unit: '米', description: '向北为正' },
+      kind: {
+        type: 'enum',
+        values: FACILITY_KINDS,
+        description: '设施种类',
+        valueNotes: Object.fromEntries(FACILITY_KINDS.map((k) => [k, FACILITIES[k].name])),
+      },
+      scale: { type: 'string', description: `规模档 id：${FACILITY_KINDS.map((k) => `${k}（${FACILITIES[k].scales.map((s) => `${s.id}=${s.label}`).join('、')}）`).join('；')}` },
+    },
+  },
+  returns: '无；用 parcels 查询看新地块（use 为 public，facility 有种类和规模）',
+  plan: (world, a) => {
+    if (!facilityScale({ kind: a.kind, scale: a.scale })) return { ok: false, errors: [`${FACILITIES[a.kind].name}没有规模档 ${a.scale}`] };
+    return withParcels(world, (p) => planPlaceFacility(p, { x: a.x, y: a.y }, { kind: a.kind, scale: a.scale }));
+  },
+};
+
+export const setParcelShopsAction: ActionDef<{ id: number; on: boolean }> = {
+  name: 'setParcelShops',
+  title: '开关沿街底商',
+  params: {
+    type: 'object',
+    description: '沿街底商：临次干路、支路一侧的楼栋底层是商店，面积计入商业建筑面积；只有居住、商住混合、办公地块能开',
+    fields: { id: { type: 'integer', description: '标记点 id（parcels 查询的 markers）' }, on: { type: 'boolean', description: '开或关' } },
+  },
+  returns: '无；parcels 查询的 floorArea 和 commercialFloorArea 随之变化',
+  plan: (world, a) => withParcels(world, (p) => planSetParcelShops(p, a.id, a.on)),
 };

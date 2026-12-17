@@ -2,8 +2,9 @@ import type { EntityChanges } from '../commands/Changeset';
 import type { Bounds } from '../math/curve';
 import type { Vec2 } from '../math/types';
 import { ringBounds } from '../blocks/ring';
-import { FAR_RANGE, HEIGHT_RANGE, INTENSITIES, LAND_USES, SHARE_RANGE } from './landUse';
-import type { DoorKind, Intensity, LandUse, ParcelDoor, ParcelMarker, ParcelMarkerId, SplitLine, SplitLineId } from './types';
+import { facilityScale, isFacilityKind } from './facilities';
+import { FAR_RANGE, SHOP_USES, HEIGHT_RANGE, INTENSITIES, LAND_USES, SHARE_RANGE } from './landUse';
+import type { DoorKind, Intensity, LandUse, ParcelDoor, ParcelFacility, ParcelMarker, ParcelMarkerId, SplitLine, SplitLineId } from './types';
 
 // 地块的权威数据：切分线和标记点。由 RoadNetwork 持有，跟路网一起进存档、走变更集。
 
@@ -23,6 +24,8 @@ export interface ParcelMarkerJSON {
   readonly far: number;
   readonly height: number;
   readonly commercialShare?: number;
+  readonly facility?: ParcelFacility;
+  readonly shops?: boolean;
   readonly doors?: readonly ParcelDoor[];
 }
 
@@ -165,6 +168,17 @@ export class ParcelStore {
         if (!INTENSITIES.includes(intensity as Intensity)) fail(`标记点 ${id} 的强度档 ${String(intensity)} 不认识`);
         const share = m['commercialShare'];
         if ((use === 'mixed') !== (share !== undefined)) fail(`标记点 ${id}：商业占比只有商住混合有，且必须有`);
+        let facility: ParcelFacility | undefined;
+        if (m['facility'] !== undefined) {
+          const f = obj(m['facility'], `标记点 ${id} 的设施`);
+          const candidate = { kind: f['kind'], scale: f['scale'] };
+          if (!isFacilityKind(candidate.kind)) fail(`标记点 ${id} 的设施种类 ${String(candidate.kind)} 不认识`);
+          facility = { kind: candidate.kind as ParcelFacility['kind'], scale: String(candidate.scale) };
+          if (!facilityScale(facility)) fail(`标记点 ${id} 的设施规模 ${facility.scale} 不认识`);
+        }
+        if ((use === 'public') !== (facility !== undefined)) fail(`标记点 ${id}：设施只有公共服务地块有，且必须有`);
+        const shops = m['shops'];
+        if (shops !== undefined && (shops !== true || !SHOP_USES.has(use as LandUse))) fail(`标记点 ${id}：沿街底商只能是 true，且只有居住、商住混合、办公地块能开`);
         const doors =
           m['doors'] === undefined
             ? undefined
@@ -182,6 +196,8 @@ export class ParcelStore {
           far: inRange(num(m['far'], 'parcelMarker.far'), FAR_RANGE, `标记点 ${id} 的容积率`),
           height: inRange(num(m['height'], 'parcelMarker.height'), HEIGHT_RANGE, `标记点 ${id} 的限高`),
           ...(share !== undefined ? { commercialShare: inRange(num(share, 'parcelMarker.commercialShare'), SHARE_RANGE, `标记点 ${id} 的商业占比`) } : {}),
+          ...(facility ? { facility } : {}),
+          ...(shops ? { shops: true } : {}),
           ...(doors ? { doors } : {}),
         });
       }

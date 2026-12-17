@@ -2,7 +2,7 @@ import type { ActionDef } from '../types';
 import { greenWaveAction, removeGreenWaveAction, resetLaneLinksAction, setApproachSignAction, setJunctionControlAction, setSignalPlanAction, setTurnBanAction } from './junctions';
 import { addLaneLinkAction, removeLaneLinkAction, setApproachWideningAction } from './lanes';
 import { moveParcelDoorAction, resetParcelDoorsAction } from './parcelDoors';
-import { addSplitLineAction, removeParcelMarkerAction, removeSplitLineAction, setParcelIndicatorsAction, zoneParcelsAction } from './parcels';
+import { addSplitLineAction, placeFacilityAction, removeParcelMarkerAction, removeSplitLineAction, setParcelShopsAction, setParcelIndicatorsAction, zoneParcelsAction } from './parcels';
 import { addRoadAction, applySectionAction, changeSectionAction, removeRoadAction, reverseRoadAction, setPartTrafficAction, setSegmentTrafficAction } from './roads';
 
 /** 路网修改操作目录（可预览、可撤销）。运行设置 setRuntime 不在其中，见 runtime.ts。 */
@@ -29,6 +29,8 @@ export const networkActions = [
   zoneParcelsAction,
   setParcelIndicatorsAction,
   removeParcelMarkerAction,
+  placeFacilityAction,
+  setParcelShopsAction,
   moveParcelDoorAction,
   resetParcelDoorsAction,
 ] as readonly ActionDef<never>[];
