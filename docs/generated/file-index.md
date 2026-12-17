@@ -12,14 +12,14 @@
 | `HistoryHandlers` | 接口 | 75 | 撤销 / 重做的实际实现 |
 | `AppActions` | 类 | 84 |  |
 
-## `src/app/TrafficSim.ts`（716 行）
+## `src/app/TrafficSim.ts`（730 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `DEFAULT_UTURN_SHARE` | 常量 | 45 | 掉头出行占小客车出行的比例（SimConfig.uturnShare） |
-| `TrafficSimOptions` | 接口 | 47 |  |
-| `TrafficSim` | 类 | 75 |  |
-| `readTrafficParams` | 函数 | 671 | URL 参数 ?seed=N（随机种子，默认 1）、?demand=N（本次的初始出行率，不写入本地存储）、&walk=倍数（本次的初始步行倍数，0～5，不写入本地存储）、&bike=倍数（本次的初始自行车倍数，0～5，不写入本地存储）、 ?checkInvariants=1（每步检查不变量，默认关闭）、?junction=priority（无信号路口主干路优先，用于和默认的先到先走对比）、 ?signals=off（自动装的信号灯不生效，见 autoSignals）、?pedestrians=off（不考虑行人，见 pedestrians）、?bikes=off（不考虑自行车，见 bikes）、 ?overlay=bikes（调试叠加层画自行车能走的边）、?clock=7:30（开局时刻） |
+| `DEFAULT_UTURN_SHARE` | 常量 | 46 | 掉头出行占小客车出行的比例（SimConfig.uturnShare） |
+| `TrafficSimOptions` | 接口 | 48 |  |
+| `TrafficSim` | 类 | 76 |  |
+| `readTrafficParams` | 函数 | 685 | URL 参数 ?seed=N（随机种子，默认 1）、?demand=N（本次的初始出行率，不写入本地存储）、&walk=倍数（本次的初始步行倍数，0～5，不写入本地存储）、&bike=倍数（本次的初始自行车倍数，0～5，不写入本地存储）、 ?checkInvariants=1（每步检查不变量，默认关闭）、?junction=priority（无信号路口主干路优先，用于和默认的先到先走对比）、 ?signals=off（自动装的信号灯不生效，见 autoSignals）、?pedestrians=off（不考虑行人，见 pedestrians）、?bikes=off（不考虑自行车，见 bikes）、 ?overlay=bikes（调试叠加层画自行车能走的边）、?clock=7:30（开局时刻） |
 
 ## `src/core/geometry/bend.ts`（715 行）
 
@@ -457,7 +457,7 @@
 | `buildJunctionPiece` | 函数 | 762 | 路口的网格片段 |
 | `simplifyIndices` | 函数 | 1100 | 几条平行折线（点数相同）共同保留的采样点下标：去掉所有折线上都与弦的距离 ≤ tol 的中间点 |
 
-## `src/sim/engine/laneChange/laneChanger.ts`（1149 行）
+## `src/sim/engine/laneChange/laneChanger.ts`（1160 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -503,7 +503,7 @@
 | `SegmentPartOf` | 类型 | 111 | 路段 id → 路段的车道边数据 |
 | `buildNodePart` | 函数 | 113 |  |
 
-## `src/sim/measure.ts`（1560 行）
+## `src/sim/measure.ts`（1561 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -516,7 +516,7 @@
 | `sceneNames` | 函数 | 119 |  |
 | `normalizeOptions` | 函数 | 124 | 校验并转换脚本传来的参数 |
 | `buildNetwork` | 函数 | 255 |  |
-| `measure` | 函数 | 1528 | 按选项跑全部场景，每行调用一次 emit |
+| `measure` | 函数 | 1529 | 按选项跑全部场景，每行调用一次 emit |
 
 ## `src/tools/RoadEditor.ts`（786 行）
 

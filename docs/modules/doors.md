@@ -30,7 +30,7 @@
 - `Simulation.addDoorTrip(from, to, type)`：起点、终点是出入口节点（`{ node }`）或门（`{ door }`），至少一端是门。起点是出入口的出行排进出入口的排队（`TripQueues` 的 `door` 字段记终点门），起点是门的排在门内。
 - `Simulation.doorOp`：放门、拆门、增加出行、读数的统一入口，Worker 消息 `doors` 和游戏接口的 `addDoor`、`removeDoor`、`addDoorTrips`、`doors` 都走它（[游戏接口](game-api.md#门的测试操作)）。
 - `Simulation.doors()` 给每个门的读数（`DoorReading`）：所在路段和方向、是否找到位置、车道边和弧长、门内排队数、累计驶出和到达的车数。门的计数不进 `stats()`，没有门时模拟结果与没有这个模块时逐位相同。
-- 车辆的 `originDoor`、`destDoor`（`Vehicles`）：起点、终点门 id，不是门为 -1；`vehicleInfo`、路段用车（`roadUse`）按它分组，终点是门时 `destNode` 为 -1。
+- 车辆的 `originDoor`、`destDoor`（`VehicleStore`）：起点、终点门 id，不是门为 -1；`vehicleInfo`、路段用车（`roadUse`）按它分组，终点是门时 `destNode` 为 -1。
 
 ## 拆门和换图
 
