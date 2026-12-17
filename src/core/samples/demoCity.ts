@@ -33,6 +33,7 @@ import { projectOnPolyline } from '../math/polyline';
 import { segmentElevationAt } from '../network/view';
 import { cloneNode } from '../commands/Changeset';
 import { isCombinedSectionId } from '../network/combinedSection';
+import { addDemoZoning } from './demoZoning';
 
 // 示例城市（布局理由见决策记录"环线放射式示例城市"）：用修路、双幅修路、立交模板和匝道操作搭出的固定路网。
 // 开局、?scene=demo 和测试读由它生成的快照文件 demoCity.snapshot.json（scripts/gen-demo-snapshot.mjs）。纯函数：同样的调用得到逐字相同的路网。
@@ -393,6 +394,7 @@ export function buildDemoCity(net: RoadNetwork): void {
   // 先换主辅路、做下穿，再设玩家设置：换断面会重建两端路口，车道变了的路口会把之前设的进口道展宽、禁左等清掉
   mainSideAndUnderpasses(net);
   addPlayerSettings(net);
+  addDemoZoning(net);
 }
 
 /** 玩家在 11-19 之后能设的路段、路口属性（见决策记录"示例城市的路口情况"的"玩家设置"一节）。展宽和限行要在路口配时之前设：车道变了配时才按新车道算。 */

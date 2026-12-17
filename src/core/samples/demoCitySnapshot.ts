@@ -22,6 +22,8 @@ export function addDemoCityFromFile(net: RoadNetwork): void {
     {
       nodes: { added: saved.nodeIds().map((id) => saved.getNode(id)! as RoadNode), removed: [], modified: [] },
       segments: { added: saved.segmentIds().map((id) => saved.getSegment(id)!), removed: [], modified: [] },
+      splitLines: { added: saved.parcelData.splitLines(), removed: [], modified: [] },
+      parcelMarkers: { added: saved.parcelData.markers(), removed: [], modified: [] },
     },
     'forward',
   );
