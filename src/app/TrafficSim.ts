@@ -30,6 +30,7 @@ import type { SimPort } from '../sim/worker/protocol';
 import { type BikeTrafficInfo, isMultiplier, type NoticeTone, type SimLoadInfo, type TrafficInfo, type WalkTrafficInfo } from '../ui/store';
 import type { WalkTripStats } from '../sim/engine/walking/walking';
 import type { BikeTripStats } from '../sim/engine/biking/biking';
+import { type ClockState, parseClockText } from '../core/dayClock';
 
 // 模拟接线（docs/modules/sim-engine.md"主线程接线"）：Worker 的创建和重建、路网修改后重新编译车道图、每帧推进和画车。
 
@@ -62,6 +63,8 @@ export interface TrafficSimOptions {
   readonly peopleView: () => PeopleView | null;
   /** 当前地面高度；分析图层的色带不低于它，隧道里的车流画在地面上。 */
   readonly groundHeight: (x: number, y: number) => number;
+  /** 开局的时刻和锁定状态（URL 参数、存档或默认）。 */
+  readonly clock: ClockState;
 }
 
 /** 人行道服务水平叠加层的查询间隔（真实时间，秒）。 */
@@ -85,6 +88,8 @@ export class TrafficSim {
   private speed: SimSpeed = 4;
   /** 暂停前的档位，继续时回到它。 */
   private resumeSpeed: Exclude<SimSpeed, 0> = 4;
+  /** 新建模拟时发给 Worker 的时刻；换地图前取最近一份快照的时刻，新地图接着走。 */
+  private startClock: ClockState;
   private demand: number;
   private mix: readonly number[];
   private walkMultiplier: number;
@@ -144,6 +149,7 @@ export class TrafficSim {
     this.walkOverlay = new WalkNetworkOverlay(opts.overlayLayer);
     this.levelOverlay = new WalkNetworkOverlay(opts.overlayLayer);
     this.layerOverlay = new TrafficLayerOverlay(opts.overlayLayer);
+    this.startClock = opts.clock;
     this.demand = opts.demandPerMinute;
     this.mix = opts.vehicleMix;
     this.walkMultiplier = opts.walkMultiplier;
@@ -194,6 +200,7 @@ export class TrafficSim {
   /** 换地图：终止旧 Worker，新建 Worker 和客户端，旧地图的快照不会混进来。 */
   reset(network: RoadNetwork, geometry: GeometryCache): void {
     this.endFastForward();
+    this.startClock = this.clock();
     this.stopWorker();
     this.sync?.dispose();
     this.sync = new GraphSync(network, geometry, { bikes: this.bikes });
@@ -294,6 +301,23 @@ export class TrafficSim {
     this.speed = speed;
     if (speed !== 0) this.resumeSpeed = speed;
     this.client?.setSpeed(speed);
+  }
+
+  /** 当前时刻和锁定状态：最近一份快照里的；还没有快照时是要发给新模拟的。 */
+  clock(): ClockState {
+    return this.client?.latest()?.clock ?? this.startClock;
+  }
+
+  /** 跳到时刻 time（秒）；路上的车不变。 */
+  setClockTime(time: number): void {
+    this.startClock = { ...this.clock(), time };
+    if (this.started) this.client?.setClockTime(time);
+  }
+
+  /** 锁定或放开时钟。 */
+  setClockLocked(locked: boolean): void {
+    this.startClock = { ...this.clock(), locked };
+    if (this.started) this.client?.setClockLocked(locked);
   }
 
   togglePause(): void {
@@ -407,6 +431,7 @@ export class TrafficSim {
       completedTrips: s.completedTrips,
       averageTripTime: s.averageTripTime,
       simTime: s.time,
+      clock: latest.clock,
       demandDisabledReason: s.demandDisabledReason,
       borders: borderTrafficRows(client.borderTraffic, this.network!),
       walk: client.walk && client.walk.multiplier > 0 ? walkInfo(client.walk) : null,
@@ -563,6 +588,8 @@ export class TrafficSim {
         pedestrians: this.pedestrians,
       };
       this.client.init(graph, this.junctionRule ? { ...config, junctionRule: this.junctionRule } : config, this.opts.seed);
+      this.client.setClockTime(this.startClock.time);
+      this.client.setClockLocked(this.startClock.locked);
       this.started = true;
     }
     this.sync?.takeSplits();
@@ -641,7 +668,7 @@ function walkInfo(w: WalkTripStats): WalkTrafficInfo {
  * URL 参数 ?seed=N（随机种子，默认 1）、?demand=N（本次的初始出行率，不写入本地存储）、&walk=倍数（本次的初始步行倍数，0～5，不写入本地存储）、&bike=倍数（本次的初始自行车倍数，0～5，不写入本地存储）、
  * ?checkInvariants=1（每步检查不变量，默认关闭）、?junction=priority（无信号路口主干路优先，用于和默认的先到先走对比）、
  * ?signals=off（自动装的信号灯不生效，见 autoSignals）、?pedestrians=off（不考虑行人，见 pedestrians）、?bikes=off（不考虑自行车，见 bikes）、
- * ?overlay=bikes（调试叠加层画自行车能走的边）。
+ * ?overlay=bikes（调试叠加层画自行车能走的边）、?clock=7:30（开局时刻）。
  */
 export function readTrafficParams(search: string): {
   seed: number;
@@ -666,6 +693,8 @@ export function readTrafficParams(search: string): {
   bikes: boolean;
   /** ?overlay=bikes：调试叠加层画出自行车能走的边（app/bikeOverlay.ts）；没有时为 null。 */
   overlay: 'bikes' | null;
+  /** ?clock=7:30：开局时刻（秒）；没有或格式不对时为 null。 */
+  clock: number | null;
 } {
   const params = new URLSearchParams(search);
   const seed = Number(params.get('seed'));
@@ -683,6 +712,7 @@ export function readTrafficParams(search: string): {
     pedestrians: params.get('pedestrians') !== 'off',
     bikes: params.get('bikes') !== 'off',
     overlay: params.get('overlay') === 'bikes' ? 'bikes' : null,
+    clock: parseClockText(params.get('clock') ?? ''),
     uturnShare: params.has('uturn') && Number.isFinite(uturn) && uturn >= 0 && uturn <= 1 ? uturn : DEFAULT_UTURN_SHARE,
   };
 }

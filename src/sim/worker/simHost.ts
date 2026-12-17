@@ -22,6 +22,12 @@ export function createSimHost(post: Post): (message: ToWorker) => void {
         case 'setDemandRate':
           requireSim(sim).setDemandRate(msg.perMinute);
           return;
+        case 'setClockTime':
+          requireSim(sim).setClockTime(msg.time);
+          return;
+        case 'setClockLocked':
+          requireSim(sim).setClockLocked(msg.locked);
+          return;
         case 'setVehicleMix':
           requireSim(sim).setVehicleMix(msg.mix);
           return;

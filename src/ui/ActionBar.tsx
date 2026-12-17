@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { AppApi } from '../app/AppApi';
 import { Segmented, Toolbar, ToolbarSeparator, ToolButton } from './components';
+import { ClockButton } from './ClockButton';
 import { BulldozeIcon, EditIcon, CarIcon, InfoIcon, PauseIcon, RedoIcon, RoadIcon, UndoIcon } from './icons';
 import { type SimSpeedUi, useUiStore } from './store';
 
@@ -23,7 +24,7 @@ const MODIFY_TOOLS: readonly ToolDef[] = [
   { id: 'bulldoze', label: '拆除', icon: <BulldozeIcon />, title: '拆除（B）' },
 ];
 
-/** 底部居中的工具条：倍速、信息、道路、编辑、交通、拆除、撤销、重做。 */
+/** 底部居中的工具条：时刻、倍速、信息、道路、编辑、交通、拆除、撤销、重做。 */
 export function ActionBar({ app }: { app: AppApi }) {
   const activeToolId = useUiStore((s) => s.activeToolId);
   const tools = useUiStore((s) => s.tools);
@@ -46,6 +47,7 @@ export function ActionBar({ app }: { app: AppApi }) {
   );
   return (
     <Toolbar>
+      <ClockButton app={app} />
       <Segmented
         items={SPEEDS.map((s) => ({
           value: String(s),

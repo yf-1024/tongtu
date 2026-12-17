@@ -121,6 +121,18 @@ export class SimClient {
     this.port.postMessage({ type: 'setDemandRate', perMinute }, []);
   }
 
+  /** 把时刻改成 time 秒；暂停时也取一次快照，界面立即显示新时刻。 */
+  setClockTime(time: number): void {
+    this.port.postMessage({ type: 'setClockTime', time }, []);
+    this.refresh = true;
+  }
+
+  /** 锁定或放开时钟；暂停时也取一次快照。 */
+  setClockLocked(locked: boolean): void {
+    this.port.postMessage({ type: 'setClockLocked', locked }, []);
+    this.refresh = true;
+  }
+
   setVehicleMix(mix: readonly number[]): void {
     this.port.postMessage({ type: 'setVehicleMix', mix }, []);
   }

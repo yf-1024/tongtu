@@ -1,3 +1,4 @@
+import { clockText } from '../core/dayClock';
 import { pedestrianSetting } from '../core/geometry/constants';
 import { MOTOR_TYPE_COUNT, VEHICLE_SPECS } from '../core/vehicleTypes';
 import type { AppApi } from '../app/AppApi';
@@ -118,6 +119,7 @@ function Stats({ info }: { info: TrafficInfo | null }) {
         ...(info.dev.droppedTrips > 0 ? ([['放弃的出行（进城口排队满）', fmt(info.dev.droppedTrips)]] as [string, string][]) : []),
         ['已到达的出行', fmt(info.completedTrips)],
         ['近 5 分钟平均出行时间', info.completedTrips > 0 && info.averageTripTime > 0 ? minSecText(info.averageTripTime) : '—'],
+        ['时刻', `${clockText(info.clock.time)}${info.clock.locked ? '（锁定）' : ''}`],
         ['模拟时间', hourMinSecText(info.simTime)],
       ]
     : [['路上的汽车', '—']];

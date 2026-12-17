@@ -22,6 +22,7 @@ import type { BikeTripStats } from './biking/biking';
 import type { EdgeTraffic } from './edgeStats';
 import { VEHICLE_BIKE } from '../../core/vehicleTypes';
 import { type WalkerInfo, walkerInfo, writeWalkers } from './walking/walkerSnapshot';
+import { type ClockState, DEFAULT_CLOCK, advanceClock } from '../../core/dayClock';
 
 // 交通模拟引擎（docs/modules/sim-engine.md）：纯类，不依赖 DOM，能在 Node 里直接运行。
 // 同样的车道图、配置、种子和推进序列得到逐项相同的车辆状态和统计（stepMs 除外，它是实际耗时）。
@@ -137,6 +138,9 @@ export class Simulation {
   private readonly recentTrips: RecentTrips;
   /** 快照写哪个范围里的人行道行人（setPeopleView）；null 时不写。 */
   private peopleView: PeopleView | null = EVERYWHERE;
+  /** 一天里的时刻（秒，core/dayClock.ts）；属于模拟而不是某一张车道图。锁定时不走。 */
+  private clockTime = DEFAULT_CLOCK;
+  private clockLocked = false;
 
   constructor(graph: LaneGraph, config: Partial<SimConfig> = {}, seed = 1) {
     this.config = { ...DEFAULT_CONFIG, ...config };
@@ -178,6 +182,21 @@ export class Simulation {
 
   get time(): number {
     return this.engine.time;
+  }
+
+  /** 一天里的时刻（秒）和是否锁定。 */
+  get clock(): ClockState {
+    return { time: this.clockTime, locked: this.clockLocked };
+  }
+
+  /** 把时刻改成 time（秒，[0, 86400)）；只改时刻，不改模拟秒，路上的车不变。 */
+  setClockTime(time: number): void {
+    this.clockTime = time;
+  }
+
+  /** 锁定时时钟停在当前时刻，车照常跑。 */
+  setClockLocked(locked: boolean): void {
+    this.clockLocked = locked;
   }
 
   setDemandRate(perMinute: number): void {
@@ -268,6 +287,7 @@ export class Simulation {
     this.lastRouteWaiting = this.rerouter.waitingVehicles() + spawnWaiting;
     st.time += STEP_SECONDS;
     st.steps++;
+    if (!this.clockLocked) this.clockTime = advanceClock(this.clockTime, STEP_SECONDS);
     const trips = st.completedTrips;
     const tripTime = st.tripTimeSum;
     moveVehicles(st, this.rerouter, STEP_SECONDS);
@@ -388,7 +408,7 @@ export class Simulation {
       const wv = walkerViews(buffer, count, signals.count, people, walkerCap);
       walkers = writeWalkers(st.walking, st.time, this.peopleView, wv.f32, wv.u32);
     }
-    writeHeader(buffer, st.time, count, st.steps, this.stats(), st.demand.disabledCode, signals.count, people, walkers);
+    writeHeader(buffer, st.time, count, st.steps, this.stats(), st.demand.disabledCode, signals.count, people, walkers, this.clock);
     return true;
   }
 

@@ -26,6 +26,10 @@ export type ToWorker =
    */
   | { readonly type: 'advance'; readonly seconds: number; readonly maxSteps: number; readonly buffer: ArrayBuffer; readonly view: PeopleView | null }
   | { readonly type: 'setDemandRate'; readonly perMinute: number }
+  /** 把时刻改成 time 秒（Simulation.setClockTime）。 */
+  | { readonly type: 'setClockTime'; readonly time: number }
+  /** 锁定或放开时钟（Simulation.setClockLocked）。 */
+  | { readonly type: 'setClockLocked'; readonly locked: boolean }
   /** 交通组成（Simulation.setVehicleMix）。 */
   | { readonly type: 'setVehicleMix'; readonly mix: readonly number[] }
   /** 步行倍数（Simulation.setWalkMultiplier）。 */

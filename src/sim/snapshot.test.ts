@@ -101,4 +101,22 @@ describe('快照', () => {
     expect(gone.size + last.size).toBeGreaterThan(sim.engine.store.highWater * 1.2);
     expect(grown).toBeLessThan(10);
   });
+
+  it('快照带时刻和锁定状态：锁定时模拟秒照走、时刻不动，跳转只改时刻', () => {
+    const { g } = straightRoad(400, 'collector-4');
+    const sim = new Simulation(g, { demandPerMinute: 0 });
+    sim.setClockTime(7 * 3600);
+    sim.advance(60, 10000);
+    // 早高峰每游戏小时 5 分钟：60 s 走 12 分钟
+    expect(snapshot(sim).clock.time).toBeCloseTo(7 * 3600 + 12 * 60, 3);
+    sim.setClockLocked(true);
+    sim.advance(60, 10000);
+    const locked = snapshot(sim);
+    expect(locked.clock).toEqual({ time: sim.clock.time, locked: true });
+    expect(locked.clock.time).toBeCloseTo(7 * 3600 + 12 * 60, 3);
+    expect(locked.time).toBeCloseTo(120, 6);
+    sim.setClockTime(17 * 3600);
+    expect(snapshot(sim).clock.time).toBe(17 * 3600);
+    expect(snapshot(sim).time).toBeCloseTo(120, 6);
+  });
 });

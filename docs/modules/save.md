@@ -7,6 +7,7 @@
 ## 自动存档
 
 - 本地存储的 `tongtu.save`，内容是 `RoadNetwork.toJSON()`。`src/app/AutoSave.ts` 的 `AutoSave` 在路网变化 1 秒后写入，关闭页面前补写；测试场景、压力场景不读写。
+- 时刻和锁定状态另存在 `tongtu.clock`（`{ time, locked }`）：时钟一直在走，不随路网存档写，关闭页面时、玩家锁定或跳转时写（`AutoSave.saveClock`）。开局由 `savedWorld.ts` 的 `loadClock` 读，内容不对时从默认时刻开始；URL 参数 `?clock=` 优先于它。道路快照不带时刻，载入快照时钟接着走。
 - 开局读档是 `src/app/savedWorld.ts` 的 `loadSave`：没有存档或无法访问本地存储时载入示例城市；存档损坏时从空地图开始，原文另存到 `tongtu.save.corrupt`。
 
 ## 道路快照
