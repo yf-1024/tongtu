@@ -33,7 +33,7 @@
 
 ### 运行数据查询
 
-`overview`、`junctions`、`junction`（带 `stats`）、`segment`（带 `stats`）、`lanes`、`vehicle`、`vehicles`：需要模拟后端和至少一份快照，字段、口径和模拟后端的实现见 [game-api-run-data](game-api-run-data.md)。
+`overview`、`junctions`、`junction`（带 `stats`）、`segment`（带 `stats`）、`lanes`、`vehicle`、`vehicles`、`doors`（见[门的测试操作](#门的测试操作)）：需要模拟后端和至少一份快照，字段、口径和模拟后端的实现见 [game-api-run-data](game-api-run-data.md)。
 
 ## 操作
 
@@ -64,6 +64,18 @@
 `setRuntime` 不进撤销栈，不能撤销：预览只返回 `{ before, after }`，提交生效并返回同样的结构；`fastForwardSeconds` 在其他项设置之后执行，推进完成才返回，页面在后台时不推进。
 
 执行器要的外部能力（撤销栈、运行设置）由 `createGameApi` 的第二个参数 `host` 给出；浏览器里是 `App.gameHost()`。
+
+### 门的测试操作
+
+`src/api/actions/doors.ts`：在模拟里放[门](doors.md)、加以门为起终点的出行，给测试和出行生成用。门是模拟状态，不是路网数据：不进撤销栈，预览只校验参数、返回当前的门；要模拟后端（`SimBackend.doors`，浏览器经 Worker 消息 `doors`，先把未发出的路网修改发给 Worker）。
+
+| 操作 | 参数 | 结果 |
+| --- | --- | --- |
+| `addDoor` | `segment`、`direction`（`forward` 从 start 到 end，`backward`）、`distance`（离 start 节点的中心线弧长，米） | `id` 新门 id |
+| `removeDoor` | `door` | 门内排队丢弃，开往它的车改去随机出入口 |
+| `addDoorTrips` | `from`、`to`（各给 `node` 出入口节点或 `door` 门 id 之一，至少一端是门）、`count`（默认 1）、`vehicleType`（0 到 3，默认 0 小客车） | 门内或出入口排队增加 |
+
+结果都是 `{ kind: 'door', action, applied, id, doors }`，`doors` 是操作后全部门的读数；查询 `doors` 只返回 `{ time, doors }`。每个门：`id`、`segment`、`direction`、`placed`（在当前路网上找到了位置）、`queued`、`departed`、`arrived`。
 
 ### 加一项操作
 

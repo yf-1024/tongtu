@@ -102,7 +102,7 @@
 
 ## 模拟配置默认值
 
-出处：`src/sim/engine/config.ts` 的 `DEFAULT_CONFIG`（字段含义见 `SimConfig`）。固定步长 `STEP_SECONDS` = 0.1 s。共 98 项。
+出处：`src/sim/engine/config.ts` 的 `DEFAULT_CONFIG`（字段含义见 `SimConfig`）。固定步长 `STEP_SECONDS` = 0.1 s。共 99 项。
 
 | 字段 | 默认值 | 说明 |
 |---|---|---|
@@ -137,6 +137,7 @@
 | `routeBoundRefresh` | `10` | 寻路启发值用的按终点下界表（routing/goalBounds.ts）沿用多少秒，过期后用到时按当时的通行时间重算 |
 | `routeBudget` | `50` | 每步最多计算的路线数 |
 | `gatewayQueueLimit` | `500` | 每个出入口排队的出行数上限，超出的出行丢弃并计数 |
+| `doorExitSpeed` | `4` | 从门驶出的车汇入最右车道时的车速（m/s，右转出门） |
 | `edgeStatsTau` | `30` | 边统计：车速、流量滑动平均的时间常数（秒）和更新间隔（秒） |
 | `edgeStatsInterval` | `1` | 边统计：车速、流量滑动平均的时间常数（秒）和更新间隔（秒） |
 | `junctionRule` | `"firstCome"` | 无信号路口的交叉冲突怎样决定先后（junction/arrival.ts）： 'firstCome' 先到先走，预计到达冲突点的时间相差不到 junctionTieTime 时才按让行规则 |
