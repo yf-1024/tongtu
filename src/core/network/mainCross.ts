@@ -20,7 +20,7 @@ import { mainParts } from './mainSideRange';
 import { type PlanBase, checkPlannedChange, extendBase, toPlanBase } from './planBase';
 import { rampProblems } from './rampRules';
 import { SIDE_JOIN_CROSSING_WARNING } from './sideJoinRules';
-import { mainSplitSite, throughPair } from './mainCrossSite';
+import { type ThroughPair, mainSplitSite, throughPair, throughPairs } from './mainCrossSite';
 import { type MainCrossTrench, inboundSide, mainCrossTrench, newLaneCount } from './mainCrossTrench';
 import { plannedLayout } from './planLayouts';
 import type { RoadNetwork } from './RoadNetwork';
@@ -46,8 +46,10 @@ export interface MainCrossSite {
 }
 
 export type MainCrossResult =
-  | { readonly ok: true; readonly changeset: Changeset; readonly warnings: string[]; readonly degrades?: readonly Degrade[] }
+  | { readonly ok: true; readonly changeset: Changeset; readonly warnings: string[]; readonly degrades?: readonly Degrade[]; readonly warningDetails?: Readonly<Record<string, string>> }
   | { readonly ok: false; readonly error: string };
+
+const CURVE_WARNING = /^(凸|凹)形竖曲线(半径|长度) /;
 
 const fail = (error: string): MainCrossResult => ({ ok: false, error });
 
@@ -63,16 +65,19 @@ export function approachDegradeTexts(view: NetworkView, nid: NodeId): string[] {
   return out;
 }
 
-/** 路口 nid 能做主路下穿、上跨时返回它；不是路口、没有穿过的主辅路、主幅在最外侧时返回 null。 */
-export function mainCrossSite(view: NetworkView, nid: NodeId): MainCrossSite | null {
+/**
+ * 路口 nid 能做主路下穿、上跨时返回它；不是路口、没有穿过的主辅路、主幅在最外侧时返回 null。
+ * 节点上有两对主辅路组合路段（两条主辅路交叉）时用 pair 指定哪一对，不给取第一对。
+ */
+export function mainCrossSite(view: NetworkView, nid: NodeId, pair?: ThroughPair): MainCrossSite | null {
   if ((view.getNode(nid)?.segments.length ?? 0) < 3) return null;
-  const pair = throughPair(view, nid);
-  if (!pair) return null;
-  const main = mainParts(view, view.getSegment(pair.inSeg)!.crossSectionId);
+  const chosen = pair ?? throughPair(view, nid);
+  if (!chosen) return null;
+  const main = mainParts(view, view.getSegment(chosen.inSeg)!.crossSectionId);
   const first = main.indexOf(true);
   const last = main.lastIndexOf(true);
   if (first <= 0 || last >= main.length - 1 || main.slice(first, last + 1).some((m) => !m)) return null;
-  return { node: nid, ...pair, first, last };
+  return { node: nid, ...chosen, first, last };
 }
 
 /** 主幅和两侧辅路两件的横断面、横向位置（按组合路段方向）和幅序。 */
@@ -210,9 +215,15 @@ function underWidening(
  * 两侧辅路合成一条组合路段，与横路仍是这个路口。结果是普通节点和路段。路口两侧的组合路段放不下时报错，写明差多少；
  * 中间有进出口时报错，说明是哪个节点。
  */
-export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind: CrossingKind, isNewNode: (id: NodeId) => boolean = () => false): MainCrossResult {
+export function planMainCross(
+  network: RoadNetwork | PlanBase,
+  nid: NodeId,
+  kind: CrossingKind,
+  isNewNode: (id: NodeId) => boolean = () => false,
+  through?: ThroughPair,
+): MainCrossResult {
   const base = toPlanBase(network);
-  const site = mainCrossSite(base, nid);
+  const site = mainCrossSite(base, nid, through);
   if (!site) return fail('这个路口没有可分开的主辅路，或主路在最外侧');
   const s1 = base.getSegment(site.inSeg)! as RoadSegment;
   const s2 = base.getSegment(site.outSeg)! as RoadSegment;
@@ -488,7 +499,29 @@ export function planMainCross(network: RoadNetwork | PlanBase, nid: NodeId, kind
     approach = again.approach;
     built = assemble(p);
   }
-  return built.result;
+  return withCurveSummary(built.result, kind);
+}
+
+/** 竖曲线的逐条警告（半径、长度的数值）收成一句，数值和规范值放进悬停说明。 */
+function withCurveSummary(result: MainCrossResult, kind: CrossingKind): MainCrossResult {
+  if (!result.ok) return result;
+  const curve = result.warnings.filter((w) => CURVE_WARNING.test(w));
+  if (curve.length === 0) return result;
+  const summary = kind === 'under' ? '主路下穿段竖曲线低于规范' : '主路上跨段竖曲线低于规范';
+  const warnings: string[] = [];
+  let replaced = false;
+  for (const w of result.warnings) {
+    if (!CURVE_WARNING.test(w)) warnings.push(w);
+    else if (!replaced) {
+      warnings.push(summary);
+      replaced = true;
+    }
+  }
+  return {
+    ...result,
+    warnings,
+    warningDetails: { ...(result.warningDetails ?? {}), [summary]: [...new Set(curve)].join('；') },
+  };
 }
 
 /** 路口 nid 现在生效的是不是信号灯（玩家设的，或按道路等级默认的）。 */
@@ -593,24 +626,36 @@ export function planMainAtGrade(network: RoadNetwork | PlanBase, nid: NodeId): M
 }
 
 
+/** 修路结果里必要的主辅路交叉信息：变更集、警告，以及新路的路段（用来认出路口上新路那一对组合路段）。 */
+type MainCrossPlan = {
+  readonly changeset: Changeset;
+  readonly warnings: string[];
+  readonly newSegmentIds: readonly SegmentId[];
+  readonly warningDetails?: Readonly<Record<string, string>>;
+};
+
+type MainCrossApplied<T> =
+  | (T & { readonly ok: true; readonly degrades?: readonly Degrade[]; readonly warningDetails?: Readonly<Record<string, string>> })
+  | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] };
+
 /**
  * 修主辅路或平行路时的交叉方式（下穿、上跨）只作用于主幅：整笔按平交修，这一笔新成的主辅路路口（主幅两侧都有辅路）逐个做主路下穿或上跨。
- * 某个路口做不了时整笔报错，写明原因。
+ * 路口上有两对主辅路组合路段（穿过已有主辅路）时只改新路那一对（按 newSegmentIds 认）；某个路口做不了时整笔报错，写明原因。
  */
-export function withMainCrossings<T extends { readonly changeset: Changeset; readonly warnings: string[] }>(
+export function withMainCrossings<T extends MainCrossPlan>(
   network: RoadNetwork | PlanBase,
   plan: T,
   kind: CrossingKind,
-): (T & { readonly ok: true; readonly degrades?: readonly Degrade[] }) | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] } {
+): MainCrossApplied<T> {
   return applyMainCrosses(network, plan, () => kind);
 }
 
 /** 按交点标签选的交叉方式：新成的主辅路路口取离它最近的非平交标签（2 m 内），没标或平交的路口保持平交。 */
-export function withMainCrossChoices<T extends { readonly changeset: Changeset; readonly warnings: string[] }>(
+export function withMainCrossChoices<T extends MainCrossPlan>(
   network: RoadNetwork | PlanBase,
   plan: T,
   marks: readonly CrossingMark[],
-): (T & { readonly ok: true; readonly degrades?: readonly Degrade[] }) | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] } {
+): MainCrossApplied<T> {
   return applyMainCrosses(network, plan, (position) => {
     let best: CrossingKind | null = null;
     let bestD = 2;
@@ -626,11 +671,11 @@ export function withMainCrossChoices<T extends { readonly changeset: Changeset; 
   });
 }
 
-function applyMainCrosses<T extends { readonly changeset: Changeset; readonly warnings: string[] }>(
+function applyMainCrosses<T extends MainCrossPlan>(
   network: RoadNetwork | PlanBase,
   plan: T,
   kindAt: (position: Vec2) => CrossingKind | null,
-): (T & { readonly ok: true; readonly degrades?: readonly Degrade[] }) | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] } {
+): MainCrossApplied<T> {
   const base = toPlanBase(network);
   let cs = plan.changeset;
   let view = extendBase(base, cs);
@@ -642,19 +687,38 @@ function applyMainCrosses<T extends { readonly changeset: Changeset; readonly wa
   }
   // 中间态按平交规划时新路口是仅辅路，两侧之间过不去的提示不适用于最终的下穿、上跨
   const warnings = plan.warnings.filter((w) => w !== SIDE_JOIN_CROSSING_WARNING);
+  const warningDetails: Record<string, string> = { ...(plan.warningDetails ?? {}) };
+  const addWarning = (w: string, detail?: string): void => {
+    if (!warnings.includes(w)) warnings.push(w);
+    if (detail === undefined) return;
+    const parts = warningDetails[w]?.split('；') ?? [];
+    for (const d of detail.split('；')) if (!parts.includes(d)) parts.push(d);
+    warningDetails[w] = parts.join('；');
+  };
   const degrades: Degrade[] = [];
+  // 节点上可能有两对主辅路组合路段（已有主辅路穿过）：只改这次新修的那一对
+  const newSegs = new Set(plan.newSegmentIds);
   for (const nid of [...touched].sort((a, b) => a - b)) {
-    if (!mainCrossSite(view, nid)) continue;
+    const pair = throughPairs(view, nid).find((p) => newSegs.has(p.inSeg) && newSegs.has(p.outSeg));
+    if (!pair || !mainCrossSite(view, nid, pair)) continue;
     const node = view.getNode(nid);
     if (!node) continue;
     const kind = kindAt(node.position);
     if (!kind) continue;
-    const r = planMainCross(view, nid, kind, (id) => !base.getNode(id));
+    const r = planMainCross(view, nid, kind, (id) => !base.getNode(id), pair);
     if (!r.ok) return { ok: false, errors: [r.error], warnings };
     cs = combineChangesets(cs, r.changeset);
-    warnings.push(...r.warnings);
+    for (const w of r.warnings) addWarning(w, r.warningDetails?.[w]);
+    for (const s of r.changeset.segments.added) newSegs.add(s.id);
     degrades.push(...(r.degrades ?? []));
     view = extendBase(base, cs);
   }
-  return { ...plan, ok: true, changeset: cs, warnings, ...(degrades.length ? { degrades } : {}) };
+  return {
+    ...plan,
+    ok: true,
+    changeset: cs,
+    warnings,
+    ...(degrades.length ? { degrades } : {}),
+    ...(Object.keys(warningDetails).length ? { warningDetails } : {}),
+  };
 }

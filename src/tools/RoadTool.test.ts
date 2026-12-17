@@ -795,6 +795,30 @@ describe('修路工具：平行开关', () => {
     expect(t.net.nodeIds().filter((id) => mainSplitSite(t.net, id))).toHaveLength(1);
   });
 
+  it('主辅路穿过已有主辅路选下穿：只改新路主幅，预览的竖曲线警告收成一句并带悬停说明（#578）', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(-500, 0), v(500, 0), { cs: MAIN_SIDE });
+    const t = setup(net);
+    t.tool.setCrossSection(MAIN_SIDE);
+    t.click(0, -400);
+    t.move(0, 400);
+    t.tool.toggleCrossing(0);
+    t.tool.update();
+    const warn = t.labelLines().filter((l) => /竖曲线/.test(l.text));
+    expect(warn).toHaveLength(1);
+    expect(warn[0]!.text).toBe('主路下穿段竖曲线低于规范');
+    expect(warn[0]!.detail).toMatch(/形竖曲线(半径|长度) .*低于(一般|极限)值/);
+    expect(t.label().some((l) => l.startsWith('凸形竖曲线') || l.startsWith('凹形竖曲线'))).toBe(false);
+    t.click(0, 400);
+    expect(t.errors).toEqual([]);
+    const junction = t.net.nodeIds().find((id) => mainSplitSite(t.net, id))!;
+    const site = mainSplitSite(t.net, junction)!;
+    for (const id of site.mainChain) {
+      const seg = t.net.getSegment(id)!;
+      for (const nid of [seg.start, seg.end]) expect(t.net.getNode(nid)!.position.x).toBeCloseTo(0, 6);
+    }
+  });
+
   it('内侧偏移折叠：小半径弯道拒绝，标签写原因，不修', () => {
     const t = parallelSetup(4, 8, 'collector-4');
     t.tool.setMode('curve');

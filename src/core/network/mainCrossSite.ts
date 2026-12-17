@@ -1,4 +1,6 @@
 import { BELOW_GROUND_EPS } from '../geometry/tunnel';
+import { bezierTangent } from '../math/bezier';
+import { dot } from '../math/vec';
 import { isCombinedSectionId, parseCombinedSectionId, partOffsets } from './combinedSection';
 import { isMainSection, totalWidth } from './crossSections';
 import { dualSplitNode } from './rampRules';
@@ -25,25 +27,46 @@ export interface MainSplitSite {
   readonly mainNodes: readonly NodeId[];
 }
 
+/** 节点上一对穿过这个点的组合路段：一条驶入、一条同横断面的驶出。 */
+export interface ThroughPair {
+  readonly inSeg: SegmentId;
+  readonly outSeg: SegmentId;
+}
+
 /**
  * 节点上每一对组合路段：一条驶入、一条同横断面的驶出（主辅路穿过这个点）。节点上可能有多对（两条主辅路交叉时），
- * 顺序按节点路段列表。
+ * 顺序按节点路段列表；多个同横断面的驶出候选时取两端切向最接近直行的那个（两条横断面相同的主辅路也能分开）。
  */
-export function throughPairs(view: NetworkView, nid: NodeId): { inSeg: SegmentId; outSeg: SegmentId }[] {
-  const out: { inSeg: SegmentId; outSeg: SegmentId }[] = [];
+export function throughPairs(view: NetworkView, nid: NodeId): ThroughPair[] {
   const node = view.getNode(nid);
-  if (!node) return out;
+  if (!node) return [];
   const segs = node.segments.map((id) => view.getSegment(id)!);
-  for (const sa of segs) {
-    if (sa.end !== nid || sa.start === nid || !isCombinedSectionId(sa.crossSectionId)) continue;
-    const sb = segs.find((x) => x.id !== sa.id && x.start === nid && x.end !== nid && x.crossSectionId === sa.crossSectionId);
-    if (sb !== undefined) out.push({ inSeg: sa.id, outSeg: sb.id });
+  const tangent = (id: SegmentId, at: 0 | 1) => bezierTangent(view.getCurve(id)!.bezier, at);
+  const incoming = segs.filter((sa) => sa.end === nid && sa.start !== nid && isCombinedSectionId(sa.crossSectionId));
+  // 两条横断面相同的主辅路交叉时，按两端切向最接近直行一一配对，先配最接近的
+  const candidates: { inId: SegmentId; outId: SegmentId; d: number }[] = [];
+  for (const sa of incoming) {
+    const inDir = tangent(sa.id, 1);
+    for (const sb of segs) {
+      if (sb.id === sa.id || sb.start !== nid || sb.end === nid || sb.crossSectionId !== sa.crossSectionId) continue;
+      candidates.push({ inId: sa.id, outId: sb.id, d: dot(inDir, tangent(sb.id, 0)) });
+    }
   }
-  return out;
+  candidates.sort((a, b) => b.d - a.d);
+  const usedIn = new Set<SegmentId>();
+  const usedOut = new Set<SegmentId>();
+  const pairOf = new Map<SegmentId, SegmentId>();
+  for (const c of candidates) {
+    if (usedIn.has(c.inId) || usedOut.has(c.outId)) continue;
+    usedIn.add(c.inId);
+    usedOut.add(c.outId);
+    pairOf.set(c.inId, c.outId);
+  }
+  return incoming.filter((sa) => pairOf.has(sa.id)).map((sa) => ({ inSeg: sa.id, outSeg: pairOf.get(sa.id)! }));
 }
 
 /** 节点上第一对穿过这个点的组合路段（`throughPairs` 的第一个）。 */
-export function throughPair(view: NetworkView, nid: NodeId): { inSeg: SegmentId; outSeg: SegmentId } | null {
+export function throughPair(view: NetworkView, nid: NodeId): ThroughPair | null {
   return throughPairs(view, nid)[0] ?? null;
 }
 
@@ -151,7 +174,7 @@ export function mainUnderpass(view: NetworkView, site: MainSplitSite): boolean {
 }
 
 /** 按一对候选路段识别主路单独下穿或上跨的路口；这一对不是时返回 null。 */
-function splitSiteOf(view: NetworkView, nid: NodeId, pair: { inSeg: SegmentId; outSeg: SegmentId }): MainSplitSite | null {
+function splitSiteOf(view: NetworkView, nid: NodeId, pair: ThroughPair): MainSplitSite | null {
   const sIn = view.getSegment(pair.inSeg)!;
   const sOut = view.getSegment(pair.outSeg)!;
   const ia = innerPart(view, sIn.start, pair.inSeg);
