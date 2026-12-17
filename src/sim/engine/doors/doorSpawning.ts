@@ -6,12 +6,15 @@ import type { EngineState } from '../state';
 // 从门放车（docs/modules/doors.md"出发"）：门内排在最前面的出行等门所在车道有空隙才汇入。
 // 先看空隙再寻路：车道固定，空隙与路线无关，没有空隙时不占寻路额度、不抽随机数。
 
-/** 按门 id 升序，每个有排队的门每步最多放一辆车，直到寻路额度用完。 */
+/** 每个有排队的门每步最多放一辆车，直到寻路额度用完；起始的门每步轮换，额度不会总被 id 小的门用光。 */
 export function spawnFromDoors(st: EngineState): void {
   const doors = st.doors;
   if (doors.queued === 0) return;
-  for (const id of doors.ids()) {
+  const ids = doors.ids();
+  const start = doors.spawnTurn++ % ids.length;
+  for (let k = 0; k < ids.length; k++) {
     if (st.routeBudget <= 0) return;
+    const id = ids[(start + k) % ids.length]!;
     if (doors.queueLength(id) > 0 && doors.lane(id) >= 0) trySpawn(st, id);
   }
 }

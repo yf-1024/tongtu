@@ -388,9 +388,14 @@ export class Simulation {
         if (!this.engine.doors.has(op.id)) throw new Error(`门 ${op.id} 不存在`);
         this.removeDoor(op.id);
         break;
-      case 'trips':
+      case 'trips': {
+        // 出入口的排队满了会丢弃出行：放不下时整批不加，报出原因
+        const q = this.engine.queues;
+        const gw = 'node' in op.from ? this.engine.gateways.byNode.get(op.from.node) : undefined;
+        if (gw !== undefined && q.length[gw]! + op.count > q.limit) throw new Error(`出入口 ${(op.from as { node: number }).node} 的排队只能再放 ${q.limit - q.length[gw]!} 个出行`);
         for (let k = 0; k < op.count; k++) this.addDoorTrip(op.from, op.to, op.vehicleType);
         break;
+      }
     }
     return { id, doors: this.doors() };
   }

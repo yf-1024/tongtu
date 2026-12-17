@@ -25,7 +25,7 @@ export class TripQueues {
 
   constructor(
     count: number,
-    private readonly limit: number,
+    readonly limit: number,
   ) {
     this.dest = new Int32Array(count * limit);
     this.type = new Uint8Array(count * limit);

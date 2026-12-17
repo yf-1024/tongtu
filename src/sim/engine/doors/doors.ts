@@ -53,6 +53,8 @@ export interface DoorReading {
 
 /** 门离车道边两端至少留的距离（米）：车速最高时一步走约 3 m，门太靠近末端时车一步就越过门和车道边终点。 */
 const END_MARGIN = 5;
+/** 门离车道边起点至少的距离（米）：从路口驶入左侧车道的车要在门前换到最右车道，太近时来不及换、错过门。 */
+const START_MARGIN = 20;
 /** 车头越过门不超过这个距离（米）时算到达：一步最多走约 3 m，变道换进门所在车道时也可能已在门前方一点。 */
 const ARRIVE_WINDOW = 15;
 /** 路网修改后重新找位置：平面位置离新的最右车道超过这个距离（米）就算找不到。 */
@@ -89,6 +91,8 @@ export class Doors {
   queued = 0;
   /** 开过门所在车道末端仍没到达、绕行回来的次数。 */
   missed = 0;
+  /** 本步从哪个门开始放车（spawnFromDoors 每步轮换，寻路额度不会总被 id 小的门用光）。 */
+  spawnTurn = 0;
   /** 最近一次 laneNeed 返回非负数时：车头到门的距离（米）。 */
   toDoor = 0;
   /** 有向路段的键（路段 id × 2 + 方向）→ 编号；第一次放门时才建。 */
@@ -217,7 +221,7 @@ export class Doors {
   }
 
   /**
-   * 车辆 v（终点是门）车头到达门前：路线走到最后一条有向路段、在门所在的有向路段上，在门所在车道上（或所在车道换不过去），
+   * 车辆 v（终点是门）车头到达门前：在门所在的有向路段上、路线走到最后一段（路线作废时不看），在门所在车道上（或所在车道换不过去），
    * 车头越过门不到 ARRIVE_WINDOW。到达时完成出行并移除车辆，返回 true。
    */
   arrive(v: number): boolean {
@@ -226,7 +230,9 @@ export class Doors {
     const d = store.destDoor[v]!;
     const ds = this.ds(d);
     const e = store.edge[v]!;
-    if (ds < 0 || rg.edgeDs[e] !== ds || store.cursor[v] !== store.routeLength[v]! - 1 || (store.flags[v]! & FLAG_ROUTE_INVALID) !== 0) return false;
+    if (ds < 0 || rg.edgeDs[e] !== ds) return false;
+    // 路线作废（等重新寻路）的车已在门所在路段上，也在门前到达，不先开过门再绕回来
+    if ((store.flags[v]! & FLAG_ROUTE_INVALID) === 0 && store.cursor[v] !== store.routeLength[v]! - 1) return false;
     const lane = this.laneOf[d]!;
     if (e !== lane && this.lanesRight(e, lane) > 0) return false;
     const sd = e === lane ? this.sOf[d]! : (this.sOf[d]! * g.edgeLength[e]!) / g.edgeLength[lane]!;
@@ -272,6 +278,7 @@ export class Doors {
   inherit(old: Doors, segMap: ReadonlyMap<number, readonly number[]>, gwMap: Int32Array): void {
     this.nextId = old.nextId;
     this.missed = old.missed;
+    this.spawnTurn = old.spawnTurn;
     this.grow(old.dsOf.length);
     for (const [id, r] of old.records) {
       const kept: DoorRecord = { ...r, dest: [], destDoor: [], type: [], head: 0 };
@@ -330,7 +337,9 @@ export class Doors {
     this.laneOf[id] = lane;
     if (lane < 0) return;
     const len = this.st.g.edgeLength[lane]!;
-    this.sOf[id] = len > 2 * END_MARGIN ? Math.min(Math.max(s, END_MARGIN), len - END_MARGIN) : len / 2;
+    const lo = Math.min(START_MARGIN, len / 2);
+    const hi = Math.max(len - END_MARGIN, len / 2);
+    this.sOf[id] = Math.min(Math.max(s, lo), hi);
   }
 
   /** 车道边 lane 在弧长 s 处的行驶方向（单位向量）。 */
