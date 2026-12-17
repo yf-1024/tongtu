@@ -63,8 +63,7 @@ export class BuildingLayer {
     const colors: Color[] = [];
     for (const { parcel, marker, doors } of list) {
       seen.add(marker.id);
-      const massDoors: MassDoor[] = doors.filter((d) => d.kind !== 'road').map((d) => ({ kind: d.kind as 'vehicle' | 'pedestrian', point: d.point, outward: d.outward }));
-      for (const d of doors) if (d.kind === 'road') massDoors.push({ kind: 'road', point: d.point, outward: d.outward });
+      const massDoors: MassDoor[] = doors.map((d) => ({ kind: d.kind, point: d.point, outward: d.outward }));
       const signature = signatureOf(parcel.polygon, parcel.holes, marker, massDoors);
       let entry = this.cache.get(marker.id);
       if (!entry || entry.signature !== signature) {
