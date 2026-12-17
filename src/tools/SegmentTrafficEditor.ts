@@ -55,7 +55,7 @@ export class SegmentTrafficEditor {
   }
 
   hint(): string {
-    return this.segmentId !== null ? '在右侧面板设置加车道' : '点路段设置加车道';
+    return this.segmentId !== null ? '在面板里设置加车道' : '点路段设置加车道';
   }
 
   onPointerMove(e: ToolPointerEvent): void {

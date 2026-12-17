@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useState } from 'react';
 import type { AppApi } from '../app/AppApi';
 import type { EditPanelInfo } from '../tools/editPanelInfo';
 import { ROAD_NAME_MAX_LENGTH } from '../core/network/roadNames';
@@ -18,6 +18,23 @@ import './signal.css';
 /** 实线长度每步（米）和上限。 */
 const SOLID_STEP = 10;
 const SOLID_MAX = 100;
+
+/** 圆盘可用的高度：底部 dock（底部面板、提示条、工具条）以上的部分，圆盘不排在 dock 下面。 */
+function useRadialAreaHeight(active: boolean): number {
+  const [height, setHeight] = useState(() => window.innerHeight);
+  useLayoutEffect(() => {
+    if (!active) return;
+    // EditPanel 挂在 .tongtu-side 里，它的高度就是底部 dock 以上的区域
+    const host = document.querySelector('.tongtu-side');
+    if (!host) return;
+    const update = () => setHeight(host.getBoundingClientRect().height);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [active]);
+  return height;
+}
 
 /** 窗口尺寸；窗口大小变了圆盘按新尺寸重排。 */
 function useWindowSize() {
@@ -59,6 +76,7 @@ export function EditPanel({ app }: { app: AppApi }) {
   const info = useUiStore((s) => s.edit);
   const junction = useUiStore((s) => s.junctionEdit);
   const view = useWindowSize();
+  const radialH = useRadialAreaHeight(toolId === 'edit' && radial.stage !== null);
   const [hint, setHint] = useState<string | null>(null);
   // 选中或圆盘阶段变了，上一条悬停说明不再适用
   useEffect(() => setHint(null), [info, radial.stage]);
@@ -114,17 +132,17 @@ export function EditPanel({ app }: { app: AppApi }) {
   // 中心那块的实际大小：有幅选择时最宽，写原因时次之，其余最窄
   const wide = parts !== null || reason !== null || info.sectionEditReason !== null;
   const center = parts !== null ? { w: 232, h: 80 } : wide ? { w: 200, h: 88 } : { w: 96, h: 60 };
-  const { itemW, compact, radius } = radialRing(groups.length, center.w, center.h, view.w, view.h);
+  const { itemW, compact, radius } = radialRing(groups.length, center.w, center.h, view.w, radialH);
   // 圆盘往选中的路旁边挪开（挪出按钮圈的半径加一点余量），不盖住选中的路和把手
   const px = radial.x + (radial.away ? radial.away.x * (radius + 30) : 0);
   const py = radial.y + (radial.away ? radial.away.y * (radius + 30) : 0);
-  // 屏幕边至少留出按钮圈加半个按钮，宽窗口再多留一些
+  // 屏幕边和底部 dock 至少留出按钮圈加半个按钮，宽窗口再多留一些
   const marginX = Math.min(EDGE_MAX, Math.max(EDGE, view.w / 2 - radius - itemW / 2));
-  const marginY = Math.min(EDGE_MAX, Math.max(EDGE, view.h / 2 - radius - ITEM_H / 2));
+  const marginY = Math.min(EDGE_MAX, Math.max(EDGE, radialH / 2 - radius - ITEM_H / 2));
   const left = radius + itemW / 2 + marginX;
   const top = radius + ITEM_H / 2 + marginY;
   const cx = Math.min(Math.max(px, left), Math.max(left, view.w - left));
-  const cy = Math.min(Math.max(py, top), Math.max(top, view.h - top));
+  const cy = Math.min(Math.max(py, top), Math.max(top, radialH - top));
   const angleAt = (i: number) => (i / groups.length) * 2 * Math.PI - Math.PI / 2;
   // 值面板放在选中分组所在的一侧、圆盘外侧；窄窗口放不下时换到另一侧，仍放不下就夹在屏幕里
   const valuesPlacement = (() => {
