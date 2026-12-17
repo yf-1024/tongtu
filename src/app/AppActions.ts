@@ -19,6 +19,9 @@ import { setMixShare } from '../core/vehicleTypes';
 import type { TrafficTool } from '../tools/TrafficTool';
 import type { InterchangeTool } from '../tools/InterchangeTool';
 import type { RoundaboutTool } from '../tools/RoundaboutTool';
+import type { ZoningTool } from '../tools/ZoningTool';
+import type { ZoningBrushPatch } from '../tools/zoningPanel';
+import type { Intensity, LandUse } from '../core/parcels/types';
 import type { RingLanes } from '../core/network/roundabout';
 import type { InterchangeForm, InterchangeTier } from '../core/network/interchangeTemplate';
 import type { ScrollMode } from '../tools/wheelInput';
@@ -92,6 +95,7 @@ export abstract class AppActions implements AppApi {
   abstract readonly editTool: EditTool;
   abstract readonly interchangeTool: InterchangeTool;
   abstract readonly roundaboutTool: RoundaboutTool;
+  abstract readonly zoningTool: ZoningTool;
   abstract readonly traffic: TrafficSim;
   abstract readonly network: RoadNetwork;
   protected abstract readonly selection: VehicleSelection;
@@ -391,6 +395,22 @@ export abstract class AppActions implements AppApi {
 
   setRoundaboutLanes(lanes: RingLanes): void {
     this.roundaboutTool.setLanes(lanes);
+  }
+
+  setZoningBrush(patch: ZoningBrushPatch): void {
+    this.zoningTool.setBrush(patch);
+  }
+
+  setParcelUse(use: LandUse | 'none'): void {
+    this.zoningTool.setSelectedUse(use);
+  }
+
+  setParcelIntensity(intensity: Intensity): void {
+    this.zoningTool.setSelectedIntensity(intensity);
+  }
+
+  adjustParcelIndicators(delta: { readonly far?: number; readonly height?: number; readonly commercialShare?: number }): void {
+    this.zoningTool.adjustSelectedIndicators(delta);
   }
 
   setRoadMode(mode: RoadModeUi): void {

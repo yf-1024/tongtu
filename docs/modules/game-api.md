@@ -29,7 +29,7 @@
 | `junction` | `id`（要是平面路口：3 条及以上的臂） | 各臂（路段、方位角、进出口机动车道数、禁左禁掉头）、流向、控制方式；信号路口有相位、绿灯、黄灯、全红、周期、相位差、待转区；无信号路口有让行标志 |
 | `segment` | `id` | 两端节点和类型、长度、横断面、机动车道数、限速、限行、进口道实线长度 |
 | `blocks` | 无 | 全部[街坊](blocks.md)：`count`、`totalArea`（米²）、`items`（每项 `key`、`area`、`holes` 洞数、`corners`、`segments` 边界路段、`bounds`）；没有街坊缓存的会话报错 |
-| `parcels` | 无 | 全部[地块](parcels.md)：`count`、`totalArea`（米²）、`items`（每项 `block` 街坊 key、`index` 街坊内序号、`area`、`marker` 生效的标记点 id 或 null、`point` 内部一点、`bounds`）、`splitLines`（`id`、`points`）、`markers`（`id`、`x`、`y`）；没有地块缓存的会话报错 |
+| `parcels` | 无 | 全部[地块](parcels.md)：`count`、`totalArea`（米²）、`items`（每项 `block` 街坊 key、`index` 街坊内序号、`area`、`marker` 生效的标记点 id 或 null、`use`、`floorArea`、`point` 内部一点、`bounds`）、`splitLines`、`markers`（标记点的全部字段）；没有地块缓存的会话报错 |
 | `catalog` | 无 | 目录 |
 
 ### 运行数据查询
@@ -60,7 +60,9 @@
 | `removeGreenWave` | `waveId` | `planRemoveGreenWave` |
 | `addSplitLine` | `points`（`{x, y}` 数组，至少两个）；两端吸附到红线或切分线 | `planAddSplitLine`（`core/parcels/operations.ts`） |
 | `removeSplitLine` | `id` | `planRemoveSplitLine` |
-| `addParcelMarker`、`removeParcelMarker` | 加：`x`、`y`（点所在的地块要没有标记点）；删：`id` | `planAddMarker`、`planRemoveMarker` |
+| `zoneParcels` | `points`（各点所在的地块）、`use`（六种性质，`none` 清除）、`intensity`（默认 `mid`）、`commercialShare`（只用于 `mixed`）；指标取档的默认值 | `planZoneParcels` |
+| `setParcelIndicators` | `id`（标记点）、`far`、`height`、`commercialShare`；超出档上限时给警告 | `planSetParcelIndicators` |
+| `removeParcelMarker` | `id` | `planRemoveMarker` |
 | `setRuntime` | `demandPerMinute`、`speed`（`"0"` 暂停、`"1"`、`"2"`、`"4"`、`"6"`）、`walkMultiplier`、`bikeMultiplier`、`vehicleMixPercent`（交通组成，4 项整数百分比，和为 100）、`fastForwardSeconds` | `TrafficSim`（经 `App.gameHost()`） |
 
 结果摘要（路网修改，预览和提交相同）：`applied`（是否已提交）、`empty`（变更集为空，不入撤销栈）、`nodes` 和 `segments` 的 `added`、`removed` id 和 `modified`（每项 `id` 与 `fields`：字段名、改前值、改后值）、`splits`、`merges`、`warnings`、`extra`（操作特有，如 `addRoad` 的 `newSegmentIds`）、`undoLabel`。规划失败返回 `{ ok: false, errors: [{ path: '', message }] }`，`message` 是 `planXxx` 的错误原文；参数错误的 `path` 指到出错参数。

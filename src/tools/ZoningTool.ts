@@ -1,21 +1,26 @@
 import type { Vec2 } from '../core/math/types';
+import { FAR_RANGE, floorArea, HEIGHT_RANGE, indicatorWarnings, intensitySpec, LAND_USE_NAMES, SHARE_RANGE, zoningOf } from '../core/parcels/landUse';
 import { snapToBoundary, splitLineNear } from '../core/parcels/operations';
-import type { Parcel, SplitLineId } from '../core/parcels/types';
+import type { Intensity, LandUse, Parcel, ParcelMarker, SplitLineId } from '../core/parcels/types';
 import { ParcelOverlay } from '../render/ParcelOverlay';
+import { EMPTY_ZONING_PANEL, type ZoningBrush, type ZoningBrushPatch, type ZoningPanelInfo } from './zoningPanel';
 import type { EditorContext, HintText } from './EditorContext';
 import { cancelKeys } from './hints';
 import type { Tool, ToolContext, ToolPointerEvent } from './Tool';
 
-// 区划工具：显示街坊红线和地块边界，画切分线切地块，点地块选中（docs/design/zoning.md"街坊和地块"）。
+// 区划工具：显示街坊红线和地块边界，画切分线切地块，点地块选中；选了用地性质时点或拖过地块刷用地
+// （docs/design/zoning.md"街坊和地块""三种放法"）。
 
 const HINT: HintText = (d) => `点红线或切分线开始画切分线，点地块选中 · ${cancelKeys(d)} 退出`;
 const DRAW_HINT: HintText = (d) => `点街坊内加折点，点红线或切分线结束 · Backspace 退回 · ${cancelKeys(d)} 取消`;
 const LINE_HINT: HintText = (d) => `Delete 删除切分线 · ${cancelKeys(d)} 退出`;
+const BRUSH_HINT: HintText = (d) => `点地块或按住拖过几个地块刷用地 · ${cancelKeys(d)} 放下画笔`;
 /** 吸附半径（屏幕像素），换算成米后不小于 SNAP_MIN。 */
 const SNAP_PX = 12;
 const SNAP_MIN = 1;
 /** 结束点离起点至少这么远（米），免得双击在同一处结束。 */
 const MIN_LENGTH = 1;
+
 
 export class ZoningTool implements Tool {
   readonly id = 'zoning';
@@ -32,8 +37,62 @@ export class ZoningTool implements Tool {
   private lastZoom = 0;
   private dirty = false;
   private shownKey = '';
+  private brush: ZoningBrush = EMPTY_ZONING_PANEL.brush;
+  /** 按住左键正在刷：经过的点（每个地块记第一个点）。 */
+  private stroke: Vec2[] | null = null;
+  private panelKey = '';
 
-  constructor(private readonly editor: EditorContext) {}
+  constructor(
+    private readonly editor: EditorContext,
+    private readonly onPanel: (info: ZoningPanelInfo) => void,
+  ) {}
+
+  /** 改画笔；use 设为 null 放下画笔。 */
+  setBrush(patch: ZoningBrushPatch): void {
+    const { shareDelta, ...rest } = patch;
+    const share = this.brush.commercialShare + (shareDelta ?? 0);
+    this.brush = { ...this.brush, ...rest, commercialShare: Math.round(Math.min(SHARE_RANGE.max, Math.max(SHARE_RANGE.min, share)) * 100) / 100 };
+    this.stroke = null;
+    if (this.brush.use !== null) this.cancelDraft();
+    this.editor.setHint(this.brush.use !== null ? BRUSH_HINT : HINT);
+    this.dirty = true;
+    this.pushPanel(true);
+  }
+
+  /** 改选中地块的档：性质不变，指标换成新档的默认值。 */
+  setSelectedIntensity(intensity: Intensity): void {
+    const m = this.selectedMarker();
+    if (!m) return;
+    const r = this.editor.actions.zoneParcels([m.position], zoningOf(m.use, intensity, m.commercialShare), '改强度档');
+    if (!r.ok) this.editor.notify(r.errors.join('；'), 'error');
+  }
+
+  /** 选中地块的容积率、限高、商业占比在当前值上加减；超出规范上限只提示。 */
+  adjustSelectedIndicators(delta: { readonly far?: number; readonly height?: number; readonly commercialShare?: number }): void {
+    const m = this.selectedMarker();
+    if (!m) return;
+    const round = (x: number) => Math.round(x * 100) / 100;
+    const patch = {
+      ...(delta.far !== undefined ? { far: round(Math.min(FAR_RANGE.max, Math.max(FAR_RANGE.min, m.far + delta.far))) } : {}),
+      ...(delta.height !== undefined ? { height: round(Math.min(HEIGHT_RANGE.max, Math.max(HEIGHT_RANGE.min, m.height + delta.height))) } : {}),
+      ...(delta.commercialShare !== undefined && m.commercialShare !== undefined
+        ? { commercialShare: round(Math.min(SHARE_RANGE.max, Math.max(SHARE_RANGE.min, m.commercialShare + delta.commercialShare))) }
+        : {}),
+    };
+    const r = this.editor.actions.setParcelIndicators(m.id, patch, '改地块指标');
+    if (!r.ok) this.editor.notify(r.errors.join('；'), 'error');
+  }
+
+  /** 选中地块的性质改成 use（'none' 清除规划），档沿用地块原来的档，未规划时用画笔的档。 */
+  setSelectedUse(use: LandUse | 'none'): void {
+    if (!this.selectedAt) return;
+    const m = this.selectedMarker();
+    // 性质没变时保留手改的指标
+    if ((m?.use ?? 'none') === use) return;
+    const zoning = use === 'none' ? null : zoningOf(use, m?.intensity ?? this.brush.intensity, m?.commercialShare ?? this.brush.commercialShare);
+    const r = this.editor.actions.zoneParcels([m?.position ?? this.selectedAt], zoning, use === 'none' ? '清除用地' : '刷用地');
+    if (!r.ok) this.editor.notify(r.errors.join('；'), 'error');
+  }
 
   activate(ctx: ToolContext): void {
     this.ctx = ctx;
@@ -41,7 +100,8 @@ export class ZoningTool implements Tool {
     this.draftOverlay = new ParcelOverlay(ctx.overlay);
     this.lastRevision = -1;
     this.dirty = true;
-    this.editor.setHint(HINT);
+    this.editor.setHint(this.brush.use !== null ? BRUSH_HINT : HINT);
+    this.pushPanel(true);
   }
 
   deactivate(): void {
@@ -51,7 +111,9 @@ export class ZoningTool implements Tool {
     this.draft = null;
     this.selectedAt = null;
     this.pointer = null;
+    this.stroke = null;
     this.shownKey = '';
+    this.pushPanel(true);
     this.editor.setStatusReading(null);
     this.ctx = null;
   }
@@ -59,11 +121,37 @@ export class ZoningTool implements Tool {
   onPointerMove(e: ToolPointerEvent): void {
     this.pointer = { x: e.screenX, y: e.screenY, ground: e.ground };
     this.dirty = true;
+    if (this.stroke && e.ground) this.addToStroke(e.ground);
+  }
+
+  onPointerUp(e: ToolPointerEvent): void {
+    if (e.button !== 0 || !this.stroke) return;
+    const points = this.stroke;
+    this.stroke = null;
+    this.dirty = true;
+    const use = this.brush.use;
+    if (points.length === 0 || use === null) return;
+    const zoning = use === 'none' ? null : zoningOf(use, this.brush.intensity, this.brush.commercialShare);
+    const r = this.editor.actions.zoneParcels(points, zoning, use === 'none' ? '清除用地' : `刷用地：${LAND_USE_NAMES[use]}`);
+    if (!r.ok) this.editor.notify(r.errors.join('；'), 'error');
+    // 刷完选中最后一块，面板显示它的指标
+    else this.selectedAt = points[points.length - 1]!;
+  }
+
+  onPointerCancel(): void {
+    this.stroke = null;
+    this.dirty = true;
   }
 
   onPointerDown(e: ToolPointerEvent): void {
     if (e.button !== 0 || !e.ground) return;
     const p = e.ground;
+    if (this.brush.use !== null) {
+      this.stroke = [];
+      this.addToStroke(p);
+      this.dirty = true;
+      return;
+    }
     const snap = snapToBoundary(this.editor.parcels, p, this.snapRadius(e.screenX, e.screenY));
     this.dirty = true;
     if (!this.draft) {
@@ -109,9 +197,11 @@ export class ZoningTool implements Tool {
     return false;
   }
 
-  /** 画到一半先放弃这条线；有选中的地块先取消选中；都没有时退出。 */
+  /** 画到一半先放弃这条线；拿着画笔先放下；有选中的地块再取消选中；都没有时退出。 */
   onCancel(): boolean {
     if (this.draft) this.cancelDraft();
+    else if (this.stroke) this.stroke = null;
+    else if (this.brush.use !== null) this.setBrush({ use: null });
     else if (this.selectedAt) this.selectedAt = null;
     else {
       this.editor.exitTool();
@@ -122,7 +212,7 @@ export class ZoningTool implements Tool {
   }
 
   cursor(): 'pointer' | null {
-    return this.draft || this.hoverLine !== null ? 'pointer' : null;
+    return this.draft || this.hoverLine !== null || this.brush.use !== null ? 'pointer' : null;
   }
 
   update(): void {
@@ -140,32 +230,42 @@ export class ZoningTool implements Tool {
 
     const p = this.pointer?.ground ?? null;
     const radius = this.pointer ? this.snapRadius(this.pointer.x, this.pointer.y) : SNAP_MIN;
-    const snap = p ? snapToBoundary(parcels, p, radius) : null;
+    const painting = this.brush.use !== null;
+    const snap = p && !painting ? snapToBoundary(parcels, p, radius) : null;
     const hovered = p && !this.draft ? (parcels.parcelAt(p) ?? null) : null;
     const prevLine = this.hoverLine;
-    this.hoverLine = p && !this.draft ? splitLineNear(parcels, p, radius) : null;
-    if (!this.draft && (prevLine === null) !== (this.hoverLine === null)) this.editor.setHint(this.hoverLine !== null ? LINE_HINT : HINT);
+    this.hoverLine = p && !this.draft && !painting ? splitLineNear(parcels, p, radius) : null;
+    if (!this.draft && !painting && (prevLine === null) !== (this.hoverLine === null)) this.editor.setHint(this.hoverLine !== null ? LINE_HINT : HINT);
 
     const selected = this.selectedAt ? (parcels.parcelAt(this.selectedAt) ?? null) : null;
     if (this.selectedAt && !selected) this.selectedAt = null;
     const pixel = this.editor.camera.worldPerPixel;
-    const key = `${this.editor.revision}|${parcelKey(selected)}|${parcelKey(hovered)}|${zoom}`;
+    const stroked = this.stroke ? this.stroke.map((q) => parcels.parcelAt(q)).filter((x): x is Parcel => x !== undefined) : [];
+    const key = `${this.editor.revision}|${parcelKey(selected)}|${parcelKey(hovered)}|${stroked.map(parcelKey).join(',')}|${this.brush.use}|${zoom}`;
     if (key !== this.shownKey) {
       this.shownKey = key;
       const blocks = parcels.blocks.blocks();
+      const planned: { parcel: Parcel; use: LandUse }[] = [];
+      for (const x of parcels.all()) {
+        const m = parcels.markersIn(x)[0];
+        if (m) planned.push({ parcel: x, use: m.use });
+      }
+      const brushUse = this.brush.use;
       this.overlay.show(
         {
           blocks,
           cuts: blocks.flatMap((b) => parcels.cutsOf(b)),
-          planned: parcels.all().filter((x) => parcels.markersIn(x).length > 0),
+          planned,
           selected,
           hovered,
+          brush: brushUse === null ? null : { use: brushUse === 'none' ? null : brushUse, parcels: stroked.length > 0 ? stroked : hovered ? [hovered] : [] },
           pixel,
         },
         ground,
       );
-      this.editor.setStatusReading(selected ? parcelReading(selected, parcels.markersIn(selected).length > 0) : null);
+      this.editor.setStatusReading(selected ? parcelReading(selected, parcels.markersIn(selected)[0] ?? null) : null);
     }
+    this.pushPanel(false);
 
     this.draftOverlay.clear();
     if (this.draft) {
@@ -175,6 +275,42 @@ export class ZoningTool implements Tool {
     } else if (snap) {
       this.draftOverlay.showDraft([], snap.point, true, ground, pixel);
     }
+  }
+
+  private addToStroke(p: Vec2): void {
+    const parcel = this.editor.parcels.parcelAt(p);
+    if (!parcel || this.stroke!.some((q) => this.editor.parcels.parcelAt(q) === parcel)) return;
+    this.stroke!.push(p);
+  }
+
+  private selectedParcel(): Parcel | null {
+    return this.selectedAt ? (this.editor.parcels.parcelAt(this.selectedAt) ?? null) : null;
+  }
+
+  private selectedMarker(): ParcelMarker | null {
+    const parcel = this.selectedParcel();
+    return parcel ? (this.editor.parcels.markersIn(parcel)[0] ?? null) : null;
+  }
+
+  /** 画笔或选中地块的数据变了才推给面板。 */
+  private pushPanel(force: boolean): void {
+    const parcel = this.ctx ? this.selectedParcel() : null;
+    const marker = parcel ? (this.editor.parcels.markersIn(parcel)[0] ?? null) : null;
+    const key = JSON.stringify([this.brush, parcelKey(parcel), parcel?.area, marker]);
+    if (!force && key === this.panelKey) return;
+    this.panelKey = key;
+    this.onPanel({
+      brush: this.brush,
+      selected: parcel
+        ? {
+            area: parcel.area,
+            marker,
+            spec: marker ? intensitySpec(marker.use, marker.intensity) : null,
+            floorArea: marker ? floorArea(marker, parcel.area) : null,
+            warnings: marker ? indicatorWarnings(marker) : [],
+          }
+        : null,
+    });
   }
 
   private cancelDraft(): void {
@@ -196,12 +332,17 @@ function parcelKey(p: Parcel | null): string {
   return p ? `${p.blockKey}#${p.index}` : '';
 }
 
-function parcelReading(p: Parcel, planned: boolean): { text: string; tone: 'info'; title: string } {
-  const text = `地块 ${areaText(p.area)} · ${planned ? '已规划' : '未规划'}`;
+function parcelReading(p: Parcel, marker: ParcelMarker | null): { text: string; tone: 'info'; title: string } {
+  const text = `地块 ${areaText(p.area)} · ${marker ? LAND_USE_NAMES[marker.use] : '未规划'}`;
   return { text, tone: 'info', title: text };
 }
 
+/** 建筑面积：1 万平方米以上写万 m²。 */
+export function floorAreaText(m2: number): string {
+  return m2 >= 10000 ? `${(m2 / 10000).toFixed(2)} 万 m²` : `${Math.round(m2)} m²`;
+}
+
 /** 面积：1 公顷以上写公顷，以下写平方米。 */
-function areaText(m2: number): string {
+export function areaText(m2: number): string {
   return m2 >= 10000 ? `${(m2 / 10000).toFixed(2)} 公顷` : `${Math.round(m2)} m²`;
 }

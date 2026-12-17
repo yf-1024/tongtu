@@ -34,6 +34,9 @@ class TestActions extends AppActions {
   get roundaboutTool(): never {
     return null as never;
   }
+  get zoningTool(): never {
+    return null as never;
+  }
   get traffic(): never {
     return null as never;
   }

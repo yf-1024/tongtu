@@ -7,7 +7,8 @@ import type { Vec2 } from '../math/types';
 import { planRemoveRoads } from '../network/operations';
 import { RoadNetwork } from '../network/RoadNetwork';
 import { buildGrid, planRoad, v } from '../testing/scenarios';
-import { planAddMarker, planAddSplitLine, planRemoveMarker, planRemoveSplitLine } from './operations';
+import { indicatorWarnings, zoningOf } from './landUse';
+import { planAddSplitLine, planRemoveMarker, planRemoveSplitLine, planZoneParcels } from './operations';
 import { ParcelCache } from './ParcelCache';
 import { splitRegion } from './splitBlock';
 
@@ -97,13 +98,15 @@ describe('切分线', () => {
 describe('修路、拆路与地块', () => {
   it('修路切开有标记点的地块：标记点所在的一块保留，另一块复制；压在路上的标记点删掉、各块都复制；撤销重做逐字相同', () => {
     const { parcels, net, run, undo, markerAt, state } = setup();
-    run('标记', planAddMarker(parcels, v(-140, -100)));
-    run('标记', planAddMarker(parcels, v(100, -100)));
+    run('标记', planZoneParcels(parcels, [v(-140, -100)], zoningOf('residential', 'mid')));
+    run('标记', planZoneParcels(parcels, [v(100, -100)], zoningOf('residential', 'mid')));
     const s0 = state();
     // 竖路 x = −80 切开左下街坊（标记点在 x = −140 一侧）
     run('修路', planRoad(net, v(-80, -200), v(-80, 0)));
     expect(markerAt(v(-140, -100))).toBe(1);
     expect(markerAt(v(-40, -100))).toBe(3);
+    // 切出来的一块继承性质和指标
+    expect(net.parcelData.getMarker(3)).toMatchObject({ use: 'residential', intensity: 'mid', far: 2.8, height: 54 });
     // 横路 y = −100 正好压在右下街坊的标记点上
     run('修路', planRoad(net, v(0, -100), v(200, -100)));
     expect(net.parcelData.getMarker(2)).toBeUndefined();
@@ -121,8 +124,8 @@ describe('修路、拆路与地块', () => {
 
   it('拆路合并两个街坊：路中线变成切分线，两边地块和标记点不变；读档后地块相同', () => {
     const { parcels, net, blocks, run, undo, markerAt, state } = setup();
-    run('标记', planAddMarker(parcels, v(-100, -100)));
-    run('标记', planAddMarker(parcels, v(-100, 100)));
+    run('标记', planZoneParcels(parcels, [v(-100, -100)], zoningOf('residential', 'mid')));
+    run('标记', planZoneParcels(parcels, [v(-100, 100)], zoningOf('residential', 'mid')));
     const s0 = state();
     const sid = net.querySegments({ minX: -120, minY: -1, maxX: -80, maxY: 1 }).find((id) => {
       const seg = net.getSegment(id)!;
@@ -154,11 +157,11 @@ describe('修路、拆路与地块', () => {
 
   it('删掉的标记点不会被复制回来；拆路让街坊不再围合时标记点保留，路修回来后重新生效', () => {
     const { parcels, net, blocks, run, markerAt } = setup();
-    run('标记', planAddMarker(parcels, v(100, 100)));
+    run('标记', planZoneParcels(parcels, [v(100, 100)], zoningOf('residential', 'mid')));
     run('删标记', planRemoveMarker(parcels, 1));
     expect(markerAt(v(100, 100))).toBe(0);
 
-    run('标记', planAddMarker(parcels, v(-100, -100)));
+    run('标记', planZoneParcels(parcels, [v(-100, -100)], zoningOf('residential', 'mid')));
     const edge = net.querySegments({ minX: -201, minY: -120, maxX: -199, maxY: -80 })[0]!;
     run('拆路', planRemoveRoads(net, [edge]));
     expect(blocks.blockAt(v(-100, -100))).toBeUndefined();
@@ -170,10 +173,45 @@ describe('修路、拆路与地块', () => {
   it('删掉两个有标记点的地块之间的切分线：合成的地块只留 id 小的标记点', () => {
     const { parcels, net, run, markerAt, across } = setup();
     run('画切分线', planAddSplitLine(parcels, across()));
-    run('标记', planAddMarker(parcels, v(-60, -100)));
-    run('标记', planAddMarker(parcels, v(-140, -100)));
+    run('标记', planZoneParcels(parcels, [v(-60, -100)], zoningOf('residential', 'mid')));
+    run('标记', planZoneParcels(parcels, [v(-140, -100)], zoningOf('residential', 'mid')));
     run('删切分线', planRemoveSplitLine(parcels, 1));
     expect(net.parcelData.markers().map((m) => m.id)).toEqual([1]);
     expect(markerAt(v(-140, -100))).toBe(1);
+  });
+});
+
+describe('刷用地和指标', () => {
+  it('拖过几个地块一次刷上；重刷改性质不换标记点；清除删掉标记点；撤销逐字还原；性质和指标进存档', () => {
+    const { parcels, net, run, undo, markerAt, state } = setup();
+    const s0 = state();
+    // 前两个点在同一个街坊里，只算一次
+    run('刷用地', planZoneParcels(parcels, [v(-100, -100), v(-120, -80), v(100, -100), v(100, 100)], zoningOf('mixed', 'high', 0.3)));
+    expect(net.parcelData.markers().map((m) => [m.id, m.use, m.far, m.commercialShare])).toEqual([
+      [1, 'mixed', 3.1, 0.3],
+      [2, 'mixed', 3.1, 0.3],
+      [3, 'mixed', 3.1, 0.3],
+    ]);
+    run('刷用地', planZoneParcels(parcels, [v(100, 100)], zoningOf('industrial', 'low')));
+    expect(net.parcelData.getMarker(3)).toEqual({ id: 3, position: v(100, 100), use: 'industrial', intensity: 'low', far: 0.8, height: 15 });
+    run('清除', planZoneParcels(parcels, [v(100, -100)], null));
+    expect(markerAt(v(100, -100))).toBe(0);
+
+    const copy = RoadNetwork.fromJSON(JSON.parse(JSON.stringify(net.toJSON())) as unknown);
+    expect(copy.parcelData.markers()).toEqual(net.parcelData.markers());
+
+    undo.undo();
+    undo.undo();
+    undo.undo();
+    expect(state()).toBe(s0);
+  });
+
+  it('容积率、限高超出档的上限时提示，档内不提示', () => {
+    expect(indicatorWarnings(zoningOf('residential', 'low'))).toEqual([]);
+    expect(indicatorWarnings({ ...zoningOf('residential', 'low'), far: 2, height: 30 })).toEqual([
+      '容积率 2 超过 1.6（多层Ⅰ类上限，GB 50180-2018 表 4.0.2）',
+      '限高 30 m 超过 27 m（多层Ⅰ类上限，GB 50180-2018 表 4.0.2）',
+    ]);
+    expect(indicatorWarnings({ ...zoningOf('office', 'mid'), far: 3.5 })).toEqual(['容积率 3.5 超过 3（办公中档暂定上限）']);
   });
 });

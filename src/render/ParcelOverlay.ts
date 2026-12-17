@@ -3,11 +3,11 @@ import type { Block } from '../core/blocks/types';
 import type { Ground } from '../core/ground';
 import { triangulate } from '../core/math/polygon';
 import type { Vec2 } from '../core/math/types';
-import type { Parcel } from '../core/parcels/types';
+import type { LandUse, Parcel } from '../core/parcels/types';
 import { toThreeComponents } from './coords';
 import { overlayMaterial } from './LaneLinkOverlay';
 
-// 区划工具的地图图层：街坊红线、地块边界、选中和指向的地块、正在画的切分线。贴着地面画（每个顶点各取地面高度）。
+// 区划工具的地图图层：按用地性质着色的地块、街坊红线、地块边界、选中和指向的地块、正在画的切分线。贴着地面画（每个顶点各取地面高度）。
 
 const LIFT = 0.25;
 /** 长边按这个间距加点，起伏地形上不钻进地面（米）。 */
@@ -16,17 +16,30 @@ const STEP = 8;
 const RED_LINE = 0xe5484d;
 const CUT_LINE = 0xffffff;
 const DRAFT_LINE = 0xffb224;
-const SELECTED_FILL = 0x3b82f6;
-const PLANNED_FILL = 0xf5d90a;
+const SELECTED = 0x3b82f6;
 const HOVER_FILL = 0xffffff;
+/** 清除规划的画笔经过的地块。 */
+const ERASE_FILL = 0x1f2937;
+
+/** 用地性质的颜色，按国内规划图惯例：居住黄、商业红、商务粉紫、工业褐、绿地绿，商住混合橙。面板的色块也用它。 */
+export const LAND_USE_COLORS: Readonly<Record<LandUse, number>> = {
+  residential: 0xf5d90a,
+  commercial: 0xff3d3d,
+  office: 0xc76bd9,
+  industrial: 0x8b5a2b,
+  green: 0x3cb371,
+  mixed: 0xff9a3c,
+};
 
 export interface ParcelView {
   readonly blocks: readonly Block[];
   readonly cuts: readonly (readonly [Vec2, Vec2])[];
-  /** 有标记点的地块，淡淡填色。 */
-  readonly planned: readonly Parcel[];
+  /** 有标记点的地块，按用地性质填色。 */
+  readonly planned: readonly { readonly parcel: Parcel; readonly use: LandUse }[];
   readonly selected: Parcel | null;
   readonly hovered: Parcel | null;
+  /** 拿着画笔时画笔经过（或指着）的地块，用画笔的颜色预览；use 为 null 是清除。 */
+  readonly brush: { readonly use: LandUse | null; readonly parcels: readonly Parcel[] } | null;
   /** 一个屏幕像素对应的地面距离（米）：线宽按像素定，远看近看一样粗。 */
   readonly pixel: number;
 }
@@ -107,15 +120,27 @@ export class ParcelOverlay {
 
   show(view: ParcelView, ground: Ground): void {
     this.clear();
-    const fills = new GroundShapes(ground, LIFT);
-    for (const p of view.planned) fills.fill(p.polygon);
-    this.add(fills, PLANNED_FILL, 0.3, 1);
-    const sel = new GroundShapes(ground, LIFT + 0.01);
-    if (view.selected) sel.fill(view.selected.polygon);
-    this.add(sel, SELECTED_FILL, 0.35, 2);
+    const byUse = new Map<LandUse, GroundShapes>();
+    const brushed = new Set(view.brush?.parcels);
+    for (const { parcel, use } of view.planned) {
+      if (brushed.has(parcel)) continue;
+      let g = byUse.get(use);
+      if (!g) byUse.set(use, (g = new GroundShapes(ground, LIFT)));
+      g.fill(parcel.polygon);
+    }
+    for (const [use, g] of byUse) this.add(g, LAND_USE_COLORS[use], 0.65, 1);
+    if (view.brush) {
+      const g = new GroundShapes(ground, LIFT);
+      for (const p of view.brush.parcels) g.fill(p.polygon);
+      this.add(g, view.brush.use ? LAND_USE_COLORS[view.brush.use] : ERASE_FILL, 0.8, 1);
+    }
     const hov = new GroundShapes(ground, LIFT + 0.01);
-    if (view.hovered && view.hovered !== view.selected) hov.fill(view.hovered.polygon);
+    if (view.hovered && view.hovered !== view.selected && !view.brush) hov.fill(view.hovered.polygon);
     this.add(hov, HOVER_FILL, 0.18, 2);
+    // 选中的地块描蓝边，不盖住性质的颜色
+    const sel = new GroundShapes(ground, LIFT + 0.03);
+    if (view.selected) for (const ring of [view.selected.polygon, ...view.selected.holes]) sel.line(ring, 5 * view.pixel, true);
+    this.add(sel, SELECTED, 0.95, 4);
     const cuts = new GroundShapes(ground, LIFT + 0.02);
     for (const [a, b] of view.cuts) cuts.bar(a, b, 2.5 * view.pixel);
     this.add(cuts, CUT_LINE, 0.9, 3);
