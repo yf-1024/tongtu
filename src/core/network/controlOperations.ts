@@ -19,6 +19,8 @@ export type ControlEditResult =
       /** 没有任何变化时是空变更集（UndoStack.execute 不会入栈）。 */
       readonly changeset: Changeset;
       readonly warnings: string[];
+      /** 警告的悬停说明，按警告文字索引；没有时缺省。 */
+      readonly warningDetails?: Readonly<Record<string, string>>;
     }
   | { readonly ok: false; readonly errors: string[]; readonly warnings: string[] };
 

@@ -99,7 +99,7 @@ export class EditTool implements Tool, XrayDemandSource {
       return;
     }
     this.editor.execute(joinKindLabel(target), r.changeset);
-    for (const w of r.warnings) this.editor.notify(w, 'warn');
+    for (const w of r.warnings) this.editor.notify(w, 'warn', r.warningDetails?.[w]);
     this.roads.followChangeset(r.changeset);
     this.setStage('idle');
   }

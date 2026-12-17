@@ -13,6 +13,6 @@
 
 `blocker.elevation` 是冲突对象在圈处的路面高程（`withElevation`：节点取节点高程，路段取投影处高程），`BlockerRing` 按它画，高架上的冲突不画到地面。
 
-交角太小等没有对象的拒绝只有短句文字。预览和拖动（`BlockerRing`）用红圈标出，标签写 `blocker.text`；`blocker.detail` 在预览标签、状态栏通知的悬停提示（`title`）里显示。
+交角太小等没有对象的拒绝只有短句文字。预览和拖动（`BlockerRing`）用红圈标出，标签写 `blocker.text`；`blocker.detail` 在预览标签、状态栏通知的悬停提示（`title`）里显示。警告的悬停说明用 `PlanResult.warningDetails`（按警告文字索引），同样在预览标签和通知里显示。
 
 测试：`planBlocker.test.ts`。

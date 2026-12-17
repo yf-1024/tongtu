@@ -391,7 +391,8 @@ export class RoadTool implements Tool, XrayDemandSource {
     this.onBuilt?.(result.newSegmentIds[0]!);
     const reset = resetNotice(result);
     if (result.warnings.length > 0) {
-      this.editor.notify(`已修路：${result.warnings.join('；')}${reset ? `；${reset}` : ''}`, 'warn');
+      const detail = result.warnings.flatMap((w) => (result.warningDetails?.[w] ? [result.warningDetails[w]!] : [])).join('；');
+      this.editor.notify(`已修路：${result.warnings.join('；')}${reset ? `；${reset}` : ''}`, 'warn', detail || undefined);
     } else if (reset) {
       this.editor.notify(reset, 'info');
     }

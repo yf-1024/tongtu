@@ -104,7 +104,7 @@ export function planSetJoinMode(net: RoadNetwork, nodeId: NodeId, target: JoinKi
   if (current === target) return { ok: true, changeset: emptyChangeset(), warnings: [] };
   const step = planJoin(net, nodeId, current, target);
   if (!step.ok) return fail(step.error);
-  return { ok: true, changeset: step.changeset, warnings: step.warnings };
+  return { ok: true, changeset: step.changeset, warnings: step.warnings, ...(step.warningDetails ? { warningDetails: step.warningDetails } : {}) };
 }
 
 function planJoin(net: RoadNetwork, nodeId: NodeId, current: JoinKind, target: JoinKind, validate = true): MainCrossResult {
@@ -125,7 +125,12 @@ function planJoin(net: RoadNetwork, nodeId: NodeId, current: JoinKind, target: J
   if (target === 'under' || target === 'over') {
     const r = planMainCross(base, nodeId, target);
     if (!r.ok) return { ok: false, error: r.error };
-    return { ok: true, changeset: combineChangesets(atGradeCs, r.changeset), warnings: [...warnings, ...r.warnings] };
+    return {
+      ok: true,
+      changeset: combineChangesets(atGradeCs, r.changeset),
+      warnings: [...warnings, ...r.warnings],
+      ...(r.warningDetails ? { warningDetails: r.warningDetails } : {}),
+    };
   }
   // 平交、仅辅路：改节点、清设定；目标仅辅路时先删两条组合臂在这一端的进口道展宽（车道连接按 planApproachWidening 改）
   let widened = false;

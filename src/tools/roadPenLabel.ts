@@ -171,11 +171,12 @@ export function penLabel(p: PenState, h: SnapResult, plan: PlanResult | Parallel
       if (blocker) lines.push({ text: blocker.text, tone: 'error', ...(blocker.detail ? { detail: blocker.detail } : {}) });
       else for (const e of plan.errors) lines.push({ text: e, tone: 'error' });
     }
+    const warningDetails = 'warningDetails' in plan ? plan.warningDetails : undefined;
     for (const w of plan.warnings) {
       // 半径、平曲线长度的对照已经在上面按档位上了色，不再重复贴同一句规划警告；其它警告照常显示。
       // 平行时上面按笔线对照，规划按每条路判（内侧那条半径更小），句子要留着
       if (!parallelOn(p) && (w.startsWith('最小半径 ') || w.startsWith('平曲线长度 '))) continue;
-      lines.push({ text: w, tone: 'warn' });
+      lines.push({ text: w, tone: 'warn', ...(warningDetails?.[w] ? { detail: warningDetails[w] } : {}) });
     }
   }
   const marks = notes.marks;

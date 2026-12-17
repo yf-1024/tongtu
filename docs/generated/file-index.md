@@ -279,20 +279,20 @@
 | `TemplateRun` | 类 | 934 | 逐步规划（预览每帧走一步）：step 返回后看 finished，结果在 result() |
 | `planInterchange` | 函数 | 1062 | 一次规划整座立交 |
 
-## `src/core/network/mainCross.ts`（660 行）
+## `src/core/network/mainCross.ts`（724 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
 | `MainCrossSite` | 接口 | 38 | 主路下穿、上跨能做的路口：一条组合路段穿过路口（驶入、驶出各一段，横断面相同），主幅两侧都有辅路 |
 | `MainCrossResult` | 类型 | 48 |  |
-| `approachDegradeTexts` | 函数 | 55 | 路口 nid 建成时记下的、仍然有效的"辅路没设进口道展宽"说明：那条路段还在路口上，并且这一端仍没有展宽 |
-| `mainCrossSite` | 函数 | 67 | 路口 nid 能做主路下穿、上跨时返回它 |
-| `planMainCross` | 函数 | 213 | 主路下穿或上跨路口 nid（路口圆盘"主路下穿""主路上跨"）：主幅在路口前后单独成路段，按交叉方式的默认坡度和净空 （crossingDesign，与修路的下穿、上跨相同）下穿或上跨路口，两端合幅点放在主幅离开地面处（第一个变坡点再往外一个竖曲线切线长） |
-| `planMainAtGrade` | 函数 | 517 | 主路回到地面（切到平交、仅辅路或换一种分开方式时的一步）：去掉主幅单独的一段和两端合幅点，路口两侧接回组合路段穿过路口 |
-| `withMainCrossings` | 函数 | 600 | 修主辅路或平行路时的交叉方式（下穿、上跨）只作用于主幅：整笔按平交修，这一笔新成的主辅路路口（主幅两侧都有辅路）逐个做主路下穿或上跨 |
-| `withMainCrossChoices` | 函数 | 609 | 按交点标签选的交叉方式：新成的主辅路路口取离它最近的非平交标签（2 m 内），没标或平交的路口保持平交 |
+| `approachDegradeTexts` | 函数 | 57 | 路口 nid 建成时记下的、仍然有效的"辅路没设进口道展宽"说明：那条路段还在路口上，并且这一端仍没有展宽 |
+| `mainCrossSite` | 函数 | 72 | 路口 nid 能做主路下穿、上跨时返回它 |
+| `planMainCross` | 函数 | 218 | 主路下穿或上跨路口 nid（路口圆盘"主路下穿""主路上跨"）：主幅在路口前后单独成路段，按交叉方式的默认坡度和净空 （crossingDesign，与修路的下穿、上跨相同）下穿或上跨路口，两端合幅点放在主幅离开地面处（第一个变坡点再往外一个竖曲线切线长） |
+| `planMainAtGrade` | 函数 | 550 | 主路回到地面（切到平交、仅辅路或换一种分开方式时的一步）：去掉主幅单独的一段和两端合幅点，路口两侧接回组合路段穿过路口 |
+| `withMainCrossings` | 函数 | 645 | 修主辅路或平行路时的交叉方式（下穿、上跨）只作用于主幅：整笔按平交修，这一笔新成的主辅路路口（主幅两侧都有辅路）逐个做主路下穿或上跨 |
+| `withMainCrossChoices` | 函数 | 654 | 按交点标签选的交叉方式：新成的主辅路路口取离它最近的非平交标签（2 m 内），没标或平交的路口保持平交 |
 
-## `src/core/network/operations.ts`（1418 行）
+## `src/core/network/operations.ts`（1420 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -300,17 +300,17 @@
 | `AddRoadRequest` | 接口 | 64 |  |
 | `alignedEndPoint` | 函数 | 125 | 新路一端按对齐方式接到已有路端（断头节点 nodeId）时，新路这一端中心线端点的位置（T12b 的吸附点据此给出新路的起点或终点） |
 | `PlanResult` | 类型 | 159 |  |
-| `RemovePlanResult` | 类型 | 179 |  |
-| `SnapResult` | 接口 | 193 |  |
-| `findSnap` | 函数 | 204 | 最近的吸附目标：节点优先，其次路段上的投影点 |
-| `planAddRoad` | 函数 | 406 | 规划修一条路 |
-| `finishPlannedChange` | 函数 | 1193 | 分段规划（AddRoadRequest.deferCheck）拼好的整个变更集做 finishPlan：接缝合并、进口道展宽善后、完整校验 |
-| `planRemoveSegment` | 函数 | 1245 | 规划删除一条路段，同时删除因此变成孤立的节点 |
-| `removalGroup` | 函数 | 1312 | 拆路工具点路段 sid 时一起拆的路段：出口匝道的逐级限速段和它们降到的那一段（M5-P183），其余只有 sid 自己 |
-| `planRemoveRoad` | 函数 | 1317 | 拆路工具：拆掉 removalGroup 的各段，合成一个变更集（一步撤销） |
-| `planRemoveRoads` | 函数 | 1345 | 拖选拆除：把几段路（各自带 removalGroup）一次拆掉，合成一个变更集（一步撤销） |
-| `RoadPreviewRequest` | 接口 | 1374 |  |
-| `computeRoadPreview` | 函数 | 1392 | 不依赖路网，直接根据曲线、横断面和两端高程算出路段几何（不做路口退让），供绘制工具显示虚影 |
+| `RemovePlanResult` | 类型 | 181 |  |
+| `SnapResult` | 接口 | 195 |  |
+| `findSnap` | 函数 | 206 | 最近的吸附目标：节点优先，其次路段上的投影点 |
+| `planAddRoad` | 函数 | 408 | 规划修一条路 |
+| `finishPlannedChange` | 函数 | 1195 | 分段规划（AddRoadRequest.deferCheck）拼好的整个变更集做 finishPlan：接缝合并、进口道展宽善后、完整校验 |
+| `planRemoveSegment` | 函数 | 1247 | 规划删除一条路段，同时删除因此变成孤立的节点 |
+| `removalGroup` | 函数 | 1314 | 拆路工具点路段 sid 时一起拆的路段：出口匝道的逐级限速段和它们降到的那一段（M5-P183），其余只有 sid 自己 |
+| `planRemoveRoad` | 函数 | 1319 | 拆路工具：拆掉 removalGroup 的各段，合成一个变更集（一步撤销） |
+| `planRemoveRoads` | 函数 | 1347 | 拖选拆除：把几段路（各自带 removalGroup）一次拆掉，合成一个变更集（一步撤销） |
+| `RoadPreviewRequest` | 接口 | 1376 |  |
+| `computeRoadPreview` | 函数 | 1394 | 不依赖路网，直接根据曲线、横断面和两端高程算出路段几何（不做路口退让），供绘制工具显示虚影 |
 
 ## `src/core/network/parallelRoad.ts`（641 行）
 
@@ -524,7 +524,7 @@
 |---|---|---|---|
 | `RoadEditor` | 类 | 56 |  |
 
-## `src/tools/RoadTool.ts`（898 行）
+## `src/tools/RoadTool.ts`（899 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|

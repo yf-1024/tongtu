@@ -161,6 +161,8 @@ export type PlanResult =
       readonly ok: true;
       readonly changeset: Changeset;
       readonly warnings: string[];
+      /** 警告的悬停说明（差值、规范值），按警告文字索引；没有时缺省。 */
+      readonly warningDetails?: Readonly<Record<string, string>>;
       /**
        * 新路的起点、终点节点（可能是已有节点）。连续绘制时下一段从 endNodeId 开始。
        * 原来是断头、续画时合成一段的端点已经被合掉，在变更集应用后不存在。
