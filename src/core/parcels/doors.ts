@@ -89,6 +89,8 @@ export interface ParcelDoors {
   readonly doors: readonly PlacedDoor[];
   /** 临次干路、支路的红线总长（米）；只在开了沿街底商时计算，否则为 0（出行计划算底商面积用）。 */
   readonly shopFrontage: number;
+  /** 临次干路、支路的红线线段；只在开了沿街底商时有（体块建筑挑出临街楼栋、底层画商店用）。 */
+  readonly shopEdges: readonly (readonly [Vec2, Vec2])[];
 }
 
 /** 一段临路边：沿同一条路段、同一侧的红线折线。 */
@@ -206,7 +208,9 @@ export class DoorPlanner {
         checks: [],
       });
     }
-    return { parcel, marker, doors, shopFrontage: marker.shops ? runs.reduce((sum, r) => sum + (SHOP_CLASSES.has(r.roadClass) ? r.length : 0), 0) : 0 };
+    const shopRuns = marker.shops ? runs.filter((r) => SHOP_CLASSES.has(r.roadClass)) : [];
+    const shopEdges = shopRuns.flatMap((r) => r.points.slice(1).map((q, i): readonly [Vec2, Vec2] => [r.points[i]!, q]));
+    return { parcel, marker, doors, shopFrontage: shopRuns.reduce((sum, r) => sum + r.length, 0), shopEdges };
   }
 
   /** p 附近 maxDistance 以内、地块临路边上能开 kind 门的最近点；落不上为 null。拖门预览和提交用。 */

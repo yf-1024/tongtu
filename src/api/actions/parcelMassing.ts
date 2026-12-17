@@ -49,13 +49,13 @@ export const parcelMassingQuery: QueryDef<Record<string, never>, ParcelMassingRe
   params: { type: 'object', description: '无参数', fields: {} },
   returns:
     '{ parcels }：每个已规划地块 marker、layout（rows 行列式、courtyard 围合式、points 点式）、area、targetFloorArea（容积率 × 面积）、floorArea（排出的）、far（实际容积率）、' +
-    'coverage（建筑密度）、maxHeight、buildings（kind、service 配套种类 community 社区服务站 / kindergarten 幼儿园 / null、x、y 中心、width 长、depth 进深、angle 长边方向弧度、floors、height 米）、gardens、roads 的个数。',
+    'coverage（建筑密度）、maxHeight、buildings（kind、service 配套种类 community 社区服务站 / kindergarten 幼儿园 / null、shop 是否临街底层商店（开了沿街底商）、x、y 中心、width 长、depth 进深、angle 长边方向弧度、floors、height 米）、gardens、roads 的个数。',
   run({ parcels, geometry }) {
     if (!parcels) throw new Error('没有地块：这个会话没有接地块缓存');
     return {
-      parcels: new DoorPlanner(parcels, geometry).all().map(({ parcel, marker, doors }) => {
+      parcels: new DoorPlanner(parcels, geometry).all().map(({ parcel, marker, doors, shopEdges }) => {
         const massDoors: MassDoor[] = doors.map((d) => ({ kind: d.kind, point: d.point, outward: d.outward }));
-        const m = planMassing(parcel, marker, massDoors);
+        const m = planMassing(parcel, marker, massDoors, shopEdges);
         return {
           marker: marker.id,
           layout: m.layout,
@@ -68,6 +68,7 @@ export const parcelMassingQuery: QueryDef<Record<string, never>, ParcelMassingRe
           buildings: m.buildings.map((b) => ({
             kind: b.kind,
             service: b.service ?? null,
+            shop: b.shop === true,
             x: round(b.center.x, 1),
             y: round(b.center.y, 1),
             width: round(b.width, 1),
