@@ -34,6 +34,7 @@ function setup() {
     roadUse: async (segment) => sim.roadUse(segment),
     lanes: async () => ({ table, load: sim.laneLoad() }),
     vehicle: async (id) => sim.vehicleInfo(id),
+    doors: async (op) => sim.doorOp(op),
   };
   const api = createGameApi(() => ({ network: net, geometry: cache, sim: backend }));
   return { api, net, advance };

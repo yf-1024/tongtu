@@ -16,10 +16,14 @@ export interface SegmentDirectionStats {
   readonly queued: number;
   /** 剩余路线经过这个方向的机动车数（不一定已在这条路上）。 */
   readonly routedVehicles: number;
-  /** 这些车按起终点出入口分组，前 5 组。 */
+  /** 这些车按起终点（出入口或门）分组，前 5 组。 */
   readonly groups: readonly {
+    /** 出入口节点 id；那一端是门时为 -1。 */
     readonly originNode: number;
     readonly destNode: number;
+    /** 门 id；那一端不是门时为 -1。 */
+    readonly originDoor: number;
+    readonly destDoor: number;
     readonly count: number;
     /** 组里一辆车的整条路线（含已走过的部分）。 */
     readonly route: readonly { readonly segment: SegmentId; readonly direction: Direction }[];
@@ -54,6 +58,8 @@ export async function segmentRunStats(world: ApiWorld, id: SegmentId, time: numb
         groups: (used?.groups ?? []).map((g) => ({
           originNode: g.originNode,
           destNode: g.destNode,
+          originDoor: g.originDoor,
+          destDoor: g.destDoor,
           count: g.count,
           route: g.route.map((r) => ({ segment: r.segment, direction: r.direction === 0 ? ('forward' as const) : ('backward' as const) })),
         })),

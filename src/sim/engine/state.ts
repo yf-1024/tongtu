@@ -2,6 +2,7 @@ import type { LaneGraph } from '../graph/types';
 import { PathMemo } from './junction/pathMemo';
 import { type SimConfig } from './config';
 import { DemandGenerator, TripQueues } from './demand/demand';
+import { Doors } from './doors/doors';
 import { type Gateways, findGateways } from './demand/gateways';
 import { EdgeLists } from './edgeLists';
 import { EdgeStats } from './edgeStats';
@@ -37,6 +38,8 @@ export class EngineState {
   readonly gateways: Gateways;
   readonly queues: TripQueues;
   readonly demand: DemandGenerator;
+  /** 门（doors/doors.ts）：路网修改后由 graphChange.ts 交给新状态（Doors.inherit）。 */
+  readonly doors: Doors;
   readonly signals: SignalController;
   /** 人行横道上过街的人；config.pedestrians 为假时为 null。 */
   readonly pedestrians: Pedestrians | null;
@@ -136,6 +139,7 @@ export class EngineState {
     this.viaRoute = new ViaRoute(this.rg, config.uturnMaxLegSegments);
     this.queues = new TripQueues(this.gateways.count, config.gatewayQueueLimit);
     this.demand = new DemandGenerator(this.gateways, demandRng);
+    this.doors = new Doors(this);
     this.signals.update(this.time);
     const walkOn = config.pedestrians && g.walk !== undefined && (oldWalking ? oldWalking.walkMultiplier : config.walkMultiplier) > 0;
     this.pedestrians = config.pedestrians ? new Pedestrians(g, this.signals, pedestrianRng, oldPedestrians, !walkOn) : null;
@@ -152,6 +156,14 @@ export class EngineState {
   /** 车辆 slot 的查找距离：max(最小查找距离, v × 查找时间)。 */
   leaderRange(slot: number): number {
     return Math.max(this.config.leaderRangeMin, this.store.v[slot]! * this.config.leaderRangeTime);
+  }
+
+  /** 车辆 slot 路线的终点有向路段：终点是门时是门所在的，否则是终点出入口的驶入路段；没有（门找不到位置、没有终点）为 -1。 */
+  goalDs(slot: number): number {
+    const door = this.store.destDoor[slot]!;
+    if (door >= 0) return this.doors.ds(door);
+    const dest = this.store.dest[slot]!;
+    return dest >= 0 ? this.gateways.inDs[dest]! : -1;
   }
 
   /** 把车辆从路网里移除，释放路线和槽位。 */

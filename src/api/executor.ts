@@ -1,6 +1,7 @@
 import { type ChangeSummary, summarizeChangeset } from './summary';
 import { commitAction, planAction } from './commit';
 import { applyRuntime, previewRuntime, runtimeProblems, type RuntimeArgs } from './actions/runtime';
+import type { DoorResult } from './actions/doors';
 import type { ActionDef, ActionHost, ApiWorld, CallResult, RuntimeSettings } from './types';
 
 // 执行器：所有路网修改操作共用。预览只规划不提交；提交成功后进撤销栈；摘要由变更集统一生成。
@@ -27,7 +28,7 @@ export interface RuntimeResult {
   readonly after: RuntimeSettings;
 }
 
-export type ActionResult = NetworkResult | RuntimeResult;
+export type ActionResult = NetworkResult | RuntimeResult | DoorResult;
 
 export interface HistoryResult {
   /** 是否真的撤销或重做了一步。 */

@@ -14,6 +14,8 @@ import { type PeopleView, SIGNAL_FLOATS, personViews, recordViews, signalView, s
 import { RecentTrips } from './recentTrips';
 import { SnapshotWriter } from './snapshotWriter';
 import { initVehicle, setEntrySpeed, spawnFromQueues } from './spawning';
+import { type DoorOp, type DoorReading, type DoorResult, type DoorSpec, type TripEnd } from './doors/doors';
+import { spawnFromDoors } from './doors/doorSpawning';
 import { EngineState } from './state';
 import { type VehicleInfo, vehicleInfo } from './vehicleInfo';
 import type { CrosswalkReading } from './pedestrians/pedestrians';
@@ -281,6 +283,7 @@ export class Simulation {
     st.demand.generate(st.time, st.queues);
     this.rerouter.processUrgent();
     const spawnWaiting = spawnFromQueues(st);
+    spawnFromDoors(st);
     st.biking.update(st.time);
     this.rerouter.processPeriodic();
     // 在移动之前取：此刻改道队列只会因额度用完而有剩余，移动中新加的请求还没轮过
@@ -322,6 +325,79 @@ export class Simulation {
     const d = gw.byNode.get(destNode);
     if (o === undefined || d === undefined) throw new Error(`节点 ${originNode} 或 ${destNode} 不是出入口`);
     this.engine.queues.push(o, d, type);
+  }
+
+  /**
+   * 在路段 segment 的 direction 方向（DIR_FORWARD 从 start 到 end）放一个门，位置是离平面点 (x, y) 最近的最右车道上的点。
+   * 返回门 id（不复用）。这个方向没有能放门的车道时抛错。设计见 docs/modules/doors.md。
+   */
+  addDoor(spec: DoorSpec): number {
+    return this.engine.doors.add(spec);
+  }
+
+  /** 拆掉门 id：门内排队的出行丢弃，正开往它、排在出入口等着去它的出行改去随机的出入口。 */
+  removeDoor(id: number): void {
+    const st = this.engine;
+    st.doors.remove(id);
+    const store = st.store;
+    for (let v = 0; v < store.highWater; v++) {
+      if (store.alive[v] !== 1 || store.destDoor[v] !== id) continue;
+      st.doors.toGateway(v);
+      this.rerouter.requestUrgent(v);
+    }
+  }
+
+  /**
+   * 增加一次出行：起点、终点是出入口（节点 id）或门（门 id），至少一端是门；车型默认小客车。
+   * 起点是门的出行排在门内，起点是出入口的排在出入口的排队里。
+   */
+  addDoorTrip(from: TripEnd, to: TripEnd, type = 0): void {
+    const st = this.engine;
+    const gw = st.gateways;
+    const gateway = (end: { node: number }): number => {
+      const i = gw.byNode.get(end.node);
+      if (i === undefined) throw new Error(`节点 ${end.node} 不是出入口`);
+      return i;
+    };
+    const door = (end: { door: number }): number => {
+      if (!st.doors.has(end.door)) throw new Error(`门 ${end.door} 不存在`);
+      return end.door;
+    };
+    const destDoor = 'door' in to ? door(to) : -1;
+    const dest = 'node' in to ? gateway(to) : -1;
+    if ('door' in from) st.doors.push(door(from), dest, destDoor, type);
+    else if (destDoor >= 0) st.queues.push(gateway(from), -1, type, -1, destDoor);
+    else throw new Error('起点和终点至少一端是门');
+  }
+
+  /** 全部门的读数（位置、门内排队、累计驶出和到达）。 */
+  doors(): DoorReading[] {
+    return this.engine.doors.readings();
+  }
+
+  /** 执行一项门操作（Worker 消息和游戏接口的入口），出错抛错，错误信息给调用方。 */
+  doorOp(op: DoorOp): DoorResult {
+    let id: number | null = null;
+    switch (op.kind) {
+      case 'list':
+        break;
+      case 'add':
+        id = this.addDoor(op.spec);
+        break;
+      case 'remove':
+        if (!this.engine.doors.has(op.id)) throw new Error(`门 ${op.id} 不存在`);
+        this.removeDoor(op.id);
+        break;
+      case 'trips': {
+        // 出入口的排队满了会丢弃出行：放不下时整批不加，报出原因
+        const q = this.engine.queues;
+        const gw = 'node' in op.from ? this.engine.gateways.byNode.get(op.from.node) : undefined;
+        if (gw !== undefined && q.length[gw]! + op.count > q.limit) throw new Error(`出入口 ${(op.from as { node: number }).node} 的排队只能再放 ${q.limit - q.length[gw]!} 个出行`);
+        for (let k = 0; k < op.count; k++) this.addDoorTrip(op.from, op.to, op.vehicleType);
+        break;
+      }
+    }
+    return { id, doors: this.doors() };
   }
 
   /**

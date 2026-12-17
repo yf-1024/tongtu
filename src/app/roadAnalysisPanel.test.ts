@@ -18,7 +18,7 @@ describe('面板数据', () => {
       {
         segment: 3,
         totalVehicles: 8,
-        directions: [{ direction: 0, count: 3, groups: [{ originNode: 1, destNode: 2, count: 2, route: [] }, { originNode: -1, destNode: 4, count: 1, route: [] }] }],
+        directions: [{ direction: 0, count: 3, groups: [{ originNode: 1, destNode: 2, originDoor: -1, destDoor: -1, count: 2, route: [] }, { originNode: -1, destNode: 4, originDoor: -1, destDoor: -1, count: 1, route: [] }] }],
       },
       () => '向东',
     );

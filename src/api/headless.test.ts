@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { RoadNetwork } from '../core/network/RoadNetwork';
 import { buildGrid, buildScenario } from '../core/testing/scenarios';
+import { nodeAt, straightRoad } from '../sim/engine/testing';
+import { v } from '../core/testing/scenarios';
 import { createHeadlessGame } from './headless';
 
 // Node 无界面游戏：同一个脚本两次逐位相同；复制出来的两份互相独立；复制不改变结果。
@@ -84,5 +86,25 @@ describe('无界面游戏', () => {
     game.api.undo();
     expect(await count()).toBe(4);
     expect(await parcels()).toMatchObject({ count: 4, splitLines: [] });
+  });
+
+  it('门的测试操作：放门、从门出发和到门的出行都完成，参数对不上时返回原因', async () => {
+    const { net } = straightRoad(600, 'collector-4');
+    const game = createHeadlessGame({ network: net, config: { demandPerMinute: 0, autoSignals: false } });
+    const segment = net.segmentIds()[0]!;
+    const west = nodeAt(net, v(0, 0));
+    const east = nodeAt(net, v(600, 0));
+    const added = await game.api.apply('addDoor', { segment, direction: 'forward', distance: 300 });
+    expect(added).toMatchObject({ ok: true, value: { kind: 'door', applied: true, id: 1 } });
+    expect(await game.api.apply('addDoorTrips', { from: { door: 1 }, to: { node: east }, count: 4 })).toMatchObject({ ok: true, value: { doors: [{ queued: 4 }] } });
+    expect(await game.api.apply('addDoorTrips', { from: { node: west }, to: { door: 1 }, count: 3 })).toMatchObject({ ok: true });
+    game.run(120);
+    expect(await game.api.call('doors')).toMatchObject({ ok: true, value: { doors: [{ id: 1, segment, direction: 'forward', placed: true, queued: 0, departed: 4, arrived: 3 }] } });
+
+    const err = async (name: string, args: unknown) => ((await game.api.apply(name, args)) as { readonly errors: readonly { message: string }[] }).errors[0]!.message;
+    expect(await err('addDoor', { segment, direction: 'forward', distance: 900 })).toContain('超出路段长度');
+    expect(await err('addDoorTrips', { from: { node: west }, to: { node: east } })).toContain('至少一端是门');
+    expect(await err('addDoorTrips', { from: { node: west, door: 1 }, to: { door: 1 } })).toContain('给且只给一个');
+    expect(await err('removeDoor', { door: 9 })).toContain('不存在');
   });
 });

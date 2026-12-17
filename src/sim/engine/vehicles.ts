@@ -92,9 +92,12 @@ export class VehicleStore {
   edgeEnterTime!: Float64Array;
   /** 下一次定期重新寻路的时刻。 */
   nextReroute!: Float64Array;
-  /** 起点、终点出入口的编号（demand/gateways.ts）。 */
+  /** 起点、终点出入口的编号（demand/gateways.ts）；从门出发、到门的一端为 -1。 */
   origin!: Int32Array;
   dest!: Int32Array;
+  /** 起点、终点门的 id（doors/doors.ts）；不是门为 -1。终点是门时 dest 为 -1。 */
+  originDoor!: Int32Array;
+  destDoor!: Int32Array;
   /** 掉头出行还没掉头时的掉头对：从有向路段 viaFrom 掉头进入对向的 viaTo；没有为 -1。驶入 viaTo 时清除（routing/viaRoute.ts）。 */
   viaFrom!: Int32Array;
   viaTo!: Int32Array;
@@ -185,6 +188,8 @@ export class VehicleStore {
     this.nextReroute[slot] = Infinity;
     this.origin[slot] = -1;
     this.dest[slot] = -1;
+    this.originDoor[slot] = -1;
+    this.destDoor[slot] = -1;
     this.viaFrom[slot] = -1;
     this.viaTo[slot] = -1;
     this.goalS[slot] = Infinity;
@@ -255,6 +260,8 @@ export class VehicleStore {
     this.nextReroute = f64(this.nextReroute);
     this.origin = i32(this.origin);
     this.dest = i32(this.dest);
+    this.originDoor = i32(this.originDoor);
+    this.destDoor = i32(this.destDoor);
     this.viaFrom = i32(this.viaFrom);
     this.viaTo = i32(this.viaTo);
     this.goalS = f64(this.goalS);

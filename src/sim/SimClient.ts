@@ -2,6 +2,7 @@ import { type ClockState, DEFAULT_CLOCK } from '../core/dayClock';
 import type { SimConfig } from './engine/config';
 import type { SplitRecord } from './engine/segmentSplits';
 import type { VehicleInfo } from './engine/vehicleInfo';
+import type { DoorOp, DoorResult } from './engine/doors/doors';
 import type { CrosswalkReading } from './engine/pedestrians/pedestrians';
 import type { WalkTripStats } from './engine/walking/walking';
 import type { BikeTripStats } from './engine/biking/biking';
@@ -55,6 +56,7 @@ export class SimClient {
   private readonly junctionCallbacks: ((stats: JunctionStats | null) => void)[] = [];
   private readonly overviewCallbacks: ((overview: TrafficOverview | null) => void)[] = [];
   private readonly walkerCallbacks: ((info: WalkerInfo | null) => void)[] = [];
+  private readonly doorCallbacks: ((result: DoorResult | Error) => void)[] = [];
   /** 镜头看到的地面矩形（setPeopleView）；null 时不要人行道行人。 */
   private wantedView: PeopleView | null = null;
   /** 最近一次推进请求发出的范围。 */
@@ -207,6 +209,12 @@ export class SimClient {
     this.port.postMessage({ type: 'inspectOverview', limit }, []);
   }
 
+  /** 门的测试操作（Simulation.doorOp）；回调按请求的顺序调用，出错时收到带原因的 Error。 */
+  doors(op: DoorOp, callback: (result: DoorResult | Error) => void): void {
+    this.doorCallbacks.push(callback);
+    this.port.postMessage({ type: 'doors', op }, []);
+  }
+
   /** 查询编号为 id 的车辆；回调按请求的顺序调用，车辆不存在或出错时收到 null。 */
   inspect(id: number, callback: (info: VehicleInfo | null) => void): void {
     this.inspectCallbacks.push(callback);
@@ -282,6 +290,7 @@ export class SimClient {
       if (msg.request === 'inspectJunction') this.junctionCallbacks.shift()?.(null);
       if (msg.request === 'inspectOverview') this.overviewCallbacks.shift()?.(null);
       if (msg.request === 'inspectWalker') this.walkerCallbacks.shift()?.(null);
+      if (msg.request === 'doors') this.doorCallbacks.shift()?.(new Error(msg.message));
       if (msg.request === 'advance') {
         this.free.push(msg.buffer ?? new ArrayBuffer(snapshotBytes(INITIAL_VEHICLES)));
         this.inFlight = false;
@@ -318,6 +327,10 @@ export class SimClient {
     }
     if (msg.type === 'walkerInfo') {
       this.walkerCallbacks.shift()?.(msg.info);
+      return;
+    }
+    if (msg.type === 'doors') {
+      this.doorCallbacks.shift()?.(msg.result);
       return;
     }
     if (msg.type === 'vehicleInfo') {

@@ -82,7 +82,7 @@ export class RouteRemap {
       const d = this.buf[k]!;
       if (d < 0 || (k > cursor && !connects(rg, this.buf[k - 1]!, d, typeBit))) ok = false;
     }
-    if (n === 0 || this.buf[n - 1] !== st.gateways.inDs[store.dest[v]!]) ok = false;
+    if (n === 0 || this.buf[n - 1] !== st.goalDs(v)) ok = false;
     pool.assign(store, v, this.buf, n);
     store.cursor[v] = Math.max(cursor, 0);
     return ok;

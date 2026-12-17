@@ -169,15 +169,18 @@ export class Rerouter {
       st.reroutes++;
       return true;
     }
+    // 终点是门时到门所在的有向路段（doors/doors.ts）；门找不到位置时 goal 为 -1，按终点不可达换一个出入口
+    const goal = st.goalDs(slot);
     if (kept >= 0) {
       st.routeBudget--;
-      ok = search.search(rg.edgeDs[g.edgeOutLane[kept]!]!, st.gateways.inDs[store.dest[slot]!]!, st.edgeStats, seed, -1, type);
+      ok = goal >= 0 && search.search(rg.edgeDs[g.edgeOutLane[kept]!]!, goal, st.edgeStats, seed, -1, type);
       if (!ok) kept = -1;
     }
     if (!ok) {
       st.routeBudget--;
-      ok = search.search(src, st.gateways.inDs[store.dest[slot]!]!, st.edgeStats, seed, lane, type);
+      ok = goal >= 0 && search.search(src, goal, st.edgeStats, seed, lane, type);
     }
+    if (!ok) store.destDoor[slot] = -1;
     // 终点没换时才看换路阈值；换了终点原路线就作废了
     const sameDest = ok;
     if (!ok) {
