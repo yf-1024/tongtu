@@ -8,6 +8,11 @@ import { GroupTitle } from './components';
 
 const EVENT_NAMES: Readonly<Record<ParcelEventKind, string>> = { built: '建成', rezoned: '改性质', cut: '被修路切开' };
 
+/** 人数、岗位数、面积取整，大数加千分位。 */
+function n(v: number): string {
+  return Math.round(v).toLocaleString('zh-CN');
+}
+
 function minutes(v: number | null): string {
   return v === null ? '—' : `${v.toFixed(1)} 分钟`;
 }
@@ -23,13 +28,17 @@ function clockText(seconds: number): string {
 export function ParcelStatsSection({ app, marker }: { app: AppApi; marker: number }) {
   const [data, setData] = useState<{ parcel: ParcelStat | null; city: CityStats } | null>(null);
   useEffect(() => {
+    let stale = false;
     const load = (): void =>
       app.inspectParcelStats((r) => {
-        if (r) setData({ parcel: r.parcels.find((p) => p.marker === marker) ?? null, city: r.city });
+        if (r && !stale) setData({ parcel: r.parcels.find((p) => p.marker === marker) ?? null, city: r.city });
       });
     load();
     const timer = setInterval(load, 1000);
-    return () => clearInterval(timer);
+    return () => {
+      stale = true;
+      clearInterval(timer);
+    };
   }, [app, marker]);
   if (!data) return null;
   const { parcel: p, city } = data;
@@ -50,17 +59,17 @@ export function ParcelStatsSection({ app, marker }: { app: AppApi; marker: numbe
         {p.residents > 0 && (
           <>
             <span>居住人口</span>
-            <b>{p.residents} 人</b>
+            <b>{n(p.residents)} 人</b>
           </>
         )}
         <span>15 分钟内岗位</span>
-        <b>{p.access.jobs15}</b>
+        <b>{n(p.access.jobs15)}</b>
         <span>30 分钟内岗位</span>
-        <b>{p.access.jobs30}</b>
+        <b>{n(p.access.jobs30)}</b>
         <span>15 分钟内商业面积</span>
-        <b>{p.access.shop15} m²</b>
+        <b>{n(p.access.shop15)} m²</b>
         <span>30 分钟内商业面积</span>
-        <b>{p.access.shop30} m²</b>
+        <b>{n(p.access.shop30)} m²</b>
         {p.commute && (
           <>
             <span>平均通勤用时</span>
@@ -91,7 +100,7 @@ export function ParcelStatsSection({ app, marker }: { app: AppApi; marker: numbe
         )}
       </div>
       <div className="panel-note">
-        通勤用时是按目的地权重和选方式概率算的期望；限值按全城居住人口 {city.population} 人取（GB/T 51328 第 3.0.5 条）。各方式完成数见交通面板
+        通勤用时是按目的地权重和选方式概率算的期望；限值按全城居住人口 {n(city.population)} 人取（GB/T 51328 第 3.0.5 条）。各方式完成数见交通面板
       </div>
       {p.events.length > 0 && (
         <div className="zoning-facts">
