@@ -57,6 +57,8 @@ if (roots.length === 0) roots.push(process.cwd());
 /** 子进程里运行的代码。imports 用绝对路径指向那份代码的 src/。 */
 function entrySource(root) {
   const src = (p) => srcPath(root, p);
+  // 比较的另一份代码可能是没有 syncNetworkParcels 的旧版本
+  const hasSync = existsSync(join(root, 'src/sim/parcelDoorSync.ts')) && readFileSync(join(root, 'src/sim/parcelDoorSync.ts'), 'utf8').includes('syncNetworkParcels');
   return `
 import { createHash } from 'node:crypto';
 import { GeometryCache } from ${src('core/geometry/GeometryCache')};
@@ -64,6 +66,7 @@ import * as geometryConstants from ${src('core/geometry/constants')};
 import { SCENARIOS, buildScenario } from ${src('core/testing/scenarios')};
 import { compileLaneGraph } from ${src('sim/graph/compile')};
 import { Simulation } from ${src('sim/engine/Simulation')};
+${hasSync ? `import { syncNetworkParcels } from ${src('sim/parcelDoorSync')};` : '// 这份代码还没有地块出行同步，按出入口随机出车'}
 
 const opt = JSON.parse(process.argv[2]);
 // 用命名空间导入：比较的另一份代码可能还没有这个开关
@@ -127,6 +130,7 @@ if (job.kind === 'list') {
     } else {
       const { demand, seed, autoSignals } = item;
       const sim = new Simulation(getGraph(), { demandPerMinute: demand, autoSignals, pedestrians: opt.pedestrians !== 'off' }, seed);
+      ${hasSync ? 'syncNetworkParcels(sim, net, cache);' : ''}
       const steps = Math.round(opt.minutes * 600);
       for (let k = 0; k < steps; k++) sim.step();
       const { hash, stats: s } = hashSim(sim);

@@ -36,7 +36,7 @@
 
 - `src/sim/parcelDoorSync.ts` 的 `simDoors`：全部车行门转成模拟里的门（`KeyedDoor`），key 是"标记点 id:vehicle"。人行门、断头路成的门不进模拟。
 - `Simulation.syncDoors`（`DoorOp` 的 `sync`）：不在列表里的 key 拆门；新的 key 能找到位置时放门；位置变了的门原地挪动（门内排队保留），开往它的车路线作废、紧急重新寻路。测试里不带 key 放的门不受影响；从没同步过地块的门时什么都不做。
-- 浏览器：`src/app/TrafficSim.ts` 在路网修改、地块修改（`markDoorsDirty`）后，先发路网，再发一次同步，和上次相同时不发。无界面会话：`src/api/headless.ts` 在 `syncGraph` 里同步。
+- 浏览器：`src/app/TrafficSim.ts` 在路网修改、地块修改（`markDoorsDirty`）后，先发路网，再发一次同步，和上次相同时不发。无界面会话：`src/api/headless.ts` 在 `syncGraph` 里同步。门和出行计划一起同步的共用函数是 `syncParcelsToSim`（`src/sim/parcelDoorSync.ts`，无界面会话调它）；路网不再修改的入口（measure、scenario-hash、测试）调 `syncNetworkParcels`，它自建街坊和地块缓存，路网没有地块标记点时什么也不做。
 
 ## 画面和工具
 

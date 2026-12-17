@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACCEPT } from '../../../core/testing/tier';
-import { compileScenario } from '../../graph/testing';
+import { compileScenario, newSimulation } from '../../graph/testing';
 import { TURN_UTURN } from '../../graph/types';
 import { Simulation } from '../Simulation';
 import { OverlapCensus } from '../testing';
@@ -72,7 +72,7 @@ describe('路口里的车身相交', () => {
 
   // 每条 5～15 s，只在验收检查里跑：守示例城市整张图上的掉头车身相交，日常档的两个小场景覆盖不到。三种流量各一个种子，其余种子只是同一机制的重复
   describe.runIf(ACCEPT)('示例城市', () => {
-    const g = ACCEPT ? compileScenario('demo').g : null;
+    const compiled = ACCEPT ? compileScenario('demo') : null;
     // 每分钟出行次数、种子、修之前（fac16c2）路口相关相交的车辆对·步（每 5 步查一次）
     const cases: [number, number, number][] = [
       [250, 1, 20],
@@ -81,7 +81,7 @@ describe('路口里的车身相交', () => {
     ];
     for (const [rate, seed, before] of cases) {
       it(`每分钟 ${rate} 次出行、种子 ${seed}，300 s：路口相关的车身相交比修之前（${before}）少 80% 以上`, () => {
-        const sim = new Simulation(g!, { demandPerMinute: rate, debugInvariants: true }, seed);
+        const sim = newSimulation(compiled!, { demandPerMinute: rate, debugInvariants: true }, seed);
         const census = new OverlapCensus();
         for (let k = 1; k <= 3000; k++) {
           sim.step();

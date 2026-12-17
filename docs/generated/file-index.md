@@ -527,20 +527,20 @@
 | `SegmentPartOf` | 类型 | 111 | 路段 id → 路段的车道边数据 |
 | `buildNodePart` | 函数 | 113 |  |
 
-## `src/sim/measure.ts`（1561 行）
+## `src/sim/measure.ts`（1579 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `MeasureWhat` | 类型 | 32 |  |
-| `MeasureOptions` | 接口 | 34 |  |
-| `CheckpointFile` | 接口 | 81 | 检查点文件内容：头部用来核对能不能续跑，state 是 captureState 的产物 |
-| `CheckpointIO` | 接口 | 94 | 检查点的文件读写（v8 序列化、fs）由调用方给，本模块不依赖 Node |
-| `Row` | 类型 | 100 |  |
-| `RawOptions` | 类型 | 103 | 脚本传来的原始参数：`--键 值` 是字符串，不带值的开关是 true |
-| `sceneNames` | 函数 | 119 |  |
-| `normalizeOptions` | 函数 | 124 | 校验并转换脚本传来的参数 |
-| `buildNetwork` | 函数 | 255 |  |
-| `measure` | 函数 | 1529 | 按选项跑全部场景，每行调用一次 emit |
+| `MeasureWhat` | 类型 | 33 |  |
+| `MeasureOptions` | 接口 | 35 |  |
+| `CheckpointFile` | 接口 | 82 | 检查点文件内容：头部用来核对能不能续跑，state 是 captureState 的产物 |
+| `CheckpointIO` | 接口 | 95 | 检查点的文件读写（v8 序列化、fs）由调用方给，本模块不依赖 Node |
+| `Row` | 类型 | 101 |  |
+| `RawOptions` | 类型 | 104 | 脚本传来的原始参数：`--键 值` 是字符串，不带值的开关是 true |
+| `sceneNames` | 函数 | 120 |  |
+| `normalizeOptions` | 函数 | 125 | 校验并转换脚本传来的参数 |
+| `buildNetwork` | 函数 | 256 |  |
+| `measure` | 函数 | 1547 | 按选项跑全部场景，每行调用一次 emit |
 
 ## `src/tools/RoadEditor.ts`（786 行）
 

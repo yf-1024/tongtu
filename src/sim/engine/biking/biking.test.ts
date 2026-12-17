@@ -4,7 +4,7 @@ import { planRemoveSegment } from '../../../core/network/operations';
 import { addRoad, v } from '../../../core/testing/scenarios';
 import { ACCEPT } from '../../../core/testing/tier';
 import { VEHICLE_BIKE } from '../../../core/vehicleTypes';
-import { compileNetwork, compileScenario } from '../../graph/testing';
+import { compileNetwork, compileScenario, newSimulation } from '../../graph/testing';
 import type { LaneGraph } from '../../graph/types';
 import { BIKE_STREAM, Random, deriveSeed } from '../random';
 import { Simulation } from '../Simulation';
@@ -210,8 +210,7 @@ describe('自行车出行', () => {
 
   it.runIf(ACCEPT)('示例城市每分钟 60 次出行、自行车倍数 0.5，30 分钟里没有自行车停在原地超过 5 分钟', () => {
     // 回归：自行车停在冲突区前 buffer + idmMinGap 处时车尾没离开另一辆车的冲突区，与两辆机动车在路口里互相挡住（guard.ts）
-    const { g } = compileScenario('demo');
-    const sim = new Simulation(g, { demandPerMinute: 60, bikeMultiplier: 0.5 }, 1);
+    const sim = newSimulation(compileScenario('demo'), { demandPerMinute: 60, bikeMultiplier: 0.5 }, 1);
     const store = sim.engine.store;
     const stopSince = new Map<number, number>();
     let longest = 0;

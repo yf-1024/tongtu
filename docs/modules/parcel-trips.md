@@ -6,7 +6,7 @@
 
 - `tripKinds(标记点, 地块面积)`：一个地块拆成出行类型（`TripKind`）：居住、商业、办公、工业、小学、初中、医院、政务。商住混合拆成居住和商业两项，面积按商业占比分；绿地没有出行。设施地块（`use` 为 `public`）按 `facility.kind` 对应小学、初中、医院、政务，派出所、消防站没有出行；开了沿街底商的地块，底商面积（`floorArea` 的 `shop`）算一项商业，原性质的面积扣掉它。`tripKinds` 第三个参数是临次干路、支路的红线长度（`ParcelDoors.shopFrontage`）。
 - `tripParcels(ParcelDoors[])` 给每个已规划地块出一个 `TripParcel`：标记点 id、类型、建筑面积、位置、车行门 key（`simDoors` 的同一个 key）、断头路节点（`roadNode`，断头成的门）、人行门位置。
-- 浏览器经 Worker 消息 `tripParcels` 发给模拟，内容和上次相同时不发（`TrafficSim.lastParcels`）；无界面会话在 `syncGraph` 里调 `Simulation.syncTripParcels`。
+- 浏览器经 Worker 消息 `tripParcels` 发给模拟，内容和上次相同时不发（`TrafficSim.lastParcels`）；无界面会话在 `syncGraph` 里经 `syncParcelsToSim` 调 `Simulation.syncTripParcels`；measure、scenario-hash 和测试经 `syncNetworkParcels` 同步（见 [testing](../testing.md#比较和测量脚本)）。
 
 ## 出行量
 
@@ -52,3 +52,8 @@
 ## 测试
 
 `src/core/trips/tripModel.test.ts`（出行量、曲线、方式概率、停车）、`src/sim/engine/trips/timeSearch.test.ts`（分批、不可达、horizon）、`src/sim/engine/trips/networkTimes.test.ts`（分批算完、用时量级、地块变了沿用旧表、限速降低后重算、定期重算）、`src/sim/engine/trips/parcelTrips.test.ts`（没有地块时不生成、早高峰居住到办公、晚高峰回家、倍数为 0）。
+
+## 测量
+
+- 有地块的场景（如 demo）出行由地块产生，`--demand`（每分钟出行次数）不再起作用。`measure.mjs`、`scenario-hash.mjs`、探针都在创建模拟后调 `syncNetworkParcels`；路网没有地块标记点时什么也不做，其余场景逐位不变。直接 `new Simulation` 的测试，场景可能有地块时用 `newSimulation(compiled, 配置, 种子)`，内部同样调它。
+- `measure.mjs` 在有地块出行时多输出 `parcel*` 字段：各方式（Walk、Bike、Car）的 `Generated`（出行数）、`Completed`、`Unreachable`、`GaveUp`，`parcelDoorWaiting`（门内等待数），`parcelNoMode`、`parcelNoDestination`；`--fields` 可取其中几项。

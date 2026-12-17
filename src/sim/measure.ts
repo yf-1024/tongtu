@@ -21,6 +21,7 @@ import { BodyOverlapCounter, zoneBodyOverlaps } from './engine/junction/testing'
 import { LateralJumps, bodyOverlaps } from './engine/testing';
 import { HardBrakes } from './engine/signals/testing';
 import { Simulation, type SimStats } from './engine/Simulation';
+import { syncNetworkParcels } from './parcelDoorSync';
 import { vehicleSlot } from './engine/vehicleInfo';
 import { LAZY_CLASSES } from './checkpointClasses';
 import { CHECKPOINT_FORMAT, type StateData, captureState, hashState, restoreState } from './checkpoint';
@@ -621,6 +622,21 @@ function bikeRow(sim: Simulation): Row {
   };
 }
 
+/** 地块出行的统计（Simulation.tripStats）：各方式的出行数、完成、不可达、放弃，门内等待；没有地块出行计划时为空。 */
+function parcelRow(sim: Simulation): Row {
+  const t = sim.tripStats(sim.walkStats(), sim.bikeStats());
+  if (!t.active) return {};
+  const out: Row = { parcelDoorWaiting: t.doorWaiting, parcelNoMode: t.counts.noMode, parcelNoDestination: t.counts.noDestination };
+  for (const mode of ['walk', 'bike', 'car'] as const) {
+    const m = t[mode];
+    out[`parcel${mode[0]!.toUpperCase()}${mode.slice(1)}Generated`] = m.generated;
+    out[`parcel${mode[0]!.toUpperCase()}${mode.slice(1)}Completed`] = m.completed;
+    out[`parcel${mode[0]!.toUpperCase()}${mode.slice(1)}Unreachable`] = m.unreachable;
+    out[`parcel${mode[0]!.toUpperCase()}${mode.slice(1)}GaveUp`] = m.gaveUp;
+  }
+  return out;
+}
+
 /** SimStats 里输出的字段：标量计数和平均值；每步耗时与机器有关，不输出。 */
 function statsRow(s: SimStats): Row {
   const out: Row = {};
@@ -1218,6 +1234,7 @@ function traceRow(sim: Simulation, g: LaneGraph, base: Row, id: number, t: numbe
 /** 一次模拟：每隔 every 秒和结束时调用 emit。 */
 function runSim(
   net: RoadNetwork,
+  cache: GeometryCache,
   scene: string,
   g: ReturnType<typeof compileLaneGraph>,
   seed: number,
@@ -1237,6 +1254,7 @@ function runSim(
     debugInvariants: opt.checks || opt.config.debugInvariants === true,
   };
   const sim = new Simulation(g, config, seed);
+  syncNetworkParcels(sim, net, cache);
   const sites = opt.fields.includes('uturnSites') ? new UturnSites(net, g) : null;
   const turns = opt.fields.includes('turns') ? new TurnFlow() : null;
   const cycles = opt.fields.includes('cycles') ? new Cycles() : null;
@@ -1323,7 +1341,7 @@ function runSim(
     if (opt.checks && k % 5 === 0) run.laneBody += bodyOverlaps(sim).length;
     traceAt(k);
     if (opt.what.has('sim') && (k === steps || (everySteps > 0 && k % everySteps === 0))) {
-      const row: Row = { scene, seed, demand: stress ? `${STRESS_WARM_DEMAND}→${STRESS_KEEP_DEMAND}` : demand, signals: autoSignals ? 'on' : 'off', ...statsRow(sim.stats()), ...carRow(sim), uturnTrips: sim.engine.uturnTrips, uturnPasses: sim.engine.uturnPasses, routeWaiting: sim.routeWaiting, deadlockBreaksAtSignal: sim.engine.junctions.deadlockBreaksAtSignal, deadlockBreaksNoSignal: sim.engine.junctions.deadlockBreaksNoSignal, ...pedestrianRow(sim), ...bikeRow(sim) };
+      const row: Row = { scene, seed, demand: stress ? `${STRESS_WARM_DEMAND}→${STRESS_KEEP_DEMAND}` : demand, signals: autoSignals ? 'on' : 'off', ...statsRow(sim.stats()), ...carRow(sim), uturnTrips: sim.engine.uturnTrips, uturnPasses: sim.engine.uturnPasses, routeWaiting: sim.routeWaiting, deadlockBreaksAtSignal: sim.engine.junctions.deadlockBreaksAtSignal, deadlockBreaksNoSignal: sim.engine.junctions.deadlockBreaksNoSignal, ...pedestrianRow(sim), ...bikeRow(sim), ...parcelRow(sim) };
       if (sites) row.uturnSites = sites.row();
       if (turns) row.turns = turns.result();
       if (cycles) row.cycles = cycles.result();
@@ -1411,7 +1429,7 @@ function checkCheckpoint(cp: CheckpointFile, params: Record<string, unknown>, op
 }
 
 /** 求和行里取平均的字段（平均值和结束时刻的车辆数、排队数）和取第一个种子的值的字段（与种子无关）；其余求和。 */
-const MEAN_FIELDS = new Set(['time', 'averageSpeed', 'averageTripTime', 'vehicles', 'queued', 'pendingReroutes', 'walkers', 'walkDetour', 'walkDetourOver2', 'walkTripTime', 'bikers', 'bikeWaiting', 'bikeTripTime', 'bikeMixedShare']);
+const MEAN_FIELDS = new Set(['time', 'averageSpeed', 'averageTripTime', 'vehicles', 'queued', 'pendingReroutes', 'walkers', 'walkDetour', 'walkDetourOver2', 'walkTripTime', 'bikers', 'bikeWaiting', 'bikeTripTime', 'bikeMixedShare', 'parcelDoorWaiting']);
 const SAME_FIELDS = new Set(['demand', 'seed', 'gateways']);
 
 function sumRows(rows: readonly Row[]): Row {
@@ -1548,7 +1566,7 @@ export function measure(opt: MeasureOptions, emit: (row: Row) => void, io: Check
         const finals: Row[] = [];
         for (const seed of seeds) {
           let last: Row | null = null;
-          runSim(net, scene, g, seed, demand, autoSignals, opt, (row) => {
+          runSim(net, cache, scene, g, seed, demand, autoSignals, opt, (row) => {
             last = row;
             out(row);
           }, emit, io);

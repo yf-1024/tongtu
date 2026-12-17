@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACCEPT } from '../core/testing/tier';
-import { compileScenario } from './graph/testing';
-import { Simulation } from './engine/Simulation';
+import { compileScenario, newSimulation } from './graph/testing';
 import { FLAG_JUNCTION_FORCED } from './engine/vehicles';
 
 // 示例城市上的模拟（按道路等级自动装灯）。放在 sim 下：core 不能依赖 sim。
@@ -10,8 +9,9 @@ describe('示例城市的模拟', () => {
   // 出入口在地图边界上（M5-P178），从边界开进城要两三分钟：日常档跑 6 分钟，验收档跑 10 分钟
   const seconds = ACCEPT ? 600 : 360;
   it(`每分钟 120 次出行跑 ${seconds / 60} 分钟：多个出入口进出，高架和匝道上有车，信号路口没有兜底`, () => {
-    const { net, g } = compileScenario('demo');
-    const sim = new Simulation(g, { demandPerMinute: 120 }, 1);
+    const compiled = compileScenario('demo');
+    const { net, g } = compiled;
+    const sim = newSimulation(compiled, { demandPerMinute: 120 }, 1);
     expect(sim.stats().gateways).toBeGreaterThanOrEqual(12);
     const st = sim.engine.store;
     const origins = new Set<number>();

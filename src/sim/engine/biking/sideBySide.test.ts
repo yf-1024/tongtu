@@ -4,6 +4,7 @@ import { buildScenario } from '../../../core/testing/scenarios';
 import { ACCEPT } from '../../../core/testing/tier';
 import { compileLaneGraph } from '../../graph/compile';
 import { BodyOverlapCounter } from '../junction/testing';
+import { syncNetworkParcels } from '../../parcelDoorSync';
 import { Simulation } from '../Simulation';
 
 // 示例城市只开自行车：红灯不驶入路口，路口里自行车与别的车、自行车与自行车车身基本不相交
@@ -11,8 +12,10 @@ import { Simulation } from '../Simulation';
 describe('自行车路口里的避让', () => {
   it.runIf(ACCEPT)('示例城市只开自行车，种子 1，10 分钟：红灯驶入 0，车身相交只剩相邻列左转收拢的少数几对', () => {
     const net = buildScenario('demo');
-    const g = compileLaneGraph(net, new GeometryCache(net), { bikes: true });
+    const cache = new GeometryCache(net);
+    const g = compileLaneGraph(net, cache, { bikes: true });
     const sim = new Simulation(g, { demandPerMinute: 300, pedestrians: false, bikeMultiplier: 0.5, debugInvariants: true }, 1);
+    syncNetworkParcels(sim, net, cache);
     const body = new BodyOverlapCounter();
     for (let k = 0; k < 6000; k++) {
       sim.step();
