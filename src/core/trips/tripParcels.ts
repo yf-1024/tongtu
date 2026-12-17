@@ -16,6 +16,8 @@ export interface TripParcel {
   /** 地块内部一点，估算距离用。 */
   readonly x: number;
   readonly y: number;
+  /** 地块用地面积（米²）：被修路切小时变小，地块事件据此判断"被切开"。 */
+  readonly landArea: number;
   /** 车行门的 key（"标记点 id:vehicle"，对应 Simulation.syncDoors 的门）；没有车行门时为 null。 */
   readonly doorKey: string | null;
   /** 断头路成的门：断头节点；没有时为 null。 */
@@ -79,6 +81,7 @@ export function tripParcels(list: readonly ParcelDoors[]): TripParcel[] {
         area,
         x: parcel.point.x,
         y: parcel.point.y,
+        landArea: parcel.area,
         doorKey: vehicle ? `${marker.id}:vehicle` : null,
         roadNode: road?.node ?? null,
         walk: pedestrian ? { x: pedestrian.point.x, y: pedestrian.point.y } : null,

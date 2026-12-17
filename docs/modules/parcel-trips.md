@@ -49,6 +49,10 @@
 - `Simulation.tripStats(walk, bike)` 返回 `ParcelTripStats`：是否在生成（`active`）、倍数、门内等待数 `doorWaiting`、三种方式各自的 出行/完成/不可达/放弃，和 `counts`（按目的的出行数、城外来去、货运、过境、找不到目的地、没有可用方式）。开车的完成数来自车辆到达，包括货运、过境；步行、骑车来自各自的模块。随快照消息发到主线程，`TrafficSim.info().trips`。
 - 交通面板（`src/ui/TrafficStats.tsx`）：常显"出行倍数"滑块（0.1～2，默认 1，`useUiStore.tripMultiplier`，记在本机）；有地块出行时显示"地块出行"块：门内等待、各方式出行和完成、不可达、放弃。步行倍数、自行车倍数滑块只在开发者模式显示。倍数没有进存档，也不在 `setRuntime` 里；无界面会话用配置 `tripMultiplier`。
 
+## 经营数据
+
+给经营玩法的只读统计（可达性、通勤用时、起点出行结果、门口排队、地块事件），见[地块经营数据](parcel-stats.md)。
+
 ## 测试
 
 `src/core/trips/tripModel.test.ts`（出行量、曲线、方式概率、停车）、`src/sim/engine/trips/timeSearch.test.ts`（分批、不可达、horizon）、`src/sim/engine/trips/networkTimes.test.ts`（分批算完、用时量级、地块变了沿用旧表、限速降低后重算、定期重算）、`src/sim/engine/trips/parcelTrips.test.ts`（没有地块时不生成、早高峰居住到办公、晚高峰回家、倍数为 0）。
