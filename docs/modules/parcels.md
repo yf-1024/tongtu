@@ -1,13 +1,13 @@
 # parcels：地块、切分线和标记点
 
-位置：`src/core/parcels/`；子页：[地块的门](parcels-doors.md)。[街坊](blocks.md)被切分线切成[地块](../glossary.md)；存档只存切分线和标记点，地块形状每次由街坊和切分线算出。玩法规则见[区域规划](../design/zoning.md#街坊和地块)，决策理由见[地块制区域规划](../../.agents/notes/proposed/feature/2026-10-28-地块制区域规划.md)。
+位置：`src/core/parcels/`；子页：[地块的门](parcels-doors.md)、[体块建筑和排法](parcels-massing.md)。[街坊](blocks.md)被切分线切成[地块](../glossary.md)；存档只存切分线和标记点，地块形状每次由街坊和切分线算出。玩法规则见[区域规划](../design/zoning.md#街坊和地块)，决策理由见[地块制区域规划](../../.agents/notes/proposed/feature/2026-10-28-地块制区域规划.md)。
 
 ## 数据放在哪
 
 - **切分线、标记点**是权威数据，放在路网里：`RoadNetwork.parcelData`（`ParcelStore`）。随路网 JSON 存档（`splitLines`、`parcelMarkers`、`nextSplitLineId`、`nextParcelMarkerId`，没有时不写），修改走[变更集](network.md)的 `splitLines`、`parcelMarkers` 两组，id 永不复用。
 - 只改切分线、标记点的变更集不发路网的 `change` 事件（几何、车道图、模拟不重建），发 `parcels` 事件；`World` 收到后 `revision` 加一、写自动存档。
 - **地块**是缓存：`ParcelCache` 按街坊对象和切分线版本（`ParcelStore.lineRevision`）缓存每个街坊的切分结果，街坊变了就删。
-- 标记点记位置、用地性质 `use`、强度档 `intensity`、容积率 `far`、限高 `height`，商住混合还有商业占比 `commercialShare`，玩家拖过门时还有门 `doors`（见[地块的门](parcels-doors.md)）。复制标记点用 `{ ...marker, id, position }`，新字段自动跟着复制。没有标记点的地块是未规划地块。存档里每个标记点是 `{ id, x, y, use, intensity, far, height, commercialShare?, doors? }`，读档时校验性质、档和门种类的取值。
+- 标记点记位置、用地性质 `use`、强度档 `intensity`、容积率 `far`、限高 `height`，商住混合还有商业占比 `commercialShare`，玩家拖过门时还有门 `doors`（见[地块的门](parcels-doors.md)），玩家选过排法时还有 `layout`（见[体块建筑和排法](parcels-massing.md)）。复制标记点用 `{ ...marker, id, position }`，新字段自动跟着复制。没有标记点的地块是未规划地块。存档里每个标记点是 `{ id, x, y, use, intensity, far, height, commercialShare?, doors?, layout? }`，读档时校验性质、档、门种类和排法的取值。
 
 ## 对外接口
 
@@ -58,7 +58,7 @@
 
 ## 限制
 
-- 环岛的中心岛、平行路之间 2 m 以上的长条、道路围住的水面都是街坊，也都能作地块（区划工具里能切、能标记）；能不能放建筑由放建筑的任务（#587）按面积和宽度判断。
-- 地块着色只在区划工具里显示；离开区划工具后画面上看不到用地，等体块建筑（#587）。
+- 环岛的中心岛、平行路之间 2 m 以上的长条、道路围住的水面都是街坊，也都能作地块（区划工具里能切、能标记）；楼放不下（太窄、太小）时这块地只有草坪，不生成楼。
+- 地块着色只在区划工具里显示；离开区划工具后用地由体块建筑显示（见[体块建筑和排法](parcels-massing.md)）。
 - 切分线是折线，没有曲线。
 - 修路后标记点的复制按"新地块的内部点在哪个旧地块里"判断，一条路斜着把地块切成三块以上时，各块都从内部点所在的旧地块复制。

@@ -67,6 +67,7 @@ describe('操作目录', () => {
       'removeParcelMarker',
       'moveParcelDoor',
       'resetParcelDoors',
+      'setParcelLayout',
       'setRuntime',
       'addDoor',
       'removeDoor',
