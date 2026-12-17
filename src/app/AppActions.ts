@@ -62,6 +62,7 @@ import { type Snapshot, type SnapshotTraffic, defaultSnapshotName, parseSnapshot
 import { addSnapshot, listSnapshots, readSnapshot, removeSnapshot, snapshotText, STORAGE_FULL_TEXT } from './snapshotStore';
 import { StatusText } from './StatusText';
 import type { TrafficSim } from './TrafficSim';
+import type { ParcelStatsResult } from '../sim/engine/trips/parcelStats';
 import type { TrafficLayerBy, TrafficLayerKind } from './trafficLayer';
 import type { RoadAnalysis } from './RoadAnalysis';
 import type { VehicleSelection } from './VehicleSelection';
@@ -420,6 +421,10 @@ export abstract class AppActions implements AppApi {
 
   setParcelLayout(layout: Layout | null): void {
     this.zoningTool.setSelectedLayout(layout);
+  }
+
+  inspectParcelStats(callback: (stats: ParcelStatsResult | null) => void): void {
+    this.traffic.inspectParcelStats(callback);
   }
 
   resetParcelDoors(): void {

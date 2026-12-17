@@ -9,6 +9,7 @@ import { LAND_USE_COLORS } from '../render/ParcelOverlay';
 import { areaText, floorAreaText } from '../tools/ZoningTool';
 import type { SelectedParcelInfo, ZoningBrush } from '../tools/zoningPanel';
 import { Button, GroupTitle, Panel, Segmented, Stepper } from './components';
+import { ParcelStatsSection } from './ParcelStatsSection';
 import { OptionRow } from './RoadSubPanel';
 import { useUiStore } from './store';
 import { hexColor } from './trafficFormat';
@@ -22,8 +23,8 @@ export function ZoningPanel({ app }: { app: AppApi }) {
   return (
     <div className="ui-scope zoning-panel">
       <Panel title="区划" subtitle="刷用地、画切分线">
-        <BrushSection app={app} brush={info.brush} />
         {info.selected && <ParcelSection app={app} parcel={info.selected} />}
+        <BrushSection app={app} brush={info.brush} />
       </Panel>
     </div>
   );
@@ -32,7 +33,7 @@ export function ZoningPanel({ app }: { app: AppApi }) {
 function BrushSection({ app, brush }: { app: AppApi; brush: ZoningBrush }) {
   return (
     <>
-      <GroupTitle>刷用地</GroupTitle>
+      <GroupTitle>画笔 · 刷用地</GroupTitle>
       <UseGrid value={brush.use} onPick={(use) => app.setZoningBrush({ use: brush.use === use ? null : use })} />
       <OptionRow label="强度档">
         <IntensityPicker value={brush.intensity} onChange={(intensity) => app.setZoningBrush({ intensity })} />
@@ -55,7 +56,7 @@ function FacilityBrush({ app, brush }: { app: AppApi; brush: ZoningBrush }) {
   const f = brush.facility;
   return (
     <>
-      <GroupTitle>放设施</GroupTitle>
+      <GroupTitle>画笔 · 放设施</GroupTitle>
       <div className="zoning-uses">
         {FACILITY_KINDS.map((k) => (
           <Button key={k} selected={f?.kind === k} title={`${FACILITIES[k].name}：${LAND_USE_CODES.public}`} onClick={() => app.setZoningBrush({ facility: f?.kind === k ? null : { kind: k, scale: FACILITIES[k].scales[0]!.id } })}>
@@ -81,8 +82,27 @@ function ParcelSection({ app, parcel }: { app: AppApi; parcel: SelectedParcelInf
   const spec = parcel.spec;
   const farStep = spec && spec.farMax < 0.5 ? 0.01 : 0.1;
   return (
-    <>
-      <GroupTitle>选中的地块 · {areaText(parcel.area)}</GroupTitle>
+    <div className="zoning-selected">
+      <GroupTitle>所选地块</GroupTitle>
+      {m && spec && parcel.floorArea && (
+        <div className="zoning-facts zoning-summary">
+          <span>面积</span>
+          <b>{areaText(parcel.area)}</b>
+          <span>性质</span>
+          <b>{LAND_USE_NAMES[m.use]}</b>
+          <span>强度档</span>
+          <b>{m.facility ? facilityName(m.facility) : INTENSITY_NAMES[m.intensity]}</b>
+          <span>建筑面积</span>
+          <b>{floorAreaText(parcel.floorArea.total)}</b>
+        </div>
+      )}
+      {!m && (
+        <div className="zoning-facts zoning-summary">
+          <span>面积</span>
+          <b>{areaText(parcel.area)}</b>
+        </div>
+      )}
+      <div className="zoning-sublabel">改所选地块的性质</div>
       <UseGrid value={m?.use ?? 'none'} onPick={(use) => app.setParcelUse(use)} />
       {m && spec && parcel.floorArea && (
         <>
@@ -137,8 +157,6 @@ function ParcelSection({ app, parcel }: { app: AppApi; parcel: SelectedParcelInf
             </OptionRow>
           )}
           <div className="zoning-facts">
-            <span>建筑面积</span>
-            <b>{floorAreaText(parcel.floorArea.total)}</b>
             {(m.use === 'mixed' || parcel.floorArea.shop > 0) && (
               <>
                 <span>其中商业</span>
@@ -171,10 +189,11 @@ function ParcelSection({ app, parcel }: { app: AppApi; parcel: SelectedParcelInf
             </div>
           ))}
           <DoorSection app={app} parcel={parcel} />
+          <ParcelStatsSection app={app} marker={m.id} />
         </>
       )}
-      {!m && <div className="panel-note">未规划。点上面的性质给它刷上</div>}
-    </>
+      {!m && <div className="panel-note">未规划。点下面的性质给它刷上</div>}
+    </div>
   );
 }
 

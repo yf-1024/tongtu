@@ -25,6 +25,7 @@ export function createBrowserSimBackend(traffic: TrafficSim): SimBackend {
     },
     overview: (limit) => ask((cb) => traffic.inspectOverview(limit, cb)),
     junction: (node) => ask((cb) => traffic.inspectJunction(node, cb)),
+    parcelStats: () => ask((cb) => traffic.inspectParcelStats(cb)),
     roadUse: (segment) => ask((cb) => traffic.inspectRoadUse(segment, cb)),
     lanes: () => ask((cb) => traffic.inspectLaneLoad(cb)),
     vehicle: (id) => ask((cb) => traffic.inspect(id, cb)),

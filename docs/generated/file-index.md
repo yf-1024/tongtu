@@ -2,24 +2,24 @@
 
 本文由 `node scripts/gen-file-index.mjs` 从代码生成，不要手改；`npm run verify-file-index` 检查它与代码一致（行号变化也算不一致）。改了下列源文件后重新运行该命令并一起提交。
 
-覆盖 `src/` 下超过 600 行的非测试源文件，共 32 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
+覆盖 `src/` 下超过 600 行的非测试源文件，共 33 个。每个导出一行：起始行号是声明语句本身的行（不含上方注释），说明取自上方文档注释的第一句，没有注释的留空。读这些文件先查本页，再按行号读相关段落。
 
-## `src/app/AppActions.ts`（726 行）
-
-| 名称 | 种类 | 行号 | 说明 |
-|---|---|---|---|
-| `ToolMeta` | 接口 | 71 |  |
-| `HistoryHandlers` | 接口 | 79 | 撤销 / 重做的实际实现 |
-| `AppActions` | 类 | 88 |  |
-
-## `src/app/TrafficSim.ts`（779 行）
+## `src/app/AppActions.ts`（731 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `DEFAULT_UTURN_SHARE` | 常量 | 47 | 掉头出行占小客车出行的比例（SimConfig.uturnShare） |
-| `TrafficSimOptions` | 接口 | 49 |  |
-| `TrafficSim` | 类 | 81 |  |
-| `readTrafficParams` | 函数 | 734 | URL 参数 ?seed=N（随机种子，默认 1）、?demand=N（本次的初始出行率，不写入本地存储）、&walk=倍数（本次的初始步行倍数，0～5，不写入本地存储）、&bike=倍数（本次的初始自行车倍数，0～5，不写入本地存储）、 ?checkInvariants=1（每步检查不变量，默认关闭）、?junction=priority（无信号路口主干路优先，用于和默认的先到先走对比）、 ?signals=off（自动装的信号灯不生效，见 autoSignals）、?pedestrians=off（不考虑行人，见 pedestrians）、?bikes=off（不考虑自行车，见 bikes）、 ?overlay=bikes（调试叠加层画自行车能走的边）、?clock=7:30（开局时刻） |
+| `ToolMeta` | 接口 | 72 |  |
+| `HistoryHandlers` | 接口 | 80 | 撤销 / 重做的实际实现 |
+| `AppActions` | 类 | 89 |  |
+
+## `src/app/TrafficSim.ts`（786 行）
+
+| 名称 | 种类 | 行号 | 说明 |
+|---|---|---|---|
+| `DEFAULT_UTURN_SHARE` | 常量 | 48 | 掉头出行占小客车出行的比例（SimConfig.uturnShare） |
+| `TrafficSimOptions` | 接口 | 50 |  |
+| `TrafficSim` | 类 | 82 |  |
+| `readTrafficParams` | 函数 | 741 | URL 参数 ?seed=N（随机种子，默认 1）、?demand=N（本次的初始出行率，不写入本地存储）、&walk=倍数（本次的初始步行倍数，0～5，不写入本地存储）、&bike=倍数（本次的初始自行车倍数，0～5，不写入本地存储）、 ?checkInvariants=1（每步检查不变量，默认关闭）、?junction=priority（无信号路口主干路优先，用于和默认的先到先走对比）、 ?signals=off（自动装的信号灯不生效，见 autoSignals）、?pedestrians=off（不考虑行人，见 pedestrians）、?bikes=off（不考虑自行车，见 bikes）、 ?overlay=bikes（调试叠加层画自行车能走的边）、?clock=7:30（开局时刻） |
 
 ## `src/core/geometry/bend.ts`（715 行）
 
@@ -506,16 +506,24 @@
 | `RouteCosts` | 接口 | 71 |  |
 | `RouteSearch` | 类 | 92 |  |
 
-## `src/sim/engine/Simulation.ts`（684 行）
+## `src/sim/engine/Simulation.ts`（690 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `OpCounts` | 接口 | 36 |  |
-| `SimStats` | 接口 | 53 |  |
-| `ModeTripStats` | 接口 | 123 | 一种出行方式的出行统计（ParcelTripStats） |
-| `ParcelTripStats` | 接口 | 135 | 地块出行的统计（Simulation.tripStats） |
-| `BorderTraffic` | 接口 | 148 | 一个对外出入口的累计车数（Simulation.borderTraffic） |
-| `Simulation` | 类 | 157 |  |
+| `OpCounts` | 接口 | 37 |  |
+| `SimStats` | 接口 | 54 |  |
+| `ModeTripStats` | 接口 | 124 | 一种出行方式的出行统计（ParcelTripStats） |
+| `ParcelTripStats` | 接口 | 136 | 地块出行的统计（Simulation.tripStats） |
+| `BorderTraffic` | 接口 | 149 | 一个对外出入口的累计车数（Simulation.borderTraffic） |
+| `Simulation` | 类 | 158 |  |
+
+## `src/sim/engine/trips/parcelTrips.ts`（727 行）
+
+| 名称 | 种类 | 行号 | 说明 |
+|---|---|---|---|
+| `ModeCounts` | 接口 | 73 | 一种出行方式的累计计数（出行生成这一侧 |
+| `ParcelTripCounts` | 接口 | 83 | 地块出行的累计统计（Simulation.tripStats 补上完成数等） |
+| `ParcelTrips` | 类 | 109 |  |
 
 ## `src/sim/graph/nodePart.ts`（719 行）
 

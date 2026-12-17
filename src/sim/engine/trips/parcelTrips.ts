@@ -10,7 +10,9 @@ import {
   TRIP_PURPOSES,
   type TripMode,
   type TripPurpose,
+  type ModeTimes,
   attraction,
+  commuteLimitMinutes,
   departCurve,
   estimateTimes,
   freightCurve,
@@ -21,6 +23,7 @@ import {
   modeProbabilities,
   parkingSpaces,
   parkingTime,
+  residentsOf,
   straightGravityTime,
   straightRoadTimes,
   throughCurve,
@@ -29,6 +32,18 @@ import {
 import type { TripParcel } from '../../../core/trips/tripParcels';
 import { VEHICLE_CAR, VEHICLE_SMALL_TRUCK, VEHICLE_TRUCK } from '../../../core/vehicleTypes';
 import { STEP_SECONDS } from '../config';
+import {
+  ACCESS_SECONDS,
+  EVENT_LOG_MAX,
+  type OriginCounts,
+  type ParcelEvent,
+  type Accessibility,
+  type CommuteStats,
+  type ParcelStat,
+  type ParcelStatsResult,
+  diffPlans,
+  emptyOrigin,
+} from './parcelStats';
 import { NETWORK_BUDGET, NetworkTimes, type NetworkTimesInfo, type PlaceAnchor } from './networkTimes';
 import { PERSON_SPEED_MAX, PERSON_SPEED_MIN } from '../pedestrians/pedestrians';
 import { type Random } from '../random';
@@ -120,6 +135,9 @@ export class ParcelTrips {
   /** 步行、自行车的出入口缓存，属于某一个引擎状态（换图后作废）。 */
   private endpoints = new Map<number, Endpoint>();
   private endpointsOf: EngineState | null = null;
+  /** 经营数据（parcelStats.ts）：按标记点 id 的起点出行计数，和地块事件日志；只读统计，不参与模拟。 */
+  private readonly origins = new Map<number, OriginCounts>();
+  private events: ParcelEvent[] = [];
   private counts = {
     walk: { generated: 0, noRoute: 0, gaveUp: 0 },
     bike: { generated: 0, noRoute: 0, gaveUp: 0 },
@@ -153,7 +171,9 @@ export class ParcelTrips {
   }
 
   /** 换成新的出行计划（地块、性质或门变了）。重力表、出入口缓存作废，随机数序列和累计计数不变。 */
-  setPlan(plan: readonly TripParcel[]): void {
+  setPlan(plan: readonly TripParcel[], time = 0): void {
+    this.events.push(...diffPlans(this.plan, plan, time));
+    if (this.events.length > EVENT_LOG_MAX) this.events = this.events.slice(-EVENT_LOG_MAX);
     this.plan = plan;
     this.hourly = Float64Array.from(plan, (p) => hourlyTrips(p.kind, p.area));
     this.spaces = Float64Array.from(plan, (p) => parkingSpaces(p.kind, p.area));
@@ -331,9 +351,11 @@ export class ParcelTrips {
     this.counts.freight++;
     if (end === null || gateway < 0) {
       this.counts.car.noRoute++;
+      this.origin(parcel).noRoute++;
       return;
     }
     this.counts.car.generated++;
+    this.origin(parcel).car++;
     if (outbound) this.pushCar(st, end, { gateway }, type);
     else this.pushCar(st, { gateway }, end, type);
   }
@@ -377,15 +399,18 @@ export class ParcelTrips {
       this.counts.toOutside++;
       if (from === null || gateway < 0) {
         this.counts.car.noRoute++;
+        this.origin(i).noRoute++;
         return;
       }
       this.counts.car.generated++;
+      this.origin(i).car++;
       this.pushCar(st, from, { gateway }, VEHICLE_CAR);
       return;
     }
     const j = this.pickDestination(i, p);
     if (j < 0) {
       this.counts.noDestination++;
+      this.origin(i).noDestination++;
       return;
     }
     this.travel(st, i, j);
@@ -454,23 +479,11 @@ export class ParcelTrips {
 
   private travel(st: EngineState, i: number, j: number): void {
     this.refreshEndpoints(st);
-    const from = this.plan[i]!;
-    const to = this.plan[j]!;
     const a = this.endpoint(st, i);
     const b = this.endpoint(st, j);
     const driveFrom = this.driveEnd(st, i, true);
     const driveTo = this.driveEnd(st, j, false);
-    const inside = (p: TripParcel): number => (p.walk ? Math.hypot(p.walk.x - p.x, p.walk.y - p.y) : 0);
-    const road = this.roadTimes(from, to);
-    const times = estimateTimes({
-      road: {
-        walk: st.walking !== null && a.walk !== null && b.walk !== null ? road.walk : Infinity,
-        bike: a.bike !== null && b.bike !== null ? road.bike : Infinity,
-        car: driveFrom !== null && driveTo !== null ? road.car : Infinity,
-      },
-      walkInside: [inside(from), inside(to)],
-      parkingAtDestination: parkingTime(this.spaces[j]!, this.hourly[j]!),
-    });
+    const times = this.modeTimes(st, i, j);
     const prob = modeProbabilities(times);
     let r = this.rng.next();
     let mode: TripMode | null = null;
@@ -482,35 +495,59 @@ export class ParcelTrips {
     }
     if (mode === null) {
       this.counts.noMode++;
+      this.origin(i).noMode++;
       return;
     }
     switch (mode) {
       case 'walk':
-        this.startWalk(st, a.walk!, b.walk!);
+        this.startWalk(st, a.walk!, b.walk!, i);
         return;
       case 'bike':
-        this.startBike(st, a.bike!, b.bike!);
+        this.startBike(st, a.bike!, b.bike!, i);
         return;
       case 'car':
         this.counts.car.generated++;
+        this.origin(i).car++;
         this.pushCar(st, driveFrom!, driveTo!, VEHICLE_CAR);
         return;
     }
   }
 
-  private startWalk(st: EngineState, a: { edge: number; s: number }, b: { edge: number; s: number }): void {
+  /** 计划项 i 到 j 三种方式的估算用时（门到门）；不能用的方式为 null。选方式和经营数据共用。 */
+  private modeTimes(st: EngineState, i: number, j: number): ModeTimes {
+    const from = this.plan[i]!;
+    const to = this.plan[j]!;
+    const a = this.endpoint(st, i);
+    const b = this.endpoint(st, j);
+    const inside = (p: TripParcel): number => (p.walk ? Math.hypot(p.walk.x - p.x, p.walk.y - p.y) : 0);
+    const road = this.roadTimes(from, to);
+    return estimateTimes({
+      road: {
+        walk: st.walking !== null && a.walk !== null && b.walk !== null ? road.walk : Infinity,
+        bike: a.bike !== null && b.bike !== null ? road.bike : Infinity,
+        car: this.driveEnd(st, i, true) !== null && this.driveEnd(st, j, false) !== null ? road.car : Infinity,
+      },
+      walkInside: [inside(from), inside(to)],
+      parkingAtDestination: parkingTime(this.spaces[j]!, this.hourly[j]!),
+    });
+  }
+
+  private startWalk(st: EngineState, a: { edge: number; s: number }, b: { edge: number; s: number }, origin: number): void {
     const walking = st.walking!;
     this.counts.walk.generated++;
+    this.origin(origin).walk++;
     if (walking.count >= walking.maxWalkers) {
       this.counts.walk.gaveUp++;
+      this.origin(origin).walkGaveUp++;
       return;
     }
     const free = this.rng.range(PERSON_SPEED_MIN, PERSON_SPEED_MAX);
     walking.addTrip(st.time, a.edge, a.s, b.edge, b.s, free, this.rng.nextU32());
   }
 
-  private startBike(st: EngineState, a: { lane: number; s: number }, b: { lane: number; s: number }): void {
+  private startBike(st: EngineState, a: { lane: number; s: number }, b: { lane: number; s: number }, origin: number): void {
     this.counts.bike.generated++;
+    this.origin(origin).bike++;
     const rider = st.biking.randomRider(this.rng);
     st.biking.addTrip(a.lane, a.s, b.lane, b.s, rider.speed, rider.headway);
   }
@@ -559,5 +596,134 @@ export class ParcelTrips {
     };
     this.endpoints.set(i, e);
     return e;
+  }
+
+  // ---- 经营数据（parcelStats.ts）：只读，不取随机数，不改变模拟 ----
+
+  /** 计划项 i 所在地块的起点出行计数。 */
+  private origin(i: number): OriginCounts {
+    const id = this.plan[i]!.parcel;
+    let o = this.origins.get(id);
+    if (!o) {
+      o = emptyOrigin();
+      this.origins.set(id, o);
+    }
+    return o;
+  }
+
+  /** 居住计划项 home 的通勤目的地：权重（吸引量 × 重力衰减）、选方式概率、各方式用时。不含同一地块。 */
+  private commuteRows(st: EngineState, home: number): { w: number; p: Record<TripMode, number>; times: ModeTimes }[] {
+    const from = this.plan[home]!;
+    const rows: { w: number; p: Record<TripMode, number>; times: ModeTimes }[] = [];
+    for (const j of this.candidates[TRIP_PURPOSES.indexOf('commute')]!) {
+      const to = this.plan[j]!;
+      if (to.parcel === from.parcel) continue;
+      const w = attraction('commute', to.kind, to.area) * gravityDecay('commute', this.gravityTime(from, to));
+      if (w <= 0) continue;
+      const times = this.modeTimes(st, home, j);
+      rows.push({ w, p: modeProbabilities(times), times });
+    }
+    return rows;
+  }
+
+  /** 从计划项 from 出发，15、30 分钟内能到的岗位数和商业建筑面积；三种方式门到门用时取最小，本地块算 0。 */
+  private accessibility(st: EngineState, from: number): Accessibility {
+    const r = { jobs15: 0, jobs30: 0, shop15: 0, shop30: 0 };
+    const own = this.plan[from]!.parcel;
+    for (let j = 0; j < this.plan.length; j++) {
+      const to = this.plan[j]!;
+      const jobs = attraction('commute', to.kind, to.area);
+      const shop = to.kind === 'commercial' ? to.area : 0;
+      if (jobs <= 0 && shop <= 0) continue;
+      let best = Infinity;
+      if (to.parcel === own) best = 0;
+      else {
+        const times = this.modeTimes(st, from, j);
+        for (const m of TRIP_MODES) best = Math.min(best, times[m] ?? Infinity);
+      }
+      if (best <= ACCESS_SECONDS[0]) {
+        r.jobs15 += jobs;
+        r.shop15 += shop;
+      }
+      if (best <= ACCESS_SECONDS[1]) {
+        r.jobs30 += jobs;
+        r.shop30 += shop;
+      }
+    }
+    return r;
+  }
+
+  /**
+   * 每个地块的可达性、居住地块的通勤、起点出行计数、门口排队和事件，以及全城汇总。
+   * 通勤用时按重力模型的目的地权重和选方式概率求期望（不是实际完成的出行）；限值按地块居住人口合计定。
+   */
+  parcelStats(st: EngineState, time: number): ParcelStatsResult {
+    this.refreshEndpoints(st);
+    const doors = new Map(st.doors.readings().map((d) => [d.key, d]));
+    const items = new Map<number, number[]>();
+    this.plan.forEach((p, i) => items.set(p.parcel, [...(items.get(p.parcel) ?? []), i]));
+    const residents = (list: number[]): number => list.reduce((n, i) => (this.plan[i]!.kind === 'residential' ? n + residentsOf(this.plan[i]!.area) : n), 0);
+    let population = 0;
+    for (const list of items.values()) population += residents(list);
+    const limit = commuteLimitMinutes(population);
+
+    const parcels: ParcelStat[] = [];
+    let cityWeight = 0;
+    let cityMinutes = 0;
+    let cityOver = 0;
+    for (const [marker, list] of items) {
+      const people = residents(list);
+      const home = list.find((i) => this.plan[i]!.kind === 'residential');
+      let commute: CommuteStats | null = null;
+      if (home !== undefined) {
+        let w = 0;
+        let minutes = 0;
+        let over = 0;
+        for (const r of this.commuteRows(st, home)) {
+          for (const m of TRIP_MODES) {
+            if (r.p[m] <= 0) continue;
+            w += r.w * r.p[m];
+            minutes += (r.w * r.p[m] * r.times[m]!) / 60;
+            if (r.times[m]! > limit * 60) over += r.w * r.p[m];
+          }
+        }
+        commute = w > 0 ? { avgMinutes: minutes / w, overLimit: over / w } : { avgMinutes: null, overLimit: null };
+        if (w > 0) {
+          cityWeight += people;
+          cityMinutes += (people * minutes) / w;
+          cityOver += (people * over) / w;
+        }
+      }
+      const o = this.origins.get(marker) ?? emptyOrigin();
+      const d = doors.get(`${marker}:vehicle`);
+      parcels.push({
+        marker,
+        kinds: list.map((i) => ({ kind: this.plan[i]!.kind, area: this.plan[i]!.area })),
+        residents: people,
+        access: this.accessibility(st, list[0]!),
+        commute,
+        trips: {
+          walk: o.walk,
+          bike: o.bike,
+          car: o.car,
+          unreachable: o.noMode + o.noRoute,
+          noDestination: o.noDestination,
+          gaveUp: o.walkGaveUp + (d?.gaveUp ?? 0),
+        },
+        door: d ? { queued: d.queued, avgWait: d.departed > 0 ? d.waitSum / d.departed : null, gaveUp: d.gaveUp, departed: d.departed, arrived: d.arrived } : null,
+        events: this.events.filter((e) => e.marker === marker),
+      });
+    }
+    return {
+      time,
+      city: {
+        population,
+        commuteLimit: limit,
+        avgCommuteMinutes: cityWeight > 0 ? cityMinutes / cityWeight : null,
+        commuteOverLimit: cityWeight > 0 ? cityOver / cityWeight : null,
+      },
+      parcels,
+      events: [...this.events],
+    };
   }
 }

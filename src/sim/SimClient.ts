@@ -10,6 +10,7 @@ import type { EdgeTraffic } from './engine/edgeStats';
 import type { JunctionStats, TrafficOverview } from './engine/junctionStats';
 import type { LaneLoad } from './engine/laneLoad';
 import type { RoadUse } from './engine/roadUse';
+import type { ParcelStatsResult } from './engine/trips/parcelStats';
 import { transferList } from './graph/query';
 import type { LaneGraph } from './graph/types';
 import { LoadMeter, type SimLoad } from './loadMeter';
@@ -54,6 +55,7 @@ export class SimClient {
   private readonly trafficCallbacks: ((traffic: EdgeTraffic | null) => void)[] = [];
   private readonly laneLoadCallbacks: ((load: LaneLoad | null) => void)[] = [];
   private readonly roadUseCallbacks: ((use: RoadUse | null) => void)[] = [];
+  private readonly parcelStatsCallbacks: ((stats: ParcelStatsResult | null) => void)[] = [];
   private readonly junctionCallbacks: ((stats: JunctionStats | null) => void)[] = [];
   private readonly overviewCallbacks: ((overview: TrafficOverview | null) => void)[] = [];
   private readonly walkerCallbacks: ((info: WalkerInfo | null) => void)[] = [];
@@ -210,6 +212,12 @@ export class SimClient {
     this.port.postMessage({ type: 'inspectRoadUse', segment }, []);
   }
 
+  /** 查询地块的经营数据（Simulation.parcelStats）；回调按请求的顺序调用，出错时收到 null。 */
+  inspectParcelStats(callback: (stats: ParcelStatsResult | null) => void): void {
+    this.parcelStatsCallbacks.push(callback);
+    this.port.postMessage({ type: 'inspectParcelStats' }, []);
+  }
+
   /** 查询路口 node 各进口的统计（Simulation.junctionStats）；回调按请求的顺序调用，出错时收到 null。 */
   inspectJunction(node: number, callback: (stats: JunctionStats | null) => void): void {
     this.junctionCallbacks.push(callback);
@@ -301,6 +309,7 @@ export class SimClient {
       if (msg.request === 'inspectLaneLoad') this.laneLoadCallbacks.shift()?.(null);
       if (msg.request === 'inspectRoadUse') this.roadUseCallbacks.shift()?.(null);
       if (msg.request === 'inspectJunction') this.junctionCallbacks.shift()?.(null);
+      if (msg.request === 'inspectParcelStats') this.parcelStatsCallbacks.shift()?.(null);
       if (msg.request === 'inspectOverview') this.overviewCallbacks.shift()?.(null);
       if (msg.request === 'inspectWalker') this.walkerCallbacks.shift()?.(null);
       if (msg.request === 'doors') this.doorCallbacks.shift()?.(new Error(msg.message));
@@ -328,6 +337,10 @@ export class SimClient {
     }
     if (msg.type === 'roadUse') {
       this.roadUseCallbacks.shift()?.(msg.use);
+      return;
+    }
+    if (msg.type === 'parcelStats') {
+      this.parcelStatsCallbacks.shift()?.(msg.stats);
       return;
     }
     if (msg.type === 'junctionStats') {

@@ -24,6 +24,7 @@ import type { PeopleView, SnapshotView } from '../sim/snapshot';
 import type { SimConfig } from '../sim/engine/config';
 import type { JunctionStats, TrafficOverview } from '../sim/engine/junctionStats';
 import type { RoadUse } from '../sim/engine/roadUse';
+import type { ParcelStatsResult } from '../sim/engine/trips/parcelStats';
 import type { VehicleInfo } from '../sim/engine/vehicleInfo';
 import type { DoorOp, DoorResult, KeyedDoor } from '../sim/engine/doors/doors';
 import type { TripParcel } from '../core/trips/tripParcels';
@@ -272,6 +273,12 @@ export class TrafficSim {
   /** 查询经过路段的车（SimClient.inspectRoadUse）；还没有模拟时立即回调 null。 */
   inspectRoadUse(segment: SegmentId, callback: (use: RoadUse | null) => void): void {
     if (this.client && this.started) this.client.inspectRoadUse(segment, callback);
+    else callback(null);
+  }
+
+  /** 查询地块的经营数据（SimClient.inspectParcelStats）；还没有模拟时立即回调 null。 */
+  inspectParcelStats(callback: (stats: ParcelStatsResult | null) => void): void {
+    if (this.client && this.started) this.client.inspectParcelStats(callback);
     else callback(null);
   }
 

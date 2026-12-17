@@ -40,6 +40,21 @@ export const TRIP_KIND_NAMES: Readonly<Record<TripKind, string>> = {
 /** 户均建筑面积（米²/户）：规范的居住出行率按户给，游戏按建筑面积算，用它换算。游戏假设，规范没有。 */
 export const HOUSEHOLD_AREA = 100;
 
+/** 户均人数（人/户）：居住人口 = 居住建筑面积 ÷ 户均建筑面积 × 户均人数，判断城市人口规模用。游戏假设，暂定。 */
+export const PERSONS_PER_HOUSEHOLD = 2.8;
+
+/** 城市人口达到这个数（万人以上）时通勤用时限值按大城市算（GB/T 51328 第 3.0.5 条）。 */
+export const LARGE_CITY_POPULATION = 1_000_000;
+/** 通勤用时限值（分钟，GB/T 51328 第 3.0.5 条）：100 万人以上城市 60，其余 40。 */
+export function commuteLimitMinutes(population: number): number {
+  return population >= LARGE_CITY_POPULATION ? 60 : 40;
+}
+
+/** 居住建筑面积（米²）对应的居住人口。 */
+export function residentsOf(residentialArea: number): number {
+  return (residentialArea / HOUSEHOLD_AREA) * PERSONS_PER_HOUSEHOLD;
+}
+
 /**
  * 高峰小时出行率（人次/百米²建筑面积·小时），居住是人次/户·小时。CJJ/T 141-2010 表 1（PDF 第 42～43 页）区间取中值：
  * 居住 T013 0.8～2.5；商业 T022 5～25；办公 T043 2.0～5.5；小学 T074 12～25；中学 T073 6～12；综合医院 T062 3～12；行政办公 T041 1.0～2.5。

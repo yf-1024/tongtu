@@ -59,6 +59,9 @@ export interface DoorReading {
   /** 累计从门驶出、在门前到达的车数。 */
   readonly departed: number;
   readonly arrived: number;
+  /** 驶出的出行在门内等待的时间合计（模拟秒）和在门内放弃的出行数。 */
+  readonly waitSum: number;
+  readonly gaveUp: number;
 }
 
 /** 门离车道边两端至少留的距离（米）：车速最高时一步走约 3 m，门太靠近末端时车一步就越过门和车道边终点。 */
@@ -92,6 +95,10 @@ interface DoorRecord {
   head: number;
   departed: number;
   arrived: number;
+  /** 已从门驶出的出行在门内等待的时间合计（模拟秒），除以 departed 是平均等待。 */
+  waitSum: number;
+  /** 在门内等得太久而放弃的出行数。 */
+  gaveUp: number;
 }
 
 export class Doors {
@@ -168,7 +175,7 @@ export class Doors {
     const at = this.locate(spec);
     if (typeof at === 'string') throw new Error(at);
     const id = this.nextId++;
-    this.records.set(id, { key, segment: spec.segment, direction: spec.direction, x: spec.x, y: spec.y, hx: at.hx, hy: at.hy, dest: [], destDoor: [], type: [], since: [], head: 0, departed: 0, arrived: 0 });
+    this.records.set(id, { key, segment: spec.segment, direction: spec.direction, x: spec.x, y: spec.y, hx: at.hx, hy: at.hy, dest: [], destDoor: [], type: [], since: [], head: 0, departed: 0, arrived: 0, waitSum: 0, gaveUp: 0 });
     if (key !== null) this.keyed.set(key, id);
     this.grow(id + 1);
     this.setPlace(id, at.ds, at.lane, at.s);
@@ -285,8 +292,17 @@ export class Doors {
     }
   }
 
-  countDeparted(id: number): void {
-    this.record(id).departed++;
+  countDeparted(id: number, wait = 0): void {
+    const r = this.record(id);
+    r.departed++;
+    r.waitSum += wait;
+  }
+
+  /** 排在最前面的出行等得太久而放弃：移出队列，计入全部和这个门的放弃数。 */
+  giveUp(id: number): void {
+    this.pop(id);
+    this.gaveUp++;
+    this.record(id).gaveUp++;
   }
 
   /** 按 id 升序的门 id。 */
@@ -309,6 +325,8 @@ export class Doors {
         queued: r.dest.length - r.head,
         departed: r.departed,
         arrived: r.arrived,
+        waitSum: r.waitSum,
+        gaveUp: r.gaveUp,
       });
     }
     return out;
