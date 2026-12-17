@@ -55,5 +55,8 @@
 
 ## 测量
 
-- 有地块的场景（如 demo）出行由地块产生，`--demand`（每分钟出行次数）不再起作用（给了会在标准错误打一行警告），调出行量用 `--config tripMultiplier=<倍数>`。`measure.mjs`、`scenario-hash.mjs`、探针都在创建模拟后调 `syncNetworkParcels`；路网没有地块标记点时什么也不做，其余场景逐位不变。直接 `new Simulation` 的测试不同步地块，demo 上跑的是去掉地块的路网（守路网本身的行为）；要测地块出行，在测试里自己调 `syncNetworkParcels`（有地块 demo 的防重叠、不可达断言见 #615）。
+有地块 demo 的验收测试 `src/sim/demoParcelLoad.test.ts`（验收档）：种子 1～3 装灯、种子 1 无信号和默认交通组成跑 10 分钟，机动车防重叠 0（`antiOverlap − antiOverlapBikes`，自行车并排骑行的少量重叠可接受）、不可达 0、没有走失、车身不相交（`bodyOverlaps` 的 `motorOnly`）、路口相关车身相交很少（`OverlapCensus.update` 的 `motorOnly`）。
+
+- 货运（`emitFreight`）选的大货车：门所在车道边限行大货车（路窄）时改用小货车。
+- 有地块的场景（如 demo）出行由地块产生，`--demand`（每分钟出行次数）不再起作用（给了会在标准错误打一行警告），调出行量用 `--config tripMultiplier=<倍数>`。`measure.mjs`、`scenario-hash.mjs`、探针都在创建模拟后调 `syncNetworkParcels`；路网没有地块标记点时什么也不做，其余场景逐位不变。直接 `new Simulation` 的测试不同步地块，demo 上跑的是去掉地块的路网（守路网本身的行为）；要测地块出行，在测试里自己调 `syncNetworkParcels`（有地块 demo 的验收测试见下）。
 - `measure.mjs` 在有地块出行时多输出 `parcel*` 字段：各方式（Walk、Bike、Car）的 `Generated`（出行数）、`Completed`、`Unreachable`、`GaveUp`，`parcelDoorWaiting`（门内等待数），`parcelNoMode`、`parcelNoDestination`；`--fields` 可取其中几项。

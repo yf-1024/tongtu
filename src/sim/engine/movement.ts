@@ -218,17 +218,10 @@ function crossEdges(st: EngineState, rerouter: Rerouter): void {
     if (store.destDoor[v]! >= 0 && st.doors.arrive(v)) continue;
     let e = store.edge[v]!;
     while (store.s[v]! >= g.edgeLength[e]!) {
-      let next = nav.next(v, e, store.cursor[v]!);
+      const next = nav.next(v, e, store.cursor[v]!);
       if (next === -1 && bike) {
         biking.endOfLane(v, e);
         break;
-      }
-      if (next === -1 && store.destDoor[v]! >= 0 && (store.flags[v]! & FLAG_ROUTE_INVALID) === 0 && g.edgeLaneEnd[e] === Infinity) {
-        // 开过门所在车道末端仍没到达（没换到门所在车道）：沿本车道通过路口，再从下一条路段寻路绕回来
-        st.doors.missed++;
-        store.flags[v]! |= FLAG_ROUTE_INVALID;
-        rerouter.requestUrgent(v);
-        next = nav.next(v, e, store.cursor[v]!);
       }
       if (next === -1) {
         if (g.edgeLaneEnd[e] !== Infinity) {
@@ -265,7 +258,11 @@ function crossEdges(st: EngineState, rerouter: Rerouter): void {
       // 驶入掉头段车道边时路线还在同一个有向路段上，走错车道留到进入连接边那一步判定，免得在掉头段里就改走别的方向
       if (nav.offRoute && wasValid && g.edgeUturnZone[next] !== 1) {
         // 所在车道接不上路线的下一条有向路段：沿本车道通过路口，再从新的有向路段重新寻路
-        if (!bike) st.wrongLaneReroutes++;
+        if (!bike) {
+          // 终点是门的车在最后一段上没到门：错过门，不算走错车道
+          if (store.destDoor[v]! >= 0 && store.cursor[v] === store.routeLength[v]! - 1) st.doors.missed++;
+          else st.wrongLaneReroutes++;
+        }
         store.flags[v]! |= FLAG_ROUTE_INVALID;
         rerouter.requestUrgent(v);
       }
@@ -306,5 +303,6 @@ function preventOverlap(st: EngineState): void {
     store.s[v] = Math.max(0, store.s[v]! + gap);
     if (store.v[v]! > store.v[leader]!) store.v[v] = store.v[leader]!;
     st.antiOverlap++;
+    if (store.type[v] === VEHICLE_BIKE) st.antiOverlapBikes++;
   }
 }

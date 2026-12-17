@@ -322,9 +322,11 @@ export class ParcelTrips {
 
   /** 货运：工业、商业地块和城外之间的货车，一半出城、一半进城。 */
   private emitFreight(st: EngineState, parcel: number): void {
-    const type = this.rng.next() < FREIGHT_TRUCK_SHARE ? VEHICLE_TRUCK : VEHICLE_SMALL_TRUCK;
+    let type = this.rng.next() < FREIGHT_TRUCK_SHARE ? VEHICLE_TRUCK : VEHICLE_SMALL_TRUCK;
     const outbound = this.rng.next() < 0.5;
     const end = this.driveEnd(st, parcel, outbound);
+    // 门所在的路限行大货车（车道太窄）时改用小货车
+    if (end !== null && 'door' in end && type === VEHICLE_TRUCK && (st.g.edgeVehicleTypes[st.doors.lane(end.door)]! & (1 << type)) === 0) type = VEHICLE_SMALL_TRUCK;
     const gateway = outbound ? st.demand.pickBorderDest(-1, this.rng) : st.demand.pickBorderOrigin(this.rng);
     this.counts.freight++;
     if (end === null || gateway < 0) {

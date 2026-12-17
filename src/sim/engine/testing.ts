@@ -1,4 +1,5 @@
 import type { Vec2 } from '../../core/math/types';
+import { VEHICLE_BIKE } from '../../core/vehicleTypes';
 import { RoadNetwork } from '../../core/network/RoadNetwork';
 import { addRoad, v } from '../../core/testing/scenarios';
 import { type Compiled, compileNetwork } from '../graph/testing';
@@ -129,9 +130,10 @@ function bodiesIntersect(a: BodyRect, b: BodyRect, hw: number): boolean {
 
 /**
  * 按快照里的位置和朝向画出的车身矩形（车长 × BODY_WIDTH，各边向内缩 margin）相交的车辆对。只看车身完全在车道边上的车：
- * 路口里的车按冲突点避让，画面上的交叉不是变道造成的。返回相交的车辆对（快照里的车辆编号）。
+ * 路口里的车按冲突点避让，画面上的交叉不是变道造成的。motorOnly 为 true 时不看自行车（自行车并排骑行的少量重叠可接受）。
+ * 返回相交的车辆对（快照里的车辆编号）。
  */
-export function bodyOverlaps(sim: Simulation, margin = 0.05): [number, number][] {
+export function bodyOverlaps(sim: Simulation, margin = 0.05, motorOnly = false): [number, number][] {
   const st = sim.engine;
   const { g, store } = st;
   const buf = new ArrayBuffer(sim.snapshotBytes());
@@ -143,6 +145,7 @@ export function bodyOverlaps(sim: Simulation, margin = 0.05): [number, number][]
     if (store.alive[v] !== 1) continue;
     const i = k++;
     if (g.edgeKind[store.edge[v]!] !== EDGE_LANE || store.tailEdge[v] !== -1 || store.s[v]! < store.length[v]!) continue;
+    if (motorOnly && store.type[v] === VEHICLE_BIKE) continue;
     const h = view.heading(i);
     cars.push({ id: view.id(i), x: view.x(i), y: view.y(i), z: view.z(i), ux: Math.cos(h), uy: Math.sin(h), hl: store.length[v]! / 2 - margin });
   }
@@ -209,7 +212,8 @@ export class OverlapCensus {
     readonly margin = 0.05,
   ) {}
 
-  update(sim: Simulation): void {
+  /** motorOnly 为 true 时不看自行车。 */
+  update(sim: Simulation, motorOnly = false): void {
     const st = sim.engine;
     const { g, store } = st;
     const buf = new ArrayBuffer(sim.snapshotBytes());
@@ -220,6 +224,7 @@ export class OverlapCensus {
     for (let v = 0; v < store.highWater; v++) {
       if (store.alive[v] !== 1) continue;
       const i = k++;
+      if (motorOnly && store.type[v] === VEHICLE_BIKE) continue;
       const e = store.edge[v]!;
       const len = store.length[v]!;
       let tail = -1;

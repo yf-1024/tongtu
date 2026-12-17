@@ -318,7 +318,15 @@ export class Navigator {
         best = this.memoBest[i]!;
       } else {
         const target = this.routeDs(slot, cursor + 1);
-        if (target === -1) return -1;
+        if (target === -1) {
+          // 终点是门、路线已走到门所在的路段：没到门的车（错过门）从车道边末端起沿本车道继续走，路口前的减速、让行、前车判断都按这条去向；
+          // 路线随后作废并重新寻路（movement.ts 的 crossEdges）
+          if (this.store.destDoor[slot]! >= 0 && g.edgeLaneEnd[e] === Infinity) {
+            this.offRoute = true;
+            return this.fallback[e]!;
+          }
+          return -1;
+        }
         const after = this.routeDs(slot, cursor + 2);
         const third = after === -1 ? -1 : this.routeDs(slot, cursor + 3);
         const type = this.store.type[slot]!;
