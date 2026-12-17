@@ -119,4 +119,17 @@ describe('设施和底商的出行类型', () => {
     const mass = planMassing(school.parcel, school.marker, school.doors);
     expect(mass.buildings.length).toBeGreaterThan(0);
   });
+
+  it('开了沿街底商，临街的主楼标为商店楼；关掉后没有', () => {
+    const { parcels, geo, run } = setup();
+    run(planZoneParcels(parcels, [v(0, 0)], zoningOf('residential', 'mid')));
+    const id = parcels.markersIn(parcels.all()[0]!)[0]!.id;
+    const shops = () => {
+      const d = new DoorPlanner(parcels, geo).all()[0]!;
+      return planMassing(d.parcel, d.marker, d.doors, d.shopEdges).buildings.filter((b) => b.shop).length;
+    };
+    expect(shops()).toBe(0);
+    run(planSetParcelShops(parcels, id, true));
+    expect(shops()).toBeGreaterThan(0);
+  });
 });

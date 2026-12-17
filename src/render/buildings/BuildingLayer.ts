@@ -19,6 +19,8 @@ const COLORS: Readonly<Record<BuildingKind, number>> = {
   industrial: 0xaa9d8a,
   service: 0x74c2b4,
 };
+/** 底层商店台比楼身每边多出这么多（米）。 */
+const SHOP_GROW = 0.8;
 const LAWN = 0x86b85f;
 const GARDEN = 0x5f9e4f;
 const ROAD = 0x8d9097;
@@ -61,13 +63,13 @@ export class BuildingLayer {
     const road = new GroundPatch(ground, LIFT_ROAD);
     const matrices: Matrix4[] = [];
     const colors: Color[] = [];
-    for (const { parcel, marker, doors } of list) {
+    for (const { parcel, marker, doors, shopEdges } of list) {
       seen.add(marker.id);
       const massDoors: MassDoor[] = doors.map((d) => ({ kind: d.kind, point: d.point, outward: d.outward }));
-      const signature = signatureOf(parcel.polygon, parcel.holes, marker, massDoors);
+      const signature = signatureOf(parcel.polygon, parcel.holes, marker, massDoors, shopEdges);
       let entry = this.cache.get(marker.id);
       if (!entry || entry.signature !== signature) {
-        entry = { signature, massing: planMassing(parcel, marker, massDoors) };
+        entry = { signature, massing: planMassing(parcel, marker, massDoors, shopEdges) };
         this.cache.set(marker.id, entry);
       }
       lawn.fill(parcel.polygon, parcel.holes);
@@ -76,6 +78,11 @@ export class BuildingLayer {
       entry.massing.buildings.forEach((b, i) => {
         matrices.push(placeBuilding(b, ground));
         colors.push(buildingColor(b.kind, i, b.floors));
+        if (b.shop) {
+          // 底层商店：比楼身略大一圈、一层高的商业色台
+          matrices.push(placeBuilding({ ...b, width: b.width + SHOP_GROW, depth: b.depth + SHOP_GROW, height: b.height / b.floors }, ground));
+          colors.push(new Color(COLORS.commercial));
+        }
       });
     }
     for (const id of this.cache.keys()) if (!seen.has(id)) this.cache.delete(id);
@@ -189,12 +196,13 @@ function buildingColor(kind: BuildingKind, index: number, floors: number): Color
   return new Color(COLORS[kind]).multiplyScalar(k);
 }
 
-function signatureOf(polygon: readonly Vec2[], holes: readonly (readonly Vec2[])[], marker: { use: string; intensity: string; far: number; height: number; commercialShare?: number; layout?: string }, doors: readonly MassDoor[]): string {
+function signatureOf(polygon: readonly Vec2[], holes: readonly (readonly Vec2[])[], marker: { use: string; intensity: string; far: number; height: number; commercialShare?: number; layout?: string; shops?: boolean }, doors: readonly MassDoor[], shopEdges: readonly (readonly [Vec2, Vec2])[]): string {
   const pt = (p: Vec2) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`;
   return [
     polygon.map(pt).join(' '),
     holes.map((h) => h.map(pt).join(' ')).join('|'),
     `${marker.use}/${marker.intensity}/${marker.far}/${marker.height}/${marker.commercialShare ?? ''}/${marker.layout ?? ''}`,
+    marker.shops ? `shops:${shopEdges.map(([a, c]) => `${pt(a)}-${pt(c)}`).join(' ')}` : '',
     doors.map((d) => `${d.kind}@${pt(d.point)}>${d.outward.x.toFixed(2)},${d.outward.y.toFixed(2)}`).join(' '),
   ].join('#');
 }

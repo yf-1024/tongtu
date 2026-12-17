@@ -25,6 +25,8 @@ export interface MassBuilding {
   readonly height: number;
   readonly kind: BuildingKind;
   readonly service?: ServiceKind;
+  /** 临次干路、支路的楼，底层是商店（标记点开了沿街底商）。 */
+  readonly shop?: boolean;
 }
 
 export interface MassRoad {
@@ -89,6 +91,10 @@ const PARAMS: Readonly<Record<Exclude<LandUse, 'green'>, UseParams>> = {
   public: { floorHeight: 4, depth: 20, maxLength: 60, setback: 8, tower: [36, 30], minGap: 12, gapPerHeight: 0.4, kind: 'office' },
 };
 
+/** 临街楼：比最近一栋再远这么多（米）以内仍算同一排；最远离临街线这么多；短于这么长的临街线段不单独挑楼。 */
+const SHOP_ROW = 12;
+const SHOP_MAX_DIST = 45;
+const SHOP_MIN_EDGE = 8;
 /** 间距最大值：再高的楼也不把间距拉到这个以上（米）。 */
 const MAX_GAP = 45;
 /** 条形楼的最短长度、同一排相邻两栋的间距（米）。 */
@@ -118,7 +124,10 @@ interface Line {
   readonly b: Vec2;
 }
 
-export function planMassing(parcel: Parcel, marker: ParcelMarker, doors: readonly MassDoor[]): Massing {
+/**
+ * shopEdges：临次干路、支路的红线线段，标记点开了沿街底商时由 DoorPlanner 给出；离它们最近的一排主楼标为临街楼（shop）。
+ */
+export function planMassing(parcel: Parcel, marker: ParcelMarker, doors: readonly MassDoor[], shopEdges: readonly (readonly [Vec2, Vec2])[] = []): Massing {
   const layout = marker.layout ?? defaultLayout(marker.use, marker.intensity);
   const targetArea = parcel.area * marker.far;
   if (marker.use === 'green' || targetArea <= 0) return empty(layout, targetArea);
@@ -145,7 +154,8 @@ export function planMassing(parcel: Parcel, marker: ParcelMarker, doors: readonl
   }
   const built = result!;
   assignFloors(built, targetArea, maxFloors, marker, p);
-  const buildings = built.rects.map((r) => frame.toBuilding(r, p));
+  const placed = built.rects.map((r) => frame.toBuilding(r, p));
+  const buildings = marker.shops ? markShopBuildings(placed, shopEdges) : placed;
   const floorArea = buildings.reduce((s, b) => s + b.width * b.depth * b.floors, 0);
   const footprint = buildings.reduce((s, b) => s + b.width * b.depth, 0);
   const roads = frame.roads(built);
@@ -157,6 +167,38 @@ export function planMassing(parcel: Parcel, marker: ParcelMarker, doors: readonl
     roads,
     stats: { floorArea, targetArea, far: floorArea / parcel.area, coverage: footprint / parcel.area, maxHeight: buildings.reduce((m, b) => Math.max(m, b.height), 0) },
   };
+}
+
+/**
+ * 每条够长的临街线段，把离它最近的一排主楼（非配套、非商业楼；角点距离不超过最近一栋再加 SHOP_ROW）标为临街楼，
+ * 最多取 SHOP_MAX_DIST 以内：街坊转角的短弧段不单独挑楼。
+ */
+function markShopBuildings(buildings: readonly MassBuilding[], edges: readonly (readonly [Vec2, Vec2])[]): MassBuilding[] {
+  const shop = new Set<number>();
+  const dist = buildings.map((b) => (b.service || b.kind === 'commercial' ? [] : corners(b)));
+  for (const [e0, e1] of edges) {
+    if (Math.hypot(e1.x - e0.x, e1.y - e0.y) < SHOP_MIN_EDGE) continue;
+    const d = dist.map((cs) => (cs.length === 0 ? Infinity : Math.min(...cs.map((q) => distanceToSegment(q, e0, e1)))));
+    const nearest = Math.min(...d);
+    d.forEach((x, i) => {
+      if (x <= SHOP_MAX_DIST && x <= nearest + SHOP_ROW) shop.add(i);
+    });
+  }
+  return buildings.map((b, i) => (shop.has(i) ? { ...b, shop: true } : b));
+}
+
+function corners(b: MassBuilding): Vec2[] {
+  const c = Math.cos(b.angle);
+  const s = Math.sin(b.angle);
+  return ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([u, v]) => ({ x: b.center.x + (u * b.width * c) / 2 - (v * b.depth * s) / 2, y: b.center.y + (u * b.width * s) / 2 + (v * b.depth * c) / 2 }));
+}
+
+function distanceToSegment(p: Vec2, a: Vec2, b: Vec2): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 > 0 ? Math.min(1, Math.max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+  return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y);
 }
 
 function empty(layout: Layout, targetArea: number): Massing {

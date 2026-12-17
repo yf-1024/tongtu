@@ -405,18 +405,18 @@
 | `RoundaboutChange` | 接口 | 623 |  |
 | `planChangeRoundabout` | 函数 | 630 | 改中心岛半径、车道数：先拆环道，再按新参数在同一个圆心重建 |
 
-## `src/core/parcels/massing.ts`（722 行）
+## `src/core/parcels/massing.ts`（764 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
 | `BuildingKind` | 类型 | 11 |  |
 | `ServiceKind` | 类型 | 14 | 配套设施的种类（GB 50180-2018 第 5 章、附录 C 的配套类别，规模是暂定值） |
 | `MassBuilding` | 接口 | 16 |  |
-| `MassRoad` | 接口 | 30 |  |
-| `MassStats` | 接口 | 38 |  |
-| `Massing` | 接口 | 49 |  |
-| `MassDoor` | 接口 | 59 | 排法用到的门：位置和从地块指向道路的单位向量，来自 DoorPlanner |
-| `planMassing` | 函数 | 121 |  |
+| `MassRoad` | 接口 | 32 |  |
+| `MassStats` | 接口 | 40 |  |
+| `Massing` | 接口 | 51 |  |
+| `MassDoor` | 接口 | 61 | 排法用到的门：位置和从地块指向道路的单位向量，来自 DoorPlanner |
+| `planMassing` | 函数 | 130 | shopEdges：临次干路、支路的红线线段，标记点开了沿街底商时由 DoorPlanner 给出 |
 
 ## `src/core/snapping/snap.ts`（953 行）
 
