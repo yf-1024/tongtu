@@ -6,7 +6,9 @@ import { cumulativeLengths, pointAtLength, projectOnPolyline } from '../math/pol
 import type { Vec2 } from '../math/types';
 import { parseCombinedSectionId } from '../network/combinedSection';
 import type { LaneDirection, NodeId, RoadClass, SegmentId } from '../network/types';
+import { roadKeepOutMargin } from './massing';
 import type { ParcelCache } from './ParcelCache';
+import { KeepOutChecker, roadKeepOuts } from './roadKeepOut';
 import type { DoorKind, LandUse, Parcel, ParcelMarker } from './types';
 
 // 地块的门（docs/design/zoning.md"门"）：每个已规划地块一个车行门、一个人行门，开在地块临路的红线上。
@@ -148,6 +150,7 @@ export class DoorPlanner {
   private readonly stops = new Map<string, number>();
   private readonly roads = new Map<SegmentId, Road | null>();
   private deadEnds: Map<Parcel, { node: NodeId; segment: SegmentId; end: SegmentEnd; point: Vec2; out: Vec2 }[]> | null = null;
+  private readonly blockers = new Map<Parcel, KeepOutChecker>();
 
   constructor(
     readonly parcels: ParcelCache,
@@ -182,17 +185,19 @@ export class DoorPlanner {
     const stored = marker.doors ?? [];
     for (const d of stored) {
       if (d.kind === 'vehicle' && marker.use === 'green') continue;
-      const placed = this.snap(runs, d.kind, d, DOOR_SNAP, false, arterialOk);
+      const placed = this.snap(runs, d.kind, d, DOOR_SNAP, false, arterialOk, this.keepOutsOf(parcel), roadKeepOutMargin(marker.use));
       if (placed) doors.push(placed);
     }
     const deadEnds = this.deadEndsOf(parcel);
     // 绿地只开人行门；存着的门一个也落不上（路改了）时这一种按规则重新开；断头路伸进来时断头就是车行门，不再自动开
     const hasVehicle = marker.use === 'green' || doors.some((d) => d.kind === 'vehicle') || deadEnds.length > 0;
-    const vehicle = hasVehicle ? null : this.autoVehicle(runs, arterialOk);
+    const keep = this.keepOutsOf(parcel);
+    const margin = roadKeepOutMargin(marker.use);
+    const vehicle = hasVehicle ? null : this.autoVehicle(runs, arterialOk, keep, margin);
     if (vehicle) doors.push(vehicle);
     if (!doors.some((d) => d.kind === 'pedestrian')) {
       const anchor = doors.find((d) => d.kind === 'vehicle')?.point ?? deadEnds[0]?.point ?? null;
-      const ped = this.autoPedestrian(runs, anchor, doors.find((d) => d.kind === 'vehicle')?.segment ?? null);
+      const ped = this.autoPedestrian(runs, anchor, doors.find((d) => d.kind === 'vehicle')?.segment ?? null, keep, margin);
       if (ped) doors.push(ped);
     }
     for (const e of deadEnds) {
@@ -216,25 +221,57 @@ export class DoorPlanner {
   /** p 附近 maxDistance 以内、地块临路边上能开 kind 门的最近点；落不上为 null。拖门预览和提交用。 */
   place(parcel: Parcel, kind: DoorKind, p: Vec2, maxDistance: number): PlacedDoor | null {
     const block = this.parcels.blocks.getBlock(parcel.blockKey)!;
-    return this.snap(this.runs(parcel, block), kind, p, maxDistance, false, isFireStation(this.parcels.markersIn(parcel)[0]));
+    const marker = this.parcels.markersIn(parcel)[0];
+    return this.snap(this.runs(parcel, block), kind, p, maxDistance, false, isFireStation(marker), this.keepOutsOf(parcel), roadKeepOutMargin(marker?.use ?? 'public'));
   }
 
-  private snap(runs: readonly Run[], kind: DoorKind, p: Vec2, maxDistance: number, auto: boolean, arterialOk: boolean): PlacedDoor | null {
+  /** 地块附近不参与围合的道路投影的点查询（按地块缓存）。 */
+  private keepOutsOf(parcel: Parcel): KeepOutChecker {
+    let keep = this.blockers.get(parcel);
+    if (!keep) {
+      keep = new KeepOutChecker(roadKeepOuts(this.parcels.network, this.geometry, parcel.bounds));
+      this.blockers.set(parcel, keep);
+    }
+    return keep;
+  }
+
+  private snap(runs: readonly Run[], kind: DoorKind, p: Vec2, maxDistance: number, auto: boolean, arterialOk: boolean, keep: KeepOutChecker, margin: number): PlacedDoor | null {
     let best: { run: Run; s: number; d: number } | null = null;
     for (const run of runs) {
       if (!this.allows(run, kind, arterialOk)) continue;
       const proj = projectOnPolyline(run.points, run.cum, p);
-      if (proj.distance > maxDistance || (best && proj.distance >= best.d)) continue;
-      best = { run, s: clampOnRun(run, proj.s), d: proj.distance };
+      const hit = this.nearestClear(run, clampOnRun(run, proj.s), keep, margin);
+      if (!hit) continue;
+      const d = Math.hypot(hit.point.x - p.x, hit.point.y - p.y);
+      if (d > maxDistance || (best && d >= best.d)) continue;
+      best = { run, s: hit.s, d };
     }
     return best ? this.door(best.run, best.s, kind, auto) : null;
   }
 
-  private autoVehicle(runs: readonly Run[], arterialOk: boolean): PlacedDoor | null {
+  /** 临路边上 s 附近最近的不在道路投影退让范围内的点（s 处可以就用 s，否则沿路每米找）。 */
+  private nearestClear(run: Run, s0: number, keep: KeepOutChecker, margin: number): { s: number; point: Vec2 } | null {
+    const lo = run.length <= 2 * END_CLEARANCE ? run.length / 2 : END_CLEARANCE;
+    const hi = run.length <= 2 * END_CLEARANCE ? run.length / 2 : run.length - END_CLEARANCE;
+    const at = (s: number) => pointAtLength(run.points, run.cum, s).point;
+    const q0 = at(s0);
+    if (keep.clear(q0, margin)) return { s: s0, point: q0 };
+    for (let step = 1; s0 - step >= lo || s0 + step <= hi; step++) {
+      for (const s of [s0 - step, s0 + step]) {
+        if (s < lo || s > hi) continue;
+        const q = at(s);
+        if (keep.clear(q, margin)) return { s, point: q };
+      }
+    }
+    return null;
+  }
+
+  private autoVehicle(runs: readonly Run[], arterialOk: boolean, keep: KeepOutChecker, margin: number): PlacedDoor | null {
     let best: { door: PlacedDoor; key: number[] } | null = null;
     for (const run of runs) {
       if (!this.allows(run, 'vehicle', arterialOk)) continue;
       for (const s of samples(run)) {
+        if (!keep.clear(pointAtLength(run.points, run.cum, s).point, margin)) continue;
         const door = this.door(run, s, 'vehicle', true);
         const slack = Math.min(NO_JUNCTION_SLACK, ...door.checks.map((c) => c.distance - c.required));
         // 先要满足距离要求，再优先支路，再离路口远
@@ -245,12 +282,13 @@ export class DoorPlanner {
     return best?.door ?? null;
   }
 
-  private autoPedestrian(runs: readonly Run[], anchor: Vec2 | null, anchorSegment: SegmentId | null): PlacedDoor | null {
+  private autoPedestrian(runs: readonly Run[], anchor: Vec2 | null, anchorSegment: SegmentId | null, keep: KeepOutChecker, margin: number): PlacedDoor | null {
     let best: { run: Run; s: number; key: number[] } | null = null;
     for (const run of runs) {
       if (!this.allows(run, 'pedestrian', false)) continue;
       for (const s of samples(run)) {
         const q = pointAtLength(run.points, run.cum, s).point;
+        if (!keep.clear(q, margin)) continue;
         const spread = anchor ? Math.min(PEDESTRIAN_SPREAD, Math.hypot(q.x - anchor.x, q.y - anchor.y)) : 0;
         // 优先开在车行门以外的路上、离车行门远些，再优先支路、临路边中段
         const key = [run.segment === anchorSegment ? 1 : 0, -spread, CLASS_RANK[run.roadClass], Math.abs(s - run.length / 2)];

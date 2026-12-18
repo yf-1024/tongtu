@@ -1,6 +1,7 @@
 import { DoorPlanner } from '../../core/parcels/doors';
 import { LAYOUT_NAMES, LAYOUTS } from '../../core/parcels/layouts';
 import { type MassDoor, planMassing } from '../../core/parcels/massing';
+import { roadKeepOuts } from '../../core/parcels/roadKeepOut';
 import { planSetParcelLayout } from '../../core/parcels/operations';
 import type { Layout, ParcelMarkerId } from '../../core/parcels/types';
 import { round } from '../laneStats';
@@ -55,7 +56,7 @@ export const parcelMassingQuery: QueryDef<Record<string, never>, ParcelMassingRe
     return {
       parcels: new DoorPlanner(parcels, geometry).all().map(({ parcel, marker, doors, shopEdges }) => {
         const massDoors: MassDoor[] = doors.map((d) => ({ kind: d.kind, point: d.point, outward: d.outward }));
-        const m = planMassing(parcel, marker, massDoors, shopEdges);
+        const m = planMassing(parcel, marker, massDoors, shopEdges, roadKeepOuts(parcels.network, geometry, parcel.bounds));
         return {
           marker: marker.id,
           layout: m.layout,
