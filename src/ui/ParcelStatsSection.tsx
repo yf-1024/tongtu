@@ -82,6 +82,10 @@ export function ParcelStatsSection({ app, marker }: { app: AppApi; marker: numbe
         <b>
           {p.trips.walk} / {p.trips.bike} / {p.trips.car}
         </b>
+        <span>完成 步行/骑车/开车</span>
+        <b>
+          {p.trips.completed.walk} / {p.trips.completed.bike} / {p.trips.completed.car}
+        </b>
         <span>不可达</span>
         <b>{p.trips.unreachable}</b>
         <span>放弃</span>
@@ -100,7 +104,7 @@ export function ParcelStatsSection({ app, marker }: { app: AppApi; marker: numbe
         )}
       </div>
       <div className="panel-note">
-        通勤用时是按目的地权重和选方式概率算的期望；限值按全城居住人口 {n(city.population)} 人取（GB/T 51328 第 3.0.5 条）。各方式完成数见交通面板
+        通勤用时是按目的地权重和选方式概率算的期望；限值按全城居住人口 {n(city.population)} 人取（GB/T 51328 第 3.0.5 条）。全城各方式完成数合计见交通面板
       </div>
       {p.events.length > 0 && (
         <div className="zoning-facts">

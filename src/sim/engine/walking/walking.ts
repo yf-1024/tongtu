@@ -42,6 +42,8 @@ export interface Person {
   /** 出发时刻、起终点直线距离（米）。 */
   readonly depart: number;
   readonly straight: number;
+  /** 起点地块的标记点 id（经营数据的完成数用）；随机步行或测试加的为 -1。 */
+  readonly originParcel: number;
   /** 起点位置（core 坐标），选中时画起点标记。 */
   readonly ox: number;
   readonly oy: number;
@@ -134,6 +136,8 @@ export class Walking {
   private detourOver = 0;
   private tripTimeSum = 0;
   private crowdSlowed = 0;
+  /** 从地块出发、已经走完的出行数，按起点地块的标记点 id（经营数据的完成数）。 */
+  completedByOrigin = new Map<number, number>();
 
   /**
    * old 是换图前的步行出行：人按步行网络边的稳定键对应到新图（segMap 是路段切分、合并的对应，见 segmentSplits.ts），
@@ -323,7 +327,7 @@ export class Walking {
    * 在 time 从边 e0 弧长 s0 出发去边 e1 弧长 s1、自由步速 free 的出行（newTrip 抽好起终点后调用；测试直接调用）。
    * 寻路不可达时计数并返回 -1，否则返回人的编号。
    */
-  addTrip(time: number, e0: number, s0: number, e1: number, s1: number, free: number, seed: number): number {
+  addTrip(time: number, e0: number, s0: number, e1: number, s1: number, free: number, seed: number, originParcel = -1): number {
     const walk = this.walk;
     if (!this.search.search(e0, s0, e1, s1, free, seed)) {
       this.unreachable++;
@@ -341,6 +345,7 @@ export class Walking {
       seed,
       depart: time,
       straight: Math.hypot(this.at.x - x0, this.at.y - y0),
+      originParcel,
       ox: x0,
       oy: y0,
       oz: z0,
@@ -455,6 +460,7 @@ export class Walking {
 
   private complete(p: Person, time: number): void {
     this.completed++;
+    if (p.originParcel >= 0) this.completedByOrigin.set(p.originParcel, (this.completedByOrigin.get(p.originParcel) ?? 0) + 1);
     this.tripTimeSum += time - p.depart;
     const detour = p.straight > 0 ? p.walked / p.straight : 1;
     this.detourSum += detour;
@@ -498,6 +504,7 @@ export class Walking {
     this.detourOver = old.detourOver;
     this.tripTimeSum = old.tripTimeSum;
     this.crowdSlowed = old.crowdSlowed;
+    this.completedByOrigin = old.completedByOrigin;
     const walk = this.walk;
     const ow = old.walk;
     const index = new Map<string, number>();

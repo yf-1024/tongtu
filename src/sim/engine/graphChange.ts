@@ -89,6 +89,7 @@ function copyCounters(old: EngineState, st: EngineState): void {
   st.time = old.time;
   st.steps = old.steps;
   st.completedTrips = old.completedTrips;
+  st.carCompletedByOrigin = old.carCompletedByOrigin;
   st.uturnTrips = old.uturnTrips;
   st.uturnPasses = old.uturnPasses;
   st.tripTimeSum = old.tripTimeSum;
@@ -134,13 +135,13 @@ function moveQueues(old: EngineState, st: EngineState, gwMap: Int32Array): void 
       const door = old.queues.doorAt(i, k);
       if (door >= 0) {
         if (origin < 0 || st.gateways.outDs[origin]! < 0) st.editDroppedTrips++;
-        else st.queues.push(origin, -1, old.queues.typeAt(i, k), -1, door);
+        else st.queues.push(origin, -1, old.queues.typeAt(i, k), -1, door, old.queues.originAt(i, k));
         continue;
       }
       let dest = gwMap[old.queues.at(i, k)]!;
       if (origin >= 0 && (dest < 0 || st.gateways.inDs[dest]! < 0)) dest = st.demand.pickDest(origin, -1, st.rng);
       if (origin < 0 || dest < 0 || st.gateways.outDs[origin]! < 0) st.editDroppedTrips++;
-      else st.queues.push(origin, dest, old.queues.typeAt(i, k), old.queues.viaAt(i, k));
+      else st.queues.push(origin, dest, old.queues.typeAt(i, k), old.queues.viaAt(i, k), -1, old.queues.originAt(i, k));
     }
   }
 }

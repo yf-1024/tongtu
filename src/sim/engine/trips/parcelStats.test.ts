@@ -31,7 +31,7 @@ describe('地块经营数据', () => {
     await zone(game, [{ x: 150, y: -150 }, { x: 150, y: 150 }], 'office');
     game.sim.setClockTime(7.5 * 3600);
     game.sim.setClockLocked(true);
-    game.run(180);
+    game.run(600);
     const r = await game.api.call('parcelStats', {});
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -48,20 +48,41 @@ describe('地块经营数据', () => {
     expect(home.commute?.overLimit).toBeGreaterThanOrEqual(0);
     expect(work.commute).toBeNull();
     expect(home.trips.walk + home.trips.bike + home.trips.car).toBeGreaterThan(10);
+    const sum = (f: (p: (typeof stats.parcels)[number]) => number): number => stats.parcels.reduce((n, p) => n + f(p), 0);
+    expect(sum((p) => p.trips.completed.walk)).toBe(game.sim.walkStats()!.completed);
+    expect(sum((p) => p.trips.completed.bike)).toBe(game.sim.bikeStats().completed);
+    expect(sum((p) => p.trips.completed.car)).toBeGreaterThan(0);
+    expect(home.trips.completed.walk + home.trips.completed.bike + home.trips.completed.car).toBeGreaterThan(0);
+    for (const p of stats.parcels) {
+      expect(p.trips.completed.walk).toBeLessThanOrEqual(p.trips.walk);
+      expect(p.trips.completed.bike).toBeLessThanOrEqual(p.trips.bike);
+      expect(p.trips.completed.car).toBeLessThanOrEqual(p.trips.car);
+    }
     expect(stats.events.filter((e) => e.kind === 'built')).toHaveLength(stats.parcels.length);
     const one = await game.api.call('parcelStats', { marker: home.marker });
     expect(one.ok && (one.value as { parcels: unknown[] }).parcels).toHaveLength(1);
   });
 
-  it('改性质记一条事件', async () => {
+  it('改性质记一条事件，缓存的可达性和通勤用时跟着重算', async () => {
     const { game } = city();
     await zone(game, [{ x: -150, y: -150 }, { x: -150, y: 150 }], 'residential');
+    await zone(game, [{ x: 150, y: -150 }, { x: 150, y: 150 }], 'office');
     game.run(1);
     const before = game.sim.parcelStats();
+    const home = before.parcels.find((p) => p.kinds.some((k) => k.kind === 'residential'))!;
+    expect(home.commute).not.toBeNull();
+    expect(home.access.jobs15).toBeGreaterThan(0);
+    await zone(game, [{ x: 150, y: -150 }, { x: 150, y: 150 }], 'green');
+    game.run(1);
+    const mid = game.sim.parcelStats();
+    expect(mid.parcels.find((p) => p.marker === home.marker)!.access.jobs15).toBe(0);
     await zone(game, [{ x: -150, y: -150 }, { x: -150, y: 150 }], 'commercial');
     game.run(1);
     const stats = game.sim.parcelStats();
+    const changed = stats.parcels.find((p) => p.marker === home.marker)!;
     expect(before.events.every((e) => e.kind === 'built')).toBe(true);
     expect(stats.events.some((e) => e.kind === 'rezoned')).toBe(true);
+    expect(changed.kinds.map((k) => k.kind)).toEqual(['commercial']);
+    expect(changed.commute).toBeNull();
   });
 });
