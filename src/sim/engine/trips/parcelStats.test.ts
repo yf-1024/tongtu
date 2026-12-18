@@ -103,6 +103,10 @@ describe('地块经营数据', () => {
     expect(again.parcels).toHaveLength(80);
     expect(again.city.avgCommuteMinutes).toBeCloseTo(last.city.avgCommuteMinutes!, 10);
     expect(again.city.commuteOverLimit).toBeCloseTo(last.city.commuteOverLimit!, 10);
+    // 居住地块全部改掉后没有居住起点，全城通勤指标立即变空，不沿用旧值
+    await zone(game, pts, 'office');
+    game.run(0);
+    expect(game.sim.parcelStats(home.marker).city.avgCommuteMinutes).toBeNull();
   });
 
   it('改性质记一条事件，缓存的可达性和通勤用时跟着重算', async () => {

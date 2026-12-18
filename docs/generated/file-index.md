@@ -517,7 +517,7 @@
 | `BorderTraffic` | 接口 | 151 | 一个对外出入口的累计车数（Simulation.borderTraffic） |
 | `Simulation` | 类 | 160 |  |
 
-## `src/sim/engine/trips/parcelTrips.ts`（1057 行）
+## `src/sim/engine/trips/parcelTrips.ts`（1063 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|

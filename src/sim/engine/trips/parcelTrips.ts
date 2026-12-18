@@ -824,6 +824,12 @@ export class ParcelTrips {
   /** 最多算 budget 对居住地块 × 通勤目的地；算完一批才更新全城指标。 */
   private advanceCityBatch(st: EngineState, budget: number): void {
     this.ensureCityQueue();
+    if (this.statsCityQueue.length === 0) {
+      // 没有居住地块时旧值已经失效，直接换成空值
+      this.statsCityAvg = null;
+      this.statsCityOverRatio = null;
+      return;
+    }
     if (this.statsCityPos >= this.statsCityQueue.length) return;
     let left = budget;
     const start = this.statsCityPos;
