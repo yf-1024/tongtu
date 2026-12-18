@@ -56,7 +56,7 @@ import type { EngineState } from '../state';
 
 /** 总出行率每过这么多时刻秒重算一次（高峰里 1 个时刻分钟约 12 模拟秒）。 */
 const RATE_REFRESH = 60;
-/** 每步最多放出的出行数：保护计算量，超出的部分丢弃。 */
+/** 每步最多放出的出行数：保护计算量。超出的出行留在累计里，下一步继续放出，不丢弃。 */
 const MAX_PER_STEP = 200;
 
 /** 出行率表里的一项：什么地方出发、什么目的、每小时多少次（曲线为 1 时）。 */
@@ -228,14 +228,9 @@ export class ParcelTrips {
     if (this.total <= 0) return;
     this.acc += this.total * STEP_SECONDS;
     if (this.need < 0) this.need = this.rng.exponential(1);
-    let emitted = 0;
-    while (this.acc >= this.need) {
+    for (let emitted = 0; emitted < MAX_PER_STEP && this.acc >= this.need; emitted++) {
       this.acc -= this.need;
       this.need = this.rng.exponential(1);
-      if (emitted++ >= MAX_PER_STEP) {
-        this.acc = 0;
-        break;
-      }
       this.emit(st);
     }
   }

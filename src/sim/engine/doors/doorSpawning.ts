@@ -1,4 +1,4 @@
-import { VEHICLE_BIKE, VEHICLE_SPECS } from '../../../core/vehicleTypes';
+import { VEHICLE_SPECS } from '../../../core/vehicleTypes';
 import { idmFor } from '../laneChange/neighbors';
 import { initVehicle, setEntrySpeed } from '../spawning';
 import type { EngineState } from '../state';
@@ -22,20 +22,13 @@ export function spawnFromDoors(st: EngineState): void {
   }
   if (doors.queued === 0) return;
   // 路网里的机动车到了上限：出行留在门内
-  let room = st.config.vehicleLimit - motorVehicles(st);
+  let room = st.config.vehicleLimit - st.store.motorCount;
   const start = doors.spawnTurn++ % ids.length;
   for (let k = 0; k < ids.length; k++) {
     if (st.routeBudget <= 0 || room <= 0) return;
     const id = ids[(start + k) % ids.length]!;
     if (doors.queueLength(id) > 0 && doors.lane(id) >= 0 && trySpawn(st, id)) room--;
   }
-}
-
-function motorVehicles(st: EngineState): number {
-  const store = st.store;
-  let n = 0;
-  for (let v = 0; v < store.highWater; v++) if (store.alive[v] === 1 && store.type[v] !== VEHICLE_BIKE) n++;
-  return n;
 }
 
 /** 放出了一辆车返回 true。 */
@@ -56,7 +49,7 @@ function trySpawn(st: EngineState, id: number): boolean {
   const dest = doors.frontDest(id);
   const destDoor = doors.frontDestDoor(id);
   const goal = destDoor >= 0 ? doors.ds(destDoor) : st.gateways.inDs[dest]!;
-  const slot = store.add();
+  const slot = store.add(type);
   initVehicle(st, slot, -1, dest, type);
   store.originDoor[slot] = id;
   store.destDoor[slot] = destDoor;
