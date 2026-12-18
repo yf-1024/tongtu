@@ -217,6 +217,7 @@ export class Simulation {
   setGraph(graph: LaneGraph, splits: readonly SplitRecord[] = []): void {
     this.st = moveToGraph(this.st, graph, this.rerouter, splits);
     this.parcelTrips.reset();
+    this.parcelTrips.prepareStats(this.st);
     this.applyParcelMode();
   }
 
@@ -226,6 +227,7 @@ export class Simulation {
    */
   syncTripParcels(plan: readonly TripParcel[]): void {
     this.parcelTrips.setPlan(plan, this.st.time);
+    this.parcelTrips.prepareStats(this.st);
     this.applyParcelMode();
   }
 

@@ -755,38 +755,21 @@ export class ParcelTrips {
     this.statsHasBike = this.bikeHasPlace(st);
   }
 
-  /** 自行车能不能骑的车道上有非出入口小段（和 BikePlaces 的生成条件一致）。 */
+  /** 主自行车路网上有没有能当门起终点的车道边（主路网的车道都有前驱和后继，不会是出入口小段）。 */
   private bikeHasPlace(st: EngineState): boolean {
     const { g, biking } = st;
     const routes = biking.routes;
-    const n = g.edgeCount;
-    const dead = st.gateways.byNode;
-    let onlyDead = false;
-    for (let e = 0; e < n; e++) {
+    const main = routes.mainNetwork();
+    for (let e = 0; e < g.edgeCount; e++) {
       if (routes.lane[e] !== 1 || g.edgeUturnZone[e] === 1 || g.edgeFirstColumn[e] !== e) continue;
-      if (g.edgeLength[e]! <= 0) continue;
-      // 两端都不是断头节点的车道边不会当成出入口小段，直接有起终点
-      if (!dead.has(g.edgeFromNode[e]!) && !dead.has(g.edgeToNode[e]!)) return true;
-      onlyDead = true;
-    }
-    if (!onlyDead) return false;
-    const hasSucc = new Uint8Array(n);
-    const hasPred = new Uint8Array(n);
-    for (let e = 0; e < n; e++) {
-      const start = routes.succStart[e]!;
-      const end = routes.succStart[e + 1]!;
-      if (end === start) continue;
-      hasSucc[g.edgeFirstColumn[e]!] = 1;
-      for (let k = start; k < end; k++) hasPred[g.edgeFirstColumn[routes.succTo[k]!]!] = 1;
-    }
-    for (let e = 0; e < n; e++) {
-      if (routes.lane[e] !== 1 || g.edgeUturnZone[e] === 1 || g.edgeFirstColumn[e] !== e) continue;
-      if (g.edgeLength[e]! <= 0) continue;
-      const entry = hasPred[e] === 0 && hasSucc[e] === 1 && dead.has(g.edgeFromNode[e]!);
-      const exit = hasSucc[e] === 0 && hasPred[e] === 1 && dead.has(g.edgeToNode[e]!);
-      if (!entry && !exit) return true;
+      if (g.edgeLength[e]! > 0 && main[e] === 1) return true;
     }
     return false;
+  }
+
+  /** 计划和车道图定了以后先算好经营数据用到的网络能力；主自行车路网第一次算要几毫秒，不放在面板取数里。 */
+  prepareStats(st: EngineState): void {
+    if (this.plan.length > 0) this.ensureStatsEnv(st);
   }
 
   /** 把每个计划项在当前状态下有没有步行、自行车位置和车辆两端算一遍（每次缓存失效后第一次取数做）。 */
@@ -1057,7 +1040,7 @@ export class ParcelTrips {
       time,
       city: { population: this.statsPopulation, commuteLimit: limit, avgCommuteMinutes: this.statsCityAvg, commuteOverLimit: this.statsCityOverRatio },
       parcels: g ? [this.parcelStat(g, st, st.doors.readingOf(`${g.marker}:vehicle`))] : [],
-      events: [...this.events],
+      events: g ? this.events.filter((e) => e.marker === marker) : [],
     };
   }
 }

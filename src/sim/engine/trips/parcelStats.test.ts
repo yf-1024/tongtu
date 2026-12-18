@@ -64,6 +64,8 @@ describe('地块经营数据', () => {
     const direct = game.sim.parcelStats(home.marker);
     expect(direct.parcels.map((p) => p.marker)).toEqual([home.marker]);
     expect(direct.parcels[0]!.access).toEqual(game.sim.parcelStats().parcels.find((p) => p.marker === home.marker)!.access);
+    expect(direct.events.length).toBeGreaterThan(0);
+    expect(direct.events.every((e) => e.marker === home.marker)).toBe(true);
   });
 
   it('只取一个地块时只返回它；全城通勤指标分批算，算完前沿用旧值', async () => {
