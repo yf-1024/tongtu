@@ -12,8 +12,11 @@ import { TimeSearch } from './timeSearch';
 export const NETWORK_BUDGET = 4000;
 /** 算一个地块的位置（找最近的人行道、自行车车道）折合的工作量。 */
 const ANCHOR_COST = 50;
-/** 各方式（步行、骑车、开车）用时超过这个值（秒）的目的地不算：当作到不了。步行、骑车这么久的出行选中概率可以忽略，不算能少处理很多顶点。 */
-export const TIME_HORIZON: readonly [number, number, number] = [1200, 1800, 3600];
+/**
+ * 各方式（步行、骑车、开车）用时超过这个值（秒）的目的地不算：当作到不了。
+ * 步行 3600 秒：步行上限取 1200 秒时网格场景只有 20% 的地块对能步行，步行比例达不到目标（决策记录"地块出行的生成"）；骑车、开车沿用原值。
+ */
+export const TIME_HORIZON: readonly [number, number, number] = [3600, 1800, 3600];
 /** 表算完之后隔多久（模拟秒）重新算一轮，让开车用时跟上路况。 */
 export const REFRESH_INTERVAL = 1800;
 

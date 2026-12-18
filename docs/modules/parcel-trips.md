@@ -4,21 +4,21 @@
 
 ## 出行计划（core）
 
-- `tripKinds(标记点, 地块面积)`：一个地块拆成出行类型（`TripKind`）：居住、商业、办公、工业、小学、初中、医院、政务。商住混合拆成居住和商业两项，面积按商业占比分；绿地没有出行。设施地块（`use` 为 `public`）按 `facility.kind` 对应小学、初中、医院、政务，派出所、消防站没有出行；开了沿街底商的地块，底商面积（`floorArea` 的 `shop`）算一项商业，原性质的面积扣掉它。`tripKinds` 第三个参数是临次干路、支路的红线长度（`ParcelDoors.shopFrontage`）。
+- `tripKinds(标记点, 地块面积)`：一个地块拆成出行类型（`TripKind`）：居住、商业、沿街底商、办公、工业、小学、初中、医院、政务。商住混合拆成居住和商业两项，面积按商业占比分；绿地没有出行。设施地块（`use` 为 `public`）按 `facility.kind` 对应小学、初中、医院、政务，派出所、消防站没有出行；开了沿街底商的地块，底商面积（`floorArea` 的 `shop`）单独算一项沿街底商（出行率按专营店 T021），原性质的面积扣掉它。`tripKinds` 第三个参数是临次干路、支路的红线长度（`ParcelDoors.shopFrontage`）。
 - `tripParcels(ParcelDoors[])` 给每个已规划地块出一个 `TripParcel`：标记点 id、类型、建筑面积、位置、车行门 key（`simDoors` 的同一个 key）、断头路节点（`roadNode`，断头成的门）、人行门位置。
 - 浏览器经 Worker 消息 `tripParcels` 发给模拟，内容和上次相同时不发（`TrafficSim.lastParcels`）；无界面会话在 `syncGraph` 里经 `syncParcelsToSim` 调 `Simulation.syncTripParcels`；measure、scenario-hash 和测试经 `syncNetworkParcels` 同步（见 [testing](../testing.md#比较和测量脚本)）。
 
 ## 出行量
 
-- 小时出行量 `hourlyTrips(类型, 建筑面积)` = 建筑面积 × `PEAK_RATE`（居住按每户、其余按每 100 m²，取 CJJ/T 141-2010 摘要的中值，工业暂定）。`DEPARTURE_SHARE` 是出发占全部出行的比例。
-- 居住地块的出发出行按目的分：`RESIDENT_PURPOSE_SHARE`（通勤、上学、购物、就医、办事）× 该目的的时段曲线（`departCurve`）。非居住地块回家：`homeCurve`，按类型。货运 `freightCurve`、过境 `throughCurve`。曲线是分段线性，节点写在 `tripModel.ts`，暂定。
+- 小时出行量 `hourlyTrips(类型, 建筑面积)` = 建筑面积 × `PEAK_RATE`（居住按每户、其余按每 100 m²；CJJ/T 141-2010 表 1 只给参考区间、没有推荐值，取区间中值，工业暂定 2.0）。`DEPARTURE_SHARE` 是出发占全部出行的比例，规范没有方向比，暂定 0.33（见决策记录"地块出行的生成"）。
+- 居住地块的出发出行按目的分：`RESIDENT_PURPOSE_SHARE`（通勤、上学、购物、就医、办事）× 该目的的时段曲线（`departCurve`）。非居住地块回家：`homeCurve`，按类型。货运 `freightCurve`、过境 `throughCurve`。曲线是分段线性，节点写在 `tripModel.ts`；规范没有时段曲线和高峰小时系数，曲线都是暂定值。
 - 每模拟秒的出行率 = 小时出行量 ÷ 3600 × 曲线值 × 出行倍数。出行率表每 60 个时刻秒重算一次（`RATE_REFRESH`），所有项合成一个累计表。到达按非齐次泊松：累计期望出行数超过一个 Exp(1) 随机量就放出一次，再按累计表抽是哪一项。
 - 随机数只用自己的序列 `TRIP_STREAM`；没有地块时一个随机数也不取，结果与没有这个模块时逐位相同。
 
 ## 目的地和方式
 
 - 目的地：`DESTINATION_KINDS[目的]` 列出能去的类型，`attraction` 是吸引量（岗位数或建筑面积）。权重 = 吸引量 × `gravityDecay`（按目的的 `GRAVITY_DECAY` 对用时衰减）；用时取[路网用时](#路网用时)里三种方式最短的路上用时，表里没有这两个地块时用直线距离除以 `GRAVITY_SPEED`（`straightGravityTime`），到不了的权重为 0。每个（起点地块，目的）的累计权重表第一次用到时建好缓存，抽一次是二分查找；计划变了、路网用时表换了一张就清掉。
-- 方式：`estimateTimes` 把路上用时（路网用时表；表里没有时 `straightRoadTimes` 按直线距离 × `DETOUR` 估）加上门内步行、骑车取放车、开车的停车时间，路上用时为 Infinity 的方式不能用；`modeProbabilities` 按 logit 选（`MODE_SCALE`，骑车另加 `BIKE_PENALTY`），不能用的方式（没有人行门、没有车行门、没有步行网络）概率为 0。三种都不能用时计入 `noMode`。
+- 方式：`estimateTimes` 把路上用时（路网用时表；表里没有时 `straightRoadTimes` 按直线距离 × `DETOUR` 估）加上门内步行、骑车取放车、开车的停车时间，路上用时为 Infinity 的方式不能用；`modeProbabilities` 按 logit 选（`MODE_SCALE`，各方式另加 `MODE_PENALTY`：步行 0、骑车和开车各 2200 秒；按方式比例目标校准），不能用的方式（没有人行门、没有车行门、没有步行网络）概率为 0。三种都不能用时计入 `noMode`。
 - 停车：`parkingSpaces`（居住每户 1 个，GB/T 51149 第 6.0.4 条；其余按类型）和出行量决定 `parkingTime`，只影响用时和选方式，不限制容量。
 - 选定后：步行交给 `Walking`，骑车交给 `Biking`，开车放进门的排队（`Doors.push`）；断头路成的门用出入口排队。步行、骑车的起终点按人行门所在位置找最近的人行道、自行车车道，换图后重新找。
 
@@ -26,7 +26,7 @@
 
 决策理由见[地块之间的路网用时](../../.agents/notes/proposed/feature/2026-12-18-地块之间的路网用时.md)。实现在 `src/sim/engine/trips/networkTimes.ts` 的 `NetworkTimes`，一对多最短用时是同目录 `timeSearch.ts` 的 `TimeSearch`（CSR 图上的 Dijkstra，`run(最多处理的顶点数)` 可分批）。
 
-- 一张表：每对地块（标记点 id）步行、骑车、开车的路上用时（秒，不含门内步行、取放车、停车），`Float32Array` 三张，大小 地块数² × 12 字节；到不了或超过 `TIME_HORIZON`（步行 1200 s、骑车 1800 s、开车 3600 s）为 Infinity。
+- 一张表：每对地块（标记点 id）步行、骑车、开车的路上用时（秒，不含门内步行、取放车、停车），`Float32Array` 三张，大小 地块数² × 12 字节；到不了或超过 `TIME_HORIZON`（步行 3600 s、骑车 1800 s、开车 3600 s；步行原 1200 s，网格场景只有约两成地块对能步行，校准为 35% 步行时提高）为 Infinity。
 - 三张图：开车用寻路图（`RouteGraph`），弧 u → w 的用时 = `EdgeStats.dsTime[w]`（当前路况）+ `turnExtra` + 转向惩罚（`SimConfig.turnPenalty*`，同寻路），不含信号等待；步行用步行网络，边的用时 = 长度 ÷ `WALK_SPEED` + `Walking.extraCost`（横道等待，不能走为 Infinity）；骑车用 `BikeRoutes.timeGraph(BIKE_SPEED)`（连接边的转向惩罚和路口等待、混行惩罚同自行车寻路）。位置：开车是门（或断头路成的出入口）所在的有向路段和路段内的位置；步行、骑车是 `endpoint` 找到的最近人行道、自行车车道。
 - 一轮：每个地块依次做步行、骑车、开车三次搜索，每次读一行填表。每步最多处理 `NETWORK_BUDGET`（4000）个图顶点（算位置、填一行也折成工作量），按顶点数计、不看墙钟，同样输入逐位相同。一轮开始时快照开车用的路况。
 - 换表时机：一轮全部算完才换，`NetworkTimes.version` 加一，`ParcelTrips.update` 看到版本变了就清重力累计权重表。一轮没算完时沿用上一张表；表里没有的地块（新放的）按直线距离估。

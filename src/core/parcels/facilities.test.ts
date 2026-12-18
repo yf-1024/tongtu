@@ -94,7 +94,7 @@ describe('沿街底商', () => {
 });
 
 describe('设施和底商的出行类型', () => {
-  it('小学出小学类型、消防站没有出行；底商面积算一项商业并从居住里扣掉', () => {
+  it('小学出小学类型、消防站没有出行；底商面积算一项沿街底商并从居住里扣掉', () => {
     const { parcels, geo, run } = setup();
     run(planPlaceFacility(parcels, v(0, -100), { kind: 'primary', scale: '24' }));
     run(planPlaceFacility(parcels, v(100, 0), { kind: 'fire', scale: 'level2' }));
@@ -108,7 +108,7 @@ describe('设施和底商的出行类型', () => {
     run(planSetParcelShops(parcels, home.marker.id, true));
     const kinds = tripKinds(parcels.markersIn(home.parcel)[0]!, home.parcel.area, new DoorPlanner(parcels, geo).of(home.parcel)!.shopFrontage);
     const total = floorArea(parcels.markersIn(home.parcel)[0]!, home.parcel.area).total;
-    expect(kinds.map((k) => k.kind)).toEqual(['residential', 'commercial']);
+    expect(kinds.map((k) => k.kind)).toEqual(['residential', 'shops']);
     expect(kinds[0]!.area + kinds[1]!.area).toBeCloseTo(total);
   });
 
