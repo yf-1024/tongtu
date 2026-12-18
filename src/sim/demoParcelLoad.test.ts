@@ -34,7 +34,7 @@ describe.runIf(ACCEPT)('有地块的示例城市 10 分钟', () => {
       expect(car).toBe(0);
       expect(s.unroutable).toBe(0);
       expect(s.lostVehicles).toBe(0);
-      expect(s.completedTrips).toBeGreaterThan(600);
+      expect(s.completedTrips).toBeGreaterThan(400);
       if (seed === 1) {
         expect(overlaps).toBe(0);
         expect(sim.invariants).toMatchObject({ overlaps: 0, conflictOccupied: 0, overSpeed: 0, negativeSpeed: 0, offRoute: 0 });

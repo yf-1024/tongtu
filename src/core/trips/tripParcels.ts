@@ -36,11 +36,11 @@ const FACILITY_TRIP_KINDS: Readonly<Partial<Record<FacilityKind, TripKind>>> = {
 
 /**
  * 标记点对应的出行类型和建筑面积；绿地没有出行。
- * 沿街底商（shopFrontage 是临次干路、支路的红线长度）的面积算商业，从原性质的面积里扣掉。
+ * 沿街底商（shopFrontage 是临次干路、支路的红线长度）单独算一项，从原性质的面积里扣掉。
  */
 export function tripKinds(marker: ParcelMarker, parcelArea: number, shopFrontage = 0): { kind: TripKind; area: number }[] {
   const area = floorArea(marker, parcelArea, shopFrontage);
-  const shop = area.shop > 0 ? [{ kind: 'commercial' as const, area: area.shop }] : [];
+  const shop = area.shop > 0 ? [{ kind: 'shops' as const, area: area.shop }] : [];
   switch (marker.use) {
     case 'residential':
       return [{ kind: 'residential', area: area.residential }, ...shop];
@@ -53,7 +53,8 @@ export function tripKinds(marker: ParcelMarker, parcelArea: number, shopFrontage
     case 'mixed':
       return [
         { kind: 'residential', area: area.residential },
-        { kind: 'commercial', area: area.commercial },
+        { kind: 'commercial', area: area.commercial - area.shop },
+        ...shop,
       ];
     case 'public': {
       const kind = FACILITY_TRIP_KINDS[marker.facility!.kind];

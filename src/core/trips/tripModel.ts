@@ -1,6 +1,6 @@
 // 地块出行的模型参数和公式（docs/design/trips.md，决策记录"地块出行与一天的时钟"）。
 // 纯数据和纯函数，不依赖模拟；模拟里的出行生成（sim/engine/trips/parcelTrips.ts）和测试共用。
-// 取值来源：CJJ/T 141-2010 表 1 的高峰小时出行率（摘要 docs/standards/摘要/出行生成.md）；规范没有的值标"暂定"，试玩和 #594 第二步校准时调。
+// 取值来源：CJJ/T 141-2010 表 1 的高峰小时出行率（摘要 docs/standards/摘要/出行生成.md）；规范没有的值标"暂定"；方式选择系数按方式比例目标校准。
 
 /** 出行目的。 */
 export type TripPurpose = 'commute' | 'school' | 'shopping' | 'medical' | 'errand' | 'home';
@@ -20,13 +20,14 @@ export const TRIP_MODES: readonly TripMode[] = ['walk', 'bike', 'car'];
 export const TRIP_MODE_NAMES: Readonly<Record<TripMode, string>> = { walk: '步行', bike: '骑车', car: '开车' };
 
 /**
- * 出行用的地块类型：居住、商业、办公、工业，加上设施（#589 放设施后由标记点带出）。
- * 商住混合在建出行计划时拆成居住和商业两项（sim/parcelTripSync.ts）。
+ * 出行用的地块类型：居住、商业、沿街底商、办公、工业，加上设施（#589 放设施后由标记点带出）。
+ * 商住混合在建出行计划时拆成居住和商业两项（sim/parcelTripSync.ts）；沿街底商单独算一项，出行率按专营店取。
  */
-export type TripKind = 'residential' | 'commercial' | 'office' | 'industrial' | 'primarySchool' | 'middleSchool' | 'hospital' | 'government';
+export type TripKind = 'residential' | 'commercial' | 'shops' | 'office' | 'industrial' | 'primarySchool' | 'middleSchool' | 'hospital' | 'government';
 export const TRIP_KIND_NAMES: Readonly<Record<TripKind, string>> = {
   residential: '居住',
   commercial: '商业',
+  shops: '沿街底商',
   office: '办公',
   industrial: '工业',
   primarySchool: '小学',
@@ -56,13 +57,15 @@ export function residentsOf(residentialArea: number): number {
 }
 
 /**
- * 高峰小时出行率（人次/百米²建筑面积·小时），居住是人次/户·小时。CJJ/T 141-2010 表 1（PDF 第 42～43 页）区间取中值：
- * 居住 T013 0.8～2.5；商业 T022 5～25；办公 T043 2.0～5.5；小学 T074 12～25；中学 T073 6～12；综合医院 T062 3～12；行政办公 T041 1.0～2.5。
- * 工业规范没有值，暂定 2.0。
+ * 高峰小时出行率（人次/百米²建筑面积·小时），居住是人次/户·小时。CJJ/T 141-2010 表 1（PDF 第 42～43 页）只给参考区间、没有推荐值，
+ * 取区间中值：居住 T013 0.8～2.5 取 1.65；商业 T022 5～25 取 15；沿街底商 T021 5～20 取 12.5；办公 T043 2.0～5.5 取 3.75；
+ * 小学 T074 12～25 取 18.5；中学 T073 6～12 取 9；综合医院 T062 3～12 取 7.5；行政办公 T041 1.0～2.5 取 1.75。
+ * 工业规范没有值（表 1 写"依据调查数据或相关专项指标"），暂定 2.0。派出所目前不产生出行；如接入，按行政办公取 1.75。
  */
 export const PEAK_RATE: Readonly<Record<TripKind, number>> = {
   residential: 1.65,
   commercial: 15,
+  shops: 12.5,
   office: 3.75,
   industrial: 2,
   primarySchool: 18.5,
@@ -78,9 +81,10 @@ export function hourlyTrips(kind: TripKind, floorArea: number): number {
 
 /**
  * 出行率包括产生量和吸引量（CJJ/T 141-2010 第 2.0.4 条）：非居住地块的小时出行量只有这个比例是从它出发的（回家、货运），
- * 其余是别处的人来到它（由重力模型按吸引量分配）。暂定。
+ * 其余是别处的人来到它（由重力模型按吸引量分配）。规范没有给方向比，暂定 0.33：
+ * 取 0.5 时示例城市全天回家的出行比居住地块一天的出发多 55%，晚高峰总出行约为早高峰的 1.9 倍；取 0.33 时两者相当，晚高峰约为早高峰的 1.3 倍。
  */
-export const DEPARTURE_SHARE = 0.5;
+export const DEPARTURE_SHARE = 0.33;
 
 /** 居住地块的出行量按目的分：通勤、上学、购物、就医、办事（和约为 1，各自在自己的高峰时刻达到这个份额）。暂定。 */
 export const RESIDENT_PURPOSE_SHARE: Readonly<Partial<Record<TripPurpose, number>>> = {
@@ -121,6 +125,7 @@ const HOME_CURVES: Readonly<Record<Exclude<TripKind, 'residential'>, Knots>> = {
   office: [[15, 0], [16.5, 0.3], [17.5, 1], [18.5, 0.8], [19.5, 0.25], [21, 0.05], [22, 0]],
   industrial: [[15, 0], [16.5, 0.3], [17.5, 1], [18.5, 0.8], [19.5, 0.25], [21, 0.05], [22, 0]],
   commercial: [[10, 0], [12, 0.2], [14, 0.3], [17, 0.6], [19, 1], [20.5, 0.9], [22, 0.3], [23, 0]],
+  shops: [[10, 0], [12, 0.2], [14, 0.3], [17, 0.6], [19, 1], [20.5, 0.9], [22, 0.3], [23, 0]],
   primarySchool: [[15, 0], [16, 0.6], [16.5, 1], [17.5, 0.5], [18, 0]],
   middleSchool: [[15.5, 0], [16.5, 0.7], [17, 1], [18, 0.5], [18.5, 0]],
   hospital: [[8, 0], [9, 0.4], [11, 1], [12, 0.5], [14, 0.5], [16, 0.8], [17, 0.2], [18, 0]],
@@ -159,9 +164,9 @@ export function hourOf(clockSeconds: number): number {
 
 /** 各目的能去的地块类型（docs/design/trips.md 表）。 */
 export const DESTINATION_KINDS: Readonly<Record<TripPurpose, readonly TripKind[]>> = {
-  commute: ['office', 'commercial', 'industrial', 'primarySchool', 'middleSchool', 'hospital', 'government'],
+  commute: ['office', 'commercial', 'shops', 'industrial', 'primarySchool', 'middleSchool', 'hospital', 'government'],
   school: ['primarySchool', 'middleSchool'],
-  shopping: ['commercial'],
+  shopping: ['commercial', 'shops'],
   medical: ['hospital'],
   errand: ['government'],
   home: ['residential'],
@@ -171,6 +176,7 @@ export const DESTINATION_KINDS: Readonly<Record<TripPurpose, readonly TripKind[]
 export const JOB_AREA: Readonly<Record<TripKind, number>> = {
   residential: Infinity,
   commercial: 35,
+  shops: 35,
   office: 25,
   industrial: 60,
   primarySchool: 40,
@@ -216,8 +222,8 @@ export function straightGravityTime(distance: number): number {
 export const OUTSIDE_SHARE: Readonly<Record<TripPurpose, number>> = { commute: 0.1, school: 0, shopping: 0.05, medical: 0, errand: 0, home: 0.1 };
 /** 从城外进来的通勤、购物出行量，占城内居住地块同类出行量的比例。暂定。 */
 export const INBOUND_SHARE: Readonly<Partial<Record<TripPurpose, number>>> = { commute: 0.1, shopping: 0.05 };
-/** 每百米²建筑面积的货运出行率（辆/小时，工业、商业），一半从地块出城，一半从城外进来。暂定。 */
-export const FREIGHT_RATE: Readonly<Partial<Record<TripKind, number>>> = { industrial: 0.3, commercial: 0.1 };
+/** 每百米²建筑面积的货运出行率（辆/小时，工业、商业、沿街底商），一半从地块出城，一半从城外进来。暂定。 */
+export const FREIGHT_RATE: Readonly<Partial<Record<TripKind, number>>> = { industrial: 0.3, commercial: 0.1, shops: 0.1 };
 /** 货运车辆里大货车占的比例，其余是小货车。暂定。 */
 export const FREIGHT_TRUCK_SHARE = 0.3;
 /** 过境车流的高峰小时车数（辆/小时），倍数为 1 时。暂定。 */
@@ -235,10 +241,13 @@ export const BIKE_SPEED = 4.5;
 export const CAR_SPEED = 7;
 /** 骑车每端的取放车时间（秒）。暂定。 */
 export const BIKE_OVERHEAD = 45;
-/** 出行用时每多这么多秒，选中概率乘 e⁻¹。暂定。 */
-export const MODE_SCALE = 300;
-/** 骑车的舒适度折算（秒）：骑车比同用时的步行、开车更不愿意选。暂定。 */
-export const BIKE_PENALTY = 120;
+/** 出行用时每多这么多秒，选中概率乘 e⁻¹。按方式比例目标校准（决策记录"地块出行的生成"）。 */
+export const MODE_SCALE = 4000;
+/**
+ * 各方式折合成额外用时的秒数：步行 0，骑车、开车各加 2200 秒，让步行在短途更愿意被选。
+ * 按方式比例目标（步行 35%、骑车 25%、开车 40%）校准；规范没有方式比例，目标由项目负责人定。
+ */
+export const MODE_PENALTY: Readonly<Record<TripMode, number>> = { walk: 0, bike: 2200, car: 2200 };
 /** 门内步行速度（米/秒）。 */
 export const INSIDE_WALK_SPEED = 1.2;
 
@@ -251,6 +260,7 @@ export const INSIDE_WALK_SPEED = 1.2;
 export const PARKING_PER_UNIT: Readonly<Record<TripKind, number>> = {
   residential: 1,
   commercial: 0.6,
+  shops: 0.6,
   office: 0.5,
   industrial: 0.2,
   primarySchool: 0.3,
@@ -289,13 +299,13 @@ export function modeProbabilities(times: ModeTimes): Record<TripMode, number> {
   let best = Infinity;
   for (const m of TRIP_MODES) {
     const t = times[m];
-    if (t !== null) best = Math.min(best, t + (m === 'bike' ? BIKE_PENALTY : 0));
+    if (t !== null) best = Math.min(best, t + MODE_PENALTY[m]);
   }
   for (const m of TRIP_MODES) {
     const t = times[m];
     if (t === null) continue;
     // 减去最短用时，避免用时很长时指数下溢到 0
-    out[m] = Math.exp(-(t + (m === 'bike' ? BIKE_PENALTY : 0) - best) / MODE_SCALE);
+    out[m] = Math.exp(-(t + MODE_PENALTY[m] - best) / MODE_SCALE);
     sum += out[m];
   }
   if (sum > 0) for (const m of TRIP_MODES) out[m] /= sum;

@@ -642,7 +642,7 @@ export class ParcelTrips {
     for (let j = 0; j < this.plan.length; j++) {
       const to = this.plan[j]!;
       const jobs = attraction('commute', to.kind, to.area);
-      const shop = to.kind === 'commercial' ? to.area : 0;
+      const shop = to.kind === 'commercial' || to.kind === 'shops' ? to.area : 0;
       if (jobs <= 0 && shop <= 0) continue;
       let best = Infinity;
       if (to.parcel === own) best = 0;
