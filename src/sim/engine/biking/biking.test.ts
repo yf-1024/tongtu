@@ -77,6 +77,26 @@ describe('自行车出行', () => {
     expect(sim2.bikeStats().unreachable).toBe(1);
   });
 
+  it('人行门找最近车道：断头支路上的车道不在主自行车路网里，选主路网里的最近车道', () => {
+    const net = new RoadNetwork();
+    addRoad(net, v(0, 0), v(200, 0), { cs: 'local-2' });
+    addRoad(net, v(200, 0), v(200, 200), { cs: 'local-2' });
+    addRoad(net, v(200, 200), v(0, 200), { cs: 'local-2' });
+    addRoad(net, v(0, 200), v(0, 0), { cs: 'local-2' });
+    addRoad(net, v(0, 0), v(-80, 0), { cs: 'local-2' });
+    const { g } = compileNetwork(net);
+    const sim = new Simulation(g, { demandPerMinute: 0 }, 1);
+    const routes = sim.engine.biking.routes;
+    const stub = segmentBetween(net, nodeAt(net, v(0, 0)), nodeAt(net, v(-80, 0)));
+    const main = segmentBetween(net, nodeAt(net, v(0, 0)), nodeAt(net, v(0, 200)));
+    const places = sim.engine.biking.nearestPlace(-75, 0);
+    expect(places).not.toBeNull();
+    expect(g.edgeSegment[places!.lane]).toBe(main);
+    expect(routes.mainNetwork()[bikeLane(sim, stub, 0)]).toBe(0);
+    expect(routes.mainNetwork()[bikeLane(sim, stub, 1)]).toBe(0);
+    expect(routes.mainNetwork()[places!.lane]).toBe(1);
+  });
+
   it('起终点：小段都在自行车能骑的车道上，终点中点离起点的直线距离在要求的区间里', () => {
     const { g } = gridWithGateways(4, 200, 50);
     const sim = new Simulation(g, { demandPerMinute: 0 }, 1);

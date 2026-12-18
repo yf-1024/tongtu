@@ -138,15 +138,16 @@ export class Biking {
     if (!on) this.nextTrip = this.ratePerMinute > 0 ? now + this.rng.exponential(60 / this.ratePerMinute) : Infinity;
   }
 
-  /** 自行车能骑的车道上离 (x, y) 最近的位置（取小段中点）：车道边（第 0 列）和弧长；没有自行车能骑的车道时为 null。出入口小段不算。 */
+  /** 自行车能骑的车道上离 (x, y) 最近的位置（取小段中点），只取主自行车路网（最大强连通分量）里的车道；没有时为 null。 */
   nearestPlace(x: number, y: number): { lane: number; s: number } | null {
     const { st, routes } = this;
     if (!this.places) this.places = new BikePlaces(st.g, routes, st.gateways);
     const places = this.places;
+    const main = routes.mainNetwork();
     let best = -1;
     let bestD = Infinity;
     for (let i = 0; i < places.count; i++) {
-      if (places.gateway[i] === 1) continue;
+      if (places.gateway[i] === 1 || main[places.edge[i]!] !== 1) continue;
       const s = (places.s0[i]! + places.s1[i]!) / 2;
       const d = Math.hypot(routes.pointX(places.edge[i]!, s) - x, routes.pointY(places.edge[i]!, s) - y);
       if (d < bestD) {

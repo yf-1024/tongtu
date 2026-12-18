@@ -38,6 +38,8 @@ export class BikeRoutes {
   /** 每条边按米计的代价（混行车道已乘 1 + MIXED_PENALTY）和固定的秒数（连接边的转向惩罚和路口等待）。 */
   private readonly meters: Float64Array;
   private readonly seconds: Float64Array;
+  /** 主自行车路网的车道边掩码（第 0 列），第一次用到时算。 */
+  private main: Uint8Array | null = null;
 
   // ---- 寻路 ----
   /** 最近一次 search 成功时的路线（车道边序列）和长度。 */
@@ -222,6 +224,11 @@ export class BikeRoutes {
     return { start: this.succStart, to, weight, edgeTime };
   }
 
+  /** 主自行车路网的车道边（第 0 列）掩码：最大的强连通分量里的边为 1。断头路末端等只能进不能出（或只能出不能进）的车道不在里面。 */
+  mainNetwork(): Uint8Array {
+    return (this.main ??= mainNetwork(this.g, this.lane, this.succStart, this.succTo));
+  }
+
   /** 车道边 e 上弧长 s 处的水平位置。 */
   pointX(e: number, s: number): number {
     return pointX(this.g, e, s);
@@ -230,6 +237,86 @@ export class BikeRoutes {
   pointY(e: number, s: number): number {
     return pointY(this.g, e, s);
   }
+}
+
+/** 列 0 自行车车道边图的最大强连通分量：Kosaraju（正向、反向各遍历一次），顶点是第 0 列车道边。 */
+function mainNetwork(g: LaneGraph, lane: Uint8Array, succStart: Int32Array, succTo: Int32Array): Uint8Array {
+  const n = g.edgeCount;
+  const first = g.edgeFirstColumn;
+  const succ = (e: number): number[] => {
+    const out: number[] = [];
+    for (let k = succStart[e]!; k < succStart[e + 1]!; k++) {
+      const to = first[succTo[k]!]!;
+      if (lane[to] === 1) out.push(to);
+    }
+    return out;
+  };
+  const out = new Uint8Array(n);
+  const nodes: number[] = [];
+  for (let e = 0; e < n; e++) if (lane[e] === 1 && first[e] === e) nodes.push(e);
+  if (nodes.length === 0) return out;
+  // 正向第一次遍历的完成顺序
+  const seen = new Uint8Array(n);
+  const order: number[] = [];
+  const stack: number[] = [];
+  const next: number[] = [];
+  for (const s of nodes) {
+    if (seen[s]) continue;
+    seen[s] = 1;
+    stack.push(s);
+    next.push(0);
+    while (stack.length > 0) {
+      const v = stack[stack.length - 1]!;
+      const adj = succ(v);
+      let i = next[next.length - 1]!;
+      while (i < adj.length && seen[adj[i]!]!) i++;
+      if (i < adj.length) {
+        next[next.length - 1] = i + 1;
+        const to = adj[i]!;
+        seen[to] = 1;
+        stack.push(to);
+        next.push(0);
+      } else {
+        order.push(v);
+        stack.pop();
+        next.pop();
+      }
+    }
+  }
+  // 反向图
+  const rev = new Map<number, number[]>();
+  for (const e of nodes) {
+    for (const to of succ(e)) {
+      const list = rev.get(to);
+      if (list) list.push(e);
+      else rev.set(to, [e]);
+    }
+  }
+  // 按完成顺序的逆序在反向图上找连通分量
+  const comp = new Int32Array(n).fill(-1);
+  let bestSize = 0;
+  let bestComp = -1;
+  let cid = 0;
+  for (let oi = order.length - 1; oi >= 0; oi--) {
+    const s = order[oi]!;
+    if (comp[s] !== -1) continue;
+    comp[s] = cid;
+    const list = [s];
+    for (let i = 0; i < list.length; i++) {
+      for (const to of rev.get(list[i]!) ?? []) {
+        if (comp[to] !== -1) continue;
+        comp[to] = cid;
+        list.push(to);
+      }
+    }
+    if (list.length > bestSize) {
+      bestSize = list.length;
+      bestComp = cid;
+    }
+    cid++;
+  }
+  for (const e of nodes) if (comp[e] === bestComp) out[e] = 1;
+  return out;
 }
 
 function pointX(g: LaneGraph, e: number, s: number): number {
