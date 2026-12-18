@@ -1,13 +1,23 @@
 import {
+  BIKE_OVERHEAD,
+  BIKE_SPEED,
+  CAR_SPEED,
   DEPARTURE_SHARE,
+  DETOUR,
   FREIGHT_RATE,
   FREIGHT_TRUCK_SHARE,
+  GRAVITY_SPEED,
   INBOUND_SHARE,
+  INSIDE_WALK_SPEED,
+  MODE_PENALTY,
+  MODE_SCALE,
   OUTSIDE_SHARE,
+  PARK_BASE_TIME,
   RESIDENT_PURPOSE_SHARE,
   THROUGH_PEAK,
   TRIP_MODES,
   TRIP_PURPOSES,
+  WALK_SPEED,
   type TripMode,
   type TripPurpose,
   type ModeTimes,
@@ -45,6 +55,8 @@ import {
   emptyOrigin,
 } from './parcelStats';
 import { NETWORK_BUDGET, NetworkTimes, type NetworkTimesInfo, type PlaceAnchor } from './networkTimes';
+import { WALK_SIDEWALK } from '../../graph/walkTypes';
+import type { DoorReading } from '../doors/doors';
 import { PERSON_SPEED_MAX, PERSON_SPEED_MIN } from '../pedestrians/pedestrians';
 import { type Random } from '../random';
 import type { EngineState } from '../state';
@@ -106,6 +118,23 @@ interface Endpoint {
 /** 车辆出发、到达的一端：门，或内部断头的出入口。 */
 type DriveEnd = { readonly door: number } | { readonly gateway: number };
 
+/** 一个标记点的计划项和经营数据缓存。 */
+interface StatsGroup {
+  readonly marker: number;
+  /** 计划项序号（按计划顺序）；同一地块最多两项（商住混合）。 */
+  readonly items: number[];
+  residents: number;
+  /** 居住计划项的序号；不是居住地块为 -1。 */
+  home: number;
+  /** 第一个计划项的序号，可达性从它算。 */
+  readonly first: number;
+  access: Accessibility | undefined;
+  commute: CommuteStats | null | undefined;
+}
+
+/** 全城通勤指标每次取数最多算多少对（居住地块 × 通勤目的地）。 */
+const STATS_BATCH_PAIRS = 6000;
+
 export class ParcelTrips {
   private plan: readonly TripParcel[] = [];
   private multiplier = 1;
@@ -135,12 +164,39 @@ export class ParcelTrips {
   /** 步行、自行车的出入口缓存，属于某一个引擎状态（换图后作废）。 */
   private endpoints = new Map<number, Endpoint>();
   private endpointsOf: EngineState | null = null;
-  /** 经营数据里可达性、通勤用时的缓存（按计划项序号）：计划变了、路网用时表换表、换图或门变了才重算。 */
-  private statsAccess: (Accessibility | undefined)[] | null = null;
-  private statsCommute: (CommuteStats | null | undefined)[] | null = null;
   /** 经营数据（parcelStats.ts）：按标记点 id 的起点出行计数，和地块事件日志；只读统计，不参与模拟。 */
   private readonly origins = new Map<number, OriginCounts>();
   private events: ParcelEvent[] = [];
+  /** 每个标记点的计划项、居住人口和查询缓存；计划变了重建。 */
+  private statsGroups: StatsGroup[] = [];
+  private statsByMarker = new Map<number, StatsGroup>();
+  private statsPopulation = 0;
+  private statsLimit = 40;
+  /** 每个计划项的固定值：通勤吸引量、商业面积、门内步行距离和目的地停车用时。 */
+  private statJobs = new Float64Array(0);
+  private statShop = new Float64Array(0);
+  private statInside = new Float64Array(0);
+  private statParking = new Float64Array(0);
+  /** 可达性要算的目的地计划项（有岗位或商业面积）。 */
+  private statAccessDests: number[] = [];
+  /** 当前引擎状态下每个计划项有没有步行、自行车位置和出发/到达的车辆端（0 未查、1 没有、2 有）。 */
+  private statWalkOk = new Uint8Array(0);
+  private statBikeOk = new Uint8Array(0);
+  private statCarFromOk = new Uint8Array(0);
+  private statCarToOk = new Uint8Array(0);
+  private statsFlagsReady = false;
+  private statsEnvState: EngineState | null = null;
+  private statsHasWalk = false;
+  private statsHasBike = false;
+  /** 全城通勤指标的分批进度：队列是各居住地块，算完一个累加一个，整批算完才换 statsCityAvg。 */
+  private statsCityQueue: StatsGroup[] = [];
+  private statsCityQueueBuilt = false;
+  private statsCityPos = 0;
+  private statsCityWeight = 0;
+  private statsCityMinutes = 0;
+  private statsCityOver = 0;
+  private statsCityAvg: number | null = null;
+  private statsCityOverRatio: number | null = null;
   private counts = {
     walk: { generated: 0, noRoute: 0, gaveUp: 0 },
     bike: { generated: 0, noRoute: 0, gaveUp: 0 },
@@ -194,6 +250,7 @@ export class ParcelTrips {
     this.network.setPlaces([...first.keys()], [...first.values()]);
     this.gravity.clear();
     this.endpoints.clear();
+    this.buildStatsIndex();
     this.clearStatsCache();
     this.entriesStale = true;
     this.dirty = true;
@@ -216,10 +273,23 @@ export class ParcelTrips {
     this.clearStatsCache();
   }
 
-  /** 可达性和通勤用时作废，下次查询时重算。 */
+  /** 可达性和通勤用时作废（全城通勤指标沿用上一次算完的值，直到这一批算完）。 */
   private clearStatsCache(): void {
-    this.statsAccess = null;
-    this.statsCommute = null;
+    for (const g of this.statsGroups) {
+      g.access = undefined;
+      g.commute = undefined;
+    }
+    const n = this.plan.length;
+    this.statWalkOk = new Uint8Array(n);
+    this.statBikeOk = new Uint8Array(n);
+    this.statCarFromOk = new Uint8Array(n);
+    this.statCarToOk = new Uint8Array(n);
+    this.statsFlagsReady = false;
+    this.statsCityQueueBuilt = false;
+    this.statsCityPos = 0;
+    this.statsCityWeight = 0;
+    this.statsCityMinutes = 0;
+    this.statsCityOver = 0;
   }
 
   counters(): ParcelTripCounts {
@@ -620,138 +690,357 @@ export class ParcelTrips {
     return o;
   }
 
-  /** 居住计划项 home 的通勤目的地：权重（吸引量 × 重力衰减）、选方式概率、各方式用时。不含同一地块。 */
-  private commuteRows(st: EngineState, home: number): { w: number; p: Record<TripMode, number>; times: ModeTimes }[] {
-    const from = this.plan[home]!;
-    const rows: { w: number; p: Record<TripMode, number>; times: ModeTimes }[] = [];
-    for (const j of this.candidates[TRIP_PURPOSES.indexOf('commute')]!) {
-      const to = this.plan[j]!;
-      if (to.parcel === from.parcel) continue;
-      const w = attraction('commute', to.kind, to.area) * gravityDecay('commute', this.gravityTime(from, to));
-      if (w <= 0) continue;
-      const times = this.modeTimes(st, home, j);
-      rows.push({ w, p: modeProbabilities(times), times });
+  /** 按计划项建经营数据的分组和固定值（计划变了调用）。 */
+  private buildStatsIndex(): void {
+    const n = this.plan.length;
+    const groups: StatsGroup[] = [];
+    const byMarker = new Map<number, StatsGroup>();
+    const jobs = new Float64Array(n);
+    const shop = new Float64Array(n);
+    const inside = new Float64Array(n);
+    const parking = new Float64Array(n);
+    const dests: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const p = this.plan[i]!;
+      let g = byMarker.get(p.parcel);
+      if (g === undefined) {
+        g = { marker: p.parcel, items: [], residents: 0, home: -1, first: i, access: undefined, commute: undefined };
+        byMarker.set(p.parcel, g);
+        groups.push(g);
+      }
+      g.items.push(i);
+      if (p.kind === 'residential') {
+        g.residents += residentsOf(p.area);
+        if (g.home < 0) g.home = i;
+      }
+      const job = attraction('commute', p.kind, p.area);
+      jobs[i] = job;
+      const shopArea = p.kind === 'commercial' || p.kind === 'shops' ? p.area : 0;
+      shop[i] = shopArea;
+      if (job > 0 || shopArea > 0) dests.push(i);
+      inside[i] = p.walk ? Math.hypot(p.walk.x - p.x, p.walk.y - p.y) : 0;
+      parking[i] = parkingTime(this.spaces[i]!, this.hourly[i]!);
     }
-    return rows;
+    let population = 0;
+    for (const g of groups) population += g.residents;
+    this.statsGroups = groups;
+    this.statsByMarker = byMarker;
+    this.statsPopulation = population;
+    this.statsLimit = commuteLimitMinutes(population);
+    this.statJobs = jobs;
+    this.statShop = shop;
+    this.statInside = inside;
+    this.statParking = parking;
+    this.statAccessDests = dests;
+  }
+
+  /** 当前引擎状态下有没有人行道、有没有能当起终点的自行车位置。 */
+  private ensureStatsEnv(st: EngineState): void {
+    if (this.statsEnvState === st) return;
+    this.statsEnvState = st;
+    let walk = false;
+    if (st.walking !== null) {
+      const kinds = st.walking.walk.edgeKind;
+      const lengths = st.walking.walk.edgeLength;
+      let e = kinds.indexOf(WALK_SIDEWALK);
+      while (e >= 0) {
+        if (lengths[e]! > 0) {
+          walk = true;
+          break;
+        }
+        e = kinds.indexOf(WALK_SIDEWALK, e + 1);
+      }
+    }
+    this.statsHasWalk = walk;
+    this.statsHasBike = this.bikeHasPlace(st);
+  }
+
+  /** 主自行车路网上有没有能当门起终点的车道边（主路网的车道都有前驱和后继，不会是出入口小段）。 */
+  private bikeHasPlace(st: EngineState): boolean {
+    const { g, biking } = st;
+    const routes = biking.routes;
+    const main = routes.mainNetwork();
+    for (let e = 0; e < g.edgeCount; e++) {
+      if (routes.lane[e] !== 1 || g.edgeUturnZone[e] === 1 || g.edgeFirstColumn[e] !== e) continue;
+      if (g.edgeLength[e]! > 0 && main[e] === 1) return true;
+    }
+    return false;
+  }
+
+  /** 计划和车道图定了以后先算好经营数据用到的网络能力；主自行车路网第一次算要几毫秒，不放在面板取数里。 */
+  prepareStats(st: EngineState): void {
+    if (this.plan.length > 0) this.ensureStatsEnv(st);
+  }
+
+  /** 把每个计划项在当前状态下有没有步行、自行车位置和车辆两端算一遍（每次缓存失效后第一次取数做）。 */
+  private ensureStatsFlags(st: EngineState): void {
+    if (this.statsFlagsReady) return;
+    this.statsFlagsReady = true;
+    this.ensureStatsEnv(st);
+    const walk = this.statWalkOk;
+    const bike = this.statBikeOk;
+    const carFrom = this.statCarFromOk;
+    const carTo = this.statCarToOk;
+    const hasWalk = this.statsHasWalk;
+    const hasBike = this.statsHasBike;
+    const walking = st.walking !== null;
+    for (let i = 0; i < this.plan.length; i++) {
+      const door = this.plan[i]!.walk !== null;
+      walk[i] = door && walking && hasWalk ? 2 : 1;
+      bike[i] = door && hasBike ? 2 : 1;
+      carFrom[i] = this.driveEnd(st, i, true) !== null ? 2 : 1;
+      carTo[i] = this.driveEnd(st, i, false) !== null ? 2 : 1;
+    }
+  }
+
+  /** 全城通勤指标的分批队列：首次取数时把居住地块排进来。 */
+  private ensureCityQueue(): void {
+    if (this.statsCityQueueBuilt) return;
+    this.statsCityQueueBuilt = true;
+    this.statsCityQueue = this.statsGroups.filter((g) => g.home >= 0);
+    this.statsCityPos = 0;
+    this.statsCityWeight = 0;
+    this.statsCityMinutes = 0;
+    this.statsCityOver = 0;
+  }
+
+  /** 最多算 budget 对居住地块 × 通勤目的地；算完一批才更新全城指标。 */
+  private advanceCityBatch(st: EngineState, budget: number): void {
+    this.ensureCityQueue();
+    if (this.statsCityQueue.length === 0) {
+      // 没有居住地块时旧值已经失效，直接换成空值
+      this.statsCityAvg = null;
+      this.statsCityOverRatio = null;
+      return;
+    }
+    if (this.statsCityPos >= this.statsCityQueue.length) return;
+    let left = budget;
+    const start = this.statsCityPos;
+    const cost = this.candidates[TRIP_PURPOSES.indexOf('commute')]!.length;
+    const limit = this.statsLimit;
+    while (this.statsCityPos < this.statsCityQueue.length) {
+      const g = this.statsCityQueue[this.statsCityPos]!;
+      if (g.commute === undefined) {
+        // 每批至少算一个地块，目的地很多时也不会原地不动
+        if (left < cost && this.statsCityPos > start) break;
+        left -= cost;
+        g.commute = this.commuteStats(st, g.home, limit);
+      }
+      const c = g.commute;
+      if (c !== null && c.avgMinutes !== null) {
+        this.statsCityWeight += g.residents;
+        this.statsCityMinutes += g.residents * c.avgMinutes;
+        this.statsCityOver += g.residents * c.overLimit!;
+      }
+      this.statsCityPos++;
+    }
+    if (this.statsCityPos >= this.statsCityQueue.length) {
+      this.statsCityAvg = this.statsCityWeight > 0 ? this.statsCityMinutes / this.statsCityWeight : null;
+      this.statsCityOverRatio = this.statsCityWeight > 0 ? this.statsCityOver / this.statsCityWeight : null;
+    }
   }
 
   /** 从计划项 from 出发，15、30 分钟内能到的岗位数和商业建筑面积；三种方式门到门用时取最小，本地块算 0。 */
   private accessibility(st: EngineState, from: number): Accessibility {
-    const r = { jobs15: 0, jobs30: 0, shop15: 0, shop30: 0 };
-    const own = this.plan[from]!.parcel;
-    for (let j = 0; j < this.plan.length; j++) {
+    const fromP = this.plan[from]!;
+    const fromParcel = fromP.parcel;
+    const fromInside = this.statInside[from]!;
+    const fromWalk = this.statWalkOk[from] === 2;
+    const fromBike = this.statBikeOk[from] === 2;
+    const fromCar = this.statCarFromOk[from] === 2;
+    const dests = this.statAccessDests;
+    let jobs15 = 0;
+    let jobs30 = 0;
+    let shop15 = 0;
+    let shop30 = 0;
+    for (let k = 0; k < dests.length; k++) {
+      const j = dests[k]!;
       const to = this.plan[j]!;
-      const jobs = attraction('commute', to.kind, to.area);
-      const shop = to.kind === 'commercial' || to.kind === 'shops' ? to.area : 0;
-      if (jobs <= 0 && shop <= 0) continue;
       let best = Infinity;
-      if (to.parcel === own) best = 0;
+      if (to.parcel === fromParcel) best = 0;
       else {
-        const times = this.modeTimes(st, from, j);
-        for (const m of TRIP_MODES) best = Math.min(best, times[m] ?? Infinity);
+        const hit = this.network.lookup(fromParcel, to.parcel, this.roadScratch);
+        let rw: number;
+        let rb: number;
+        let rc: number;
+        if (hit) {
+          rw = this.roadScratch.walk;
+          rb = this.roadScratch.bike;
+          rc = this.roadScratch.car;
+        } else {
+          const road = Math.hypot(to.x - fromP.x, to.y - fromP.y) * DETOUR;
+          rw = road / WALK_SPEED;
+          rb = road / BIKE_SPEED;
+          rc = road / CAR_SPEED;
+        }
+        const inside = (fromInside + this.statInside[j]!) / INSIDE_WALK_SPEED;
+        const tw = fromWalk && this.statWalkOk[j] === 2 && Number.isFinite(rw) ? rw + inside : Infinity;
+        const tb = fromBike && this.statBikeOk[j] === 2 && Number.isFinite(rb) ? rb + inside + 2 * BIKE_OVERHEAD : Infinity;
+        const tc = fromCar && this.statCarToOk[j] === 2 && Number.isFinite(rc) ? rc + PARK_BASE_TIME * 0.5 + this.statParking[j]! : Infinity;
+        best = Math.min(tw, tb, tc);
       }
       if (best <= ACCESS_SECONDS[0]) {
-        r.jobs15 += jobs;
-        r.shop15 += shop;
+        jobs15 += this.statJobs[j]!;
+        shop15 += this.statShop[j]!;
       }
       if (best <= ACCESS_SECONDS[1]) {
-        r.jobs30 += jobs;
-        r.shop30 += shop;
+        jobs30 += this.statJobs[j]!;
+        shop30 += this.statShop[j]!;
       }
     }
-    return r;
+    return { jobs15, jobs30, shop15, shop30 };
   }
 
   /** 居住计划项 home 的通勤用时和超限比例（按目的地权重和选方式概率的期望）。 */
   private commuteStats(st: EngineState, home: number, limit: number): CommuteStats {
+    const from = this.plan[home]!;
+    const fromParcel = from.parcel;
+    const fromInside = this.statInside[home]!;
+    const fromWalk = this.statWalkOk[home] === 2;
+    const fromBike = this.statBikeOk[home] === 2;
+    const fromCar = this.statCarFromOk[home] === 2;
+    const limitSeconds = limit * 60;
+    const cands = this.candidates[TRIP_PURPOSES.indexOf('commute')]!;
     let w = 0;
     let minutes = 0;
     let over = 0;
-    for (const r of this.commuteRows(st, home)) {
-      for (const m of TRIP_MODES) {
-        if (r.p[m] <= 0) continue;
-        w += r.w * r.p[m];
-        minutes += (r.w * r.p[m] * r.times[m]!) / 60;
-        if (r.times[m]! > limit * 60) over += r.w * r.p[m];
+    for (let k = 0; k < cands.length; k++) {
+      const j = cands[k]!;
+      const to = this.plan[j]!;
+      if (to.parcel === fromParcel) continue;
+      const hit = this.network.lookup(fromParcel, to.parcel, this.roadScratch);
+      let rw: number;
+      let rb: number;
+      let rc: number;
+      let gravitySeconds: number;
+      if (hit) {
+        rw = this.roadScratch.walk;
+        rb = this.roadScratch.bike;
+        rc = this.roadScratch.car;
+        gravitySeconds = Math.min(rw, rb, rc);
+      } else {
+        const dist = Math.hypot(to.x - from.x, to.y - from.y);
+        gravitySeconds = dist / GRAVITY_SPEED;
+        const road = dist * DETOUR;
+        rw = road / WALK_SPEED;
+        rb = road / BIKE_SPEED;
+        rc = road / CAR_SPEED;
+      }
+      const rowW = this.statJobs[j]! * gravityDecay('commute', gravitySeconds);
+      if (rowW <= 0) continue;
+      const inside = (fromInside + this.statInside[j]!) / INSIDE_WALK_SPEED;
+      const tw = fromWalk && this.statWalkOk[j] === 2 && Number.isFinite(rw) ? rw + inside : null;
+      const tb = fromBike && this.statBikeOk[j] === 2 && Number.isFinite(rb) ? rb + inside + 2 * BIKE_OVERHEAD : null;
+      const tc = fromCar && this.statCarToOk[j] === 2 && Number.isFinite(rc) ? rc + PARK_BASE_TIME * 0.5 + this.statParking[j]! : null;
+      let best = Infinity;
+      if (tw !== null) best = Math.min(best, tw + MODE_PENALTY.walk);
+      if (tb !== null) best = Math.min(best, tb + MODE_PENALTY.bike);
+      if (tc !== null) best = Math.min(best, tc + MODE_PENALTY.car);
+      let pw = 0;
+      let pb = 0;
+      let pc = 0;
+      let sum = 0;
+      if (tw !== null) {
+        pw = Math.exp(-(tw + MODE_PENALTY.walk - best) / MODE_SCALE);
+        sum += pw;
+      }
+      if (tb !== null) {
+        pb = Math.exp(-(tb + MODE_PENALTY.bike - best) / MODE_SCALE);
+        sum += pb;
+      }
+      if (tc !== null) {
+        pc = Math.exp(-(tc + MODE_PENALTY.car - best) / MODE_SCALE);
+        sum += pc;
+      }
+      if (sum > 0) {
+        pw /= sum;
+        pb /= sum;
+        pc /= sum;
+      }
+      if (tw !== null && pw > 0) {
+        const q = rowW * pw;
+        w += q;
+        minutes += (q * tw) / 60;
+        if (tw > limitSeconds) over += q;
+      }
+      if (tb !== null && pb > 0) {
+        const q = rowW * pb;
+        w += q;
+        minutes += (q * tb) / 60;
+        if (tb > limitSeconds) over += q;
+      }
+      if (tc !== null && pc > 0) {
+        const q = rowW * pc;
+        w += q;
+        minutes += (q * tc) / 60;
+        if (tc > limitSeconds) over += q;
       }
     }
     return w > 0 ? { avgMinutes: minutes / w, overLimit: over / w } : { avgMinutes: null, overLimit: null };
   }
 
+  /** 一个地块的经营数据。 */
+  private parcelStat(g: StatsGroup, st: EngineState, d: DoorReading | null): ParcelStat {
+    const o = this.origins.get(g.marker) ?? emptyOrigin();
+    return {
+      marker: g.marker,
+      kinds: g.items.map((i) => ({ kind: this.plan[i]!.kind, area: this.plan[i]!.area })),
+      residents: g.residents,
+      access: g.access!,
+      commute: g.home >= 0 ? (g.commute ?? null) : null,
+      trips: {
+        walk: o.walk,
+        bike: o.bike,
+        car: o.car,
+        completed: {
+          walk: st.walking?.completedByOrigin.get(g.marker) ?? 0,
+          bike: st.biking.completedByOrigin.get(g.marker) ?? 0,
+          car: st.carCompletedByOrigin.get(g.marker) ?? 0,
+        },
+        unreachable: o.noMode + o.noRoute,
+        noDestination: o.noDestination,
+        gaveUp: o.walkGaveUp + (d?.gaveUp ?? 0),
+      },
+      door: d ? { queued: d.queued, avgWait: d.departed > 0 ? d.waitSum / d.departed : null, gaveUp: d.gaveUp, departed: d.departed, arrived: d.arrived } : null,
+      events: this.events.filter((e) => e.marker === g.marker),
+    };
+  }
+
   /**
-   * 每个地块的可达性、居住地块的通勤、起点出行计数、门口排队和事件，以及全城汇总。
+   * 地块的经营数据。marker 为 null 时给全部地块；给了标记点 id 时只算、只返回那个地块（可达性和通勤 O(n)），
+   * 全城通勤指标每次最多算一批，算完才更新（之前沿用上一次的值）。
    * 通勤用时按重力模型的目的地权重和选方式概率求期望（不是实际完成的出行）；限值按地块居住人口合计定。
    */
-  parcelStats(st: EngineState, time: number): ParcelStatsResult {
+  parcelStats(st: EngineState, time: number, marker: number | null = null): ParcelStatsResult {
     this.refreshEndpoints(st);
-    const doors = new Map(st.doors.readings().map((d) => [d.key, d]));
-    const items = new Map<number, number[]>();
-    this.plan.forEach((p, i) => items.set(p.parcel, [...(items.get(p.parcel) ?? []), i]));
-    const residents = (list: number[]): number => list.reduce((n, i) => (this.plan[i]!.kind === 'residential' ? n + residentsOf(this.plan[i]!.area) : n), 0);
-    let population = 0;
-    for (const list of items.values()) population += residents(list);
-    const limit = commuteLimitMinutes(population);
-
-    const parcels: ParcelStat[] = [];
-    let cityWeight = 0;
-    let cityMinutes = 0;
-    let cityOver = 0;
-    const accessCache = (this.statsAccess ??= new Array(this.plan.length));
-    const commuteCache = (this.statsCommute ??= new Array(this.plan.length));
-    for (const [marker, list] of items) {
-      const people = residents(list);
-      const home = list.find((i) => this.plan[i]!.kind === 'residential');
-      let commute: CommuteStats | null = null;
-      if (home !== undefined) {
-        let c = commuteCache[home];
-        if (c === undefined) {
-          c = this.commuteStats(st, home, limit);
-          commuteCache[home] = c;
-        }
-        commute = c;
-        if (c !== null && c.avgMinutes !== null) {
-          cityWeight += people;
-          cityMinutes += people * c.avgMinutes;
-          cityOver += people * c.overLimit!;
-        }
+    this.ensureStatsFlags(st);
+    const limit = this.statsLimit;
+    if (marker === null) {
+      for (const g of this.statsGroups) {
+        if (g.access === undefined) g.access = this.accessibility(st, g.first);
+        if (g.home >= 0 && g.commute === undefined) g.commute = this.commuteStats(st, g.home, limit);
       }
-      const first = list[0]!;
-      if (accessCache[first] === undefined) accessCache[first] = this.accessibility(st, first);
-      const o = this.origins.get(marker) ?? emptyOrigin();
-      const d = doors.get(`${marker}:vehicle`);
-      parcels.push({
-        marker,
-        kinds: list.map((i) => ({ kind: this.plan[i]!.kind, area: this.plan[i]!.area })),
-        residents: people,
-        access: accessCache[first]!,
-        commute,
-        trips: {
-          walk: o.walk,
-          bike: o.bike,
-          car: o.car,
-          completed: {
-            walk: st.walking?.completedByOrigin.get(marker) ?? 0,
-            bike: st.biking.completedByOrigin.get(marker) ?? 0,
-            car: st.carCompletedByOrigin.get(marker) ?? 0,
-          },
-          unreachable: o.noMode + o.noRoute,
-          noDestination: o.noDestination,
-          gaveUp: o.walkGaveUp + (d?.gaveUp ?? 0),
-        },
-        door: d ? { queued: d.queued, avgWait: d.departed > 0 ? d.waitSum / d.departed : null, gaveUp: d.gaveUp, departed: d.departed, arrived: d.arrived } : null,
-        events: this.events.filter((e) => e.marker === marker),
-      });
+      this.advanceCityBatch(st, Infinity);
+      const doors = new Map(st.doors.readings().map((d) => [d.key, d]));
+      const parcels = this.statsGroups.map((g) => this.parcelStat(g, st, doors.get(`${g.marker}:vehicle`) ?? null));
+      return {
+        time,
+        city: { population: this.statsPopulation, commuteLimit: limit, avgCommuteMinutes: this.statsCityAvg, commuteOverLimit: this.statsCityOverRatio },
+        parcels,
+        events: [...this.events],
+      };
     }
+    const g = this.statsByMarker.get(marker);
+    if (g !== undefined) {
+      if (g.access === undefined) g.access = this.accessibility(st, g.first);
+      if (g.home >= 0 && g.commute === undefined) g.commute = this.commuteStats(st, g.home, limit);
+    }
+    this.advanceCityBatch(st, STATS_BATCH_PAIRS);
     return {
       time,
-      city: {
-        population,
-        commuteLimit: limit,
-        avgCommuteMinutes: cityWeight > 0 ? cityMinutes / cityWeight : null,
-        commuteOverLimit: cityWeight > 0 ? cityOver / cityWeight : null,
-      },
-      parcels,
-      events: [...this.events],
+      city: { population: this.statsPopulation, commuteLimit: limit, avgCommuteMinutes: this.statsCityAvg, commuteOverLimit: this.statsCityOverRatio },
+      parcels: g ? [this.parcelStat(g, st, st.doors.readingOf(`${g.marker}:vehicle`))] : [],
+      events: g ? this.events.filter((e) => e.marker === marker) : [],
     };
   }
 }

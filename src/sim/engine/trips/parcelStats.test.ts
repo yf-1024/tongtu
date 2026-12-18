@@ -61,6 +61,54 @@ describe('地块经营数据', () => {
     expect(stats.events.filter((e) => e.kind === 'built')).toHaveLength(stats.parcels.length);
     const one = await game.api.call('parcelStats', { marker: home.marker });
     expect(one.ok && (one.value as { parcels: unknown[] }).parcels).toHaveLength(1);
+    const direct = game.sim.parcelStats(home.marker);
+    expect(direct.parcels.map((p) => p.marker)).toEqual([home.marker]);
+    expect(direct.parcels[0]!.access).toEqual(game.sim.parcelStats().parcels.find((p) => p.marker === home.marker)!.access);
+    expect(direct.events.length).toBeGreaterThan(0);
+    expect(direct.events.every((e) => e.marker === home.marker)).toBe(true);
+  });
+
+  it('只取一个地块时只返回它；全城通勤指标分批算，算完前沿用旧值', async () => {
+    const network = new RoadNetwork();
+    const n = 10;
+    const spacing = 100;
+    buildGrid(network, n, spacing, 'collector-4', 60);
+    const game = createHeadlessGame({ network, config: { demandPerMinute: 0, autoSignals: false, walkMultiplier: 1 } });
+    const half = ((n - 1) * spacing) / 2;
+    const pts: { x: number; y: number }[] = [];
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < n - 1; j++) pts.push({ x: -half + spacing / 2 + i * spacing, y: -half + spacing / 2 + j * spacing });
+    // 81 块都是商住混合：81 个居住起点 × 约 80 个通勤目的地，超过每批 6000 对
+    await zone(game, pts, 'mixed');
+    game.run(0);
+    const full = game.sim.parcelStats();
+    const home = full.parcels.find((p) => p.kinds.some((k) => k.kind === 'residential'))!;
+    const oldAvg = full.city.avgCommuteMinutes;
+    expect(oldAvg).not.toBeNull();
+    // 改掉另一块：计划变了，人口和通勤都变了，缓存清空
+    const otherPoint = pts[1]!;
+    const queried = await game.api.call('parcels', {});
+    expect(queried.ok).toBe(true);
+    if (!queried.ok) return;
+    const markers = (queried.value as { markers: { id: number; x: number; y: number }[] }).markers;
+    const other = markers.find((m) => m.x === otherPoint.x && m.y === otherPoint.y)!;
+    expect(other.id).not.toBe(home.marker);
+    await zone(game, [otherPoint], 'green');
+    game.run(0);
+    const first = game.sim.parcelStats(home.marker);
+    expect(first.parcels.map((p) => p.marker)).toEqual([home.marker]);
+    expect(first.city.population).toBeLessThan(full.city.population);
+    expect(first.city.avgCommuteMinutes).toBe(oldAvg);
+    let last = first;
+    for (let k = 0; k < 10 && last.city.avgCommuteMinutes === oldAvg; k++) last = game.sim.parcelStats(home.marker);
+    expect(last.city.avgCommuteMinutes).not.toBe(oldAvg);
+    const again = game.sim.parcelStats();
+    expect(again.parcels).toHaveLength(80);
+    expect(again.city.avgCommuteMinutes).toBeCloseTo(last.city.avgCommuteMinutes!, 10);
+    expect(again.city.commuteOverLimit).toBeCloseTo(last.city.commuteOverLimit!, 10);
+    // 居住地块全部改掉后没有居住起点，全城通勤指标立即变空，不沿用旧值
+    await zone(game, pts, 'office');
+    game.run(0);
+    expect(game.sim.parcelStats(home.marker).city.avgCommuteMinutes).toBeNull();
   });
 
   it('改性质记一条事件，缓存的可达性和通勤用时跟着重算', async () => {

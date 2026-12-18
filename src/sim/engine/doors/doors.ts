@@ -322,24 +322,32 @@ export class Doors {
 
   readings(): DoorReading[] {
     const out: DoorReading[] = [];
-    for (const [id, r] of this.records) {
-      const placed = this.ds(id) >= 0;
-      out.push({
-        id,
-        key: r.key,
-        segment: r.segment,
-        direction: r.direction,
-        placed,
-        lane: this.lane(id),
-        s: placed ? this.sOf[id]! : -1,
-        queued: r.dest.length - r.head,
-        departed: r.departed,
-        arrived: r.arrived,
-        waitSum: r.waitSum,
-        gaveUp: r.gaveUp,
-      });
-    }
+    for (const [id, r] of this.records) out.push(this.reading(id, r));
     return out;
+  }
+
+  /** 地块的门 key 的读数；没有这个门为 null。 */
+  readingOf(key: string): DoorReading | null {
+    const id = this.keyed.get(key);
+    return id === undefined ? null : this.reading(id, this.records.get(id)!);
+  }
+
+  private reading(id: number, r: DoorRecord): DoorReading {
+    const placed = this.ds(id) >= 0;
+    return {
+      id,
+      key: r.key,
+      segment: r.segment,
+      direction: r.direction,
+      placed,
+      lane: this.lane(id),
+      s: placed ? this.sOf[id]! : -1,
+      queued: r.dest.length - r.head,
+      departed: r.departed,
+      arrived: r.arrived,
+      waitSum: r.waitSum,
+      gaveUp: r.gaveUp,
+    };
   }
 
   /**

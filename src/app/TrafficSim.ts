@@ -276,9 +276,9 @@ export class TrafficSim {
     else callback(null);
   }
 
-  /** 查询地块的经营数据（SimClient.inspectParcelStats）；还没有模拟时立即回调 null。 */
-  inspectParcelStats(callback: (stats: ParcelStatsResult | null) => void): void {
-    if (this.client && this.started) this.client.inspectParcelStats(callback);
+  /** 查询地块的经营数据（SimClient.inspectParcelStats）；marker 给定时只要那个地块。还没有模拟时立即回调 null。 */
+  inspectParcelStats(callback: (stats: ParcelStatsResult | null) => void, marker?: number | null): void {
+    if (this.client && this.started) this.client.inspectParcelStats(callback, marker ?? null);
     else callback(null);
   }
 
