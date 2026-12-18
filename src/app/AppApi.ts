@@ -105,8 +105,8 @@ export interface AppApi {
   adjustParcelIndicators(delta: { readonly far?: number; readonly height?: number; readonly commercialShare?: number }): void;
   /** 选中地块的排法；null 按性质和档取默认。 */
   setParcelLayout(layout: Layout | null): void;
-  /** 查询地块的经营数据（Simulation.parcelStats）；还没有模拟或出错时回调 null。 */
-  inspectParcelStats(callback: (stats: ParcelStatsResult | null) => void): void;
+  /** 查询地块的经营数据（Simulation.parcelStats）；marker 给定时只要那个地块。还没有模拟或出错时回调 null。 */
+  inspectParcelStats(callback: (stats: ParcelStatsResult | null) => void, marker?: number | null): void;
   /** 选中地块的门恢复按规则自动开。 */
   resetParcelDoors(): void;
   /** 修路的纵断面方式：贴地（路面沿地形起伏）、直线（两端高程连直线，跨谷的桥用它）。 */

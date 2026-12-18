@@ -50,8 +50,8 @@ export interface SimBackend {
   vehicles(): readonly VehiclePoint[];
   overview(limit: number | null): Promise<TrafficOverview | null>;
   junction(node: number): Promise<JunctionStats | null>;
-  /** 地块的经营数据；模拟里没有地块出行计划时 parcels 为空。 */
-  parcelStats(): Promise<ParcelStatsResult | null>;
+  /** 地块的经营数据；marker 给定时只要那个地块。模拟里没有地块出行计划时 parcels 为空。 */
+  parcelStats(marker?: number): Promise<ParcelStatsResult | null>;
   roadUse(segment: number): Promise<RoadUse | null>;
   lanes(): Promise<LaneData | null>;
   /** 车辆不在路网上（还没出发、已到达）时为 null。 */

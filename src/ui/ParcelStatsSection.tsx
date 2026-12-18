@@ -30,9 +30,12 @@ export function ParcelStatsSection({ app, marker }: { app: AppApi; marker: numbe
   useEffect(() => {
     let stale = false;
     const load = (): void =>
-      app.inspectParcelStats((r) => {
-        if (r && !stale) setData({ parcel: r.parcels.find((p) => p.marker === marker) ?? null, city: r.city });
-      });
+      app.inspectParcelStats(
+        (r) => {
+          if (r && !stale) setData({ parcel: r.parcels.find((p) => p.marker === marker) ?? null, city: r.city });
+        },
+        marker,
+      );
     load();
     const timer = setInterval(load, 1000);
     return () => {
