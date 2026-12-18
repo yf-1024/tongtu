@@ -141,7 +141,7 @@ const OFFICE_PLANS = {
 const OFFICE_ELONGATED = 1.8;
 const OFFICE_BLOCK_FAR = 2;
 const OFFICE_TOWER_FAR = 3.5;
-/** 点式楼之间的横向间距（米）：高层 13、多层 9（高层-高层、高层-多层取 GB 50016 表 5.2.2 防火间距；多层-多层暂取 9，偏严）。 */
+/** 点式楼之间的横向间距（米）：高层 13、多层 9（高层-高层、高层-多层取 GB 50016 表 5.2.2 防火间距；多层-多层暂取 9，偏严），工业不小于最小间距 12。 */
 const TOWER_SIDE_GAP = { high: 13, multi: 9 } as const;
 
 /** 临街楼：比最近一栋再远这么多（米）以内仍算同一排；最远离临街线这么多；短于这么长的临街线段不单独挑楼。 */
@@ -676,7 +676,7 @@ class Frame {
     const aspect = (this.maxX - this.minX) / Math.max(this.maxY - this.minY, 1);
     const [tw, td] = this.use === 'office' ? officePlan(this.far, aspect) : this.params.tower;
     const out: Built = { rects: [], courts: [], lines: [] };
-    const sideGap = TOWER_SIDE_GAP[isHighRise(this.use, this.currentHeight) ? 'high' : 'multi'];
+    const sideGap = Math.max(this.params.minGap ?? 0, TOWER_SIDE_GAP[isHighRise(this.use, this.currentHeight) ? 'high' : 'multi']);
     const y0 = this.minY + this.south;
     const span = this.maxY - this.north - y0;
     const count = Math.floor((span + gap) / (td + gap));

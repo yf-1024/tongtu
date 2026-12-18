@@ -129,7 +129,7 @@ describe('体块排法', () => {
     expect(gap).toBeGreaterThanOrEqual(Math.max(a.height, b.height) - 1e-6);
   });
 
-  it('临路边退线按道路等级和楼高取，楼不越过退线', () => {
+  it('临路边退线按各边道路等级和楼高取，楼不越过退线', () => {
     const parcel = rectParcel(220, 160);
     const edges: [Vec2, Vec2][] = [
       [{ x: 500, y: 300 }, { x: 720, y: 300 }],
@@ -137,32 +137,52 @@ describe('体块排法', () => {
       [{ x: 720, y: 460 }, { x: 500, y: 460 }],
       [{ x: 500, y: 460 }, { x: 500, y: 300 }],
     ];
-    const cases: [Intensity, RoadClass, number][] = [
-      ['low', 'arterial', 10],
-      ['low', 'collector', 8],
-      ['low', 'local', 5],
-      ['high', 'arterial', 15],
-      ['high', 'collector', 10],
-      ['high', 'local', 8],
+    const classes: RoadClass[] = ['collector', 'local', 'arterial', 'local'];
+    const cases: [Intensity, number[]][] = [
+      ['low', [8, 5, 10, 5]],
+      ['high', [10, 8, 15, 8]],
     ];
-    for (const [intensity, roadClass, expected] of cases) {
-      const frontage: FrontageEdge[] = edges.map(([a, b]) => ({ a, b, roadClass }));
+    for (const [intensity, expected] of cases) {
+      const frontage: FrontageEdge[] = edges.map(([a, b], i) => ({ a, b, roadClass: classes[i]! }));
       const out = planMassing(parcel, marker('residential', intensity, 'rows'), [], [], [], frontage);
-      expect(out.buildings.length, `${intensity} ${roadClass}`).toBeGreaterThan(0);
-      let closest = Infinity;
+      expect(out.buildings.length, intensity).toBeGreaterThan(0);
+      const closest = edges.map(() => Infinity);
       for (const b of out.buildings) {
         for (const c of corners(b)) {
-          for (const [a, d] of edges) {
+          edges.forEach(([a, d], i) => {
             const dx = d.x - a.x;
             const dy = d.y - a.y;
             const t = Math.min(1, Math.max(0, ((c.x - a.x) * dx + (c.y - a.y) * dy) / (dx * dx + dy * dy)));
-            closest = Math.min(closest, Math.hypot(a.x + dx * t - c.x, a.y + dy * t - c.y));
-          }
+            closest[i] = Math.min(closest[i]!, Math.hypot(a.x + dx * t - c.x, a.y + dy * t - c.y));
+          });
         }
       }
-      expect(closest, `${intensity} ${roadClass}`).toBeGreaterThanOrEqual(expected - 1e-3);
-      expect(closest, `${intensity} ${roadClass}`).toBeLessThan(expected + 1e-2);
+      edges.forEach((_, i) => expect(closest[i], `${intensity} 第 ${i + 1} 边`).toBeGreaterThanOrEqual(expected[i]! - 1e-3));
+      // 东西两侧楼排贴着各自的退线，按每条边自己的等级退，不用全地块最高一档
+      expect(closest[1], intensity).toBeLessThan(expected[1]! + 1e-2);
+      expect(closest[3], intensity).toBeLessThan(expected[3]! + 1e-2);
     }
+  });
+
+  it('工业点式楼横向间距不小于最小间距', () => {
+    const out = planMassing(rectParcel(300, 220), marker('industrial', 'mid', 'points'), []);
+    const main = out.buildings.filter((b) => !b.service);
+    expect(main.length).toBeGreaterThan(1);
+    const rows = new Map<number, MassBuilding[]>();
+    for (const b of main) {
+      const key = Math.round(b.center.y * 100) / 100;
+      rows.set(key, [...(rows.get(key) ?? []), b]);
+    }
+    let checked = 0;
+    for (const row of rows.values()) {
+      row.sort((a, b) => a.center.x - b.center.x);
+      for (let i = 0; i + 1 < row.length; i++) {
+        const gap = row[i + 1]!.center.x - row[i]!.center.x - (row[i]!.width + row[i + 1]!.width) / 2;
+        expect(gap).toBeGreaterThanOrEqual(12 - 1e-6);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 
   it('围合式放不下院落的小商业地块退回行列式，不会空着', () => {

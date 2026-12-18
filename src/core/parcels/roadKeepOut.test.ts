@@ -51,7 +51,7 @@ describe('不参与围合的道路投影作为禁排区', () => {
     const planner = new DoorPlanner(parcels, geo);
     const planned = planner.all();
     expect(planned).toHaveLength(1);
-    const { marker, doors: placedDoors, shopEdges } = planned[0]!;
+    const { marker, doors: placedDoors, shopEdges, frontage } = planned[0]!;
     const keep = roadKeepOuts(net, geo, parcel.bounds);
     const checker = new KeepOutChecker(keep);
     const marginOf = (cls: RoadClass) => roadKeepOutMargin(marker.use, marker.height, cls);
@@ -59,7 +59,7 @@ describe('不参与围合的道路投影作为禁排区', () => {
 
     const before = planMassing(parcel, marker, doors, shopEdges);
     expect(before.buildings.some((b) => keep.some((k) => polygonsOverlap(k, corners(b))))).toBe(true);
-    const after = planMassing(parcel, marker, doors, shopEdges, keep);
+    const after = planMassing(parcel, marker, doors, shopEdges, keep, frontage);
     expect(after.buildings.length).toBeGreaterThan(0);
     for (const b of after.buildings) for (const k of keep) expect(polygonsOverlap(k, corners(b))).toBe(false);
 
