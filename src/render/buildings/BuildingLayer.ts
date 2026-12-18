@@ -6,10 +6,12 @@ import type { Vec2 } from '../../core/math/types';
 import { toThreeComponents } from '../coords';
 import { createPaintMaterial } from '../instancePaint';
 import { cuboid, ModelBuilder, painted } from '../modelParts';
+import { BuildingDetails, type Elevation, SHOP_GROW } from './BuildingDetails';
 import { GroundPatch } from './GroundPatch';
 
 // 地块里的体块建筑（docs/design/zoning.md"指标和建筑"）：每个已规划地块按排法生成楼栋、内部路、花园，在所有工具下都显示。
-// 楼是一个实例化长方体网格，颜色按性质；草坪、花园、内部路各一个贴地网格。排法结果按地块缓存，
+// 楼身是一个实例化长方体网格，颜色按性质；体块细节（女儿墙、电梯机房、窗带、单元门雨棚）在 BuildingDetails.ts。
+// 草坪、花园、内部路各一个贴地网格。排法结果按地块缓存，
 // 只有地块形状、规划或门变了才重排；路网或标记点改过（World.revision 变了）重摆实例和贴地网格。
 
 const COLORS: Readonly<Record<BuildingKind, number>> = {
@@ -19,8 +21,6 @@ const COLORS: Readonly<Record<BuildingKind, number>> = {
   industrial: 0xaa9d8a,
   service: 0x74c2b4,
 };
-/** 底层商店台比楼身每边多出这么多（米）。 */
-const SHOP_GROW = 0.8;
 const LAWN = 0x86b85f;
 const GARDEN = 0x5f9e4f;
 const ROAD = 0x8d9097;
@@ -39,6 +39,7 @@ interface Cached {
 export class BuildingLayer {
   private readonly material = createPaintMaterial();
   private readonly geometry: BufferGeometry = boxModel();
+  private readonly details: BuildingDetails;
   private mesh: InstancedMesh | null = null;
   private readonly patchMaterials = [patchMaterial(LAWN, 1), patchMaterial(GARDEN, 2), patchMaterial(ROAD, 3)];
   private readonly patches: Mesh[] = [];
@@ -47,7 +48,9 @@ export class BuildingLayer {
   /** 最近一次重摆的楼数，测试和性能记录用。 */
   buildingCount = 0;
 
-  constructor(private readonly parent: Group) {}
+  constructor(private readonly parent: Group) {
+    this.details = new BuildingDetails(parent, this.material);
+  }
 
   needsUpdate(revision: number): boolean {
     return revision !== this.revision;
@@ -63,6 +66,7 @@ export class BuildingLayer {
     const road = new GroundPatch(ground, LIFT_ROAD);
     const matrices: Matrix4[] = [];
     const colors: Color[] = [];
+    this.details.begin();
     for (const { parcel, marker, doors, shopEdges } of list) {
       seen.add(marker.id);
       const massDoors: MassDoor[] = doors.map((d) => ({ kind: d.kind, point: d.point, outward: d.outward }));
@@ -76,18 +80,26 @@ export class BuildingLayer {
       for (const g of entry.massing.gardens) garden.fill(g);
       for (const r of entry.massing.roads) road.bar(r.a, r.b, r.width, r.ring === true);
       entry.massing.buildings.forEach((b, i) => {
-        matrices.push(placeBuilding(b, ground));
-        colors.push(buildingColor(b.kind, i, b.floors));
+        const shade = shadeOf(i, b.floors);
+        const color = new Color(COLORS[b.kind]).multiplyScalar(shade);
+        const base = baseOf(b, ground);
+        matrices.push(placeBuilding(b, ground, base));
+        colors.push(color);
+        let shopBase: Elevation | null = null;
         if (b.shop) {
           // 底层商店：比楼身略大一圈、一层高的商业色台
-          matrices.push(placeBuilding({ ...b, width: b.width + SHOP_GROW, depth: b.depth + SHOP_GROW, height: b.height / b.floors }, ground));
+          const shop = { ...b, width: b.width + SHOP_GROW, depth: b.depth + SHOP_GROW, height: b.height / b.floors };
+          shopBase = baseOf(shop, ground);
+          matrices.push(placeBuilding(shop, ground, shopBase));
           colors.push(new Color(COLORS.commercial));
         }
+        this.details.addBuilding(b, shade, color, base, shopBase, ground, entry.massing.roads);
       });
     }
     for (const id of this.cache.keys()) if (!seen.has(id)) this.cache.delete(id);
     this.buildingCount = matrices.length;
     this.fillMesh(matrices, colors);
+    this.details.end();
     this.setPatches([lawn, garden, road]);
   }
 
@@ -106,6 +118,7 @@ export class BuildingLayer {
       m.geometry.dispose();
     }
     for (const m of this.patchMaterials) m.dispose();
+    this.details.dispose();
     this.geometry.dispose();
     this.material.dispose();
   }
@@ -167,8 +180,8 @@ const _pos = new Vector3();
 const _rot = new Quaternion();
 const _scale = new Vector3();
 
-/** 台基：底取楼下地面最低点再往下埋 BURY，顶从最高点起算楼高，起伏地形上不悬空。 */
-function placeBuilding(b: { center: Vec2; angle: number; width: number; depth: number; height: number }, ground: Ground): Matrix4 {
+/** 楼下 9 个采样点的最低和最高地面高度。 */
+function baseOf(b: { center: Vec2; angle: number; width: number; depth: number }, ground: Ground): Elevation {
   const c = Math.cos(b.angle);
   const s = Math.sin(b.angle);
   let lo = Infinity;
@@ -180,9 +193,14 @@ function placeBuilding(b: { center: Vec2; angle: number; width: number; depth: n
     lo = Math.min(lo, h);
     hi = Math.max(hi, h);
   }
-  toThreeComponents(b.center.x, b.center.y, lo - BURY, _pos);
+  return { lo, hi };
+}
+
+/** 台基：底取楼下地面最低点再往下埋 BURY，顶从最高点起算楼高，起伏地形上不悬空。 */
+function placeBuilding(b: { center: Vec2; angle: number; width: number; depth: number; height: number }, ground: Ground, base: Elevation = baseOf(b, ground)): Matrix4 {
+  toThreeComponents(b.center.x, b.center.y, base.lo - BURY, _pos);
   _rot.setFromAxisAngle(UP, b.angle);
-  _scale.set(b.width, hi - lo + BURY + b.height, b.depth);
+  _scale.set(b.width, base.hi - base.lo + BURY + b.height, b.depth);
   return new Matrix4().compose(_pos, _rot, _scale);
 }
 
@@ -191,9 +209,8 @@ const SAMPLES: readonly (readonly [number, number])[] = [
 ];
 
 /** 同一种性质里按序号和层数让颜色有一点明暗变化（±6%），固定不随机。 */
-function buildingColor(kind: BuildingKind, index: number, floors: number): Color {
-  const k = 0.94 + (((index * 7 + floors * 3) % 5) / 4) * 0.12;
-  return new Color(COLORS[kind]).multiplyScalar(k);
+function shadeOf(index: number, floors: number): number {
+  return 0.94 + (((index * 7 + floors * 3) % 5) / 4) * 0.12;
 }
 
 function signatureOf(polygon: readonly Vec2[], holes: readonly (readonly Vec2[])[], marker: { use: string; intensity: string; far: number; height: number; commercialShare?: number; layout?: string; shops?: boolean }, doors: readonly MassDoor[], shopEdges: readonly (readonly [Vec2, Vec2])[]): string {
