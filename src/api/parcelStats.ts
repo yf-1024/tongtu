@@ -45,8 +45,10 @@ export const parcelStatsQuery: QueryDef<{ marker?: number }, ParcelStatsResult> 
     'events 每项：time（模拟秒）、marker、kind（built 建成 / rezoned 改性质 / cut 被修路切开：性质没变、用地面积变小）。各方式的完成数按起点地块统计；各方式的全城合计见 tripStats（交通面板）。',
   async run(world, a) {
     const { sim } = requireSim(world);
-    const all = roundParcelStats(got(await sim.parcelStats(), '地块经营数据'));
-    if (a.marker === undefined) return all;
-    return { ...all, parcels: all.parcels.filter((p) => p.marker === a.marker), events: all.events.filter((e) => e.marker === a.marker) };
+    if (a.marker !== undefined) {
+      const one = roundParcelStats(got(await sim.parcelStats(a.marker), '地块经营数据'));
+      return { ...one, parcels: one.parcels.filter((p) => p.marker === a.marker), events: one.events.filter((e) => e.marker === a.marker) };
+    }
+    return roundParcelStats(got(await sim.parcelStats(), '地块经营数据'));
   },
 };

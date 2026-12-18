@@ -212,10 +212,10 @@ export class SimClient {
     this.port.postMessage({ type: 'inspectRoadUse', segment }, []);
   }
 
-  /** 查询地块的经营数据（Simulation.parcelStats）；回调按请求的顺序调用，出错时收到 null。 */
-  inspectParcelStats(callback: (stats: ParcelStatsResult | null) => void): void {
+  /** 查询地块的经营数据（Simulation.parcelStats）；marker 给定时只要那个地块。回调按请求的顺序调用，出错时收到 null。 */
+  inspectParcelStats(callback: (stats: ParcelStatsResult | null) => void, marker: number | null = null): void {
     this.parcelStatsCallbacks.push(callback);
-    this.port.postMessage({ type: 'inspectParcelStats' }, []);
+    this.port.postMessage({ type: 'inspectParcelStats', marker }, []);
   }
 
   /** 查询路口 node 各进口的统计（Simulation.junctionStats）；回调按请求的顺序调用，出错时收到 null。 */

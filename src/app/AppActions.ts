@@ -423,8 +423,8 @@ export abstract class AppActions implements AppApi {
     this.zoningTool.setSelectedLayout(layout);
   }
 
-  inspectParcelStats(callback: (stats: ParcelStatsResult | null) => void): void {
-    this.traffic.inspectParcelStats(callback);
+  inspectParcelStats(callback: (stats: ParcelStatsResult | null) => void, marker?: number | null): void {
+    this.traffic.inspectParcelStats(callback, marker);
   }
 
   resetParcelDoors(): void {

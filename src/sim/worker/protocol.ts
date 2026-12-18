@@ -62,8 +62,8 @@ export type ToWorker =
    * 信息面板概览页给前 3 个；limit 为 null 时给全部有观测的路口，交通管理清单用。
    */
   | { readonly type: 'inspectOverview'; readonly limit: number | null }
-  /** 查询地块的经营数据（Simulation.parcelStats）。 */
-  | { readonly type: 'inspectParcelStats' }
+  /** 查询地块的经营数据（Simulation.parcelStats）；marker 为 null 时全部地块，否则只算、只返回那个地块。 */
+  | { readonly type: 'inspectParcelStats'; readonly marker: number | null }
   /** 门的测试操作（Simulation.doorOp）。 */
   | { readonly type: 'doors'; readonly op: DoorOp }
   /** 同步地块出行计划（Simulation.syncTripParcels），车行门要先同步。 */

@@ -229,9 +229,9 @@ export class Simulation {
     this.applyParcelMode();
   }
 
-  /** 地块的经营数据：每个地块的可达性、通勤、起点出行、门口排队、事件，和全城汇总（trips/parcelStats.ts）。只读，不改变模拟。 */
-  parcelStats(): ParcelStatsResult {
-    return this.parcelTrips.parcelStats(this.st, this.st.time);
+  /** 地块的经营数据：每个地块的可达性、通勤、起点出行、门口排队、事件，和全城汇总（trips/parcelStats.ts）。只读，不改变模拟。marker 给定时只算、只返回那个地块。 */
+  parcelStats(marker: number | null = null): ParcelStatsResult {
+    return this.parcelTrips.parcelStats(this.st, this.st.time, marker);
   }
 
   /** 地块之间路网用时表的状态：大小、已算完的轮数、最近一轮的步数和耗时、正在算的一轮的进度（测量、测试用）。 */

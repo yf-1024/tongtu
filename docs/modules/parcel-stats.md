@@ -1,6 +1,6 @@
 # 模块页：地块经营数据
 
-[地块出行生成](parcel-trips.md)的子页。给以后的经营玩法（投诉、税收、地块发展）用的只读数据，不定奖惩。决策理由见[地块经营数据](../../.agents/notes/proposed/feature/2026-12-19-地块经营数据.md)。实现：类型和地块事件在 `src/sim/engine/trips/parcelStats.ts`，计算在 `ParcelTrips.parcelStats`，入口 `Simulation.parcelStats()`；游戏接口查询 `parcelStats`（可选参数 `marker`），区划面板选中地块后的"经营数据"小节（`src/ui/ParcelStatsSection.tsx`）每秒取一次。读数据走 Worker 消息 `inspectParcelStats`，只读，不取随机数，有地块的场景结果逐位不变。可达性和通勤用时按地块缓存，出行计划变了、路网用时表换表、换图或门变了才重算；起点计数、完成数、门口排队和事件每次现取。
+[地块出行生成](parcel-trips.md)的子页。给以后的经营玩法（投诉、税收、地块发展）用的只读数据，不定奖惩。决策理由见[地块经营数据](../../.agents/notes/proposed/feature/2026-12-19-地块经营数据.md)。实现：类型和地块事件在 `src/sim/engine/trips/parcelStats.ts`，计算在 `ParcelTrips.parcelStats`，入口 `Simulation.parcelStats(marker)`；游戏接口查询 `parcelStats`（可选参数 `marker`），区划面板选中地块后的"经营数据"小节（`src/ui/ParcelStatsSection.tsx`）每秒带 `marker` 取一次。读数据走 Worker 消息 `inspectParcelStats`（带 `marker`），只读，不取随机数，有地块的场景结果逐位不变。可达性和通勤用时按地块缓存，出行计划变了、路网用时表换表、换图或门变了才重算；起点计数、完成数、门口排队和事件每次现取。带 `marker` 时只算、只返回那个地块的可达性和通勤（O(n)）；全城通勤指标（平均用时、超限比例）每次取数最多算一批（`STATS_BATCH_PAIRS` 对居住地块 × 通勤目的地），整批算完前沿用上一次算完的值，算完再换；不带 `marker` 时一次算完全部地块。可达性和通勤只看有没有步行、自行车位置和车辆两端，不去找它们的精确位置，避免每次失效后重算全部出入口。
 
 - 可达性：从地块出发，三种方式门到门用时（`modeTimes`，同选方式）取最小，在 15、30 分钟（`ACCESS_SECONDS`）内能到的岗位数（`attraction('commute', …)`）和商业建筑面积，含本地块。路网用时表里没有的地块按直线距离估。
 - 通勤用时：居住地块按通勤目的地的重力权重 × 选方式概率求门到门用时的期望，并统计超过限值的权重占比；是期望，不是实际完成的出行。全城按居住人口加权。限值 `commuteLimitMinutes(人口)`：人口 ≥ 100 万为 60 分钟，其余 40 分钟（GB/T 51328 第 3.0.5 条）。人口 = 地块居住建筑面积 ÷ `HOUSEHOLD_AREA` × `PERSONS_PER_HOUSEHOLD`（2.8，暂定）。
@@ -10,4 +10,4 @@
 
 ## 测试
 
-`src/sim/engine/trips/parcelStats.test.ts`（限值、可达性、通勤、起点计数和按起点地块的完成数、事件、计划变了缓存的可达性和通勤用时跟着重算）。
+`src/sim/engine/trips/parcelStats.test.ts`（限值、可达性、通勤、起点计数和按起点地块的完成数、事件、计划变了缓存的可达性和通勤用时跟着重算、只取一个地块时只返回它且全城通勤指标分批算完才换值）。

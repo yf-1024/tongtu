@@ -517,13 +517,13 @@
 | `BorderTraffic` | 接口 | 151 | 一个对外出入口的累计车数（Simulation.borderTraffic） |
 | `Simulation` | 类 | 160 |  |
 
-## `src/sim/engine/trips/parcelTrips.ts`（757 行）
+## `src/sim/engine/trips/parcelTrips.ts`（1057 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `ModeCounts` | 接口 | 73 | 一种出行方式的累计计数（出行生成这一侧 |
-| `ParcelTripCounts` | 接口 | 83 | 地块出行的累计统计（Simulation.tripStats 补上完成数等） |
-| `ParcelTrips` | 类 | 109 |  |
+| `ModeCounts` | 接口 | 85 | 一种出行方式的累计计数（出行生成这一侧 |
+| `ParcelTripCounts` | 接口 | 95 | 地块出行的累计统计（Simulation.tripStats 补上完成数等） |
+| `ParcelTrips` | 类 | 138 |  |
 
 ## `src/sim/graph/nodePart.ts`（719 行）
 
