@@ -4,6 +4,7 @@ import { GeometryCache } from '../geometry/GeometryCache';
 import { polygonsOverlap } from '../math/polygon';
 import type { Vec2 } from '../math/types';
 import { RoadNetwork } from '../network/RoadNetwork';
+import type { RoadClass } from '../network/types';
 import { addRoad, v } from '../testing/scenarios';
 import { DoorPlanner } from './doors';
 import { type MassBuilding, planMassing, roadKeepOutMargin } from './massing';
@@ -53,7 +54,7 @@ describe('不参与围合的道路投影作为禁排区', () => {
     const { marker, doors: placedDoors, shopEdges } = planned[0]!;
     const keep = roadKeepOuts(net, geo, parcel.bounds);
     const checker = new KeepOutChecker(keep);
-    const margin = roadKeepOutMargin(marker.use);
+    const marginOf = (cls: RoadClass) => roadKeepOutMargin(marker.use, marker.height, cls);
     const doors = placedDoors.map((d) => ({ kind: d.kind, point: d.point, outward: d.outward }));
 
     const before = planMassing(parcel, marker, doors, shopEdges);
@@ -76,11 +77,11 @@ describe('不参与围合的道路投影作为禁排区', () => {
       for (const q of [...g, { x: cx, y: cy }]) expect(checker.clear(q, 0.01)).toBe(true);
     }
 
-    for (const d of placedDoors) expect(checker.clear(d.point, margin)).toBe(true);
+    for (const d of placedDoors) expect(checker.clear(d.point, marginOf(d.roadClass))).toBe(true);
     // 坡道从南侧红线伸进地块：拖到被投影挡住的位置附近时，门落到旁边不在投影里的红线点
-    expect(checker.clear(v(100, 8), margin)).toBe(false);
+    expect(checker.clear(v(100, 8), marginOf('local'))).toBe(false);
     const dragged = planner.place(parcel, 'vehicle', v(100, 8), 15);
     expect(dragged).not.toBeNull();
-    expect(checker.clear(dragged!.point, margin)).toBe(true);
+    expect(checker.clear(dragged!.point, marginOf(dragged!.roadClass))).toBe(true);
   });
 });

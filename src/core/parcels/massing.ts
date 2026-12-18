@@ -1,5 +1,6 @@
 import { distanceToPolygonBoundary, pointInPolygon } from '../math/polygon';
 import type { Vec2 } from '../math/types';
+import type { RoadClass } from '../network/types';
 import { defaultLayout } from './layouts';
 import { intensitySpec } from './landUse';
 import type { LandUse, Layout, Parcel, ParcelMarker } from './types';
@@ -64,9 +65,40 @@ export interface MassDoor {
   readonly outward: Vec2;
 }
 
-/** 楼离地块红线和其他道路投影的退让（米，暂定）：与 PARAMS 的退让同一取值，绿地没有楼、开门避让取 5。 */
-export function roadKeepOutMargin(use: LandUse): number {
-  return use === 'green' ? 5 : PARAMS[use].setback;
+/** 临路边：地块的一段红线（或洞边）和所临道路的等级，由 DoorPlanner 按临路边给出。 */
+export interface FrontageEdge {
+  readonly a: Vec2;
+  readonly b: Vec2;
+  readonly roadClass: RoadClass;
+}
+
+/** 高层民用建筑的判定高度（米）：住宅大于 27 m、其他民用建筑大于 24 m（GB 50016 第 5.1.1 条）。 */
+function isHighRise(use: LandUse, height: number): boolean {
+  return height > (use === 'residential' || use === 'mixed' ? 27 : 24);
+}
+
+/** 临路边的退让（米，暂定）：按道路等级和楼高（多层 / 高层）分档，取值在各地规划管理技术规定的常见范围内（主干路 10～15、次干路 8～10、支路 5，高层加大）。 */
+const ROAD_SETBACK = {
+  multi: { arterial: 10, collector: 8, local: 5 },
+  high: { arterial: 15, collector: 10, local: 8 },
+} as const;
+type RoadBucket = keyof typeof ROAD_SETBACK.multi;
+
+function roadBucket(cls: RoadClass): RoadBucket {
+  if (cls === 'arterial' || cls === 'expressway' || cls === 'highway' || cls === 'ramp') return 'arterial';
+  return cls;
+}
+
+/** 楼离临路边的退让（米）：道路等级和楼高分档。 */
+function roadSetback(use: LandUse, cls: RoadClass, height: number): number {
+  return ROAD_SETBACK[isHighRise(use, height) ? 'high' : 'multi'][roadBucket(cls)];
+}
+
+/** 楼离其他道路投影的退让（米）：给了临路道路等级就按该等级和楼高分档，没给取该楼高下最高一档（多层 10、高层 15）；绿地没有楼、开门避让取 5。 */
+export function roadKeepOutMargin(use: LandUse, height: number, roadClass?: RoadClass): number {
+  if (use === 'green') return 5;
+  if (roadClass) return roadSetback(use, roadClass, height);
+  return ROAD_SETBACK[isHighRise(use, height) ? 'high' : 'multi'].arterial;
 }
 
 interface UseParams {
@@ -76,39 +108,55 @@ interface UseParams {
   readonly depth: number;
   /** 条形楼最长（米）。 */
   readonly maxLength: number;
-  /** 离红线的退让（米）。 */
+  /** 离不临路的边（切分线、洞边）的退让（米），没有临路边数据时也用这个。 */
   readonly setback: number;
   /** 点式楼的长和宽。 */
   readonly tower: readonly [number, number];
-  /** 楼之间的间距 = max(最小间距, 间距系数 × 楼高)，日照和防火的暂定简化。 */
-  readonly minGap: number;
+  /** 楼之间的间距 = max(最小间距, 间距系数 × 楼高)；住宅按日照间距，且不为凑容积率压到 1 倍楼高以下。 */
   readonly gapPerHeight: number;
+  /** 住宅（含商住混合的住宅楼）：间距按日照系数且不封顶。 */
+  readonly sunshine?: boolean;
+  /** 工业楼的最小间距（米）；其他性质按 GB 50016 表 5.2.2 的高层 / 多层防火间距取值。 */
+  readonly minGap?: number;
   readonly kind: BuildingKind;
 }
 
 const PARAMS: Readonly<Record<Exclude<LandUse, 'green'>, UseParams>> = {
-  residential: { floorHeight: 3, depth: 13, maxLength: 60, setback: 6, tower: [30, 24], minGap: 8, gapPerHeight: 1, kind: 'residential' },
-  mixed: { floorHeight: 3.3, depth: 14, maxLength: 60, setback: 6, tower: [32, 26], minGap: 8, gapPerHeight: 0.8, kind: 'residential' },
-  commercial: { floorHeight: 4.5, depth: 24, maxLength: 80, setback: 5, tower: [36, 30], minGap: 12, gapPerHeight: 0.4, kind: 'commercial' },
-  office: { floorHeight: 4, depth: 28, maxLength: 70, setback: 5, tower: [40, 36], minGap: 13, gapPerHeight: 0.4, kind: 'office' },
+  residential: { floorHeight: 3, depth: 13, maxLength: 60, setback: 6, tower: [30, 24], gapPerHeight: 1.1, sunshine: true, kind: 'residential' },
+  mixed: { floorHeight: 3.3, depth: 14, maxLength: 60, setback: 6, tower: [32, 26], gapPerHeight: 1.1, sunshine: true, kind: 'residential' },
+  commercial: { floorHeight: 4.5, depth: 24, maxLength: 80, setback: 5, tower: [36, 30], gapPerHeight: 0.4, kind: 'commercial' },
+  office: { floorHeight: 4, depth: 28, maxLength: 70, setback: 5, tower: [40, 36], gapPerHeight: 0.4, kind: 'office' },
   industrial: { floorHeight: 6, depth: 30, maxLength: 90, setback: 5, tower: [60, 36], minGap: 12, gapPerHeight: 0.3, kind: 'industrial' },
   // 设施（学校、医院等）暂用办公体块，按设施种类区分外观以后再做
-  public: { floorHeight: 4, depth: 20, maxLength: 60, setback: 8, tower: [36, 30], minGap: 12, gapPerHeight: 0.4, kind: 'office' },
+  public: { floorHeight: 4, depth: 20, maxLength: 60, setback: 8, tower: [36, 30], gapPerHeight: 0.4, kind: 'office' },
 };
+
+/** 办公点式楼的平面尺寸（米，暂定）：板楼沿地块长边，方塔和矩形塔用在较方整的地块。 */
+const OFFICE_PLANS = {
+  slab: [56, 20],
+  block: [44, 30],
+  tower: [34, 34],
+} as const;
+/** 地块长宽比达到这个值按板楼排；容积率达到低档以上用矩形塔、再高用方塔（暂定）。 */
+const OFFICE_ELONGATED = 1.8;
+const OFFICE_BLOCK_FAR = 2;
+const OFFICE_TOWER_FAR = 3.5;
+/** 点式楼之间的横向间距（米）：高层 13、多层 9（高层-高层、高层-多层取 GB 50016 表 5.2.2 防火间距；多层-多层暂取 9，偏严）。 */
+const TOWER_SIDE_GAP = { high: 13, multi: 9 } as const;
 
 /** 临街楼：比最近一栋再远这么多（米）以内仍算同一排；最远离临街线这么多；短于这么长的临街线段不单独挑楼。 */
 const SHOP_ROW = 12;
 const SHOP_MAX_DIST = 45;
 const SHOP_MIN_EDGE = 8;
-/** 间距最大值：再高的楼也不把间距拉到这个以上（米）。 */
+/** 非住宅间距最大值：再高的楼也不把间距拉到这个以上（米）。 */
 const MAX_GAP = 45;
 /** 条形楼的最短长度、同一排相邻两栋的间距（米）。 */
 const MIN_LENGTH = 14;
 const SIDE_GAP = 8;
-/** 间距收紧的倍数，从宽松到紧：容积率排不下时逐档收紧。 */
+/** 间距收紧的倍数，从宽松到紧：容积率排不下时逐档收紧；住宅收紧到 1 倍楼高为止。 */
 const GAP_SCALES = [1, 0.8, 0.65, 0.5, 0.4];
 /** 围合式一个院落的外边长，从大到小试。 */
-const COURT_SIZES = [96, 84, 72, 64, 56, 48, 44];
+const COURT_SIZES = [156, 144, 132, 120, 108, 96, 84, 72, 64, 56, 48, 44];
 /** 内部路宽度（米）。 */
 const ROAD_WIDTH = 5;
 /** 门的避让范围：楼不压在车库坡道、大门前（进深、宽度，米）。 */
@@ -129,10 +177,20 @@ interface Line {
   readonly b: Vec2;
 }
 
+/** 楼间距（米）：非住宅取 max(防火间距, 系数 × 楼高)，最大 45 m，按 scale 收紧但不小于防火间距；住宅按日照系数，不小于 1 倍楼高、不封顶。 */
+function gapFor(use: LandUse, p: UseParams, height: number, scale: number): number {
+  const high = isHighRise(use, height);
+  const fireGap = p.minGap ?? (high ? 13 : 6);
+  const base = p.sunshine ? Math.max(fireGap, p.gapPerHeight * height) : Math.min(MAX_GAP, Math.max(fireGap, p.gapPerHeight * height));
+  const floor = p.sunshine ? Math.max(fireGap, height) : fireGap;
+  return Math.max(floor, base * scale);
+}
+
 /**
  * shopEdges：临次干路、支路的红线线段，标记点开了沿街底商时由 DoorPlanner 给出；离它们最近的一排主楼标为临街楼（shop）。
- * keepOuts：地块里和附近不参与街坊围合的道路投影（`roadKeepOuts` 给出，凸多边形，世界坐标）；按地块的退让（同离红线的退让）加宽后，
+ * keepOuts：地块里和附近不参与街坊围合的道路投影（`roadKeepOuts` 给出，凸多边形，世界坐标）；按该楼高下最高一档退让加宽后，
  * 楼栋、内部路、花园都不放进去。
+ * frontage：临路边和所临道路等级（DoorPlanner 给出）；临路边的退让按道路等级和楼高分档，不临路的边用 PARAMS 的退让。
  */
 export function planMassing(
   parcel: Parcel,
@@ -140,12 +198,13 @@ export function planMassing(
   doors: readonly MassDoor[],
   shopEdges: readonly (readonly [Vec2, Vec2])[] = [],
   keepOuts: readonly (readonly Vec2[])[] = [],
+  frontage: readonly FrontageEdge[] = [],
 ): Massing {
   const layout = marker.layout ?? defaultLayout(marker.use, marker.intensity);
   const targetArea = parcel.area * marker.far;
   if (marker.use === 'green' || targetArea <= 0) return empty(layout, targetArea);
   const p = PARAMS[marker.use];
-  const frame = new Frame(parcel, doors, p, keepOuts);
+  const frame = new Frame(parcel, marker, doors, p, keepOuts, frontage);
   const maxFloors = Math.max(1, Math.floor(marker.height / p.floorHeight));
   const coverageCap = intensitySpec(marker.use, marker.intensity).coverageMax * parcel.area;
   const need = targetArea / maxFloors;
@@ -154,18 +213,24 @@ export function planMassing(
   let floorsEach = maxFloors;
   for (const scale of GAP_SCALES) {
     let height = maxFloors * p.floorHeight;
-    for (let iter = 0; iter < 3; iter++) {
-      const gap = Math.min(MAX_GAP, Math.max(p.minGap, p.gapPerHeight * height)) * scale;
-      const built = frame.build(layout, Math.max(p.minGap * 0.6, gap), need);
+    for (let iter = 0; iter < 4; iter++) {
+      const gap = gapFor(marker.use, p, height, scale);
+      frame.setHeight(height);
+      const built = frame.build(layout, gap, need);
       prune(built, coverageCap, targetArea, frame);
       const main = frame.mainFootprint(built);
       floorsEach = main > 0 ? Math.max(0, targetArea - frame.serviceArea(built)) / main : maxFloors;
       result = built;
-      height = Math.min(maxFloors, Math.max(1, floorsEach)) * p.floorHeight;
+      height = Math.min(maxFloors, Math.max(1, Math.ceil(floorsEach - 1e-9))) * p.floorHeight;
     }
     if (floorsEach <= maxFloors) break;
   }
   const built = result!;
+  if (built.rects.length === 0 && marker.use === 'public') {
+    const height = maxFloors * p.floorHeight;
+    frame.setHeight(height);
+    frame.addFallback(built, coverageCap, height);
+  }
   assignFloors(built, targetArea, maxFloors, marker, p);
   const placed = built.rects.map((r) => frame.toBuilding(r, p));
   const buildings = marker.shops ? markShopBuildings(placed, shopEdges) : placed;
@@ -386,13 +451,27 @@ class Frame {
   private readonly keepOuts: Vec2[][];
   private readonly roadMask: RoadKeepOutMask | null;
   private readonly doorsLocal: { kind: MassDoor['kind']; p: Vec2; out: Vec2 }[];
+  private readonly use: LandUse;
+  private readonly far: number;
+  private readonly frontageLocal: FrontageEdge[];
+  private readonly ringClasses: (RoadClass | null)[][];
+  private ringMargins: number[][] = [];
+  private west = 0;
+  private east = 0;
+  private south = 0;
+  private north = 0;
+  private currentHeight = 0;
 
   constructor(
     private readonly parcel: Parcel,
+    marker: ParcelMarker,
     doors: readonly MassDoor[],
     private readonly params: UseParams,
     roadKeepOuts: readonly (readonly Vec2[])[],
+    frontage: readonly FrontageEdge[],
   ) {
+    this.use = marker.use;
+    this.far = marker.far;
     this.angle = mainAngle(parcel.polygon);
     this.origin = { x: parcel.point.x, y: parcel.point.y };
     this.outer = parcel.polygon.map((q) => this.toLocal(q));
@@ -403,6 +482,14 @@ class Frame {
     this.minY = Math.min(...this.outer.map((q) => q.y));
     this.maxY = Math.max(...this.outer.map((q) => q.y));
     this.doorsLocal = doors.map((d) => ({ kind: d.kind, p: this.toLocal(d.point), out: this.vecToLocal(d.outward) }));
+    this.frontageLocal = frontage.map((f) => ({ a: this.toLocal(f.a), b: this.toLocal(f.b), roadClass: f.roadClass }));
+    this.ringClasses = this.rings.map((ring) =>
+      ring.map((a, i) => {
+        const b = ring[(i + 1) % ring.length]!;
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        return this.frontageLocal.find((f) => distanceToSegment(mid, f.a, f.b) <= 0.05)?.roadClass ?? null;
+      }),
+    );
     this.keepOuts = doors.map((d) => {
       const [depth, width] = KEEP_OUT[d.kind];
       const o = this.vecToLocal(d.outward);
@@ -421,7 +508,38 @@ class Frame {
       ];
     });
     const localRoads = roadKeepOuts.map((poly) => poly.map((q) => this.toLocal(q)));
-    this.roadMask = localRoads.length > 0 ? new RoadKeepOutMask(localRoads, this.minX, this.minY, this.maxX, this.maxY, this.params.setback) : null;
+    const margin = frontage.length > 0 ? Math.max(...frontage.map((f) => roadKeepOutMargin(this.use, marker.height, f.roadClass))) : roadKeepOutMargin(this.use, marker.height);
+    this.roadMask = localRoads.length > 0 ? new RoadKeepOutMask(localRoads, this.minX, this.minY, this.maxX, this.maxY, margin) : null;
+    this.setHeight(marker.height);
+  }
+
+  /** 按这一轮排法用的楼高更新各条边的退让和四向的边界退让。 */
+  setHeight(height: number): void {
+    this.currentHeight = height;
+    this.ringMargins = this.ringClasses.map((classes) => classes.map((cls) => (cls ? roadSetback(this.use, cls, height) : this.params.setback)));
+    const base = this.params.setback;
+    let west = 0;
+    let east = 0;
+    let south = 0;
+    let north = 0;
+    const ring = this.outer;
+    const margins = this.ringMargins[0]!;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]!;
+      const b = ring[(i + 1) % ring.length]!;
+      const m = margins[i]!;
+      if (Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)) {
+        if (a.y <= this.minY + 0.1 || b.y <= this.minY + 0.1) south = Math.max(south, m);
+        if (a.y >= this.maxY - 0.1 || b.y >= this.maxY - 0.1) north = Math.max(north, m);
+      } else {
+        if (a.x <= this.minX + 0.1 || b.x <= this.minX + 0.1) west = Math.max(west, m);
+        if (a.x >= this.maxX - 0.1 || b.x >= this.maxX - 0.1) east = Math.max(east, m);
+      }
+    }
+    this.west = west || base;
+    this.east = east || base;
+    this.south = south || base;
+    this.north = north || base;
   }
 
   private toLocal(q: Vec2): Vec2 {
@@ -444,21 +562,23 @@ class Frame {
     return pointInPolygon(q, this.outer) && !this.holes.some((h) => pointInPolygon(q, h));
   }
 
-  /** 楼（四周各加 margin）整个在地块里：中心在里面、没有红线或洞边穿过、没压在门前。 */
-  private fits(r: Rect, margin: number): boolean {
+  /** 楼整个在地块里、离每条边的距离不小于那条边的退让，没压在门前、不在道路禁排区里。 */
+  private fits(r: Rect): boolean {
     if (!this.inside({ x: r.cx, y: r.cy })) return false;
-    const x0 = r.cx - r.w / 2 - margin + 1e-6;
-    const x1 = r.cx + r.w / 2 + margin - 1e-6;
-    const y0 = r.cy - r.d / 2 - margin + 1e-6;
-    const y1 = r.cy + r.d / 2 + margin - 1e-6;
-    for (const ring of this.rings) {
+    const x0 = r.cx - r.w / 2;
+    const x1 = r.cx + r.w / 2;
+    const y0 = r.cy - r.d / 2;
+    const y1 = r.cy + r.d / 2;
+    for (let k = 0; k < this.rings.length; k++) {
+      const ring = this.rings[k]!;
+      const margins = this.ringMargins[k]!;
       for (let i = 0; i < ring.length; i++) {
-        if (segmentHitsBox(ring[i]!, ring[(i + 1) % ring.length]!, x0, y0, x1, y1)) return false;
+        if (segmentRectDistance(ring[i]!, ring[(i + 1) % ring.length]!, x0, y0, x1, y1) < margins[i]! - 1e-6) return false;
       }
     }
     const poly = rectPolygon(r);
     for (const k of this.keepOuts) if (polygonsCross(poly, k)) return false;
-    if (this.roadMask && !this.roadMask.rectClear(r.cx - r.w / 2, r.cy - r.d / 2, r.cx + r.w / 2, r.cy + r.d / 2)) return false;
+    if (this.roadMask && !this.roadMask.rectClear(x0, y0, x1, y1)) return false;
     return true;
   }
 
@@ -479,7 +599,7 @@ class Frame {
         const w = r.w - left - right;
         if (w < minW) continue;
         const c: Rect = { cx: r.cx - r.w / 2 + left + w / 2, cy: r.cy, w, d: r.d };
-        if (this.fits(c, this.params.setback)) return c;
+        if (this.fits(c)) return c;
       }
     }
     return null;
@@ -521,17 +641,18 @@ class Frame {
 
   /** 行列式：一排排东西向的条形楼，排间距 gap。 */
   private rows(gap: number): Built {
-    const { depth, maxLength, setback } = this.params;
+    const { depth, maxLength } = this.params;
     const out: Built = { rects: [], courts: [], lines: [] };
-    const span = this.maxY - this.minY - 2 * setback;
+    const y0 = this.minY + this.south;
+    const span = this.maxY - this.north - y0;
     const count = Math.floor((span + gap) / (depth + gap));
     if (count < 1) return out;
     const slack = span - (count * depth + (count - 1) * gap);
-    let y = this.minY + setback + slack / 2;
+    let y = y0 + slack / 2;
     for (let k = 0; k < count; k++) {
       for (const [x0, x1] of this.bandIntervals(y, depth)) {
-        const left = x0 + setback;
-        const length = x1 - setback - left;
+        const left = x0 + this.west;
+        const length = x1 - this.east - left;
         if (length < MIN_LENGTH) continue;
         const n = Math.max(1, Math.ceil((length + SIDE_GAP) / (maxLength + SIDE_GAP)));
         const piece = (length - (n - 1) * SIDE_GAP) / n;
@@ -550,22 +671,23 @@ class Frame {
     return out;
   }
 
-  /** 点式：塔楼错行排开，行距 gap。 */
+  /** 点式：塔楼错行排开，行距 gap；办公按地块形状和容积率挑板楼、矩形塔或方塔。 */
   private points(gap: number): Built {
-    const [tw, td] = this.params.tower;
-    const { setback } = this.params;
+    const aspect = (this.maxX - this.minX) / Math.max(this.maxY - this.minY, 1);
+    const [tw, td] = this.use === 'office' ? officePlan(this.far, aspect) : this.params.tower;
     const out: Built = { rects: [], courts: [], lines: [] };
-    const sideGap = Math.max(12, gap * 0.6);
-    const span = this.maxY - this.minY - 2 * setback;
+    const sideGap = TOWER_SIDE_GAP[isHighRise(this.use, this.currentHeight) ? 'high' : 'multi'];
+    const y0 = this.minY + this.south;
+    const span = this.maxY - this.north - y0;
     const count = Math.floor((span + gap) / (td + gap));
     if (count < 1) return out;
     const slack = span - (count * td + (count - 1) * gap);
-    let y = this.minY + setback + slack / 2;
+    let y = y0 + slack / 2;
     for (let k = 0; k < count; k++) {
       const shift = k % 2 === 1 ? (tw + sideGap) / 2 : 0;
-      for (let x = this.minX + setback + tw / 2 + shift; x + tw / 2 <= this.maxX - setback; x += tw + sideGap) {
+      for (let x = this.minX + this.west + tw / 2 + shift; x + tw / 2 <= this.maxX - this.east; x += tw + sideGap) {
         const r: Rect = { cx: x, cy: y + td / 2, w: tw, d: td };
-        if (this.fits(r, setback)) out.rects.push(this.placed(r));
+        if (this.fits(r)) out.rects.push(this.placed(r));
       }
       if (k + 1 < count) {
         const ly = y + td + gap / 2;
@@ -581,7 +703,8 @@ class Frame {
     let best: Built | null = null;
     let bestFootprint = -1;
     for (const size of COURT_SIZES) {
-      if (size - 2 * this.params.depth < 12) continue;
+      const inner = size - 2 * this.params.depth;
+      if (inner < 12 || inner < gap - 1e-6) continue;
       const built = this.courtyardOf(size, gap);
       const fp = built.rects.reduce((s, r) => s + r.w * r.d, 0);
       if (fp > bestFootprint) {
@@ -590,19 +713,22 @@ class Frame {
       }
       if (fp >= needFootprint * 1.05) return built;
     }
-    return best ?? { rects: [], courts: [], lines: [] };
+    if (best && bestFootprint > 0) return best;
+    // 退线加大后小地块围不出一圈院落，退回行列式，至少能摆下一两排楼
+    const rows = this.rows(gap);
+    return rows.rects.length > 0 ? rows : { rects: [], courts: [], lines: [] };
   }
 
   private courtyardOf(size: number, gap: number): Built {
-    const { depth, setback } = this.params;
+    const { depth } = this.params;
     const out: Built = { rects: [], courts: [], lines: [] };
-    const spanX = this.maxX - this.minX - 2 * setback;
-    const spanY = this.maxY - this.minY - 2 * setback;
+    const spanX = this.maxX - this.east - (this.minX + this.west);
+    const spanY = this.maxY - this.north - (this.minY + this.south);
     const nx = Math.floor((spanX + gap) / (size + gap));
     const ny = Math.floor((spanY + gap) / (size + gap));
     if (nx < 1 || ny < 1) return out;
-    const x0 = this.minX + setback + (spanX - (nx * size + (nx - 1) * gap)) / 2;
-    const y0 = this.minY + setback + (spanY - (ny * size + (ny - 1) * gap)) / 2;
+    const x0 = this.minX + this.west + (spanX - (nx * size + (nx - 1) * gap)) / 2;
+    const y0 = this.minY + this.south + (spanY - (ny * size + (ny - 1) * gap)) / 2;
     for (let i = 0; i < nx; i++) {
       for (let j = 0; j < ny; j++) {
         const x = x0 + i * (size + gap);
@@ -614,7 +740,7 @@ class Frame {
           { cx: x + depth / 2, cy: y + size / 2, w: depth, d: inner },
           { cx: x + size - depth / 2, cy: y + size / 2, w: depth, d: inner },
         ];
-        const ok = strips.filter((s) => this.fits(s, setback));
+        const ok = strips.filter((s) => this.fits(s));
         if (ok.length < 2) continue;
         for (const s of ok) out.rects.push(this.placed(s));
         if (ok.length >= 3) out.courts.push({ cx: x + size / 2, cy: y + size / 2, w: inner, d: inner });
@@ -629,6 +755,54 @@ class Frame {
       out.lines.push({ a: { x: this.minX, y: ly }, b: { x: this.maxX, y: ly } });
     }
     return out;
+  }
+
+  /** 设施地块排不下常规楼栋时，把楼缩小到能放下（不超过点式楼尺寸和密度上限），按面积从大到小找位置。 */
+  addFallback(out: Built, coverageCap: number, height: number): void {
+    this.setHeight(height);
+    const availW = this.maxX - this.east - (this.minX + this.west);
+    const availD = this.maxY - this.north - (this.minY + this.south);
+    const [baseW, baseD] = this.params.tower;
+    const maxW = Math.min(baseW, availW);
+    const maxD = Math.min(baseD, availD);
+    if (maxW < 4 || maxD < 4) return;
+    const maxArea = Math.max(0, coverageCap * 0.98);
+    const factors = [1, 0.88, 0.76, 0.64, 0.52, 0.42, 0.34, 0.27, 0.2];
+    const sizes: { w: number; d: number }[] = [];
+    const sideMax = Math.min(baseW, baseD, availW, availD);
+    if (sideMax >= 4) {
+      for (const f of factors) {
+        const s = sideMax * f;
+        if (s * s <= maxArea + 1e-6) sizes.push({ w: s, d: s });
+      }
+    }
+    for (const fw of factors) {
+      for (const fd of factors) {
+        for (const [w, d] of [[maxW * fw, maxD * fd], [maxD * fd, maxW * fw]] as const) {
+          if (w < 4 || d < 4 || w > availW + 1e-6 || d > availD + 1e-6 || w * d > maxArea + 1e-6) continue;
+          sizes.push({ w, d });
+        }
+      }
+    }
+    sizes.sort((a, b) => b.w * b.d - a.w * a.d || b.w - a.w || b.d - a.d);
+    const step = Math.max(1, Math.min(availW, availD) / 20);
+    const xs = positions(this.minX + this.west, this.maxX - this.east, step);
+    const ys = positions(this.minY + this.south, this.maxY - this.north, step);
+    let lastKey = '';
+    for (const { w, d } of sizes) {
+      const key = `${Math.round(w * 100)}x${Math.round(d * 100)}`;
+      if (key === lastKey) continue;
+      lastKey = key;
+      for (const cy of ys) {
+        for (const cx of xs) {
+          const r: Rect = { cx, cy, w, d };
+          if (this.fits(r)) {
+            out.rects.push(this.placed(r));
+            return;
+          }
+        }
+      }
+    }
   }
 
   private placed(r: Rect): PlacedRect {
@@ -828,6 +1002,38 @@ class Frame {
     }
     return out;
   }
+}
+
+/** 办公点式楼平面：长条地块用板楼；较方整地块高容积率用方塔、中档用矩形塔、低档也用方塔。 */
+function officePlan(far: number, aspect: number): readonly [number, number] {
+  if (aspect >= OFFICE_ELONGATED) return OFFICE_PLANS.slab;
+  if (far >= OFFICE_TOWER_FAR) return OFFICE_PLANS.tower;
+  if (far >= OFFICE_BLOCK_FAR) return OFFICE_PLANS.block;
+  return OFFICE_PLANS.tower;
+}
+
+/** 中心坐标从 lo 到 hi 均匀取点（至少取中点）。 */
+function positions(lo: number, hi: number, step: number): number[] {
+  if (hi < lo - 1e-6) return [];
+  const n = Math.max(1, Math.round((hi - lo) / step));
+  const out: number[] = [];
+  for (let i = 0; i <= n; i++) out.push(lo + ((hi - lo) * i) / n);
+  return out;
+}
+
+function pointRectDistance(p: Vec2, x0: number, y0: number, x1: number, y1: number): number {
+  const dx = p.x < x0 ? x0 - p.x : p.x > x1 ? p.x - x1 : 0;
+  const dy = p.y < y0 ? y0 - p.y : p.y > y1 ? p.y - y1 : 0;
+  return Math.hypot(dx, dy);
+}
+
+/** 线段到轴对齐长方形的距离（相交或端点在长方形里为 0）。 */
+function segmentRectDistance(a: Vec2, b: Vec2, x0: number, y0: number, x1: number, y1: number): number {
+  if (pointRectDistance(a, x0, y0, x1, y1) === 0 || pointRectDistance(b, x0, y0, x1, y1) === 0) return 0;
+  if (segmentHitsBox(a, b, x0, y0, x1, y1)) return 0;
+  let d = Math.min(pointRectDistance(a, x0, y0, x1, y1), pointRectDistance(b, x0, y0, x1, y1));
+  for (const c of [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]) d = Math.min(d, distanceToSegment(c, a, b));
+  return d;
 }
 
 /** 取多边形最长边的方向，折到最接近东西向（−45°～45°）。 */

@@ -54,9 +54,9 @@ export const parcelMassingQuery: QueryDef<Record<string, never>, ParcelMassingRe
   run({ parcels, geometry }) {
     if (!parcels) throw new Error('没有地块：这个会话没有接地块缓存');
     return {
-      parcels: new DoorPlanner(parcels, geometry).all().map(({ parcel, marker, doors, shopEdges }) => {
+      parcels: new DoorPlanner(parcels, geometry).all().map(({ parcel, marker, doors, shopEdges, frontage }) => {
         const massDoors: MassDoor[] = doors.map((d) => ({ kind: d.kind, point: d.point, outward: d.outward }));
-        const m = planMassing(parcel, marker, massDoors, shopEdges, roadKeepOuts(parcels.network, geometry, parcel.bounds));
+        const m = planMassing(parcel, marker, massDoors, shopEdges, roadKeepOuts(parcels.network, geometry, parcel.bounds), frontage);
         return {
           marker: marker.id,
           layout: m.layout,

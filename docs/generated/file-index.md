@@ -405,19 +405,20 @@
 | `RoundaboutChange` | 接口 | 623 |  |
 | `planChangeRoundabout` | 函数 | 630 | 改中心岛半径、车道数：先拆环道，再按新参数在同一个圆心重建 |
 
-## `src/core/parcels/massing.ts`（936 行）
+## `src/core/parcels/massing.ts`（1142 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
-| `BuildingKind` | 类型 | 11 |  |
-| `ServiceKind` | 类型 | 14 | 配套设施的种类（GB 50180-2018 第 5 章、附录 C 的配套类别，规模是暂定值） |
-| `MassBuilding` | 接口 | 16 |  |
-| `MassRoad` | 接口 | 32 |  |
-| `MassStats` | 接口 | 40 |  |
-| `Massing` | 接口 | 51 |  |
-| `MassDoor` | 接口 | 61 | 排法用到的门：位置和从地块指向道路的单位向量，来自 DoorPlanner |
-| `roadKeepOutMargin` | 函数 | 68 | 楼离地块红线和其他道路投影的退让（米，暂定）：与 PARAMS 的退让同一取值，绿地没有楼、开门避让取 5 |
-| `planMassing` | 函数 | 137 | shopEdges：临次干路、支路的红线线段，标记点开了沿街底商时由 DoorPlanner 给出 |
+| `BuildingKind` | 类型 | 12 |  |
+| `ServiceKind` | 类型 | 15 | 配套设施的种类（GB 50180-2018 第 5 章、附录 C 的配套类别，规模是暂定值） |
+| `MassBuilding` | 接口 | 17 |  |
+| `MassRoad` | 接口 | 33 |  |
+| `MassStats` | 接口 | 41 |  |
+| `Massing` | 接口 | 52 |  |
+| `MassDoor` | 接口 | 62 | 排法用到的门：位置和从地块指向道路的单位向量，来自 DoorPlanner |
+| `FrontageEdge` | 接口 | 69 | 临路边：地块的一段红线（或洞边）和所临道路的等级，由 DoorPlanner 按临路边给出 |
+| `roadKeepOutMargin` | 函数 | 98 | 楼离其他道路投影的退让（米）：给了临路道路等级就按该等级和楼高分档，没给取该楼高下最高一档（多层 10、高层 15） |
+| `planMassing` | 函数 | 195 | shopEdges：临次干路、支路的红线线段，标记点开了沿街底商时由 DoorPlanner 给出 |
 
 ## `src/core/snapping/snap.ts`（953 行）
 
