@@ -2,13 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { RoadNetwork } from '../../../core/network/RoadNetwork';
 import { buildGrid } from '../../../core/testing/scenarios';
 import { createHeadlessGame } from '../../../api/headless';
+import type { SimConfig } from '../config';
 
 // 地块出行生成（docs/modules/parcel-trips.md）：刷了居住、办公、商业的网格上，早高峰从居住出发去办公，晚高峰反向。
 
-function city(config: Record<string, number> = {}) {
+function city(config: Partial<SimConfig> = {}, bikes = true) {
   const network = new RoadNetwork();
   buildGrid(network, 3, 300, 'collector-4', 60);
-  const game = createHeadlessGame({ network, config: { demandPerMinute: 0, autoSignals: false, walkMultiplier: 1, ...config } });
+  const game = createHeadlessGame({ network, bikes, config: { demandPerMinute: 0, autoSignals: false, walkMultiplier: 1, ...config } });
   return { network, game };
 }
 
@@ -60,5 +61,45 @@ describe('地块出行', () => {
     game.run(60);
     const stats = game.sim.tripStats(game.sim.walkStats(), game.sim.bikeStats());
     expect(stats.counts.byPurpose.reduce((a, b) => a + b, 0)).toBe(0);
+  });
+
+  it('一个模拟步要放出的出行超过上限时留到下一步；门内等超过 600 秒的出行计入 car.gaveUp，不丢', async () => {
+    const { game } = city({ pedestrians: false, vehicleLimit: 0 }, false);
+    await zone(game, [{ x: -150, y: -150 }, { x: -150, y: 150 }], 'residential');
+    await zone(game, [{ x: 150, y: -150 }, { x: 150, y: 150 }], 'office');
+    game.sim.setClockTime(7.5 * 3600);
+    game.sim.setClockLocked(true);
+    const emitted = () => game.sim.tripStats(game.sim.walkStats(), game.sim.bikeStats()).counts.byPurpose.reduce((a, b) => a + b, 0);
+    // 倍数 1 跑 300 模拟秒，量出平时每步放出的出行数
+    game.run(300);
+    const base = emitted();
+    expect(base).toBeGreaterThan(20);
+    // 把倍数调到每步约 400 次到达，超过每步上限 200
+    game.sim.setTripMultiplier(Math.ceil(400 / (base / 3000)));
+    game.run(0.1);
+    const capped = emitted();
+    expect(capped - base).toBe(200);
+    // 调低倍数后没有新到达，积压的出行继续放出，而不是被丢掉
+    game.sim.setTripMultiplier(1e-9);
+    game.run(0.2);
+    const drained = emitted();
+    expect(drained - capped).toBeGreaterThan(0);
+    // 机动车上限为 0，门不放车：所有已放出的车都在门内等到超过 600 秒而放弃
+    game.run(650);
+    const stats = game.sim.tripStats(game.sim.walkStats(), game.sim.bikeStats());
+    const total = stats.counts.byPurpose.reduce((a, b) => a + b, 0);
+    expect(stats.car.generated).toBeGreaterThan(capped);
+    expect(stats.doorWaiting).toBe(0);
+    expect(stats.car.gaveUp).toBe(stats.car.generated);
+    expect(total).toBe(
+      stats.walk.generated +
+        stats.bike.generated +
+        stats.car.generated +
+        stats.counts.noMode +
+        stats.counts.noDestination +
+        stats.counts.walk.noRoute +
+        stats.counts.bike.noRoute +
+        stats.counts.car.noRoute,
+    );
   });
 });

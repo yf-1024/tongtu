@@ -116,7 +116,7 @@ function trySpawn(st: EngineState, i: number): boolean {
   const viaPick = type === VEHICLE_CAR && st.viaRoute.pairCount > 0 ? queues.viaAt(i, 0) : -1;
   const useCache = viaPick < 0 && door < 0;
   if (useCache && blocked.version[i] === st.edgeStats.version && blocked.dest[i] === dest && !hasRoomToward(st, i, blocked.nextDs[i]!, len)) return false;
-  const slot = store.add();
+  const slot = store.add(type);
   initVehicle(st, slot, i, dest, type);
   store.destDoor[slot] = door;
   store.originParcel[slot] = queues.originAt(i, 0);

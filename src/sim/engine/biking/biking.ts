@@ -196,9 +196,7 @@ export class Biking {
 
   private countRiders(): number {
     const { store } = this.st;
-    let n = 0;
-    for (let v = 0; v < store.highWater; v++) if (store.alive[v] === 1 && store.type[v] === VEHICLE_BIKE) n++;
-    return n;
+    return store.count - store.motorCount;
   }
 
   stats(): BikeTripStats {
@@ -287,8 +285,7 @@ export class Biking {
       }
     }
     if (lane === -1) return false;
-    const slot = store.add();
-    store.type[slot] = VEHICLE_BIKE;
+    const slot = store.add(VEHICLE_BIKE);
     store.length[slot] = len;
     store.accel[slot] = VEHICLE_DYNAMICS[VEHICLE_BIKE]!.accel;
     store.maxSpeed[slot] = d.speed;

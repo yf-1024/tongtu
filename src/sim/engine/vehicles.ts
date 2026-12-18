@@ -2,7 +2,7 @@
 // 槽位编号就是数组下标；删除的槽位进空闲表，下次添加时复用；容量不够时按两倍增长。
 // 热循环只读写这些数组，不分配对象。
 
-import { VEHICLE_CAR } from '../../core/vehicleTypes';
+import { VEHICLE_BIKE, VEHICLE_CAR } from '../../core/vehicleTypes';
 import type { LaneGraph } from '../graph/types';
 
 /** 车辆标志位。 */
@@ -36,6 +36,8 @@ export class VehicleStore {
   /** 槽位上界：所有在用槽位都 < highWater。 */
   highWater = 0;
   count = 0;
+  /** 在用车辆数里机动车的数量（不含自行车），随 add、remove 维护。 */
+  motorCount = 0;
 
   /** 1 = 在用。 */
   alive!: Uint8Array;
@@ -149,8 +151,8 @@ export class VehicleStore {
     return this.desiredSpeed(slot, this.type[slot] === VEHICLE_CAR ? g.edgeSpeed[e]! : g.edgeSpeedOther[e]!);
   }
 
-  /** 取一个槽位并把所有属性重置为默认值；调用方再填写需要的属性。 */
-  add(): number {
+  /** 取一个槽位并把所有属性重置为默认值；车型在这里定下，调用方再填写其余属性。 */
+  add(type = VEHICLE_CAR): number {
     let slot: number;
     if (this.freeCount > 0) {
       slot = this.free[--this.freeCount]!;
@@ -165,7 +167,7 @@ export class VehicleStore {
     this.v[slot] = 0;
     this.acc[slot] = 0;
     this.length[slot] = 0;
-    this.type[slot] = 0;
+    this.type[slot] = type;
     this.accel[slot] = 0;
     this.maxSpeed[slot] = Infinity;
     this.speedFactor[slot] = 1;
@@ -209,6 +211,7 @@ export class VehicleStore {
     this.leftLeader[slot] = -1;
     this.leftLeaderId[slot] = 0;
     this.count++;
+    if (type !== VEHICLE_BIKE) this.motorCount++;
     return slot;
   }
 
@@ -218,6 +221,7 @@ export class VehicleStore {
     this.alive[slot] = 0;
     this.edge[slot] = -1;
     this.count--;
+    if (this.type[slot] !== VEHICLE_BIKE) this.motorCount--;
     if (this.freeCount >= this.free.length) {
       const f = new Int32Array(this.free.length * 2);
       f.set(this.free);
