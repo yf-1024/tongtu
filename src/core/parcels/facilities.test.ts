@@ -110,6 +110,16 @@ describe('设施和底商的出行类型', () => {
     const total = floorArea(parcels.markersIn(home.parcel)[0]!, home.parcel.area).total;
     expect(kinds.map((k) => k.kind)).toEqual(['residential', 'shops']);
     expect(kinds[0]!.area + kinds[1]!.area).toBeCloseTo(total);
+    const mixed = setup();
+    mixed.run(planZoneParcels(mixed.parcels, [v(0, 0)], zoningOf('mixed', 'mid')));
+    const m = mixed.parcels.markersIn(mixed.parcels.all()[0]!)[0]!;
+    mixed.run(planSetParcelShops(mixed.parcels, m.id, true));
+    const d = new DoorPlanner(mixed.parcels, mixed.geo).all()[0]!;
+    const mk = tripKinds(d.marker, d.parcel.area, new DoorPlanner(mixed.parcels, mixed.geo).of(d.parcel)!.shopFrontage);
+    expect(mk.map((k) => k.kind)).toEqual(['residential', 'commercial', 'shops']);
+    const fa = floorArea(d.marker, d.parcel.area, new DoorPlanner(mixed.parcels, mixed.geo).of(d.parcel)!.shopFrontage);
+    expect(mk[1]!.area).toBeCloseTo(fa.commercial - fa.shop);
+    expect(mk[0]!.area + mk[1]!.area + mk[2]!.area).toBeCloseTo(fa.total);
   });
 
   it('设施地块能排出体块', () => {

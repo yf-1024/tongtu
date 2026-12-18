@@ -53,7 +53,8 @@ export function tripKinds(marker: ParcelMarker, parcelArea: number, shopFrontage
     case 'mixed':
       return [
         { kind: 'residential', area: area.residential },
-        { kind: 'commercial', area: area.commercial },
+        { kind: 'commercial', area: area.commercial - area.shop },
+        ...shop,
       ];
     case 'public': {
       const kind = FACILITY_TRIP_KINDS[marker.facility!.kind];
