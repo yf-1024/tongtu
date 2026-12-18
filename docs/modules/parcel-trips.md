@@ -20,7 +20,7 @@
 - 目的地：`DESTINATION_KINDS[目的]` 列出能去的类型，`attraction` 是吸引量（岗位数或建筑面积）。权重 = 吸引量 × `gravityDecay`（按目的的 `GRAVITY_DECAY` 对用时衰减）；用时取[路网用时](#路网用时)里三种方式最短的路上用时，表里没有这两个地块时用直线距离除以 `GRAVITY_SPEED`（`straightGravityTime`），到不了的权重为 0。每个（起点地块，目的）的累计权重表第一次用到时建好缓存，抽一次是二分查找；计划变了、路网用时表换了一张就清掉。
 - 方式：`estimateTimes` 把路上用时（路网用时表；表里没有时 `straightRoadTimes` 按直线距离 × `DETOUR` 估）加上门内步行、骑车取放车、开车的停车时间，路上用时为 Infinity 的方式不能用；`modeProbabilities` 按 logit 选（`MODE_SCALE`，各方式另加 `MODE_PENALTY`），不能用的方式（没有人行门、没有车行门、没有步行网络）概率为 0。三种都不能用时计入 `noMode`。
 - 停车：`parkingSpaces`（居住每户 1 个，GB/T 51149 第 6.0.4 条；其余按类型）和出行量决定 `parkingTime`，只影响用时和选方式，不限制容量。
-- 选定后：步行交给 `Walking`，骑车交给 `Biking`，开车放进门的排队（`Doors.push`）；断头路成的门用出入口排队。步行、骑车的起终点按人行门所在位置找最近的人行道、自行车车道，换图后重新找。
+- 选定后：步行交给 `Walking`，骑车交给 `Biking`，开车放进门的排队（`Doors.push`）；断头路成的门用出入口排队。步行、骑车起终点按人行门找人行道、自行车道（骑车限主自行车路网），换图重找。
 
 ## 路网用时
 
