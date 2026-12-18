@@ -103,23 +103,13 @@ export class BuildingDetails {
 
     this.addRoof(b, bodyColor, base, w, d);
 
-    const sides: Side[] = [
-      { len: w, half: d / 2, yaw: 0 },
-      { len: w, half: d / 2, yaw: Math.PI },
-      { len: d, half: w / 2, yaw: Math.PI / 2 },
-      { len: d, half: w / 2, yaw: -Math.PI / 2 },
-    ];
+    const sides = sidesOf(w, d);
 
     if (b.shop === true && shopBase) {
       // 底商台外圈一圈通透橱窗；楼身一层被底商台挡住，窗带从二层起画
       const pw = w + SHOP_GROW;
       const pd = d + SHOP_GROW;
-      const plinthSides: Side[] = [
-        { len: pw, half: pd / 2, yaw: 0 },
-        { len: pw, half: pd / 2, yaw: Math.PI },
-        { len: pd, half: pw / 2, yaw: Math.PI / 2 },
-        { len: pd, half: pw / 2, yaw: -Math.PI / 2 },
-      ];
+      const plinthSides = sidesOf(pw, pd);
       const glass = new Color(STOREFRONT_GLASS).multiplyScalar(shade);
       for (const s of plinthSides) this.band(b, s, s.len - 1.0, shopBase.hi, fh * 0.05, fh * 0.68, 1, 0, glass);
       for (let f = 1; f < b.floors; f++) this.floorBands(b, sides, base.hi, f, fh, b.kind, shade);
@@ -228,22 +218,38 @@ export class BuildingDetails {
   }
 
   private addEntrances(b: MassBuilding, base: Elevation, ground: Ground, roads: readonly MassRoad[]): void {
-    const side = entranceSide(b, roads);
-    if (side === null) return;
-    const w = b.shop ? b.width + SHOP_GROW : b.width;
-    const d = b.shop ? b.depth + SHOP_GROW : b.depth;
-    const usable = Math.max(2, w - 2.2);
+    const index = entranceSide(b, roads);
+    if (index === null) return;
+    const pw = b.shop ? b.width + SHOP_GROW : b.width;
+    const pd = b.shop ? b.depth + SHOP_GROW : b.depth;
+    const side = sidesOf(pw, pd)[index]!;
+    const usable = Math.max(2, side.len - 2.2);
     const count = clamp(Math.round(usable / 16), 1, 4);
     const step = usable / count;
-    const lz = side * (d / 2 + 0.02);
+    const out = side.half + 0.02;
     const c = Math.cos(b.angle);
     const s = Math.sin(b.angle);
     for (let j = 0; j < count; j++) {
-      const lx = -usable / 2 + step * (j + 0.5);
+      const along = -usable / 2 + step * (j + 0.5);
+      let lx = 0;
+      let lz = 0;
+      if (index === 0) {
+        lx = along;
+        lz = out;
+      } else if (index === 1) {
+        lx = along;
+        lz = -out;
+      } else if (index === 2) {
+        lx = out;
+        lz = along;
+      } else {
+        lx = -out;
+        lz = along;
+      }
       const wx = b.center.x + lx * c + lz * s;
       const wy = b.center.y + lx * s - lz * c;
       const groundY = ground.heightAt(wx, wy);
-      this.place(b, 'canopy', base.hi, lx, groundY - base.hi - 0.04, lz, side === 1 ? 0 : Math.PI, 1, 1, 1, WHITE);
+      this.place(b, 'canopy', base.hi, lx, groundY - base.hi - 0.04, lz, side.yaw, 1, 1, 1, WHITE);
     }
   }
 
@@ -275,22 +281,34 @@ export class BuildingDetails {
   }
 }
 
+/** 四个墙面，顺序 +z、-z、+x、-x。 */
+function sidesOf(width: number, depth: number): Side[] {
+  return [
+    { len: width, half: depth / 2, yaw: 0 },
+    { len: width, half: depth / 2, yaw: Math.PI },
+    { len: depth, half: width / 2, yaw: Math.PI / 2 },
+    { len: depth, half: width / 2, yaw: -Math.PI / 2 },
+  ];
+}
+
 /**
- * 楼朝哪条长边有单元入口：取与楼长边大致平行（夹角 35° 内）的最近内部路，返回它所在长边的本地 z 符号；
- * 没有平行内部路时返回 null。
+ * 楼朝哪条长边有单元入口：取与楼长边大致平行（夹角 35° 内）的最近内部路，返回它所在的长边序号
+ * （0 +z、1 -z、2 +x、3 -x）；没有平行内部路时返回 null。
+ * 围合式的侧楼 width 小于 depth，长边在 ±x 面。
  */
-export function entranceSide(b: { center: { x: number; y: number }; angle: number }, roads: readonly MassRoad[]): number | null {
+export function entranceSide(b: { center: { x: number; y: number }; angle: number; width: number; depth: number }, roads: readonly MassRoad[]): number | null {
   const c = Math.cos(b.angle);
   const s = Math.sin(b.angle);
+  const longAlongX = b.width >= b.depth;
   let best = Infinity;
-  let side = 0;
+  let side = -1;
   for (const r of roads) {
     const dx = r.b.x - r.a.x;
     const dy = r.b.y - r.a.y;
     const len2 = dx * dx + dy * dy;
     if (len2 < 1e-6) continue;
-    const along = dx * c + dy * s;
-    const across = dx * s - dy * c;
+    const along = longAlongX ? dx * c + dy * s : dx * s - dy * c;
+    const across = longAlongX ? dx * s - dy * c : dx * c + dy * s;
     if (Math.abs(across) > Math.abs(along) * 0.7) continue;
     const t = Math.max(0, Math.min(1, ((b.center.x - r.a.x) * dx + (b.center.y - r.a.y) * dy) / len2));
     const ox = r.a.x + dx * t - b.center.x;
@@ -298,10 +316,11 @@ export function entranceSide(b: { center: { x: number; y: number }; angle: numbe
     const d2 = ox * ox + oy * oy;
     if (d2 < best) {
       best = d2;
-      side = ox * s - oy * c >= 0 ? 1 : -1;
+      if (longAlongX) side = ox * s - oy * c >= 0 ? 0 : 1;
+      else side = ox * c + oy * s >= 0 ? 2 : 3;
     }
   }
-  return side === 0 ? null : side;
+  return side === -1 ? null : side;
 }
 
 function buildGeometry(key: string): BufferGeometry {
@@ -330,11 +349,12 @@ function canopyModel(): BufferGeometry {
   const AWNING = allFaces(fixed(0x4f5c67));
   const STEP = allFaces(fixed(0xd4cec1));
   const b = new ModelBuilder();
-  b.add(cuboid(-1.1, 1.1, 0, 0.12, 1.05, 0.525), STEP);
+  // 台阶和立柱向下多伸 1 m：起伏地形上外沿一侧地面低时不会悬空，平地时埋在地下
+  b.add(cuboid(-1.1, 1.1, -1, 0.12, 1.05, 0.525), STEP);
   b.add(cuboid(-0.75, 0.75, 0.12, 2.35, 0.08, 0.04), DOOR);
   b.add(cuboid(-1.65, 1.65, 2.55, 2.78, 1.5, 0.75), AWNING);
-  b.add(cuboid(-1.45, -1.25, 0, 2.55, 0.15, 1.325), AWNING);
-  b.add(cuboid(1.25, 1.45, 0, 2.55, 0.15, 1.325), AWNING);
+  b.add(cuboid(-1.45, -1.25, -1, 2.55, 0.15, 1.325), AWNING);
+  b.add(cuboid(1.25, 1.45, -1, 2.55, 0.15, 1.325), AWNING);
   return b.build();
 }
 
