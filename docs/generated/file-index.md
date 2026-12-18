@@ -405,7 +405,7 @@
 | `RoundaboutChange` | 接口 | 623 |  |
 | `planChangeRoundabout` | 函数 | 630 | 改中心岛半径、车道数：先拆环道，再按新参数在同一个圆心重建 |
 
-## `src/core/parcels/massing.ts`（764 行）
+## `src/core/parcels/massing.ts`（936 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -416,7 +416,8 @@
 | `MassStats` | 接口 | 40 |  |
 | `Massing` | 接口 | 51 |  |
 | `MassDoor` | 接口 | 61 | 排法用到的门：位置和从地块指向道路的单位向量，来自 DoorPlanner |
-| `planMassing` | 函数 | 130 | shopEdges：临次干路、支路的红线线段，标记点开了沿街底商时由 DoorPlanner 给出 |
+| `roadKeepOutMargin` | 函数 | 68 | 楼离地块红线和其他道路投影的退让（米，暂定）：与 PARAMS 的退让同一取值，绿地没有楼、开门避让取 5 |
+| `planMassing` | 函数 | 137 | shopEdges：临次干路、支路的红线线段，标记点开了沿街底商时由 DoorPlanner 给出 |
 
 ## `src/core/snapping/snap.ts`（953 行）
 
