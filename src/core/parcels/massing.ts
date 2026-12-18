@@ -64,6 +64,11 @@ export interface MassDoor {
   readonly outward: Vec2;
 }
 
+/** 楼离地块红线和其他道路投影的退让（米，暂定）：与 PARAMS 的退让同一取值，绿地没有楼、开门避让取 5。 */
+export function roadKeepOutMargin(use: LandUse): number {
+  return use === 'green' ? 5 : PARAMS[use].setback;
+}
+
 interface UseParams {
   /** 层高（米）。 */
   readonly floorHeight: number;
@@ -126,13 +131,21 @@ interface Line {
 
 /**
  * shopEdges：临次干路、支路的红线线段，标记点开了沿街底商时由 DoorPlanner 给出；离它们最近的一排主楼标为临街楼（shop）。
+ * keepOuts：地块里和附近不参与街坊围合的道路投影（`roadKeepOuts` 给出，凸多边形，世界坐标）；按地块的退让（同离红线的退让）加宽后，
+ * 楼栋、内部路、花园都不放进去。
  */
-export function planMassing(parcel: Parcel, marker: ParcelMarker, doors: readonly MassDoor[], shopEdges: readonly (readonly [Vec2, Vec2])[] = []): Massing {
+export function planMassing(
+  parcel: Parcel,
+  marker: ParcelMarker,
+  doors: readonly MassDoor[],
+  shopEdges: readonly (readonly [Vec2, Vec2])[] = [],
+  keepOuts: readonly (readonly Vec2[])[] = [],
+): Massing {
   const layout = marker.layout ?? defaultLayout(marker.use, marker.intensity);
   const targetArea = parcel.area * marker.far;
   if (marker.use === 'green' || targetArea <= 0) return empty(layout, targetArea);
   const p = PARAMS[marker.use];
-  const frame = new Frame(parcel, doors, p);
+  const frame = new Frame(parcel, doors, p, keepOuts);
   const maxFloors = Math.max(1, Math.floor(marker.height / p.floorHeight));
   const coverageCap = intensitySpec(marker.use, marker.intensity).coverageMax * parcel.area;
   const need = targetArea / maxFloors;
@@ -269,6 +282,96 @@ function assignFloors(built: Built, targetArea: number, maxFloors: number, marke
   }
 }
 
+/**
+ * 禁排区在本地坐标里的栅格：格子边长 1 m（地块特别大时放大到网格不超过约 1024 格宽），
+ * 格子中心离任一块投影不超过退让加半条对角线就标为挡住（多算这半条对角线，保证格子被找到时不漏真实禁排区），
+ * 再用二维前缀和做 O(1) 的矩形查询。
+ */
+class RoadKeepOutMask {
+  private readonly ox: number;
+  private readonly oy: number;
+  private readonly cell: number;
+  private readonly w: number;
+  private readonly h: number;
+  private readonly cells: Uint8Array;
+  private readonly sum: Int32Array;
+
+  constructor(polys: readonly (readonly Vec2[])[], minX: number, minY: number, maxX: number, maxY: number, margin: number) {
+    this.cell = Math.max(1, Math.ceil(Math.max(maxX - minX, maxY - minY) / 1024));
+    const pad = margin + 2 * this.cell;
+    this.ox = minX - pad;
+    this.oy = minY - pad;
+    this.w = Math.ceil((maxX - minX + 2 * pad) / this.cell);
+    this.h = Math.ceil((maxY - minY + 2 * pad) / this.cell);
+    this.cells = new Uint8Array(this.w * this.h);
+    const d = margin + this.cell * Math.SQRT1_2;
+    for (const poly of polys) {
+      let px0 = Infinity;
+      let py0 = Infinity;
+      let px1 = -Infinity;
+      let py1 = -Infinity;
+      for (const p of poly) {
+        if (p.x < px0) px0 = p.x;
+        if (p.x > px1) px1 = p.x;
+        if (p.y < py0) py0 = p.y;
+        if (p.y > py1) py1 = p.y;
+      }
+      const i0 = Math.max(0, Math.floor((px0 - d - this.ox) / this.cell));
+      const i1 = Math.min(this.w - 1, Math.floor((px1 + d - this.ox) / this.cell));
+      const j0 = Math.max(0, Math.floor((py0 - d - this.oy) / this.cell));
+      const j1 = Math.min(this.h - 1, Math.floor((py1 + d - this.oy) / this.cell));
+      for (let j = j0; j <= j1; j++) {
+        const cy = this.oy + (j + 0.5) * this.cell;
+        for (let i = i0; i <= i1; i++) {
+          const c = { x: this.ox + (i + 0.5) * this.cell, y: cy };
+          if (pointInPolygon(c, poly) || distanceToPolygonBoundary(c, poly) <= d) this.cells[j * this.w + i] = 1;
+        }
+      }
+    }
+    const W = this.w + 1;
+    this.sum = new Int32Array((this.h + 1) * W);
+    for (let j = 0; j < this.h; j++) {
+      let row = 0;
+      for (let i = 0; i < this.w; i++) {
+        row += this.cells[j * this.w + i]!;
+        this.sum[(j + 1) * W + i + 1] = this.sum[j * W + i + 1]! + row;
+      }
+    }
+  }
+
+  /** 矩形 [x0, x1] × [y0, y1] 占到的格子里没有禁排区。 */
+  rectClear(x0: number, y0: number, x1: number, y1: number): boolean {
+    const i0 = Math.max(0, Math.floor((x0 - this.ox) / this.cell));
+    const i1 = Math.min(this.w - 1, Math.ceil((x1 - this.ox) / this.cell) - 1);
+    const j0 = Math.max(0, Math.floor((y0 - this.oy) / this.cell));
+    const j1 = Math.min(this.h - 1, Math.ceil((y1 - this.oy) / this.cell) - 1);
+    if (i0 > i1 || j0 > j1) return true;
+    const W = this.w + 1;
+    const s = this.sum[(j1 + 1) * W + i1 + 1]! - this.sum[j0 * W + i1 + 1]! - this.sum[(j1 + 1) * W + i0]! + this.sum[j0 * W + i0]!;
+    return s === 0;
+  }
+
+  pointBlocked(q: Vec2): boolean {
+    const i = Math.floor((q.x - this.ox) / this.cell);
+    const j = Math.floor((q.y - this.oy) / this.cell);
+    if (i < 0 || j < 0 || i >= this.w || j >= this.h) return false;
+    return this.cells[j * this.w + i] === 1;
+  }
+
+  /** 以 q 为中心、边长 2s 的正方形全空时 s 最大能多大（上限 max），用来给圆形花园找空地。 */
+  clearHalf(q: Vec2, max: number): number {
+    if (this.pointBlocked(q)) return 0;
+    let lo = 0;
+    let hi = max;
+    for (let k = 0; k < 7; k++) {
+      const mid = (lo + hi) / 2;
+      if (this.rectClear(q.x - mid, q.y - mid, q.x + mid, q.y + mid)) lo = mid;
+      else hi = mid;
+    }
+    return lo;
+  }
+}
+
 /** 地块的本地坐标系和排法用到的检查。 */
 class Frame {
   private readonly angle: number;
@@ -281,12 +384,14 @@ class Frame {
   private readonly minY: number;
   private readonly maxY: number;
   private readonly keepOuts: Vec2[][];
+  private readonly roadMask: RoadKeepOutMask | null;
   private readonly doorsLocal: { kind: MassDoor['kind']; p: Vec2; out: Vec2 }[];
 
   constructor(
     private readonly parcel: Parcel,
     doors: readonly MassDoor[],
     private readonly params: UseParams,
+    roadKeepOuts: readonly (readonly Vec2[])[],
   ) {
     this.angle = mainAngle(parcel.polygon);
     this.origin = { x: parcel.point.x, y: parcel.point.y };
@@ -315,6 +420,8 @@ class Frame {
         { x: front.x - nx * h, y: front.y - ny * h },
       ];
     });
+    const localRoads = roadKeepOuts.map((poly) => poly.map((q) => this.toLocal(q)));
+    this.roadMask = localRoads.length > 0 ? new RoadKeepOutMask(localRoads, this.minX, this.minY, this.maxX, this.maxY, this.params.setback) : null;
   }
 
   private toLocal(q: Vec2): Vec2 {
@@ -351,7 +458,15 @@ class Frame {
     }
     const poly = rectPolygon(r);
     for (const k of this.keepOuts) if (polygonsCross(poly, k)) return false;
+    if (this.roadMask && !this.roadMask.rectClear(r.cx - r.w / 2, r.cy - r.d / 2, r.cx + r.w / 2, r.cy + r.d / 2)) return false;
     return true;
+  }
+
+  /** 内部路在这一段（宽 width）上的占地不在禁排区里。 */
+  private roadClear(q: Vec2, width: number): boolean {
+    if (!this.roadMask) return true;
+    const h = width / 2;
+    return this.roadMask.rectClear(q.x - h, q.y - h, q.x + h, q.y + h);
   }
 
   /** 沿 x 方向把一条 w 长的楼两头各缩 0～12 m 找能放下的；放不下为 null。 */
@@ -567,18 +682,19 @@ class Frame {
     };
   }
 
-  /** 内部路：沿红线内 setback/2 的一圈环路、楼排之间的路（去掉压在楼上和出了地块的部分）、门到环路的短连接。 */
+  /** 内部路：沿红线内 setback/2 的一圈环路、楼排之间的路（去掉压在楼上和出了地块的部分）、门到环路的短连接；禁排区里不放。 */
   roads(built: Built): MassRoad[] {
     const out: MassRoad[] = [];
     const inset = this.params.setback / 2;
     // 街坊转角是圆弧，顶点很密；环路只留间距 8 m 以上的顶点
     const ring = thin(offsetRing(this.parcel.polygon, inset), 8);
-    for (let i = 0; i < ring.length; i++) out.push({ a: ring[i]!, b: ring[(i + 1) % ring.length]!, width: ROAD_WIDTH - 1, ring: true });
+    for (let i = 0; i < ring.length; i++) this.pushRingRoad(out, ring[i]!, ring[(i + 1) % ring.length]!, ROAD_WIDTH - 1);
     const boxes = built.rects.map((r) => ({ cx: r.cx, cy: r.cy, w: r.w + 2, d: r.d + 2 }));
     const free = (q: Vec2): boolean => {
       if (!this.inside(q)) return false;
       if (this.rings.some((r) => distanceToPolygonBoundary(q, r) < inset - 0.5)) return false;
-      return !boxes.some((b) => Math.abs(q.x - b.cx) < b.w / 2 && Math.abs(q.y - b.cy) < b.d / 2);
+      if (boxes.some((b) => Math.abs(q.x - b.cx) < b.w / 2 && Math.abs(q.y - b.cy) < b.d / 2)) return false;
+      return this.roadClear(q, ROAD_WIDTH);
     };
     for (const line of built.lines) {
       const len = Math.hypot(line.b.x - line.a.x, line.b.y - line.a.y);
@@ -601,10 +717,63 @@ class Frame {
     // 门到环路：车行门、人行门各一段；断头路成的门本身是路，不画
     for (const d of this.doorsLocal) {
       if (d.kind === 'road') continue;
+      const width = d.kind === 'vehicle' ? ROAD_WIDTH : 3;
       const b = { x: d.p.x - d.out.x * (inset + 0.5), y: d.p.y - d.out.y * (inset + 0.5) };
-      out.push({ a: this.toWorld(d.p), b: this.toWorld(b), width: d.kind === 'vehicle' ? ROAD_WIDTH : 3 });
+      this.pushRoadRun(out, d.p, b, width);
     }
     return out;
+  }
+
+  /** 环路的一段：整段都在禁排区外时原样保留（两端圆头衔接），部分在禁排区里时只留外面的几段。 */
+  private pushRingRoad(out: MassRoad[], a: Vec2, b: Vec2, width: number): void {
+    if (!this.roadMask) {
+      out.push({ a: this.toWorld(a), b: this.toWorld(b), width, ring: true });
+      return;
+    }
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const n = Math.max(1, Math.ceil(len / 2));
+    let allClear = true;
+    let start: Vec2 | null = null;
+    let prev: Vec2 | null = null;
+    for (let i = 0; i <= n; i++) {
+      const q = { x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n };
+      if (this.roadClear(q, width)) {
+        start ??= q;
+        prev = q;
+      } else {
+        allClear = false;
+        if (start && prev && Math.hypot(prev.x - start.x, prev.y - start.y) >= 4) out.push({ a: this.toWorld(start), b: this.toWorld(prev), width, ring: true });
+        start = null;
+        prev = null;
+      }
+    }
+    if (allClear) out.push({ a: this.toWorld(a), b: this.toWorld(b), width, ring: true });
+    else if (start && prev && Math.hypot(prev.x - start.x, prev.y - start.y) >= 4) out.push({ a: this.toWorld(start), b: this.toWorld(prev), width, ring: true });
+  }
+
+  /** 门到环路的短连接：整段在禁排区外时原样保留，否则只留外面的一截。 */
+  private pushRoadRun(out: MassRoad[], a: Vec2, b: Vec2, width: number): void {
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    if (!this.roadMask || (this.roadClear(a, width) && this.roadClear(mid, width) && this.roadClear(b, width))) {
+      out.push({ a: this.toWorld(a), b: this.toWorld(b), width });
+      return;
+    }
+    const n = Math.max(1, Math.ceil(len));
+    let start: Vec2 | null = null;
+    let prev: Vec2 | null = null;
+    for (let i = 0; i <= n; i++) {
+      const q = { x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n };
+      if (this.roadClear(q, width)) {
+        start ??= q;
+        prev = q;
+      } else if (start && prev) {
+        if (Math.hypot(prev.x - start.x, prev.y - start.y) >= 1) out.push({ a: this.toWorld(start), b: this.toWorld(prev), width });
+        start = null;
+        prev = null;
+      }
+    }
+    if (start && prev && Math.hypot(prev.x - start.x, prev.y - start.y) >= 1) out.push({ a: this.toWorld(start), b: this.toWorld(prev), width });
   }
 
   gardens(built: Built): Vec2[][] {
@@ -614,6 +783,7 @@ class Frame {
       const hw = c.w / 2 - m;
       const hd = c.d / 2 - m;
       if (hw < 3 || hd < 3) continue;
+      if (this.roadMask && !this.roadMask.rectClear(c.cx - hw, c.cy - hd, c.cx + hw, c.cy + hd)) continue;
       out.push(
         [
           { x: c.cx - hw, y: c.cy - hd },
@@ -623,14 +793,14 @@ class Frame {
         ].map((q) => this.toWorld(q)),
       );
     }
-    if (built.courts.length === 0 && built.rects.length > 0) {
+    if (out.length === 0 && built.rects.length > 0) {
       const g = this.clearestDisc(built);
       if (g) out.push(g);
     }
     return out;
   }
 
-  /** 空地最大处的一块圆形花园：到红线和各栋楼都最远的点。 */
+  /** 空地最大处的一块圆形花园：到红线、各栋楼和禁排区都最远的点。 */
   private clearestDisc(built: Built): Vec2[] | null {
     const step = Math.max(3, Math.sqrt(this.parcel.area) / 25);
     let best: { q: Vec2; r: number } | null = null;
@@ -638,12 +808,14 @@ class Frame {
       for (let y = this.minY; y <= this.maxY; y += step) {
         const q = { x, y };
         if (!this.inside(q)) continue;
+        if (this.roadMask?.pointBlocked(q)) continue;
         let r = Math.min(...this.rings.map((ring) => distanceToPolygonBoundary(q, ring)));
         for (const b of built.rects) {
           const dx = Math.max(Math.abs(q.x - b.cx) - b.w / 2, 0);
           const dy = Math.max(Math.abs(q.y - b.cy) - b.d / 2, 0);
           r = Math.min(r, Math.hypot(dx, dy));
         }
+        if (this.roadMask) r = Math.min(r, this.roadMask.clearHalf(q, 20));
         if (!best || r > best.r) best = { q, r };
       }
     }
