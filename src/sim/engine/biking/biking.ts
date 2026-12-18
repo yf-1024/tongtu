@@ -138,7 +138,7 @@ export class Biking {
     if (!on) this.nextTrip = this.ratePerMinute > 0 ? now + this.rng.exponential(60 / this.ratePerMinute) : Infinity;
   }
 
-  /** 自行车能骑的车道上离 (x, y) 最近的位置（取小段中点），只取主自行车路网（最大强连通分量）里的车道；没有时为 null。 */
+  /** 自行车能骑的车道上离 (x, y) 最近的位置（取小段中点），只取主自行车路网里的车道；没有时为 null。 */
   nearestPlace(x: number, y: number): { lane: number; s: number } | null {
     const { st, routes } = this;
     if (!this.places) this.places = new BikePlaces(st.g, routes, st.gateways);

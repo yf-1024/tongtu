@@ -224,7 +224,7 @@ export class BikeRoutes {
     return { start: this.succStart, to, weight, edgeTime };
   }
 
-  /** 主自行车路网的车道边（第 0 列）掩码：最大的强连通分量里的边为 1。断头路末端等只能进不能出（或只能出不能进）的车道不在里面。 */
+  /** 主自行车路网的车道边（第 0 列）掩码：所在强连通分量至少有两条边的为 1。断头路末端等只能进不能出（或只能出不能进）的车道不在里面。 */
   mainNetwork(): Uint8Array {
     return (this.main ??= mainNetwork(this.g, this.lane, this.succStart, this.succTo));
   }
@@ -239,7 +239,7 @@ export class BikeRoutes {
   }
 }
 
-/** 列 0 自行车车道边图的最大强连通分量：Kosaraju（正向、反向各遍历一次），顶点是第 0 列车道边。 */
+/** 列 0 自行车车道边图的强连通分量：Kosaraju（正向、反向各遍历一次），顶点是第 0 列车道边；有至少两条边的分量里的边标 1。 */
 function mainNetwork(g: LaneGraph, lane: Uint8Array, succStart: Int32Array, succTo: Int32Array): Uint8Array {
   const n = g.edgeCount;
   const first = g.edgeFirstColumn;
@@ -294,8 +294,6 @@ function mainNetwork(g: LaneGraph, lane: Uint8Array, succStart: Int32Array, succ
   }
   // 按完成顺序的逆序在反向图上找连通分量
   const comp = new Int32Array(n).fill(-1);
-  let bestSize = 0;
-  let bestComp = -1;
   let cid = 0;
   for (let oi = order.length - 1; oi >= 0; oi--) {
     const s = order[oi]!;
@@ -309,13 +307,9 @@ function mainNetwork(g: LaneGraph, lane: Uint8Array, succStart: Int32Array, succ
         list.push(to);
       }
     }
-    if (list.length > bestSize) {
-      bestSize = list.length;
-      bestComp = cid;
-    }
+    if (list.length > 1) for (const e of list) out[e] = 1;
     cid++;
   }
-  for (const e of nodes) if (comp[e] === bestComp) out[e] = 1;
   return out;
 }
 
