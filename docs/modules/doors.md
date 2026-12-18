@@ -54,4 +54,4 @@
 
 - 用 `addDoor` 放的门只在车道图上，不画在画面上；地块的门由[地块的门](parcels-doors.md)画出和拖动。
 - 错过门的车绕不回来时走失或改去出入口，不计入门的到达数。
-- 门内排队没有长度上限；排在最前面的出行等待超过 600 模拟秒放弃（`Doors.gaveUp`，等待起点 `DoorRecord.since`），机动车总数到 `vehicleLimit` 时不放车，见[地块出行生成](parcel-trips.md#总量上限和放弃)。
+- 门内排队没有长度上限；排在最前面的出行等待超过 600 模拟秒放弃（`Doors.gaveUp`，等待起点 `DoorRecord.since`），机动车总数（`VehicleStore.motorCount`，不含自行车）到 `vehicleLimit` 时不放车，见[地块出行生成](parcel-trips.md#总量上限和放弃)。

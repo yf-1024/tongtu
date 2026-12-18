@@ -110,11 +110,17 @@ export interface ParcelStat {
   readonly access: Accessibility;
   /** 居住地块有，其余为 null。 */
   readonly commute: CommuteStats | null;
-  /** 以本地块为起点的出行：各方式的出行量、不可达（没有可用方式、没有门）、放弃（步行行人上限、门内等待过久）。 */
+  /** 以本地块为起点的出行：各方式的出行量、完成的出行、不可达（没有可用方式、没有门）、放弃（步行行人上限、门内等待过久）。 */
   readonly trips: {
     readonly walk: number;
     readonly bike: number;
     readonly car: number;
+    /** 已经完成的出行：步行、骑车走到终点，车辆到达终点门或出入口。 */
+    readonly completed: {
+      readonly walk: number;
+      readonly bike: number;
+      readonly car: number;
+    };
     readonly unreachable: number;
     readonly noDestination: number;
     readonly gaveUp: number;

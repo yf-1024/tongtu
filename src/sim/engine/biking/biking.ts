@@ -42,6 +42,8 @@ interface Departure {
   hints: Int32Array | null;
   /** 开始因总量上限等待的模拟时刻；因起点车道放不下而等待时每步重置。 */
   since: number;
+  /** 起点地块的标记点 id（经营数据的完成数用）；随机自行车或测试加的为 -1。 */
+  originParcel: number;
 }
 
 /** 自行车出行的累计统计（Simulation.bikeStats）。 */
@@ -98,6 +100,8 @@ export class Biking {
   private tripTimeSum = 0;
   private ridden = 0;
   private riddenMixed = 0;
+  /** 从地块出发、已经骑到的出行数，按起点地块的标记点 id（经营数据的完成数）。 */
+  completedByOrigin = new Map<number, number>();
 
   constructor(
     private readonly st: EngineState,
@@ -192,9 +196,7 @@ export class Biking {
 
   private countRiders(): number {
     const { store } = this.st;
-    let n = 0;
-    for (let v = 0; v < store.highWater; v++) if (store.alive[v] === 1 && store.type[v] === VEHICLE_BIKE) n++;
-    return n;
+    return store.count - store.motorCount;
   }
 
   stats(): BikeTripStats {
@@ -247,7 +249,7 @@ export class Biking {
    * 从车道边 lane 的弧长 s 处去车道边 goal 的弧长 goalS 处的出行（newTrip 抽好起终点后调用；测试直接调用）。
    * 寻路不可达时计数并返回 false，否则排进等待出发的队列，本步就试着出发。
    */
-  addTrip(lane: number, s: number, goal: number, goalS: number, speed: number, headway: number): boolean {
+  addTrip(lane: number, s: number, goal: number, goalS: number, speed: number, headway: number, originParcel = -1): boolean {
     const len = VEHICLE_SPECS[VEHICLE_BIKE]!.length;
     // 车尾不伸到上一条边上
     const at = Math.min(Math.max(s, len), this.st.g.edgeLength[lane]!);
@@ -256,7 +258,7 @@ export class Biking {
       return false;
     }
     const route = this.routes.path.slice(0, this.routes.pathLength);
-    this.waiting.push({ lane: this.st.g.edgeFirstColumn[lane]!, s: at, goal, goalS, route, speed, headway, cols: 0, hints: null, since: this.st.time });
+    this.waiting.push({ lane: this.st.g.edgeFirstColumn[lane]!, s: at, goal, goalS, route, speed, headway, cols: 0, hints: null, since: this.st.time, originParcel });
     return true;
   }
 
@@ -283,12 +285,12 @@ export class Biking {
       }
     }
     if (lane === -1) return false;
-    const slot = store.add();
-    store.type[slot] = VEHICLE_BIKE;
+    const slot = store.add(VEHICLE_BIKE);
     store.length[slot] = len;
     store.accel[slot] = VEHICLE_DYNAMICS[VEHICLE_BIKE]!.accel;
     store.maxSpeed[slot] = d.speed;
     store.headway[slot] = d.headway;
+    store.originParcel[slot] = d.originParcel;
     store.departTime[slot] = st.time;
     store.edgeEnterTime[slot] = st.time;
     store.goalS[slot] = d.goalS;
@@ -362,6 +364,8 @@ export class Biking {
     const { st } = this;
     if (done) {
       this.completed++;
+      const origin = st.store.originParcel[slot]!;
+      if (origin >= 0) this.completedByOrigin.set(origin, (this.completedByOrigin.get(origin) ?? 0) + 1);
       this.tripTimeSum += st.time - st.store.departTime[slot]!;
       this.addRidden(e, Math.min(st.store.goalS[slot]!, st.g.edgeLength[e]!));
     } else {
@@ -474,6 +478,7 @@ export class Biking {
     this.tripTimeSum = old.tripTimeSum;
     this.ridden = old.ridden;
     this.riddenMixed = old.riddenMixed;
+    this.completedByOrigin = old.completedByOrigin;
     const g = this.st.g;
     const og = old.st.g;
     for (const d of old.waiting) {

@@ -430,6 +430,7 @@ export class Simulation {
   removeDoor(id: number): void {
     const st = this.engine;
     st.doors.remove(id);
+    this.parcelTrips.invalidate();
     const store = st.store;
     for (let v = 0; v < store.highWater; v++) {
       if (store.alive[v] !== 1 || store.destDoor[v] !== id) continue;
@@ -533,7 +534,7 @@ export class Simulation {
     const st = this.engine;
     const d = st.gateways.byNode.get(destNode);
     if (d === undefined) throw new Error(`节点 ${destNode} 不是出入口`);
-    const slot = st.store.add();
+    const slot = st.store.add(type);
     initVehicle(st, slot, -1, d, type);
     const ok = st.search.search(edgeTargetDs(st.g, st.rg, e), st.gateways.inDs[d]!, st.edgeStats, st.store.routeSeed[slot]!, -1, type);
     if (!ok) {

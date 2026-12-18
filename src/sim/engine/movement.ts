@@ -229,7 +229,7 @@ function crossEdges(st: EngineState, rerouter: Rerouter): void {
         } else if (store.flags[v]! & FLAG_ROUTE_INVALID) {
           st.lostVehicles++;
         } else {
-          st.completedTrips++;
+          st.recordCompletedTrip(v);
           st.gatewayArrived[store.dest[v]!]!++;
           st.tripTimeSum += st.time - store.departTime[v]!;
         }

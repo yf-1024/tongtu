@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { VEHICLE_BIKE, VEHICLE_TRUCK } from '../../core/vehicleTypes';
 import { Random } from './random';
 import { RoutePool } from './routing/routePool';
 import { VehicleStore } from './vehicles';
@@ -32,6 +33,21 @@ describe('车辆存储', () => {
     expect(() => st.remove(5)).toThrow();
     st.remove(a);
     expect(st.count).toBe(1);
+  });
+
+  it('机动车数只数机动车，不含自行车，随添加和移除维护', () => {
+    const st = new VehicleStore(4);
+    const car = st.add();
+    st.add(VEHICLE_BIKE);
+    expect(st.count).toBe(2);
+    expect(st.motorCount).toBe(1);
+    st.remove(car);
+    expect(st.motorCount).toBe(0);
+    st.add(VEHICLE_BIKE);
+    expect(st.motorCount).toBe(0);
+    st.add(VEHICLE_TRUCK);
+    expect(st.motorCount).toBe(1);
+    expect(st.count).toBe(3);
   });
 });
 
