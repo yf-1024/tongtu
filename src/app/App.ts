@@ -12,6 +12,7 @@ import { TreeLayer } from '../render/trees/TreeLayer';
 import { BuildingLayer } from '../render/buildings/BuildingLayer';
 import { DoorLayer } from '../render/doors/DoorLayer';
 import { DoorPlanner } from '../core/parcels/doors';
+import { roadKeepOuts } from '../core/parcels/roadKeepOut';
 import { simDoors } from '../sim/parcelDoorSync';
 import { tripParcels } from '../core/trips/tripParcels';
 import { ApproachSigns } from '../render/signs/ApproachSigns';
@@ -461,7 +462,7 @@ export class App extends AppActions {
     if (this.doors.needsUpdate(this.world.revision) || this.buildings.needsUpdate(this.world.revision)) {
       const planned = new DoorPlanner(this.world.parcels, this.world.geometry).all();
       this.doors.update(this.world.revision, () => planned, this.network.ground);
-      this.buildings.update(this.world.revision, () => planned, this.network.ground);
+      this.buildings.update(this.world.revision, () => planned, this.network.ground, (parcel) => roadKeepOuts(this.network, this.geometry, parcel.bounds));
     }
     perf.lap('tools');
     this.renderer.render();
