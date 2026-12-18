@@ -135,6 +135,9 @@ export class ParcelTrips {
   /** 步行、自行车的出入口缓存，属于某一个引擎状态（换图后作废）。 */
   private endpoints = new Map<number, Endpoint>();
   private endpointsOf: EngineState | null = null;
+  /** 经营数据里可达性、通勤用时的缓存（按计划项序号）：计划变了、路网用时表换表、换图或门变了才重算。 */
+  private statsAccess: (Accessibility | undefined)[] | null = null;
+  private statsCommute: (CommuteStats | null | undefined)[] | null = null;
   /** 经营数据（parcelStats.ts）：按标记点 id 的起点出行计数，和地块事件日志；只读统计，不参与模拟。 */
   private readonly origins = new Map<number, OriginCounts>();
   private events: ParcelEvent[] = [];
@@ -191,6 +194,7 @@ export class ParcelTrips {
     this.network.setPlaces([...first.keys()], [...first.values()]);
     this.gravity.clear();
     this.endpoints.clear();
+    this.clearStatsCache();
     this.entriesStale = true;
     this.dirty = true;
   }
@@ -209,6 +213,13 @@ export class ParcelTrips {
   /** 路网或门变了：步行、自行车的出入口要重新找。 */
   invalidate(): void {
     this.endpoints.clear();
+    this.clearStatsCache();
+  }
+
+  /** 可达性和通勤用时作废，下次查询时重算。 */
+  private clearStatsCache(): void {
+    this.statsAccess = null;
+    this.statsCommute = null;
   }
 
   counters(): ParcelTripCounts {
@@ -223,6 +234,7 @@ export class ParcelTrips {
     if (this.network.version !== this.networkVersion) {
       this.networkVersion = this.network.version;
       this.gravity.clear();
+      this.clearStatsCache();
     }
     if (this.dirty || Math.abs(clock - this.tableAt) >= RATE_REFRESH || clock < this.tableAt) this.rebuild(st, clock);
     if (this.total <= 0) return;
@@ -300,6 +312,7 @@ export class ParcelTrips {
     this.entriesStale = true;
     this.dirty = true;
     this.endpoints.clear();
+    this.clearStatsCache();
   }
 
   // ---- 放出一次出行 ----
@@ -356,7 +369,7 @@ export class ParcelTrips {
     }
     this.counts.car.generated++;
     this.origin(parcel).car++;
-    if (outbound) this.pushCar(st, end, { gateway }, type);
+    if (outbound) this.pushCar(st, end, { gateway }, type, this.plan[parcel]!.parcel);
     else this.pushCar(st, { gateway }, end, type);
   }
 
@@ -404,7 +417,7 @@ export class ParcelTrips {
       }
       this.counts.car.generated++;
       this.origin(i).car++;
-      this.pushCar(st, from, { gateway }, VEHICLE_CAR);
+      this.pushCar(st, from, { gateway }, VEHICLE_CAR, this.plan[i]!.parcel);
       return;
     }
     const j = this.pickDestination(i, p);
@@ -508,7 +521,7 @@ export class ParcelTrips {
       case 'car':
         this.counts.car.generated++;
         this.origin(i).car++;
-        this.pushCar(st, driveFrom!, driveTo!, VEHICLE_CAR);
+        this.pushCar(st, driveFrom!, driveTo!, VEHICLE_CAR, this.plan[i]!.parcel);
         return;
     }
   }
@@ -542,23 +555,23 @@ export class ParcelTrips {
       return;
     }
     const free = this.rng.range(PERSON_SPEED_MIN, PERSON_SPEED_MAX);
-    walking.addTrip(st.time, a.edge, a.s, b.edge, b.s, free, this.rng.nextU32());
+    walking.addTrip(st.time, a.edge, a.s, b.edge, b.s, free, this.rng.nextU32(), this.plan[origin]!.parcel);
   }
 
   private startBike(st: EngineState, a: { lane: number; s: number }, b: { lane: number; s: number }, origin: number): void {
     this.counts.bike.generated++;
     this.origin(origin).bike++;
     const rider = st.biking.randomRider(this.rng);
-    st.biking.addTrip(a.lane, a.s, b.lane, b.s, rider.speed, rider.headway);
+    st.biking.addTrip(a.lane, a.s, b.lane, b.s, rider.speed, rider.headway, this.plan[origin]!.parcel);
   }
 
-  /** 机动车出行交给门或出入口的排队。 */
-  private pushCar(st: EngineState, from: DriveEnd, to: DriveEnd, type: number): void {
+  /** 机动车出行交给门或出入口的排队。originParcel 是起点地块；不是从地块出发（城外来的）为 -1。 */
+  private pushCar(st: EngineState, from: DriveEnd, to: DriveEnd, type: number, originParcel = -1): void {
     if ('door' in from) {
-      if ('door' in to) st.doors.push(from.door, -1, to.door, type);
-      else st.doors.push(from.door, to.gateway, -1, type);
-    } else if ('door' in to) st.queues.push(from.gateway, -1, type, -1, to.door);
-    else st.queues.push(from.gateway, to.gateway, type);
+      if ('door' in to) st.doors.push(from.door, -1, to.door, type, originParcel);
+      else st.doors.push(from.door, to.gateway, -1, type, originParcel);
+    } else if ('door' in to) st.queues.push(from.gateway, -1, type, -1, to.door, originParcel);
+    else st.queues.push(from.gateway, to.gateway, type, -1, -1, originParcel);
   }
 
   /**
@@ -583,6 +596,7 @@ export class ParcelTrips {
     if (this.endpointsOf === st) return;
     this.endpointsOf = st;
     this.endpoints.clear();
+    this.clearStatsCache();
   }
 
   /** 计划项 i 的人行门在步行网络上、自行车能骑的车道上的位置（缓存）。没有人行门时都为 null。 */
@@ -653,6 +667,22 @@ export class ParcelTrips {
     return r;
   }
 
+  /** 居住计划项 home 的通勤用时和超限比例（按目的地权重和选方式概率的期望）。 */
+  private commuteStats(st: EngineState, home: number, limit: number): CommuteStats {
+    let w = 0;
+    let minutes = 0;
+    let over = 0;
+    for (const r of this.commuteRows(st, home)) {
+      for (const m of TRIP_MODES) {
+        if (r.p[m] <= 0) continue;
+        w += r.w * r.p[m];
+        minutes += (r.w * r.p[m] * r.times[m]!) / 60;
+        if (r.times[m]! > limit * 60) over += r.w * r.p[m];
+      }
+    }
+    return w > 0 ? { avgMinutes: minutes / w, overLimit: over / w } : { avgMinutes: null, overLimit: null };
+  }
+
   /**
    * 每个地块的可达性、居住地块的通勤、起点出行计数、门口排队和事件，以及全城汇总。
    * 通勤用时按重力模型的目的地权重和选方式概率求期望（不是实际完成的出行）；限值按地块居住人口合计定。
@@ -671,41 +701,44 @@ export class ParcelTrips {
     let cityWeight = 0;
     let cityMinutes = 0;
     let cityOver = 0;
+    const accessCache = (this.statsAccess ??= new Array(this.plan.length));
+    const commuteCache = (this.statsCommute ??= new Array(this.plan.length));
     for (const [marker, list] of items) {
       const people = residents(list);
       const home = list.find((i) => this.plan[i]!.kind === 'residential');
       let commute: CommuteStats | null = null;
       if (home !== undefined) {
-        let w = 0;
-        let minutes = 0;
-        let over = 0;
-        for (const r of this.commuteRows(st, home)) {
-          for (const m of TRIP_MODES) {
-            if (r.p[m] <= 0) continue;
-            w += r.w * r.p[m];
-            minutes += (r.w * r.p[m] * r.times[m]!) / 60;
-            if (r.times[m]! > limit * 60) over += r.w * r.p[m];
-          }
+        let c = commuteCache[home];
+        if (c === undefined) {
+          c = this.commuteStats(st, home, limit);
+          commuteCache[home] = c;
         }
-        commute = w > 0 ? { avgMinutes: minutes / w, overLimit: over / w } : { avgMinutes: null, overLimit: null };
-        if (w > 0) {
+        commute = c;
+        if (c !== null && c.avgMinutes !== null) {
           cityWeight += people;
-          cityMinutes += (people * minutes) / w;
-          cityOver += (people * over) / w;
+          cityMinutes += people * c.avgMinutes;
+          cityOver += people * c.overLimit!;
         }
       }
+      const first = list[0]!;
+      if (accessCache[first] === undefined) accessCache[first] = this.accessibility(st, first);
       const o = this.origins.get(marker) ?? emptyOrigin();
       const d = doors.get(`${marker}:vehicle`);
       parcels.push({
         marker,
         kinds: list.map((i) => ({ kind: this.plan[i]!.kind, area: this.plan[i]!.area })),
         residents: people,
-        access: this.accessibility(st, list[0]!),
+        access: accessCache[first]!,
         commute,
         trips: {
           walk: o.walk,
           bike: o.bike,
           car: o.car,
+          completed: {
+            walk: st.walking?.completedByOrigin.get(marker) ?? 0,
+            bike: st.biking.completedByOrigin.get(marker) ?? 0,
+            car: st.carCompletedByOrigin.get(marker) ?? 0,
+          },
           unreachable: o.noMode + o.noRoute,
           noDestination: o.noDestination,
           gaveUp: o.walkGaveUp + (d?.gaveUp ?? 0),

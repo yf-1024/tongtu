@@ -92,6 +92,8 @@ interface DoorRecord {
   type: number[];
   /** 与 dest 同位置：出行进入门内排队的模拟时刻。 */
   since: number[];
+  /** 与 dest 同位置：起点地块的标记点 id；不是从地块出发为 -1。 */
+  origin: number[];
   head: number;
   departed: number;
   arrived: number;
@@ -175,7 +177,7 @@ export class Doors {
     const at = this.locate(spec);
     if (typeof at === 'string') throw new Error(at);
     const id = this.nextId++;
-    this.records.set(id, { key, segment: spec.segment, direction: spec.direction, x: spec.x, y: spec.y, hx: at.hx, hy: at.hy, dest: [], destDoor: [], type: [], since: [], head: 0, departed: 0, arrived: 0, waitSum: 0, gaveUp: 0 });
+    this.records.set(id, { key, segment: spec.segment, direction: spec.direction, x: spec.x, y: spec.y, hx: at.hx, hy: at.hy, dest: [], destDoor: [], type: [], since: [], origin: [], head: 0, departed: 0, arrived: 0, waitSum: 0, gaveUp: 0 });
     if (key !== null) this.keyed.set(key, id);
     this.grow(id + 1);
     this.setPlace(id, at.ds, at.lane, at.s);
@@ -241,13 +243,14 @@ export class Doors {
     this.setPlace(id, -1, -1, 0);
   }
 
-  /** 在门 id 内排一个出行。dest 是终点出入口编号（终点是门时 -1），destDoor 是终点门 id（终点是出入口时 -1）。 */
-  push(id: number, dest: number, destDoor: number, type = VEHICLE_CAR): void {
+  /** 在门 id 内排一个出行。dest 是终点出入口编号（终点是门时 -1），destDoor 是终点门 id（终点是出入口时 -1）；originParcel 是起点地块。 */
+  push(id: number, dest: number, destDoor: number, type = VEHICLE_CAR, originParcel = -1): void {
     const r = this.record(id);
     r.dest.push(dest);
     r.destDoor.push(destDoor);
     r.type.push(type);
     r.since.push(this.st.time);
+    r.origin.push(originParcel);
     this.queued++;
   }
 
@@ -273,6 +276,12 @@ export class Doors {
     return r.type[r.head]!;
   }
 
+  /** 门 id 排在最前面的出行的起点地块；不是从地块出发为 -1。 */
+  frontOrigin(id: number): number {
+    const r = this.record(id);
+    return r.head < r.origin.length ? r.origin[r.head]! : -1;
+  }
+
   queueLength(id: number): number {
     const r = this.record(id);
     return r.dest.length - r.head;
@@ -288,6 +297,7 @@ export class Doors {
       r.destDoor.splice(0, r.head);
       r.type.splice(0, r.head);
       r.since.splice(0, r.head);
+      r.origin.splice(0, r.head);
       r.head = 0;
     }
   }
@@ -350,7 +360,7 @@ export class Doors {
     const sd = e === lane ? this.sOf[d]! : (this.sOf[d]! * g.edgeLength[e]!) / g.edgeLength[lane]!;
     const over = store.s[v]! - sd;
     if (over < 0 || over > ARRIVE_WINDOW) return false;
-    st.completedTrips++;
+    st.recordCompletedTrip(v);
     st.tripTimeSum += st.time - store.departTime[v]!;
     this.record(d).arrived++;
     st.removeVehicle(v);
@@ -395,7 +405,7 @@ export class Doors {
     this.spawnTurn = old.spawnTurn;
     this.grow(old.dsOf.length);
     for (const [id, r] of old.records) {
-      const kept: DoorRecord = { ...r, dest: [], destDoor: [], type: [], since: [], head: 0 };
+      const kept: DoorRecord = { ...r, dest: [], destDoor: [], type: [], since: [], origin: [], head: 0 };
       for (let k = r.head; k < r.dest.length; k++) {
         const dest = r.dest[k]! >= 0 ? gwMap[r.dest[k]!]! : -1;
         if (dest < 0 && r.destDoor[k]! < 0) {
@@ -406,6 +416,7 @@ export class Doors {
         kept.destDoor.push(r.destDoor[k]!);
         kept.type.push(r.type[k]!);
         kept.since.push(r.since[k]!);
+        kept.origin.push(r.origin[k]!);
       }
       this.queued += kept.dest.length;
       this.records.set(id, kept);

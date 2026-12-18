@@ -65,6 +65,8 @@ export class EngineState {
 
   // ---- 累计计数 ----
   completedTrips = 0;
+  /** 从地块出发、已经到达的车数，按起点地块的标记点 id（经营数据的完成数）；换图后沿用同一份。 */
+  carCompletedByOrigin = new Map<number, number>();
   /** 按掉头出行放出的车数、驶入掉头连接边的次数（测量用，不进快照）。 */
   uturnTrips = 0;
   uturnPasses = 0;
@@ -153,6 +155,13 @@ export class EngineState {
     this.blockedSpawns = new BlockedSpawns(this.gateways.count);
     this.gatewayDeparted = new Float64Array(this.gateways.count);
     this.gatewayArrived = new Float64Array(this.gateways.count);
+  }
+
+  /** 车辆 slot 完成一次出行：累计完成数，从地块出发的再按起点地块记一次。 */
+  recordCompletedTrip(slot: number): void {
+    this.completedTrips++;
+    const origin = this.store.originParcel[slot]!;
+    if (origin >= 0) this.carCompletedByOrigin.set(origin, (this.carCompletedByOrigin.get(origin) ?? 0) + 1);
   }
 
   /** 车辆 slot 的查找距离：max(最小查找距离, v × 查找时间)。 */
