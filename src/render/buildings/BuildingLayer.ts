@@ -1,7 +1,7 @@
 import { type BufferGeometry, Color, type Group, InstancedMesh, Matrix4, Mesh, MeshLambertMaterial, Quaternion, Vector3 } from 'three';
 import type { Ground } from '../../core/ground';
 import type { ParcelDoors } from '../../core/parcels/doors';
-import { type BuildingKind, type MassDoor, type Massing, planMassing } from '../../core/parcels/massing';
+import { type BuildingKind, type FrontageEdge, type MassDoor, type Massing, planMassing } from '../../core/parcels/massing';
 import type { RoadKeepOut } from '../../core/parcels/roadKeepOut';
 import type { Parcel } from '../../core/parcels/types';
 import type { Vec2 } from '../../core/math/types';
@@ -69,14 +69,14 @@ export class BuildingLayer {
     const matrices: Matrix4[] = [];
     const colors: Color[] = [];
     this.details.begin();
-    for (const { parcel, marker, doors, shopEdges } of list) {
+    for (const { parcel, marker, doors, shopEdges, frontage } of list) {
       seen.add(marker.id);
       const massDoors: MassDoor[] = doors.map((d) => ({ kind: d.kind, point: d.point, outward: d.outward }));
       const roads = keepOuts(parcel);
-      const signature = signatureOf(parcel.polygon, parcel.holes, marker, massDoors, shopEdges, roads);
+      const signature = signatureOf(parcel.polygon, parcel.holes, marker, massDoors, shopEdges, frontage, roads);
       let entry = this.cache.get(marker.id);
       if (!entry || entry.signature !== signature) {
-        entry = { signature, massing: planMassing(parcel, marker, massDoors, shopEdges, roads) };
+        entry = { signature, massing: planMassing(parcel, marker, massDoors, shopEdges, roads, frontage) };
         this.cache.set(marker.id, entry);
       }
       lawn.fill(parcel.polygon, parcel.holes);
@@ -216,7 +216,7 @@ function shadeOf(index: number, floors: number): number {
   return 0.94 + (((index * 7 + floors * 3) % 5) / 4) * 0.12;
 }
 
-function signatureOf(polygon: readonly Vec2[], holes: readonly (readonly Vec2[])[], marker: { use: string; intensity: string; far: number; height: number; commercialShare?: number; layout?: string; shops?: boolean }, doors: readonly MassDoor[], shopEdges: readonly (readonly [Vec2, Vec2])[], keepOuts: readonly RoadKeepOut[]): string {
+function signatureOf(polygon: readonly Vec2[], holes: readonly (readonly Vec2[])[], marker: { use: string; intensity: string; far: number; height: number; commercialShare?: number; layout?: string; shops?: boolean }, doors: readonly MassDoor[], shopEdges: readonly (readonly [Vec2, Vec2])[], frontage: readonly FrontageEdge[], keepOuts: readonly RoadKeepOut[]): string {
   const pt = (p: Vec2) => `${p.x.toFixed(2)},${p.y.toFixed(2)}`;
   let roadHash = 2166136261;
   for (const poly of keepOuts) {
@@ -231,6 +231,7 @@ function signatureOf(polygon: readonly Vec2[], holes: readonly (readonly Vec2[])
     holes.map((h) => h.map(pt).join(' ')).join('|'),
     `${marker.use}/${marker.intensity}/${marker.far}/${marker.height}/${marker.commercialShare ?? ''}/${marker.layout ?? ''}`,
     marker.shops ? `shops:${shopEdges.map(([a, c]) => `${pt(a)}-${pt(c)}`).join(' ')}` : '',
+    frontage.map((f) => `${f.roadClass}@${pt(f.a)}-${pt(f.b)}`).join(' '),
     doors.map((d) => `${d.kind}@${pt(d.point)}>${d.outward.x.toFixed(2)},${d.outward.y.toFixed(2)}`).join(' '),
     `${keepOuts.length}:${roadHash >>> 0}`,
   ].join('#');
