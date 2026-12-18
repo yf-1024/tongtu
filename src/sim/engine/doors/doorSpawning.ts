@@ -48,11 +48,13 @@ function trySpawn(st: EngineState, id: number): boolean {
 
   const dest = doors.frontDest(id);
   const destDoor = doors.frontDestDoor(id);
+  const originParcel = doors.frontOrigin(id);
   const goal = destDoor >= 0 ? doors.ds(destDoor) : st.gateways.inDs[dest]!;
   const slot = store.add(type);
   initVehicle(st, slot, -1, dest, type);
   store.originDoor[slot] = id;
   store.destDoor[slot] = destDoor;
+  store.originParcel[slot] = originParcel;
   st.routeBudget--;
   // 门在实线区里时只能沿门所在车道驶出
   const from = s >= g.edgeSolidStart[lane]! ? lane : -1;

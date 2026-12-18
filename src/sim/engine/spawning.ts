@@ -119,6 +119,7 @@ function trySpawn(st: EngineState, i: number): boolean {
   const slot = store.add(type);
   initVehicle(st, slot, i, dest, type);
   store.destDoor[slot] = door;
+  store.originParcel[slot] = queues.originAt(i, 0);
   if (useCache && blocked.dest[i] === dest) store.routeSeed[slot] = blocked.seed[i]!;
   const seed = store.routeSeed[slot]!;
   let path = search.path;

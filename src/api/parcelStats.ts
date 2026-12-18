@@ -40,9 +40,9 @@ export const parcelStatsQuery: QueryDef<{ marker?: number }, ParcelStatsResult> 
     '{ time（模拟秒）, city, parcels, events }。city：population（地块居住人口合计，居住建筑面积 ÷ 100 m² × 2.8 人）、commuteLimit（通勤用时限值 分钟，GB/T 51328 第 3.0.5 条：人口 ≥ 100 万为 60，否则 40）、' +
     'avgCommuteMinutes（居住人口加权的平均通勤用时 分钟）、commuteOverLimit（超过限值的比例 0～1）；通勤用时是按重力模型目的地权重和选方式概率算的期望（门到门），不是实际完成的出行。' +
     'parcels 每项：marker、kinds（出行类型 kind 和建筑面积 area 米²）、residents（居住人口）、access（jobs15、jobs30：15、30 分钟内按路网能到的岗位数；shop15、shop30：商业建筑面积 米²；三种方式门到门用时取最小，含本地块）、' +
-    'commute（居住地块才有：avgMinutes、overLimit）、trips（以本地块为起点的累计：walk、bike、car 出行数，unreachable 没有可用方式或没有门，noDestination 找不到目的地，gaveUp 步行行人上限和门内等待过久放弃）、' +
+    'commute（居住地块才有：avgMinutes、overLimit）、trips（以本地块为起点的累计：walk、bike、car 出行数，completed 已完成的出行（walk、bike、car：步行、骑车到达终点，车辆到达终点门或出入口），unreachable 没有可用方式或没有门，noDestination 找不到目的地，gaveUp 步行行人上限和门内等待过久放弃）、' +
     'door（没有车行门为 null：queued 门内排队的出行数，avgWait 已驶出的出行平均在门内等的秒数，gaveUp、departed 累计驶出、arrived 累计到达本地块的车数）、events。' +
-    'events 每项：time（模拟秒）、marker、kind（built 建成 / rezoned 改性质 / cut 被修路切开：性质没变、用地面积变小）。各方式的完成数按全城统计（tripStats），不按地块拆分。',
+    'events 每项：time（模拟秒）、marker、kind（built 建成 / rezoned 改性质 / cut 被修路切开：性质没变、用地面积变小）。各方式的完成数按起点地块统计；各方式的全城合计见 tripStats（交通面板）。',
   async run(world, a) {
     const { sim } = requireSim(world);
     const all = roundParcelStats(got(await sim.parcelStats(), '地块经营数据'));

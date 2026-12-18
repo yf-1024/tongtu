@@ -506,7 +506,7 @@
 | `RouteCosts` | 接口 | 71 |  |
 | `RouteSearch` | 类 | 92 |  |
 
-## `src/sim/engine/Simulation.ts`（693 行）
+## `src/sim/engine/Simulation.ts`（694 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
@@ -517,7 +517,7 @@
 | `BorderTraffic` | 接口 | 151 | 一个对外出入口的累计车数（Simulation.borderTraffic） |
 | `Simulation` | 类 | 160 |  |
 
-## `src/sim/engine/trips/parcelTrips.ts`（724 行）
+## `src/sim/engine/trips/parcelTrips.ts`（757 行）
 
 | 名称 | 种类 | 行号 | 说明 |
 |---|---|---|---|
