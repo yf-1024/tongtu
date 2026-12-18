@@ -709,12 +709,15 @@ export class ParcelTrips {
       let commute: CommuteStats | null = null;
       if (home !== undefined) {
         let c = commuteCache[home];
-        if (c === undefined) commuteCache[home] = c = this.commuteStats(st, home, limit);
-        commute = c ?? null;
-        if (commute !== null && commute.avgMinutes !== null) {
+        if (c === undefined) {
+          c = this.commuteStats(st, home, limit);
+          commuteCache[home] = c;
+        }
+        commute = c;
+        if (c !== null && c.avgMinutes !== null) {
           cityWeight += people;
-          cityMinutes += people * commute.avgMinutes;
-          cityOver += people * commute.overLimit!;
+          cityMinutes += people * c.avgMinutes;
+          cityOver += people * c.overLimit!;
         }
       }
       const first = list[0]!;

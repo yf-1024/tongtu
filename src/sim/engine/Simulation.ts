@@ -430,6 +430,7 @@ export class Simulation {
   removeDoor(id: number): void {
     const st = this.engine;
     st.doors.remove(id);
+    this.parcelTrips.invalidate();
     const store = st.store;
     for (let v = 0; v < store.highWater; v++) {
       if (store.alive[v] !== 1 || store.destDoor[v] !== id) continue;

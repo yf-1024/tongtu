@@ -85,4 +85,22 @@ describe('地块经营数据', () => {
     expect(changed.kinds.map((k) => k.kind)).toEqual(['commercial']);
     expect(changed.commute).toBeNull();
   });
+
+  it('拆掉车行门后缓存的可达性和通勤用时重算', async () => {
+    const { game } = city();
+    await zone(game, [{ x: -150, y: -150 }, { x: -150, y: 150 }], 'residential');
+    await zone(game, [{ x: 150, y: -150 }, { x: 150, y: 150 }], 'office');
+    game.sim.setClockTime(7.5 * 3600);
+    game.sim.setClockLocked(true);
+    game.run(10);
+    const before = game.sim.parcelStats();
+    const home = before.parcels.find((p) => p.kinds.some((k) => k.kind === 'residential'))!;
+    const door = game.sim.doors().find((d) => d.key === `${home.marker}:vehicle`)!;
+    expect(home.commute?.avgMinutes).not.toBeNull();
+    game.sim.removeDoor(door.id);
+    const after = game.sim.parcelStats();
+    const changed = after.parcels.find((p) => p.marker === home.marker)!;
+    expect(changed.door).toBeNull();
+    expect(changed.commute!.avgMinutes!).toBeGreaterThan(home.commute!.avgMinutes!);
+  });
 });
